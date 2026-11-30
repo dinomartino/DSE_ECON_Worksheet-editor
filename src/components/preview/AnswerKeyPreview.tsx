@@ -5,7 +5,8 @@ import { WatermarkLayer } from "./WatermarkLayer";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { resolveAnswerKeyLayout } from "@/model/answerKeyLayout";
 import { cssFontFamilies } from "@/model/fonts";
-import { targetQuestionId } from "@/model/edits";
+import { documentBlockIds, targetQuestionId } from "@/model/edits";
+import { fractionAt } from "@/model/fraction";
 import {
   BAND_ROW_TWIPS,
   bandsOverflow,
@@ -38,6 +39,9 @@ import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
 import { useEditorClick } from "./editorClick";
 import { ANSWER_KEY_PREVIEW_MESSAGES } from "./AnswerKeyPreview.messages";
 import { answerColourStyle } from "@/model/answerColour";
+import { useWorksheetStore } from "@/store/worksheetStore";
+import { PageFormatBars, useCellRange, useFractionDialog, usePageSelectionKeys, type PageFormatHandlers } from "./PageFormatBars";
+import type { TextSelection } from "./InlineEditable";
 
 /**
  * The Marking scheme view: the answer key (`render/answerKey.ts`) on real sheets.
@@ -195,6 +199,28 @@ const editable = (node: RenderNode) =>
   node.kind === "columns" ||
   (node.kind === "table" && node.rows.some((row) => row.some((cell) => cell.edit || cell.segments)));
 
+/**
+ * A node that *is* one of the document's blocks — an answer's table or picture, a mark
+ * point's diagram — takes the page's block handles here as on the paper (k-0638): resize,
+ * the table's rows, columns and edges, its tool row. The key's own layout tables (a Marks
+ * column, the Detailed table) are no block, so they keep their typing alone.
+ */
+const documentBlockOf = (node: RenderNode, ids: ReadonlySet<string>) =>
+  (node.kind === "table" || node.kind === "image" || node.kind === "diagram" || node.kind === "figureRow") &&
+  ids.has(node.blockId);
+
+/** The page tools a key typed on takes from `EditorApp`, the paper's own (k-0638). */
+export interface KeyEditingTools extends PageFormatHandlers {
+  onResizeBlock?: (blockId: string, widthPx: number) => void;
+  onResizeTableColumn?: (blockId: string, index: number, delta: number, columnCount: number) => void;
+  onResizeTableEdge?: (blockId: string, side: "left" | "right", delta: number) => void;
+  onResizeTableRow?: (blockId: string, index: number, twips: number) => void;
+  onInsertTableRow?: (blockId: string, index: number) => void;
+  onRemoveTableRow?: (blockId: string, index: number) => void;
+  onInsertTableColumn?: (blockId: string, index: number) => void;
+  onRemoveTableColumn?: (blockId: string, index: number) => void;
+}
+
 const KeyRun = memo(
   function KeyRun({
     nodes,
@@ -203,6 +229,8 @@ const KeyRun = memo(
     owner,
     language,
     ctx,
+    blockCtx,
+    blockIds,
     selected,
     onSelect,
   }: {
@@ -214,6 +242,9 @@ const KeyRun = memo(
     owner?: string;
     language: LanguageMode;
     ctx?: EditContext;
+    /** `ctx` with the block handles, for the nodes that are document blocks (`documentBlockOf`). */
+    blockCtx?: EditContext;
+    blockIds: ReadonlySet<string>;
     /** Flattened selection state the ctx reads at render time (see `ItemBody`). */
     ctxStamp: string;
     selected: boolean;
@@ -224,7 +255,7 @@ const KeyRun = memo(
         key={index}
         node={node}
         language={language}
-        ctx={editable(node) ? ctx : undefined}
+        ctx={documentBlockOf(node, blockIds) ? blockCtx : editable(node) ? ctx : undefined}
         tableContinues={continues?.[index]}
         tableJoinsAbove={index === 0 && joins}
       />
@@ -266,7 +297,9 @@ const KeyRun = memo(
     prev.language === next.language &&
     prev.selected === next.selected &&
     prev.ctxStamp === next.ctxStamp &&
-    (prev.ctx === undefined) === (next.ctx === undefined),
+    prev.blockIds === next.blockIds &&
+    (prev.ctx === undefined) === (next.ctx === undefined) &&
+    (prev.blockCtx === undefined) === (next.blockCtx === undefined),
 );
 
 export function AnswerKeyPreview({
@@ -281,6 +314,7 @@ export function AnswerKeyPreview({
   onPageStarts,
   paperSheets,
   part,
+  tools,
 }: {
   worksheet: Worksheet;
   language: LanguageMode;
@@ -312,6 +346,11 @@ export function AnswerKeyPreview({
   onSelectQuestion?: (questionId?: string) => void;
   /** Commit an in-place edit. Omit to render read-only (print preview, a newer file). */
   onEdit?: (target: EditTarget, next: BiText) => void;
+  /**
+   * The paper's page tools (k-0638): its format bar, fraction, table tools and block
+   * handles, so an answer is edited here exactly as on the paper. Read with `onEdit`.
+   */
+  tools?: KeyEditingTools;
 }) {
   const km = useMessages(ANSWER_KEY_PREVIEW_MESSAGES);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -354,6 +393,19 @@ export function AnswerKeyPreview({
   const [selectedElement, setSelectedElement] = useState<
     { target: EditTarget; side: "en" | "zh" } | undefined
   >();
+  // The page's selection state, as the paper keeps it (§ `Preview`): the characters selected
+  // in the open field, a bar click in flight, the fraction dialog, the selected figure.
+  const [textSelection, setTextSelection] = useState<TextSelection | undefined>();
+  const [formatting, setFormatting] = useState(false);
+  const fraction = useFractionDialog();
+  const [selectedBlockId, setSelectedBlockId] = useState<string | undefined>();
+  const activeCell = useWorksheetStore((s) => s.activeCell);
+  const setActiveCell = useWorksheetStore((s) => s.setActiveCell);
+  const cellSelection = useWorksheetStore((s) => s.cellSelection);
+  const setCellSelection = useWorksheetStore((s) => s.setCellSelection);
+  const { cellRange, formatCellRange } = useCellRange(worksheet);
+  const blockIds = useMemo(() => documentBlockIds(worksheet), [worksheet]);
+  const editingTools = onEdit && !measureOnly && !part ? tools : undefined;
 
   const selectOwner = (target: EditTarget) => {
     const owner = targetQuestionId(worksheet, target);
@@ -372,6 +424,7 @@ export function AnswerKeyPreview({
         onEditKeepingSelection: write,
         onSelectElement: (target, side) => {
           setSelectedElement({ target, side });
+          setSelectedBlockId(undefined);
           selectOwner(target);
         },
         // Enter and Backspace as on the paper (k-0200, § `fieldEnter`). Where the layout
@@ -384,11 +437,29 @@ export function AnswerKeyPreview({
         onClearSelection: () => setSelectedElement(undefined),
         isSelected: (target, side) =>
           selectedElement?.side === side && sameTarget(selectedElement.target, target),
+        ...(editingTools
+          ? {
+              textSelection,
+              onTextSelectionChange: setTextSelection,
+              onOpenFraction: editingTools.onInsertRuns
+                ? (target: EditTarget, side: "en" | "zh", range: { start: number; end: number }) => {
+                    const found = fractionAt(editingTools.textOf?.(target)?.[side], range.start);
+                    if (!found) return;
+                    fraction.open({ target, side, start: found.start, end: found.end, initial: { num: found.num, den: found.den } });
+                  }
+                : undefined,
+              keepEditing: formatting || fraction.edit !== undefined,
+            }
+          : {}),
       }
     : undefined;
-  const ctxStamp = selectedElement
-    ? `${JSON.stringify(selectedElement.target)}|${selectedElement.side}`
-    : "";
+  const ctxStamp = [
+    selectedElement ? `${JSON.stringify(selectedElement.target)}|${selectedElement.side}` : "",
+    formatting ? "1" : "0",
+    activeCell ? JSON.stringify(activeCell) : "",
+    cellSelection ? JSON.stringify(cellSelection) : "",
+    selectedBlockId ?? "",
+  ].join("·");
   const select = (questionId: string) => onSelectQuestion?.(questionId);
 
   // Page geometry from the model the exporter reads; the footer is one page-number row.
@@ -410,6 +481,82 @@ export function AnswerKeyPreview({
   const fontFamily = `${cssFontFamilies(worksheet.fonts)}, serif`;
   const fontSize = worksheet.baseFontSize !== undefined ? { fontSize: `${worksheet.baseFontSize}pt` } : {};
 
+  // Fit the true-size sheet to the column, times the reader's zoom (as the paper does).
+  const [fitScale, setFitScale] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const scale = fitScale * zoom;
+
+  // The printable text column in page pixels: the widest a figure may be dragged.
+  const contentWidthPx = Math.round(
+    (pageWidthMm - twipsToMm(setup.margins.left) - twipsToMm(setup.margins.right)) * MM_TO_PX,
+  );
+  /*
+   * The block handles, as the paper hands them out (§ `Preview` ctx): a cell selects the
+   * question holding its table, a figure is selected to resize, open or delete it.
+   */
+  const blockCtx: EditContext | undefined =
+    ctx && editingTools
+      ? {
+          ...ctx,
+          activeCell,
+          onActivateCell: (cell) => {
+            setActiveCell(cell);
+            if (cell) {
+              setSelectedBlockId(undefined);
+              selectOwner({ kind: "blockText", blockId: cell.blockId });
+            }
+          },
+          cellSelection,
+          onSelectCells: setCellSelection,
+          tableColumns:
+            editingTools.onResizeTableColumn && editingTools.onResizeTableEdge && editingTools.onResizeTableRow
+              ? {
+                  scale,
+                  onResizeColumn: editingTools.onResizeTableColumn,
+                  onResizeEdge: editingTools.onResizeTableEdge,
+                  onResizeRow: editingTools.onResizeTableRow,
+                }
+              : undefined,
+          tableGrid:
+            editingTools.onInsertTableRow &&
+            editingTools.onRemoveTableRow &&
+            editingTools.onInsertTableColumn &&
+            editingTools.onRemoveTableColumn
+              ? {
+                  scale,
+                  onInsertRow: editingTools.onInsertTableRow,
+                  onRemoveRow: editingTools.onRemoveTableRow,
+                  onInsertColumn: editingTools.onInsertTableColumn,
+                  onRemoveColumn: editingTools.onRemoveTableColumn,
+                }
+              : undefined,
+          resize: editingTools.onResizeBlock
+            ? {
+                scale,
+                maxWidthPx: contentWidthPx,
+                selectedBlockId,
+                onSelectBlock: (blockId) => {
+                  setSelectedBlockId(blockId);
+                  setSelectedElement(undefined);
+                  setActiveCell(undefined);
+                  selectOwner({ kind: "blockText", blockId });
+                },
+                onOpenBlock: editingTools.onOpenBlock,
+                onResizeBlock: editingTools.onResizeBlock,
+              }
+            : undefined,
+        }
+      : undefined;
+
+  // Delete / Backspace and Escape on the selected text or figure, as on the paper.
+  usePageSelectionKeys({
+    selectedElement: editingTools ? selectedElement : undefined,
+    clearElement: () => setSelectedElement(undefined),
+    selectedBlockId: editingTools ? selectedBlockId : undefined,
+    clearBlock: () => setSelectedBlockId(undefined),
+    onDelete: editingTools?.onDelete,
+  });
+
   const keyRun = (run: (typeof runs)[number], nodes: RenderNode[], joins?: boolean) => (
     <KeyRun
       nodes={nodes}
@@ -418,6 +565,8 @@ export function AnswerKeyPreview({
       owner={run.owner}
       language={language}
       ctx={ctx}
+      blockCtx={blockCtx}
+      blockIds={blockIds}
       ctxStamp={ctxStamp}
       selected={run.owner !== undefined && run.owner === selectedQuestionId}
       onSelect={select}
@@ -482,10 +631,6 @@ export function AnswerKeyPreview({
     onSheets?.(pages.length);
   }, [onSheets, pages.length]);
 
-  // Fit the true-size sheet to the column, times the reader's zoom (as the paper does).
-  const [fitScale, setFitScale] = useState(1);
-  const [zoom, setZoom] = useState(1);
-  const scale = fitScale * zoom;
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
@@ -569,6 +714,8 @@ export function AnswerKeyPreview({
                 // A drag-select in an open point released on blank paper is the editor's (k-0484).
                 if (editorClick(event) || !isBlankAreaClick(event.target)) return;
                 setSelectedElement(undefined);
+                setSelectedBlockId(undefined);
+                if (editingTools) setActiveCell(undefined);
                 onSelectQuestion?.(undefined);
               }}
             >
@@ -641,6 +788,24 @@ export function AnswerKeyPreview({
           </div>
         ))}
       </div>
+
+      {editingTools && (
+        <PageFormatBars
+          containerRef={containerRef}
+          worksheet={worksheet}
+          selectedElement={selectedElement}
+          onCloseElement={() => setSelectedElement(undefined)}
+          textSelection={textSelection}
+          setFormatting={setFormatting}
+          fraction={fraction}
+          cellRange={cellRange}
+          formatCellRange={formatCellRange}
+          figureBlockId={selectedBlockId}
+          // The key edits no MC option or statement as a paragraph of its own.
+          alignOnlyAlignable={() => false}
+          {...editingTools}
+        />
+      )}
 
       {/* The measurement probe: the same runs at true content width, as the paper's.
           Zero-height and clipped, or it scrolls the window (and prints blank pages). */}

@@ -54,7 +54,6 @@ import {
 } from '@/components/ui';
 import { TableSizePicker } from '@/components/ui/TableSizePicker';
 import { BiTextField } from './BiTextField';
-import type { FieldTranslate } from '@/components/translate/fieldFill';
 import { CaptionField } from './CaptionField';
 import { biExcerpt, ExcerptRow } from './panelRows';
 import { DiagramEditor } from './DiagramEditor';
@@ -98,13 +97,12 @@ interface Props {
    */
   nested?: boolean;
   /**
-   * A model answer's blocks (u-0c5q): teacher-only, so not on the page a teacher is
-   * usually looking at. Paragraphs are typed here, in a field like the answer text above
-   * them (`label` names each one, `translate` gives it the inline AI fill), instead of
-   * being an address of text typed on the page; and "+ Source" is withheld — a DRQ source
-   * panel belongs to the question, and its letter would count among the stem's.
+   * A model answer's blocks (u-0c5q): teacher-only. Edited exactly as a question's content
+   * (k-0638) — a paragraph is an address of text typed on the page, which a click shows,
+   * turning the Student view to Teacher first (`revealTeacherField`). Only "+ Source" is
+   * withheld: a DRQ source belongs to the question, and its letter counts among the stem's.
    */
-  answer?: { label: string; translate?: FieldTranslate };
+  answer?: boolean;
   /**
    * What comes first in the list, before the blocks (u-7vm4): a model answer's opening text
    * (`answer`), so the answer reads as one list — its text, then whatever follows — like a
@@ -262,26 +260,6 @@ export function BlockEditor({
       {lead}
 
       {blocks.map((block, index) => {
-        if (block.kind === 'paragraph' && answer) {
-          return (
-            <div
-              key={block.id}
-              data-edit-target={editTargetKey({ kind: 'blockText', blockId: block.id })}
-              className="group/block flex items-start gap-1"
-            >
-              <div className="min-w-0 flex-1">
-                <BiTextField
-                  ariaLabel={answer.label}
-                  translate={answer.translate}
-                  value={block.text}
-                  rows={1}
-                  onChange={(text) => replace(index, { ...block, text })}
-                />
-              </div>
-              {controls(index)}
-            </div>
-          );
-        }
         if (block.kind === 'paragraph') {
           // An address, not a field: the paragraph is typed on the page (§ panelRows).
           return (
@@ -291,6 +269,7 @@ export function BlockEditor({
               text={biExcerpt(block.text, language)}
               targetKey={editTargetKey({ kind: 'blockText', blockId: block.id })}
               actions={controlButtons(index)}
+              teacherOnly={answer}
             />
           );
         }

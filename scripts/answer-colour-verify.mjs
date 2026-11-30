@@ -4,8 +4,9 @@ import { chromium } from 'playwright-core';
 /**
  * Prove in a real browser (u-7vm4) that answers are one free list in the right panel and
  * print in the colour picked in Setup:
- *  - the panel's teacher area heads the answer "Answer": its text first, then its blocks,
- *    one Add row; marking points folded under "Marking points (optional)";
+ *  - the panel's teacher area heads the answer "Answer": its text first (an address of text
+ *    typed on the page, k-0638), then its blocks, one Add row; marking points folded under
+ *    "Marking points (optional)";
  *  - Setup → Answer colour → Green turns the Teacher view's answers green, the Marking
  *    scheme view's too; the Student view still prints none.
  *
@@ -88,8 +89,9 @@ try {
       await page.screenshot({ path: `${OUT}/${label}-panel.png` });
       const text = await area.innerText();
       check(`${label}: the panel heads the answer "${words.answer}"`, text.includes(words.answer));
-      const fields = area.locator('[role="textbox"]');
-      check(`${label}: the answer text is the first field`, (await fields.first().getAttribute('aria-label'))?.startsWith('Answer text') === true);
+      // k-0638: the answer's text is typed on the page; its row is the list's first, an address.
+      const first = area.locator('[data-edit-target]').first();
+      check(`${label}: the answer text is the first row`, /^(partAnswer|subPartAnswer|questionAnswer):/.test((await first.getAttribute('data-edit-target')) ?? ''));
       const fold = area.locator('[data-scheme-editor]').first();
       await fold.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${OUT}/${label}-panel-points.png` });

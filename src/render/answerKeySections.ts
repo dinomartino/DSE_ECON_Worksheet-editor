@@ -5,6 +5,7 @@ import { bi, isBiTextEmpty, plain, provenanceLabel } from '@/model/text';
 import type { BiText, ContentBlock, LanguageMode, LqKeyLayout, McKeyLayout } from '@/model/types';
 import {
   pushGap,
+  markInAnswer,
   renderContentBlocks,
   trailLabel,
   withAnswerLayers,
@@ -697,6 +698,18 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
           ...(row.answerEdit ? { edit: row.answerEdit } : {}),
         }),
       );
+    } else if (context.editing && row.answerEdit) {
+      // No answer yet: typed on the page here too (k-0638), on a line no export receives.
+      nodes.push(
+        inColumn({
+          kind: 'text',
+          style: 'Marking Scheme',
+          text: row.answer ?? { en: [], zh: [] },
+          indent: answerIndent,
+          editOnly: true,
+          edit: row.answerEdit,
+        }),
+      );
     }
     if (row.scheme?.ec) {
       nodes.push(...ecBlock(row.scheme, answerIndent, column, row.schemeAt, language).map((node) =>
@@ -817,6 +830,8 @@ function answerBlockNodes(
   if (blocks.length === 0) return [];
   const nodes: RenderNode[] = [];
   renderContentBlocks(nodes, blocks, style, { indent, language });
+  // In the answer's colour where its words are (k-0638); a handout's black answers stay black.
+  if (style === 'Marking Scheme') markInAnswer(nodes);
   return withAnswerLayers(nodes, { language, version: 'teacher' });
 }
 

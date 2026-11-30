@@ -17,13 +17,13 @@ import type {
 import { createAnswerGraph } from '@/model/answerGraph';
 import { AnswerGraphFields } from './AnswerGraphFields';
 import type { EditorPanelProps } from '@/registry/types';
+import type { EditTarget } from '@/render/ir';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { Button, CheckField, GroupHeader, NumberField, Pill } from '@/components/ui';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { ChevronRightIcon } from '@/components/ui/icons';
-import { BiTextField } from './BiTextField';
 import { BlockEditor } from './BlockEditor';
-import { excerptOfBlocks, MiniNumber, scrollPageTo } from './panelRows';
+import { biExcerpt, ExcerptRow, excerptOfBlocks, MiniNumber, scrollPageTo } from './panelRows';
 import { MarkSchemeEditor } from './MarkSchemeEditor';
 import { SchemeStatusChip } from './SchemeStatusChip';
 import { PageFlowFields } from './PageFlowFields';
@@ -122,17 +122,22 @@ function diagramMenuItem<T extends AnswerOwner>(m: PanelMessages, leaf: T, set: 
 function AnswerBlocks<T extends AnswerOwner & { answer?: BiText }>({
   m,
   leaf,
+  target,
   onChange,
 }: {
   m: PanelMessages;
   leaf: T;
+  /** Where the answer's opening text is typed on the page. */
+  target: EditTarget;
   onChange: (leaf: T) => void;
 }) {
+  const language = useWorksheetStore((s) => s.mode.language);
   /*
-   * One list, as a question's content is (u-7vm4): the answer's opening text (`answer`, which
-   * the AI writer, the answer-sheet import and every older build read) is its first row, the
-   * blocks follow, and the stem's Add row ends it. No template: marking points are optional,
-   * folded below (`MarkSchemeEditor`).
+   * One list, edited exactly as a question's content is (u-7vm4, k-0638): the answer's
+   * opening text (`answer`, which the AI writer, the answer-sheet import and every older
+   * build read) is its first row, the blocks follow, and the stem's Add row ends it. Text is
+   * typed on the page, with the page's format bar; a row is its address. No template:
+   * marking points are optional, folded below (`MarkSchemeEditor`).
    */
   return (
     <BlockEditor
@@ -141,14 +146,14 @@ function AnswerBlocks<T extends AnswerOwner & { answer?: BiText }>({
       label={m.answerBlocks}
       labelHint={m.answerBlocksHint}
       figureWidth={ANSWER_DIAGRAM_WIDTH_PX}
-      answer={{ label: m.answerParagraph, translate: { kind: 'answer' } }}
+      answer
       lead={
-        <BiTextField
-          translate={{ kind: 'answer' }}
-          ariaLabel={m.answerParagraph}
-          value={leaf.answer ?? emptyBiText()}
-          rows={1}
-          onChange={(answer) => onChange({ ...leaf, answer })}
+        <ExcerptRow
+          marker="¶"
+          text={biExcerpt(leaf.answer, language)}
+          emptyHint={m.answerEmpty}
+          targetKey={editTargetKey(target)}
+          teacherOnly
         />
       }
     />
@@ -389,6 +394,7 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
           <AnswerBlocks
             m={m}
             leaf={question}
+            target={{ kind: 'questionAnswer', questionId: question.id }}
             onChange={(next) =>
               onChange(next.answer === question.answer ? answerPatch(next) : { ...answerPatch(next), answer: next.answer })
             }
@@ -769,6 +775,7 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                                   <AnswerBlocks
                                     m={m}
                                     leaf={subPart}
+                                    target={{ kind: 'subPartAnswer', questionId: question.id, partId: part.id, subPartId: subPart.id }}
                                     onChange={(next) =>
                                       patchPart(partIndex, {
                                         subParts: subParts.map((s, i) => (i === subIndex ? next : s)),
@@ -831,6 +838,7 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                     <AnswerBlocks
                       m={m}
                       leaf={part}
+                      target={{ kind: 'partAnswer', questionId: question.id, partId: part.id }}
                       onChange={(next) => setParts(replacePart(question.parts, partIndex, next))}
                     />
                     <MarkSchemeEditor

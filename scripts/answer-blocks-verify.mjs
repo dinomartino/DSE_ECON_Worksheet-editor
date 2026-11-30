@@ -11,7 +11,8 @@ import { chromium } from 'playwright-core';
  * diagram). English at 1440 (mouse), then 中文 at iPad width (1180, touch):
  *  - the Student view shows no trace of any answer; the Teacher view shows every block;
  *  - the right panel's teacher area offers the answer as one list ("Answer", u-7vm4) with the stem's Add row and
- *    lists the old model diagram as a block; Add → Text gives a field typed in the panel,
+ *    lists the old model diagram as a block; Add → Text gives a row whose text is typed on the
+ *    page, as a stem paragraph's is (k-0638),
  *    and what is typed prints on the page (Teacher view) and not on the student copy.
  *
  *   node scripts/answer-blocks-verify.mjs [--url=http://localhost:3000] [--out=/tmp/answer-blocks-verify]
@@ -133,16 +134,24 @@ try {
     check(`${label}: the answer's blocks are listed (table, diagrams)`, (await area.locator('[data-edit-target^="blockText:"]').count()) >= 3, String(await area.locator('[data-edit-target^="blockText:"]').count()));
     check(`${label}: no source panel in an answer`, (await area.getByText(zh ? '資料' : 'Source', { exact: true }).count()) === 0);
 
-    // Add → Text, type into the new field.
-    const before = await area.locator('[role="textbox"]').count();
+    // Add → Text: a new paragraph row, typed on the page as the stem's are (k-0638).
+    const rows = area.locator('[data-edit-target^="blockText:"]');
+    const before = await rows.count();
+    const keysBefore = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-edit-target')));
     await go(area.getByRole('button', { name: words.addText }));
     await page.waitForTimeout(500);
-    const fields = area.locator('[role="textbox"]');
-    check(`${label}: Add → Text gives a field in the panel`, (await fields.count()) > before, `${before} → ${await fields.count()}`);
-    const field = fields.nth(before);
-    await field.click();
-    await page.keyboard.type(words.typed);
-    await page.waitForTimeout(800);
+    const keys = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-edit-target')));
+    const added = keys.find((k) => !keysBefore.includes(k));
+    check(`${label}: Add → Text gives a new row in the answer's list`, keys.length > before && added !== undefined, `${before} → ${keys.length}`);
+    const onPage = page.locator(`#print-root [data-page-target="${added}"] [role="textbox"]`).first();
+    check(`${label}: … with its line on the page to type in`, (await onPage.count()) > 0);
+    await onPage.scrollIntoViewIfNeeded();
+    await go(onPage);
+    await page.waitForTimeout(300);
+    // As an IME commits, whole words: Playwright's key-by-key 中文 is no input a teacher makes.
+    await page.keyboard.insertText(words.typed);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(1600);
     text = await pageText();
     check(`${label}: what is typed prints on the page (Teacher view)`, text.includes(words.typed));
     await page.screenshot({ path: `${OUT}/${label}-typed.png` });

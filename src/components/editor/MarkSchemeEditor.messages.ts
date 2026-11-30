@@ -206,6 +206,15 @@ export const MARK_SCHEME_MESSAGES = defineMessages({
   addLevels: { en: 'Add level descriptors', zh: '加入等級描述' },
   addEc: { en: 'Add effective communication', zh: '加入有效溝通' },
   removeScheme: { en: 'Remove marking scheme', zh: '移除評分方案' },
+  /** Lay the points out again in another pattern, keeping their words (k-0638). */
+  relayoutAs: {
+    en: (pattern: string) => `Lay out as: ${pattern}`,
+    zh: (pattern: string) => `改用版式：${pattern}`,
+  },
+  relayoutHint: {
+    en: 'keeps every point’s words and figures',
+    zh: '保留每個要點的文字和圖表',
+  },
   markingScheme: { en: 'Marking scheme', zh: '評分方案' },
   teacherVersion: { en: '· teacher version', zh: '· 教師版' },
   mismatch: {

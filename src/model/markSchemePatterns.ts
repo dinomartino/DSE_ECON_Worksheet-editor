@@ -1,7 +1,7 @@
 import { newId } from './factories';
 import { createMarkEc, HKEAA_EC_MAX } from './markScheme';
 import type { MarkGroup, MarkPoint, MarkScheme } from './markSchemeTypes';
-import { bi, emptyBiText } from './text';
+import { bi, emptyBiText, isBiTextEmpty, plain } from './text';
 import type { BiText } from './types';
 
 /**
@@ -137,4 +137,76 @@ export function createSchemeFromPattern(id: SchemePatternId, marks: number | und
       );
     }
   }
+}
+
+/** Whether a point carries anything a teacher made: words, `/` alternatives or figures. */
+function pointHasWork(point: MarkPoint): boolean {
+  return (
+    !isBiTextEmpty(point.text) ||
+    (point.alternatives ?? []).some((alternative) => !isBiTextEmpty(alternative)) ||
+    (point.blocks ?? []).length > 0
+  );
+}
+
+/** The pattern headings, which a switch replaces rather than keeps (they are the pattern's, not the teacher's). */
+function isPatternHeading(heading: BiText | undefined): boolean {
+  return Object.values(SCHEME_HEADINGS).some(
+    (known) => plain(known.en) === plain(heading?.en) && plain(known.zh) === plain(heading?.zh),
+  );
+}
+
+/**
+ * `scheme` laid out again in pattern `id`, sized to `marks` (k-0638): the shape switches,
+ * nothing typed is lost. A layout is a starting shape, never a lock, so a teacher may
+ * re-apply it or try another after the words are in.
+ *
+ * - every point that holds words, `/` alternatives or figures moves into the new shape's
+ *   points in order, keeping its id and all it holds and taking the new point's mark;
+ *   points left over join the new last group with their own marks;
+ * - a group heading the teacher wrote (not one of the patterns' own) carries over by position;
+ * - level descriptors carry by position, and levels or an EC row with words are kept even
+ *   when the new shape has none; the new shape's display and content mark apply.
+ */
+export function reshapeScheme(scheme: MarkScheme, id: SchemePatternId, marks: number | undefined): MarkScheme {
+  const built = createSchemeFromPattern(id, marks);
+  const oldGroups = scheme.routes.flatMap((route) => route.groups);
+  const work = oldGroups.flatMap((g) => g.points).filter(pointHasWork);
+  let next = 0;
+  const routes = built.routes.map((route) => ({
+    ...route,
+    groups: route.groups.map((g, groupIndex) => {
+      const own = oldGroups[groupIndex]?.heading;
+      const heading = own && !isBiTextEmpty(own) && !isPatternHeading(own) ? own : g.heading;
+      return {
+        ...g,
+        ...(heading ? { heading } : {}),
+        points: g.points.map((fresh) => {
+          const old = work[next];
+          if (!old) return fresh;
+          next += 1;
+          const { marks: _oldMarks, ...kept } = old;
+          void _oldMarks;
+          return fresh.marks === undefined ? kept : { ...kept, marks: fresh.marks };
+        }),
+      };
+    }),
+  }));
+  const rest = work.slice(next);
+  if (rest.length > 0) {
+    const route = routes[routes.length - 1];
+    const last = route.groups[route.groups.length - 1];
+    route.groups[route.groups.length - 1] = { ...last, points: [...last.points, ...rest] };
+  }
+
+  const out: MarkScheme = { ...built, routes };
+  const oldLevels = scheme.levels ?? [];
+  if (built.levels) {
+    out.levels = built.levels.map((level, index) =>
+      oldLevels[index] && !isBiTextEmpty(oldLevels[index].descriptor) ? { ...level, descriptor: oldLevels[index].descriptor } : level,
+    );
+  } else if (oldLevels.some((level) => !isBiTextEmpty(level.descriptor))) {
+    out.levels = oldLevels;
+  }
+  if (scheme.ec && (built.ec || scheme.ec.descriptors.some((row) => !isBiTextEmpty(row.text)))) out.ec = scheme.ec;
+  return out;
 }

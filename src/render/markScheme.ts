@@ -14,7 +14,7 @@ import {
 import type { MarkGroup, MarkPoint, MarkScheme } from '@/model/markSchemeTypes';
 import { bi, isBiTextEmpty } from '@/model/text';
 import type { BiText, ContentBlock, LanguageMode, RichText } from '@/model/types';
-import { renderContentBlocks, type EditSegment, type EditTarget, type RenderNode, type SchemeAddress, type TextNode } from './ir';
+import { markInAnswer, renderContentBlocks, type EditSegment, type EditTarget, type RenderNode, type SchemeAddress, type TextNode } from './ir';
 
 /**
  * A marking scheme as IR, in HKEAA layout: one paragraph per point with its mark in the
@@ -283,6 +283,8 @@ export function renderMarkScheme(
       ...(options.teacherOnly ? { teacherOnly: true } : {}),
       ...(options.language ? { language: options.language } : {}),
     });
+    // A point's table or diagram prints in the answer colour, as its words do (k-0638).
+    markInAnswer(nodes.slice(start));
     // The blank line a table opens with keeps with it too: a plain blank is where the keep
     // chain would break, leaving the point's "(1)" at a sheet's foot and its table on the
     // next (k-0607, found by the answer-key packing property).
