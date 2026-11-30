@@ -216,6 +216,7 @@ import {
   type ArrowDirection,
   type TextSelection,
 } from "./InlineEditable";
+import { useFieldReveal } from "./fieldReveal";
 import { spacedLineTwips } from "@/render/lineBox";
 import { ResizableBlock } from "./ResizableBlock";
 import { ResizableRows } from "./ResizableRows";
@@ -442,6 +443,12 @@ function richNodes(
   quietPrompt?: boolean,
   /** Single-side call whose side prints nothing: its prompt floats (§ `floating`). */
   floatSide?: boolean,
+  /**
+   * An answer field nobody is working in (u-mezw): its empty sides show nothing at all,
+   * as they print. An in-flow side keeps its line with an invisible filler, a floating
+   * side is left out; the prompt comes back once the field is engaged (§ `answerField`).
+   */
+  silent?: boolean,
 ) {
   if (!text) return null;
 
@@ -507,10 +514,12 @@ function richNodes(
       sideKey === "en"
         ? [pm.addEnglishLong, pm.addEnglishShort]
         : [pm.addChineseLong, pm.addChineseShort];
+    if (silent) return "\u200B";
     return compactPlaceholder ? "·" : quietPrompt || floating ? short : long;
   };
 
   if (language === "en" || language === "zh") {
+    if (silent && floatSide) return null;
     return editable(language, prompt(language, floatSide), floatSide);
   }
 
@@ -544,7 +553,7 @@ function richNodes(
   return (
     <>
       {editable(shown, prompt(shown))}
-      {!widthFilled && editable(floated, prompt(floated, true), true)}
+      {!widthFilled && !silent && editable(floated, prompt(floated, true), true)}
     </>
   );
 }
@@ -559,6 +568,7 @@ function segmentNodes(
   language: LanguageMode,
   ctx: EditContext,
   quietPrompt: boolean,
+  silent = false,
 ) {
   /*
    * A side that prints nothing (no pieces, or every piece empty) opens no line: only its
@@ -578,7 +588,7 @@ function segmentNodes(
             <Fragment key={`${key}-${index}`}>
               {"runs" in segment
                 ? runSpans(segment.runs, `${key}-${index}`)
-                : richNodes(segment.value, key, segment.edit, ctx, undefined, undefined, false, quietPrompt, float)}
+                : richNodes(segment.value, key, segment.edit, ctx, undefined, undefined, false, quietPrompt, float, silent)}
             </Fragment>
           ),
         )}
@@ -911,6 +921,12 @@ export interface EditContext {
   onClearSelection: () => void;
   isSelected: (target: EditTarget, side: "en" | "zh") => boolean;
   /**
+   * The field a panel row just asked the page to open (`editTargetKey`), before it is
+   * selected: an answer line that is drawn only while engaged needs to exist to be opened
+   * (§ `answerField`, `scrollPageTo`).
+   */
+  revealedTarget?: string;
+  /**
    * The characters selected inside the field being edited, so the format toolbar can
    * act on a range rather than on the whole element (§ per-run formatting).
    *
@@ -1121,6 +1137,50 @@ function formatStyle(format: TextFormat | undefined): React.CSSProperties {
   };
 }
 
+/**
+ * Answer editing shows what prints (u-mezw, "what you see is what you get"). An answer,
+ * a marking point, a scheme heading or a teacher's note that is empty prints nothing, so
+ * on the page it shows nothing either: no "Add English" prompt, and an `editOnly` line
+ * (an empty answer or point, kept only to be typed in) takes no room at all. Both come
+ * back while the field is engaged, as an empty table cell's editor does: selected on
+ * either side, or just asked for by a panel row (`EditContext.revealedTarget`).
+ */
+function answerField(node: { editOnly?: true; teacherOnly?: boolean; style: NodeStyle }): boolean {
+  return node.editOnly === true || node.teacherOnly === true || node.style === "Marking Scheme";
+}
+
+/** Whether any field of this paragraph or row cell is being worked in (§ `answerField`). */
+function engaged(
+  node: { edit?: EditTarget; segments?: TextNode["segments"] },
+  ctx: EditContext | undefined,
+): boolean {
+  if (!ctx) return false;
+  const targets = node.segments
+    ? [...node.segments.en, ...node.segments.zh].flatMap((segment) => ("edit" in segment ? [segment.edit] : []))
+    : node.edit
+      ? [node.edit]
+      : [];
+  return targets.some(
+    (target) =>
+      ctx.isSelected(target, "en") ||
+      ctx.isSelected(target, "zh") ||
+      (ctx.revealedTarget !== undefined && ctx.revealedTarget === editTargetKey(target)),
+  );
+}
+
+/**
+ * A click on a quiet answer line (§ `answerField`) that missed every field: its empty field
+ * shows no prompt to aim at, so the click opens it. Fields with words are clicked as ever.
+ */
+function openQuietField(event: React.MouseEvent<HTMLElement>): void {
+  const field = event.currentTarget.querySelector<HTMLElement>(
+    '[data-field-key][role="textbox"][data-empty-placeholder="true"]',
+  );
+  if (!field || (event.target as Element).closest?.('[data-field-key][role="textbox"]')) return;
+  event.stopPropagation();
+  field.dispatchEvent(new CustomEvent(OPEN_FIELD_EVENT, { detail: { at: "end" } }));
+}
+
 function TextNodeView({
   node,
   language,
@@ -1130,6 +1190,11 @@ function TextNodeView({
   language: LanguageMode;
   ctx?: EditContext;
 }) {
+  // An answer field shows what prints until it is engaged (§ `answerField`).
+  const active = engaged(node, ctx);
+  // A line made only to be typed in prints nothing, so until then it is not drawn.
+  if (node.editOnly && !active) return null;
+  const silent = Boolean(ctx) && answerField(node) && !active;
   // The document's own geometry when a ctx supplies it (the exam paper differs);
   // the default scheme otherwise (§ `listIndentScheme`).
   const indentMap = ctx?.listIndents ?? DEFAULT_INDENT_TWIPS;
@@ -1180,7 +1245,11 @@ function TextNodeView({
           event.stopPropagation();
           field.dispatchEvent(new CustomEvent(OPEN_FIELD_EVENT, { detail: { at: "end" } }));
         }
-      : undefined;
+      : // A quiet empty answer field is a blank line, or nothing after "Level 1:", as it
+        // prints: a click anywhere on the line opens it (§ `openQuietField`).
+        silent
+        ? openQuietField
+        : undefined;
   /*
    * A text that prints nothing in this language still prints a paragraph in Word — the
    * "1." or "A." line of a 中文-only stem in an English copy — and the marker is drawn
@@ -1275,7 +1344,7 @@ function TextNodeView({
         </span>
       )}
       {node.segments && ctx
-        ? segmentNodes(node.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style))
+        ? segmentNodes(node.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style), silent)
         : richNodes(
             node.text,
             language,
@@ -1293,6 +1362,8 @@ function TextNodeView({
              */
             node.edit?.kind === "sourceLabel" || node.edit?.kind === "sourceFootnote",
             QUIET_PROMPT_STYLES.has(node.style),
+            undefined,
+            silent,
           )}
       {emptyLineFiller && <span aria-hidden>{"\u200B"}</span>}
       {trailingBreakFiller && <br aria-hidden />}
@@ -2967,6 +3038,8 @@ export function NodeView({
           <span
             key={index}
             className="min-w-0"
+            // An MC teacher note's empty side shows nothing, as it prints (§ `openQuietField`).
+            onClick={ctx && answerField(node) && !engaged(cell, ctx) ? openQuietField : undefined}
             // A cell's own text, as a paragraph's (see `TextNodeView`): an option in a
             // row layout is "this text", its letter included. No edit target bubbles
             // to the question's box.
@@ -3003,7 +3076,13 @@ export function NodeView({
               <span className="font-medium">{cell.marker}&nbsp;</span>
             )}
             {cell.segments && ctx
-              ? segmentNodes(cell.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style))
+              ? segmentNodes(
+                  cell.segments,
+                  language,
+                  ctx,
+                  QUIET_PROMPT_STYLES.has(node.style),
+                  Boolean(ctx) && answerField(node) && !engaged(cell, ctx),
+                )
               : richNodes(
                   cell.text,
                   language,
@@ -3013,6 +3092,8 @@ export function NodeView({
                   undefined,
                   undefined,
                   QUIET_PROMPT_STYLES.has(node.style),
+                  undefined,
+                  Boolean(ctx) && answerField(node) && !engaged(cell, ctx),
                 )}
           </span>
         ))}
@@ -5566,6 +5647,8 @@ export function Preview({
   const [selectedElement, setSelectedElement] = useState<
     { target: EditTarget; side: "en" | "zh" } | undefined
   >();
+  // A panel row's address to an answer line drawn only while engaged (u-mezw).
+  const revealedTarget = useFieldReveal(Boolean(onEdit) && !measureOnly, containerRef, selectedElement);
 
   /*
    * The characters selected inside the field being edited.
@@ -6415,6 +6498,7 @@ export function Preview({
         onClearSelection: () => setSelectedElement(undefined),
         isSelected: (target, side) =>
           selectedElement?.side === side && sameTarget(selectedElement.target, target),
+        revealedTarget,
         textSelection,
         onTextSelectionChange: setTextSelection,
         onOpenFraction: onInsertRuns
@@ -6550,6 +6634,8 @@ export function Preview({
     scale,
     contentWidthPx,
     selectedBlockId ?? "",
+    // An answer line asked for by a panel row is drawn while it waits (u-mezw).
+    revealedTarget ?? "",
     selectedLayoutId ?? "",
     selectedGraph ? answerGraphKey(selectedGraph) : "",
     // The indent map is derived from the shape, so the shape stands in for it.

@@ -210,6 +210,12 @@ interface WorksheetState {
    * screen, before the editor mounted). The preview takes it and clears it. Editor state.
    */
   blockSelectRequest?: string;
+  /**
+   * A text field (`editTargetKey`) the page should draw and open: a panel row's address
+   * whose answer line is drawn only while engaged (u-mezw, `scrollPageTo`). The page takes
+   * it and clears it. Editor state.
+   */
+  fieldRevealRequest?: string;
   past: Worksheet[];
   future: Worksheet[];
 
@@ -282,6 +288,8 @@ interface WorksheetState {
   setDragQuestionId: (questionId?: string) => void;
   /** Ask the page to select this block; see `blockSelectRequest`. */
   requestBlockSelection: (blockId?: string) => void;
+  /** Ask the page to draw and open this field; see `fieldRevealRequest`. */
+  requestFieldReveal: (targetKey?: string) => void;
 
   // --- Questions --------------------------------------------------------------
   /** Add a question, after `afterId` when given and at the end otherwise. */
@@ -956,6 +964,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       selectedFlowIds: undefined,
       insertAnchorId: undefined,
       blockSelectRequest: undefined,
+      fieldRevealRequest: undefined,
     })),
 
   updateWorksheet: (patch) => get().commit((draft) => ({ ...draft, ...patch })),
@@ -1061,6 +1070,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
   setDragQuestionId: (dragQuestionId) => set({ dragQuestionId }),
   requestBlockSelection: (blockSelectRequest) => set({ blockSelectRequest }),
+  requestFieldReveal: (fieldRevealRequest) => set({ fieldRevealRequest }),
 
   // --- Questions --------------------------------------------------------------
 

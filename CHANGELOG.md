@@ -423,6 +423,12 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **An empty answer or marking point no longer takes room on the page.** On the Teacher and Marking
+  scheme pages, an answer or marking point with no words showed an "Add English" line that never
+  printed, so the page was taller than the Preview and the printed copy. It now shows exactly what
+  prints. The line and its prompt appear only while you work in that answer or point: when you click
+  its row in the right panel, or press Enter after a marking point to start the next one.
+  <!-- zh: **空白的答案或評分要點不再在頁面上佔位。** 以往在教師版及評卷參考頁面上，沒有文字的答案或評分要點會顯示一行「加入英文」，但這行不會印出，令頁面比預覽及列印本更長。現在頁面與列印完全相同。只有在你編輯該答案或要點時（在右側面板按其列，或在評分要點後按 Enter 開始下一點），該行及提示才會出現。 -->
 - **A marking point's table no longer starts a page without its point.** When a point held a table,
   the page could break between the point's line and the table, leaving "(1)" at the foot of one page
   and its table on the next. The line and its table now move together, in the marking scheme and the

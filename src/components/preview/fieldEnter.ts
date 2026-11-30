@@ -72,8 +72,13 @@ export function fieldEnter(
         return;
       }
       const id = newId();
-      flushSync(() => store.commit((draft) => splitSchemePoint(draft, target, side, range.start, range.end, id)));
-      openFieldWhenReady(editTargetKey({ ...target, pointId: id }), side, "start");
+      const key = editTargetKey({ ...target, pointId: id });
+      // The new point is empty, so its line is drawn only once asked for (u-mezw, `fieldReveal.ts`).
+      flushSync(() => {
+        store.requestFieldReveal(key);
+        store.commit((draft) => splitSchemePoint(draft, target, side, range.start, range.end, id));
+      });
+      openFieldWhenReady(key, side, "start");
     };
   }
   if (target.kind === "mcqOption" || target.kind === "mcqStatement") {
@@ -139,13 +144,15 @@ export function fieldJoin(target: EditTarget, side: Side, direction: "backward" 
     if (!joinSchemePoint(store.worksheet, target, side, direction)) return undefined;
     return () => {
       let landing: { pointId: string; caret: number } | undefined;
-      flushSync(() =>
+      flushSync(() => {
         store.commit((draft) => {
           const joined = joinSchemePoint(draft, target, side, direction);
           landing = joined;
           return joined?.worksheet ?? draft;
-        }),
-      );
+        });
+        // Two empty points joined stay empty: drawn for the caret (u-mezw, `fieldReveal.ts`).
+        if (landing) store.requestFieldReveal(editTargetKey({ ...target, pointId: landing.pointId }));
+      });
       if (landing) openFieldWhenReady(editTargetKey({ ...target, pointId: landing.pointId }), side, landing.caret);
     };
   }

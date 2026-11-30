@@ -42,6 +42,7 @@ import { answerColourStyle } from "@/model/answerColour";
 import { useWorksheetStore } from "@/store/worksheetStore";
 import { PageFormatBars, useCellRange, useFractionDialog, usePageSelectionKeys, type PageFormatHandlers } from "./PageFormatBars";
 import type { TextSelection } from "./InlineEditable";
+import { useFieldReveal } from "./fieldReveal";
 
 /**
  * The Marking scheme view: the answer key (`render/answerKey.ts`) on real sheets.
@@ -393,6 +394,8 @@ export function AnswerKeyPreview({
   const [selectedElement, setSelectedElement] = useState<
     { target: EditTarget; side: "en" | "zh" } | undefined
   >();
+  // A panel row's address to an answer line drawn only while engaged (u-mezw).
+  const revealedTarget = useFieldReveal(Boolean(onEdit) && !measureOnly, containerRef, selectedElement);
   // The page's selection state, as the paper keeps it (§ `Preview`): the characters selected
   // in the open field, a bar click in flight, the fraction dialog, the selected figure.
   const [textSelection, setTextSelection] = useState<TextSelection | undefined>();
@@ -437,6 +440,7 @@ export function AnswerKeyPreview({
         onClearSelection: () => setSelectedElement(undefined),
         isSelected: (target, side) =>
           selectedElement?.side === side && sameTarget(selectedElement.target, target),
+        revealedTarget,
         ...(editingTools
           ? {
               textSelection,
@@ -459,6 +463,8 @@ export function AnswerKeyPreview({
     activeCell ? JSON.stringify(activeCell) : "",
     cellSelection ? JSON.stringify(cellSelection) : "",
     selectedBlockId ?? "",
+    // An answer line asked for by a panel row is drawn while it waits (u-mezw).
+    revealedTarget ?? "",
   ].join("·");
   const select = (questionId: string) => onSelectQuestion?.(questionId);
 

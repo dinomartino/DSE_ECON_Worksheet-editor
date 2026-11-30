@@ -24,9 +24,14 @@ import { PANEL_ROWS_MESSAGES } from './panelRows.messages';
  * sidebar and "nearest" routinely leaves the target under the toolbar.
  */
 export function scrollPageTo(targetKey: string): void {
-  document
-    .querySelector(`#print-root [data-page-target="${CSS.escape(targetKey)}"]`)
-    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const shown = document.querySelector(`#print-root [data-page-target="${CSS.escape(targetKey)}"]`);
+  if (shown) {
+    shown.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  // Not on the page: an empty answer or marking point, drawn only while engaged (u-mezw).
+  // The page draws it, scrolls to it and opens it to type in.
+  useWorksheetStore.getState().requestFieldReveal(targetKey);
 }
 
 /**

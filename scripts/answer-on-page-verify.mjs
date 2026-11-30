@@ -7,7 +7,8 @@ import { chromium } from 'playwright-core';
  *  - the Marking scheme view gives the answer text the page's format bar, and Bold sticks;
  *  - an answer table's cell gets the format bar and the table tools, an answer diagram the
  *    figure tools; the table's words and rules print in the answer colour;
- *  - an empty answer has a line on the Teacher page to type in, and typing there saves;
+ *  - an empty answer draws no line on the Teacher page (as it prints, u-mezw); its panel
+ *    row draws the line and opens it, and typing there saves;
  *  - in the Student view, the panel's answer row turns the page to Teacher and shows it.
  *
  *   node scripts/answer-on-page-verify.mjs [--url=http://localhost:3000] [--out=/tmp/answer-on-page-verify]
@@ -121,21 +122,29 @@ try {
       check(`${label}: an answer diagram is selectable in the key`, false, 'no [data-figure-block="ab026"]');
     }
 
-    // 4. The Teacher page: the unanswered part has a line; typing there saves.
+    // 4. The Teacher page: the unanswered part prints nothing, so it draws no line (u-mezw);
+    //    its panel row draws the line and opens it, and typing there saves.
     await go(page.getByText(words.teacher, { exact: true }).first());
     await page.waitForTimeout(1200);
     const line = page.locator('#print-root [data-page-target="partAnswer:zz1"]').first();
-    check(`${label}: an empty answer has a line on the Teacher page`, (await line.count()) > 0);
-    if ((await line.count()) > 0) {
-      await line.scrollIntoViewIfNeeded();
-      await go(line.locator('[role="textbox"]').first());
-      await page.waitForTimeout(400);
+    check(`${label}: an empty answer draws no line on the Teacher page, as it prints`, (await line.count()) === 0);
+    await go(page.locator('#print-root').getByText(zh ? '解釋變化。' : 'Explain the change.').first());
+    await page.waitForTimeout(800);
+    await page.keyboard.press('Escape');
+    const emptyRow = page.locator('[data-edit-target="partAnswer:zz1"] > button').filter({ hasText: '¶' }).first();
+    if ((await emptyRow.count()) > 0) {
+      await emptyRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await go(emptyRow);
+      await page.waitForTimeout(1200);
+      check(`${label}: its panel row draws the line to type in`, (await line.count()) > 0);
       await page.keyboard.type(zh ? '需求上升。' : 'Demand rises.');
       await page.keyboard.press('Escape');
       await page.waitForTimeout(2000);
       const typed = part(await stored(), 'zz1').answer;
       check(`${label}: typing on that line saves the answer`, JSON.stringify(typed ?? {}).includes(zh ? '需求上升' : 'Demand rises'), JSON.stringify(typed));
       await page.screenshot({ path: `${OUT}/${label}-teacher-typed.png` });
+    } else {
+      check(`${label}: the empty answer has a panel row`, false);
     }
 
     // 5. The Student view: the panel's answer row turns the page to Teacher.
