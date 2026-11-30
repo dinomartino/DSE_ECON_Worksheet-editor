@@ -259,6 +259,7 @@ import { scopeFromSelection } from "@/assist/scope";
 import { coverWatermark, sheetWatermarks, watermarkOf, withCoverWatermark, withSheetWatermark, withCenteredPlacement, withFittedPlacement, isFitted } from "@/model/watermark";
 import { SheetWatermarkToggle, WatermarkAdjuster, WatermarkLayer } from "./WatermarkLayer";
 import { isPanelOnlyDiagram } from "@/model/diagram";
+import { answerColourStyle } from "@/model/answerColour";
 
 // Re-exported so the page rail keeps importing the type from the component that
 // publishes it, rather than having to know pagination is factored out.
@@ -700,7 +701,8 @@ const STYLE_CLASS: Record<string, string> = {
   "Table Caption": "text-center italic paper-line-10",
   "Image Caption": "text-center italic paper-line-10",
   Answer: "font-bold text-red-700 dark:text-red-400",
-  "Marking Scheme": "text-[#4a30c2] ml-4",
+  // The document's answer colour (`model/answerColour.ts`), set on each sheet as `--answer-colour`.
+  "Marking Scheme": "text-[color:var(--answer-colour,#4a30c2)] ml-4",
   Body: "",
 };
 
@@ -8012,6 +8014,7 @@ export function Preview({
       ...(worksheet.baseFontSize !== undefined
         ? { fontSize: `${worksheet.baseFontSize}pt` }
         : {}),
+      ...answerColourStyle(worksheet),
     };
   };
 

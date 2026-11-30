@@ -396,6 +396,8 @@ export const SCRAMBLED_KEYS: ReadonlySet<string> = new Set([
   // A past-paper copy's origin (`lineage.pastPaper`, k-0559): scrambled like any free text; the copy then reads as edited.
   'tag',
   'key',
+  // The answer colour (u-7vm4): the safe choice; scrambled into no colour, it reads as the standard blue (`answerColourOf`).
+  'answerColor',
 ]);
 
 /**

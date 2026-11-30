@@ -73,6 +73,7 @@ import {
 } from './package';
 import { formatRunOptions, lineBreak, rFonts, richTextRuns, run, runProperties } from './runs';
 import { buildStylesXml, DEFAULT_BASE_FONT_SIZE_PT, exactLineFor, FIXED_LINE_TWIPS, justifiedStyleIds, STYLE_IDS, withBodyStyleVariant } from './styles';
+import { answerColourOf } from '@/model/answerColour';
 
 /**
  * .docx export orchestration (§7). Consumes the neutral render IR, so it does not
@@ -665,6 +666,7 @@ function buildParts(
       // and a byte-identical styles.xml (§ `Worksheet.baseFontSize`).
       baseFontSize: worksheet.baseFontSize,
       justifyText: worksheet.justifyText,
+      answerColour: answerColourOf(worksheet),
     }),
     numberingXml: buildNumberingXml(streams, fonts, listIndentScheme(documentShape(worksheet))),
     headerFooter,
@@ -850,7 +852,7 @@ function buildAnswerKeyParts(
       differentFirstPage: false,
       edgeOffsets: headerFooterOffsets(setup.margins, marksHead ? BAND_ROW_TWIPS : 0, BAND_ROW_TWIPS),
     }),
-    stylesXml: buildStylesXml(fonts, { baseFontSize: worksheet.baseFontSize }),
+    stylesXml: buildStylesXml(fonts, { baseFontSize: worksheet.baseFontSize, answerColour: answerColourOf(worksheet) }),
     numberingXml: buildNumberingXml([], fonts, listIndentScheme(documentShape(worksheet))),
     headerFooter: {
       ...(marksHead
@@ -950,7 +952,12 @@ function buildCombinedAnswerKeyParts(
   const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   return {
     documentXml: buildDocumentXml(body, answerKeySection(worksheets[worksheets.length - 1], head !== undefined)),
-    stylesXml: buildStylesXml(fonts, { baseFontSize: first.baseFontSize, variantBaseSizes: [...variants] }),
+    // One styles.xml for the whole key: the first paper's answer colour colours every part.
+    stylesXml: buildStylesXml(fonts, {
+      baseFontSize: first.baseFontSize,
+      variantBaseSizes: [...variants],
+      answerColour: answerColourOf(first),
+    }),
     numberingXml: buildNumberingXml([], fonts, listIndentScheme(documentShape(first))),
     headerFooter: {
       ...(head

@@ -31,6 +31,7 @@ import {
 import { spacedLineTwips } from '@/render/lineBox';
 import { renderWorksheet } from '@/render/worksheet';
 import type { DiagramImageMap } from './diagramImage';
+import { answerColourCss } from '@/model/answerColour';
 
 /**
  * Clipboard "Copy for Word" (§7.7).
@@ -127,6 +128,17 @@ export function richHtml(text: BiText | undefined, language: LanguageMode): stri
   return en && zh ? `${en}<br/>${zh}` : en || zh;
 }
 
+/**
+ * Where the `Marking Scheme` style's colour goes in the HTML below: every way out
+ * (`worksheetClipboardHtml`, `questionClipboardNodes`) swaps it for the document's answer
+ * colour (u-7vm4, `model/answerColour.ts`), so a paste prints answers as the page does.
+ */
+const ANSWER_COLOUR_TOKEN = '#ANSWER-COLOUR';
+
+function withAnswerColour(html: string, worksheet: Worksheet): string {
+  return html.replaceAll(ANSWER_COLOUR_TOKEN, answerColourCss(worksheet));
+}
+
 /** Inline styles per node style; Word's HTML paste honours these. */
 const NODE_CSS: Record<string, string> = {
   'Worksheet Title': 'font-size:16pt;font-weight:bold;text-align:center;',
@@ -141,7 +153,8 @@ const NODE_CSS: Record<string, string> = {
   'Table Caption': 'font-size:10pt;font-style:italic;text-align:center;',
   'Image Caption': 'font-size:10pt;font-style:italic;text-align:center;',
   Answer: 'font-weight:bold;color:#C00000;',
-  'Marking Scheme': 'color:#1F4E79;margin-left:18pt;',
+  // A token, made the document's answer colour by `withAnswerColour` at each way out.
+  'Marking Scheme': `color:${ANSWER_COLOUR_TOKEN};margin-left:18pt;`,
   Body: '',
 };
 
@@ -689,7 +702,7 @@ export function worksheetClipboardHtml(
     for (const node of placed.nodes) parts.push(html(node));
   }
 
-  return wrapHtml(parts.join(''), css);
+  return withAnswerColour(wrapHtml(parts.join(''), css), worksheet);
 }
 
 /**
@@ -736,7 +749,7 @@ export function questionClipboardNodes(
   const indents = listIndentScheme(documentShape(worksheet));
   return nodes.map((node) => {
     const target = nodeTarget(node);
-    const html = nodeHtml(node, mode.language, css, diagramImages, width, indents);
+    const html = withAnswerColour(nodeHtml(node, mode.language, css, diagramImages, width, indents), worksheet);
     return target === undefined ? { html } : { html, target };
   });
 }

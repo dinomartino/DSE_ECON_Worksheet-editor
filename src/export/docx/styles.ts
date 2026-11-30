@@ -1,6 +1,7 @@
 import type { FontPair } from '@/model/types';
 import { JUSTIFIED_BODY_STYLES, type NodeStyle } from '@/render/ir';
 import { DEFAULT_CELL_PADDING } from '@/model/table';
+import { DEFAULT_ANSWER_COLOUR } from '@/model/answerColour';
 import { rFonts } from './runs';
 import { XML_DECL } from './xml';
 
@@ -187,7 +188,7 @@ const lqAnswerLineSpec = (baseSize: number): StyleSpec => ({
  * fixed box would clip, so the styles that set a larger `size` also set a matching
  * `exactLine` — see `titleLine` below.
  */
-const styleSpecs = (baseSize: number): StyleSpec[] => [
+const styleSpecs = (baseSize: number, answerColour: string = DEFAULT_ANSWER_COLOUR): StyleSpec[] => [
   { id: 'WorksheetTitle', name: 'Worksheet Title', size: 32, bold: true, align: 'center', spaceBefore: 0, spaceAfter: 0, exactLine: exactLineFor(16), outlineLevel: 0 },
   { id: 'Instructions', name: 'Instructions', size: baseSize, italic: true, spaceBefore: 0, spaceAfter: 0 },
   { id: 'SectionHeading', name: 'Section Heading', size: 28, bold: true, spaceBefore: 0, spaceAfter: 0, exactLine: exactLineFor(14), outlineLevel: 1 },
@@ -201,7 +202,8 @@ const styleSpecs = (baseSize: number): StyleSpec[] => [
   { id: 'ImageCaption', name: 'Image Caption', size: 20, italic: true, align: 'center', spaceBefore: 0, spaceAfter: 0 },
   // Teacher-version styles are visually distinct (§5.4) but still fully restylable.
   { id: 'Answer', name: 'Answer', size: baseSize, bold: true, color: 'C00000', spaceBefore: 0, spaceAfter: 0 },
-  { id: 'MarkingScheme', name: 'Marking Scheme', size: baseSize, color: '1F4E79', indentLeft: 360, spaceBefore: 0, spaceAfter: 0 },
+  // The document's answer colour (u-7vm4, `model/answerColour.ts`), as the page shows it.
+  { id: 'MarkingScheme', name: 'Marking Scheme', size: baseSize, color: answerColour, indentLeft: 360, spaceBefore: 0, spaceAfter: 0 },
   { id: 'BodyTextCustom', name: 'Worksheet Body', size: baseSize, spaceBefore: 0, spaceAfter: 0 },
   // A ruled writing line. The border and the 24pt height live here rather than as
   // direct formatting on each paragraph: Word flags a directly-formatted paragraph
@@ -271,9 +273,9 @@ function runProperties(spec: StyleSpec, fonts: FontPair): string {
 }
 
 /** The body-sized styles again at `pt`, named so a teacher sees which part uses them. */
-function variantStylesXml(pt: number, fonts: FontPair): string {
+function variantStylesXml(pt: number, fonts: FontPair, answerColour: string): string {
   const size = Math.round(pt * 2);
-  return styleSpecs(size)
+  return styleSpecs(size, answerColour)
     .filter((spec) => spec.size === size)
     .map((spec) => styleXml({ ...spec, id: styleVariantId(spec.id, pt), name: `${spec.name} (${pt}pt)` }, fonts))
     .join('');
@@ -335,6 +337,8 @@ export function buildStylesXml(
     variantBaseSizes?: number[];
     /** `Worksheet.justifyText`: the body styles carry `w:jc both` (`justifiedStyleIds`). */
     justifyText?: boolean;
+    /** `Worksheet.answerColor`, six hex digits; absent = `DEFAULT_ANSWER_COLOUR`. */
+    answerColour?: string;
   } = {},
 ): string {
   /*
@@ -345,6 +349,7 @@ export function buildStylesXml(
    * which is exactly how the manually refined booklet is set (10pt runs, 240 line).
    */
   const baseSize = Math.round((options.baseFontSize ?? DEFAULT_BASE_FONT_SIZE_PT) * 2);
+  const answerColour = options.answerColour ?? DEFAULT_ANSWER_COLOUR;
   const docDefaults =
     '<w:docDefaults>' +
     `<w:rPrDefault><w:rPr>${rFonts(fonts)}` +
@@ -396,11 +401,11 @@ export function buildStylesXml(
     normal +
     defaultParagraphFont +
     tableNormal +
-    justifiedSpecs(styleSpecs(baseSize), options.justifyText).map((spec) => styleXml(spec, fonts)).join('') +
+    justifiedSpecs(styleSpecs(baseSize, answerColour), options.justifyText).map((spec) => styleXml(spec, fonts)).join('') +
     // Conditional, so a document without an answer space keeps its styles.xml
     // byte-identical to every build before the style existed.
     (options.answerSpace ? styleXml(lqAnswerLineSpec(baseSize), fonts) : '') +
-    (options.variantBaseSizes ?? []).map((pt) => variantStylesXml(pt, fonts)).join('') +
+    (options.variantBaseSizes ?? []).map((pt) => variantStylesXml(pt, fonts, answerColour)).join('') +
     '</w:styles>'
   );
 }

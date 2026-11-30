@@ -126,6 +126,12 @@ export const MARK_SCHEME_MESSAGES = defineMessages({
     zh: '以一段顯示：各組規則（n@、任何 N 項、最高分）仍會計分，但規則及標題都不會印出。',
   },
   addMarkingPoints: { en: '+ Marking points', zh: '+ 評分要點' },
+  // u-7vm4: an answer is written freely; marking points are an option, folded until asked for.
+  markingPointsOptional: { en: 'Marking points (optional)', zh: '評分要點（可選）' },
+  markingPointsOptionalHint: {
+    en: 'a mark per point, Any N, levels; the marks add up for you',
+    zh: '每點給分、任取 N 項、表現等級；自動計算分數',
+  },
   // k-0475: start a part's scheme from the shapes HKEAA's DRQ schemes use.
   startFrom: { en: 'Start from', zh: '由此開始' },
   patternsLabel: { en: 'Marking scheme patterns', zh: '評分方案範本' },

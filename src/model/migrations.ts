@@ -134,6 +134,7 @@ export const KNOWN_KEYS = new Set([
   'fonts',
   'baseFontSize',
   'justifyText',
+  'answerColor',
   'lineSpacing',
   'startEveryQuestionOnNewPage',
   'showQuestionSources',

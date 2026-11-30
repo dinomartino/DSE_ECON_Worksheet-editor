@@ -9,6 +9,7 @@ import { partLabel, subPartLabel } from '@/model/numbering';
 import { emptyBiText } from '@/model/text';
 import type {
   AnswerGraph,
+  BiText,
   ContentBlock,
   QuestionPart,
   StructuredQuestion,
@@ -118,7 +119,7 @@ function diagramMenuItem<T extends AnswerOwner>(m: PanelMessages, leaf: T, set: 
  * old single model diagram is the first block here; the list is stored in the oldest shape
  * that holds it (`withAnswerBlocks`).
  */
-function AnswerBlocks<T extends AnswerOwner>({
+function AnswerBlocks<T extends AnswerOwner & { answer?: BiText }>({
   m,
   leaf,
   onChange,
@@ -127,6 +128,12 @@ function AnswerBlocks<T extends AnswerOwner>({
   leaf: T;
   onChange: (leaf: T) => void;
 }) {
+  /*
+   * One list, as a question's content is (u-7vm4): the answer's opening text (`answer`, which
+   * the AI writer, the answer-sheet import and every older build read) is its first row, the
+   * blocks follow, and the stem's Add row ends it. No template: marking points are optional,
+   * folded below (`MarkSchemeEditor`).
+   */
   return (
     <BlockEditor
       blocks={answerBlocksOf(leaf)}
@@ -135,6 +142,15 @@ function AnswerBlocks<T extends AnswerOwner>({
       labelHint={m.answerBlocksHint}
       figureWidth={ANSWER_DIAGRAM_WIDTH_PX}
       answer={{ label: m.answerParagraph, translate: { kind: 'answer' } }}
+      lead={
+        <BiTextField
+          translate={{ kind: 'answer' }}
+          ariaLabel={m.answerParagraph}
+          value={leaf.answer ?? emptyBiText()}
+          rows={1}
+          onChange={(answer) => onChange({ ...leaf, answer })}
+        />
+      }
     />
   );
 }
@@ -370,13 +386,13 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
       {/* An essay's answer, model diagram and scheme, in print order, as a leaf part's. */}
       {question.parts.length === 0 && (
         <TeacherArea anchor={`teacher:${question.id}`}>
-          <BiTextField
-            translate={{ kind: 'answer' }}
-            label={m.answerTeacher}
-            value={question.answer ?? emptyBiText()}
-            onChange={(answer) => onChange({ answer })}
+          <AnswerBlocks
+            m={m}
+            leaf={question}
+            onChange={(next) =>
+              onChange(next.answer === question.answer ? answerPatch(next) : { ...answerPatch(next), answer: next.answer })
+            }
           />
-          <AnswerBlocks m={m} leaf={question} onChange={(next) => onChange(answerPatch(next))} />
           <MarkSchemeEditor
             scheme={question.scheme}
             printedMarks={question.marks}
@@ -750,19 +766,6 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                                     />
                                   )}
                                   <TeacherArea anchor={`teacher:${subPart.id}`}>
-                                  <BiTextField
-                                    translate={{ kind: 'answer' }}
-                                    label={m.answerTeacher}
-                                    value={subPart.answer ?? emptyBiText()}
-                                    rows={1}
-                                    onChange={(answer) =>
-                                      patchPart(partIndex, {
-                                        subParts: subParts.map((s, i) =>
-                                          i === subIndex ? { ...s, answer } : s,
-                                        ),
-                                      })
-                                    }
-                                  />
                                   <AnswerBlocks
                                     m={m}
                                     leaf={subPart}
@@ -825,12 +828,6 @@ export function StructuredEditorPanel({ question, onChange }: EditorPanelProps<S
                     )}
 
                     <TeacherArea anchor={`teacher:${part.id}`}>
-                    <BiTextField
-                      translate={{ kind: 'answer' }}
-                      label={m.answerMarking}
-                      value={part.answer ?? emptyBiText()}
-                      onChange={(answer) => patchPart(partIndex, { answer })}
-                    />
                     <AnswerBlocks
                       m={m}
                       leaf={part}

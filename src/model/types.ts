@@ -1138,6 +1138,14 @@ export interface Worksheet {
    */
   justifyText?: boolean;
   /**
+   * The colour answers print in (u-7vm4): model answers and marking schemes on the teacher
+   * copy, the Marking scheme view and the `.docx` (its `Marking Scheme` style). Six hex
+   * digits, no `#`. Absent = `DEFAULT_ANSWER_COLOUR`; stored only when it differs
+   * (`withAnswerColour`). Read through `answerColourOf` (`model/answerColour.ts`), which
+   * reads anything unreadable as the default.
+   */
+  answerColor?: string;
+  /**
    * Line spacing (Document setup, k-0468): every line of the questions and the elements
    * between them is this many times its single 12pt line, as Word's "Multiple" (1.15, 1.5,
    * 2). Tables, dotted answer lines, blank axes, the gaps between questions, the cover,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultFramed, editTargetKey, flattenBlocks } from '@/model/edits';
 import { imageBlockFromFile, prepareImageForStorage } from '@/export/imageImport';
 import {
@@ -106,6 +106,13 @@ interface Props {
    */
   answer?: { label: string; translate?: FieldTranslate };
   /**
+   * What comes first in the list, before the blocks (u-7vm4): a model answer's opening text
+   * (`answer`), so the answer reads as one list — its text, then whatever follows — like a
+   * question's content, under one heading and one Add row. It always prints first, so it
+   * has no move or delete of its own.
+   */
+  lead?: ReactNode;
+  /**
    * A mark point's figures (`MarkPoint.blocks`, k-0595): the Add row offers only what a
    * point's words cannot hold — a table, a picture, a diagram — no Text (the point has its
    * own words) and no Source (a source belongs to the question).
@@ -122,6 +129,7 @@ export function BlockEditor({
   nested,
   answer,
   figuresOnly,
+  lead,
 }: Props) {
   const m = useMessages(BLOCK_EDITOR_MESSAGES);
   const dm = useMessages(DRQ_PANEL_MESSAGES);
@@ -250,6 +258,8 @@ export function BlockEditor({
   return (
     <div className="space-y-2">
       {label && <GroupHeader title={label} hint={labelHint} />}
+
+      {lead}
 
       {blocks.map((block, index) => {
         if (block.kind === 'paragraph' && answer) {

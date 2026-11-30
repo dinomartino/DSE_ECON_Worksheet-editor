@@ -59,3 +59,28 @@ describe('graph answer space fields', () => {
     expect(markup).toMatch(/value="31"/);
   });
 });
+
+describe('the answer is one free list, like the question’s content (u-7vm4)', () => {
+  const answer = { label: 'Answer text' };
+
+  it('its opening text comes first, under the one heading, then the blocks, then one Add row', () => {
+    const markup = renderToStaticMarkup(
+      <BlockEditor
+        blocks={[createParagraphBlock(bi('Then supply falls.', '然後供應下跌。'))]}
+        onChange={noop}
+        label="Answer"
+        answer={answer}
+        lead={<div data-lead="">opening text</div>}
+      />,
+    );
+    const heading = markup.indexOf('>Answer<');
+    const lead = markup.indexOf('data-lead');
+    const block = markup.indexOf('aria-label="Answer text (English)"');
+    const add = markup.indexOf('Add text');
+    expect(heading).toBeGreaterThanOrEqual(0);
+    expect(heading).toBeLessThan(lead);
+    expect(lead).toBeLessThan(block);
+    expect(block).toBeLessThan(add);
+    expect(markup.split('Add text').length - 1).toBe(1);
+  });
+});

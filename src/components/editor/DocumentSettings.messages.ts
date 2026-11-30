@@ -61,6 +61,18 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   lineSpacingDouble: { en: 'Double', zh: '雙倍' },
   lineSpacingOption: { en: (times: string) => `${times} lines`, zh: (times: string) => `${times} 倍` },
   lineSpacingDefault: { en: 'Single (standard)', zh: '單倍（標準）' },
+  answerColour: { en: 'Answer colour', zh: '答案顏色' },
+  answerColourHint: {
+    en: 'Model answers and marking schemes, on the teacher version, the marking scheme and in Word. Text you colour yourself keeps its colour.',
+    zh: '參考答案及評分準則的顏色，見於教師版、評分準則及 Word 檔。你自行設定顏色的文字維持原色。',
+  },
+  colour_4A30C2: { en: 'Blue (standard)', zh: '藍色（標準）' },
+  colour_1F4E79: { en: 'Dark blue', zh: '深藍色' },
+  colour_C00000: { en: 'Red', zh: '紅色' },
+  colour_2E7D32: { en: 'Green', zh: '綠色' },
+  colour_6A1B9A: { en: 'Purple', zh: '紫色' },
+  colour_000000: { en: 'Black', zh: '黑色' },
+  answerColourOther: { en: 'Other colour', zh: '其他顏色' },
   justifyText: { en: 'Justify text', zh: '文字左右對齊' },
   justifyTextHint: {
     en: 'Questions, options and passages line up with both margins. The title, headings, tables and cover stay as they are (justify a table’s cells with T≡ in Table tools), and text you align yourself keeps its own alignment.',

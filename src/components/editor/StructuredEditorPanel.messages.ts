@@ -4,9 +4,12 @@ export const STRUCTURED_PANEL_MESSAGES = defineMessages({
   removeGraph: { en: 'Remove graph space', zh: '移除作圖空間' },
   addGraph: { en: 'Add graph space', zh: '加入作圖空間' },
   addDiagram: { en: 'Add model diagram', zh: '加入參考圖表' },
-  /** The answer's own blocks under its text (u-0c5q). */
-  answerBlocks: { en: 'More in the answer', zh: '答案的其他內容' },
-  answerBlocksHint: { en: 'text, tables, pictures, diagrams', zh: '文字、表格、圖片、圖表' },
+  /** The whole model answer, its text then its blocks, as one list (u-0c5q, u-7vm4). */
+  answerBlocks: { en: 'Answer', zh: '答案' },
+  answerBlocksHint: {
+    en: 'write it as you like: text, tables, pictures, diagrams',
+    zh: '自由編寫：文字、表格、圖片、圖表',
+  },
   /** One more paragraph of the answer, typed in the panel. */
   answerParagraph: { en: 'Answer text', zh: '答案文字' },
   showOnPage: { en: 'Show on the page', zh: '在頁面上顯示' },
@@ -63,11 +66,6 @@ export const STRUCTURED_PANEL_MESSAGES = defineMessages({
   subActions: {
     en: (label: string) => `Actions for sub-part ${label}`,
     zh: (label: string) => `小分題 ${label} 的操作`,
-  },
-  answerTeacher: { en: 'Answer (teacher version)', zh: '答案（教師版）' },
-  answerMarking: {
-    en: 'Answer / marking scheme (teacher version)',
-    zh: '答案／評卷參考（教師版）',
   },
   addPart: { en: '+ Part', zh: '+ 分題' },
   total: {

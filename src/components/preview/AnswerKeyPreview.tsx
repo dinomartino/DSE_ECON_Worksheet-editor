@@ -37,6 +37,7 @@ import { PREVIEW_MESSAGES } from "./messages";
 import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
 import { useEditorClick } from "./editorClick";
 import { ANSWER_KEY_PREVIEW_MESSAGES } from "./AnswerKeyPreview.messages";
+import { answerColourStyle } from "@/model/answerColour";
 
 /**
  * The Marking scheme view: the answer key (`render/answerKey.ts`) on real sheets.
@@ -523,6 +524,7 @@ export function AnswerKeyPreview({
     paddingLeft: `${twipsToMm(setup.margins.left)}mm`,
     fontFamily,
     ...fontSize,
+    ...answerColourStyle(worksheet),
   };
 
   return (

@@ -13,6 +13,7 @@ import {
 import { FONT_PRESETS } from '@/model/factories';
 import { BODY_TEXT_SIZES, bodyTextSizeOf, DEFAULT_BODY_TEXT_SIZE, withBodyTextSize, withJustifyText } from '@/model/fonts';
 import { DEFAULT_LINE_SPACING, LINE_SPACINGS, lineSpacingOf, withLineSpacing } from '@/model/lineSpacing';
+import { ANSWER_COLOUR_CHOICES, answerColourOf, withAnswerColour } from '@/model/answerColour';
 import {
   bandsHeight,
   bandsOverflow,
@@ -219,6 +220,8 @@ function DocumentTab() {
 
       <LineSpacingField />
 
+      <AnswerColourField />
+
       <OptionLayoutField />
 
       <VersionsField />
@@ -293,6 +296,58 @@ function LineSpacingField() {
           title: times === DEFAULT_LINE_SPACING ? m.lineSpacingDefault : m.lineSpacingOption(String(times)),
         }))}
       />
+    </Field>
+  );
+}
+
+/**
+ * `Worksheet.answerColor` (u-7vm4): the colour model answers and marking schemes print in,
+ * on the page, in the Marking scheme view and in Word. A row of swatches plus the system
+ * colour picker for any other; one undo step each.
+ */
+function AnswerColourField() {
+  const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const colour = useWorksheetStore((s) => answerColourOf(s.worksheet));
+  const commit = useWorksheetStore((s) => s.commit);
+  // The picker sends a colour per step of a drag: they share one undo, as keystrokes do.
+  const set = (next: string, picking?: boolean) =>
+    commit((draft) => withAnswerColour(draft, next), picking ? 'answerColour' : undefined);
+  const name = (hex: (typeof ANSWER_COLOUR_CHOICES)[number]) => m[`colour_${hex}`];
+  const custom = !(ANSWER_COLOUR_CHOICES as readonly string[]).includes(colour);
+  return (
+    <Field label={m.answerColour} hint={m.answerColourHint}>
+      <div role="radiogroup" aria-label={m.answerColour} className="flex flex-wrap items-center gap-1.5" data-answer-colour={colour}>
+        {ANSWER_COLOUR_CHOICES.map((hex) => (
+          <button
+            key={hex}
+            type="button"
+            role="radio"
+            aria-checked={colour === hex}
+            aria-label={name(hex)}
+            title={name(hex)}
+            onClick={() => set(hex)}
+            className={`h-8 w-8 rounded-md border transition-[transform,box-shadow] duration-150 ease-out-soft active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              colour === hex ? 'border-ink ring-2 ring-accent ring-offset-1' : 'border-line hover:scale-105'
+            }`}
+            style={{ background: `#${hex}` }}
+          />
+        ))}
+        <label
+          title={m.answerColourOther}
+          className={`relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[12px] text-ink-muted focus-within:ring-2 focus-within:ring-accent ${
+            custom ? 'border-ink ring-2 ring-accent ring-offset-1' : 'border-line'
+          }`}
+        >
+          <span aria-hidden className="h-4 w-4 rounded-sm border border-line" style={{ background: `#${colour}` }} />
+          {m.answerColourOther}
+          <input
+            type="color"
+            value={`#${colour.toLowerCase()}`}
+            onChange={(event) => set(event.target.value, true)}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
     </Field>
   );
 }

@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
  * diagrams; a sub-part answered with a figure grid; a part with the old text + one model
  * diagram). English at 1440 (mouse), then 中文 at iPad width (1180, touch):
  *  - the Student view shows no trace of any answer; the Teacher view shows every block;
- *  - the right panel's teacher area offers "More in the answer" with the stem's Add row and
+ *  - the right panel's teacher area offers the answer as one list ("Answer", u-7vm4) with the stem's Add row and
  *    lists the old model diagram as a block; Add → Text gives a field typed in the panel,
  *    and what is typed prints on the page (Teacher view) and not on the student copy.
  *
@@ -74,8 +74,8 @@ try {
     await page.waitForTimeout(1500);
 
     const words = zh
-      ? { table: '總收入（元）', more: '價格由 P1 升至 P2：', student: '學生版', teacher: '教師版', group: '答案的其他內容', addText: '加入文字', typed: '在面板輸入的答案。', stem: '政府徵收從量稅。' }
-      : { table: 'Total revenue ($)', more: 'Price rises from P1 to P2:', student: 'Student', teacher: 'Teacher', group: 'More in the answer', addText: 'Add text', typed: 'Typed in the panel.', stem: 'The government imposes a per-unit tax.' };
+      ? { table: '總收入（元）', more: '價格由 P1 升至 P2：', student: '學生版', teacher: '教師版', group: '答案', addText: '加入文字', typed: '在面板輸入的答案。', stem: '政府徵收從量稅。' }
+      : { table: 'Total revenue ($)', more: 'Price rises from P1 to P2:', student: 'Student', teacher: 'Teacher', group: 'Answer', addText: 'Add text', typed: 'Typed in the panel.', stem: 'The government imposes a per-unit tax.' };
     const pageText = () => page.locator('#print-root').innerText();
     const go = async (locator) => (zh ? locator.tap() : locator.click());
 

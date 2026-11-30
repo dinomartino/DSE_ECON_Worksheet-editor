@@ -54,6 +54,7 @@ import { MiniNumber } from './panelRows';
 import type { Messages } from '@/i18n/catalogue';
 import { useMessages } from '@/i18n/language';
 import { MARK_SCHEME_MESSAGES } from './MarkSchemeEditor.messages';
+import { ChevronRightIcon } from '@/components/ui/icons';
 
 /**
  * The HKEAA marking scheme of one leaf (§ A marking scheme is notation, not prose):
@@ -702,16 +703,25 @@ export function MarkSchemeEditor({
 }) {
   const m = useMessages(MARK_SCHEME_MESSAGES);
   if (!scheme) {
+    /*
+     * No structure until the teacher asks for it (u-7vm4): the answer above is written
+     * freely, like the question. Marking points, with their start-from shapes, are folded
+     * here; opened and picked, they become the structured scheme below.
+     */
     return (
-      <div className="space-y-1.5 rounded-md border border-dashed border-line p-2" data-scheme-editor="" data-scheme-owner={ownerId}>
-        <span className="block text-[11px] font-medium text-ink-muted">
-          {m.markingScheme} <span className="font-normal text-ink-subtle">{m.teacherVersion}</span>
-        </span>
-        <PatternPicker printedMarks={printedMarks} onPick={onChange} />
-        <Button size="sm" variant="subtle" onClick={() => onChange(createMarkScheme())}>
-          {m.addMarkingPoints}
-        </Button>
-      </div>
+      <details className="group/points rounded-md border border-dashed border-line" data-scheme-editor="" data-scheme-owner={ownerId}>
+        <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon size={12} className="shrink-0 text-ink-subtle transition-transform duration-150 ease-out-soft group-open/points:rotate-90" />
+          <span className="shrink-0 whitespace-nowrap font-medium">{m.markingPointsOptional}</span>
+          <span className="min-w-0 truncate text-ink-subtle">{m.markingPointsOptionalHint}</span>
+        </summary>
+        <div className="space-y-1.5 px-2 pb-2">
+          <PatternPicker printedMarks={printedMarks} onPick={onChange} />
+          <Button size="sm" variant="subtle" onClick={() => onChange(createMarkScheme())}>
+            {m.addMarkingPoints}
+          </Button>
+        </div>
+      </details>
     );
   }
 

@@ -15,6 +15,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Write answers your own way, and choose their colour.** In the right panel a part's answer is
+  one free list, like the question: its text first, then any text, tables, pictures and diagrams,
+  with one Add row. Marking points (a mark per point, Any N, levels, effective communication) are
+  now optional, folded under "Marking points (optional)" with the same Start from shapes; answers
+  that already have them keep them. Setup → Answer colour sets the colour answers and marking
+  schemes print in, on the teacher version, in the marking scheme, in Word, in the PDF and in Copy
+  for Word; the standard blue stays unless you change it, and Word now prints the same blue as the
+  screen. Text you coloured yourself keeps its colour.
+  <!-- zh: **以你的方式編寫答案，並選擇答案顏色。** 在右側面板，分題的答案像題目一樣是一個自由列表：答案文字在先，之後可加入文字、表格、圖片及圖表，只有一個加入列。評分要點（每點給分、任取 N 項、表現等級、有效溝通）現為可選，收在「評分要點（可選）」之下，仍有相同的「由此開始」範本；已有評分要點的答案維持不變。「設定」→「答案顏色」可設定參考答案及評分準則在教師版、評卷參考、Word、PDF 及「複製到 Word」中的顏色；不作更改則維持標準藍色，Word 檔現在亦會印出與屏幕相同的藍色。你自行設定顏色的文字維持原色。 -->
 - **The Question studio draws a supply curve from the origin, and checks what the explanation says
   an area is.** A question that names "area 0abc", as HKDSE 2025 Paper 1 Q22 does, now gets its
   figure: S₀ from 0, the shifted supply starting at a on the quantity axis (or the price axis), and
@@ -108,14 +117,14 @@ a version heading is edited afterwards.
   checks that every economy and curve the question names is on the figure and that the answer
   agrees with the drawing, and fixes the figure before you see it.
   <!-- zh: **擬題工作室能按 HKDSE 的方式繪畫洛倫茲曲線。** 比較兩個經濟體的題目，每個經濟體各有一個正方形圖框，標題與題幹所用名稱一致；關於變化的題目，兩條曲線畫在同一圖框內，字母標在曲線旁，圖例放在圖框旁邊。曲線平滑，由一角伸延至另一角，位於絕對平等線之下，且互不相交；題目需要時會畫出絕對平等線及以 20% 為一格、標示 0–100 的方格。擬題工作室會檢查題目提到的每個經濟體及曲線都在圖上，以及答案與圖表相符，並在你看到前修正圖表。 -->
-- **Model answers can hold tables, pictures, diagrams and more text.** Under a part's answer in
-  the right panel, "More in the answer" has the same Add row as the question: Text, Table, Image
+- **Model answers can hold tables, pictures, diagrams and more text.** In the right panel, a
+  part's answer is one list under "Answer", its text first, with the same Add row as the question: Text, Table, Image
   and Diagram, in any order, each moved with ↑ ↓ or removed with ✕. Like the answer itself, they
   print only on the teacher version and in the marking scheme (every layout), in Word, in the PDF
   and in Copy for Word, and never on the student copy. An answer's existing model diagram becomes
   its first block, in the same place on the page. A paper whose answers use these opens read-only
   in older versions of Econ Studio, with the answers' text still showing.
-  <!-- zh: **參考答案現可加入表格、圖片、圖表及更多文字。** 在右側面板分題答案下的「答案的其他內容」，有與題目相同的加入列：文字、表格、圖片及圖表，次序不限，可用 ↑ ↓ 移動或用 ✕ 移除。與答案一樣，這些內容只在教師版及評卷參考（所有版面）、Word、PDF 及「複製到 Word」中出現，學生版不會顯示。答案原有的參考圖表會成為第一項，在頁面上的位置不變。使用了這些內容的試卷在舊版 Econ Studio 中只能唯讀開啟，但仍會顯示答案文字。 -->
+  <!-- zh: **參考答案現可加入表格、圖片、圖表及更多文字。** 在右側面板，分題的答案在「答案」下是一個列表，答案文字在先，有與題目相同的加入列：文字、表格、圖片及圖表，次序不限，可用 ↑ ↓ 移動或用 ✕ 移除。與答案一樣，這些內容只在教師版及評卷參考（所有版面）、Word、PDF 及「複製到 Word」中出現，學生版不會顯示。答案原有的參考圖表會成為第一項，在頁面上的位置不變。使用了這些內容的試卷在舊版 Econ Studio 中只能唯讀開啟，但仍會顯示答案文字。 -->
 - **My questions in the Question studio's reference picker lists your questions by MCQ topic.**
   As in the Past paper bank, the sections A–J open onto their MCQ topics (Elasticity, Price
   Ceiling…), each with how many of your multiple-choice questions it holds; questions filed under a

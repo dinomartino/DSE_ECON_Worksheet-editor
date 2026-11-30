@@ -156,3 +156,18 @@ describe('a number the page cannot use', () => {
     expect(panel(paper('classroom', [m, s]), s)).not.toContain('different kind');
   });
 });
+
+describe('a structured question’s answer in the panel (u-7vm4)', () => {
+  it('is one free list headed Answer, with marking points optional and folded', () => {
+    const q = { ...createStructuredQuestion(), parts: [] } as StructuredQuestion;
+    const markup = panel(paper('classroom', [q]), q);
+    const area = markup.slice(markup.indexOf('data-panel-anchor="teacher:'));
+    expect(area).toContain('>Answer<');
+    expect(area).toContain('aria-label="Answer text (English)"');
+    expect(area.indexOf('aria-label="Answer text (English)"')).toBeLessThan(area.indexOf('Add text'));
+    // No structure forced: the patterns are one tap away, in a closed <details>.
+    expect(area).toMatch(/<details(?![^>]*\sopen)[^>]*data-scheme-editor/);
+    expect(area).toContain('Marking points (optional)');
+    expect(area).not.toContain('Answer / marking scheme');
+  });
+});

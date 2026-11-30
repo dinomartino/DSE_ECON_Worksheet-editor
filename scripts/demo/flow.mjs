@@ -231,7 +231,8 @@ export async function fillStructured(d, i, s) {
     }
     await d.wait(300);
     const scheme = (lang) =>
-      page.locator(`[aria-label="Answer / marking scheme (teacher version) (${lang})"]`).nth(p);
+      // u-7vm4: the answer's opening text is the first "Answer text" field of each part.
+      page.locator(`[aria-label="Answer text (${lang})"]`).nth(p);
     for (const [lang, text] of [['English', part.scheme[0]], ['中文', part.scheme[1]]]) {
       await scheme(lang).click();
       await page.keyboard.insertText(text);
