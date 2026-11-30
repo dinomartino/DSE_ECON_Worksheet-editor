@@ -10,8 +10,8 @@ export const STRUCTURED_PANEL_MESSAGES = defineMessages({
     en: 'write it as you like: text, tables, pictures, diagrams',
     zh: '自由編寫：文字、表格、圖片、圖表',
   },
-  /** One more paragraph of the answer, typed in the panel. */
-  answerParagraph: { en: 'Answer text', zh: '答案文字' },
+  /** The answer's opening text row when nothing is typed yet: it is typed on the page (k-0638). */
+  answerEmpty: { en: 'No answer yet · type it on the page', zh: '未有答案 · 在頁面上輸入' },
   showOnPage: { en: 'Show on the page', zh: '在頁面上顯示' },
   typeOnPage: { en: 'type on the page', zh: '直接在頁面上輸入' },
   stem: { en: 'Question text', zh: '題幹' },

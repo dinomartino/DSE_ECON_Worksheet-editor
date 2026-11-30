@@ -163,8 +163,12 @@ describe('a structured question’s answer in the panel (u-7vm4)', () => {
     const markup = panel(paper('classroom', [q]), q);
     const area = markup.slice(markup.indexOf('data-panel-anchor="teacher:'));
     expect(area).toContain('>Answer<');
-    expect(area).toContain('aria-label="Answer text (English)"');
-    expect(area.indexOf('aria-label="Answer text (English)"')).toBeLessThan(area.indexOf('Add text'));
+    // Its opening text is typed on the page, as the question's is (k-0638): the row is its address.
+    const opening = area.indexOf(`data-edit-target="questionAnswer:${q.id}"`);
+    expect(opening).toBeGreaterThanOrEqual(0);
+    expect(area).toContain('No answer yet · type it on the page');
+    expect(area).not.toContain('role="textbox"');
+    expect(opening).toBeLessThan(area.indexOf('Add text'));
     // No structure forced: the patterns are one tap away, in a closed <details>.
     expect(area).toMatch(/<details(?![^>]*\sopen)[^>]*data-scheme-editor/);
     expect(area).toContain('Marking points (optional)');

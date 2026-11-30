@@ -93,6 +93,11 @@ export interface BodyContext {
    * A paragraph in one leaves its justification to the style and states any other.
    */
   justifiedStyles?: ReadonlySet<string>;
+  /**
+   * The document's answer colour, six hex digits (`answerColourOf`): an answer's table
+   * (`TableNode.inAnswer`) writes its words and rules in it (k-0638). Absent = black.
+   */
+  answerColour?: string;
 }
 
 /**
@@ -588,8 +593,10 @@ function tableNodeXml(node: TableNode, context: BodyContext): string {
     columnWidths.map((width) => `<w:gridCol w:w="${width}"/>`).join('') +
     '</w:tblGrid>';
 
+  // An answer's table rules in the answer colour, as its words print (k-0638).
+  const ink = node.inAnswer ? context.answerColour : undefined;
   const border = (side: string) =>
-    `<w:${side} w:val="single" w:sz="6" w:space="0" w:color="000000"/>`;
+    `<w:${side} w:val="single" w:sz="6" w:space="0" w:color="${ink ?? '000000'}"/>`;
   const noBorder = (side: string) => `<w:${side} w:val="none" w:sz="0" w:space="0" w:color="auto"/>`;
 
   /*
@@ -741,7 +748,8 @@ function tableNodeXml(node: TableNode, context: BodyContext): string {
                 cell.text,
                 context.fonts,
                 context.language,
-                formatRunOptions(cell.format),
+                // The cell's own colour wins over the answer's, as a run's wins over both.
+                formatRunOptions(ink && !cell.format?.color ? { ...cell.format, color: ink } : cell.format),
               );
 
           // A picture inside the cell, as its own paragraph under the text — a cell's

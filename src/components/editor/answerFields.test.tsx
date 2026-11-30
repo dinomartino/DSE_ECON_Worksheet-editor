@@ -10,7 +10,7 @@ import { BlockEditor } from './BlockEditor';
 const noop = () => {};
 
 describe('a model answer’s blocks (u-0c5q)', () => {
-  const answer = { label: 'Answer text' };
+  const answer = true;
 
   it('a model diagram offers the alt text and title a stem diagram has', () => {
     const markup = renderToStaticMarkup(<BlockEditor blocks={[createAnswerDiagram()]} onChange={noop} answer={answer} />);
@@ -18,18 +18,18 @@ describe('a model answer’s blocks (u-0c5q)', () => {
     expect(markup).toContain('aria-label="Title (English)"');
   });
 
-  it('types a paragraph in the panel, offers the stem’s Add row, and no source panel', () => {
-    const markup = renderToStaticMarkup(
-      <BlockEditor blocks={[createParagraphBlock(bi('Then supply falls.', '然後供應下跌。'))]} onChange={noop} answer={answer} />,
-    );
-    expect(markup).toContain('aria-label="Answer text (English)"');
+  it('shows a paragraph as the stem does, typed on the page (k-0638); the stem’s Add row; no source panel', () => {
+    const paragraph = createParagraphBlock(bi('Then supply falls.', '然後供應下跌。'));
+    const markup = renderToStaticMarkup(<BlockEditor blocks={[paragraph]} onChange={noop} answer={answer} />);
+    // An address of text typed on the page, as a stem's paragraph is: no field in the panel.
+    expect(markup).toContain(`data-edit-target="blockText:${paragraph.id}"`);
+    expect(markup).toContain('title="Show on the page"');
+    expect(markup).toContain('Then supply falls.');
+    expect(markup).not.toContain('role="textbox"');
     for (const add of ['Add text', 'Add image', 'Add diagram']) expect(markup).toContain(add);
     expect(markup).not.toContain('Source');
-    // A stem's paragraph stays an address of text typed on the page.
-    const stem = renderToStaticMarkup(
-      <BlockEditor blocks={[createParagraphBlock(bi('Then supply falls.', '然後供應下跌。'))]} onChange={noop} />,
-    );
-    expect(stem).not.toContain('aria-label="Answer text');
+    const stem = renderToStaticMarkup(<BlockEditor blocks={[paragraph]} onChange={noop} />);
+    expect(stem).toContain('title="Show on the page"');
     expect(stem).toContain('Source');
   });
 });
@@ -61,7 +61,7 @@ describe('graph answer space fields', () => {
 });
 
 describe('the answer is one free list, like the question’s content (u-7vm4)', () => {
-  const answer = { label: 'Answer text' };
+  const answer = true;
 
   it('its opening text comes first, under the one heading, then the blocks, then one Add row', () => {
     const markup = renderToStaticMarkup(
@@ -75,7 +75,7 @@ describe('the answer is one free list, like the question’s content (u-7vm4)', 
     );
     const heading = markup.indexOf('>Answer<');
     const lead = markup.indexOf('data-lead');
-    const block = markup.indexOf('aria-label="Answer text (English)"');
+    const block = markup.indexOf('Then supply falls.');
     const add = markup.indexOf('Add text');
     expect(heading).toBeGreaterThanOrEqual(0);
     expect(heading).toBeLessThan(lead);

@@ -49,12 +49,14 @@ import {
 import type { MarkScheme } from './markSchemeTypes';
 import {
   applyRunFormat,
+  commonRunFormat,
   insertBlank,
   isBiTextEmpty,
   normalizeRuns,
   replaceRichTextRange,
   richTextLength,
   sliceRichText,
+  toRunPatch,
 } from './text';
 import { endsWithTab, tabPresetStops, tabPresetText, type TabPreset } from './tabStops';
 
@@ -440,6 +442,19 @@ function* documentBlockLists(worksheet: Worksheet): Generator<ContentBlock[]> {
  * live rows to expand a swept cell range, and it holds ids rather than positions
  * (§ `cellSelection`), so the lookup has to run against the worksheet.
  */
+/**
+ * Every block id the document holds, at any depth: the questions' content, their answers
+ * and marking points, the layout's. What a page that prints other nodes too (the Marking
+ * scheme view's own tables) asks before offering a block's handles.
+ */
+export function documentBlockIds(worksheet: Worksheet): Set<string> {
+  const ids = new Set<string>();
+  for (const blocks of documentBlockLists(worksheet)) {
+    for (const block of flattenBlocks(blocks)) ids.add(block.id);
+  }
+  return ids;
+}
+
 export function findTableBlock(
   worksheet: Worksheet,
   blockId: string,
@@ -1146,8 +1161,65 @@ export function isFormattable(target: EditTarget): boolean {
     // Alignment only (`isAlignOnly`): the question's `optionAlign` / `statementAlign`,
     // shared by its options / statements.
     target.kind === 'mcqOption' ||
-    target.kind === 'mcqStatement'
+    target.kind === 'mcqStatement' ||
+    formatsThroughRuns(target)
   );
+}
+
+/**
+ * Answer and marking-scheme text (k-0638): formatted on the page with the same bar as the
+ * question's paragraphs, but with no paragraph format of its own to store — the leaf has one
+ * answer text, not a block. So the bar's size, bold, italic, underline, colour and font go
+ * onto the characters: words selected format those words, as everywhere; none selected
+ * format every character of both languages. Alignment and tab stops, which only a
+ * paragraph can carry, are not offered (`Preview` `formatBar`). Every backend already
+ * prints run formatting, so nothing new is stored and an older build prints it the same.
+ */
+export function formatsThroughRuns(target: EditTarget): boolean {
+  switch (target.kind) {
+    case 'questionAnswer':
+    case 'partAnswer':
+    case 'subPartAnswer':
+    case 'schemePoint':
+    case 'schemeAlternative':
+    case 'schemeLevel':
+    case 'schemeEc':
+    case 'schemeHeading':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** `patch` on every character of a run-formatted target (`formatsThroughRuns`). */
+function applyFormatThroughRuns(worksheet: Worksheet, target: EditTarget, patch: TextFormat): Worksheet {
+  const runPatch = toRunPatch(patch);
+  if (Object.keys(runPatch).length === 0) return worksheet;
+  const current = textOfTarget(worksheet, target);
+  if (!current) return worksheet;
+  const whole = (runs: RichText) => applyRunFormat(runs, 0, richTextLength(runs), runPatch);
+  const en = whole(current.en);
+  const zh = whole(current.zh);
+  if (en === current.en && zh === current.zh) return worksheet;
+  return applyEditTarget(worksheet, target, { ...current, en, zh });
+}
+
+/** What every character of a run-formatted target agrees on, as the bar reads a format. */
+function formatThroughRuns(worksheet: Worksheet, target: EditTarget): TextFormat | undefined {
+  const text = textOfTarget(worksheet, target);
+  if (!text) return undefined;
+  const sides = [text.en, text.zh].filter((runs) => richTextLength(runs) > 0);
+  if (sides.length === 0) return undefined;
+  const commons = sides.map((runs) => commonRunFormat(runs, 0, richTextLength(runs)));
+  const format: TextFormat = {};
+  for (const key of ['fontSize', 'color', 'bold', 'italic', 'underline', 'fonts'] as const) {
+    const values = commons.map((common) => common[key]);
+    const first = values[0];
+    if (first === undefined) continue;
+    const same = values.every((value) => JSON.stringify(value) === JSON.stringify(first));
+    if (same) (format as Record<string, unknown>)[key] = first;
+  }
+  return Object.keys(format).length > 0 ? format : undefined;
 }
 
 /**
@@ -1210,6 +1282,8 @@ export function applyFormatTarget(
     }
     return Object.keys(next).length > 0 ? next : undefined;
   };
+
+  if (formatsThroughRuns(target)) return applyFormatThroughRuns(worksheet, target, patch);
 
   switch (target.kind) {
     case 'worksheetTitle':
@@ -1313,6 +1387,7 @@ export function formatOfTarget(
   worksheet: Worksheet,
   target: EditTarget,
 ): TextFormat | undefined {
+  if (formatsThroughRuns(target)) return formatThroughRuns(worksheet, target);
   switch (target.kind) {
     case 'worksheetTitle':
       return worksheet.titleFormat;

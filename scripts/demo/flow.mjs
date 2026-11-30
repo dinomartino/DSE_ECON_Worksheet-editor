@@ -230,16 +230,22 @@ export async function fillStructured(d, i, s) {
       await input.press('Tab');
     }
     await d.wait(300);
-    const scheme = (lang) =>
-      // u-7vm4: the answer's opening text is the first "Answer text" field of each part.
-      page.locator(`[aria-label="Answer text (${lang})"]`).nth(p);
-    for (const [lang, text] of [['English', part.scheme[0]], ['中文', part.scheme[1]]]) {
-      await scheme(lang).click();
+  }
+  // k-0638: answers are typed on the page, as the question is — in the Teacher view, where
+  // each part has its answer line. Back to the Student view after, as the flow found it.
+  await page.getByText('Teacher', { exact: true }).first().click();
+  await d.wait(600);
+  for (let p = 0; p < s.parts.length; p++) {
+    const line = questionParts(page, i).locator('[data-page-target^="partAnswer:"]').nth(p);
+    for (const [side, text] of [['en', s.parts[p].scheme[0]], ['zh', s.parts[p].scheme[1]]]) {
+      await line.locator(`[data-field-side="${side}"]`).first().click();
       await page.keyboard.insertText(text);
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
       await d.wait(200);
     }
   }
+  await page.getByText('Student', { exact: true }).first().click();
+  await d.wait(400);
 }
 
 /** The full quiz: MCQs under Section A, the structured question under Section B. */

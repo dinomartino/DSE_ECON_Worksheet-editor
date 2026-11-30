@@ -659,6 +659,28 @@ export function EditorApp({
                 selectedQuestionId={selectedQuestionId}
                 onSelectQuestion={select}
                 onEdit={readOnly || printPreview ? undefined : handleEdit}
+                // The paper's own tools (k-0638): an answer is edited here as on the paper.
+                tools={{
+                  onFormat: formatTarget,
+                  onFormatRuns: handleFormatRuns,
+                  onInsertBlank: insertBlank,
+                  onInsertRuns: insertRuns,
+                  onEmphasisWhole: emphasisWhole,
+                  onInsertTab: insertTab,
+                  onTabPreset: applyTabPreset,
+                  formatOf,
+                  textOf,
+                  onDelete: deleteTarget,
+                  onOpenBlock: setDrawingBlockId,
+                  onResizeBlock: resizeBlock,
+                  onResizeTableColumn: resizeTableColumn,
+                  onResizeTableEdge: resizeTableEdge,
+                  onResizeTableRow: setTableRowHeight,
+                  onInsertTableRow: insertTableRow,
+                  onRemoveTableRow: removeTableRow,
+                  onInsertTableColumn: insertTableColumn,
+                  onRemoveTableColumn: removeTableColumn,
+                }}
               />
               </>
             ) : (

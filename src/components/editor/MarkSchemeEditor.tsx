@@ -29,6 +29,7 @@ import {
 } from '@/model/markScheme';
 import {
   createSchemeFromPattern,
+  reshapeScheme,
   patternPlan,
   SCHEME_PATTERN_IDS,
   type SchemePatternId,
@@ -745,6 +746,13 @@ export function MarkSchemeEditor({
         group.each === undefined && groupPoints(group).every((point) => point.marks === undefined),
       ),
     );
+  const patternName: Record<SchemePatternId, string> = {
+    points: m.pattern_points,
+    reasons: m.pattern_reasons,
+    paragraph: m.pattern_paragraph,
+    explainDiagram: m.pattern_explainDiagram,
+    essay: m.pattern_essay,
+  };
   const menu: MenuItem[] = [
     { label: m.addOrRoute, onSelect: () => setRoutes([...routes, createMarkRoute()]) },
     ...(levels.length === 0
@@ -753,6 +761,14 @@ export function MarkSchemeEditor({
     ...(!scheme.ec
       ? [{ label: m.addEc, onSelect: () => onChange({ ...scheme, ec: createMarkEc() }) }]
       : []),
+    // The patterns stay a starting shape, never a lock (k-0638): any one re-lays the points
+    // out, their words and figures kept (`reshapeScheme`).
+    ...SCHEME_PATTERN_IDS.map((id, index) => ({
+      label: m.relayoutAs(patternName[id]),
+      hint: index === 0 ? m.relayoutHint : undefined,
+      separated: index === 0,
+      onSelect: () => onChange(reshapeScheme(scheme, id, printedMarks)),
+    })),
     { label: m.removeScheme, danger: true, separated: true, onSelect: () => onChange(undefined) },
   ];
 

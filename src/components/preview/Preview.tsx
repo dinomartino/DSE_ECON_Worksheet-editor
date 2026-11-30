@@ -1,9 +1,8 @@
 "use client";
 
 import { OWN_KEY_AI_ENABLED } from "@/ai/launch";
-import { fractionAt, fractionRuns, hasFraction, linearFraction, textSegments } from "@/model/fraction";
+import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
 import { AiMadeChip } from "./AiMadeChip";
-import { FractionDialog } from "./FractionDialog";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BAND_ROW_TWIPS,
@@ -42,8 +41,6 @@ import {
   findFigureBlock,
   findTableBlock,
   insideSourceBody,
-  isAlignOnly,
-  isFormattable,
   sourceCountAround,
   targetLayoutElementId,
   targetQuestionId,
@@ -58,12 +55,10 @@ import {
 import { imageBlockFromFile } from "@/export/imageImport";
 import { worksheetMarks } from "@/model/marks";
 import {
-  commonRunFormat,
   emptyBiText,
   marksAnchorRuns,
   plain,
   runLines,
-  sliceRichText,
   trailingBlankLines,
 } from "@/model/text";
 import type {
@@ -77,7 +72,6 @@ import type {
   PageFurniture,
   PageSetup,
   RichText,
-  RunFormat,
   TableAlign,
   TextFormat,
   Watermark,
@@ -92,10 +86,8 @@ import {
 } from "@/model/pageFurniture";
 import {
   cellsInRange,
-  commonCellFormat,
   columnCountOf,
   defaultTableIndent,
-  formatCells,
   isMerged,
   locateCell,
   mergeDown,
@@ -175,8 +167,7 @@ import {
   StructuredIcon,
 } from "@/components/ui/icons";
 import { BandEditor, BandTrailText, SheetPageContext, bandFieldStyle, withPageNumber, type BandTrail } from "./BandEditor";
-import { hasTab, TAB_ATTR, tabColumn, useTabLayout } from "./tabLayout";
-import type { RulerGeometry } from "./TabRuler";
+import { hasTab, TAB_ATTR, useTabLayout } from "./tabLayout";
 import type { TabPreset } from "@/model/tabStops";
 import { BAND_FIELD_SEPARATOR, BAND_ZONE_CLASS, BandRowFrame, headerZonesPrinting } from "./bandRow";
 
@@ -210,8 +201,8 @@ export interface BandEditingHandlers {
     onClear: () => void;
   };
 }
-import { ContextDock, mergeSweep } from "./ContextBar";
-import { DOCK_INSET_PX, FormatToolbar } from "./FormatToolbar";
+import { mergeSweep } from "./ContextBar";
+import { PageFormatBars, useCellRange, useFractionDialog } from "./PageFormatBars";
 import { useEditorClick } from "./editorClick";
 import {
   PageContextMenu,
@@ -394,25 +385,6 @@ function plainRunSpans(runs: BiText["en"], key: string): React.JSX.Element[] {
     );
   });
   return hasTab(runs) ? [<TabScope key={`${key}-tabs`}>{spans}</TabScope>] : spans;
-}
-
-/** The format-bar keys that toggle on the whole element and on its runs alike (k-0479). */
-const EMPHASIS_KEYS: ReadonlySet<string> = new Set(["bold", "italic", "underline"]);
-
-/**
- * What the format bar reports with no words selected: the element's own overrides, plus
- * bold / italic / underline when every visible character carries it on its runs. Pasted
- * bold lives on the runs, so without this B showed unpressed over bold words and a press
- * meant "bold" (GitHub #8, k-0479).
- */
-function wholeFormat(format: TextFormat | undefined, runs: RichText | undefined): TextFormat | undefined {
-  const inked = (runs ?? []).filter((run) => run.text.trim().length > 0);
-  if (inked.length === 0) return format;
-  const out: TextFormat = { ...format };
-  for (const key of ["bold", "italic", "underline"] as const) {
-    if (!out[key] && inked.every((run) => run[key] === true)) out[key] = true;
-  }
-  return out;
 }
 
 /** Whether `text` prints nothing in `language`, as `biTextRuns` trims it for the `.docx`. */
@@ -665,6 +637,12 @@ const QUIET_PROMPT_STYLES: ReadonlySet<NodeStyle> = new Set<NodeStyle>([
  * wrong place. Font size and leading come from `.paper`, which pins both to the exported
  * values; only the size *deltas* (title, headings, captions) are named here.
  */
+/** The sheet's answer colour (`answerColourStyle` sets the variable on each sheet), as CSS. */
+const ANSWER_COLOUR_VAR = "var(--answer-colour, #4a30c2)";
+/** An answer's table: the frame and every cell rule in the answer colour, over the slate default. */
+const ANSWER_TABLE_CLASS =
+  "!border-[color:var(--answer-colour,#4a30c2)] [&_td]:!border-[color:var(--answer-colour,#4a30c2)]";
+
 const STYLE_CLASS: Record<string, string> = {
   "Worksheet Title": "text-center font-bold paper-line-16",
   Instructions: "italic",
@@ -865,64 +843,6 @@ function MarksTrail({
       </span>
     </span>
   );
-}
-
-/**
- * What the docked format toolbar says it is acting on.
- *
- * The bar sits at the top of the column rather than beside its subject, so it has to
- * name it — a toolbar in a fixed place with no label leaves the user guessing which of
- * several selectable things it will change.
- */
-const TARGET_NAME: Record<EditTarget["kind"], TextKey<typeof PREVIEW_MESSAGES>> = {
-  worksheetTitle: "targetTitle",
-  worksheetInstructions: "targetInstructions",
-  answerKeyTitle: "targetKeyTitle",
-  answerKeySubtitle: "targetKeySubtitle",
-  blockText: "targetParagraph",
-  blockCaption: "targetCaption",
-  tableCell: "targetTableCell",
-  mcqOption: "targetOption",
-  mcqStatement: "targetStatement",
-  mcqExplanation: "targetExplanation",
-  mcqRationale: "targetRationale",
-  mcqProvenance: "targetSourceNote",
-  questionAnswer: "targetAnswer",
-  partAnswer: "targetAnswer",
-  subPartAnswer: "targetAnswer",
-  schemePoint: "targetSchemePoint",
-  schemeAlternative: "targetSchemeAlternative",
-  schemeLevel: "targetSchemeLevel",
-  schemeEc: "targetSchemeEc",
-  schemeHeading: "targetSchemeHeading",
-  layoutText: "targetTextElement",
-  sourceLabel: "targetSourceLabel",
-  sourceFootnote: "targetSourceFootnote",
-  // One name for all five band lists — masthead, header, footer and their page-1
-  // variants — because a `bandField` target does not say which one it came from.
-  bandField: "targetField",
-  labelListCell: "targetLabelRow",
-  coverLine: "targetCoverLine",
-  coverField: "targetCoverField",
-};
-
-/**
- * A run's shared formatting, in the shape the toolbar already speaks.
- *
- * The bar reports and edits a `TextFormat` (an element's overrides); a selection carries
- * a `RunFormat`. The overlapping fields are the ones a range can actually carry — size,
- * colour, the three flags — so the adapter is a projection rather than a conversion, and
- * paragraph-level fields (alignment, spacing) simply have no run equivalent.
- */
-function runFormatToTextFormat(run: RunFormat): TextFormat {
-  return {
-    ...(run.fontSize !== undefined ? { fontSize: run.fontSize } : {}),
-    ...(run.color !== undefined ? { color: run.color } : {}),
-    ...(run.bold !== undefined ? { bold: run.bold } : {}),
-    ...(run.italic !== undefined ? { italic: run.italic } : {}),
-    ...(run.underline !== undefined ? { underline: run.underline } : {}),
-    ...(run.fonts !== undefined ? { fonts: run.fonts } : {}),
-  };
 }
 
 /**
@@ -2263,9 +2183,16 @@ function TableNodeView({
             // The frame of a boxed stimulus, on the table rather than its edge cells so
             // it stays one unbroken rectangle however the rows are merged.
             node.borders === "box" ? "border border-slate-500" : ""
+          } ${
+            // Part of an answer (k-0638): its words and every rule in the sheet's answer
+            // colour, as the `.docx` writes them; a cell's or a run's own colour still wins.
+            node.inAnswer ? ANSWER_TABLE_CLASS : ""
           }`}
           // A boxed piece under its repeated heading: the heading's frame closes above.
-          style={joinsAbove && node.borders === "box" ? { borderTop: "none" } : undefined}
+          style={{
+            ...(joinsAbove && node.borders === "box" ? { borderTop: "none" } : {}),
+            ...(node.inAnswer ? { color: ANSWER_COLOUR_VAR } : {}),
+          }}
         >
           <colgroup>
             {widths.map((fraction, index) => (
@@ -2411,7 +2338,9 @@ function TableNodeView({
                         ...(cell.diagonal
                           ? {
                               backgroundImage:
-                                "linear-gradient(to bottom right, transparent calc(50% - 0.5px), #64748b calc(50% - 0.5px), #64748b calc(50% + 0.5px), transparent calc(50% + 0.5px))",
+                                node.inAnswer
+                                  ? "linear-gradient(to bottom right, transparent calc(50% - 0.5px), currentColor calc(50% - 0.5px), currentColor calc(50% + 0.5px), transparent calc(50% + 0.5px))"
+                                  : "linear-gradient(to bottom right, transparent calc(50% - 0.5px), #64748b calc(50% - 0.5px), #64748b calc(50% + 0.5px), transparent calc(50% + 0.5px))",
                             }
                           : {}),
                         // Points from the resolved twips, the same winner `w:tcMar` gets.
@@ -4844,95 +4773,6 @@ const ItemBody = memo(
     (prev.ctx === undefined) === (next.ctx === undefined),
 );
 
-/**
- * The format toolbar plus the measurement that places it. `left`/`width` track the
- * *sheet* (follows zoom); `top` tracks the *scroll container* (stays put while the
- * document scrolls). Its own component so scroll/resize re-measures don't re-render
- * the page — the dock rect used to be `Preview` state. `inheritedPt` is measured from
- * the page (the rendered value already accounts for style + CSS + override); px→pt is
- * 0.75.
- */
-function ToolbarDock({
-  containerRef,
-  selectionKey,
-  ...toolbar
-}: Omit<React.ComponentProps<typeof FormatToolbar>, "dock" | "inheritedPt" | "inheritedAlign" | "tabRuler"> & {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  /** Re-measure when the selection moves; the parent only mounts this while one is live. */
-  selectionKey: unknown;
-}) {
-  const [dockRect, setDockRect] = useState<
-    { left: number; width: number; top: number } | undefined
-  >();
-  const [selectionPt, setSelectionPt] = useState<number | undefined>();
-  const [selectionJustified, setSelectionJustified] = useState(false);
-  const [ruler, setRuler] = useState<RulerGeometry | undefined>();
-  // Re-measured when the stored alignment changes: unpressing it reveals the document's.
-  const storedAlign = toolbar.format?.align;
-
-  useEffect(() => {
-    const container = containerRef.current;
-    const sheet = container?.querySelector<HTMLElement>("#print-root .paper");
-    if (!container || !sheet) return;
-
-    // The nearest scrolling ancestor is the page column; its top edge is where the bar
-    // belongs. Found rather than passed so the preview stays self-contained.
-    const scroller = container.closest<HTMLElement>(".overflow-auto") ?? container;
-
-    const measure = () => {
-      const paper = sheet.getBoundingClientRect();
-      const view = scroller.getBoundingClientRect();
-      setDockRect({ left: paper.left, width: paper.width, top: view.top + DOCK_INSET_PX });
-
-      // The selected text's own paragraph carries the size; the editable span inherits it.
-      const selected =
-        container.querySelector<HTMLElement>('[data-selected="true"]') ??
-        container.querySelector<HTMLElement>('#print-root td[data-in-range="true"]');
-      const box = selected?.closest("p, td, th, span") ?? selected;
-      const px = box ? Number.parseFloat(getComputedStyle(box).fontSize) : NaN;
-      setSelectionPt(Number.isFinite(px) ? Math.round(px * 0.75) : undefined);
-      // Justified on the page but not stored: the document's "Justify text".
-      setSelectionJustified(box ? getComputedStyle(box).textAlign === "justify" : false);
-      // The ruler spans the text column the selection's tabs measure from (`layoutTabs`):
-      // the margins, or the cell. Only where a tab prints as one.
-      const host = selected?.closest<HTMLElement>("[data-tab-host], td[data-table-cell]");
-      const column = host ? tabColumn(host) : undefined;
-      setRuler((previous) =>
-        column &&
-        previous?.left === column.left &&
-        previous.width === column.width &&
-        previous.pxPerTwip === column.pxPerTwip &&
-        previous.widthTwips === column.widthTwips
-          ? previous
-          : column,
-      );
-    };
-    // After the click's re-render has committed, so the sheet is laid out.
-    const frame = requestAnimationFrame(measure);
-    window.addEventListener("scroll", measure, true);
-    window.addEventListener("resize", measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(sheet);
-    observer.observe(scroller);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", measure, true);
-      window.removeEventListener("resize", measure);
-      observer.disconnect();
-    };
-  }, [selectionKey, containerRef, storedAlign]);
-
-  if (!dockRect) return null;
-  return (
-    <FormatToolbar
-      dock={dockRect}
-      inheritedPt={selectionPt}
-      inheritedAlign={selectionJustified && storedAlign === undefined ? "justify" : undefined}
-      tabRuler={ruler}
-      {...toolbar}
-    />
-  );
-}
 
 interface Props {
   worksheet: Worksheet;
@@ -5736,13 +5576,8 @@ export function Preview({
    */
   const [textSelection, setTextSelection] = useState<TextSelection | undefined>();
   const [formatting, setFormatting] = useState(false);
-  /** A new fraction's numerator, from the words selected when Fraction was pressed. */
-  const [fractionSeed, setFractionSeed] = useState<RichText>([]);
-  /** The fraction dialog: where it writes, and the fraction it edits if any (k-0479). */
-  const [fractionEdit, setFractionEdit] = useState<
-    | { target: EditTarget; side: "en" | "zh"; start: number; end: number; initial?: { num: RichText; den: RichText } }
-    | undefined
-  >(undefined);
+  /** The fraction dialog (k-0479): where it writes, and the fraction it edits if any. */
+  const fraction = useFractionDialog();
 
   // The picture selected for resizing. Its own state rather than a variant of
   // `selectedElement`, because a block has no language side and nothing to format —
@@ -6180,82 +6015,11 @@ export function Preview({
   // diagram canvas's own clip.
   const [clip, setClip] = useState<string[]>([]);
 
-  /*
-   * The live text range the toolbar should format, with the formatting those characters
-   * already share.
-   *
-   * Present only when a range is genuinely selected inside the element the page is
-   * acting on — a caret publishes no selection, and a range left over from a *different*
-   * element is discarded by the side check, so the bar can never apply a size to text
-   * the teacher is no longer looking at.
-   *
-   * When this is undefined the toolbar formats the whole element, which stays the right
-   * behaviour for "make this entire heading bigger".
-   */
-  const runRange = useMemo(() => {
-    if (!textSelection || !selectedElement) return undefined;
-    if (textSelection.side !== selectedElement.side) return undefined;
-    if (textSelection.start >= textSelection.end) return undefined;
-
-    const text = textOf?.(selectedElement.target);
-    if (!text) return undefined;
-    const common = commonRunFormat(text[textSelection.side], textSelection.start, textSelection.end);
-    return {
-      side: textSelection.side,
-      start: textSelection.start,
-      end: textSelection.end,
-      common: runFormatToTextFormat(common),
-      // Carried beside `common` rather than folded into it: `vertAlign` is a run-only
-      // attribute and `TextFormat` describes what an *element* overrides, where a
-      // wholly-subscript paragraph is meaningless.
-      vertAlign: common.vertAlign,
-    };
-  }, [textSelection, selectedElement, textOf]);
-
-  /**
-   * Where an *insertion* would land — a caret, not a range.
-   *
-   * Deliberately separate from `runRange`, which requires `start < end` because
-   * formatting nothing is meaningless. Inserting into nothing is the ordinary case: a
-   * fill-in blank goes *between* two words, so gating it on a selection would make the
-   * teacher select the very characters they do not want to lose. A range still works and
-   * replaces what it covers, matching how typing behaves.
-   */
-  const runCaret = useMemo(() => {
-    if (!textSelection || !selectedElement) return undefined;
-    if (textSelection.side !== selectedElement.side) return undefined;
-    return {
-      side: textSelection.side,
-      start: textSelection.start,
-      end: textSelection.end,
-    };
-  }, [textSelection, selectedElement]);
-
-  /*
-   * The format bar for the selection, if it gets one. An align-only target (an MC
-   * option) has nothing else to offer, so it gets no bar where it cannot be aligned;
-   * its character ranges stay unformatted, since its one format is element-wide.
-   */
-  const formatBar = useMemo(() => {
-    if (!selectedElement || !isFormattable(selectedElement.target)) return undefined;
-    const target = selectedElement.target;
-    if (!isAlignOnly(target)) {
-      // A cell's alignment is the context bar's T⇤ T↔ T⇥ (`CellAlign`); a second set of
-      // arrows here would mean "text" right above ▦ arrows meaning "table".
-      return { alignOnly: false, alignable: target.kind !== "tableCell", range: runRange, caret: runCaret };
-    }
-    /*
-     * An MC option or statement: its size and alignment are its question's, but its
-     * characters are its own (GitHub #8): with a caret or a range it gets bold, italic,
-     * underline, X₂ X² and a fraction, like any stem. Justify only where it can align.
-     */
-    const alignable = printsAsParagraph(rendered.questions, target);
-    if (!alignable && !runCaret) return undefined;
-    return { alignOnly: true, alignable, range: runRange, caret: runCaret };
-  }, [selectedElement, rendered, runRange, runCaret]);
-
-  const barRange = formatBar?.range;
-  const barCaret = formatBar?.caret;
+  /** Whether an MC option or statement prints as its own paragraph, so the bar can align it. */
+  const alignOnlyAlignable = useCallback(
+    (target: EditTarget) => printsAsParagraph(rendered.questions, target),
+    [rendered],
+  );
 
   const isEmpty = rendered.questions.length === 0;
 
@@ -6652,12 +6416,12 @@ export function Preview({
         onTextSelectionChange: setTextSelection,
         onOpenFraction: onInsertRuns
           ? (target, side, range) => {
-              const fraction = fractionAt(textOf?.(target)?.[side], range.start);
-              if (!fraction) return;
-              setFractionEdit({ target, side, start: fraction.start, end: fraction.end, initial: { num: fraction.num, den: fraction.den } });
+              const found = fractionAt(textOf?.(target)?.[side], range.start);
+              if (!found) return;
+              fraction.open({ target, side, start: found.start, end: found.end, initial: { num: found.num, den: found.den } });
             }
           : undefined,
-        keepEditing: formatting || fractionEdit !== undefined,
+        keepEditing: formatting || fraction.edit !== undefined,
         listIndents,
         activeCell,
         // A cell selects the item holding its table, like every other component
@@ -6972,35 +6736,7 @@ export function Preview({
     return ids.length > 0 ? ids : [activeCell.cellId];
   }, [worksheet, activeCell, cellSelection]);
 
-  /*
-   * A swept range of two or more cells, for the range's own format bar: B / I / U, size
-   * and colour act on every caught cell in one commit, as selecting a row and pressing
-   * ⌘B does in Word. Through `cellsInRange` like everything else that reads the sweep.
-   */
-  const cellRange = useMemo(() => {
-    if (!cellSelection) return undefined;
-    const block = findTableBlock(worksheet, cellSelection.blockId);
-    if (!block) return undefined;
-    const range = cellsInRange(
-      block.rows.map((row) => row.cells),
-      cellSelection.anchorId,
-      cellSelection.focusId,
-      (_, rowIndex, cellIndex) => block.rows[rowIndex]?.cells[cellIndex]?.id,
-    );
-    if (range.length < 2) return undefined;
-    const cells = range.map((rect) => block.rows[rect.rowIndex].cells[rect.cellIndex]);
-    return { block, range, format: commonCellFormat(cells) };
-  }, [worksheet, cellSelection]);
-
-  const formatCellRange = useCallback(
-    (patch: TextFormat) => {
-      if (!cellRange) return;
-      useWorksheetStore
-        .getState()
-        .replaceBlock(cellRange.block.id, formatCells(cellRange.block, cellRange.range, patch));
-    },
-    [cellRange],
-  );
+  const { cellRange, formatCellRange } = useCellRange(worksheet);
 
   // ⌘B ⌘I ⌘U over a swept range: on for all unless the whole range already has it.
   useEffect(() => {
@@ -8525,255 +8261,30 @@ export function Preview({
         detail={dragLabel?.detail}
       />
 
-      {/* A swept range of cells formats as one (§ `cellRange`); its bar wins over a
-          single field's, since the range is the selection while it is live. */}
-      {onFormat && cellRange && (
-        <ToolbarDock
-          containerRef={containerRef}
-          selectionKey={cellSelection}
-          subject={m.cellsSelected(cellRange.range.length)}
-          alignable={false}
-          format={cellRange.format}
-          onChange={formatCellRange}
-          onReset={() =>
-            formatCellRange({
-              fontSize: undefined,
-              bold: undefined,
-              italic: undefined,
-              underline: undefined,
-              color: undefined,
-              fonts: undefined,
-            })
-          }
-          onClose={() => useWorksheetStore.getState().setCellSelection(undefined)}
-        />
-      )}
-
-      {/* Only formattable targets get a toolbar (`formatBar`). */}
-      {onFormat &&
-        !cellRange &&
-        selectedElement &&
-        formatBar && (
-          <ToolbarDock
-            containerRef={containerRef}
-            selectionKey={selectedElement}
-            /*
-             * The bar names what a click will change: the selected words when a range is
-             * live, the whole element otherwise. Without this the same button silently
-             * means two different things and the teacher cannot tell which they will get.
-             */
-            subject={
-              barRange
-                ? m.selectedText(m[TARGET_NAME[selectedElement.target.kind]])
-                : m[TARGET_NAME[selectedElement.target.kind]]
-            }
-            onClose={() => setSelectedElement(undefined)}
-            alignable={formatBar.alignable}
-            alignOnly={formatBar.alignOnly}
-            alignOnlyFor={selectedElement.target.kind === "mcqStatement" ? "statements" : "options"}
-            documentJustifies={worksheet.justifyText === true}
-            /*
-             * Report the *selection's* own formatting when a range is live, so the bar
-             * shows what those characters actually carry — reporting the element's
-             * format there would claim 11pt for a phrase the teacher just set to 14pt.
-             */
-            /*
-             * With a range live the bar reports **only what those characters carry**,
-             * not the element's own overrides merged underneath.
-             *
-             * Merging them was wrong in a way that silently inverted a click: the Title
-             * style is bold, so the merged format said `bold: true` for a selection that
-             * carried no bold of its own, and `toggle` therefore sent "clear bold" —
-             * un-bolding the selection instead of bolding it, while the size dropdown
-             * reported the element's size rather than the selection's.
-             */
-            format={
-              barRange
-                ? // The paragraph's own alignment still shows, so Justify reads true with words selected.
-                  { ...barRange.common, align: formatOf?.(selectedElement.target)?.align }
-                : wholeFormat(formatOf?.(selectedElement.target), textOf?.(selectedElement.target)?.[selectedElement.side])
-            }
-            emphasis={formatBar.alignOnly && Boolean(barRange)}
-            vertAlign={barRange?.vertAlign}
-            onInsertFraction={
-              barCaret && onInsertRuns
-                ? () => {
-                    const { side, start, end } = barCaret;
-                    // A selection becomes the numerator: select "ΔQ", press the button.
-                    const selected = start < end ? sliceRichText(textOf?.(selectedElement.target)?.[side], start, end) : [];
-                    setFractionEdit({
-                      target: selectedElement.target,
-                      side,
-                      start,
-                      end,
-                      initial: undefined,
-                    });
-                    setFractionSeed(selected);
-                  }
-                : undefined
-            }
-            /* Offered only with characters selected: raising or lowering needs a range
-               to act on, and there is no sensible element-wide meaning for it. */
-            onVertAlign={
-              barRange && onFormatRuns
-                ? (value) => {
-                    // Same hold-open dance as `onChange`: the click has already blurred
-                    // the field, and without the flag its blur handler would commit and
-                    // close, discarding the range before the format could be applied.
-                    setFormatting(true);
-                    onFormatRuns(
-                      selectedElement.target,
-                      barRange.side,
-                      barRange.start,
-                      barRange.end,
-                      { vertAlign: value },
-                    );
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            /* A caret is enough, unlike the format channels above: a blank goes
-               *between* two words, and demanding a selection would mean selecting the
-               characters you do not want to lose. A live range still works and replaces
-               what it covers, exactly as typing does. Same hold-open dance — the click
-               has already blurred the field. */
-            onInsertBlank={
-              barCaret && onInsertBlank
-                ? () => {
-                    setFormatting(true);
-                    onInsertBlank(
-                      selectedElement.target,
-                      barCaret.side,
-                      barCaret.start,
-                      barCaret.end,
-                    );
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            /* A tab, typed at the caret: how a table cell, whose Tab key walks to the
-               next cell, gets one. Same hold-open dance as the blank. */
-            onInsertTab={
-              barCaret && onInsertTab
-                ? () => {
-                    setFormatting(true);
-                    onInsertTab(selectedElement.target, barCaret.side, barCaret.start, barCaret.end);
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            /* Stops belong to the paragraph, so they are the element's even with words
-               selected: never through `onFormatRuns`. */
-            tabStops={formatOf?.(selectedElement.target)?.tabStops}
-            onTabStops={
-              formatBar.alignOnly
-                ? undefined
-                : (tabStops) => {
-                    setFormatting(true);
-                    onFormat(selectedElement.target, { tabStops });
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-            }
-            onTabPreset={
-              onTabPreset
-                ? (preset, width) => {
-                    setFormatting(true);
-                    onTabPreset(selectedElement.target, preset, width);
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            onChange={(patch) => {
-              const keys = Object.keys(patch);
-              // Alignment belongs to the paragraph, whatever words are selected.
-              if (keys.length === 1 && keys[0] === "align") {
-                onFormat(selectedElement.target, patch);
-                return;
-              }
-              if (!barRange && onEmphasisWhole && keys.length === 1 && EMPHASIS_KEYS.has(keys[0])) {
-                // No words selected: the whole element, including bold that came with a paste.
-                const key = keys[0] as "bold" | "italic" | "underline";
-                onEmphasisWhole(selectedElement.target, key, patch[key] === true);
-                return;
-              }
-              if (barRange && onFormatRuns) {
-                /*
-                 * Hold the editor open across the commit. The click already blurred the
-                 * textarea; without this flag its blur handler would commit and close,
-                 * throwing away the range before the next click could format it too.
-                 * Released on the following tick, once the store has applied the edit.
-                 */
-                setFormatting(true);
-                onFormatRuns(
-                  selectedElement.target,
-                  barRange.side,
-                  barRange.start,
-                  barRange.end,
-                  patch,
-                );
-                window.setTimeout(() => setFormatting(false), 0);
-                return;
-              }
-              onFormat(selectedElement.target, patch);
-            }}
-            onReset={() => {
-              const current = formatOf?.(selectedElement.target);
-              if (!current) return;
-              // Clear by setting every set key back to undefined, which the model's
-              // merge treats as "inherit from the named style again".
-              const cleared = Object.fromEntries(
-                Object.keys(current).map((key) => [key, undefined]),
-              ) as TextFormat;
-              onFormat(selectedElement.target, cleared);
-            }}
-            onDelete={
-              onDelete && describeDelete(selectedElement.target)
-                ? () => {
-                    onDelete(selectedElement.target);
-                    setSelectedElement(undefined);
-                  }
-                : undefined
-            }
-          />
-        )}
-
-      {/* The fraction dialog (k-0479, GitHub #8): Fraction on the bar inserts at the caret,
-          a tap on a fraction in an open field edits it. One commit, one undo step. */}
-      {fractionEdit && onInsertRuns && (
-        <FractionDialog
-          initial={fractionEdit.initial ?? (fractionSeed.length > 0 ? { num: fractionSeed, den: [] } : undefined)}
-          lang={fractionEdit.side}
-          onClose={() => {
-            setFractionEdit(undefined);
-            setFractionSeed([]);
-          }}
-          onSubmit={(num, den) => {
-            const { target, side, start, end } = fractionEdit;
-            onInsertRuns(target, side, start, end, fractionRuns(num, den));
-            setFractionEdit(undefined);
-            setFractionSeed([]);
-          }}
-          onRemove={
-            fractionEdit.initial
-              ? () => {
-                  // Back to one line of text, keeping each part's own marks: "(Q₂ − Q₁)/Q₁".
-                  const { target, side, start, end, initial } = fractionEdit;
-                  const linear = linearFraction(plain(initial!.num), plain(initial!.den));
-                  const bracketed = linear.startsWith("(");
-                  const runs: RichText = [
-                    ...(bracketed ? [{ text: "(" }] : []),
-                    ...initial!.num,
-                    ...(bracketed ? [{ text: ")" }] : []),
-                    { text: "/" },
-                    ...(linear.endsWith(")") ? [{ text: "(" }, ...initial!.den, { text: ")" }] : initial!.den),
-                  ];
-                  onInsertRuns(target, side, start, end, runs);
-                  setFractionEdit(undefined);
-                }
-              : undefined
-          }
-        />
-      )}
+      <PageFormatBars
+        containerRef={containerRef}
+        worksheet={worksheet}
+        selectedElement={selectedElement}
+        onCloseElement={() => setSelectedElement(undefined)}
+        textSelection={textSelection}
+        setFormatting={setFormatting}
+        fraction={fraction}
+        cellRange={cellRange}
+        formatCellRange={formatCellRange}
+        figureBlockId={selectedBlockId}
+        alignOnlyAlignable={alignOnlyAlignable}
+        onFormat={onFormat}
+        formatOf={formatOf}
+        textOf={textOf}
+        onFormatRuns={onFormatRuns}
+        onInsertBlank={onInsertBlank}
+        onInsertTab={onInsertTab}
+        onInsertRuns={onInsertRuns}
+        onEmphasisWhole={onEmphasisWhole}
+        onTabPreset={onTabPreset}
+        onDelete={onDelete}
+        onOpenBlock={onOpenBlock}
+      />
 
       {/* The page's right-click menu, and the hidden input its Image item opens.
           Built per open, not per render — the payload is the fresh document's. */}
@@ -8804,18 +8315,6 @@ export function Preview({
         />
       )}
 
-      {/* The structural second row — table tools for the active cell, figure tools
-          for a selected picture (§ ContextBar). Gated on `onFormat` like the format
-          bar: both are editing chrome, and a read-only host passes neither. */}
-      {onFormat && (
-        <ContextDock
-          containerRef={containerRef}
-          worksheet={worksheet}
-          figureBlockId={selectedBlockId}
-          onOpenBlock={onOpenBlock}
-          belowFormatBar={Boolean(cellRange || (selectedElement && formatBar))}
-        />
-      )}
     </div>
   );
 }

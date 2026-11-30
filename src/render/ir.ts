@@ -316,6 +316,12 @@ export interface TableNode {
   rowHeights: (number | undefined)[];
   /** Which block this came from, so the preview can resize its columns. */
   blockId: string;
+  /**
+   * Part of a model answer or a marking point (k-0638): its text and its rules print in the
+   * document's answer colour (`model/answerColour.ts`), as the answer's words do. A cell's
+   * or a run's own colour still wins. Every backend resolves the colour from the document.
+   */
+  inAnswer?: true;
   /** Edit target for the caption. */
   captionEdit?: EditTarget;
   /** Which side the caption prints on. Always resolved. */
@@ -1133,6 +1139,23 @@ export function renderContentBlocks(
     }
     textBefore = true;
     afterFigure = figure;
+  }
+}
+
+/**
+ * Mark the tables among `nodes` (a figure row's too) as part of an answer, so their words
+ * and rules print in the answer colour (`TableNode.inAnswer`, k-0638), as the answer's own
+ * text does. In place, on nodes the caller has just built.
+ *
+ * Figures keep their ink. A picture cannot be recoloured faithfully, and a diagram prints
+ * black on purpose: a published paper's model diagram must print as it always has
+ * (`test/legacyAnswer`), and the students' handout draws the marker key's very diagram
+ * (`suggestedAnswers.test`).
+ */
+export function markInAnswer(nodes: RenderNode[]): void {
+  for (const node of nodes) {
+    if (node.kind === 'table') node.inAnswer = true;
+    else if (node.kind === 'figureRow') node.table.inAnswer = true;
   }
 }
 

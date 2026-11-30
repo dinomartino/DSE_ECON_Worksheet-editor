@@ -274,6 +274,9 @@ function nodeHtml(
   }
 
   if (node.kind === 'table') {
+    // An answer's table: its words and rules in the answer colour (k-0638), resolved from
+    // the document where the HTML leaves this function (`withAnswerColour`).
+    const rule = node.inAnswer ? ANSWER_COLOUR_TOKEN : '#000';
     const rows = node.rows
       .map((row, rowIndex) => {
         const cells = row
@@ -295,15 +298,15 @@ function nodeHtml(
             const edges = cell.edges;
             const style =
               (edges
-                ? `border-top:${edges.top ? '1px solid #000' : 'none'};` +
-                  `border-left:${edges.left ? '1px solid #000' : 'none'};` +
-                  `border-bottom:${edges.bottom ? '1px solid #000' : 'none'};` +
-                  `border-right:${edges.right ? '1px solid #000' : 'none'};`
+                ? `border-top:${edges.top ? `1px solid ${rule}` : 'none'};` +
+                  `border-left:${edges.left ? `1px solid ${rule}` : 'none'};` +
+                  `border-bottom:${edges.bottom ? `1px solid ${rule}` : 'none'};` +
+                  `border-right:${edges.right ? `1px solid ${rule}` : 'none'};`
                 : // A boxed stimulus rules its frame only; the frame itself is on the
                   // `<table>` below, so the cells inside carry no rule of their own.
                   node.borders === 'box' || node.borders === 'none'
                   ? 'border:none;'
-                  : 'border:1px solid #000;') +
+                  : `border:1px solid ${rule};`) +
               `padding:${twipsToPt(pad.top)}pt ${twipsToPt(pad.right)}pt ` +
               `${twipsToPt(pad.bottom)}pt ${twipsToPt(pad.left)}pt;` +
               // The "does not apply" slash, bottom-left to top-right as everywhere else
@@ -311,12 +314,14 @@ function nodeHtml(
               // survives the paste that matters.
               (cell.diagonal
                 ? 'background-image:linear-gradient(to bottom right,transparent calc(50% - 0.5px),' +
-                  '#000 calc(50% - 0.5px),#000 calc(50% + 0.5px),transparent calc(50% + 0.5px));'
+                  `${rule} calc(50% - 0.5px),${rule} calc(50% + 0.5px),transparent calc(50% + 0.5px));`
                 : '') +
               // A teacher's grey fill (`TableCell.shading`), as `w:shd` writes it.
               (cell.shading ? `background-color:#${cell.shading};` : '') +
               // `CellAlign` wins over a stored `format.align`, as `cellParagraph` writes it.
               `text-align:${cell.align};${cell.vAlign ? `vertical-align:${cell.vAlign};` : ''}` +
+              // The cell's own colour, set below, wins over the answer's.
+              (node.inAnswer && !cell.format?.color ? `color:${ANSWER_COLOUR_TOKEN};` : '') +
               formatCss(cell.format && { ...cell.format, align: undefined });
             const span =
               (cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '') +
@@ -385,7 +390,7 @@ function nodeHtml(
             : '');
     // The frame of a boxed stimulus. On the table rather than on the edge cells, so it
     // stays one unbroken rectangle however the rows are merged or spanned.
-    const frame = node.borders === 'box' ? 'border:1px solid #000;' : '';
+    const frame = node.borders === 'box' ? `border:1px solid ${rule};` : '';
     // Heading rows go in a `thead`, which Word's paste turns into rows that repeat on
     // each page (`TableNode.headerRows`); a table without them is unchanged.
     const heading = node.headerRows ?? 0;

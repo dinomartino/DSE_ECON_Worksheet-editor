@@ -24,6 +24,15 @@ a version heading is edited afterwards.
   for Word; the standard blue stays unless you change it, and Word now prints the same blue as the
   screen. Text you coloured yourself keeps its colour.
   <!-- zh: **以你的方式編寫答案，並選擇答案顏色。** 在右側面板，分題的答案像題目一樣是一個自由列表：答案文字在先，之後可加入文字、表格、圖片及圖表，只有一個加入列。評分要點（每點給分、任取 N 項、表現等級、有效溝通）現為可選，收在「評分要點（可選）」之下，仍有相同的「由此開始」範本；已有評分要點的答案維持不變。「設定」→「答案顏色」可設定參考答案及評分準則在教師版、評卷參考、Word、PDF 及「複製到 Word」中的顏色；不作更改則維持標準藍色，Word 檔現在亦會印出與屏幕相同的藍色。你自行設定顏色的文字維持原色。 -->
+- **Edit answers on the page, exactly as you edit the question.** Click an answer's text, table,
+  picture or diagram on the Teacher page or in the Marking scheme view and work on it right there,
+  with the same format bar, table tools (rows, columns, merge, lines, width) and picture handles
+  (resize, Draw) the question has. A part with no answer yet shows a line to type it on. In the right
+  panel the answer reads like the question's content: each line of text is a row that takes you to it
+  on the page, switching from the Student view if needed. Tables in an answer now print in the answer
+  colour, words and lines. A marking scheme's shape (Points, Any N reasons, Explain + diagram…) can
+  be changed later from its menu, keeping every point you typed.
+  <!-- zh: **在頁面上編輯答案，與編輯題目完全一樣。** 在教師版或評卷參考按一下答案的文字、表格、圖片或圖表，即可直接在頁面上編輯，使用與題目相同的格式列、表格工具（列、欄、合併、線條、闊度）及圖片控點（調整大小、繪圖）。未有答案的分題會顯示一行，讓你直接輸入。右側面板中的答案與題目內容一樣：每行文字是一個項目，按一下即跳到頁面上的位置，必要時由學生版切換過去。答案內的表格現在以答案顏色印出文字和線條。評分方案的版式（逐點給分、任取 N 項理由、文字說明 + 圖……）之後亦可在其選單中更改，所有已輸入的要點都會保留。 -->
 - **The Question studio draws a supply curve from the origin, and checks what the explanation says
   an area is.** A question that names "area 0abc", as HKDSE 2025 Paper 1 Q22 does, now gets its
   figure: S₀ from 0, the shifted supply starting at a on the quantity axis (or the price axis), and

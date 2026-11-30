@@ -389,6 +389,7 @@ function buildParts(
     imageRelId: (src) => bySrc.get(src),
     diagramSrc: (blockId) => diagramImages.get(blockId),
     nextDrawingId: () => (drawingId += 1),
+    answerColour: answerColourOf(worksheet),
     // Justified through the named styles, so Word's own paragraphs in them follow.
     ...(worksheet.justifyText ? { justifiedStyles: justifiedStyleIds() } : {}),
   };
@@ -813,6 +814,7 @@ function buildAnswerKeyParts(
     imageRelId: (src) => bySrc.get(src),
     diagramSrc: (blockId) => diagramImages.get(blockId),
     nextDrawingId: () => (drawingId += 1),
+    answerColour: answerColourOf(worksheet),
   };
   const body = keyBodyXml(
     nodes,
@@ -917,6 +919,8 @@ function buildCombinedAnswerKeyParts(
         imageRelId: (src) => bySrc.get(src),
         diagramSrc: (blockId) => diagramImages.get(blockId),
         nextDrawingId: () => (drawingId += 1),
+        // Each paper's tables in its own answer colour, as its own sheets show them.
+        answerColour: answerColourOf(worksheet),
       };
       const part = marks[index];
       const relId = part && bySrc.get(part.src);

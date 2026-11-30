@@ -16,6 +16,7 @@ import { mapSame, patch, type TextWalker } from '@/model/textSlots';
 import type { ContentBlock, QuestionPart, QuestionSubPart, StructuredQuestion } from '@/model/types';
 import {
   pushGap,
+  markInAnswer,
   renderContentBlocks,
   hasPrintedText,
   type EditTarget,
@@ -74,6 +75,8 @@ function pushAnswer(
   indent: number,
   edit: EditTarget,
   context: RenderContext,
+  /** Offer an empty answer a line to type in (a leaf's; not a part's optional aggregate). */
+  typeable = true,
 ): void {
   const blocks = answerBlocksOf(owner);
   if (!isBiTextEmpty(owner.answer)) {
@@ -84,6 +87,19 @@ function pushAnswer(
       text: owner.answer!,
       indent,
       ...(blocks.length > 0 ? { keepNext: true } : {}),
+      edit,
+    });
+  } else if (context.mode.editing && typeable) {
+    // No answer yet: on the editing page its line is there to type in, as the question's
+    // own text is (k-0638); no export ever receives it (`TextNode.editOnly`).
+    nodes.push({
+      kind: 'text',
+      style: 'Marking Scheme',
+      teacherOnly: true,
+      text: owner.answer ?? { en: [], zh: [] },
+      indent,
+      ...(blocks.length > 0 ? { keepNext: true } : {}),
+      editOnly: true,
       edit,
     });
   }
@@ -97,6 +113,8 @@ function pushAnswer(
   for (let index = start; index < nodes.length; index++) {
     (nodes[index] as { teacherOnly?: boolean }).teacherOnly = true;
   }
+  // Its tables and diagrams print in the answer colour, as its words do (k-0638).
+  markInAnswer(nodes.slice(start));
 }
 
 function render(question: StructuredQuestion, context: RenderContext): RenderNode[] {
@@ -293,8 +311,8 @@ function render(question: StructuredQuestion, context: RenderContext): RenderNod
     }
 
     // The model answer (text, then its blocks), then the HKEAA scheme; teacher only.
-    const partAnswer = () =>
-      pushAnswer(nodes, part, context.indents.partText, { kind: 'partAnswer', questionId: question.id, partId: part.id }, context);
+    const partAnswer = (typeable = true) =>
+      pushAnswer(nodes, part, context.indents.partText, { kind: 'partAnswer', questionId: question.id, partId: part.id }, context, typeable);
     const partScheme = () =>
       renderMarkScheme(part.scheme, {
         indent: context.indents.partText,
@@ -400,7 +418,8 @@ function render(question: StructuredQuestion, context: RenderContext): RenderNod
 
     // A part with sub-parts still shows its aggregate answer, if the teacher wrote one.
     if (hasSubParts) {
-      partAnswer();
+      // Typed in only once there is one: a group's own answer is the rare case.
+      partAnswer(false);
       nodes.push(...partScheme());
     }
 

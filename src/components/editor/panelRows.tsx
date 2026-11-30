@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { biTextExcerpt, blocksExcerpt } from '@/model/excerpt';
 import type { BiText, ContentBlock, LanguageMode } from '@/model/types';
 import { useMessages } from '@/i18n/language';
+import { useWorksheetStore } from '@/store/worksheetStore';
 import { PANEL_ROWS_MESSAGES } from './panelRows.messages';
 
 /**
@@ -26,6 +27,22 @@ export function scrollPageTo(targetKey: string): void {
   document
     .querySelector(`#print-root [data-page-target="${CSS.escape(targetKey)}"]`)
     ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/**
+ * Scroll the page to a teacher-only field (an answer's text, k-0638), first turning the
+ * Student view to Teacher where the answers do not print: the page is where the answer is
+ * typed, as the question's own words are. The Marking scheme view prints them already.
+ */
+export function revealTeacherField(targetKey: string): void {
+  const store = useWorksheetStore.getState();
+  if (store.documentView !== 'answerKey' && store.mode.version !== 'teacher') {
+    store.setMode({ version: 'teacher' });
+    // Once the Teacher copy has rendered and laid out.
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollPageTo(targetKey)));
+    return;
+  }
+  scrollPageTo(targetKey);
 }
 
 /** One line of a bilingual value in the document's language (`mode.language`), else the other side. */
@@ -92,6 +109,7 @@ export function ExcerptRow({
   targetKey,
   actions,
   badge,
+  teacherOnly,
 }: {
   /** Short leading glyph or label: `¶`, `A.`, `(1)` … */
   marker?: ReactNode;
@@ -107,6 +125,8 @@ export function ExcerptRow({
   actions?: ReactNode;
   /** A state that must show without hover, e.g. "Pinned"; beside the text. */
   badge?: ReactNode;
+  /** Teacher-only text (an answer's): the click shows the Teacher copy first (`revealTeacherField`). */
+  teacherOnly?: boolean;
 }) {
   const m = useMessages(PANEL_ROWS_MESSAGES);
   const body = (
@@ -136,7 +156,7 @@ export function ExcerptRow({
           type="button"
           title={m.showOnPage}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          onClick={() => scrollPageTo(targetKey)}
+          onClick={() => (teacherOnly ? revealTeacherField(targetKey) : scrollPageTo(targetKey))}
         >
           {body}
         </button>
