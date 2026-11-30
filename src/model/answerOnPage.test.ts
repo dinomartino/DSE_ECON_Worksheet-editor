@@ -7,10 +7,11 @@ import { worksheetClipboardHtml } from '@/export/clipboard';
 import { answerKeyView, renderAnswerKey } from '@/render/answerKey';
 import { renderWorksheet } from '@/render/worksheet';
 import { renderMarkScheme } from '@/render/markScheme';
-import type { EditTarget, RenderNode, TableNode } from '@/render/ir';
+import type { DiagramNode, EditTarget, RenderNode, TableNode } from '@/render/ir';
+import { diagramImages } from '@/components/start/thumbnail';
 import { withAnswerColour } from './answerColour';
 import { applyFormatTarget, documentBlockIds, formatOfTarget, formatsThroughRuns, isFormattable, textOfTarget } from './edits';
-import { createParagraphBlock, createPart, createTableBlock } from './factories';
+import { createDiagramBlock, createParagraphBlock, createPart, createTableBlock } from './factories';
 import { createSchemeFromPattern, reshapeScheme, SCHEME_HEADINGS } from './markSchemePatterns';
 import type { MarkScheme } from './markSchemeTypes';
 import { migrate } from './migrations';
@@ -196,5 +197,72 @@ describe('a marking-scheme layout is a starting shape, never a lock (u-gf9r)', (
     const switched = reshapeScheme(withLevels, 'points', 14);
     expect(switched.ec?.descriptors[0].text).toEqual(bi('Clear and fluent', '清晰流暢'));
     expect(switched.levels?.[0].descriptor).toEqual(bi('Weak', '弱'));
+  });
+});
+
+/** Every node, a figure row's, a figure grid's and a source's children included. */
+const everyNode = (nodes: RenderNode[]): RenderNode[] =>
+  nodes.flatMap((node): RenderNode[] => [
+    node,
+    ...(node.kind === 'figureRow' ? [node.figure, node.table] : []),
+    ...(node.kind === 'optionRow' ? node.cells.flatMap(everyNode) : []),
+    ...(node.kind === 'source' ? everyNode(node.nodes) : []),
+  ]);
+const pageItems = (worksheet: Worksheet, mode: OutputMode) =>
+  everyNode(renderWorksheet(worksheet, mode).items.flatMap((item) => (item.type === 'question' ? item.question.nodes : item.layout.nodes)));
+/** The diagrams among `nodes` marked to print in the answer colour, by block id. */
+const inked = (nodes: RenderNode[]) =>
+  nodes.filter((node): node is DiagramNode => node.kind === 'diagram' && node.inAnswer === true).map((node) => node.blockId).sort();
+
+describe('an answer’s diagram prints in the answer colour; pictures keep theirs (u-bs1l)', () => {
+  /** The corpus's answer diagrams: two in a part's answer, three in a sub-part's figure grid, one old model diagram. */
+  const ANSWER_DIAGRAMS = ['ab026', 'ab030', 'ab044', 'ab063'];
+  const withQuestionDiagram = () => {
+    const worksheet = withAnswerColour(corpus(), '2E7D32');
+    const question = partedOf(worksheet);
+    question.blocks = [...question.blocks, { ...createDiagramBlock('supply-demand'), id: 'qdiagram' }];
+    return worksheet;
+  };
+
+  it('the IR marks every diagram in an answer, never the question’s own, never a picture', () => {
+    const worksheet = withQuestionDiagram();
+    const page = pageItems(worksheet, TEACHER);
+    const marked = inked(page);
+    for (const id of ANSWER_DIAGRAMS) expect(marked, id).toContain(id);
+    // Every one of the grid's diagrams, not just its first.
+    expect(marked.length).toBeGreaterThan(ANSWER_DIAGRAMS.length);
+    expect(marked).not.toContain('qdiagram');
+    expect(page.some((node) => node.kind === 'diagram' && node.blockId === 'qdiagram')).toBe(true);
+    // The answer's photo (ab013) is drawn as it is.
+    const photo = page.find((node) => node.kind === 'image' && node.blockId === 'ab013');
+    expect(photo).toBeDefined();
+    expect(photo).not.toHaveProperty('inAnswer');
+    // The student copy prints no answer, and its question diagram stays black.
+    expect(inked(pageItems(worksheet, { language: 'en', version: 'student' }))).toEqual([]);
+  });
+
+  it('every marker key marks the same diagrams; the students’ handout none', () => {
+    const worksheet = withQuestionDiagram();
+    const page = inked(pageItems(worksheet, TEACHER));
+    for (const preset of ['classic', 'hkeaa', 'detailed'] as const) {
+      expect(inked(everyNode(renderAnswerKey({ ...worksheet, answerKeyLayout: { preset } }, 'en'))), preset).toEqual(page);
+    }
+    expect(inked(everyNode(renderAnswerKey({ ...worksheet, answerKeyLayout: { preset: 'suggested' } }, 'en')))).toEqual([]);
+  });
+
+  it('a mark point’s diagram does too', () => {
+    const scheme: MarkScheme = {
+      routes: [{ id: 'r', groups: [{ id: 'g', points: [{ id: 'p', text: bi('', ''), marks: 1, blocks: [{ ...createDiagramBlock('supply-demand'), id: 'pd' }] }] }] }],
+    };
+    expect(inked(everyNode(renderMarkScheme(scheme, { at: { questionId: 'q', partId: 'x' }, editing: true })))).toEqual(['pd']);
+  });
+
+  it('its picture is drawn in the document’s colour, the question’s own diagram in black', () => {
+    const images = diagramImages(withQuestionDiagram(), TEACHER);
+    const svg = (id: string) => decodeURIComponent(images.get(id) ?? '');
+    expect(svg('ab026')).toContain('stroke="#2E7D32"');
+    expect(svg('ab026')).not.toContain('stroke="#000"');
+    expect(svg('qdiagram')).toContain('stroke="#000"');
+    expect(svg('qdiagram')).not.toContain('#2E7D32');
   });
 });

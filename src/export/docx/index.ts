@@ -73,7 +73,7 @@ import {
 } from './package';
 import { formatRunOptions, lineBreak, rFonts, richTextRuns, run, runProperties } from './runs';
 import { buildStylesXml, DEFAULT_BASE_FONT_SIZE_PT, exactLineFor, FIXED_LINE_TWIPS, justifiedStyleIds, STYLE_IDS, withBodyStyleVariant } from './styles';
-import { answerColourOf } from '@/model/answerColour';
+import { answerColourCss, answerColourOf } from '@/model/answerColour';
 
 /**
  * .docx export orchestration (§7). Consumes the neutral render IR, so it does not
@@ -1018,7 +1018,10 @@ export async function exportAnswerKeyDocx(
   const parts = answerKeyParts(all, language);
   const diagramImages: DiagramImageMap = new Map();
   for (const [index, nodes] of parts.entries()) {
-    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language)) diagramImages.set(key, src);
+    // In the key's one answer colour, as its words and tables are (the `Marking Scheme` style).
+    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language, answerColourCss(worksheet))) {
+      diagramImages.set(key, src);
+    }
   }
   assertDiagramsRasterized(collectDiagramNodesIn(parts.flat()), diagramImages);
   const baked = await Promise.all(all.map((document) => bakeWatermarkImage(document)));

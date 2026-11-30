@@ -1437,17 +1437,20 @@ function DiagramNodeView({
     // Shared with the draw canvas's Preview (`render/diagramPage.ts`).
     () =>
       diagramNodeSvg(
-        { diagram: node.diagram, widthPx: node.widthPx, heightPx: node.heightPx, answers: node.answers },
+        { diagram: node.diagram, widthPx: node.widthPx, heightPx: node.heightPx, answers: node.answers, inAnswer: node.inAnswer },
         language,
         fonts,
+        // Inside an answer its ink follows the sheet's answer colour (u-bs1l), as the
+        // answer's tables do: `currentColor`, set just below from `--answer-colour`.
+        "currentColor",
       ),
-    [node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers],
+    [node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers, node.inAnswer],
   );
 
   const picture = (
     <div
       className="inline-block h-full w-full"
-      style={{ lineHeight: 0 }}
+      style={{ lineHeight: 0, ...(node.inAnswer ? { color: ANSWER_COLOUR_VAR } : {}) }}
       role="img"
       aria-label={
         // i18n-ignore: alt text of the printed diagram

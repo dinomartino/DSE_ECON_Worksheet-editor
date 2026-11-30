@@ -1,3 +1,4 @@
+import { answerColourCss } from '@/model/answerColour';
 import { COVER_GRID, COVER_PANEL } from '@/model/cover';
 import { cssFontFamilies } from '@/model/fonts';
 import { contentWidth, pageDimensions, pageSetupOf } from '@/model/page';
@@ -143,6 +144,7 @@ export function diagramImages(worksheet: Worksheet, mode: OutputMode): DiagramIm
           language: mode.language,
           fonts: worksheet.fonts,
           ...(node.answers ? { answers: 'show' as const } : {}),
+          ...(node.inAnswer ? { ink: answerColourCss(worksheet) } : {}),
         }),
       );
     } catch {

@@ -183,6 +183,40 @@ describe('diagram SVG rendering', () => {
   });
 });
 
+/** u-bs1l: a diagram inside an answer inks in the answer colour (`DiagramSvgOptions.ink`). */
+describe('a diagram inked in the answer colour', () => {
+  const options = { widthPx: 400, heightPx: 300, language: 'bilingual' as const };
+  const BLACK = /["':]#000(?![0-9a-fA-F])/;
+
+  it('changes only black: every stroke, fill and the text, and nothing else', () => {
+    for (const template of DIAGRAM_TEMPLATES) {
+      const diagram = template.build();
+      const plainSvg = diagramSvg(diagram, options);
+      const inked = diagramSvg(diagram, { ...options, ink: '#2E7D32' });
+      expect(inked, template.id).not.toMatch(BLACK);
+      // The text inherits the root's fill; white, greys and shading are where they were.
+      expect(inked, template.id).toBe(
+        plainSvg.replace(/(["':])#000(?![0-9a-fA-F])/g, '$1#2E7D32').replace(/^<svg /, '<svg fill="#2E7D32" '),
+      );
+    }
+  });
+
+  it('absent or black, the drawing is byte for byte what it was', () => {
+    const diagram = buildFromTemplate('supply-demand');
+    const plainSvg = diagramSvg(diagram, options);
+    for (const ink of [undefined, '#000', '#000000', 'black']) {
+      expect(diagramSvg(diagram, { ...options, ...(ink ? { ink } : {}) }), String(ink)).toBe(plainSvg);
+    }
+  });
+
+  it('on the page, follows the sheet: currentColor', () => {
+    const svg = diagramSvg(buildFromTemplate('supply-demand'), { ...options, ink: 'currentColor' });
+    expect(svg.startsWith('<svg fill="currentColor" ')).toBe(true);
+    expect(svg).toContain('stroke="currentColor"');
+    expect(svg).not.toMatch(BLACK);
+  });
+});
+
 describe('axis titles sit beside their own axis', () => {
   /** Every `<text y="…">` in the SVG, which is where a clipped title shows up. */
   const textYs = (svg: string) =>

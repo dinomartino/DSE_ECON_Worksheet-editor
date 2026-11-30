@@ -1,6 +1,7 @@
 import { diagramSvg } from '@/render/diagram';
 import { answerGraphBox, answerGraphSvg } from '@/render/answerGraph';
 import type { AnswerGraphNode, DiagramNode, RenderNode } from '@/render/ir';
+import { answerColourCss } from '@/model/answerColour';
 import { contentWidth, pageSetupOf } from '@/model/page';
 import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import type { Diagram } from '@/model/diagram';
@@ -140,9 +141,11 @@ export async function rasterize(svg: string, width: number, height: number): Pro
  * a red answer, because each export builds its own map from its own mode's IR.
  */
 export function rasterizeDiagram(
-  block: { diagram: Diagram; widthPx: number; heightPx: number; answers?: true },
+  block: { diagram: Diagram; widthPx: number; heightPx: number; answers?: true; inAnswer?: true },
   fonts: FontPair,
   language: LanguageMode,
+  /** The document's answer colour (`answerColourCss`): a diagram inside an answer inks in it (u-bs1l). */
+  answerColour?: string,
 ): Promise<string> {
   const svg = diagramSvg(block.diagram, {
     widthPx: block.widthPx,
@@ -151,6 +154,7 @@ export function rasterizeDiagram(
     fonts,
     scale: EXPORT_SCALE,
     ...(block.answers ? { answers: 'show' as const } : {}),
+    ...(block.inAnswer && answerColour ? { ink: answerColour } : {}),
   });
   return rasterize(svg, block.widthPx * EXPORT_SCALE, block.heightPx * EXPORT_SCALE);
 }
@@ -168,8 +172,9 @@ async function rasterizeDiagrams(
   fonts: FontPair,
   language: LanguageMode,
   images: DiagramImageMap,
+  answerColour: string,
 ): Promise<void> {
-  const rasterized = await Promise.all(nodes.map((node) => rasterizeDiagram(node, fonts, language)));
+  const rasterized = await Promise.all(nodes.map((node) => rasterizeDiagram(node, fonts, language, answerColour)));
   nodes.forEach((node, index) => images.set(node.blockId, rasterized[index]));
 }
 
@@ -181,10 +186,12 @@ export async function renderNodeDiagramImages(
   nodes: RenderNode[],
   fonts: FontPair,
   language: LanguageMode,
+  /** The nodes' document's answer colour (`answerColourCss`), for the diagrams inside answers. */
+  answerColour: string,
 ): Promise<DiagramImageMap> {
   const images: DiagramImageMap = new Map();
   if (typeof document === 'undefined') return images;
-  await rasterizeDiagrams(collectDiagramNodesIn(nodes), fonts, language, images);
+  await rasterizeDiagrams(collectDiagramNodesIn(nodes), fonts, language, images, answerColour);
   return images;
 }
 
@@ -203,7 +210,7 @@ export async function renderDiagramImages(
   if (typeof document === 'undefined') return images;
 
   // Deduplicated by block id, written in document order (the map's iteration order).
-  await rasterizeDiagrams(collectDiagramNodes(worksheet, mode), worksheet.fonts, language, images);
+  await rasterizeDiagrams(collectDiagramNodes(worksheet, mode), worksheet.fonts, language, images, answerColourCss(worksheet));
 
   // Graph answer spaces join the same map under their content key, sized from the live
   // text column exactly as the `.docx` places them (§ `answerGraphBox`).

@@ -400,6 +400,13 @@ export interface DiagramNode {
    * every backend leaves the layer out (`diagramSvg`'s `answers`).
    */
   answers?: true;
+  /**
+   * Part of a model answer or a marking point (u-bs1l, after k-0638's tables): its black
+   * ink (lines, curves, letters) prints in the document's answer colour, as the answer's
+   * words do. Other colours keep theirs: shading, coloured areas, the red answer layer.
+   * Every backend resolves the colour from the document (`diagramSvg`'s `ink`).
+   */
+  inAnswer?: true;
 }
 
 /**
@@ -1143,19 +1150,23 @@ export function renderContentBlocks(
 }
 
 /**
- * Mark the tables among `nodes` (a figure row's too) as part of an answer, so their words
- * and rules print in the answer colour (`TableNode.inAnswer`, k-0638), as the answer's own
- * text does. In place, on nodes the caller has just built.
+ * Mark the tables and diagrams among `nodes` (a figure row's and a figure grid's too) as
+ * part of an answer, so their words, rules and ink print in the answer colour
+ * (`TableNode.inAnswer` k-0638, `DiagramNode.inAnswer` u-bs1l), as the answer's own text
+ * does. In place, on nodes the caller has just built.
  *
- * Figures keep their ink. A picture cannot be recoloured faithfully, and a diagram prints
- * black on purpose: a published paper's model diagram must print as it always has
- * (`test/legacyAnswer`), and the students' handout draws the marker key's very diagram
- * (`suggestedAnswers.test`).
+ * Pictures keep their own colours: a photo or a scan cannot be recoloured faithfully. The
+ * students' handout never calls this, so its diagrams stay black (`suggestedAnswers.test`).
  */
 export function markInAnswer(nodes: RenderNode[]): void {
   for (const node of nodes) {
-    if (node.kind === 'table') node.inAnswer = true;
-    else if (node.kind === 'figureRow') node.table.inAnswer = true;
+    if (node.kind === 'table' || node.kind === 'diagram') node.inAnswer = true;
+    else if (node.kind === 'figureRow') {
+      node.table.inAnswer = true;
+      if (node.figure.kind === 'diagram') node.figure.inAnswer = true;
+    } else if (node.kind === 'optionRow') {
+      for (const cell of node.cells) markInAnswer(cell);
+    }
   }
 }
 

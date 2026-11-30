@@ -7,9 +7,11 @@ import { diagramNodeFor, withAnswerLayers, type DiagramNode } from './ir';
  * draw canvas's Preview, so the canvas cannot show a picture the page would not print.
  */
 export function diagramNodeSvg(
-  node: Pick<DiagramNode, 'diagram' | 'widthPx' | 'heightPx' | 'answers'>,
+  node: Pick<DiagramNode, 'diagram' | 'widthPx' | 'heightPx' | 'answers' | 'inAnswer'>,
   language: LanguageMode,
   fonts?: FontPair,
+  /** The answer colour a diagram inside an answer inks in (u-bs1l); the page passes `currentColor`. */
+  answerInk?: string,
 ): string {
   return diagramSvg(node.diagram, {
     widthPx: node.widthPx,
@@ -18,6 +20,7 @@ export function diagramNodeSvg(
     fonts,
     // The walker marks a teacher-version diagram that has an answer layer.
     ...(node.answers ? { answers: 'show' as const } : {}),
+    ...(node.inAnswer && answerInk ? { ink: answerInk } : {}),
   });
 }
 

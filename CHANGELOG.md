@@ -325,6 +325,14 @@ a version heading is edited afterwards.
   <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
 
 ### Changed
+- **Diagrams in an answer print in the answer colour.** A diagram you put in a model answer or a
+  marking point now takes the answer colour, as the answer's words and tables do: its lines,
+  curves and letters, on the Teacher page, in the Marking scheme, in Word, in the PDF and in Copy
+  for Word. Shading, coloured areas and an answer drawn in red on a diagram keep their colours, and
+  photos and scans are never recoloured. The diagram on the question itself stays black, and so
+  does every diagram in the Suggested answers handout for students. To print answer diagrams black,
+  choose Black in Setup → Answer colour.
+  <!-- zh: **答案中的圖表以答案顏色列印。** 你在參考答案或評分要點中加入的圖表，現在會像答案文字和表格一樣使用答案顏色：線條、曲線和字母都會以答案顏色顯示於教師版、評卷參考、Word、PDF 及「複製到 Word」。陰影、有顏色的區域及以紅色畫在圖表上的答案維持原色，相片和掃描圖像亦不會改變顏色。題目本身的圖表維持黑色，派發給學生的「參考答案」中所有圖表亦維持黑色。如要答案圖表以黑色列印，可在「頁面設定」→「答案顏色」選擇「黑色」。 -->
 - **MC answers are easier to find in the answer key.** The Grid layout now puts each question
   number and its answer together in one box, "12. **C**", ten to a row running across (1–10 on the
   first row, 11–20 on the next), so question 23 is the third box of the third row. It is the same

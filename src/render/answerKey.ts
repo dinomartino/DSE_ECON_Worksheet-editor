@@ -91,6 +91,12 @@ export interface AnswerKeyRow {
    * old model diagram first, then tables, pictures, diagrams and text, u-0c5q).
    */
   blocks?: ContentBlock[];
+  /**
+   * `blocks` is a question's own diagram reprinted for the answer drawn on it (its answer
+   * layer), not a model answer: it keeps its black ink, as on the teacher page, and only the
+   * layer is the answer (u-bs1l).
+   */
+  questionFigure?: true;
   /** HKEAA marking points, levels and EC, printed under the answer (`render/markScheme.ts`). */
   scheme?: MarkScheme;
   /**

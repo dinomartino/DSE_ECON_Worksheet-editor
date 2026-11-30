@@ -582,7 +582,7 @@ function answerKey(question: StructuredQuestion): AnswerKeyEntry {
   // An answer drawn on a question's own diagram (its answer layer) prints in the key
   // as that diagram, unlabelled, under the row it answers.
   const drawn = (depth: 1 | 2, blocks: ContentBlock[]) => {
-    for (const diagram of answeredDiagrams(blocks)) rows.push({ depth, blocks: [diagram] });
+    for (const diagram of answeredDiagrams(blocks)) rows.push({ depth, blocks: [diagram], questionFigure: true });
   };
   if (question.parts.length > 0) drawn(1, question.blocks);
   question.parts.forEach((part, partIndex) => {

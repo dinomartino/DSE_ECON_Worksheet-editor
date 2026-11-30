@@ -92,6 +92,17 @@ describe('diagramSvg answers', () => {
   });
 });
 
+describe('the answer layer in an answer-coloured diagram (u-bs1l)', () => {
+  it('keeps its red while the rest of the drawing takes the answer colour', () => {
+    const svg = diagramSvg(ppfAnswerDiagram(), { ...size, answers: 'show', ink: '#2E7D32' });
+    const groups = svg.match(ANSWER_GROUP) ?? [];
+    expect(groups.length).toBeGreaterThan(0);
+    expect(groups.join('')).toContain(`stroke="${ANSWER_INK}"`);
+    expect(groups.join('')).not.toContain('#2E7D32');
+    expect(svg.replace(ANSWER_GROUP, '')).toContain('stroke="#2E7D32"');
+  });
+});
+
 describe('the answer layer through the walker', () => {
   const diagramsIn = (mode: OutputMode) => collectDiagramNodes(buildAnswerLayerWorksheet(), mode);
 

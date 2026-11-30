@@ -210,6 +210,26 @@ export interface DiagramSvgOptions {
    * dependents out. The frame is measured with it either way, so both versions match.
    */
   answers?: 'show' | 'hide';
+  /**
+   * The colour the diagram's black ink prints in (u-bs1l): a diagram inside an answer takes
+   * the answer colour (`DiagramNode.inAnswer`). A CSS colour (`#4A30C2`), or `currentColor`
+   * on the page, where the sheet's `--answer-colour` sets it. Only black changes: white,
+   * greys, shading, coloured areas and the red answer layer keep theirs. Absent, or black
+   * itself, the SVG is byte for byte what it was.
+   */
+  ink?: string;
+}
+
+/** The black every diagram is drawn in, as an attribute or style value. */
+const BLACK_INK = /(["':])#000(?![0-9a-fA-F])/g;
+
+/** `svg` with its black ink in `ink`: strokes and fills, and the root's fill for its text. */
+function inked(svg: string, ink: string | undefined): string {
+  if (!ink || /^#?(000|000000)$/i.test(ink.trim()) || /^black$/i.test(ink.trim())) return svg;
+  const colour = escapeXml(ink);
+  return svg
+    .replace(BLACK_INK, (_, quote: string) => `${quote}${colour}`)
+    .replace(/^<svg /, `<svg fill="${colour}" `);
 }
 
 /**
@@ -4006,6 +4026,10 @@ export function diagramPlot(diagram: Diagram, options: DiagramSvgOptions): Proje
  * it rides *inline* in the SVG and loads with no fetch.
  */
 export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string {
+  return inked(drawDiagramSvg(stored, options), options.ink);
+}
+
+function drawDiagramSvg(stored: Diagram, options: DiagramSvgOptions): string {
   if (stored.pie) return pieSvg(stored, stored.pie, options);
   if (stored.flow) return flowSvg(stored, stored.flow, options);
   if (stored.forum) return forumSvg(stored, stored.forum, options);

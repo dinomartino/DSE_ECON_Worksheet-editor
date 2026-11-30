@@ -837,10 +837,11 @@ function ecBlock(
  * A row's answer blocks as the key prints them (u-0c5q): in order, at the answer's column, a
  * paragraph in `style`, every diagram with its answer layer drawn (the whole key shows
  * answers). Not teacher-only: the whole key is the teacher's. A lone model diagram is the
- * one node it always was.
+ * one node it always was. In the answer colour where the words are (`Marking Scheme`),
+ * tables (k-0638) and diagrams (u-bs1l) alike, except a question's own figure.
  */
 function answerBlockNodes(
-  row: Pick<AnswerKeyRow, 'blocks'>,
+  row: Pick<AnswerKeyRow, 'blocks' | 'questionFigure'>,
   indent: number,
   style: NodeStyle,
   language: LanguageMode,
@@ -849,8 +850,9 @@ function answerBlockNodes(
   if (blocks.length === 0) return [];
   const nodes: RenderNode[] = [];
   renderContentBlocks(nodes, blocks, style, { indent, language });
-  // In the answer's colour where its words are (k-0638); a handout's black answers stay black.
-  if (style === 'Marking Scheme') markInAnswer(nodes);
+  // In the answer's colour where its words are (k-0638); a handout's black answers stay black,
+  // and so does a question's own figure reprinted for its answer layer (u-bs1l).
+  if (style === 'Marking Scheme' && !row.questionFigure) markInAnswer(nodes);
   return withAnswerLayers(nodes, { language, version: 'teacher' });
 }
 
@@ -1162,7 +1164,7 @@ function renderSchemeTable(nodes: RenderNode[], scheme: KeyScheme, context: KeyS
         row(head.question, { text: empty }, marks(), empty, { opensPart: head.opensPart, keepNext: hasPoints });
       }
       flush(true);
-      nodes.push(...answerBlockNodes({ blocks: [block] }, 0, 'Marking Scheme', language));
+      nodes.push(...answerBlockNodes({ blocks: [block], questionFigure: entry.questionFigure }, 0, 'Marking Scheme', language));
     }
     paragraphs.forEach((paragraph, routeIndex) => {
       const head = take();
