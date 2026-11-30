@@ -218,11 +218,13 @@ describe('versioned answer key', () => {
     // Each version's grid letter is where that version printed the keyed option.
     ['A', 'B', 'C'].forEach((variant, index) => {
       const printed = printedOptions(worksheet, { ...STUDENT, variant });
-      // Grid cells read "1. B" (u-0fte).
-      const letter = plain(tables[index].rows[0][0].text.en).slice('1. '.length);
+      // Grid boxes read "1." | "B" (u-0fte, u-94pv).
+      expect(plain(tables[index].rows[0][0].text.en)).toBe('1.');
+      const letter = plain(tables[index].rows[0][1].text.en);
       expect(printed[letter.charCodeAt(0) - 65]).toBe('w');
       // Question 2's key is "All of the above", which never moves.
-      expect(plain(tables[index].rows[0][1].text.en)).toBe('2. D');
+      expect(plain(tables[index].rows[0][2].text.en)).toBe('2.');
+      expect(plain(tables[index].rows[0][3].text.en)).toBe('D');
     });
 
     const map = tables[3];

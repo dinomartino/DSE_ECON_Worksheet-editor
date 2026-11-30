@@ -244,5 +244,5 @@ it('numbers each paper’s grid from its own 1', () => {
   const nodes = renderCombinedAnswerKey([paper1(), paper1('Second')], 'en');
   const grids = nodes.filter((node): node is TableNode => node.kind === 'table');
   expect(grids).toHaveLength(2);
-  for (const grid of grids) expect(plain(grid.rows[0][0].text.en)).toMatch(/^1\. /);
+  for (const grid of grids) expect(plain(grid.rows[0][0].text.en)).toBe('1.');
 });

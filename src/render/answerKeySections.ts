@@ -195,49 +195,86 @@ function keyCellText(choice: KeyChoice, language: LanguageMode, boldLetter: bool
 }
 
 /**
- * A choice's grid cell: its number and its key together ("12. C", the letter bold, any %
- * correct after it in plain type), so the eye finds the question and reads its answer in
- * one place (u-0fte; the old grid split them into two cells).
+ * Where a grid box splits between its number and its letter, as a share of the box: the
+ * number sits right-aligned before the split, the letter left-aligned after it. Chosen so
+ * "12. C" sits about centred in its box; a paper reaching question 100 moves the split right
+ * so "100." still fits on one line at 12 pt (it wraps at 0.55). With % correct the box is
+ * twice as wide and the letter side holds "C (100%)", so the split sits left of centre.
  */
-function gridCellText(choice: KeyChoice, language: LanguageMode): BiText {
-  const runs = [
-    { text: `${choice.number}. ` },
+export const ANSWER_GRID_NUMBER_SHARE = 0.55;
+export const ANSWER_GRID_NUMBER_SHARE_THREE_DIGITS = 0.64;
+export const ANSWER_GRID_NUMBER_SHARE_WITH_PERCENT = 0.36;
+
+/** The gap between a grid box's number and its letter, in twips: about a space (≈ 2.8 pt). */
+const ANSWER_GRID_GAP = 56;
+
+/**
+ * One grid box as two cells ruled as one: the number ("12.") right-aligned in the first,
+ * the key (the letter bold, any % correct after it in plain type) left-aligned in the
+ * second, with no rule between them. So the box still reads "12. C" in one place (u-0fte),
+ * and every letter starts at the same x down its column whatever the number's width —
+ * "1. C", "12. C", "100. C" (u-94pv). Two cells rather than padded text: figure spaces and
+ * tabular digits depend on the font, and Word picks a different font for a figure space
+ * than for a digit in Chinese text; a column edge lines up in every backend and font.
+ */
+function gridBox(choice: KeyChoice | undefined, language: LanguageMode): TableNodeCell[] {
+  const box = (side: 'number' | 'key'): TableNodeCell => ({
+    ...centred(neutral('', language)),
+    align: side === 'number' ? 'right' : 'left',
+    padding:
+      side === 'number'
+        ? { ...DEFAULT_CELL_PADDING, right: ANSWER_GRID_GAP / 2 }
+        : { ...DEFAULT_CELL_PADDING, left: ANSWER_GRID_GAP / 2 },
+    edges: { top: true, bottom: true, left: side === 'number', right: side === 'key' },
+  });
+  if (!choice) return [box('number'), box('key')];
+  const keyRuns = [
     { text: choice.letter ?? UNANSWERED_MARK, bold: true },
     ...(choice.percent !== undefined ? [{ text: ` ${percentNote(choice.percent)}` }] : []),
   ];
-  return language === 'bilingual' ? { en: runs, zh: [] } : { en: runs, zh: runs };
+  return [
+    ownedBy({ ...box('number'), text: neutral(`${choice.number}.`, language) }, choice),
+    ownedBy(
+      { ...box('key'), text: language === 'bilingual' ? { en: keyRuns, zh: [] } : { en: keyRuns, zh: keyRuns } },
+      choice,
+    ),
+  ];
 }
 
 /**
- * The MC answers as a grid of "number. letter" cells running across the rows, ten to a row
- * (`ANSWER_GRID_PAIRS_PER_ROW`): 1–10, 11–20, … A short last row pads empty; a key shorter
- * than one row prints only its own cells, each as wide as in a full row.
+ * The MC answers as a grid of "number. letter" boxes running across the rows, ten to a row
+ * (`ANSWER_GRID_PAIRS_PER_ROW`): 1–10, 11–20, … Each box is two cells (`gridBox`), so the
+ * table has two columns per answer. A short last row pads empty boxes; a key shorter than
+ * one row prints only its own boxes, each as wide as in a full row.
  */
 export function answerGrid(choices: KeyChoice[], language: LanguageMode): TableNode {
-  const perRow = choices.some((choice) => choice.percent !== undefined)
-    ? ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT
-    : ANSWER_GRID_PAIRS_PER_ROW;
-  const columnCount = Math.max(1, Math.min(perRow, choices.length));
+  const withPercent = choices.some((choice) => choice.percent !== undefined);
+  const perRow = withPercent ? ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT : ANSWER_GRID_PAIRS_PER_ROW;
+  const threeDigits = choices.some((choice) => choice.number >= 100);
+  const numberShare = withPercent
+    ? ANSWER_GRID_NUMBER_SHARE_WITH_PERCENT
+    : threeDigits
+      ? ANSWER_GRID_NUMBER_SHARE_THREE_DIGITS
+      : ANSWER_GRID_NUMBER_SHARE;
+  const boxCount = Math.max(1, Math.min(perRow, choices.length));
 
   const rows: TableNodeCell[][] = [];
-  for (let start = 0; start < choices.length; start += columnCount) {
+  for (let start = 0; start < choices.length; start += boxCount) {
     const row: TableNodeCell[] = [];
-    for (let offset = 0; offset < columnCount; offset++) {
-      const choice = choices[start + offset];
-      row.push(ownedBy(centred(choice ? gridCellText(choice, language) : neutral('', language)), choice));
-    }
+    for (let offset = 0; offset < boxCount; offset++) row.push(...gridBox(choices[start + offset], language));
     rows.push(row);
   }
 
   return {
     kind: 'table',
     rows,
-    columnCount,
-    columnWidths: Array.from({ length: columnCount }, () => 1 / columnCount),
-    width: columnCount / perRow,
+    columnCount: boxCount * 2,
+    columnWidths: Array.from({ length: boxCount }, () => [numberShare / boxCount, (1 - numberShare) / boxCount]).flat(),
+    width: boxCount / perRow,
     indent: 0,
     align: 'left',
-    borders: 'all',
+    // Each box rules its own edges, so no rule falls between a number and its letter.
+    borders: 'headerRule',
     rowHeights: rows.map(() => undefined),
     blockId: 'answer-key-grid',
     captionPlacement: 'below',

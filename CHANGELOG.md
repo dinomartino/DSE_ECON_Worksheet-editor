@@ -339,6 +339,11 @@ a version heading is edited afterwards.
   on screen, in Word, in the PDF and in Copy for Word; with "% correct" shown it is five to a row.
   Existing worksheets show the new grid without any change to the file.
   <!-- zh: **評卷參考中的 MC 答案更易查找。** 「方格」版面現在把每題的題號和答案放在同一格內，例如「12. **C**」，每行十題，由左至右排列（第一行 1–10，下一行 11–20），第 23 題就是第三行的第三格。屏幕、Word、PDF 及「複製到 Word」都一樣；顯示「答對百分比」時每行五題。現有工作紙會直接以新方格顯示，檔案不會改動。 -->
+- **The answer letters in the MC Grid line up.** In each box the question number now sits
+  right-aligned before the answer, so "1. **C**", "12. **C**" and "100. **C**" put their letters
+  at the same place and every column of answers reads straight down. The same with "% correct"
+  shown, on screen, in Word and in the PDF, in English, 中文 and both.
+  <!-- zh: **MC「方格」中的答案字母對齊。** 每格的題號現在靠右排在答案之前，所以「1. **C**」、「12. **C**」和「100. **C**」的字母都在同一位置，每一行的答案上下對齊。顯示「答對百分比」時亦一樣；屏幕、Word 及 PDF 都一樣，英文、中文及中英對照皆適用。 -->
 - **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
   and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu, the
   import check's AI row and the AI & translation settings stay out of sight until AI comes back
