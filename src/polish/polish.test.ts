@@ -142,6 +142,35 @@ describe('reading the reply', () => {
     expect(orderMoved(before, reworded, ['en', 'zh'])).toBe(false);
     expect(orderMoved(before, [before[1], before[0], ...before.slice(2)], ['en'])).toBe(true);
   });
+
+  // k-0644: "(1) & (2)" → "(1) and (2) only" reads closer to "(1) and (3) only" than to its own
+  // old text, so the similarity test called the style check's own combo-form fix a move.
+  const COMBO = {
+    stem: ['Which of the following statements is/are correct?', '下列哪些敘述正確？'] as [string, string],
+    statements: [['Demand rises.', '需求上升。'], ['Supply falls.', '供應下降。'], ['Price rises.', '價格上升。']] as Array<[string, string]>,
+    options: [
+      ['(1) & (2)', '只有(1)及(2)'],
+      ['(1) and (3) only', '只有 (1)、(3)'],
+      ['(2) and (3) only', '只有 (2)、(3)'],
+      ['(1), (2) and (3) only', '(1)、(2) 及 (3)'],
+    ] as Array<[string, string]>,
+    answer: 0,
+  };
+
+  it('reads a combination option put in the usual form as kept in place, and a swap as moved', () => {
+    const before = COMBO.options.map(([en, zh]) => bi(en, zh));
+    const usual = [bi('(1) and (2) only', '只有 (1)、(2)'), before[1], before[2], bi('(1), (2) and (3)', '(1)、(2) 及 (3)')];
+    expect(orderMoved(before, usual, ['en', 'zh'])).toBe(false);
+    expect(orderMoved(before, [before[1], before[0], ...before.slice(2)], ['en', 'zh'])).toBe(true);
+    expect(orderMoved(before, [bi('(1) and (3) only', '只有 (1)、(2)'), ...before.slice(1)], ['en', 'zh'])).toBe(true);
+
+    const { q, codecs } = setup(COMBO);
+    const [item] = parsePolishReply(polishReplyOf([{ q: 'q1', answer: 'A', fields: [
+      { id: 'q1.A', en: '(1) and (2) only', zh: '只有 (1)、(2)' },
+      { id: 'q1.D', en: '(1), (2) and (3)' },
+    ] }]))!;
+    expect(changesOf(q, item, codecs).map((c) => c.blocked)).toEqual([undefined, undefined]);
+  });
 });
 
 describe('the run', () => {

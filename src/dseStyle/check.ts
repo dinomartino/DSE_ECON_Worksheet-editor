@@ -107,7 +107,7 @@ function questionMark(stem: string, side: StyleSide): boolean {
 }
 
 /** The statement numbers an option names: "(1) and (3) only" → [1, 3]. */
-const setOf = (option: string): number[] => [...option.matchAll(/[(（]\s*([1-9])\s*[)）]/g)].map((m) => Number(m[1]));
+export const setOf = (option: string): number[] => [...option.matchAll(/[(（]\s*([1-9])\s*[)）]/g)].map((m) => Number(m[1]));
 
 const COMBO_EN = /^\(\d\)(?:(?:, \(\d\))* and \(\d\))?(?: only)?\.?$/;
 const COMBO_ZH = /^(?:只有\s*)?\(\d\)(?:\s*、\s*\(\d\))*(?:\s*及\s*\(\d\))?。?$/;

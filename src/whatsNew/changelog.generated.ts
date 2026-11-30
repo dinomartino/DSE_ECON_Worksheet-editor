@@ -425,6 +425,11 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
+  the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
+  would not let you accept the change. Now it checks the statement numbers each option names: the
+  change can be accepted, and an option that really names other statements is still refused.
+  <!-- zh: **「改善題目字眼」現在可以整理組合選項。** 以往把「(1) & (2)」這類選項改成常用寫法「(1) and (2) only」時，會誤報選項次序有變，不讓你接受修改。現在會核對每個選項所列的敘述編號：這類修改可以接受，真正改了敘述編號的選項仍會被拒。 -->
 - **An empty answer or marking point no longer takes room on the page.** On the Teacher and Marking
   scheme pages, an answer or marking point with no words showed an "Add English" line that never
   printed, so the page was taller than the Preview and the printed copy. It now shows exactly what

@@ -1,3 +1,4 @@
+import { setOf } from '@/dseStyle/check';
 import { plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
 import type { BiText, McqQuestion, RichText } from '@/model/types';
@@ -46,9 +47,16 @@ function similarity(a: string, b: string): number {
 /** How much closer a moved text must read to another slot than to its own to count as moved. */
 const MOVE_MARGIN = 0.15;
 
+const sameNumbers = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+
 /**
  * True when a list (options or statements) reads reordered: some new text is clearly closer
  * to another old text than to its own. Compared on every side the list has.
+ *
+ * Combination options (every old text names statements, "(1) and (3) only") are short and
+ * alike, so similarity cannot tell a reword from a move: "(1) & (2)" → "(1) and (2) only" reads
+ * closer to "(1) and (3) only" (k-0644). There, an option has moved only when the statement
+ * numbers it names change.
  */
 export function orderMoved(before: readonly BiText[], after: readonly BiText[], sides: readonly Side[]): boolean {
   if (before.length !== after.length) return true;
@@ -56,8 +64,13 @@ export function orderMoved(before: readonly BiText[], after: readonly BiText[], 
     const old = before.map((t) => plain(t[side]));
     const now = after.map((t) => plain(t[side]));
     if (old.filter(Boolean).length < 2) continue;
+    const combos = old.every((t) => !t || setOf(t).length > 0);
     for (let i = 0; i < now.length; i += 1) {
       if (!now[i] || now[i] === old[i]) continue;
+      if (combos) {
+        if (!sameNumbers(setOf(now[i]), setOf(old[i]))) return true;
+        continue;
+      }
       const own = similarity(now[i], old[i]);
       for (let j = 0; j < old.length; j += 1) {
         if (j !== i && old[j] && similarity(now[i], old[j]) > own + MOVE_MARGIN) return true;
