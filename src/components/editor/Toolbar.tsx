@@ -26,6 +26,8 @@ import { SaveStatus } from './SaveStatus';
 import { hasCoverSheet } from './sheets';
 import { FeedbackDialog } from '@/components/feedback/FeedbackDialog';
 import { WhatsNewDialog } from '@/components/whatsNew/WhatsNewDialog';
+import { DevReportDialog, useDevReportAvailable } from '@/devReport/DevReportDialog';
+import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { describeDocument } from '@/feedback/feedback';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useSyncFolderChosen } from '@/sync/syncView';
@@ -139,6 +141,11 @@ export function Toolbar({
   const closeFeedback = useCallback(() => setFeedback(false), []);
   const [whatsNew, setWhatsNew] = useState(false);
   const closeWhatsNew = useCallback(() => setWhatsNew(false), []);
+  // Export for troubleshooting (u-tu9w): develop builds only.
+  const devReportShown = useDevReportAvailable();
+  const devReportWords = useMessages(DEV_REPORT_MESSAGES);
+  const [devReport, setDevReport] = useState(false);
+  const closeDevReport = useCallback(() => setDevReport(false), []);
   // ⌘K asks for these dialogs (`editorRequests`); subscribed, so a request is an event.
   useEffect(
     () =>
@@ -149,6 +156,7 @@ export function Toolbar({
         }
         if (state.whatsNew !== previous.whatsNew) setWhatsNew(true);
         if (state.feedback !== previous.feedback) setFeedback(true);
+        if (state.devReport !== previous.devReport) setDevReport(true);
       }),
     [],
   );
@@ -477,6 +485,7 @@ export function Toolbar({
             ...settingsItems,
             { label: m.whatsNew, onSelect: () => setWhatsNew(true) },
             { label: m.sendFeedback, onSelect: () => setFeedback(true) },
+            ...(devReportShown ? [{ label: devReportWords.menuItem, onSelect: () => setDevReport(true) }] : []),
             {
               label: m.clearSaved,
               onSelect: () => setConfirmingClear(true),
@@ -513,6 +522,7 @@ export function Toolbar({
       )}
 
       {whatsNew && <WhatsNewDialog onClose={closeWhatsNew} />}
+      {devReport && <DevReportDialog onClose={closeDevReport} />}
       {feedback && (
         <FeedbackDialog
           onClose={closeFeedback}

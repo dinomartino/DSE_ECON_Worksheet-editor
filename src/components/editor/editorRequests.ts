@@ -13,9 +13,11 @@ interface EditorRequests {
   export?: { format: ExportFormat; what?: ExportWhat; n: number };
   whatsNew: number;
   feedback: number;
+  /** Export for troubleshooting (u-tu9w, develop builds only). */
+  devReport: number;
 }
 
-export const useEditorRequests = create<EditorRequests>(() => ({ whatsNew: 0, feedback: 0 }));
+export const useEditorRequests = create<EditorRequests>(() => ({ whatsNew: 0, feedback: 0, devReport: 0 }));
 
 let counter = 0;
 
@@ -35,4 +37,8 @@ export function requestWhatsNew(): void {
 
 export function requestFeedback(): void {
   useEditorRequests.setState((state) => ({ feedback: state.feedback + 1 }));
+}
+
+export function requestDevReport(): void {
+  useEditorRequests.setState((state) => ({ devReport: state.devReport + 1 }));
 }

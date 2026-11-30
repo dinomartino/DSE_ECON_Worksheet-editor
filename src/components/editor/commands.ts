@@ -13,7 +13,9 @@ import { DOCUMENT_SETTINGS_MESSAGES } from './DocumentSettings.messages';
 import { EXPORT_MESSAGES } from './ExportDialog.messages';
 import { TOOLBAR_MESSAGES } from './Toolbar.messages';
 import type { Bilingual, SearchableCommand } from './commandSearch';
-import { requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
+import { devReportAvailable } from '@/devReport/available';
+import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
+import { requestDevReport, requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
 import { buildInsertEntries, type InsertEntry } from './insertEntries';
 import { requestTableGrid } from './railRequest';
 
@@ -225,5 +227,15 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
     { id: 'more:whatsNew', label: pick(bar, 'whatsNew'), where: more, keywords: 'whats new changes release notes 最新', run: requestWhatsNew },
     { id: 'more:feedback', label: pick(bar, 'sendFeedback'), where: more, keywords: 'feedback bug report problem 意見 回饋', run: requestFeedback },
   );
+  // Develop builds only (u-tu9w): never in a release build.
+  if (devReportAvailable()) {
+    commands.push({
+      id: 'more:devReport',
+      label: pick(both(DEV_REPORT_MESSAGES), 'command'),
+      where: more,
+      keywords: 'dev debug troubleshoot export log bug zip agent 開發 排解 問題 匯出',
+      run: requestDevReport,
+    });
+  }
   return commands;
 }

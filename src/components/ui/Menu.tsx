@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { recordDev } from '@/devReport/log';
 import { IconButton } from './index';
 import { MoreIcon } from './icons';
 import { useMessages } from '@/i18n/language';
@@ -173,6 +174,7 @@ export function Menu({
                   onClick={(event) => {
                     event.stopPropagation();
                     setOpen(false);
+                    recordDev('menu', item.label);
                     item.onSelect();
                   }}
                 >

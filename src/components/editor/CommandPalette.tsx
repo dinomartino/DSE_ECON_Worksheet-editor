@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { SearchIcon } from '@/components/ui/icons';
 import { isModalLayerOpen, useModalLayer } from '@/components/ui/modalLayer';
+import { recordDev } from '@/devReport/log';
 import { sideOf } from '@/i18n/catalogue';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { flowItemLabel } from '@/model/flow';
@@ -87,6 +88,7 @@ function PaletteBox({ onClose }: { onClose: () => void }) {
   const run = (command: Command | undefined) => {
     if (!command) return;
     onClose();
+    recordDev('command', command.id);
     command.run();
   };
 

@@ -45,6 +45,8 @@ import { CommandPalette } from '@/components/editor/CommandPalette';
 import { createSamplePaper } from '@/model/samplePaper';
 import { sideOf } from '@/i18n/catalogue';
 import { useEditorRequests, type SetupTab } from '@/components/editor/editorRequests';
+import { devReportAvailable } from '@/devReport/available';
+import { installDevLog } from '@/devReport/install';
 import { isPanelOnlyDiagram } from '@/model/diagram';
 import { usePageDrafts } from '@/components/studio/panel/PageDrafts';
 
@@ -185,6 +187,11 @@ export function EditorApp({
   // The empty page's "Open a sample paper" (k-0201): stable, like `openBank`, so the memoised
   // page does not re-render for it; the latest `onOpenDocument` is read when it is clicked.
   const openDocumentRef = useRef(onOpenDocument);
+  // The dev action log for Export for troubleshooting (u-tu9w): develop builds only, started
+  // once and kept for the rest of the session (closing a document does not end it).
+  useEffect(() => {
+    if (devReportAvailable()) installDevLog();
+  }, []);
   useEffect(() => {
     openDocumentRef.current = onOpenDocument;
   }, [onOpenDocument]);

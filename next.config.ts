@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import type { NextConfig } from 'next';
 import { checkMentorOrigin } from './src/ai/mentorOrigin';
 import { RELEASE_BUILD } from './src/platform/buildChannel';
@@ -19,8 +20,19 @@ if (mentorOrigin) {
   console.warn(`\n  Hosted AI uses the DSEcon Mentor at ${check.origin} (NEXT_PUBLIC_MENTOR_ORIGIN), not production.\n`);
 }
 
+// The commit a develop build was made from, for Export for troubleshooting (u-tu9w,
+// `src/devReport/snapshot.ts:BUILD_SHA`). Empty when there is no git (a source tarball).
+function buildSha(): string {
+  try {
+    return execSync('git rev-parse --short=10 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return process.env.GITHUB_SHA?.slice(0, 10) ?? '';
+  }
+}
+
 const nextConfig: NextConfig = {
   output: 'export',
+  env: { NEXT_PUBLIC_BUILD_SHA: buildSha() },
   // next/image has no optimiser without a server; the app ships its own <img> paths.
   images: { unoptimized: true },
 };

@@ -362,6 +362,19 @@ shows both. A PDF from the print dialog (web, or the desktop's fallback) has non
 browser writes that file. Proof harness: `scripts/origin-proof.mjs` then
 `npx vitest run scripts/origin-proof.test.ts`.
 
+## Read a troubleshooting export
+
+The user's "Export for troubleshooting (Dev)…" (File menu, or ⌘K "troubleshoot"; develop
+builds only, u-tu9w) saves `editor-troubleshoot-<date>.zip`. Unzip it into its own empty
+folder and read `HOW-TO-READ.md`, then `index.md`: the note first, then build (`build` is
+the commit, `git show <sha>`), view, selection, the answer colour as stored / expected /
+computed on the page, errors and the last 40 log lines (`log.md` has all 300). To
+reproduce, `worksheet.json` is the open document with pictures as `[picture <id>, N KB]`:
+replace or remove those strings, then open it as a worksheet file (`.json`). In a browser the tool
+shows only with `localStorage['econgen.studioReview.web'] = '1'`; proof harness
+`scripts/dev-report-verify.mjs`. Adding a line to the log from new code:
+`src/devReport/log.ts:recordDev` (a no-op until installed; never throws).
+
 ## Verify UI
 
 ```bash

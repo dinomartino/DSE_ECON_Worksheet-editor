@@ -25,6 +25,7 @@ import { browserJobDeps, printJobPdf } from './printJob';
 import { Button, CheckField, Segmented } from '@/components/ui';
 import { Dialog, Field } from '@/components/ui/Dialog';
 import { useDialogNotices } from '@/components/ui/NoticeLayer';
+import { describeError, recordDev } from '@/devReport/log';
 import { DownloadIcon, PdfIcon } from '@/components/ui/icons';
 import { versionLetters } from '@/model/versions';
 import { answerKeyPreset } from '@/model/answerKeyLayout';
@@ -557,6 +558,7 @@ export function ExportDialog({
     try {
       finish(await deliverFiles(await plan(), exportSaver()), before, retry);
     } catch (cause) {
+      recordDev('export', `failed: ${what} ${language}`, describeError(cause));
       setError(cause instanceof Error ? cause.message : m.failed);
     } finally {
       setBusy(false);
