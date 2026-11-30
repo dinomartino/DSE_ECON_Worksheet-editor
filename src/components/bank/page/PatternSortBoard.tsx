@@ -3,13 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import { isModalLayerOpen } from '@/components/ui/modalLayer';
-import { sortBuckets, sortSections, type PatternId, type PatternItem, type SortBucket } from '@/library/patterns';
+import { oneKind, sortBuckets, sortSections, type PatternId, type PatternItem, type SortBucket } from '@/library/patterns';
 import type { BankRow } from '@/library/types';
 import { cleanPatternName, PATTERN_NAME_MAX, samePatternName } from '@/model/patterns';
 import type { LanguageMode } from '@/model/types';
 import { useMessages } from '@/i18n/language';
 import { useViewLanguage } from '@/settings/paperLanguage';
-import { listQuestionTypes } from '@/registry';
 import { escapeClears } from '../escapeClears';
 import { typeName } from './bankPage';
 import { SORT_BOARD_MESSAGES } from './PatternSortBoard.messages';
@@ -23,7 +22,10 @@ export interface SortRequest {
   name: string;
   /** Distinct questions (`rootId`). */
   roots: string[];
-  /** Their question types: the 題型 is registered under each. */
+  /**
+   * Their question type, the one the 題型 is for: always one since k-0651 (a 題型 takes
+   * questions of one kind); kept a list for the registry write.
+   */
   typeIds: string[];
 }
 
@@ -45,8 +47,9 @@ const keyOf = (topic: string, root: string) => `${topic}\n${root}`;
  * topic's questions without a 題型, a section per sub-topic. Select questions that are
  * alike and name them: that one act defines the 題型 and files them under it. A 題型
  * then becomes a numbered bucket (1–9) that more questions go into. A selection stays in
- * one sub-topic, since a 題型 belongs to one. MCQ and LQ may share a name: the tag never
- * held the type. Each sort can be taken back (Z), last first.
+ * one sub-topic, since a 題型 belongs to one, and one kind, since a 題型 is for MCQ or for
+ * LQ (k-0651): a bucket takes only questions of its kind, and a click on a card of the
+ * other kind starts a new selection. Each sort can be taken back (Z), last first.
  *
  * The index catches up after a write; until then a sorted card is hidden here (`pending`),
  * so the board answers at once, as tag as you go does.
@@ -95,16 +98,14 @@ export function PatternSortBoard({
     cards: section.notSorted.filter((row) => !pending.has(keyOf(section.topic, row.rootId))),
   }));
   const bucketsFor = (code: string): SortBucket[] => {
-    const list = sortBuckets(items, code).map((bucket) => ({ ...bucket, typeIds: [...bucket.typeIds] }));
+    const list = sortBuckets(items, code).map((bucket) => ({ ...bucket }));
     const section = sections.find((entry) => entry.topic === code);
     for (const row of section?.notSorted ?? []) {
       const into = pending.get(keyOf(code, row.rootId));
       if (!into) continue;
-      const bucket = list.find((entry) => samePatternName(entry.name, into));
-      if (bucket) {
-        bucket.count += 1;
-        if (!bucket.typeIds.includes(row.typeId)) bucket.typeIds.push(row.typeId);
-      } else list.push({ name: into, typeIds: [row.typeId], count: 1 });
+      const bucket = list.find((entry) => entry.typeId === row.typeId && samePatternName(entry.name, into));
+      if (bucket) bucket.count += 1;
+      else list.push({ name: into, typeId: row.typeId, count: 1 });
     }
     return list;
   };
@@ -119,21 +120,21 @@ export function PatternSortBoard({
     ? (left.find((section) => section.topic === selection.topic)?.cards ?? []).filter((row) => selection.roots.includes(row.rootId))
     : [];
   const selectionBuckets = selection ? bucketsFor(selection.topic) : [];
+  // The selection's one kind: what a new 題型 is for, and the only buckets it can go into.
+  const kind = oneKind(selectedRows);
   const clean = cleanPatternName(name);
-  const existing = clean ? selectionBuckets.find((bucket) => samePatternName(bucket.name, clean)) : undefined;
+  const existing = clean && kind ? selectionBuckets.find((bucket) => bucket.typeId === kind && samePatternName(bucket.name, clean)) : undefined;
 
   const sortInto = (into: string) => {
-    if (!selection || selectedRows.length === 0 || busy) return;
-    const bucket = selectionBuckets.find((entry) => samePatternName(entry.name, into));
+    if (!selection || selectedRows.length === 0 || busy || !kind) return;
+    const bucket = selectionBuckets.find((entry) => entry.typeId === kind && samePatternName(entry.name, into));
     const finalName = bucket?.name ?? cleanPatternName(into);
     if (!finalName) return;
-    const typeIds = listQuestionTypes()
-      .map((type) => type.id)
-      .filter((id) => selectedRows.some((row) => row.typeId === id));
+    const typeIds = [kind];
     const roots = selectedRows.map((row) => row.rootId);
-    const created = typeIds
-      .filter((id) => !items.some((item) => item.topic === selection.topic && item.typeId === id && samePatternName(item.name, finalName)))
-      .map((typeId) => ({ topic: selection.topic, typeId, name: finalName }));
+    const created = items.some((item) => item.topic === selection.topic && item.typeId === kind && samePatternName(item.name, finalName))
+      ? []
+      : [{ topic: selection.topic, typeId: kind, name: finalName }];
     const request: Sorted = { topic: selection.topic, name: finalName, roots, typeIds, created };
     onSortInto(request);
     setPending((current) => {
@@ -161,14 +162,21 @@ export function PatternSortBoard({
   };
 
   const toggle = (code: string, row: BankRow, range: boolean) => {
+    // A card of the other kind starts a new selection, said on the status line: a 題型 is
+    // for one kind, so MCQ and LQ are never named together.
+    const otherKind = selection?.topic === code && kind !== undefined && row.typeId !== kind;
+    if (otherKind) setSaid(m.newKindSelection(typeName(row.typeId), typeName(kind)));
     setSelection((current) => {
-      if (!current || current.topic !== code) return { topic: code, roots: [row.rootId], anchor: row.rootId };
+      if (!current || current.topic !== code || otherKind) return { topic: code, roots: [row.rootId], anchor: row.rootId };
       if (range) {
         const cards = left.find((section) => section.topic === code)?.cards ?? [];
         const from = cards.findIndex((card) => card.rootId === current.anchor);
         const to = cards.findIndex((card) => card.rootId === row.rootId);
         if (from >= 0 && to >= 0) {
-          const run = cards.slice(Math.min(from, to), Math.max(from, to) + 1).map((card) => card.rootId);
+          const run = cards
+            .slice(Math.min(from, to), Math.max(from, to) + 1)
+            .filter((card) => card.typeId === row.typeId)
+            .map((card) => card.rootId);
           return { ...current, roots: [...new Set([...current.roots, ...run])] };
         }
       }
@@ -209,7 +217,9 @@ export function PatternSortBoard({
     const digit = Number(event.key);
     if (selection && Number.isInteger(digit) && digit >= 1 && digit <= Math.min(9, selectionBuckets.length)) {
       event.preventDefault();
-      sortInto(selectionBuckets[digit - 1].name);
+      const bucket = selectionBuckets[digit - 1];
+      if (kind && bucket.typeId !== kind) setSaid(m.bucketOtherKind(bucket.name, typeName(bucket.typeId)));
+      else sortInto(bucket.name);
     }
   };
   useEffect(() => {
@@ -285,20 +295,30 @@ export function PatternSortBoard({
                 {buckets.length > 0 && (
                   <ul className="flex flex-wrap gap-2" aria-label={topicLabel(section.topic)}>
                     {buckets.map((bucket, i) => {
-                      const ready = active && selectedRows.length > 0 && !busy;
+                      const selecting = active && selectedRows.length > 0;
+                      // Only a bucket of the selection's kind takes it (k-0651).
+                      const otherKind = selecting && bucket.typeId !== kind;
+                      const ready = selecting && !otherKind && !busy;
                       return (
-                        <li key={bucket.name}>
+                        <li key={`${bucket.typeId}:${bucket.name}`}>
                           <button
                             type="button"
                             disabled={!ready}
                             onClick={() => sortInto(bucket.name)}
-                            title={ready ? m.bucketTitle(bucket.name) : m.bucketIdle}
-                            className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12.5px] transition-colors duration-150 ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                            title={
+                              ready
+                                ? m.bucketTitle(bucket.name)
+                                : otherKind
+                                  ? m.bucketOtherKind(bucket.name, typeName(bucket.typeId))
+                                  : m.bucketIdle
+                            }
+                            className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12.5px] transition-[background-color,border-color,color,opacity] duration-150 ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               ready
                                 ? 'cursor-pointer border-accent/50 bg-accent-soft text-ink hover:border-accent'
-                                : 'cursor-default border-line bg-surface-raised text-ink'
+                                : `cursor-default border-line bg-surface-raised text-ink ${otherKind ? 'opacity-50' : ''}`
                             }`}
                             data-board-bucket={bucket.name}
+                            data-board-bucket-type={bucket.typeId}
                           >
                             {i < 9 && (
                               <kbd className={`rounded border px-1 text-[10.5px] font-semibold tabular-nums ${ready ? 'border-accent/50 text-accent-ink' : 'border-line text-ink-subtle'}`}>
@@ -306,11 +326,9 @@ export function PatternSortBoard({
                               </kbd>
                             )}
                             <span className="max-w-[320px] truncate font-medium">{bucket.name}</span>
-                            {bucket.typeIds.map((id) => (
-                              <span key={id} className="rounded border border-line px-1 py-px text-[10px] font-semibold leading-none tracking-[0.04em] text-ink-subtle">
-                                {typeName(id)}
-                              </span>
-                            ))}
+                            <span className="rounded border border-line px-1 py-px text-[10px] font-semibold leading-none tracking-[0.04em] text-ink-subtle">
+                              {typeName(bucket.typeId)}
+                            </span>
                             <span className="tabular-nums text-ink-subtle">{bucket.count}</span>
                           </button>
                         </li>
@@ -350,6 +368,11 @@ export function PatternSortBoard({
         >
           <div className="mx-auto flex w-full max-w-[1100px] flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-[12.5px] font-medium tabular-nums text-ink">{m.selected(selectedRows.length)}</span>
+            {kind && (
+              <span className="rounded border border-line px-1 py-px text-[10px] font-semibold leading-none tracking-[0.04em] text-ink-subtle" title={m.forKind(typeName(kind))} data-board-tray-kind={kind}>
+                {typeName(kind)}
+              </span>
+            )}
             <span className="text-[12px] text-ink-subtle">{topicLabel(selection.topic)}</span>
             <input
               ref={nameRef}

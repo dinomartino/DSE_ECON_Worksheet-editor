@@ -12,6 +12,7 @@ import {
   readPatternRegistry,
   removePatternEntry,
   renamePatternEntry,
+  retypePatternEntry,
   serializePatterns,
   updatePatternRegistry,
   usablePatterns,
@@ -117,6 +118,17 @@ describe('registry edits', () => {
     expect(renamePatternEntry(base, ped('Z'), 'Y', NOW).patterns.at(-1)).toMatchObject(ped('Y'));
     expect(removePatternEntry(base, ped('b')).patterns.map((p) => p.name)).toEqual(['A', 'A']);
     expect(removePatternEntry(base, ped('nope'))).toBe(base);
+  });
+  it('changes an empty 題型’s kind in place, merges onto one of that kind, and leaves the rest (k-0651)', () => {
+    const at = { topic: 'C.ped', typeId: 'mcq', name: 'B' };
+    expect(retypePatternEntry(base, at, 'structured', NOW).patterns.map((p) => `${p.typeId}:${p.name}`)).toEqual(['mcq:A', 'structured:B', 'structured:A']);
+    // MCQ "A" made LQ: an LQ "A" is there already, so the MCQ row goes.
+    expect(retypePatternEntry(base, ped('A'), 'structured', NOW).patterns.map((p) => `${p.typeId}:${p.name}`)).toEqual(['mcq:B', 'structured:A']);
+    // Same kind, or no kind: nothing changes.
+    expect(retypePatternEntry(base, ped('A'), 'mcq', NOW)).toBe(base);
+    expect(retypePatternEntry(base, ped('A'), ' ', NOW)).toBe(base);
+    // Not registered (a name only on questions): the new kind's row is added.
+    expect(retypePatternEntry(base, ped('Z'), 'structured', NOW).patterns.at(-1)).toMatchObject(ped('Z', 'structured'));
   });
 });
 

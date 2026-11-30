@@ -11,6 +11,7 @@ import { useViewLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import { escapeClears } from '../escapeClears';
 import { typeName } from './bankPage';
+import { KindChoice } from './KindChoice';
 import { FIRST_PATTERN_MESSAGES } from './FirstPattern.messages';
 import { SortCard, type SortRequest } from './PatternSortBoard';
 import { PATTERNS_PAGE_MESSAGES } from './PatternsPage.messages';
@@ -75,16 +76,25 @@ export function FirstPattern({
   );
   const [chosenSub, setSub] = useState<string>();
   const sub = sections.some((section) => section.topic === chosenSub) ? chosenSub : busiest;
-  const cards = sections.find((section) => section.topic === sub)?.notSorted ?? [];
+  const subCards = sections.find((section) => section.topic === sub)?.notSorted ?? [];
+  // A 題型 is for MCQ or for LQ (k-0651): the teacher says which, and only that kind's
+  // questions are offered. It starts on the kind most of the sub-topic's questions are.
+  const kinds = listQuestionTypes().map((type) => ({
+    value: type.id,
+    count: subCards.filter((row) => row.typeId === type.id).length,
+  }));
+  const [chosenKind, setKind] = useState<string>();
+  const kind = kinds.some((entry) => entry.value === chosenKind && entry.count > 0)
+    ? chosenKind!
+    : [...kinds].sort((a, b) => b.count - a.count)[0]?.value;
+  const cards = subCards.filter((row) => row.typeId === kind);
 
   const [selected, setSelected] = useState<{ roots: string[]; anchor?: string }>({ roots: [] });
   const [all, setAll] = useState(false);
   const [patternName, setPatternName] = useState('');
   const picked = cards.filter((row) => selected.roots.includes(row.rootId));
   const clean = cleanPatternName(patternName);
-  const pickedTypes = listQuestionTypes()
-    .map((type) => type.id)
-    .filter((id) => picked.some((row) => row.typeId === id));
+  const pickedTypes = kind ? [kind] : [];
   const ready = Boolean(sub) && picked.length > 0 && Boolean(clean) && !busy;
 
   const reset = () => {
@@ -99,6 +109,12 @@ export function FirstPattern({
   };
   const pickSub = (code: string) => {
     setSub(code);
+    setKind(undefined);
+    reset();
+  };
+  const pickKind = (typeId: string) => {
+    if (typeId === kind) return;
+    setKind(typeId);
     reset();
   };
   const toggle = (row: BankRow, range: boolean) =>
@@ -212,6 +228,12 @@ export function FirstPattern({
                   })}
                 </div>
               )}
+              <KindChoice
+                value={kind ?? ''}
+                options={kinds.map((entry) => ({ ...entry, disabled: entry.count === 0 }))}
+                onChange={pickKind}
+                testId="first"
+              />
               <p className="text-[12px] text-ink-subtle">{m.step2Hint}</p>
               <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 {shown.map((row) => (

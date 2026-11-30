@@ -253,8 +253,13 @@ list.
 - **Mixed selections:**
   - **Across sub-topics:** Create is disabled, with the reason "Pick questions from one
     sub-topic". That is the one real rule.
-  - **MCQ + LQ:** allowed. It makes one name with two badges, exactly what "one list per
-    sub-topic with badges" already shows, because the tag never held the type.
+  - **MCQ + LQ:** ~~allowed, one name with two badges~~. Since k-0651 (2026-11-30, the
+    user: a 題型 is for MCQ or for LQ) a 題型 takes one kind: the first-run steps ask which
+    ("For MCQ / LQ") and show only that kind's questions; on the board a click on the other
+    kind starts a new selection and a bucket refuses the other kind. The map groups each
+    sub-topic by kind and can show one kind; an empty 題型 can change kind (⋯ → Make it LQ).
+    Storage is unchanged: the registry row always held `typeId`, and a question's 題型 is
+    read with its own type, so old data opens as it was.
 - **Keyboard:** J/K moves between cards, X selects, 1–9 sorts into a bucket, N focuses the
   name field, Z undoes, and Esc clears the selection.
   - This is for a teacher with 30 questions who is sorting a whole topic.
