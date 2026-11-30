@@ -254,9 +254,13 @@ describe('MC table cells select their question', () => {
     for (const mcLayout of ['grid', 'hkeaaTable', 'rationaleTable'] as const) {
       const doc: Worksheet = { ...worksheet, answerKeyLayout: { mcLayout } };
       const cells = ownedCells(answerKeyView(doc, 'en').nodes);
-      // The grid prints "1" and "C"; the tables "1." and "C".
-      expect(cells.map(([id]) => id)).toEqual([mcq.id, mcq.id]);
-      expect(cells[1][1]).toBe('C');
+      // The grid prints "1. C" in one cell (u-0fte); the tables "1." and "C".
+      if (mcLayout === 'grid') {
+        expect(cells).toEqual([[mcq.id, '1. C']]);
+      } else {
+        expect(cells.map(([id]) => id)).toEqual([mcq.id, mcq.id]);
+        expect(cells[1][1]).toBe('C');
+      }
     }
   });
 
@@ -264,7 +268,8 @@ describe('MC table cells select their question', () => {
     const worksheet = { ...fixture(), versions: { count: 3, seed: 7 } };
     const mcq = worksheet.questions.find((q) => q.type === 'mcq')!;
     const cells = ownedCells(answerKeyView(worksheet, 'en').nodes);
-    expect(cells).toHaveLength(6);
+    // One "number. letter" grid cell per version (u-0fte).
+    expect(cells).toHaveLength(3);
     expect(new Set(cells.map(([id]) => id))).toEqual(new Set([mcq.id]));
   });
 });

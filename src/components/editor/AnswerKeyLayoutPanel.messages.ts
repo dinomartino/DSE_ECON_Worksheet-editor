@@ -31,7 +31,7 @@ export const ANSWER_KEY_LAYOUT_MESSAGES = defineMessages({
   },
   mcAnswers: { en: 'MC answers', zh: 'MC 答案' },
   mcGrid: { en: 'Grid', zh: '方格' },
-  mcGridTitle: { en: 'Five number and letter pairs to a row', zh: '每行五組題號及答案' },
+  mcGridTitle: { en: 'Each number with its answer, ten to a row', zh: '題號與答案同格，每行十題' },
   mcTable: { en: 'Table', zh: '表格' },
   mcTableTitle: {
     en: 'Question No. and Key in two column pairs, ruled in fives',

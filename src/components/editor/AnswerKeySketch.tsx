@@ -16,7 +16,7 @@ function Bar({ x, y, w, h = 2.4, fill = TEXT }: { x: number; y: number; w: numbe
   return <rect x={x} y={y} width={w} height={h} rx={h / 2} fill={fill} />;
 }
 
-/** Five pairs to a row, two rows: the Classic grid. */
+/** Ten "number. letter" cells to a row, two rows: the Classic grid (u-0fte). */
 function Grid({ y }: { y: number }) {
   return (
     <>
@@ -26,8 +26,11 @@ function Grid({ y }: { y: number }) {
         <line key={i} x1={12 + (i + 1) * 9.6} x2={12 + (i + 1) * 9.6} y1={y} y2={y + 16} stroke={RULE} strokeWidth={0.6} />
       ))}
       {[0, 1].map((row) =>
-        [0, 1, 2, 3, 4].map((pair) => (
-          <rect key={`${row}-${pair}`} x={12 + pair * 19.2 + 12.2} y={y + row * 8 + 2.8} width={4.4} height={2.4} rx={1.2} fill={ACCENT} />
+        Array.from({ length: 10 }, (_, cell) => (
+          <g key={`${row}-${cell}`}>
+            <Bar x={12 + cell * 9.6 + 1.8} y={y + row * 8 + 2.8} w={3} />
+            <rect x={12 + cell * 9.6 + 5.4} y={y + row * 8 + 2.8} width={2.4} height={2.4} rx={1.2} fill={ACCENT} />
+          </g>
         )),
       )}
     </>

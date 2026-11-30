@@ -1301,7 +1301,7 @@ export interface PaperVersions {
 /** A whole-key style: its section layouts and switches (`model/answerKeyLayout.ts`). */
 export type AnswerKeyPreset = 'classic' | 'hkeaa' | 'suggested' | 'detailed';
 /**
- * The MC answers: a grid of number/letter pairs, the HKEAA two-pair table, a list, or a
+ * The MC answers: a grid of "number. letter" cells, the HKEAA two-pair table, a list, or a
  * table with each question's explanation and why the other options are wrong.
  */
 export type McKeyLayout = 'grid' | 'hkeaaTable' | 'list' | 'rationaleTable';

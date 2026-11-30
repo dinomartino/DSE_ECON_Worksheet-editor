@@ -325,6 +325,12 @@ a version heading is edited afterwards.
   <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
 
 ### Changed
+- **MC answers are easier to find in the answer key.** The Grid layout now puts each question
+  number and its answer together in one box, "12. **C**", ten to a row running across (1–10 on the
+  first row, 11–20 on the next), so question 23 is the third box of the third row. It is the same
+  on screen, in Word, in the PDF and in Copy for Word; with "% correct" shown it is five to a row.
+  Existing worksheets show the new grid without any change to the file.
+  <!-- zh: **評卷參考中的 MC 答案更易查找。** 「方格」版面現在把每題的題號和答案放在同一格內，例如「12. **C**」，每行十題，由左至右排列（第一行 1–10，下一行 11–20），第 23 題就是第三行的第三格。屏幕、Word、PDF 及「複製到 Word」都一樣；顯示「答對百分比」時每行五題。現有工作紙會直接以新方格顯示，檔案不會改動。 -->
 - **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
   and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu, the
   import check's AI row and the AI & translation settings stay out of sight until AI comes back

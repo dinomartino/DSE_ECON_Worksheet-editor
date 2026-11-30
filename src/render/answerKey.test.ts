@@ -18,16 +18,17 @@ import type { RenderNode, TableNode, TextNode } from './ir';
 const grids = (nodes: RenderNode[]) =>
   nodes.filter((node): node is TableNode => node.kind === 'table');
 
-/** A grid's cells as [number, letter] pairs, padding dropped. */
+/** A grid's cells ("12. C", u-0fte) as [number, letter] pairs, padding dropped. */
 const pairs = (grid: TableNode) =>
-  grid.rows.flatMap((row) => {
-    const out: Array<[string, string]> = [];
-    for (let i = 0; i < row.length; i += 2) {
-      const number = plain(row[i].text.en);
-      if (number) out.push([number, plain(row[i + 1].text.en)]);
-    }
-    return out;
-  });
+  grid.rows.flatMap((row) =>
+    row.flatMap((cell): Array<[string, string]> => {
+      const text = plain(cell.text.en);
+      if (!text) return [];
+      const match = /^(\d+)\. (.+)$/.exec(text);
+      expect(match, text).not.toBeNull();
+      return [[match![1], match![2]]];
+    }),
+  );
 
 const texts = (nodes: RenderNode[]) =>
   nodes.filter((node): node is TextNode => node.kind === 'text');
@@ -96,17 +97,35 @@ describe('answer key IR', () => {
     ]);
   });
 
-  it('lays the grid five pairs to a row and pads the last row', () => {
+  it('lays the grid ten answers to a row, across, and pads the last row', () => {
     const worksheet = withFlow(
       createWorksheet(),
-      Array.from({ length: 7 }, () => mcq(1)),
+      Array.from({ length: 13 }, () => mcq(1)),
       { replaceLayout: true },
     );
     const [grid] = grids(renderAnswerKey(worksheet, 'en'));
     expect(grid.rows).toHaveLength(2);
     expect(grid.rows.every((row) => row.length === 10)).toBe(true);
     expect(grid.columnCount).toBe(10);
-    expect(plain(grid.rows[1][4].text.en)).toBe('');
+    expect(grid.width).toBe(1);
+    expect(plain(grid.rows[0][9].text.en)).toBe('10. B');
+    expect(plain(grid.rows[1][2].text.en)).toBe('13. B');
+    expect(plain(grid.rows[1][3].text.en)).toBe('');
+  });
+
+  it('keeps each number and its letter in one cell, the letter bold', () => {
+    const worksheet = withFlow(createWorksheet(), [mcq(3)], { replaceLayout: true });
+    const [cell] = grids(renderAnswerKey(worksheet, 'en'))[0].rows[0];
+    expect(cell.text.en).toEqual([{ text: '1. ' }, { text: 'D', bold: true }]);
+    expect(cell.format?.bold).toBeUndefined();
+  });
+
+  it('prints a key shorter than a row as its own cells, each as wide as in a full row', () => {
+    const worksheet = withFlow(createWorksheet(), [mcq(0), mcq(1), mcq(2)], { replaceLayout: true });
+    const [grid] = grids(renderAnswerKey(worksheet, 'en'));
+    expect(grid.columnCount).toBe(3);
+    expect(grid.width).toBeCloseTo(3 / 10);
+    expect(grid.rows[0].map((cell) => plain(cell.text.en))).toEqual(['1. A', '2. B', '3. C']);
   });
 
   it('lists explanations under the grid, by number', () => {
@@ -178,12 +197,12 @@ describe('answer key IR', () => {
   it('prints numbers, letters and markers once in bilingual mode', () => {
     const nodes = renderAnswerKey(buildAcceptanceWorksheet(), 'bilingual');
     const [grid] = grids(nodes);
-    expect(grid.rows[0][0].text).toEqual({ en: [{ text: '1' }], zh: [] });
+    expect(grid.rows[0][0].text).toEqual({ en: [{ text: '1. ' }, { text: 'C', bold: true }], zh: [] });
     const label = texts(nodes).find((node) => node.style === 'Sub-question')!;
     expect(label.text).toEqual({ en: [{ text: '(a)' }], zh: [] });
     // In one language the neutral text is on both sides, so the side shown is never empty.
     const zh = renderAnswerKey(buildAcceptanceWorksheet(), 'zh');
-    expect(plain(grids(zh)[0].rows[0][1].text.zh)).toBe('C');
+    expect(plain(grids(zh)[0].rows[0][0].text.zh)).toBe('1. C');
   });
 
   it('titles the key in both languages from the printed title', () => {
@@ -229,7 +248,7 @@ describe('answer key .docx', () => {
     const cells = [...document.matchAll(/<w:tc>.*?<\/w:tc>/g)].map((m) =>
       [...m[0].matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((t) => t[1]).join(''),
     );
-    expect(cells.slice(0, 10)).toEqual(['1', 'C', '2', 'C', '3', 'C', '4', 'C', '5', 'C']);
+    expect(cells.slice(0, 5)).toEqual(['1. C', '2. C', '3. C', '4. C', '5. C']);
     expect(document).toContain('S5 Economics Test — Answer key');
     expect(document).toContain('Shortage results.');
     expect(document).toContain('(5 marks)');

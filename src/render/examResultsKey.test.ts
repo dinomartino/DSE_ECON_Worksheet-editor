@@ -79,12 +79,13 @@ describe('MC % correct in the key', () => {
     }
   });
 
-  it('keeps the letter bold and the % plain in the grid', () => {
+  it('keeps the letter bold and the % plain in the grid, five to a row', () => {
     const nodes = renderAnswerKey(withResults(), 'en');
     const grid = nodes.find((node) => node.kind === 'table');
-    const cell = grid?.kind === 'table' ? grid.rows[0][1] : undefined;
-    expect(cell!.text.en).toEqual([{ text: 'B', bold: true }, { text: ' (65%)' }]);
+    const cell = grid?.kind === 'table' ? grid.rows[0][0] : undefined;
+    expect(cell!.text.en).toEqual([{ text: '1. ' }, { text: 'B', bold: true }, { text: ' (65%)' }]);
     expect(cell!.format?.bold).toBeUndefined();
+    expect(grid?.kind === 'table' && grid.width).toBeCloseTo(grid?.kind === 'table' ? grid.columnCount / 5 : 0);
   });
 
   it('prints the % once in a bilingual key, as the letter is', () => {

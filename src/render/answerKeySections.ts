@@ -41,8 +41,12 @@ import { contentWidth, DEFAULT_PAGE_SETUP } from '@/model/page';
  * plus its id in `model/answerKeyLayout.ts`.
  */
 
-/** Number/letter pairs per grid row. */
-export const ANSWER_GRID_PAIRS_PER_ROW = 5;
+/**
+ * Answers per grid row: ten, so question n sits in row ⌈n/10⌉ (its tens) and column n mod
+ * 10 (u-0fte). Five when the "% correct" rides each letter, which needs the room.
+ */
+export const ANSWER_GRID_PAIRS_PER_ROW = 10;
+export const ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT = 5;
 
 /** What an unkeyed choice prints: a dash, never a guess. */
 export const UNANSWERED_MARK = '—';
@@ -190,32 +194,47 @@ function keyCellText(choice: KeyChoice, language: LanguageMode, boldLetter: bool
   return { text: language === 'bilingual' ? { en: runs, zh: [] } : { en: runs, zh: runs } };
 }
 
-/** Number → letter pairs, `ANSWER_GRID_PAIRS_PER_ROW` to a row; a short last row pads empty. */
+/**
+ * A choice's grid cell: its number and its key together ("12. C", the letter bold, any %
+ * correct after it in plain type), so the eye finds the question and reads its answer in
+ * one place (u-0fte; the old grid split them into two cells).
+ */
+function gridCellText(choice: KeyChoice, language: LanguageMode): BiText {
+  const runs = [
+    { text: `${choice.number}. ` },
+    { text: choice.letter ?? UNANSWERED_MARK, bold: true },
+    ...(choice.percent !== undefined ? [{ text: ` ${percentNote(choice.percent)}` }] : []),
+  ];
+  return language === 'bilingual' ? { en: runs, zh: [] } : { en: runs, zh: runs };
+}
+
+/**
+ * The MC answers as a grid of "number. letter" cells running across the rows, ten to a row
+ * (`ANSWER_GRID_PAIRS_PER_ROW`): 1–10, 11–20, … A short last row pads empty; a key shorter
+ * than one row prints only its own cells, each as wide as in a full row.
+ */
 export function answerGrid(choices: KeyChoice[], language: LanguageMode): TableNode {
-  const cell = (text: string, bold = false) => centred(neutral(text, language), bold);
+  const perRow = choices.some((choice) => choice.percent !== undefined)
+    ? ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT
+    : ANSWER_GRID_PAIRS_PER_ROW;
+  const columnCount = Math.max(1, Math.min(perRow, choices.length));
 
   const rows: TableNodeCell[][] = [];
-  for (let start = 0; start < choices.length; start += ANSWER_GRID_PAIRS_PER_ROW) {
+  for (let start = 0; start < choices.length; start += columnCount) {
     const row: TableNodeCell[] = [];
-    for (let offset = 0; offset < ANSWER_GRID_PAIRS_PER_ROW; offset++) {
+    for (let offset = 0; offset < columnCount; offset++) {
       const choice = choices[start + offset];
-      row.push(
-        ownedBy(cell(choice ? String(choice.number) : ''), choice),
-        choice?.percent !== undefined
-          ? ownedBy({ ...centred(neutral('', language)), ...keyCellText(choice, language, true) }, choice)
-          : ownedBy(cell(choice ? (choice.letter ?? UNANSWERED_MARK) : '', true), choice),
-      );
+      row.push(ownedBy(centred(choice ? gridCellText(choice, language) : neutral('', language)), choice));
     }
     rows.push(row);
   }
 
-  const columnCount = ANSWER_GRID_PAIRS_PER_ROW * 2;
   return {
     kind: 'table',
     rows,
     columnCount,
     columnWidths: Array.from({ length: columnCount }, () => 1 / columnCount),
-    width: 1,
+    width: columnCount / perRow,
     indent: 0,
     align: 'left',
     borders: 'all',
