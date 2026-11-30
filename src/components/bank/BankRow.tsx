@@ -58,8 +58,11 @@ export interface BankRowProps {
   activateHint?: string;
   /** A list with one Tab stop passes -1 to every row but its current one. Default 0. */
   tabIndex?: 0 | -1;
-  /** A 題型 name in the meta line is a link: show the questions filed under it. Absent: plain text. */
-  onPattern?: (topic: string, name: string) => void;
+  /**
+   * A 題型 name in the meta line is a link: show the questions filed under it, the 題型 of
+   * this row's kind (k-0651). Absent: plain text.
+   */
+  onPattern?: (topic: string, name: string, typeId: string) => void;
 }
 
 export function BankRow({
@@ -169,7 +172,7 @@ export function BankRow({
               {onPattern ? (
                 <button
                   type="button"
-                  onClick={() => onPattern(ref.topic, ref.name)}
+                  onClick={() => onPattern(ref.topic, ref.name, row.typeId)}
                   title={m.patternFilter(ref.name)}
                   className="cursor-pointer underline-offset-2 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >

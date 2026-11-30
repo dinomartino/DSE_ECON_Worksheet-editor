@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import {
@@ -16,12 +16,13 @@ import type { BankRow } from '@/library/types';
 import { cleanPatternName, matchPatternName, PATTERN_NAME_MAX, samePatternName } from '@/model/patterns';
 import { TOPICS, type Topic } from '@/model/topics';
 import type { LanguageMode } from '@/model/types';
-import { useMessages } from '@/i18n/language';
+import { useMessages, useUiLanguage } from '@/i18n/language';
 import { listQuestionTypes } from '@/registry';
 import { escapeClears } from '../escapeClears';
 import { typeName } from './bankPage';
 import { FirstPattern } from './FirstPattern';
 import { FIRST_PATTERN_MESSAGES } from './FirstPattern.messages';
+import { KindChoice, kindLabel } from './KindChoice';
 import type { SortRequest, UnsortRequest } from './PatternSortBoard';
 import { PATTERNS_PAGE_MESSAGES } from './PatternsPage.messages';
 import { useViewLanguage } from '@/settings/paperLanguage';
@@ -49,7 +50,9 @@ function useTopicName(): (code: string) => string {
  * a heading with where the library stands, then, with nothing named yet, the first 題型
  * made in place (`FirstPattern`: pick a topic, click questions alike, name them, beside a
  * live preview; we ship no list), and a line saying it worked; once some 題型 exist, the topics to keep going on, a box per sub-topic with
- * 題型 (one list, type badges), and every other topic on one line. Sorting happens on the
+ * 題型 (grouped by kind, MCQ then LQ, each with its badge), and every other topic on one line.
+ * A 題型 is for MCQ or for LQ (k-0651): the map can show one kind, a new one is made for the
+ * kind chosen, and an empty one can change kind. Sorting happens on the
  * sort board (`onSort`, a coarse topic), or for the first one, here. Rename, merge and delete rewrite every copy of
  * every question that uses the 題型 (the caller does the writing).
  */
@@ -66,6 +69,7 @@ export function PatternsPage({
   onScope,
   onCreate,
   onRename,
+  onRetype,
   onMerge,
   onDelete,
   onShow,
@@ -94,6 +98,8 @@ export function PatternsPage({
   onScope: (topic: string | undefined) => void;
   onCreate: (pattern: PatternId) => void;
   onRename: (item: PatternItem, to: string) => void;
+  /** Make an empty 題型 one for another question type; absent = not offered. */
+  onRetype?: (item: PatternItem, typeId: string) => void;
   onMerge: (item: PatternItem, into: PatternItem) => void;
   onDelete: (item: PatternItem) => void;
   /** Review the questions filed under it. */
@@ -111,6 +117,8 @@ export function PatternsPage({
   const [made, setMade] = useState<UnsortRequest & { name: string }>();
   const [runs, setRuns] = useState(0);
   const [showEmpty, setShowEmpty] = useState(false);
+  // Which kind the map shows: '' every kind, else one question type (k-0651).
+  const [kind, setKind] = useState('');
   const types = listQuestionTypes().map((type) => type.id);
   const subTopics = useMemo(
     () =>
@@ -119,15 +127,20 @@ export function PatternsPage({
       ),
     [scope],
   );
-  const scoped = items.filter((item) => subTopics.some((child) => child.code === item.topic));
-  const named = new Set(items.map((item) => `${item.topic}\n${item.name.toLowerCase()}`)).size;
+  const inTopics = items.filter((item) => subTopics.some((child) => child.code === item.topic));
+  const scoped = kind ? inTopics.filter((item) => item.typeId === kind) : inTopics;
+  // A 題型 is (sub-topic, kind, name): an MCQ and an LQ one of the same name are two.
+  const named = items.length;
   const box = {
-    items,
+    items: kind ? items.filter((item) => item.typeId === kind) : items,
+    everyItem: items,
     tallies,
     types,
+    kind,
     busy,
     onCreate,
     onRename,
+    onRetype,
     onShow,
     onSort,
     onMerge: (item: PatternItem, into: PatternItem) => setConfirm({ kind: 'merge', item, into }),
@@ -212,6 +225,19 @@ export function PatternsPage({
             showEmpty={showEmpty}
             onShowEmpty={setShowEmpty}
             onScope={onScope}
+            kindFilter={
+              <KindChoice
+                value={kind}
+                size="sm"
+                label={m.questionType}
+                options={[
+                  { value: '', count: inTopics.length },
+                  ...types.map((typeId) => ({ value: typeId, count: inTopics.filter((item) => item.typeId === typeId).length })),
+                ]}
+                onChange={setKind}
+                testId="map"
+              />
+            }
             box={box}
           />
           </>
@@ -278,12 +304,18 @@ export function PatternsPage({
 
 /** What every sub-topic box needs. */
 interface BoxProps {
+  /** The 題型 shown: every one, or the chosen kind's. */
   items: PatternItem[];
+  /** Every 題型, whatever is shown: what a new name is checked against. */
+  everyItem: PatternItem[];
   tallies: ReadonlyMap<string, SubTopicTally>;
   types: string[];
+  /** The kind the map shows; '' = every kind. */
+  kind: string;
   busy: boolean;
   onCreate: (pattern: PatternId) => void;
   onRename: (item: PatternItem, to: string) => void;
+  onRetype?: (item: PatternItem, typeId: string) => void;
   onMerge: (item: PatternItem, into: PatternItem) => void;
   onDelete: (item: PatternItem) => void;
   onShow: (item: PatternItem) => void;
@@ -339,9 +371,10 @@ function Example() {
   const name = useTopicName();
   // The registry's first two types (MCQ, LQ), named as every badge names them.
   const [first, second = first] = listQuestionTypes().map((type) => typeName(type.id));
+  // A 題型 is for one kind (k-0651): MCQ ones first, then LQ, as the map groups them.
   const lines: [string, string[], string][] = [
     [m.example1, [first], '4'],
-    [m.example2, [first, second], '3 · 1'],
+    [m.example2, [first], '3'],
     [m.example3, [second], '2'],
   ];
   return (
@@ -390,6 +423,7 @@ function InUse({
   showEmpty,
   onShowEmpty,
   onScope,
+  kindFilter,
   box,
 }: {
   scoped: PatternItem[];
@@ -399,12 +433,15 @@ function InUse({
   showEmpty: boolean;
   onShowEmpty: (show: boolean) => void;
   onScope: (topic: string | undefined) => void;
+  /** The map's MCQ / LQ choice, beside the topic select. */
+  kindFilter: ReactNode;
   box: BoxProps;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
   const name = useTopicName();
   const withPatterns = (code: string) => scoped.some((item) => item.topic === code);
   const hasQuestions = (code: string) => (box.tallies.get(code)?.questions ?? 0) > 0;
+  const withoutOf = (code: string) => unsortedOf(box.tallies.get(code), box.kind);
   const parents = TOPICS.filter((parent) =>
     subTopics.some((child) => child.parent === parent.code && (withPatterns(child.code) || (showEmpty && !hasQuestions(child.code)))),
   );
@@ -438,7 +475,8 @@ function InUse({
           </ul>
         </section>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-4 border-b border-line pb-3">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-b border-line pb-3">
+        <span className="mr-auto">{kindFilter}</span>
         <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-subtle">
           <input
             type="checkbox"
@@ -471,7 +509,7 @@ function InUse({
       {parents.map((parent) => {
         const children = subTopics.filter((child) => child.parent === parent.code);
         const boxes = children.filter((child) => withPatterns(child.code) || (showEmpty && !hasQuestions(child.code)));
-        const toSort = children.filter((child) => !withPatterns(child.code) && (box.tallies.get(child.code)?.without ?? 0) > 0);
+        const toSort = children.filter((child) => !withPatterns(child.code) && withoutOf(child.code) > 0);
         return (
           <section key={parent.code} aria-label={`${parent.code} ${name(parent.code)}`} className="grid gap-2.5">
             <h3 className="flex items-baseline gap-2 text-[14px] text-ink">
@@ -490,7 +528,7 @@ function InUse({
                 <span>{m.stillToSort}</span>
                 {toSort.map((child) => (
                   <span key={child.code} className="text-ink-muted" data-pattern-topic={child.code}>
-                    {name(child.code)} <span className="tabular-nums text-ink-subtle">{box.tallies.get(child.code)?.without}</span>
+                    {name(child.code)} <span className="tabular-nums text-ink-subtle">{withoutOf(child.code)}</span>
                   </span>
                 ))}
                 <button type="button" onClick={() => box.onSort(parent.code)} aria-label={m.sortTopicLabel(name(parent.code))} className={`font-medium ${LINK}`}>
@@ -506,14 +544,22 @@ function InUse({
   );
 }
 
-/** One sub-topic: its 題型 (one list, type badges), the questions not sorted, and "+ New 題型 here". */
-function SubTopicBox({ topic, items, tallies, types, busy, onCreate, onRename, onMerge, onDelete, onShow, onSort }: BoxProps & { topic: string }) {
+/** Questions under a sub-topic with no 題型 there, of one kind or ('') every kind. */
+const unsortedOf = (tally: SubTopicTally | undefined, kind: string) =>
+  (kind ? tally?.withoutByType[kind] : tally?.without) ?? 0;
+
+/**
+ * One sub-topic: its 題型 grouped by kind (MCQ, then LQ; a small heading per kind when both
+ * are there), the questions not sorted, and "+ New 題型 here".
+ */
+function SubTopicBox({ topic, items, everyItem, tallies, types, kind, busy, onCreate, onRename, onRetype, onMerge, onDelete, onShow, onSort }: BoxProps & { topic: string }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
   const name = useTopicName();
   const [adding, setAdding] = useState(false);
   const list = subTopicList(items, topic);
   const tally = tallies.get(topic);
-  const without = tally?.without ?? 0;
+  const without = unsortedOf(tally, kind);
+  const kindsHere = types.filter((typeId) => list.some((item) => item.typeId === typeId));
   return (
     <section
       aria-label={name(topic)}
@@ -528,13 +574,16 @@ function SubTopicBox({ topic, items, tallies, types, busy, onCreate, onRename, o
         {tally && <span className="text-[11.5px] tabular-nums text-ink-subtle">{m.boxCounts(tally.questions, without)}</span>}
       </h4>
       <ul className="mt-1.5">
-        {list.map((item) => (
+        {list.map((item, i) => (
           <PatternLine
             key={`${item.typeId}:${item.name}`}
             item={item}
+            heading={kindsHere.length > 1 && list[i - 1]?.typeId !== item.typeId ? item.typeId : undefined}
             siblings={list.filter((other) => other !== item && other.typeId === item.typeId)}
+            otherKinds={types.filter((typeId) => typeId !== item.typeId)}
             busy={busy}
             onRename={(to) => onRename(item, to)}
+            onRetype={onRetype && ((typeId) => onRetype(item, typeId))}
             onMerge={(into) => onMerge(item, into)}
             onDelete={() => onDelete(item)}
             onShow={() => onShow(item)}
@@ -555,8 +604,8 @@ function SubTopicBox({ topic, items, tallies, types, busy, onCreate, onRename, o
         <NewHere
           topic={topic}
           types={types}
-          defaultType={likelyType(tally, types) ?? types[0]}
-          siblings={list}
+          defaultType={kind || (likelyType(tally, types) ?? types[0])}
+          siblings={subTopicList(everyItem, topic)}
           busy={busy}
           onCreate={(pattern) => {
             onCreate(pattern);
@@ -588,19 +637,27 @@ function TypeBadge({ children }: { children: ReactNode }) {
 
 function PatternLine({
   item,
+  heading,
   siblings,
+  otherKinds,
   busy,
   onRename,
+  onRetype,
   onMerge,
   onDelete,
   onShow,
   onSort,
 }: {
   item: PatternItem;
+  /** The kind this line starts, when the box groups two kinds: a small heading above it. */
+  heading?: string;
   /** The other 題型 of the same sub-topic and type: what it can merge into. */
   siblings: PatternItem[];
+  /** The kinds it could be for instead: offered only while no question carries it. */
+  otherKinds: string[];
   busy: boolean;
   onRename: (to: string) => void;
+  onRetype?: (typeId: string) => void;
   onMerge: (into: PatternItem) => void;
   onDelete: () => void;
   onShow: () => void;
@@ -608,6 +665,7 @@ function PatternLine({
   onSort?: () => void;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  const ui = useUiLanguage();
   const [mode, setMode] = useState<'view' | 'actions' | 'rename' | 'merge'>('view');
   const [name, setName] = useState(item.name);
   const [into, setInto] = useState('');
@@ -685,7 +743,10 @@ function PatternLine({
     );
   }
 
-  return (
+  // Its kind can change only while no question carries it: a 題型 with questions is for
+  // their kind (k-0651).
+  const retypes = onRetype && item.count === 0 ? otherKinds : [];
+  const line = (
     <li
       className="group flex items-center gap-2 border-b border-line/60 py-1.5 text-[12.5px]"
       data-pattern-name={item.name}
@@ -707,6 +768,18 @@ function PatternLine({
           <LineAction disabled={busy} onClick={() => setMode('rename')}>
             {m.rename}
           </LineAction>
+          {retypes.map((typeId) => (
+            <LineAction
+              key={typeId}
+              disabled={busy}
+              onClick={() => {
+                setMode('view');
+                onRetype?.(typeId);
+              }}
+            >
+              {m.retype(typeName(typeId))}
+            </LineAction>
+          ))}
           {siblings.length > 0 && (
             <LineAction disabled={busy} onClick={() => setMode('merge')}>
               {m.merge}
@@ -747,6 +820,15 @@ function PatternLine({
         </>
       )}
     </li>
+  );
+  if (!heading) return line;
+  return (
+    <>
+      <li aria-hidden className="pb-0.5 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-subtle first:pt-0" data-pattern-kind-heading={heading}>
+        {kindLabel(heading, ui)}
+      </li>
+      {line}
+    </>
   );
 }
 
@@ -800,7 +882,6 @@ function NewHere({
   onCancel: () => void;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
-  const radio = useId();
   const [name, setName] = useState('');
   const [typeId, setTypeId] = useState(defaultType);
   const { clean, exists, close } = nameCheck(name, siblings, typeId);
@@ -830,22 +911,7 @@ function NewHere({
         }}
         className="h-7 min-w-[180px] flex-1 rounded-md border border-line bg-surface px-2 text-[12.5px] text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
       />
-      <span role="radiogroup" aria-label={m.questionType} className="flex items-center gap-2">
-        <span>{m.questionType}</span>
-        {types.map((id) => (
-          <label key={id} className="flex cursor-pointer items-center gap-1 text-ink">
-            <input
-              type="radio"
-              name={radio}
-              value={id}
-              checked={typeId === id}
-              onChange={() => setTypeId(id)}
-              className="h-3 w-3 cursor-pointer accent-[var(--accent)]"
-            />
-            {typeName(id)}
-          </label>
-        ))}
-      </span>
+      <KindChoice value={typeId} size="sm" options={types.map((id) => ({ value: id }))} onChange={setTypeId} testId="new" />
       <Button size="sm" type="submit" variant="primary" disabled={busy || !clean || Boolean(exists)}>
         {m.add}
       </Button>

@@ -28,6 +28,7 @@ import {
   subTopicList,
   subTopicTallies,
   sortBuckets,
+  oneKind,
   sortIntoEdit,
   sortProgress,
   sortSections,
@@ -281,12 +282,12 @@ describe('the 題型 map’s tallies', () => {
     expect(likelyType(undefined, [MCQPm, LQPm])).toBe(MCQPm);
   });
 
-  it('lists a sub-topic’s 題型 as one list: by name, MCQ before LQ for a shared name', () => {
+  it('lists a sub-topic’s 題型 grouped by kind, MCQ then LQ, each by name (k-0651)', () => {
     const items = listPatterns(rows, { patterns: [{ topic: 'C.ped', typeId: LQPm, name: 'Explain TR with a diagram' }] });
     expect(subTopicList(items, 'C.ped').map((item) => [item.name, item.typeId, item.count])).toEqual([
       ['Calculate PED', MCQPm, 1],
-      ['Explain TR with a diagram', LQPm, 0],
       ['PED and total revenue', MCQPm, 1],
+      ['Explain TR with a diagram', LQPm, 0],
       ['PED and total revenue', LQPm, 1],
     ]);
   });
@@ -299,9 +300,12 @@ describe('the editor 題庫 tab’s 題型 filter', () => {
     expect(rowHasPatternName(rows[2], 'C.ped', 'PED and total revenue')).toBe(false);
   });
 
-  it('offers the names questions outside the open paper carry, with their types', () => {
-    expect(tabPatternChoices(rows, 'C.ped', '', 'open')).toEqual([{ name: 'PED and total revenue', typeIds: [MCQPm, LQPm], count: 2 }]);
-    expect(tabPatternChoices(rows, 'C.ped', LQPm, 'open')).toEqual([{ name: 'PED and total revenue', typeIds: [LQPm], count: 1 }]);
+  it('offers the 題型 questions outside the open paper carry, one choice per kind (k-0651)', () => {
+    expect(tabPatternChoices(rows, 'C.ped', '', 'open')).toEqual([
+      { name: 'PED and total revenue', typeId: MCQPm, count: 1 },
+      { name: 'PED and total revenue', typeId: LQPm, count: 1 },
+    ]);
+    expect(tabPatternChoices(rows, 'C.ped', LQPm, 'open')).toEqual([{ name: 'PED and total revenue', typeId: LQPm, count: 1 }]);
     // Under a coarse topic, or one with no 題型 in use: nothing to offer.
     expect(tabPatternChoices(rows, 'C', '', 'open')).toEqual([]);
     expect(tabPatternChoices(rows, 'C.intervention', '', 'open')).toEqual([]);
@@ -361,7 +365,13 @@ describe('sorting questions into 題型', () => {
     expect(sortSections(rowsPs, 'Z')).toEqual([]);
   });
 
-  it('a name listed under MCQ and LQ is one bucket', () => {
+  it('a set of questions has one kind, or none when mixed or empty (k-0651)', () => {
+    expect(oneKind([{ typeId: MCQPs }, { typeId: MCQPs }])).toBe(MCQPs);
+    expect(oneKind([{ typeId: MCQPs }, { typeId: LQPs }])).toBeUndefined();
+    expect(oneKind([])).toBeUndefined();
+  });
+
+  it('a name listed under MCQ and LQ is two buckets, one per kind (k-0651)', () => {
     const items = listPatterns(rowsPs, {
       patterns: [
         { topic: 'C.ped', typeId: LQPs, name: 'calculate ped' },
@@ -369,8 +379,9 @@ describe('sorting questions into 題型', () => {
       ],
     });
     expect(sortBuckets(items, 'C.ped')).toEqual([
-      { name: 'Calculate PED', typeIds: [MCQPs, LQPs], count: 1 },
-      { name: 'Explain TR', typeIds: [LQPs], count: 0 },
+      { name: 'Calculate PED', typeId: MCQPs, count: 1 },
+      { name: 'calculate ped', typeId: LQPs, count: 0 },
+      { name: 'Explain TR', typeId: LQPs, count: 0 },
     ]);
   });
 

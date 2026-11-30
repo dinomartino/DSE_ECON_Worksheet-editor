@@ -101,6 +101,8 @@ export const PATTERNS_PAGE_MESSAGES = defineMessages({
   },
   questionCount: { en: (n: number) => questions(n), zh: (n: number) => `${n} 條題目` },
   rename: { en: 'Rename', zh: '重新命名' },
+  // An empty 題型 changes kind (k-0651); one with questions is for their kind.
+  retype: { en: (kind: string) => `Make it ${kind}`, zh: (kind: string) => `改為 ${kind}` },
   delete: { en: 'Delete', zh: '刪除' },
   actionsFor: { en: (name: string) => `Rename, merge or delete ${name}`, zh: (name: string) => `重新命名、合併或刪除「${name}」` },
 

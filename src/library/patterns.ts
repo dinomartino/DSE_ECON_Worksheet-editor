@@ -263,17 +263,20 @@ export function likelyType(tally: SubTopicTally | undefined, types: readonly str
 }
 
 /**
- * One sub-topic's 題型 as the map lists them: one list, MCQ and LQ together, by name and
- * then type, so a name set in both reads as two neighbouring lines.
+ * One sub-topic's 題型 as the map lists them: grouped by kind (registry order, MCQ before
+ * LQ), then by name. A 題型 is for one kind (k-0651), so a name set in both is two lines,
+ * one in each group.
  */
 export function subTopicList(items: readonly PatternItem[], topic: string): PatternItem[] {
   const types = listQuestionTypes().map((type) => type.id);
+  const typeRank = (id: string) => (types.includes(id) ? types.indexOf(id) : types.length);
   return items
     .filter((item) => item.topic === topic)
     .sort(
       (a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
-        types.indexOf(a.typeId) - types.indexOf(b.typeId),
+        typeRank(a.typeId) - typeRank(b.typeId) ||
+        a.typeId.localeCompare(b.typeId) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }),
     );
 }
 
@@ -387,24 +390,26 @@ export function sortSections(rows: readonly BankRow[], topic: string): SortSecti
 }
 
 /**
- * A sub-topic's 題型 as the board's buckets: one per name (MCQ and LQ lines of the same
- * name are one bucket, since the tag never held the type), list order, with their counts.
+ * A sub-topic's 題型 as the board's buckets: one per 題型, so one per kind (k-0651: an MCQ
+ * and an LQ 題型 of the same name are two buckets, each taking only its own kind), in list
+ * order, with their counts.
  */
 export interface SortBucket {
   name: string;
-  /** The types it is listed under, registry order. */
-  typeIds: string[];
+  /** The question type it is for: only questions of this type go in. */
+  typeId: string;
   count: number;
 }
 
 export function sortBuckets(items: readonly PatternItem[], topic: string): SortBucket[] {
-  const out: SortBucket[] = [];
-  for (const item of subTopicList(items, topic)) {
-    const same = out.find((bucket) => samePatternName(bucket.name, item.name));
-    if (same) {
-      if (!same.typeIds.includes(item.typeId)) same.typeIds.push(item.typeId);
-      same.count += item.count;
-    } else out.push({ name: item.name, typeIds: [item.typeId], count: item.count });
-  }
-  return out;
+  return subTopicList(items, topic).map((item) => ({ name: item.name, typeId: item.typeId, count: item.count }));
+}
+
+/**
+ * The one kind a set of questions shares, or undefined when it holds none or more than one:
+ * a 題型 is made from, and takes, questions of one kind only.
+ */
+export function oneKind(rows: readonly Pick<BankRow, 'typeId'>[]): string | undefined {
+  const kinds = new Set(rows.map((row) => row.typeId));
+  return kinds.size === 1 ? [...kinds][0] : undefined;
 }

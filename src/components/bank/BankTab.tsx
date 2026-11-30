@@ -167,7 +167,18 @@ export function BankTab() {
     [rows, filters.topic, filters.typeId, ctx.openDocId],
   );
   const showPatterns = patternChoices.length > 0 || Boolean(filters.pattern);
-  const showPattern = (topic: string, name: string) => update({ topic, pattern: name });
+  // A 題型 is for one kind (k-0651): showing one narrows the Type filter to it too.
+  const showPattern = (topic: string, name: string, typeId: string) => update({ topic, typeId, pattern: name });
+  const patternValue = filters.pattern ? `${filters.typeId}\n${filters.pattern}` : '';
+  const pickPattern = (value: string) => {
+    if (!value) return update({ pattern: '' });
+    const at = value.indexOf('\n');
+    update({ typeId: value.slice(0, at), pattern: value.slice(at + 1) });
+  };
+  // Without a Type filter the choices fall into one group per kind, MCQ first.
+  const patternGroups = types
+    .map((type) => ({ typeId: type.id, choices: patternChoices.filter((choice) => choice.typeId === type.id) }))
+    .filter((group) => group.choices.length > 0);
   const hasBanks = documents.some((doc) => doc.kind === 'bank');
   // Rows name their paper as the From list does: two called "Quiz" read apart.
   const docLabels = useMemo(() => new Map(documents.map((doc) => [doc.docId, doc.title])), [documents]);
@@ -423,7 +434,13 @@ export function BankTab() {
             <MiniSelect label={m.topic} value={filters.topic} onChange={(topic) => update({ topic, pattern: '' })} className="flex-[1.6]">
               <TopicOptions />
             </MiniSelect>
-            <MiniSelect label={m.type} value={filters.typeId} onChange={(typeId) => update({ typeId })} className="flex-1">
+            <MiniSelect
+              label={m.type}
+              value={filters.typeId}
+              // A 題型 is for one kind: another kind's question type leaves no 題型 chosen.
+              onChange={(typeId) => update({ typeId, ...(filters.pattern && typeId !== filters.typeId ? { pattern: '' } : {}) })}
+              className="flex-1"
+            >
               <option value="">{m.anyType}</option>
               {types.map((type) => (
                 <option key={type.id} value={type.id}>
@@ -440,16 +457,26 @@ export function BankTab() {
             </MiniSelect>
           </div>
           {showPatterns && (
-            <MiniSelect label={m.pattern} value={filters.pattern} onChange={(pattern) => update({ pattern })} className="w-full">
+            <MiniSelect label={m.pattern} value={patternValue} onChange={pickPattern} className="w-full">
               <option value="">{m.anyPattern}</option>
-              {filters.pattern && !patternChoices.some((choice) => choice.name === filters.pattern) && (
-                <option value={filters.pattern}>{filters.pattern}</option>
+              {filters.pattern && !patternChoices.some((choice) => `${choice.typeId}\n${choice.name}` === patternValue) && (
+                <option value={patternValue}>{filters.pattern}</option>
               )}
-              {patternChoices.map((choice) => (
-                <option key={choice.name} value={choice.name}>
-                  {filters.typeId ? choice.name : m.patternWithTypes(choice.name, choice.typeIds.map(typeLabel).join('/'))}
-                </option>
-              ))}
+              {filters.typeId
+                ? patternChoices.map((choice) => (
+                    <option key={`${choice.typeId}\n${choice.name}`} value={`${choice.typeId}\n${choice.name}`}>
+                      {choice.name}
+                    </option>
+                  ))
+                : patternGroups.map((group) => (
+                    <optgroup key={group.typeId} label={typeLabel(group.typeId)}>
+                      {group.choices.map((choice) => (
+                        <option key={`${choice.typeId}\n${choice.name}`} value={`${choice.typeId}\n${choice.name}`}>
+                          {m.patternWithTypes(choice.name, typeLabel(choice.typeId))}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
             </MiniSelect>
           )}
           <div className="flex gap-1.5">

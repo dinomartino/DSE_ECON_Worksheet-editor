@@ -23,7 +23,7 @@ import {
   type PatternId,
   type PatternItem,
 } from '@/library/patterns';
-import { isReadOnlyRegistry, registerPatterns, renameRegisteredPattern, unregisterPattern, usePatternRegistry } from '@/library/usePatterns';
+import { isReadOnlyRegistry, registerPatterns, renameRegisteredPattern, retypeRegisteredPattern, unregisterPattern, usePatternRegistry } from '@/library/usePatterns';
 import { holdsPatterns } from '@/model/patterns';
 import type { BankGroup, BankRow } from '@/library/types';
 import { bankRowsNow, useBank } from '@/library/useBank';
@@ -688,6 +688,10 @@ export function QuestionBankScreen({
     if (list.length === 0) onNotice(m.patternRenamed(to));
     else void writeTopics(list, renamePatternEdit(item.topic, item.name, to), patternDone(m.patternRenamed(to)));
   };
+  // Only an empty 題型 changes kind (the map offers no other): the registry alone changes.
+  const retypePattern = (item: PatternItem, typeId: string) => {
+    void retypeRegisteredPattern(item, typeId).then(() => onNotice(m.patternRetyped(item.name, typeName(typeId))));
+  };
   const mergePattern = (item: PatternItem, into: PatternItem) => {
     const list = patternWrites(rows, item);
     void renameRegisteredPattern(item, into.name);
@@ -1134,6 +1138,7 @@ export function QuestionBankScreen({
           onScope={(scope) => setLevel({ kind: 'patterns', topic: scope })}
           onCreate={createPattern}
           onRename={renamePattern}
+          onRetype={retypePattern}
           onMerge={mergePattern}
           onDelete={deletePattern}
           onShow={showPattern}

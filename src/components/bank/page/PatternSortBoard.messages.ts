@@ -24,6 +24,16 @@ export const SORT_BOARD_MESSAGES = defineMessages({
     zh: (name: string) => `把已選取的題目分類到「${name}」`,
   },
   bucketIdle: { en: 'Select questions first', zh: '請先選取題目' },
+  // A 題型 is for MCQ or for LQ (k-0651): a bucket takes only its own kind.
+  bucketOtherKind: {
+    en: (name: string, kind: string) => `“${name}” is for ${kind} questions`,
+    zh: (name: string, kind: string) => `「${name}」只收 ${kind} 題目`,
+  },
+  newKindSelection: {
+    en: (kind: string, was: string) => `A 題型 is for one kind: this ${kind} question starts a new selection (the ${was} ones were cleared).`,
+    zh: (kind: string, was: string) => `每個題型只收一種題目：已改為選取這條 ${kind} 題目（已取消選取 ${was} 題目）。`,
+  },
+  forKind: { en: (kind: string) => `The new 題型 is for ${kind} questions`, zh: (kind: string) => `新題型只收 ${kind} 題目` },
   select: { en: (what: string) => `Select ${what}`, zh: (what: string) => `選取 ${what}` },
   marks: { en: (n: number) => `${n} ${n === 1 ? 'mark' : 'marks'}`, zh: (n: number) => `${n} 分` },
   diagram: { en: 'Diagram', zh: '圖表' },

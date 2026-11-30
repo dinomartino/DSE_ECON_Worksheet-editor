@@ -9,6 +9,7 @@ import {
   readPatternRegistry,
   removePatternEntry,
   renamePatternEntry,
+  retypePatternEntry,
   updatePatternRegistry,
   type PatternEntry,
   type PatternFile,
@@ -140,6 +141,11 @@ export function registerPatterns(entries: readonly PatternId[]): Promise<Pattern
 /** Rename in the registry, or (onto an existing name) merge. Questions are written elsewhere. */
 export function renameRegisteredPattern(from: PatternId, to: string): Promise<PatternRegistry> {
   return sharedStore().update((state) => renamePatternEntry(state, from, to));
+}
+
+/** An empty 題型 made for another question type (k-0651); see `retypePatternEntry`. */
+export function retypeRegisteredPattern(from: PatternId, typeId: string): Promise<PatternRegistry> {
+  return sharedStore().update((state) => retypePatternEntry(state, from, typeId));
 }
 
 export function unregisterPattern(pattern: PatternId): Promise<PatternRegistry> {

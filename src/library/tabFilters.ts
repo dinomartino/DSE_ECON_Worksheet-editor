@@ -2,7 +2,7 @@ import { cleanClasses, dateOfUse } from '@/model/classes';
 import { flowItemLabel } from '@/model/flow';
 import { rootIdOf } from '@/model/lineage';
 import { computeNumbering } from '@/model/numbering';
-import { holdsPatterns, samePatternName } from '@/model/patterns';
+import { holdsPatterns } from '@/model/patterns';
 import { bankTopicHeading as topicHeading } from '@/model/mcqView';
 import { distinctDocLabels } from './docLabels';
 import type { Worksheet } from '@/model/types';
@@ -187,27 +187,19 @@ export function topicName(code: string): string {
 }
 
 /**
- * The 題型 the tab's 題型 select offers for a sub-topic: the names questions outside the
- * open paper carry there (of `typeId` when set), each with the types that use it. Empty
- * for a coarse topic or none.
+ * The 題型 the tab's 題型 select offers for a sub-topic: those questions outside the open
+ * paper carry there (of `typeId` when set), one choice per 題型, so per kind (k-0651: an MCQ
+ * and an LQ 題型 of one name are two choices), MCQ first, then by name. Empty for a coarse
+ * topic or none.
  */
 export function tabPatternChoices(
   rows: readonly BankRow[],
   topic: string,
   typeId: string,
   openDocId: string,
-): Array<{ name: string; typeIds: string[]; count: number }> {
+): Array<{ name: string; typeId: string; count: number }> {
   if (!holdsPatterns(topic)) return [];
-  const items = listPatterns(bankRowsBesides(rows, openDocId), { patterns: [] }, { topic, ...(typeId ? { typeId } : {}) }).filter(
-    (item) => item.topic === topic && item.count > 0,
-  );
-  const out: Array<{ name: string; typeIds: string[]; count: number }> = [];
-  for (const item of items) {
-    const same = out.find((choice) => samePatternName(choice.name, item.name));
-    if (same) {
-      same.typeIds.push(item.typeId);
-      same.count += item.count;
-    } else out.push({ name: item.name, typeIds: [item.typeId], count: item.count });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+  return listPatterns(bankRowsBesides(rows, openDocId), { patterns: [] }, { topic, ...(typeId ? { typeId } : {}) })
+    .filter((item) => item.topic === topic && item.count > 0)
+    .map((item) => ({ name: item.name, typeId: item.typeId, count: item.count }));
 }

@@ -186,6 +186,28 @@ export function renamePatternEntry(
   return { ...state, patterns };
 }
 
+/**
+ * `from` made a 題型 for another question type (k-0651: an empty 題型 changes kind), in place;
+ * or dropped when one of that type and name is there already. A `from` never registered adds
+ * the new one. Only the registry changes: a 題型 with questions takes its kind from them, so
+ * the caller offers this only for one no question carries.
+ */
+export function retypePatternEntry(
+  state: PatternRegistry,
+  from: Pick<PatternEntry, 'topic' | 'typeId' | 'name'>,
+  typeId: string,
+  now = new Date().toISOString(),
+): PatternRegistry {
+  if (!typeId.trim() || typeId === from.typeId) return state;
+  const to = { topic: from.topic, typeId, name: from.name };
+  const at = state.patterns.findIndex((kept) => sameEntry(kept, from));
+  if (at < 0) return addPatternEntries(state, [to], now);
+  if (state.patterns.some((kept) => sameEntry(kept, to))) return { ...state, patterns: state.patterns.filter((_, i) => i !== at) };
+  const patterns = [...state.patterns];
+  patterns[at] = { ...patterns[at], typeId };
+  return { ...state, patterns };
+}
+
 /** Text access to wherever the registry lives: a `localStorage` key or a file. */
 export interface PatternFile {
   read(): Promise<string | undefined>;

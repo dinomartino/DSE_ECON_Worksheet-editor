@@ -16,8 +16,8 @@ export const FIRST_PATTERN_MESSAGES = defineMessages({
   otherTopics: { en: 'Other topics:', zh: '其他課題：' },
   subTopics: { en: 'Sub-topic', zh: '子課題' },
   step2Hint: {
-    en: 'A 題型 sits under one sub-topic. Shift-click selects a run.',
-    zh: '題型屬於一個子課題。按住 Shift 再按可連續選取。',
+    en: 'A 題型 sits under one sub-topic and is for MCQ or for LQ. Shift-click selects a run.',
+    zh: '題型屬於一個子課題，只收 MCQ 或只收 LQ 題目。按住 Shift 再按可連續選取。',
   },
   showMore: { en: (n: number) => `Show ${n} more`, zh: (n: number) => `顯示其餘 ${n} 條` },
   showFewer: { en: 'Show fewer', zh: '顯示較少' },

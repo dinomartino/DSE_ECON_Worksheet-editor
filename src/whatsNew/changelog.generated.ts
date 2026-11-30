@@ -15,6 +15,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Each 題型 is for MCQ or for LQ.** When you make your first 題型, choose **For MCQ / LQ** and
+  only questions of that kind are offered; "+ New 題型 here" asks the same. On the sort board a
+  題型 only takes questions of its kind: the other kind's 題型 are greyed while you select, and
+  clicking a question of the other kind starts a new selection. The 題型 map lists each sub-topic's
+  MCQ 題型 and LQ 題型 apart and can show one kind only; a 題型 with no questions yet can switch
+  kind from its ⋯ menu. In the question list and the editor's 題庫 tab, picking a 題型 also picks
+  its kind, and the 題型 list is grouped into MCQ and LQ. Your 題型 and questions stay as they were:
+  a name you used for both MCQs and LQs simply shows as two 題型, one of each kind.
+  <!-- zh: **每個題型只適用於 MCQ 或 LQ。** 建立第一個題型時可選「適用於 MCQ／LQ」，只會列出該類題目；「+ 在此新增題型」亦會問同樣問題。在分類板上，題型只收同類題目：選取題目時，另一類的題型會變淡；按另一類的題目則會重新開始選取。題型一覽把每個子課題的 MCQ 題型與 LQ 題型分開列出，並可只顯示其中一類；未有題目的題型可在「⋯」選單改為另一類。在題目清單及編輯器的「題庫」分頁，選擇題型時會一併選擇其類型，題型列表亦按 MCQ 與 LQ 分組。你的題型和題目維持不變：同一名稱若同時用於 MCQ 及 LQ，現會顯示為兩個題型，各屬一類。 -->
 - **Write answers your own way, and choose their colour.** In the right panel a part's answer is
   one free list, like the question: its text first, then any text, tables, pictures and diagrams,
   with one Add row. Marking points (a mark per point, Any N, levels, effective communication) are

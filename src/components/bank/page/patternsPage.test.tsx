@@ -96,6 +96,10 @@ describe('the 題型 map, nothing named yet', () => {
     expect(out).toContain('data-board-card="a"');
     expect(out).toContain('data-board-card="b"');
     expect(out).not.toContain('data-board-card="c"');
+    // The 題型 is for one kind (k-0651), said before the cards: C.ped holds only MCQs, so LQ is offered but empty.
+    expect(out).toContain('data-kind-choice="first"');
+    expect(out).toMatch(/role="radio" aria-checked="true"[^>]*data-kind="mcq">MCQ<span[^>]*>2</);
+    expect(out).toMatch(/role="radio" aria-checked="false" disabled=""[^>]*data-kind="structured">LQ<span[^>]*>0</);
     // The whole board stays one link away.
     expect(out).toContain('Sort all of C on the board →');
     // Nothing selected: Create waits, and says why.
@@ -129,6 +133,30 @@ describe('the 題型 map, nothing named yet', () => {
   });
 });
 
+describe('the 題型 is for MCQ or LQ (k-0651)', () => {
+  it('the first 題型 offers only the chosen kind’s questions, the kind most of them are', () => {
+    const rows = [
+      row({ rootId: 'm1', typeId: MCQ, tags: ['C.ped'] }),
+      row({ rootId: 'l1', typeId: LQ, tags: ['C.ped'] }),
+      row({ rootId: 'l2', typeId: LQ, tags: ['C.ped'] }),
+    ];
+    const out = page('en', rows);
+    expect(out).toMatch(/aria-checked="true"[^>]*data-kind="structured"/);
+    expect(out).toContain('data-board-card="l1"');
+    expect(out).toContain('data-board-card="l2"');
+    expect(out).not.toContain('data-board-card="m1"');
+    // The preview names the kind the new 題型 is for.
+    expect(out).toMatch(/data-first-preview-line[\s\S]*?>LQ</);
+  });
+
+  it('in 中文 a kind reads MCQ 多項選擇題 / LQ 長題目', () => {
+    const out = page('zh-HK', unsorted);
+    expect(out).toContain('適用於');
+    expect(out).toContain('MCQ 多項選擇題');
+    expect(out).toContain('LQ 長題目');
+  });
+});
+
 describe('the 題型 map, in use', () => {
   const rows = [
     ...unsorted,
@@ -141,13 +169,20 @@ describe('the 題型 map, in use', () => {
   ];
   const registry = { patterns: [{ topic: 'C.ped', typeId: LQ, name: 'Explain TR with a diagram' }] };
 
-  it('lists each sub-topic with 題型 once, MCQ and LQ in one list with badges, and what is left to sort', () => {
+  it('lists each sub-topic with 題型 once, grouped by kind with badges, and what is left to sort', () => {
     const out = page('en', rows, registry);
-    expect(out).toContain('9 questions · 2 sorted · 2 題型');
+    // A 題型 is for one kind (k-0651): the MCQ and the LQ “PED and total revenue” are two.
+    expect(out).toContain('9 questions · 2 sorted · 3 題型');
+    expect(out.indexOf('data-pattern-kind-heading="' + MCQ + '"')).toBeLessThan(out.indexOf('data-pattern-kind-heading="' + LQ + '"'));
     expect(out.match(/data-pattern-topic="C.ped"/g)).toHaveLength(1);
     expect(out.match(/data-pattern-name="PED and total revenue"/g)).toHaveLength(2);
     expect(out).toContain('data-pattern-type="' + LQ + '"');
     expect(out).toContain('4 questions · 2 not sorted');
+    // The map can show one kind: every 題型, then each kind's count.
+    expect(out).toContain('data-kind-choice="map"');
+    expect(out).toMatch(/data-kind="all">All<span[^>]*>3</);
+    expect(out).toMatch(/data-kind="mcq">MCQ<span[^>]*>1</);
+    expect(out).toMatch(/data-kind="structured">LQ<span[^>]*>2</);
     // A name no question carries yet leads to the board, not to a grey "not used".
     expect(out).toContain('Sort into it →');
     expect(out).not.toContain('Not used yet');

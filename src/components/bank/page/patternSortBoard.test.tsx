@@ -54,6 +54,8 @@ describe('the 題型 sort board', () => {
     expect(out).toContain('data-board-card="b"');
     expect(out).not.toContain('data-board-card="c"');
     expect(out).toContain('data-board-bucket="Calculate PED"');
+    // A bucket is one 題型, so one kind (k-0651).
+    expect(out).toContain('data-board-bucket-type="' + MCQ + '"');
     expect(out).toContain('2 not sorted · 1 sorted');
     expect(out).toContain('6 marks');
     expect(out).toContain('Diagram');

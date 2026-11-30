@@ -146,6 +146,11 @@ function Panel({
   }, [onClose]);
 
   const set = <K extends keyof BankFilters>(key: K, value: BankFilters[K]) => onChange({ ...filters, [key]: value });
+  // A 題型 is for one kind (k-0651): a Type narrows the 題型 offered, and a 題型 of another
+  // kind does not outlive a change of Type.
+  const offered = filters.typeId ? patterns.filter((item) => item.typeId === filters.typeId) : patterns;
+  const setType = (typeId: string | undefined) =>
+    onChange({ ...filters, typeId, ...(typeId && filters.pattern && filters.pattern.typeId !== typeId ? { pattern: undefined } : {}) });
   const narrowed = activeFilters({ ...filters, text: '', topic: 'all' }).length > 0;
   const chosenClass = classes.find((entry) => entry.id === filters.notUsedWith?.id) ?? filters.notUsedWith;
   return (
@@ -158,20 +163,20 @@ function Panel({
       <Field label={m.type}>
         <Select
           value={filters.typeId ?? ''}
-          onChange={(value) => set('typeId', value || undefined)}
+          onChange={(value) => setType(value || undefined)}
           options={[{ value: '', label: m.anyType }, ...listQuestionTypes().map((type) => ({ value: type.id, label: typeName(type.id) }))]}
         />
       </Field>
       <Field label={m.pattern}>
         <Select
-          value={patternValue(patterns, filters)}
-          disabled={patterns.length === 0 && !filters.pattern}
-          title={patterns.length === 0 ? m.noPatternTitle : undefined}
-          onChange={(value) => set('pattern', patterns[Number(value)] ? toId(patterns[Number(value)]) : undefined)}
+          value={patternValue(offered, filters)}
+          disabled={offered.length === 0 && !filters.pattern}
+          title={offered.length === 0 ? m.noPatternTitle : undefined}
+          onChange={(value) => set('pattern', offered[Number(value)] ? toId(offered[Number(value)]) : undefined)}
           options={[
-            { value: '', label: patterns.length === 0 ? m.noPatternYet : m.anyPattern },
+            { value: '', label: offered.length === 0 ? m.noPatternYet : m.anyPattern },
             // Closed, the chosen 題型 reads by its name: the sub-topic would push it out of view.
-            ...patterns.map((item, index) => ({ value: String(index), label: patternOption(item, scope, view), closedLabel: patternOption(item, item.topic, view) })),
+            ...offered.map((item, index) => ({ value: String(index), label: patternOption(item, scope, view), closedLabel: patternOption(item, item.topic, view) })),
           ]}
         />
       </Field>

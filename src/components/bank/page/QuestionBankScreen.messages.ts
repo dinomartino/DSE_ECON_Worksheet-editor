@@ -161,6 +161,10 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
   },
   patternAdded: { en: (name: string) => `Added 題型 “${name}”.`, zh: (name: string) => `已新增題型「${name}」。` },
   patternRenamed: { en: (name: string) => `Renamed to “${name}”.`, zh: (name: string) => `已重新命名為「${name}」。` },
+  patternRetyped: {
+    en: (name: string, kind: string) => `“${name}” is now for ${kind} questions.`,
+    zh: (name: string, kind: string) => `「${name}」現只收 ${kind} 題目。`,
+  },
   patternMerged: { en: (name: string) => `Merged into “${name}”.`, zh: (name: string) => `已合併到「${name}」。` },
   patternDeleted: { en: (name: string) => `Deleted 題型 “${name}”.`, zh: (name: string) => `已刪除題型「${name}」。` },
 });
