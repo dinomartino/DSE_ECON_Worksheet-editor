@@ -432,6 +432,20 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **Importing a PDF reads many more school papers correctly.** Tested on over 260 school mock
+  papers: options typed with no space after the letter ("A.The…", "B.(1) and (2) only") or set a
+  hair apart from it now come in as options, and so do question numbers typed the same way
+  ("5.Under…", "9.a.") or with no dot at all between two numbered questions; on the desktop app,
+  faint scanned papers whose dots the scan lost now keep their options and question numbers too.
+  A numbered instruction list on the cover no longer becomes the first
+  questions; an answer book's "11. continue…" page head no longer starts a new question; the last
+  option of a left-hand column no longer jumps to the end of the page. In answer files, keys drawn
+  as a ruled table, keys with a cancelled question, lower-case letters, answers glued to their
+  number ("27C Option A…"), and a ticked option ("B √") are all read, and an explanation that repeats
+  an answer ("1. B because…") is kept with that answer instead of being read as a second key.
+  Answers printed after a paper are also found under longer titles such as "Mock Examination
+  Economics 2 Answers".
+  <!-- zh: **匯入 PDF 時能正確讀取更多學校試卷。** 已用超過 260 份學校模擬試卷測試：字母後沒有空格（「A.The…」、「B.(1) and (2) only」）或與字母貼得太近的選項，現在都會讀成選項；以同樣方式打出的題號（「5.Under…」、「9.a.」），或夾在兩條有編號題目之間而完全沒有句點的題號亦然；在桌面版中，掃描時失去句點的淡色掃描試卷，現在亦能保留選項及題號。封面上有編號的考生須知不再被當成首幾題；答題簿「11. continue…」的頁首不再開出新題目；左欄最後一個選項不再跳到頁末。在答案檔中，以表格框線繪製的答案、有題目取消的答案表、小楷字母、與題號連在一起的答案（「27C Option A…」）及打了剔號的選項（「B √」）都能讀取；重複答案的解說（「1. B because…」）會歸入該題答案，不再被當作第二份答案。試卷後附的答案，即使標題較長（例如「Mock Examination Economics 2 Answers」），亦能找到。 -->
 - **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
   the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
   would not let you accept the change. Now it checks the statement numbers each option names: the

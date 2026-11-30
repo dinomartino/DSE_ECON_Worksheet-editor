@@ -49,6 +49,39 @@ describe('readPdf on generated files', () => {
     expect(r.lines.find((l) => l.text.startsWith('Demand'))).toMatchObject({ page: 1, x: 92, label: 'A.' });
   });
 
+  it('reads an option letter set 1 pt before its text as a label (k-0655)', async () => {
+    // "A." in Helvetica 11 is 10.4 pt wide: the text starts 1 pt after it, under a word space.
+    // Bold letters stay items of their own (pdf.js joins same-font items into "A.A lighthouse",
+    // which the labels read too).
+    const tight = (letter: string, body: string, y: number, bold = y > 700): PdfText[] => [
+      { text: `${letter}.`, x: 66, y, bold },
+      { text: body, x: 66 + (bold ? 11.6 : 10.4) + 1, y },
+    ];
+    const r = await read([
+      {
+        texts: [
+          { text: '1.', x: 42, y: 760 },
+          { text: 'Which of the following is a public good?', x: 66, y: 760 },
+          ...tight('A', 'A lighthouse', 736),
+          ...tight('B', 'A bus ride', 724),
+          ...tight('C', '(1) and (2) only', 712),
+          ...tight('D', 'A haircut', 700),
+          { text: '2.', x: 42, y: 670 },
+          { text: 'Which of the following raises the price of rice?', x: 66, y: 670 },
+          ...tight('A', 'A good harvest', 646),
+          ...tight('B', 'A fall in income', 634),
+          ...tight('C', 'A subsidy', 622),
+          ...tight('D', 'A drought', 610),
+        ],
+      },
+    ]);
+    const a = analyseLines(r);
+    expect(a.outline.questions.map((q) => q.options.map((o) => text(o.runs)))).toEqual([
+      ['A lighthouse', 'A bus ride', '(1) and (2) only', 'A haircut'],
+      ['A good harvest', 'A fall in income', 'A subsidy', 'A drought'],
+    ]);
+  });
+
   it('reads a two-column page column by column', async () => {
     const col = (n: number, x: number, top: number): PdfText[] => [
       { text: `${n}.`, x, y: top },
@@ -70,6 +103,29 @@ describe('readPdf on generated files', () => {
       expect(stemText(q.stem)).toBe('Explain why a firm in a perfectly competitive market is a price taker in the short run.');
       expect(q.options).toHaveLength(4);
     }
+  });
+
+  it('keeps a left column’s last option in its column above a centred "End of Paper" (k-0655)', async () => {
+    const col = (n: number, x: number, top: number, last: number): PdfText[] => [
+      { text: `${n}.`, x, y: top },
+      { text: 'Explain why a firm in a perfectly competitive', x: x + 18, y: top },
+      { text: 'market is a price taker in the short run.', x: x + 18, y: top - 12 },
+      { text: 'A.', x: x + 18, y: top - 36 },
+      { text: 'Many sellers sell the same good', x: x + 36, y: top - 36 },
+      { text: 'B.', x: x + 18, y: top - 48 },
+      { text: 'Few buyers in the market', x: x + 36, y: top - 48 },
+      { text: 'C.', x: x + 18, y: top - 60 },
+      { text: 'High barriers to entry for firms', x: x + 36, y: top - 60 },
+      { text: 'D.', x: x + 18, y: last },
+      { text: 'Only (2) and (3)', x: x + 36, y: last },
+    ];
+    // The left column's D sits 11 pt below the right column's last line.
+    const r = await read([{ texts: [...col(1, 40, 760, 677), ...col(2, 310, 760, 688), { text: 'End of Paper', x: 262, y: 640, bold: true }] }]);
+    const a = analyseLines(r);
+    expect(a.outline.questions.map((q) => [q.number, q.options.map((o) => text(o.runs)).at(-1)])).toEqual([
+      [1, 'Only (2) and (3)'],
+      [2, 'Only (2) and (3)'],
+    ]);
   });
 
   it('attaches right-aligned marks to the line they end', async () => {

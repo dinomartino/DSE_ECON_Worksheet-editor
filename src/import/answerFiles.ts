@@ -92,6 +92,19 @@ export function classifyImport(read: ReadPaste, fileName: string): FileClass {
 
 const BOUNDARY_TITLE =
   /^(answers?|answer\s+key|marking\s+schemes?|mark\s+scheme|suggested\s+answers?|solutions?|答案|參考答案|建議答案|評卷參考|評分準則|評分參考)\s*[:：]?$/i;
+/**
+ * A title that names the answers inside a longer line (k-0655): "2020/21 S6 Mock Economics 2 Answers",
+ * "… Suggested Answers Page 1 of 4", "Paper 2 (Marking Scheme)", "… key 18" (a page number after it).
+ */
+const BOUNDARY_TITLE_IN =
+  /\b(?:suggested|model|reference)\s+(?:answers?|solutions?)\b|\bmarking\s+schemes?\b|\banswer\s+keys?\b|\b(?:paper|econ(?:omics)?|exam(?:ination)?|test|mock|[12])\b.*\b(?:answers?|key)\s*[)）]?\s*(?:page\s*\d+(?:\s*of\s*\d+)?|\d{1,3})?\s*$|參考答案|建議答案|評卷參考|評分準則|評分參考/i;
+/**
+ * Instructions that mention answers ("Write your answers…", "Answers written in the margins…"),
+ * a sentence's second line ("provided in this Question-Answer"), a Question-Answer Book's name.
+ */
+const NOT_BOUNDARY = /^(?:write|answer\s+(?:all|any|the)|answers?\s+(?:written|must|should|to\s+be)|you|candidates?|all|mark|use|do\s+not|supplementary|this\s+paper|there)\b|question[-\s]+answer|[.。,，;；]$/i;
+const isBoundaryTitle = (text: string) => (text.length <= 120 && BOUNDARY_TITLE_IN.test(text) && !NOT_BOUNDARY.test(text) && !/^[a-z]/.test(text));
+
 const BOUNDARY_END = /^[-–—\s]*end\s+of\s+(the\s+)?(paper|test|exam|examination|quiz|worksheet)\b|^[-–—\s]*(全卷完|試卷完)/i;
 
 const strong = (e: AnswerEntry) => e.letter !== undefined || (e.points ?? []).some((p) => p.marks !== undefined) || e.each !== undefined;
@@ -105,12 +118,21 @@ export function splitAnswers(read: ReadPaste): { questions: ReadPaste; answers?:
   const { lines } = read;
   const renumber = (part: readonly SourceLine[]) => part.map((l, k) => ({ ...l, i: k }));
   for (const line of lines) {
-    if (line.labelInfo || !(BOUNDARY_TITLE.test(line.text.trim()) || BOUNDARY_END.test(line.text.trim()))) continue;
+    const text = line.text.trim();
+    const exact = BOUNDARY_TITLE.test(text) || BOUNDARY_END.test(text);
+    if (line.labelInfo || !(exact || isBoundaryTitle(text))) continue;
     const before = lines.slice(0, line.i);
     if (!solve(before, { source: read.source }).outline.questions.some((q) => q.number !== undefined)) continue;
     const after: ReadPaste = { lines: renumber(lines.slice(line.i)), source: read.source };
     // Answers have no A–D options: a cut with MC after it is a heading out of place.
     if (solve(after.lines, { source: read.source }).outline.questions.filter((q) => q.kind === 'mc' && q.options.length >= 3).length > 1) continue;
+    // After a title found inside a longer line, a question paper's own "(3 marks)" (more than a
+    // scheme's "(1 mark)" points) means more questions, not answers (k-0655).
+    if (!exact) {
+      const asked = after.lines.filter((l) => (l.marksStyle === '(n marks)' || l.marksStyle === '（n分）') && l.trailingMarks! >= 2 && l.trailingMarks! <= 15).length;
+      const points = after.lines.filter((l) => l.trailingMarks === 1).length;
+      if (asked >= 3 && asked > points) continue;
+    }
     const entries = readAnswerSheet(after).entries;
     const sure = entries.filter(strong).length;
     if (sure >= 3 && sure >= entries.length / 2) return { questions: { lines: before, source: read.source }, answers: { ...after, offset: line.i } };

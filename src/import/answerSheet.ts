@@ -123,6 +123,12 @@ const LETTER_ONLY = new RegExp(String.raw`^\(?(${LETTERS})\)?\.?$`);
 /** "B. Because…", "B⇥because…", "B — …": a letter, then its explanation. */
 const LETTER_LEAD = /^\(?([A-E])\)?(?:\s*[.:)—–-]\s+|\t|\s{2,})(?=\S)/;
 
+/** An option letter with a tick after it: "B √", "(C)✓". */
+const TICKED = /^\(?([A-E])\)?[.)]?\s*[√✓✔☑]/;
+
+/** "27C Option A…", "13D* text", "33BThe loss…", "12 B": a number, its answer letter, then (maybe) words. */
+const GLUED_KEY = /^(?:Q\s*)?(\d{1,3})\s?([A-E])\*?(?=\s|$|[A-Z][a-z])\s*/;
+
 const lettersOf = (s: string) => [...s.matchAll(/[A-E]/g)].map((m) => letterIndex(m[0]));
 
 export interface KeyPair {
@@ -132,9 +138,26 @@ export interface KeyPair {
   percent?: number;
 }
 
+/** A question the key strikes out ("44 cancelled", "31 Deleted"): no answer, and not a word that spoils the row (k-0655). */
+const NO_KEY = /(?:Q\s*)?\d{1,3}\s*[.)\-:、]?\s*(?:cancel(?:l?ed)?|deleted?|void|bonus|nil|取消|刪除|無效|不計分)(?![A-Za-z])/gi;
+/** A key table's drawn borders, read as answer blanks ("11. ______ D"). */
+const KEY_RULE = /_{3,}/g;
+/** "23. c": a lower-case key letter, only where the line holds several answers. */
+const LOWER_PAIR = /(\d{1,3}\s*[.\-:、]?\s*)([a-e])(?=\s|$|[,;|])/g;
+
+/**
+ * A key line as the patterns read it: borders and struck-out questions gone, lower-case
+ * letters raised where the line holds several answers or sits in a run of key rows.
+ */
+function keyText(text: string, inRun = false): string {
+  const rest = matchKey(text).replace(KEY_RULE, ' ').replace(NO_KEY, ' ');
+  const lower = [...rest.matchAll(LOWER_PAIR)].length;
+  return lower && (inRun || [...rest.matchAll(PAIR)].length + lower >= 2) ? rest.replace(LOWER_PAIR, (_, n: string, l: string) => `${n}${l.toUpperCase()}`) : rest;
+}
+
 /** The answers in a key line ("1. B 2. C", "1C⇥6B", "1–5 BCDAA"), or null when anything else is on it. */
 export function keyLine(text: string): KeyPair[] | null {
-  let rest = matchKey(text);
+  let rest = keyText(text);
   const out: Array<KeyPair & { at: number }> = [];
   for (const m of rest.matchAll(RANGE)) {
     const from = +m[1];
@@ -168,7 +191,7 @@ function keyRunRow(texts: readonly string[]): KeyPair[] | null {
   const pairs: KeyPair[] = [];
   let percents = 0;
   for (const text of texts) {
-    let rest = matchKey(text);
+    let rest = keyText(text, true);
     for (const m of rest.matchAll(PAIR)) {
       const percent = m[3] !== undefined ? +m[3] : undefined;
       pairs.push({ question: +m[1], letters: lettersOf(m[2]), ...(percent !== undefined && percent <= 100 ? { percent } : {}) });
@@ -204,7 +227,7 @@ export function keyCells(texts: readonly string[], options: { inRun?: boolean } 
       pairs.push(...whole);
       continue;
     }
-    for (const token of matchKey(text).trim().split(/\s+/)) {
+    for (const token of keyText(text).trim().split(/\s+/).filter(Boolean)) {
       const one = keyLine(token);
       if (one) pairs.push(...one);
       else if (BARE_PERCENT.test(token)) percents++;
@@ -217,7 +240,12 @@ export function keyCells(texts: readonly string[], options: { inRun?: boolean } 
   return pairs.length >= 3 && distinct && bad <= Math.max(1, Math.floor(pairs.length / 4)) ? pairs : null;
 }
 
-const cellsOf = (line: SourceLine) => line.raw.split(/\t+|\s{2,}/).map((c) => c.trim()).filter(Boolean);
+const cellsOf = (line: SourceLine) =>
+  line.raw
+    .replace(KEY_RULE, '  ')
+    .split(/\t+|\s{2,}/)
+    .map((c) => c.trim())
+    .filter(Boolean);
 
 /**
  * A row of question numbers above a row of letters (a key table laid sideways). The
@@ -232,7 +260,7 @@ function sidewaysKey(top: SourceLine, below: readonly SourceLine[]): { pairs: Ke
   let used = 0;
   for (const line of below) {
     if (lets.length >= nums.length || line.blank) break;
-    const tokens = line.raw.split(/\s+/).map((t) => matchKey(t).replace(/[.:)]$/, '')).filter(Boolean);
+    const tokens = line.raw.split(/\s+/).map((t) => matchKey(t).replace(KEY_RULE, '').replace(/[.:)]$/, '')).filter(Boolean);
     if (!used && tokens.length && !/^[A-E]$/.test(tokens[0])) tokens.shift();
     if (!tokens.every((t) => /^[A-E]$/.test(t))) return null;
     lets.push(...tokens);
@@ -908,6 +936,27 @@ class Reader {
         continue;
       }
       this.keyRun = false;
+      // "27C Option A is not…", "13D* All nearby firms…": a solution pass that writes each
+      // answer glued to its number, then explains it (k-0655). Only the next number in the key.
+      const glued = flat || sideways || this.lastKind !== 'key' || this.lastQ === undefined ? null : GLUED_KEY.exec(matchKey(full));
+      if (glued && +glued[1] === this.lastQ! + 1) {
+        this.keyPairs([{ question: +glued[1], letters: [letterIndex(glued[2])] }], line);
+        const entry = this.cur;
+        const rest = matchKey(full).slice(glued[0].length).trim();
+        if (entry && rest) this.addNote(entry, [{ text: rest }], line.i);
+        mark('key');
+        continue;
+      }
+      // "1. A" alone again under a key that says 1 A, then its working (k-0655): the explanation's head.
+      const again = flat?.length === 1 && flat[0].letters.length === 1 ? this.inSection().find((e) => e.question === flat[0].question && !e.part && e.letter === flat[0].letters[0]) : undefined;
+      if (again) {
+        this.cur = again;
+        this.lastQ = again.question;
+        this.noting = true;
+        again.lines.push(line.i);
+        mark('note');
+        continue;
+      }
       if (flat || sideways) {
         this.keyRun = true;
         this.keyPairs(flat ?? sideways!.pairs, line);
@@ -917,6 +966,15 @@ class Reader {
       }
       if (!line.labelInfo && (line.cells ? line.cells.every((c) => TITLE.test(matchKey(plain(c)))) : TITLE.test(text))) {
         mark('title');
+        continue;
+      }
+      // "B √ It increases the time cost…": the option a solution ticks is the answer (k-0655).
+      const ticked = this.cur && !this.cur.part && this.cur.letter === undefined ? TICKED.exec(matchKey(line.raw)) : null;
+      if (ticked && this.cur) {
+        this.setLetters(this.cur, [letterIndex(ticked[1])]);
+        this.addNote(this.cur, line.cells ? joinCells(line.cells) : trim(line.labelRuns ? [...line.labelRuns, ...line.runs] : line.runs), line.i);
+        this.cur.lines.push(line.i);
+        mark('entry');
         continue;
       }
       if (this.tryHead(headOf(line), line)) {
@@ -996,6 +1054,17 @@ class Reader {
       if (line.cells && line.cells.slice(head.cell ? 1 : 0).every((c) => /^[\d\s.,%$-]*$/.test(plain(c)))) return false;
       const where = this.place(head, line);
       if (where === 'point') return false;
+      if (where === 'restart' && this.explains(head, line)) {
+        // "1. A  Option A is wrong because…" under a key that already says 1 A (k-0655): that
+        // answer's explanation, not a second key.
+        const keyed = this.inSection().find((e) => e.question === head.question && !e.part && e.letter !== undefined)!;
+        this.cur = keyed;
+        this.lastQ = keyed.question;
+        this.noting = true;
+        const runs = line.cells ? joinCells(line.cells) : trim(line.labelRuns ? [...line.labelRuns, ...line.runs] : line.runs);
+        this.addNote(keyed, runs, line.i);
+        return true;
+      }
       if (where === 'restart') this.newSection();
     } else {
       const cur = this.cur;
@@ -1057,6 +1126,18 @@ class Reader {
     }
     this.addBody(entry, body, line);
     return true;
+  }
+
+  /** A question line that leads with the letter this section's key already gives that question. */
+  private explains(head: Head, line: SourceLine): boolean {
+    if (head.question === undefined || head.part || head.subPart) return false;
+    const keyed = this.inSection().find((e) => e.question === head.question && !e.part && e.letter !== undefined);
+    if (!keyed) return false;
+    const first = bodyOf(line, head).segs[0];
+    const text = first ? plain(first.runs) : '';
+    // Cells come joined by one space ("B Demand rises…"): the letter must match the key, so a looser lead is safe.
+    const lead = /^\(?([A-E])\)?(?:[\s.:)—–-]+(?=\S)|$)/.exec(matchKey(text));
+    return !!lead && letterIndex(lead[1]) === keyed.letter;
   }
 
   /** Entries that took nothing (a bare "3." before its parts) go; their lines keep `entry`. */

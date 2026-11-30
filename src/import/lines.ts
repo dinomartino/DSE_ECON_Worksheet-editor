@@ -42,9 +42,10 @@ type Token = { value: number; start: number; end: number };
 function optionTokens(text: string): Token[] {
   const folded = fold(text);
   const tokens: Token[] = [];
-  const re = /(?<=^|[\t ])(?:\(([A-H])\)|([A-H])[.)．](?=[\t ]|$)|([A-H])(?=\t))/g;
+  // The last form: "A.E1 B.E2", no space typed after the letter (k-0655); a row splits only when its letters ascend.
+  const re = /(?<=^|[\t ])(?:\(([A-H])\)|([A-H])[.)．](?=[\t ]|$)|([A-H])(?=\t)|([A-H])\.(?=[A-Z(㐀-鿿])(?![A-Z]\.))/g;
   for (let m = re.exec(folded); m; m = re.exec(folded)) {
-    const letter = m[1] ?? m[2] ?? m[3];
+    const letter = m[1] ?? m[2] ?? m[3] ?? m[4];
     tokens.push({ value: letter.charCodeAt(0) - 64, start: m.index, end: m.index + m[0].length });
   }
   return tokens;
@@ -303,7 +304,55 @@ export function toSourceLines(raw: readonly RawLine[]): SourceLine[] {
       }
     }
   }
-  return labelBareOptions(out).map((line, i) => ({ ...line, i }));
+  return labelBareNumbers(labelBareOptions(out)).map((line, i) => ({ ...line, i }));
+}
+
+// ---- a question number typed with no dot ----
+
+const BARE_NUMBER = /^(\d{1,3})[ \t]+(?=[A-Z(“"‘'])/;
+
+/**
+ * "29 Suppose…" after "28." (k-0655): a question number that lost its dot. It must be the next
+ * number after the last question, the next numbered question after it must fit (counting other
+ * such lines between), and on a PDF page it must start where the other numbers start. A figure
+ * in prose or a table row has no such place. OCR drops dots at random on a faint scan.
+ */
+function labelBareNumbers(lines: SourceLine[]): SourceLine[] {
+  const isQuestion = (l: SourceLine) => !!l.labelInfo && labelLevel(l.labelInfo.family) === 'question';
+  if (lines.filter(isQuestion).length < 2) return lines;
+  const bareOf = (line: SourceLine) => {
+    if (line.labelInfo || line.clump || line.cells || line.blank || line.tabOnly || line.image) return null;
+    const m = BARE_NUMBER.exec(plainOf(line.runs));
+    return m ? { value: +m[1], length: m[0].length } : null;
+  };
+  const out = [...lines];
+  let last: { value: number; family: Family; x?: number } | undefined;
+  lines.forEach((line, k) => {
+    if (isQuestion(line)) {
+      last = { value: line.labelInfo!.value, family: line.labelInfo!.family, x: line.x };
+      return;
+    }
+    const bare = bareOf(line);
+    if (!bare || !last || bare.value !== last.value + 1) return;
+    if (line.x !== undefined && last.x !== undefined && Math.abs(line.x - last.x) > 12) return;
+    // The next numbered question must follow on: w, with only bare numbers v+1 … w-1 between.
+    let want = bare.value + 1;
+    let fits = false;
+    for (let j = k + 1; j < lines.length; j++) {
+      if (isQuestion(lines[j])) {
+        fits = lines[j].labelInfo!.value === want;
+        break;
+      }
+      if (bareOf(lines[j])?.value === want) want++;
+    }
+    if (!fits) return;
+    const whole = plainOf(line.runs);
+    const label = whole.slice(0, bare.length).trim();
+    const body = trimRuns(sliceRichText(line.runs, bare.length, whole.length));
+    out[k] = { ...line, label, labelRuns: [{ text: `${label} ` }], labelInfo: { family: last.family, value: bare.value }, labelSource: 'text' as const, runs: body, text: plainOf(body).trim() };
+    last = { value: bare.value, family: last.family, x: line.x };
+  });
+  return out;
 }
 
 // ---- an option label a word space from the one before ----
@@ -353,41 +402,54 @@ function embeddedOption(piece: Piece, out: readonly SourceLine[], next: RawLine 
 const optionLabel = (line: SourceLine | undefined) => (line?.labelInfo && labelLevel(line.labelInfo.family) === 'option' ? line.labelInfo : undefined);
 
 /**
- * "A. …", "B (1) and (4) only", "C. …", "D. …": the bare letter is an option when the
- * lines around it run A, B, C, D with it in its place, and at least three siblings carry
- * a label (blank lines between them allowed). A capital letter in prose has no such run.
+ * "A. …", "B (1) and (4) only", "C. …", "D. …": a bare letter is an option when it stands in
+ * a run of lines that goes A, B, C, D in order (blank lines between allowed), and the run's
+ * labelled lines are of one family. Any mix of bare and dotted letters (OCR drops dots at
+ * random, k-0655), but the whole run from A. A capital letter in prose has no such run.
  */
 function labelBareOptions(lines: SourceLine[]): SourceLine[] {
-  const filled = (k: number) => !lines[k].blank;
-  return lines.map((line, k) => {
-    if (line.labelInfo || line.clump || line.cells || line.blank || line.tabOnly || line.image) return line;
-    const whole = plainOf(line.runs);
+  type Item = { k: number; value: number; family?: Family; bare?: { length: number; whole: string; cellLetter: boolean } };
+  const itemOf = (line: SourceLine, k: number): Item | null => {
+    const info = optionLabel(line);
+    if (info) return { k, value: info.value, family: info.family };
+    if (line.labelInfo || line.clump || line.blank || line.tabOnly || line.image) return null;
+    // "A⇥the dividend…" (k-0655): the letter set apart reads as a first cell.
+    const cellLetter = !!line.cells && line.cells.length >= 2 && /^[A-H]$/.test(plainOf(line.cells[0]).trim());
+    if (line.cells && !cellLetter) return null;
+    const whole = cellLetter ? `${plainOf(line.cells![0]).trim()} ${line.cells!.slice(1).map((c) => plainOf(c).trim()).join(' ')}` : plainOf(line.runs);
     const bare = bareOptionLetter(whole);
-    if (!bare) return line;
-    const siblings: Array<{ family: Family; value: number }> = [];
-    for (const step of [-1, 1]) {
-      let want = bare.value + step;
-      for (let j = k + step; j >= 0 && j < lines.length; j += step) {
-        if (!filled(j)) continue;
-        const info = optionLabel(lines[j]);
-        if (!info || info.value !== want) break;
-        siblings.push(info);
-        want += step;
+    return bare ? { k, value: bare.value, bare: { length: bare.length, whole, cellLetter } } : null;
+  };
+  const out = [...lines];
+  let run: Item[] = [];
+  const settle = () => {
+    const labelled = run.filter((it) => it.family);
+    const family = labelled[0]?.family ?? 'A.';
+    const ok = run.length >= 4 && run[0].value === 1 && run.some((it) => it.bare) && labelled.every((it) => it.family === family);
+    if (ok) {
+      for (const it of run) {
+        if (!it.bare) continue;
+        const line = lines[it.k];
+        const { whole, cellLetter, length } = it.bare;
+        const body = cellLetter ? trimRuns(normalizeRuns(line.cells!.slice(1).flatMap((c, j) => (j ? [{ text: ' ' }, ...c] : c)))) : trimRuns(sliceRichText(line.runs, length, whole.length));
+        const letter = whole[0];
+        const { cells: _cells, tabbed: _tabbed, ...rest } = line;
+        void _cells;
+        void _tabbed;
+        out[it.k] = { ...rest, label: letter, labelRuns: [{ text: `${letter} ` }], labelInfo: { family, value: it.value }, labelSource: 'text' as const, runs: body, text: plainOf(body).trim() };
       }
     }
-    const family = siblings[0]?.family;
-    const first = Math.min(bare.value, ...siblings.map((s) => s.value));
-    if (siblings.length < 3 || first !== 1 || siblings.some((s) => s.family !== family)) return line;
-    const body = trimRuns(sliceRichText(line.runs, bare.length, whole.length));
-    const letter = whole[0];
-    return {
-      ...line,
-      label: letter,
-      labelRuns: [{ text: `${letter} ` }],
-      labelInfo: { family: family!, value: bare.value },
-      labelSource: 'text' as const,
-      runs: body,
-      text: plainOf(body).trim(),
-    };
+    run = [];
+  };
+  lines.forEach((line, k) => {
+    if (line.blank) return;
+    const it = itemOf(line, k);
+    if (it && run.length && it.value === run[run.length - 1].value + 1) run.push(it);
+    else {
+      settle();
+      if (it) run = [it];
+    }
   });
+  settle();
+  return out;
 }
