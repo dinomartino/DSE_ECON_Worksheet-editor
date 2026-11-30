@@ -92,7 +92,8 @@ export function inlineAnswer(text: string): number | undefined {
   return m ? m[1].toUpperCase().charCodeAt(0) - 64 : undefined;
 }
 
-const INSTRUCTION = /^(write|answer|read|do\s+not|all\s+questions|this\s+paper|candidates?|you\s+(must|should|are)|use|check|attempt|fill|present|the\s+(diagrams|questions|answers))\b|^(本試卷|考生|作答|須|請)/i;
+const INSTRUCTION =
+  /^(write|answer|read|do\s+not|all\s+(the\s+)?questions|this\s+paper|candidates?|you\s+(must|should|are|may)|use|check|attempt|fill|present|the\s+(diagrams|questions|answers)|after\s+the\s+(announcement|start)|when\s+told|note\s+that\s+you|no\s+marks|no\s+extra\s+time|there\s+(are|is)\s+\d+\s+(multiple[- ]choice\s+)?(questions|sections|pages))\b|^(本試卷|考生|作答|須|請)/i;
 
 export const DETECTORS: readonly Detector[] = [
   function blank(line) {

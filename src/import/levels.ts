@@ -81,7 +81,10 @@ function nests(lines: readonly SourceLine[], levels: ReadonlyMap<Family, Level>,
   return false;
 }
 
-export type RunVerdict = 'ok' | 'skip' | 'restart' | 'nested' | 'instructions' | 'outlier';
+export type RunVerdict = 'ok' | 'skip' | 'restart' | 'nested' | 'instructions' | 'outlier' | 'continued';
+
+/** "11. continue …", "Question 4 (continued)", 續: an answer book's next page of the same question (k-0655). */
+const CONTINUED = /^[(（]?\s*(?:cont(?:inued?|'?d)?\.?|續(?:上頁)?)\s*[)）]?(?:\s*[.…:：]+)?\s*$|^[(（]?\s*(?:cont(?:inued?|'?d)\.?|續)\s*[)）]?\s+[.…_]{2,}/i;
 
 /**
  * Walk the question-role lines in order and judge each against the run so far:
@@ -101,6 +104,12 @@ export function settleQuestionRuns(lines: readonly SourceLine[], roles: readonly
     const at = index.get(line.i);
     if (at === undefined || at < k) continue;
     const v = line.labelInfo!.value;
+    // The same number again with nothing after it, or "continue": the next page of that question.
+    if (v === last && (CONTINUED.test(line.text.trim()) || (line.text.trim() === '' && !line.cells))) {
+      verdict.set(line.i, 'continued');
+      k = at + 1;
+      continue;
+    }
     if (last === undefined || v === last + 1 || headingSince) {
       verdict.set(line.i, last === undefined || v === last + 1 || v === 1 ? 'ok' : 'skip');
       last = v;
@@ -146,6 +155,33 @@ function rejectInstructionRuns(lines: readonly SourceLine[], roles: readonly Rol
     const v = verdict.get(l.i);
     return v === 'ok' || v === 'skip' || v === 'restart';
   });
+  const starts = qs.filter((l) => verdict.get(l.i) !== 'outlier' && verdict.get(l.i) !== 'continued').map((l) => l.i);
+  const score = (run: readonly SourceLine[]) => {
+    let sum = 0;
+    for (const line of run) {
+      const next = starts.find((i) => i > line.i) ?? lines.length;
+      let evidence = line.trailingMarks !== undefined || /[?？]$/.test(line.text) ? 1 : 0;
+      for (let j = line.i + 1; j < next && !evidence; j++) if (EVIDENCE.has(roles[j]) || lines[j].trailingMarks !== undefined) evidence = 1;
+      sum += evidence - (isInstruction(line) ? 1 : 0);
+    }
+    return sum / run.length;
+  };
+  // A cover's "1. This paper has 45 questions … 4. All questions carry equal marks" and the
+  // paper's own 1, 2, 3, 4 that it ran into (k-0655): the paper's short run was taken as a list
+  // nested in item 4. When the leading items read as instructions and the nested ones as
+  // questions, the paper starts where its numbering restarts.
+  const firstNested = qs.find((l) => verdict.get(l.i) === 'nested');
+  if (firstNested && firstNested.labelInfo!.value === 1) {
+    const prefix = accepted.filter((l) => l.i < firstNested.i);
+    const at = qs.indexOf(firstNested);
+    const group: SourceLine[] = [];
+    for (let j = at; j < qs.length && verdict.get(qs[j].i) === 'nested'; j++) group.push(qs[j]);
+    if (prefix.length >= 2 && prefix.length <= 12 && score(prefix) <= 0.2 && score(group) > 0.2) {
+      for (const line of prefix) verdict.set(line.i, 'instructions');
+      group.forEach((line) => verdict.set(line.i, 'ok'));
+      accepted.splice(0, accepted.length, ...qs.filter((l) => ['ok', 'skip', 'restart'].includes(verdict.get(l.i)!)));
+    }
+  }
   const runs: SourceLine[][] = [];
   for (const line of accepted) {
     const v = line.labelInfo!.value;
@@ -154,17 +190,20 @@ function rejectInstructionRuns(lines: readonly SourceLine[], roles: readonly Rol
     if (!run || verdict.get(line.i) === 'restart' || (prev && v <= prev.labelInfo!.value)) runs.push([line]);
     else run.push(line);
   }
-  if (runs.length < 2) return;
-  const starts = accepted.map((l) => l.i);
-  for (const run of runs.slice(0, -1)) {
-    let score = 0;
-    for (const line of run) {
-      const next = starts.find((i) => i > line.i) ?? lines.length;
-      let evidence = line.trailingMarks !== undefined || /[?？]$/.test(line.text) ? 1 : 0;
-      for (let j = line.i + 1; j < next && !evidence; j++) if (EVIDENCE.has(roles[j]) || lines[j].trailingMarks !== undefined) evidence = 1;
-      score += evidence - (isInstruction(line) ? 1 : 0);
+  if (runs.length < 2) {
+    // One run that jumps ("1, 2, 4, 5" of a cover, then the section's own 8, 9, 10): the
+    // part before the jump goes only when it plainly reads as instructions.
+    const run = runs[0] ?? [];
+    for (let k = 1; k < Math.min(run.length - 1, 13); k++) {
+      if (run[k].labelInfo!.value - run[k - 1].labelInfo!.value <= 2) continue;
+      const head = run.slice(0, k);
+      if (head.filter(isInstruction).length * 2 >= head.length && score(head) <= 0 && score(run.slice(k)) > 0.2) for (const line of head) verdict.set(line.i, 'instructions');
+      break;
     }
-    if (score / run.length > 0.2) break;
+    return;
+  }
+  for (const run of runs.slice(0, -1)) {
+    if (score(run) > 0.2) break;
     for (const line of run) verdict.set(line.i, 'instructions');
   }
 }

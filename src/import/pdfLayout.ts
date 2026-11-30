@@ -524,7 +524,10 @@ function pageRegions(rows: readonly Row[], page: number): Region[] {
     if (crosses(row, g)) {
       // A band's last row that shares a gap with this one opens the table below (its first row).
       const last = band.length >= 2 ? band[band.length - 1] : undefined;
-      const carried = !!last && !last.figure && meet(gapsOf(last), gapsOf(row)).length > 0;
+      // The shared gap must fall between items of both rows (cells), not beside a short line: a
+      // left column's last option above a centred "End of Paper" is no table (k-0655).
+      const inside = (r: Row, [a, b]: Gap) => a > rowLeft(r) && b < rowRight(r);
+      const carried = !!last && !last.figure && meet(gapsOf(last), gapsOf(row)).some((gap) => inside(last, gap) && inside(row, gap));
       if (carried) band.pop();
       const opening = strays();
       flush();
@@ -584,6 +587,16 @@ function shiftOf(it: PdfItem, base: number, size: number, str: string): RawRun['
   return undefined;
 }
 
+/** A label set as its own item: "A." "(B)" "12." "(3)" "(a)" "(iv)". */
+const LABEL_ITEM = /^(?:[(（]\s*(?:[A-Ha-h]|\d{1,2}|[ivx]{1,4})\s*[)）]|[A-H][.)．:]|\d{1,3}[.)．、])$/;
+
+/**
+ * A label item followed by its text with less than a word space between ("A." then "The…"
+ * 1 pt on, k-0655): still two words, or "A.The" is no label. Not a decimal ("1." "5").
+ */
+const labelBefore = (prev: string, next: string, gap: number, size: number) =>
+  gap > -size * 0.1 && LABEL_ITEM.test(prev.trim()) && !/^[.,;:)）]/.test(next) && !(/\.$/.test(prev.trim()) && /^\d/.test(next));
+
 function itemRuns(items: readonly PdfItem[], rules: readonly PdfBox[] = []): RawRun[] {
   const runs: RawRun[] = [];
   let prev: PdfItem | undefined;
@@ -595,7 +608,7 @@ function itemRuns(items: readonly PdfItem[], rules: readonly PdfBox[] = []): Raw
       const gap = it.x - right(prev);
       const tight = CJK.test(prev.str.slice(-1)) && CJK.test(str[0] ?? '') && gap < prev.size * 0.6;
       if (blankIn(rules, right(prev), it.x, it.y, it.size)) runs.push({ text: ' ______ ' });
-      else if (gap > prev.size * 0.15 && !tight && !/\s$/.test(prev.str) && !/^\s/.test(str)) runs.push({ text: ' ' });
+      else if ((gap > prev.size * 0.15 || labelBefore(prev.str, str, gap, prev.size)) && !tight && !/\s$/.test(prev.str) && !/^\s/.test(str)) runs.push({ text: ' ' });
     }
     const vertAlign = main && it !== main ? shiftOf(it, main.y, size, str) : undefined;
     runs.push({ text: str, ...(it.bold ? { bold: true } : {}), ...(it.italic ? { italic: true } : {}), ...(vertAlign ? { vertAlign } : {}) });

@@ -568,6 +568,7 @@ class Walker {
       const v = verdict.get(line.i);
       if (this.input.newQuestion.has(line.i)) this.setRole(line.i, (role = 'question'));
       else if (this.input.join.has(line.i)) this.setRole(line.i, (role = 'stem'));
+      if (role === 'question' && v === 'continued') this.setRole(line.i, (role = 'noise'), 0.7);
       if (role === 'question' && (v === 'nested' || v === 'outlier' || v === 'instructions')) {
         role = v === 'nested' ? 'statement' : v === 'instructions' ? 'heading' : 'stem';
         this.setRole(line.i, role, v === 'outlier' ? 0.4 : 0.7);

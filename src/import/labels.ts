@@ -35,8 +35,10 @@ const RULES: Rule[] = [
   { re: /^第\s*(\d{1,3})\s*題[.:、]?/, read: (m) => ({ family: '第n題', value: +m[1] }) },
   { re: /^Q(?:uestion)?\s*\.?\s*(\d{1,3})\s*[.:)]?(?=\s|$)/, read: (m) => ({ family: 'Qn', value: +m[1] }) },
   { re: /^\(\s*(\d{1,2})\s*\)/, read: (m) => ({ family: '(n)', value: +m[1] }) },
-  // "6.(a)": a part label pressed against the number.
-  { re: /^(\d{1,3})\s?[.、:](?=\s|$|\([a-z]{1,4}\))/, read: (m) => ({ family: 'n.', value: +m[1] }) },
+  // "6.(a)" / "9.a.": a part label pressed against the number.
+  { re: /^(\d{1,3})\s?[.、:](?=\s|$|\([a-z]{1,4}\)|[a-h][.)]\s)/, read: (m) => ({ family: 'n.', value: +m[1] }) },
+  // "5.Under…", "12.需求…": no space typed after the number (k-0655). Not "1.5".
+  { re: /^(\d{1,3})[.、](?=[A-Z㐀-鿿])/, read: (m) => ({ family: 'n.', value: +m[1] }) },
   { re: /^(\d{1,3})\)(?=\s|$)/, read: (m) => ({ family: 'n)', value: +m[1] }) },
   { re: /^(\d{1,3})(?=\t)/, read: (m) => ({ family: 'n.', value: +m[1] }), guard: PROSE_AFTER_TAB },
   { re: /^\(\s*([a-z]{1,4})\s*\)/, read: (m) => lowerOf(m[1], '(a)', '(i)') },
@@ -44,6 +46,8 @@ const RULES: Rule[] = [
   { re: /^([a-z]{1,4})\.(?=\s|$)/, read: (m) => lowerOf(m[1], 'a.', 'i.') },
   { re: /^\(\s*([A-H])\s*\)/, read: (m) => ({ family: '(A)', value: letterValue(m[1]) }) },
   { re: /^([A-H])[.:](?=\s|$)/, read: (m) => ({ family: 'A.', value: letterValue(m[1]) }) },
+  // "A.The…", "B.(1) and (2) only": no space after the option letter (k-0655). Not "A.D." or "E.U.".
+  { re: /^([A-H])\.(?=[A-Z(㐀-鿿])(?![A-Z]\.)/, read: (m) => ({ family: 'A.', value: letterValue(m[1]) }) },
   { re: /^([A-H])\)(?=\s|$)/, read: (m) => ({ family: 'A)', value: letterValue(m[1]) }) },
   { re: /^([A-H])(?=\t)/, read: (m) => ({ family: 'A.', value: letterValue(m[1]) }), guard: PROSE_AFTER_TAB },
   { re: /^\(\s*([一二三四五六七八九十]{1,2})\s*\)/, read: (m) => ({ family: '(一)', value: cnValue(m[1]) }) },
@@ -58,7 +62,8 @@ export function parseLabel(zone: string): ParsedLabel | null {
     if (!m) continue;
     if (rule.guard && !rule.guard(zone.slice(m[0].length))) continue;
     const info = rule.read(m);
-    if (!info || !Number.isFinite(info.value)) return null;
+    // A question is never number 0: a graph's origin "0" beside its axis (k-0655).
+    if (!info || !Number.isFinite(info.value) || (info.value === 0 && labelLevel(info.family) === 'question')) return null;
     const gap = /^[\s]*/.exec(zone.slice(m[0].length))![0].length;
     return { ...info, text: m[0], length: m[0].length + gap };
   }

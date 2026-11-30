@@ -418,6 +418,21 @@ nightly, release gate). Rules: `AGENTS.md` § Growing the tests.
    so look for module state kept outside the module registry.
 4. **Check the budget:** `time npm test`; user + sys should stay under 100 CPU-seconds on Zo.
 
+## Measure the importer on real papers
+
+A folder of real papers (the Inbox's mock-paper zip, k-0655) never enters the repo: unzip it
+outside (`/root/mock-corpus/raw`), read it only with `python3 -I`, keep every output outside.
+
+1. Scans: `python3 -I scripts/ocr-pages.py <pdf> <dir>` per file (the desktop OCR, ported; models
+   from `src-tauri/build.rs`'s URLs, checked by SHA-256), and a `path.txt` (the PDF's path under
+   the corpus) and a `done` file in each `<dir>`.
+2. Baseline on a worktree at `origin/develop` (copy the harness in), then your branch:
+   `MOCK_CORPUS=<raw> MOCK_CORPUS_OUT=<out> MOCK_CORPUS_OCR=<ocr dirs> MOCK_CORPUS_DUMP=1 nice -n 10 npx vitest run scripts/mock-corpus.test.ts`.
+   `MOCK_CORPUS_FILTER=<regex>` narrows it; `MOCK_CORPUS_BASELINE=<out>` lists files that read worse.
+3. `python3 -I scripts/mock-corpus-score.py <raw> <after-out> <base-out> --truth <hand counts>`.
+4. A new shape: re-type it with invented wording into `src/import/schoolShapes.test.ts` (or the
+   reader's own test), never real question text.
+
 ## Write a property test
 
 A property states a rule from the spec that must hold for every generated input

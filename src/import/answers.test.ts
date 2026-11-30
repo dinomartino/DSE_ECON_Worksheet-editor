@@ -90,6 +90,23 @@ describe('keyLine', () => {
     expect(keyLine('1–5 BCDA')).toBeNull();
     expect(keyLine('3a) Labour')).toBeNull();
   });
+
+  // k-0655: shapes from school answer keys (invented content).
+  it('reads a key table whose drawn borders came through as blanks', () => {
+    expect(keyLine('11. A ______ 12. B ______ 13. D')?.map((p) => [p.question, p.letters[0]])).toEqual([[11, 0], [12, 1], [13, 3]]);
+    expect(keyLine('7. ______ C')).toEqual([{ question: 7, letters: [2] }]);
+  });
+
+  it('reads a struck-out question as no answer, not as a word that spoils the row', () => {
+    expect(keyLine('4 A  14 A  24 B  34 D  44 cancelled')?.map((p) => p.question)).toEqual([4, 14, 24, 34]);
+    expect(keyLine('31 Deleted  32 B')).toEqual([{ question: 32, letters: [1] }]);
+  });
+
+  it('reads lower-case key letters only beside other answers', () => {
+    expect(keyLine('21. B  22. d  23. c')?.map((p) => p.letters[0])).toEqual([1, 3, 2]);
+    expect(keyLine('5 a) Labour supply')).toBeNull();
+    expect(keyLine('3. c')).toBeNull();
+  });
 });
 
 describe('readAnswerSheet', () => {
@@ -226,6 +243,56 @@ describe('readAnswerSheet', () => {
     ]);
     expect(sheet.entries[2].notes?.map((n) => text(n.runs))).toEqual(['accept "demand increases"', 'no reason → 0']);
     expect(points(sheet, 3)).toEqual([['Supply falls', 2]]);
+  });
+
+  it('reads a lone lower-case letter inside a run of key rows (k-0655)', () => {
+    const sheet = readAnswerSheet(plain('Answers\n1. B\n2. C\n3. a\n4. D'));
+    expect(sheet.entries.map((e) => [e.question, e.letter])).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 0],
+      [4, 3],
+    ]);
+  });
+
+  it('reads "1. B  because…" after the key as that answer’s explanation, not a second key (k-0655)', () => {
+    const sheet = readAnswerSheet(plain('Answers\n1. B   2. C   3. A\nExplanations\n1. B   Demand rises as income rises.\n2. C   Supply falls.\n3. A   (1) and (2) only are correct.'));
+    expect(sheet.entries.map((e) => [e.question, e.letter, e.sectionIndex])).toEqual([
+      [1, 1, 0],
+      [2, 2, 0],
+      [3, 0, 0],
+    ]);
+    expect(sheet.entries.every((e) => (e.notes?.length ?? 0) > 0)).toBe(true);
+  });
+
+  it('reads "2. C" alone again after the key as the head of that answer’s working (k-0655)', () => {
+    const sheet = readAnswerSheet(plain('Answers\n1. B   2. C   3. A\n1. B\nDemand rises as income rises.\n2. C\nSupply falls.\n3. A\nOnly (1) and (2) are correct.'));
+    expect(sheet.entries.map((e) => [e.question, e.letter, e.sectionIndex, e.notes?.length ?? 0])).toEqual([
+      [1, 1, 0, 1],
+      [2, 2, 0, 1],
+      [3, 0, 0, 1],
+    ]);
+  });
+
+  it('reads a solution pass that glues each answer to its number (k-0655)', () => {
+    const sheet = readAnswerSheet(plain('Answers\n1. B   2. C   3. A\n4D Option A is not correct because demand falls.\n5B* All firms gain.\n6CThe price rises.\n8A Skipped number: not read'));
+    expect(sheet.entries.filter((e) => e.letter !== undefined).map((e) => [e.question, e.letter])).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 0],
+      [4, 3],
+      [5, 1],
+      [6, 2],
+    ]);
+    expect(sheet.entries.find((e) => e.question === 4)?.notes?.[0].runs[0].text).toBe('Option A is not correct because demand falls.');
+  });
+
+  it('reads the option a solution ticks as the answer (k-0655)', () => {
+    const sheet = readAnswerSheet(plain('Suggested solutions\n1.\nA Wrong: demand does not change.\nB √ Supply falls, so the price rises.\nC Wrong.\n2.\nA √ Both curves shift.\nB Wrong.'));
+    expect(sheet.entries.map((e) => [e.question, e.letter])).toEqual([
+      [1, 1],
+      [2, 0],
+    ]);
   });
 
   it('reads a key from HTML and from a .pdf', async () => {
@@ -381,6 +448,17 @@ describe('a paper with its answers after it', () => {
     const { report } = matchAnswers(analyseLines(split.questions), readAnswerSheet(split.answers!));
     expect(report.map((r) => r.status)).toEqual(['matched', 'matched']);
     expect(classifyImport(file, 'Mock Paper 2.docx').role).toBe('both');
+  });
+
+  it('cuts at a longer title that names the answers, and not at instructions about answers (k-0655)', () => {
+    const paper = `${PAPER.split('Part A')[0]}${PAPER.slice(PAPER.indexOf('Part B'))}`;
+    const answers = '1.\tThe value of the best option given up (1)\n\tIt is a cost. (1)\n2(a)\tDemand rises (1) so price rises (1)\n(b)(i)\tFixed cost rises (1)';
+    for (const title of ['2025/26 S6 Mock Examination Economics 2 Answers', 'F6 Economics Mock Exam, Suggested Answers Page 1 of 4', 'Paper 2 (Marking Scheme)']) {
+      const file = plain(`${paper}\n${title}\n${answers}`);
+      expect(splitAnswers(file).answers?.offset, title).toBe(file.lines.findIndex((l) => l.text === title));
+    }
+    const instructions = plain(`Answers written in the margins will not be marked.\nWrite your answers in the spaces\nprovided in this Question-Answer\nBook.\n${paper}`);
+    expect(splitAnswers(instructions).answers).toBeUndefined();
   });
 
   it('leaves a paper alone when "End of paper" sits above MC questions', () => {
