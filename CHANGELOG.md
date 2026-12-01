@@ -340,6 +340,8 @@ a version heading is edited afterwards.
   <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
 
 ### Changed
+- **Empty table cells are blank.** The small "·" that marked an empty cell is gone; an empty cell now looks the way it prints, and still takes a click to type in.
+  <!-- zh: **空白的表格儲存格不再顯示「·」。** 外觀與列印出來一致，仍可直接點擊輸入。 -->
 - **Diagrams in an answer print in the answer colour.** A diagram you put in a model answer or a
   marking point now takes the answer colour, as the answer's words and tables do: its lines,
   curves and letters, on the Teacher page, in the Marking scheme, in Word, in the PDF and in Copy
