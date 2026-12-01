@@ -438,6 +438,10 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **The 題庫 tab's 題型 menu is there from the start.** It used to appear only after you clicked
+  a question's 題型 name. Now it is always under the filters, with or without a topic chosen,
+  grouped into MCQ and LQ, and picking one shows only questions of that kind.
+  <!-- zh: **「題庫」分頁的題型選單一開始就會顯示。** 以往要先按某題目的題型名稱才會出現。現在不論有否選擇課題，它都會顯示在篩選器下方，並分為 MCQ 與 LQ；選擇其一只會顯示該類題目。 -->
 - **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
   a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
   merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,
