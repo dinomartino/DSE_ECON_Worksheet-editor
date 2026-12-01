@@ -34,6 +34,8 @@ export function pasteKind(lines: readonly SourceLine[], source: Analysis['source
   if (!text) return lines.some((l) => l.image) ? 'scan' : 'empty';
   const body = lines.filter((l) => l.raw.trim());
   if (source === 'html' || source === 'docx' || source === 'ocr' || body.filter((l) => l.raw.includes('\t')).length > body.length * 0.1) return 'ok';
+  // A table read by its drawn rules (k-0661) is a born-digital page: its text is no OCR's.
+  if (lines.some((l) => l.tableRow)) return 'ok';
   const { points, ratio } = ocrScore(lines);
   return points >= 3 && ratio >= 0.04 ? 'scan' : 'ok';
 }

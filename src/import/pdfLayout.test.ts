@@ -465,6 +465,22 @@ describe('tables in a PDF (k-0661)', () => {
     ]);
   });
 
+  it('never calls a page with a ruled table a scan, whatever boilerplate repeats on it', () => {
+    const sheet = (n: number, table: boolean) =>
+      page(
+        [
+          at(`${n}.`, 42, 760),
+          at('Study the data and answer the questions below.', 60, 760),
+          ...['(a) Explain one reason for the change. (2 marks)', '(b) Explain one effect on firms. (2 marks)', '(c) Explain one effect on workers. (2 marks)', '(d) Suggest one policy. (2 marks)'].map((t, k) => at(t, 60, 740 - k * 160)),
+          ...(table ? [at('Year', 70, 708), at('Output', 220, 708), at('2020', 70, 690), at('40', 220, 690)] : []),
+          // Set where the page's text ends, so it is no running footer.
+          at('Answers written in the margins will not be marked.', 160, 600 - n * 40),
+        ],
+        table ? { graphics: ruledGrid([60, 200, 330], [722, 702, 684]).map((box) => ({ kind: 'rule' as const, box })) } : {},
+      );
+    expect(analyseLines(read([1, 2, 3, 4].map((n) => sheet(n, n === 2)))).kind).toBe('ok');
+  });
+
   it('reads a scan’s head row that came as one box across the columns', () => {
     const ocr = { ocr: true as const };
     const items = [
