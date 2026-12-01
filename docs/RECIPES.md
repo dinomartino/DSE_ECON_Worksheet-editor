@@ -429,6 +429,9 @@ outside (`/root/mock-corpus/raw`), read it only with `python3 -I`, keep every ou
 2. Baseline on a worktree at `origin/develop` (copy the harness in), then your branch:
    `MOCK_CORPUS=<raw> MOCK_CORPUS_OUT=<out> MOCK_CORPUS_OCR=<ocr dirs> MOCK_CORPUS_DUMP=1 nice -n 10 npx vitest run scripts/mock-corpus.test.ts`.
    `MOCK_CORPUS_FILTER=<regex>` narrows it; `MOCK_CORPUS_BASELINE=<out>` lists files that read worse.
+   `MOCK_CORPUS_BUNDLES=<list>` (paths of the files holding Paper 1 and Paper 2, kept with the corpus:
+   `/root/mock-corpus/analysis/bundles-truth.txt`) checks which files split in two (u-wcy1);
+   `MOCK_CORPUS_STRICT=1` makes both checks fail the run.
 3. `python3 -I scripts/mock-corpus-score.py <raw> <after-out> <base-out> --truth <hand counts>`.
 4. A new shape: re-type it with invented wording into `src/import/schoolShapes.test.ts` (or the
    reader's own test), never real question text.

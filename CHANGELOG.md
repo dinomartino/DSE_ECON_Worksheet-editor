@@ -13,6 +13,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
+  mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
+  the file as two papers, each with its own answers. One answers file for both papers links to
+  each of them. **Keep as one paper** takes it back. Saved as a Paper 1 and a Paper 2, the two
+  are put in one set.
+  <!-- zh: **同時包含 Paper 1 及 Paper 2 的 PDF 會匯入為兩份試卷。** 有些學校把整份模擬試卷印在同一個檔案。匯入時會從封面或標題找出 Paper 2 由哪裏開始，並把檔案分為兩份試卷，各自附上其答案。同時載有兩卷答案的答案檔會連結到兩份試卷。按「保留為一份試卷」可還原。若分別儲存為 Paper 1 及 Paper 2，兩份試卷會放進同一套卷。 -->
 - **Each 題型 is for MCQ or for LQ.** When you make your first 題型, choose **For MCQ / LQ** and
   only questions of that kind are offered; "+ New 題型 here" asks the same. On the sort board a
   題型 only takes questions of its kind: the other kind's 題型 are greyed while you select, and

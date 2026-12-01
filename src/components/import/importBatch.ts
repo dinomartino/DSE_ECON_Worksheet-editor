@@ -5,6 +5,7 @@ import {
   matchAnswers,
   readAnswerSheet,
   splitAnswers,
+  splitBundle,
   suggestPairs,
   type AnswerMatch,
   type AnswerMatchResult,
@@ -12,12 +13,17 @@ import {
   type ClassifyReason,
   type FileClass,
   type FileRole,
+  type PaperNumber,
   type Pin,
   type ReadPaste,
 } from '@/import';
 import { numberRuns } from '@/import/matchAnswers';
 import type { ImportBatch } from '@/import';
 import type { CheckOp } from '@/importCheck/ops';
+import { newId } from '@/model/factories';
+import type { DocumentType } from '@/model/newWorksheet';
+import { suggestedSetName } from '@/model/paperSet';
+import type { PaperSet } from '@/model/types';
 import { batchWithFixes } from '@/importCheck/run';
 import type { TextKey } from '@/i18n/catalogue';
 import type { FileOutcome } from './fileImport';
@@ -41,6 +47,13 @@ export interface BatchFile {
   guess: FileClass;
   /** A paper followed by its own answers ("-- End of Paper --", "Answers:"). */
   split?: ReturnType<typeof splitAnswers>;
+  /**
+   * A file holding Paper 1 and Paper 2 (u-wcy1): its two papers, which take its place in the
+   * import unless the teacher keeps it as one paper (`Links.whole`) or calls it answers.
+   */
+  parts?: [BatchFile, BatchFile];
+  /** One paper of such a file: the file's id and name, and which paper. */
+  bundle?: { of: string; name: string; paper: PaperNumber };
 }
 
 const NO_TEXT: ReadPaste = { lines: [], source: 'pdf' };
@@ -48,7 +61,31 @@ const NO_TEXT: ReadPaste = { lines: [], source: 'pdf' };
 export function examineFile(id: string, name: string, outcome: FileOutcome): BatchFile {
   if (outcome.kind !== 'ok') return { id, name, outcome, guess: classifyImport(NO_TEXT, name) };
   const split = splitAnswers(outcome.read);
-  return { id, name, outcome, guess: classifyImport(outcome.read, name), ...(split.answers ? { split } : {}) };
+  const file: BatchFile = { id, name, outcome, guess: classifyImport(outcome.read, name), ...(split.answers ? { split } : {}) };
+  const bundle = splitBundle(outcome.read);
+  return bundle ? { ...file, parts: [bundlePart(file, bundle[0], 0), bundlePart(file, bundle[1], 1)] } : file;
+}
+
+const stem = (name: string) => name.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+
+/**
+ * One paper of a two-paper file as a file of its own: "<file> · Paper 2", its own pages and
+ * answers. The file's header, footer and title block go with the paper printed first only.
+ */
+function bundlePart(file: BatchFile, part: NonNullable<ReturnType<typeof splitBundle>>[number], k: number): BatchFile {
+  const outcome = file.outcome as Extract<FileOutcome, { kind: 'ok' }>;
+  const label = `Paper ${part.paper}`;
+  const read: ReadPaste = part.answers ? { lines: [...part.questions.lines, ...part.answers.lines].map((l, i) => ({ ...l, i })), source: part.questions.source } : part.questions;
+  const { chrome, title, ...rest } = outcome;
+  return {
+    id: `${file.id}-p${part.paper}`,
+    name: `${stem(file.name)} · ${label}`,
+    outcome: { ...rest, read, pages: part.pages, ...(title ? { title: `${title} · ${label}` } : {}), ...(k === 0 && chrome ? { chrome } : {}) },
+    // Its own answers are its own: "both", as for any paper followed by its answers.
+    guess: { ...file.guess, role: part.answers ? 'both' : 'questions' },
+    ...(part.answers ? { split: { questions: part.questions, answers: part.answers } } : {}),
+    bundle: { of: file.id, name: file.name, paper: part.paper },
+  };
 }
 
 /** `none`, `own` (the answers after the paper in the same file), or an answers file's id. */
@@ -63,12 +100,21 @@ export interface Links {
   /** Answers picked for a paper, by its file id; absent follows the suggestion. */
   answers: Record<string, AnswerChoice>;
   removed: string[];
+  /** Files holding Paper 1 and Paper 2 that the teacher keeps as one paper (u-wcy1). */
+  whole?: string[];
 }
 
 export const NO_LINKS: Links = { roles: {}, answers: {}, removed: [] };
 
 export const roleOf = (file: BatchFile, links: Links): FileRole => links.roles[file.id] ?? file.guess.role;
-export const kept = (files: readonly BatchFile[], links: Links) => files.filter((f) => !links.removed.includes(f.id));
+export const kept = (files: readonly BatchFile[], links: Links) => files.filter((f) => !links.removed.includes(f.id) && !(f.bundle && links.removed.includes(f.bundle.of)));
+
+/** Whether a two-paper file comes in as its two papers: unless kept whole, or called answers. */
+export const splitsInTwo = (file: BatchFile, links: Links): file is BatchFile & { parts: [BatchFile, BatchFile] } =>
+  Boolean(file.parts) && !links.whole?.includes(file.id) && roleOf(file, links) !== 'answers';
+
+/** The files of the import as the teacher has them: a two-paper file as its two papers. */
+export const inBatch = (files: readonly BatchFile[], links: Links): BatchFile[] => files.flatMap((f) => (splitsInTwo(f, links) ? f.parts : [f]));
 const readable = (file: BatchFile) => file.outcome.kind === 'ok';
 
 /** The files that become papers, in the order chosen. */
@@ -92,7 +138,8 @@ export function answerChoices(paper: BatchFile, files: readonly BatchFile[], lin
 /** Each paper's answers: the teacher's pick where it still applies, else `suggestPairs`. */
 export function linkedAnswers(files: readonly BatchFile[], links: Links): Record<string, AnswerChoice> {
   const usable = kept(files, links).filter(readable);
-  const suggested = new Map(suggestPairs(usable.map((f) => ({ id: f.id, name: f.name, role: roleOf(f, links) }))).map((p) => [p.questions, p.answers]));
+  // A paper of a two-paper file pairs by the file's name: one answers file may serve both.
+  const suggested = new Map(suggestPairs(usable.map((f) => ({ id: f.id, name: f.bundle?.name ?? f.name, role: roleOf(f, links) }))).map((p) => [p.questions, p.answers]));
   const out: Record<string, AnswerChoice> = {};
   for (const paper of papersOf(files, links)) {
     const choices = answerChoices(paper, files, links);
@@ -336,12 +383,40 @@ export const REASON_TEXT: Partial<Record<ClassifyReason, Key>> = {
 
 /** Whether the batch needs the link screen: several files, or one that holds only answers. */
 export function needsLinking(files: readonly BatchFile[]): boolean {
-  return files.length > 1 || (files.length === 1 && files[0].outcome.kind === 'ok' && files[0].guess.role === 'answers');
+  // A file holding Paper 1 and Paper 2 is offered as two papers on the link screen (u-wcy1).
+  return files.length > 1 || (files.length === 1 && files[0].outcome.kind === 'ok' && (files[0].guess.role === 'answers' || Boolean(files[0].parts) || Boolean(files[0].bundle)));
 }
 
 /** The rows about each question, for its card in the preview. */
 export function rowsByQuestion(rows: readonly AnswerRow[]): Map<number, AnswerRow[]> {
   const out = new Map<number, AnswerRow[]>();
   for (const r of rows) if (r.question !== undefined) out.set(r.question, [...(out.get(r.question) ?? []), r]);
+  return out;
+}
+
+/**
+ * A set's name from a paper of a two-paper file: the paper numbers out, and what joined them
+ * ("P1 and P2", "Paper 1 _ Paper 2", "· Paper 1") with them.
+ */
+export function bundleSetName(name: string): string {
+  const joiners = /^(?:[\s_·,+&–—-]|and\b|及|與)+|(?:[\s_·,+&–—-]|\band|及|與)+$/giu;
+  const bare = suggestedSetName(name.replace(/\s*·\s*Paper\s*[12]\s*$/i, '')).replace(joiners, '').replace(/\s+/g, ' ').trim();
+  return bare || name.trim();
+}
+
+/**
+ * The two papers of one file saved as a Paper 1 and a Paper 2 go into one set (k-0299's
+ * `paperSet`), named from the first one's name; any other paper is in none. Per row, in order.
+ */
+export function bundleSets(rows: ReadonlyArray<{ file: BatchFile; type: DocumentType; name: string }>, mint: () => string = newId): Array<PaperSet | undefined> {
+  const out: Array<PaperSet | undefined> = rows.map(() => undefined);
+  const byFile = new Map<string, number[]>();
+  for (const [k, row] of rows.entries()) if (row.file.bundle) byFile.set(row.file.bundle.of, [...(byFile.get(row.file.bundle.of) ?? []), k]);
+  for (const ks of byFile.values()) {
+    const types = ks.map((k) => rows[k].type).sort();
+    if (ks.length !== 2 || types[0] !== 'lqMock' || types[1] !== 'paper1') continue;
+    const set: PaperSet = { id: mint(), name: bundleSetName(rows[ks[0]].name) };
+    for (const k of ks) out[k] = set;
+  }
   return out;
 }

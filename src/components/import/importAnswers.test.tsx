@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { makeDocx, para } from '@/import/fixtures/docx';
 import { bufferOf, makePdf, type PdfText } from '@/import/fixtures/pdfWriter';
+import { twoPaperAnswersPdf, twoPaperPages, twoPaperPdf } from '@/import/fixtures/twoPapers';
+import { analyseLines } from '@/import';
+import { paperSetOf } from '@/model/paperSet';
 import { addToOneBank, nextBankName } from '@/library/bankDocs';
 import { createWorksheet } from '@/model/factories';
 import type { McqQuestion, Question, StructuredQuestion, Worksheet } from '@/model/types';
@@ -18,7 +21,10 @@ import {
   answerFilesOf,
   answerSource,
   answerSummary,
+  bundleSetName,
+  bundleSets,
   examineFile,
+  inBatch,
   linkedAnswers,
   needsLinking,
   paperRead,
@@ -195,6 +201,111 @@ describe('several files: read, classify, pair', () => {
   });
 });
 
+describe('one file holding Paper 1 and Paper 2 (u-wcy1)', () => {
+  const NAME = 'Riverside 2026 Mock P1 & P2.pdf';
+
+  it('offers it as two papers on the link screen, or as one when kept whole', async () => {
+    const files = await readAll([[NAME, twoPaperPdf()]]);
+    expect(files[0].parts?.map((p) => [p.id, p.name, p.bundle?.paper, p.outcome.pages])).toEqual([
+      ['f0-p1', 'Riverside 2026 Mock P1 & P2 · Paper 1', 1, 5],
+      ['f0-p2', 'Riverside 2026 Mock P1 & P2 · Paper 2', 2, 3],
+    ]);
+    // A single file that holds both papers still stops on the link screen, to offer them.
+    expect(needsLinking(files)).toBe(true);
+    const split = papersOf(inBatch(files, NO_LINKS), NO_LINKS);
+    expect(split.map((f) => [f.id, analyseLines(paperRead(f)).outline.questions.map((q) => q.kind)])).toEqual([
+      ['f0-p1', ['mc', 'mc', 'mc', 'mc', 'mc', 'mc']],
+      ['f0-p2', ['written', 'written', 'written', 'written']],
+    ]);
+    expect(linkedAnswers(inBatch(files, NO_LINKS), NO_LINKS)).toEqual({ 'f0-p1': NO_ANSWERS, 'f0-p2': NO_ANSWERS });
+
+    const whole: Links = { ...NO_LINKS, whole: ['f0'] };
+    expect(papersOf(inBatch(files, whole), whole).map((f) => f.id)).toEqual(['f0']);
+    // Called answers, it is one answers file; left out, neither paper comes in.
+    const answers: Links = { ...NO_LINKS, roles: { f0: 'answers' } };
+    expect(inBatch(files, answers).map((f) => f.id)).toEqual(['f0']);
+    expect(papersOf(inBatch(files, answers), answers)).toEqual([]);
+    const removed: Links = { ...NO_LINKS, removed: ['f0'] };
+    expect(papersOf(inBatch(files, removed), removed)).toEqual([]);
+
+    const link = (links: Links, text = en) =>
+      renderToStaticMarkup(
+        <LinkStep
+          text={text}
+          files={files}
+          links={links}
+          answers={linkedAnswers(inBatch(files, links), links)}
+          counts={{ f0: 10, 'f0-p1': 6, 'f0-p2': 4 }}
+          onRole={() => {}}
+          onAnswers={() => {}}
+          onRemove={() => {}}
+          onWhole={() => {}}
+        />,
+      );
+    const html = link(NO_LINKS);
+    // One row under Files, saying so, with the way back; a row per paper under the answers.
+    expect(html.match(/data-file=/g)).toHaveLength(1);
+    expect(html).toContain(en.bundleSplit);
+    expect(html).toContain(`>${en.bundleKeepWhole}</button>`);
+    expect(html).toContain('10 questions');
+    // Two question papers: the role is set once it is kept whole.
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html.match(/data-paper=/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Answers from: Riverside 2026 Mock P1 &amp; P2 · Paper 2"');
+    const kept = link(whole);
+    expect(kept).toContain(en.bundleWhole);
+    expect(kept).toContain(`>${en.bundleSplitAgain}</button>`);
+    expect(kept).toContain('role="radiogroup"');
+    expect(kept.match(/data-paper=/g)).toHaveLength(1);
+    expect(link(NO_LINKS, zh)).toContain(zh.bundleSplit);
+  });
+
+  it('links one answers file for both papers to each, and each paper takes its own part', async () => {
+    const files = await readAll([
+      ['Riverside 2026 Mock Paper 1 _ Paper 2.pdf', twoPaperPdf()],
+      ['Riverside 2026 Mock Paper 1 _ Paper 2 Ans.pdf', twoPaperAnswersPdf()],
+    ]);
+    expect(files[1].guess.role).toBe('answers');
+    expect(files[1].parts).toBeUndefined();
+    const all = inBatch(files, NO_LINKS);
+    const links = linkedAnswers(all, NO_LINKS);
+    expect(links).toEqual({ 'f0-p1': 'f1', 'f0-p2': 'f1' });
+    const [p1, p2] = papersOf(all, NO_LINKS).map((paper) => {
+      const source = answerSource(paper, links[paper.id], all)!;
+      return paperReview(paperRead(paper), paperState('auto'), source.sheet).batch.builds.map(materialize) as Question[];
+    });
+    expect(p1.map((q) => (q as McqQuestion).answerIndex)).toEqual([1, 0, 2, 3, 1, 0]);
+    // Paper 2's scheme is not read as explanations of Paper 1's MC.
+    expect(p1.map((q) => [q.type, (q as McqQuestion).explanation])).toEqual(p1.map(() => ['mcq', undefined]));
+    const q1 = p2[0] as StructuredQuestion;
+    expect(q1.scheme?.routes[0].groups[0].points.map((p) => text(p.text.en))).toEqual([
+      'Commission raises the incentive to sell more',
+      'It lowers the cost of watching effort',
+      'Staff share the risk of slow sales',
+    ]);
+  });
+
+  it('keeps answers printed after each paper with that paper', async () => {
+    const answered = makePdf([
+      ...twoPaperPages(),
+      {
+        texts: ['Paper 2 (Suggested Answers)', '1. Commission raises the incentive to sell more (1)', '   It lowers the cost of watching effort (1)', '2(a) Limited liability (1)', '(b) To spread risk (1)', '3. Its revenue falls less in a downturn (2)'].map(
+          (t, k) => ({ text: t.trimStart(), x: t.startsWith(' ') ? 68 : 50, y: 780 - 20 * k }),
+        ),
+      },
+    ]);
+    const files = await readAll([['Riverside 2026 Mock.pdf', bufferOf(answered)]]);
+    const [p1, p2] = papersOf(inBatch(files, NO_LINKS), NO_LINKS);
+    expect([p1.split?.answers, p2.guess.role]).toEqual([undefined, 'both']);
+    expect(answerChoices(p2, inBatch(files, NO_LINKS), NO_LINKS)).toEqual([NO_ANSWERS, OWN_ANSWERS]);
+    expect(linkedAnswers(inBatch(files, NO_LINKS), NO_LINKS)).toEqual({ 'f0-p1': NO_ANSWERS, 'f0-p2': OWN_ANSWERS });
+    expect(analyseLines(paperRead(p2)).outline.questions).toHaveLength(4);
+    const source = answerSource(p2, OWN_ANSWERS, inBatch(files, NO_LINKS))!;
+    const result = paperReview(paperRead(p2), paperState('auto'), source.sheet);
+    expect((result.batch.builds.map(materialize)[0] as StructuredQuestion).scheme?.routes[0].groups[0].points).toHaveLength(2);
+  });
+});
+
 describe('one paper reviewed with its answers file', () => {
   async function test1() {
     const files = await readAll([
@@ -330,6 +441,46 @@ describe('Save as for several papers', () => {
     const test1 = saved[1];
     expect((test1.questions[0] as McqQuestion).answerIndex).toBe(0);
     expect((test1.questions.find((q) => q.type === 'structured') as StructuredQuestion).scheme?.routes[0].groups[0].points).toHaveLength(2);
+  });
+
+  it('saves the two papers of one file as a Paper 1 and a Paper 2 in one set (u-wcy1)', async () => {
+    const files = await readAll([['Riverside 2026 Mock Paper 1 _ Paper 2.pdf', twoPaperPdf()]]);
+    const [p1, p2] = papersOf(inBatch(files, NO_LINKS), NO_LINKS);
+    let n = 0;
+    const mint = () => `set-${++n}`;
+    expect(
+      bundleSets(
+        [
+          { file: p1, type: 'paper1', name: 'Riverside 2026 Mock Paper 1' },
+          { file: p2, type: 'lqMock', name: 'Riverside 2026 Mock Paper 2' },
+        ],
+        mint,
+      ),
+    ).toEqual([
+      { id: 'set-1', name: 'Riverside 2026 Mock' },
+      { id: 'set-1', name: 'Riverside 2026 Mock' },
+    ]);
+    // Named from the first paper's name, the paper numbers and what joined them taken out.
+    expect(
+      ['Riverside 2026 Mock P1 and P2 · Paper 1', 'EC Econ Paper 1 _ Paper 2 · Paper 2', 'S6_2026_Mock · Paper 1', '2026 Mock 卷一及卷二 · Paper 1', 'Paper 1'].map(bundleSetName),
+    ).toEqual(['Riverside 2026 Mock', 'EC Econ', 'S6_2026_Mock', '2026 Mock', 'Paper 1']);
+    // Saved otherwise (two classroom worksheets, or one paper alone), they are in no set.
+    expect(bundleSets([{ file: p1, type: 'classroom', name: 'a' }, { file: p2, type: 'lqMock', name: 'b' }], mint)).toEqual([undefined, undefined]);
+    expect(bundleSets([{ file: p2, type: 'lqMock', name: 'b' }], mint)).toEqual([undefined]);
+    expect(bundleSets([{ file: files[0], type: 'paper1', name: 'a' }], mint)).toEqual([undefined]);
+
+    const set = { id: 'set-9', name: 'Riverside 2026 Mock' };
+    const papers = [p1, p2].map((paper, k) => ({
+      batch: paperReview(paperRead(paper), paperState('auto')).batch,
+      documentType: k === 0 ? ('paper1' as const) : ('lqMock' as const),
+      name: paper.name,
+      paperSet: set,
+    }));
+    const made = await createImportedDocuments(papers, (w) => useWorksheetStore.getState().replaceWorksheet(w), async () => {});
+    expect(made.map((d) => [d.questions, paperSetOf(d.worksheet)])).toEqual([
+      [6, set],
+      [4, set],
+    ]);
   });
 
   it('puts every paper’s questions into one bank for 題庫 only', async () => {

@@ -30,6 +30,7 @@ export {
   type AnswerSheet,
 } from './answerSheet';
 export { classifyImport, splitAnswers, suggestPairs, type ClassifyReason, type FileClass, type FileRole } from './answerFiles';
+export { splitBundle, type BundlePaper, type PaperNumber } from './bundles';
 export { matchAnswers, type AnswerMatch, type AnswerMatchResult, type AnswerSource, type MatchDetail, type MatchStatus } from './matchAnswers';
 export { DocxReadError, type DocxErrorKind, type DocxOptions } from './readDocx';
 export { isPdfReadError, readPdf, renderPdfPages, type PdfRead, type PdfReadError, type ReadPdfOptions, type RenderedPage } from './readPdf';

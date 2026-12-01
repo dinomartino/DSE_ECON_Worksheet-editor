@@ -4,7 +4,8 @@ import { planChrome } from '@/import/chromePlan';
 import { questionMarks } from '@/model/marks';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { Side } from '@/model/textSlots';
-import type { LanguageMode, Question, Worksheet } from '@/model/types';
+import { withPaperSet } from '@/model/paperSet';
+import type { LanguageMode, PaperSet, Question, Worksheet } from '@/model/types';
 import { useWorksheetStore, type QuestionBatchReport } from '@/store/worksheetStore';
 import { pasteVerdict, review, type Language } from './pasteSession';
 import { materialize } from './previewDoc';
@@ -209,6 +210,8 @@ export interface ImportedPaper {
   chrome?: PageChrome;
   /** Keep the paper type's header and footer rather than the file's. */
   keepPreset?: boolean;
+  /** The set it joins: Paper 1 and Paper 2 imported from one file (u-wcy1). */
+  paperSet?: PaperSet;
 }
 
 /**
@@ -238,12 +241,13 @@ export function createImportedDocument(
     sections: false,
     ...(plan.cover ? { coverDetails: plan.cover } : {}),
   });
-  const worksheet: Worksheet = {
+  const furnished: Worksheet = {
     ...made,
     ...(plan.header ? { header: plan.header } : {}),
     ...(plan.footer ? { footer: plan.footer } : {}),
     ...(plan.bands ? { bands: plan.bands } : {}),
   };
+  const worksheet = options.paperSet ? withPaperSet(furnished, options.paperSet) : furnished;
   open(worksheet);
   const store = useWorksheetStore.getState();
   // Exam results from an answer file (k-0480) are keyed by question id: note each id as its

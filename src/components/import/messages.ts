@@ -221,6 +221,11 @@ export const IMPORT_MESSAGES = defineMessages({
   answersFrom: { en: 'Answers from', zh: '答案來自' },
   answersNone: { en: 'No answers', zh: '沒有答案' },
   answersOwn: { en: 'Its own answers (in this file)', zh: '檔案內附的答案' },
+  // One file holding Paper 1 and Paper 2 (u-wcy1)
+  bundleSplit: { en: 'Holds Paper 1 and Paper 2, so it comes in as two papers.', zh: '內含 Paper 1 及 Paper 2，會分開匯入為兩份試卷。' },
+  bundleWhole: { en: 'Holds Paper 1 and Paper 2. Kept as one paper.', zh: '內含 Paper 1 及 Paper 2，現保留為一份試卷。' },
+  bundleKeepWhole: { en: 'Keep as one paper', zh: '保留為一份試卷' },
+  bundleSplitAgain: { en: 'Import as two papers', zh: '分開匯入為兩份試卷' },
   reasonName: { en: 'name says answers', zh: '檔名顯示是答案' },
   reasonKey: { en: 'has an answer key', zh: '有答案表' },
   reasonScheme: { en: 'has a marking scheme', zh: '有評卷參考' },

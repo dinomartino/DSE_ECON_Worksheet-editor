@@ -675,6 +675,23 @@ questions themselves print; teacher copies carry every MC answer and every schem
 **Not checked:** the desktop shell's open sheet with several files and its native multi-file
 drop were not driven (unit-tested through `pickFiles` and `planDrop`).
 
+**One file holding Paper 1 and Paper 2 (u-wcy1, 2026-12-01; the user: "as 2 paper").** Some
+schools print the whole mock in one PDF (4 of k-0655's 263 files: DBS/TWGSS, MST, one DBS scan).
+`splitBundle` cuts it at a title naming the other paper ("ECONOMICS PAPER 2", "PAPER 2 Name:",
+"Paper 2 (Suggested Answers)", 卷二); a cut on a cover page takes the whole page, and an
+untitled first part is Paper 1 when mostly MC. Never a cut: a running header (the same text on
+three pages or more), two papers named a line or two apart (a marks table), a line naming both
+("Paper 1: 30% Paper 2: 70%"), Section A/B inside one test, or a part with fewer than three
+numbered questions. Each paper's answers are the parts titled as its answers plus what
+`splitAnswers` finds after its questions. On the link screen the file is one row ("Holds Paper 1
+and Paper 2, so it comes in as two papers" · Keep as one paper) and two papers to pick answers
+for (`<file> · Paper 1`, `· Paper 2`; ids `<id>-p1`, `-p2`); kept whole, the role buttons come
+back. A file holding both is always shown the link screen, even alone. The first paper keeps the
+file's header, footer and title block. Saved as a Paper 1 and a Paper 2, the two get one
+`paperSet` (k-0299; no new field), named from the first name without its paper numbers. An
+answers file for both papers stays whole: `matchAnswers` already gives each paper its section, and
+both papers pair with it by the file's name.
+
 ## 12. Header, footer and title block (as built, 2026-10-08)
 
 A file's page chrome comes in with its questions. `readDocx`/`readPdf` return `chrome?:

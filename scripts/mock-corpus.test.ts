@@ -16,6 +16,10 @@
  * `MOCK_CORPUS_BASELINE=<dir>` (a previous run's out folder: the summary compares with it and
  * the run fails if a file that read well before now reads worse).
  *
+ * Files holding Paper 1 and Paper 2 (u-wcy1): each file records the papers `splitBundle` cuts it
+ * into, and `MOCK_CORPUS_BUNDLES=<file>` (relative paths, one a line, kept with the corpus)
+ * names the files that must split; the run fails under `MOCK_CORPUS_STRICT=1` when the two differ.
+ *
  * Writes `<out>/files/<id>.json` per file and `<out>/summary.json`. Score with
  * `python3 -I scripts/mock-corpus-score.py <out> [<baseline-out>]` (the expected counts are
  * the teacher's papers' own numbering, read independently of the importer).
@@ -23,7 +27,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { analyseLines, buildImport, classifyImport, isPdfReadError, readAnswerSheet, readPdf, splitAnswers } from '@/import';
+import { analyseLines, buildImport, classifyImport, isPdfReadError, readAnswerSheet, readPdf, splitAnswers, splitBundle } from '@/import';
 import { materialise } from '@/import/fixtures/score';
 import { readOcrPages, scaleAt } from '@/import/ocrLayout';
 import type { ReadPaste } from '@/import';
@@ -35,6 +39,7 @@ const filter = process.env.MOCK_CORPUS_FILTER ? new RegExp(process.env.MOCK_CORP
 const dump = process.env.MOCK_CORPUS_DUMP === '1';
 const baseline = process.env.MOCK_CORPUS_BASELINE ?? '';
 const ocrRoot = process.env.MOCK_CORPUS_OCR ?? '';
+const bundlesTruth = process.env.MOCK_CORPUS_BUNDLES ?? '';
 
 /** Relative PDF path → its finished OCR folder. */
 function ocrFolders(): Map<string, string> {
@@ -93,6 +98,8 @@ export interface FileMetrics {
   splitAt?: number;
   /** Read from saved OCR results (a scan). */
   ocr?: boolean;
+  /** The two papers of a file holding Paper 1 and Paper 2, as the import offers them (u-wcy1). */
+  bundle?: Array<{ paper: number; questions: number; mc: number; pages: number; answerLines: number }>;
   ms: number;
 }
 
@@ -132,6 +139,8 @@ async function measure(file: string, ocr: Map<string, string>): Promise<FileMetr
     built = { mcq: 0, structured: 0, other: 0, error: String((error as Error)?.message ?? error).slice(0, 200) };
   }
   const cls = classifyImport(read, path.basename(file));
+  // As `examineFile` does: a file holding both papers comes in as two, unless it is answers.
+  const bundle = cls.role === 'answers' ? undefined : splitBundle(read);
   // An answer file is read whole (`answerSource`); a paper's own answers are what `splitAnswers` cut off.
   const sheet = readAnswerSheet(cls.role === 'answers' ? read : (split.answers ?? read));
   if (dump) {
@@ -159,6 +168,14 @@ async function measure(file: string, ocr: Map<string, string>): Promise<FileMetr
       unknown: sheet.unknown.length,
     },
     classify: { role: cls.role, confidence: cls.confidence },
+    ...(bundle
+      ? {
+          bundle: bundle.map((p) => {
+            const qs = analyseLines(p.questions).outline.questions;
+            return { paper: p.paper, questions: qs.length, mc: qs.filter((q) => q.kind === 'mc').length, pages: p.pages, answerLines: p.answers?.lines.length ?? 0 };
+          }),
+        }
+      : {}),
     ms: Date.now() - t0,
   };
 }
@@ -186,9 +203,19 @@ describe.skipIf(!root || !existsSync(root))('mock corpus (local only)', () => {
       scans: rows.filter((r) => r.kind === 'scan').length,
       questions: rows.reduce((s, r) => s + (r.questions?.length ?? 0), 0),
       mc4: rows.reduce((s, r) => s + (r.questions?.filter((q) => q.kind === 'mc' && q.options === 4 && q.emptyOptions === 0).length ?? 0), 0),
+      bundles: rows.filter((r) => r.bundle).map((r) => r.rel),
     };
     writeFileSync(path.join(out, 'summary.json'), JSON.stringify({ ...sum, at: new Date().toISOString() }, null, 1));
     console.log(`mock corpus: ${JSON.stringify(sum)}`);
+    if (bundlesTruth && existsSync(bundlesTruth)) {
+      // Every file that holds both papers splits, and nothing else does.
+      const truth = readFileSync(bundlesTruth, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+      const ran = new Set(rows.map((r) => r.rel));
+      const missed = truth.filter((rel) => ran.has(rel) && !sum.bundles.includes(rel));
+      const extra = sum.bundles.filter((rel) => !truth.includes(rel));
+      console.log(missed.length || extra.length ? `bundles: missed ${JSON.stringify(missed)}, extra ${JSON.stringify(extra)}` : `bundles: all ${sum.bundles.length} as expected`);
+      if (process.env.MOCK_CORPUS_STRICT === '1') expect({ missed, extra }).toEqual({ missed: [], extra: [] });
+    }
     if (baseline && existsSync(path.join(baseline, 'files'))) {
       // A file that read well before must not read worse: fewer complete MCs, or fewer questions.
       const worse: string[] = [];

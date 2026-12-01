@@ -39,6 +39,8 @@ import { rememberImport } from '@/importCheck/sources';
 import {
   NO_LINKS,
   answerSource,
+  bundleSets,
+  inBatch,
   answerSummary,
   examineFile,
   kept,
@@ -186,24 +188,26 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
     // Once per batch: the dialog is replaced for other files.
   }, [files]);
 
-  const batchFiles = useMemo(() => (step === 'reading' ? [] : read.filter((f): f is BatchFile => Boolean(f))), [read, step]);
+  // The files as read; then as the teacher has them: a file holding Paper 1 and Paper 2 as its two papers.
+  const examined = useMemo(() => (step === 'reading' ? [] : read.filter((f): f is BatchFile => Boolean(f))), [read, step]);
+  const batchFiles = useMemo(() => inBatch(examined, links), [examined, links]);
   const answers = useMemo(() => linkedAnswers(batchFiles, links), [batchFiles, links]);
   const papers = useMemo(() => papersOf(batchFiles, links), [batchFiles, links]);
-  const single = files.length === 1 ? batchFiles[0] : undefined;
+  const single = files.length === 1 ? examined[0] : undefined;
   const problem = single && single.outcome.kind === 'problem' && step !== 'link' ? single.outcome : undefined;
 
-  /** Each file's question count and its review's first state (language from the setting), worked out once. */
+  /** Each file's (and each two-paper file's papers') question count and first review state (language from the setting), worked out once. */
   const facts = useMemo(() => {
     const counts: Record<string, number> = {};
     const initial: Record<string, PaperState> = {};
-    for (const file of batchFiles) {
+    for (const file of examined.flatMap((f) => [f, ...(f.parts ?? [])])) {
       if (file.outcome.kind !== 'ok') continue;
       const paper = paperRead(file);
       counts[file.id] = analyseLines(paper).outline.questions.length;
       initial[file.id] = paperState(startLanguage(paper, paperSide()));
     }
     return { counts, initial };
-  }, [batchFiles]);
+  }, [examined]);
 
   const stateOf = useCallback((id: string) => states[id] ?? facts.initial[id] ?? paperState('auto'), [states, facts]);
   const reviewOf = useCallback(
@@ -258,6 +262,8 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
   const setRole = (id: string, role: FileRole) => setLinks((l) => ({ ...l, roles: { ...l.roles, [id]: role } }));
   const setAnswers = (id: string, choice: AnswerChoice) => setLinks((l) => ({ ...l, answers: { ...l.answers, [id]: choice } }));
   const removeFile = (id: string) => setLinks((l) => ({ ...l, removed: [...l.removed, id] }));
+  const keepWhole = (id: string, whole: boolean) =>
+    setLinks((l) => ({ ...l, whole: whole ? [...(l.whole ?? []).filter((x) => x !== id), id] : (l.whole ?? []).filter((x) => x !== id) }));
 
   // ---- Save as ----
 
@@ -350,14 +356,19 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
     }
     if (rows.length === 0) return;
     setBusy(true);
-    const papersToMake = rows.map(({ row, result, paper: p }) => {
+    const nameOf = (row: PaperToSave) => row.name.trim() || importName(undefined, row.fileName);
+    // Paper 1 and Paper 2 of one file, saved as those two papers, are linked as a set.
+    const sets = bundleSets(rows.map(({ row, paper: p }) => ({ file: p, type: row.type, name: nameOf(row) })));
+    const papersToMake = rows.map(({ row, result, paper: p }, k) => {
       const chrome = chromeOf(p);
+      const set = sets[k];
       return {
         batch: result.batch,
         documentType: row.type,
-        name: row.name.trim() || importName(undefined, row.fileName),
+        name: nameOf(row),
         language: importLanguageMode(result.analysis, paperLanguage()),
         ...(chrome ? { chrome, keepPreset: Boolean(keepPreset[p.id]) } : {}),
+        ...(set ? { paperSet: set } : {}),
       };
     });
     const made: Awaited<ReturnType<typeof createImportedDocuments>> = [];
@@ -394,7 +405,7 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
 
   // ---- render ----
 
-  const several = files.length > 1 || step === 'link' || needsLinking(batchFiles);
+  const several = files.length > 1 || step === 'link' || needsLinking(examined);
   const builds = current?.result.batch.builds.length ?? 0;
   const lastPaper = at >= papers.length - 1;
   const skipped = current?.result.batch.skipped.length ?? 0;
@@ -515,13 +526,14 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
       ) : step === 'link' ? (
         <LinkStep
           text={m}
-          files={kept(batchFiles, links)}
+          files={kept(examined, links)}
           links={links}
           answers={answers}
           counts={facts.counts}
           onRole={setRole}
           onAnswers={setAnswers}
           onRemove={removeFile}
+          onWhole={keepWhole}
           end={<NoticeInsetSpacer />}
         />
       ) : step === 'saveAs' ? (
