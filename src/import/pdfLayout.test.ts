@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readAnswerSheet } from './answerSheet';
-import { analyseLines } from './index';
+import { ruledGrid } from '@/test/pdfTableFixture';
+import type { TableBlock } from '@/model/types';
+import { materialise } from './fixtures/score';
+import { analyseLines, buildImport } from './index';
 import { toSourceLines } from './lines';
 import { rowText } from './pageChrome';
 import { findFigures, layoutPdf, type PdfItem, type PdfPage } from './pdfLayout';
@@ -318,5 +321,162 @@ describe('layoutPdf: a marking scheme of stacked two-column tables', () => {
     expect(text(5)).toContain('Tariff revenue');
     expect(text(4, 'b')).not.toContain('Tariff');
     expect(text(6, 'b')).not.toContain('Tariff');
+  });
+});
+
+describe('tables in a PDF (k-0661)', () => {
+  const options = (top: number, texts: string[]) => texts.flatMap((t, k) => [at(`${'ABCD'[k]}.`, 60, top - k * 16), at(t, 80, top - k * 16)]);
+  const next = (top: number) => [at('4.', 42, top), at('Which of the following is a free good?', 60, top), ...options(top - 18, ['air', 'tea', 'rice', 'salt'])];
+  const plainCells = (t: TableBlock) => t.rows.map((r) => r.cells.map((c) => (c.covered ? '~' : c.text.en.map((x) => x.text).join(''))));
+
+  it('reads a ruled table by its rules: a head wrapped onto two lines is one row, the question around it kept', () => {
+    const items = [
+      at('3.', 42, 760),
+      at('The table below shows the tea a café sells.', 60, 760),
+      at('Cups of green tea', 210, 728),
+      at('sold (units)', 210, 716),
+      at('Cups of black tea', 340, 728),
+      at('sold (units)', 340, 716),
+      at('Monday', 65, 700),
+      at('40', 250, 700),
+      at('25', 380, 700),
+      at('Tuesday', 65, 682),
+      at('35', 250, 682),
+      at('30', 380, 682),
+      at('Which of the following is correct?', 60, 655),
+      ...options(637, ['Sales rose.', 'Sales fell.', 'Sales of green tea fell.', 'Sales were the same.']),
+      ...next(560),
+    ];
+    const graphics = ruledGrid([60, 200, 330, 460], [742, 712, 694, 676]).map((box) => ({ kind: 'rule' as const, box }));
+    const a = analyseLines(read([page(items, { graphics })]));
+    const [q3, q4] = a.outline.questions;
+    expect(q3.stem.map((b) => b.kind)).toEqual(['paragraph', 'table', 'paragraph']);
+    expect(q3.options).toHaveLength(4);
+    expect(q4?.number).toBe(4);
+    const table = materialise(buildImport(a))[0].blocks.find((b): b is TableBlock => b.kind === 'table')!;
+    expect(plainCells(table)).toEqual([
+      ['', 'Cups of green tea sold (units)', 'Cups of black tea sold (units)'],
+      ['Monday', '40', '25'],
+      ['Tuesday', '35', '30'],
+    ]);
+  });
+
+  it('keeps a merged head as an editor table’s merge', () => {
+    const items = [
+      at('5.', 42, 760),
+      at('Refer to the data below.', 60, 760),
+      at('Growth rate (%)', 250, 728),
+      at('Year 1', 220, 710),
+      at('Year 2', 350, 710),
+      at('Wages', 65, 692),
+      at('3', 250, 692),
+      at('5', 380, 692),
+      ...options(650, ['one', 'two', 'three', 'four']),
+    ];
+    const graphics = ruledGrid([60, 200, 330, 460], [742, 718, 700, 682], (kind, r, c) => kind === 'v' && r === 0 && c === 2).map((box) => ({ kind: 'rule' as const, box }));
+    const table = materialise(buildImport(analyseLines(read([page(items, { graphics })]))))[0].blocks.find((b): b is TableBlock => b.kind === 'table')!;
+    expect(table.rows[0].cells[1].colSpan).toBe(2);
+    expect(plainCells(table)[0]).toEqual(['', 'Growth rate (%)', '~']);
+  });
+
+  it('keeps the lines of a balance sheet’s side as lines in its cell', () => {
+    const items = [
+      at('6.', 42, 760),
+      at('The balance sheet of a bank is shown below.', 60, 760),
+      at('Assets ($)', 100, 728),
+      at('Liabilities ($)', 260, 728),
+      at('Reserves', 65, 708),
+      at('1,000', 180, 708),
+      at('Deposits', 225, 708),
+      at('3,000', 340, 708),
+      at('Loans', 65, 694),
+      at('2,000', 180, 694),
+      ...options(650, ['one', 'two', 'three', 'four']),
+    ];
+    const graphics = ruledGrid([60, 220, 380], [742, 722, 686]).map((box) => ({ kind: 'rule' as const, box }));
+    const table = materialise(buildImport(analyseLines(read([page(items, { graphics })]))))[0].blocks.find((b): b is TableBlock => b.kind === 'table')!;
+    expect(plainCells(table)).toEqual([
+      ['Assets ($)', 'Liabilities ($)'],
+      ['Reserves 1,000\nLoans 2,000', 'Deposits 3,000'],
+    ]);
+  });
+
+  it('reads an option table: column heads over A–D rows of figures, each option keeping its row', () => {
+    const rows = [['', 'X', 'Y'], ['A.', '127', '129'], ['B.', '127', '131'], ['C.', '129', '129'], ['D.', '129', '131']];
+    const cell = (r: string[], k: number) => r.flatMap((t, j) => (t ? [at(t, [65, 170, 290][j], 728 - k * 18)] : []));
+    const items = [at('9.', 42, 760), at('Which combination of X and Y is NOT possible?', 60, 760), ...rows.flatMap(cell)];
+    const graphics = ruledGrid([60, 120, 240, 360], [742, 724, 706, 688, 670, 652]).map((box) => ({ kind: 'rule' as const, box }));
+    const [q] = analyseLines(read([page([...items, ...next(600)], { graphics })])).outline.questions;
+    expect(q.kind).toBe('mc');
+    expect(q.options.map((o) => o.runs.map((r) => r.text).join(''))).toEqual(['127\t129', '127\t131', '129\t129', '129\t131']);
+    expect(q.stem.filter((b) => b.kind === 'table')).toHaveLength(1);
+  });
+
+  it('reads a symbol-font bullet as a bullet, never as a table cell', () => {
+    const items = [
+      at('7.', 42, 760),
+      at('Refer to the scheme below.', 60, 760),
+      at('\uF0B7', 70, 740),
+      at('Residents aged 65 or above pay $2 a trip.', 90, 740),
+      at('\uF0B7', 70, 724),
+      at('Children under 12 travel free.', 90, 724),
+      ...options(690, ['one', 'two', 'three', 'four']),
+    ];
+    const [q] = analyseLines(read([page(items)])).outline.questions;
+    expect(q.stem.some((b) => b.kind === 'table')).toBe(false);
+    expect(JSON.stringify(q.stem)).toContain('•');
+  });
+
+  it('keeps "Issue 2:   words" lines as text, not a two-cell table', () => {
+    const items = [
+      at('8.', 42, 760),
+      at('A railway company is considering three issues:', 60, 760),
+      at('Issue 1:', 60, 742),
+      at('whether to build a new line', 130, 742),
+      at('Issue 2:', 60, 726),
+      at('the fare level of the new line', 130, 726),
+      ...options(690, ['one', 'two', 'three', 'four']),
+    ];
+    const [q] = analyseLines(read([page(items)])).outline.questions;
+    expect(q.stem.some((b) => b.kind === 'table')).toBe(false);
+  });
+
+  it('joins a borderless table’s head, stacked on two lines, and a cell’s "(units)" line to the table', () => {
+    const items = [
+      at('10.', 42, 760),
+      at('The table shows the output of a firm.', 60, 760),
+      at('Labour', 80, 740),
+      at('Average product', 300, 740),
+      at('(units)', 80, 727),
+      at('(units)', 300, 727),
+      ...[2, 3, 4].flatMap((n, k) => [at(String(n), 90, 710 - k * 15), at(String(60 - k * 5), 320, 710 - k * 15)]),
+      at('Quantity of', 60, 650),
+      ...options(620, ['one', 'two', 'three', 'four']),
+    ];
+    const [q] = analyseLines(read([page(items)])).outline.questions;
+    const tables = q.stem.filter((b) => b.kind === 'table');
+    expect(tables).toHaveLength(1);
+    const rows = (tables[0] as Extract<(typeof q.stem)[number], { kind: 'table' }>).rows.map((r) => r.map((c) => c.map((x) => x.text).join('')));
+    expect(rows).toEqual([
+      ['Labour (units)', 'Average product (units)'],
+      ['2', '60'],
+      ['3', '55'],
+      ['4', '50'],
+    ]);
+  });
+
+  it('reads a scan’s head row that came as one box across the columns', () => {
+    const ocr = { ocr: true as const };
+    const items = [
+      at('11.', 42, 760, ocr),
+      at('The table shows the output of a firm.', 60, 760, ocr),
+      { ...at('Labour (units)        Output (units)', 70, 740, ocr) },
+      ...[2, 3, 4].flatMap((n, k) => [at(String(n), 90, 722 - k * 15, ocr), at(String(60 - k * 5), 210, 722 - k * 15, ocr)]),
+      ...options(660, ['one', 'two', 'three', 'four']).map((it) => ({ ...it, ocr: true as const })),
+    ];
+    const [q] = analyseLines(read([page(items)])).outline.questions;
+    const table = q.stem.find((b) => b.kind === 'table') as Extract<(typeof q.stem)[number], { kind: 'table' }>;
+    expect(table.rows[0].map((c) => c.map((x) => x.text).join(''))).toEqual(['Labour (units)', 'Output (units)']);
+    expect(table.rows).toHaveLength(4);
   });
 });

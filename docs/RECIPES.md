@@ -433,6 +433,9 @@ outside (`/root/mock-corpus/raw`), read it only with `python3 -I`, keep every ou
    `/root/mock-corpus/analysis/bundles-truth.txt`) checks which files split in two (u-wcy1);
    `MOCK_CORPUS_STRICT=1` makes both checks fail the run.
 3. `python3 -I scripts/mock-corpus-score.py <raw> <after-out> <base-out> --truth <hand counts>`.
+   Tables (k-0661): `python3 -I scripts/mock-corpus-tables.py /root/mock-corpus/analysis/tables-truth.json <after-out> <base-out> [--list]`
+   scores each hand-checked table (rows × columns, one block, the text before and after it, the
+   options, the next question) and each look-alike that must not become a table.
 4. A new shape: re-type it with invented wording into `src/import/schoolShapes.test.ts` (or the
    reader's own test), never real question text.
 

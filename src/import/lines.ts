@@ -32,6 +32,8 @@ interface Piece {
   depth: number;
   listLabel?: string;
   clump?: { family: Family; values: number[] };
+  /** A table row's text: a bullet at its start begins the first cell's list, not a label (k-0661). */
+  inTable?: boolean;
 }
 
 // ---- several items on one line ----
@@ -164,6 +166,7 @@ function toLines(piece: Piece, base: Omit<SourceLine, 'i' | 'runs' | 'text' | 'r
     line.labelRuns = [{ text: `${piece.listLabel} ` }];
   } else if (!piece.clump) {
     label = parseLabel(labelZone(text.slice(labelAt)));
+    if (label?.family === 'bullet' && piece.inTable) label = null;
     if (label) {
       line.label = text.slice(labelAt, labelAt + label.text.length);
       line.labelRuns = clean(sliceRichText(full, labelAt, labelAt + label.length) as RawRun[]).map((r) => ({ ...r, text: r.text.replace(/\s+/g, ' ') }));
@@ -256,6 +259,8 @@ function typedLayout(body: readonly InlineRun[], cells: readonly InlineRun[][]):
   const texts = cells.map((c) => plainOf(c).trim()).filter(Boolean);
   if (texts.some((t) => LONE_PUNCT.test(t))) return true;
   if (/[:：]$/.test(texts[0]) && isProseCell(texts[texts.length - 1])) return true;
+  // "Issue 2:   The fare level of the new railway": a short "Name:" and words, a list (k-0661).
+  if (texts.length === 2 && /^\S+(?:\s+\S+){0,2}\s*[:：]$/.test(texts[0]) && wordCount(texts[1]) >= 3 && !/^[\d$%.,\s()-]+$/.test(texts[1])) return true;
   return texts.every((t) => isSentence(t) || isProseCell(t)) && texts.some(isSentence);
 }
 
@@ -275,7 +280,8 @@ export function toSourceLines(raw: readonly RawLine[]): SourceLine[] {
     // An unreadable list label (a symbol, "1.1") stays in the text.
     const listLabel = line.listLabel && parseLabel(labelZone(`${line.listLabel} `)) ? line.listLabel : undefined;
     const runs: RawRun[] = line.listLabel && !listLabel ? [{ text: `${line.listLabel} ` }, ...line.runs] : line.runs;
-    const pieces = listLabel && !/\t/.test(plainOf(runs)) ? [{ runs, depth, listLabel }] : splitItems({ runs, depth, listLabel });
+    const bulletRow = !!line.tableRow && !listLabel && /^\s*[•●▪◦·∙]/.test(plainOf(runs));
+    const pieces = bulletRow ? [{ runs, depth, inTable: true }] : listLabel && !/\t/.test(plainOf(runs)) ? [{ runs, depth, listLabel }] : splitItems({ runs, depth, listLabel });
     const next = raw[k + 1];
     for (let p = 0; p < pieces.length; p++) {
       const piece = pieces[p];
@@ -297,7 +303,10 @@ export function toSourceLines(raw: readonly RawLine[]): SourceLine[] {
         const cells = line.cells.map((c) => trimRuns(clean(c)));
         const filled = cells.filter((c) => plainOf(c).trim()).length;
         const sparse = !!row?.table.dense && (filled >= 1 || row.cells.some((c) => c.image)) && out[before].trailingMarks === undefined;
-        if (!out[before].labelInfo && (filled >= 2 || sparse)) {
+        // A PDF row cut only by its gaps that reads as laid-out text ("Issue 2:   The fare level…")
+        // stays text; ruled rows (`tableRow`) are a table whatever they hold (k-0661).
+        const laidOut = line.page !== undefined && !row && typedLayout(out[before].runs, cells);
+        if (!out[before].labelInfo && !laidOut && (filled >= 2 || sparse)) {
           out[before].cells = cells;
           delete out[before].tabbed;
         }

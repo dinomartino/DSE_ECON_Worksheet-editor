@@ -440,6 +440,15 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
+  a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
+  merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,
+  and rows with no line between them are still separate rows. The question's words before and after
+  the table, its options and the next question stay where they were. A borderless table, also in a
+  scanned paper read by the desktop app, now keeps its column headings and a "(units)" line under a
+  heading inside the table. A balance sheet keeps each side's lines, and a bulleted box ("•") is no
+  longer read as a table. Marking schemes set out in a table are read as before.
+  <!-- zh: **匯入 PDF 時，表格會完整保留。** 有框線的表格現會按框線讀取：換成兩三行的標題仍屬同一列，跨兩欄的標題會合併，空白的左上角儲存格保持空白，兩個數字之間的「and」或「OR」自成一欄，沒有分隔線的各列亦會分開。表格前後的題目文字、選項及下一題都會留在原位。沒有框線的表格（包括桌面版讀取的掃描試卷）現會保留欄標題，而標題下的「(units)」一行亦會留在表格內。資產負債表兩邊的各行會保留，加上「•」的列點方框不會再被當作表格。以表格排列的評分準則照舊讀取。 -->
 - **Importing a PDF reads many more school papers correctly.** Tested on over 260 school mock
   papers: options typed with no space after the letter ("A.The…", "B.(1) and (2) only") or set a
   hair apart from it now come in as options, and so do question numbers typed the same way

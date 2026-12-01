@@ -88,7 +88,25 @@ export interface FileMetrics {
   pages?: number;
   kind?: string;
   lines?: number;
-  questions?: Array<{ n?: number; label?: string; kind: 'mc' | 'written'; options: number; emptyOptions: number; statements: number; parts: number; marks?: number; answer?: number; side: string; stemChars: number }>;
+  questions?: Array<{
+    n?: number;
+    label?: string;
+    kind: 'mc' | 'written';
+    options: number;
+    emptyOptions: number;
+    statements: number;
+    parts: number;
+    marks?: number;
+    answer?: number;
+    side: string;
+    stemChars: number;
+    /** k-0661: each table block in the question, where it sits, its size and its first row's text. */
+    tables?: TableMetric[];
+    /** The stem's blocks in order: `p` paragraph, `t` table, `i` picture, `s` source. */
+    stemShape?: string;
+    /** Each option's text (first 60 characters), to see options read as cells or cells as options. */
+    optionTexts?: string[];
+  }>;
   built?: { mcq: number; structured: number; other: number; error?: string };
   flags?: Record<string, number>;
   roles?: Record<string, number>;
@@ -96,11 +114,53 @@ export interface FileMetrics {
   classify?: { role: string; confidence: number };
   /** Where answers printed after the paper were cut off (a line index). */
   splitAt?: number;
+  stimulusTables?: TableMetric[];
   /** Read from saved OCR results (a scan). */
   ocr?: boolean;
   /** The two papers of a file holding Paper 1 and Paper 2, as the import offers them (u-wcy1). */
   bundle?: Array<{ paper: number; questions: number; mc: number; pages: number; answerLines: number }>;
   ms: number;
+}
+
+export interface TableMetric {
+  where: string;
+  rows: number;
+  cols: number;
+  /** Cells with text. */
+  filled: number;
+  head: string;
+}
+
+type Block = { kind: string; rows?: Array<Array<Array<{ text: string }>>>; blocks?: Block[] };
+const runsText = (runs: Array<{ text: string }>) => runs.map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
+
+/** Every table block under `blocks`, recursively (a source's blocks too). */
+function tablesIn(blocks: readonly Block[] | undefined, where: string, found: TableMetric[]) {
+  for (const b of blocks ?? []) {
+    if (b.kind === 'table' && b.rows) {
+      found.push({
+        where,
+        rows: b.rows.length,
+        cols: Math.max(0, ...b.rows.map((r) => r.length)),
+        filled: b.rows.reduce((n, r) => n + r.filter((c) => runsText(c)).length, 0),
+        head: (b.rows[0] ?? []).map(runsText).join(' | ').slice(0, 60),
+      });
+    }
+    if (b.blocks) tablesIn(b.blocks, where, found);
+  }
+}
+
+function questionTables(q: ReturnType<typeof analyseLines>['outline']['questions'][number]): TableMetric[] {
+  const found: TableMetric[] = [];
+  tablesIn(q.stem as Block[], 'stem', found);
+  q.statements.forEach((s, k) => tablesIn(s.blocks as Block[] | undefined, `statement${k + 1}`, found));
+  q.options.forEach((o, k) => tablesIn(o.blocks as Block[] | undefined, `option${k + 1}`, found));
+  q.parts.forEach((p, k) => {
+    tablesIn(p.before as Block[], `part${k + 1}.before`, found);
+    tablesIn(p.blocks as Block[], `part${k + 1}`, found);
+    p.subParts.forEach((sp, j) => tablesIn(sp.blocks as Block[], `part${k + 1}.${j + 1}`, found));
+  });
+  return found;
 }
 
 async function measure(file: string, ocr: Map<string, string>): Promise<FileMetrics> {
@@ -130,7 +190,19 @@ async function measure(file: string, ocr: Map<string, string>): Promise<FileMetr
     ...(q.answer ? { answer: q.answer.index } : {}),
     side: q.side,
     stemChars: q.stem.reduce((s, b) => s + ('runs' in b ? (b.runs as Array<{ text: string }>).reduce((t, r) => t + r.text.length, 0) : 0), 0),
+    ...(() => {
+      const tables = questionTables(q);
+      return tables.length ? { tables } : {};
+    })(),
+    stemShape: q.stem.map((b) => (b.kind === 'table' ? `t${b.rows.length}x${Math.max(0, ...b.rows.map((r) => r.length))}` : b.kind[0])).join(' '),
+    optionTexts: q.options.map((o) => o.runs.map((r) => r.text).join('').trim().slice(0, 120)),
   }));
+  // Shared stems (a table before "Questions 8 and 9") hold tables too.
+  const stimulusTables = analysis.outline.stimuli.flatMap((s) => {
+    const found: TableMetric[] = [];
+    tablesIn(s.blocks as Block[], `stimulus>${s.before}`, found);
+    return found;
+  });
   let built: FileMetrics['built'];
   try {
     const qs = materialise(buildImport(analysis));
@@ -157,6 +229,7 @@ async function measure(file: string, ocr: Map<string, string>): Promise<FileMetr
     lines: read.lines.length,
     ...(split.answers ? { splitAt: split.answers.offset } : {}),
     questions,
+    ...(stimulusTables.length ? { stimulusTables } : {}),
     built,
     flags: count(analysis.flags.map((f) => f.kind)),
     roles: count(analysis.roles.map((r) => String(r.role))),

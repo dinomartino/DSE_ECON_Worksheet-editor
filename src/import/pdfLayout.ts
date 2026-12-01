@@ -17,7 +17,8 @@ import type { PageChrome } from './pageChrome';
 import { isCaption } from './figures';
 import { pdfChrome } from './pdfChrome';
 import { pairByPlace } from './pictureOptions';
-import type { Family } from './types';
+import { ruledGrids, type Grid } from './pdfTables';
+import type { Family, ReaderCell, ReaderRow, ReaderTable } from './types';
 import { joinRuns } from './walk';
 
 export interface PdfItem {
@@ -239,6 +240,8 @@ interface Row {
   size: number;
   items: PdfItem[];
   figure?: PdfBox;
+  /** A row of a ruled table (k-0661): its cells as the rules cut them. */
+  grid?: { box: PdfBox; cells: RawRun[][]; row: ReaderRow };
 }
 
 /** How far two items overlap across the page (pt). */
@@ -272,9 +275,16 @@ export function rowsOf(items: readonly PdfItem[]): Row[] {
   for (const row of rows) {
     row.items.sort((a, b) => a.x - b.x);
     row.y = row.items.reduce((best, it) => (it.w > best.w ? it : best)).y;
+    // A bullet from a symbol font (Wingdings, Symbol) comes through as a private-use code: alone
+    // at a line's start it is a bullet, "•", never a table cell of its own (k-0661).
+    const first = row.items.find((it) => it.str.trim());
+    if (first && FONT_BULLET.test(first.str.trim())) row.items[row.items.indexOf(first)] = { ...first, str: '•' };
   }
   return rows;
 }
+
+/** Symbol-font bullets: Symbol •, Wingdings ● ▪ ■ ➢ ❖ ✓ and the small bullet, as private-use codes. */
+const FONT_BULLET = /^[\uF0B7\uF06C\uF09F\uF0A7\uF06E\uF0D8\uF076\uF0FC]$/;
 
 const rowText = (row: Row) => row.items.map((it) => it.str.trim()).join(' ');
 const rowLeft = (row: Row) => (row.figure ? row.figure.x : Math.min(...row.items.map((it) => it.x)));
@@ -287,7 +297,7 @@ function noiseRows(pages: ReadonlyArray<{ page: PdfPage; rows: Row[] }>, toleran
   const byKey = new Map<string, Array<{ page: number; row: Row }>>();
   pages.forEach(({ page, rows }, k) => {
     for (const row of rows) {
-      if (!edge(page, row)) continue;
+      if (row.grid || !edge(page, row)) continue;
       if (PAGE_NUMBER.test(rowText(row))) noise.add(row);
       // A numbered line is content, however alike ("1. Define…", "2. Define…").
       const label = parseLabel(labelZone(`${row.items[0].str.trim()} `));
@@ -305,6 +315,42 @@ function noiseRows(pages: ReadonlyArray<{ page: PdfPage; rows: Row[] }>, toleran
     }
   }
   return noise;
+}
+
+/**
+ * A ruled grid's rows as layout rows (k-0661): each cell's lines joined into one paragraph,
+ * merges and column widths kept for the editor's table. One `ReaderTable` per grid, so the
+ * outline keeps its rows together as one table.
+ */
+function gridRows(grid: Grid): Row[] {
+  const width = grid.box.w;
+  const table: ReaderTable = {
+    columnWidths: grid.xs.slice(1).map((x, c) => Math.round(((x - grid.xs[c]) / width) * 1000) / 1000),
+    dense: grid.rows.some((r) => r.cells.filter((c) => c.items.some((it) => it.str.trim())).length >= 2),
+  };
+  return grid.rows.map((gr) => {
+    const items = gr.cells.flatMap((c) => c.items).sort((a, b) => a.x - b.x);
+    const cells = gr.cells.map((c, k) => {
+      if (!c.items.length) return [];
+      // A cell's lines: wrapped text joins up; lines stacked on purpose stay lines: short ones,
+      // and a label set apart from its amount ("Reserves      1,000" over "Loans      2,000").
+      const edge = grid.xs[k + (c.colSpan ?? 1)];
+      const spaced = (row: Row) => row.items.some((it, n) => n > 0 && it.x - right(row.items[n - 1]) >= row.size * 1.5);
+      const lines = rowsOf(c.items).map((row) => ({ runs: itemRuns(row.items), right: rowRight(row), size: row.size, spaced: spaced(row) }));
+      return lines.reduce<RawRun[]>((acc, l, j) => {
+        if (!j) return l.runs;
+        const prev = lines[j - 1];
+        const wrapped = (!prev.spaced && !l.spaced && prev.right >= edge - Math.max(prev.size * 3, (edge - grid.xs[k]) * 0.2)) || /^[a-z(]/.test(plain(l.runs).trim());
+        return wrapped ? (joinRuns(acc, l.runs) as RawRun[]) : (normalizeRuns([...acc, { text: '\n' }, ...l.runs]) as RawRun[]);
+      }, []);
+    });
+    const info: ReaderCell[] = gr.cells.map((c) => ({ ...(c.colSpan ? { colSpan: c.colSpan } : {}), ...(c.rowSpan ? { rowSpan: c.rowSpan } : {}), ...(c.covered ? { covered: true as const } : {}) }));
+    const top = items.length ? Math.max(...items.map((it) => it.y)) : gr.top - 1;
+    const size = items.length ? Math.max(...items.map((it) => it.size)) : Math.min(11, gr.top - gr.bottom);
+    // An empty row still holds its place: one blank item across the grid.
+    const held = items.length ? items : [{ str: ' ', x: grid.box.x, y: gr.top - size, w: grid.box.w, size }];
+    return { top, y: top, size, items: held, grid: { box: grid.box, cells, row: { table, cells: info } } };
+  });
 }
 
 // ---- columns ----
@@ -568,6 +614,8 @@ interface VLine {
   column: Region['column'];
   /** The x its indent is read from: a row's first item, a table's left edge. */
   depthX?: number;
+  /** A ruled table's row (k-0661): cells fixed by the rules, never re-aligned or joined. */
+  tableRow?: ReaderRow;
 }
 
 /** A drawn rule under the gap between `from` and `to` on baseline `y`: an answer blank. */
@@ -672,6 +720,24 @@ function lineOf(row: Row, region: Region, rules: readonly PdfBox[], splits: Read
     const f = row.figure;
     return [{ ...base, kind: 'figure', x: f.x, bodyX: f.x, right: f.x + f.w, y: f.y + f.h, runs: [], figure: f }];
   }
+  if (row.grid) {
+    const { box, cells, row: tableRow } = row.grid;
+    const segs = row.items.filter((it) => it.str.trim()).map((it) => ({ items: [it], x: it.x, right: right(it), runs: itemRuns([it]) }));
+    return [
+      {
+        ...base,
+        kind: 'cells',
+        x: box.x,
+        bodyX: box.x,
+        right: box.x + box.w,
+        runs: normalizeRuns(cells.flatMap((c, n) => [...(n ? [{ text: '\t' }] : []), ...c])) as RawRun[],
+        segs,
+        cells,
+        tableRow,
+        depthX: box.x,
+      },
+    ];
+  }
   const segs = segmentsOf(row, splits, rules);
   let marks: RawRun[] | undefined;
   const last = segs[segs.length - 1];
@@ -727,10 +793,12 @@ function lineOf(row: Row, region: Region, rules: readonly PdfBox[], splits: Read
   ];
 }
 
-/** Cells of a table run, aligned to columns found across all its rows. */
-function alignCells(rows: readonly VLine[]): RawRun[][][] {
+type Column = { x: number; right: number };
+
+/** Columns found across a table run's rows: the spans of their cells, overlapping ones as one. */
+function tableColumns(rows: readonly VLine[]): Column[] {
   const spans = rows.flatMap((r) => r.segs.map((s) => ({ x: s.x, right: s.right }))).sort((a, b) => a.x - b.x);
-  const columns: Array<{ x: number; right: number }> = [];
+  const columns: Column[] = [];
   for (const s of spans) {
     const col = columns.find((c) => s.x <= c.right + 2 && s.right >= c.x - 2);
     if (col) {
@@ -738,17 +806,125 @@ function alignCells(rows: readonly VLine[]): RawRun[][][] {
       col.right = Math.max(col.right, s.right);
     } else columns.push({ ...s });
   }
-  columns.sort((a, b) => a.x - b.x);
+  return columns.sort((a, b) => a.x - b.x);
+}
+
+/** The column a piece of a row falls in, by its middle; the last one past the edge. */
+const columnFor = (columns: readonly Column[], x: number, right: number) => {
+  const mid = (x + right) / 2;
+  const k = columns.findIndex((c) => mid >= c.x - 2 && mid <= c.right + 2);
+  return k < 0 ? columns.length - 1 : k;
+};
+
+/** Cells of a table run, aligned to its columns. */
+function alignCells(rows: readonly VLine[], columns: readonly Column[]): RawRun[][][] {
   return rows.map((row) => {
     const cells: RawRun[][] = columns.map(() => []);
     for (const seg of row.segs) {
-      const mid = (seg.x + seg.right) / 2;
-      let k = columns.findIndex((c) => mid >= c.x - 2 && mid <= c.right + 2);
-      if (k < 0) k = columns.length - 1;
+      const k = columnFor(columns, seg.x, seg.right);
       cells[k] = cells[k].length ? (normalizeRuns([...cells[k], { text: ' ' }, ...seg.runs]) as RawRun[]) : seg.runs;
     }
     return cells;
   });
+}
+
+/**
+ * A line's items by the table's columns, or null when it is not a row of that table: some
+ * item far outside every column, or items of two columns run together (a sentence above a
+ * table is words a word space apart, a head row's heads stand apart). `least`: the columns
+ * it must reach.
+ */
+function itemsByColumn(line: VLine, columns: readonly Column[], least: number): PdfItem[][] | null {
+  const items = line.segs.flatMap((s) => s.items).filter((it) => it.str.trim()).flatMap(ocrWords);
+  if (!items.length) return null;
+  const size = line.size || 10;
+  const byCol: PdfItem[][] = columns.map(() => []);
+  let lastCol = -1;
+  let prev: PdfItem | undefined;
+  // Each column owns the space up to halfway to its neighbours: a head is wider than its figures.
+  const zone = (j: number) => [j ? (columns[j - 1].right + columns[j].x) / 2 : columns[0].x - size * 6, j < columns.length - 1 ? (columns[j].right + columns[j + 1].x) / 2 : columns[j].right + size * 6];
+  for (const it of items) {
+    const mid = it.x + it.w / 2;
+    const k = columns.findIndex((_, j) => mid >= zone(j)[0] && mid <= zone(j)[1]);
+    if (k < 0 || k < lastCol) return null;
+    // Two columns' words a word space apart are one phrase, unless placed by `ocrWords` (no real gaps).
+    if (prev && k !== lastCol && !(it.ocr && prev.ocr && prev.y === it.y && prev.size === it.size) && it.x - right(prev) < size * 0.5) return null;
+    byCol[k].push(it);
+    lastCol = k;
+    prev = it;
+  }
+  return byCol.filter((c) => c.length).length >= least ? byCol : null;
+}
+
+/** A line opened by an option letter, dotted or not ("B lateral"), or a numbered label ("(2) only", "14. Which…"). */
+const LABEL_START = /^(?:[(（]?[A-Ha-h][.)）．]?|[(（]?\d{1,2}[.)）．]|[(（](?:\d{1,2}|[ivx]{1,4})[)）])\s/;
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+const cellRuns = (items: readonly PdfItem[]): RawRun[] => (items.length ? itemRuns(items) : []);
+
+/**
+ * An OCR box holding several words, as words placed along it by their share of its letters:
+ * a scan's head row often comes as one box across the columns ("Labour (units) Machinery
+ * (units)"). A PDF's items keep their own places.
+ */
+function ocrWords(it: PdfItem): PdfItem[] {
+  if (!it.ocr || !/\S\s+\S/.test(it.str)) return [it];
+  const per = it.w / Math.max(1, it.str.length);
+  const out: PdfItem[] = [];
+  for (const m of it.str.matchAll(/\S+/g)) out.push({ ...it, str: m[0], x: it.x + (m.index ?? 0) * per, w: m[0].length * per });
+  return out;
+}
+
+/**
+ * A borderless table's own lines the gaps alone did not mark as rows (k-0661): its head
+ * above it (column heads standing apart, a stacked head's lines as one row) and the short
+ * lines that finish a cell ("(units)" under "Quantity demanded"). They join the table so its
+ * head and labels are not left as loose text before and between its rows.
+ */
+function widenTable(lines: VLine[], k: number, end: number, geo: Geometry): { start: number; end: number; extra: Map<VLine, VLine[]>; columns: Column[] } {
+  const extra = new Map<VLine, VLine[]>();
+  let columns = tableColumns(lines.slice(k, end));
+  // Options set out as cells ("C   vertical") are no table to widen; nor is a line opened by a label ("B lateral").
+  if (lines.slice(k, end).some((l) => LABEL_START.test(plain(l.cells?.[0] ?? l.segs[0]?.runs ?? []).trim() + ' '))) return { start: k, end, extra, columns };
+  const short = (l: VLine) => {
+    const t = plain(l.runs).trim();
+    return l.kind === 'text' && !l.labelled && !l.marks && t.length <= 24 && !/[.?!:;。？]$/.test(t) && !LABEL_START.test(`${t} `);
+  };
+  // Lines that finish a row's cell, between rows or (in brackets: "(units)") just after the last.
+  for (let j = end; j < lines.length; j++) {
+    const row = lines[j - 1];
+    const l = lines[j];
+    if (l.kind === 'cells' && !l.tableRow && l.page === row.page && row.y - l.y <= geo.step * 2) {
+      end = j + 1;
+      columns = tableColumns(lines.slice(k, end).filter((x) => x.kind === 'cells'));
+      continue;
+    }
+    if (!short(l) || l.page !== row.page || row.y - l.y > geo.step * 1.5 || !itemsByColumn(l, columns, 1)) break;
+    const next = lines[j + 1];
+    const more = next && next.kind === 'cells' && !next.tableRow && next.page === l.page && l.y - next.y <= geo.step * 2;
+    if (!more && !/^[(（]/.test(plain(l.runs).trim()) && plain(l.runs).trim().length > 12) break;
+    const host = [...lines.slice(k, j)].reverse().find((x) => x.kind === 'cells')!;
+    extra.set(host, [...(extra.get(host) ?? []), l]);
+    end = j + 1;
+  }
+  // The head above: up to three lines whose words stand in two columns or more, or a short
+  // line finishing such a head ("(units)" under it).
+  let start = k;
+  let wide = -1;
+  for (let n = 0; n < 3 && start > 0; n++) {
+    const l = lines[start - 1];
+    const below = lines[start];
+    if (l.kind !== 'text' || l.labelled || l.marks || l.page !== below.page || l.y - below.y > geo.step * 2.2) break;
+    const t = plain(l.runs).trim();
+    if (t.length > 120 || /[.?!:;。？]$/.test(t) || LABEL_START.test(`${t} `)) break;
+    if (itemsByColumn(l, columns, 2)) wide = start - 1;
+    else if (!(short(l) && itemsByColumn(l, columns, 1))) break;
+    start--;
+  }
+  // The head reaches up to its top line across two columns; a lone short line is no head.
+  start = wide >= 0 ? wide : k;
+  return { start, end, extra, columns };
 }
 
 interface Geometry {
@@ -782,25 +958,67 @@ function geometryOf(lines: readonly VLine[], fallback?: Geometry): Geometry {
 /** Tables, marks rows and wrapped lines inside one region. */
 function settle(lines: VLine[], geo: Geometry): VLine[] {
   // Runs of rows with several cells, close together, are a table; a lone one is a line.
+  const absorbed = new Set<VLine>();
   for (let k = 0; k < lines.length; ) {
-    if (lines[k].kind !== 'cells') {
+    if (lines[k].kind !== 'cells' || lines[k].tableRow) {
       k++;
       continue;
     }
     let end = k + 1;
-    while (end < lines.length && lines[end].kind === 'cells' && lines[end - 1].y - lines[end].y <= geo.step * 2) end++;
-    const run = lines.slice(k, end);
-    if (run.length >= 2) {
-      const cells = alignCells(run);
-      const left = Math.min(...run.map((l) => l.x));
-      run.forEach((line, j) => {
-        line.cells = cells[j];
-        line.depthX = left;
-        line.runs = normalizeRuns(cells[j].flatMap((c, n) => [...(n ? [{ text: '\t' }] : []), ...(c.length ? c : [])])) as RawRun[];
-      });
-    } else run[0].kind = 'text';
-    k = end;
+    while (end < lines.length && lines[end].kind === 'cells' && !lines[end].tableRow && lines[end - 1].y - lines[end].y <= geo.step * 2) end++;
+    if (end - k < 2) {
+      lines[k].kind = 'text';
+      k = end;
+      continue;
+    }
+    const wide = widenTable(lines, k, end, geo);
+    const rows = lines.slice(k, wide.end).filter((l) => l.kind === 'cells');
+    const cells = alignCells(rows, wide.columns);
+    // The head's lines, as one row of cells.
+    const head = lines.slice(wide.start, k);
+    if (head.length) {
+      const parts = head.map((l) => itemsByColumn(l, wide.columns, 1) ?? wide.columns.map(() => []));
+      const headCells = wide.columns.map((_, c) =>
+        parts.reduce<RawRun[]>((acc, p) => (p[c].length ? (acc.length ? (normalizeRuns([...acc, { text: ' ' }, ...cellRuns(p[c])]) as RawRun[]) : cellRuns(p[c])) : acc), []),
+      );
+      const top = head[0];
+      top.kind = 'cells';
+      top.segs = head.flatMap((l) => l.segs);
+      rows.unshift(top);
+      cells.unshift(headCells);
+      for (const l of head.slice(1)) absorbed.add(l);
+    }
+    rows.forEach((row, j) => {
+      for (const l of wide.extra.get(row) ?? []) {
+        const by = itemsByColumn(l, wide.columns, 1);
+        by?.forEach((items, c) => {
+          if (items.length) cells[j][c] = cells[j][c].length ? (normalizeRuns([...cells[j][c], { text: ' ' }, ...cellRuns(items)]) as RawRun[]) : cellRuns(items);
+        });
+        absorbed.add(l);
+      }
+    });
+    // A head stacked on several rows ("Price of 1 unit of" over "AUD"): one row, when figures follow.
+    let heads = 0;
+    while (heads < rows.length && !/\d/.test(cells[heads].map((c) => plain(c)).join(' '))) heads++;
+    // Only when the lower lines finish the heads ("AUD", "(unit)"), not a row of sub-heads of their own.
+    const finishes = cells.slice(1, heads).every((row) => row.every((c) => wordCount(plain(c)) <= 3 || /^[(（a-z]/.test(plain(c).trim())));
+    const labelled = cells.slice(0, heads).some((row) => row.some((c) => LABEL_START.test(`${plain(c).trim()} `)));
+    if (heads >= 2 && heads <= 3 && heads < rows.length && finishes && !labelled) {
+      const merged = cells[0].map((_, c) => cells.slice(0, heads).reduce<RawRun[]>((acc, row) => (row[c].length ? (acc.length ? (normalizeRuns([...acc, { text: ' ' }, ...row[c]]) as RawRun[]) : row[c]) : acc), []));
+      for (const l of rows.slice(1, heads)) absorbed.add(l);
+      rows[0].segs = rows.slice(0, heads).flatMap((l) => l.segs);
+      rows.splice(1, heads - 1);
+      cells.splice(0, heads, merged);
+    }
+    const left = Math.min(...rows.map((l) => l.x));
+    rows.forEach((line, j) => {
+      line.cells = cells[j];
+      line.depthX = left;
+      line.runs = normalizeRuns(cells[j].flatMap((c, n) => [...(n ? [{ text: '\t' }] : []), ...(c.length ? c : [])])) as RawRun[];
+    });
+    k = wide.end;
   }
+  if (absorbed.size) lines = lines.filter((l) => !absorbed.has(l));
 
   const out: VLine[] = [];
   for (const line of lines) {
@@ -869,7 +1087,7 @@ function pictureOptionSets(regions: VLine[][]): VLine[][] {
       for (const [i] of set) {
         const { line, region, seg } = letters[i];
         if (split.has(seg)) continue;
-        const own = line.segs.map((s) => ({ ...line, kind: 'text' as const, x: s.x, bodyX: s.x, right: s.right, runs: s.runs, segs: [s], rowItem: true, depthX: left, cells: undefined }));
+        const own = line.segs.map((s) => ({ ...line, kind: 'text' as const, x: s.x, bodyX: s.x, right: s.right, runs: s.runs, segs: [s], rowItem: true, depthX: left, cells: undefined, tableRow: undefined }));
         line.segs.forEach((s, k) => split.set(s, own[k]));
         region.splice(region.indexOf(line), 1, ...own);
       }
@@ -889,7 +1107,11 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
       // Labels inside a figure (axes, curve names) are part of the picture.
       return !figures.some((f) => contains(f, it.x + it.w / 2, it.y + it.size * 0.3, 1));
     });
-    return { page, rows: rowsOf(items), figures, rules };
+    // Ruled tables are read by their rules (k-0661); a grid a picture overlaps is the picture's.
+    const grids = ruledGrids(rules, items, page).filter((g) => !figures.some((f) => overlaps(f, g.box, -2)));
+    const inGrid = (it: PdfItem) => grids.some((g) => contains(g.box, it.x + it.w / 2, it.y + it.size * 0.3));
+    const rows = [...rowsOf(items.filter((it) => !inGrid(it))), ...grids.flatMap((g) => gridRows(g))].sort((a, b) => b.top - a.top);
+    return { page, rows, figures, rules };
   });
   const noise = noiseRows(prepared, options.tolerance);
   const textPages = prepared.filter((p) => p.rows.length).length;
@@ -947,6 +1169,7 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
       runs,
       marginDepth: Math.max(0, Math.round(((line.depthX ?? line.x) - geo.margin) / (geo.bodySize * 2))),
       ...(line.cells ? { cells: line.cells } : {}),
+      ...(line.tableRow ? { tableRow: line.tableRow } : {}),
       ...(pageBreak ? { pageBreak } : {}),
     });
   }
