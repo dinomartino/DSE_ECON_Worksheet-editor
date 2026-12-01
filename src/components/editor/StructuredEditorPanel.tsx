@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { DrawOnDiagramButton } from '@/components/diagramAnswer/DrawAnswerButtons';
 import { editTargetKey, flattenBlocks } from '@/model/edits';
 import { ANSWER_DIAGRAM_WIDTH_PX, createAnswerDiagram, createParagraphBlock, createPart, createSubPart } from '@/model/factories';
 import { answerBlocksOf, moveAnswerBlockToPoint, withAnswerBlocks, type AnswerOwner } from '@/model/answerBlocks';
@@ -140,23 +141,27 @@ function AnswerBlocks<T extends AnswerOwner & { answer?: BiText }>({
    * marking points are optional, folded below (`MarkSchemeEditor`).
    */
   return (
-    <BlockEditor
-      blocks={answerBlocksOf(leaf)}
-      onChange={(blocks) => onChange(withAnswerBlocks(leaf, blocks))}
-      label={m.answerBlocks}
-      labelHint={m.answerBlocksHint}
-      figureWidth={ANSWER_DIAGRAM_WIDTH_PX}
-      answer
-      lead={
-        <ExcerptRow
-          marker="¶"
-          text={biExcerpt(leaf.answer, language)}
-          emptyHint={m.answerEmpty}
-          targetKey={editTargetKey(target)}
-          teacherOnly
-        />
-      }
-    />
+    <>
+      <BlockEditor
+        blocks={answerBlocksOf(leaf)}
+        onChange={(blocks) => onChange(withAnswerBlocks(leaf, blocks))}
+        label={m.answerBlocks}
+        labelHint={m.answerBlocksHint}
+        figureWidth={ANSWER_DIAGRAM_WIDTH_PX}
+        answer
+        lead={
+          <ExcerptRow
+            marker="¶"
+            text={biExcerpt(leaf.answer, language)}
+            emptyHint={m.answerEmpty}
+            targetKey={editTargetKey(target)}
+            teacherOnly
+          />
+        }
+      />
+      {/* ✦ Draw on the diagram (k-0654): develop builds only, where there is a diagram to draw on. */}
+      <DrawOnDiagramButton target={target} />
+    </>
   );
 }
 
