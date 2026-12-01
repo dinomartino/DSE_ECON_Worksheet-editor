@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { scopeFromSelection, scopeLabel } from './scope';
 import type { AiScope } from './types';

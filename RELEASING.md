@@ -97,7 +97,7 @@ gh release edit vX.Y.Z --draft=false --latest --notes-file /tmp/notes.md
 "Release" means the whole sequence including this step; a release instruction is
 already the sign-off on the version.
 
-**What a release hides.** The Release workflow builds with `NEXT_PUBLIC_RELEASE_BUILD=1`
+**What a release hides.** (A plain build made from `main` hides the own-key ✦ AI too: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, read as `buildChannel.ts:MAIN_BUILD`, k-0666.) The Release workflow builds with `NEXT_PUBLIC_RELEASE_BUILD=1`
 (`src/platform/buildChannel.ts`), and nothing else sets it: a feature that is built and on
 `develop` but not shipped hides itself in that build and shows in every other one (`npm run
 dev`, CI, a desktop preview). Today that is the Question studio (k-0499): the release has no

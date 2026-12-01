@@ -33,6 +33,16 @@ describe('which build this is', () => {
   });
 });
 
+describe('build branch (k-0666)', () => {
+  it('names the branch from git, else from the CI ref, else nothing', async () => {
+    const { buildBranchName } = await import('./buildChannel');
+    expect(buildBranchName('main\n', undefined)).toBe('main');
+    expect(buildBranchName('develop', 'main')).toBe('develop');
+    expect(buildBranchName('HEAD', 'main')).toBe('main');
+    expect(buildBranchName(undefined, undefined)).toBe('');
+  });
+});
+
 describe('who sets the flag', () => {
   const read = (file: string) => readFileSync(join(__dirname, '../..', file), 'utf8');
 

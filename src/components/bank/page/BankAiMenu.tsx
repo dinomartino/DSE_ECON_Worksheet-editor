@@ -1,6 +1,6 @@
 'use client';
 
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useEffect, useRef, useState } from 'react';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
 import { ProviderFooter } from '@/components/ai/ProviderFooter';

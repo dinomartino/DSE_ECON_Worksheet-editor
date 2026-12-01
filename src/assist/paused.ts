@@ -1,4 +1,4 @@
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 
 /**
  * Verbs built and registered but hidden from teachers until the AI is good enough: the
@@ -10,7 +10,7 @@ export const PAUSED_VERBS: ReadonlySet<string> = new Set(['write.answers', 'crea
 let paused: ReadonlySet<string> = PAUSED_VERBS;
 
 export function isPaused(verbId: string): boolean {
-  if (!OWN_KEY_AI_ENABLED) return true; // the own-key AI is hidden as a whole (ai/launch.ts)
+  if (!OWN_KEY_AI_ENABLED) return true; // the own-key AI is hidden as a whole (platform/ownKeyAi.ts)
   for (let id = verbId; ; id = id.slice(0, id.lastIndexOf('.'))) {
     if (paused.has(id)) return true;
     if (!id.includes('.')) return false;

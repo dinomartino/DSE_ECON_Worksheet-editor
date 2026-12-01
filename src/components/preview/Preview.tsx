@@ -1,6 +1,6 @@
 "use client";
 
-import { OWN_KEY_AI_ENABLED } from "@/ai/launch";
+import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
 import { AiMadeChip } from "./AiMadeChip";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";

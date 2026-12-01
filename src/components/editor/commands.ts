@@ -1,4 +1,4 @@
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { openAi } from '@/assist/menuStore';
 import { isMacPlatform } from '@/components/settings/shortcut';
 import { resolveMessages, sideOf, type Catalogue, type Messages } from '@/i18n/catalogue';

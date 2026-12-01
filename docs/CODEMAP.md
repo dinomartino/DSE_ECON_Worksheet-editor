@@ -298,6 +298,7 @@ Invariants:
 
 ## platform / desktop
 
+- `src/platform/buildChannel.ts:MAIN_BUILD` · `:buildBranchName` — a build made from `main` (`next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH`); `src/platform/ownKeyAi.ts:OWN_KEY_AI_ENABLED` = `!RELEASE_BUILD && !MAIN_BUILD`: own-key ✦ AI on in develop, hidden in release and main builds (k-0666).
 - `src/platform/buildChannel.ts:RELEASE_BUILD` — whether this is a release build (the Release workflow's, `NEXT_PUBLIC_RELEASE_BUILD=1`), a build-time constant; a feature built but not shipped hides itself in a release and nowhere else (the Question studio, `src/questionStudio/trial.ts:studioDefaultOn`)
 - `src/platform/index.ts:isDesktop` · `:saveFile` · `:pickTextFile` · `:pickFile` · `:printPage` · `:revealFile` · `:openFolder` · `:exportsFolder` · `:openExternal`
 - `src/platform/index.ts:chooseSavePath` · `:savePdf` — desktop PDF: the save sheet, then the shell's `print_to_pdf` command

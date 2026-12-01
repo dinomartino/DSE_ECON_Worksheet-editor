@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import type { NextConfig } from 'next';
 import { checkMentorOrigin } from './src/ai/mentorOrigin';
-import { RELEASE_BUILD } from './src/platform/buildChannel';
+import { RELEASE_BUILD, buildBranchName } from './src/platform/buildChannel';
 
 // Static export. The app is browser-only by design (see AGENTS.md): no server runtime,
 // no API routes, everything renders client-side. `out/` is both what Vercel serves and
@@ -30,9 +30,21 @@ function buildSha(): string {
   }
 }
 
+// The branch the build is made from: a build from `main` hides what is not shipped, like a
+// release build (`MAIN_BUILD`, src/platform/buildChannel.ts).
+function buildBranch(): string {
+  let head: string | undefined;
+  try {
+    head = execSync('git rev-parse --abbrev-ref HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  } catch {
+    head = undefined;
+  }
+  return buildBranchName(head, process.env.GITHUB_REF_NAME);
+}
+
 const nextConfig: NextConfig = {
   output: 'export',
-  env: { NEXT_PUBLIC_BUILD_SHA: buildSha() },
+  env: { NEXT_PUBLIC_BUILD_SHA: buildSha(), NEXT_PUBLIC_BUILD_BRANCH: buildBranch() },
   // next/image has no optimiser without a server; the app ships its own <img> paths.
   images: { unoptimized: true },
 };

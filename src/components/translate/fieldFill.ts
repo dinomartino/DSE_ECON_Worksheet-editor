@@ -1,4 +1,4 @@
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { isAiError, type AiErrorInfo, type ProviderId } from '@/ai/types';
 import type { TermCheck } from '@/glossary/types';
 import { isRichTextEmpty } from '@/model/text';

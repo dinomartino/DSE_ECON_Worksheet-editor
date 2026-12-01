@@ -1,6 +1,6 @@
 'use client';
 
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useEffect } from 'react';
 import { openAi } from '@/assist/menuStore';
 import { isModalLayerOpen } from '@/components/ui/modalLayer';

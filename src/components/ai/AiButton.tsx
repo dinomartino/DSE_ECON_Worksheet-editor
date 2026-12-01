@@ -1,6 +1,6 @@
 'use client';
 
-import { OWN_KEY_AI_ENABLED } from '@/ai/launch';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useSyncExternalStore } from 'react';
 import { openAi, useAiMenu } from '@/assist/menuStore';
 import { useUntranslatedCount } from '@/components/editor/useUntranslatedCount';

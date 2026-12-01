@@ -13,3 +13,20 @@
  * `process.env.NEXT_PUBLIC_RELEASE_BUILD`: Next replaces that form only.
  */
 export const RELEASE_BUILD: boolean = process.env.NEXT_PUBLIC_RELEASE_BUILD === '1';
+
+/**
+ * Was this build made from the `main` branch (k-0666, u-exr0)? `main` is what ships, so a
+ * plain `npm run build` on `main` is a release in all but name: what is on `develop` but not
+ * shipped must hide there too, not only in the Release workflow's build. `next.config.ts`
+ * reads the branch when Next builds (git, or `GITHUB_REF_NAME` in CI where HEAD is detached)
+ * and sets `NEXT_PUBLIC_BUILD_BRANCH`; with none (tests, `npm run dev`, a worktree on a
+ * feature branch, a tarball) this is `false`. Same inlining rule as above.
+ */
+export const MAIN_BUILD: boolean = process.env.NEXT_PUBLIC_BUILD_BRANCH === 'main';
+
+/** The branch a build was made from, from `git rev-parse --abbrev-ref HEAD` or the CI ref; '' when unknown or detached. */
+export function buildBranchName(gitHead: string | undefined, ciRef: string | undefined): string {
+  const head = (gitHead ?? '').trim();
+  if (head && head !== 'HEAD') return head;
+  return (ciRef ?? '').trim();
+}
