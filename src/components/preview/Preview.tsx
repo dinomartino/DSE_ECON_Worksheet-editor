@@ -502,10 +502,9 @@ function richNodes(
    * The prompt each empty side shows. A cell takes the compact form for the reason
    * `compactPlaceholder` records: the long one wraps and changes the row's height.
    *
-   * A middle dot rather than a truncated sentence — it reads as "there is a field
-   * here", fits the narrowest figure column at any font size, and cannot be mistaken
-   * for content the way an abbreviated instruction ("Add English…") could in a figure
-   * column. A quiet field's short prompt is safe: it is grey and sits beside its marker.
+   * A cell shows no text at all (u-heh2: the middle dot is gone) — it looks as it
+   * prints; the hover tint and focus ring mark it as a field. A quiet field's short
+   * prompt is safe: it is grey and sits beside its marker.
    */
   const pm = resolveMessages(PREVIEW_MESSAGES, uiLanguage());
   /** A floating prompt sits beside text, so it takes the short form (long one as its title). */
@@ -515,7 +514,9 @@ function richNodes(
         ? [pm.addEnglishLong, pm.addEnglishShort]
         : [pm.addChineseLong, pm.addChineseShort];
     if (silent) return "\u200B";
-    return compactPlaceholder ? "·" : quietPrompt || floating ? short : long;
+    // A cell shows no prompt: a zero-width space holds the line so the empty cell keeps
+    // its height and stays a click target (u-heh2).
+    return compactPlaceholder ? "\u200B" : quietPrompt || floating ? short : long;
   };
 
   if (language === "en" || language === "zh") {
@@ -624,7 +625,7 @@ function segmentNodes(
 /*
  * Only the text that stands for a whole item (a stem, heading, note, title) keeps the
  * full blue prompt. Everything that hangs under a question's stem is quiet (short, grey)
- * so an empty question still reads as its shape; table cells keep their own "·".
+ * so an empty question still reads as its shape; table cells show no prompt.
  */
 const QUIET_PROMPT_STYLES: ReadonlySet<NodeStyle> = new Set<NodeStyle>([
   "MCQ Option",

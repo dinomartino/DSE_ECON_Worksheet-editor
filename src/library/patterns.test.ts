@@ -306,23 +306,38 @@ describe('the editor 題庫 tab’s 題型 filter', () => {
       { name: 'PED and total revenue', typeId: LQPm, count: 1 },
     ]);
     expect(tabPatternChoices(rows, 'C.ped', LQPm, 'open')).toEqual([{ name: 'PED and total revenue', typeId: LQPm, count: 1 }]);
-    // Under a coarse topic, or one with no 題型 in use: nothing to offer.
-    expect(tabPatternChoices(rows, 'C', '', 'open')).toEqual([]);
+    // A sub-topic with no 題型 in use: nothing to offer.
     expect(tabPatternChoices(rows, 'C.intervention', '', 'open')).toEqual([]);
+  });
+
+  // k-0664: since k-0569 the Topic select holds MCQ-view codes (a section, an MCQ topic), and the
+  // 題型 select was offered only under an EDB sub-topic, i.e. only after a row's 題型 link.
+  it('offers the 題型 under a section, an MCQ topic, or no topic at all, one choice per kind', () => {
+    const both = [
+      { name: 'PED and total revenue', typeId: MCQPm, count: 1 },
+      { name: 'PED and total revenue', typeId: LQPm, count: 1 },
+    ];
+    expect(tabPatternChoices(rows, '', '', 'open')).toEqual(both);
+    expect(tabPatternChoices(rows, 'C', '', 'open')).toEqual(both);
+    expect(tabPatternChoices(rows, 'C', LQPm, 'open')).toEqual([both[1]]);
+    expect(tabPatternChoices(rows, 'D', '', 'open')).toEqual([]);
   });
 
   it('narrows the list, by type too when one is set', () => {
     const roots = (filters: TabFilters) => visibleGroups(rows, filters, ctx).map((entry) => entry.group.rootId);
     expect(roots(f({ topic: 'C.ped', pattern: 'PED and total revenue' }))).toEqual(['q1', 'q3']);
     expect(roots(f({ topic: 'C.ped', typeId: LQPm, pattern: 'PED and total revenue' }))).toEqual(['q3']);
-    // A 題型 left over under a coarse topic narrows nothing.
-    expect(roots(f({ topic: 'C', pattern: 'PED and total revenue' }))).toHaveLength(6);
+    // Under a section or no topic it narrows the same, kinds kept apart.
+    expect(roots(f({ topic: 'C', pattern: 'PED and total revenue' }))).toEqual(['q1', 'q3']);
+    expect(roots(f({ pattern: 'PED and total revenue' }))).toEqual(['q1', 'q3']);
+    expect(roots(f({ typeId: MCQPm, pattern: 'PED and total revenue' }))).toEqual(['q1']);
+    expect(roots(f({ topic: 'D', pattern: 'PED and total revenue' }))).toEqual([]);
   });
 
   it('is a filter of its own: listed, cleared alone, and cleared with its topic', () => {
     const filters = f({ topic: 'C.ped', pattern: 'PED and total revenue' });
     expect(activeFilters(filters, ctx)).toEqual(['pattern', 'topic']);
-    expect(activeFilters(f({ topic: 'C', pattern: 'x' }), ctx)).toEqual(['topic']);
+    expect(activeFilters(f({ topic: 'C', pattern: 'x' }), ctx)).toEqual(['pattern', 'topic']);
     expect(clearFilter(filters, 'pattern')).toEqual(f({ topic: 'C.ped' }));
     expect(clearFilter(filters, 'topic')).toEqual(NO_FILTERS);
     expect(blockingFilter(rows, f({ topic: 'C.ped', typeId: LQPm, pattern: 'Nothing like it' }), ctx)).toBe('pattern');

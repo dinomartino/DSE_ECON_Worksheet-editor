@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyseLines, buildImport, readDocx, type ImageRef } from '.';
 import { A4_SECT, abstractNum, chart, chartPart, makeDocx, num, p, para, pieSeries, r, ruledLine, shape, shapeGroup } from './fixtures/docx';
-import { applyOps } from '@/importCheck/ops';
 import { checkPaper, checkReview, materializeBatch } from '@/importCheck/run';
 import { createWorksheet } from '@/model/factories';
 
@@ -147,28 +146,24 @@ describe('Word shape drawings as pictures (k-0498)', () => {
 });
 
 describe('picture options drawn as one figure (k-0498)', () => {
-  it('a drawing that letters four graphs A–D is offered as an MC question, its blank options left alone', async () => {
+  it('a drawing that letters four graphs A–D comes in as an MC question, its blank options left alone', async () => {
     const graph = (x: number, letter: string) => [shape(x, 20, 0, 80), shape(x, 100, 80, 0), shape(x + 10, 30, 60, 60), shape(x, 0, 20, 20, { text: label(`${letter}.`) })];
     const figure = shapeGroup(['A', 'B', 'C', 'D'].flatMap((l, k) => graph(k * 100, l)), 400, 110);
     const got = await read(para('1.\tA tax is imposed. Which of the following diagrams shows its effect?') + p(figure) + para('2.\tWhich of the following is a free good?') + ['A.\tair', 'B.\tbread', 'C.\twater', 'D.\trice'].map((t) => para(t)).join(''));
     expect(got.lines.find((l) => l.image)!.image).toMatchObject({ drawn: 'shapes', optionLetters: true });
     const analysis = analyseLines(got);
     const batch = buildImport(analysis);
+    // MC on import (t-npkh): the options are the drawing's letters, so the check has no MC to offer.
     const found = checkReview(analysis, batch, batch, { maxWidthPx: 605 });
-    const offer = found.find((f) => f.kind === 'mcAsWritten');
-    expect(offer?.q).toBe(0);
+    expect(found.filter((f) => f.kind === 'mcAsWritten')).toEqual([]);
     // Made MC: four blank options under the figure are not "0 options".
-    const questions = applyOps(materializeBatch(batch), [offer!.fix && 'op' in offer!.fix ? offer!.fix.op : fail()]).questions;
+    const questions = materializeBatch(batch);
     expect(questions[0].type).toBe('mcq');
     const worksheet = { ...createWorksheet(), questions, flow: questions.map((q) => ({ type: 'question' as const, id: q.id })) };
     const left = checkPaper(worksheet, { name: 'invented.docx', read: got, analysis }, { maxWidthPx: 605 }).findings;
     expect(left.filter((f) => f.q === 0).map((f) => f.kind)).toEqual([]);
   });
 });
-
-const fail = (): never => {
-  throw new Error('no fix offered');
-};
 
 describe('Word charts as pictures (k-0498)', () => {
   it('draws a pie chart from its part', async () => {

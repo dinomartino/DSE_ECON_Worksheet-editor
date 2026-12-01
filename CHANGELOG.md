@@ -340,6 +340,8 @@ a version heading is edited afterwards.
   <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
 
 ### Changed
+- **Empty table cells are blank.** The small "·" that marked an empty cell is gone; an empty cell now looks the way it prints, and still takes a click to type in.
+  <!-- zh: **空白的表格儲存格不再顯示「·」。** 外觀與列印出來一致，仍可直接點擊輸入。 -->
 - **Diagrams in an answer print in the answer colour.** A diagram you put in a model answer or a
   marking point now takes the answer colour, as the answer's words and tables do: its lines,
   curves and letters, on the Teacher page, in the Marking scheme, in Word, in the PDF and in Copy
@@ -444,6 +446,10 @@ a version heading is edited afterwards.
   empty options and the picture in the question, so the answer key gives it its answer. The review
   step marks it to check.
   <!-- zh: **選項畫在圖片內的 MC 題會匯入為 MC 題。** 題目問「以下哪一項……」而四個圖表的 A–D 字母印在圖片內、沒有選項文字時，以往會匯入成文字題。現在會匯入為有四個空白選項的 MC 題，圖片留在題目內，答案表亦會為它填上答案。檢查步驟會標示此題以供核對。 -->
+- **The 題庫 tab's 題型 menu is there from the start.** It used to appear only after you clicked
+  a question's 題型 name. Now it is always under the filters, with or without a topic chosen,
+  grouped into MCQ and LQ, and picking one shows only questions of that kind.
+  <!-- zh: **「題庫」分頁的題型選單一開始就會顯示。** 以往要先按某題目的題型名稱才會出現。現在不論有否選擇課題，它都會顯示在篩選器下方，並分為 MCQ 與 LQ；選擇其一只會顯示該類題目。 -->
 - **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
   a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
   merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,

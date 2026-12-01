@@ -112,7 +112,8 @@ describe('the empty-cell field', () => {
     // A stem or a heading has the width of the text column, so the long prompt fits and
     // is more useful. `compactPlaceholder` is the cell's own opt-in and still drives
     // the short prompt alone.
-    expect(PREVIEW).toMatch(/compactPlaceholder \? "·"/);
+    expect(PREVIEW).toMatch(/compactPlaceholder \? "\\u200B"/);
+    expect(PREVIEW).not.toMatch(/compactPlaceholder \? "·"/);
   });
 
   it('separates filling the width from shortening the prompt', () => {

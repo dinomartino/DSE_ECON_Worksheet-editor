@@ -2,13 +2,14 @@ import { cleanClasses, dateOfUse } from '@/model/classes';
 import { flowItemLabel } from '@/model/flow';
 import { rootIdOf } from '@/model/lineage';
 import { computeNumbering } from '@/model/numbering';
-import { holdsPatterns } from '@/model/patterns';
+import { listQuestionTypes } from '@/registry';
+import { samePatternName } from '@/model/patterns';
 import { bankTopicHeading as topicHeading } from '@/model/mcqView';
 import { distinctDocLabels } from './docLabels';
 import type { Worksheet } from '@/model/types';
 import { classRefs, type ClassRef } from './cohort';
 import { groupRows } from './group';
-import { listPatterns, rowHasPatternName } from './patterns';
+import { listPatterns, patternUnder, rowHasPatternNameUnder } from './patterns';
 import { searchRows } from './search';
 import type { BankGroup, BankQuery, BankRow } from './types';
 
@@ -42,16 +43,16 @@ export interface TabFilters {
   notUsedWithClass: boolean;
   from: FromFilter;
   /**
-   * One 題型 by name under `topic` (a sub-topic); '' = any. Any type carrying the name
-   * matches, unless `typeId` narrows it. Ignored when `topic` holds no 題型.
+   * One 題型 by name, under whatever sub-topics `topic` covers (any when no topic); '' = any.
+   * Any type carrying the name matches, unless `typeId` narrows it.
    */
   pattern: string;
 }
 
 export const NO_FILTERS: TabFilters = { text: '', topic: '', typeId: '', marks: 'any', notUsedWithClass: false, from: 'all', pattern: '' };
 
-/** The 題型 filter in force: a name under a sub-topic, else none. */
-const patternFilter = (filters: TabFilters) => (filters.pattern && holdsPatterns(filters.topic) ? filters.pattern : '');
+/** The 題型 filter in force: a name, under the Topic filter's sub-topics (any when no topic). */
+const patternFilter = (filters: TabFilters) => filters.pattern;
 
 /** What the open paper contributes: its id (left out of the bank) and its classes. */
 export interface TabContext {
@@ -101,7 +102,7 @@ export function visibleGroups(rows: readonly BankRow[], filters: TabFilters, ctx
   const admitted = new Set(
     searchRows(base, tabQuery(filters, ctx))
       .filter((row) => filters.from !== 'banks' || row.docKind === 'bank')
-      .filter((row) => !patternFilter(filters) || rowHasPatternName(row, filters.topic, filters.pattern))
+      .filter((row) => !patternFilter(filters) || rowHasPatternNameUnder(row, filters.topic, filters.pattern))
       .map(rowKey),
   );
   return groupRows(base).flatMap((group) => {
@@ -187,10 +188,10 @@ export function topicName(code: string): string {
 }
 
 /**
- * The 題型 the tab's 題型 select offers for a sub-topic: those questions outside the open
- * paper carry there (of `typeId` when set), one choice per 題型, so per kind (k-0651: an MCQ
- * and an LQ 題型 of one name are two choices), MCQ first, then by name. Empty for a coarse
- * topic or none.
+ * The 題型 the tab's 題型 select offers: those questions outside the open paper carry under
+ * the Topic filter (an EDB sub-topic, a view code, or no topic: all), of `typeId` when set,
+ * one choice per 題型, so per kind (k-0651: an MCQ and an LQ 題型 of one name are two
+ * choices), MCQ first, then by name.
  */
 export function tabPatternChoices(
   rows: readonly BankRow[],
@@ -198,8 +199,17 @@ export function tabPatternChoices(
   typeId: string,
   openDocId: string,
 ): Array<{ name: string; typeId: string; count: number }> {
-  if (!holdsPatterns(topic)) return [];
-  return listPatterns(bankRowsBesides(rows, openDocId), { patterns: [] }, { topic, ...(typeId ? { typeId } : {}) })
-    .filter((item) => item.topic === topic && item.count > 0)
-    .map((item) => ({ name: item.name, typeId: item.typeId, count: item.count }));
+  // Every 題型 in use, under whatever sub-topics the Topic filter covers (k-0664: a view
+  // code or no topic at all, not only an EDB sub-topic). One choice per kind and name.
+  const out: Array<{ name: string; typeId: string; count: number }> = [];
+  const items = listPatterns(bankRowsBesides(rows, openDocId), { patterns: [] }, typeId ? { typeId } : {});
+  for (const item of items) {
+    if (item.count === 0 || !patternUnder(item.topic, topic)) continue;
+    const own = out.find((choice) => choice.typeId === item.typeId && samePatternName(choice.name, item.name));
+    if (own) own.count = Math.max(own.count, item.count);
+    else out.push({ name: item.name, typeId: item.typeId, count: item.count });
+  }
+  const kinds = listQuestionTypes().map((type) => type.id);
+  const rank = (id: string) => (kinds.includes(id) ? kinds.indexOf(id) : kinds.length);
+  return out.sort((a, b) => rank(a.typeId) - rank(b.typeId) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }

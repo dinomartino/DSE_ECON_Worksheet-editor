@@ -1,4 +1,5 @@
 import { cleanPatternName, holdsPatterns, parsePatternTag, patternTag, samePatternName, withPattern } from '@/model/patterns';
+import { matchesBankTopic } from '@/model/mcqView';
 import { TOPICS, topicOf } from '@/model/topics';
 import { listQuestionTypes } from '@/registry';
 import type { PatternRegistry } from '@/storage/patterns';
@@ -211,6 +212,24 @@ export const thenEdit =
 /** Whether the row carries the named 題型 under the sub-topic, whatever its type. */
 export function rowHasPatternName(row: Pick<BankRow, 'tags'>, topic: string, name: string): boolean {
   return rowPatterns(row, topic).some((own) => samePatternName(own, name));
+}
+
+/**
+ * Whether a pattern's sub-topic falls under the tab's Topic filter: any topic when none is
+ * set, the sub-topic itself, else a view code (k-0569: a section or an MCQ topic) reading it.
+ */
+export function patternUnder(patternTopic: string, filterTopic: string): boolean {
+  if (!filterTopic) return true;
+  if (holdsPatterns(filterTopic)) return patternTopic === filterTopic;
+  return matchesBankTopic([patternTopic], filterTopic);
+}
+
+/** Whether the row carries the named 題型 under any sub-topic the Topic filter ('' = any) covers. */
+export function rowHasPatternNameUnder(row: Pick<BankRow, 'tags'>, filterTopic: string, name: string): boolean {
+  return row.tags.some((tag) => {
+    const ref = parsePatternTag(tag);
+    return ref !== undefined && samePatternName(ref.name, name) && patternUnder(ref.topic, filterTopic);
+  });
 }
 
 /**
