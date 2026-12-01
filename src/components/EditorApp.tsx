@@ -49,6 +49,8 @@ import { devReportAvailable } from '@/devReport/available';
 import { installDevLog } from '@/devReport/install';
 import { isPanelOnlyDiagram } from '@/model/diagram';
 import { usePageDrafts } from '@/components/studio/panel/PageDrafts';
+import { DrawAnswerDialog } from '@/components/diagramAnswer/DrawAnswerDialog';
+import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
 
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
 const openBank = () => useBankSession.getState().openBank();
@@ -166,6 +168,20 @@ export function EditorApp({
    * edit would then be applied on top of a stale base.
    */
   const [drawingBlockId, setDrawingBlockId] = useState<string | undefined>();
+  // ✦ Draw the answer (k-0654): its dialog owns the keys while open; "Accept and edit" opens the drawn diagram.
+  const drawAnswerOpen = useDrawAnswer((st) => st.state.phase !== 'idle');
+  useEffect(
+    () =>
+      useDrawAnswer.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        // After every listener: a canvas already showing that diagram takes the request itself.
+        queueMicrotask(() => {
+          const request = useDrawAnswer.getState().openCanvas;
+          if (request) setDrawingBlockId(request.blockId);
+        });
+      }),
+    [],
+  );
   const foundDrawingBlock = drawingBlockId
     ? findDiagramBlock(worksheet, drawingBlockId)
     : undefined;
@@ -791,8 +807,11 @@ export function EditorApp({
             block={drawingBlock}
             onChange={(next) => replaceBlock(next.id, next)}
             onClose={() => setDrawingBlockId(undefined)}
+            keysSuspended={drawAnswerOpen}
           />
         ))}
+      {/* ✦ Draw the answer's proposal (k-0654), over the canvas when it was opened from there. */}
+      <DrawAnswerDialog />
     </div>
   );
 }

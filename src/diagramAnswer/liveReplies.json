@@ -1,0 +1,679 @@
+{
+ "demand-rise": {
+  "prompt": "k0654.1",
+  "credits": 10.67,
+  "reply": {
+   "steps": [
+    {
+     "op": "shift",
+     "curve": "D",
+     "dir": "right",
+     "size": "medium",
+     "label": "D_1",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2",
+      "m1"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "E_1",
+     "labelZh": "",
+     "a": "D_1",
+     "b": "S",
+     "xTick": "Q_1",
+     "yTick": "P_1",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a3",
+      "m2"
+     ]
+    },
+    {
+     "op": "change",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "Q0",
+     "b": "E_1",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [
+      "x",
+      "y"
+     ],
+     "from": [
+      "a3"
+     ]
+    }
+   ],
+   "skipped": [
+    {
+     "from": "a1",
+     "why": "words only"
+    }
+   ]
+  }
+ },
+ "unit-tax": {
+  "prompt": "k0654.1",
+  "credits": 7.35,
+  "reply": {
+   "steps": [
+    {
+     "op": "shift",
+     "curve": "S",
+     "dir": "up",
+     "size": "medium",
+     "label": "S+t",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a1",
+      "m1"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "D",
+     "b": "S+t",
+     "xTick": "Q_1",
+     "yTick": "P_1",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2"
+     ]
+    },
+    {
+     "op": "shade",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "taxRevenue",
+     "roles": {
+      "demand": "D",
+      "supply": "S",
+      "shifted": "S+t",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a3",
+      "m2"
+     ]
+    },
+    {
+     "op": "shade",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "deadweightLoss",
+     "roles": {
+      "demand": "D",
+      "supply": "S",
+      "shifted": "S+t",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a4",
+      "m3"
+     ]
+    }
+   ],
+   "skipped": []
+  }
+ },
+ "price-ceiling": {
+  "prompt": "k0654.1",
+  "credits": 10.51,
+  "reply": {
+   "steps": [
+    {
+     "op": "line",
+     "curve": "",
+     "dir": "",
+     "size": "medium",
+     "label": "P_c",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "level",
+     "side": "below",
+     "of": "P0",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a1",
+      "m1"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "D",
+     "b": "P_c",
+     "xTick": "Q_d",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "S",
+     "b": "P_c",
+     "xTick": "Q_s",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2"
+     ]
+    },
+    {
+     "op": "bracket",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "shortage",
+     "labelZh": "短缺",
+     "a": "Q_s",
+     "b": "Q_d",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a3",
+      "m2"
+     ]
+    }
+   ],
+   "skipped": []
+  }
+ },
+ "quota": {
+  "prompt": "k0654.1",
+  "credits": 10.47,
+  "reply": {
+   "steps": [
+    {
+     "op": "line",
+     "curve": "",
+     "dir": "",
+     "size": "medium",
+     "label": "Q_q",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "vertical",
+     "side": "left",
+     "of": "Q0",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a1",
+      "m1"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "D",
+     "b": "Q_q",
+     "xTick": "",
+     "yTick": "P_q",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2",
+      "m2"
+     ]
+    },
+    {
+     "op": "change",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "P0",
+     "b": "P_q",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [
+      "y"
+     ],
+     "from": [
+      "a2"
+     ]
+    }
+   ],
+   "skipped": []
+  }
+ },
+ "tariff": {
+  "prompt": "k0654.2",
+  "credits": 8.82,
+  "reply": {
+   "steps": [
+    {
+     "op": "line",
+     "curve": "",
+     "dir": "",
+     "size": "medium",
+     "label": "Pw + t",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "level",
+     "side": "above",
+     "of": "Pw",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a1",
+      "m1"
+     ]
+    },
+    {
+     "op": "shade",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "tariffRevenue",
+     "roles": {
+      "demand": "D",
+      "supply": "S",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "Pw",
+      "raised": "Pw + t"
+     },
+     "axes": [],
+     "from": [
+      "a3",
+      "m2"
+     ]
+    }
+   ],
+   "skipped": [
+    {
+     "from": "a2",
+     "why": "Verbal explanation of changes in domestic output, consumption, and imports; not requested to be drawn."
+    }
+   ]
+  }
+ },
+ "ad-rise": {
+  "prompt": "k0654.2",
+  "credits": 10.39,
+  "reply": {
+   "steps": [
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "AD",
+     "b": "SRAS",
+     "xTick": "Y_0",
+     "yTick": "P_0",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2"
+     ]
+    },
+    {
+     "op": "shift",
+     "curve": "AD",
+     "dir": "right",
+     "size": "medium",
+     "label": "AD_1",
+     "labelZh": "",
+     "a": "",
+     "b": "",
+     "xTick": "",
+     "yTick": "",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a1",
+      "m1"
+     ]
+    },
+    {
+     "op": "meet",
+     "curve": "",
+     "dir": "",
+     "size": "",
+     "label": "",
+     "labelZh": "",
+     "a": "AD_1",
+     "b": "SRAS",
+     "xTick": "Y_1",
+     "yTick": "P_1",
+     "kind": "",
+     "side": "",
+     "of": "",
+     "preset": "",
+     "roles": {
+      "demand": "",
+      "supply": "",
+      "shifted": "",
+      "mr": "",
+      "mc": "",
+      "control": "",
+      "world": "",
+      "raised": ""
+     },
+     "axes": [],
+     "from": [
+      "a2",
+      "m2"
+     ]
+    }
+   ],
+   "skipped": []
+  }
+ },
+ "words-only": {
+  "prompt": "k0654.1",
+  "credits": 5.12,
+  "reply": {
+   "steps": [],
+   "skipped": [
+    {
+     "from": "a1",
+     "why": "Verbal explanation of external cost, nothing to draw on the diagram."
+    },
+    {
+     "from": "a2",
+     "why": "Verbal explanation of lower quantity consumed, nothing to draw on the diagram."
+    },
+    {
+     "from": "m1",
+     "why": "Marking point for verbal explanation only."
+    },
+    {
+     "from": "m2",
+     "why": "Marking point for verbal explanation only."
+    }
+   ]
+  }
+ }
+}

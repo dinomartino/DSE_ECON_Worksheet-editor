@@ -82,6 +82,8 @@ import {
   type SpanAlong,
 } from './DiagramRelationControls';
 import { isImeKeydown } from '@/components/ui/ime';
+import { DrawFromAnswerButton } from '@/components/diagramAnswer/DrawAnswerButtons';
+import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
 
 /**
  * The drawing surface: an overlay on the same live SVG the exporter uses (no second
@@ -303,7 +305,16 @@ export function DiagramCanvas({
 
   const [tool, setTool] = useState<Tool>('select');
   /** Draw answer: everything created while on joins the answer layer (teacher only). */
-  const [drawAnswers, setDrawAnswers] = useState(false);
+  // "Accept and edit" on ✦ Draw from the answer (k-0654): this diagram opens, or stays open, with Draw answer on.
+  const [drawAnswers, setDrawAnswers] = useState(() => useDrawAnswer.getState().openCanvas?.blockId === block.id);
+  useEffect(() => {
+    if (useDrawAnswer.getState().openCanvas?.blockId === block.id) useDrawAnswer.getState().canvasOpened();
+    return useDrawAnswer.subscribe((st) => {
+      if (st.openCanvas?.blockId !== block.id) return;
+      setDrawAnswers(true);
+      useDrawAnswer.getState().canvasOpened();
+    });
+  }, [block.id]);
   /** Multi-selection. Empty means nothing is selected. */
   const [selected, setSelected] = useState<DiagramHandle[]>([]);
   const [snapping, setSnapping] = useState(true);
@@ -1357,6 +1368,14 @@ export function DiagramCanvas({
           <span aria-hidden className="text-lg leading-none">✓</span>
           <span className={`text-xs font-medium ${toolNameClass}`}>{m.drawAnswer}</span>
         </button>
+
+        {/* ✦ Draw from the answer (k-0654): only for a diagram in the paper, where the
+            Question studio is shown; the proposal opens over the canvas and changes
+            nothing until it is accepted. */}
+        <DrawFromAnswerButton
+          blockId={block.id}
+          className="flex h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-raised px-2.5 text-accent-ink transition-[background-color,border-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover active:scale-[0.97] disabled:opacity-40"
+        />
 
         <span className="h-8 w-px bg-line-strong" />
 
