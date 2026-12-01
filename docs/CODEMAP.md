@@ -724,6 +724,24 @@ Invariants:
 - Never `failed` into a paper: a diagram with an error issue comes back with `block: null`.
 - No file here imports `src/generate/`, `src/questionStudio/`, `src/import*/`, `src/coverage/` or `src/syllabus/`.
 
+## diagramAnswer — ✦ Draw the answer on the diagram (k-0654; develop builds only)
+
+The model reads the diagram in words and a part's answer (sentences `a1…`, marking points `m1…`) and returns **steps by name, never coordinates**; code draws each step with the hand tools' rules and checks it. The result is a proposal; Accept writes ordinary `answer: true` elements (the red layer "Draw answer" makes) in one commit. No new stored field. Design and picks: `docs/design/draw-answer.md`.
+
+- `src/diagramAnswer/types.ts:Step` (ops `shift` · `meet` · `line` · `shade` · `bracket` · `change` · `label`) · `:StepOutcome` (`ok` / `look` / `failed` / `already`) · `:NOTE_CODES` (the catalogue words them)
+- `src/diagramAnswer/apply.ts:applySteps` — steps → elements (shift copies derived from the curve with a following arrow, anchored crossings with drops and ticks, price/quota lines as `level` / `vertical` derives, Shade presets with guessed or named roles, brackets, axis arrows, free words); never moves, renames or re-anchors an existing element; a step whose result is already drawn is `already` (pick 2a); `:studentCopy`, and `studentKept` = the student version unchanged
+- `src/diagramAnswer/check.ts:drawAndCheck` — plan §3 checks: names exist, direction vs the words (`words.ts:allowedDirs`, fails), the new equilibrium vs "price rises" (`words.ts:claimsIn`, look), every label the answer names drawn (look), layout (look), the student copy (refused whole)
+- `src/diagramAnswer/prompt.ts:systemPrompt` (fixed, nothing per call) · `:buildPayload` (`describeDiagram` + `:namesOf` + what is already drawn) · `:DRAW_ANSWER_SCHEMA` · `:parseReply` · `:buildRepairRequest`; feature tag `diagram.answer`
+- `src/diagramAnswer/run.ts:drawAnswer` — one call, at most one repair turn on failed steps (kept only when it fails less)
+- `src/diagramAnswer/target.ts:planForLeaf` · `:planForBlock` · `:leavesForBlock` — which diagram (the leaf's own, its parent part's, the question's; several = the teacher picks), pick 3a (a part with its own answer diagram: refused), pick 4a (a shared figure another part answered: a copy in this part's answer, `mode: 'copy'`); `:stampOf` (the stale guard) · `:acceptProposal`
+- `src/diagramAnswer/evalCases.ts:EVAL_CASES` — the HKDSE-style set with good replies (run offline in `diagramAnswer.test.ts`, live in `evals/diagramAnswer.eval.ts`, capped by `EVAL_MAX_CREDITS`)
+- UI: `src/components/diagramAnswer/drawAnswerStore.ts:useDrawAnswer` (one run at a time; `openCanvas` = Accept and edit) · `src/components/diagramAnswer/DrawAnswerDialog.tsx:DrawAnswerDialog` (mounted in `EditorApp`) · `src/components/diagramAnswer/DrawAnswerButtons.tsx:DrawFromAnswerButton` (diagram editor's Draw panel) · `:DrawOnDiagramButton` (right panel, under a part's Answer); words `src/components/diagramAnswer/messages.ts:DRAW_ANSWER_MESSAGES`
+
+Invariants:
+- Hidden in a release build: both doors and the dialog read `useStudioTrial()` (`src/questionStudio/trial.ts`); no ⌘K entry, no ✦ menu verb, no CHANGELOG line until launch (u-myrs).
+- Nothing reaches the document before Accept; Accept is one `commit` (one undo step) and is refused when the diagram or the answer changed (`stampOf`).
+- No file here imports `src/questionStudio/` (except the UI's trial switch) or edits `src/diagramGen/`.
+
 ## import — Import from Word or PDF (D1), the engine
 
 `docs/design/paste-import.md` (§ 10 As built). Pure: no React, no store, no DOM (the PDF reader's optional figure crops aside).
