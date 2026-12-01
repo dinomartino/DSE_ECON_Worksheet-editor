@@ -188,6 +188,10 @@ export const IMPORT_MESSAGES = defineMessages({
     en: 'Option letters were apart from their text, so they were paired in order.',
     zh: '選項字母與文字分開，已按次序配對。',
   },
+  flagOptionsInPicture: {
+    en: 'The options are in the picture, so empty options were added for the answer.',
+    zh: '選項在圖片內，已加入空白選項以配對答案。',
+  },
   flagTextAfterOptions: { en: 'Text after the options moved into the question text.', zh: '選項之後的文字已移到題幹。' },
   flagSharedStemFolded: {
     en: 'A shared stimulus here is kept as the first text of this question.',

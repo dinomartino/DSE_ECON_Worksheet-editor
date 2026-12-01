@@ -291,6 +291,34 @@ describe('layoutPdf: pictures as options', () => {
     const far = [page([...stem, at('A.', 54, 300), at('B.', 294, 300)], { graphics: [image(66, 560), image(306, 560)] })];
     expect(raws(far)).toEqual([stem.map((it) => it.str).join(' '), '', '', 'A. B.']);
   });
+  it('makes an MC with empty options of a question whose letters are inside its one picture (t-npkh)', () => {
+    const opts = (top: number) => ['up', 'down', 'flat', 'both'].flatMap((t, k) => [at(`${'ABCD'[k]}.`, 66, top - k * 16), at(t, 86, top - k * 16)]);
+    // Four small graphs drawn as one picture, their letters A–D printed inside it.
+    const inside = ['A', 'B', 'C', 'D'].map((l, k) => at(l, 80 + (k % 2) * 220, 660 - Math.floor(k / 2) * 140));
+    const pages = [
+      page(
+        [
+          at('35.', 42, 800),
+          at('Which way does the price move?', 66, 800),
+          ...opts(782),
+          at('36.', 42, 700),
+          at('Which of the following diagrams best shows the change?', 66, 700),
+          ...inside,
+          at('37.', 42, 340),
+          at('Which way does the output move?', 66, 340),
+          ...opts(322),
+        ],
+        { graphics: [image(66, 380, 440, 300)] },
+      ),
+    ];
+    const qs = analyseLines(read(pages)).outline.questions;
+    expect(qs.map((q) => [q.number, q.kind, q.options.map((o) => o.runs.map((r) => r.text).join('')).join('|')])).toEqual([
+      [35, 'mc', 'up|down|flat|both'],
+      [36, 'mc', '|||'],
+      [37, 'mc', 'up|down|flat|both'],
+    ]);
+    expect(qs[1].stem.map((b) => b.kind)).toEqual(['paragraph', 'image']);
+  });
 });
 
 describe('layoutPdf: a marking scheme of stacked two-column tables', () => {

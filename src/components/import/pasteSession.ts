@@ -183,6 +183,7 @@ export const FLAG_TEXT: Record<FlagKind, Key | 'flagOptionCount'> = {
   figureMissing: 'flagFigureMissing',
   figureAsked: 'flagFigureAsked',
   optionsByOrder: 'flagOptionsByOrder',
+  optionsInPicture: 'flagOptionsInPicture',
   textAfterOptions: 'flagTextAfterOptions',
   sharedStemFolded: 'flagSharedStemFolded',
   unlabelledStart: 'flagUnlabelledStart',

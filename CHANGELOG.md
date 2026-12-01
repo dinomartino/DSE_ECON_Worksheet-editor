@@ -438,6 +438,12 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **An MC question whose options are drawn in its picture comes in as MC.** When a question asks
+  "Which of the following…" and its four diagrams carry the letters A–D inside the picture, with
+  no option text, import used to make it a written question. It now comes in as an MC with four
+  empty options and the picture in the question, so the answer key gives it its answer. The review
+  step marks it to check.
+  <!-- zh: **選項畫在圖片內的 MC 題會匯入為 MC 題。** 題目問「以下哪一項……」而四個圖表的 A–D 字母印在圖片內、沒有選項文字時，以往會匯入成文字題。現在會匯入為有四個空白選項的 MC 題，圖片留在題目內，答案表亦會為它填上答案。檢查步驟會標示此題以供核對。 -->
 - **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
   a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
   merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,

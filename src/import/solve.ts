@@ -9,6 +9,7 @@ import { labelLevel } from './labels';
 import { inferLevels, settleQuestionRuns } from './levels';
 import { repeatKey } from './normalize';
 import { shapeDrq } from './drq';
+import { optionsInPicture } from './pictureOptions';
 import type { Analysis, Family, Flag, LayoutProfile, Level, LineRole, MarksStyle, OutScheme, Outline, Pin, Role, SourceLine } from './types';
 import { walk } from './walk';
 import type { Side } from '@/model/textSlots';
@@ -117,6 +118,8 @@ export function solve(
   const walked = walk({ lines, roles, conf, verdict, lineMode, fullLine, newQuestion, join, questionFamilies });
   const { outline, flags } = walked;
   shapeDrq(outline, lines);
+  // Before the answers, so a key letter finds the options drawn in a picture (t-npkh).
+  for (const k of optionsInPicture(outline)) flags.push({ kind: 'optionsInPicture', line: outline.questions[k].start, question: k });
 
   applyAnswers(outline, walked.owner, pins);
   applySchemes(outline, walked.owner, pins);

@@ -4,7 +4,7 @@
  * (`pairByCell`). Both return the sets in print order, so a reader can emit each letter
  * followed by its picture and the walker files the picture under that option.
  */
-import type { Family } from './types';
+import type { Family, OutBlock, Outline } from './types';
 
 /** A box in PDF points, y up from the page's bottom. */
 export interface Box {
@@ -129,4 +129,40 @@ export function pairByCell<T>(grid: ReadonlyArray<ReadonlyArray<GridCell<T>>>): 
     out.push({ row: r, col: c, pictures: [...from.pictures] });
   }
   return cells.every(({ cell }) => !cell.pictures.length || used.has(cell)) ? out : null;
+}
+
+/** Asks for a choice: "Which of the following…", "which one best shows…", 下列哪, 哪一項. */
+const ASKS_WHICH = /\bwhich\b|哪/i;
+
+const blockText = (blocks: readonly OutBlock[]): string =>
+  blocks.map((b) => (b.kind === 'paragraph' ? b.runs.map((r) => r.text).join('') : b.kind === 'source' ? blockText(b.blocks) : '')).join(' ');
+
+/**
+ * Options drawn inside the picture (t-npkh): a question that asks "which…" and ends in its
+ * picture(s), with no options, statements, parts, marks or answer space, next to an MC, is an
+ * MC whose letters A–D are in the picture. It becomes an MC with as many empty options as the
+ * paper's MCs have (four when none says otherwise), the picture kept in its stem, so an answer
+ * key can attach. In place; returns the indices of the questions it changed.
+ */
+export function optionsInPicture(outline: Outline): number[] {
+  const qs = outline.questions;
+  const mc = qs.map((q) => q.kind === 'mc');
+  const counts = new Map<number, number>();
+  for (const q of qs) if (q.kind === 'mc') counts.set(q.options.length, (counts.get(q.options.length) ?? 0) + 1);
+  const usual = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const options = usual !== undefined && usual >= 2 && usual <= 6 ? usual : 4;
+  const changed: number[] = [];
+  qs.forEach((q, k) => {
+    if (q.kind !== 'written' || q.parts.length || q.options.length || q.statements.length) return;
+    if (q.marks !== undefined || q.answerSpace || q.scheme) return;
+    if (!mc[k - 1] && !mc[k + 1]) return;
+    const last = q.stem[q.stem.length - 1];
+    if (last?.kind !== 'image') return;
+    const text = blockText(q.stem.filter((b) => b.kind !== 'table'));
+    if (!ASKS_WHICH.test(text)) return;
+    q.kind = 'mc';
+    q.options = Array.from({ length: options }, () => ({ lines: [], runs: [] }));
+    changed.push(k);
+  });
+  return changed;
 }
