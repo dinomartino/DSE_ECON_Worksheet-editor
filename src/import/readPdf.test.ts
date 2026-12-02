@@ -239,6 +239,97 @@ describe('readPdf on generated files', () => {
     expect(a.flags.map((f) => f.kind)).toContain('imageLost');
   });
 
+  describe('white boxes and watermarks (k-0669)', () => {
+    const options = ['Prices rise.', 'Prices fall.', 'Output rises.', 'Output falls.'];
+    const shape = (r: PdfRead) =>
+      analyseLines(r).outline.questions.map((q) => ({
+        kind: q.kind,
+        options: q.options.map((o) => text(o.runs)),
+        stem: stemText(q.stem),
+      }));
+
+    it('reads text on white boxes as text: an empty white box is paper, not a picture', async () => {
+      // A layout program puts every paragraph on a white box; the number column's boxes are empty.
+      const cells = [760, 712, 700, 688, 676].map((y) => `64 ${y - 3} 420 12 re f`).join(' ');
+      const r = await read([
+        {
+          texts: [...mcQuestion(1, 760, ['Which of the following happens when a harvest fails?'], options), ...mcQuestion(2, 600, ['Which of the following is a stock?'], ['Savings', 'Income', 'Wages', 'Spending'])],
+          paths: `1 g 40 640 24 110 re f ${cells} 40 520 24 70 re f`,
+        },
+      ]);
+      expect(r.lines.some((l) => l.image)).toBe(false);
+      expect(shape(r)).toEqual([
+        { kind: 'mc', options, stem: 'Which of the following happens when a harvest fails?' },
+        { kind: 'mc', options: ['Savings', 'Income', 'Wages', 'Spending'], stem: 'Which of the following is a stock?' },
+      ]);
+    });
+
+    it('looks through a see-through watermark: the text under it reads, a real picture is kept', async () => {
+      // Swirls across most of the page, drawn as a group laid on at 15% (opaque inside the group).
+      const swirls = [0, 1, 2, 3, 4, 5].map((k) => `${60 + k * 80} ${220 + k * 90} m ${140 + k * 80} ${420 + k * 60} ${200 + k * 50} ${160 + k * 70} ${300 + k * 40} ${380 + k * 60} c f`).join(' ');
+      const watermark = {
+        gstates: { GS1: '/ca 0.15 /CA 0.15', GS2: '/ca 1 /CA 1' },
+        forms: { WM: { bbox: [0, 0, 595, 842] as [number, number, number, number], content: `/GS2 gs 0 g ${swirls}`, group: true } },
+      };
+      const page = (n: number): PdfPageSpec => ({
+        texts: [
+          { text: `${n}.`, x: 42, y: 760 },
+          { text: 'Refer to the picture below.', x: 66, y: 760 },
+          ...mcQuestion(n + 1, 520, ['Which of the following describes the change shown?'], options),
+        ],
+        images: [{ x: 100, y: 560, w: 200, h: 140 }],
+        paths: 'q /GS1 gs /WM Do Q',
+        ...watermark,
+      });
+      const r = await read([page(1), page(3)]);
+      expect(r.lines.filter((l) => l.image).map((l) => l.page)).toEqual([1, 2]);
+      const [q1, q2] = shape(r);
+      expect(q1.stem).toBe('Refer to the picture below. / [image]');
+      expect(q2).toEqual({ kind: 'mc', options, stem: 'Which of the following describes the change shown?' });
+    });
+
+    it('treats a mark painted at low opacity outside a group the same way', async () => {
+      const r = await read([
+        {
+          texts: mcQuestion(1, 760, ['Which of the following happens when a harvest fails?'], options),
+          paths: 'q /GS1 gs 0 g 40 640 m 300 900 400 500 560 700 c f Q',
+          gstates: { GS1: '/ca 0.2' },
+        },
+      ]);
+      expect(r.lines.some((l) => l.image)).toBe(false);
+      expect(shape(r)[0].options).toEqual(options);
+    });
+
+    it('finds a pie chart whose slices are gradient fills, white lines between them', async () => {
+      // Each slice: clipped to its wedge, filled with a gradient, then outlined in white.
+      const wedge = (pts: string) => `q ${pts} h W n /Sh1 sh Q q 1 G 2 w ${pts} h S Q`;
+      const r = await read([
+        {
+          texts: [
+            { text: '1.', x: 42, y: 760 },
+            { text: 'Study the chart below.', x: 66, y: 760 },
+            { text: 'Rice 40%', x: 230, y: 650, size: 9 },
+            { text: 'Wheat 35%', x: 160, y: 620, size: 9 },
+            { text: 'Which crop has the largest share?', x: 66, y: 560 },
+          ],
+          paths: [wedge('200 640 m 200 720 l 280 640 l'), wedge('200 640 m 280 640 l 200 580 l'), wedge('200 640 m 200 580 l 140 660 l 200 720 l')].join(' '),
+          shadings: { Sh1: '/ShadingType 2 /ColorSpace /DeviceGray /Coords [120 580 280 720] /Function << /FunctionType 2 /Domain [0 1] /C0 [0.3] /C1 [0.8] /N 1 >>' },
+        },
+      ]);
+      expect(r.lines.map((l) => (l.image ? '<figure>' : l.raw))).toEqual(['1. Study the chart below.', '<figure>', 'Which crop has the largest share?']);
+    });
+
+    it('still finds a drawing outlined in black on a white fill', async () => {
+      const r = await read([
+        {
+          texts: [{ text: '1.', x: 42, y: 760 }, { text: 'Refer to the box below.', x: 66, y: 760 }, { text: 'Which side is longer?', x: 66, y: 580 }],
+          paths: '1 g 0 G 1 w 120 620 120 100 re B',
+        },
+      ]);
+      expect(r.lines.map((l) => (l.image ? '<figure>' : l.raw))).toEqual(['1. Refer to the box below.', '<figure>', 'Which side is longer?']);
+    });
+  });
+
   it('reads an image-only file as a scan, with its page count', async () => {
     const scan = { images: [{ x: 0, y: 0, w: 595, h: 842 }] };
     const r = await read([scan, scan, scan]);

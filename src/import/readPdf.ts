@@ -66,31 +66,100 @@ function boxThrough(m: Matrix, height: number, x0: number, y0: number, x1: numbe
   return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
 
-/** Pictures, rules and other paths from the operator list, with the CTM tracked. */
-function graphicsOf(ops: { fnArray: number[]; argsArray: unknown[] }, OPS: Pdfjs['OPS'], view: Matrix, height: number): PdfGraphic[] {
+/** Below this opacity a mark is a watermark seen through, not a drawing (a watermark logo at 15%). */
+const FAINT_ALPHA = 0.5;
+/** A colour this close to white is paper: a white box behind text, not a shape on the page. */
+const WHITE = /^#(?:f[89a-f]){3}$/i;
+
+/** The paint state `graphicsOf` follows: colours, opacities and the group's own opacity. */
+interface Paint {
+  ctm: Matrix;
+  fill: string;
+  stroke: string;
+  /** Fill and stroke opacity (`ca`, `CA`). */
+  ca: number;
+  CA: number;
+  /** A transparency group's opacity, applied to everything drawn inside it. */
+  group: number;
+  /** The clip region's bounds on the page, where a gradient (`shadingFill`) paints. */
+  clip?: PdfBox;
+  /** The clip path has a curve or a slant (a pie slice), so what fills it is a drawing. */
+  clipCurved?: boolean;
+}
+
+const intersect = (a: PdfBox | undefined, b: PdfBox): PdfBox => {
+  if (!a) return b;
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  return { x, y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y) };
+};
+
+/**
+ * Pictures, rules and other paths from the operator list, with the CTM tracked. A mark painted
+ * in white or near-white, or see-through (opacity under one half, a group's included), is
+ * `faint`: a background box or a watermark, never part of a figure (k-0669). A gradient fill
+ * (a pie chart's slices) is a shape over its clip region.
+ */
+function graphicsOf(ops: { fnArray: number[]; argsArray: unknown[] }, OPS: Pdfjs['OPS'], view: Matrix, height: number, width = 0): PdfGraphic[] {
   const out: PdfGraphic[] = [];
-  const stack: Matrix[] = [];
-  let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+  const stack: Paint[] = [];
+  let state: Paint = { ctm: [1, 0, 0, 1, 0, 0], fill: '#000000', stroke: '#000000', ca: 1, CA: 1, group: 1 };
   const PAINT = new Set<number>([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const FILLS = new Set<number>([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const STROKES = new Set<number>([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
   const IMAGES = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat, OPS.paintSolidColorImageMask]);
+  // A mask is a stencil painted in the fill colour; a picture has its own colours.
+  const MASKS = new Set<number>([OPS.paintImageMaskXObject, OPS.paintSolidColorImageMask]);
+  const seen = (colour: string, alpha: number) => colour !== 'transparent' && !WHITE.test(colour) && alpha * state.group >= FAINT_ALPHA;
+  const faint = (paint: number) => !((FILLS.has(paint) && seen(state.fill, state.ca)) || (STROKES.has(paint) && seen(state.stroke, state.CA)));
+  // pdf.js lists a clip operator before the path it clips to.
+  let clipNext = false;
   for (let k = 0; k < ops.fnArray.length; k++) {
     const fn = ops.fnArray[k];
     const args = ops.argsArray[k] as unknown[];
-    if (fn === OPS.save) stack.push(ctm);
-    else if (fn === OPS.restore) ctm = stack.pop() ?? ctm;
-    else if (fn === OPS.transform) ctm = multiply(ctm, args as Matrix);
+    if (fn === OPS.save) stack.push(state);
+    else if (fn === OPS.restore) state = stack.pop() ?? state;
+    else if (fn === OPS.transform) state = { ...state, ctm: multiply(state.ctm, args as Matrix) };
     else if (fn === OPS.paintFormXObjectBegin) {
-      stack.push(ctm);
-      if (Array.isArray(args?.[0])) ctm = multiply(ctm, args[0] as Matrix);
-    } else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() ?? ctm;
-    else if (IMAGES.has(fn)) out.push({ kind: 'image', box: boxThrough(multiply(view, ctm), height, 0, 0, 1, 1) });
-    else if (fn === OPS.constructPath) {
+      stack.push(state);
+      if (Array.isArray(args?.[0])) state = { ...state, ctm: multiply(state.ctm, args[0] as Matrix) };
+    } else if (fn === OPS.paintFormXObjectEnd) state = stack.pop() ?? state;
+    else if (fn === OPS.beginGroup) {
+      // The group is drawn whole, then laid on the page at the opacity set outside it.
+      stack.push(state);
+      state = { ...state, group: state.group * Math.min(state.ca, state.CA), ca: 1, CA: 1 };
+    } else if (fn === OPS.endGroup) state = stack.pop() ?? state;
+    else if (fn === OPS.clip || fn === OPS.eoClip) clipNext = true;
+    else if (fn === OPS.shadingFill) {
+      // Unclipped, it paints the whole page: a background.
+      const box = state.clip ?? { x: 0, y: 0, w: width, h: height };
+      if (box.w > 0 && box.h > 0) out.push({ kind: 'shape', box, ...(state.clipCurved ? { curved: true } : {}), ...(state.ca * state.group < FAINT_ALPHA ? { faint: true } : {}) });
+    } else if (fn === OPS.setFillRGBColor && typeof args?.[0] === 'string') state = { ...state, fill: args[0] };
+    else if (fn === OPS.setStrokeRGBColor && typeof args?.[0] === 'string') state = { ...state, stroke: args[0] };
+    else if (fn === OPS.setFillTransparent) state = { ...state, fill: 'transparent' };
+    else if (fn === OPS.setStrokeTransparent) state = { ...state, stroke: 'transparent' };
+    else if (fn === OPS.setFillColorN) state = { ...state, fill: 'pattern' };
+    else if (fn === OPS.setStrokeColorN) state = { ...state, stroke: 'pattern' };
+    else if (fn === OPS.setGState && Array.isArray(args?.[0])) {
+      for (const entry of args[0] as unknown[]) {
+        if (!Array.isArray(entry) || typeof entry[1] !== 'number') continue;
+        if (entry[0] === 'ca') state = { ...state, ca: entry[1] };
+        else if (entry[0] === 'CA') state = { ...state, CA: entry[1] };
+      }
+    } else if (IMAGES.has(fn)) {
+      const box = boxThrough(multiply(view, state.ctm), height, 0, 0, 1, 1);
+      const shown = MASKS.has(fn) ? seen(state.fill, state.ca) : state.ca * state.group >= FAINT_ALPHA;
+      out.push({ kind: 'image', box, ...(shown ? {} : { faint: true }) });
+    } else if (fn === OPS.constructPath) {
       const [paint, data, minMax] = args as [number, ArrayLike<number>[] | ArrayLike<number> | null, ArrayLike<number> | null];
-      if (!PAINT.has(paint) || !minMax || !Number.isFinite(minMax[0])) continue;
-      const box = boxThrough(multiply(view, ctm), height, minMax[0], minMax[1], minMax[2], minMax[3]);
+      const ok = !!minMax && Number.isFinite(minMax[0]);
+      const box = ok ? boxThrough(multiply(view, state.ctm), height, minMax[0], minMax[1], minMax[2], minMax[3]) : undefined;
+      if (clipNext && box) state = { ...state, clip: intersect(state.clip, box), clipCurved: state.clipCurved || curvedPath(data) };
+      clipNext = false;
+      if (!PAINT.has(paint) || !box) continue;
       // Thin lines and the dots where table borders meet are rules; a drawing needs some size.
       const thin = box.h <= 1.5 || box.w <= 1.5 || (box.w <= 3 && box.h <= 3);
-      out.push({ kind: thin ? 'rule' : 'shape', box, ...(curvedPath(data) ? { curved: true } : {}) });
+      out.push({ kind: thin ? 'rule' : 'shape', box, ...(curvedPath(data) ? { curved: true } : {}), ...(faint(paint) ? { faint: true } : {}) });
     }
   }
   return out;
@@ -161,7 +230,7 @@ export async function readPage(pdfjs: Pdfjs, page: PdfPageProxy): Promise<PdfPag
       ...(rotated ? { rotated: true } : {}),
     });
   }
-  return { width: viewport.width, height, items, graphics: graphicsOf(ops, pdfjs.OPS, view, height) };
+  return { width: viewport.width, height, items, graphics: graphicsOf(ops, pdfjs.OPS, view, height, viewport.width) };
 }
 
 function titleOf(info: unknown): string | undefined {

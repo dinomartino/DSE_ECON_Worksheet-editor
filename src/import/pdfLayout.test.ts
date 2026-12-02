@@ -214,6 +214,19 @@ describe('findFigures', () => {
     expect(figures).toEqual([]);
   });
 
+  it('leaves faint marks out: an empty white box is no picture, a watermark joins nothing (k-0669)', () => {
+    const items = [at('1. Which of the following is a stock?', 42, 760), at('A. Savings', 66, 300), at('B. Income', 66, 280)];
+    const box = { x: 100, y: 500, w: 200, h: 150 };
+    const graphics = [
+      { kind: 'shape' as const, box: { x: 40, y: 270, w: 24, h: 60 }, faint: true }, // white box beside the options
+      { kind: 'shape' as const, box: { x: 20, y: 200, w: 540, h: 600 }, curved: true, faint: true }, // watermark across the page
+      { kind: 'image' as const, box },
+    ];
+    expect(findFigures(page(items, { graphics })).figures).toEqual([box]);
+    // Not faint, the watermark swallows the picture into a page-sized region that is dropped.
+    expect(findFigures(page(items, { graphics: graphics.map(({ faint, ...g }) => (void faint, g)) })).figures).not.toContainEqual(box);
+  });
+
   it('never grows a picture whose region is already measured (a scan’s drawing)', () => {
     const box = { x: 100, y: 400, w: 200, h: 150 };
     const label = [at('Quantity', 170, 556)];

@@ -440,6 +440,12 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **A watermark or white text boxes no longer hide a PDF's questions.** Some papers print a faint
+  logo across every page, or set each paragraph on a white box. Import used to take these for
+  pictures: an MC question's options went into a picture, and real diagrams under the watermark
+  were lost. Now they are looked through, so the options come in as text and each diagram is
+  kept as the question's picture.
+  <!-- zh: **浮水印或白色文字框不再遮蓋 PDF 的題目。** 有些試卷在每頁印上淡色標誌，或把每段文字放在白色框上。以往匯入時會把它們當成圖片：MC 題的選項被收進圖片，浮水印下真正的圖表亦會遺失。現在匯入會略過它們，選項會匯入為文字，每個圖表都會保留為該題的圖片。 -->
 - **An MC question whose options are drawn in its picture comes in as MC.** When a question asks
   "Which of the following…" and its four diagrams carry the letters A–D inside the picture, with
   no option text, import used to make it a written question. It now comes in as an MC with four

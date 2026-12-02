@@ -1,7 +1,8 @@
 /**
  * A tiny PDF writer for the reader's tests: invented pages, text drawn item by item in the
  * order given (so a test can draw option letters before their texts), Helvetica and
- * Helvetica-Bold, gray images, raw path operators. ASCII only.
+ * Helvetica-Bold, gray images, raw path operators, opacity states, forms (a watermark
+ * drawn as a see-through group) and gradient fills. ASCII only.
  */
 export interface PdfText {
   text: string;
@@ -19,6 +20,12 @@ export interface PdfPageSpec {
   images?: Array<{ x: number; y: number; w: number; h: number }>;
   /** Raw path operators, e.g. `"50 100 m 200 300 l S"`. */
   paths?: string;
+  /** Graphics states by name, set with `/<name> gs` in `paths`: e.g. `{ GS1: '/ca 0.15 /CA 0.15' }`. */
+  gstates?: Record<string, string>;
+  /** Form XObjects by name, drawn with `/<name> Do` in `paths`; `group` makes one a transparency group. */
+  forms?: Record<string, { bbox: [number, number, number, number]; content: string; group?: boolean }>;
+  /** Shading dictionaries by name, painted with `/<name> sh` in `paths` (a gradient fill). */
+  shadings?: Record<string, string>;
   width?: number;
   height?: number;
 }
@@ -48,10 +55,18 @@ export function makePdf(pages: PdfPageSpec[], options: { title?: string; encrypt
     for (const box of page.images ?? []) ops.push(`q ${box.w} 0 0 ${box.h} ${box.x} ${box.y} cm /Im1 Do Q`);
     if (page.paths) ops.push(page.paths);
     const content = add(stream('', ops.join('\n')));
+    const forms = Object.entries(page.forms ?? {}).map(([name, form]) => {
+      const group = form.group ? ' /Group << /S /Transparency >>' : '';
+      return `/${name} ${add(stream(`/Type /XObject /Subtype /Form /BBox [${form.bbox.join(' ')}]${group}`, form.content))} 0 R`;
+    });
+    const gstates = Object.entries(page.gstates ?? {}).map(([name, body]) => `/${name} << /Type /ExtGState ${body} >>`);
+    const shadings = Object.entries(page.shadings ?? {}).map(([name, body]) => `/${name} << ${body} >>`);
     kids.push(
       add(
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width ?? 595} ${page.height ?? 842}] /Contents ${content} 0 R ` +
-          `/Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> /XObject << /Im1 ${image} 0 R >> >> >>`,
+          `/Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> /XObject << /Im1 ${image} 0 R ${forms.join(' ')} >>` +
+          `${gstates.length ? ` /ExtGState << ${gstates.join(' ')} >>` : ''}` +
+          `${shadings.length ? ` /Shading << ${shadings.join(' ')} >>` : ''} >> >>`,
       ),
     );
   }

@@ -49,6 +49,12 @@ export interface PdfGraphic {
   curved?: boolean;
   /** A picture whose region is already measured, labels and all (a scan's drawing): never grown. */
   placed?: boolean;
+  /**
+   * Painted in white or see-through (k-0669): a white box behind text, or a watermark across
+   * the page. It is not a figure, a rule or a link between two drawings, so the text and
+   * pictures under it read as if it were not there.
+   */
+  faint?: boolean;
 }
 
 export interface PdfPage {
@@ -157,10 +163,11 @@ function textRuns(items: readonly PdfItem[]): PdfItem[][] {
  * Picture regions: images, and clusters of paths with a drawing in them (a curve or slant,
  * or a filled shape with no text on it). Rules alone are table borders and answer lines;
  * a path behind text is a shaded cell or a frame. A region that covers most of a page
- * that has text is a background (an OCR'd scan), not a figure.
+ * that has text is a background (an OCR'd scan), not a figure; nor is a faint mark (a white
+ * box, a watermark), which is left out altogether.
  */
 export function findFigures(page: PdfPage): { figures: PdfBox[]; rules: PdfBox[] } {
-  const graphics = page.graphics ?? [];
+  const graphics = (page.graphics ?? []).filter((g) => !g.faint);
   const rules = graphics.filter((g) => g.kind === 'rule').map((g) => g.box);
   const centres = page.items.filter((it) => it.str.trim()).map((it) => ({ x: it.x + it.w / 2, y: it.y + it.size * 0.3 }));
   const area = page.width * page.height;
