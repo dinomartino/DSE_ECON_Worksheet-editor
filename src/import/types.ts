@@ -62,6 +62,8 @@ export interface ImageRef {
   /** Drawn here from Word shapes or a chart (k-0498); `optionLetters`: the drawing labels A–D itself (picture options). */
   drawn?: 'shapes' | 'chart';
   optionLetters?: true;
+  /** The words a PDF printed inside the picture's box (k-0670): kept on the block as `pictureWords`. */
+  words?: string[];
 }
 
 /**

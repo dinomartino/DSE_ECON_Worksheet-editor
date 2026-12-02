@@ -227,6 +227,32 @@ describe('findFigures', () => {
     expect(findFigures(page(items, { graphics: graphics.map(({ faint, ...g }) => (void faint, g)) })).figures).not.toContainEqual(box);
   });
 
+  it('keeps the words printed inside a figure with its picture, a subscript joined to its letter (k-0670)', () => {
+    const box = { x: 100, y: 400, w: 260, h: 200 };
+    const items = [
+      at('1. Refer to the diagram.', 42, 640),
+      at('Price ($)', 104, 590, { size: 9 }),
+      at('S', 300, 570, { size: 10 }),
+      at('1', 305.5, 567, { size: 7 }),
+      at('D', 320, 430, { size: 10 }),
+      at('Q', 200, 404, { size: 10 }),
+      at('0', 205.5, 401, { size: 7 }),
+      at('Q', 240, 404, { size: 10 }),
+      at('1', 245.5, 401, { size: 7 }),
+      at('Quantity', 300, 404, { size: 9 }),
+    ];
+    const lines = layoutPdf([page(items, { graphics: [{ kind: 'image', box }] })]).lines;
+    const figure = lines.find((l) => l.figure)!;
+    expect(figure.image?.words).toEqual(['Price ($)', 'S1', 'D', 'Q0', 'Q1', 'Quantity']);
+    // The words stay part of the picture: none is read as text.
+    expect(lines.filter((l) => !l.figure).map((l) => l.runs.map((r) => r.text).join(''))).toEqual(['1. Refer to the diagram.']);
+    // Built into a question, the picture block carries them.
+    const slot = read([page(items, { graphics: [{ kind: 'image', box }] })]);
+    slot.lines.forEach((l) => l.image && (l.image = { ...l.image, src: 'data:image/png;base64,AAAA' }));
+    const [question] = materialise(buildImport(analyseLines(slot)));
+    expect(question.blocks.find((b) => b.kind === 'image')).toMatchObject({ pictureWords: ['Price ($)', 'S1', 'D', 'Q0', 'Q1', 'Quantity'] });
+  });
+
   it('never grows a picture whose region is already measured (a scan’s drawing)', () => {
     const box = { x: 100, y: 400, w: 200, h: 150 };
     const label = [at('Quantity', 170, 556)];

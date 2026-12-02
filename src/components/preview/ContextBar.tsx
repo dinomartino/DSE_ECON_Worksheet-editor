@@ -51,6 +51,7 @@ import { useMessages } from '@/i18n/language';
 import type { TextKey } from '@/i18n/catalogue';
 import { CONTEXT_BAR_MESSAGES } from './ContextBar.messages';
 import { isPanelOnlyDiagram } from '@/model/diagram';
+import { RecreateBarButtons } from '@/components/diagramRecreate/RecreateButtons';
 
 /**
  * The contextual second toolbar row — Word's "Table Layout appears when you're in a
@@ -504,6 +505,8 @@ function FigureRow({
           </BarButton>
         </>
       )}
+      {/* ✦ Recreate as diagram / Restore picture (k-0670): develop builds only, it says itself. */}
+      <RecreateBarButtons block={block} />
     </>
   );
 }

@@ -13,6 +13,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **✦ Turn an imported picture into a diagram you can edit.** Select a picture on the page (for
+  example a graph that came in from a PDF) and choose **✦ Recreate as diagram** on its bar, or find
+  it in ⌘K or the ✦ AI menu. The AI redraws it as an ordinary diagram, with the same curves, labels,
+  points and shading, and you see the picture and the new diagram side by side before anything
+  changes. The labels on the picture are checked against the diagram, and anything missing or added
+  is pointed out. **Replace the picture** puts the diagram in its place at the same width;
+  **Restore picture** on the diagram puts the picture back. A photograph, a table, a blank box or
+  a kind of diagram the app can't draw yet stays a picture, and the AI says what it is.
+  <!-- zh: **✦ 把匯入的圖片轉為可編輯的圖表。** 在頁面上選取一張圖片（例如從 PDF 匯入的圖表），在其工具列選「✦ 重繪為圖表」，或在 ⌘K 或 ✦ AI 選單中找到此功能。AI 會把圖片重繪為一般圖表，曲線、標示、點及陰影都一樣；改動前你會看到圖片與新圖表並排對照。程式會核對圖片上的標示是否都在圖表上，並指出欠缺或多出的部分。「取代圖片」會把圖表放在圖片的位置，闊度相同；在圖表上按「還原圖片」即可放回圖片。照片、表格、空白方框或本程式暫時未能繪製的圖表會保留為圖片，AI 會說明那是甚麼。 -->
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
   mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
   the file as two papers, each with its own answers. One answers file for both papers links to

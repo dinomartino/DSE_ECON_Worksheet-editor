@@ -142,6 +142,38 @@ const union = (a: PdfBox, b: PdfBox): PdfBox => {
 
 // ---- figures and rules ----
 
+/**
+ * The words printed inside a figure's box, in reading order (k-0670): a subscript or any piece
+ * set close after its neighbour on one line joins it ("S" + "1" → "S1", "Price" + "($)").
+ */
+export function figureWords(items: readonly PdfItem[]): string[] {
+  const sorted = [...items].filter((it) => it.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines: PdfItem[][] = [];
+  for (const it of sorted) {
+    const line = lines.find((l) => l.some((o) => Math.abs(o.y - it.y) <= Math.max(o.size, it.size) * 0.6));
+    if (line) line.push(it);
+    else lines.push([it]);
+  }
+  const out: string[] = [];
+  for (const line of lines) {
+    line.sort((a, b) => a.x - b.x);
+    let word = '';
+    let end = -Infinity;
+    for (const it of line) {
+      const gap = it.x - end;
+      const size = Math.max(it.size, 1);
+      if (word && gap > size * 0.9) {
+        out.push(word.trim());
+        word = '';
+      }
+      word += word && gap > size * 0.2 ? ` ${it.str.trim()}` : it.str.trim();
+      end = it.x + it.w;
+    }
+    if (word.trim()) out.push(word.trim());
+  }
+  return out.filter(Boolean).slice(0, 80);
+}
+
 /** Ends like a sentence or carries a mark ("(2 marks)"): text, never a label on a drawing. */
 const NOT_A_LABEL = /[.?？!！。；;]$|[(（]\s*\d{1,2}\s*(?:marks?|分)\s*[)）]$/i;
 
@@ -1108,22 +1140,26 @@ function pictureOptionSets(regions: VLine[][]): VLine[][] {
 export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions = {}): PdfLayout {
   const prepared = pages.map((page) => {
     const { figures, rules } = findFigures(page);
+    const inside = new Map<PdfBox, PdfItem[]>();
     const items = page.items.filter((it) => {
       if (it.rotated || !it.str.trim() || !(it.size > 0)) return false;
       if (it.x > page.width + 5 || right(it) < -5 || it.y < -5 || it.y > page.height + 5) return false;
-      // Labels inside a figure (axes, curve names) are part of the picture.
-      return !figures.some((f) => contains(f, it.x + it.w / 2, it.y + it.size * 0.3, 1));
+      // Labels inside a figure (axes, curve names) are part of the picture; their words go with it (k-0670).
+      const figure = figures.find((f) => contains(f, it.x + it.w / 2, it.y + it.size * 0.3, 1));
+      if (figure) inside.set(figure, [...(inside.get(figure) ?? []), it]);
+      return !figure;
     });
     // Ruled tables are read by their rules (k-0661); a grid a picture overlaps is the picture's.
     const grids = ruledGrids(rules, items, page).filter((g) => !figures.some((f) => overlaps(f, g.box, -2)));
     const inGrid = (it: PdfItem) => grids.some((g) => contains(g.box, it.x + it.w / 2, it.y + it.size * 0.3));
     const rows = [...rowsOf(items.filter((it) => !inGrid(it))), ...grids.flatMap((g) => gridRows(g))].sort((a, b) => b.top - a.top);
-    return { page, rows, figures, rules };
+    return { page, rows, figures, rules, words: new Map([...inside].map(([f, its]) => [f, figureWords(its)])) };
   });
   const noise = noiseRows(prepared, options.tolerance);
   const textPages = prepared.filter((p) => p.rows.length).length;
   const chrome = pdfChrome({ pages: prepared.map(({ page, rows }) => ({ width: page.width, height: page.height, rows })), noise, tolerance: options.tolerance });
 
+  const wordsOf = new Map<PdfBox, string[]>(prepared.flatMap((p) => [...p.words]));
   const regions = prepared.flatMap(({ rows, figures, page }, k) => {
     const kept = rows.filter((r) => !noise.has(r) && !chrome.taken.has(r));
     // In a document with no text at all (a scan), every page is a picture.
@@ -1164,7 +1200,8 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
     const pageBreak = lastPage >= 0 && line.page !== lastPage;
     lastPage = line.page;
     if (line.kind === 'figure') {
-      out.push({ ...at, runs: [], image: { src: '' }, figure: line.figure, ...(pageBreak ? { pageBreak } : {}) });
+      const words = line.figure ? wordsOf.get(line.figure) : undefined;
+      out.push({ ...at, runs: [], image: { src: '', ...(words?.length ? { words } : {}) }, figure: line.figure, ...(pageBreak ? { pageBreak } : {}) });
       continue;
     }
     const runs = line.marks ? (joinRuns(line.runs, line.marks) as RawRun[]) : line.runs;

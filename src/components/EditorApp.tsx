@@ -50,6 +50,8 @@ import { installDevLog } from '@/devReport/install';
 import { isPanelOnlyDiagram } from '@/model/diagram';
 import { usePageDrafts } from '@/components/studio/panel/PageDrafts';
 import { DrawAnswerDialog } from '@/components/diagramAnswer/DrawAnswerDialog';
+import { RecreateDialog } from '@/components/diagramRecreate/RecreateDialog';
+import { useRecreate } from '@/components/diagramRecreate/recreateStore';
 import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
 
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
@@ -178,6 +180,20 @@ export function EditorApp({
         queueMicrotask(() => {
           const request = useDrawAnswer.getState().openCanvas;
           if (request) setDrawingBlockId(request.blockId);
+        });
+      }),
+    [],
+  );
+  // ✦ Recreate as diagram (k-0670): "Replace and edit" opens the new diagram.
+  const recreateOpen = useRecreate((st) => st.state.phase !== 'idle');
+  useEffect(
+    () =>
+      useRecreate.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        const request = st.openCanvas;
+        queueMicrotask(() => {
+          setDrawingBlockId(request.blockId);
+          useRecreate.getState().canvasOpened();
         });
       }),
     [],
@@ -807,11 +823,12 @@ export function EditorApp({
             block={drawingBlock}
             onChange={(next) => replaceBlock(next.id, next)}
             onClose={() => setDrawingBlockId(undefined)}
-            keysSuspended={drawAnswerOpen}
+            keysSuspended={drawAnswerOpen || recreateOpen}
           />
         ))}
       {/* ✦ Draw the answer's proposal (k-0654), over the canvas when it was opened from there. */}
       <DrawAnswerDialog />
+      <RecreateDialog />
     </div>
   );
 }

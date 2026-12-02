@@ -1842,6 +1842,22 @@ export function replaceBlockById(
 }
 
 /**
+ * Swap a picture for a diagram, or back, by id (k-0670: ✦ Recreate as diagram and Restore
+ * picture). The one block edit that changes a block's kind, so it is its own verb: only
+ * image ↔ diagram, only a block of its own in a list (or a source); a figure inside a figure
+ * row or a grid keeps its kind there, and the document comes back unchanged.
+ */
+export function swapFigureBlock(
+  worksheet: Worksheet,
+  blockId: string,
+  next: ImageBlock | DiagramBlock,
+): Worksheet {
+  return mapAllBlocks(worksheet, blockId, (block) =>
+    (block.kind === 'image' && next.kind === 'diagram') || (block.kind === 'diagram' && next.kind === 'image') ? next : block,
+  );
+}
+
+/**
  * Transform one table block in place, by id.
  *
  * `replaceBlockById` needs the finished block, which means the caller must first find it

@@ -1,0 +1,81 @@
+import { defineMessages } from '@/i18n/catalogue';
+
+/**
+ * ✦ Recreate as diagram (k-0670): the figure bar's buttons, the ⌘K and ✦ AI entries, the
+ * picker and the proposal dialog, and the words for every finding the engine
+ * (`src/diagramRecreate/`) reports by code. Terms as `docs/design/ui-language.md`: 圖表, 圖片.
+ */
+export const RECREATE_MESSAGES = defineMessages({
+  recreate: { en: '✦ Recreate as diagram', zh: '✦ 重繪為圖表' },
+  recreateTitle: {
+    en: 'The AI redraws this picture as a diagram you can edit. You compare the two before anything changes, and you can put the picture back later.',
+    zh: 'AI 把這張圖片重繪為可編輯的圖表。你對照兩者後才會作出改動，之後亦可還原圖片。',
+  },
+  restore: { en: 'Restore picture', zh: '還原圖片' },
+  restoreTitle: { en: 'Puts back the picture this diagram was recreated from. ⌘Z undoes it.', zh: '放回此圖表重繪前的圖片。可按 ⌘Z 復原。' },
+  restored: { en: 'Picture restored.', zh: '已還原圖片。' },
+  command: { en: '✦ Recreate a picture as a diagram', zh: '✦ 把圖片重繪為圖表' },
+  verbLabel: { en: 'Recreate pictures as diagrams', zh: '把圖片重繪為圖表' },
+  verbUnit: { en: 'pictures', zh: '張圖片' },
+  verbOpened: { en: 'Pick a picture to recreate.', zh: '請選擇要重繪的圖片。' },
+  verbSends: { en: (provider: string) => `Sends one picture and its question to ${provider} when you pick it.`, zh: (provider: string) => `選擇後會把一張圖片及其題目傳送到 ${provider}。` },
+
+  pickHeading: { en: 'Which picture?', zh: '哪一張圖片？' },
+  noPictures: { en: 'This paper has no pictures to recreate.', zh: '此試卷沒有可重繪的圖片。' },
+  placeQuestion: { en: (n: number) => `Question ${n}`, zh: (n: number) => `第 ${n} 題` },
+  placeOption: { en: (letter: string) => `option ${letter}`, zh: (letter: string) => `選項 ${letter}` },
+  placeAnswer: { en: 'answer', zh: '答案' },
+  placeStimulus: { en: 'Source', zh: '資料' },
+
+  heading: { en: 'Recreate as diagram', zh: '重繪為圖表' },
+  headingFor: { en: (place: string) => `Recreate as diagram: ${place}`, zh: (place: string) => `重繪為圖表：${place}` },
+  running: { en: 'Reading the picture and redrawing it…', zh: '正在閱讀圖片並重繪…' },
+  usedCredits: { en: (n: string) => `Used ${n} credits.`, zh: (n: string) => `已用 ${n} 點。` },
+  cancel: { en: 'Cancel', zh: '取消' },
+  close: { en: 'Close', zh: '關閉' },
+  accept: { en: 'Replace the picture', zh: '取代圖片' },
+  acceptEdit: { en: 'Replace and edit', zh: '取代並編輯' },
+  discard: { en: 'Discard', zh: '捨棄' },
+  picture: { en: 'The picture', zh: '圖片' },
+  copy: { en: 'Editable diagram', zh: '可編輯圖表' },
+  compare: {
+    en: 'Compare the two. Replacing puts the diagram where the picture is, at the same width; the picture is kept, and Restore picture on the diagram puts it back.',
+    zh: '請對照兩者。取代後圖表會放在圖片的位置，闊度相同；圖片會被保留，在圖表上按「還原圖片」即可放回。',
+  },
+  what: { en: (what: string) => `The AI read it as: ${what}`, zh: (what: string) => `AI 認為這是：${what}` },
+  allGood: { en: 'Every label on the picture is on the diagram.', zh: '圖片上的所有標示都在圖表上。' },
+  failedNote: {
+    en: 'The diagram is not right yet (in red below). Replace and edit to fix it in the diagram editor, or discard it.',
+    zh: '圖表仍有錯誤（見下方紅色）。可選「取代並編輯」在圖表編輯器中修正，或捨棄。',
+  },
+  newerFormat: {
+    en: 'Replacing saves this paper in a newer file format: released versions of the app (0.10 and older) open it read-only.',
+    zh: '取代後，此試卷會以較新的檔案格式儲存：已發佈的版本（0.10 或更舊）只能以唯讀方式開啟。',
+  },
+
+  // Not drawn
+  notDrawnHeading: { en: 'This picture stays a picture', zh: '此圖片會保留為圖片' },
+  notPhoto: { en: 'It is a photograph or a drawing, not a diagram.', zh: '這是照片或插圖，不是圖表。' },
+  notTable: { en: 'It is a table or a box of text drawn as a picture.', zh: '這是以圖片形式呈現的表格或文字框。' },
+  notText: { en: 'It holds only words.', zh: '圖片只有文字。' },
+  notEconomics: { en: 'It is not an economics diagram.', zh: '這不是經濟學圖表。' },
+  notSupported: { en: "It is a kind of diagram the app can't draw yet.", zh: '這類圖表本程式暫時未能繪製。' },
+  nothingDrawn: { en: 'The AI could not turn this picture into a diagram.', zh: 'AI 未能把此圖片轉為圖表。' },
+  noVision: {
+    en: "The AI you chose can't read pictures. Use DSEcon Mentor credits, or a Gemini, Claude or OpenAI key, in Settings → AI.",
+    zh: '你選擇的 AI 無法閱讀圖片。請在「設定 → AI」使用 DSEcon Mentor 點數，或 Gemini、Claude 或 OpenAI 的 key。',
+  },
+  notAPicture: { en: 'That picture is no longer in the paper, or sits in a row or grid of figures.', zh: '該圖片已不在試卷中，或位於圖表列或圖表格內。' },
+  stale: { en: 'The picture changed while the AI was working. Nothing was changed.', zh: 'AI 處理期間圖片已更改，因此沒有作出任何改動。' },
+
+  // Findings (the engine's codes)
+  labelMissing: { en: (names: string) => `The picture shows ${names}, but the diagram does not.`, zh: (names: string) => `圖片有 ${names}，但圖表沒有。` },
+  labelUnsure: { en: (names: string) => `The file's words in the picture include ${names}, not on the diagram. Check whether the picture shows them.`, zh: (names: string) => `檔案中此圖片的文字包括 ${names}，但圖表沒有。請檢查圖片是否有這些標示。` },
+  labelExtra: { en: (names: string) => `The diagram shows ${names}, which the picture does not.`, zh: (names: string) => `圖表有 ${names}，但圖片沒有。` },
+  wordMissing: { en: (names: string) => `The picture's words ${names} are not on the diagram.`, zh: (names: string) => `圖片的文字 ${names} 不在圖表上。` },
+  layoutClipped: { en: 'A label may print cut off at the edge.', zh: '有標示可能在邊緣被截斷。' },
+  layoutNameAway: { en: "A curve's name sits away from its curve.", zh: '有曲線名稱離曲線太遠。' },
+  layoutNamesTouch: { en: 'Two names print into each other.', zh: '有兩個名稱重疊。' },
+  // The detail (the engine's English) follows in the English interface only.
+  drawingCheck: { en: 'A drawing check found a problem: compare it with the picture.', zh: '繪圖檢查發現問題，請對照圖片。' },
+});

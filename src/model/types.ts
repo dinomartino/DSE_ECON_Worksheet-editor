@@ -314,6 +314,13 @@ export interface ImageBlock {
    */
   align?: TableAlign;
   altText: BiText;
+  /**
+   * The words a PDF printed inside the picture's box (axis titles, curve names, ticks), as
+   * the importer read them from the file (k-0670). Never printed: the picture already shows
+   * them. ✦ Recreate as diagram checks its copy against them. Absent for a picture that was
+   * not cut from a PDF's text layer. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureWords?: string[];
 }
 
 /**
@@ -335,6 +342,13 @@ export interface DiagramBlock {
   altText: BiText;
   /** How the picture sits in the content column. Undefined means `left`; see `ImageBlock`. */
   align?: TableAlign;
+  /**
+   * The picture this diagram was recreated from (k-0670, ✦ Recreate as diagram), kept whole
+   * so the figure bar's "Restore picture" can put it back. Never printed. Nested in a block:
+   * no `KNOWN_KEYS` entry, no schema bump; an older build keeps or drops it and the diagram
+   * prints either way.
+   */
+  fromPicture?: ImageBlock;
 }
 
 /**

@@ -743,6 +743,25 @@ Invariants:
 - Nothing reaches the document before Accept; Accept is one `commit` (one undo step) and is refused when the diagram or the answer changed (`stampOf`).
 - No file here imports `src/questionStudio/` (except the UI's trial switch) or edits `src/diagramGen/`.
 
+## diagramRecreate — ✦ Recreate a picture as an editable diagram (k-0670; develop builds only)
+
+The model sees an imported picture and the question it sits in and returns diagramGen's own spec (never coordinates) plus what it read on the picture and whether the picture is a diagram the editor can draw; code compiles it, checks it against the picture's words, and the dialog shows the picture beside the copy. Design and live results: `docs/design/recreate-diagram.md`.
+
+- `src/diagramRecreate/types.ts:RecreateInput` (picture, `pictureWords`, question, placement, width) · `:RecreateReply` (`seen`, `drawable`, `arrows`, `what`, spec) · `:NOT_DRAWABLE` (photo, table, text, notEconomics, notSupported) · `:RecreateOutcome` (drawn ok/look/failed · notDrawable · empty · noVision · error)
+- `src/diagramRecreate/prompt.ts:systemPrompt` (diagramGen's prompt + RECREATE rules) · `:buildPayload` · `:RECREATE_SCHEMA` · `:parseReply` · `:recreateJob` (the estimate, calibrated on the live run); feature tag `diagram.recreate`
+- `src/diagramRecreate/run.ts:recreateDiagram` (one call with the picture, one repair turn on a failed check) · `:checkReply` (diagramGen's drawing checks via `src/diagramGen/run.ts:evaluateSpec` with no question words, then the picture's words)
+- `src/diagramRecreate/check.ts:checkWords` (a label the model read but did not draw fails; only the PDF has it, or the copy added it, looks) · `:printedTexts` (the copy's SVG text) · `:labelsOf`
+- `src/diagramRecreate/target.ts:pictureContext` (where a picture sits, the question's words) · `:picturesIn` · `:stampOf` · `:acceptRecreation` (the diagram in the picture's place, `DiagramBlock.fromPicture` keeps the picture) · `:restorePicture`; the kind-changing edit is `src/model/edits.ts:swapFigureBlock`
+- `src/diagramRecreate/available.ts:RECREATE_AVAILABLE` — off in a release build and a build from `main` (as k-0666)
+- Import side: `src/import/pdfLayout.ts:figureWords` — the words inside a figure's box ride on its `ImageRef.words` (`src/import/readPdf.ts` keeps them through the crop) into `ImageBlock.pictureWords` (`src/import/build.ts`)
+- UI: `src/components/diagramRecreate/recreateStore.ts:useRecreate` (pick, run, accept, restore; `openCanvas` = Replace and edit) · `src/components/diagramRecreate/RecreateDialog.tsx:RecreateDialog` (mounted in `EditorApp`) · `src/components/diagramRecreate/RecreateButtons.tsx:RecreateBarButtons` (the figure bar, `src/components/preview/ContextBar.tsx`) · ⌘K `more:recreate` (`src/components/editor/commands.ts`) · ✦ AI verb `src/assist/verbs/recreate.ts:recreateVerb`; words `src/components/diagramRecreate/messages.ts:RECREATE_MESSAGES`
+- Local-only harnesses (real papers never in the repo): `scripts/recreate-corpus.test.ts` (every picture the importer keeps, with what would be sent) → `scripts/recreate-corpus-crop.py` → `evals/recreate.eval.ts` (live, capped) → `scripts/recreate-sheet.mjs` (picture beside copy). Browser proof `scripts/recreate-verify.mjs`.
+
+Invariants:
+- Hidden outside develop builds and with the studio switch off: no button, dialog, ⌘K entry or ✦ verb (`src/components/diagramRecreate/useRecreateOn.ts`).
+- Nothing reaches the document before Replace; Replace is one `commit`, refused when the picture changed (`stampOf`); the picture is kept whole and never printed.
+- No file here edits `src/diagramGen/`; it reuses its spec, compiler and drawing checks.
+
 ## import — Import from Word or PDF (D1), the engine
 
 `docs/design/paste-import.md` (§ 10 As built). Pure: no React, no store, no DOM (the PDF reader's optional figure crops aside).

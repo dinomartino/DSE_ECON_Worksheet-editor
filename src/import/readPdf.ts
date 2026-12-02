@@ -16,6 +16,11 @@ export type PdfRead = ReadPaste & { title?: string; pages: number; chrome?: Page
 export interface ReadPdfOptions {
   /** Turns a cropped figure (PNG) into an image; browser only. Without it figures are slots. */
   prepareImage?: (blob: Blob) => Promise<ImageRef | null>;
+  /**
+   * Hand-run harnesses only (k-0670 `scripts/recreate-corpus.test.ts`): each figure's page (from
+   * 1) and box in PDF points, in the order its picture line comes. The import never sets it.
+   */
+  onFigures?: (figures: Array<{ page: number; box: PdfBox }>) => void;
 }
 
 export const isPdfReadError = (result: PdfRead | PdfReadError): result is PdfReadError => 'kind' in result;
@@ -278,7 +283,8 @@ async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNulla
       crop.getContext('2d')?.drawImage(canvas, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
       const blob = await new Promise<Blob | null>((resolve) => crop.toBlob(resolve, 'image/png'));
       const image = blob && (await prepareImage(blob));
-      if (image) line.image = image;
+      // The figure's words (k-0670) stay with its picture.
+      if (image) line.image = line.image?.words ? { ...image, words: line.image.words } : image;
     } catch {
       // The slot stays for the teacher to fill.
     }
@@ -418,6 +424,7 @@ export async function readPdf(bytes: ArrayBuffer, options: ReadPdfOptions = {}):
     const pages: PdfPage[] = [];
     for (let n = 1; n <= doc.numPages; n++) pages.push(await readPage(pdfjs, await doc.getPage(n)));
     const layout = layoutPdf(pages);
+    options.onFigures?.(layout.lines.flatMap((l) => (l.figure ? [{ page: l.page, box: l.figure }] : [])));
     const hasText = pages.some((p) => p.items.some((it) => it.str.trim()));
     if (options.prepareImage && hasText && typeof document !== 'undefined') await cropFigures(doc, layout.lines, options.prepareImage);
     const meta = await doc.getMetadata().catch(() => null);

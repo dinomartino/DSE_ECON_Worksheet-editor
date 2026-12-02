@@ -14,6 +14,11 @@ import { EXPORT_MESSAGES } from './ExportDialog.messages';
 import { TOOLBAR_MESSAGES } from './Toolbar.messages';
 import type { Bilingual, SearchableCommand } from './commandSearch';
 import { devReportAvailable } from '@/devReport/available';
+import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
+import { picturesIn } from '@/diagramRecreate/target';
+import { RECREATE_MESSAGES } from '@/components/diagramRecreate/messages';
+import { useRecreate } from '@/components/diagramRecreate/recreateStore';
+import { studioTrialOn } from '@/questionStudio/trial';
 import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { requestDevReport, requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
 import { buildInsertEntries, type InsertEntry } from './insertEntries';
@@ -220,6 +225,16 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
     );
     if (OWN_KEY_AI_ENABLED) {
       commands.push({ id: 'more:ai', label: pick(own, 'aiTools'), where: more, keywords: 'ai translate generate answers 翻譯', shortcut: key('J'), run: () => openAi() });
+    }
+    // ✦ Recreate as diagram (k-0670): develop builds with the studio on, a paper with pictures.
+    if (RECREATE_AVAILABLE && studioTrialOn() && picturesIn(worksheet).length > 0) {
+      commands.push({
+        id: 'more:recreate',
+        label: pick(both(RECREATE_MESSAGES), 'command'),
+        where: more,
+        keywords: 'ai recreate redraw picture image diagram editable import 重繪 圖片 圖表 可編輯',
+        run: () => useRecreate.getState().pick(),
+      });
     }
   }
   commands.push(

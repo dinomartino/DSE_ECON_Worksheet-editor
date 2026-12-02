@@ -120,6 +120,7 @@ function imageBlock(image: ImageRef, maxWidth?: number): ImageBlock {
     block.naturalWidthPx = image.naturalWidthPx;
     block.naturalHeightPx = image.naturalHeightPx;
   }
+  if (image.words?.length) block.pictureWords = [...image.words];
   return block;
 }
 

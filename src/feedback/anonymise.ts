@@ -398,6 +398,8 @@ export const SCRAMBLED_KEYS: ReadonlySet<string> = new Set([
   'key',
   // The answer colour (u-7vm4): the safe choice; scrambled into no colour, it reads as the standard blue (`answerColourOf`).
   'answerColor',
+  // A picture's words from the PDF (k-0670): the paper's own text.
+  'pictureWords',
 ]);
 
 /**
