@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bufferOf, makePdf, type PdfPageSpec, type PdfText } from './fixtures/pdfWriter';
-import { analyseLines, isPdfReadError, readPdf, renderPdfPages, type PdfRead } from './index';
+import { materialise } from './fixtures/score';
+import { analyseLines, buildImport, isPdfReadError, readPdf, renderPdfPages, type PdfRead } from './index';
 import { pdfjsLib } from './pdfjs';
 import type { OutBlock } from './types';
 
@@ -237,6 +238,41 @@ describe('readPdf on generated files', () => {
     expect(r.lines.map((l) => (l.image ? '<figure>' : l.raw))).toEqual(['1. Refer to the diagram below.', '<figure>', 'Which curve shifted?']);
     expect(r.lines[1]).toMatchObject({ page: 1, image: { src: '' } });
     expect(a.flags.map((f) => f.kind)).toContain('imageLost');
+  });
+
+  it('keeps the lines drawn inside a figure with its picture: strokes, curves, dashes, an arrow drawn as a fill (k-0670b)', async () => {
+    const r = await read([
+      {
+        texts: [
+          { text: '1.', x: 42, y: 760 },
+          { text: 'Refer to the diagram below.', x: 66, y: 760 },
+          { text: 'Which curve shifted?', x: 66, y: 540 },
+        ],
+        paths: [
+          // The y-axis as Word draws an arrow: a long, narrow filled outline.
+          '0 g 98 590 m 102 590 l 102 720 l 104 720 l 100 730 l 96 720 l 98 720 l h f',
+          // The x-axis stroked; a curve; a dashed guide; a white line (paper, not a line).
+          '1 w 100 590 m 320 590 l S',
+          '100 600 m 150 700 220 715 300 720 c S',
+          '[3 2] 0 d 100 660 m 180 660 l S [] 0 d',
+          '1 1 1 RG 120 600 m 280 700 l S',
+        ].join(' '),
+      },
+    ]);
+    const figure = r.lines.find((l) => l.image)!;
+    const lines = figure.image!.lines!;
+    // The axis's middle, the x-axis, the curve (flattened), the guide; the white line is paper.
+    expect(lines).toHaveLength(4);
+    expect(lines.filter((l) => l.dashed)).toHaveLength(1);
+    expect(Math.max(...lines.map((l) => l.d.length))).toBeGreaterThanOrEqual(18);
+    // On the picture's own grid: the longer side 0–1000, y down from its top.
+    const values = lines.flatMap((l) => l.d);
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(-1);
+    expect(Math.max(...values)).toBeLessThanOrEqual(1001);
+    // Built into a question, the picture block carries them.
+    r.lines.forEach((l) => l.image && (l.image = { ...l.image, src: 'data:image/png;base64,AAAA' }));
+    const [question] = materialise(buildImport(analyseLines(r)));
+    expect(question.blocks.find((b) => b.kind === 'image')).toMatchObject({ pictureLines: lines });
   });
 
   describe('white boxes and watermarks (k-0669)', () => {

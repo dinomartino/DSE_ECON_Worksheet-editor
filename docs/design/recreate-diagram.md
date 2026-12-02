@@ -91,3 +91,70 @@ in upper case ("A, E, C" for a, e, c) → named as printed.
 Open: an unlabelled line the copy leaves out is not caught (nothing to read it by); points where
 a curve meets an axis can't be drawn (k-0600 noted the same); dual-axis charts; the sample is
 small (the test account ran out), so the rates above are a first read, not a measure.
+
+## The PDF's lines and the whole page (k-0670b, u-p70i)
+
+**Lines.** The importer keeps the stroked lines a text PDF draws inside each picture
+(`ImageBlock.pictureLines`, from `src/import/pdfLayout.ts:figureLines`; a long, narrow filled
+shape counts as a line, since Word fills its arrows). `src/diagramRecreate/lines.ts:readFigure`
+reads them, and the copy's SVG, the same way. It works in four steps:
+
+- **Join first.** Pieces of one line are merged: collinear pieces, and curves that carry on end to
+  end.
+- **Set aside what isn't a line.** Ticks, arrowheads and dots, dashed guides and solid guides (from
+  an axis to a point on a line), boxes and what is inside them (hatching, a text box), and short
+  pieces such as a shift arrow's shaft.
+- **Find the axes.** They are an upright and a level line meeting at a corner. A frame's or a
+  table's corner is not taken for axes.
+- **Compare counts and direction, not geometry.** Each line is rising, falling, level or upright;
+  a line from the origin must be copied from the origin. Where a line sits only breaks ties.
+
+Without axes among the lines (a bitmap under a few drawn lines), only slanted lines are compared.
+`src/diagramRecreate/check.ts:checkLines` makes a picture line with no match an error, and the
+model gets the one repair turn. The dialog always says whether the lines were checked, and if not,
+why:
+- no lines from a PDF (a scan, a pasted picture, an older import);
+- the PDF holds the figure as an image;
+- the copy is a chart, pie or flow chart.
+
+The model also gets the lines before it draws (`linesSummary`, payload `pictureLines`).
+
+**Whole page.** At import the page a picture was cut from is kept small: the longer side 1,024 px,
+JPEG at 70, about 85 KB (`src/import/pagePicture.ts`). It goes to IndexedDB `econ-page-pictures`
+(`src/components/diagramRecreate/pagePictures.ts`, kept 120 days), never into the document, and
+the picture holds its key (`ImageBlock.pagePicture`). Recreate sends it as a second picture,
+"context only: recreate only the cropped figure". A page no longer kept is not sent, and the
+dialog says so.
+
+**Measured without credits** (`scripts/recreate-lines.test.ts` on the 12 saved results above):
+
+- **The one unflagged miss is caught.** The regressive-tax picture's axes and curve are a bitmap
+  in the PDF and its two rays are drawn lines. The copy has one rising line where the PDF draws
+  two, so it is now an error.
+- **No correct copy wrongly fails.** Of the five right copies, two were checked and pass (money
+  market, the 3×3 grid). Three were not checked: two figures are images inside their PDF, and one
+  is a data chart.
+- **The flagged copies:**
+  - Tax with gain/loss: its lines pass.
+  - Money market: its lines pass.
+  - The lettered-corner S&D was already red, and gets a second, true error: its supply does not
+    start at the origin.
+
+**Across the corpus** (950 pictures the importer keeps): 575 have lines to check, 513 with axes
+found among the lines and 62 with slanted lines only. 375 have none, mostly bitmaps inside the
+PDF, tables and photos. The median is 3 lines a picture.
+
+**Cost.**
+- **The page** is one more picture: Gemini's budget is about 1,100 input tokens a picture
+  (`IMAGE_TOKENS`), about 1.3 credits a call uncached.
+- **The line summary** adds about 100–300 tokens, under 0.4 credits.
+- **A call** was about 23k tokens before. Expect about 24.5k: about 39 credits cold, 10–23 cached.
+- **A 50-picture run** at the last run's mix (about 1.3 calls a picture, some cached) would cost
+  roughly 1,300–2,000 credits (HK$13–20). Not run.
+
+**Live before/after: not run.** Mentor holds a call's worst case before sending it: input as
+Mentor estimates it, plus the whole output allowance (3,500 + 4,096 thinking tokens). For one
+recreate call that is about 82 credits, or 86 with the page. The test account has 63.7, so every
+call is refused with "not enough credits" before reaching the AI, with or without this change.
+Nothing was spent. The same holds for a teacher with fewer than about 85 credits, although a call
+then charges 8–40.

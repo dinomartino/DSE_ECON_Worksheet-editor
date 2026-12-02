@@ -1,8 +1,9 @@
 import { tickKey } from '@/diagramGen/compile';
 import type { Diagram } from '@/model/diagram';
-import type { LanguageMode } from '@/model/types';
+import type { LanguageMode, PictureLine } from '@/model/types';
 import { diagramSize, diagramSvg } from '@/render/diagram';
-import type { RecreateIssue } from './types';
+import { describeLine, matchLines, readFigure, strokesOfPicture, strokesOfSvg } from './lines';
+import type { LineCheck, RecreateIssue } from './types';
 
 /**
  * The copy against the picture's own words (k-0670): what the PDF printed inside the
@@ -114,4 +115,36 @@ export function checkWords(diagram: Diagram, pictureWords: readonly string[], se
     issues.push({ level: 'look', code: 'recreate.wordMissing', text: `The picture's words ${names(words)} are not on the copy.`, vars: { names: words } });
   }
   return issues;
+}
+
+/** A diagram drawn on axes, whose lines the check compares (not a chart, pie, flow, forum or stakeholder figure). */
+const onAxes = (d: Diagram) => !d.chart && !d.pie && !d.flow && !d.forum && !d.stakeholder;
+
+/**
+ * The copy against the lines the PDF drew in the picture (k-0670b): every line of the
+ * picture's (`lines.ts`: counts and direction, a line from the origin from the origin) has
+ * one on the copy, or it is an error the model gets one repair turn for. The copy's lines are
+ * read off its SVG, as its words are. Where nothing can be compared, it says why.
+ */
+export function checkLines(diagram: Diagram, pictureLines: readonly PictureLine[] | undefined, language: LanguageMode, widthPx = 320): { issues: RecreateIssue[]; lines: LineCheck } {
+  if (!pictureLines) return { issues: [], lines: { state: 'notPdf' } };
+  if (!onAxes(diagram)) return { issues: [], lines: { state: 'notAxes' } };
+  const source = readFigure(strokesOfPicture(pictureLines));
+  if (!source.lines.length) return { issues: [], lines: { state: 'noLines' } };
+  const svg = diagramSvg(diagram, { ...diagramSize(diagram, widthPx, language), language, answers: 'show' });
+  const { missing } = matchLines(source, readFigure(strokesOfSvg(svg)));
+  const lines: LineCheck = { state: 'checked', lines: source.lines.length };
+  if (!missing.length) return { issues: [], lines };
+  const listed = missing.map((l) => describeLine(l, source.axes)).join('; ');
+  return {
+    issues: [
+      {
+        level: 'error',
+        code: 'recreate.lineMissing',
+        text: `The file draws ${missing.length === 1 ? 'a line' : `${missing.length} lines`} in the picture that your copy does not: ${listed}. Draw each (a curve, a shift, a level, a line from the origin), or, if the vocabulary cannot, answer drawable "notSupported".`,
+        vars: { names: [], lines: missing.map(({ dir, curved, fromOrigin }) => ({ dir, curved, fromOrigin })) },
+      },
+    ],
+    lines,
+  };
 }

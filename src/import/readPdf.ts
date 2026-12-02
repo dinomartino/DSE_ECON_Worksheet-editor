@@ -6,6 +6,7 @@
  */
 import type { ReadPaste } from './index';
 import { toSourceLines } from './lines';
+import { pagePictureBlob } from './pagePicture';
 import { layoutPdf, type PdfBox, type PdfGraphic, type PdfItem, type PdfLine, type PdfPage } from './pdfLayout';
 import type { PageChrome } from './pageChrome';
 import type { ImageRef } from './types';
@@ -21,6 +22,11 @@ export interface ReadPdfOptions {
    * 1) and box in PDF points, in the order its picture line comes. The import never sets it.
    */
   onFigures?: (figures: Array<{ page: number; box: PdfBox }>) => void;
+  /**
+   * Keeps the whole page a figure was cut from (k-0670b; JPEG, `pagePicture.ts`) and returns its
+   * key, which each of the page's pictures carries (`ImageRef.page`). Browser only, with `prepareImage`.
+   */
+  preparePage?: (blob: Blob) => Promise<string | null>;
 }
 
 export const isPdfReadError = (result: PdfRead | PdfReadError): result is PdfReadError => 'kind' in result;
@@ -90,6 +96,8 @@ interface Paint {
   clip?: PdfBox;
   /** The clip path has a curve or a slant (a pie slice), so what fills it is a drawing. */
   clipCurved?: boolean;
+  /** A dash pattern is set (`d`, or `D` in a graphics state). */
+  dashed?: boolean;
 }
 
 const intersect = (a: PdfBox | undefined, b: PdfBox): PdfBox => {
@@ -141,13 +149,16 @@ function graphicsOf(ops: { fnArray: number[]; argsArray: unknown[] }, OPS: Pdfjs
       if (box.w > 0 && box.h > 0) out.push({ kind: 'shape', box, ...(state.clipCurved ? { curved: true } : {}), ...(state.ca * state.group < FAINT_ALPHA ? { faint: true } : {}) });
     } else if (fn === OPS.setFillRGBColor && typeof args?.[0] === 'string') state = { ...state, fill: args[0] };
     else if (fn === OPS.setStrokeRGBColor && typeof args?.[0] === 'string') state = { ...state, stroke: args[0] };
+    else if (fn === OPS.setDash) state = { ...state, dashed: Array.isArray(args?.[0]) && (args[0] as unknown[]).length > 0 };
     else if (fn === OPS.setFillTransparent) state = { ...state, fill: 'transparent' };
     else if (fn === OPS.setStrokeTransparent) state = { ...state, stroke: 'transparent' };
     else if (fn === OPS.setFillColorN) state = { ...state, fill: 'pattern' };
     else if (fn === OPS.setStrokeColorN) state = { ...state, stroke: 'pattern' };
     else if (fn === OPS.setGState && Array.isArray(args?.[0])) {
       for (const entry of args[0] as unknown[]) {
-        if (!Array.isArray(entry) || typeof entry[1] !== 'number') continue;
+        if (!Array.isArray(entry)) continue;
+        if (entry[0] === 'D' && Array.isArray(entry[1])) state = { ...state, dashed: Array.isArray(entry[1][0]) && entry[1][0].length > 0 };
+        if (typeof entry[1] !== 'number') continue;
         if (entry[0] === 'ca') state = { ...state, ca: entry[1] };
         else if (entry[0] === 'CA') state = { ...state, CA: entry[1] };
       }
@@ -164,8 +175,91 @@ function graphicsOf(ops: { fnArray: number[]; argsArray: unknown[] }, OPS: Pdfjs
       if (!PAINT.has(paint) || !box) continue;
       // Thin lines and the dots where table borders meet are rules; a drawing needs some size.
       const thin = box.h <= 1.5 || box.w <= 1.5 || (box.w <= 3 && box.h <= 3);
-      out.push({ kind: thin ? 'rule' : 'shape', box, ...(curvedPath(data) ? { curved: true } : {}), ...(faint(paint) ? { faint: true } : {}) });
+      const isFaint = faint(paint);
+      // A stroked line's own pieces, for ✦ Recreate as diagram's line check (k-0670b).
+      // A long, narrow filled shape is a line too (Word fills an arrow's outline; rules come as thin bars): its middle.
+      const bar = !STROKES.has(paint) && Math.max(box.w, box.h) > 12 && Math.min(box.w, box.h) <= Math.max(1.5, Math.max(box.w, box.h) / 12);
+      const strokes = isFaint ? [] : STROKES.has(paint) ? pathPieces(data, multiply(view, state.ctm), height) : bar ? [barLine(box)] : [];
+      out.push({
+        kind: thin ? 'rule' : 'shape',
+        box,
+        ...(curvedPath(data) ? { curved: true } : {}),
+        ...(isFaint ? { faint: true } : {}),
+        ...(strokes.length ? { strokes, ...(state.dashed ? { dashed: true } : {}) } : {}),
+      });
     }
+  }
+  return out;
+}
+
+/** A long, narrow filled box's middle line, end to end. */
+const barLine = (b: PdfBox): number[] =>
+  b.w >= b.h ? [b.x, b.y + b.h / 2, b.x + b.w, b.y + b.h / 2] : [b.x + b.w / 2, b.y, b.x + b.w / 2, b.y + b.h];
+
+/** Points a flattened curve is cut into. */
+const CURVE_STEPS = 8;
+/** The most points one path keeps: a dense chart's series is still a line, not a picture. */
+const MAX_PATH_POINTS = 2000;
+
+/**
+ * A path's sub-paths as page-space polylines (y up), curves flattened: each a flat
+ * `x, y, x, y…` list of two points or more. A closed sub-path ends where it began.
+ */
+export function pathPieces(data: ArrayLike<number>[] | ArrayLike<number> | null, m: Matrix, height: number): number[][] {
+  const parts = !data ? [] : typeof (data as ArrayLike<number>[])[0] === 'number' ? [data as ArrayLike<number>] : (data as ArrayLike<number>[]);
+  const out: number[][] = [];
+  let points = 0;
+  let cur: number[] = [];
+  let x = 0;
+  let y = 0;
+  let sx = 0;
+  let sy = 0;
+  const put = (px: number, py: number) => {
+    const tx = m[0] * px + m[2] * py + m[4];
+    const ty = height - (m[1] * px + m[3] * py + m[5]);
+    cur.push(Math.round(tx * 100) / 100, Math.round(ty * 100) / 100);
+    points += 1;
+  };
+  const end = () => {
+    if (cur.length >= 4) out.push(cur);
+    cur = [];
+  };
+  for (const d of parts) {
+    for (let k = 0; k < d.length && points < MAX_PATH_POINTS; ) {
+      const op = d[k];
+      if (op === 0) {
+        end();
+        [x, y] = [d[k + 1], d[k + 2]];
+        [sx, sy] = [x, y];
+        put(x, y);
+        k += 3;
+      } else if (op === 1) {
+        [x, y] = [d[k + 1], d[k + 2]];
+        put(x, y);
+        k += 3;
+      } else if (op === 2 || op === 3) {
+        // A quadratic's control point, raised to the cubic's two.
+        const q = (a: number, b: number) => a + ((b - a) * 2) / 3;
+        const c =
+          op === 2
+            ? [d[k + 1], d[k + 2], d[k + 3], d[k + 4], d[k + 5], d[k + 6]]
+            : [q(x, d[k + 1]), q(y, d[k + 2]), q(d[k + 3], d[k + 1]), q(d[k + 4], d[k + 2]), d[k + 3], d[k + 4]];
+        for (let s = 1; s <= CURVE_STEPS; s++) {
+          const t = s / CURVE_STEPS;
+          const u = 1 - t;
+          const bx = u * u * u * x + 3 * u * u * t * c[0] + 3 * u * t * t * c[2] + t * t * t * c[4];
+          const by = u * u * u * y + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * c[5];
+          put(bx, by);
+        }
+        [x, y] = [c[4], c[5]];
+        k += op === 2 ? 7 : 5;
+      } else if (op === 4) {
+        if (cur.length >= 2 && (x !== sx || y !== sy)) put(sx, sy);
+        [x, y] = [sx, sy];
+        k += 1;
+      } else k += 1;
+    }
+    end();
   }
   return out;
 }
@@ -249,17 +343,19 @@ function titleOf(info: unknown): string | undefined {
 }
 
 /** Render each page with figures once (lines come in page order), crop each figure to PNG, and let the caller store it. */
-async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNullable<ReadPdfOptions['prepareImage']>): Promise<void> {
+async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNullable<ReadPdfOptions['prepareImage']>, preparePage?: ReadPdfOptions['preparePage']): Promise<void> {
   const scale = 2;
   const pad = 4;
   let renderedPage = 0;
   let canvas: HTMLCanvasElement | null = null;
+  let pageKey: string | null = null;
   for (const line of lines) {
     if (!line.figure) continue;
     try {
       if (renderedPage !== line.page) {
         renderedPage = line.page;
         canvas = null;
+        pageKey = null;
         const page = await doc.getPage(line.page);
         const viewport = page.getViewport({ scale });
         const target = document.createElement('canvas');
@@ -269,6 +365,10 @@ async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNulla
         if (!ctx) continue;
         await page.render({ canvasContext: ctx, canvas: target, viewport, intent: RENDER_INTENT }).promise;
         canvas = target;
+        if (preparePage) {
+          const blob = await pagePictureBlob(target, target.width, target.height).catch(() => null);
+          pageKey = blob ? await preparePage(blob).catch(() => null) : null;
+        }
       }
       if (!canvas) continue;
       const box = line.figure;
@@ -283,8 +383,8 @@ async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNulla
       crop.getContext('2d')?.drawImage(canvas, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
       const blob = await new Promise<Blob | null>((resolve) => crop.toBlob(resolve, 'image/png'));
       const image = blob && (await prepareImage(blob));
-      // The figure's words (k-0670) stay with its picture.
-      if (image) line.image = line.image?.words ? { ...image, words: line.image.words } : image;
+      // The figure's words (k-0670) and lines (k-0670b) stay with its picture.
+      if (image) line.image = { ...image, ...(line.image?.words ? { words: line.image.words } : {}), ...(line.image?.lines ? { lines: line.image.lines } : {}), ...(pageKey ? { page: pageKey } : {}) };
     } catch {
       // The slot stays for the teacher to fill.
     }
@@ -423,10 +523,10 @@ export async function readPdf(bytes: ArrayBuffer, options: ReadPdfOptions = {}):
   try {
     const pages: PdfPage[] = [];
     for (let n = 1; n <= doc.numPages; n++) pages.push(await readPage(pdfjs, await doc.getPage(n)));
-    const layout = layoutPdf(pages);
+    const layout = layoutPdf(pages, { vectors: true });
     options.onFigures?.(layout.lines.flatMap((l) => (l.figure ? [{ page: l.page, box: l.figure }] : [])));
     const hasText = pages.some((p) => p.items.some((it) => it.str.trim()));
-    if (options.prepareImage && hasText && typeof document !== 'undefined') await cropFigures(doc, layout.lines, options.prepareImage);
+    if (options.prepareImage && hasText && typeof document !== 'undefined') await cropFigures(doc, layout.lines, options.prepareImage, options.preparePage);
     const meta = await doc.getMetadata().catch(() => null);
     const title = titleOf(meta?.info) ?? layout.heading;
     const lines = toSourceLines(

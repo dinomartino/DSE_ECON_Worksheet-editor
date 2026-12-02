@@ -24,6 +24,13 @@ a version heading is edited afterwards.
   **Restore picture** on the diagram puts the picture back. A photograph, a table, a blank box or
   a kind of diagram the app can't draw yet stays a picture, and the AI says what it is.
   <!-- zh: **✦ 把匯入的圖片轉為可編輯的圖表。** 在頁面上選取一張圖片（例如從 PDF 匯入的圖表），在其工具列選「✦ 重繪為圖表」，或在 ⌘K 或 ✦ AI 選單中找到此功能。AI 會把圖片重繪為一般圖表，曲線、標示、點及陰影都一樣；改動前你會看到圖片與新圖表並排對照。程式會核對圖片上的標示是否都在圖表上，並指出欠缺或多出的部分。「取代圖片」會把圖表放在圖片的位置，闊度相同；在圖表上按「還原圖片」即可放回圖片。照片、表格、空白方框或本程式暫時未能繪製的圖表會保留為圖片，AI 會說明那是甚麼。 -->
+- **✦ Recreate as diagram now checks the lines too, and sees the whole page.** For a picture from
+  a PDF, the app now keeps the lines the PDF drew in it, and checks that the diagram has each one
+  in the same direction, including a line from the origin. A line the diagram leaves out is shown
+  in red, and the AI gets one more try. The whole page the picture came from also goes to the AI,
+  so it can read a label the crop cut off and the question's options. A scanned page has no lines
+  to check, and the dialog says so.
+  <!-- zh: **✦「重繪為圖表」現在也會核對線條，並參考整頁內容。** 對於從 PDF 匯入的圖片，本程式現在會保留 PDF 在圖中畫出的線條，並核對圖表是否以相同方向畫出每一條，包括由原點出發的線。圖表欠缺的線會以紅色顯示，AI 會再嘗試一次。圖片所在的整頁亦會一併傳送給 AI，讓它讀到裁切時被切去的標示及題目的選項。掃描頁沒有線條可核對，對話框會說明。 -->
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
   mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
   the file as two papers, each with its own answers. One answers file for both papers links to

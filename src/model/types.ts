@@ -321,6 +321,30 @@ export interface ImageBlock {
    * not cut from a PDF's text layer. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
    */
   pictureWords?: string[];
+  /**
+   * The lines the PDF drew inside the picture's box (k-0670b): axes, curves, guides, as the
+   * importer read them from the file, so ✦ Recreate as diagram can check its copy draws each
+   * one. Empty: cut from a PDF's text layer but nothing drawn as lines (a picture inside the
+   * PDF). Absent: not from a PDF's text layer (a scan, a pasted picture, an older import).
+   * Never printed. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureLines?: PictureLine[];
+  /**
+   * The whole page the picture was cut from (k-0670b), as a key into the page-picture store
+   * (`src/components/diagramRecreate/pagePictures.ts`), never the picture itself: ✦ Recreate as diagram sends it as
+   * context. Absent, or gone from the store, the picture is sent alone.
+   */
+  pagePicture?: string;
+}
+
+/**
+ * One stroked line inside an imported picture (k-0670b): flat `x, y, x, y…` points, scaled so
+ * the picture box's longer side runs 0–1000, y down from its top edge (as the picture).
+ */
+export interface PictureLine {
+  d: number[];
+  /** Drawn with a dash pattern: a guide. */
+  dashed?: true;
 }
 
 /**

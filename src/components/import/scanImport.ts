@@ -1,3 +1,4 @@
+import { pagePictureBlob } from '@/import/pagePicture';
 import { renderPdfPages, type PdfReadError } from '@/import';
 import { imageScale, inkCell, inkMap, readOcrPages, scanFigures, type OcrRead, type PxBox, type ScanFigures } from '@/import/ocrLayout';
 import type { ImageRef } from '@/import/types';
@@ -29,6 +30,8 @@ export interface ScanReader {
   decode?: (bytes: ArrayBuffer, name: string) => Promise<{ png: Uint8Array; width: number }>;
   /** Stores a cropped drawing (PNG). Without it, a scan's drawings stay as their text. */
   prepareImage?: (blob: Blob) => Promise<ImageRef | null>;
+  /** Keeps the whole page a drawing was cut from (k-0670b, `readPdf`'s `preparePage`): its key. */
+  preparePage?: (blob: Blob) => Promise<string | null>;
   /** A page's pixels, for finding and cropping its drawings (tests replace it; needs a DOM). */
   raster?: (png: Uint8Array) => Promise<PageRaster | undefined>;
 }
@@ -41,6 +44,8 @@ export interface PageRaster {
   rgba: ArrayLike<number>;
   /** A region as PNG. */
   crop: (box: PxBox) => Promise<Blob | null>;
+  /** The whole page, small, as JPEG (k-0670b, `pagePicture.ts`); absent where it cannot be made. */
+  page?: () => Promise<Blob | null>;
   close: () => void;
 }
 
@@ -76,7 +81,7 @@ export async function recognisePages(pages: AsyncIterable<ScanPage>, engine: Ocr
         const scale = p.scale ?? imageScale(result.width);
         results.push(result);
         scales.push(scale);
-        figures.push(options.prepareImage ? await pageFigures(p.png, result, scale, options.prepareImage, options.raster ?? decodeRaster) : undefined);
+        figures.push(options.prepareImage ? await pageFigures(p.png, result, scale, options.prepareImage, options.raster ?? decodeRaster, options.preparePage) : undefined);
       } catch (error) {
         if (error instanceof OcrError && error.kind === 'decode') {
           undecodable++;
@@ -108,6 +113,7 @@ async function pageFigures(
   scale: number,
   prepareImage: NonNullable<ScanReader['prepareImage']>,
   raster: NonNullable<ScanReader['raster']>,
+  preparePage?: ScanReader['preparePage'],
 ): Promise<ScanFigures | undefined> {
   const page = await raster(png).catch(() => undefined);
   if (!page) return undefined;
@@ -115,9 +121,13 @@ async function pageFigures(
     if (page.width !== result.width || page.height !== result.height) return undefined;
     const { found, figures } = scanFigures(result, inkMap(page.rgba, page.width, page.height, inkCell(scale)), scale);
     const crops: ScanFigures['crops'] = [];
+    // The page itself, once, for each of its drawings (k-0670b).
+    const whole = figures.length && preparePage && page.page ? await page.page().catch(() => null) : null;
+    const pageKey = whole && preparePage ? await preparePage(whole).catch(() => null) : null;
     for (const { box, crop } of figures) {
       const blob = await page.crop(crop).catch(() => null);
-      crops.push({ box, image: blob ? await prepareImage(blob).catch(() => null) : null });
+      const image = blob ? await prepareImage(blob).catch(() => null) : null;
+      crops.push({ box, image: image && pageKey ? { ...image, page: pageKey } : image });
     }
     return { found, crops };
   } catch (error) {
@@ -162,6 +172,7 @@ export async function decodeRaster(png: Uint8Array): Promise<PageRaster | undefi
       out.height = 0;
       return blob;
     },
+    page: () => pagePictureBlob(bitmap, bitmap.width, bitmap.height),
     close: () => bitmap.close(),
   };
 }

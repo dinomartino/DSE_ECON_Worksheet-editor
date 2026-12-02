@@ -108,14 +108,14 @@ export async function prepareImportImage(blob: Blob): Promise<ImageRef | null> {
 export async function readPaperFile(
   name: string,
   bytes: ArrayBuffer,
-  options: { prepareImage?: (blob: Blob) => Promise<ImageRef | null>; scan?: ScanReader } = {},
+  options: { prepareImage?: (blob: Blob) => Promise<ImageRef | null>; preparePage?: (blob: Blob) => Promise<string | null>; scan?: ScanReader } = {},
 ): Promise<FileOutcome> {
   const kind = sniffPaper(bytes, name);
   const legacy = /\.doc$/i.test(name);
   if (!kind && isPictureFile(name, bytes)) return readPictureFiles([{ name, read: async () => bytes }], options.scan);
   if (!kind) return { kind: 'problem', problem: legacy ? 'legacyDoc' : 'notPaper' };
   if (kind === 'pdf') {
-    const result = await readPdf(bytes, { prepareImage: options.prepareImage }).catch(() => ({ kind: 'unreadable' as const }));
+    const result = await readPdf(bytes, { prepareImage: options.prepareImage, preparePage: options.preparePage }).catch(() => ({ kind: 'unreadable' as const }));
     if (isPdfReadError(result)) return { kind: 'problem', problem: result.kind === 'notPdf' ? 'notPaper' : result.kind };
     const outcome = verdict(result, result.title, result.pages, result.chrome);
     // Scanned pages: read them when this computer can.

@@ -1,7 +1,8 @@
 import type { AiErrorInfo } from '@/ai/types';
 import type { DiagramIssue, DiagramSpec, ReferenceImage, SpecText } from '@/diagramGen/types';
 import type { Side } from '@/model/textSlots';
-import type { DiagramBlock } from '@/model/types';
+import type { DiagramBlock, PictureLine } from '@/model/types';
+import type { Direction } from './lines';
 
 /**
  * ✦ Recreate a picture as an editable diagram (k-0670, `docs/design/recreate-diagram.md`).
@@ -22,6 +23,13 @@ export interface RecreateInput {
   image: ReferenceImage;
   /** The words the PDF printed inside the picture's box, when the importer kept them (`ImageBlock.pictureWords`). */
   pictureWords: readonly string[];
+  /**
+   * The lines the PDF drew inside the picture (`ImageBlock.pictureLines`, k-0670b): sent as a
+   * summary and checked against the copy. Absent: not from a PDF's text layer (a scan).
+   */
+  pictureLines?: readonly PictureLine[];
+  /** The whole page the picture was cut from, small (k-0670b): context only, sent after the picture. */
+  page?: ReferenceImage;
   /** The question as printed: stem, statements, options, parts. Context, not the figure. */
   question: string;
   sides: readonly Side[];
@@ -42,12 +50,27 @@ export interface RecreateReply {
   spec: DiagramSpec | null;
 }
 
-/** A recreate check's finding: `vars.names` = the labels or words it is about. */
-export interface RecreateIssue extends DiagramIssue {
-  vars?: { names: string[] };
+/** One of the picture's lines, as a finding names it: its direction, shape and whether it starts at the origin. */
+export interface LineName {
+  dir: Direction;
+  curved: boolean;
+  fromOrigin: boolean;
 }
 
-export const RECREATE_CODES = ['recreate.labelMissing', 'recreate.labelUnsure', 'recreate.labelExtra', 'recreate.wordMissing'] as const;
+/** A recreate check's finding: `vars.names` = the labels or words it is about; `vars.lines` = the picture's lines. */
+export interface RecreateIssue extends DiagramIssue {
+  vars?: { names: string[]; lines?: LineName[] };
+}
+
+export const RECREATE_CODES = ['recreate.labelMissing', 'recreate.labelUnsure', 'recreate.labelExtra', 'recreate.wordMissing', 'recreate.lineMissing'] as const;
+
+/**
+ * Whether the copy's lines were checked against the PDF's own (k-0670b), and if not, why — said
+ * to the teacher either way. `notPdf`: the picture has no lines from a PDF (a scan, a pasted
+ * picture, an older import). `noLines`: the PDF draws none to check here (the figure is an
+ * image inside the PDF). `notAxes`: the copy is a chart, pie or flow, whose lines are not compared.
+ */
+export type LineCheck = { state: 'checked'; lines: number } | { state: 'notPdf' } | { state: 'noLines' } | { state: 'notAxes' };
 
 export type RecreateOutcome =
   | {
@@ -57,6 +80,8 @@ export type RecreateOutcome =
       block: DiagramBlock;
       spec: DiagramSpec;
       issues: RecreateIssue[];
+      /** The line check (k-0670b): done, or why not. */
+      lines: LineCheck;
       reply: RecreateReply;
       calls: number;
       repaired: boolean;

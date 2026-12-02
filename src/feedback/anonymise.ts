@@ -400,6 +400,8 @@ export const SCRAMBLED_KEYS: ReadonlySet<string> = new Set([
   'answerColor',
   // A picture's words from the PDF (k-0670): the paper's own text.
   'pictureWords',
+  // A picture's page, a key into this computer's page store (k-0670b): scrambled, the copy's picture has no page, as on another computer.
+  'pagePicture',
 ]);
 
 /**

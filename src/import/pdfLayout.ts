@@ -10,6 +10,7 @@
  * Coordinates are PDF points, y up from the page's bottom; `y` is a baseline.
  */
 import { normalizeRuns } from '@/model/text';
+import type { PictureLine } from '@/model/types';
 import { bareOptionLetter, labelLevel, loneOptionLabel, marksOnly, parseLabel, trailingMarks } from './labels';
 import { labelZone, repeatKey, tidyText } from './normalize';
 import type { RawLine, RawRun } from './readPlain';
@@ -55,6 +56,14 @@ export interface PdfGraphic {
    * pictures under it read as if it were not there.
    */
   faint?: boolean;
+  /**
+   * A stroked path's own pieces (k-0670b): one flat `x, y, x, y…` polyline per sub-path, in the
+   * page's points (y up, as `box`), curves flattened. ✦ Recreate as diagram checks its copy
+   * against a figure's lines. Absent on fills, pictures and OCR pages.
+   */
+  strokes?: number[][];
+  /** Stroked with a dash pattern (a guide line). */
+  dashed?: boolean;
 }
 
 export interface PdfPage {
@@ -75,6 +84,8 @@ export interface PdfLine extends RawLine {
 export interface PdfLayoutOptions {
   /** How far (pt) a running header may move between pages: 3 for a PDF; scanned pages drift. */
   tolerance?: number;
+  /** Keep each figure's stroked lines (`ImageRef.lines`, k-0670b): a text PDF's, never OCR's. */
+  vectors?: boolean;
 }
 
 export interface PdfLayout {
@@ -172,6 +183,36 @@ export function figureWords(items: readonly PdfItem[]): string[] {
     if (word.trim()) out.push(word.trim());
   }
   return out.filter(Boolean).slice(0, 80);
+}
+
+/** The most lines one picture keeps (a dense chart's hatching stops there). */
+const MAX_FIGURE_LINES = 400;
+
+/**
+ * The stroked lines drawn inside a figure's box (k-0670b), scaled so the box's longer side runs
+ * 0–1000, y down from its top: the importer's own reading of the drawing, which ✦ Recreate as
+ * diagram checks its copy against. Near-repeated points go; a piece under one unit long goes.
+ */
+export function figureLines(box: PdfBox, graphics: readonly PdfGraphic[]): PictureLine[] {
+  const scale = 1000 / Math.max(box.w, box.h, 1);
+  const out: PictureLine[] = [];
+  for (const g of graphics) {
+    if (!g.strokes || g.faint || !contains(box, g.box.x + g.box.w / 2, g.box.y + g.box.h / 2, 2)) continue;
+    for (const piece of g.strokes) {
+      const d: number[] = [];
+      for (let k = 0; k + 1 < piece.length; k += 2) {
+        const x = Math.round((piece[k] - box.x) * scale);
+        const y = Math.round((box.y + box.h - piece[k + 1]) * scale);
+        const n = d.length;
+        if (n && Math.abs(d[n - 2] - x) < 1 && Math.abs(d[n - 1] - y) < 1) continue;
+        d.push(x, y);
+      }
+      if (d.length < 4) continue;
+      out.push({ d, ...(g.dashed ? { dashed: true as const } : {}) });
+      if (out.length >= MAX_FIGURE_LINES) return out;
+    }
+  }
+  return out;
 }
 
 /** Ends like a sentence or carries a mark ("(2 marks)"): text, never a label on a drawing. */
@@ -1153,13 +1194,15 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
     const grids = ruledGrids(rules, items, page).filter((g) => !figures.some((f) => overlaps(f, g.box, -2)));
     const inGrid = (it: PdfItem) => grids.some((g) => contains(g.box, it.x + it.w / 2, it.y + it.size * 0.3));
     const rows = [...rowsOf(items.filter((it) => !inGrid(it))), ...grids.flatMap((g) => gridRows(g))].sort((a, b) => b.top - a.top);
-    return { page, rows, figures, rules, words: new Map([...inside].map(([f, its]) => [f, figureWords(its)])) };
+    const lines = options.vectors ? new Map(figures.map((f) => [f, figureLines(f, page.graphics ?? [])])) : undefined;
+    return { page, rows, figures, rules, words: new Map([...inside].map(([f, its]) => [f, figureWords(its)])), lines };
   });
   const noise = noiseRows(prepared, options.tolerance);
   const textPages = prepared.filter((p) => p.rows.length).length;
   const chrome = pdfChrome({ pages: prepared.map(({ page, rows }) => ({ width: page.width, height: page.height, rows })), noise, tolerance: options.tolerance });
 
   const wordsOf = new Map<PdfBox, string[]>(prepared.flatMap((p) => [...p.words]));
+  const linesOf = new Map<PdfBox, PictureLine[]>(prepared.flatMap((p) => [...(p.lines ?? [])]));
   const regions = prepared.flatMap(({ rows, figures, page }, k) => {
     const kept = rows.filter((r) => !noise.has(r) && !chrome.taken.has(r));
     // In a document with no text at all (a scan), every page is a picture.
@@ -1201,7 +1244,8 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
     lastPage = line.page;
     if (line.kind === 'figure') {
       const words = line.figure ? wordsOf.get(line.figure) : undefined;
-      out.push({ ...at, runs: [], image: { src: '', ...(words?.length ? { words } : {}) }, figure: line.figure, ...(pageBreak ? { pageBreak } : {}) });
+      const lines = line.figure ? linesOf.get(line.figure) : undefined;
+      out.push({ ...at, runs: [], image: { src: '', ...(words?.length ? { words } : {}), ...(lines ? { lines } : {}) }, figure: line.figure, ...(pageBreak ? { pageBreak } : {}) });
       continue;
     }
     const runs = line.marks ? (joinRuns(line.runs, line.marks) as RawRun[]) : line.runs;

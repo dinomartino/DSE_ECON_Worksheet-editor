@@ -177,15 +177,19 @@ interface Row {
 const isRow = (x: unknown): x is Row =>
   typeof x === 'object' && x !== null && typeof (x as Row).id === 'string' && typeof (x as Row).dataUrl === 'string';
 
-/** The browser's store (the same pattern as the Past paper bank's `createIdbCache`). */
-export function createIdbPictureStore(factory: IDBFactory | undefined = globalThis.indexedDB, now: () => number = Date.now): PictureStore {
+/**
+ * The browser's store (the same pattern as the Past paper bank's `createIdbCache`). `name`: the
+ * database, `econ-studio-pictures` unless another feature keeps its own pictures the same way
+ * (imported pages, k-0670b).
+ */
+export function createIdbPictureStore(factory: IDBFactory | undefined = globalThis.indexedDB, now: () => number = Date.now, name: string = PICTURES_DB): PictureStore {
   let opening: Promise<IDBDatabase | undefined> | undefined;
   const db = () =>
     (opening ??= new Promise<IDBDatabase | undefined>((resolve) => {
       if (!factory) return resolve(undefined);
       let request: IDBOpenDBRequest;
       try {
-        request = factory.open(PICTURES_DB, 1);
+        request = factory.open(name, 1);
       } catch {
         return resolve(undefined);
       }

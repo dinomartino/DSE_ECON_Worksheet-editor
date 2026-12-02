@@ -5,6 +5,7 @@ import { clearDialectCache, createClient } from '@/ai/client';
 import { MENTOR_MODEL, PRESETS, presetFor } from '@/ai/providers';
 import type { AiClient, ProviderConfig } from '@/ai/types';
 import { recreateDiagram } from '@/diagramRecreate/run';
+import type { PictureLine } from '@/model/types';
 import { diagramSize, diagramSvg } from '@/render/diagram';
 
 /**
@@ -22,6 +23,10 @@ import { diagramSize, diagramSvg } from '@/render/diagram';
  * (EVAL_MENTOR_API=http://127.0.0.1:1/api/app/v1, any token): every case fails at once and
  * nothing is spent. Writes `<EVAL_OUT>/summary.json` and per figure `<id>.svg` (the copy) after
  * every figure, so a crash keeps what was paid for. Imports nothing from another `*.eval.ts`.
+ *
+ * k-0670b: a row's `lines` (the harness keeps them) go as the picture's lines, and
+ * `<dir>/page/<id>.jpg` (the crop script writes it) as its whole page; EVAL_NO_PAGE=1 sends the
+ * picture alone, EVAL_NO_LINES=1 without its lines (a before/after on the same figures).
  */
 
 const dir = process.env.RECREATE_DIR ?? '';
@@ -31,6 +36,7 @@ const only = onlyRaw.startsWith('@') ? readFileSync(onlyRaw.slice(1), 'utf8').sp
 interface Row {
   id: string;
   words: string[];
+  lines?: PictureLine[];
   question: string;
   placement: 'question' | 'answer';
   widthPx: number;
@@ -79,10 +85,15 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
         },
       };
       const started = Date.now();
+      const pageFile = path.join(dir, 'page', `${row.id}.jpg`);
+      const page = process.env.EVAL_NO_PAGE !== '1' && existsSync(pageFile) ? { dataUrl: `data:image/jpeg;base64,${readFileSync(pageFile).toString('base64')}` } : undefined;
+      const lines = process.env.EVAL_NO_LINES !== '1' ? row.lines : undefined;
       const outcome = await recreateDiagram(
         {
           image: { dataUrl: `data:image/png;base64,${readFileSync(png).toString('base64')}` },
           pictureWords: row.words,
+          ...(lines ? { pictureLines: lines } : {}),
+          ...(page ? { page } : {}),
           question: row.question,
           sides: ['en'],
           placement: row.placement,
@@ -92,7 +103,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
         new AbortController().signal,
       );
       total += charged;
-      const result: Record<string, unknown> = { id: row.id, kind: outcome.kind, charged: Math.round(charged * 100) / 100, tokens, ms: Date.now() - started, replies };
+      const result: Record<string, unknown> = { id: row.id, kind: outcome.kind, page: !!page, lines: !!lines, charged: Math.round(charged * 100) / 100, tokens, ms: Date.now() - started, replies };
       if (outcome.kind === 'error') result.error = `${outcome.error.kind}: ${outcome.error.message}`;
       if (outcome.kind === 'notDrawable' || outcome.kind === 'drawn' || outcome.kind === 'empty') {
         result.drawable = outcome.reply?.drawable;
@@ -104,6 +115,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
       if (outcome.kind === 'drawn') {
         result.status = outcome.status;
         result.repaired = outcome.repaired;
+        result.lineCheck = outcome.lines;
         result.specKind = outcome.spec.kind;
         result.sceneType = outcome.spec.scene?.type;
         result.template = outcome.spec.template;

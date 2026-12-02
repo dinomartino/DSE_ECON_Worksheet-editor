@@ -131,6 +131,29 @@ describe('reading scanned pages', () => {
     expect((plain as Extract<ScanResult, { kind: 'ok' }>).read.lines.some((l) => l.text.includes('Quantity'))).toBe(true);
   });
 
+  it('keeps the whole page once for its drawings, and each drawing carries its key; a scan has no lines (k-0670b)', async () => {
+    const page = graphPage();
+    const kept: Blob[] = [];
+    const raster = async (): Promise<PageRaster> => ({
+      width: page.width,
+      height: page.height,
+      rgba: page.rgba,
+      crop: async () => new Blob(['png'], { type: 'image/png' }),
+      page: async () => new Blob(['jpeg'], { type: 'image/jpeg' }),
+      close: () => undefined,
+    });
+    const result = await recognisePages(pagesOf(1), fakeOcrEngine({ pages: [page.result] }), {
+      prepareImage: async () => ({ src: 'data:image/png;base64,graph', widthPx: 300, heightPx: 220 }),
+      preparePage: async (blob) => (kept.push(blob), 'page-key'),
+      raster,
+    });
+    const { read } = result as Extract<ScanResult, { kind: 'ok' }>;
+    const figure = read.lines.find((l) => l.image)!;
+    expect(figure.image).toMatchObject({ src: 'data:image/png;base64,graph', page: 'page-key' });
+    expect(figure.image).not.toHaveProperty('lines');
+    expect(kept).toHaveLength(1);
+  });
+
   it('a page whose pixels will not open keeps its text, and the paper still reads', async () => {
     const page = graphPage();
     const result = await recognisePages(pagesOf(1), fakeOcrEngine({ pages: [page.result] }), {

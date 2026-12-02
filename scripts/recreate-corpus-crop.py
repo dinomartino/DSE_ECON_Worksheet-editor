@@ -3,7 +3,9 @@
     python3 -I scripts/recreate-corpus-crop.py <corpus root> <out dir>
 
 Reads `<out>/figures.json`, writes `<out>/png/<id>.png`: the figure's box (PDF points, origin at
-the bottom left) with 4 pt of padding, rendered at 2x, like `src/import/readPdf.ts:cropFigures`.
+the bottom left) with 4 pt of padding, rendered at 2x, like `src/import/readPdf.ts:cropFigures`;
+and `<out>/page/<id>.jpg`: its whole page, the longer side 1024 px, JPEG at 70 (k-0670b, as
+`src/import/pagePicture.ts` keeps it).
 Local only: the corpus and the crops never enter the repo.
 """
 import json
@@ -15,14 +17,22 @@ import pymupdf
 root, out = sys.argv[1], sys.argv[2]
 rows = json.load(open(os.path.join(out, "figures.json")))
 os.makedirs(os.path.join(out, "png"), exist_ok=True)
+os.makedirs(os.path.join(out, "page"), exist_ok=True)
+PAGE_SIDE = 1024
 docs = {}
 for row in rows:
     target = os.path.join(out, "png", row["id"] + ".png")
-    if os.path.exists(target):
+    whole = os.path.join(out, "page", row["id"] + ".jpg")
+    if os.path.exists(target) and os.path.exists(whole):
         continue
     doc = docs.get(row["file"]) or pymupdf.open(os.path.join(root, row["file"]))
     docs[row["file"]] = doc
     page = doc[row["page"] - 1]
+    if not os.path.exists(whole):
+        scale = PAGE_SIDE / max(page.rect.width, page.rect.height)
+        page.get_pixmap(matrix=pymupdf.Matrix(scale, scale)).save(whole, jpg_quality=70)
+    if os.path.exists(target):
+        continue
     height = page.mediabox.height
     b, pad = row["box"], 4
     clip = pymupdf.Rect(b["x"] - pad, height - (b["y"] + b["h"]) - pad, b["x"] + b["w"] + pad, height - b["y"] + pad)

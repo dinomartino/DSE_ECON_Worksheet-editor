@@ -3,9 +3,9 @@ import { supportsImages } from '@/ai/providers';
 import type { AiClient, CompletionRequest, CompletionResult, ProviderPreset } from '@/ai/types';
 import { blockOf, evaluateSpec, languageOf } from '@/diagramGen/run';
 import type { DiagramIssue } from '@/diagramGen/types';
-import { checkWords } from './check';
+import { checkLines, checkWords } from './check';
 import { buildPayload, buildRepairRequest, buildRequest, parseReply } from './prompt';
-import type { RecreateInput, RecreateIssue, RecreateOutcome, RecreateReply } from './types';
+import type { LineCheck, RecreateInput, RecreateIssue, RecreateOutcome, RecreateReply } from './types';
 
 /**
  * One request with the picture, the checks, at most one repair turn when a check fails (as
@@ -22,16 +22,17 @@ interface Checked {
   reply: RecreateReply;
   issues: RecreateIssue[];
   block: ReturnType<typeof blockOf>;
+  lines: LineCheck;
 }
 
 const errors = (issues: readonly DiagramIssue[]) => issues.filter((i) => i.level === 'error').length;
 
-/** A reply checked end to end: compiled at the picture's width, diagramGen's checks, then the picture's words. */
+/** A reply checked end to end: compiled at the picture's width, diagramGen's checks, then the picture's words and lines. */
 export function checkReply(text: string, input: RecreateInput): Checked | null {
   const parsed = parseReply(text);
   if (!parsed) return null;
   const { reply } = parsed;
-  if (!reply.spec) return { reply, issues: [], block: null };
+  if (!reply.spec) return { reply, issues: [], block: null, lines: { state: input.pictureLines ? 'noLines' : 'notPdf' } };
   const spec = { ...reply.spec, placement: input.placement };
   // The drawing's own checks only (it compiles, nothing on one spot, names by their curves,
   // nothing cut off). Not diagramGen's question checks: they take the question's words as
@@ -42,8 +43,15 @@ export function checkReply(text: string, input: RecreateInput): Checked | null {
   const diagram = evaluated.compiled.diagram;
   // A picture with no arrows gets none: code adds one to every shift (live run: three copies had arrows their pictures did not).
   if (diagram && !reply.arrows) diagram.arrows = [];
-  if (diagram) issues.push(...checkWords(diagram, input.pictureWords, reply.seen, languageOf(input.sides)));
-  return { reply: { ...reply, spec }, issues, block: blockOf(evaluated, input.sides, input.widthPx) };
+  let lines: LineCheck = { state: input.pictureLines ? 'noLines' : 'notPdf' };
+  if (diagram) {
+    const language = languageOf(input.sides);
+    issues.push(...checkWords(diagram, input.pictureWords, reply.seen, language));
+    const checked = checkLines(diagram, input.pictureLines, language, input.widthPx);
+    issues.push(...checked.issues);
+    lines = checked.lines;
+  }
+  return { reply: { ...reply, spec }, issues, block: blockOf(evaluated, input.sides, input.widthPx), lines };
 }
 
 /** Which of two checked replies to keep: one that draws over one that does not, then fewer errors. */
@@ -63,7 +71,8 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
   let calls = 0;
   const call = async (req: CompletionRequest): Promise<CompletionResult> => {
     calls += 1;
-    const res = await client.complete({ ...req, images: [input.image] });
+    // The whole page, when there is one, goes after the picture: context only (k-0670b).
+    const res = await client.complete({ ...req, images: input.page ? [input.image, input.page] : [input.image] });
     if (typeof res.charged === 'number') charged += res.charged;
     return res;
   };
@@ -104,5 +113,5 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
   if (!best.reply.spec) return { kind: 'notDrawable', reply: best.reply, calls, ...withCharge() };
   if (!best.block) return { kind: 'empty', reply: best.reply, issues: best.issues, calls, ...withCharge() };
   const status = errors(best.issues) ? 'failed' : best.issues.length ? 'look' : 'ok';
-  return { kind: 'drawn', status, block: best.block, spec: best.reply.spec, issues: best.issues, reply: best.reply, calls, repaired, ...withCharge() };
+  return { kind: 'drawn', status, block: best.block, spec: best.reply.spec, issues: best.issues, lines: best.lines, reply: best.reply, calls, repaired, ...withCharge() };
 }

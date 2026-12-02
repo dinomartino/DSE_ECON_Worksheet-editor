@@ -8,9 +8,12 @@ import type { DiagramSpec } from '@/diagramGen/types';
 import { findFigureBlock } from '@/model/edits';
 import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import { serializeWorksheet } from '@/model/migrations';
-import type { BiText, DiagramBlock, ImageBlock, Worksheet } from '@/model/types';
+import type { BiText, DiagramBlock, ImageBlock, PictureLine, Worksheet } from '@/model/types';
+import { IMAGE_TOKENS } from '@/ai/credits';
+import { diagramSize, diagramSvg } from '@/render/diagram';
 import { scriptedClient } from '@/translate/testKit';
-import { checkWords, labelsOf, printedTexts } from './check';
+import { checkLines, checkWords, labelsOf, printedTexts } from './check';
+import { linesSummary, matchLines, pathPolylines, readFigure, strokesOfPicture, strokesOfSvg } from './lines';
 import { buildPayload, parseReply, recreateJob, RECREATE_SCHEMA } from './prompt';
 import { checkReply, recreateDiagram } from './run';
 import { acceptRecreation, pictureContext, picturesIn, restorePicture, stampOf } from './target';
@@ -170,6 +173,156 @@ describe('the run', () => {
     const checked = checkReply(reply(spec, [...SEEN, 'e']), input({ question: 'Which of the following raises P1?' }))!;
     expect(printedTexts(checked.block!.diagram, 'en')).toContain('e');
     expect(checked.issues.filter((i) => i.level === 'error')).toEqual([]);
+  });
+});
+
+// ── The PDF's own lines (k-0670b) ────────────────────────────────────────────
+
+/** A drawing as the importer keeps it: flat points on a 0–1000 grid, y down. */
+const drawn = (...pieces: Array<number[] | { d: number[]; dashed: true }>): PictureLine[] => pieces.map((p) => (Array.isArray(p) ? { d: p } : p));
+
+/** An invented regressive-tax figure: axes with arrowheads and a tick, a curve from the origin, two rays from it (one cut in two), guides, a text box with a mark inside. */
+const TAX_FIGURE = drawn(
+  [100, 50, 100, 700, 950, 700],
+  [90, 70, 100, 50, 110, 70],
+  [930, 690, 950, 700, 930, 710],
+  [300, 700, 300, 712],
+  [100, 700, 200, 450, 350, 350, 600, 300, 900, 280],
+  [100, 700, 500, 150],
+  [100, 700, 450, 475],
+  [450, 475, 800, 250],
+  { d: [100, 350, 350, 350], dashed: true },
+  [600, 700, 600, 300],
+  [650, 80, 900, 80, 900, 200, 650, 200, 650, 80],
+  [670, 100, 880, 180],
+);
+
+/** The copy as its SVG would draw it: axes, a curve from the origin, and optionally the two rays. */
+const taxCopy = (rays: boolean) =>
+  `<svg><path d="M 64 214 L 260 214" stroke="#000" fill="none"/><path d="M 251 209 L 261 214 L 251 219 z" fill="#000" data-arrowhead=""/>` +
+  `<path d="M 64 214 L 64 30" stroke="#000" fill="none"/>` +
+  `<path d="M 64 214 C 90 150, 140 112, 220 100" stroke="#000" fill="none"/>` +
+  (rays ? `<path d="M 64 214 L 150 40" stroke="#000" fill="none"/><path d="M 64 214 l 160 -130" stroke="#000" fill="none"/>` : '') +
+  `<path d="M 64 120 H 120" stroke="#000" stroke-dasharray="4,3" fill="none"/></svg>`;
+
+/** A copy's own lines, kept as if a PDF had drawn them: a faithful picture of that copy. */
+const asPicture = (svg: string): PictureLine[] => strokesOfSvg(svg).map((s) => ({ d: s.pts.flat().map((v) => Math.round(v)), ...(s.dashed ? { dashed: true as const } : {}) }));
+const svgOf = (diagram: DiagramBlock['diagram'], width = 320) => diagramSvg(diagram, { ...diagramSize(diagram, width, 'en'), language: 'en', answers: 'show' });
+
+describe('the copy against the picture’s lines (k-0670b)', () => {
+  it('reads the lines a figure draws: axes, curves and rays; never ticks, arrowheads, guides or a text box', () => {
+    const reading = readFigure(strokesOfPicture(TAX_FIGURE));
+    expect(reading.axes).toBe(true);
+    // The curve and the two rays (the cut one joined), all from the origin; the dashed guide and the one from the axis to the curve are guides.
+    expect(reading.lines.map((l) => [l.dir, l.curved, l.fromOrigin])).toEqual([
+      ['rising', true, true],
+      ['rising', false, true],
+      ['rising', false, true],
+    ]);
+    expect(reading.guides).toBe(2);
+  });
+
+  it('without axes among the lines (a bitmap under them), reads only slanted lines: a table’s rules and a frame are not lines', () => {
+    const rays = drawn([100, 700, 500, 150], [100, 700, 800, 250], [0, 800, 1000, 800], [0, 850, 1000, 850], [0, 900, 1000, 900], [60, 760, 60, 950], [0, 0, 1000, 0, 1000, 950, 0, 950, 0, 0]);
+    const reading = readFigure(strokesOfPicture(rays));
+    expect(reading.axes).toBe(false);
+    expect(reading.lines.map((l) => l.dir)).toEqual(['rising', 'rising']);
+    // A table drawn as separate rules: its corner is no pair of axes.
+    const table = drawn([0, 0, 0, 900], [0, 900, 1000, 900], [1000, 0, 1000, 900], [0, 0, 1000, 0], [0, 300, 1000, 300], [200, 0, 200, 900]);
+    expect(readFigure(strokesOfPicture(table)).axes).toBe(false);
+  });
+
+  it('finds the line the copy left out, by count and direction, and a line from the origin only from the origin', () => {
+    const source = readFigure(strokesOfPicture(TAX_FIGURE));
+    const missing = matchLines(source, readFigure(strokesOfSvg(taxCopy(false)))).missing;
+    expect(missing.map((l) => [l.dir, l.curved, l.fromOrigin])).toEqual([
+      ['rising', false, true],
+      ['rising', false, true],
+    ]);
+    expect(matchLines(source, readFigure(strokesOfSvg(taxCopy(true)))).missing).toEqual([]);
+    // The rays drawn, but not from the origin: still missing.
+    const shifted = taxCopy(true).replace('M 64 214 L 150 40', 'M 90 200 L 150 40').replace('M 64 214 l 160 -130', 'M 90 200 l 160 -130');
+    expect(matchLines(source, readFigure(strokesOfSvg(shifted))).missing).toHaveLength(2);
+  });
+
+  it('passes a faithful copy, fails one that drops a curve, and says when the lines could not be checked', () => {
+    const copy = checkReply(reply(demandRise(), SEEN), input())!;
+    const picture = asPicture(svgOf(copy.block!.diagram));
+    expect(checkReply(reply(demandRise(), SEEN), input({ pictureLines: picture }))).toMatchObject({ lines: { state: 'checked' } });
+    expect(checkReply(reply(demandRise(), SEEN), input({ pictureLines: picture }))!.issues.filter((i) => i.level === 'error')).toEqual([]);
+
+    const dropped = demandRise();
+    dropped.shifts = [];
+    dropped.points = [dropped.points[0]];
+    const failed = checkReply(reply(dropped, ['Price', 'Quantity', 'S', 'D_0', 'P_0', 'Q_0']), input({ pictureWords: [], pictureLines: picture }))!;
+    const issue = failed.issues.find((i) => i.code === 'recreate.lineMissing');
+    expect(issue).toMatchObject({ level: 'error', vars: { lines: [{ dir: 'falling', curved: false, fromOrigin: false }] } });
+    expect(issue!.text).toContain('of the axes');
+
+    // A scan or an older import has no lines; a picture inside the PDF has none to read; a chart is not compared.
+    expect(checkReply(reply(demandRise(), SEEN), input())!.lines).toEqual({ state: 'notPdf' });
+    expect(checkReply(reply(demandRise(), SEEN), input({ pictureLines: [] }))!.lines).toEqual({ state: 'noLines' });
+    const chart = { ...copy.block!.diagram, chart: { kind: 'bar' as const, categories: [], series: [] } };
+    expect(checkLines(chart, picture, 'en').lines).toEqual({ state: 'notAxes' });
+  });
+
+  it('repairs once when a line is missing, telling the model which', async () => {
+    const picture = asPicture(svgOf(checkReply(reply(demandRise(), SEEN), input())!.block!.diagram));
+    const dropped = demandRise();
+    dropped.shifts = [];
+    dropped.points = [dropped.points[0]];
+    const client = scriptedClient([reply(dropped, ['S', 'D_0']), reply(demandRise(), SEEN)]);
+    const out = await recreateDiagram(input({ pictureLines: picture }), { client, preset: gemini }, new AbortController().signal);
+    expect(out).toMatchObject({ kind: 'drawn', status: 'ok', repaired: true, lines: { state: 'checked' } });
+    expect(client.requests[1].turns.at(-1)!.content).toContain('a straight line falling');
+  });
+
+  it('tells the model the lines before it draws, and sends the whole page second, for context only', async () => {
+    const payload = buildPayload(input({ pictureLines: TAX_FIGURE, page: { dataUrl: TINY_PNG } }));
+    expect(payload.pictureLines).toContain('these 3 lines');
+    expect(payload.pictureLines).toContain('a straight line rising from the origin');
+    expect(payload.page).toBe('attached second: context only, recreate only the cropped figure');
+    expect(buildPayload(input())).not.toHaveProperty('pictureLines');
+    expect(buildPayload(input())).not.toHaveProperty('page');
+    expect(linesSummary([])).toBeUndefined();
+    // The estimate counts the second picture.
+    const { page, ...alone } = payload;
+    expect(page).toBeDefined();
+    expect(recreateJob(payload).inputTokens - recreateJob(alone).inputTokens).toBeGreaterThanOrEqual(IMAGE_TOKENS);
+
+    const client = scriptedClient([reply(demandRise(), SEEN)]);
+    await recreateDiagram(input({ page: { dataUrl: TINY_PNG } }), { client, preset: gemini }, new AbortController().signal);
+    expect(client.requests[0].images).toEqual([{ dataUrl: PNG }, { dataUrl: TINY_PNG }]);
+  });
+
+  it('reads an SVG’s stroked lines: relative and short commands, no arrowheads, fills or patterns', () => {
+    expect(pathPolylines('m 10 10 h 50 v 50 z')).toEqual([
+      [
+        [10, 10],
+        [60, 10],
+        [60, 60],
+        [10, 10],
+      ],
+    ]);
+    const svg =
+      '<svg><defs><pattern id="p"><path d="M 0 0 L 4 4" stroke="#000"/></pattern></defs>' +
+      '<path d="M 0 0 L 10 10" stroke="#000"/><path d="M 0 0 L 5 5 z" fill="#000"/><path d="M 1 1 L 9 9 z" fill="#000" stroke="#000" data-arrowhead=""/>' +
+      '<line x1="0" y1="5" x2="20" y2="5" stroke="#000" stroke-dasharray="4,3"/><rect x="0" y="0" width="5" height="5" fill="#ccc"/></svg>';
+    expect(strokesOfSvg(svg)).toEqual([
+      {
+        pts: [
+          [0, 0],
+          [10, 10],
+        ],
+      },
+      {
+        pts: [
+          [0, 5],
+          [20, 5],
+        ],
+        dashed: true,
+      },
+    ]);
   });
 });
 

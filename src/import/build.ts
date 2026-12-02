@@ -121,6 +121,8 @@ function imageBlock(image: ImageRef, maxWidth?: number): ImageBlock {
     block.naturalHeightPx = image.naturalHeightPx;
   }
   if (image.words?.length) block.pictureWords = [...image.words];
+  if (image.lines) block.pictureLines = image.lines.map((l) => ({ ...l, d: [...l.d] }));
+  if (image.page) block.pagePicture = image.page;
   return block;
 }
 

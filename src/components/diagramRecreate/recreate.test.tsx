@@ -33,6 +33,9 @@ const { setStudioTrial } = await import('@/questionStudio/trial');
 const { RecreateBarButtons } = await import('./RecreateButtons');
 const { RecreateDialog } = await import('./RecreateDialog');
 const { setRecreateEnv, useRecreate } = await import('./recreateStore');
+const { issueText } = await import('./RecreateDialog');
+const { keepPagePicture, pagePictureOf } = await import('./pagePictures');
+const { createMemoryPictureStore } = await import('@/components/studio/chat/chatPictures');
 const { buildCommands } = await import('@/components/editor/commands');
 const { recreateVerb } = await import('@/assist/verbs/recreate');
 
@@ -44,6 +47,7 @@ const { recreateVerb } = await import('@/assist/verbs/recreate');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==';
 const bi = (en: string): BiText => ({ en: [{ text: en }], zh: [] });
+const TINY = 'data:image/jpeg;base64,/9j/AA==';
 
 function spec(): DiagramSpec {
   const s = emptySpec('curves');
@@ -192,5 +196,62 @@ describe('a run from the figure bar', () => {
     await settle();
     expect(useRecreate.getState().state.phase).toBe('noVision');
     expect(client.requests).toHaveLength(0);
+  });
+});
+
+describe('the PDF’s lines and the whole page (k-0670b)', () => {
+  it('sends the page second and says so; names a line the copy left out, in English and 中文', async () => {
+    const { ws, q, picture } = paper();
+    // The file drew a third slanted line the reply's supply and demand do not have.
+    const lines = [{ d: [100, 50, 100, 700, 950, 700] }, { d: [150, 100, 850, 650] }, { d: [150, 650, 850, 100] }, { d: [100, 700, 500, 120] }];
+    const block = { ...picture, pictureLines: lines, pagePicture: 'page-1' };
+    useWorksheetStore.getState().replaceWorksheet({ ...ws, questions: [{ ...q, blocks: [q.blocks[0], block] }] });
+    const client = scriptedClient([DRAWN, DRAWN]);
+    const pages: string[] = [];
+    setRecreateEnv({
+      resolve: async () => ({ ok: true, deps: { client, preset: PRESETS.mentor } }),
+      page: async (key) => (pages.push(key), TINY),
+    });
+    useRecreate.getState().start(block.id);
+    await settle();
+    const state = useRecreate.getState().state;
+    if (state.phase !== 'proposal') throw new Error(state.phase);
+    expect(pages).toEqual(['page-1']);
+    expect(client.requests[0].images).toEqual([{ dataUrl: PNG }, { dataUrl: TINY }]);
+    expect(JSON.parse(client.requests[0].turns[0].content)).toMatchObject({ pictureLines: expect.stringContaining('3 lines'), page: expect.stringContaining('context only') });
+    // Still missing after the one repair: drawn, failed, the line named.
+    expect(state.outcome).toMatchObject({ status: 'failed', lines: { state: 'checked', lines: 3 } });
+    const missing = state.outcome.issues.find((i) => i.code === 'recreate.lineMissing')!;
+    const html = renderToStaticMarkup(<RecreateDialog />);
+    expect(html).toContain(RECREATE_MESSAGES.pageSent.en);
+    expect(html).toContain(RECREATE_MESSAGES.linesChecked.en('3'));
+    const m = (side: 'en' | 'zh') => Object.fromEntries(Object.entries(RECREATE_MESSAGES).map(([k, v]) => [k, v[side]])) as never;
+    expect(issueText(missing, m('en'), 'en')).toBe(RECREATE_MESSAGES.lineMissing.en('a straight line rising from the origin'));
+    expect(issueText(missing, m('zh'), 'zh')).toBe(RECREATE_MESSAGES.lineMissing.zh('一條由原點出發、上升的直線'));
+  });
+
+  it('a page no longer kept goes unsent, and the dialog says so; a picture with no lines says why they were not checked', async () => {
+    const { ws, q, picture } = paper();
+    const block = { ...picture, pagePicture: 'gone' };
+    useWorksheetStore.getState().replaceWorksheet({ ...ws, questions: [{ ...q, blocks: [q.blocks[0], block] }] });
+    const client = scriptedClient([DRAWN]);
+    setRecreateEnv({ resolve: async () => ({ ok: true, deps: { client, preset: PRESETS.mentor } }), page: async () => undefined });
+    useRecreate.getState().start(block.id);
+    await settle();
+    expect(client.requests[0].images).toEqual([{ dataUrl: PNG }]);
+    const html = renderToStaticMarkup(<RecreateDialog />);
+    expect(html).toContain(RECREATE_MESSAGES.pageGone.en);
+    expect(html).toContain(RECREATE_MESSAGES.linesNotPdf.en);
+  });
+
+  it('keeps a page once, by its own fingerprint, and gives it back', async () => {
+    const store = createMemoryPictureStore();
+    const blob = new Blob(['a page'], { type: 'image/jpeg' });
+    const key = await keepPagePicture(blob, store);
+    expect(key).toBeTruthy();
+    expect(await keepPagePicture(new Blob(['a page'], { type: 'image/jpeg' }), store)).toBe(key);
+    expect(store.rows.size).toBe(1);
+    expect(await pagePictureOf(key!, store)).toMatch(/^data:image\/jpeg;base64,/);
+    expect(await pagePictureOf('missing', store)).toBeUndefined();
   });
 });

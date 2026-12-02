@@ -8,7 +8,7 @@
  *     RECREATE_FILTER='P1|Paper ?1|P2' nice -n 10 npx vitest run scripts/recreate-corpus.test.ts
  *
  * Writes `<out>/figures.json`: one row per picture (`file`, `page` from 1, `box` in PDF points,
- * `words`, `where`, `question`, `placement`, `widthPx`). Crop the pictures with
+ * `words`, `lines`, `where`, `question`, `placement`, `widthPx`). Crop the pictures with
  * `python3 -I scripts/recreate-corpus-crop.py <corpus> <out>` (the importer's own crop: 2×, 4 pt
  * of padding), then run `evals/recreate.eval.ts` on a sample.
  */
@@ -19,6 +19,7 @@ import { analyseLines, buildImport, isPdfReadError, readPdf, splitAnswers } from
 import { materialise } from '@/import/fixtures/score';
 import { pictureContext, picturesIn } from '@/diagramRecreate/target';
 import { createWorksheet } from '@/model/factories';
+import type { PictureLine } from '@/model/types';
 
 const root = process.env.RECREATE_CORPUS ?? '';
 const out = process.env.RECREATE_OUT ?? '/tmp/recreate-corpus';
@@ -40,6 +41,8 @@ export interface FigureRow {
   page: number;
   box: { x: number; y: number; w: number; h: number };
   words: string[];
+  /** The figure's stroked lines (k-0670b), as the block keeps them (`pictureLines`). */
+  lines: PictureLine[];
   where: string;
   place: Record<string, unknown>;
   question: string;
@@ -61,6 +64,7 @@ async function figuresOf(file: string): Promise<FigureRow[]> {
   // Lines and figures come in one order; anything else and the harness cannot say which is which.
   if (slots.length !== boxes.length) return [];
   const words = slots.map((l) => l.image!.words ?? []);
+  const lines = slots.map((l) => l.image!.lines ?? []);
   slots.forEach((l, k) => (l.image = { ...l.image!, src: marker(k), widthPx: Math.round(boxes[k].box.w * 1.333), heightPx: Math.round(boxes[k].box.h * 1.333) }));
   const split = splitAnswers(read);
   const analysis = analyseLines(split.questions);
@@ -78,6 +82,7 @@ async function figuresOf(file: string): Promise<FigureRow[]> {
         page: boxes[k].page,
         box: boxes[k].box,
         words: words[k],
+        lines: lines[k],
         where: ctx.where,
         place: ctx.place,
         question: ctx.question,

@@ -11,6 +11,7 @@ import type { Side } from '@/model/textSlots';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { pagePictureOf } from './pagePictures';
 
 /**
  * The one ✦ Recreate as diagram run at a time (k-0670), shared by its doors (the figure bar,
@@ -20,11 +21,14 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 
 type Drawn = Extract<RecreateOutcome, { kind: 'drawn' }>;
 
+export type PageSent = 'sent' | 'gone' | 'none';
+
 export type RecreateState =
   | { phase: 'idle' }
   | { phase: 'pick'; ids: string[] }
   | { phase: 'running'; blockId: string; context: PictureContext; job: CreditJob }
-  | { phase: 'proposal'; blockId: string; context: PictureContext; stamp: string; outcome: Drawn; newerFormat: boolean }
+  /** `page`: the whole page went with the picture, was gone from this computer, or the picture never had one (k-0670b). */
+  | { phase: 'proposal'; blockId: string; context: PictureContext; stamp: string; outcome: Drawn; newerFormat: boolean; page: PageSent }
   | { phase: 'notDrawn'; context: PictureContext; outcome: Extract<RecreateOutcome, { kind: 'notDrawable' | 'empty' }> }
   | { phase: 'noVision' }
   | { phase: 'error'; blockId: string; context: PictureContext; error: AiErrorInfo }
@@ -34,9 +38,12 @@ export type RecreateState =
 /** What the store needs from the app: the AI client (the studio's door, `createRunDeps`). Swapped in tests. */
 export interface RecreateEnv {
   resolve(): Promise<{ ok: true; deps: RecreateDeps } | { ok: false; error: AiErrorInfo }>;
+  /** The page a picture was cut from (`pagePictures.ts`, k-0670b); absent or undefined: sent alone. */
+  page?(key: string): Promise<string | undefined>;
 }
 
 export const liveRecreateEnv: RecreateEnv = {
+  page: (key) => pagePictureOf(key),
   async resolve() {
     const provider = readAiStatus().provider;
     try {
@@ -83,7 +90,10 @@ const sideOf = (sides: Side[]): Side => (sides.includes('en') ? 'en' : 'zh');
 
 /** The estimate of one call for this picture. */
 export function jobFor(context: PictureContext, sides: Side[]): CreditJob {
-  return recreateJob(buildPayload({ sides, placement: context.placement, question: context.question, pictureWords: context.block.pictureWords ?? [] }));
+  const { block } = context;
+  return recreateJob(
+    buildPayload({ sides, placement: context.placement, question: context.question, pictureWords: block.pictureWords ?? [], pictureLines: block.pictureLines, page: block.pagePicture }),
+  );
 }
 
 let controller: AbortController | null = null;
@@ -105,6 +115,8 @@ export const useRecreate = create<Store>((set, get) => {
     runWorksheetId = worksheet.id;
     set({ state: { phase: 'running', blockId, context, job: jobFor(context, sides) } });
     const resolved = await env.resolve();
+    const key = context.block.pagePicture;
+    const page = key && env.page ? await env.page(key).catch(() => undefined) : undefined;
     if (own.signal.aborted || controller !== own) return;
     const outcome: RecreateOutcome = !resolved.ok
       ? { kind: 'error', error: resolved.error }
@@ -112,6 +124,8 @@ export const useRecreate = create<Store>((set, get) => {
           {
             image: { dataUrl: context.block.src },
             pictureWords: context.block.pictureWords ?? [],
+            ...(context.block.pictureLines ? { pictureLines: context.block.pictureLines } : {}),
+            ...(page ? { page: { dataUrl: page } } : {}),
             question: context.question,
             sides,
             placement: context.placement,
@@ -136,7 +150,7 @@ export const useRecreate = create<Store>((set, get) => {
         const accepted = acceptRecreation(now, blockId, stamp, outcome.block);
         const raised = 'worksheet' in accepted ? writtenVersion(accepted.worksheet) : 0;
         const newerFormat = raised > writtenVersion(now) && raised > RELEASED_READS;
-        return set({ state: { phase: 'proposal', blockId, context, stamp, outcome, newerFormat } });
+        return set({ state: { phase: 'proposal', blockId, context, stamp, outcome, newerFormat, page: page ? 'sent' : key ? 'gone' : 'none' } });
       }
     }
   }

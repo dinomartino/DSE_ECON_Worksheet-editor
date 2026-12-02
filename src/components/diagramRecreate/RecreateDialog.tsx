@@ -10,7 +10,7 @@ import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import { pictureContext, type PictureContext } from '@/diagramRecreate/target';
-import type { NotDrawable, RecreateIssue } from '@/diagramRecreate/types';
+import type { LineCheck, NotDrawable, RecreateIssue } from '@/diagramRecreate/types';
 import { sideOf, type Messages } from '@/i18n/catalogue';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { findFigureBlock } from '@/model/edits';
@@ -32,12 +32,30 @@ export function issueText(issue: RecreateIssue, m: M, side: Side): string {
     case 'recreate.labelUnsure': return m.labelUnsure(names(issue));
     case 'recreate.labelExtra': return m.labelExtra(names(issue));
     case 'recreate.wordMissing': return m.wordMissing(names(issue));
+    case 'recreate.lineMissing': return m.lineMissing(lineNames(issue, m));
     case 'layout.clipped': return m.layoutClipped;
     case 'layout.nameAway': return m.layoutNameAway;
     case 'layout.namesTouch': return m.layoutNamesTouch;
   }
   // diagramGen's own checks speak English (for the model): the English interface adds it.
   return side === 'en' ? `${m.drawingCheck} (${issue.text})` : m.drawingCheck;
+}
+
+const DIR_WORD = { rising: 'lineRising', falling: 'lineFalling', level: 'lineLevel', upright: 'lineUpright' } as const;
+
+/** "a straight line rising from the origin, a curve falling" / "一條由原點出發、上升的直線、一條下降的曲線". */
+function lineNames(issue: RecreateIssue, m: M): string {
+  return (issue.vars?.lines ?? []).map((l) => m.lineName(l.curved ? m.lineCurve : m.lineStraight, m[DIR_WORD[l.dir]], l.fromOrigin ? m.lineFromOrigin : '')).join(m.listJoin);
+}
+
+/** Whether the lines were checked against the PDF's own, and why not. */
+export function linesText(lines: LineCheck, m: M): string {
+  switch (lines.state) {
+    case 'checked': return m.linesChecked(String(lines.lines));
+    case 'notPdf': return m.linesNotPdf;
+    case 'noLines': return m.linesNoLines;
+    case 'notAxes': return m.linesNotAxes;
+  }
 }
 
 const NOT_DRAWN: Record<NotDrawable, keyof M> = {
@@ -278,6 +296,8 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
           ) : (
             <p className="text-xs text-ink-muted">{m.allGood}</p>
           )}
+          <p className="text-xs text-ink-muted">{linesText(outcome.lines, m)}</p>
+          {state.page !== 'none' && <p className="text-xs text-ink-muted">{state.page === 'sent' ? m.pageSent : m.pageGone}</p>}
           <p className="text-xs text-ink-muted">{m.compare}</p>
           {what && <p className="text-xs text-ink-muted">{m.what(what)}</p>}
           {outcome.charged !== undefined && <p className="text-xs text-ink-muted">{m.usedCredits(String(roundCredits(outcome.charged)))}</p>}

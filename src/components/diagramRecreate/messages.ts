@@ -76,6 +76,29 @@ export const RECREATE_MESSAGES = defineMessages({
   layoutClipped: { en: 'A label may print cut off at the edge.', zh: '有標示可能在邊緣被截斷。' },
   layoutNameAway: { en: "A curve's name sits away from its curve.", zh: '有曲線名稱離曲線太遠。' },
   layoutNamesTouch: { en: 'Two names print into each other.', zh: '有兩個名稱重疊。' },
+  // The PDF's own lines (k-0670b): a missing line, named from these parts.
+  lineMissing: { en: (lines: string) => `The picture draws ${lines}, but the diagram does not.`, zh: (lines: string) => `圖片畫有${lines}，但圖表沒有。` },
+  lineName: {
+    en: (kind: string, dir: string, origin: string) => `a ${kind} ${dir}${origin ? ` ${origin}` : ''}`,
+    zh: (kind: string, dir: string, origin: string) => `一條${origin}${dir}${kind}`,
+  },
+  lineStraight: { en: 'straight line', zh: '直線' },
+  listJoin: { en: '; ', zh: '、' },
+  lineCurve: { en: 'curve', zh: '曲線' },
+  lineRising: { en: 'rising', zh: '上升的' },
+  lineFalling: { en: 'falling', zh: '下降的' },
+  lineLevel: { en: 'level', zh: '水平的' },
+  lineUpright: { en: 'upright', zh: '垂直的' },
+  lineFromOrigin: { en: 'from the origin', zh: '由原點出發、' },
+  linesChecked: { en: (n: string) => `Lines checked against the lines the PDF itself draws (${n}).`, zh: (n: string) => `已對照 PDF 本身的線條檢查（${n} 條）。` },
+  linesNotPdf: {
+    en: 'Lines not checked: this picture has no lines from a PDF (a scanned page, a pasted picture, or imported before this check).',
+    zh: '未檢查線條：此圖片沒有 PDF 的線條資料（掃描頁、貼上的圖片，或在加入此檢查前匯入）。',
+  },
+  linesNoLines: { en: 'Lines not checked: the PDF holds this figure as an image, with no lines to compare.', zh: '未檢查線條：PDF 以圖像形式保存此圖，沒有線條可比對。' },
+  linesNotAxes: { en: 'Lines are not checked on a chart, pie chart or flow chart.', zh: '棒形圖、折線圖、圓形圖及流程圖不會檢查線條。' },
+  pageSent: { en: 'The whole page went with the picture, as context.', zh: '已連同整頁一併傳送作參考。' },
+  pageGone: { en: 'This computer no longer keeps the page the picture came from, so the picture went alone.', zh: '此電腦已沒有保存圖片所在的頁面，因此只傳送了圖片。' },
   // The detail (the engine's English) follows in the English interface only.
   drawingCheck: { en: 'A drawing check found a problem: compare it with the picture.', zh: '繪圖檢查發現問題，請對照圖片。' },
 });

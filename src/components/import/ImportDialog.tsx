@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { keepPagePicture } from '@/components/diagramRecreate/pagePictures';
 import { analyseLines, hasChrome, type ChromeLeftover, type FileRole, type PageChrome } from '@/import';
 import { planChrome } from '@/import/chromePlan';
 import { addToOneBank, addedRoots } from '@/library/bankDocs';
@@ -167,10 +168,11 @@ export default function ImportDialog({ files: chosen, onClose, onChooseAnother, 
           signal: controller.signal,
           onProgress: (p: ScanProgress) => live && setScanning({ ...p, file: k }),
           prepareImage,
+          preparePage: keepPagePicture,
         };
         const outcome: FileOutcome = await (file.pictures
           ? readPictureFiles(file.pictures, scan)
-          : file.read().then((bytes) => readPaperFile(file.name, bytes, { prepareImage, scan }))
+          : file.read().then((bytes) => readPaperFile(file.name, bytes, { prepareImage, preparePage: keepPagePicture, scan }))
         ).catch((): FileOutcome => ({ kind: 'problem', problem: 'unreadable' }));
         if (!live) return;
         setScanning(undefined);

@@ -1,3 +1,4 @@
+import type { PictureLine } from '@/model/types';
 /**
  * Paste-to-structure (D1): the engine's shapes. Design: `docs/design/paste-import.md`.
  * Everything here is pure data; nothing is stored in a document.
@@ -64,6 +65,10 @@ export interface ImageRef {
   optionLetters?: true;
   /** The words a PDF printed inside the picture's box (k-0670): kept on the block as `pictureWords`. */
   words?: string[];
+  /** The lines a PDF drew inside the picture's box (k-0670b): kept on the block as `pictureLines`. */
+  lines?: PictureLine[];
+  /** The page-picture store's key for the page it was cut from (k-0670b): `pagePicture` on the block. */
+  page?: string;
 }
 
 /**
