@@ -32,6 +32,8 @@ export interface RecreateInput {
   page?: ReferenceImage;
   /** The question as printed: stem, statements, options, parts. Context, not the figure. */
   question: string;
+  /** The picture's own part ("(b)"), so a long question is cut around it. */
+  part?: string;
   sides: readonly Side[];
   /** Where the picture sits: with the question, or in an answer (a model answer's diagram). */
   placement: 'question' | 'answer';
@@ -43,8 +45,12 @@ export interface RecreateReply {
   /** Every label, number and word printed on the picture, as the model read it. */
   seen: string[];
   drawable: Drawable;
-  /** Whether the picture draws arrows (a shift's arrow, arrows along the axes): none = the copy drops the ones code adds. */
-  arrows: boolean;
+  /**
+   * The arrows the picture draws: the ids of the shifts with an arrow beside them, and "axes" for
+   * arrows along the axes (k-0670c); the copy drops every other arrow code adds. 'all': a reply
+   * from before k-0670c that said it draws arrows.
+   */
+  arrows: string[] | 'all';
   /** A few words on what the picture is, both languages. */
   what: SpecText;
   spec: DiagramSpec | null;
@@ -72,6 +78,12 @@ export const RECREATE_CODES = ['recreate.labelMissing', 'recreate.labelUnsure', 
  */
 export type LineCheck = { state: 'checked'; lines: number } | { state: 'notPdf' } | { state: 'noLines' } | { state: 'notAxes' };
 
+/** What the model said on the repair turn when it refused a picture its first reply drew (k-0670c). */
+export interface SecondLook {
+  drawable: Exclude<Drawable, 'yes'>;
+  what: SpecText;
+}
+
 export type RecreateOutcome =
   | {
       kind: 'drawn';
@@ -85,6 +97,8 @@ export type RecreateOutcome =
       reply: RecreateReply;
       calls: number;
       repaired: boolean;
+      /** The repair turn said the picture cannot be drawn faithfully: shown with the failed copy. */
+      refusal?: SecondLook;
       charged?: number;
     }
   | { kind: 'notDrawable'; reply: RecreateReply; calls: number; charged?: number }

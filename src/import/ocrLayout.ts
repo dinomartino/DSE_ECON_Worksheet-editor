@@ -235,7 +235,9 @@ export function readOcrPages(results: readonly OcrResult[], scales: readonly num
       const { figure, ...rest } = line;
       if (!figure) return rest;
       const crop = bestCrop(figures[line.page - 1]?.crops ?? [], figure);
-      return crop?.image ? { ...rest, image: crop.image } : rest;
+      // The words recognised inside the drawing stay with its crop (k-0670c: ✦ Recreate checks its copy against them).
+      const words = rest.image?.words;
+      return crop?.image ? { ...rest, image: { ...crop.image, ...(words?.length ? { words } : {}) } } : rest;
     }),
   );
   return {

@@ -1182,12 +1182,22 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
   const prepared = pages.map((page) => {
     const { figures, rules } = findFigures(page);
     const inside = new Map<PdfBox, PdfItem[]>();
+    // Each figure's own graphics (a placed scan drawing is its whole box).
+    const drawnIn = new Map(figures.map((f) => [f, (page.graphics ?? []).filter((g) => !g.faint && contains(f, g.box.x + g.box.w / 2, g.box.y + g.box.h / 2, 1)).map((g) => g.box)]));
+    const nearDrawing = (f: PdfBox, it: PdfItem) => {
+      const boxes = drawnIn.get(f) ?? [];
+      if (!boxes.length) return true;
+      const reach = Math.max(it.size * 2, 8);
+      const [x, y] = [it.x + it.w / 2, it.y + it.size * 0.3];
+      return boxes.some((b) => x >= b.x - reach && x <= b.x + b.w + reach && y >= b.y - reach && y <= b.y + b.h + reach);
+    };
     const items = page.items.filter((it) => {
       if (it.rotated || !it.str.trim() || !(it.size > 0)) return false;
       if (it.x > page.width + 5 || right(it) < -5 || it.y < -5 || it.y > page.height + 5) return false;
-      // Labels inside a figure (axes, curve names) are part of the picture; their words go with it (k-0670).
+      // Labels inside a figure (axes, curve names) are part of the picture; their words go with it (k-0670),
+      // those near its own graphics only (k-0670c): text the box took in beyond them is not the figure's.
       const figure = figures.find((f) => contains(f, it.x + it.w / 2, it.y + it.size * 0.3, 1));
-      if (figure) inside.set(figure, [...(inside.get(figure) ?? []), it]);
+      if (figure && nearDrawing(figure, it)) inside.set(figure, [...(inside.get(figure) ?? []), it]);
       return !figure;
     });
     // Ruled tables are read by their rules (k-0661); a grid a picture overlaps is the picture's.

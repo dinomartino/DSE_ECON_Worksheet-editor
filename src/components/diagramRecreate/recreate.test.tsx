@@ -255,3 +255,43 @@ describe('the PDF’s lines and the whole page (k-0670b)', () => {
     expect(await pagePictureOf('missing', store)).toBeUndefined();
   });
 });
+
+describe('round 3 (k-0670c): screened pictures, Replace only when clean', () => {
+  it('says a page-turn arrow is no diagram without sending it; Try anyway sends it', async () => {
+    const { ws, q, picture } = paper();
+    const block = { ...picture, pictureWords: ['Go on to the next page'], pictureLines: [], pictureSizePt: { w: 128, h: 41 } };
+    useWorksheetStore.getState().replaceWorksheet({ ...ws, questions: [{ ...q, blocks: [q.blocks[0], block] }] });
+    const client = env([PHOTO]);
+    useRecreate.getState().start(block.id);
+    await settle();
+    expect(useRecreate.getState().state).toMatchObject({ phase: 'screened', reason: 'furniture' });
+    expect(client.requests).toHaveLength(0);
+    const html = renderToStaticMarkup(<RecreateDialog />);
+    expect(html).toContain(RECREATE_MESSAGES.screenFurniture.en);
+    expect(html).toContain(RECREATE_MESSAGES.tryAnyway.en);
+    useRecreate.getState().tryAnyway();
+    await settle();
+    expect(client.requests).toHaveLength(1);
+    expect(useRecreate.getState().state.phase).toBe('notDrawn');
+  });
+
+  it('a copy with something left to check offers only Replace and edit, and says when there was nothing to check against', async () => {
+    const { ws, q, picture } = paper();
+    // A scan's picture: no words or lines from the file.
+    const block = { ...picture, pictureWords: [] };
+    useWorksheetStore.getState().replaceWorksheet({ ...ws, questions: [{ ...q, blocks: [q.blocks[0], block] }] });
+    const added = JSON.stringify({ ...spec(), seen: ['Price', 'Quantity', 'D', 'S'], drawable: 'yes', arrows: [], what: { en: 'supply and demand', zh: '供求圖' } });
+    env([added]);
+    useRecreate.getState().start(block.id);
+    await settle();
+    const state = useRecreate.getState().state;
+    if (state.phase !== 'proposal') throw new Error(state.phase);
+    expect(state.outcome.status).toBe('look');
+    const html = renderToStaticMarkup(<RecreateDialog />);
+    expect(html).toContain(RECREATE_MESSAGES.acceptEdit.en);
+    expect(html).not.toContain(`>${RECREATE_MESSAGES.accept.en}<`);
+    expect(html).toContain(RECREATE_MESSAGES.lookNote.en);
+    expect(html).toContain(RECREATE_MESSAGES.nothingToCheck.en);
+  });
+});
+

@@ -152,9 +152,89 @@ PDF, tables and photos. The median is 3 lines a picture.
 - **A 50-picture run** at the last run's mix (about 1.3 calls a picture, some cached) would cost
   roughly 1,300–2,000 credits (HK$13–20). Not run.
 
-**Live before/after: not run.** Mentor holds a call's worst case before sending it: input as
-Mentor estimates it, plus the whole output allowance (3,500 + 4,096 thinking tokens). For one
-recreate call that is about 82 credits, or 86 with the page. The test account has 63.7, so every
-call is refused with "not enough credits" before reaching the AI, with or without this change.
-Nothing was spent. The same holds for a teacher with fewer than about 85 credits, although a call
-then charges 8–40.
+**Live before/after: not run in k-0670b.** Mentor then held a call's worst case before sending it:
+the input as Mentor estimates it plus the whole output allowance, about 81–86 credits for one
+recreate call, more than the test account's 63.7, so every call was refused unsent. Since Mentor
+development b21df2d (k-0676) the hold is the input estimate plus 512 output tokens, **about 39.6
+credits** for a recreate call; the real cost is still what is charged. The 63.7-credit account
+can now make one cold call or two cached ones (k-0670c's live run below).
+## Round 3: the audit's recommendations and scanned papers (k-0670c, u-v44z)
+
+**What changed** (audit `Outbox/k-0670/AUDIT.md`, items 1–5 and its bugs):
+
+- **Refused before any call** (`src/diagramRecreate/screen.ts:screenPicture`): a mark or banner
+  (a side under 30 pt, or under 60 pt with no words and no figure lines), a lone small box, or
+  a small picture holding only page furniture ("Go on to the next page"). The dialog says what it
+  found, that nothing was sent, and offers **Try anyway**. On the corpus it refuses 72 of 950
+  pictures (7.6%), every one by eye a non-diagram: logos, headers, page-turn arrows, answer boxes,
+  a table, clip art. A box larger than 120 pt is sent: it is often the frame round a diagram held
+  as an image.
+- **Its own prompt** (`src/diagramRecreate/prompt.ts:systemPrompt`): built from the same parts as
+  diagramGen's (`src/diagramGen/prompt.ts:PROMPT_PARTS`; diagramGen's prompt is byte for byte as
+  before). Dropped: always use a scene, the question figure's rules (Q1 tick numbering, a short
+  arrow on each shift), agreeing with an answer key, every key present. About 9% shorter.
+- **Compact replies**: only `kind` and the recreate keys are required, so an unused kind's object
+  is left out (`parseSpec` defaults every missing key, tested). OpenAI's strict mode still gets the
+  all-keys schema. The live reply was 693 characters on one line, 205 output tokens, against
+  1,130–2,280 before.
+- **Words** (`src/diagramRecreate/check.ts:checkWords`):
+  - the importer keeps only words near the figure's own graphics;
+  - no label is read out of a sentence ("is a progressive tax <== WRONG" has no label "a");
+  - case counts (point a ≠ area A);
+  - a label the PDF printed that the copy leaves out is an error;
+  - a label only a scan's recognition read is a look ("So", "Do" read back as S0, D0);
+  - 中文 words are checked on a 中文 copy.
+- **Only Replace and edit** while a copy has anything flagged (red or amber).
+- **The audit's bugs:**
+  - a refusal on the repair turn is shown beside the failed copy;
+  - arrows are kept per shift, and the layout is checked after they go;
+  - the estimate counts the repair turn (about one picture in three);
+  - a cut-off reply is asked for once more, compact;
+  - a question over 4,000 characters keeps its stem and the picture's own part, with the other
+    parts cut short. The 38 corpus questions over the limit are long Paper 2 questions, not merged
+    ones.
+- **Scanned papers:**
+  - A scan's recognised words stay with its crop (`readOcrPages` dropped them).
+  - Its page goes as context, as a PDF's does.
+  - The dialog says when a copy had no words or lines from the file to check against.
+  - Crops of a text PDF's small figures are now finer: up to 4× (288 dpi), until the longer side
+    reaches 768 px (`src/import/readPdf.ts:cropScale`). Large figures stay at 2× (144 dpi). At
+    Gemini's default media resolution a picture costs the same tokens at either size; only a small
+    figure's stored bytes grow.
+  - A scan's crop is at its recognition's 200 dpi already.
+  - The figure's size in points is kept (`ImageBlock.pictureSizePt`) for the screen.
+
+**The sample** (`/root/mock-corpus/recreate/k0670c/sample.json`, local only):
+- 61 pictures, stratified by kind: 18 supply and demand, 12 AD-AS, 7 tax/graphs, 6 not diagrams,
+  5 money market, 4 charts, 3 MC/MR, 3 PPF, 2 Lorenz, 1 flow. 10 of them are scans.
+- It includes the 12 from round 1.
+- Each has a rubric: whether it is drawable, its lines, labels, point letters, area letters, and
+  notes.
+- `scripts/recreate-score.test.ts` scores saved replies against it, re-checking them with the
+  current code.
+- Scans: `scripts/recreate-scan-pages.py` + `scripts/recreate-corpus.test.ts` with
+  RECREATE_OCR find 314 drawings on 65 scanned files, 273 with recognised words.
+
+**Offline re-score of the 11 saved round-1 replies** (free):
+
+| | Before (round 1) | Now |
+|---|---|---|
+| Silent wrong | 0 by status, but the regressive tax's "look" was noise from swallowed text | 0 (it fails for its missing line) |
+| Right but flagged | 1 of 8 (money market: names touch) | 1 of 8 (the same) |
+| Refused for free | 0 | 2 (blank box, page arrow: about 16 credits saved) |
+
+**Live (dev Mentor at b21df2d, hold ~39.6):**
+- **The run.** One call fitted the 63.7 credits: the regressive tax, with its lines and page. It
+  cost 31.15 credits for 23,856 input and 205 output tokens. The AI drew the curve and both rays,
+  but diagramGen's graph vocabulary cannot give two straight lines from the origin different
+  slopes. They land on one spot, a check fails it (red), and it is no longer silent.
+- **One false error.** "The picture prints D": an option letter from the options table the import
+  took into the crop (audit item 6, the importer's box, not done in this round).
+- **The repair turn was refused unsent**: 32.58 was left, under the hold. The account is at 32.58.
+
+**What is left for the top-up** (t-i01e):
+- The other 60 pictures of the sample, about 1,400 credits at the round-1 mix (about 1.3 calls a
+  picture, a cold call about 31, cached about 10–20). Allow 2,400 at most.
+- Each call needs about 40 credits of balance before it starts.
+- Run: `EVAL_ONLY=@<ids> RECREATE_DIR=/root/mock-corpus/recreate/k0670c … evals/recreate.eval.ts`,
+  then `scripts/recreate-score.test.ts` for the three numbers by kind.

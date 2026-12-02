@@ -3,7 +3,8 @@
     python3 -I scripts/recreate-corpus-crop.py <corpus root> <out dir>
 
 Reads `<out>/figures.json`, writes `<out>/png/<id>.png`: the figure's box (PDF points, origin at
-the bottom left) with 4 pt of padding, rendered at 2x, like `src/import/readPdf.ts:cropFigures`;
+the bottom left) with 4 pt of padding, rendered as `src/import/readPdf.ts:cropFigures` does (2x, or
+finer for a small figure, up to 4x, until its longer side reaches 768 px: `cropScale`, k-0670c);
 and `<out>/page/<id>.jpg`: its whole page, the longer side 1024 px, JPEG at 70 (k-0670b, as
 `src/import/pagePicture.ts` keeps it).
 Local only: the corpus and the crops never enter the repo.
@@ -40,5 +41,6 @@ for row in rows:
     # A box off the page (a rotated or cropped page) has nothing to crop.
     if clip.is_empty or clip.width < 2 or clip.height < 2:
         continue
-    page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=clip).save(target)
+    scale = min(4, max(2, 768 / max(b["w"] + pad * 2, b["h"] + pad * 2)))
+    page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip).save(target)
 print(len(rows), "pictures")

@@ -335,6 +335,12 @@ export interface ImageBlock {
    * context. Absent, or gone from the store, the picture is sent alone.
    */
   pagePicture?: string;
+  /**
+   * The figure's size on the PDF page, in points (k-0670c), so ✦ Recreate can tell a mark or a
+   * banner from a figure before any AI call (the crop's pixels no longer say: small figures are
+   * cropped finer). Never printed. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureSizePt?: { w: number; h: number };
 }
 
 /**

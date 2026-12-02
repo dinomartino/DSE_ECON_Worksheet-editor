@@ -12,9 +12,12 @@ import type { BiText, DiagramBlock, ImageBlock, PictureLine, Worksheet } from '@
 import { IMAGE_TOKENS } from '@/ai/credits';
 import { diagramSize, diagramSvg } from '@/render/diagram';
 import { scriptedClient } from '@/translate/testKit';
-import { checkLines, checkWords, labelsOf, printedTexts } from './check';
+import { checkLines, checkWords, isProse, labelsOf, printedTexts } from './check';
+import { DIAGRAM_SYSTEM_PROMPT, PROMPT_PARTS } from '@/diagramGen/prompt';
+import { parseSpec } from '@/diagramGen/schema';
+import { screenPicture } from './screen';
 import { linesSummary, matchLines, pathPolylines, readFigure, strokesOfPicture, strokesOfSvg } from './lines';
-import { buildPayload, parseReply, recreateJob, RECREATE_SCHEMA } from './prompt';
+import { buildPayload, fitQuestion, parseReply, recreateJob, RECREATE_SCHEMA, RECREATE_SCHEMA_STRICT, buildRequest, systemPrompt } from './prompt';
 import { checkReply, recreateDiagram } from './run';
 import { acceptRecreation, pictureContext, picturesIn, restorePicture, stampOf } from './target';
 import type { RecreateInput } from './types';
@@ -123,7 +126,8 @@ describe('the copy against the picture’s words', () => {
   });
 
   it('tells labels from words', () => {
-    expect(labelsOf(['Price ($)', 'S1', 'D_{2}', 'Q₃', 'MC', 'LRAS', 'Pc', 'a', 'Quantity', '0', 'Tax'])).toEqual(['S1', 'D2', 'Q3', 'MC', 'LRAS', 'PC', 'A']);
+    // Case kept since k-0670c (point a is not area A).
+    expect(labelsOf(['Price ($)', 'S1', 'D_{2}', 'Q₃', 'MC', 'LRAS', 'Pc', 'a', 'Quantity', '0', 'Tax'])).toEqual(['S1', 'D2', 'Q3', 'MC', 'LRAS', 'Pc', 'a']);
   });
 });
 
@@ -323,6 +327,127 @@ describe('the copy against the picture’s lines (k-0670b)', () => {
         dashed: true,
       },
     ]);
+  });
+});
+
+// ── Round 3 (k-0670c): screen, own prompt, compact replies, tighter words, the audit's bugs ──
+
+const picture = (over: Partial<ImageBlock> = {}): ImageBlock => ({ ...createImageBlock(PNG, 300, 200), ...over });
+
+describe('plainly not a diagram, before any call (k-0670c)', () => {
+  it('refuses a mark, a lone small box and page furniture; sends a figure, a big framed picture and a scan', () => {
+    expect(screenPicture(picture({ pictureSizePt: { w: 455, h: 26 } }))).toBe('tiny');
+    expect(screenPicture(picture({ pictureSizePt: { w: 120, h: 50 }, pictureWords: [], pictureLines: [] }))).toBe('tiny');
+    expect(screenPicture(picture({ pictureSizePt: { w: 90, h: 70 }, pictureLines: drawn([0, 0, 1000, 0, 1000, 700, 0, 700, 0, 0]) }))).toBe('box');
+    expect(screenPicture(picture({ pictureSizePt: { w: 128, h: 41 }, pictureWords: ['Go on to the next page'], pictureLines: [] }))).toBe('furniture');
+    // A figure with its words and lines; a large frame round a picture held as an image; a scan (no size known).
+    expect(screenPicture(picture({ pictureSizePt: { w: 300, h: 220 }, pictureWords: ['Price', 'S', 'D'], pictureLines: TAX_FIGURE }))).toBeNull();
+    expect(screenPicture(picture({ pictureSizePt: { w: 330, h: 210 }, pictureLines: drawn([0, 0, 1000, 0, 1000, 640, 0, 640, 0, 0]) }))).toBeNull();
+    expect(screenPicture(picture({ pictureWords: ['Price', 'LRAS'] }))).toBeNull();
+    // Imported before the size was kept: read from the 2× crop.
+    expect(screenPicture(picture({ pictureLines: [], naturalWidthPx: 184, naturalHeightPx: 68 }))).toBe('tiny');
+  });
+});
+
+describe('its own prompt and compact replies (k-0670c)', () => {
+  it('keeps diagramGen’s vocabulary and drops the question task’s rules, from the same parts', () => {
+    const own = systemPrompt();
+    expect(own).toContain('KIND "curves"');
+    expect(own).toContain('MONOPOLY (type monopoly)');
+    expect(own).not.toContain('${SCENES}');
+    for (const rule of [PROMPT_PARTS.SCENE_ALWAYS, PROMPT_PARTS.QUESTION_FIGURE_SECTION, PROMPT_PARTS.ECONOMICS_KEY_LINE, PROMPT_PARTS.EVERY_KEY_LINE, PROMPT_PARTS.PLACEMENT_QUESTION]) {
+      expect(own).not.toContain(rule.trim());
+      expect(DIAGRAM_SYSTEM_PROMPT).toContain(rule.trim());
+    }
+    for (const shared of [PROMPT_PARTS.CURVES_SECTION, PROMPT_PARTS.LABELS_SECTION, PROMPT_PARTS.ECONOMICS_FACTS, PROMPT_PARTS.TWO_STATES_SECTION]) {
+      expect(DIAGRAM_SYSTEM_PROMPT).toContain(shared);
+      // Up to its menu placeholder, if any: each prompt fills that in.
+      expect(own).toContain(shared.split('${')[0]);
+    }
+  });
+
+  it('asks only for the keys it uses, every key for OpenAI’s strict mode; a compact reply reads like a full one', () => {
+    expect(RECREATE_SCHEMA.required).toEqual(['kind', 'seen', 'drawable', 'arrows', 'what']);
+    expect((RECREATE_SCHEMA_STRICT.required as string[]).length).toBeGreaterThan(20);
+    const signal = new AbortController().signal;
+    expect(buildRequest(buildPayload(input()), PRESETS.openai, signal).schema).toBe(RECREATE_SCHEMA_STRICT);
+    expect(buildRequest(buildPayload(input()), gemini, signal).schema).toBe(RECREATE_SCHEMA);
+    const full = { ...demandRise(), seen: SEEN, drawable: 'yes', arrows: ['d1'], what: { en: 'demand rises', zh: '' } };
+    const compact = { kind: 'curves', xAxis: full.xAxis, yAxis: full.yAxis, curves: full.curves, shifts: full.shifts, points: full.points, seen: SEEN, drawable: 'yes', arrows: ['d1'], what: full.what };
+    expect(parseSpec(JSON.stringify(compact))!.spec).toEqual(parseSpec(JSON.stringify(full))!.spec);
+    expect(parseReply(JSON.stringify(compact))!.reply.arrows).toEqual(['d1']);
+  });
+});
+
+describe('the words, tighter (k-0670c)', () => {
+  const diagram = () => checkReply(reply(demandRise(), SEEN), input())!.block!.diagram;
+
+  it('reads no label out of a sentence, and keeps case: point a is not area A', () => {
+    expect(isProse('would lead to a smallerLARGER post-tax Gini coefficient.')).toBe(true);
+    expect(isProse('is a progressive tax <== WRONG')).toBe(true);
+    expect(labelsOf(['is a progressive tax <== WRONG', 'S1, S2', 'Price ($)'])).toEqual(['S1', 'S2']);
+    expect(checkWords(diagram(), [], [...SEEN, 'a'], 'en')[0]).toMatchObject({ code: 'recreate.labelMissing', vars: { names: ['a'] } });
+    expect(labelsOf(['A', 'a'])).toEqual(['A', 'a']);
+  });
+
+  it('a label the PDF printed and the copy leaves out is an error; one only a scan’s recognition read is a look', () => {
+    const words = ['Price', 'S', 'D0', 'D1', 'P0', 'P1', 'Q0', 'Q1', 'E', 'Quantity'];
+    expect(checkWords(diagram(), words, SEEN, 'en', { clean: true })).toEqual([expect.objectContaining({ level: 'error', code: 'recreate.labelMissing', vars: { names: ['E'] } })]);
+    expect(checkWords(diagram(), words, SEEN, 'en')).toEqual([expect.objectContaining({ level: 'look', code: 'recreate.labelUnsure', vars: { names: ['E'] } })]);
+    // Recognition reads a subscript 0 as "o": So, Do are S0, D0.
+    expect(checkWords(diagram(), ['Do', 'S'], SEEN, 'en').some((i) => i.code === 'recreate.labelUnsure')).toBe(false);
+  });
+
+  it('checks 中文 words on a 中文 copy', () => {
+    const spec = demandRise();
+    spec.xAxis = { en: '', zh: '數量' };
+    spec.yAxis = { en: '', zh: '價格' };
+    const zh = checkReply(reply(spec, SEEN), input({ sides: ['zh'], pictureWords: [] }))!.block!.diagram;
+    expect(checkWords(zh, ['價格', '數量'], SEEN, 'zh').some((i) => i.code === 'recreate.wordMissing')).toBe(false);
+    expect(checkWords(zh, ['價格', '需求量'], SEEN, 'zh')).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'recreate.wordMissing', vars: { names: ['需求量'] } })]));
+  });
+});
+
+describe('the audit’s bugs (k-0670c)', () => {
+  it('keeps arrows per shift, and checks the layout after they go', () => {
+    const one = { ...demandRise(), shifts: [...demandRise().shifts, { of: 's', id: 's1', direction: 'right', size: 'normal', label: 'S_1', through: [] } as never] };
+    const seen = [...SEEN, 'S_1'];
+    const both = checkReply(JSON.stringify({ ...one, seen, drawable: 'yes', arrows: ['d1', 's1'], what: { en: '', zh: '' } }), input())!.block!.diagram;
+    const onlyD = checkReply(JSON.stringify({ ...one, seen, drawable: 'yes', arrows: ['d1'], what: { en: '', zh: '' } }), input())!;
+    expect(both.arrows).toHaveLength(2);
+    expect(onlyD.block!.diagram.arrows).toHaveLength(1);
+    expect(onlyD.issues.some((i) => i.code === 'shift.arrow')).toBe(false);
+  });
+
+  it('shows a refusal on the repair turn beside the failed copy', async () => {
+    const bad = demandRise();
+    bad.points = [bad.points[0]];
+    const client = scriptedClient([reply(bad, SEEN), reply(null, [], 'notSupported', { en: 'a kinked supply', zh: '拗折供應' })]);
+    const out = await recreateDiagram(input(), { client, preset: gemini }, new AbortController().signal);
+    expect(out).toMatchObject({ kind: 'drawn', status: 'failed', refusal: { drawable: 'notSupported', what: { en: 'a kinked supply' } } });
+  });
+
+  it('asks again once when a reply is cut off', async () => {
+    const client = scriptedClient([{ text: '{"kind":"curv', finish: 'length', dialect: 'openai-jsonSchema', model: 'fake', ms: 1 }, reply(demandRise(), SEEN)]);
+    const out = await recreateDiagram(input(), { client, preset: gemini }, new AbortController().signal);
+    expect(out).toMatchObject({ kind: 'drawn', status: 'ok', calls: 2 });
+    expect(client.requests[1].turns.at(-1)!.content).toContain('cut off');
+    const twice = scriptedClient([{ text: '{', finish: 'length', dialect: 'openai-jsonSchema', model: 'fake', ms: 1 }, { text: '{', finish: 'length', dialect: 'openai-jsonSchema', model: 'fake', ms: 1 }]);
+    expect(await recreateDiagram(input(), { client: twice, preset: gemini }, new AbortController().signal)).toMatchObject({ kind: 'error', error: { kind: 'truncated' } });
+  });
+
+  it('prices the repair turn in, and cuts a long question around the picture’s own part', () => {
+    const payload = buildPayload(input());
+    const job = recreateJob(payload);
+    expect(job.outputTokens).toBeGreaterThan(1500);
+    const long = ['A long case about a market. '.repeat(40), `(a) ${'Explain the first thing. '.repeat(40)}`, `(b) ${'Draw the figure from Figure 2. '.repeat(40)}`, `(c) ${'Discuss. '.repeat(400)}`].join('\n');
+    expect(long.length).toBeGreaterThan(4000);
+    const cut = fitQuestion(long, '(b)');
+    expect(cut.length).toBeLessThanOrEqual(4000);
+    expect(cut).toContain(`(b) ${'Draw the figure from Figure 2. '.repeat(40)}`);
+    expect(cut).toContain('(c) Discuss.');
+    expect(cut).toContain('[…]');
+    expect(fitQuestion('Short question.')).toBe('Short question.');
   });
 });
 

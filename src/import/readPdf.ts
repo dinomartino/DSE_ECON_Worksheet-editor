@@ -343,9 +343,20 @@ function titleOf(info: unknown): string | undefined {
 }
 
 /** Render each page with figures once (lines come in page order), crop each figure to PNG, and let the caller store it. */
+/**
+ * A figure's crop scale (k-0670c): 2× (144 dpi) for a large figure; a small one is drawn finer,
+ * up to 4× (288 dpi), until its longer side reaches `CROP_SIDE` pixels, so subscripts on small
+ * figures stay readable. At Gemini's default media resolution a picture costs the same tokens
+ * at either size; only a small figure's stored bytes grow.
+ */
+export const CROP_SIDE = 768;
+export const cropScale = (box: PdfBox, pad = 4) => Math.min(4, Math.max(2, CROP_SIDE / Math.max(box.w + pad * 2, box.h + pad * 2)));
+
 async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNullable<ReadPdfOptions['prepareImage']>, preparePage?: ReadPdfOptions['preparePage']): Promise<void> {
-  const scale = 2;
   const pad = 4;
+  // Each page is rendered once, at the finest scale its figures need.
+  const pageScale = new Map<number, number>();
+  for (const line of lines) if (line.figure) pageScale.set(line.page, Math.max(pageScale.get(line.page) ?? 2, cropScale(line.figure, pad)));
   let renderedPage = 0;
   let canvas: HTMLCanvasElement | null = null;
   let pageKey: string | null = null;
@@ -357,7 +368,7 @@ async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNulla
         canvas = null;
         pageKey = null;
         const page = await doc.getPage(line.page);
-        const viewport = page.getViewport({ scale });
+        const viewport = page.getViewport({ scale: pageScale.get(line.page) ?? 2 });
         const target = document.createElement('canvas');
         target.width = Math.ceil(viewport.width);
         target.height = Math.ceil(viewport.height);
@@ -372,19 +383,28 @@ async function cropFigures(doc: PdfDoc, lines: PdfLine[], prepareImage: NonNulla
       }
       if (!canvas) continue;
       const box = line.figure;
+      const scale = pageScale.get(line.page) ?? 2;
+      const own = cropScale(box, pad) / scale;
       const sx = Math.max(0, (box.x - pad) * scale);
       const sy = Math.max(0, canvas.height - (box.y + box.h + pad) * scale);
       const sw = Math.min(canvas.width - sx, (box.w + pad * 2) * scale);
       const sh = Math.min(canvas.height - sy, (box.h + pad * 2) * scale);
       if (sw < 4 || sh < 4) continue;
       const crop = document.createElement('canvas');
-      crop.width = Math.round(sw);
-      crop.height = Math.round(sh);
+      crop.width = Math.round(sw * own);
+      crop.height = Math.round(sh * own);
       crop.getContext('2d')?.drawImage(canvas, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
       const blob = await new Promise<Blob | null>((resolve) => crop.toBlob(resolve, 'image/png'));
       const image = blob && (await prepareImage(blob));
       // The figure's words (k-0670) and lines (k-0670b) stay with its picture.
-      if (image) line.image = { ...image, ...(line.image?.words ? { words: line.image.words } : {}), ...(line.image?.lines ? { lines: line.image.lines } : {}), ...(pageKey ? { page: pageKey } : {}) };
+      if (image)
+        line.image = {
+          ...image,
+          ...(line.image?.words ? { words: line.image.words } : {}),
+          ...(line.image?.lines ? { lines: line.image.lines } : {}),
+          ...(pageKey ? { page: pageKey } : {}),
+          sizePt: { w: Math.round(box.w), h: Math.round(box.h) },
+        };
     } catch {
       // The slot stays for the teacher to fill.
     }

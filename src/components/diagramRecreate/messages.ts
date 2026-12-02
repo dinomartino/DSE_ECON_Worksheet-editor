@@ -99,6 +99,26 @@ export const RECREATE_MESSAGES = defineMessages({
   linesNotAxes: { en: 'Lines are not checked on a chart, pie chart or flow chart.', zh: '棒形圖、折線圖、圓形圖及流程圖不會檢查線條。' },
   pageSent: { en: 'The whole page went with the picture, as context.', zh: '已連同整頁一併傳送作參考。' },
   pageGone: { en: 'This computer no longer keeps the page the picture came from, so the picture went alone.', zh: '此電腦已沒有保存圖片所在的頁面，因此只傳送了圖片。' },
+  // Screened before any call (k-0670c).
+  screenedHeading: { en: 'This picture looks like no diagram', zh: '此圖片看來不是圖表' },
+  screenTiny: { en: 'It is too small or too thin to be a diagram: a mark, a banner or a logo.', zh: '它太小或太窄，不像圖表，可能是標記、橫幅或標誌。' },
+  screenBox: { en: 'It is an empty box, such as an answer box.', zh: '它是一個空白方框，例如答題框。' },
+  screenFurniture: { en: 'It holds only the page’s own words, such as “Go on to the next page”.', zh: '它只有頁面本身的文字，例如「轉下頁」。' },
+  screenNothingSent: { en: 'Nothing was sent to the AI, and no credits were used.', zh: '沒有傳送給 AI，亦沒有使用點數。' },
+  tryAnyway: { en: 'Try anyway', zh: '仍要嘗試' },
+  // Unresolved warnings: only Replace and edit (k-0670c).
+  lookNote: {
+    en: 'Some things above still need checking, so the diagram can only be placed with the editor open: Replace and edit.',
+    zh: '上面仍有需要檢查的地方，因此只可在編輯器開啟時放入圖表：取代並編輯。',
+  },
+  // The repair turn refused (k-0670c).
+  secondLook: { en: (why: string) => `On a second look the AI said: ${why}`, zh: (why: string) => `AI 再看一次後表示：${why}` },
+  // Nothing from the file to check against (k-0670c).
+  nothingToCheck: {
+    en: 'The file gave no words or lines for this picture (a scan, or a picture held as an image), so the diagram was checked only against what the AI read. Compare it with the picture yourself.',
+    zh: '檔案沒有為此圖片提供文字或線條（掃描頁，或以圖像形式保存的圖片），因此圖表只按 AI 自己的讀取作檢查。請自行對照圖片。',
+  },
+  wordsFromScan: { en: 'Labels were checked against the words recognised in the scan.', zh: '標示已對照掃描頁辨識出的文字檢查。' },
   // The detail (the engine's English) follows in the English interface only.
   drawingCheck: { en: 'A drawing check found a problem: compare it with the picture.', zh: '繪圖檢查發現問題，請對照圖片。' },
 });

@@ -296,6 +296,15 @@ describe('drawings on a scanned page', () => {
     expect(crop.x + crop.w).toBeLessThanOrEqual(p.width);
   });
 
+  it('keeps the words recognised inside a drawing with its crop, for ✦ Recreate (k-0670c)', () => {
+    const p = graphPage();
+    const { found, figures } = scanFigures(p.result, ink(p), SCAN_SCALE);
+    const pictures: ScanFigures = { found, crops: figures.map((f) => ({ box: f.box, image: { src: 'data:image/png;base64,graph' } })) };
+    const figure = readOcrPages([p.result], [SCAN_SCALE], [pictures]).lines.find((l) => l.image)!;
+    expect(figure.image).toMatchObject({ src: 'data:image/png;base64,graph' });
+    expect(figure.image!.words).toEqual(expect.arrayContaining(['S', 'Quantity']));
+  });
+
   it('without a crop the drawing is a slot to fill, and its labels still leave the text', () => {
     const p = graphPage();
     const r = readOcrPages([p.result], [SCAN_SCALE], [{ found: findScanFigures(p.result, ink(p), SCAN_SCALE), crops: [] }]);

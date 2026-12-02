@@ -63,9 +63,9 @@ async function picturePng(browser) {
 // --- the paper -------------------------------------------------------------------------------
 
 const t = (en, zh = en) => ({ en: [{ text: en }], zh: [{ text: zh }] });
-function paper(src) {
+function paper(src, over = {}) {
   const base = JSON.parse(readFileSync(new URL('../src/test/corpus/v4-answer-blocks.json', import.meta.url), 'utf8'));
-  const picture = { kind: 'image', id: 'pic1', src, widthPx: 360, heightPx: 270, naturalWidthPx: 360, naturalHeightPx: 270, altText: { en: [], zh: [] }, pictureWords: ['Price ($)', 'S', 'D', 'P0', 'E', '0', 'Q0', 'Quantity'] };
+  const picture = { kind: 'image', id: 'pic1', src, widthPx: 360, heightPx: 270, naturalWidthPx: 360, naturalHeightPx: 270, altText: { en: [], zh: [] }, pictureWords: ['Price ($)', 'S', 'D', 'P0', 'E', '0', 'Q0', 'Quantity'], ...over };
   const option = (id, text) => ({ id, text: t(text) });
   return {
     ...base,
@@ -135,9 +135,9 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: proce
 const SRC = await picturePng(browser);
 
 /** A fresh browser with the paper seeded, signed in on Mentor credits, the relay faked. */
-async function open(base, lang, reply = DRAWN, viewport = { width: 1440, height: 900 }) {
+async function open(base, lang, reply = DRAWN, viewport = { width: 1440, height: 900 }, over = {}) {
   const zh = lang === 'zh';
-  const doc = paper(SRC);
+  const doc = paper(SRC, over);
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
@@ -191,8 +191,8 @@ async function open(base, lang, reply = DRAWN, viewport = { width: 1440, height:
 }
 
 const WORDS = {
-  en: { recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate a picture as a diagram', verb: 'Recreate pictures as diagrams', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close' },
-  zh: { recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 把圖片重繪為圖表', verb: '把圖片重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉' },
+  en: { screened: 'It holds only the page’s own words, such as “Go on to the next page”.', tryAnyway: 'Try anyway', recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate a picture as a diagram', verb: 'Recreate pictures as diagrams', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close' },
+  zh: { screened: '它只有頁面本身的文字，例如「轉下頁」。', tryAnyway: '仍要嘗試', recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 把圖片重繪為圖表', verb: '把圖片重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉' },
 };
 
 const stored = (page) => page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC_ID);
@@ -300,6 +300,19 @@ async function run(lang) {
   await waitSaved(photo.page);
   check(`${L} 7 nothing changed`, (await stored(photo.page)) === pBefore);
   await photo.context.close();
+
+  // 8. A page-turn arrow (k-0670c): said before any call; Try anyway sends it.
+  const furniture = await open(URL_BASE, lang, PHOTO, undefined, { pictureWords: ['Go on to the next page'], pictureLines: [], pictureSizePt: { w: 128, h: 41 } });
+  await selectFigure(furniture.page);
+  await furniture.page.getByRole('button', { name: w.recreate }).first().click();
+  const screened = furniture.page.getByTestId('recreate-screened');
+  await screened.waitFor();
+  check(`${L} 8 a page-turn arrow is no diagram, said before any call`, (await screened.getByText(w.screened).count()) === 1 && furniture.relay.generates.length === 0);
+  await furniture.page.screenshot({ path: join(OUT, `8-screened${tag}.png`) });
+  await furniture.page.getByRole('button', { name: w.tryAnyway }).click();
+  await furniture.page.getByTestId('recreate-not-drawn').waitFor();
+  check(`${L} 8 Try anyway sends it`, furniture.relay.generates.length === 1);
+  await furniture.context.close();
 }
 
 /**

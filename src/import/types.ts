@@ -69,6 +69,8 @@ export interface ImageRef {
   lines?: PictureLine[];
   /** The page-picture store's key for the page it was cut from (k-0670b): `pagePicture` on the block. */
   page?: string;
+  /** The figure's size on the PDF page, in points (k-0670c): `pictureSizePt` on the block. */
+  sizePt?: { w: number; h: number };
 }
 
 /**

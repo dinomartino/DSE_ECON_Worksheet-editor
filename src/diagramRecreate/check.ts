@@ -1,4 +1,3 @@
-import { tickKey } from '@/diagramGen/compile';
 import type { Diagram } from '@/model/diagram';
 import type { LanguageMode, PictureLine } from '@/model/types';
 import { diagramSize, diagramSvg } from '@/render/diagram';
@@ -6,16 +5,21 @@ import { describeLine, matchLines, readFigure, strokesOfPicture, strokesOfSvg } 
 import type { LineCheck, RecreateIssue } from './types';
 
 /**
- * The copy against the picture's own words (k-0670): what the PDF printed inside the
- * picture's box (`pictureWords`, the file's text: right even when the picture is hard to read)
- * and what the model says it read there (`seen`). Read off the copy as it prints (its SVG's
- * text), so curve names, ticks, area letters, chart categories and flow boxes all count.
+ * The copy against the picture's own words (k-0670, tightened in k-0670c from the audit): what
+ * the file printed inside the picture (`pictureWords`: a PDF's text, or what a scan's text
+ * recognition read) and what the model says it read there (`seen`). Read off the copy as it
+ * prints (its SVG's text), so curve names, ticks, area letters, chart categories and flow
+ * boxes all count.
  *
  * - a label the model read on the picture and the copy does not print → error (repaired once);
- * - a label only the PDF's words have (the model missed it, or it is a stray word the
- *   importer took into the box) → look;
+ * - a label a PDF printed in the picture and the copy does not print → error too: the file's
+ *   own text is clean; a scan's recognised label only → look (recognition misreads);
  * - a label the copy prints that neither has → look (it was added);
- * - a longer word (an axis title, a category) the copy does not print → look.
+ * - a longer word (an axis title, a category, 中文 words on a 中文 copy) the copy does not print → look.
+ *
+ * Labels are read only from short words, never out of a sentence the importer took into the
+ * picture ("is a progressive tax <== WRONG" holds no label "a" or "WRONG"), and case counts:
+ * point a is not area A.
  */
 
 /** A label: a symbol the paper prints on a figure (D, S₁, Q_2, Pc, MC, LRAS, E0, a), not a word. */
@@ -24,6 +28,8 @@ const LABEL = /^(?:[A-Z]{1,5}|[A-Z][a-z]|[a-z])(?:_\{?[0-9a-z]{1,2}\}?|[0-9]{1,2
 const ORIGIN = new Set(['0', 'O']);
 /** Words too common to check. */
 const STOP = new Set(['the', 'and', 'of', 'for', 'per', 'with', 'from', 'unit', 'units', 'figure', 'diagram', 'graph']);
+/** Han characters, two or more: a 中文 word on a figure. */
+const HAN = /[\u3400-\u9fff]{2,}/g;
 
 /** Every text the diagram prints, one entry per text element (a subscript joined to its base). */
 export function printedTexts(diagram: Diagram, language: LanguageMode, widthPx = 320): string[] {
@@ -37,28 +43,47 @@ function decode(s: string): string {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
 
-/** A picture's words split into tokens: "Price ($)" → Price, ($); "S1, S2" → S1, S2. */
-function tokens(words: readonly string[]): string[] {
-  return words.flatMap((w) => w.split(/[\s,;]+/)).map((t) => t.replace(/^[(（[]+|[)）\].:：]+$/g, '')).filter(Boolean);
+/** One word item's tokens: "Price ($)" → Price, ($); "S1, S2" → S1, S2. */
+const split = (w: string) => w.split(/[\s,;]+/).map((t) => t.replace(/^[(（[]+|[)）\].:：]+$/g, '')).filter(Boolean);
+
+/** A sentence the importer took into the picture (an option's text, a note), not a figure's word. */
+export function isProse(item: string): boolean {
+  const t = item.trim();
+  if (t.length > 40 || /[.?!。？！]$/.test(t)) return true;
+  return split(t).filter((w) => /^[a-z][a-z'-]+$/.test(w)).length >= 3;
 }
 
+/** The tokens of the items that are not prose. */
+const tokens = (words: readonly string[]) => words.filter((w) => !isProse(w)).flatMap(split);
+
 const isLabel = (t: string) => LABEL.test(t) && !ORIGIN.has(t);
-const keyOf = (t: string) => tickKey(t.replace(/['′]$/, "'"));
+
+/** A label's key: its subscript written plain, case kept (point a ≠ area A), a prime as '. */
+export const labelKey = (t: string) =>
+  t
+    .replace(/[₀-₉]/g, (d) => String(d.charCodeAt(0) - 0x2080))
+    .replace(/[_{}\s]/g, '')
+    .replace(/[′’]$/, "'");
 
 export function labelsOf(words: readonly string[]): string[] {
   const out: string[] = [];
   for (const t of tokens(words)) {
     if (!isLabel(t)) continue;
-    const k = keyOf(t);
+    const k = labelKey(t);
     if (k && !out.includes(k)) out.push(k);
   }
   return out;
 }
 
-/** Content words (4+ letters, not a label), lower case. */
-function wordsOf(words: readonly string[]): string[] {
+/** Content words: English 4+ letters (not a label), lower case; 中文 runs of two or more characters. */
+function wordsOf(words: readonly string[], language: 'en' | 'zh'): string[] {
   const out: string[] = [];
-  for (const t of tokens(words)) {
+  const items = words.filter((w) => !isProse(w));
+  if (language === 'zh') {
+    for (const item of items) for (const m of item.matchAll(HAN)) if (!out.includes(m[0])) out.push(m[0]);
+    return out;
+  }
+  for (const t of items.flatMap(split)) {
     const w = t.toLowerCase();
     if (isLabel(t) || !/^[a-z][a-z-]{3,}$/.test(w) || STOP.has(w) || out.includes(w)) continue;
     out.push(w);
@@ -68,49 +93,48 @@ function wordsOf(words: readonly string[]): string[] {
 
 const names = (list: string[]) => list.join(', ');
 
-/** A label as the picture prints it, for the teacher ("Q₁", "a"): keys are upper case ("Q1", "A"). */
-function shownAs(words: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const t of tokens(words)) {
-    if (!isLabel(t)) continue;
-    const k = keyOf(t);
-    if (!out.has(k)) out.set(k, t.replace(/_\{?([0-9a-z]{1,2})\}?/, '$1'));
-  }
-  return out;
-}
-
-export function checkWords(diagram: Diagram, pictureWords: readonly string[], seen: readonly string[], language: LanguageMode): RecreateIssue[] {
+/**
+ * `clean`: the picture's words are a PDF's own text (a missing label is then an error); false
+ * for a scan's recognised words or an older import (a missing label only there is a look).
+ */
+export function checkWords(diagram: Diagram, pictureWords: readonly string[], seen: readonly string[], language: LanguageMode, options: { clean?: boolean } = {}): RecreateIssue[] {
   const printed = printedTexts(diagram, language);
   const printedLabels = new Set(labelsOf(printed));
   // A printed phrase ("S₁ = S₀ + t") also prints its labels; a whole text may be one label ("Qd").
-  for (const text of printed) printedLabels.add(keyOf(text.replace(/\s+/g, '')));
-  const printedWords = new Set(wordsOf(printed));
-  const fromPdf = labelsOf(pictureWords);
+  for (const text of printed) printedLabels.add(labelKey(text));
+  for (const text of printed) for (const t of split(text)) if (isLabel(t)) printedLabels.add(labelKey(t));
+  // A scan's recognition reads a subscript 0 as "o" ("So", "Do"): read back as S0, D0.
+  const fromPdf = labelsOf(options.clean ? pictureWords : pictureWords.map((w) => w.replace(/\b([A-Z])[oO]\b/g, '$10')));
   const fromModel = labelsOf(seen);
-  const shown = shownAs([...seen, ...pictureWords, ...printed]);
-  const show = (keys: string[]) => keys.map((k) => shown.get(k) ?? k);
   const issues: RecreateIssue[] = [];
 
-  const missing = fromModel.filter((k) => !printedLabels.has(k));
+  const missing = [...fromModel, ...(options.clean ? fromPdf.filter((k) => !fromModel.includes(k)) : [])].filter((k) => !printedLabels.has(k));
   if (missing.length) {
     issues.push({
       level: 'error',
       code: 'recreate.labelMissing',
-      text: `The picture prints ${names(show(missing))}, but your copy does not: put each on the part of the figure the picture puts it on.`,
-      vars: { names: show(missing) },
+      text: `The picture prints ${names(missing)}, but your copy does not: put each on the part of the figure the picture puts it on, spelt and cased as printed.`,
+      vars: { names: missing },
     });
   }
-  const unsure = fromPdf.filter((k) => !printedLabels.has(k) && !fromModel.includes(k));
+  const unsure = options.clean ? [] : fromPdf.filter((k) => !printedLabels.has(k) && !fromModel.includes(k));
   if (unsure.length) {
-    issues.push({ level: 'look', code: 'recreate.labelUnsure', text: `The file's words in the picture include ${names(show(unsure))}, not on the copy.`, vars: { names: show(unsure) } });
+    issues.push({ level: 'look', code: 'recreate.labelUnsure', text: `The words read in the picture include ${names(unsure)}, not on the copy.`, vars: { names: unsure } });
   }
   const known = new Set([...fromPdf, ...fromModel]);
   const extra = [...labelsOf(printed)].filter((k) => !known.has(k));
   if (extra.length && known.size) {
-    issues.push({ level: 'look', code: 'recreate.labelExtra', text: `The copy prints ${names(show(extra))}, which the picture does not.`, vars: { names: show(extra) } });
+    issues.push({ level: 'look', code: 'recreate.labelExtra', text: `The copy prints ${names(extra)}, which the picture does not.`, vars: { names: extra } });
   }
-  // Words are checked on an English copy only: a 中文 paper's copy prints its own words.
-  const words = language === 'zh' ? [] : wordsOf([...pictureWords, ...seen]).filter((w) => !printedWords.has(w));
+  // Words in the copy's language: English words on an English copy, 中文 on a 中文 one (k-0670c: 中文 was skipped).
+  const words: string[] = [];
+  for (const side of language === 'bilingual' ? (['en', 'zh'] as const) : ([language] as const)) {
+    const printedWords = side === 'zh' ? printed.join(' ') : new Set(wordsOf(printed, 'en'));
+    for (const w of wordsOf([...pictureWords, ...seen], side)) {
+      const found = typeof printedWords === 'string' ? printedWords.includes(w) : printedWords.has(w);
+      if (!found && !words.includes(w)) words.push(w);
+    }
+  }
   if (words.length) {
     issues.push({ level: 'look', code: 'recreate.wordMissing', text: `The picture's words ${names(words)} are not on the copy.`, vars: { names: words } });
   }

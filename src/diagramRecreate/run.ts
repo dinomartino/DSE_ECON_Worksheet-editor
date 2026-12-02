@@ -1,11 +1,12 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import { supportsImages } from '@/ai/providers';
 import type { AiClient, CompletionRequest, CompletionResult, ProviderPreset } from '@/ai/types';
+import { checkLayout } from '@/diagramGen/layoutCheck';
 import { blockOf, evaluateSpec, languageOf } from '@/diagramGen/run';
 import type { DiagramIssue } from '@/diagramGen/types';
 import { checkLines, checkWords } from './check';
-import { buildPayload, buildRepairRequest, buildRequest, parseReply } from './prompt';
-import type { LineCheck, RecreateInput, RecreateIssue, RecreateOutcome, RecreateReply } from './types';
+import { buildPayload, buildRepairRequest, buildRequest, buildRetryRequest, parseReply } from './prompt';
+import type { LineCheck, RecreateInput, SecondLook, RecreateIssue, RecreateOutcome, RecreateReply } from './types';
 
 /**
  * One request with the picture, the checks, at most one repair turn when a check fails (as
@@ -39,14 +40,25 @@ export function checkReply(text: string, input: RecreateInput): Checked | null {
   // the truth and drop letters the words never name, where here the picture is the truth
   // and its words are checked below.
   const evaluated = evaluateSpec(spec, { sides: input.sides, key: '', question: '', widthPx: input.widthPx }, parsed.issues);
-  const issues: RecreateIssue[] = [...evaluated.issues];
+  let issues: RecreateIssue[] = [...evaluated.issues];
   const diagram = evaluated.compiled.diagram;
-  // A picture with no arrows gets none: code adds one to every shift (live run: three copies had arrows their pictures did not).
-  if (diagram && !reply.arrows) diagram.arrows = [];
+  // Only the arrows the picture draws: code adds one to every shift (k-0670 live run: three copies
+  // had arrows their pictures did not). Per shift since k-0670c, and the layout checked again
+  // after, so no finding is about an arrow that is gone.
+  if (diagram && reply.arrows !== 'all') {
+    const wanted = new Set(reply.arrows.map((id) => evaluated.compiled.curveIds.get(id) ?? id));
+    const keep = diagram.arrows.filter((a) => (a.follows ? wanted.has(a.follows) : wanted.has('axes')));
+    if (keep.length !== diagram.arrows.length) {
+      diagram.arrows = keep;
+      issues = issues.filter((i) => !i.code.startsWith('layout.') && i.code !== 'shift.arrow');
+      issues.push(...checkLayout(diagram, input.widthPx, input.sides));
+    }
+  }
   let lines: LineCheck = { state: input.pictureLines ? 'noLines' : 'notPdf' };
   if (diagram) {
     const language = languageOf(input.sides);
-    issues.push(...checkWords(diagram, input.pictureWords, reply.seen, language));
+    // A PDF's own words are clean (it has lines, empty or not); a scan's are recognised (k-0670c).
+    issues.push(...checkWords(diagram, input.pictureWords, reply.seen, language, { clean: input.pictureLines !== undefined }));
     const checked = checkLines(diagram, input.pictureLines, language, input.widthPx);
     issues.push(...checked.issues);
     lines = checked.lines;
@@ -77,10 +89,11 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
     return res;
   };
   const withCharge = () => (charged ? { charged } : {});
-  const ask = async (req: CompletionRequest): Promise<{ text: string } | { error: ReturnType<typeof aiErrorInfo> }> => {
+  const ask = async (req: CompletionRequest, retried = false): Promise<{ text: string } | { error: ReturnType<typeof aiErrorInfo> }> => {
     try {
       const res = await call(req);
-      if (res.finish === 'length') return { error: aiErrorInfo('truncated', provider) };
+      // Cut off at the output limit: asked once more, compact (k-0670c: it used to end the run).
+      if (res.finish === 'length') return retried || signal.aborted ? { error: aiErrorInfo('truncated', provider) } : ask(buildRetryRequest(req), true);
       if (res.finish === 'safety') return { error: aiErrorInfo('safety', provider) };
       return { text: res.text };
     } catch (error) {
@@ -94,6 +107,7 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
   if (signal.aborted) return { kind: 'error', error: aiErrorInfo('cancelled', provider), ...withCharge() };
   let best = checkReply(got.text, input);
   let repaired = false;
+  let refusal: SecondLook | undefined;
 
   const drawnButWrong = best?.reply.spec && (!best.block || errors(best.issues) > 0);
   if (!best || drawnButWrong) {
@@ -104,6 +118,8 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
       if (!best) return { kind: 'error', error: second.error, ...withCharge() };
     } else {
       const again = checkReply(second.text, input);
+      // An honest refusal on a second look is kept to show beside the failed copy (k-0670c, audit: it was thrown away).
+      if (best?.block && again && !again.reply.spec && again.reply.drawable !== 'yes') refusal = { drawable: again.reply.drawable, what: again.reply.what };
       const kept = better(best, again);
       repaired = kept !== best;
       best = kept;
@@ -113,5 +129,17 @@ export async function recreateDiagram(input: RecreateInput, deps: RecreateDeps, 
   if (!best.reply.spec) return { kind: 'notDrawable', reply: best.reply, calls, ...withCharge() };
   if (!best.block) return { kind: 'empty', reply: best.reply, issues: best.issues, calls, ...withCharge() };
   const status = errors(best.issues) ? 'failed' : best.issues.length ? 'look' : 'ok';
-  return { kind: 'drawn', status, block: best.block, spec: best.reply.spec, issues: best.issues, lines: best.lines, reply: best.reply, calls, repaired, ...withCharge() };
+  return {
+    kind: 'drawn',
+    status,
+    block: best.block,
+    spec: best.reply.spec,
+    issues: best.issues,
+    lines: best.lines,
+    reply: best.reply,
+    calls,
+    repaired,
+    ...(refusal ? { refusal } : {}),
+    ...withCharge(),
+  };
 }

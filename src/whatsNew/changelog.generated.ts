@@ -31,6 +31,15 @@ a version heading is edited afterwards.
   so it can read a label the crop cut off and the question's options. A scanned page has no lines
   to check, and the dialog says so.
   <!-- zh: **✦「重繪為圖表」現在也會核對線條，並參考整頁內容。** 對於從 PDF 匯入的圖片，本程式現在會保留 PDF 在圖中畫出的線條，並核對圖表是否以相同方向畫出每一條，包括由原點出發的線。圖表欠缺的線會以紅色顯示，AI 會再嘗試一次。圖片所在的整頁亦會一併傳送給 AI，讓它讀到裁切時被切去的標示及題目的選項。掃描頁沒有線條可核對，對話框會說明。 -->
+- **✦ Recreate as diagram is stricter, and works on scanned papers too.** A tiny mark, an empty
+  box or a "Go on to the next page" arrow is recognised before anything is sent and no credits
+  are used; **Try anyway** sends it all the same. Labels are now checked as printed, so point a
+  and area A are not the same, and words in the 中文 copy are checked too. When something is left
+  to check, the diagram can only be placed with the editor open (**Replace and edit**). On a
+  scanned paper the labels are checked against the words the scan was read as, and the dialog
+  says plainly when there was nothing in the file to check against. Small figures from a PDF are
+  kept sharper.
+  <!-- zh: **✦「重繪為圖表」更嚴謹，亦適用於掃描試卷。** 細小的標記、空白方框或「轉下頁」箭頭會在傳送前被辨認出來，不會使用點數；按「仍要嘗試」仍可傳送。標示現在按印刷時的大小寫核對，點 a 與區域 A 不再視為相同；中文圖表的文字亦會核對。如仍有需要檢查的地方，只可在開啟編輯器時放入圖表（「取代並編輯」）。對於掃描試卷，標示會按掃描辨識出的文字核對；如檔案中沒有可核對的內容，對話框會清楚說明。從 PDF 匯入的細小圖表亦會保存得更清晰。 -->
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
   mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
   the file as two papers, each with its own answers. One answers file for both papers links to

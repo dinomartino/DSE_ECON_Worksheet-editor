@@ -125,6 +125,28 @@ function Body({ state }: { state: Exclude<RecreateState, { phase: 'idle' }> }) {
           </div>
         </Dialog>
       );
+    case 'screened': {
+      const why = state.reason === 'tiny' ? m.screenTiny : state.reason === 'box' ? m.screenBox : m.screenFurniture;
+      return (
+        <Dialog
+          title={m.screenedHeading}
+          onClose={store.discard}
+          width={520}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button onClick={store.tryAnyway}>{m.tryAnyway}</Button>
+              {close}
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-3 px-5 py-5 text-sm text-ink" data-print-hide data-testid="recreate-screened">
+            <Picture src={state.context.block.src} ratio={state.context.block.heightPx / state.context.block.widthPx} className="w-full max-w-[320px] self-center rounded border border-line" />
+            <p>{why}</p>
+            <p className="text-xs text-ink-muted">{m.screenNothingSent}</p>
+          </div>
+        </Dialog>
+      );
+    }
     case 'noVision':
     case 'stale':
     case 'gone':
@@ -251,6 +273,9 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
     return diagramSvg(diagram, { ...diagramSize(diagram, width, language), language, answers: 'show' });
   }, [outcome.block.diagram, width, language]);
   const failed = outcome.status === 'failed';
+  const clean = outcome.status === 'ok';
+  const refused = outcome.refusal ? (m[NOT_DRAWN[outcome.refusal.drawable]] as string) : '';
+  const words = context.block.pictureWords?.length ?? 0;
   const what = side === 'zh' && outcome.reply.what.zh ? outcome.reply.what.zh : outcome.reply.what.en;
   const ordered = [...outcome.issues].sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
   return (
@@ -262,10 +287,15 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
         // Wraps rather than runs off the left edge on a phone.
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={store.discard}>{m.discard}</Button>
-          <Button onClick={() => store.accept(true)}>{m.acceptEdit}</Button>
-          <Button variant="primary" disabled={failed} onClick={() => store.accept(false)}>
-            {m.accept}
+          {/* Unresolved warnings or a failed check: only with the editor open (k-0670c). */}
+          <Button variant={clean ? undefined : 'primary'} onClick={() => store.accept(true)}>
+            {m.acceptEdit}
           </Button>
+          {clean && (
+            <Button variant="primary" onClick={() => store.accept(false)}>
+              {m.accept}
+            </Button>
+          )}
         </div>
       }
     >
@@ -284,6 +314,9 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
         </div>
         <div className="flex flex-col gap-2 text-sm text-ink">
           {failed && <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger-ink">{m.failedNote}</p>}
+          {refused && <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger-ink">{m.secondLook(refused)}</p>}
+          {!failed && !clean && <p className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn-ink">{m.lookNote}</p>}
+          {!words && outcome.lines.state !== 'checked' && <p className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn-ink">{m.nothingToCheck}</p>}
           {state.newerFormat && <p className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn-ink">{m.newerFormat}</p>}
           {ordered.length > 0 ? (
             <ul className="flex flex-col gap-1" role="alert">
@@ -296,6 +329,7 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
           ) : (
             <p className="text-xs text-ink-muted">{m.allGood}</p>
           )}
+          {words > 0 && !context.block.pictureLines && <p className="text-xs text-ink-muted">{m.wordsFromScan}</p>}
           <p className="text-xs text-ink-muted">{linesText(outcome.lines, m)}</p>
           {state.page !== 'none' && <p className="text-xs text-ink-muted">{state.page === 'sent' ? m.pageSent : m.pageGone}</p>}
           <p className="text-xs text-ink-muted">{m.compare}</p>

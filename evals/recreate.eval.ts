@@ -35,6 +35,7 @@ const only = onlyRaw.startsWith('@') ? readFileSync(onlyRaw.slice(1), 'utf8').sp
 
 interface Row {
   id: string;
+  place?: { part?: string };
   words: string[];
   lines?: PictureLine[];
   question: string;
@@ -56,7 +57,9 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
     const cap = Number(process.env.EVAL_MAX_CREDITS ?? 60);
     const out = path.resolve(process.env.EVAL_OUT ?? '/tmp/k0670-recreate');
     mkdirSync(out, { recursive: true });
-    const rows = (JSON.parse(readFileSync(path.join(dir, 'figures.json'), 'utf8')) as Row[]).filter((r) => only.includes(r.id));
+    // Text PDFs' pictures, and scanned papers' (k-0670c, `scans.json`), in the order asked.
+    const all = ['figures.json', 'scans.json'].filter((f) => existsSync(path.join(dir, f))).flatMap((f) => JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as Row[]);
+    const rows = only.map((id) => all.find((r) => r.id === id)).filter((r): r is Row => !!r);
     const results: Array<Record<string, unknown>> = [];
     let total = 0;
     for (const row of rows) {
@@ -95,6 +98,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
           ...(lines ? { pictureLines: lines } : {}),
           ...(page ? { page } : {}),
           question: row.question,
+          ...(row.place?.part ? { part: row.place.part } : {}),
           sides: ['en'],
           placement: row.placement,
           widthPx: Math.min(row.widthPx, 480),
@@ -116,6 +120,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN || !dir || !existsSync(dir) || !o
         result.status = outcome.status;
         result.repaired = outcome.repaired;
         result.lineCheck = outcome.lines;
+        if (outcome.refusal) result.refusal = outcome.refusal;
         result.specKind = outcome.spec.kind;
         result.sceneType = outcome.spec.scene?.type;
         result.template = outcome.spec.template;

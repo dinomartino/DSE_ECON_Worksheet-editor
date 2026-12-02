@@ -3,6 +3,7 @@ import { bufferOf, makePdf, type PdfPageSpec, type PdfText } from './fixtures/pd
 import { materialise } from './fixtures/score';
 import { analyseLines, buildImport, isPdfReadError, readPdf, renderPdfPages, type PdfRead } from './index';
 import { pdfjsLib } from './pdfjs';
+import { cropScale } from './readPdf';
 import type { OutBlock } from './types';
 
 const text = (runs: ReadonlyArray<{ text: string }>) => runs.map((r) => r.text).join('');
@@ -273,6 +274,12 @@ describe('readPdf on generated files', () => {
     r.lines.forEach((l) => l.image && (l.image = { ...l.image, src: 'data:image/png;base64,AAAA' }));
     const [question] = materialise(buildImport(analyseLines(r)));
     expect(question.blocks.find((b) => b.kind === 'image')).toMatchObject({ pictureLines: lines });
+  });
+
+  it('crops a small figure finer, up to 4×; a large one at 2× (k-0670c)', () => {
+    expect(cropScale({ x: 0, y: 0, w: 400, h: 300 })).toBe(2);
+    expect(cropScale({ x: 0, y: 0, w: 250, h: 160 })).toBeCloseTo(768 / 258, 5);
+    expect(cropScale({ x: 0, y: 0, w: 60, h: 40 })).toBe(4);
   });
 
   describe('white boxes and watermarks (k-0669)', () => {

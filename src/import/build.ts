@@ -123,6 +123,7 @@ function imageBlock(image: ImageRef, maxWidth?: number): ImageBlock {
   if (image.words?.length) block.pictureWords = [...image.words];
   if (image.lines) block.pictureLines = image.lines.map((l) => ({ ...l, d: [...l.d] }));
   if (image.page) block.pagePicture = image.page;
+  if (image.sizePt) block.pictureSizePt = { ...image.sizePt };
   return block;
 }
 

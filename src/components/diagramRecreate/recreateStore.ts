@@ -11,6 +11,7 @@ import type { Side } from '@/model/textSlots';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { screenPicture, type Screened } from '@/diagramRecreate/screen';
 import { pagePictureOf } from './pagePictures';
 
 /**
@@ -30,6 +31,8 @@ export type RecreateState =
   /** `page`: the whole page went with the picture, was gone from this computer, or the picture never had one (k-0670b). */
   | { phase: 'proposal'; blockId: string; context: PictureContext; stamp: string; outcome: Drawn; newerFormat: boolean; page: PageSent }
   | { phase: 'notDrawn'; context: PictureContext; outcome: Extract<RecreateOutcome, { kind: 'notDrawable' | 'empty' }> }
+  /** Plainly not a diagram (k-0670c, `screen.ts`): nothing sent; "Try anyway" sends it. */
+  | { phase: 'screened'; blockId: string; context: PictureContext; reason: Screened }
   | { phase: 'noVision' }
   | { phase: 'error'; blockId: string; context: PictureContext; error: AiErrorInfo }
   | { phase: 'stale' }
@@ -70,6 +73,8 @@ interface Store {
   /** The picker over every picture in the paper (⌘K, ✦ AI); straight to the run when there is one. */
   pick(): void;
   start(blockId: string): void;
+  /** Sends a screened picture regardless. */
+  tryAnyway(): void;
   retry(): void;
   accept(edit?: boolean): void;
   discard(): void;
@@ -92,7 +97,15 @@ const sideOf = (sides: Side[]): Side => (sides.includes('en') ? 'en' : 'zh');
 export function jobFor(context: PictureContext, sides: Side[]): CreditJob {
   const { block } = context;
   return recreateJob(
-    buildPayload({ sides, placement: context.placement, question: context.question, pictureWords: block.pictureWords ?? [], pictureLines: block.pictureLines, page: block.pagePicture }),
+    buildPayload({
+      sides,
+      placement: context.placement,
+      question: context.question,
+      part: context.place.part,
+      pictureWords: block.pictureWords ?? [],
+      pictureLines: block.pictureLines,
+      page: block.pagePicture,
+    }),
   );
 }
 
@@ -104,11 +117,14 @@ const writtenVersion = (ws: Worksheet) => Number(serializeWorksheet({ ...ws, sch
 const RELEASED_READS = 3;
 
 export const useRecreate = create<Store>((set, get) => {
-  async function run(blockId: string): Promise<void> {
+  async function run(blockId: string, force = false): Promise<void> {
     const { worksheet, sides } = paper();
     const context = pictureContext(worksheet, blockId, sideOf(sides));
     const stamp = stampOf(worksheet, blockId);
     if (!context || !stamp) return set({ state: { phase: 'gone' } });
+    // Plainly not a diagram: said before any credits are spent (k-0670c).
+    const reason = force ? null : screenPicture(context.block);
+    if (reason) return set({ state: { phase: 'screened', blockId, context, reason } });
     controller?.abort();
     const own = new AbortController();
     controller = own;
@@ -127,6 +143,7 @@ export const useRecreate = create<Store>((set, get) => {
             ...(context.block.pictureLines ? { pictureLines: context.block.pictureLines } : {}),
             ...(page ? { page: { dataUrl: page } } : {}),
             question: context.question,
+            ...(context.place.part ? { part: context.place.part } : {}),
             sides,
             placement: context.placement,
             widthPx: context.block.widthPx,
@@ -170,6 +187,11 @@ export const useRecreate = create<Store>((set, get) => {
     start(blockId) {
       if (paper().readOnly) return;
       void run(blockId);
+    },
+
+    tryAnyway() {
+      const state = get().state;
+      if (state.phase === 'screened') void run(state.blockId, true);
     },
 
     retry() {
