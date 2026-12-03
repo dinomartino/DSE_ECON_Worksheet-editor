@@ -14,7 +14,7 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
-## 0.11.0 — 2026-12-03
+## 0.11.1 — 2026-12-03
 
 ### Added
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
