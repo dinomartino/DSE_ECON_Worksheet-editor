@@ -457,7 +457,7 @@ a version heading is edited afterwards.
   headings; every page of the report, in English or 中文, has each heading and row once.
   <!-- zh: **下載課程覆蓋報告不再出現警告。** 將課程覆蓋報告下載為 PDF 時，程式的開發者主控台不再顯示表格標題重複的錯誤訊息；無論以英文或中文製作，報告每一頁的標題和每一行都只出現一次。 -->
 
-## 0.11.0 — 2026-12-03
+## 0.11.1 — 2026-12-03
 
 ### Added
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
