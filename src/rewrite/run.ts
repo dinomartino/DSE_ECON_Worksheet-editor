@@ -97,7 +97,7 @@ export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: C
   if (q.answer && /^[A-H]$/.test(reply.answer) && reply.answer !== q.answer) warnings.push({ code: 'key', from: q.answer, to: reply.answer });
   if (q.key.length && reply.keyFits === 'no') warnings.push({ code: 'answer', why: reply.keyWhy });
   if (!changes.length) return { kind: 'unchanged', questionId: q.questionId, summary: reply.summary };
-  return { kind: 'proposal', proposal: { questionId: q.questionId, changes, summary: reply.summary, warnings, termFixes } };
+  return { kind: 'proposal', questionId: q.questionId, proposal: { questionId: q.questionId, changes, summary: reply.summary, warnings, termFixes } };
 }
 
 const cancelled = (deps: RewriteDeps): AiError => new AiError({ kind: 'cancelled', provider: deps.preset.id, message: 'Stopped.', fatal: false, actions: [] });

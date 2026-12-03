@@ -94,7 +94,7 @@ export interface RewriteProposal {
 }
 
 export type RewriteResult =
-  | { kind: 'proposal'; proposal: RewriteProposal }
+  | { kind: 'proposal'; questionId: string; proposal: RewriteProposal }
   /** The AI changed nothing (or nothing readable came back). */
   | { kind: 'unchanged'; questionId: string; summary: { en: string; zh: string } }
   | { kind: 'failed'; questionId: string; error?: AiErrorInfo };

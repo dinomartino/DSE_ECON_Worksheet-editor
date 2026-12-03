@@ -1,4 +1,5 @@
 'use client';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 
 import { useCallback, useEffect, useState } from 'react';
 import type { LanguageMode, OutputMode, VersionMode } from '@/model/types';
@@ -515,7 +516,8 @@ export function Toolbar({
               shown={mode}
               bodySheets={bodySheets}
               choice={choice}
-              onOpenAi={readOnly ? undefined : aiFromExport}
+              // No ✦ AI in this build (a release or main build): no link to a menu that will not open.
+              onOpenAi={readOnly || !OWN_KEY_AI_ENABLED ? undefined : aiFromExport}
             />
           )}
         />

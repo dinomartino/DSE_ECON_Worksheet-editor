@@ -13,16 +13,21 @@ export interface WritePanelState {
   placed: Record<string, { paper: string; question: string; after?: string }>;
   /** A PDF print is under way: the drafts are off the page. */
   printing: boolean;
+  /** Bumped by ✦ AI → Write new questions… (k-0687): the sidebar opens its ✦ Write tab. */
+  openRequest: number;
   setOpen(open: boolean): void;
   setAsk(draftId: string | undefined): void;
+  requestOpen(): void;
 }
 
 export const useWritePanel = create<WritePanelState>((set) => ({
   open: false,
   placed: {},
   printing: false,
+  openRequest: 0,
   setOpen: (open) => set({ open }),
   setAsk: (ask) => set({ ask }),
+  requestOpen: () => set((s) => ({ openRequest: s.openRequest + 1 })),
 }));
 
 /**

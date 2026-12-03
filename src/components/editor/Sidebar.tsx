@@ -9,6 +9,7 @@ import { BankTabSwitch } from '@/components/pastpapers/BankTabSwitch';
 import { useBankSession } from '@/components/bank/bankSession';
 import { WritePanel } from '@/components/studio/panel/WritePanel';
 import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
+import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
 import { Inspector } from './Inspector';
 import { usePressedClick } from './pressedClick';
@@ -102,6 +103,15 @@ export function Sidebar({
       current === 'bank' || current === 'write' ? current : selectionKey ? 'edit' : lastKeyView.current ? 'layout' : 'content',
     );
   }, [selectionKey]);
+
+  // ✦ AI → Write new questions… (k-0687): the same kind of event, for the ✦ Write tab.
+  useEffect(
+    () =>
+      useWritePanel.subscribe((state, previous) => {
+        if (state.openRequest !== previous.openRequest && !lastKeyView.current) setTab('write');
+      }),
+    [],
+  );
 
   // "From 題庫…" (the add rail, the empty page): an event, subscribed rather than rendered.
   useEffect(

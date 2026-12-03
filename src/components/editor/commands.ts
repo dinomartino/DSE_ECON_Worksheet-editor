@@ -18,6 +18,8 @@ import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
 import { picturesIn } from '@/diagramRecreate/target';
 import { RECREATE_MESSAGES } from '@/components/diagramRecreate/messages';
 import { useRecreate } from '@/components/diagramRecreate/recreateStore';
+import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
+import { openRewrite } from '@/components/rewrite/rewriteStore';
 import { studioTrialOn } from '@/questionStudio/trial';
 import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { requestDevReport, requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
@@ -225,6 +227,17 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
     );
     if (OWN_KEY_AI_ENABLED) {
       commands.push({ id: 'more:ai', label: pick(own, 'aiTools'), where: more, keywords: 'ai translate generate answers 翻譯', shortcut: key('J'), run: () => openAi() });
+    }
+    // ✦ Rewrite question (k-0687): the selected question, in a build with ✦ AI.
+    const selected = store.selectedQuestionId;
+    if (OWN_KEY_AI_ENABLED && selected !== undefined && worksheet.questions.some((q) => q.id === selected)) {
+      commands.push({
+        id: 'more:rewrite',
+        label: pick(both(REWRITE_MESSAGES), 'command'),
+        where: more,
+        keywords: 'ai rewrite reword focus change wording question 改寫 題目 字眼 考核重點 說法',
+        run: () => openRewrite([selected]),
+      });
     }
     // ✦ Recreate as diagram (k-0670): develop builds with the studio on, a paper with pictures.
     if (RECREATE_AVAILABLE && studioTrialOn() && picturesIn(worksheet).length > 0) {

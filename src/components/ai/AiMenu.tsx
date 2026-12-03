@@ -258,6 +258,12 @@ function VerbList({
                   {verb.input && <ChevronRightIcon size={13} className="text-ink-subtle" />}
                 </span>
                 {sends && <span className="mt-0.5 block text-[11px] leading-snug text-ink-muted">{sends}</span>}
+                {/* Said on the row, not only as a tooltip: a touch screen shows no tooltips (k-0687). */}
+                {!runnable && availability.disabledReason && (
+                  <span data-reason className="mt-0.5 block text-[11px] leading-snug text-ink-muted">
+                    {availability.disabledReason}
+                  </span>
+                )}
                 {on && verb.needsKey !== false && verb.estimate && <CreditEstimate job={verb.estimate(ctx)} className="mt-0.5" />}
               </button>
             );

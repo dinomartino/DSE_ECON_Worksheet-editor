@@ -11,3 +11,5 @@ import './coverage';
 import './importCheck';
 import './polish';
 import './recreate';
+import './rewrite';
+import './studio';

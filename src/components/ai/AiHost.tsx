@@ -8,11 +8,12 @@ import { isEditableFocused, isMacPlatform } from '@/components/settings/shortcut
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { AiBar } from './AiBar';
 import { AiMenu } from './AiMenu';
+import { RewriteDialog } from '@/components/rewrite/RewriteDialog';
 import { shouldOpenAi } from './shortcut';
 // Every verb registers itself on import.
 import '@/assist/verbs';
 
-/** Mounted once in `EditorApp`: the AI menu, the run bar, and the one ⌘J / Ctrl+J listener. */
+/** Mounted once in `EditorApp`: the AI menu, the run bar, ✦ Rewrite question's dialog, and the one ⌘J / Ctrl+J listener. */
 export function AiHost() {
   useEffect(() => {
     if (!OWN_KEY_AI_ENABLED) return;
@@ -37,6 +38,7 @@ export function AiHost() {
     <>
       <AiMenu />
       <AiBar />
+      <RewriteDialog />
     </>
   );
 }

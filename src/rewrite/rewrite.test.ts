@@ -262,10 +262,10 @@ describe('the run', () => {
 
   it('stops every question on a setup error, and sends the try not taken on Try again', async () => {
     const ws = longPaper();
-    const fatal = new AiError({ kind: 'auth', provider: 'openai', message: 'Bad key.', fatal: true, actions: [] });
+    const fatal = new AiError({ kind: 'badKey', provider: 'openai', message: 'Bad key.', fatal: true, actions: [] });
     const client = scriptedClient([fatal]);
     const run = await runRewrite(rewriteQuestions(ws, { kind: 'paper' }), REWORD, deps(client), signal);
-    expect(run.fatal?.kind).toBe('auth');
+    expect(run.fatal?.kind).toBe('badKey');
     expect(client.requests).toHaveLength(1);
 
     const q = firstQ(ws);

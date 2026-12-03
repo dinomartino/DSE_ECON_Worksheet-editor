@@ -3,6 +3,7 @@
 import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
 import { AiMadeChip } from "./AiMadeChip";
+import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BAND_ROW_TWIPS,
@@ -4657,6 +4658,11 @@ interface ItemBodyProps {
    * the page labels it. Screen only (`AiMadeChip`), and set only on a page being typed on.
    */
   aiMade?: boolean;
+  /**
+   * A build with ✦ AI and a page being typed on: the selected question shows its own ✦ AI
+   * chip (`QuestionAiChip`, k-0687), the menu scoped to it. Screen only.
+   */
+  aiDoor?: boolean;
   onSelect: (event: React.MouseEvent) => void;
   /**
    * The slice of the item's nodes this copy renders, when it was split across sheets
@@ -4768,7 +4774,7 @@ function bodyViews(
 }
 
 const ItemBody = memo(
-  function ItemBody({ item, language, ctx: pageCtx, selected, aiMade, onSelect, range }: ItemBodyProps) {
+  function ItemBody({ item, language, ctx: pageCtx, selected, aiMade, aiDoor, onSelect, range }: ItemBodyProps) {
     const questionId = item.type === "question" ? item.question.questionId : undefined;
     // A right-click inside a question names it, so the question acted on is the one
     // clicked whatever is selected. Nothing new is read at render time.
@@ -4834,6 +4840,9 @@ const ItemBody = memo(
       >
         {/* On the sheet a split question starts on, once (an MC is never split). */}
         {aiMade && (!range || range.from === 0) && <AiMadeChip />}
+        {aiDoor && selected && ctx && (!range || range.from === 0) && (
+          <QuestionAiChip questionId={item.question.questionId} shifted={aiMade} />
+        )}
         {bodyViews(nodes, language, ctx)}
       </div>
     );
@@ -4847,6 +4856,7 @@ const ItemBody = memo(
     prev.language === next.language &&
     prev.selected === next.selected &&
     prev.aiMade === next.aiMade &&
+    prev.aiDoor === next.aiDoor &&
     prev.ctxStamp === next.ctxStamp &&
     // The rendered slice is content too: a repagination that moves the break inside a
     // split item changes nothing else about it, so comparing by value here is what keeps
@@ -7241,6 +7251,7 @@ export function Preview({
               : selectedQuestionId === id
           }
           aiMade={item.type === "question" && aiMadeIds?.has(id) === true}
+          aiDoor={typing && OWN_KEY_AI_ENABLED && item.type === "question"}
           onSelect={
             item.type === "layout"
               ? (event) => {
