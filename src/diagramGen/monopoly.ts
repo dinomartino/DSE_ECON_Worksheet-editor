@@ -23,7 +23,7 @@ export function monopolyError(scene: Pick<SpecScene, 'type' | 'stage' | 'mc'>): 
   const stage = scene.stage ?? 'none';
   if (scene.type !== 'monopoly') return isMonopolyStage(stage) ? `stage "${stage}" is for a monopoly scene; scene ${scene.type} takes stage "none" or a control stage.` : null;
   if (stage !== 'none' && !isMonopolyStage(stage)) return `stage "${stage}" is for a price control; a monopoly takes stage "none", ${MONOPOLY_STAGES.join(', ')}.`;
-  if ((scene.mc ?? 'flat') === 'zero' && stage !== 'none' && stage !== 'lumpSumTax') return `MC = 0 cannot ${stage === 'mcRise' || stage === 'mcRiseToPrice' ? 'rise' : 'fall'} on this figure: give the MC a shape (mc "flat" for a constant MC, "rising" for an upward one).`;
+  if ((scene.mc ?? 'flat') === 'zero' && stage !== 'none' && stage !== 'lumpSumTax') return `MC = 0 cannot ${stage === 'mcRise' || stage === 'mcRiseToPrice' ? 'rise' : stage === 'mcPivot' ? 'turn upward' : 'fall'} on this figure: give the MC a shape (mc "flat" for a constant MC, "rising" for an upward one).`;
   return null;
 }
 
@@ -40,7 +40,7 @@ const MC_WHAT: Record<McShape, string> = {
 };
 
 /** Changes with two MC curves; the others draw one. */
-const twoMc = (stage: string) => stage === 'mcRise' || stage === 'mcFall' || stage === 'mcFallKept' || stage === 'mcRiseToPrice';
+const twoMc = (stage: string) => stage === 'mcRise' || stage === 'mcFall' || stage === 'mcFallKept' || stage === 'mcRiseToPrice' || stage === 'mcPivot';
 /** Changes with a new monopoly price and output. */
 const moves = (stage: string) => stage === 'mcRise' || stage === 'mcFall' || stage === 'mcRiseToPrice';
 
@@ -57,11 +57,13 @@ export function monopolyDef(scene: Pick<SpecScene, 'stage' | 'mc'>): SceneDef {
     curve('MR', 'MR', 'marginal revenue: drawn by the editor from D (same intercept, twice as steep)', 'from where {D} starts on the price axis, twice as steep as {D}'),
     curve('MC', zero ? 'MC = 0' : two ? 'MC_1' : 'MC', `marginal cost${two ? ' before' : ''}: ${MC_WHAT[mc]}`, zero ? 'along the quantity axis' : MC_WHAT[mc]),
   ];
-  if (two) {
+  const pivot = stage === 'mcPivot';
+  if (pivot) parts.push(curve('MC2', 'MC_2', 'the other marginal cost: upward-sloping, through the monopoly point (where MR meets MC), so the same price and output', 'a straight line rising through where {MR} meets {MC}, steeper than {MC}'));
+  else if (two) {
     const up = stage === 'mcRise' || stage === 'mcRiseToPrice';
     parts.push(curve('MC2', 'MC_2', `marginal cost after (MC moved ${up ? 'up' : 'down'}${stage === 'mcRiseToPrice' ? ' to the old monopoly price' : ''})`, `{MC} shifted ${up ? 'upward' : 'downward'}${stage === 'mcRiseToPrice' ? ', through the point on {D} above {Qm}' : ''}`));
   }
-  const tag = (base: string, n: string) => (two ? `${base}_${n}` : lump ? `${base}_1 = ${base}_2` : `${base}_m`);
+  const tag = (base: string, n: string) => (two && !pivot ? `${base}_${n}` : lump ? `${base}_1 = ${base}_2` : `${base}_m`);
   parts.push(
     y('Pm', tag('P', '1'), `monopoly price${two ? ' before' : ''}: on D above Qm`, `on {D} directly above {Qm}`),
     x('Qm', tag('Q', '1'), `monopoly output${two ? ' before' : ''}: where MR = MC`, zero ? 'where {MR} meets the quantity axis' : 'where {MR} meets {MC}'),
@@ -91,13 +93,15 @@ export function monopolyDef(scene: Pick<SpecScene, 'stage' | 'mc'>): SceneDef {
     if (mc !== 'uShaped') Object.assign(measures, { cs: ['cs'], ps: ['ps'], tss: ['cs', 'ps'] });
     measureWords.tss = WORDS.tss;
   } else {
-    const ids = stage === 'mcRiseToPrice' ? ['dwlRemoved', 'dwlAdded'] : stage === 'mcFallKept' ? ['dwlKept', 'dwlAdded'] : ['dwlKept', 'dwlAdded', 'dwlRemoved'];
+    const ids = stage === 'mcRiseToPrice' ? ['dwlRemoved', 'dwlAdded'] : stage === 'mcFallKept' ? ['dwlKept', 'dwlAdded'] : pivot ? ['dwlKept', 'dwlRemoved'] : ['dwlKept', 'dwlAdded', 'dwlRemoved'];
     const text: Record<string, Omit<SceneRegionDef, 'id' | 'words'>> = {
       dwlKept:
         stage === 'mcFallKept'
           ? { what: 'DWL before: between D and MC, Qm to Qc', shape: 'the triangle between {D} and {MC}, from {Qm} to {Qc}' }
           : stage === 'mcFall'
             ? { what: 'DWL in both states: between D and MC, Qm2 to Qc', shape: 'the area between {D} and {MC}, from {Qm2} to {Qc}' }
+            : pivot
+              ? { what: 'DWL with either MC: between D and MC2, Qm to Qc2', shape: 'the triangle between {D} and {MC2}, from {Qm} to {Qc2}' }
             : { what: 'DWL in both states: between D and MC2, Qm to Qc2', shape: 'the area between {D} and {MC2}, from {Qm} to {Qc2}' },
       dwlAdded:
         stage === 'mcRiseToPrice'
@@ -108,8 +112,8 @@ export function monopolyDef(scene: Pick<SpecScene, 'stage' | 'mc'>): SceneDef {
       dwlRemoved:
         stage === 'mcRiseToPrice'
           ? { what: 'DWL before: between D and MC, Qm to Qc', shape: 'the triangle between {D} and {MC}, from {Qm} to {Qc}' }
-          : stage === 'mcRise'
-            ? { what: 'DWL only before: between MC2 and MC (under D), Qm to Qc', shape: 'the band between {MC2} and {MC}, under {D}, from {Qm} to {Qc}' }
+          : stage === 'mcRise' || pivot
+            ? { what: `DWL only ${pivot ? 'with MC' : 'before'}: between MC2 and MC (under D), Qm to Qc`, shape: 'the band between {MC2} and {MC}, under {D}, from {Qm} to {Qc}' }
             : { what: 'DWL only before: between D and MC, Qm to Qm2', shape: 'the area between {D} and {MC}, from {Qm} to {Qm2}' },
     };
     for (const id of ids) regions.push({ id, words: null, ...text[id] });
@@ -117,12 +121,12 @@ export function monopolyDef(scene: Pick<SpecScene, 'stage' | 'mc'>): SceneDef {
     measures.dwlBefore = ['dwlKept', 'dwlRemoved'].filter(has);
     measures.dwlAfter = ['dwlKept', 'dwlAdded'].filter(has);
     measures.dwl = measures.dwlAfter;
-    measures.dwlChange = ['dwlAdded', 'dwlRemoved'].filter((id) => has(id) && stage !== 'mcRiseToPrice');
+    measures.dwlChange = pivot ? ['dwlRemoved'] : ['dwlAdded', 'dwlRemoved'].filter((id) => has(id) && stage !== 'mcRiseToPrice');
     if (!measures.dwlChange.length) delete measures.dwlChange;
     Object.assign(measureWords, {
       dwlBefore: w('Original deadweight loss', '原先的效率損失'),
       dwlAfter: w('New deadweight loss', '新的效率損失'),
-      dwlChange: stage === 'mcRise' ? w('Change in deadweight loss', '效率損失的變化') : w('Increase in deadweight loss', '效率損失增加'),
+      dwlChange: stage === 'mcRise' ? w('Change in deadweight loss', '效率損失的變化') : pivot ? w('Decrease in deadweight loss', '效率損失減少') : w('Increase in deadweight loss', '效率損失增加'),
     });
   }
 
@@ -228,6 +232,23 @@ export function mcFunction(shape: McShape, c: number, s: number, x0 = 0.28): (x:
   return (x) => c + s * (x - x0) * (x - x0);
 }
 
+/**
+ * The other MC of stage mcPivot (k-0670e: a flat MC₁ and a rising MC₂ crossing where MR meets MC₁):
+ * a straight line through the monopoly point, steeper than MC everywhere from Qm to Qc, so MR
+ * meets it at the same output and it stays above MC over the deadweight loss.
+ */
+export function pivotMc(m: MonoModel): (x: number) => number {
+  const p = monopolyPoint(m);
+  const y0 = m.mc(p.qm);
+  let steepest = 0;
+  for (let i = 0; i <= 40; i += 1) {
+    const q = p.qm + ((p.qc - p.qm) * i) / 40;
+    steepest = Math.max(steepest, (m.mc(q + 0.001) - m.mc(q)) / 0.001);
+  }
+  const s = steepest + 0.9;
+  return (x) => y0 + s * (x - p.qm);
+}
+
 /** Both states of a stage on one model; `t` the MC's vertical move (ignored by mcRiseToPrice and lumpSumTax). */
 export function monopolyStates(stage: MonopolyStage | 'none', m: MonoModel, t: number): { before: StateFacts; after: StateFacts; t: number } {
   const before = monopolyFacts(m);
@@ -237,6 +258,7 @@ export function monopolyStates(stage: MonopolyStage | 'none', m: MonoModel, t: n
     const p = monopolyPoint(m);
     dy = p.pm - m.mc(p.qm);
   }
+  if (stage === 'mcPivot') return { before, after: monopolyFacts({ ...m, mc: pivotMc(m) }), t: 0 };
   const m2: MonoModel = { ...m, mc: (q) => m.mc(q) + dy };
   const after = stage === 'mcFallKept' ? monopolyFacts(m2, before.quantity) : monopolyFacts(m2);
   return { before, after, t: Math.abs(dy) };

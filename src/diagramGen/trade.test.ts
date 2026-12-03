@@ -104,6 +104,18 @@ describe('the drawing', () => {
     expect(printed(d, 'y')).toEqual(['15', '20', '30', '40']);
     expect((d.spans ?? []).length).toBe(3);
   });
+  it('letters a concave PPF’s CPF intercepts when the figure does (A′, B′), and prints no unround number by default (k-0670e)', () => {
+    const t = tradeOf({ tot: 2.5, countries: [nation({ shape: 'concave', x: 20, y: 40, noTradeCost: 1 })] });
+    const plain = compileScene(spec(t));
+    expect(errors(plain)).toEqual([]);
+    const lettered = compileScene(spec(t, { labels: [{ part: 'CPFx', label: "B'" }, { part: 'CPFy', label: "A'" }] }));
+    expect(errors(lettered)).toEqual([]);
+    expect(printed(lettered.diagram!, 'x')).toContain("B'");
+    expect(printed(lettered.diagram!, 'y')).toContain("A'");
+    // Not lettered: the unround intercepts print nothing, as before.
+    expect(printed(plain.diagram!, 'x').some((v) => /\./.test(v))).toBe(false);
+    expect(printed(plain.diagram!, 'y').some((v) => /\./.test(v))).toBe(false);
+  });
   it('a concave PPF lies under its CPF everywhere and touches it at P', () => {
     const t = tradeOf({ tot: 2.5, countries: [nation({ shape: 'concave', x: 20, y: 40, noTradeCost: 1 })] });
     const built = compileScene(spec(t));

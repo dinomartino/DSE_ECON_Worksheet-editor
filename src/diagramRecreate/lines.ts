@@ -287,6 +287,9 @@ export function readFigure(strokes: readonly Stroke[]): FigureReading {
       // Outside the axes: a legend, a frame, the options under the figure.
       const mid = n[Math.floor(n.length / 2)];
       if (mid[0] < -0.05 || mid[0] > 1.1 || mid[1] < -0.05 || mid[1] > 1.1) continue;
+      // A level line above the top of the price axis: a caption's underline ("Figure 2"), never a
+      // line of the graph, which stays under its axis (k-0670e: it failed a right copy as missing).
+      if (dir === 'level' && a[1] > 1.02 && b[1] > 1.02) continue;
       // Too short to be a curve of the figure: a shift arrow's shaft, a mark.
       if (span < 0.15) continue;
       // A solid guide: level or upright, from an axis to a point on another line.

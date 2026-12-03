@@ -40,6 +40,17 @@ a version heading is edited afterwards.
   says plainly when there was nothing in the file to check against. Small figures from a PDF are
   kept sharper.
   <!-- zh: **✦「重繪為圖表」更嚴謹，亦適用於掃描試卷。** 細小的標記、空白方框或「轉下頁」箭頭會在傳送前被辨認出來，不會使用點數；按「仍要嘗試」仍可傳送。標示現在按印刷時的大小寫核對，點 a 與區域 A 不再視為相同；中文圖表的文字亦會核對。如仍有需要檢查的地方，只可在開啟編輯器時放入圖表（「取代並編輯」）。對於掃描試卷，標示會按掃描辨識出的文字核對；如檔案中沒有可核對的內容，對話框會清楚說明。從 PDF 匯入的細小圖表亦會保存得更清晰。 -->
+- **✦ Recreate as diagram copies more pictures, with fewer needless warnings.** When a small
+  picture's labels would run into each other, its diagram is drawn a little wider, and the dialog
+  says so. The diagram prints only what the picture prints, with the picture's own axis titles
+  (such as "$" and "Q"), and a key such as "MR: marginal revenue" no longer counts as missing
+  labels. It can now draw two MC curves meeting MR at one point, a price line drawn dashed across
+  the graph ("Controlled rent"), and two straight lines from the origin with different slopes (a
+  regressive and a proportional tax). Trade diagrams keep the letters at a CPF's ends. In a figure
+  imported from a PDF, a small subscript stays with its label (SRAS₀, not SRAS), and two labels
+  set one above the other are no longer read as one; on a scanned paper, a label read without its
+  subscript counts as the one printed with it.
+  <!-- zh: **✦「重繪為圖表」能重繪更多圖片，不必要的提示亦較少。** 細小圖片的標示如會互相重疊，圖表會畫得稍闊一點，對話框會說明。圖表只印出圖片上有的內容，並使用圖片本身的坐標軸標題（例如「$」及「Q」）；「MR: marginal revenue」之類的圖例不再被視為欠缺的標示。現在可以畫出兩條與 MR 相交於同一點的 MC 曲線、橫跨圖表的虛線價格線（「Controlled rent」），以及兩條斜率不同、由原點出發的直線（累退稅與比例稅）。貿易圖表會保留 CPF 兩端的字母。從 PDF 匯入的圖中，細小的下標會與標示保持在一起（SRAS₀ 而非 SRAS），上下排列的兩個標示亦不再被讀成一個；在掃描試卷上，辨識時缺了下標的標示會視為印有下標的那個。 -->
 - **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
   mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
   the file as two papers, each with its own answers. One answers file for both papers links to

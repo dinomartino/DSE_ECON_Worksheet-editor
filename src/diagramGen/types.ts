@@ -115,7 +115,7 @@ export type LevelKind = (typeof LEVEL_KINDS)[number];
  * guide: dashed from the axis to the last point marked on it, its name a tick: the HKDSE
  * MC look ("P₁ - - - -" to the crossings it reads).
  */
-export const LEVEL_STYLES = ['line', 'guide'] as const;
+export const LEVEL_STYLES = ['line', 'guide', 'dashed'] as const;
 export type LevelStyle = (typeof LEVEL_STYLES)[number];
 
 export interface SpecLevel {
@@ -385,7 +385,7 @@ export type SceneMarket = (typeof SCENE_MARKETS)[number];
  * Q14), rises to the old monopoly price so the new efficient output is the old monopoly output
  * (2025 P2 Q12), or a lump-sum tax that changes nothing on the figure (2015, 2020 P2).
  */
-export const MONOPOLY_STAGES = ['mcRise', 'mcFall', 'mcFallKept', 'mcRiseToPrice', 'lumpSumTax'] as const;
+export const MONOPOLY_STAGES = ['mcRise', 'mcFall', 'mcFallKept', 'mcRiseToPrice', 'mcPivot', 'lumpSumTax'] as const;
 export type MonopolyStage = (typeof MONOPOLY_STAGES)[number];
 
 /** A monopoly's marginal cost (k-0589): horizontal (constant AC), rising, zero (on the axis), U-shaped. */

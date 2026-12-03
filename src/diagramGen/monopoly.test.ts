@@ -3,7 +3,7 @@ import { areaPolygon } from '@/model/diagramAreas';
 import { questionLayer } from '@/model/diagramAnswers';
 import { DIAGRAM_TEMPLATES, buildFromTemplate } from '@/model/diagramTemplates';
 import probes from './auditProbes.json';
-import { mcFunction, monopolyFacts, monopolyPoint, monopolyStates, monopolyVariants } from './monopoly';
+import { mcFunction, monopolyFacts, monopolyPoint, monopolyStates, monopolyVariants, pivotMc } from './monopoly';
 import { SCENE_TEMPLATES, sceneMenu, systemPrompt, templateMenu } from './prompt';
 import { evaluateSpec } from './run';
 import { compileScene } from './scene';
@@ -81,6 +81,29 @@ describe('the economics on the drawing', () => {
       }
       expect(qc, mc).toBeGreaterThan(qm + 0.05);
     }
+  });
+
+  it('mcPivot: MC2 rises through the monopoly point, so the same price and output, a smaller efficient output and deadweight loss (k-0670e)', () => {
+    for (const mc of [mcFunction('flat', 0.3, 0), mcFunction('rising', 0.15, 0.9), mcFunction('uShaped', 0.25, 2.5)]) {
+      const m = { a: 0.9, b: 0.89, mc };
+      const p = monopolyPoint(m);
+      const mc2 = pivotMc(m);
+      expect(mc2(p.qm)).toBeCloseTo(mc(p.qm), 6);
+      // Above MC over the whole loss, from Qm to Qc.
+      for (let i = 1; i <= 10; i += 1) expect(mc2(p.qm + ((p.qc - p.qm) * i) / 10)).toBeGreaterThan(mc(p.qm + ((p.qc - p.qm) * i) / 10));
+      const pivot = monopolyStates('mcPivot', m, 0);
+      expect(pivot.after.quantity).toBeCloseTo(pivot.before.quantity, 3);
+      expect(pivot.after.price).toBeCloseTo(pivot.before.price, 3);
+      expect(pivot.after.efficient).toBeLessThan(pivot.before.efficient!);
+      expect(pivot.after.dwl).toBeLessThan(pivot.before.dwl);
+    }
+    // Drawn: two MCs, no shift arrow, Qc2 left of Qc, no Pm2 or Qm2.
+    const built = compileScene(spec({ stage: 'mcPivot', labels: lab([['MC', 'MC_1'], ['Qc', 'Q_c1'], ['Qc2', 'Q_c2']]) }));
+    expect(errors(built)).toEqual([]);
+    expect(built.diagram!.arrows).toEqual([]);
+    const tickX = (label: string) => built.diagram!.points.find((q) => q.xTickLabel && plainOf(q.xTickLabel).replace(/\s/g, '') === label)?.at.x;
+    expect(tickX('Qc2')!).toBeLessThan(tickX('Qc1')!);
+    expect(tickX('Q2')).toBeUndefined();
   });
 
   it('each change moves the market the way the marking schemes say', () => {

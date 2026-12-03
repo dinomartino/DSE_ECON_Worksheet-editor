@@ -184,8 +184,10 @@ const sub = (base: string, name: string) => (name ? `${base}_${name}` : base);
  * (PPFx = the PPF's X intercept) whose `of` is the curve or point it belongs to; a value already on
  * the axis is printed once (the CPF's X intercept at a country's specialisation point is its PPF's).
  */
-export function tradeParts(scene: Pick<SpecScene, 'trade'>, nums: TradeNumbers): { parts: ScenePartDef[]; drops: Map<string, string> } {
+export function tradeParts(scene: Pick<SpecScene, 'trade'>, nums: TradeNumbers): { parts: ScenePartDef[]; drops: Map<string, string>; quiet: Set<string> } {
   const parts: ScenePartDef[] = [];
+  /** Parts not printed unless labelled: a CPF intercept that is no round number. */
+  const quiet = new Set<string>();
   /** Tick parts dropped as a value already printed: part id → the part that prints it. */
   const drops = new Map<string, string>();
   const seen: Record<'xTick' | 'yTick', Map<string, string>> = { xTick: new Map(), yTick: new Map() };
@@ -224,9 +226,14 @@ export function tradeParts(scene: Pick<SpecScene, 'trade'>, nums: TradeNumbers):
       }
     }
     if (n.p) parts.push(point(`P${s}`, s === 'new' ? 'P_1' : sub('P', name), 'production with trade', linear ? `at ${n.p.x ? `${fmt(n.p.x)} on the X axis` : `${fmt(n.p.y)} on the Y axis`} (complete specialisation)` : 'where the PPF touches the CPF'));
-    // A CPF's intercepts when they are numbers a student writes (a tangent to a concave PPF meets the axes at 64.03: not printed).
-    if (n.cpf && nice(n.cpf.x)) addTick(`CPF${s}x`, 'xTick', n.cpf.x, `CPF${s}`, 'the CPF\'s X intercept');
-    if (n.cpf && nice(n.cpf.y)) addTick(`CPF${s}y`, 'yTick', n.cpf.y, `CPF${s}`, 'the CPF\'s Y intercept');
+    // A CPF's intercepts: printed when they are numbers a student writes (a tangent to a concave PPF meets
+    // the axes at 64.03: not printed), but parts either way, so a figure that letters them (A', B') can (k-0670e).
+    if (n.cpf) {
+      if (!nice(n.cpf.x)) quiet.add(`CPF${s}x`);
+      if (!nice(n.cpf.y)) quiet.add(`CPF${s}y`);
+      addTick(`CPF${s}x`, 'xTick', n.cpf.x, `CPF${s}`, 'the CPF\'s X intercept');
+      addTick(`CPF${s}y`, 'yTick', n.cpf.y, `CPF${s}`, 'the CPF\'s Y intercept');
+    }
     if (n.c) {
       parts.push(point(`C${s}`, sub('C', name), 'consumption with trade, on the CPF', `on the CPF at X = ${fmt(n.c.x)}`));
       if (linear && nice(n.c.x) && nice(n.c.y)) {
@@ -240,13 +247,13 @@ export function tradeParts(scene: Pick<SpecScene, 'trade'>, nums: TradeNumbers):
       if (n.spec.gain && n.gain !== null) parts.push(bracket(`G${s}`, `the gain from trade (${fmt(n.gain)} units of Y at the same X)`, 'from the consumption point down to the PPF'));
     }
   }
-  return { parts, drops };
+  return { parts, drops, quiet };
 }
 
 /** The trade catalogue entry: parts only (no regions, no corner points); the asks are numbers (`checkTrade`). */
 export function tradeDef(scene: Pick<SpecScene, 'trade'>): SceneDef {
   const nums = scene.trade ? tradeNumbers(scene.trade) : { countries: [], grown: null, errors: [] };
-  const { parts } = tradeParts(scene, nums);
+  const { parts, quiet } = tradeParts(scene, nums);
   return {
     type: 'ppfTrade',
     when: 'production possibility frontiers with trade',
@@ -256,7 +263,7 @@ export function tradeDef(scene: Pick<SpecScene, 'trade'>): SceneDef {
     measureWords: {},
     ticks: {},
     // Every number and point the figure works out is printed unless the model blanks it ("").
-    shown: parts.filter((p) => p.kind !== 'curve').map((p) => p.id),
+    shown: parts.filter((p) => p.kind !== 'curve' && !quiet.has(p.id)).map((p) => p.id),
     edges: [],
     points: [],
   };

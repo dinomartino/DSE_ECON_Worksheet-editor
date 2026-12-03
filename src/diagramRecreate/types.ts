@@ -97,6 +97,8 @@ export type RecreateOutcome =
       reply: RecreateReply;
       calls: number;
       repaired: boolean;
+      /** The copy is wider than the picture (this many px) so its names fit (k-0670e); absent: the picture's width. */
+      widened?: number;
       /** The repair turn said the picture cannot be drawn faithfully: shown with the failed copy. */
       refusal?: SecondLook;
       charged?: number;

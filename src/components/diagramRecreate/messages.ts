@@ -118,6 +118,11 @@ export const RECREATE_MESSAGES = defineMessages({
     en: 'The file gave no words or lines for this picture (a scan, or a picture held as an image), so the diagram was checked only against what the AI read. Compare it with the picture yourself.',
     zh: '檔案沒有為此圖片提供文字或線條（掃描頁，或以圖像形式保存的圖片），因此圖表只按 AI 自己的讀取作檢查。請自行對照圖片。',
   },
+  // The copy took a wider width than the picture so its names fit (k-0670e).
+  widened: {
+    en: (px: number, was: number) => `The diagram is wider than the picture (${px} px, not ${was} px) so its labels fit without touching.`,
+    zh: (px: number, was: number) => `圖表比圖片闊（${px} px，而非 ${was} px），使標示不會重疊。`,
+  },
   wordsFromScan: { en: 'Labels were checked against the words recognised in the scan.', zh: '標示已對照掃描頁辨識出的文字檢查。' },
   // The detail (the engine's English) follows in the English interface only.
   drawingCheck: { en: 'A drawing check found a problem: compare it with the picture.', zh: '繪圖檢查發現問題，請對照圖片。' },

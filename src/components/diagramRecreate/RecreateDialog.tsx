@@ -329,6 +329,7 @@ function Proposal({ state, title, m, side }: { state: Extract<RecreateState, { p
           ) : (
             <p className="text-xs text-ink-muted">{m.allGood}</p>
           )}
+          {outcome.widened && <p className="text-xs text-ink-muted">{m.widened(outcome.widened, context.block.widthPx)}</p>}
           {words > 0 && !context.block.pictureLines && <p className="text-xs text-ink-muted">{m.wordsFromScan}</p>}
           <p className="text-xs text-ink-muted">{linesText(outcome.lines, m)}</p>
           {state.page !== 'none' && <p className="text-xs text-ink-muted">{state.page === 'sent' ? m.pageSent : m.pageGone}</p>}

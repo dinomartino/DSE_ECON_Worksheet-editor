@@ -163,6 +163,27 @@ describe('the live plan cases solve offline (k-0596)', () => {
   });
 });
 
+describe('a price line drawn dashed (k-0670e)', () => {
+  it('draws a level of style "dashed" as a dashed line across the plot, named at its end; "line" stays solid, named at the axis', () => {
+    const at = (style: 'line' | 'dashed') => {
+      const spec = plan({
+        curves: [C('D', 'demand', 'D'), C('S', 'supply', 'S')],
+        levels: [{ id: 'Pc', kind: 'ceiling', above: [], below: [], side: 'below', style, label: 'Controlled rent', through: [] }],
+      });
+      const back = parseSpec(JSON.stringify(spec))!.spec;
+      expect(back.levels[0].style).toBe(style);
+      const e = evaluateSpec(back, { sides: ['en'], key: '' });
+      expect(e.issues.filter((i) => i.level === 'error')).toEqual([]);
+      const id = e.compiled.curveIds.get('Pc');
+      return e.compiled.diagram!.curves.find((c) => c.id === id)!;
+    };
+    expect(at('dashed')).toMatchObject({ stroke: 'dashed', labelAt: 'end', derive: { kind: 'level' } });
+    const solid = at('line');
+    expect(solid.stroke).toBeUndefined();
+    expect(solid.labelAt).toBe('start');
+  });
+});
+
 describe('an option sentence naming a lettered area (k-0596 live run 2)', () => {
   it('reads "the deadweight loss increases by area A" as area A, so the gate and the key check apply', async () => {
     const { areaLettersIn } = await import('./market');

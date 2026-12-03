@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { exportDocxBuffer } from '@/export/docx';
 import { TINY_PNG, withFlow } from '@/test/fixtures';
 import { PRESETS } from '@/ai/providers';
-import { emptySpec } from '@/diagramGen/schema';
+import { emptyScene, emptySpec } from '@/diagramGen/schema';
 import type { DiagramSpec } from '@/diagramGen/types';
 import { findFigureBlock } from '@/model/edits';
 import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
@@ -137,6 +137,56 @@ describe('the copy against the picture’s words', () => {
     expect(checked.issues.map((i) => i.code)).not.toContain('eq.none');
   });
 
+  it('reads a figure’s key as no label: “MR: marginal revenue” asks for no MR or words (k-0670e)', () => {
+    expect(isProse('MR: marginal revenue')).toBe(true);
+    expect(isProse('Q: quantity')).toBe(true);
+    expect(isProse('S = MC')).toBe(false);
+    expect(labelsOf(['MR: marginal revenue', 'MC: marginal cost', 'MC_1', 'D'])).toEqual(['MC1', 'D']);
+    const diagram = checkReply(reply(demandRise(), SEEN), input())!.block!.diagram;
+    expect(checkWords(diagram, ['D: demand', 'S'], SEEN, 'en')).toEqual([]);
+  });
+
+  it('gives a copy whose names do not fit at a narrow picture’s width the first wider width they fit (k-0670e)', () => {
+    const spec = emptySpec('curves');
+    spec.xAxis = { en: 'Quantity of money demanded', zh: '' };
+    spec.yAxis = { en: 'Nominal interest rate', zh: '' };
+    spec.curves = [
+      { id: 'd', role: 'demand', slope: 'normal', place: 'mid', label: 'Md_0', through: [] },
+      { id: 's', role: 'vertical', slope: 'normal', place: 'mid', label: 'Ms_0', through: [] },
+    ];
+    spec.shifts = [{ of: 'd', id: 'd1', direction: 'right', size: 'small', label: 'Md_1', through: null } as never, { of: 's', id: 's1', direction: 'right', size: 'small', label: 'Ms_1', through: null } as never];
+    const seen = ['Md_0', 'Md_1', 'Ms_0', 'Ms_1', 'Quantity of money demanded', 'Nominal interest rate'];
+    const narrow = checkReply(reply(spec, seen, 'yes', undefined, false), input({ pictureWords: [], widthPx: 120 }))!;
+    expect(narrow.widened).toBe(320);
+    expect(narrow.block!.widthPx).toBe(320);
+    expect(narrow.issues.filter((i) => i.code.startsWith('layout.'))).toEqual([]);
+    // Wide enough already: the picture's own width.
+    const wide = checkReply(reply(spec, seen, 'yes', undefined, false), input({ pictureWords: [], widthPx: 320 }))!;
+    expect(wide.widened).toBeUndefined();
+    expect(wide.block!.widthPx).toBe(320);
+  });
+
+  it('prints a scene as its picture does: only the parts named, the picture’s axis titles (k-0670e)', () => {
+    const spec: DiagramSpec = { ...emptySpec('scene'), xAxis: { en: 'Q', zh: '' }, yAxis: { en: '$', zh: '' }, scene: { ...emptyScene(), type: 'monopoly', labels: [{ part: 'MC', label: 'MC_1' }] } };
+    const checked = checkReply(reply(spec, ['$', 'Q', 'D', 'MR', 'MC_1']), input({ pictureWords: ['$', 'Q', 'D', 'MR', 'MC1'] }))!;
+    const texts = printedTexts(checked.block!.diagram, 'en');
+    expect(texts).toEqual(expect.arrayContaining(['$', 'Q', 'D', 'MR', 'MC1']));
+    // No monopoly price and output the picture does not print.
+    expect(texts.filter((t) => /^[PQ]m$/.test(t))).toEqual([]);
+    expect(checked.issues).toEqual([]);
+  });
+
+  it('copies an empty pair of axes the file draws, with no “no curves” error; a scan’s copy still needs a curve (k-0670e)', () => {
+    const spec = emptySpec('curves');
+    spec.xAxis = { en: 'Real output', zh: '' };
+    spec.yAxis = { en: 'Price level', zh: '' };
+    const text = reply(spec, ['Price level', 'Real output']);
+    const fromPdf = checkReply(text, input({ pictureWords: ['Price level', 'Real output'], pictureLines: [] }))!;
+    expect(fromPdf.issues.map((i) => i.code)).not.toContain('curve.none');
+    const scan = checkReply(text, input({ pictureWords: ['Price level', 'Real output'] }))!;
+    expect(scan.issues.map((i) => i.code)).toContain('curve.none');
+  });
+
   it('leaves out the shift arrows code adds when the picture draws none', () => {
     const withArrows = checkReply(reply(demandRise(), SEEN), input())!.block!.diagram;
     expect(withArrows.arrows.length).toBeGreaterThan(0);
@@ -244,6 +294,12 @@ describe('the copy against the picture’s lines (k-0670b)', () => {
       ['rising', false, true],
     ]);
     expect(reading.guides).toBe(2);
+  });
+
+  it('takes a level line above the top of the price axis for a caption’s underline, not a line of the figure (k-0670e)', () => {
+    const plain = readFigure(strokesOfPicture(TAX_FIGURE));
+    const underlined = readFigure(strokesOfPicture([...TAX_FIGURE, { d: [400, 10, 550, 10] }]));
+    expect(underlined.lines).toEqual(plain.lines);
   });
 
   it('without axes among the lines (a bitmap under them), reads only slanted lines: a table’s rules and a frame are not lines', () => {
@@ -416,6 +472,13 @@ describe('the words, tighter (k-0670c)', () => {
     expect(checkWords(diagram(), words, SEEN, 'en')).toEqual([expect.objectContaining({ level: 'look', code: 'recreate.labelUnsure', vars: { names: ['E'] } })]);
     // Recognition reads a subscript 0 as "o": So, Do are S0, D0.
     expect(checkWords(diagram(), ['Do', 'S'], SEEN, 'en').some((i) => i.code === 'recreate.labelUnsure')).toBe(false);
+  });
+
+  it('takes a label a scan’s recognition read without its subscript as the printed one with it (k-0670e: “SRAS” read, SRAS₁ printed); a PDF’s own word still counts as printed', () => {
+    // The copy prints D0, D1, P0, P1: recognition's "D" and "P" lost the subscript, "E" is still not on the copy.
+    expect(checkWords(diagram(), ['D', 'P', 'S'], SEEN, 'en')).toEqual([]);
+    expect(checkWords(diagram(), ['D', 'E'], SEEN, 'en')).toEqual([expect.objectContaining({ level: 'look', code: 'recreate.labelUnsure', vars: { names: ['E'] } })]);
+    expect(checkWords(diagram(), ['D', 'S'], SEEN, 'en', { clean: true })).toEqual([expect.objectContaining({ level: 'error', code: 'recreate.labelMissing', vars: { names: ['D'] } })]);
   });
 
   it('checks 中文 words on a 中文 copy', () => {

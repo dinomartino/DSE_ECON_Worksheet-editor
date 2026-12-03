@@ -159,11 +159,24 @@ const union = (a: PdfBox, b: PdfBox): PdfBox => {
  */
 export function figureWords(items: readonly PdfItem[]): string[] {
   const sorted = [...items].filter((it) => it.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x);
+  // A subscript (a smaller piece set right after a larger one) goes on its base's line and links
+  // no lines itself: between two labels set one above the other ("Md0" over "Md1") it chained
+  // them into one line, and one word (k-0670e).
+  const baseOf = (it: PdfItem) =>
+    sorted.find((o) => o !== it && it.size < o.size * 0.85 && Math.abs(o.y - it.y) <= o.size * 0.6 && it.x - (o.x + o.w) >= -1 && it.x - (o.x + o.w) <= o.size * 0.3);
+  const bases = new Map(sorted.map((it) => [it, baseOf(it)] as const));
   const lines: PdfItem[][] = [];
   for (const it of sorted) {
+    if (bases.get(it)) continue;
     const line = lines.find((l) => l.some((o) => Math.abs(o.y - it.y) <= Math.max(o.size, it.size) * 0.6));
     if (line) line.push(it);
     else lines.push([it]);
+  }
+  for (const [it, base] of bases) {
+    if (!base) continue;
+    let root: PdfItem = base;
+    for (let up = bases.get(root); up; up = bases.get(root)) root = up;
+    lines.find((l) => l.includes(root))?.push(it);
   }
   const out: string[] = [];
   for (const line of lines) {
@@ -1266,15 +1279,22 @@ export function layoutPdf(pages: readonly PdfPage[], options: PdfLayoutOptions =
       const [x, y] = [it.x + it.w / 2, it.y + it.size * 0.3];
       return boxes.some((b) => x >= b.x - reach && x <= b.x + b.w + reach && y >= b.y - reach && y <= b.y + b.h + reach);
     };
+    const kept = new Map<PdfItem, PdfBox>();
     const items = page.items.filter((it) => {
       if (it.rotated || !it.str.trim() || !(it.size > 0)) return false;
       if (it.x > page.width + 5 || right(it) < -5 || it.y < -5 || it.y > page.height + 5) return false;
       // Labels inside a figure (axes, curve names) are part of the picture; their words go with it (k-0670),
       // those near its own graphics only (k-0670c): text the box took in beyond them is not the figure's.
       const figure = figures.find((f) => contains(f, it.x + it.w / 2, it.y + it.size * 0.3, 1));
-      if (figure && nearDrawing(figure, it)) inside.set(figure, [...(inside.get(figure) ?? []), it]);
+      if (figure) kept.set(it, figure);
       return !figure;
     });
+    // A subscript set close after a word that is kept goes with it, however far its small size
+    // reaches ("SRAS" kept and its "0" lost failed no copy that left the 0 off: k-0670e).
+    const near = [...kept].filter(([it, f]) => nearDrawing(f, it)).map(([it]) => it);
+    const joined = (it: PdfItem) =>
+      near.some((o) => o !== it && Math.abs(o.y - it.y) <= Math.max(o.size, it.size) * 0.6 && it.x - right(o) >= -1 && it.x - right(o) <= Math.max(o.size, it.size) * 0.3);
+    for (const [it, f] of kept) if (nearDrawing(f, it) || joined(it)) inside.set(f, [...(inside.get(f) ?? []), it]);
     // Ruled tables are read by their rules (k-0661); a grid a picture overlaps is the picture's.
     const grids = ruledGrids(rules, items, page).filter((g) => !figures.some((f) => overlaps(f, g.box, -2)));
     const inGrid = (it: PdfItem) => grids.some((g) => contains(g.box, it.x + it.w / 2, it.y + it.size * 0.3));

@@ -112,7 +112,7 @@ export function checkCoincide(spec: DiagramSpec, diagram: Diagram | null): Diagr
     const hint = brokenPair
       ? ' A graph line of a shape ignores place and slope: give two tax lines of one broken shape a different start (where the allowance ends) or cap (how high the cap sits).'
       : graphs.length >= 2
-        ? ' A graph line of a shape ignores place and slope: give the lines different shapes, or draw Lorenz curves with kind "lorenz".'
+        ? ' A graph line of a shape ignores place and slope, except two straight rising lines of one shape (origin or linear), which take their slope: give them different slopes (steep, normal, flat) or different shapes, or draw Lorenz curves with kind "lorenz".'
         : ' Give each line its own place, slope or shift.';
     error('same.line', `${lines.join(', ')} are drawn on the same spot, so the figure shows one line where the question has two.${hint}`);
   }

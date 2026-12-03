@@ -98,7 +98,14 @@ describe.skipIf(!samplePath || !existsSync(samplePath) || !rowFiles.length)('rec
       const have = new Set([...labelsOf(printed), ...printed.map(labelKey)]);
       const want = [...s.rubric.labels, ...s.rubric.points, ...s.rubric.areas].map(labelKey);
       const missing = want.filter((k) => !have.has(k));
-      const drawnLines = diagram.chart ? diagram.chart.series.length : diagram.curves.filter((c) => c.stroke !== 'dashed').length;
+      // A Lorenz copy's curves include its boxes' sides and grids: count the economies' curves and the line of equality (k-0670e).
+      const spec = kept.reply.spec;
+      const drawnLines =
+        spec?.kind === 'lorenz' && spec.lorenz
+          ? spec.lorenz.panels.reduce((n, p) => n + p.curves.length + (spec.lorenz?.equality ? 1 : 0), 0)
+          : diagram.chart
+            ? diagram.chart.series.length
+            : diagram.curves.filter((c) => c.stroke !== 'dashed').length;
       const right = s.rubric.drawable && !missing.length && drawnLines === s.rubric.curves;
       const verdict: Verdict = right ? (status === 'ok' ? 'right' : 'rightFlagged') : status === 'ok' ? 'wrongSilent' : 'wrongFlagged';
       out.push({ id: s.id, kind: s.kind, verdict, status, charged, missing, curves: [drawnLines, s.rubric.curves] });

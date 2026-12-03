@@ -54,6 +54,22 @@ describe('A2: things drawn on one spot fail', () => {
     expect(run('x-tmpl-flow').issues.find((i) => i.code === 'template.data')!.text).toMatch(/kind "flow"/);
   });
 
+  it('two rays from the origin take their slopes apart; of one slope they are still one line; one ray alone keeps the stock line (k-0670e)', () => {
+    const ray = (id: string, slope: 'steep' | 'normal' | 'flat') => ({ id, role: 'graph' as const, slope, place: 'mid' as const, label: id, shape: 'origin' as const, rise: 'rising' as const });
+    const graph = (curves: ReturnType<typeof ray>[]) =>
+      evaluateSpec(specOf({ id: '', from: '', expect: { status: 'ok', errors: [] }, spec: { kind: 'curves', xAxis: { en: 'Income', zh: '' }, yAxis: { en: 'Tax payment', zh: '' }, curves } }), { sides: ['en'], key: '' });
+    const apart = graph([ray('A', 'steep'), ray('B', 'flat')]);
+    expect(errorCodes(apart.issues)).toEqual([]);
+    const [a, b] = apart.compiled.diagram!.curves;
+    expect(a.points[0]).toMatchObject({ x: 0, y: 0 });
+    expect(b.points[0]).toMatchObject({ x: 0, y: 0 });
+    expect(a.points[1].y / a.points[1].x).toBeGreaterThan(b.points[1].y / b.points[1].x);
+    const together = graph([ray('A', 'normal'), ray('B', 'normal')]).issues.find((i) => i.code === 'same.line')!;
+    expect(together.text).toMatch(/different slopes/);
+    const alone = graph([ray('A', 'steep')]).compiled.diagram!.curves[0];
+    expect(alone.points.map((p) => [p.x, p.y])).toEqual(GRAPH_LINES.origin.rising);
+  });
+
   it('two shifts of one curve by the same size and way are one line', () => {
     const spec = specOf({ id: '', from: '', expect: { status: 'failed', errors: [] }, spec: { kind: 'curves', xAxis: { en: 'Quantity', zh: '' }, yAxis: { en: 'Price', zh: '' }, curves: [{ id: 'D', role: 'demand', slope: 'normal', place: 'mid', label: 'D_0' }], shifts: [{ of: 'D', id: 'D1', direction: 'right', size: 'normal', label: 'D_1' }, { of: 'D', id: 'D2', direction: 'right', size: 'normal', label: 'D_2' }] } });
     expect(errorCodes(evaluateSpec(spec, { sides: ['en'], key: '' }).issues)).toContain('same.line');

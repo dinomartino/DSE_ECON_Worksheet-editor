@@ -50,8 +50,14 @@ const split = (w: string) => w.split(/[\s,;]+/).map((t) => t.replace(/^[(（[]+|
 export function isProse(item: string): boolean {
   const t = item.trim();
   if (t.length > 40 || /[.?!。？！]$/.test(t)) return true;
+  // A key beside the figure ("MR: marginal revenue", "Q: quantity"): it explains a symbol the figure
+  // prints, it is no label itself (k-0670e: a scan's key failed a right copy for "MC" and "Q").
+  if (KEY_LINE.test(t)) return true;
   return split(t).filter((w) => /^[a-z][a-z'-]+$/.test(w)).length >= 3;
 }
+
+/** A symbol, a colon, then words in lower case: one line of a figure's key. */
+const KEY_LINE = /^[A-Z][A-Za-z]{0,4}[0-9₀-₉]?\s*[:：]\s*[a-z][a-z' -]*[a-z]$/;
 
 /** The tokens of the items that are not prose. */
 const tokens = (words: readonly string[]) => words.filter((w) => !isProse(w)).flatMap(split);
@@ -117,7 +123,9 @@ export function checkWords(diagram: Diagram, pictureWords: readonly string[], se
       vars: { names: missing },
     });
   }
-  const unsure = options.clean ? [] : fromPdf.filter((k) => !printedLabels.has(k) && !fromModel.includes(k));
+  // Recognition drops a small subscript too ("SRAS" for SRAS₁): a printed SRAS1 covers it (k-0670e).
+  const subscripted = (k: string) => [...printedLabels].some((p) => p.length === k.length + 1 && p.startsWith(k) && /[0-9]$/.test(p));
+  const unsure = options.clean ? [] : fromPdf.filter((k) => !printedLabels.has(k) && !fromModel.includes(k) && !subscripted(k));
   if (unsure.length) {
     issues.push({ level: 'look', code: 'recreate.labelUnsure', text: `The words read in the picture include ${names(unsure)}, not on the copy.`, vars: { names: unsure } });
   }

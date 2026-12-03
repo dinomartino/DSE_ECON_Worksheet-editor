@@ -253,6 +253,34 @@ describe('findFigures', () => {
     expect(question.blocks.find((b) => b.kind === 'image')).toMatchObject({ pictureWords: ['Price ($)', 'S1', 'D', 'Q0', 'Q1', 'Quantity'] });
   });
 
+  it('keeps a subscript with its label even where its small size reaches no line of the drawing (k-0670e: “SRAS” kept, its “0” lost)', () => {
+    const items = [at('1. Refer to the figure.', 42, 640), at('SRAS', 255, 540, { size: 10 }), at('0', 275, 538, { size: 6.5 })];
+    const graphics = [
+      { kind: 'rule' as const, box: { x: 100, y: 400, w: 200, h: 0.5 } },
+      { kind: 'rule' as const, box: { x: 100, y: 400, w: 0.5, h: 200 } },
+      { kind: 'shape' as const, box: { x: 100.5, y: 400.5, w: 150, h: 150 }, curved: true },
+    ];
+    const figure = layoutPdf([page(items, { graphics })]).lines.find((l) => l.figure)!;
+    expect(figure.image?.words).toEqual(['SRAS0']);
+  });
+
+  it('keeps two labels set one above the other apart when a subscript sits between their lines (k-0670e: “Md0” and “Md1” read as “MdMd0”)', () => {
+    const items = [
+      at('1. Refer to the figure.', 42, 640),
+      at('Md', 255, 520, { size: 10 }),
+      at('0', 265.5, 517.5, { size: 6.5 }),
+      at('Md', 256, 512, { size: 10 }),
+      at('1', 266.5, 509.5, { size: 6.5 }),
+    ];
+    const graphics = [
+      { kind: 'rule' as const, box: { x: 100, y: 400, w: 200, h: 0.5 } },
+      { kind: 'rule' as const, box: { x: 100, y: 400, w: 0.5, h: 200 } },
+      { kind: 'shape' as const, box: { x: 100.5, y: 400.5, w: 150, h: 150 }, curved: true },
+    ];
+    const figure = layoutPdf([page(items, { graphics })]).lines.find((l) => l.figure)!;
+    expect(figure.image?.words).toEqual(['Md0', 'Md1']);
+  });
+
   it('never grows a picture whose region is already measured (a scan’s drawing)', () => {
     const box = { x: 100, y: 400, w: 200, h: 150 };
     const label = [at('Quantity', 170, 556)];

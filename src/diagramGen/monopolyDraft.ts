@@ -1,7 +1,7 @@
 import type { DiagramAnchorRef, DiagramCurve, DiagramPointMark } from '@/model/diagram';
 import { cross, curve, derived, placeLabel, shiftOf, type Pair } from '@/model/diagramTemplateKit';
 import type { BiText } from '@/model/types';
-import { isMonopolyStage, mcFunction, monopolyPoint, monopolyStates, monopolyVariants, type MonoModel } from './monopoly';
+import { isMonopolyStage, mcFunction, monopolyPoint, monopolyStates, monopolyVariants, pivotMc, type MonoModel } from './monopoly';
 import { AX, at, band, level, on, phraseOf, tickPoint, TOP, underFromAxis, type Band, type Draft } from './sceneKit';
 import type { McShape, Slope, SpecScene } from './types';
 
@@ -86,18 +86,29 @@ export function draftMonopoly(scene: SpecScene, name: (part: string) => BiText |
   const mrBase = derived({ kind: 'marginalRevenue', of: d.id }, [d], name('MR'), { labelOffset: { x: 0.01, y: 0.08 } });
   const mr = zero ? placeLabel(mrBase, m.a / (2 * m.b) - 0.11, 0.09) : mrBase;
   // A change in MC: MC₂ a copy of MC moved up or down (to the old price for mcRiseToPrice).
-  const two = stage === 'mcRise' || stage === 'mcFall' || stage === 'mcFallKept' || stage === 'mcRiseToPrice';
+  const pivot = stage === 'mcPivot';
+  const two = stage === 'mcRise' || stage === 'mcFall' || stage === 'mcFallKept' || stage === 'mcRiseToPrice' || pivot;
   let dy = 0;
   if (stage === 'mcRiseToPrice') {
     const p = monopolyPoint(m);
     dy = p.pm - m.mc(p.qm);
-  } else if (two) dy = stage === 'mcRise' ? t : -t;
+  } else if (two && !pivot) dy = stage === 'mcRise' ? t : -t;
   // A rise leaves room above MC₁ for MC₂ inside the plot.
   const mc = curve(mcPoints(shape, m.mc, TOP - Math.max(0, dy)), name('MC'), shape === 'uShaped' ? { shape: 'curved' } : zero ? { labelOffset: { x: 0, y: 0.05 } } : {});
   const curves: DiagramCurve[] = [d, mr, mc];
   const roles: Draft['curveRoles'] = { D: { curve: d, role: 'demand' }, MR: { curve: mr, role: 'demand' }, MC: { curve: mc, role: shape === 'flat' || zero ? 'horizontal' : 'supply' } };
   let mc2: DiagramCurve | null = null;
-  if (two) {
+  if (pivot) {
+    // A straight line through the monopoly point, from just above the quantity axis to the top of the plot (no shift: no arrow).
+    const f = pivotMc(m);
+    const p = monopolyPoint(m);
+    const slope = f(p.qm + 1) - f(p.qm);
+    const x0 = Math.max(0, p.qm - (f(p.qm) - 0.03) / slope);
+    const x1 = Math.min(0.9, p.qm + (TOP - f(p.qm)) / slope);
+    mc2 = curve([[x0, f(x0)], [x1, f(x1)]], name('MC2'));
+    curves.push(mc2);
+    roles.MC2 = { curve: mc2, role: 'supply' };
+  } else if (two) {
     mc2 = shiftOf(mc, 0, dy, name('MC2'));
     curves.push(mc2);
     roles.MC2 = { curve: mc2, role: shape === 'flat' ? 'horizontal' : 'supply' };
@@ -117,7 +128,7 @@ export function draftMonopoly(scene: SpecScene, name: (part: string) => BiText |
   Object.assign(marks, { Qc: pc, Pc: pc });
   let pm2: DiagramPointMark | null = null;
   let pc2: DiagramPointMark | null = null;
-  if (mc2 && stage !== 'mcFallKept') {
+  if (mc2 && stage !== 'mcFallKept' && !pivot) {
     pm2 = tickPoint({ on: d.id, x: mrMeets(mc2) }, parts(), { x: tick('Qm2'), y: tick('Pm2') });
     points.push(pm2);
     Object.assign(marks, { Qm2: pm2, Pm2: pm2 });
@@ -144,6 +155,9 @@ export function draftMonopoly(scene: SpecScene, name: (part: string) => BiText |
     regions.dwlKept = band([on(d), on(mc2)], at(pm), at(pc2!));
     regions.dwlAdded = band([on(d), on(mc2)], at(pm2!), at(pm));
     regions.dwlRemoved = band([on(mc2), on(mc)], at(pm), at(pc), on(d));
+  } else if (pivot) {
+    regions.dwlKept = band([on(d), on(mc2)], at(pm), at(pc2!));
+    regions.dwlRemoved = band([on(mc2), on(mc)], at(pm), at(pc), on(d));
   } else if (stage === 'mcFallKept') {
     regions.dwlKept = band([on(d), on(mc)], at(pm), at(pc));
     regions.dwlAdded = band([on(mc), on(mc2)], at(pm), at(pc2!), on(d));
@@ -157,7 +171,7 @@ export function draftMonopoly(scene: SpecScene, name: (part: string) => BiText |
     curves,
     points,
     arrows: [],
-    ...(mc2 ? { shifts: [{ source: mc, copy: mc2, by: { x: 0, y: dy } }] } : {}),
+    ...(mc2 && !pivot ? { shifts: [{ source: mc, copy: mc2, by: { x: 0, y: dy } }] } : {}),
     x: phraseOf(AX.quantity),
     y: phraseOf(AX.price),
     regions,

@@ -241,6 +241,20 @@ function brokenLine(shape: GraphShape, start: GraphPoint, cap: GraphPoint): Pair
   }
 }
 
+/**
+ * Two straight rising graph lines of one shape (two rays from the origin: a regressive and a
+ * proportional tax's payments) would lie on one spot; then each takes its slope (k-0670e). One
+ * such line alone keeps the stock line, so nothing drawn before changes.
+ */
+const TILTED: Partial<Record<GraphShape, Record<Slope, Pair[]>>> = {
+  origin: { steep: [[0, 0], [0.5, 0.86]], normal: GRAPH_LINES.origin.rising, flat: [[0, 0], [0.86, 0.4]] },
+  linear: { steep: [[0, 0.24], [0.42, 0.86]], normal: GRAPH_LINES.linear.rising, flat: [[0, 0.24], [0.86, 0.5]] },
+};
+const straightShape = (c: SpecCurve): GraphShape | null => {
+  const shape = c.shape === 'none' || !c.shape ? 'origin' : c.shape;
+  return c.role === 'graph' && (c.rise ?? 'rising') === 'rising' && TILTED[shape] ? shape : null;
+};
+
 function graphCurve(shape: GraphShape, rise: GraphRise, name: DiagramCurve['label'], start: GraphPoint = 'none', cap: GraphPoint = 'none'): DiagramCurve {
   const lines = GRAPH_LINES[shape === 'none' ? 'origin' : shape];
   const bent = shape === 'convex' || shape === 'concave';
@@ -513,6 +527,10 @@ export function compileSpec(given: DiagramSpec): Compiled {
   for (const spec_ of spec.curves) {
     try {
       const built = baseCurve(spec_);
+      const shape = straightShape(spec_);
+      if (shape && spec.curves.some((o) => o !== spec_ && straightShape(o) === shape)) {
+        built.curve = curve(TILTED[shape]![spec_.slope] ?? TILTED[shape]!.normal, symbol(spec_.label));
+      }
       if (fromOrigin(spec_) && spec_.role !== 'supply' && spec_.role !== 'sras') {
         error('curve.origin', `"${spec_.id}" is a ${spec_.role} curve: only a supply curve is drawn from the origin (through ["origin"]).`);
       }
@@ -684,9 +702,10 @@ export function compileSpec(given: DiagramSpec): Compiled {
     !((level.kind === 'ceiling' || level.kind === 'floor' || level.kind === 'world' || level.kind === 'fixed') && spec.shades.length);
   const levelLine = (level: SpecLevel, at: number): DiagramCurve => {
     const name = symbol(level.label);
-    return level.kind === 'quota'
-      ? derived({ kind: 'vertical', x: at, from: 0, to: 0.9 }, [], name, { labelAt: 'end', weight: 0.8 })
-      : derived({ kind: 'level', y: at, from: 0, to: 0.9 }, [], name, { labelAt: 'start', weight: 0.8 });
+    if (level.kind === 'quota') return derived({ kind: 'vertical', x: at, from: 0, to: 0.9 }, [], name, { labelAt: 'end', weight: 0.8 });
+    // Dashed across and named at its end: the controlled rent or world price an answer draws dashed (k-0670e).
+    if (level.style === 'dashed') return derived({ kind: 'level', y: at, from: 0, to: 0.9 }, [], name, { labelAt: 'end', weight: 0.8, stroke: 'dashed' });
+    return derived({ kind: 'level', y: at, from: 0, to: 0.9 }, [], name, { labelAt: 'start', weight: 0.8 });
   };
   const bands = new Map<string, { lo: number; hi: number; free: boolean }>();
   const guides = new Map<string, SpecLevel>();
