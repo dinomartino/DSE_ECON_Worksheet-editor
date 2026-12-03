@@ -120,6 +120,22 @@ export function polishJob(questions: number, text: string): CreditJob {
 }
 
 /**
+ * ✦ Rewrite question (k-0687, `rewrite`): one request a question, an MC one led by the HKDSE
+ * style block, a long one by the rules only; the question's texts and its answer go in, and
+ * every text can come back rewritten, plus a summary and the model's thinking.
+ */
+export function rewriteJob(questions: ReadonlyArray<{ mc: boolean; text: string }>): CreditJob {
+  let input = 0;
+  let output = 0;
+  for (const q of questions) {
+    const tokens = textTokens(q.text);
+    input += (q.mc ? STYLE_BLOCK_TOKENS : 0) + 1100 + Math.ceil(tokens * 1.3);
+    output += 700 + Math.ceil(tokens * 1.3);
+  }
+  return { inputTokens: input, outputTokens: output, feature: 'rewrite' };
+}
+
+/**
  * AI tagging (k-0560, `tag`): up to 10 questions a request, each led by the topic list
  * (`autoTag/prompt.ts:systemTag`, about TAG_SYSTEM_TOKENS); back, one short item a question
  * (codes, a reason) and the model's thinking.

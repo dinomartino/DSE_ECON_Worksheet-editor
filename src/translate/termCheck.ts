@@ -14,7 +14,7 @@ import type { TermRow, TranslateScope } from './types';
  */
 
 /** What a teacher can act on: a fix, a conflict, or a warn to find on the page. */
-const actionable = (check: TermCheck) =>
+export const isActionableTerm = (check: TermCheck) =>
   (check.severity === 'note' || check.severity === 'warn') && Boolean(check.fix || check.conflict || check.severity === 'warn');
 
 function checked(slots: readonly TextSlot[], glossary: Glossary, scope: TranslateScope) {
@@ -34,8 +34,8 @@ export function termResultFromSlots(
 ): { rows: TermRow[]; matched: number } {
   let matched = 0;
   const rows = checked(slots, glossary, scope).flatMap(({ slot, checks }) => {
-    const kept = checks.filter(actionable);
-    matched += checks.filter((check) => matches(check) && !actionable(check)).length;
+    const kept = checks.filter(isActionableTerm);
+    matched += checks.filter((check) => matches(check) && !isActionableTerm(check)).length;
     return kept.length ? [{ path: slot.path, slot, en: slot.text.en, zh: slot.text.zh, checks: kept }] : [];
   });
   return { rows, matched };
