@@ -1,5 +1,7 @@
 'use client';
 
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { topicScopeOf } from '@/model/topicScope';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { pickFill } from '@/library/fill';
 import { slotsMatching } from '@/library/slotMatch';
@@ -66,13 +68,18 @@ function topicGroups(names: TopicNames, allOf: (code: string, name: string) => s
   }));
 }
 
-function TopicOptions() {
+/** The Topic select's value for "This paper's topics" (k-0689): never a topic code (`@` is reserved). */
+const SCOPE_VALUE = '@scope';
+
+function TopicOptions({ scope = false }: { scope?: boolean }) {
   const m = useMessages(BANK_TAB_MESSAGES);
+  const sm = useMessages(TOPIC_SCOPE_MESSAGES);
   const names = topicNamesFor(useViewLanguage());
   const groups = useMemo(() => topicGroups(names, m.allOfTopic), [names, m]);
   return (
     <>
       <option value="">{m.anyTopic}</option>
+      {scope && <option value={SCOPE_VALUE}>{sm.bankFilter}</option>}
       {groups.map((group) => (
         <optgroup key={group.label} label={group.label}>
           {group.options.map((option) => (
@@ -128,11 +135,14 @@ export function BankTab() {
   const anchorId = useWorksheetStore((s) => s.insertAnchorId);
   const language = useWorksheetStore((s) => s.mode.language);
   const topicNames = topicNamesFor(language);
+  const scopeWords = useMessages(TOPIC_SCOPE_MESSAGES);
   const readOnly = useWorksheetStore((s) => s.readOnly);
   const printPreview = useWorksheetStore((s) => s.printPreview);
 
   // The type filter starts on what this paper takes (Paper 1: MCQs); a classroom sheet takes any.
-  const [filters, setFilters] = useState<TabFilters>(() => ({ ...NO_FILTERS, typeId: paperTypeFilter(worksheet) }));
+  // A paper with a topic scope (k-0689) starts on its own topics.
+  const scope = topicScopeOf(worksheet);
+  const [filters, setFilters] = useState<TabFilters>(() => ({ ...NO_FILTERS, typeId: paperTypeFilter(worksheet), inScope: !!scope }));
   const [expanded, setExpanded] = useState<string | undefined>();
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
@@ -143,7 +153,7 @@ export function BankTab() {
   const [filtersFor, setFiltersFor] = useState(worksheet.id);
   if (filtersFor !== worksheet.id) {
     setFiltersFor(worksheet.id);
-    setFilters((current) => ({ ...current, typeId: paperTypeFilter(worksheet) }));
+    setFilters((current) => ({ ...current, typeId: paperTypeFilter(worksheet), inScope: !!topicScopeOf(worksheet) }));
     setFillType(undefined);
   }
 
@@ -154,7 +164,11 @@ export function BankTab() {
   const { classes, satOn, createdAt } = worksheet;
   const paperRefs = useMemo(() => paperClasses({ classes, satOn, createdAt }), [classes, satOn, createdAt]);
   const classLabel = paperRefs.length > 0 ? classesLabel(paperRefs) : undefined;
-  const ctx: TabContext = useMemo(() => ({ openDocId: worksheet.id, classes: paperRefs }), [worksheet.id, paperRefs]);
+  const scopeKey = scope?.join(',') ?? '';
+  const ctx: TabContext = useMemo(
+    () => ({ openDocId: worksheet.id, classes: paperRefs, ...(scopeKey ? { scope: scopeKey.split(',') } : {}) }),
+    [worksheet.id, paperRefs, scopeKey],
+  );
   const types = useMemo(() => listQuestionTypes(), []);
   const base = useMemo(() => bankRowsBesides(rows, ctx.openDocId), [rows, ctx.openDocId]);
   const baseGroups = useMemo(() => groupRows(base), [base]);
@@ -288,6 +302,8 @@ export function BankTab() {
         return MARK_BANDS.some((band) => band.value === filters.marks) ? markBandLabel(filters.marks, ui) : m.filterMarks;
       case 'notUsedWithClass':
         return m.filterNotUsed(classLabel ?? '');
+      case 'inScope':
+        return scopeWords.bankFilter;
       case 'from':
         return filters.from === 'banks'
           ? m.filterBanksOnly
@@ -431,8 +447,13 @@ export function BankTab() {
             </svg>
           </label>
           <div className="flex gap-1.5">
-            <MiniSelect label={m.topic} value={filters.topic} onChange={(topic) => update({ topic, pattern: '' })} className="flex-[1.6]">
-              <TopicOptions />
+            <MiniSelect
+              label={m.topic}
+              value={filters.inScope && ctx.scope ? SCOPE_VALUE : filters.topic}
+              onChange={(topic) => update(topic === SCOPE_VALUE ? { topic: '', inScope: true, pattern: '' } : { topic, inScope: false, pattern: '' })}
+              className="flex-[1.6]"
+            >
+              <TopicOptions scope={!!ctx.scope} />
             </MiniSelect>
             <MiniSelect
               label={m.type}

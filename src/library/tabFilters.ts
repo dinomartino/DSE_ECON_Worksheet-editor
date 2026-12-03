@@ -1,3 +1,5 @@
+import { inTopicScope, topicCodesOf } from '@/model/topicScope';
+import { topicOf } from '@/model/topics';
 import { cleanClasses, dateOfUse } from '@/model/classes';
 import { flowItemLabel } from '@/model/flow';
 import { rootIdOf } from '@/model/lineage';
@@ -47,9 +49,14 @@ export interface TabFilters {
    * Any type carrying the name matches, unless `typeId` narrows it.
    */
   pattern: string;
+  /**
+   * Only questions tagged inside the open paper's topic scope (k-0689, "This paper's
+   * topics"); honoured only when the paper has one (`TabContext.scope`). Absent = off.
+   */
+  inScope?: boolean;
 }
 
-export const NO_FILTERS: TabFilters = { text: '', topic: '', typeId: '', marks: 'any', notUsedWithClass: false, from: 'all', pattern: '' };
+export const NO_FILTERS: TabFilters = { text: '', topic: '', typeId: '', marks: 'any', notUsedWithClass: false, from: 'all', pattern: '', inScope: false };
 
 /** The 題型 filter in force: a name, under the Topic filter's sub-topics (any when no topic). */
 const patternFilter = (filters: TabFilters) => filters.pattern;
@@ -59,7 +66,16 @@ export interface TabContext {
   openDocId: string;
   /** The open paper's classes on its use date (`paperClasses`); empty or absent = a draft. */
   classes?: readonly ClassRef[];
+  /** The open paper's topic scope (`topicScopeOf`); absent = all topics. */
+  scope?: readonly string[];
 }
+
+/** A row tagged with at least one known topic inside the scope; untagged rows are not. */
+export function rowInScope(tags: readonly string[], scope: readonly string[]): boolean {
+  return topicCodesOf(tags).some((code) => topicOf(code) !== undefined && inTopicScope(scope, code));
+}
+
+const scopeOn = (filters: TabFilters, ctx: TabContext): boolean => !!filters.inScope && !!ctx.scope && ctx.scope.length > 0;
 
 /** The open paper's classes on its use date, cohorts derived. */
 export function paperClasses(worksheet: Pick<Worksheet, 'classes' | 'satOn' | 'createdAt'>): ClassRef[] {
@@ -103,6 +119,7 @@ export function visibleGroups(rows: readonly BankRow[], filters: TabFilters, ctx
     searchRows(base, tabQuery(filters, ctx))
       .filter((row) => filters.from !== 'banks' || row.docKind === 'bank')
       .filter((row) => !patternFilter(filters) || rowHasPatternNameUnder(row, filters.topic, filters.pattern))
+      .filter((row) => !scopeOn(filters, ctx) || rowInScope(row.tags, ctx.scope!))
       .map(rowKey),
   );
   return groupRows(base).flatMap((group) => {
@@ -155,7 +172,7 @@ export function fromDocuments(rows: readonly BankRow[], openDocId: string): Arra
     .map(({ row }) => ({ docId: row.docId, title: labels.get(row.docId) ?? row.docTitle, kind: row.docKind }));
 }
 
-export type FilterKey = 'text' | 'topic' | 'typeId' | 'marks' | 'notUsedWithClass' | 'from' | 'pattern';
+export type FilterKey = 'text' | 'topic' | 'typeId' | 'marks' | 'notUsedWithClass' | 'from' | 'pattern' | 'inScope';
 
 /** Each filter's "off" value. A 題型 belongs to its sub-topic: clearing the topic clears it too. */
 export function clearFilter(filters: TabFilters, key: FilterKey): TabFilters {
@@ -170,6 +187,7 @@ export function activeFilters(filters: TabFilters, ctx: TabContext): FilterKey[]
   if (filters.marks !== 'any') keys.push('marks');
   if (filters.typeId) keys.push('typeId');
   if (filters.topic) keys.push('topic');
+  if (scopeOn(filters, ctx)) keys.push('inScope');
   if (filters.text.trim()) keys.push('text');
   return keys;
 }
