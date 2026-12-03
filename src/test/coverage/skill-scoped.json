@@ -1114,6 +1114,41 @@
        }
       ]
      }
+    ],
+    "scope": [
+     "A.social-science",
+     "A.scarcity",
+     "A.basic-problems",
+     "A.specialization",
+     "A.circular-flow",
+     "A.positive-normative",
+     "B.ownership",
+     "B.production-types",
+     "B.goods",
+     "B.division-of-labour",
+     "B.factors",
+     "B.costs",
+     "B.objectives",
+     "C.law-of-demand",
+     "C.individual-demand",
+     "C.market-demand",
+     "C.individual-supply",
+     "C.market-supply",
+     "C.equilibrium",
+     "C.surplus",
+     "C.price-functions",
+     "C.ped",
+     "C.pes",
+     "C.intervention",
+     "D.structure",
+     "E.efficiency",
+     "E.equity",
+     "E.policy"
+    ],
+    "outside": [
+     {
+      "at": "6"
+     }
     ]
    }
   },
@@ -2475,6 +2510,62 @@
        }
       ]
      }
+    ],
+    "scope": [
+     "A.social-science",
+     "A.scarcity",
+     "A.basic-problems",
+     "A.specialization",
+     "A.circular-flow",
+     "A.positive-normative",
+     "B.ownership",
+     "B.production-types",
+     "B.goods",
+     "B.division-of-labour",
+     "B.factors",
+     "B.costs",
+     "B.objectives",
+     "C.law-of-demand",
+     "C.individual-demand",
+     "C.market-demand",
+     "C.individual-supply",
+     "C.market-supply",
+     "C.equilibrium",
+     "C.surplus",
+     "C.price-functions",
+     "C.ped",
+     "C.pes",
+     "C.intervention",
+     "D.structure",
+     "E.efficiency",
+     "E.equity",
+     "E.policy",
+     "F.national-income",
+     "F.price-level",
+     "F.unemployment",
+     "F.hk-trends",
+     "G.ad",
+     "G.as",
+     "G.equilibrium",
+     "H.money",
+     "H.banks",
+     "H.money-supply",
+     "H.money-demand",
+     "H.interest",
+     "H.financial-centre",
+     "I.cycles",
+     "I.inflation",
+     "I.unemployment",
+     "I.fiscal",
+     "I.monetary"
+    ],
+    "outside": [
+     {
+      "at": "1"
+     },
+     {
+      "at": "2"
+     }
     ]
    }
   },
@@ -3288,6 +3379,30 @@
         "why": "x"
        }
       ]
+     }
+    ],
+    "scope": [
+     "C.ped",
+     "C.pes",
+     "EL1.pricing",
+     "EL1.competition-policy"
+    ],
+    "outside": [
+     {
+      "paper": 1,
+      "at": "1"
+     },
+     {
+      "paper": 1,
+      "at": "2"
+     },
+     {
+      "paper": 2,
+      "at": "1(a)"
+     },
+     {
+      "paper": 2,
+      "at": "1(b)"
      }
     ]
    }

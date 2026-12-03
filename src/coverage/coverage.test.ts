@@ -277,10 +277,7 @@ describe('the report', () => {
     it('counts exactly as the coverage skill\'s --scope does (its own output, frozen)', () => {
       for (const c of skillScoped.cases) {
         const got = buildReport(c.results as QuestionResult[], c.sent, 'auto', new Set(c.scope));
-        const { scope: _scope, outside: _outside, ...shared } = got;
-        void _scope;
-        void _outside;
-        expectSame(shared, c.report, c.name);
+        expectSame(got, c.report, c.name);
       }
     });
 
