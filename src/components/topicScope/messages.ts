@@ -31,6 +31,7 @@ export const TOPIC_SCOPE_MESSAGES = defineMessages({
     en: (n: number) => `${n === 1 ? '1 question is' : `${n} questions are`} tagged outside this paper’s topics`,
     zh: (n: number) => `${n} 條題目的課題在這份試卷的範圍以外`,
   },
+  questionAt: { en: (n: number) => `Q${n}`, zh: (n: number) => `第 ${n} 題` },
   // The note by a question's Topics row.
   outsideNote: {
     en: (topics: string) => `Outside this paper’s topics: ${topics}`,

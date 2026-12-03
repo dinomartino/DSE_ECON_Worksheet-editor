@@ -82,7 +82,7 @@ export function TagCounts({ report, names }: { report: ScopeTagReport; names: To
       {report.outside.length > 0 && (
         <p data-scope-outside className="mt-1 text-warn-ink">
           {m.outsideCount(report.outside.length)}:{' '}
-          {report.outside.map((q) => `${q.number} (${q.codes.map((c) => topicHeading(c, names)).join(', ')})`).join('; ')}
+          {report.outside.map((q) => `${m.questionAt(q.number)} (${q.codes.map((c) => topicHeading(c, names)).join(', ')})`).join('; ')}
         </p>
       )}
     </div>

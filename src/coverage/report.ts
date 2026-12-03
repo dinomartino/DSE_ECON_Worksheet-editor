@@ -345,10 +345,13 @@ export function marksText(marks: number): string {
 
 /**
  * A topic's key points tested, of those counted: every one on the usual rule, only those in
- * the topic scope on a report built with one (k-0689).
+ * the topic scope on a report built with one (k-0689); all of them for a topic wholly outside it.
  */
 export function topicTally(topic: Pick<TopicRow, 'keyPoints'>): Ratio {
-  const counted = topic.keyPoints.filter((keyPoint) => keyPoint.counted !== false);
+  const inScope = topic.keyPoints.filter((keyPoint) => keyPoint.counted !== false);
+  // A topic wholly outside the scope (shown, not counted) reads like an Elective Part not
+  // counted: its key points tested of all of them, never "0/0".
+  const counted = inScope.length > 0 ? inScope : topic.keyPoints;
   return { hit: counted.filter((keyPoint) => keyPoint.hit).length, of: counted.length };
 }
 

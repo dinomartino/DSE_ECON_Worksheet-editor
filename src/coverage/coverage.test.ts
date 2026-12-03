@@ -261,6 +261,7 @@ describe('the report', () => {
       expect(j.counted).toBe(false);
       expect(j.keyPoints.find((k) => k.code === 'J.trade')).toMatchObject({ hit: true, counted: false });
       expect(report.topics.map((t) => t.code)).toEqual(['C', 'J']);
+      expect(topicTally(j)).toEqual({ hit: 1, of: j.keyPoints.length });
       // (b)'s main pick is C.pes, inside: only 2(a) is outside.
       expect(report.outside).toEqual([{ at: '2(a)' }]);
     });

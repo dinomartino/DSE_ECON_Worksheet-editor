@@ -94,6 +94,8 @@ describe('a report counted within the paper\'s topic scope (k-0689)', () => {
     expect(html).toContain('Counted within this paper’s topics: C.');
     expect(html).toContain('Outside this paper’s topics: P2 Q1.');
     expect(html).not.toContain('Counted with the Compulsory Part');
+    // Hours within a scope add up fractions: printed to one decimal at most, like the hours touched.
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\d\.\d{3,}/);
     const zh = renderToStaticMarkup(<CoverageReportSheets coverage={scoped('zh')} />);
     expect(zh).toContain('只計算這份試卷的課題範圍：C。');
   });

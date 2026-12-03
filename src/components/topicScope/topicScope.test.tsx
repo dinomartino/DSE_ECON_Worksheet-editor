@@ -109,7 +109,7 @@ describe('Document setup → Topics', () => {
     expect(words).toContain(en.tagged(1, 11));
     expect(words).toContain(`${en.notYet} (10)`);
     expect(words).toContain(en.outsideCount(1));
-    expect(words).toContain('2 (J · Free trade and trade barriers)');
+    expect(words).toContain(`${en.questionAt(2)} (J · Free trade and trade barriers)`);
     expect(text(ui(<TopicScopeSetting />, 'zh-HK'))).toContain(zh.tagged(1, 11));
   });
 

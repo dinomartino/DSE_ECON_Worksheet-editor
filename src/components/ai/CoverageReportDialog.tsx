@@ -221,7 +221,7 @@ export function CoverageReportDialog({ record, onClose }: { record: SavedCoverag
             <div className="pb-1.5 text-[11.5px] tabular-nums text-ink-muted">{m.ofN(String(keyPoints.hit), String(keyPoints.of))}</div>
             <Meter value={keyPoints.of ? keyPoints.hit / keyPoints.of : 0} />
           </div>
-          <Tile label={m.hours} sub={m.byHours} value={share(hours.hit, hours.of)} detail={m.hoursOf(marksText(hours.hit), String(hours.of))} />
+          <Tile label={m.hours} sub={m.byHours} value={share(hours.hit, hours.of)} detail={m.hoursOf(marksText(hours.hit), marksText(hours.of))} />
           <Tile label={m.points} sub={m.detail} value={share(points.hit, points.of)} detail={m.ofN(String(points.hit), String(points.of))} />
           <Tile label={m.marksTile} value={marksText(report.marks.total)} detail={m.confidenceLine(conf('high'), conf('medium'), conf('low'))} />
         </div>

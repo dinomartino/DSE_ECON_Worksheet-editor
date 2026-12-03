@@ -583,7 +583,7 @@ function Figures({ report, text }: { report: CoverageReport; text: ReportLanguag
   const tagged = report.confidence.high + report.confidence.medium + report.confidence.low;
   const conf = (n: number) => percent(tagged ? n / tagged : null);
   const small = [
-    { label: t.hours, value: share(hours.hit, hours.of), detail: t.hoursOf(marksText(hours.hit), String(hours.of)), bar: hours.of ? hours.hit / hours.of : 0 },
+    { label: t.hours, value: share(hours.hit, hours.of), detail: t.hoursOf(marksText(hours.hit), marksText(hours.of)), bar: hours.of ? hours.hit / hours.of : 0 },
     { label: t.points, value: share(points.hit, points.of), detail: t.ofN(String(points.hit), String(points.of)), bar: points.of ? points.hit / points.of : 0 },
     { label: t.marks, value: marksText(report.marks.total), detail: '', bar: null },
   ];
