@@ -4,6 +4,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { rewriteQuestions } from '@/rewrite';
 import { registerVerb } from '../registry';
+import { assistMessages } from '../text';
 import type { AiVerb, VerbContext, VerbOutcome } from '../types';
 import { slotsOf } from './translateShared';
 
@@ -35,7 +36,7 @@ export const rewriteVerb: AiVerb = {
       return ctx.worksheet.questions.length ? { disabledReason: words().verbPickFirst } : null;
     }
     const count = rewriteIds(ctx).length;
-    return count > 0 ? { count, unit: words().verbUnit(count) } : null;
+    return count > 0 ? { count, unit: assistMessages().unitQuestions(count) } : null;
   },
 
   sendsLine: (ctx, providerLabel) => words().verbSends(rewriteIds(ctx).length, providerLabel),

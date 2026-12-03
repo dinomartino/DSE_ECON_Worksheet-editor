@@ -1,6 +1,7 @@
 import '@/registry';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { aiErrorInfo } from '@/ai/errors';
 import { PRESETS } from '@/ai/providers';
 import { createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import { plain } from '@/model/text';
@@ -259,7 +260,7 @@ describe('the dialog', () => {
   it('says a setup problem plainly and keeps the request for after it is fixed', async () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
-    setRewriteEnv({ resolve: async () => ({ ok: false, error: { kind: 'notConfigured', provider: 'gemini', message: 'Add your Gemini key in Settings → AI.', fatal: true, actions: ['settings'] } }) });
+    setRewriteEnv({ resolve: async () => ({ ok: false, error: aiErrorInfo('notConfigured', 'gemini') }) });
     useRewrite.getState().setMode('reword');
     useRewrite.getState().open([q1.id]);
     useRewrite.getState().run();

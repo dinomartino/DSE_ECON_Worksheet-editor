@@ -7,7 +7,6 @@ import { defineMessages } from '@/i18n/catalogue';
  */
 export const REWRITE_MESSAGES = defineMessages({
   verbLabel: { en: 'Rewrite question…', zh: '改寫題目…' },
-  verbUnit: { en: (n: number) => (n === 1 ? 'question' : 'questions'), zh: (_n: number) => '條題目' },
   verbPickFirst: { en: 'Select a question on the page first', zh: '請先在頁面上選取題目' },
   verbSends: {
     en: (n: number, provider: string) => `You say how first; then sends ${n === 1 ? 'the question' : `${n} questions`} to ${provider}`,
