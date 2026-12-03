@@ -96,6 +96,26 @@ const SPEC = {
   shifts: [], levels: [], points: [{ a: 'd', b: 's', name: 'E', xTick: 'Q_0', yTick: 'P_0' }], gaps: [], brackets: [], bands: [], shades: [], marks: [], changeArrows: false,
 };
 const DRAWN = JSON.stringify({ ...SPEC, seen: ['Price ($)', 'S', 'D', 'P_0', 'E', 'Q_0', 'Quantity'], drawable: 'yes', arrows: false, what: TEXT('supply and demand with the equilibrium E', '供求圖：均衡點 E') });
+/** A money market whose four names do not fit at 120 px (the unit test's case, k-0670e). */
+const MONEY_WORDS = ['Md_0', 'Md_1', 'Ms_0', 'Ms_1', 'Quantity of money demanded', 'Nominal interest rate'];
+const MONEY = JSON.stringify({
+  ...SPEC,
+  xAxis: TEXT('Quantity of money demanded'),
+  yAxis: TEXT('Nominal interest rate'),
+  curves: [
+    { ...SPEC.curves[0], label: 'Md_0' },
+    { ...SPEC.curves[1], id: 's', role: 'vertical', label: 'Ms_0' },
+  ],
+  shifts: [
+    { of: 'd', id: 'd1', direction: 'right', size: 'small', label: 'Md_1', through: null },
+    { of: 's', id: 's1', direction: 'right', size: 'small', label: 'Ms_1', through: null },
+  ],
+  points: [],
+  seen: MONEY_WORDS,
+  drawable: 'yes',
+  arrows: false,
+  what: TEXT('a money market', '貨幣市場'),
+});
 const PHOTO = JSON.stringify({ ...SPEC, kind: 'none', curves: [], points: [], seen: [], drawable: 'photo', arrows: false, what: TEXT('a photograph of a rice shop', '米舖照片') });
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
@@ -191,8 +211,8 @@ async function open(base, lang, reply = DRAWN, viewport = { width: 1440, height:
 }
 
 const WORDS = {
-  en: { screened: 'It holds only the page’s own words, such as “Go on to the next page”.', tryAnyway: 'Try anyway', recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate a picture as a diagram', verb: 'Recreate pictures as diagrams', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close' },
-  zh: { screened: '它只有頁面本身的文字，例如「轉下頁」。', tryAnyway: '仍要嘗試', recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 把圖片重繪為圖表', verb: '把圖片重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉' },
+  en: { screened: 'It holds only the page’s own words, such as “Go on to the next page”.', tryAnyway: 'Try anyway', recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate a picture as a diagram', verb: 'Recreate pictures as diagrams', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close', widened: 'The diagram is wider than the picture (320 px, not 120 px)' },
+  zh: { screened: '它只有頁面本身的文字，例如「轉下頁」。', tryAnyway: '仍要嘗試', recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 把圖片重繪為圖表', verb: '把圖片重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉', widened: '圖表比圖片闊（320 px，而非 120 px）' },
 };
 
 const stored = (page) => page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC_ID);
@@ -313,6 +333,22 @@ async function run(lang) {
   await furniture.page.getByTestId('recreate-not-drawn').waitFor();
   check(`${L} 8 Try anyway sends it`, furniture.relay.generates.length === 1);
   await furniture.context.close();
+
+  // 9. A picture too narrow for the copy's names (k-0670e): the copy takes a wider width, says so, and Replace keeps it.
+  const narrow = await open(URL_BASE, lang, MONEY, undefined, { widthPx: 120, heightPx: 90, pictureWords: MONEY_WORDS.map((t) => t.replace('_', '')), pictureLines: [] });
+  await selectFigure(narrow.page);
+  await narrow.page.getByRole('button', { name: w.recreate }).first().click();
+  const wide = narrow.page.getByTestId('recreate-proposal');
+  await wide.waitFor({ timeout: 30_000 });
+  await narrow.page.waitForTimeout(600);
+  check(`${L} 9 a 120 px picture's copy is drawn wider, and the dialog says so`, (await wide.getByText(w.widened, { exact: false }).count()) === 1);
+  await narrow.page.screenshot({ path: join(OUT, `9-widened${tag}.png`) });
+  await narrow.page.getByRole('button', { name: w.replace, exact: true }).click();
+  await wide.waitFor({ state: 'detached' });
+  await waitSaved(narrow.page);
+  const placed = await narrow.page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}').questions?.[0]?.blocks?.[1], DOC_ID);
+  check(`${L} 9 Replace places it at the wider width`, placed?.kind === 'diagram' && placed?.widthPx === 320, `${placed?.kind} ${placed?.widthPx}`);
+  await narrow.context.close();
 }
 
 /**

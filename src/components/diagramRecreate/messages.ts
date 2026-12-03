@@ -78,6 +78,7 @@ export const RECREATE_MESSAGES = defineMessages({
   layoutNamesTouch: { en: 'Two names print into each other.', zh: '有兩個名稱重疊。' },
   // The PDF's own lines (k-0670b): a missing line, named from these parts.
   lineMissing: { en: (lines: string) => `The picture draws ${lines}, but the diagram does not.`, zh: (lines: string) => `圖片畫有${lines}，但圖表沒有。` },
+  lineExtra: { en: (lines: string) => `The diagram draws ${lines}, which the picture does not.`, zh: (lines: string) => `圖表畫有${lines}，但圖片沒有。` },
   lineName: {
     en: (kind: string, dir: string, origin: string) => `a ${kind} ${dir}${origin ? ` ${origin}` : ''}`,
     zh: (kind: string, dir: string, origin: string) => `一條${origin}${dir}${kind}`,

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { exportDocxBuffer } from '@/export/docx';
 import { TINY_PNG, withFlow } from '@/test/fixtures';
 import { PRESETS } from '@/ai/providers';
-import { emptyScene, emptySpec } from '@/diagramGen/schema';
+import { emptyScene, emptySpec, emptyTrade } from '@/diagramGen/schema';
 import type { DiagramSpec } from '@/diagramGen/types';
 import { findFigureBlock } from '@/model/edits';
 import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
@@ -176,6 +176,19 @@ describe('the copy against the picture’s words', () => {
     expect(checked.issues).toEqual([]);
   });
 
+  it('keeps a scene’s tick numbers, which come from the reply’s own values: a PPF’s intercepts print though only the PPF is named (k-0670e)', () => {
+    const base = emptyScene();
+    const country = { name: 'A', shape: 'linear' as const, x: 120, y: 160, noTradeX: 0, noTradeCost: 0, trade: false, consume: 'none' as const, amount: 0, brackets: false, gain: false };
+    const spec: DiagramSpec = {
+      ...emptySpec('scene'),
+      xAxis: { en: 'Good X', zh: '' },
+      yAxis: { en: 'Good Y', zh: '' },
+      scene: { ...base, type: 'ppfTrade', labels: [{ part: 'PPF', label: 'PPF_A' }], trade: { ...emptyTrade(), tot: 1, countries: [country] } },
+    };
+    const texts = printedTexts(checkReply(reply(spec, ['Good X', 'Good Y', 'PPF_A', '120', '160']), input({ pictureWords: ['Good Y', '160', 'PPFA', '120', 'Good X'] }))!.block!.diagram, 'en');
+    expect(texts).toEqual(expect.arrayContaining(['120', '160', 'PPFA']));
+  });
+
   it('copies an empty pair of axes the file draws, with no “no curves” error; a scan’s copy still needs a curve (k-0670e)', () => {
     const spec = emptySpec('curves');
     spec.xAxis = { en: 'Real output', zh: '' };
@@ -325,6 +338,17 @@ describe('the copy against the picture’s lines (k-0670b)', () => {
     expect(matchLines(source, readFigure(strokesOfSvg(shifted))).missing).toHaveLength(2);
   });
 
+  it('finds a line the copy adds; not a shift arrow’s shaft, nor a line the picture draws dashed and the copy solid (k-0670e)', () => {
+    const source = readFigure(strokesOfPicture(TAX_FIGURE));
+    const withLine = (svg: string, extra: string) => svg.replace('</svg>', `${extra}</svg>`);
+    expect(matchLines(source, readFigure(strokesOfSvg(taxCopy(true)))).extra).toEqual([]);
+    const level = '<path d="M 64 129 L 248 129" stroke="#000" fill="none"/>';
+    expect(matchLines(source, readFigure(strokesOfSvg(withLine(taxCopy(true), level)))).extra.map((l) => l.dir)).toEqual(['level']);
+    expect(matchLines(source, readFigure(strokesOfSvg(withLine(taxCopy(true), '<path d="M 150 150 L 190 150" stroke="#000" fill="none"/>')))).extra).toEqual([]);
+    const dashedLevel = readFigure(strokesOfPicture([...TAX_FIGURE, { d: [100, 400, 900, 400], dashed: true }]));
+    expect(matchLines(dashedLevel, readFigure(strokesOfSvg(withLine(taxCopy(true), level)))).extra).toEqual([]);
+  });
+
   it('passes a faithful copy, fails one that drops a curve, and says when the lines could not be checked', () => {
     const copy = checkReply(reply(demandRise(), SEEN), input())!;
     const picture = asPicture(svgOf(copy.block!.diagram));
@@ -472,6 +496,24 @@ describe('the words, tighter (k-0670c)', () => {
     expect(checkWords(diagram(), words, SEEN, 'en')).toEqual([expect.objectContaining({ level: 'look', code: 'recreate.labelUnsure', vars: { names: ['E'] } })]);
     // Recognition reads a subscript 0 as "o": So, Do are S0, D0.
     expect(checkWords(diagram(), ['Do', 'S'], SEEN, 'en').some((i) => i.code === 'recreate.labelUnsure')).toBe(false);
+  });
+
+  it('reads a PDF’s word split in pieces, a key line in capitals and a number run into a label as the picture prints them (k-0670e)', () => {
+    // The PDF set "Price" as "Pr" … "ice" and "D1" as "D" … "1", other words between: the copy prints Price and D1.
+    expect(checkWords(diagram(), ['Pr', 'Q0', 'ice', 'D', 'S', '1'], SEEN, 'en', { clean: true }).filter((i) => i.code === 'recreate.labelMissing')).toEqual([]);
+    expect(checkWords(diagram(), ['E', 'S'], SEEN, 'en', { clean: true })).toEqual([expect.objectContaining({ code: 'recreate.labelMissing', vars: { names: ['E'] } })]);
+    // Nor is the joined label extra on the copy: "D" … "1" is the copy's D1.
+    expect(checkWords(diagram(), ['Price', 'Quantity', 'S', 'D', '0', 'D', '1', 'P0', 'P1', 'Q0', 'Q1'], [], 'en', { clean: true })).toEqual([]);
+    expect(isProse('M1: Import of Country A')).toBe(true);
+    expect(labelsOf(['160PPFB'])).toEqual(['PPFB']);
+  });
+
+  it('holds the copy to the numbers a PDF printed as ticks, not to a caption’s or a page’s number (k-0670e)', () => {
+    // The copy prints no number but its origin: "20" and "10" are ticks it leaves off.
+    expect(checkWords(diagram(), ['20', '0', '10'], SEEN, 'en', { clean: true })).toEqual([expect.objectContaining({ level: 'error', code: 'recreate.labelMissing', vars: { names: ['20', '10'] } })]);
+    expect(checkWords(diagram(), ['Figure 2', 'Page 8', '0'], SEEN, 'en', { clean: true }).filter((i) => i.code === 'recreate.labelMissing')).toEqual([]);
+    // A scan's recognised numbers are not held to (they may be misread).
+    expect(checkWords(diagram(), ['20'], SEEN, 'en')).toEqual([]);
   });
 
   it('takes a label a scan’s recognition read without its subscript as the printed one with it (k-0670e: “SRAS” read, SRAS₁ printed); a PDF’s own word still counts as printed', () => {

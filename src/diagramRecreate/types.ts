@@ -68,7 +68,7 @@ export interface RecreateIssue extends DiagramIssue {
   vars?: { names: string[]; lines?: LineName[] };
 }
 
-export const RECREATE_CODES = ['recreate.labelMissing', 'recreate.labelUnsure', 'recreate.labelExtra', 'recreate.wordMissing', 'recreate.lineMissing'] as const;
+export const RECREATE_CODES = ['recreate.labelMissing', 'recreate.labelUnsure', 'recreate.labelExtra', 'recreate.wordMissing', 'recreate.lineMissing', 'recreate.lineExtra'] as const;
 
 /**
  * Whether the copy's lines were checked against the PDF's own (k-0670b), and if not, why — said

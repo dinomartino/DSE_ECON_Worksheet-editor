@@ -46,6 +46,11 @@ export interface FigureReading {
   lines: FigureLine[];
   /** Dashed and solid guides. */
   guides: number;
+  /**
+   * The long dashed lines among the guides (k-0670e): never lines to copy, but a copy that draws
+   * one solid draws no line the picture lacks.
+   */
+  dashed?: FigureLine[];
 }
 
 /** A corner: the drawing turns more than this between two segments. */
@@ -264,6 +269,7 @@ export function readFigure(strokes: readonly Stroke[]): FigureReading {
 
   let guides = 0;
   const lines: FigureLine[] = [];
+  const dashed: FigureLine[] = [];
   const rest = pieces.filter((p) => !frame || (p !== frame.v && p !== frame.h));
   const normed = rest.map((p) => ({ p, n: p.pts.map(norm) }));
   for (const { p, n } of normed) {
@@ -278,6 +284,7 @@ export function readFigure(strokes: readonly Stroke[]): FigureReading {
     const span = extent(n);
     if (p.dashed) {
       guides += 1;
+      if (span >= 0.15) dashed.push({ dir, curved: !straight(p.pts), fromOrigin: false, a: round(a), b: round(b), angle: Math.round(angle) });
       continue;
     }
     if (frame) {
@@ -305,7 +312,7 @@ export function readFigure(strokes: readonly Stroke[]): FigureReading {
     const fromOrigin = !!frame && (len(a, [0, 0]) < 0.06 || len(b, [0, 0]) < 0.06);
     lines.push({ dir, curved: !straight(p.pts), fromOrigin, a: round(a), b: round(b), angle: Math.round(angle) });
   }
-  return { axes: !!frame, lines, guides };
+  return { axes: !!frame, lines, guides, dashed };
 }
 
 const round = (p: Pt): Pt => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100];
@@ -398,9 +405,15 @@ export function matchLines(source: FigureReading, copy: FigureReading): { missin
     usedS.add(p.s);
     usedC.add(p.c);
   }
+  const mid = (l: FigureLine): Pt => [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2];
+  // Not extra (k-0670e): a short straight line, as a shift arrow's shaft (the picture's are never
+  // read either), and a line the picture draws dashed that the copy draws solid.
+  const notExtra = (c: FigureLine) =>
+    (source.axes && !c.curved && len(c.a, c.b) < 0.3) ||
+    (source.dashed ?? []).some((d) => compatible(d, c) && (!source.axes || !copy.axes || len(mid(d), mid(c)) < 0.15));
   return {
     missing: source.lines.filter((_, i) => !usedS.has(i)),
-    extra: copyLines.filter((_, j) => !usedC.has(j)),
+    extra: copyLines.filter((c, j) => !usedC.has(j) && !notExtra(c)),
   };
 }
 

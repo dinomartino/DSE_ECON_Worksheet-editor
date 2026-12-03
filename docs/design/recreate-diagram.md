@@ -306,3 +306,76 @@ the 2 refused free):
 - The repair turn: 18 calls for 5 fixes.
 - PPF copies, and two rays from the origin with different slopes.
 - The page-tall boxes.
+
+## Round 5: PPF and MC/MR causes, needless flags, subscripts (k-0670e, u-cm0p)
+
+**Top-up.** 1,300 credits through `ledger.ts:adjustCredits`, as in round 4 (one `adjust`
+entry, note "k-0670 round 4 top-up (u-cm0p)", dev database only): 73.89 → 1,373.89. The run
+used 1,193.06; the account is at 180.82.
+
+**The sample** (`k0670e/` beside round 4's): round 4's 61, the same rubrics except three
+corrected by eye (the two Lorenz rubrics count 2 curves, as neither draws the line of equality;
+the rent ceiling's dashed "Controlled rent" is a level the scorer does not count, so 2 curves and
+the printed words), plus 14 PPF and 10 MC/MR pictures from the 950 and 3 pages the round-4 box
+fix changed. The importer ran again first, so the rows carry the subscript fix below; boxes are
+unchanged, 7 ids moved with round 4's new boxes.
+
+**The live run:** 47 pictures (the 6 PPF and MC/MR, the 24 extras, the 7 round 4 did not reach,
+3 box pages, 7 others as a control) in three capped chunks, then the rent and tax pictures again
+after the two vocabulary fixes. The other 41 of the 61 keep round 4's replies, checked again
+with this round's code (free).
+
+| Round 4's sample (61) | Round 4 | Round 4's replies, this code | This round |
+|---|---|---|---|
+| Scored | 54 | 54 | 61 |
+| Silent wrong | 1 (2%) | 1 (2%) | 1 (2%) |
+| Right but flagged | 17 of 38 (45%) | 7 of 41 (17%) | 7 of 48 (15%) |
+| Credits per accepted copy | 31.31 | 29.02 | 27.48 |
+
+- **By kind**, right (flagged) before → after: AD-AS 10 (5) → 12 (0); money 5 (3) → 5 (0); tax
+  7 (4) → 7 (3); charts 4 (1) → 4 (0); S&D 7 of 12 run (3) → 10 of 18 (2); MC/MR 1 → 3 (0); PPF
+  0 → 1 (0); Lorenz 0 → 2 (2: the copies leave off "100" and the file's curves).
+- **The silent wrong** is now the scan sketch the rubric calls not drawable (widening took away
+  its only flag, a name cut off); round 4's, a Lorenz copy, was the scorer's (it counted none of
+  a Lorenz copy's lines).
+- **Extras**: PPF 6 right of 14 (2 flagged), 0 silent; MC/MR 7 of 10 (3 flagged), 0 silent.
+  The 3 box pages: all right, 2 flagged (words of a note box the crop takes in; long names).
+- **The 7 not reached**: 4 right, 3 wrong and flagged (letters a crowded S&D figure prints).
+
+**PPF: why they failed, and what changed**
+- The scene printed only the named parts, and blanked numeric ticks too (the copy's own
+  intercepts): a tick keeps its number now (`run.ts:copyOfPicture`).
+- A CPF subscript the importer lost ("CPF" for CPF_A) failed the label check; `trade: true`
+  drew extra CPFs (prompt: true only for a country whose CPF is drawn); a CPF's lettered
+  intercepts now print (`trade.ts`).
+- Still failing: intercept letters on a dotted terms-of-trade line (A, B), the no-trade
+  point's ticks when the model names none (40, 32), a tangent line L, Y0/X0 guides. The
+  vocabulary has the parts; the model leaves them unnamed.
+
+**MC/MR: why they failed, and what changed**
+- A scene's axes said "Price"/"Quantity" where the picture says "$"/"Q"; a scene printed Pm and
+  Qm the picture lacks; a key line ("MR: marginal revenue") was read as labels. All three fixed.
+- Two MC curves meeting MR at one point had no stage: `mcPivot` (MC2 rising through where MR
+  meets MC; same price and output, a smaller efficient output and deadweight loss).
+- A dashed price line across the plot could not be drawn: level style `dashed`, named at its end.
+
+**Needless flags, and wrong copies that passed**
+- A copy too narrow for its names takes the first wider width they fit (320–480 px), and the
+  dialog says so.
+- Silent wrongs the extras showed, now flagged: a number the PDF printed as a tick that the
+  copy leaves out (as a missing label); a line the copy draws that the file does not (a look;
+  not an arrow's shaft, not a line the picture draws dashed and the copy solid).
+- Words: a PDF word set in pieces ("PP" … "FA") counts as printed; a key line in capitals is
+  prose; a scan's "160PPFB" is 160 and PPFB; a scan's label without its subscript counts as
+  the printed one with it.
+- Two rays from the origin lay on one spot; now they take their slopes.
+
+**The importer**: a subscript set right after a kept label goes with it, however far its
+small size reaches from the drawing (`SRAS` kept, its `0` lost); in `figureWords` a subscript
+joins its base's line and links no lines, so "Md0" over "Md1" stay two words. On the 950,
+words change in 74 pictures, boxes in none.
+
+**Open:**
+- PPF parts the model leaves unnamed (above); the repair turn rarely fixes them.
+- A crop that takes in a note box beside the figure (its words, its border as a line).
+- Lorenz copies leave off the axes' numbers.

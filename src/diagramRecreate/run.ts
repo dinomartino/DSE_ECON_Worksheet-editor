@@ -52,14 +52,15 @@ const hasLayout = (issues: readonly DiagramIssue[]) => issues.some((i) => i.code
  * A copy prints what its picture prints: a scene part the model did not name (a tick, a point
  * letter the catalogue prints by default) is left unlabelled, so no Pm, Qm or C_A appears that
  * the picture does not have (k-0670e); a name the picture has and the copy lacks is the word
- * check's to find. Curves keep their catalogue names.
+ * check's to find. Curves keep their catalogue names, and a tick its number: that comes from the
+ * reply's own values (a PPF's intercepts, read off the picture), so it is the picture's.
  */
 function copyOfPicture(spec: DiagramSpec): DiagramSpec {
   if (spec.kind !== 'scene' || !spec.scene) return spec;
   const def = sceneDefOf(spec.scene);
   if (!def) return spec;
   const named = new Set(spec.scene.labels.map((l) => l.part.trim()));
-  const unnamed = def.parts.filter((p) => p.kind !== 'curve' && !named.has(p.id)).map((p) => ({ part: p.id, label: '' }));
+  const unnamed = def.parts.filter((p) => p.kind !== 'curve' && !named.has(p.id) && !/^\d+(?:\.\d+)?$/.test(p.label)).map((p) => ({ part: p.id, label: '' }));
   return unnamed.length ? { ...spec, scene: { ...spec.scene, labels: [...spec.scene.labels, ...unnamed] } } : spec;
 }
 

@@ -43,8 +43,16 @@ function decode(s: string): string {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
 
-/** One word item's tokens: "Price ($)" → Price, ($); "S1, S2" → S1, S2. */
-const split = (w: string) => w.split(/[\s,;]+/).map((t) => t.replace(/^[(（[]+|[)）\].:：]+$/g, '')).filter(Boolean);
+/**
+ * One word item's tokens: "Price ($)" → Price, ($); "S1, S2" → S1, S2; a number run into a label
+ * after it ("160PPFB", read off a scan) → 160, PPFB (k-0670e).
+ */
+const split = (w: string) =>
+  w
+    .replace(/(\d)(?=[A-Z]{2})/g, '$1 ')
+    .split(/[\s,;]+/)
+    .map((t) => t.replace(/^[(（[]+|[)）\].:：]+$/g, ''))
+    .filter(Boolean);
 
 /** A sentence the importer took into the picture (an option's text, a note), not a figure's word. */
 export function isProse(item: string): boolean {
@@ -56,13 +64,15 @@ export function isProse(item: string): boolean {
   return split(t).filter((w) => /^[a-z][a-z'-]+$/.test(w)).length >= 3;
 }
 
-/** A symbol, a colon, then words in lower case: one line of a figure's key. */
-const KEY_LINE = /^[A-Z][A-Za-z]{0,4}[0-9₀-₉]?\s*[:：]\s*[a-z][a-z' -]*[a-z]$/;
+/** A symbol, a colon, then words: one line of a figure's key ("MR: marginal revenue", "M1: Import of Country A"). */
+const KEY_LINE = /^[A-Z][A-Za-z]{0,4}[0-9₀-₉]?\s*[:：]\s*[A-Za-z][a-z]{2,}(?:[ '-]+[A-Za-z][A-Za-z'-]*)*$/;
 
 /** The tokens of the items that are not prose. */
 const tokens = (words: readonly string[]) => words.filter((w) => !isProse(w)).flatMap(split);
 
 const isLabel = (t: string) => LABEL.test(t) && !ORIGIN.has(t);
+/** A plain number: a tick or an intercept's value. */
+const NUMBER = /^\d+(?:\.\d+)?$/;
 
 /** A label's key: its subscript written plain, case kept (point a ≠ area A), a prime as '. */
 export const labelKey = (t: string) =>
@@ -109,12 +119,28 @@ export function checkWords(diagram: Diagram, pictureWords: readonly string[], se
   // A printed phrase ("S₁ = S₀ + t") also prints its labels; a whole text may be one label ("Qd").
   for (const text of printed) printedLabels.add(labelKey(text));
   for (const text of printed) for (const t of split(text)) if (isLabel(t)) printedLabels.add(labelKey(t));
+  // A PDF that sets a word in pieces ("PP" … "FA", "Go" … "od"): a piece the copy prints joined
+  // with another piece of the picture's is printed (k-0670e).
+  const printedTokens = new Set(printed.flatMap(split).map(labelKey));
+  const pieces = tokens(pictureWords).map(labelKey);
+  const joined = (k: string) => pieces.some((t) => t !== k && (printedTokens.has(k + t) || printedTokens.has(t + k)));
+  for (const k of pieces) if (joined(k)) printedLabels.add(k);
   // A scan's recognition reads a subscript 0 as "o" ("So", "Do"): read back as S0, D0.
   const fromPdf = labelsOf(options.clean ? pictureWords : pictureWords.map((w) => w.replace(/\b([A-Z])[oO]\b/g, '$10')));
   const fromModel = labelsOf(seen);
   const issues: RecreateIssue[] = [];
 
-  const missing = [...fromModel, ...(options.clean ? fromPdf.filter((k) => !fromModel.includes(k)) : [])].filter((k) => !printedLabels.has(k));
+  // A number a PDF printed on a figure drawn on axes (a tick, an intercept) is printed by the copy too
+  // (k-0670e: two PPF copies left 20, 10 and 40, 32 off and nothing said so); found anywhere in a
+  // printed text. Not a chart's: its numbers are values the copy may show another way.
+  const printedNumbers = new Set(printed.flatMap((t) => t.match(/\d+(?:\.\d+)?/g) ?? []));
+  // Only items that are numbers and nothing else, as ticks print: never "Figure 2" or "Page 8".
+  const numberItems = pictureWords.filter((w) => !isProse(w) && split(w).length && split(w).every((t) => NUMBER.test(t)));
+  const numbers = options.clean && onAxes(diagram) ? [...new Set(numberItems.flatMap(split).filter((t) => !ORIGIN.has(t)))] : [];
+  const missing = [
+    ...[...fromModel, ...(options.clean ? fromPdf.filter((k) => !fromModel.includes(k)) : [])].filter((k) => !printedLabels.has(k)),
+    ...numbers.filter((n) => !printedNumbers.has(n)),
+  ];
   if (missing.length) {
     issues.push({
       level: 'error',
@@ -130,7 +156,7 @@ export function checkWords(diagram: Diagram, pictureWords: readonly string[], se
     issues.push({ level: 'look', code: 'recreate.labelUnsure', text: `The words read in the picture include ${names(unsure)}, not on the copy.`, vars: { names: unsure } });
   }
   const known = new Set([...fromPdf, ...fromModel]);
-  const extra = [...labelsOf(printed)].filter((k) => !known.has(k));
+  const extra = [...labelsOf(printed)].filter((k) => !known.has(k) && !pieces.some((a) => a !== k && k.startsWith(a) && pieces.includes(k.slice(a.length))));
   if (extra.length && known.size) {
     issues.push({ level: 'look', code: 'recreate.labelExtra', text: `The copy prints ${names(extra)}, which the picture does not.`, vars: { names: extra } });
   }
@@ -164,12 +190,25 @@ export function checkLines(diagram: Diagram, pictureLines: readonly PictureLine[
   const source = readFigure(strokesOfPicture(pictureLines));
   if (!source.lines.length) return { issues: [], lines: { state: 'noLines' } };
   const svg = diagramSvg(diagram, { ...diagramSize(diagram, widthPx, language), language, answers: 'show' });
-  const { missing } = matchLines(source, readFigure(strokesOfSvg(svg)));
+  const { missing, extra } = matchLines(source, readFigure(strokesOfSvg(svg)));
   const lines: LineCheck = { state: 'checked', lines: source.lines.length };
-  if (!missing.length) return { issues: [], lines };
+  // A line the copy draws and the file does not (k-0670e: a second MC curve where the picture's
+  // "MC2 = 0" is the axis passed silent): a look, as the file's reading can miss a line.
+  const extraIssue: RecreateIssue[] = extra.length
+    ? [
+        {
+          level: 'look',
+          code: 'recreate.lineExtra',
+          text: `Your copy draws ${extra.length === 1 ? 'a line' : `${extra.length} lines`} the file does not draw in the picture: ${extra.map((l) => describeLine(l, source.axes)).join('; ')}.`,
+          vars: { names: [], lines: extra.map(({ dir, curved, fromOrigin }) => ({ dir, curved, fromOrigin })) },
+        },
+      ]
+    : [];
+  if (!missing.length) return { issues: extraIssue, lines };
   const listed = missing.map((l) => describeLine(l, source.axes)).join('; ');
   return {
     issues: [
+      ...extraIssue,
       {
         level: 'error',
         code: 'recreate.lineMissing',

@@ -33,6 +33,7 @@ export function issueText(issue: RecreateIssue, m: M, side: Side): string {
     case 'recreate.labelExtra': return m.labelExtra(names(issue));
     case 'recreate.wordMissing': return m.wordMissing(names(issue));
     case 'recreate.lineMissing': return m.lineMissing(lineNames(issue, m));
+    case 'recreate.lineExtra': return m.lineExtra(lineNames(issue, m));
     case 'layout.clipped': return m.layoutClipped;
     case 'layout.nameAway': return m.layoutNameAway;
     case 'layout.namesTouch': return m.layoutNamesTouch;
