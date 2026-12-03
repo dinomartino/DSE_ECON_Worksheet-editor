@@ -140,6 +140,11 @@ export const ASSIST_MESSAGES = defineMessages({
       `Sends ${n} ${n === 1 ? 'question' : 'questions'} ${toWithKey(provider)}, then shows a report, saved with the paper. The questions are not changed.`,
     zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 條題目`)}，然後顯示報告，並與試卷一併儲存。不會更改題目。`,
   },
+  // The paper's topic scope (k-0689), after the line above.
+  coverageWithinScope: {
+    en: (codes: string) => `Counts within this paper’s topics (${codes}).`,
+    zh: (codes: string) => `只計算這份試卷的課題範圍（${codes}）。`,
+  },
   analysingQuestions: {
     en: (n: number) => `Matching ${n} ${n === 1 ? 'question' : 'questions'} to the syllabus`,
     zh: (n: number) => `正在把 ${n} 條題目對照課程`,

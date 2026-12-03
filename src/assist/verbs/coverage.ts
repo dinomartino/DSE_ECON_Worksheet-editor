@@ -1,3 +1,4 @@
+import { scopeCodesText, topicScopeOf, unionScope } from '@/model/topicScope';
 import { depsError } from './translateShared';
 import type { ReportLanguage } from '@/coverage/language';
 import { reportLanguage } from '@/coverage/language';
@@ -80,6 +81,9 @@ function summaryOf(head: (hit: number, of: number, pct: string) => string, repor
 
 const tagged = (result: CoverageResult) => result.report.units.some((u) => u.picks.length > 0);
 
+/** The whole set's topic scope (k-0689): every paper's together (`unionScope`). */
+const setScope = (ctx: VerbContext) => unionScope((setPapers(ctx) ?? []).map((paper) => paper.topicScope));
+
 export const coverageVerb: AiVerb = {
   id: 'check.syllabus',
   group: 'check',
@@ -96,7 +100,9 @@ export const coverageVerb: AiVerb = {
   },
 
   sendsLine(ctx, providerLabel) {
-    return assistMessages().sendsCoverage(coverageQuestions(ctx).length, providerLabel);
+    const line = assistMessages().sendsCoverage(coverageQuestions(ctx).length, providerLabel);
+    const codes = scopeCodesText(topicScopeOf(ctx.worksheet));
+    return codes ? `${line} ${assistMessages().coverageWithinScope(codes)}` : line;
   },
 
   async run(ctx, io): Promise<VerbOutcome> {
@@ -117,6 +123,8 @@ export const coverageVerb: AiVerb = {
       scope: ctx.scope.kind === 'paper' ? ('paper' as const) : ('part' as const),
       at: new Date().toISOString(),
       pageSize: pageSetupOf(ctx.worksheet).paper,
+      // Counted within the paper's topic scope (k-0689), when it has one.
+      ...(topicScopeOf(ctx.worksheet) ? { topics: topicScopeOf(ctx.worksheet) } : {}),
     };
     const coverage = paperResult(base, results, total);
     if (!tagged(coverage)) return { kind: 'nothing', summary: m.coverageNothing };
@@ -162,7 +170,9 @@ export const coverageSetVerb: AiVerb = {
   sendsLine(ctx, providerLabel) {
     const papers = setPapers(ctx) ?? [];
     const n = papers.reduce((sum, paper) => sum + wholePaper(paper).length, 0);
-    return assistMessages().sendsCoverageSet(n, papers.length, providerLabel);
+    const line = assistMessages().sendsCoverageSet(n, papers.length, providerLabel);
+    const codes = scopeCodesText(setScope(ctx));
+    return codes ? `${line} ${assistMessages().coverageWithinScope(codes)}` : line;
   },
 
   async run(ctx, io: VerbIO): Promise<VerbOutcome> {
@@ -209,6 +219,8 @@ export const coverageSetVerb: AiVerb = {
       scope: 'set' as const,
       at: new Date().toISOString(),
       pageSize: pageSetupOf(papers[0].worksheet).paper,
+      // The set's scope: every paper's together; one paper on all topics makes it all (k-0689).
+      ...(setScope(ctx) ? { topics: setScope(ctx) } : {}),
     };
     const coverage = setResult(base, runs);
     if (!tagged(coverage)) return { kind: 'nothing', summary: m.coverageNothing };

@@ -1448,6 +1448,12 @@ export interface SavedCoverageReport {
   syllabus: string;
   /** A whole set's check: the set it checked. */
   setId?: string;
+  /**
+   * The topic scope the check counted within (k-0689, topic codes as `Worksheet.topicScope`);
+   * absent = all topics, the usual rule. Kept with the check so it reopens as it was run.
+   * Older builds keep the field and read the report by the usual rule.
+   */
+  topics?: string[];
   /** What was checked: one paper's run, or each paper of the set in set order. */
   runs: SavedCoverageRun[];
 }

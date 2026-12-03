@@ -92,6 +92,10 @@ const en = {
   subjectSet: 'This set',
   partsCompulsory: 'the Compulsory Part',
   partsWith: (name: string) => `the Compulsory Part and ${name}`,
+  // The paper's topic scope (k-0689).
+  partsScope: (codes: string) => `this paper’s topics (${codes})`,
+  scopeCounted: (codes: string) => `Counted within this paper’s topics: ${codes}.`,
+  outsideScope: (places: string) => `Outside this paper’s topics: ${places}.`,
   glanceCoverage: (subject: string, hit: number, of: number, pct: string, parts: string) =>
     `${subject} tests ${hit} of the ${of} key points (${pct}) in ${parts}.`,
   glanceBest: (list: string) => `Best covered: ${list}.`,
@@ -204,6 +208,9 @@ const zh: ReportText = {
   subjectSet: '整套試卷',
   partsCompulsory: '必修部分',
   partsWith: (name) => `必修部分及${name}`,
+  partsScope: (codes) => `這份試卷的課題範圍（${codes}）`,
+  scopeCounted: (codes) => `只計算這份試卷的課題範圍：${codes}。`,
+  outsideScope: (places) => `在這份試卷的課題範圍以外：${places}。`,
   glanceCoverage: (subject, hit, of, pct, parts) => `${subject}考核了${parts} ${of} 個學習要點中的 ${hit} 個（${pct}）。`,
   glanceBest: (list) => `覆蓋最多：${list}。`,
   sectionCount: (code, name, hit, of) => `${code} ${name}（${of} 個中的 ${hit} 個）`,

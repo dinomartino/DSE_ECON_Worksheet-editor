@@ -4,7 +4,8 @@ import { Fragment, useMemo, useState } from 'react';
 import { insights } from '@/coverage/insights';
 import { paperFingerprint } from '@/coverage/questions';
 import type { CoverageReport, ElectiveChoice, ElectiveCode, KeyPointRow, TopicRow, Where } from '@/coverage/report';
-import { gaps, marksText, percent } from '@/coverage/report';
+import { gaps, marksText, percent, topicTally } from '@/coverage/report';
+import { scopeCodesText } from '@/model/topicScope';
 import { changedRuns, coverageFromSaved } from '@/coverage/result';
 import type { ReportLanguage } from '@/coverage/language';
 import { readReportLanguage, writeReportLanguage } from '@/coverage/reportLanguagePref';
@@ -86,6 +87,8 @@ export function CoverageReportDialog({ record, onClose }: { record: SavedCoverag
   const bandLabel: Record<Band, string> = { know: m.colKnow, apply: m.colApply, evaluate: m.colEvaluate };
   const facts = insights(report);
   const missing = gaps(report);
+  // Counted within the paper's topic scope (k-0689): the elective switch has nothing to pick.
+  const scopeText = report.scope ? scopeCodesText(coverage.topics) : undefined;
   const desktop = isDesktop();
   const scopeWord = (r: SavedCoverageReport) => (r.scope === 'set' ? m.scopeSet : r.scope === 'part' ? m.scopePart : m.scopePaper);
   const overall = coverage.report.breadth.keyPoints;
@@ -241,9 +244,10 @@ export function CoverageReportDialog({ record, onClose }: { record: SavedCoverag
         )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-muted">
-          {report.elective.found.length === 0 && <span>{m.electiveNone}</span>}
-          {report.elective.found.length === 1 && <span>{m.electiveOne(electiveName(report.elective.found[0]))}</span>}
-          {report.elective.found.length === 2 && (
+          {scopeText && <span data-report-scope className="font-medium text-ink">{m.scopeCounted(scopeText)}</span>}
+          {!scopeText && report.elective.found.length === 0 && <span>{m.electiveNone}</span>}
+          {!scopeText && report.elective.found.length === 1 && <span>{m.electiveOne(electiveName(report.elective.found[0]))}</span>}
+          {!scopeText && report.elective.found.length === 2 && (
             <Segmented<ElectiveCode>
               label={m.electivePick}
               value={report.elective.counted ?? 'EL1'}
@@ -253,6 +257,7 @@ export function CoverageReportDialog({ record, onClose }: { record: SavedCoverag
           )}
           {report.marks.untagged > 0 && <span>{m.untaggedMarks(marksText(report.marks.untagged))}</span>}
           {report.missing > 0 && <span className="text-warn-ink">{m.notAnalysed(report.missing)}</span>}
+          {(report.outside?.length ?? 0) > 0 && <span data-report-outside>{m.outsideScope(report.outside!.map(where).join(m.listJoin))}</span>}
         </div>
 
         {view === 'set' && coverage.papers && coverage.papers.length > 0 && (
@@ -356,7 +361,7 @@ export function CoverageReportDialog({ record, onClose }: { record: SavedCoverag
               {report.topics.map((topic) => (
                 <Fragment key={topic.code}>
                   <TopicLine topic={topic} name={name(topic)} />
-                  {topic.keyPoints.map((keyPoint) => <KeyPointLine key={keyPoint.code} keyPoint={keyPoint} name={name(keyPoint)} pointNames={keyPoint.points.map(name)} muted={!topic.counted} where={where} />)}
+                  {topic.keyPoints.map((keyPoint) => <KeyPointLine key={keyPoint.code} keyPoint={keyPoint} name={name(keyPoint)} pointNames={keyPoint.points.map(name)} muted={!topic.counted || keyPoint.counted === false} where={where} />)}
                 </Fragment>
               ))}
             </tbody>
@@ -428,14 +433,14 @@ function Tile({ label, sub, value, detail }: { label: string; sub?: string; valu
 
 function TopicLine({ topic, name }: { topic: TopicRow; name: string }) {
   const m = useMessages(COVERAGE_MESSAGES);
-  const hit = topic.keyPoints.filter((keyPoint) => keyPoint.hit).length;
+  const { hit, of } = topicTally(topic);
   return (
     <tr className={`border-t border-line bg-surface-sunken/60 font-medium ${topic.counted ? '' : 'text-ink-subtle'}`}>
       <td className="px-3 py-1.5">
         <span className="mr-1.5 tabular-nums text-ink-muted">{topic.code}</span>
         {name}
         <span className="ml-2 text-[11px] font-normal tabular-nums text-ink-subtle">
-          {topic.counted ? m.keyPointsOf(hit, topic.keyPoints.length) : m.notCounted}
+          {topic.counted ? m.keyPointsOf(hit, of) : m.notCounted}
         </span>
       </td>
       {BANDS.map((band) => <td key={band} className="hidden px-2 py-1.5 text-right tabular-nums md:table-cell">{cell(topic.bands[band])}</td>)}

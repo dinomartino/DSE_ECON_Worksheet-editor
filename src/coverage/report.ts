@@ -36,6 +36,11 @@ export interface KeyPointRow {
   points: PointRow[];
   /** The units that test it, in print order. */
   where: Where[];
+  /**
+   * Inside the paper's topic scope (k-0689); present only on a report built with one. A key
+   * point outside it is shown where tested but never counted, and is never a gap.
+   */
+  counted?: boolean;
 }
 
 /**
@@ -95,6 +100,13 @@ export interface CoverageReport {
   confidence: Record<Confidence, number>;
   topics: TopicRow[];
   units: UnitRow[];
+  /**
+   * The paper's topic scope the counts were made within (k-0689): its key points, in guide
+   * order. Absent = the usual rule (the Compulsory Part plus one Elective Part).
+   */
+  scope?: string[];
+  /** With a scope: the places whose main pick is outside it, in print order. */
+  outside?: Where[];
 }
 
 const where = (result: QuestionResult, label: string): Where => ({
@@ -102,7 +114,13 @@ const where = (result: QuestionResult, label: string): Where => ({
   at: `${result.number}${label.replace(/\s+/g, '')}`,
 });
 
-export function buildReport(results: QuestionResult[], sent: number, choice: ElectiveChoice = 'auto'): CoverageReport {
+/**
+ * `scope` (k-0689): the key points the paper is meant to cover. Given, it replaces the usual
+ * rule exactly as the coverage skill's `--scope` does (`dsecov.py build_report`): only those
+ * key points are counted, hours add up their own, a topic outside it that the paper still
+ * tests is shown "not counted", and a place whose main pick falls outside is listed.
+ */
+export function buildReport(results: QuestionResult[], sent: number, choice: ElectiveChoice = 'auto', scope?: ReadonlySet<string>): CoverageReport {
   const keyPointMarks = new Map<string, { marks: number; bands: ByBand; hit: boolean; where: Where[] }>();
   const pointMarks = new Map<string, number>();
   const topicMarks = new Map<string, number>();
@@ -154,6 +172,8 @@ export function buildReport(results: QuestionResult[], sent: number, choice: Ele
       : choice !== 'auto' && found.includes(choice) ? choice
         : found.length === 1 ? found[0]
           : electiveMarks('EL2') > electiveMarks('EL1') ? 'EL2' : 'EL1';
+
+  if (scope) return scopedReport(results, sent, scope, { keyPointMarks, pointMarks, topicMarks, bands, confidence, total, untagged, units, found });
 
   const inScope = (topic: SyllabusTopic) => topic.part === 'compulsory' || topic.code === counted;
   const scopeHours = SYLLABUS.hours.compulsory + (counted ? SYLLABUS.hours.elective : 0);
@@ -215,6 +235,103 @@ export function buildReport(results: QuestionResult[], sent: number, choice: Ele
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
+interface Tally {
+  keyPointMarks: Map<string, { marks: number; bands: ByBand; hit: boolean; where: Where[] }>;
+  pointMarks: Map<string, number>;
+  topicMarks: Map<string, number>;
+  bands: ByBand;
+  confidence: Record<Confidence, number>;
+  total: number;
+  untagged: number;
+  units: UnitRow[];
+  found: ElectiveCode[];
+}
+
+/** The report within a topic scope: the skill's scoped rule, line for line (`buildReport`). */
+function scopedReport(results: QuestionResult[], sent: number, scope: ReadonlySet<string>, t: Tally): CoverageReport {
+  const { keyPointMarks, pointMarks, topicMarks, bands, confidence, total, untagged, units, found } = t;
+  const scopeHours = SYLLABUS.topics.reduce(
+    (sum, topic) => sum + topic.keyPoints.reduce((n, keyPoint) => n + (scope.has(keyPoint.code) ? keyPointHours(topic, keyPoint) : 0), 0),
+    0,
+  );
+  const counted =
+    (['EL1', 'EL2'] as const).find((code) => SYLLABUS.topics.find((topic) => topic.code === code)!.keyPoints.some((keyPoint) => scope.has(keyPoint.code))) ?? null;
+  const breadth = { keyPoints: { hit: 0, of: 0 }, points: { hit: 0, of: 0 }, hours: { hit: 0, of: scopeHours } };
+  const topics: TopicRow[] = [];
+  for (const topic of SYLLABUS.topics) {
+    const counts = topic.keyPoints.some((keyPoint) => scope.has(keyPoint.code));
+    const hitAny = topic.keyPoints.some((keyPoint) => keyPointMarks.get(keyPoint.code)?.hit);
+    if (!(counts || (topic.part === 'elective' && found.includes(topic.code as ElectiveCode)) || hitAny)) continue;
+    let topicHours = 0;
+    const keyPoints = topic.keyPoints.map((keyPoint): KeyPointRow => {
+      const got = keyPointMarks.get(keyPoint.code);
+      const hours = keyPointHours(topic, keyPoint);
+      const points = keyPoint.points.filter((p) => pointMarks.has(p.code)).map((p) => ({ code: p.code, en: p.en, zh: p.zh, marks: pointMarks.get(p.code)! }));
+      const inside = scope.has(keyPoint.code);
+      if (inside) {
+        topicHours += hours;
+        breadth.keyPoints.of += 1;
+        breadth.points.of += keyPoint.points.length;
+        breadth.points.hit += points.length;
+        if (got?.hit) {
+          breadth.keyPoints.hit += 1;
+          breadth.hours.hit += hours;
+        }
+      }
+      return {
+        code: keyPoint.code,
+        en: keyPoint.en,
+        zh: keyPoint.zh,
+        hours,
+        marks: got?.marks ?? 0,
+        bands: got?.bands ?? noBands(),
+        hit: !!got?.hit,
+        points,
+        where: got?.where ?? [],
+        counted: inside,
+      };
+    });
+    const marks = topicMarks.get(topic.code) ?? 0;
+    const topicBands = noBands();
+    for (const keyPoint of keyPoints) for (const band of BANDS) topicBands[band] += keyPoint.bands[band];
+    topics.push({
+      code: topic.code,
+      en: topic.en,
+      zh: topic.zh,
+      elective: topic.part === 'elective',
+      counted: counts,
+      hours: topic.hours,
+      hoursShare: counts && scopeHours ? topicHours / scopeHours : null,
+      marks,
+      marksShare: total > 0 ? marks / total : null,
+      bands: topicBands,
+      keyPoints,
+    });
+  }
+  for (const c of CONFIDENCES) confidence[c] = round(confidence[c]);
+  // A place is outside the scope when its main pick (else its first) falls outside it.
+  const outside = units.flatMap((unit) => {
+    const lead = unit.picks.find((p) => p.main) ?? unit.picks[0];
+    const keyPoint = lead ? lookupCode(lead.code)?.keyPoint.code : undefined;
+    return keyPoint && !scope.has(keyPoint) ? [unit.where] : [];
+  });
+  return {
+    syllabus: SYLLABUS.id,
+    questions: sent,
+    analysed: results.filter((r) => r.ok).length,
+    marks: { total, untagged },
+    missing: Math.max(0, sent - results.filter((r) => r.ok).length),
+    elective: { found, counted },
+    breadth,
+    bands,
+    confidence,
+    topics,
+    units,
+    scope: SYLLABUS.topics.flatMap((topic) => topic.keyPoints.filter((keyPoint) => scope.has(keyPoint.code)).map((keyPoint) => keyPoint.code)),
+    outside,
+  };
+}
+
 /** 0.634 → "63%"; null → "—". */
 export function percent(share: number | null): string {
   return share === null || !Number.isFinite(share) ? '—' : `${Math.round(share * 100)}%`;
@@ -226,10 +343,19 @@ export function marksText(marks: number): string {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
+/**
+ * A topic's key points tested, of those counted: every one on the usual rule, only those in
+ * the topic scope on a report built with one (k-0689).
+ */
+export function topicTally(topic: Pick<TopicRow, 'keyPoints'>): Ratio {
+  const counted = topic.keyPoints.filter((keyPoint) => keyPoint.counted !== false);
+  return { hit: counted.filter((keyPoint) => keyPoint.hit).length, of: counted.length };
+}
+
 /** The key points in scope that no question tests, by topic, in guide order: the gaps. */
 export function gaps(report: CoverageReport): Array<{ topic: TopicRow; keyPoints: KeyPointRow[] }> {
   return report.topics
     .filter((topic) => topic.counted)
-    .map((topic) => ({ topic, keyPoints: topic.keyPoints.filter((keyPoint) => !keyPoint.hit) }))
+    .map((topic) => ({ topic, keyPoints: topic.keyPoints.filter((keyPoint) => !keyPoint.hit && keyPoint.counted !== false) }))
     .filter((row) => row.keyPoints.length > 0);
 }

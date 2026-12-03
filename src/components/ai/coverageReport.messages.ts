@@ -30,6 +30,15 @@ export const COVERAGE_MESSAGES = defineMessages({
     en: (n: number) => `${n} ${n === 1 ? 'question' : 'questions'} not analysed`,
     zh: (n: number) => `${n} 條題目未能分析`,
   },
+  // The paper's topic scope (k-0689).
+  scopeCounted: {
+    en: (codes: string) => `Counted within this paper’s topics: ${codes}`,
+    zh: (codes: string) => `只計算這份試卷的課題範圍：${codes}`,
+  },
+  outsideScope: {
+    en: (places: string) => `Outside this paper’s topics: ${places}`,
+    zh: (places: string) => `在這份試卷的課題範圍以外：${places}`,
+  },
   electiveNone: { en: 'No Elective Part questions found: Compulsory Part only.', zh: '沒有找到選修部分的題目：只計必修部分。' },
   electiveOne: {
     en: (name: string) => `Counted with the Compulsory Part: ${name}.`,

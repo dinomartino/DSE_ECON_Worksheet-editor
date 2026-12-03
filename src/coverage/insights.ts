@@ -1,4 +1,4 @@
-import { gaps, type CoverageReport, type KeyPointRow, type TopicRow } from './report';
+import { gaps, topicTally, type CoverageReport, type KeyPointRow, type TopicRow } from './report';
 import { BANDS, type Band } from './types';
 
 /**
@@ -37,8 +37,7 @@ export interface Insights {
 
 export function insights(report: CoverageReport, limit = 5): Insights {
   const sections = report.topics.map((topic) => {
-    const hit = topic.keyPoints.filter((keyPoint) => keyPoint.hit).length;
-    const of = topic.keyPoints.length;
+    const { hit, of } = topicTally(topic);
     return { topic, hit, of, share: of ? hit / of : 0 };
   });
   const counted = sections.filter((s) => s.topic.counted);

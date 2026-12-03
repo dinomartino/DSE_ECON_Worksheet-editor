@@ -1,6 +1,7 @@
 import { COVERAGE_RECORD_VERSION } from '@/model/coverageReports';
 import { plain } from '@/model/text';
 import type { PaperSize, SavedCoverageReport, SavedQuestionResult, Worksheet } from '@/model/types';
+import { normalizeTopicScope, scopeKeyPoints } from '@/model/topicScope';
 import { SYLLABUS } from '@/syllabus';
 import type { ReportLanguage } from './language';
 import { buildReport, type CoverageReport, type ElectiveChoice } from './report';
@@ -36,7 +37,12 @@ export interface CoverageResult {
   report: CoverageReport;
   /** A set only, in set order. */
   papers?: PaperCoverage[];
+  /** The topic scope counted within (k-0689, topic codes); absent = all topics. */
+  topics?: string[];
 }
+
+/** A topic scope's key points as the report builder reads them; undefined = the usual rule. */
+const keyPointsOf = (topics: readonly string[] | undefined): Set<string> | undefined => scopeKeyPoints(topics) ?? undefined;
 
 /** One paper's run, as the set's verb collects it. */
 export interface PaperRun {
@@ -58,17 +64,25 @@ export function paperResult(
   sent: number,
   choice: ElectiveChoice = 'auto',
 ): CoverageResult {
-  return { ...base, report: buildReport(results, sent, choice) };
+  const topics = normalizeTopicScope(base.topics);
+  const { topics: _given, ...rest } = base;
+  void _given;
+  return { ...rest, ...(topics ? { topics } : {}), report: buildReport(results, sent, choice, keyPointsOf(topics)) };
 }
 
 /** A whole set: the combined report over every paper's results, each paper's beside it. */
 export function setResult(base: Omit<CoverageResult, 'report' | 'papers'>, runs: PaperRun[], choice: ElectiveChoice = 'auto'): CoverageResult {
   const all = runs.flatMap((run) => run.results.map((result) => ({ ...result, paper: run.paper })));
   const sent = runs.reduce((n, run) => n + run.sent, 0);
+  const topics = normalizeTopicScope(base.topics);
+  const scope = keyPointsOf(topics);
+  const { topics: _given, ...rest } = base;
+  void _given;
   return {
-    ...base,
-    report: buildReport(all, sent, choice),
-    papers: runs.map((run) => ({ paper: run.paper, title: run.title, report: buildReport(run.results, run.sent, choice) })),
+    ...rest,
+    ...(topics ? { topics } : {}),
+    report: buildReport(all, sent, choice, scope),
+    papers: runs.map((run) => ({ paper: run.paper, title: run.title, report: buildReport(run.results, run.sent, choice, scope) })),
   };
 }
 
@@ -130,6 +144,7 @@ export function coverageRecord(
     pageSize: base.pageSize,
     syllabus: SYLLABUS.id,
     ...(base.setId ? { setId: base.setId } : {}),
+    ...(normalizeTopicScope(base.topics) ? { topics: normalizeTopicScope(base.topics) } : {}),
     runs: papers.map((p) => ({
       worksheetId: p.worksheetId,
       ...(p.paper !== undefined ? { paper: p.paper } : {}),
@@ -146,7 +161,8 @@ export function coverageRecord(
  * exactly what was checked whatever the paper says now. `choice`: the Elective Part counted.
  */
 export function coverageFromSaved(record: SavedCoverageReport, choice: ElectiveChoice = 'auto'): CoverageResult {
-  const base = { id: record.id, language: record.language, title: record.title, scope: record.scope, at: record.at, pageSize: record.pageSize };
+  const topics = normalizeTopicScope(record.topics);
+  const base = { id: record.id, language: record.language, title: record.title, scope: record.scope, at: record.at, pageSize: record.pageSize, ...(topics ? { topics } : {}) };
   if (record.scope !== 'set') {
     const run = record.runs[0];
     return paperResult(base, fromSavedResults(run.results), run.sent, choice);

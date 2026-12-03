@@ -2,7 +2,8 @@
 
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { insights, type SectionLine } from '@/coverage/insights';
-import { gaps, marksText, percent, type CoverageReport, type KeyPointRow, type TopicRow, type UnitRow } from '@/coverage/report';
+import { gaps, marksText, percent, topicTally, type CoverageReport, type KeyPointRow, type TopicRow, type UnitRow } from '@/coverage/report';
+import { scopeCodesText } from '@/model/topicScope';
 import type { CoverageResult } from '@/coverage/result';
 import { bandWord, confWord, nameIn, reportText, type ReportLanguages } from '@/coverage/reportText';
 import type { ReportLanguage } from '@/coverage/language';
@@ -469,8 +470,14 @@ export function reportBlocks(coverage: CoverageResult, langs: ReportLanguages): 
         </div>
       ),
     });
+  const topicScopeText = report.scope ? scopeCodesText(coverage.topics) : undefined;
   const notes = [
-    report.elective.counted ? t.electiveCounted(report.elective.counted === 'EL1' ? t.electivePart1 : t.electivePart2) : t.electiveNone,
+    topicScopeText
+      ? t.scopeCounted(topicScopeText)
+      : report.elective.counted
+        ? t.electiveCounted(report.elective.counted === 'EL1' ? t.electivePart1 : t.electivePart2)
+        : t.electiveNone,
+    (report.outside?.length ?? 0) > 0 ? t.outsideScope(report.outside!.map((w) => t.where(w)).join(t.listJoin)) : '',
     report.marks.untagged > 0 ? t.untagged(marksText(report.marks.untagged)) : '',
     report.missing > 0 ? t.notAnalysed(report.missing) : '',
     facts.lowConfidence >= 0.25 ? t.checkLow(percent(facts.lowConfidence)) : '',
@@ -527,7 +534,7 @@ export function reportBlocks(coverage: CoverageResult, langs: ReportLanguages): 
           <span style={{ fontWeight: 600 }}>
             {topic.code} {name(topic)}
           </span>
-          <span style={{ color: C.muted }}> · {t.keyPointsOf(topic.keyPoints.length - keyPoints.length, topic.keyPoints.length)}</span>
+          <span style={{ color: C.muted }}> · {t.keyPointsOf(topicTally(topic).hit, topicTally(topic).of)}</span>
           <div style={{ color: C.ink, paddingLeft: 10 }}>{keyPoints.map((keyPoint) => name(keyPoint)).join(t.pointsJoin)}</div>
         </div>,
         i === missing.length - 1 && notes.length === 0 ? 'bottom' : 'middle',
@@ -552,7 +559,7 @@ export function reportBlocks(coverage: CoverageResult, langs: ReportLanguages): 
   for (const topic of report.topics) {
     out.push({ key: `topic-${topic.code}`, keepWithNext: true, node: <TopicHead topic={topic} langs={langs} /> });
     for (const keyPoint of topic.keyPoints) {
-      out.push({ key: `kp-${keyPoint.code}`, table: 'keyPoints', node: <KeyPointLine keyPoint={keyPoint} muted={!topic.counted} langs={langs} /> });
+      out.push({ key: `kp-${keyPoint.code}`, table: 'keyPoints', node: <KeyPointLine keyPoint={keyPoint} muted={!topic.counted || keyPoint.counted === false} langs={langs} /> });
     }
   }
 
@@ -617,7 +624,12 @@ function Glance({ coverage, langs }: { coverage: CoverageResult; langs: ReportLa
   const { hit, of } = report.breadth.keyPoints;
   const subject = coverage.scope === 'set' ? t.subjectSet : coverage.scope === 'part' ? t.subjectPart : t.subjectPaper;
   const counted = report.elective.counted;
-  const parts = counted ? t.partsWith(counted === 'EL1' ? t.electivePart1 : t.electivePart2) : t.partsCompulsory;
+  const scopeText = report.scope ? scopeCodesText(coverage.topics) : undefined;
+  const parts = scopeText
+    ? t.partsScope(scopeText)
+    : counted
+      ? t.partsWith(counted === 'EL1' ? t.electivePart1 : t.electivePart2)
+      : t.partsCompulsory;
   const list = (lines: SectionLine[]) => lines.map((s) => t.sectionCount(s.topic.code, name(s.topic), s.hit, s.of)).join(t.paperJoin);
   const sentences = [
     t.glanceCoverage(subject, hit, of, share(hit, of), parts),
@@ -689,14 +701,14 @@ function SectionRow({ line, langs }: { line: SectionLine; langs: ReportLanguages
 
 function TopicHead({ topic, langs }: { topic: TopicRow; langs: ReportLanguages }) {
   const t = reportText(langs.text);
-  const hit = topic.keyPoints.filter((keyPoint) => keyPoint.hit).length;
+  const { hit, of } = topicTally(topic);
   const muted = !topic.counted;
   return (
     <div style={{ paddingTop: 14, paddingBottom: 4, display: 'flex', alignItems: 'baseline', gap: 8, color: muted ? C.faint : C.ink }}>
       <Badge code={topic.code} muted={muted} />
       <span style={{ fontSize: '10.5pt', fontWeight: 700 }}>{nameIn(langs.names)(topic)}</span>
       <span style={{ marginLeft: 'auto', fontSize: '8.5pt', color: C.muted }} className="tabular-nums">
-        {muted ? t.notCounted : t.keyPointsOf(hit, topic.keyPoints.length)}
+        {muted ? t.notCounted : t.keyPointsOf(hit, of)}
         {topic.marks > 0 && ` · ${t.unitMarks(marksText(topic.marks))} (${percent(topic.marksShare)})`}
       </span>
     </div>
