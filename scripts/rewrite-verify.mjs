@@ -1,0 +1,346 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+/**
+ * Browser proof of ✦ Rewrite question and the one ✦ AI door (k-0687): selecting a question shows
+ * its ✦ AI chip; the chip opens the ✦ AI menu scoped to that question with Rewrite question…
+ * highlighted; the dialog asks how (Change the focus / Reword); the (faked) Mentor relay replies;
+ * the original and the rewrite show side by side; nothing changes until Accept; Accept is one
+ * undo step; the toolbar's ✦ AI on the whole paper shows Rewrite greyed with its reason on the
+ * row; a long question's answer that no longer fits is flagged. Mac (1440), iPad portrait (touch),
+ * iPad Split View (678, touch), iPhone (390, touch); English, plus 中文 on the Mac.
+ *
+ * Nothing leaves the machine: Mentor's host is answered by a stand-in, every provider host is
+ * blocked, and a check fails if a request escaped.
+ *
+ *   node scripts/rewrite-verify.mjs [--out=/home/workspace/Outbox/k-0687/shots] [--port=3687] [--only=mac,ipad,split,iphone,zh]
+ *
+ * Starts `next dev` itself when the URL is not serving. Needs Chrome.
+ */
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const OUT = opt('out', '/home/workspace/Outbox/k-0687/shots');
+const PORT = opt('port', '3687');
+const URL_BASE = opt('url', `http://localhost:${PORT}`);
+const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+mkdirSync(OUT, { recursive: true });
+
+const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const TITLE = 'Rewrite verify';
+const TOKEN = 'dsm_rewrite_verify_0123456789abcdef';
+const MENTOR = 'dseconmentor.com';
+const DOC_ID = 'rewrite-verify';
+
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${ok ? '' : `  ${detail}`}`);
+  if (!ok) failures += 1;
+};
+
+// --- the paper: an MC question and a long question, English and 中文 ----------------------------
+
+const t = (en, zh = en) => ({ en: [{ text: en }], zh: [{ text: zh }] });
+function paper() {
+  const base = JSON.parse(readFileSync(new URL('../src/test/corpus/v4-answer-blocks.json', import.meta.url), 'utf8'));
+  const option = (id, en, zh) => ({ id, text: t(en, zh) });
+  return {
+    ...base,
+    id: DOC_ID,
+    questions: [
+      {
+        id: 'mq',
+        type: 'mcq',
+        blocks: [{ kind: 'paragraph', id: 'mq0', text: t('Which of the following will increase the demand for rice in Hong Kong?', '下列哪項會令香港的白米需求增加？') }],
+        options: [
+          option('oa', 'A rise in household income, if rice is a normal good.', '若白米是正常物品，家庭收入上升。'),
+          option('ob', 'A fall in the price of rice.', '白米價格下跌。'),
+          option('oc', 'A rise in the cost of producing rice.', '生產白米的成本上升。'),
+          option('od', 'A subsidy to rice farmers.', '政府資助米農。'),
+        ],
+        answerIndex: 0,
+      },
+      {
+        id: 'lq',
+        type: 'structured',
+        blocks: [{ kind: 'paragraph', id: 'lq0', text: t('The government sets a rent ceiling below the equilibrium rent for flats.', '政府為住宅單位設定低於均衡租金的租金上限。') }],
+        parts: [
+          { id: 'pa', blocks: [{ kind: 'paragraph', id: 'pa0', text: t('Explain why a shortage of flats arises.', '解釋為何會出現住宅單位短缺。') }], marks: 2, answer: t('At the ceiling, quantity demanded exceeds quantity supplied.', '在租金上限下，需求量大於供應量。') },
+          { id: 'pb', blocks: [{ kind: 'paragraph', id: 'pb0', text: t('With the aid of a diagram, explain the deadweight loss.', '試以圖解釋效率損失。') }], marks: 4 },
+        ],
+      },
+    ],
+    layout: [],
+    flow: [
+      { type: 'question', id: 'mq' },
+      { type: 'question', id: 'lq' },
+    ],
+  };
+}
+
+// --- the fake Mentor relay: answers each question by what it sends -----------------------------
+
+const MC_REPLY = JSON.stringify({
+  fields: [
+    { id: 'stem1', en: 'Which of the following will increase the supply of rice in Hong Kong?', zh: '下列哪項會令香港的白米供應增加？' },
+    { id: 'A', en: 'A rise in the price of fertiliser.', zh: '肥料價格上升。' },
+    { id: 'C', en: 'A fall in the cost of producing rice.', zh: '生產白米的成本下降。' },
+  ],
+  answer: 'C',
+  keyFits: 'none',
+  keyWhy: { en: '', zh: '' },
+  summary: { en: 'Now tests what shifts supply, with the options turned to costs.', zh: '改為考核令供應移動的因素，選項改為成本。' },
+});
+const LQ_REPLY = JSON.stringify({
+  fields: [
+    { id: 'stem1', en: 'The government sets a minimum wage above the equilibrium wage for cleaners.', zh: '政府為清潔工人設定高於均衡工資的最低工資。' },
+    { id: 'p1', en: 'Explain why a surplus of cleaners arises.', zh: '解釋為何會出現清潔工人過剩。' },
+  ],
+  answer: '',
+  keyFits: 'no',
+  keyWhy: { en: 'The answer explains a shortage of flats, not a surplus of labour.', zh: '答案解釋的是住宅單位短缺，而非勞工過剩。' },
+  summary: { en: 'Now about a price floor in a labour market.', zh: '改為考核勞工市場的價格下限。' },
+});
+
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
+const json = (body, status = 200) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
+const CREDITS = { status: 'on', balance: 8787, model: 'gemini-4-hydrogen', rates: { creditsPerHkd: 100, hkdPerUsd: 7.8, inputPerMillionTokens: 1170, outputPerMillionTokens: 5850 }, estimates: { studioWorksheet: 280, importCheck: 50, translate: 15, answerKey: 80 }, extraPct: 10, buyUrl: `https://${MENTOR}/account#ai-credits`, pricingUrl: `https://${MENTOR}/pricing#ai-credits` };
+const BLOCKED = ['generativelanguage.googleapis.com', 'api.deepseek.com', 'dashscope-intl.aliyuncs.com', 'openrouter.ai', 'api.openai.com', 'api.anthropic.com', `www.${MENTOR}`];
+
+// --- the dev server ------------------------------------------------------------------------------
+
+const serving = (base) => fetch(base).then((r) => r.ok).catch(() => false);
+const servers = [];
+async function ensureServer(base, port) {
+  if (await serving(base)) return;
+  console.log(`dev server not running at ${base} — starting one`);
+  const proc = spawn('npx', ['next', 'dev', '-p', port], { stdio: 'ignore', detached: true });
+  servers.push(proc);
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline && !(await serving(base))) await new Promise((r) => setTimeout(r, 500));
+  if (!(await serving(base))) {
+    console.error(`dev server did not come up at ${base}`);
+    stopServers();
+    process.exit(1);
+  }
+}
+function stopServers() {
+  for (const proc of servers) {
+    try {
+      process.kill(-proc.pid, 'SIGTERM');
+    } catch {
+      proc.kill();
+    }
+  }
+}
+
+await ensureServer(URL_BASE, PORT);
+const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
+
+const DEVICES = {
+  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
+  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
+  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+};
+
+async function open(device) {
+  const zh = device.lang === 'zh';
+  const doc = paper();
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  context.setDefaultTimeout(20_000);
+  await context.addInitScript(
+    ([version, index, key, body, ui, token]) => {
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem('econ-worksheet-last-seen-version', version);
+        localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui, paper: 'both' }));
+        localStorage.setItem('econ-worksheet-index', index);
+        localStorage.setItem(key, body);
+        localStorage.setItem('econgen.secret.ai:mentor', token);
+        localStorage.setItem('econgen.settings.ai', JSON.stringify({ provider: 'mentor', ownProvider: 'gemini' }));
+      }
+      delete window.showSaveFilePicker;
+    },
+    [APP_VERSION, JSON.stringify([{ id: doc.id, title: TITLE, updatedAt: doc.updatedAt }]), `econ-worksheet:${doc.id}`, JSON.stringify(doc), zh ? 'zh-HK' : 'en', TOKEN],
+  );
+  const relay = { generates: [], other: [], leaks: [] };
+  await context.route((url) => url.hostname === MENTOR, (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace('/api/app/v1', '');
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (req.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill(json({ error: 'unauthorized' }, 401));
+    if (path === '/ai/credits') return route.fulfill(json(CREDITS));
+    if (path === '/ai/generate') {
+      const raw = req.postData() ?? '{}';
+      let body = {};
+      try {
+        body = JSON.parse(raw);
+      } catch {}
+      relay.generates.push(body);
+      const reply = raw.includes('rent ceiling') ? LQ_REPLY : MC_REPLY;
+      const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4200, candidatesTokenCount: 600 } };
+      const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 9, balance: 8778, estimated: false };
+      if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
+      return route.fulfill(json({ response, mentor: receipt }));
+    }
+    relay.other.push(path);
+    return route.fulfill(json({ error: 'not_found' }, 404));
+  });
+  await context.route((url) => BLOCKED.includes(url.hostname), (route) => {
+    relay.leaks.push(route.request().url());
+    return route.fulfill({ status: 599, body: 'blocked' });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL_BASE, { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await page.getByRole('button', { name: new RegExp(TITLE) }).first().click();
+  await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  return { context, page, errors, relay };
+}
+
+const WORDS = {
+  en: { rewrite: 'Rewrite question…', reword: 'Reword', focusLabel: 'What should it focus on?', run: 'Rewrite', accept: 'Accept', undo: 'Undo', done: 'Done', reason: 'Select a question on the page first', original: 'Original', rewritten: 'Rewritten', answerWarn: 'The answer or marking scheme may no longer fit', keyWarn: 'The AI reads C as the answer now' },
+  zh: { rewrite: '改寫題目…', reword: '換個說法', focusLabel: '要考核甚麼？', run: '改寫', accept: '接受', undo: '復原', done: '完成', reason: '請先在頁面上選取題目', original: '原題', rewritten: '改寫後', answerWarn: '答案或評分準則可能已不適用', keyWarn: 'AI 認為答案現在是 C' },
+};
+
+const stored = (page) => page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC_ID);
+const stemOf = (page, qi) => page.evaluate(([id, i]) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}').questions?.[i]?.blocks?.[0]?.text?.en?.map((r) => r.text).join(''), [DOC_ID, qi]);
+const waitSaved = (page) => page.waitForTimeout(2500);
+
+async function press(locator, touch) {
+  await locator.scrollIntoViewIfNeeded();
+  if (touch) await locator.tap();
+  else await locator.click();
+}
+
+async function run(name) {
+  const device = DEVICES[name];
+  const w = WORDS[device.lang];
+  const L = `[${name}]`;
+  const { context, page, errors, relay } = await open(device);
+  const shot = (step, opts = {}) => page.screenshot({ path: join(OUT, `${name}-${step}.png`), ...opts });
+
+  // 1. Select the MC question: its ✦ AI chip appears at its corner.
+  // The iPhone's editor has no room for the sheet beside its panels (an open layout problem,
+  // STATUS): there the question is picked from the Content tab's list.
+  const pick = async (id, words) => {
+    if (device.mobile) {
+      await press(page.getByRole('button', { name: /^Content/ }).first(), true).catch(() => {});
+      await page.waitForTimeout(400);
+      await press(page.locator('aside').getByText(words).first(), true);
+    } else await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
+  };
+  await pick('mq', /Which of the following will increase/);
+  await page.waitForTimeout(700);
+  // On a narrow screen the sheet draws far zoomed out; the question's panel carries the same door at full size.
+  const narrow = device.viewport.width < 800;
+  const chipFor = (id) => page.locator(narrow ? `aside [data-question-ai="${id}"]` : `#print-root [data-question-ai="${id}"]`).first();
+  const chip = chipFor('mq');
+  check(`${L} 1 the selected question shows its ✦ AI ${narrow ? 'button in its panel' : 'chip'}`, (await chip.count()) === 1 && (await chip.isVisible()));
+  check(`${L} 1 the question's panel has its ✦ AI button too`, (await page.locator('aside [data-question-ai="mq"]').count()) === 1);
+  await shot('1-question-chip');
+
+  // 2. The chip opens the ✦ AI menu for this question, Rewrite question… highlighted.
+  await press(chip, device.touch);
+  await page.waitForTimeout(700);
+  const menu = page.getByRole('dialog', { name: /AI/ });
+  const row = page.locator('[data-verb="write.rewrite"]');
+  check(`${L} 2 the menu opens with "${w.rewrite}"`, (await row.count()) === 1, String(await row.count()));
+  check(`${L} 2 it is highlighted (preselected)`, ((await row.getAttribute('class')) ?? '').includes('bg-surface-hover'));
+  const box = await menu.first().boundingBox();
+  check(`${L} 2 the menu fits the screen`, Boolean(box) && box.x >= 0 && box.x + box.width <= device.viewport.width + 1, JSON.stringify(box));
+  await shot('2-menu');
+
+  // 3. The ask step.
+  await press(row, device.touch);
+  const ask = page.getByTestId('rewrite-ask');
+  await ask.waitFor();
+  check(`${L} 3 the dialog asks "${w.focusLabel}"`, (await ask.getByText(w.focusLabel).count()) === 1);
+  await page.locator('[data-testid="rewrite-ask"] textarea').fill(device.lang === 'zh' ? '改考供應而非需求' : 'supply instead of demand');
+  await page.waitForTimeout(300);
+  await shot('3-ask');
+
+  // 4. Run: the review, original beside the rewrite; nothing written yet.
+  const before = await stored(page);
+  await press(page.getByRole('button', { name: w.run, exact: true }), device.touch);
+  const review = page.getByTestId('rewrite-review');
+  await review.waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(500);
+  check(`${L} 4 one AI call tagged rewrite`, relay.generates.length === 1 && relay.generates[0].feature === 'rewrite', `${relay.generates.length} ${relay.generates[0]?.feature}`);
+  check(`${L} 4 Original and Rewritten both shown`, (await review.getByText(w.original, { exact: true }).count()) === 1 && (await review.getByText(w.rewritten, { exact: true }).count()) === 1);
+  check(`${L} 4 the key that moved is flagged`, (await review.getByText(w.keyWarn, { exact: false }).count()) === 1);
+  const cols = await page.locator('[data-column]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y)]));
+  const side = cols.length === 2 && cols[0][1] === cols[1][1];
+  check(`${L} 4 ${device.viewport.width >= 640 ? 'side by side' : 'stacked'} at ${device.viewport.width}px`, device.viewport.width >= 640 ? side : !side, JSON.stringify(cols));
+  check(`${L} 4 nothing changed before Accept`, (await stored(page)) === before);
+  await shot('4-review');
+
+  // 5. Accept: one undo step.
+  await press(page.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.accept, exact: true }), device.touch);
+  await waitSaved(page);
+  check(`${L} 5 Accept writes the rewrite`, (await stemOf(page, 0))?.includes('supply of rice'), await stemOf(page, 0));
+  await shot('5-accepted');
+  await press(page.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.undo, exact: true }), device.touch);
+  await waitSaved(page);
+  check(`${L} 5 Undo puts the original back`, (await stemOf(page, 0))?.includes('demand for rice'), await stemOf(page, 0));
+  await press(page.getByRole('button', { name: w.done, exact: true }), device.touch);
+  await page.waitForTimeout(500);
+
+  // 6. The long question: Change the focus; the answer that no longer fits is flagged. Not on the
+  // iPhone: its editor's panels overlap the sheet and the Content list (pre-existing, STATUS).
+  if (device.mobile) console.log(`skip  ${L} 6 the long question (the iPhone editor layout is an open problem)`);
+  else {
+    await pick('lq', /rent ceiling/);
+    await page.waitForTimeout(600);
+    await press(chipFor('lq'), device.touch);
+    await page.waitForTimeout(500);
+    await press(page.locator('[data-verb="write.rewrite"]'), device.touch);
+    await page.getByTestId('rewrite-ask').waitFor();
+    await page.locator('[data-testid="rewrite-ask"] textarea').fill('a minimum wage in a labour market');
+    await press(page.getByRole('button', { name: w.run, exact: true }), device.touch);
+    await page.getByTestId('rewrite-review').waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(500);
+    check(`${L} 6 a long question's answer that no longer fits is flagged`, (await page.getByText(w.answerWarn, { exact: false }).count()) === 1);
+    await shot('6-long-question');
+    await press(page.getByRole('button', { name: w.done, exact: true }), device.touch);
+    await page.waitForTimeout(400);
+
+    // 7. The toolbar's ✦ AI on the whole paper: Rewrite greyed, its reason on the row.
+  }
+
+  // Clear the selection: the question panel's close button, beside its ✦ AI button.
+  await press(page.locator('aside [data-question-ai] + button').first(), device.touch);
+  await page.waitForTimeout(500);
+  const door = page.locator('[data-ai-door]');
+  if ((await door.count()) && (await door.first().isVisible())) {
+    await press(door.first(), device.touch);
+    await page.waitForTimeout(700);
+    const reason = page.locator('[data-verb="write.rewrite"] [data-reason]');
+    const scoped = await page.locator('[data-verb="write.rewrite"]').count();
+    check(`${L} 7 the toolbar's ✦ AI lists Rewrite question… (scope: what is selected)`, scoped === 1);
+    check(`${L} 7 on the whole paper it is greyed with "${w.reason}" on the row`, (await reason.count()) === 1 && (await reason.innerText()).includes(w.reason), String(await reason.count()));
+    await shot('7-toolbar-menu');
+    await page.keyboard.press('Escape');
+  } else {
+    check(`${L} 7 the toolbar's ✦ AI button is on screen`, false, 'not visible at this width');
+  }
+
+  check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
+  check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0 && relay.other.length === 0, [...relay.leaks, ...relay.other].join(' '));
+  await context.close();
+}
+
+try {
+  for (const name of ONLY) await run(name);
+} finally {
+  await browser.close();
+  stopServers();
+}
+console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
+process.exit(failures ? 1 : 0);

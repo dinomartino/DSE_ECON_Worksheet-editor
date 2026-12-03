@@ -5,6 +5,7 @@ import { uiLanguage } from '@/i18n/language';
 import { studioTrialOn } from '@/questionStudio/trial';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { registerVerb } from '../registry';
+import { dismissOpenedBar } from '../runStore';
 import type { AiVerb, VerbOutcome } from '../types';
 
 /**
@@ -25,6 +26,7 @@ export const studioVerb: AiVerb = {
   sendsLine: () => words().verbSends,
   async run(): Promise<VerbOutcome> {
     useWritePanel.getState().requestOpen();
+    dismissOpenedBar('create.studio');
     return { kind: 'nothing', summary: words().verbOpened };
   },
 };

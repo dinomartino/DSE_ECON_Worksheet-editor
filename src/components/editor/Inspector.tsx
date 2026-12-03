@@ -24,6 +24,8 @@ import { markPanelTarget } from './panelTarget';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages, TextKey } from '@/i18n/catalogue';
 import { INSPECTOR_MESSAGES } from './Inspector.messages';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
+import { QuestionAiChip } from '@/components/rewrite/QuestionAiChip';
 
 type M = Messages<typeof INSPECTOR_MESSAGES>;
 type Key = TextKey<typeof INSPECTOR_MESSAGES>;
@@ -298,6 +300,7 @@ export function Inspector({
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const selectedQuestionId = useWorksheetStore((s) => s.selectedQuestionId);
   const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
+  const readOnly = useWorksheetStore((s) => s.readOnly);
   const select = useWorksheetStore((s) => s.select);
   const selectElement = useWorksheetStore((s) => s.selectElement);
   const updateQuestion = useWorksheetStore((s) => s.updateQuestion);
@@ -431,6 +434,8 @@ export function Inspector({
             {plain(lang === 'zh-HK' ? definition.displayName.zh : definition.displayName.en)} · {m.marksCount(marks)}
           </span>
         </span>
+        {/* ✦ AI for this question (k-0687): the same menu as the page chip, at full size here. */}
+        {OWN_KEY_AI_ENABLED && !readOnly && <QuestionAiChip questionId={selected.id} variant="panel" />}
         <IconButton label={m.closeEditor} onClick={() => select(undefined)}>
           <CloseIcon size={14} />
         </IconButton>

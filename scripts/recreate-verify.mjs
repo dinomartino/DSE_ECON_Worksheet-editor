@@ -211,8 +211,8 @@ async function open(base, lang, reply = DRAWN, viewport = { width: 1440, height:
 }
 
 const WORDS = {
-  en: { screened: 'It holds only the page’s own words, such as “Go on to the next page”.', tryAnyway: 'Try anyway', recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate a picture as a diagram', verb: 'Recreate pictures as diagrams', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close', widened: 'The diagram is wider than the picture (320 px, not 120 px)' },
-  zh: { screened: '它只有頁面本身的文字，例如「轉下頁」。', tryAnyway: '仍要嘗試', recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 把圖片重繪為圖表', verb: '把圖片重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉', widened: '圖表比圖片闊（320 px，而非 120 px）' },
+  en: { screened: 'It holds only the page’s own words, such as “Go on to the next page”.', tryAnyway: 'Try anyway', recreate: '✦ Recreate as diagram', replace: 'Replace the picture', restore: 'Restore picture', discard: 'Discard', command: '✦ Recreate as diagram', verb: 'Recreate as diagram', photo: 'It is a photograph or a drawing, not a diagram.', close: 'Close', widened: 'The diagram is wider than the picture (320 px, not 120 px)' },
+  zh: { screened: '它只有頁面本身的文字，例如「轉下頁」。', tryAnyway: '仍要嘗試', recreate: '✦ 重繪為圖表', replace: '取代圖片', restore: '還原圖片', discard: '捨棄', command: '✦ 重繪為圖表', verb: '重繪為圖表', photo: '這是照片或插圖，不是圖表。', close: '關閉', widened: '圖表比圖片闊（320 px，而非 120 px）' },
 };
 
 const stored = (page) => page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC_ID);

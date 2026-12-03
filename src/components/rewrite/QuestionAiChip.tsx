@@ -11,8 +11,11 @@ import { REWRITE_MESSAGES } from './messages';
  * Rewrite question… highlighted. Screen only (`data-print-hide`, absolute so nothing moves),
  * drawn only on a page being typed on in a build with AI (the caller checks). Its hit area is
  * larger than it looks, for a finger on the iPad and iPhone.
+ *
+ * `variant="panel"`: the same door in the question's panel header (Inspector), which keeps its
+ * size when the page is zoomed far out (iPad Split View, iPhone: the sheet can draw at 19%).
  */
-export function QuestionAiChip({ questionId, shifted }: { questionId: string; shifted?: boolean }) {
+export function QuestionAiChip({ questionId, shifted, variant = 'page' }: { questionId: string; shifted?: boolean; variant?: 'page' | 'panel' }) {
   const m = useMessages(REWRITE_MESSAGES);
   return (
     <button
@@ -33,7 +36,7 @@ export function QuestionAiChip({ questionId, shifted }: { questionId: string; sh
           preselect: 'write.rewrite',
         });
       }}
-      className={`absolute -top-3 ${shifted ? 'right-24' : 'right-1'} z-20 inline-flex h-6 cursor-pointer select-none items-center rounded-md border border-accent/40 bg-surface-raised px-2 font-sans text-[11px] font-semibold leading-none text-accent-ink shadow-sm transition-colors duration-100 before:absolute before:-inset-2.5 before:content-[''] hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      className={`${variant === 'panel' ? 'relative h-8 shrink-0 px-2.5 text-[12px]' : `absolute -top-3 ${shifted ? 'right-24' : 'right-1'} z-20 h-6 px-2 text-[11px]`} inline-flex cursor-pointer select-none items-center rounded-md border border-accent/40 bg-surface-raised font-sans font-semibold leading-none text-accent-ink shadow-sm transition-colors duration-100 before:absolute before:-inset-2.5 before:content-[''] hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
     >
       {m.chip}
     </button>

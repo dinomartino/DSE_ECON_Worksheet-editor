@@ -237,6 +237,8 @@ function warningText(w: RewriteWarning, m: M, side: Side): string {
 function EntryCard({ entry, m }: { entry: ReviewEntry; m: M }) {
   const side = sideOf(useUiLanguage());
   const store = useRewrite.getState();
+  // Re-read on every history move, so Undo goes once a later edit retires it.
+  useWorksheetStore((s) => s.past.length + s.future.length * 1000);
   const { result, status } = entry;
   const proposal = result.kind === 'proposal' ? result.proposal : null;
   const changeBy = new Map((proposal?.changes ?? []).map((c) => [c.path, c]));

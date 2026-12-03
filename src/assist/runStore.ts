@@ -204,3 +204,15 @@ export function resetAiRunForTest(): void {
   retrying = null;
   useAiRun.setState({ phase: { kind: 'idle' } });
 }
+
+/**
+ * A verb that only opens its own dialog or tab (k-0687: Rewrite question…, Write new
+ * questions…) returns `nothing`; its bar line would sit behind the dialog, so it is taken
+ * down as soon as the run settles.
+ */
+export function dismissOpenedBar(verbId: string): void {
+  setTimeout(() => {
+    const phase = useAiRun.getState().phase;
+    if (phase.kind === 'review' && phase.verbId === verbId && phase.outcome.kind === 'nothing') useAiRun.getState().dismiss();
+  }, 0);
+}

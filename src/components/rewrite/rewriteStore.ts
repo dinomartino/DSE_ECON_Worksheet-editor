@@ -183,10 +183,19 @@ export const useRewrite = create<Store>((set, get) => {
     return applied > 0;
   }
 
-  /** Undoes the commit just made, only while it is still the latest. */
+  /**
+   * Undoes the commit just made, only while it is still the latest: judged by the history,
+   * not the document object, which a save may restamp outside history (the origin id, k-0558).
+   * Any later edit, Undo or Redo moves the history and retires it.
+   */
   const undoOfLatest = () => {
-    const committed = paper().worksheet;
-    const live = () => useWorksheetStore.getState().worksheet === committed;
+    const after = paper();
+    const depth = after.past.length;
+    const id = after.worksheet.id;
+    const live = () => {
+      const now = useWorksheetStore.getState();
+      return now.worksheet.id === id && now.past.length === depth && now.future.length === 0;
+    };
     return { live, run: () => void (live() && useWorksheetStore.getState().undo()) };
   };
 

@@ -4,6 +4,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { rewriteQuestions } from '@/rewrite';
 import { registerVerb } from '../registry';
+import { dismissOpenedBar } from '../runStore';
 import { assistMessages } from '../text';
 import type { AiVerb, VerbContext, VerbOutcome } from '../types';
 import { slotsOf } from './translateShared';
@@ -45,6 +46,7 @@ export const rewriteVerb: AiVerb = {
 
   async run(ctx): Promise<VerbOutcome> {
     openRewrite(rewriteIds(ctx));
+    dismissOpenedBar('write.rewrite');
     return { kind: 'nothing', summary: words().verbOpened };
   },
 };
