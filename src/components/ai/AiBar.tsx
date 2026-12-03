@@ -5,6 +5,7 @@ import { hasItems, useAiRun, type ReviewOutcome } from '@/assist/runStore';
 import type { ReviewItem, ReviewTone } from '@/assist/types';
 import { scrollPageTo } from '@/components/editor/panelRows';
 import { useMessages } from '@/i18n/language';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { BarButton, ErrorBody, RunningBody, Sparkle } from './barParts';
 import { COVERAGE_MESSAGES } from './coverageReport.messages';
@@ -128,7 +129,7 @@ export function AiBar() {
       <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4">
         <div
           role={phase.kind === 'error' ? 'alert' : 'status'}
-          aria-label={m.ai}
+          aria-label={OWN_KEY_AI_ENABLED ? m.ai : m.checksMenu}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || phase.kind === 'running') return;
             event.stopPropagation();

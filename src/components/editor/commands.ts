@@ -1,5 +1,5 @@
 import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
-import { openAi } from '@/assist/menuStore';
+import { openAi, openChecks } from '@/assist/menuStore';
 import { isMacPlatform } from '@/components/settings/shortcut';
 import { resolveMessages, sideOf, type Catalogue, type Messages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
@@ -227,6 +227,9 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
     );
     if (OWN_KEY_AI_ENABLED) {
       commands.push({ id: 'more:ai', label: pick(own, 'aiTools'), where: more, keywords: 'ai translate generate answers 翻譯', shortcut: key('J'), run: () => openAi() });
+    } else {
+      // A release build keeps the rules-only checks behind the same shortcut (k-0693).
+      commands.push({ id: 'more:checks', label: pick(own, 'checks'), where: more, keywords: 'check terms edb glossary 檢查 用詞 詞彙', shortcut: key('J'), run: () => openChecks() });
     }
     // ✦ Rewrite question (k-0687): the selected question, in a build with ✦ AI.
     const selected = store.selectedQuestionId;

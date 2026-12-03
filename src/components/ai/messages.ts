@@ -26,6 +26,15 @@ export const AI_UI_MESSAGES = defineMessages({
     zh: (n: number) => `AI 工具，${n} 項未翻譯`,
   },
 
+  // The release build's door (k-0693): the same button and menu with only the rules-only
+  // checks, so nothing here says AI.
+  checks: { en: 'Check', zh: '檢查' },
+  checksTitle: { en: (hint: string) => `Checks (${hint})`, zh: (hint: string) => `檢查（${hint}）` },
+  checksMenu: { en: 'Checks', zh: '檢查' },
+  checksSearch: { en: 'Search checks…', zh: '搜尋檢查…' },
+  checksSearchLabel: { en: 'Search checks', zh: '搜尋檢查' },
+  checksNoMatch: { en: (query: string) => `No check matches “${query}”`, zh: (query: string) => `沒有符合「${query}」的檢查` },
+
   // Menu
   searchPlaceholder: { en: 'Search AI actions…', zh: '搜尋 AI 功能…' },
   searchLabel: { en: 'Search AI actions', zh: '搜尋 AI 功能' },

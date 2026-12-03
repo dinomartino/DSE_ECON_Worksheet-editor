@@ -41,8 +41,9 @@ export function ImportCheckPanel({
   number: (q: number) => number | string;
   safe: number;
   stale: number;
-  /** The AI check's run and the provider it would go to (Settings → AI). */
-  ai: { run: AiRun; provider: string; configured: boolean; estimate?: CreditJob | null };
+  /** The AI check's run and the provider it would go to (Settings → AI); absent in a release
+   *  build, which shows the rules-only check alone (k-0693). */
+  ai?: { run: AiRun; provider: string; configured: boolean; estimate?: CreditJob | null };
   onApply: (finding: ImportFinding) => void;
   onSkip: (finding: ImportFinding) => void;
   onApplySafe: () => void;
@@ -80,7 +81,7 @@ export function ImportCheckPanel({
           <CloseIcon size={14} />
         </IconButton>
       </div>
-      <AiCheckRow {...ai} onAsk={onAskAi} onStop={onStopAi} />
+      {ai && <AiCheckRow {...ai} onAsk={onAskAi} onStop={onStopAi} />}
       {findings.length > 0 && (
         <ul className="min-h-[5.5rem] flex-1 divide-y divide-line overflow-y-auto border-t border-line">
           {findings.map((f) => {

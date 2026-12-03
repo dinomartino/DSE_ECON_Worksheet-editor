@@ -1,6 +1,7 @@
 'use client';
 
 import type { AiErrorInfo } from '@/ai/types';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { COPY_MESSAGES } from '@/components/translate/messages';
 import { useMessages } from '@/i18n/language';
 import { localizedErrorMessage } from './errorCopy';
@@ -24,11 +25,13 @@ export function BarButton({ primary = false, className = '', ...rest }: React.Bu
   );
 }
 
-export const Sparkle = () => (
-  <span aria-hidden className="shrink-0 text-[13px]">
-    ✦
-  </span>
-);
+/** The bar's ✦; none in a release build, whose bar only ever shows a rules-only check (k-0693). */
+export const Sparkle = () =>
+  OWN_KEY_AI_ENABLED ? (
+    <span aria-hidden className="shrink-0 text-[13px]">
+      ✦
+    </span>
+  ) : null;
 
 /** "Translating into 中文 ━━━ 3 of 12 Stop". */
 export function RunningBody({ label, done, total, onStop }: { label: string; done: number; total: number; onStop(): void }) {
