@@ -392,6 +392,8 @@ export const IMAGE_KEYS: ReadonlySet<string> = new Set([IMAGE_KEY, 'srcZh']);
 export const SCRAMBLED_KEYS: ReadonlySet<string> = new Set([
   'text',
   'tags',
+  // The paper's topic scope (k-0689): read like tags, so a known topic code stays and anything else is scrambled.
+  'topicScope',
   'name',
   // A past-paper copy's origin (`lineage.pastPaper`, k-0559): scrambled like any free text; the copy then reads as edited.
   'tag',
@@ -478,7 +480,7 @@ export function anonymiseWorksheet(worksheet: Worksheet, options: AnonymiseOptio
       if (key !== undefined && IMAGE_KEYS.has(key)) return noiseImage(value, (holder ?? {}) as Sized, random);
       if (key !== undefined && TIMESTAMP_KEYS.has(key)) return stamp;
       if (key !== undefined && KEPT_KEYS.has(key)) return value;
-      if (key === 'tags') return scrambleTag(value, random);
+      if (key === 'tags' || key === 'topicScope') return scrambleTag(value, random);
       return scrambleText(value, random);
     }
     // An array's items stand under the array's own key (`tags`, `cross`).

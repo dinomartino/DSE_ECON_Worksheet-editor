@@ -370,6 +370,12 @@ describe('anonymiseWorksheet', () => {
     expect(free).toHaveLength('mock 2026 Mr Chan'.length);
   });
 
+  it('keeps a topic scope\'s syllabus codes and scrambles anything else stored there (k-0689)', () => {
+    const copy = anonymise({ ...pictureDocument(), topicScope: ['C', 'J.trade', 'Mr Chan'] });
+    expect(copy.topicScope!.slice(0, 2)).toEqual(['C', 'J.trade']);
+    expect(copy.topicScope![2]).not.toContain('Chan');
+  });
+
   it('the hand-testing document: its invented school, names, email, phone and address are gone', () => {
     const original = parseWorksheet(readFileSync('test-fixtures/manual/mixed-for-anonymiser.json', 'utf8'));
     const file = stringifyWorksheet(anonymise(original));
