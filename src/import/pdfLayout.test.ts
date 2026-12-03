@@ -277,6 +277,51 @@ describe('findFigures', () => {
     const lines = raws([page([at('1. Study the graph below.', 42, 700), at('Figure 1', 170, 556), at('Explain the shift.', 42, 380)], { graphics: [{ kind: 'image', box }] })]);
     expect(lines).toContain('Figure 1');
   });
+
+  // A question laid out in a ruled table: "29." in the left column, the graph in the cell beside
+  // it, the options in rows below (k-0670 audit item 6: the crop took the whole table).
+  const optionsTable = (graphBottom: number) => {
+    const rows = [530, 510, 490, 470];
+    const items = [
+      at('29.', 46, 740),
+      ...rows.flatMap((y, k) => [at(`${'ABCD'[k]}.`, 46, y), at(['would lead to a larger post-tax Gini coefficient.', 'is a progressive tax.', 'is a regressive tax.', 'would not affect the Gini coefficient.'][k], 80, y)]),
+    ];
+    const rules = [
+      ...[760, graphBottom, 520, 500, 480, 460].map((y) => ({ kind: 'rule' as const, box: { x: 40, y, w: 520, h: 0.5 } })),
+      ...[40, 70, 560].map((x) => ({ kind: 'rule' as const, box: { x, y: 460, w: 0.5, h: 300 } })),
+    ];
+    return { items, rules };
+  };
+
+  it('cuts a picture in a ruled question table back to the picture, its options left as text', () => {
+    const { items, rules } = optionsTable(550);
+    const box = { x: 71, y: 551, w: 320, h: 208 };
+    const p = page(items, { graphics: [...rules, { kind: 'image', box }] });
+    expect(findFigures(p).figures).toEqual([box]);
+    const lines = raws([p]);
+    expect(lines.some((l) => l.includes('is a regressive tax.'))).toBe(true);
+  });
+
+  it('keeps a drawn graph’s own axes when it is cut out of the table', () => {
+    const { items, rules } = optionsTable(580);
+    const graphics = [
+      ...rules,
+      { kind: 'rule' as const, box: { x: 100, y: 582, w: 240, h: 0.5 } }, // x-axis, touching the cell's bottom border
+      { kind: 'rule' as const, box: { x: 100, y: 582, w: 0.5, h: 150 } }, // y-axis
+      { kind: 'shape' as const, box: { x: 101, y: 583, w: 200, h: 120 }, curved: true }, // the curves, from the axes
+    ];
+    expect(findFigures(page(items, { graphics })).figures).toEqual([{ x: 100, y: 582, w: 240, h: 150 }]);
+  });
+
+  it('never cuts a graph whose long axes hold only a caption: no table framed it', () => {
+    const graphics = [
+      { kind: 'rule' as const, box: { x: 60, y: 400, w: 300, h: 0.5 } }, // x-axis, far longer than the line drawn
+      { kind: 'rule' as const, box: { x: 60, y: 400, w: 0.5, h: 220 } }, // y-axis
+      { kind: 'shape' as const, box: { x: 60.5, y: 400.5, w: 80, h: 80 }, curved: true }, // a short PPF from the axes
+    ];
+    const items = [at('Figure 5', 200, 600)];
+    expect(findFigures(page(items, { graphics })).figures).toEqual([{ x: 60, y: 400, w: 300, h: 220 }]);
+  });
 });
 
 const image = (x: number, y: number, w = 200, h = 140) => ({ kind: 'image' as const, box: { x, y, w, h } });

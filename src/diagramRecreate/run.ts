@@ -26,6 +26,9 @@ interface Checked {
   lines: LineCheck;
 }
 
+/** diagramGen checks about what a question should show, not whether a copy matches its picture. */
+const NOT_FOR_COPIES: ReadonlySet<string> = new Set(['eq.none']);
+
 const errors = (issues: readonly DiagramIssue[]) => issues.filter((i) => i.level === 'error').length;
 
 /** A reply checked end to end: compiled at the picture's width, diagramGen's checks, then the picture's words and lines. */
@@ -40,7 +43,10 @@ export function checkReply(text: string, input: RecreateInput): Checked | null {
   // the truth and drop letters the words never name, where here the picture is the truth
   // and its words are checked below.
   const evaluated = evaluateSpec(spec, { sides: input.sides, key: '', question: '', widthPx: input.widthPx }, parsed.issues);
-  let issues: RecreateIssue[] = [...evaluated.issues];
+  // Not what a new question should mark either: a picture that marks no equilibrium has none to copy,
+  // and one that does prints its letter, which the word check holds the copy to (k-0670d sample: 6 of 21
+  // right copies were flagged for it alone or with a layout note).
+  let issues: RecreateIssue[] = evaluated.issues.filter((i) => !NOT_FOR_COPIES.has(i.code));
   const diagram = evaluated.compiled.diagram;
   // Only the arrows the picture draws: code adds one to every shift (k-0670 live run: three copies
   // had arrows their pictures did not). Per shift since k-0670c, and the layout checked again

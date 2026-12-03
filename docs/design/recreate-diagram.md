@@ -238,3 +238,71 @@ can now make one cold call or two cached ones (k-0670c's live run below).
 - Each call needs about 40 credits of balance before it starts.
 - Run: `EVAL_ONLY=@<ids> RECREATE_DIR=/root/mock-corpus/recreate/k0670c … evals/recreate.eval.ts`,
   then `scripts/recreate-score.test.ts` for the three numbers by kind.
+
+## Round 4: the sample run, two check fixes, the importer's boxes (k-0670d, u-zfiz)
+
+**Top-up.** 1,200 credits added to the dev test account through Mentor's own
+`ledger.ts:adjustCredits` (one `adjust` entry, note "k-0670 test top-up (u-zfiz)", dev
+database only): 32.58 → 1,232.58.
+
+**The run** (dev Mentor at b21df2d, `live2/` beside the sample):
+- 58 pictures asked (61, less the one run in round 3 and 2 the screen refuses free), in an
+  order that takes the kinds in turn so a cap still covers each one. Capped at 1,150: 51 ran
+  for 1,158.70 credits, 7 were not reached (6 supply and demand, 1 AD-AS). The account is at
+  73.89.
+- 33 pictures took one call (median 15.62 credits, 13.26–30.01); 18 took the repair turn
+  (median 34.84 for both calls), and only 5 of those 18 came back fixed. Input about 23.3k
+  tokens a call, 61% of it cached; median reply 284 output tokens. No call failed.
+
+**The three numbers** (`scripts/recreate-score.test.ts`, 54 scored: the 51, the round-3 call,
+the 2 refused free):
+
+| | With round 3's checks | With this round's |
+|---|---|---|
+| Silent wrong | 2 of 54 | 1 of 54 |
+| Right but flagged | 21 of 38 (55%) | 17 of 38 (45%) |
+| Credits per accepted copy | 31.31 | 31.31 |
+
+- **The one silent wrong left** is a Lorenz copy that is right by eye: the scorer counts no
+  lines on a Lorenz copy, and its rubric has no line count.
+- **By kind:** AD-AS 10 right of 11 (5 flagged); money market 5 of 5 (3 flagged); tax 7 of 7
+  (4 flagged); charts 4 of 4 (1 flagged); supply and demand 7 right of 12 run (3 flagged), 5
+  wrong but flagged; MC/MR 1 of 3; PPF 0 of 3 (all flagged); the flow figure flagged wrong.
+  Not diagrams: 4 of 6 refused or said so, 2 drawn and flagged.
+- **What the flags on right copies are now:** layout notes on the copy itself (names
+  touching 4, cut off 3, a name away from its curve 2), words the crop took in (marking-table
+  words, an option letter), and a few line and label errors the rubric does not count.
+
+**Two check fixes:**
+- A typeset prime is a prime: `D’` (U+2019) was never read as a label, so a copy that left
+  it out passed silent (`check.ts` `LABEL`).
+- Recreate drops diagramGen's `eq.none` ("no equilibrium is marked"). It is about what a new
+  question should show; a picture that marks an equilibrium prints its letter, which the word
+  check holds the copy to. It was 6 of the 21 flags on right copies, and the only flag on 4.
+
+**The importer's boxes (audit item 6, `pdfLayout.ts:findFigures`):**
+- A drawing set in a ruled table touches the cell borders, so the touching graphics took in
+  the whole table: a question laid out in cells, a graph above its options table.
+- Now such a group is cut back to its drawings, each with only the rules that stay by it
+  (within its box widened by a third). It is cut only when the whole box would hold text that
+  is no label and no caption (a sentence, an option row).
+- On the 950-picture corpus (`scripts/recreate-corpus.test.ts`, before and after), 18 pages
+  change:
+  - the regressive-tax graph is cut free of its options table;
+  - 8 diagrams the import used to drop with their table now come in (AD-AS, money market,
+    consumer surplus, three marking-scheme graphs, a growth chart, a tax-payment graph), and
+    a photo with its source line;
+  - two marking tables that were taken for pictures become smaller ones;
+  - a few small new boxes are not diagrams (a page-turn arrow, which the screen refuses;
+    clip art in a table; arrows in a table).
+- A caption alone never sets it off (a PPF whose long axes hold only "Figure 5" stayed whole).
+- **Not fixed:** the four page-tall boxes (one paper whose answer pages are all one table with
+  pictures in it) still take the page. The words inside boxes count 14 at 30 or more, as before.
+- The saved sample replies were made from the old crops; the new crops were not run live (the
+  account is at 73.89).
+
+**Open:**
+- Right copies flagged for layout (45%).
+- The repair turn: 18 calls for 5 fixes.
+- PPF copies, and two rays from the origin with different slopes.
+- The page-tall boxes.

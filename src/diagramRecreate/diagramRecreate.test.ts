@@ -117,6 +117,26 @@ describe('the copy against the picture’s words', () => {
     expect(checkWords(diagram, ['Output'], SEEN, 'zh').some((i) => i.code === 'recreate.wordMissing')).toBe(false);
   });
 
+  it('reads a typeset prime as a prime: D’ left off the copy fails (k-0670d sample)', () => {
+    expect(labelsOf(['D’', 'D′', "D'", 'S1’'])).toEqual(["D'", "S1'"]);
+    const spec = emptySpec('curves');
+    spec.xAxis = { en: 'Quantity', zh: '' };
+    spec.yAxis = { en: 'Price', zh: '' };
+    spec.curves = [{ id: 'd', role: 'demand', slope: 'normal', place: 'mid', label: 'D', through: [] }];
+    // The picture prints D at one end and D’ at the other; the copy prints D only, and the model did not say it saw D’.
+    const checked = checkReply(reply(spec, ['Price', 'Quantity', 'D']), input({ pictureWords: ['Price', 'D’', 'D', '0', 'Quantity'], pictureLines: [] }))!;
+    expect(checked.issues.find((i) => i.code === 'recreate.labelMissing')).toMatchObject({ level: 'error', vars: { names: ["D'"] } });
+  });
+
+  it('never asks a copy to mark an equilibrium its picture does not', () => {
+    const spec = demandRise();
+    spec.points = [];
+    const seen = ['Price', 'Quantity', 'S', 'D_0', 'D_1'];
+    const checked = checkReply(reply(spec, seen), input({ pictureWords: ['Price', 'S', 'D0', 'D1', 'Quantity'] }))!;
+    expect(checked.block).not.toBeNull();
+    expect(checked.issues.map((i) => i.code)).not.toContain('eq.none');
+  });
+
   it('leaves out the shift arrows code adds when the picture draws none', () => {
     const withArrows = checkReply(reply(demandRise(), SEEN), input())!.block!.diagram;
     expect(withArrows.arrows.length).toBeGreaterThan(0);

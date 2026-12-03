@@ -23,7 +23,7 @@ import type { LineCheck, RecreateIssue } from './types';
  */
 
 /** A label: a symbol the paper prints on a figure (D, S₁, Q_2, Pc, MC, LRAS, E0, a), not a word. */
-const LABEL = /^(?:[A-Z]{1,5}|[A-Z][a-z]|[a-z])(?:_\{?[0-9a-z]{1,2}\}?|[0-9]{1,2}|[₀-₉]{1,2})?['′]?$/;
+const LABEL = /^(?:[A-Z]{1,5}|[A-Z][a-z]|[a-z])(?:_\{?[0-9a-z]{1,2}\}?|[0-9]{1,2}|[₀-₉]{1,2})?['′’]?$/;
 /** The origin is drawn by every diagram, labelled or not. */
 const ORIGIN = new Set(['0', 'O']);
 /** Words too common to check. */

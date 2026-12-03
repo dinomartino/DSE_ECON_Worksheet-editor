@@ -467,6 +467,11 @@ a version heading is edited afterwards.
   <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
 
 ### Fixed
+- **A picture in a bordered table comes in as the picture alone.** Some papers set each question
+  in a table, with the graph in one cell and the options in rows below. Import used to take the
+  whole table as the picture, options and all, so the options were lost as text. Now the picture
+  is cut back to its own drawing and axes, and the options and other text come in as text.
+  <!-- zh: **放在有框表格內的圖片，匯入後只保留圖片本身。** 有些試卷把每題放在表格內，圖表在其中一格，選項在下面幾行。以往匯入時會把整個表格連同選項當成一張圖片，選項因而不能匯入為文字。現在圖片只保留圖表本身及坐標軸，選項及其他文字會匯入為文字。 -->
 - **A watermark or white text boxes no longer hide a PDF's questions.** Some papers print a faint
   logo across every page, or set each paragraph on a white box. Import used to take these for
   pictures: an MC question's options went into a picture, and real diagrams under the watermark

@@ -233,6 +233,68 @@ function textRuns(items: readonly PdfItem[]): PdfItem[][] {
 }
 
 /**
+ * A rule that stays by a drawing (an axis, a tick, a guide), not a border that runs far past
+ * it: it lies within the drawing's box widened by a third of its size (24 pt at least).
+ */
+function staysBy(core: PdfBox, r: PdfBox): boolean {
+  const dx = Math.max(24, core.w * 0.35);
+  const dy = Math.max(24, core.h * 0.35);
+  return r.x >= core.x - dx && r.x + r.w <= core.x + core.w + dx && r.y >= core.y - dy && r.y + r.h <= core.y + core.h + dy;
+}
+
+/**
+ * A drawing set in a ruled table (a question laid out in cells, a graph above its options
+ * table) touches the cell borders, so the touching graphics take in the whole table and its
+ * text (k-0670 audit item 6). Cut such a group back to its drawings, each cluster with the
+ * rules that stay by it, when the whole box would hold text that is no label (a sentence, an
+ * option) outside them. Null when there is nothing to cut: the group stays whole.
+ */
+function framedDrawings(
+  group: readonly PdfGraphic[],
+  whole: PdfBox,
+  isDrawing: (g: PdfGraphic) => boolean,
+  prose: readonly PdfItem[][],
+): Array<{ box: PdfBox; core: PdfBox }> | null {
+  const rules = group.filter((g) => g.kind === 'rule');
+  const drawings = group.filter((g) => g.kind !== 'rule' && isDrawing(g));
+  if (!rules.length || !drawings.length || group.some((g) => g.placed)) return null;
+  const centre = (run: PdfItem[]) => ({ x: (run[0].x + right(run[run.length - 1])) / 2, y: run[0].y + run[0].size * 0.3 });
+  const stray = prose.filter((run) => {
+    const c = centre(run);
+    return contains(whole, c.x, c.y);
+  });
+  if (!stray.length) return null;
+
+  // Drawings that touch are one cluster, as the whole group was, but with no rule between them.
+  const parent = drawings.map((_, k) => k);
+  const find = (k: number): number => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  for (let a = 0; a < drawings.length; a++) for (let b = a + 1; b < drawings.length; b++) if (overlaps(drawings[a].box, drawings[b].box, 3)) parent[find(a)] = find(b);
+  const clusters = new Map<number, PdfBox>();
+  drawings.forEach((g, k) => clusters.set(find(k), clusters.has(find(k)) ? union(clusters.get(find(k))!, g.box) : g.box));
+
+  const out: Array<{ box: PdfBox; core: PdfBox }> = [];
+  for (const core of clusters.values()) {
+    let box = core;
+    for (let grown = true; grown; ) {
+      grown = false;
+      for (const r of rules) {
+        if (!overlaps(box, r.box, 3) || !staysBy(core, r.box)) continue;
+        const next = union(box, r.box);
+        if (next.w !== box.w || next.h !== box.h) grown = true;
+        box = next;
+      }
+    }
+    out.push({ box, core });
+  }
+  // Only worth it when the text that is no label falls outside every cut box.
+  const kept = stray.filter((run) => {
+    const c = centre(run);
+    return out.some((o) => contains(o.box, c.x, c.y, 2));
+  });
+  return kept.length < stray.length ? out : null;
+}
+
+/**
  * Picture regions: images, and clusters of paths with a drawing in them (a curve or slant,
  * or a filled shape with no text on it). Rules alone are table borders and answer lines;
  * a path behind text is a shaded cell or a frame. A region that covers most of a page
@@ -261,33 +323,46 @@ export function findFigures(page: PdfPage): { figures: PdfBox[]; rules: PdfBox[]
   const groups = new Map<number, PdfGraphic[]>();
   for (let k = 0; k < drawn.length; k++) groups.set(find(k), [...(groups.get(find(k)) ?? []), drawn[k]]);
 
-  const figures: PdfBox[] = [];
-  const placed: boolean[] = [];
-  for (const group of groups.values()) {
-    if (!group.some(isDrawing)) continue;
-    const box = group.map((g) => g.box).reduce(union);
-    if (box.w < 24 || box.h < 24) continue;
-    const inside = page.items.filter((it) => it.str.trim() && contains(box, it.x + it.w / 2, it.y + it.size * 0.3));
-    if (box.w * box.h > area * 0.5 && inside.length > 0) continue;
-    // Text covering much of it: a table or a text box with a border, not a picture.
-    if (inside.reduce((sum, it) => sum + it.w * it.size, 0) > box.w * box.h * 0.2) continue;
-    figures.push(box);
-    placed.push(group.every((g) => g.placed));
-  }
-  // Grow each figure by the axes beside it, then once by its short labels ("P", "Quantity",
-  // "0"), so a crop shows them and they stay out of the text. A label is judged with the
-  // items it runs on with: never one that starts with a label ("A. …"), a caption
-  // ("Figure 1"), a sentence ("Study the graph below.") or a marked line. Labels never chain.
-  const labels = textRuns(page.items).filter((run) => {
+  // A label is judged with the items it runs on with: never one that starts with a label
+  // ("A. …"), a caption ("Figure 1"), a sentence ("Study the graph below.") or a marked line.
+  const runs = textRuns(page.items);
+  const isLabelRun = (run: PdfItem[]) => {
     const t = run.map((it) => it.str).join('').trim();
     return t.length <= 24 && !run.some((it) => it.rotated) && !parseLabel(labelZone(t)) && !isCaption(t) && !NOT_A_LABEL.test(t);
-  }).flat();
+  };
+  // Text that is no label and no caption: a caption ("Figure 5") sits by its picture, never in a table round it.
+  const prose = runs.filter((run) => !isLabelRun(run) && !isCaption(run.map((it) => it.str).join('').trim()));
+
+  const figures: PdfBox[] = [];
+  const placed: boolean[] = [];
+  /** A figure cut out of a table that framed it (k-0670 audit item 6): its drawings alone, which its rules must stay by. */
+  const cores: Array<PdfBox | undefined> = [];
+  for (const group of groups.values()) {
+    if (!group.some(isDrawing)) continue;
+    const whole = group.map((g) => g.box).reduce(union);
+    const cut = framedDrawings(group, whole, isDrawing, prose);
+    for (const { box, core } of cut ?? [{ box: whole, core: undefined }]) {
+      if (box.w < 24 || box.h < 24) continue;
+      const inside = page.items.filter((it) => it.str.trim() && contains(box, it.x + it.w / 2, it.y + it.size * 0.3));
+      if (box.w * box.h > area * 0.5 && inside.length > 0) continue;
+      // Text covering much of it: a table or a text box with a border, not a picture.
+      if (inside.reduce((sum, it) => sum + it.w * it.size, 0) > box.w * box.h * 0.2) continue;
+      figures.push(box);
+      placed.push(group.every((g) => g.placed));
+      cores.push(core);
+    }
+  }
+  // Grow each figure by the axes beside it, then once by its short labels ("P", "Quantity",
+  // "0"), so a crop shows them and they stay out of the text. Labels never chain.
+  const labels = runs.filter(isLabelRun).flat();
   for (let k = 0; k < figures.length; k++) {
     if (placed[k]) continue;
+    const core = cores[k];
     for (let grown = true; grown; ) {
       grown = false;
       for (const r of rules) {
         if (r.w > page.width * 0.6 || r.h > page.height * 0.6 || !overlaps(figures[k], r, 12)) continue;
+        if (core && !staysBy(core, r)) continue;
         const next = union(figures[k], r);
         if (next.w !== figures[k].w || next.h !== figures[k].h) grown = true;
         figures[k] = next;
