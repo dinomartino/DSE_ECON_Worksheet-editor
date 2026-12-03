@@ -102,3 +102,16 @@ describe('the Language switch', () => {
     expect(appSettings.read(LANGUAGE_SETTINGS).ui).toBe('en');
   });
 });
+
+describe('the Topics field (k-0689)', () => {
+  it('starts on all topics, for one paper and for a mock set, and says it is not printed', () => {
+    for (const type of TYPES) {
+      const markup = render(type);
+      expect(markup).toContain('data-topic-scope');
+      expect(markup).toContain('All topics');
+      expect(markup).toContain('Not printed.');
+      expect(markup).not.toContain('data-scope-picker');
+    }
+  });
+});
+

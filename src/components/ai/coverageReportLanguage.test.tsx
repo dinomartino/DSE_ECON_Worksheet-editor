@@ -80,3 +80,26 @@ describe('the last pick is remembered on this device (k-0503)', () => {
     expect(() => writeReportLanguage('zh')).not.toThrow();
   });
 });
+
+describe('a report counted within the paper\'s topic scope (k-0689)', () => {
+  const scoped = (language: 'en' | 'zh') =>
+    setResult({ language, title: 'Mock', scope: 'set', at: '2026-11-23T00:00:00Z', pageSize: 'A4', topics: ['C'] }, [
+      { paper: 1, title: 'P1', results: [result('1', 'C.ped')], sent: 1 },
+      { paper: 2, title: 'P2', results: [result('1', 'J.trade')], sent: 1 },
+    ]);
+
+  it('says what it counted within and lists the places outside, in the report\'s words', () => {
+    const html = renderToStaticMarkup(<CoverageReportSheets coverage={scoped('en')} />);
+    expect(html).toContain('this paper’s topics (C)');
+    expect(html).toContain('Counted within this paper’s topics: C.');
+    expect(html).toContain('Outside this paper’s topics: P2 Q1.');
+    expect(html).not.toContain('Counted with the Compulsory Part');
+    const zh = renderToStaticMarkup(<CoverageReportSheets coverage={scoped('zh')} />);
+    expect(zh).toContain('只計算這份試卷的課題範圍：C。');
+  });
+
+  it('without a scope it reads as before', () => {
+    const html = renderToStaticMarkup(<CoverageReportSheets coverage={paperIn('en')} />);
+    expect(html).not.toContain('this paper’s topics');
+  });
+});

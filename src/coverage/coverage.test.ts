@@ -8,7 +8,10 @@ import { qualityWorksheet } from '@/quality/testKit';
 import { scriptedClient } from '@/translate/testKit';
 import { buildPayload, COVERAGE_SCHEMA, leadSide, parsePicks } from './prompt';
 import { COVERAGE_MARKER, syllabusList } from './promptText';
-import { buildReport, marksText, percent } from './report';
+import { buildReport, gaps, marksText, percent, topicTally } from './report';
+import { coverageRecord, setResult } from './result';
+import { scopeKeyPoints, unionScope } from '@/model/topicScope';
+import skillScoped from '@/test/coverage/skill-scoped.json';
 import { chunkQuestions, fileName, runCoverage, validatePicks } from './run';
 import type { CoverageDeps, QuestionResult } from './types';
 
@@ -21,6 +24,23 @@ const item = (key: string, code: string, extra: Record<string, string> = {}) => 
   key, code, weight: 'main', band: 'apply', conf: 'high', why: 'Because.', outside: '', ...extra,
 });
 const reply = (items: object[]) => JSON.stringify({ items });
+
+/** Deep equality with numbers to 9 places: the skill computes in Python floats. */
+function expectSame(got: unknown, want: unknown, at: string): void {
+  if (typeof want === 'number') {
+    expect(typeof got, at).toBe('number');
+    expect(got as number, at).toBeCloseTo(want, 9);
+  } else if (Array.isArray(want)) {
+    expect(Array.isArray(got), at).toBe(true);
+    expect((got as unknown[]).length, at).toBe(want.length);
+    want.forEach((w, i) => expectSame((got as unknown[])[i], w, `${at}[${i}]`));
+  } else if (want && typeof want === 'object') {
+    expect(Object.keys(got as object).sort(), at).toEqual(Object.keys(want).sort());
+    for (const [k, w] of Object.entries(want)) expectSame((got as Record<string, unknown>)[k], w, `${at}.${k}`);
+  } else {
+    expect(got, at).toEqual(want);
+  }
+}
 
 /** A scratch run that records what was written and whether it was disposed. */
 async function watchedScratch() {
@@ -213,6 +233,79 @@ describe('the report', () => {
     const chosen = buildReport(results, 2, 'EL1');
     expect(chosen.elective.counted).toBe('EL1');
     expect(chosen.breadth.keyPoints.hit).toBe(1);
+  });
+
+  describe('within the paper\'s topic scope (k-0689)', () => {
+    const results = [
+      result('1', [['', 2, [['C.ped#revenue', 2]]]]),
+      result('2', [['(a)', 4, [['J.trade', 2]]], ['(b)', 3, [['C.pes', 2], ['J.trade', 1]]]]),
+    ];
+    const scope = scopeKeyPoints(['C'])!;
+
+    it('counts only the scope\'s key points: breadth, hours, gaps', () => {
+      const report = buildReport(results, 2, 'auto', scope);
+      expect(report.breadth.keyPoints).toEqual({ hit: 2, of: 11 });
+      expect(report.breadth.hours.of).toBeCloseTo(32, 9);
+      expect(report.scope).toEqual([...scope]);
+      const c = report.topics.find((t) => t.code === 'C')!;
+      expect(c.counted).toBe(true);
+      expect(c.hoursShare).toBeCloseTo(1, 9);
+      expect(topicTally(c)).toEqual({ hit: 2, of: 11 });
+      expect(gaps(report).flatMap((g) => g.keyPoints.map((k) => k.code))).toHaveLength(9);
+      expect(gaps(report).every((g) => g.topic.code === 'C')).toBe(true);
+    });
+
+    it('shows a topic outside it that the paper tests as not counted, and lists the places', () => {
+      const report = buildReport(results, 2, 'auto', scope);
+      const j = report.topics.find((t) => t.code === 'J')!;
+      expect(j.counted).toBe(false);
+      expect(j.keyPoints.find((k) => k.code === 'J.trade')).toMatchObject({ hit: true, counted: false });
+      expect(report.topics.map((t) => t.code)).toEqual(['C', 'J']);
+      // (b)'s main pick is C.pes, inside: only 2(a) is outside.
+      expect(report.outside).toEqual([{ at: '2(a)' }]);
+    });
+
+    it('a report without one is the usual rule, unchanged', () => {
+      const plain = buildReport(results, 2);
+      expect(plain.scope).toBeUndefined();
+      expect(plain.outside).toBeUndefined();
+      expect(plain.breadth.keyPoints.of).toBe(49);
+      expect(plain.topics.flatMap((t) => t.keyPoints).some((k) => 'counted' in k)).toBe(false);
+    });
+
+    it('counts exactly as the coverage skill\'s --scope does (its own output, frozen)', () => {
+      for (const c of skillScoped.cases) {
+        const got = buildReport(c.results as QuestionResult[], c.sent, 'auto', new Set(c.scope));
+        const { scope: _scope, outside: _outside, ...shared } = got;
+        void _scope;
+        void _outside;
+        expectSame(shared, c.report, c.name);
+      }
+    });
+
+    it('a saved check keeps the scope it ran with and reopens within it', () => {
+      const base = { language: 'en' as const, title: 'P', scope: 'paper' as const, at: '2026-12-03T00:00:00.000Z', pageSize: 'A4' as const, topics: ['C'] };
+      const record = coverageRecord({ ...base, id: 'r1' }, [{ worksheetId: 'w', title: 'P', sent: 2, fingerprint: 'f', results }]);
+      expect(record.topics).toEqual(['C']);
+      const again = coverageFromSaved(record);
+      expect(again.topics).toEqual(['C']);
+      expect(again.report.breadth.keyPoints).toEqual({ hit: 2, of: 11 });
+      const { topics: _topics, ...older } = record;
+      void _topics;
+      expect(coverageFromSaved(older).report.breadth.keyPoints.of).toBe(49);
+    });
+
+    it('a whole set counts within every paper\'s scope together; one paper on all topics makes it all', () => {
+      expect(unionScope([['C'], ['J.trade']])).toEqual(['C', 'J.trade']);
+      expect(unionScope([['C'], undefined])).toBeUndefined();
+      const set = setResult({ language: 'en', title: 'S', scope: 'set', at: '2026-12-03T00:00:00.000Z', pageSize: 'A4', topics: ['C', 'J.trade'] }, [
+        { paper: 1, title: 'P1', results: results.slice(0, 1), sent: 1 },
+        { paper: 2, title: 'P2', results: results.slice(1), sent: 1 },
+      ]);
+      expect(set.report.breadth.keyPoints).toEqual({ hit: 3, of: 12 });
+      expect(set.papers!.map((p) => p.report.breadth.keyPoints.of)).toEqual([12, 12]);
+      expect(set.report.outside).toEqual([]);
+    });
   });
 
   it('formats without false precision', () => {

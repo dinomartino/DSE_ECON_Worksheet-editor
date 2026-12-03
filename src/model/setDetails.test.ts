@@ -113,3 +113,28 @@ describe('shared details: writing and comparing', () => {
     expect(startingDetails([p1, other]).school?.en).toBe('St Mary College');
   });
 });
+
+describe('shared details: the topic scope (k-0689)', () => {
+  it('reads each paper\'s scope, writes one to every paper, and all topics clears it', () => {
+    const { chosen, blank } = mock();
+    expect(paperDetails(chosen).topics).toBeUndefined();
+    const scoped = [chosen, blank].map((paper) => withDetails(paper, { topics: ['C', 'J.trade'] }));
+    expect(scoped.map((paper) => paper.topicScope)).toEqual([['C', 'J.trade'], ['C', 'J.trade']]);
+    expect(paperDetails(scoped[0]).topics).toEqual(['C', 'J.trade']);
+    expect(withDetails(scoped[0], { topics: ['C', 'J.trade'] })).toBe(scoped[0]);
+    expect('topicScope' in withDetails(scoped[0], { topics: null })).toBe(false);
+    expect(withDetails(chosen, { classes: ['6A'] }).topicScope).toBeUndefined();
+  });
+
+  it('two papers with different scopes drift, the newest paper\'s offered (all topics as null)', () => {
+    const { chosen, blank } = mock();
+    const p1 = at(withDetails(chosen, { topics: ['C'] }), 5);
+    const p2 = at(blank, 1);
+    const drift = detailDrift([p1, p2]).find((d) => d.field === 'topics')!;
+    expect(drift.suggestion).toEqual(['C']);
+    expect(drift.values.map((v) => v.placeholder)).toEqual([false, true]);
+    expect(detailDrift([at(blank, 9), p1]).find((d) => d.field === 'topics')!.suggestion).toBeNull();
+    expect(detailDrift([p1, at(withDetails(blank, { topics: ['C'] }), 2)]).some((d) => d.field === 'topics')).toBe(false);
+    expect(startingDetails([p1, p2]).topics).toEqual(['C']);
+  });
+});
