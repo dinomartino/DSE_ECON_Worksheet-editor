@@ -34,7 +34,7 @@ import { ReviewPreview, type FigureActions, type PreviewCard } from './ReviewPre
 import { ChromeReview } from './ChromeReview';
 import { importedMarks } from './fileImport';
 import { ImportCheckPanel } from './ImportCheckPanel';
-import { isPaused } from '@/assist/paused';
+import { importRulesCheckShown, isPaused } from '@/assist/paused';
 import { runAiCheck } from '@/importCheck/ai';
 import { aiBarLabel, type AiRun } from '@/importCheck/aiSummary';
 import { depsError } from '@/assist/fillRules';
@@ -583,8 +583,9 @@ export function ReviewStep({
         onNext={goTo}
         onLanguage={setAllLanguage}
         onUndo={undoLast}
-        // Paused with ✦ AI → Check import (`PAUSED_VERBS`): one switch hides both doors.
-        checkLabel={isPaused('check.import') ? undefined : cm.checkImport}
+        // Paused with ✦ AI → Check import (`PAUSED_VERBS`): one switch hides both doors. A release
+        // build keeps the rules-only check and drops the AI one (k-0693, `importRulesCheckShown`).
+        checkLabel={importRulesCheckShown() ? cm.checkImport : undefined}
         checkTitle={cm.checkImportTitle}
         checkOpen={checkOpen}
         onCheck={() => {
@@ -603,7 +604,7 @@ export function ReviewStep({
           number={(q) => analysis.outline.questions[q]?.number ?? q + 1}
           safe={safe.length}
           stale={result.stale ?? 0}
-          ai={{ run: aiRun, provider: aiStatus.preset.label, configured: aiStatus.configured, estimate: aiEstimate }}
+          ai={isPaused('check.import') ? undefined : { run: aiRun, provider: aiStatus.preset.label, configured: aiStatus.configured, estimate: aiEstimate }}
           onApply={applyFinding}
           onSkip={(f) => setSkipped((all) => new Set([...all, f.id]))}
           onApplySafe={applySafe}

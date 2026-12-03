@@ -290,22 +290,15 @@ a version heading is edited afterwards.
   page numbers. Topic and key point names stay in the paper's language. A report starts in the
   paper's language; after that, the app remembers the language you chose last on that device.
   <!-- zh: **可選擇課程覆蓋報告 PDF 的語言。** 「下載報告（PDF）」旁的「報告語言」English／中文，決定報告的標題、數據、總覽、備註、日期及頁碼使用的語言；課題及學習要點名稱仍按試卷的語言。報告最初按試卷的語言，之後會在該部裝置記住你上次的選擇。 -->
-- **Check an import against its file, and fix what it got wrong.** In the import review, Check
-  import compares the questions with the Word or PDF file and lists what went wrong, question by
-  question: words missing or garbled, symbols from a symbol font, page numbers, "Turn over" and
-  picture credits left in the text, marks still in the words or missing, options read as one,
-  tables read as text, pictures missing or in the wrong question, Chinese on the English side, and
-  diagrams drawn with Word shapes that could not come in. Each one shows the words as they are and
-  as they will be, with Apply and Skip; Apply all safe fixes does the ones that need no judgement.
-  Fixes change the import before you save, and ⌘Z takes them back. ✦ AI check, always on the
-  review bar, sends each question with its part of the file to the AI provider in Settings → AI
-  for what the rules cannot see. It shows how far it has got and roughly how long is left, then
+- **✦ AI check an import against its file.** ✦ AI check, always on the import review bar, sends
+  each question with its part of the file to the AI provider in Settings → AI for what Check
+  import's rules cannot see. It shows how far it has got and roughly how long is left, then
   always says what came of it: no problems found, or what it found, with a few lines on what it
   checked; when it cannot run (no key, Gemini without a VPN, no answer) it says why. It can only
   suggest the file's own words or marks, and nothing changes until you apply it.
   On a paper you have already imported, ✦ AI → Check import does the same (it asks for the file
   when the paper was imported before you opened the app), each fix one step of Undo.
-  <!-- zh: **把匯入的試卷與原檔案比較，修正出錯的地方。** 在匯入的檢查步驟中，按「檢查匯入」會把題目與 Word 或 PDF 檔案比較，逐題列出出錯的地方：缺少或亂碼的文字、符號字型的符號、殘留在文字中的頁碼、「請翻頁」和圖片來源說明、仍在文字中或缺少的分數、被讀成一個的選項、被讀成文字的表格、缺少或放錯題目的圖片、放在英文一邊的中文，以及無法匯入、用 Word 圖形繪畫的圖。每項都會顯示文字現在和修正後的樣子，並有「套用」及「略過」；「套用全部安全修正」會處理不需判斷的項目。修正會在儲存前改動匯入內容，⌘Z 可取消。檢查步驟頂部一直顯示的「✦ AI 檢查」會把每條題目及檔案中相應的部分傳送到「設定 → AI」中的 AI 服務，找出規則看不到的問題。檢查時會顯示進度及大約尚餘的時間，完成後一定會交代結果：沒有發現問題，或發現了甚麼，並以數行說明檢查了甚麼；無法執行時（沒有 API key、未開 VPN 使用 Gemini、沒有回應）會說明原因。AI 只能建議檔案本身的文字或分數，你按「套用」前不會有任何改動。已匯入的試卷可用 ✦ AI →「檢查匯入」做同樣的檢查（如試卷在開啟程式前已匯入，會要求選擇檔案），每項修正都可逐步復原。 -->
+  <!-- zh: **以 ✦ AI 把匯入的試卷與原檔案比較。** 匯入檢查步驟頂部一直顯示的「✦ AI 檢查」會把每條題目及檔案中相應的部分傳送到「設定 → AI」中的 AI 服務，找出「檢查匯入」的規則看不到的問題。檢查時會顯示進度及大約尚餘的時間，完成後一定會交代結果：沒有發現問題，或發現了甚麼，並以數行說明檢查了甚麼；無法執行時（沒有 API key、未開 VPN 使用 Gemini、沒有回應）會說明原因。AI 只能建議檔案本身的文字或分數，你按「套用」前不會有任何改動。已匯入的試卷可用 ✦ AI →「檢查匯入」做同樣的檢查（如試卷在開啟程式前已匯入，會要求選擇檔案），每項修正都可逐步復原。 -->
 - **Claude keys pay less for repeated instructions, and AI costs are recorded per task.** With your own Anthropic (Claude) key, the fixed instructions each AI task sends (diagram rules, translation rules, the question writer's rules) are now marked for Anthropic's prompt cache, so a second request within five minutes reads them at a tenth of the price. Every AI request now says which task it is for (picking the key point, writing, checking answers, diagrams, translating, …), so DSEcon Mentor credits are recorded by task instead of "other", and the editor keeps a small log of the tokens and credits each task used (token counts only, never your paper).
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
@@ -492,6 +485,26 @@ a version heading is edited afterwards.
   headings; every page of the report, in English or 中文, has each heading and row once.
   <!-- zh: **下載課程覆蓋報告不再出現警告。** 將課程覆蓋報告下載為 PDF 時，程式的開發者主控台不再顯示表格標題重複的錯誤訊息；無論以英文或中文製作，報告每一頁的標題和每一行都只出現一次。 -->
 
+## 0.11.2 — 2026-12-03
+
+### Added
+- **Check an import against its file, and fix what it got wrong.** In the import review, Check
+  import compares the questions with the Word or PDF file and lists what went wrong, question by
+  question: words missing or garbled, symbols from a symbol font, page numbers, "Turn over" and
+  picture credits left in the text, marks still in the words or missing, options read as one,
+  tables read as text, pictures missing or in the wrong question, Chinese on the English side, and
+  diagrams drawn with Word shapes that could not come in. Each one shows the words as they are and
+  as they will be, with Apply and Skip; Apply all safe fixes does the ones that need no judgement.
+  Fixes change the import before you save, and ⌘Z takes them back. It runs on your computer and
+  sends nothing anywhere.
+  <!-- zh: **把匯入的試卷與原檔案比較，修正出錯的地方。** 在匯入的檢查步驟中，按「檢查匯入」會把題目與 Word 或 PDF 檔案比較，逐題列出出錯的地方：缺少或亂碼的文字、符號字型的符號、殘留在文字中的頁碼、「請翻頁」和圖片來源說明、仍在文字中或缺少的分數、被讀成一個的選項、被讀成文字的表格、缺少或放錯題目的圖片、放在英文一邊的中文，以及無法匯入、用 Word 圖形繪畫的圖。每項都會顯示文字現在和修正後的樣子，並有「套用」及「略過」；「套用全部安全修正」會處理不需判斷的項目。修正會在儲存前改動匯入內容，⌘Z 可取消。檢查在你的電腦上進行，不會傳送任何內容。 -->
+
+### Fixed
+- **The EDB term check is back.** Press **Check** in the toolbar (or ⌘J, Ctrl+J on Windows, or
+  ⌘K → Checks: EDB terms) to check your paper's English and 中文 terms against the EDB glossary,
+  as before. It runs on your computer and sends nothing anywhere.
+  <!-- zh: **EDB 用詞檢查回來了。** 按工具列的「檢查」（或 ⌘J、Windows 上的 Ctrl+J，或 ⌘K →「檢查：EDB 用詞」），即可像以前一樣按 EDB 詞彙表檢查試卷的英文及中文用詞。檢查在你的電腦上進行，不會傳送任何內容。 -->
+
 ## 0.11.1 — 2026-12-03
 
 ### Added
@@ -607,11 +620,6 @@ a version heading is edited afterwards.
   at the same place and every column of answers reads straight down. The same with "% correct"
   shown, on screen, in Word and in the PDF, in English, 中文 and both.
   <!-- zh: **MC「方格」中的答案字母對齊。** 每格的題號現在靠右排在答案之前，所以「1. **C**」、「12. **C**」和「100. **C**」的字母都在同一位置，每一行的答案上下對齊。顯示「答對百分比」時亦一樣；屏幕、Word 及 PDF 都一樣，英文、中文及中英對照皆適用。 -->
-- **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
-  and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu and the
-  AI & translation settings stay out of sight until AI comes back together with DSEcon Mentor
-  credits. Nothing is deleted, and a key you saved is never sent anywhere.
-  <!-- zh: **✦ AI 選單暫時隱藏。** ✦ AI 按鈕、⌘J、指令搜尋與右鍵選單的 AI 項目、文字框旁的翻譯按鈕、題庫的 AI 選單，以及「AI 與翻譯」設定，在 AI 連同 DSEcon Mentor 點數重新推出前不會顯示。沒有刪除任何內容，已儲存的金鑰不會被傳送到任何地方。 -->
 - **A picture or graph inside a question's text has a blank line above and below it.** When a
   diagram sits between two parts of a question (DSE 2021 Paper 1 Q23's production chain, a graph
   between a part's lines), the page, Word, PDF, the copied question and the bank cards now leave

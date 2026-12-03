@@ -16,5 +16,7 @@ export const COMMAND_PALETTE_MESSAGES = defineMessages({
   exportJson: { en: 'Export the worksheet file (.json)', zh: '匯出工作紙檔案（.json）' },
   settings: { en: 'Settings', zh: '設定' },
   aiTools: { en: 'AI tools', zh: 'AI 工具' },
+  // A release build's ⌘K door to the rules-only checks (k-0693): no AI wording.
+  checks: { en: 'Checks: EDB terms', zh: '檢查：EDB 用詞' },
   setupWhole: { en: 'Open Setup', zh: '開啟頁面設定' },
 });
