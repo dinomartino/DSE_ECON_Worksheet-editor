@@ -53,39 +53,6 @@ a version heading is edited afterwards.
   prints on its axes that the diagram leaves out, and a line the diagram draws that the picture
   does not; a word the PDF printed in pieces counts as printed.
   <!-- zh: **✦「重繪為圖表」能重繪更多圖片，不必要的提示亦較少。** 細小圖片的標示如會互相重疊，圖表會畫得稍闊一點，對話框會說明。圖表只印出圖片上有的內容，並使用圖片本身的坐標軸標題（例如「$」及「Q」）；「MR: marginal revenue」之類的圖例不再被視為欠缺的標示。現在可以畫出兩條與 MR 相交於同一點的 MC 曲線、橫跨圖表的虛線價格線（「Controlled rent」），以及兩條斜率不同、由原點出發的直線（累退稅與比例稅）。貿易圖表會保留 CPF 兩端的字母。從 PDF 匯入的圖中，細小的下標會與標示保持在一起（SRAS₀ 而非 SRAS），上下排列的兩個標示亦不再被讀成一個；在掃描試卷上，辨識時缺了下標的標示會視為印有下標的那個。現在亦會指出圖片坐標軸上有、但圖表欠缺的數字，以及圖表有、但圖片沒有的線條；PDF 分開幾段印出的字亦會視為已印出。 -->
-- **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
-  mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
-  the file as two papers, each with its own answers. One answers file for both papers links to
-  each of them. **Keep as one paper** takes it back. Saved as a Paper 1 and a Paper 2, the two
-  are put in one set.
-  <!-- zh: **同時包含 Paper 1 及 Paper 2 的 PDF 會匯入為兩份試卷。** 有些學校把整份模擬試卷印在同一個檔案。匯入時會從封面或標題找出 Paper 2 由哪裏開始，並把檔案分為兩份試卷，各自附上其答案。同時載有兩卷答案的答案檔會連結到兩份試卷。按「保留為一份試卷」可還原。若分別儲存為 Paper 1 及 Paper 2，兩份試卷會放進同一套卷。 -->
-- **Each 題型 is for MCQ or for LQ.** When you make your first 題型, choose **For MCQ / LQ** and
-  only questions of that kind are offered; "+ New 題型 here" asks the same. On the sort board a
-  題型 only takes questions of its kind: the other kind's 題型 are greyed while you select, and
-  clicking a question of the other kind starts a new selection. The 題型 map lists each sub-topic's
-  MCQ 題型 and LQ 題型 apart and can show one kind only; a 題型 with no questions yet can switch
-  kind from its ⋯ menu. In the question list and the editor's 題庫 tab, picking a 題型 also picks
-  its kind, and the 題型 list is grouped into MCQ and LQ. Your 題型 and questions stay as they were:
-  a name you used for both MCQs and LQs simply shows as two 題型, one of each kind.
-  <!-- zh: **每個題型只適用於 MCQ 或 LQ。** 建立第一個題型時可選「適用於 MCQ／LQ」，只會列出該類題目；「+ 在此新增題型」亦會問同樣問題。在分類板上，題型只收同類題目：選取題目時，另一類的題型會變淡；按另一類的題目則會重新開始選取。題型一覽把每個子課題的 MCQ 題型與 LQ 題型分開列出，並可只顯示其中一類；未有題目的題型可在「⋯」選單改為另一類。在題目清單及編輯器的「題庫」分頁，選擇題型時會一併選擇其類型，題型列表亦按 MCQ 與 LQ 分組。你的題型和題目維持不變：同一名稱若同時用於 MCQ 及 LQ，現會顯示為兩個題型，各屬一類。 -->
-- **Write answers your own way, and choose their colour.** In the right panel a part's answer is
-  one free list, like the question: its text first, then any text, tables, pictures and diagrams,
-  with one Add row. Marking points (a mark per point, Any N, levels, effective communication) are
-  now optional, folded under "Marking points (optional)" with the same Start from shapes; answers
-  that already have them keep them. Setup → Answer colour sets the colour answers and marking
-  schemes print in, on the teacher version, in the marking scheme, in Word, in the PDF and in Copy
-  for Word; the standard blue stays unless you change it, and Word now prints the same blue as the
-  screen. Text you coloured yourself keeps its colour.
-  <!-- zh: **以你的方式編寫答案，並選擇答案顏色。** 在右側面板，分題的答案像題目一樣是一個自由列表：答案文字在先，之後可加入文字、表格、圖片及圖表，只有一個加入列。評分要點（每點給分、任取 N 項、表現等級、有效溝通）現為可選，收在「評分要點（可選）」之下，仍有相同的「由此開始」範本；已有評分要點的答案維持不變。「設定」→「答案顏色」可設定參考答案及評分準則在教師版、評卷參考、Word、PDF 及「複製到 Word」中的顏色；不作更改則維持標準藍色，Word 檔現在亦會印出與屏幕相同的藍色。你自行設定顏色的文字維持原色。 -->
-- **Edit answers on the page, exactly as you edit the question.** Click an answer's text, table,
-  picture or diagram on the Teacher page or in the Marking scheme view and work on it right there,
-  with the same format bar, table tools (rows, columns, merge, lines, width) and picture handles
-  (resize, Draw) the question has. A part with no answer yet shows a line to type it on. In the right
-  panel the answer reads like the question's content: each line of text is a row that takes you to it
-  on the page, switching from the Student view if needed. Tables in an answer now print in the answer
-  colour, words and lines. A marking scheme's shape (Points, Any N reasons, Explain + diagram…) can
-  be changed later from its menu, keeping every point you typed.
-  <!-- zh: **在頁面上編輯答案，與編輯題目完全一樣。** 在教師版或評卷參考按一下答案的文字、表格、圖片或圖表，即可直接在頁面上編輯，使用與題目相同的格式列、表格工具（列、欄、合併、線條、闊度）及圖片控點（調整大小、繪圖）。未有答案的分題會顯示一行，讓你直接輸入。右側面板中的答案與題目內容一樣：每行文字是一個項目，按一下即跳到頁面上的位置，必要時由學生版切換過去。答案內的表格現在以答案顏色印出文字和線條。評分方案的版式（逐點給分、任取 N 項理由、文字說明 + 圖……）之後亦可在其選單中更改，所有已輸入的要點都會保留。 -->
 - **The Question studio draws a supply curve from the origin, and checks what the explanation says
   an area is.** A question that names "area 0abc", as HKDSE 2025 Paper 1 Q22 does, now gets its
   figure: S₀ from 0, the shifted supply starting at a on the quantity axis (or the price axis), and
@@ -100,13 +67,6 @@ a version heading is edited afterwards.
   deadweight loss, the surpluses, the tax revenue or the tax burdens out from the market itself. A
   figure whose keyed area is not that area is refused and shown as a warning, never as right.
   <!-- zh: **擬題工作室能繪畫沒有現成圖形的面積題，並仍會核對答案。** 若題目同時有兩項政策（如從量稅加最低價格、先設最高價格再徵稅），或由一項政策改為另一項，它會畫出曲線、以字母標出面積或其頂點，並按市場本身計出效率損失、消費者剩餘與生產者剩餘、稅收或稅負。若答案所指的面積不是該面積，該圖會被拒絕並以警告顯示，絕不會當作正確。 -->
-- **A marking point can hold its own diagram or table.** In a point's ⋯ menu, Add diagram or table
-  puts a diagram, table or picture under that point's line, so "(1) Correct diagram: D shifts
-  right…" carries the diagram with its mark. It moves, splits, joins and is deleted with the point,
-  prints under it in the teacher version, every Marking scheme style and Word, and never on the
-  student copy. A diagram or table you already added to the answer can be moved into a point from
-  the same menu. A paper using this opens read-only in versions before it.
-  <!-- zh: **評分要點可包含自己的圖表或表格。** 在要點的 ⋯ 選單選「加入圖表或表格」，即可在該要點下加入圖表、表格或圖片，令「(1) 正確圖表：D 右移……」連同圖表一起計分。圖表會隨要點移動、分拆、合併及刪除，印在教師版、所有評卷參考樣式及 Word 中該要點之下，學生版不會出現。已加入答案的圖表或表格，亦可在同一選單移入要點。使用此功能的試卷在較舊版本只能以唯讀方式開啟。 -->
 - **The Question studio draws import quotas with the question's own labels.** Demand, domestic
   supply, the world price and the supply with the quota (kinked at the world price, flat for the
   quota, and it keeps that shape when you drag supply or the world price), the price with the
@@ -157,15 +117,6 @@ a version heading is edited afterwards.
   same spot (two brackets, two points, two lines that look like one) or a stock example in place
   of the question's own data is fixed before you see it.
   <!-- zh: **擬題工作室能繪畫更多 HKDSE 圖表，亦不會再讓蓋住題目重點的圖表通過檢查。** 現在可按題目自己的標示繪畫貨幣市場（貨幣供應及貨幣需求線，交點以字母標示；或只有一條移動的貨幣需求曲線、沒有供應線）、同一曲線的兩個以字母標示的點、在世界價格以括號標示的進口配額、SRAS 移動至經濟回到 LRAS 的 AD–AS 圖、Y 與 Yf 之間的產出缺口括號、免稅額與上限各自改變的新舊稅制圖、圓形圖，以及每單位津貼由一個金額提高至另一金額並以角位字母標示的圖。若圖中兩樣東西畫在同一位置（兩個括號、兩個點、兩條看似一條的線），或以範例圖代替題目自己的數據，擬題工作室會在你看到前修正。 -->
-- **Draw the circular flow and the production-stage charts in the flow chart editor.** Arrows
-  can be dashed (money flows) and can loop over the top or underneath two boxes, the way HKDSE
-  2026 Paper 1 Q5 draws households and firms; a key explains the dashed and solid lines. A new
-  Grid layout lines rows up across columns, so primary production can sit above secondary and
-  tertiary production in a triangle (HKDSE 2014 Paper 1 Q10), and two arrows between the same
-  two boxes now run side by side instead of on top of each other. Insert → Diagram → Data figures
-  has both as ready-made charts: Circular flow and Production stages. A worksheet using them opens
-  read-only in older versions of Econ Studio, with a note to update.
-  <!-- zh: **在流程圖編輯器繪畫經濟活動的循環流程及生產層次圖。** 箭嘴可以是虛線（貨幣流程），亦可從兩個方框的上方或下方繞過，與 HKDSE 2026 年 Paper 1 第 5 題繪畫住戶與廠商的方式相同；圖例說明虛線及實線的意思。新的「格網」排列使各直欄的橫行對齊，一級生產可放在第二級及三級生產上方，排成三角形（HKDSE 2014 年 Paper 1 第 10 題）；同一對方框之間的兩個箭嘴現在並排顯示，不再重疊。插入 → 圖表 → 數據圖表提供兩款現成圖表：經濟活動的循環流程及生產層次。使用這些功能的工作紙在舊版 Econ Studio 中會以唯讀方式開啟，並提示更新。 -->
 - **The Question studio draws flow charts.** Questions on value added and GDP get the chain of
   firms with the amounts on the arrows (HKDSE 2021 Paper 1 Q23), and questions on the circular
   flow or the production stages get those charts, as ordinary flow charts you can edit. The
@@ -179,14 +130,6 @@ a version heading is edited afterwards.
   checks that every economy and curve the question names is on the figure and that the answer
   agrees with the drawing, and fixes the figure before you see it.
   <!-- zh: **擬題工作室能按 HKDSE 的方式繪畫洛倫茲曲線。** 比較兩個經濟體的題目，每個經濟體各有一個正方形圖框，標題與題幹所用名稱一致；關於變化的題目，兩條曲線畫在同一圖框內，字母標在曲線旁，圖例放在圖框旁邊。曲線平滑，由一角伸延至另一角，位於絕對平等線之下，且互不相交；題目需要時會畫出絕對平等線及以 20% 為一格、標示 0–100 的方格。擬題工作室會檢查題目提到的每個經濟體及曲線都在圖上，以及答案與圖表相符，並在你看到前修正圖表。 -->
-- **Model answers can hold tables, pictures, diagrams and more text.** In the right panel, a
-  part's answer is one list under "Answer", its text first, with the same Add row as the question: Text, Table, Image
-  and Diagram, in any order, each moved with ↑ ↓ or removed with ✕. Like the answer itself, they
-  print only on the teacher version and in the marking scheme (every layout), in Word, in the PDF
-  and in Copy for Word, and never on the student copy. An answer's existing model diagram becomes
-  its first block, in the same place on the page. A paper whose answers use these opens read-only
-  in older versions of Econ Studio, with the answers' text still showing.
-  <!-- zh: **參考答案現可加入表格、圖片、圖表及更多文字。** 在右側面板，分題的答案在「答案」下是一個列表，答案文字在先，有與題目相同的加入列：文字、表格、圖片及圖表，次序不限，可用 ↑ ↓ 移動或用 ✕ 移除。與答案一樣，這些內容只在教師版及評卷參考（所有版面）、Word、PDF 及「複製到 Word」中出現，學生版不會顯示。答案原有的參考圖表會成為第一項，在頁面上的位置不變。使用了這些內容的試卷在舊版 Econ Studio 中只能唯讀開啟，但仍會顯示答案文字。 -->
 - **My questions in the Question studio's reference picker lists your questions by MCQ topic.**
   As in the Past paper bank, the sections A–J open onto their MCQ topics (Elasticity, Price
   Ceiling…), each with how many of your multiple-choice questions it holds; questions filed under a
@@ -226,17 +169,6 @@ a version heading is edited afterwards.
   accept, change, skip or undo each part on its own, or accept all its parts at once; each part
   keeps its own topics.
   <!-- zh: **AI 可為未標記的題目建議課題。** 在題庫按 ✦ AI →「標記課題」，AI 會為每條未標記的題目（這條題目、已剔選的題目、所有顯示的題目或「所有未標記」）從你的 MCQ 課題中建議課題，如有合適的會一併建議你自己的題型，並附簡短原因及把握程度。接受前不會儲存任何內容：可逐條接受、用課題選擇器更改、略過，或全部接受；「復原」可取消已接受的建議。已有課題的題目不會更改；如對已有課題的題目使用「重新建議課題」，只有在你接受後才會取代原有課題。課題一律來自題庫自己的清單（你的 72 個 MCQ 課題及選修單元）。與其他 AI 工具一樣使用你的 AI（DSEcon Mentor 點數，事先顯示估算；或你自己的金鑰），每次傳送多條題目，顯示進度，可隨時停止。使用 DSEcon Mentor 點數時會用專為從清單中作選擇而設的快速模型 Jev：標記 100 條題目約用 12 點，數秒完成，每項建議下會顯示該課題的課程綱要要點，取代 AI 的原因說明。使用自己的金鑰時會用你所選的模型（使用自己的 Gemini key 時，Flash-Lite 開關亦包括此工作）。有分題的題目會按每個分題（(a)、(b)、(b)(i) 等）建議課題，你可逐個分題接受、更改、略過或復原，亦可一次接受所有分題；每個分題會保留各自的課題。 -->
-- **Past paper questions stay out of your question bank until you change them.** A question you
-  add from the past paper bank to a worksheet is the exam's question, so your question bank no
-  longer lists it as one of yours. Edit what it says (the question, an option, the answer, a
-  picture or a table) and it joins your question bank as your own, keeping its source.
-  Renumbering it, moving it or showing its source does not count as a change. Questions you
-  copy to your bank on purpose (Copy to my question bank) are there as before. A changed one
-  says **Adapted from DSE2024/P1/Q38** (its source) in your question bank, and only there: it
-  never prints on a worksheet, in Word or in a PDF. Change it back to the exact past paper words
-  (or undo) and it leaves your question bank again. Past paper questions already in your
-  question bank from before this update stay as they are.
-  <!-- zh: **歷屆試題在你修改之前不會進入你的題庫。** 從歷屆試題庫加入工作紙的題目是考試的題目，你的題庫不再把它當作你自己的題目列出。修改它的內容（題目、選項、答案、圖片或表格）後，它便會作為你自己的題目加入題庫，並保留其出處。重新編號、移動位置或顯示出處都不算修改。你特意複製到題庫的題目（複製到我的題庫）會照舊保留。修改過的題目在題庫中會顯示 **改編自 DSE2024/P1/Q38**（其出處），只在題庫顯示，不會印在工作紙、Word 或 PDF 上。改回與歷屆試題完全相同的文字（或復原）後，它便會再次離開你的題庫。此更新之前已在你題庫中的歷屆試題保持不變。 -->
 - **Your own Gemini key can use the cheaper Flash-Lite for simple jobs.** In Settings → AI,
   with your own Google Gemini key, a new switch "Use the cheaper Gemini Flash-Lite for simple
   jobs" runs translation (also the question bank's "fill missing 中文"), AI topic tagging and Test
@@ -253,12 +185,6 @@ a version heading is edited afterwards.
   diagram can be edited by hand. Such a question may use about a third more AI credits than one
   with a single diagram.
   <!-- zh: **擬題工作室可擬寫有多幅圖表的題目。** 如 HKDSE 2023 Paper 1 第 36 題，現在可擬寫「下列哪些圖……」，題目內有四幅小圖 (1)–(4)（例如稅款或稅率與收入的關係圖及其他簡單圖表），或如 2024 年第 11 題般每個選項 A–D 各有一幅圖。所有圖表一次過繪畫。答案檢查會閱讀每一幅圖；若是一組稅項圖，更會從圖中推算答案。每幅圖都可以自行修改。這類題目所用的 AI 點數可能比只有一幅圖的題目多約三分之一。 -->
-- **Diagrams (1)–(4) in an MC question.** A question can now hold a grid of small diagrams
-  labelled (1), (2), (3), (4), as in "Which of the following diagrams …", two to a row (or one
-  to four, from the question's panel). Each one is an ordinary diagram: click it to edit it.
-  It prints in the paper, the Word file and the PDF. Papers holding one open read-only in
-  Econ Studio 0.10 and older, which show a note to update in its place.
-  <!-- zh: **MC 題可加入圖表 (1)–(4)。** 題目可包含一組標示為 (1)、(2)、(3)、(4) 的小圖表，例如「以下哪些圖表……」，每行兩個（亦可在題目面板改為每行一至四個）。每個都是一般圖表，按一下即可編輯，並會印在試卷、Word 檔及 PDF 中。載有這類圖表的試卷在 Econ Studio 0.10 或更早版本中只能以唯讀方式開啟，並在該處顯示更新提示。 -->
 - **Improve the wording of your own MC questions.** ✦ AI → Improve wording (HKDSE style), next
   to Check terms, sends the MC questions you pick to the AI with the HKDSE Paper 1 house style
   and suggests better wording, grammar and structure, in English and 中文 as the question has
@@ -315,7 +241,6 @@ a version heading is edited afterwards.
   estimates: the questions are never changed, and the working files are deleted when the report
   is ready.
   <!-- zh: **查看試卷覆蓋多少課程。** ✦ AI →「檢查課程覆蓋」會把試卷的題目（或你選取的題目）傳送到你在「設定 → AI」選擇的 AI 服務（與中文翻譯相同），然後顯示報告：試卷考核了 2025 年指引中多少個學習要點，按數目及按建議課時計算；再列出每個課題及學習要點的分數（分為知識、應用及分析、評鑑）、佔試卷及課時的比例、考核它的題目，以及沒有題目考核的學習要點。試卷有選修部分的題目時會一併計算。打開「按題目」可看到 AI 認為每部分考核甚麼。這些是 AI 的估算：題目不會被更改，報告完成後暫存檔案會被刪除。 -->
-
 - **The syllabus coverage report speaks the paper's language, downloads as a PDF, and can
   cover a whole mock set.** Topic and key point names, and the AI's notes on each question, are
   now in the paper's language (a 中文 paper reads 中文 even when the app is in English); buttons
@@ -324,7 +249,6 @@ a version heading is edited afterwards.
   and the gaps. In a paper set, ✦ AI → Check coverage for the whole set checks Paper 1 and Paper
   2 together: one report for the set, each paper's figures beside it, and the same PDF.
   <!-- zh: **課程覆蓋報告使用試卷的語言、可下載為 PDF，並可檢查整套模擬試卷。** 課題及學習要點名稱，以及 AI 對每條題目的說明，現在使用試卷的語言（即使程式介面是英文，中文試卷的報告也是中文）；按鈕仍使用程式介面的語言。「下載報告（PDF）」會儲存一份可列印的報告，包括試卷名稱、日期、範圍、覆蓋數字、每個課題及學習要點、考核它們的題目，以及缺口。在套卷中，✦ AI →「檢查整套試卷的課程覆蓋」會一併檢查 Paper 1 及 Paper 2：整套試卷一份報告，旁邊列出每份試卷的數字，同樣可下載 PDF。 -->
-
 - **Coverage reports are kept with the paper, and the PDF is easier to read.** Every syllabus
   coverage check, for one paper or a whole set, is now saved with the paper by itself, so closing
   the report without downloading loses nothing. ✦ AI → Last coverage report opens it again; the paper
@@ -336,13 +260,11 @@ a version heading is edited afterwards.
   the largest ones to cover next; each topic's key points in a roomy table; and every question's
   mapping as an appendix, with page headers and numbers, in 中文 or English.
   <!-- zh: **課程覆蓋報告會與試卷一併保存，PDF 亦更易閱讀。** 每次檢查課程覆蓋（單份試卷或整套試卷）都會自動與試卷一併儲存，即使關閉報告時沒有下載也不會遺失。✦ AI →「上次的課程覆蓋報告」會再次打開它；試卷會保留最近一次檢查（新的檢查會取代它），可再次下載 PDF 或刪除。若試卷在檢查後有改動，報告會註明，並仍顯示檢查時的試卷。報告會隨試卷一併同步及複製，舊版程式仍可如常開啟這些試卷。PDF 重新設計：首頁是重要數據、幾句總覽、各能力所佔分數及每個課題的覆蓋橫條；然後是缺口及最值得補上的部分、每個課題的學習要點表，以及作為附錄的逐題分析，附頁首及頁碼，以中文或英文顯示。 -->
-
 - **Choose the language of a coverage report's PDF.** Beside Download report (PDF), Report in
   English / 中文 sets the language of the report's headings, figures, summary, notes, dates and
   page numbers. Topic and key point names stay in the paper's language. A report starts in the
   paper's language; after that, the app remembers the language you chose last on that device.
   <!-- zh: **可選擇課程覆蓋報告 PDF 的語言。** 「下載報告（PDF）」旁的「報告語言」English／中文，決定報告的標題、數據、總覽、備註、日期及頁碼使用的語言；課題及學習要點名稱仍按試卷的語言。報告最初按試卷的語言，之後會在該部裝置記住你上次的選擇。 -->
-
 - **Check an import against its file, and fix what it got wrong.** In the import review, Check
   import compares the questions with the Word or PDF file and lists what went wrong, question by
   question: words missing or garbled, symbols from a symbol font, page numbers, "Turn over" and
@@ -359,69 +281,10 @@ a version heading is edited afterwards.
   On a paper you have already imported, ✦ AI → Check import does the same (it asks for the file
   when the paper was imported before you opened the app), each fix one step of Undo.
   <!-- zh: **把匯入的試卷與原檔案比較，修正出錯的地方。** 在匯入的檢查步驟中，按「檢查匯入」會把題目與 Word 或 PDF 檔案比較，逐題列出出錯的地方：缺少或亂碼的文字、符號字型的符號、殘留在文字中的頁碼、「請翻頁」和圖片來源說明、仍在文字中或缺少的分數、被讀成一個的選項、被讀成文字的表格、缺少或放錯題目的圖片、放在英文一邊的中文，以及無法匯入、用 Word 圖形繪畫的圖。每項都會顯示文字現在和修正後的樣子，並有「套用」及「略過」；「套用全部安全修正」會處理不需判斷的項目。修正會在儲存前改動匯入內容，⌘Z 可取消。檢查步驟頂部一直顯示的「✦ AI 檢查」會把每條題目及檔案中相應的部分傳送到「設定 → AI」中的 AI 服務，找出規則看不到的問題。檢查時會顯示進度及大約尚餘的時間，完成後一定會交代結果：沒有發現問題，或發現了甚麼，並以數行說明檢查了甚麼；無法執行時（沒有 API key、未開 VPN 使用 Gemini、沒有回應）會說明原因。AI 只能建議檔案本身的文字或分數，你按「套用」前不會有任何改動。已匯入的試卷可用 ✦ AI →「檢查匯入」做同樣的檢查（如試卷在開啟程式前已匯入，會要求選擇檔案），每項修正都可逐步復原。 -->
-
-- **Diagrams and charts drawn in Word come in as pictures.** A graph you drew in Word with
-  lines, arrows, boxes, dots and text boxes for its labels (S₀, D₁, Price, Quantity…) now imports
-  as a picture where it stood, drawn by the app itself on your computer, nothing sent anywhere. A
-  pie, bar or line chart made in Word comes in the same way. Four graphs lettered A to D in one
-  drawing are offered as an MC question with blank options. Anything it cannot draw faithfully
-  still leaves an empty picture box, and Check import still asks you to paste that one by hand.
-  <!-- zh: **在 Word 繪畫的圖和圖表會以圖片匯入。** 你在 Word 用直線、箭咀、方框、圓點及文字方塊標籤（S₀、D₁、Price、Quantity 等）畫的圖，現在會在原來位置匯入為圖片，由程式在你的電腦上自行繪畫，不會傳送到任何地方。Word 製作的圓形圖、棒形圖或折線圖也一樣。同一幅圖內標有 A 至 D 的四幅圖，會建議改為選項留空的 MC 題。程式無法如實繪畫的圖仍會留下空白圖片框，「檢查匯入」仍會提示你手動貼上。 -->
-
 - **Claude keys pay less for repeated instructions, and AI costs are recorded per task.** With your own Anthropic (Claude) key, the fixed instructions each AI task sends (diagram rules, translation rules, the question writer's rules) are now marked for Anthropic's prompt cache, so a second request within five minutes reads them at a tenth of the price. Every AI request now says which task it is for (picking the key point, writing, checking answers, diagrams, translating, …), so DSEcon Mentor credits are recorded by task instead of "other", and the editor keeps a small log of the tokens and credits each task used (token counts only, never your paper).
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
-- **Your exported files quietly say they came from Econ Studio.** Every Word and Excel file
-  you export, and every PDF the desktop app saves, now carries a few hidden details in the
-  file's own properties: the app's name and version, when it was exported, and a random code for the
-  worksheet, the same in every file you export from that worksheet. Nothing is added to the
-  page, so nothing shows when you print, copy text or use a screen reader, and nothing about
-  you or your computer is included. A PDF made through the print dialog (the web version, or
-  when saving a PDF directly fails) cannot carry these details.
-  <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
 
 ### Changed
-- **Empty table cells are blank.** The small "·" that marked an empty cell is gone; an empty cell now looks the way it prints, and still takes a click to type in.
-  <!-- zh: **空白的表格儲存格不再顯示「·」。** 外觀與列印出來一致，仍可直接點擊輸入。 -->
-- **Diagrams in an answer print in the answer colour.** A diagram you put in a model answer or a
-  marking point now takes the answer colour, as the answer's words and tables do: its lines,
-  curves and letters, on the Teacher page, in the Marking scheme, in Word, in the PDF and in Copy
-  for Word. Shading, coloured areas and an answer drawn in red on a diagram keep their colours, and
-  photos and scans are never recoloured. The diagram on the question itself stays black, and so
-  does every diagram in the Suggested answers handout for students. To print answer diagrams black,
-  choose Black in Setup → Answer colour.
-  <!-- zh: **答案中的圖表以答案顏色列印。** 你在參考答案或評分要點中加入的圖表，現在會像答案文字和表格一樣使用答案顏色：線條、曲線和字母都會以答案顏色顯示於教師版、評卷參考、Word、PDF 及「複製到 Word」。陰影、有顏色的區域及以紅色畫在圖表上的答案維持原色，相片和掃描圖像亦不會改變顏色。題目本身的圖表維持黑色，派發給學生的「參考答案」中所有圖表亦維持黑色。如要答案圖表以黑色列印，可在「頁面設定」→「答案顏色」選擇「黑色」。 -->
-- **MC answers are easier to find in the answer key.** The Grid layout now puts each question
-  number and its answer together in one box, "12. **C**", ten to a row running across (1–10 on the
-  first row, 11–20 on the next), so question 23 is the third box of the third row. It is the same
-  on screen, in Word, in the PDF and in Copy for Word; with "% correct" shown it is five to a row.
-  Existing worksheets show the new grid without any change to the file.
-  <!-- zh: **評卷參考中的 MC 答案更易查找。** 「方格」版面現在把每題的題號和答案放在同一格內，例如「12. **C**」，每行十題，由左至右排列（第一行 1–10，下一行 11–20），第 23 題就是第三行的第三格。屏幕、Word、PDF 及「複製到 Word」都一樣；顯示「答對百分比」時每行五題。現有工作紙會直接以新方格顯示，檔案不會改動。 -->
-- **The answer letters in the MC Grid line up.** In each box the question number now sits
-  right-aligned before the answer, so "1. **C**", "12. **C**" and "100. **C**" put their letters
-  at the same place and every column of answers reads straight down. The same with "% correct"
-  shown, on screen, in Word and in the PDF, in English, 中文 and both.
-  <!-- zh: **MC「方格」中的答案字母對齊。** 每格的題號現在靠右排在答案之前，所以「1. **C**」、「12. **C**」和「100. **C**」的字母都在同一位置，每一行的答案上下對齊。顯示「答對百分比」時亦一樣；屏幕、Word 及 PDF 都一樣，英文、中文及中英對照皆適用。 -->
-- **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
-  and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu, the
-  import check's AI row and the AI & translation settings stay out of sight until AI comes back
-  together with DSEcon Mentor credits. Nothing is deleted, and a key you saved is never sent anywhere.
-  <!-- zh: **✦ AI 選單暫時隱藏。** ✦ AI 按鈕、⌘J、指令搜尋與右鍵選單的 AI 項目、文字框旁的翻譯按鈕、題庫的 AI 選單、匯入檢查的 AI 一列，以及「AI 與翻譯」設定，在 AI 連同 DSEcon Mentor 點數重新推出前不會顯示。沒有刪除任何內容，已儲存的金鑰不會被傳送到任何地方。 -->
-- **A picture or graph inside a question's text has a blank line above and below it.** When a
-  diagram sits between two parts of a question (DSE 2021 Paper 1 Q23's production chain, a graph
-  between a part's lines), the page, Word, PDF, the copied question and the bank cards now leave
-  one empty line before and after it, as on the DSEcon Mentor site. Nothing is added above a
-  picture that opens the question, below one that ends it, between the letter and the picture of
-  a picture-only option, or where you already left a blank line; two pictures in a row get one
-  line between them. Your saved papers are not changed, but a paper with such pictures can run
-  a page longer.
-  <!-- zh: **題目文字之間的圖片或圖表上下各留一行空行。** 當圖表位於題目兩段文字之間（例如 DSE 2021 Paper 1 第 23 題的生產鏈、分題文字之間的圖表），頁面、Word、PDF、複製的題目及題庫卡片現在都會在圖片前後各留一行空行，與 DSEcon Mentor 網站一致。題目開首的圖片上方、題目結尾的圖片下方、只有圖片的選項的字母與圖片之間，以及你已留空行的地方，都不會再加空行；兩幅相連的圖片之間只留一行。已儲存的試卷內容不會改變，但有這類圖片的試卷可能會多出一頁。 -->
-- **A watermark starts as large as the page allows.** When you put a watermark on a paper, or
-  pick another one, it now fills the space inside the margins (keeping its shape) and sits in
-  the middle of that space, on screen, in print, PDF and Word. You can still make it smaller
-  or larger and move it with Move or resize or the Size slider, and it stays the way you leave
-  it. **Auto** (in Page setup → Page, and beside Done while moving it) puts it back.
-  Papers you have already made keep their watermark exactly as it was.
-  <!-- zh: **浮水印一開始便以頁面所容許的最大尺寸顯示。** 為試卷加上或改選浮水印時，浮水印會在邊界內放到最大（保持原來比例），並置於該範圍正中央；屏幕、列印、PDF 及 Word 都一樣。你仍可用「移動或調整大小」或「大小」滑桿放大、縮小及移動，設定會保留。按「自動」（在「頁面設定 → 頁面」，或移動時在「完成」旁）即可回復。已製作的試卷，浮水印維持原樣。 -->
 - **AI questions follow the grammar of HKDSE papers.** From all 725 Paper 1 questions, the
   Question studio and Improve wording now follow the papers' grammar: active voice, "will" and
   中文 「會」, conditions with "Suppose" / "If" and 「假設」 / 「若」, and cause and effect with "lead to",
@@ -473,73 +336,16 @@ a version heading is edited afterwards.
   change moves the answer, the key and explanation follow). Questions that need no diagram no
   longer use AI credits on one.
   <!-- zh: **擬題工作室會以 HKDSE 試卷的方式繪畫圖表，你亦可直接要求修改。** 附圖的題目現在只寫「參看下圖」，不再用文字描述圖表；選項提及的每個標示（Q1 至 Q4、P1、面積 A）都會畫在圖上，按次序編號，虛線由正確的點引出；答案會根據圖表本身重新推算，確保答案與圖表一致。涵蓋最高價格、最低價格、稅項、津貼、配額及生產可能曲線。要求修改（例如「標示 Q1 及 Q3」、「把 P1 移高」）時，圖表會跟著改，題目文字保持不變（若修改令答案改變，答案及解釋亦會隨之更新）。不需要圖表的題目不會再為圖表耗用 AI 點數。 -->
-- **Topic names follow your paper's language everywhere.** The 題型 map, its sort board and the
-  question studio's key-point list now name syllabus topics in the language of the questions you
-  are looking at (an English paper or view shows English names, a Chinese one 中文 names), as the
-  rest of the editor already did. Buttons and headings stay in the app's language.
-  <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽、題型分類板及擬題工作室的學習要點清單，現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
+- **The Question studio's key-point list names topics in your paper's language.** An English
+  paper shows English syllabus names, a Chinese one 中文 names; buttons stay in the app's language.
+  <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
-- **A picture in a bordered table comes in as the picture alone.** Some papers set each question
-  in a table, with the graph in one cell and the options in rows below. Import used to take the
-  whole table as the picture, options and all, so the options were lost as text. Now the picture
-  is cut back to its own drawing and axes, and the options and other text come in as text.
-  <!-- zh: **放在有框表格內的圖片，匯入後只保留圖片本身。** 有些試卷把每題放在表格內，圖表在其中一格，選項在下面幾行。以往匯入時會把整個表格連同選項當成一張圖片，選項因而不能匯入為文字。現在圖片只保留圖表本身及坐標軸，選項及其他文字會匯入為文字。 -->
-- **A watermark or white text boxes no longer hide a PDF's questions.** Some papers print a faint
-  logo across every page, or set each paragraph on a white box. Import used to take these for
-  pictures: an MC question's options went into a picture, and real diagrams under the watermark
-  were lost. Now they are looked through, so the options come in as text and each diagram is
-  kept as the question's picture.
-  <!-- zh: **浮水印或白色文字框不再遮蓋 PDF 的題目。** 有些試卷在每頁印上淡色標誌，或把每段文字放在白色框上。以往匯入時會把它們當成圖片：MC 題的選項被收進圖片，浮水印下真正的圖表亦會遺失。現在匯入會略過它們，選項會匯入為文字，每個圖表都會保留為該題的圖片。 -->
-- **An MC question whose options are drawn in its picture comes in as MC.** When a question asks
-  "Which of the following…" and its four diagrams carry the letters A–D inside the picture, with
-  no option text, import used to make it a written question. It now comes in as an MC with four
-  empty options and the picture in the question, so the answer key gives it its answer. The review
-  step marks it to check.
-  <!-- zh: **選項畫在圖片內的 MC 題會匯入為 MC 題。** 題目問「以下哪一項……」而四個圖表的 A–D 字母印在圖片內、沒有選項文字時，以往會匯入成文字題。現在會匯入為有四個空白選項的 MC 題，圖片留在題目內，答案表亦會為它填上答案。檢查步驟會標示此題以供核對。 -->
-- **The 題庫 tab's 題型 menu is there from the start.** It used to appear only after you clicked
-  a question's 題型 name. Now it is always under the filters, with or without a topic chosen,
-  grouped into MCQ and LQ, and picking one shows only questions of that kind.
-  <!-- zh: **「題庫」分頁的題型選單一開始就會顯示。** 以往要先按某題目的題型名稱才會出現。現在不論有否選擇課題，它都會顯示在篩選器下方，並分為 MCQ 與 LQ；選擇其一只會顯示該類題目。 -->
-- **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
-  a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
-  merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,
-  and rows with no line between them are still separate rows. The question's words before and after
-  the table, its options and the next question stay where they were. A borderless table, also in a
-  scanned paper read by the desktop app, now keeps its column headings and a "(units)" line under a
-  heading inside the table. A balance sheet keeps each side's lines, and a bulleted box ("•") is no
-  longer read as a table. Marking schemes set out in a table are read as before.
-  <!-- zh: **匯入 PDF 時，表格會完整保留。** 有框線的表格現會按框線讀取：換成兩三行的標題仍屬同一列，跨兩欄的標題會合併，空白的左上角儲存格保持空白，兩個數字之間的「and」或「OR」自成一欄，沒有分隔線的各列亦會分開。表格前後的題目文字、選項及下一題都會留在原位。沒有框線的表格（包括桌面版讀取的掃描試卷）現會保留欄標題，而標題下的「(units)」一行亦會留在表格內。資產負債表兩邊的各行會保留，加上「•」的列點方框不會再被當作表格。以表格排列的評分準則照舊讀取。 -->
-- **Importing a PDF reads many more school papers correctly.** Tested on over 260 school mock
-  papers: options typed with no space after the letter ("A.The…", "B.(1) and (2) only") or set a
-  hair apart from it now come in as options, and so do question numbers typed the same way
-  ("5.Under…", "9.a.") or with no dot at all between two numbered questions; on the desktop app,
-  faint scanned papers whose dots the scan lost now keep their options and question numbers too.
-  A numbered instruction list on the cover no longer becomes the first
-  questions; an answer book's "11. continue…" page head no longer starts a new question; the last
-  option of a left-hand column no longer jumps to the end of the page. In answer files, keys drawn
-  as a ruled table, keys with a cancelled question, lower-case letters, answers glued to their
-  number ("27C Option A…"), and a ticked option ("B √") are all read, and an explanation that repeats
-  an answer ("1. B because…") is kept with that answer instead of being read as a second key.
-  Answers printed after a paper are also found under longer titles such as "Mock Examination
-  Economics 2 Answers".
-  <!-- zh: **匯入 PDF 時能正確讀取更多學校試卷。** 已用超過 260 份學校模擬試卷測試：字母後沒有空格（「A.The…」、「B.(1) and (2) only」）或與字母貼得太近的選項，現在都會讀成選項；以同樣方式打出的題號（「5.Under…」、「9.a.」），或夾在兩條有編號題目之間而完全沒有句點的題號亦然；在桌面版中，掃描時失去句點的淡色掃描試卷，現在亦能保留選項及題號。封面上有編號的考生須知不再被當成首幾題；答題簿「11. continue…」的頁首不再開出新題目；左欄最後一個選項不再跳到頁末。在答案檔中，以表格框線繪製的答案、有題目取消的答案表、小楷字母、與題號連在一起的答案（「27C Option A…」）及打了剔號的選項（「B √」）都能讀取；重複答案的解說（「1. B because…」）會歸入該題答案，不再被當作第二份答案。試卷後附的答案，即使標題較長（例如「Mock Examination Economics 2 Answers」），亦能找到。 -->
 - **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
   the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
   would not let you accept the change. Now it checks the statement numbers each option names: the
   change can be accepted, and an option that really names other statements is still refused.
   <!-- zh: **「改善題目字眼」現在可以整理組合選項。** 以往把「(1) & (2)」這類選項改成常用寫法「(1) and (2) only」時，會誤報選項次序有變，不讓你接受修改。現在會核對每個選項所列的敘述編號：這類修改可以接受，真正改了敘述編號的選項仍會被拒。 -->
-- **An empty answer or marking point no longer takes room on the page.** On the Teacher and Marking
-  scheme pages, an answer or marking point with no words showed an "Add English" line that never
-  printed, so the page was taller than the Preview and the printed copy. It now shows exactly what
-  prints. The line and its prompt appear only while you work in that answer or point: when you click
-  its row in the right panel, or press Enter after a marking point to start the next one.
-  <!-- zh: **空白的答案或評分要點不再在頁面上佔位。** 以往在教師版及評卷參考頁面上，沒有文字的答案或評分要點會顯示一行「加入英文」，但這行不會印出，令頁面比預覽及列印本更長。現在頁面與列印完全相同。只有在你編輯該答案或要點時（在右側面板按其列，或在評分要點後按 Enter 開始下一點），該行及提示才會出現。 -->
-- **A marking point's table no longer starts a page without its point.** When a point held a table,
-  the page could break between the point's line and the table, leaving "(1)" at the foot of one page
-  and its table on the next. The line and its table now move together, in the marking scheme and the
-  teacher's copy, on screen, in the PDF and in Word.
-  <!-- zh: **評分要點的表格不會再與要點分開，獨自排到下一頁。** 以往評分要點附有表格時，分頁可能落在要點與表格之間，令「(1)」留在一頁底部，表格卻在下一頁。現在要點與其表格會一同移動，評分參考及教師版本、屏幕、PDF 及 Word 均如此。 -->
 - **A studio diagram that leaves out the letters its question uses no longer passes.** A question
   naming an area by its corners, the origin included ("area 0abc"), in its options or in its
   statements (1)–(3), now fails the diagram check when the figure does not print those letters,
@@ -547,13 +353,6 @@ a version heading is edited afterwards.
   now answers from what the figure really shows. With only one draft it no longer asks which draft
   you mean, and when it cannot redraw a diagram as asked it says so plainly.
   <!-- zh: **擬題工作室的圖表若缺少題目所用的字母，不會再通過檢查。** 若題目的選項或陳述 (1)–(3) 以頂點字母（包括原點，如「面積 0abc」）指稱面積，而圖表沒有印出這些字母，圖表檢查會不合格，不會再顯示一幅沒有字母的圖並標示「圖表：正常」。問及草稿的圖表時，對話會按圖表實際顯示的內容回答。只有一份草稿時不會再問你指哪一份；未能按要求重畫圖表時，會清楚說明。 -->
-- **A section heading's marks now follow its text size.** Select a heading's words and change
-  the size, and the "(22 marks)" after it — or "(19 marks)" after a part header — changes with it
-  on the page, in Word and in the PDF, instead of staying at 14pt (10pt in a mock exam booklet).
-  It also takes the heading's bold, italic and colour. Typing in a heading that shows its marks
-  no longer copies the total into the heading's own text, where it printed twice and went out of
-  date when the marks changed.
-  <!-- zh: **部分標題後的分數現在跟隨標題的字型大小。** 選取標題文字並更改大小，標題後的「（22分）」或分部標題後的「（19分）」會在頁面、Word 及 PDF 中一併改變，不再停留在 14pt（模擬試卷中為 10pt），亦會跟隨標題的粗體、斜體及顏色。在顯示分數的標題中輸入文字時，總分不會再被抄進標題本身，以致印出兩次並在分數更改後過時。 -->
 - **The Question studio draws a price ceiling that binds when demand rises.** A question like
   HKDSE 2023 Paper 1 Q21 (a ceiling at P1, demand rises from D1 to D2, “under-production … area
   abc”) now gets the paper's diagram on the first draft: D1, D2 and S, the ceiling as a dashed line
@@ -574,13 +373,10 @@ a version heading is edited afterwards.
 - **AI questions no longer print “[picture]”.** A question written close to a past paper copied
   the marker that stands for the paper's figure; it is now removed, from saved drafts too.
   <!-- zh: **AI 擬題不再印出「[picture]」。** 仿照歷屆試題擬寫的題目曾抄入代表原題圖表的標記；現已刪除，已儲存的草稿亦然。 -->
-- **Long axis titles are no longer cut off, and curve names stay beside their curves.** On a
-  narrow diagram (under an option, in a grid) a long x-axis title such as “Aggregate output” is set
-  under the axis at its end, as HKDSE prints it, instead of running off the edge. A curve's name that
-  has to move to clear another stays above the x-axis next to its curve. The studio now warns when a
-  diagram's label would be cut off or sits away from its curve, instead of saying no problems were
-  found.
-  <!-- zh: **長的座標軸標題不再被截斷，曲線名稱留在曲線旁。** 在較窄的圖表（選項下方或圖組內），「Aggregate output」等較長的橫軸標題會像 HKDSE 一樣置於軸下、靠軸的末端，而不會超出邊界。須移開以免重疊的曲線名稱會留在橫軸之上、曲線旁邊。若圖表標籤會被截斷或離開其曲線，工作室現在會提示，而非顯示「未發現問題」。 -->
+- **The studio warns when a diagram's label would be cut off.** A label that would run off a
+  narrow diagram, or sits away from its curve, is now flagged instead of the draft saying no
+  problems were found.
+  <!-- zh: **圖表標籤會被截斷時，工作室會提示。** 若圖表標籤會超出較窄的圖表或離開其曲線，現在會被標示，而非顯示「未發現問題」。 -->
 - **Codes and keys show in a fixed-width font.** Your DSEcon Mentor sign-in code, API key
   fields and other codes in Settings were meant to use a fixed-width font but fell back to the
   ordinary one; they now line up character by character, so a key is easier to check.
@@ -603,13 +399,6 @@ a version heading is edited afterwards.
   you, in English or 中文, instead of failing silently. Diagrams no chat uses any more are
   cleared away.
   <!-- zh: **擬題工作室儲存的對話不再佔滿這部電腦的儲存空間。** 以往對話會把參考題的圖表存進瀏覽器細小的儲存空間（你的工作紙亦存放在那裏），存了幾個附圖的對話後，新的對話便會靜靜地無法儲存。現在圖表另行儲存，多少個對話用到同一張圖也只存一次；你以前儲存的對話會在你首次開啟程式時自動轉移，不會遺失任何內容。若對話仍未能儲存（儲存空間已滿或其他問題），程式會以英文或中文通知你，不再無聲失敗。不再有對話使用的圖表會被清除。 -->
-- **Diagram numbers (1)–(4) sit at the top-left corner of each diagram, as on the HKDSE
-  papers.** Questions with four numbered diagrams, from the Past paper bank (such as HKDSE 2024
-  Paper 1 Q38) or written by the Question studio, used to print each number centred above its
-  diagram, or well to the left of it. Each number now starts at its diagram's left edge, on
-  screen, in print and PDF and in Word, in English and 中文. The diagrams themselves do not
-  move, and papers you saved before open as they were.
-  <!-- zh: **圖表編號 (1)–(4) 現在位於每幅圖表的左上角，與 HKDSE 試卷相同。** 有四幅編號圖表的題目（例如歷屆試題庫的 HKDSE 2024 Paper 1 第 38 題，或擬題工作室寫出的題目），以往每個編號都置中於圖表上方，或離圖表左邊太遠。現在每個編號都由圖表的左邊開始，在畫面、列印及 PDF、Word 檔案中，英文及中文版本都一樣。圖表本身位置不變，以前儲存的試卷照樣開啟。 -->
 - **A question written from your reference now stays on its concept.** Picking a past paper
   question about tax structure (HKCEE 1990 Paper 2 Q47) could give a draft about AD-AS, because
   the AI only kept to the broad syllabus key point (fiscal policy). The AI now reads the exact
@@ -622,10 +411,6 @@ a version heading is edited afterwards.
   so four different options could come out identical. These broken lines are drawn now, and
   option diagrams drawn alike are redrawn, or flagged in red.
   <!-- zh: **有免稅額或上限的稅務圖會按要求繪畫。** 以往在免稅額以下保持為零、或在標準稅率處變為水平的線，會被畫成一條水平線，四個選項的圖可能一模一樣。現在會畫出這些轉折線；選項的圖若畫得一樣，會重新繪畫，否則以紅色標示。 -->
-- **Curve names and axis labels no longer sit on each other in small diagrams.** In a grid of
-  four diagrams (AD₁/AD₂, SRAS₁/SRAS₂, P₁/P₂, Y₁/Y₂) close labels are now spread apart, on the
-  page, in print and in Word.
-  <!-- zh: **細小圖表中的曲線名稱和軸上標示不再重疊。** 在四幅圖的組合中（AD₁/AD₂、SRAS₁/SRAS₂、P₁/P₂、Y₁/Y₂），太接近的標示現在會分開，畫面、列印和 Word 均如此。 -->
 - **The Question studio says when it can't make a question in the same form.** If the
   past-paper question you base a question on has several diagrams (like the numbered grid of
   HKDSE 2023 Paper 1 Q36), a diagram for every option or a table for every option, the studio
@@ -673,6 +458,227 @@ a version heading is edited afterwards.
   PDF no longer shows an error message in the app's developer console about repeated table
   headings; every page of the report, in English or 中文, has each heading and row once.
   <!-- zh: **下載課程覆蓋報告不再出現警告。** 將課程覆蓋報告下載為 PDF 時，程式的開發者主控台不再顯示表格標題重複的錯誤訊息；無論以英文或中文製作，報告每一頁的標題和每一行都只出現一次。 -->
+
+## 0.11.1 — 2026-12-03
+
+### Added
+- **A PDF holding Paper 1 and Paper 2 comes in as two papers.** Some schools print their whole
+  mock in one file. Import now finds where Paper 2 begins, from its cover or title, and offers
+  the file as two papers, each with its own answers. One answers file for both papers links to
+  each of them. **Keep as one paper** takes it back. Saved as a Paper 1 and a Paper 2, the two
+  are put in one set.
+  <!-- zh: **同時包含 Paper 1 及 Paper 2 的 PDF 會匯入為兩份試卷。** 有些學校把整份模擬試卷印在同一個檔案。匯入時會從封面或標題找出 Paper 2 由哪裏開始，並把檔案分為兩份試卷，各自附上其答案。同時載有兩卷答案的答案檔會連結到兩份試卷。按「保留為一份試卷」可還原。若分別儲存為 Paper 1 及 Paper 2，兩份試卷會放進同一套卷。 -->
+- **Each 題型 is for MCQ or for LQ.** When you make your first 題型, choose **For MCQ / LQ** and
+  only questions of that kind are offered; "+ New 題型 here" asks the same. On the sort board a
+  題型 only takes questions of its kind: the other kind's 題型 are greyed while you select, and
+  clicking a question of the other kind starts a new selection. The 題型 map lists each sub-topic's
+  MCQ 題型 and LQ 題型 apart and can show one kind only; a 題型 with no questions yet can switch
+  kind from its ⋯ menu. In the question list and the editor's 題庫 tab, picking a 題型 also picks
+  its kind, and the 題型 list is grouped into MCQ and LQ. Your 題型 and questions stay as they were:
+  a name you used for both MCQs and LQs simply shows as two 題型, one of each kind.
+  <!-- zh: **每個題型只適用於 MCQ 或 LQ。** 建立第一個題型時可選「適用於 MCQ／LQ」，只會列出該類題目；「+ 在此新增題型」亦會問同樣問題。在分類板上，題型只收同類題目：選取題目時，另一類的題型會變淡；按另一類的題目則會重新開始選取。題型一覽把每個子課題的 MCQ 題型與 LQ 題型分開列出，並可只顯示其中一類；未有題目的題型可在「⋯」選單改為另一類。在題目清單及編輯器的「題庫」分頁，選擇題型時會一併選擇其類型，題型列表亦按 MCQ 與 LQ 分組。你的題型和題目維持不變：同一名稱若同時用於 MCQ 及 LQ，現會顯示為兩個題型，各屬一類。 -->
+- **Write answers your own way, and choose their colour.** In the right panel a part's answer is
+  one free list, like the question: its text first, then any text, tables, pictures and diagrams,
+  with one Add row. Marking points (a mark per point, Any N, levels, effective communication) are
+  now optional, folded under "Marking points (optional)" with the same Start from shapes; answers
+  that already have them keep them. Setup → Answer colour sets the colour answers and marking
+  schemes print in, on the teacher version, in the marking scheme, in Word, in the PDF and in Copy
+  for Word; the standard blue stays unless you change it, and Word now prints the same blue as the
+  screen. Text you coloured yourself keeps its colour.
+  <!-- zh: **以你的方式編寫答案，並選擇答案顏色。** 在右側面板，分題的答案像題目一樣是一個自由列表：答案文字在先，之後可加入文字、表格、圖片及圖表，只有一個加入列。評分要點（每點給分、任取 N 項、表現等級、有效溝通）現為可選，收在「評分要點（可選）」之下，仍有相同的「由此開始」範本；已有評分要點的答案維持不變。「設定」→「答案顏色」可設定參考答案及評分準則在教師版、評卷參考、Word、PDF 及「複製到 Word」中的顏色；不作更改則維持標準藍色，Word 檔現在亦會印出與屏幕相同的藍色。你自行設定顏色的文字維持原色。 -->
+- **Edit answers on the page, exactly as you edit the question.** Click an answer's text, table,
+  picture or diagram on the Teacher page or in the Marking scheme view and work on it right there,
+  with the same format bar, table tools (rows, columns, merge, lines, width) and picture handles
+  (resize, Draw) the question has. A part with no answer yet shows a line to type it on. In the right
+  panel the answer reads like the question's content: each line of text is a row that takes you to it
+  on the page, switching from the Student view if needed. Tables in an answer now print in the answer
+  colour, words and lines. A marking scheme's shape (Points, Any N reasons, Explain + diagram…) can
+  be changed later from its menu, keeping every point you typed.
+  <!-- zh: **在頁面上編輯答案，與編輯題目完全一樣。** 在教師版或評卷參考按一下答案的文字、表格、圖片或圖表，即可直接在頁面上編輯，使用與題目相同的格式列、表格工具（列、欄、合併、線條、闊度）及圖片控點（調整大小、繪圖）。未有答案的分題會顯示一行，讓你直接輸入。右側面板中的答案與題目內容一樣：每行文字是一個項目，按一下即跳到頁面上的位置，必要時由學生版切換過去。答案內的表格現在以答案顏色印出文字和線條。評分方案的版式（逐點給分、任取 N 項理由、文字說明 + 圖……）之後亦可在其選單中更改，所有已輸入的要點都會保留。 -->
+- **A marking point can hold its own diagram or table.** In a point's ⋯ menu, Add diagram or table
+  puts a diagram, table or picture under that point's line, so "(1) Correct diagram: D shifts
+  right…" carries the diagram with its mark. It moves, splits, joins and is deleted with the point,
+  prints under it in the teacher version, every Marking scheme style and Word, and never on the
+  student copy. A diagram or table you already added to the answer can be moved into a point from
+  the same menu. A paper using this opens read-only in versions before it.
+  <!-- zh: **評分要點可包含自己的圖表或表格。** 在要點的 ⋯ 選單選「加入圖表或表格」，即可在該要點下加入圖表、表格或圖片，令「(1) 正確圖表：D 右移……」連同圖表一起計分。圖表會隨要點移動、分拆、合併及刪除，印在教師版、所有評卷參考樣式及 Word 中該要點之下，學生版不會出現。已加入答案的圖表或表格，亦可在同一選單移入要點。使用此功能的試卷在較舊版本只能以唯讀方式開啟。 -->
+- **Draw the circular flow and the production-stage charts in the flow chart editor.** Arrows
+  can be dashed (money flows) and can loop over the top or underneath two boxes, the way HKDSE
+  2026 Paper 1 Q5 draws households and firms; a key explains the dashed and solid lines. A new
+  Grid layout lines rows up across columns, so primary production can sit above secondary and
+  tertiary production in a triangle (HKDSE 2014 Paper 1 Q10), and two arrows between the same
+  two boxes now run side by side instead of on top of each other. Insert → Diagram → Data figures
+  has both as ready-made charts: Circular flow and Production stages. A worksheet using them opens
+  read-only in older versions of Econ Studio, with a note to update.
+  <!-- zh: **在流程圖編輯器繪畫經濟活動的循環流程及生產層次圖。** 箭嘴可以是虛線（貨幣流程），亦可從兩個方框的上方或下方繞過，與 HKDSE 2026 年 Paper 1 第 5 題繪畫住戶與廠商的方式相同；圖例說明虛線及實線的意思。新的「格網」排列使各直欄的橫行對齊，一級生產可放在第二級及三級生產上方，排成三角形（HKDSE 2014 年 Paper 1 第 10 題）；同一對方框之間的兩個箭嘴現在並排顯示，不再重疊。插入 → 圖表 → 數據圖表提供兩款現成圖表：經濟活動的循環流程及生產層次。使用這些功能的工作紙在舊版 Econ Studio 中會以唯讀方式開啟，並提示更新。 -->
+- **Model answers can hold tables, pictures, diagrams and more text.** In the right panel, a
+  part's answer is one list under "Answer", its text first, with the same Add row as the question: Text, Table, Image
+  and Diagram, in any order, each moved with ↑ ↓ or removed with ✕. Like the answer itself, they
+  print only on the teacher version and in the marking scheme (every layout), in Word, in the PDF
+  and in Copy for Word, and never on the student copy. An answer's existing model diagram becomes
+  its first block, in the same place on the page. A paper whose answers use these opens read-only
+  in older versions of Econ Studio, with the answers' text still showing.
+  <!-- zh: **參考答案現可加入表格、圖片、圖表及更多文字。** 在右側面板，分題的答案在「答案」下是一個列表，答案文字在先，有與題目相同的加入列：文字、表格、圖片及圖表，次序不限，可用 ↑ ↓ 移動或用 ✕ 移除。與答案一樣，這些內容只在教師版及評卷參考（所有版面）、Word、PDF 及「複製到 Word」中出現，學生版不會顯示。答案原有的參考圖表會成為第一項，在頁面上的位置不變。使用了這些內容的試卷在舊版 Econ Studio 中只能唯讀開啟，但仍會顯示答案文字。 -->
+- **Past paper questions stay out of your question bank until you change them.** A question you
+  add from the past paper bank to a worksheet is the exam's question, so your question bank no
+  longer lists it as one of yours. Edit what it says (the question, an option, the answer, a
+  picture or a table) and it joins your question bank as your own, keeping its source.
+  Renumbering it, moving it or showing its source does not count as a change. Questions you
+  copy to your bank on purpose (Copy to my question bank) are there as before. A changed one
+  says **Adapted from DSE2024/P1/Q38** (its source) in your question bank, and only there: it
+  never prints on a worksheet, in Word or in a PDF. Change it back to the exact past paper words
+  (or undo) and it leaves your question bank again. Past paper questions already in your
+  question bank from before this update stay as they are.
+  <!-- zh: **歷屆試題在你修改之前不會進入你的題庫。** 從歷屆試題庫加入工作紙的題目是考試的題目，你的題庫不再把它當作你自己的題目列出。修改它的內容（題目、選項、答案、圖片或表格）後，它便會作為你自己的題目加入題庫，並保留其出處。重新編號、移動位置或顯示出處都不算修改。你特意複製到題庫的題目（複製到我的題庫）會照舊保留。修改過的題目在題庫中會顯示 **改編自 DSE2024/P1/Q38**（其出處），只在題庫顯示，不會印在工作紙、Word 或 PDF 上。改回與歷屆試題完全相同的文字（或復原）後，它便會再次離開你的題庫。此更新之前已在你題庫中的歷屆試題保持不變。 -->
+- **Diagrams (1)–(4) in an MC question.** A question can now hold a grid of small diagrams
+  labelled (1), (2), (3), (4), as in "Which of the following diagrams …", two to a row (or one
+  to four, from the question's panel). Each one is an ordinary diagram: click it to edit it.
+  It prints in the paper, the Word file and the PDF. Papers holding one open read-only in
+  Econ Studio 0.10 and older, which show a note to update in its place.
+  <!-- zh: **MC 題可加入圖表 (1)–(4)。** 題目可包含一組標示為 (1)、(2)、(3)、(4) 的小圖表，例如「以下哪些圖表……」，每行兩個（亦可在題目面板改為每行一至四個）。每個都是一般圖表，按一下即可編輯，並會印在試卷、Word 檔及 PDF 中。載有這類圖表的試卷在 Econ Studio 0.10 或更早版本中只能以唯讀方式開啟，並在該處顯示更新提示。 -->
+- **Diagrams and charts drawn in Word come in as pictures.** A graph you drew in Word with
+  lines, arrows, boxes, dots and text boxes for its labels (S₀, D₁, Price, Quantity…) now imports
+  as a picture where it stood, drawn by the app itself on your computer, nothing sent anywhere. A
+  pie, bar or line chart made in Word comes in the same way. Four graphs lettered A to D in one
+  drawing are offered as an MC question with blank options. Anything it cannot draw faithfully
+  still leaves an empty picture box for you to paste that one in by hand.
+  <!-- zh: **在 Word 繪畫的圖和圖表會以圖片匯入。** 你在 Word 用直線、箭咀、方框、圓點及文字方塊標籤（S₀、D₁、Price、Quantity 等）畫的圖，現在會在原來位置匯入為圖片，由程式在你的電腦上自行繪畫，不會傳送到任何地方。Word 製作的圓形圖、棒形圖或折線圖也一樣。同一幅圖內標有 A 至 D 的四幅圖，會建議改為選項留空的 MC 題。程式無法如實繪畫的圖仍會留下空白圖片框，讓你手動貼上。 -->
+- **Your exported files quietly say they came from Econ Studio.** Every Word and Excel file
+  you export, and every PDF the desktop app saves, now carries a few hidden details in the
+  file's own properties: the app's name and version, when it was exported, and a random code for the
+  worksheet, the same in every file you export from that worksheet. Nothing is added to the
+  page, so nothing shows when you print, copy text or use a screen reader, and nothing about
+  you or your computer is included. A PDF made through the print dialog (the web version, or
+  when saving a PDF directly fails) cannot carry these details.
+  <!-- zh: **匯出的檔案會靜靜註明來自 Econ Studio。** 你匯出的每個 Word 和 Excel 檔案，以及桌面版儲存的每個 PDF，現在都會在檔案本身的內容資訊中附上幾項隱藏資料：程式名稱和版本、匯出時間，以及一個代表該工作紙的隨機編號（同一份工作紙匯出的每個檔案編號都相同）。頁面上不會加入任何內容，所以列印、複製文字或使用屏幕閱讀器時都不會看到，亦不包含任何關於你或你電腦的資料。經列印對話框製作的 PDF（網頁版，或直接儲存 PDF 失敗時）無法附上這些資料。 -->
+
+### Changed
+- **Empty table cells are blank.** The small "·" that marked an empty cell is gone; an empty cell now looks the way it prints, and still takes a click to type in.
+  <!-- zh: **空白的表格儲存格不再顯示「·」。** 外觀與列印出來一致，仍可直接點擊輸入。 -->
+- **Diagrams in an answer print in the answer colour.** A diagram you put in a model answer or a
+  marking point now takes the answer colour, as the answer's words and tables do: its lines,
+  curves and letters, on the Teacher page, in the Marking scheme, in Word, in the PDF and in Copy
+  for Word. Shading, coloured areas and an answer drawn in red on a diagram keep their colours, and
+  photos and scans are never recoloured. The diagram on the question itself stays black, and so
+  does every diagram in the Suggested answers handout for students. To print answer diagrams black,
+  choose Black in Setup → Answer colour.
+  <!-- zh: **答案中的圖表以答案顏色列印。** 你在參考答案或評分要點中加入的圖表，現在會像答案文字和表格一樣使用答案顏色：線條、曲線和字母都會以答案顏色顯示於教師版、評卷參考、Word、PDF 及「複製到 Word」。陰影、有顏色的區域及以紅色畫在圖表上的答案維持原色，相片和掃描圖像亦不會改變顏色。題目本身的圖表維持黑色，派發給學生的「參考答案」中所有圖表亦維持黑色。如要答案圖表以黑色列印，可在「頁面設定」→「答案顏色」選擇「黑色」。 -->
+- **MC answers are easier to find in the answer key.** The Grid layout now puts each question
+  number and its answer together in one box, "12. **C**", ten to a row running across (1–10 on the
+  first row, 11–20 on the next), so question 23 is the third box of the third row. It is the same
+  on screen, in Word, in the PDF and in Copy for Word; with "% correct" shown it is five to a row.
+  Existing worksheets show the new grid without any change to the file.
+  <!-- zh: **評卷參考中的 MC 答案更易查找。** 「方格」版面現在把每題的題號和答案放在同一格內，例如「12. **C**」，每行十題，由左至右排列（第一行 1–10，下一行 11–20），第 23 題就是第三行的第三格。屏幕、Word、PDF 及「複製到 Word」都一樣；顯示「答對百分比」時每行五題。現有工作紙會直接以新方格顯示，檔案不會改動。 -->
+- **The answer letters in the MC Grid line up.** In each box the question number now sits
+  right-aligned before the answer, so "1. **C**", "12. **C**" and "100. **C**" put their letters
+  at the same place and every column of answers reads straight down. The same with "% correct"
+  shown, on screen, in Word and in the PDF, in English, 中文 and both.
+  <!-- zh: **MC「方格」中的答案字母對齊。** 每格的題號現在靠右排在答案之前，所以「1. **C**」、「12. **C**」和「100. **C**」的字母都在同一位置，每一行的答案上下對齊。顯示「答對百分比」時亦一樣；屏幕、Word 及 PDF 都一樣，英文、中文及中英對照皆適用。 -->
+- **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
+  and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu and the
+  AI & translation settings stay out of sight until AI comes back together with DSEcon Mentor
+  credits. Nothing is deleted, and a key you saved is never sent anywhere.
+  <!-- zh: **✦ AI 選單暫時隱藏。** ✦ AI 按鈕、⌘J、指令搜尋與右鍵選單的 AI 項目、文字框旁的翻譯按鈕、題庫的 AI 選單，以及「AI 與翻譯」設定，在 AI 連同 DSEcon Mentor 點數重新推出前不會顯示。沒有刪除任何內容，已儲存的金鑰不會被傳送到任何地方。 -->
+- **A picture or graph inside a question's text has a blank line above and below it.** When a
+  diagram sits between two parts of a question (DSE 2021 Paper 1 Q23's production chain, a graph
+  between a part's lines), the page, Word, PDF, the copied question and the bank cards now leave
+  one empty line before and after it, as on the DSEcon Mentor site. Nothing is added above a
+  picture that opens the question, below one that ends it, between the letter and the picture of
+  a picture-only option, or where you already left a blank line; two pictures in a row get one
+  line between them. Your saved papers are not changed, but a paper with such pictures can run
+  a page longer.
+  <!-- zh: **題目文字之間的圖片或圖表上下各留一行空行。** 當圖表位於題目兩段文字之間（例如 DSE 2021 Paper 1 第 23 題的生產鏈、分題文字之間的圖表），頁面、Word、PDF、複製的題目及題庫卡片現在都會在圖片前後各留一行空行，與 DSEcon Mentor 網站一致。題目開首的圖片上方、題目結尾的圖片下方、只有圖片的選項的字母與圖片之間，以及你已留空行的地方，都不會再加空行；兩幅相連的圖片之間只留一行。已儲存的試卷內容不會改變，但有這類圖片的試卷可能會多出一頁。 -->
+- **A watermark starts as large as the page allows.** When you put a watermark on a paper, or
+  pick another one, it now fills the space inside the margins (keeping its shape) and sits in
+  the middle of that space, on screen, in print, PDF and Word. You can still make it smaller
+  or larger and move it with Move or resize or the Size slider, and it stays the way you leave
+  it. **Auto** (in Page setup → Page, and beside Done while moving it) puts it back.
+  Papers you have already made keep their watermark exactly as it was.
+  <!-- zh: **浮水印一開始便以頁面所容許的最大尺寸顯示。** 為試卷加上或改選浮水印時，浮水印會在邊界內放到最大（保持原來比例），並置於該範圍正中央；屏幕、列印、PDF 及 Word 都一樣。你仍可用「移動或調整大小」或「大小」滑桿放大、縮小及移動，設定會保留。按「自動」（在「頁面設定 → 頁面」，或移動時在「完成」旁）即可回復。已製作的試卷，浮水印維持原樣。 -->
+- **Topic names follow your paper's language everywhere.** The 題型 map and its sort board now
+  name syllabus topics in the language of the questions you are looking at (an English paper or
+  view shows English names, a Chinese one 中文 names), as the rest of the editor already did.
+  Buttons and headings stay in the app's language.
+  <!-- zh: **課題名稱一律跟隨試卷語言。** 題型總覽及題型分類板現在會以你正在查看的題目語言顯示課程課題名稱（英文試卷或檢視顯示英文名稱，中文則顯示中文名稱），與編輯器其他地方一致。按鈕及標題仍使用程式介面語言。 -->
+
+### Fixed
+- **A picture in a bordered table comes in as the picture alone.** Some papers set each question
+  in a table, with the graph in one cell and the options in rows below. Import used to take the
+  whole table as the picture, options and all, so the options were lost as text. Now the picture
+  is cut back to its own drawing and axes, and the options and other text come in as text.
+  <!-- zh: **放在有框表格內的圖片，匯入後只保留圖片本身。** 有些試卷把每題放在表格內，圖表在其中一格，選項在下面幾行。以往匯入時會把整個表格連同選項當成一張圖片，選項因而不能匯入為文字。現在圖片只保留圖表本身及坐標軸，選項及其他文字會匯入為文字。 -->
+- **A watermark or white text boxes no longer hide a PDF's questions.** Some papers print a faint
+  logo across every page, or set each paragraph on a white box. Import used to take these for
+  pictures: an MC question's options went into a picture, and real diagrams under the watermark
+  were lost. Now they are looked through, so the options come in as text and each diagram is
+  kept as the question's picture.
+  <!-- zh: **浮水印或白色文字框不再遮蓋 PDF 的題目。** 有些試卷在每頁印上淡色標誌，或把每段文字放在白色框上。以往匯入時會把它們當成圖片：MC 題的選項被收進圖片，浮水印下真正的圖表亦會遺失。現在匯入會略過它們，選項會匯入為文字，每個圖表都會保留為該題的圖片。 -->
+- **An MC question whose options are drawn in its picture comes in as MC.** When a question asks
+  "Which of the following…" and its four diagrams carry the letters A–D inside the picture, with
+  no option text, import used to make it a written question. It now comes in as an MC with four
+  empty options and the picture in the question, so the answer key gives it its answer. The review
+  step marks it to check.
+  <!-- zh: **選項畫在圖片內的 MC 題會匯入為 MC 題。** 題目問「以下哪一項……」而四個圖表的 A–D 字母印在圖片內、沒有選項文字時，以往會匯入成文字題。現在會匯入為有四個空白選項的 MC 題，圖片留在題目內，答案表亦會為它填上答案。檢查步驟會標示此題以供核對。 -->
+- **The 題庫 tab's 題型 menu is there from the start.** It used to appear only after you clicked
+  a question's 題型 name. Now it is always under the filters, with or without a topic chosen,
+  grouped into MCQ and LQ, and picking one shows only questions of that kind.
+  <!-- zh: **「題庫」分頁的題型選單一開始就會顯示。** 以往要先按某題目的題型名稱才會出現。現在不論有否選擇課題，它都會顯示在篩選器下方，並分為 MCQ 與 LQ；選擇其一只會顯示該類題目。 -->
+- **Tables in an imported PDF come in whole.** A table drawn with borders is now read by its lines:
+  a heading that wraps onto two or three lines stays one row, a heading over two columns comes in
+  merged, an empty corner cell stays empty, "and" or "OR" between two figures gets its own column,
+  and rows with no line between them are still separate rows. The question's words before and after
+  the table, its options and the next question stay where they were. A borderless table, also in a
+  scanned paper read by the desktop app, now keeps its column headings and a "(units)" line under a
+  heading inside the table. A balance sheet keeps each side's lines, and a bulleted box ("•") is no
+  longer read as a table. Marking schemes set out in a table are read as before.
+  <!-- zh: **匯入 PDF 時，表格會完整保留。** 有框線的表格現會按框線讀取：換成兩三行的標題仍屬同一列，跨兩欄的標題會合併，空白的左上角儲存格保持空白，兩個數字之間的「and」或「OR」自成一欄，沒有分隔線的各列亦會分開。表格前後的題目文字、選項及下一題都會留在原位。沒有框線的表格（包括桌面版讀取的掃描試卷）現會保留欄標題，而標題下的「(units)」一行亦會留在表格內。資產負債表兩邊的各行會保留，加上「•」的列點方框不會再被當作表格。以表格排列的評分準則照舊讀取。 -->
+- **Importing a PDF reads many more school papers correctly.** Tested on over 260 school mock
+  papers: options typed with no space after the letter ("A.The…", "B.(1) and (2) only") or set a
+  hair apart from it now come in as options, and so do question numbers typed the same way
+  ("5.Under…", "9.a.") or with no dot at all between two numbered questions; on the desktop app,
+  faint scanned papers whose dots the scan lost now keep their options and question numbers too.
+  A numbered instruction list on the cover no longer becomes the first
+  questions; an answer book's "11. continue…" page head no longer starts a new question; the last
+  option of a left-hand column no longer jumps to the end of the page. In answer files, keys drawn
+  as a ruled table, keys with a cancelled question, lower-case letters, answers glued to their
+  number ("27C Option A…"), and a ticked option ("B √") are all read, and an explanation that repeats
+  an answer ("1. B because…") is kept with that answer instead of being read as a second key.
+  Answers printed after a paper are also found under longer titles such as "Mock Examination
+  Economics 2 Answers".
+  <!-- zh: **匯入 PDF 時能正確讀取更多學校試卷。** 已用超過 260 份學校模擬試卷測試：字母後沒有空格（「A.The…」、「B.(1) and (2) only」）或與字母貼得太近的選項，現在都會讀成選項；以同樣方式打出的題號（「5.Under…」、「9.a.」），或夾在兩條有編號題目之間而完全沒有句點的題號亦然；在桌面版中，掃描時失去句點的淡色掃描試卷，現在亦能保留選項及題號。封面上有編號的考生須知不再被當成首幾題；答題簿「11. continue…」的頁首不再開出新題目；左欄最後一個選項不再跳到頁末。在答案檔中，以表格框線繪製的答案、有題目取消的答案表、小楷字母、與題號連在一起的答案（「27C Option A…」）及打了剔號的選項（「B √」）都能讀取；重複答案的解說（「1. B because…」）會歸入該題答案，不再被當作第二份答案。試卷後附的答案，即使標題較長（例如「Mock Examination Economics 2 Answers」），亦能找到。 -->
+- **An empty answer or marking point no longer takes room on the page.** On the Teacher and Marking
+  scheme pages, an answer or marking point with no words showed an "Add English" line that never
+  printed, so the page was taller than the Preview and the printed copy. It now shows exactly what
+  prints. The line and its prompt appear only while you work in that answer or point: when you click
+  its row in the right panel, or press Enter after a marking point to start the next one.
+  <!-- zh: **空白的答案或評分要點不再在頁面上佔位。** 以往在教師版及評卷參考頁面上，沒有文字的答案或評分要點會顯示一行「加入英文」，但這行不會印出，令頁面比預覽及列印本更長。現在頁面與列印完全相同。只有在你編輯該答案或要點時（在右側面板按其列，或在評分要點後按 Enter 開始下一點），該行及提示才會出現。 -->
+- **A marking point's table no longer starts a page without its point.** When a point held a table,
+  the page could break between the point's line and the table, leaving "(1)" at the foot of one page
+  and its table on the next. The line and its table now move together, in the marking scheme and the
+  teacher's copy, on screen, in the PDF and in Word.
+  <!-- zh: **評分要點的表格不會再與要點分開，獨自排到下一頁。** 以往評分要點附有表格時，分頁可能落在要點與表格之間，令「(1)」留在一頁底部，表格卻在下一頁。現在要點與其表格會一同移動，評分參考及教師版本、屏幕、PDF 及 Word 均如此。 -->
+- **A section heading's marks now follow its text size.** Select a heading's words and change
+  the size, and the "(22 marks)" after it — or "(19 marks)" after a part header — changes with it
+  on the page, in Word and in the PDF, instead of staying at 14pt (10pt in a mock exam booklet).
+  It also takes the heading's bold, italic and colour. Typing in a heading that shows its marks
+  no longer copies the total into the heading's own text, where it printed twice and went out of
+  date when the marks changed.
+  <!-- zh: **部分標題後的分數現在跟隨標題的字型大小。** 選取標題文字並更改大小，標題後的「（22分）」或分部標題後的「（19分）」會在頁面、Word 及 PDF 中一併改變，不再停留在 14pt（模擬試卷中為 10pt），亦會跟隨標題的粗體、斜體及顏色。在顯示分數的標題中輸入文字時，總分不會再被抄進標題本身，以致印出兩次並在分數更改後過時。 -->
+- **Long axis titles are no longer cut off, and curve names stay beside their curves.** On a
+  narrow diagram (under an option, in a grid) a long x-axis title such as “Aggregate output” is set
+  under the axis at its end, as HKDSE prints it, instead of running off the edge. A curve's name that
+  has to move to clear another stays above the x-axis next to its curve.
+  <!-- zh: **長的座標軸標題不再被截斷，曲線名稱留在曲線旁。** 在較窄的圖表（選項下方或圖組內），「Aggregate output」等較長的橫軸標題會像 HKDSE 一樣置於軸下、靠軸的末端，而不會超出邊界。須移開以免重疊的曲線名稱會留在橫軸之上、曲線旁邊。 -->
+- **Diagram numbers (1)–(4) sit at the top-left corner of each diagram, as on the HKDSE
+  papers.** Questions with four numbered diagrams, such as HKDSE 2024 Paper 1 Q38 from the Past
+  paper bank, used to print each number centred above its diagram, or well to the left of it.
+  Each number now starts at its diagram's left edge, on screen, in print and PDF and in Word, in
+  English and 中文. The diagrams themselves do not move, and papers you saved before open as they were.
+  <!-- zh: **圖表編號 (1)–(4) 現在位於每幅圖表的左上角，與 HKDSE 試卷相同。** 有四幅編號圖表的題目（例如歷屆試題庫的 HKDSE 2024 Paper 1 第 38 題），以往每個編號都置中於圖表上方，或離圖表左邊太遠。現在每個編號都由圖表的左邊開始，在畫面、列印及 PDF、Word 檔案中，英文及中文版本都一樣。圖表本身位置不變，以前儲存的試卷照樣開啟。 -->
+- **Curve names and axis labels no longer sit on each other in small diagrams.** In a grid of
+  four diagrams (AD₁/AD₂, SRAS₁/SRAS₂, P₁/P₂, Y₁/Y₂) close labels are now spread apart, on the
+  page, in print and in Word.
+  <!-- zh: **細小圖表中的曲線名稱和軸上標示不再重疊。** 在四幅圖的組合中（AD₁/AD₂、SRAS₁/SRAS₂、P₁/P₂、Y₁/Y₂），太接近的標示現在會分開，畫面、列印和 Word 均如此。 -->
 - **Tables in imported Word papers come in whole.** A heading row with one filled cell (such
   as "$ billion") stays in its table instead of falling out above it; a fill-in sentence typed
   after a table, a dialogue laid out with tabs and sentences side by side stay text instead of
@@ -683,7 +689,6 @@ a version heading is edited afterwards.
   text; a bank's balance sheet typed as two columns comes in as the T-account; and "Table 1: …"
   next to a table becomes its caption.
   <!-- zh: **匯入 Word 試卷時，表格完整保留。** 只有一格有文字的標題列（例如「$ billion」）會留在表格內，不再跑到表格上方；表格後以 Tab 排版的填充句、對話及並排的句子會保留為文字，不再變成表格的一列；跨欄或跨列合併的標題保持合併；一格內的多行文字保留換行；儲存格對齊、欄寬，以及較窄表格的寬度和置中會一併保留；有格線表格內的圖片會留在儲存格內、文字旁邊；Word 分成兩段的同一個表格會匯入為一個表格；沒有格線、只用來排版文字的表格會讀作文字；以兩欄輸入的銀行資產負債表會匯入為 T 型帳戶；表格旁的「Table 1：…」或「表二」會成為表格標題。 -->
-
 - **Answer lines drawn as lines in Word now come in as answer lines.** A question-answer book
   whose writing lines are drawn with Word's line tool used to import with no answer space and a
   "picture missing" box; each part now gets its lines, as in the file.
