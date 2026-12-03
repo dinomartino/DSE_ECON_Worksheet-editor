@@ -15,6 +15,18 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **✦ Rewrite a question with AI: change what it tests, or say it another way.** Select a
+  question and choose **✦ AI** at its corner (or in its panel, or right-click → ✦ AI…), then
+  **Rewrite question…**. Pick **Change the focus** and say what it should test instead (for
+  example "price elasticity of supply instead of demand"), or **Reword** to keep the meaning,
+  numbers and answer in other words. It works for MC and long questions, in English, 中文 or
+  both, and for several selected questions at once. You see the original and the rewritten
+  question side by side, the words taken out and put in marked, and nothing changes until you
+  press **Accept** (one step to undo); **Try again** asks for a different version, **Keep
+  original** leaves it as it is. EDB terms and your chosen wordings are kept. The dialog warns
+  you when the answer or marking scheme may no longer fit, when an MC question's correct option
+  seems to have moved, and, for Reword, when a number or the order of the options changed.
+  <!-- zh: **✦ 用 AI 改寫題目：改變考核重點，或換個說法。** 選取題目後按題目角落（或其面板中）的「✦ AI」，或按右鍵 →「✦ AI…」，再選「改寫題目…」。選「改變考核重點」並說明要改考甚麼（例如「改考供應的價格彈性而非需求」），或選「換個說法」，保留原有意思、數字及答案，只改用另一種說法。適用於 MC 及長題目，英文、中文或雙語皆可，亦可一次改寫多條已選取的題目。原題與改寫後的題目會並排顯示，刪去和加入的字眼都有標示；按「接受」前不會更改任何內容（一步即可復原）；「再試一次」會要求另一個版本，「保留原題」則維持原樣。會保留 EDB 用詞及你選定的字眼。如答案或評分準則可能已不適用、MC 題的正確選項似乎改變了，或在「換個說法」時數字或選項次序有改動，對話框都會提示你。 -->
 - **✦ Turn an imported picture into a diagram you can edit.** Select a picture on the page (for
   example a graph that came in from a PDF) and choose **✦ Recreate as diagram** on its bar, or find
   it in ⌘K or the ✦ AI menu. The AI redraws it as an ordinary diagram, with the same curves, labels,
@@ -285,6 +297,14 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **✦ Every AI tool is in the one ✦ AI menu.** The ✦ AI button on the toolbar (⌘J) lists every
+  AI tool for what you have selected, under Translate, Check, Write and Create, now including
+  **Write new questions…** (opens the ✦ Write tab) and **Rewrite question…**. A selected
+  question has its own ✦ AI button, at its corner on the page and in its panel, which opens the
+  same menu for that question. A tool that needs a question selected says so on its row, so it
+  is clear on an iPad too, where there are no tooltips. Recreate as diagram now has the same
+  name everywhere.
+  <!-- zh: **✦ 所有 AI 工具都在同一個 ✦ AI 選單。** 工具列上的「✦ AI」按鈕（⌘J）按你選取的內容列出所有 AI 工具，分為翻譯、檢查、撰寫及建立，現在亦包括「擬寫新題目…」（開啟「✦ 擬題」分頁）及「改寫題目…」。選取的題目有自己的「✦ AI」按鈕，位於頁面上題目的角落及其面板中，會開啟同一個選單，只處理該題目。需要先選取題目的工具會在該行註明，在沒有提示文字的 iPad 上亦一目了然。「重繪為圖表」現在各處名稱一致。 -->
 - **AI questions follow the grammar of HKDSE papers.** From all 725 Paper 1 questions, the
   Question studio and Improve wording now follow the papers' grammar: active voice, "will" and
   中文 「會」, conditions with "Suppose" / "If" and 「假設」 / 「若」, and cause and effect with "lead to",
