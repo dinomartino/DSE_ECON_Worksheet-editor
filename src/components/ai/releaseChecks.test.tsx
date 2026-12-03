@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { OutputMode } from '@/model/types';
 
 const savedFlag = process.env.NEXT_PUBLIC_RELEASE_BUILD;
 /** A release build: the Release workflow's flag (studio, Recreate…) and the own-key switch it turns off. */
@@ -36,8 +37,8 @@ async function bilingualContext() {
   const q = createStructuredQuestion();
   q.blocks = [createParagraphBlock(bi('Explain the deadweight loss of a tax.', '解釋稅項造成的無謂損失。'))];
   const worksheet = withFlow(createWorksheet(), [q]);
-  worksheet.language = 'bilingual';
-  return { worksheet, mode: 'student' as const, scope: { kind: 'paper' as const }, scopeLabel: 'Whole paper' };
+  const mode: OutputMode = { language: 'bilingual', version: 'student' };
+  return { worksheet, mode, scope: { kind: 'paper' as const }, scopeLabel: 'Whole paper' };
 }
 
 describe('release build: rules-only checks (k-0693)', () => {
