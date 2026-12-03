@@ -20,6 +20,8 @@ import type { Worksheet } from '@/model/types';
 import { worksheetTitle } from '@/storage';
 import { SET_DETAILS_MESSAGES } from './SetDetailsDialog.messages';
 import { SET_MESSAGES } from './sets.messages';
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { scopeSummary, TopicScopeField } from '@/components/topicScope/TopicScopeField';
 
 const INPUT =
   'h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none transition-colors duration-150 ease-out-soft placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25';
@@ -38,6 +40,8 @@ export interface DetailsDraft {
   exam: DetailText;
   satOn: string;
   classes: string;
+  /** The topic scope (k-0689); undefined = all topics. */
+  topics?: string[];
   touched: ReadonlySet<SetDetail>;
 }
 
@@ -47,6 +51,7 @@ export function draftPatch(draft: DetailsDraft): DetailsPatch {
   if (draft.touched.has('exam')) patch.exam = { en: draft.exam.en.trim(), zh: draft.exam.zh.trim() };
   if (draft.touched.has('satOn')) patch.satOn = draft.satOn;
   if (draft.touched.has('classes')) patch.classes = classesOf(draft.classes);
+  if (draft.touched.has('topics')) patch.topics = draft.topics ?? null;
   return patch;
 }
 
@@ -70,6 +75,7 @@ export function SetDetailsDialog({
   onApply: (name: string, patch: DetailsPatch) => void;
 }) {
   const m = useMessages(SET_DETAILS_MESSAGES);
+  const tm = useMessages(TOPIC_SCOPE_MESSAGES);
   const sm = useMessages(SET_MESSAGES);
   const [draft, setDraft] = useState<DetailsDraft>(() => {
     const start = startingDetails(papers);
@@ -79,6 +85,7 @@ export function SetDetailsDialog({
       exam: start.exam ?? { en: '', zh: '' },
       satOn: start.satOn ?? '',
       classes: classesText(start.classes),
+      topics: start.topics,
       touched: new Set(),
     };
   });
@@ -95,19 +102,22 @@ export function SetDetailsDialog({
     const paper = papers.find((p) => p.id === id);
     return paper ? `${roleOf(paper)} · ${worksheetTitle(paper)}` : id;
   };
-  const change = <K extends 'school' | 'exam' | 'satOn' | 'classes'>(field: K, value: DetailsDraft[K]) =>
+  const change = <K extends 'school' | 'exam' | 'satOn' | 'classes' | 'topics'>(field: K, value: DetailsDraft[K]) =>
     setDraft((d) => ({ ...d, [field]: value, touched: new Set([...d.touched, field]) }));
-  const fieldLabel: Record<SetDetail, string> = { school: m.school, exam: m.exam, satOn: m.satOn, classes: m.classes };
+  const fieldLabel: Record<SetDetail, string> = { school: m.school, exam: m.exam, satOn: m.satOn, classes: m.classes, topics: tm.label };
   const applySuggestion = (d: Drift) => {
     const s = d.suggestion;
     if (s === undefined) return;
     if (d.field === 'school' || d.field === 'exam') change(d.field, s as DetailText);
     else if (d.field === 'satOn') change('satOn', s as string);
+    else if (d.field === 'topics') change('topics', (s as string[] | null) ?? undefined);
     else change('classes', classesText(s as string[]));
   };
   const suggestionText = (d: Drift) => {
     const s = d.suggestion;
     if (s === undefined) return undefined;
+    if (d.field === 'topics') return scopeSummary(s as string[] | null ?? undefined, tm);
+    if (s === null) return undefined;
     if (typeof s === 'string') return s;
     if (Array.isArray(s)) return classesText(s);
     return s.en || s.zh;
@@ -198,6 +208,10 @@ export function SetDetailsDialog({
         </div>
         <p className="-mt-2 text-[11px] leading-snug text-ink-subtle">{m.whoHint}</p>
 
+        <Field label={tm.label}>
+          <TopicScopeField value={draft.topics} onChange={(next) => change('topics', next)} hint={`${tm.hint} ${tm.setHint}`} />
+        </Field>
+
         {drift.length > 0 && (
           <section aria-label={m.differs} data-set-drift className="space-y-2.5 rounded-lg bg-warn-soft px-3 py-2.5 text-warn-ink">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold">
@@ -215,7 +229,9 @@ export function SetDetailsDialog({
                       <li key={v.id} className="truncate">
                         {m.says(
                           titleOf(v.id),
-                          v.value ?? ((d.field === 'school' || d.field === 'exam') ? m.noLineShort : m.nothing),
+                          d.field === 'topics'
+                            ? scopeSummary(papers.find((p) => p.id === v.id)?.topicScope, tm)
+                            : (v.value ?? ((d.field === 'school' || d.field === 'exam') ? m.noLineShort : m.nothing)),
                         )}
                       </li>
                     ))}

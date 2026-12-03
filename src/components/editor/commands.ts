@@ -18,6 +18,7 @@ import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
 import { picturesIn } from '@/diagramRecreate/target';
 import { RECREATE_MESSAGES } from '@/components/diagramRecreate/messages';
 import { useRecreate } from '@/components/diagramRecreate/recreateStore';
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
 import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
 import { openRewrite } from '@/components/rewrite/rewriteStore';
 import { studioTrialOn } from '@/questionStudio/trial';
@@ -184,6 +185,15 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
       where: setupWhere,
       keywords: 'setup page setup document settings 頁面設定',
       run: () => requestSetup('document'),
+    });
+    // The paper's topic scope (k-0689), found by name: Setup › Document › Topics.
+    const scopeLabel = pick(both(TOPIC_SCOPE_MESSAGES), 'label');
+    commands.push({
+      id: 'setup:topicScope',
+      label: scopeLabel,
+      where: { en: `${setupWhere.en} › ${pick(setup, TAB_KEY.document).en}`, zh: `${setupWhere.zh} › ${pick(setup, TAB_KEY.document).zh}` },
+      keywords: 'topics scope syllabus paper topics compulsory elective this term 課題 範圍 必修 選修',
+      run: () => requestSetup('document', scopeLabel[sideOf(uiLanguage())]),
     });
   }
 

@@ -1,6 +1,7 @@
 import { cleanClasses, isIsoDate } from './classes';
 import type { CoverLine, CoverPage } from './coverTypes';
 import { plain } from './text';
+import { sameScope, topicScopeOf, withTopicScope } from './topicScope';
 import type { BiText, RichText, Worksheet } from './types';
 
 /**
@@ -16,7 +17,7 @@ import type { BiText, RichText, Worksheet } from './types';
  */
 
 export type CoverDetail = 'school' | 'exam';
-export type SetDetail = CoverDetail | 'satOn' | 'classes';
+export type SetDetail = CoverDetail | 'satOn' | 'classes' | 'topics';
 
 /** A cover detail's two sides as plain text. */
 export interface DetailText {
@@ -30,6 +31,8 @@ export interface PaperDetails {
   exam?: DetailText;
   satOn?: string;
   classes: string[];
+  /** The paper's topic scope (k-0689); absent = all topics. */
+  topics?: string[];
 }
 
 /** A change to apply to every paper of a set: only the details given are written. */
@@ -40,6 +43,8 @@ export interface DetailsPatch {
   satOn?: string;
   /** [] clears the classes. */
   classes?: string[];
+  /** The topic scope; null = all topics (k-0689). */
+  topics?: string[] | null;
 }
 
 /** The cover's own placeholders: a line still saying one of these has not been filled in. */
@@ -115,6 +120,7 @@ export function paperDetails(worksheet: Worksheet): PaperDetails {
     ...(exam ? { exam: textOf(exam) } : {}),
     ...(isIsoDate(worksheet.satOn) ? { satOn: worksheet.satOn } : {}),
     classes: cleanClasses(worksheet.classes) ?? [],
+    ...(topicScopeOf(worksheet) ? { topics: topicScopeOf(worksheet) } : {}),
   };
 }
 
@@ -170,6 +176,7 @@ export function withDetails(worksheet: Worksheet, patch: DetailsPatch): Workshee
       else delete next.classes;
     }
   }
+  if (patch.topics !== undefined) next = withTopicScope(next, patch.topics ?? undefined);
   return next;
 }
 
@@ -185,8 +192,11 @@ export interface DriftValue {
 export interface Drift {
   field: SetDetail;
   values: DriftValue[];
-  /** The value to offer as "Use … on every paper": the newest paper's filled-in one. */
-  suggestion?: DetailText | string | string[];
+  /**
+   * The value to offer as "Use … on every paper": the newest paper's filled-in one. For
+   * `topics`, the newest paper's scope, `null` when that is all topics.
+   */
+  suggestion?: DetailText | string | string[] | null;
 }
 
 const showText = (text: DetailText | undefined) => (text ? text.en || text.zh : undefined);
@@ -239,6 +249,14 @@ export function detailDrift(papers: readonly Worksheet[]): Drift[] {
       ...(filled ? { suggestion: filled } : {}),
     });
   }
+  const scopes = details.map(({ details: d }) => d.topics);
+  if (scopes.some((scope) => !sameScope(scope, scopes[0]))) {
+    drifts.push({
+      field: 'topics',
+      values: details.map(({ id, details: d }) => ({ id, value: d.topics?.join(', '), placeholder: !d.topics })),
+      suggestion: scopes[0] ?? null,
+    });
+  }
   return drifts;
 }
 
@@ -259,5 +277,6 @@ export function startingDetails(papers: readonly Worksheet[]): PaperDetails {
     ...(exam ? { exam } : {}),
     ...(satOn ? { satOn } : {}),
     classes: all.find((d) => d.classes.length > 0)?.classes ?? [],
+    ...(all[0]?.topics ? { topics: all[0].topics } : {}),
   };
 }

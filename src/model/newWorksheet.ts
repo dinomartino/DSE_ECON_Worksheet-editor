@@ -1,3 +1,4 @@
+import { normalizeTopicScope } from './topicScope';
 import { createCoverPage, defaultCoverCode, type CoverPaperStyle, type CoverText } from './cover';
 import { createQuestionCountElement, createSectionElement } from './flow';
 import { DEFAULT_FONTS, createWorksheet, newId } from './factories';
@@ -82,6 +83,11 @@ export interface NewWorksheetOptions {
    * deletable question is a cheaper first minute than that.
    */
   seedSample?: boolean;
+  /**
+   * The syllabus topics the paper is meant to cover (k-0689, `model/topicScope.ts`).
+   * Absent = all topics, the default for every kind and for a mock set.
+   */
+  topicScope?: readonly string[];
 }
 
 /**
@@ -418,6 +424,7 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
     // rather than overwriting the one it was started from.
     id: newId(),
     ...(name ? { name } : {}),
+    ...(normalizeTopicScope(options.topicScope) ? { topicScope: normalizeTopicScope(options.topicScope) } : {}),
     // Only a typed title is stored. An empty box stays empty — a new document carries
     // no default heading (§ `createWorksheet`); it lists as "Untitled" until named.
     ...(title || titleZh ? { title: bi(title || '', titleZh || '') } : {}),

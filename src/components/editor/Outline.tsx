@@ -1,6 +1,9 @@
 'use client';
 
-import { stringTags, topicNamesFor } from '@/model/topics';
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { outsideScope } from '@/model/topicScope';
+import { derivedTags } from '@/model/tagSlots';
+import { stringTags, topicHeading, topicNamesFor } from '@/model/topics';
 import { useViewLanguage } from '@/settings/paperLanguage';
 import { tagTitle, typeLabel } from '@/components/bank/BankRow';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
@@ -320,6 +323,7 @@ function QuestionRow({
 
   const view = useViewLanguage();
   const topicSide = topicNamesFor(view);
+  const scopeWords = useMessages(TOPIC_SCOPE_MESSAGES);
   const bank = useBankActions(question);
   // The question's one topic set across copies (newest change wins), as the Topic row shows it.
   const tags = stringTags(useShownTags(question));
@@ -328,6 +332,9 @@ function QuestionRow({
   const byPart = shownState && shownState.slots.length > 0 ? outlineTagLine(shownState, topicSide, { noTopic: m.noTopicYet, tags: m.tagsLabel }) : undefined;
   // Topics as the bank reads them (the teacher's MCQ topics, k-0569), then free tags and 題型.
   const tagLine = byPart ?? (tags.length > 0 ? { text: topicNames(tags, topicSide), title: tagTitle(tags, view) } : undefined);
+  // Tagged outside the paper's topic scope (k-0689): a small mark, the words in its tooltip.
+  const topicScope = useWorksheetStore((s) => s.worksheet.topicScope);
+  const outside = outsideScope(topicScope, shownState && shownState.slots.length > 0 ? derivedTags(shownState) : tags);
 
   const menuItems: MenuItem[] = [
     { label: m.duplicate, onSelect: () => duplicateQuestion(question.id) },
@@ -438,6 +445,15 @@ function QuestionRow({
         <span className="max-w-[72px] shrink-0 truncate text-[10px] text-ink-subtle" title={tagLine.title}>
           {tagLine.text}
         </span>
+      )}
+      {outside.length > 0 && (
+        <span
+          data-outside-scope
+          role="img"
+          aria-label={scopeWords.outsideShort}
+          title={scopeWords.outsideNote(outside.map((code) => topicHeading(code, topicSide)).join(', '))}
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn-ink"
+        />
       )}
       <span className="shrink-0 text-[10px] tabular-nums text-ink-subtle">
         {m.marksShort(questionMarks(question))}

@@ -25,6 +25,7 @@ import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages, TextKey } from '@/i18n/catalogue';
 import { INSPECTOR_MESSAGES } from './Inspector.messages';
 import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
+import { OutsideScopeNote } from '@/components/topicScope/OutsideScopeNote';
 import { QuestionAiChip } from '@/components/rewrite/QuestionAiChip';
 
 type M = Messages<typeof INSPECTOR_MESSAGES>;
@@ -465,6 +466,7 @@ export function Inspector({
               onChange={(tags) => void setQuestionTopics(selected.id, tags, topicSyncDeps(), shownTags)}
             />
           )}
+          <OutsideScopeNote question={selected} />
         </div>
       </div>
     </div>

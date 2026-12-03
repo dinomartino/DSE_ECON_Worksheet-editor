@@ -1278,6 +1278,13 @@ export interface Worksheet {
    */
   paperSet?: PaperSet;
   /**
+   * The syllabus topics this paper is meant to cover (k-0689): topic codes, `C` = the whole
+   * topic, `C.ped` = one sub-topic. Absent = all topics. The checks and the coverage report
+   * measure the paper against it; never printed. Read it through `topicScopeOf`
+   * (`model/topicScope.ts`), which drops anything malformed.
+   */
+  topicScope?: string[];
+  /**
    * How the answer key (the Marking scheme view, `render/answerKey.ts`) is laid out:
    * a preset plus the teacher's changes to it (`model/answerKeyLayout.ts`). Presentation
    * of the key only; the paper never reads it. Absent = the Classic key, unchanged.

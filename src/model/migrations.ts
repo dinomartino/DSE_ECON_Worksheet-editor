@@ -154,6 +154,7 @@ export const KNOWN_KEYS = new Set([
   'satOn',
   'bankHidden',
   'paperSet',
+  'topicScope',
   'answerKeyLayout',
   'examResults',
   'coverageReports',

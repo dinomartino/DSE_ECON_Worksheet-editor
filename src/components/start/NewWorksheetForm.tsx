@@ -19,6 +19,9 @@ import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
 import type { UiLanguage } from '@/settings/language';
 import { paperLanguage } from '@/settings/paperLanguage';
 import { PaperSketch } from './PaperSketch';
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { TopicScopeField } from '@/components/topicScope/TopicScopeField';
+import { topicNamesFor } from '@/model/topics';
 import { DOCUMENT_SETTINGS_MESSAGES, MARGIN_PRESET_KEYS } from '@/components/editor/DocumentSettings.messages';
 import { NEW_FORM_MESSAGES } from './screen.messages';
 import { kindText, readLastSchool, START_KINDS, writeLastKind, writeLastSchool } from './startKinds';
@@ -114,6 +117,7 @@ export function NewWorksheetForm({
   onMakeChange?: (choice: MakeChoice) => void;
 }) {
   const m = useMessages(NEW_FORM_MESSAGES);
+  const tm = useMessages(TOPIC_SCOPE_MESSAGES);
   const marginNames = useMessages(DOCUMENT_SETTINGS_MESSAGES);
   const lang = useUiLanguage();
   const [documentType, setDocumentType] = useState<DocumentType>(initialType ?? 'classroom');
@@ -133,6 +137,9 @@ export function NewWorksheetForm({
   const [examName, setExamName] = useState('');
   // Paper 1 or Paper 2 only: the paper alone (the default), or a mock set with a blank partner.
   const [make, setMake] = useState<MakeChoice>('paper');
+  // The paper's topic scope (k-0689): all topics until the teacher narrows it, for a mock
+  // set too (both papers get it).
+  const [topicScope, setTopicScope] = useState<string[] | undefined>(undefined);
   const isExam = documentType === 'paper1' || documentType === 'lqMock';
   const makesSet = isExam && make === 'set';
   const chooseMake = (next: MakeChoice) => {
@@ -162,6 +169,7 @@ export function NewWorksheetForm({
         eastAsia: FONT_PRESETS[fontIndex].eastAsia,
       },
       sections,
+      ...(topicScope ? { topicScope } : {}),
       ...(HAS_COVER[documentType] ? { coverDetails: { school, examName } } : {}),
     };
     writeLastKind(documentType);
@@ -327,6 +335,10 @@ export function NewWorksheetForm({
             { value: 'bilingual', label: 'EN+中', title: m.bilingual },
           ]}
         />
+      </Field>
+
+      <Field label={tm.label} hint={makesSet ? `${tm.hint} ${tm.setHint}` : tm.hint}>
+        <TopicScopeField value={topicScope} onChange={setTopicScope} names={topicNamesFor(language, 'wide')} />
       </Field>
 
       {/* The three page selects on one row. Each on its own line spent a third of the
