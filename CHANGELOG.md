@@ -12,6 +12,451 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Added
+- **✦ Turn an imported picture into a diagram you can edit.** Select a picture on the page (for
+  example a graph that came in from a PDF) and choose **✦ Recreate as diagram** on its bar, or find
+  it in ⌘K or the ✦ AI menu. The AI redraws it as an ordinary diagram, with the same curves, labels,
+  points and shading, and you see the picture and the new diagram side by side before anything
+  changes. The labels on the picture are checked against the diagram, and anything missing or added
+  is pointed out. **Replace the picture** puts the diagram in its place at the same width;
+  **Restore picture** on the diagram puts the picture back. A photograph, a table, a blank box or
+  a kind of diagram the app can't draw yet stays a picture, and the AI says what it is.
+  <!-- zh: **✦ 把匯入的圖片轉為可編輯的圖表。** 在頁面上選取一張圖片（例如從 PDF 匯入的圖表），在其工具列選「✦ 重繪為圖表」，或在 ⌘K 或 ✦ AI 選單中找到此功能。AI 會把圖片重繪為一般圖表，曲線、標示、點及陰影都一樣；改動前你會看到圖片與新圖表並排對照。程式會核對圖片上的標示是否都在圖表上，並指出欠缺或多出的部分。「取代圖片」會把圖表放在圖片的位置，闊度相同；在圖表上按「還原圖片」即可放回圖片。照片、表格、空白方框或本程式暫時未能繪製的圖表會保留為圖片，AI 會說明那是甚麼。 -->
+- **✦ Recreate as diagram now checks the lines too, and sees the whole page.** For a picture from
+  a PDF, the app now keeps the lines the PDF drew in it, and checks that the diagram has each one
+  in the same direction, including a line from the origin. A line the diagram leaves out is shown
+  in red, and the AI gets one more try. The whole page the picture came from also goes to the AI,
+  so it can read a label the crop cut off and the question's options. A scanned page has no lines
+  to check, and the dialog says so.
+  <!-- zh: **✦「重繪為圖表」現在也會核對線條，並參考整頁內容。** 對於從 PDF 匯入的圖片，本程式現在會保留 PDF 在圖中畫出的線條，並核對圖表是否以相同方向畫出每一條，包括由原點出發的線。圖表欠缺的線會以紅色顯示，AI 會再嘗試一次。圖片所在的整頁亦會一併傳送給 AI，讓它讀到裁切時被切去的標示及題目的選項。掃描頁沒有線條可核對，對話框會說明。 -->
+- **✦ Recreate as diagram is stricter, and works on scanned papers too.** A tiny mark, an empty
+  box or a "Go on to the next page" arrow is recognised before anything is sent and no credits
+  are used; **Try anyway** sends it all the same. Labels are now checked as printed, so point a
+  and area A are not the same, and words in the 中文 copy are checked too. When something is left
+  to check, the diagram can only be placed with the editor open (**Replace and edit**). On a
+  scanned paper the labels are checked against the words the scan was read as, and the dialog
+  says plainly when there was nothing in the file to check against. Small figures from a PDF are
+  kept sharper.
+  <!-- zh: **✦「重繪為圖表」更嚴謹，亦適用於掃描試卷。** 細小的標記、空白方框或「轉下頁」箭頭會在傳送前被辨認出來，不會使用點數；按「仍要嘗試」仍可傳送。標示現在按印刷時的大小寫核對，點 a 與區域 A 不再視為相同；中文圖表的文字亦會核對。如仍有需要檢查的地方，只可在開啟編輯器時放入圖表（「取代並編輯」）。對於掃描試卷，標示會按掃描辨識出的文字核對；如檔案中沒有可核對的內容，對話框會清楚說明。從 PDF 匯入的細小圖表亦會保存得更清晰。 -->
+- **✦ Recreate as diagram copies more pictures, with fewer needless warnings.** When a small
+  picture's labels would run into each other, its diagram is drawn a little wider, and the dialog
+  says so. The diagram prints only what the picture prints, with the picture's own axis titles
+  (such as "$" and "Q"), and a key such as "MR: marginal revenue" no longer counts as missing
+  labels. It can now draw two MC curves meeting MR at one point, a price line drawn dashed across
+  the graph ("Controlled rent"), and two straight lines from the origin with different slopes (a
+  regressive and a proportional tax). Trade diagrams keep the letters at a CPF's ends. In a figure
+  imported from a PDF, a small subscript stays with its label (SRAS₀, not SRAS), and two labels
+  set one above the other are no longer read as one; on a scanned paper, a label read without its
+  subscript counts as the one printed with it. The check now also notices a number the picture
+  prints on its axes that the diagram leaves out, and a line the diagram draws that the picture
+  does not; a word the PDF printed in pieces counts as printed.
+  <!-- zh: **✦「重繪為圖表」能重繪更多圖片，不必要的提示亦較少。** 細小圖片的標示如會互相重疊，圖表會畫得稍闊一點，對話框會說明。圖表只印出圖片上有的內容，並使用圖片本身的坐標軸標題（例如「$」及「Q」）；「MR: marginal revenue」之類的圖例不再被視為欠缺的標示。現在可以畫出兩條與 MR 相交於同一點的 MC 曲線、橫跨圖表的虛線價格線（「Controlled rent」），以及兩條斜率不同、由原點出發的直線（累退稅與比例稅）。貿易圖表會保留 CPF 兩端的字母。從 PDF 匯入的圖中，細小的下標會與標示保持在一起（SRAS₀ 而非 SRAS），上下排列的兩個標示亦不再被讀成一個；在掃描試卷上，辨識時缺了下標的標示會視為印有下標的那個。現在亦會指出圖片坐標軸上有、但圖表欠缺的數字，以及圖表有、但圖片沒有的線條；PDF 分開幾段印出的字亦會視為已印出。 -->
+- **The Question studio draws a supply curve from the origin, and checks what the explanation says
+  an area is.** A question that names "area 0abc", as HKDSE 2025 Paper 1 Q22 does, now gets its
+  figure: S₀ from 0, the shifted supply starting at a on the quantity axis (or the price axis), and
+  every letter printed. When the explanation or a statement calls an area the increase in producer
+  surplus, the deadweight loss, the tax revenue or the subsidy spending, the studio works that area
+  out from the market on the figure; a draft that gets it wrong is written again once, and if it is
+  still wrong it is marked to check, never shown as passing.
+  <!-- zh: **擬題工作室能畫由原點開始的供應曲線，並核對解說所指的面積。** 題目若像 HKDSE 2025 年 Paper 1 第 22 題般提及「面積 0abc」，現在可畫出相應圖表：S₀ 由 0 開始，移動後的供應曲線由數量軸（或價格軸）上的 a 開始，所有字母均會印出。若解說或陳述指某面積是生產者盈餘的增加、效率損失、稅收或津貼開支，工作室會按圖中市場計出該面積；說錯的草稿會重寫一次，若仍然錯誤，會標示為需要檢查，絕不會顯示為通過。 -->
+- **The Question studio draws area questions that no ready figure covers, and still checks the key.**
+  For two policies at once (a unit tax and a minimum price, a maximum price and then a tax) or one
+  policy replaced by another, it draws the curves, letters the areas or their corners, and works the
+  deadweight loss, the surpluses, the tax revenue or the tax burdens out from the market itself. A
+  figure whose keyed area is not that area is refused and shown as a warning, never as right.
+  <!-- zh: **擬題工作室能繪畫沒有現成圖形的面積題，並仍會核對答案。** 若題目同時有兩項政策（如從量稅加最低價格、先設最高價格再徵稅），或由一項政策改為另一項，它會畫出曲線、以字母標出面積或其頂點，並按市場本身計出效率損失、消費者剩餘與生產者剩餘、稅收或稅負。若答案所指的面積不是該面積，該圖會被拒絕並以警告顯示，絕不會當作正確。 -->
+- **The Question studio draws import quotas with the question's own labels.** Demand, domestic
+  supply, the world price and the supply with the quota (kinked at the world price, flat for the
+  quota, and it keeps that shape when you drag supply or the world price), the price with the
+  quota, the four quantities, the "Import quota" brace and the quota rent, as in HKDSE 2016–2022
+  Paper 1. It also draws the brace alone between supply and demand (2016, 2019), a quota raised or
+  cut with two kinked supplies (2017), and demand rising under the quota (2021 Paper 2). For a
+  question of statements ("domestic output will fall") it works out both states, reading the change
+  from the question ("doubles the import quota", "abolishes the quota"), and refuses a key that
+  depends on how steep the curves are.
+  <!-- zh: **擬題工作室能以題目自己的標示繪畫進口配額圖。** 需求、本地供應、國際價格及有配額的供應（在國際價格處屈折，配額部分為水平，拖動供應或國際價格時仍保持此形狀），配額下的價格、四個數量、「進口配額」括號及配額租金，如 HKDSE 2016 至 2022 年 Paper 1。它亦能只畫供應與需求之間的配額括號（2016、2019 年）、以兩條屈折供應曲線表示配額增加或削減（2017 年），以及配額不變下需求上升（2021 年 Paper 2）。若題目是一組陳述（如「本地產量將會下降」），它會按題目所述的改變（如「把進口配額增加一倍」、「取消配額」）計出前後兩個狀態，並拒絕取決於曲線斜率的答案。 -->
+- **A trade figure that asks what trade will do now shows the world price line.** When the question
+  names a world price line (such as TT′) but the figure must not show the answer, the line is drawn
+  beside the frontier at the world price's slope, without the consumption possibility frontier.
+  <!-- zh: **詢問貿易後會怎樣的貿易圖現在會畫出國際價格線。** 若題目提及國際價格線（如 TT′）但圖不可顯示答案，該線會以國際價格的斜率畫在生產可能曲線旁，而不畫出消費可能曲線。 -->
+- **The Question studio draws trade with production possibility frontiers, from the question's own
+  numbers.** One or two countries' frontiers, straight or bowed out, with the numbers on the axes;
+  the world price, the production point with trade (complete specialisation on a straight frontier,
+  where a bowed one is as steep as the world price), the consumption possibility frontier, the
+  consumption point, and brackets for exports and imports, as in HKDSE 2013–2025 Paper 2. It works
+  out which good each country exports and every number that follows from the question's, so a
+  frontier never has the wrong slope. A figure the student completes prints only what the question
+  gives, with the model answer in red for the marking scheme.
+  <!-- zh: **擬題工作室能按題目自己的數字繪畫生產可能曲線與貿易。** 一個或兩個國家的生產可能曲線（直線或向外凸），軸上標出數字；國際價格、貿易後的生產點（直線曲線完全專門化，向外凸的曲線在斜率等於國際價格之處）、消費可能曲線、消費點，以及出口量和進口量的括號，如 HKDSE 2013 至 2025 年 Paper 2。它會計出每個國家出口哪種物品及由題目數字推出的每個數值，曲線斜率不會出錯。若學生要在圖上作答，題目只印出題目提供的部分，模範答案則以紅色畫在同一圖上，供評卷參考使用。 -->
+- **The Question studio draws the monopoly firm with the question's own labels.** Demand, marginal
+  revenue worked out from demand (same starting point, twice as steep, and it stays that way when
+  you drag demand), and a marginal cost that is constant, rising, zero or U-shaped, with the
+  profit-maximising output and price, the efficient output and the deadweight loss. It also draws a
+  change in marginal cost (the old and new output, price and deadweight loss, as in HKDSE 2018,
+  2019 and 2025 Paper 2), a cost fall where the firm keeps its price and output (2016), and a
+  lump-sum tax that changes nothing (2015, 2020). A figure the student completes prints only what
+  the question gives; the model answer is drawn on it in red for the marking scheme.
+  <!-- zh: **擬題工作室能以題目自己的標示繪畫壟斷廠商圖。** 需求、由需求計出的邊際收入（起點相同、斜率為兩倍，拖動需求時仍保持），以及固定、上升、為零或 U 形的邊際成本，並標出謀取最大利潤的產量和價格、有效率產量及效率損失。它亦能繪畫邊際成本的改變（新舊產量、價格及效率損失，如 HKDSE 2018、2019 及 2025 年 Paper 2）、成本下降但廠商維持價格及產量（2016 年），以及不改變任何曲線的定額稅（2015、2020 年）。若學生要在圖上作答，題目只印出題目提供的部分，模範答案則以紅色畫在同一圖上，供評卷參考使用。 -->
+- **The Question studio draws price controls in two states.** A price ceiling or floor lowered or
+  raised (two price lines, on either side of equilibrium), a quota enlarged or cut, and demand or
+  supply shifting while a ceiling, floor or quota stays, as in HKDSE 2021 Q17, 2020 Q20, 2026 Q16
+  and the Paper 2 quota questions. It works out where each line goes from whether the control is
+  effective before and after, shades or letters the deadweight loss added or removed, and draws the
+  old and the new shortage. For a question of statements ("the producer surplus will decrease") it
+  checks the key against both states, and refuses a key that depends on how steep the curves are.
+  <!-- zh: **擬題工作室能繪畫兩個狀態的價格管制。** 調低或調高價格上限或下限（兩條價格線，可在均衡價格之上或之下）、增加或削減配額，以及在價格上限、下限或配額不變下需求或供應的轉變，如 HKDSE 2021 年第 17 題、2020 年第 20 題、2026 年第 16 題及 Paper 2 的配額題。它會按管制在前後是否有效決定每條線的位置，為增加或減少的效率損失加上陰影或字母，並標出原先及新的短缺。若題目是一組陳述（如「生產者盈餘將會減少」），它會以前後兩個狀態核對答案，並拒絕取決於曲線斜率的答案。 -->
+- **The Question studio draws more HKDSE figures, and no longer passes a figure that hides what the
+  question asks.** It now draws the money market with the question's own labels (Ms and Md lines
+  with lettered crossings, or one money-demand curve shifting with no supply line), two lettered
+  points on one curve, an import quota marked as a bracket at the world price, AD–AS figures where
+  SRAS shifts until the economy is back on the LRAS, an output-gap bracket between Y and Yf, old and
+  new tax schedules whose allowance and cap change separately, pie charts, and a per-unit subsidy
+  raised from one amount to another with corner letters. A figure that draws two things on the
+  same spot (two brackets, two points, two lines that look like one) or a stock example in place
+  of the question's own data is fixed before you see it.
+  <!-- zh: **擬題工作室能繪畫更多 HKDSE 圖表，亦不會再讓蓋住題目重點的圖表通過檢查。** 現在可按題目自己的標示繪畫貨幣市場（貨幣供應及貨幣需求線，交點以字母標示；或只有一條移動的貨幣需求曲線、沒有供應線）、同一曲線的兩個以字母標示的點、在世界價格以括號標示的進口配額、SRAS 移動至經濟回到 LRAS 的 AD–AS 圖、Y 與 Yf 之間的產出缺口括號、免稅額與上限各自改變的新舊稅制圖、圓形圖，以及每單位津貼由一個金額提高至另一金額並以角位字母標示的圖。若圖中兩樣東西畫在同一位置（兩個括號、兩個點、兩條看似一條的線），或以範例圖代替題目自己的數據，擬題工作室會在你看到前修正。 -->
+- **The Question studio draws flow charts.** Questions on value added and GDP get the chain of
+  firms with the amounts on the arrows (HKDSE 2021 Paper 1 Q23), and questions on the circular
+  flow or the production stages get those charts, as ordinary flow charts you can edit. The
+  studio checks that every flow the question names (Flow X, E and F) is labelled on the chart.
+  <!-- zh: **擬題工作室能繪畫流程圖。** 關於增加價值及本地生產總值的題目會得到各廠商之間的生產鏈，箭嘴上標示金額（HKDSE 2021 年 Paper 1 第 23 題）；關於收入循環流程或生產層次的題目會得到相應的流程圖，全部都是可編輯的一般流程圖。擬題工作室會檢查題目提及的每個流量（流量 X、E 和 F）都已標示在圖上。 -->
+- **The Question studio draws Lorenz curves the way HKDSE prints them.** A question comparing two
+  economies gets one square box per economy, titled as the stem names them; a question about a
+  change gets both curves in one box, lettered by the curves, with the key beside the box. The
+  curves are smooth, run from corner to corner under the line of equality and never cross; the
+  line of equality and a 20% grid with 0–100 are drawn when the question wants them. The studio
+  checks that every economy and curve the question names is on the figure and that the answer
+  agrees with the drawing, and fixes the figure before you see it.
+  <!-- zh: **擬題工作室能按 HKDSE 的方式繪畫洛倫茲曲線。** 比較兩個經濟體的題目，每個經濟體各有一個正方形圖框，標題與題幹所用名稱一致；關於變化的題目，兩條曲線畫在同一圖框內，字母標在曲線旁，圖例放在圖框旁邊。曲線平滑，由一角伸延至另一角，位於絕對平等線之下，且互不相交；題目需要時會畫出絕對平等線及以 20% 為一格、標示 0–100 的方格。擬題工作室會檢查題目提到的每個經濟體及曲線都在圖上，以及答案與圖表相符，並在你看到前修正圖表。 -->
+- **My questions in the Question studio's reference picker lists your questions by MCQ topic.**
+  As in the Past paper bank, the sections A–J open onto their MCQ topics (Elasticity, Price
+  Ceiling…), each with how many of your multiple-choice questions it holds; questions filed under a
+  section alone show as General, untagged ones as No topic. Find a topic by name, pick All topics to
+  see everything, and search and Last used or made still narrow the list.
+  <!-- zh: **擬題工作室參考題選擇器的「我的題目」按 MCQ 課題列出你的題目。** 與歷屆試題庫一樣，A 至 J 部分可展開至各 MCQ 課題（彈性、價格上限……），並顯示每個課題有多少條你的多項選擇題；只標示部分的題目列為「一般」，未有課題的列為「未有課題」。可按名稱搜尋課題，選「所有課題」查看全部，搜尋及「最近使用或製作」仍可收窄清單。 -->
+- **The Question studio draws topic E diagrams right.** Questions on consumer and producer
+  surplus, a per-unit tax or subsidy, a price ceiling, a price floor or minimum wage, a quota, an
+  external cost or benefit, a rise in cost, or a tariff now get the HKDSE diagram the question
+  needs: supply moves the right way, the price line sits on the right side, the areas are lettered
+  A, B, C … the way the options name them, and nothing on the figure gives the answer away. The
+  studio works the answer out from the letters on the diagram and fixes the drawing when it does
+  not match the key. Every diagram is an ordinary editable diagram, in English and 中文.
+  <!-- zh: **擬題工作室能正確繪畫 E 部分（效率）的圖表。** 關於消費者及生產者盈餘、從量稅或從量津貼、價格上限、價格下限或最低工資、配額、界外成本或界外利益、成本上升或關稅的題目，現在會得到題目所需的 HKDSE 圖表：供應曲線向正確方向移動，價格線在正確的一方，面積按選項所用的 A、B、C……標示，圖上不會透露答案。擬題工作室會從圖上的字母推算答案，與答案不符時會修正圖表。每幅圖都是可編輯的一般圖表，有英文及中文版本。 -->
+- **The Question studio answers change requests faster on DSEcon Mentor credits.** Once drafts
+  are on the page, a message that changes a draft ("Q2 太易", "the options are too long"), asks for
+  one more like a draft, or doesn't say which draft is read first by Jev, a fast model made for
+  choosing from a list. The change starts straight away, or the studio asks "Which draft do you
+  mean?", without the main model's slower read: about 7 credits and a few seconds less for
+  each such message. New questions and questions about a draft are read as before, and so is
+  anything Jev isn't sure of. With your own key nothing changes.
+  <!-- zh: **使用 DSEcon Mentor 點數時，擬題工作室處理修改要求更快。** 頁面上已有草稿時，修改草稿的訊息（如「Q2 太易」、「選項太長」）、要求多出一題類似某份草稿的題目，或未說明是哪份草稿的訊息，會先由專為從清單中作選擇而設的快速模型 Jev 理解。修改會立即開始，或工作室會即時問「你指哪一份草稿？」，不用再等主要模型較慢的理解：每則這類訊息約省 7 點及數秒。要求新題目及詢問草稿的問題會照舊處理，Jev 未能確定的訊息亦然。使用自己的金鑰時一切不變。 -->
+- **AI can suggest topics for your untagged questions.** In the Question bank, ✦ AI → **Tag
+  topics** suggests a syllabus part and topic for each untagged question (one question, your
+  ticked list, every question shown, or "All untagged"), from your MCQ topics, plus one of your own 題型 when one
+  fits, with a short reason and how sure it is. Nothing is saved until you accept: accept each,
+  change it with the usual topic picker, skip it, or Accept all; Undo takes an accept back.
+  Questions that already have topics are left alone; for one that has, "Suggest topics again"
+  replaces its topics only when you accept. Topics always come from the bank's own list (your
+  72 MCQ topics, and the electives). It uses your AI as the other AI tools do (DSEcon Mentor credits, with an estimate first,
+  or your own key), sends several questions per request, shows progress and can be stopped.
+  With DSEcon Mentor credits it runs on Jev, a fast model made for choosing from a list: tagging
+  100 questions uses about 12 credits and takes seconds, and under each suggestion you see the
+  topic's syllabus points in place of the AI's reason. With your own key it runs on your chosen
+  model (with your own Gemini key, the Flash-Lite switch covers it too).
+  A question with parts gets a suggestion for each part, (a), (b), (b)(i) and so on, and you
+  accept, change, skip or undo each part on its own, or accept all its parts at once; each part
+  keeps its own topics.
+  <!-- zh: **AI 可為未標記的題目建議課題。** 在題庫按 ✦ AI →「標記課題」，AI 會為每條未標記的題目（這條題目、已剔選的題目、所有顯示的題目或「所有未標記」）從你的 MCQ 課題中建議課題，如有合適的會一併建議你自己的題型，並附簡短原因及把握程度。接受前不會儲存任何內容：可逐條接受、用課題選擇器更改、略過，或全部接受；「復原」可取消已接受的建議。已有課題的題目不會更改；如對已有課題的題目使用「重新建議課題」，只有在你接受後才會取代原有課題。課題一律來自題庫自己的清單（你的 72 個 MCQ 課題及選修單元）。與其他 AI 工具一樣使用你的 AI（DSEcon Mentor 點數，事先顯示估算；或你自己的金鑰），每次傳送多條題目，顯示進度，可隨時停止。使用 DSEcon Mentor 點數時會用專為從清單中作選擇而設的快速模型 Jev：標記 100 條題目約用 12 點，數秒完成，每項建議下會顯示該課題的課程綱要要點，取代 AI 的原因說明。使用自己的金鑰時會用你所選的模型（使用自己的 Gemini key 時，Flash-Lite 開關亦包括此工作）。有分題的題目會按每個分題（(a)、(b)、(b)(i) 等）建議課題，你可逐個分題接受、更改、略過或復原，亦可一次接受所有分題；每個分題會保留各自的課題。 -->
+- **Your own Gemini key can use the cheaper Flash-Lite for simple jobs.** In Settings → AI,
+  with your own Google Gemini key, a new switch "Use the cheaper Gemini Flash-Lite for simple
+  jobs" runs translation (also the question bank's "fill missing 中文"), AI topic tagging and Test
+  connection on Gemini 3.5 Flash-Lite, the same split DSEcon Mentor uses. Every other AI job keeps the model
+  you chose. It is off unless you turn it on, it uses your own Google quota, and answers may
+  differ slightly. If your key can't use Flash-Lite, the job runs on your chosen model and a
+  small notice says so once.
+  <!-- zh: **使用自己的 Gemini API key 時，簡單工作可改用較便宜的 Flash-Lite。** 在「設定 → AI」使用自己的 Google Gemini key 時，新增開關「簡單工作（翻譯、標記課題、測試連線）改用較便宜的 Gemini Flash-Lite」，翻譯（包括題庫的「補上缺少的中文」）、AI 標記課題和測試連線會改用 Gemini 3.5 Flash-Lite，與 DSEcon Mentor 的分工相同。其他 AI 工作仍用你所選的模型。此開關預設關閉；會用你自己的 Google 配額，答案可能略有不同。如果你的 key 未能使用 Flash-Lite，該工作會改用你所選的模型，並顯示一次簡短提示。 -->
+- **The Question studio writes questions with several diagrams.** Like HKDSE 2023 Paper 1 Q36,
+  it can now write "Which of the following diagrams …" with four small graphs (1)–(4) in the
+  question (tax payment or tax rate against income, and other plain graphs), or a diagram under
+  every option A–D, as in 2024 Q11. All the diagrams are drawn in one go. The answer check reads
+  every diagram, and for a grid of tax graphs it works the answer out from the drawings. Each
+  diagram can be edited by hand. Such a question may use about a third more AI credits than one
+  with a single diagram.
+  <!-- zh: **擬題工作室可擬寫有多幅圖表的題目。** 如 HKDSE 2023 Paper 1 第 36 題，現在可擬寫「下列哪些圖……」，題目內有四幅小圖 (1)–(4)（例如稅款或稅率與收入的關係圖及其他簡單圖表），或如 2024 年第 11 題般每個選項 A–D 各有一幅圖。所有圖表一次過繪畫。答案檢查會閱讀每一幅圖；若是一組稅項圖，更會從圖中推算答案。每幅圖都可以自行修改。這類題目所用的 AI 點數可能比只有一幅圖的題目多約三分之一。 -->
+- **Improve the wording of your own MC questions.** ✦ AI → Improve wording (HKDSE style), next
+  to Check terms, sends the MC questions you pick to the AI with the HKDSE Paper 1 house style
+  and suggests better wording, grammar and structure, in English and 中文 as the question has
+  them. Nothing changes until you say so: a card beside each changed text shows the words taken
+  out and put in and why; Accept one, or Accept all (one Undo), or Discard. A suggestion that
+  would change a number, the order of the options or the answer is shown but never applied.
+  <!-- zh: **改善你自己 MC 題目的字眼。** ✦ AI → 改善題目字眼（HKDSE 風格）（在「按 EDB 詞彙表檢查用詞」旁）會把所選的 MC 題目連同 HKDSE Paper 1 的出題風格交給 AI，建議更好的字眼、文法和句子結構，按題目原有的英文或中文修改。你確認前不會更改任何內容：每段改動的文字旁有卡片，顯示刪去和加入的字眼及原因；可逐項接受、全部接受（一次復原），或捨棄。會改動數字、選項次序或答案的建議只會顯示，絕不套用。 -->
+- **The Question studio writes like an HKDSE paper.** The AI now follows the house style of
+  HKDSE Economics Paper 1, measured on all 725 HKDSE questions in the past-paper bank: how the
+  question line is asked ("Which of the following …?", blanks, 「下列哪項／哪些」), short
+  sentences, "Suppose …" for a change, bold capitals for **NOT**, combination options exactly
+  like the papers' ("(1) and (2) only", 「只有 (1)、(2)」), numbers in ascending order and
+  "10 000" with a space, full-width 中文 punctuation. A new **HKDSE style** line on every draft
+  says what does not follow it (a note to read, never a block).
+  <!-- zh: **擬題工作室所擬的題目更像 HKDSE 試卷。** AI 現依照 HKDSE 經濟科 Paper 1 的出題風格擬題，風格取自歷屆試題庫中全部 725 道 HKDSE 題目：題目的問法（"Which of the following …?"、填充、「下列哪項／哪些」）、簡短句子、以「假設……」帶出變化、以粗體大寫標示 **NOT**、組合選項與試卷寫法一致（"(1) and (2) only"、「只有 (1)、(2)」）、數字由小至大排列並寫成「10 000」、中文使用全形標點。每份草稿新增 **HKDSE 風格** 一行，列出不符合之處（僅供參考，不會阻擋）。 -->
+- **Studio cards say whether the answer matches the diagram.** When the AI draws a diagram for a
+  question, each draft card (and its row in the ✦ Write panel and the Version list) now shows the
+  result of working the answer out again from the drawing: a quiet ✓ when it matches, a red
+  warning when the drawing gives another option, and "Check the key again" after you changed the
+  diagram by hand.
+  <!-- zh: **擬題工作室的草稿會標明答案是否與圖表相符。** AI 為題目繪圖後，每張草稿卡（以及 ✦ 擬題面板和版本清單中的該行）會顯示由圖表重新推算答案的結果：相符時顯示低調的 ✓；圖表得出另一個選項時顯示紅色警告；你手動修改圖表後則提示「請再核對答案」。 -->
+- **Edit the studio's questions yourself.** Every question the AI writes in the Question studio
+  now has an **Edit** button: change the question, the options, the correct answer and the
+  explanation in the same fields as the editor (bold, subscripts and fractions included), and
+  open its diagram in the diagram editor you use in a worksheet. Your edits cost no AI credits.
+  Saving keeps your version beside the AI's: a **Version** list on the card shows every version,
+  newest first, who made it (the AI, or you) and when, and you can go back to any of them, or
+  press **Undo edit**. The checks that run on your computer run again; the answer check that
+  needs the AI says "check again" until the AI changes the question. Add, and the AI's next
+  change, use the version you are looking at.
+  <!-- zh: **自己修改擬題工作室的題目。** AI 在擬題工作室寫出的每條題目現在都有「修改」按鈕：可在與編輯器相同的欄位中修改題幹、選項、正確答案及解釋（包括粗體、下標及分數），並在工作紙所用的圖表編輯器中開啟其圖表。你的修改不會扣 AI 點數。儲存後，你的版本會與 AI 的版本並存：卡片上的「版本」清單顯示每個版本（最新的在最上）、由誰（AI 或你）及何時製作，你可以返回任何一個版本，或按「復原修改」。在你電腦上進行的檢查會再次進行；需要 AI 的答案檢查會顯示「請再檢查」，直至 AI 修改該題。「加入」及 AI 的下一次修改都會使用你正在查看的版本。 -->
+- **The Question studio chat understands which draft you mean.** Once drafts are on the page, you can ask for a change in your own words, in English, Chinese or both: "the second one is too wordy", "the one with the table", "make the last question harder", "上面嗰題難啲", "改返啲選項", "Q2 太易". The draft you are editing gets a new version (the old one is one click away), and no new draft is started. Click a draft card (or **Ask about this**) and the message box shows **Editing Draft 2 ×**. When your words clearly name a draft, the same chip appears as you type, so you can remove it before anything is sent. If the AI cannot tell which draft you mean, it asks, with a button for each draft. Ask a question about a draft ("why is B wrong?", 「點解答案係 C？」) and it answers in the chat without rewriting the draft. Reading your message adds no extra AI request: the request that picks the key point does it, and clear wording is read on your computer for free.
+  <!-- zh: **擬題工作室的對話明白你指哪一題。** 草稿出現後，你可以用自己的字眼（英文、中文或中英夾雜）要求修改：「the second one is too wordy」、「有表格嗰題」、「最後一題難啲」、「上面嗰題難啲」、「改返啲選項」、「Q2 太易」。被修改的草稿會產生新版本（舊版本一按即可取回），不會另外開始擬新題目。按一下草稿卡（或「就這題提問」），訊息框會顯示「修改第 2 題 ×」；如你的字眼清楚指明某一題，輸入時已會顯示同一標籤，傳送前可以移除。如 AI 未能確定你指哪一題，會先問你，並為每一題提供按鈕。就某一題提問（「why is B wrong?」、「點解答案係 C？」），AI 會在對話中回答，不會改寫草稿。理解你的訊息不會多用一次 AI 請求：由選取學習要點的同一請求處理，字眼清楚的訊息更會在你的電腦上直接判斷，不收費。 -->
+- **Choose between your DSEcon Mentor credits and your own API key.** If you are signed in with DSEcon Mentor and also have your own API key saved, Settings → AI now asks **Use for AI: DSEcon Mentor credits / My own key (Gemini)**, and remembers your choice. The AI chip in the Question studio and the import's AI check says which one is in use; click it to switch in one click. Signing out of DSEcon Mentor or forgetting your key switches to the other one by itself, and **Use my own key** after "Not enough AI credits" switches to your key and runs the job again. Nothing is ever charged to the one you didn't choose.
+  <!-- zh: **可選擇使用 DSEcon Mentor 點數或你自己的 API key。** 如你已以 DSEcon Mentor 登入，同時亦儲存了自己的 API key，「設定 → AI」會讓你選擇「AI 使用：DSEcon Mentor 點數／我自己的 API key（Gemini）」，並記住你的選擇。擬題工作室及匯入 AI 檢查的 AI 標籤會顯示正在使用哪一個，按一下即可切換。登出 DSEcon Mentor 或移除你的 API key 後，會自動改用另一個；出現「AI 點數不足」時按「改用自己的 API key」，會改用你的 API key 並重新執行。沒有選用的一方絕不會被收費。 -->
+- **See your AI credits.** A small chip shows what AI you are using: **AI credits 9,003** when you are signed in with DSEcon Mentor, **AI: own key (Gemini)** with your own API key, or **Set up AI**. Click it to open Settings → AI. It turns amber when you have less than about one Question studio run left, and red with a **Buy credits** button at 0. The number updates by itself: after every AI job, when you come back to the window, and every few seconds after you press Buy credits until your new credits arrive, so you never need to reload. It is in the Question studio's header and beside the cost of the next request, and in the import's AI check beside its cost. **Sign out** in Settings → AI is now a red button, so it is clear you can press it.
+  <!-- zh: **看到 AI 點數。** 小標籤顯示你正使用的 AI：以 DSEcon Mentor 登入時顯示「AI 點數 9,003」，用自己的 API key 時顯示「AI：自己的 API key（Gemini）」，未設定則顯示「設定 AI」。按一下即開啟「設定 → AI」。點數少於大約擬題工作室一次的用量時會變成琥珀色，用完時變成紅色並附「購買點數」按鈕。數字會自動更新：每次 AI 工作完成後、回到視窗時，以及按「購買點數」後每隔數秒，直至新點數到帳，毋須重新載入。標籤位於擬題工作室的頁首及下一個請求的用量旁，匯入的 AI 檢查亦在用量旁顯示。「設定 → AI」的「登出」現為紅色按鈕，一看便知可以按。 -->
+- **Use AI without an API key: sign in with DSEcon Mentor.** Settings → AI (and the AI setup card) now offer **Sign in with DSEcon Mentor**. Your browser opens, you check a short code and press Allow, and every AI feature (translate, the import check, answer drafts, the question studio…) works straight away, in Hong Kong without a VPN. You pay only for what you use, with credits you buy on DSEcon Mentor, and new accounts get free trial credits. Settings shows the credits left and lets you buy credits for any whole amount from HK$50 to HK$1,000 (quick picks for HK$50, 100 and 200), with about how many credits and studio questions that amount gives, and before a run the ✦ AI menu and the import check show about how many credits it will use. Your text goes through DSEcon Mentor's server to Google Gemini (Gemini 4 Hydrogen); DSEcon Mentor keeps only a usage record (when, which feature, cost), never your text. Your own API key still works: it is under Settings → AI → Advanced once you sign in. Sign out always signs you out on this computer, and says so if DSEcon Mentor couldn't be told, with a link to end the sign-in there. In a browser, the sign-in ends after 14 days of no use, and on a shared computer you can keep it to one tab. A request that has to be sent again after a dropped connection is never charged twice, and a job that runs too long is stopped with a note of the credits it used.
+  <!-- zh: **毋須 API key 也可使用 AI：以 DSEcon Mentor 登入。** 「設定 → AI」（及 AI 設定卡）新增「以 DSEcon Mentor 登入」。瀏覽器會開啟，確認簡短代碼後按「允許」，所有 AI 功能（翻譯、匯入檢查、答案初稿、出題工作室等）即可使用，在香港毋須 VPN。按用量付費：在 DSEcon Mentor 購買點數，新帳戶可獲免費試用點數。設定會顯示尚餘點數，並可購買 HK$50 至 HK$1,000 之間任何整數金額的點數（HK$50、100、200 可一按選取），同時顯示該金額大約可得多少點數及可擬多少條題目；執行前，✦ AI 選單及匯入檢查會顯示大約會用多少點數。你的文字會經 DSEcon Mentor 的伺服器傳送到 Google Gemini（Gemini 4 Hydrogen）；DSEcon Mentor 只保留使用紀錄（時間、功能、費用），不會保留你的文字。你自己的 API key 照常可用：登入後在「設定 → AI → 進階」。按「登出」一定會在這部電腦登出；如未能通知 DSEcon Mentor，會說明並提供連結到 Mentor 結束登入。在瀏覽器中，14 天沒有使用便會自動登出；在共用電腦上可選擇只在一個分頁登入。連線中斷後需要重新傳送的請求不會重複收費；用時太長的工作會被停止，並註明用了多少點數。 -->
+- **Gemini 4 Hydrogen to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini 4 Hydrogen, Google's fast, low-cost Gemini 4 model. The default is unchanged. It has not been tried with a real key yet.
+  <!-- zh: **新增 Gemini 4 Hydrogen 模型選擇。** 在「設定 → AI」，Google Gemini 和 OpenRouter 新增 Gemini 4 Hydrogen（Google 速度快、成本低的 Gemini 4 模型）。預設模型不變。尚未以真實金鑰試用。 -->
+- **Newer AI models to choose from.** In Settings → AI, Qwen now offers Qwen 3.7 Plus and Qwen 4 Max
+  (replacing Qwen 3.8 Max), OpenAI offers GPT-6.1 Terra and GPT-6.2 Sol (replacing GPT-6 Sol), Anthropic offers
+  Claude Sonnet 5.5 and Claude Haiku 5.5, and OpenRouter adds Gemini 3.8 Flash, DeepSeek V4.1 Flash,
+  Claude Haiku 5.5 and GPT-6 Luna. Defaults are unchanged, and a model you already chose keeps working.
+  <!-- zh: **新增較新的 AI 模型選擇。** 在「設定 → AI」，Qwen 新增 Qwen 3.7 Plus 和 Qwen 4 Max（取代 Qwen 3.8 Max），OpenAI 新增 GPT-6.1 Terra 和 GPT-6.2 Sol（取代 GPT-6 Sol），Anthropic 新增 Claude Sonnet 5.5 和 Claude Haiku 5.5，OpenRouter 新增 Gemini 3.8 Flash、DeepSeek V4.1 Flash、Claude Haiku 5.5 和 GPT-6 Luna。預設模型不變，你已選的模型照常使用。 -->
+- **See how much of the syllabus a paper covers.** ✦ AI → Check syllabus coverage sends the
+  paper's questions (or the ones you selected) to the AI provider you chose in Settings → AI, the
+  same one Chinese translation uses, and shows a report: how many of the 2025 guide's key points
+  the paper tests, by count and by suggested lesson hours, then each topic and key point with its
+  marks split into Know, Apply / analyse and Evaluate, its share of the paper and of lesson time,
+  the questions that test it, and the key points nothing tests. The Elective Part counts when the
+  paper has its questions. Open By question to see what the AI said each part tests. These are AI
+  estimates: the questions are never changed, and the working files are deleted when the report
+  is ready.
+  <!-- zh: **查看試卷覆蓋多少課程。** ✦ AI →「檢查課程覆蓋」會把試卷的題目（或你選取的題目）傳送到你在「設定 → AI」選擇的 AI 服務（與中文翻譯相同），然後顯示報告：試卷考核了 2025 年指引中多少個學習要點，按數目及按建議課時計算；再列出每個課題及學習要點的分數（分為知識、應用及分析、評鑑）、佔試卷及課時的比例、考核它的題目，以及沒有題目考核的學習要點。試卷有選修部分的題目時會一併計算。打開「按題目」可看到 AI 認為每部分考核甚麼。這些是 AI 的估算：題目不會被更改，報告完成後暫存檔案會被刪除。 -->
+- **The syllabus coverage report speaks the paper's language, downloads as a PDF, and can
+  cover a whole mock set.** Topic and key point names, and the AI's notes on each question, are
+  now in the paper's language (a 中文 paper reads 中文 even when the app is in English); buttons
+  stay in the app's language. Download report (PDF) saves a printable report with the paper's
+  title, date, scope, coverage figures, every topic and key point, the questions that test each,
+  and the gaps. In a paper set, ✦ AI → Check coverage for the whole set checks Paper 1 and Paper
+  2 together: one report for the set, each paper's figures beside it, and the same PDF.
+  <!-- zh: **課程覆蓋報告使用試卷的語言、可下載為 PDF，並可檢查整套模擬試卷。** 課題及學習要點名稱，以及 AI 對每條題目的說明，現在使用試卷的語言（即使程式介面是英文，中文試卷的報告也是中文）；按鈕仍使用程式介面的語言。「下載報告（PDF）」會儲存一份可列印的報告，包括試卷名稱、日期、範圍、覆蓋數字、每個課題及學習要點、考核它們的題目，以及缺口。在套卷中，✦ AI →「檢查整套試卷的課程覆蓋」會一併檢查 Paper 1 及 Paper 2：整套試卷一份報告，旁邊列出每份試卷的數字，同樣可下載 PDF。 -->
+- **Coverage reports are kept with the paper, and the PDF is easier to read.** Every syllabus
+  coverage check, for one paper or a whole set, is now saved with the paper by itself, so closing
+  the report without downloading loses nothing. ✦ AI → Last coverage report opens it again; the paper
+  keeps its latest check (a new check replaces it), and you can download its PDF again or delete
+  it. If the paper has changed since the check, the report says so and still shows the paper as it was
+  checked. The reports travel with the paper (sync, copies of the file) and older versions of the
+  app open these papers as before. The PDF is redesigned: a summary page with the key figures, a
+  few plain sentences, the skills the marks go to and every section as a bar; then the gaps with
+  the largest ones to cover next; each topic's key points in a roomy table; and every question's
+  mapping as an appendix, with page headers and numbers, in 中文 or English.
+  <!-- zh: **課程覆蓋報告會與試卷一併保存，PDF 亦更易閱讀。** 每次檢查課程覆蓋（單份試卷或整套試卷）都會自動與試卷一併儲存，即使關閉報告時沒有下載也不會遺失。✦ AI →「上次的課程覆蓋報告」會再次打開它；試卷會保留最近一次檢查（新的檢查會取代它），可再次下載 PDF 或刪除。若試卷在檢查後有改動，報告會註明，並仍顯示檢查時的試卷。報告會隨試卷一併同步及複製，舊版程式仍可如常開啟這些試卷。PDF 重新設計：首頁是重要數據、幾句總覽、各能力所佔分數及每個課題的覆蓋橫條；然後是缺口及最值得補上的部分、每個課題的學習要點表，以及作為附錄的逐題分析，附頁首及頁碼，以中文或英文顯示。 -->
+- **Choose the language of a coverage report's PDF.** Beside Download report (PDF), Report in
+  English / 中文 sets the language of the report's headings, figures, summary, notes, dates and
+  page numbers. Topic and key point names stay in the paper's language. A report starts in the
+  paper's language; after that, the app remembers the language you chose last on that device.
+  <!-- zh: **可選擇課程覆蓋報告 PDF 的語言。** 「下載報告（PDF）」旁的「報告語言」English／中文，決定報告的標題、數據、總覽、備註、日期及頁碼使用的語言；課題及學習要點名稱仍按試卷的語言。報告最初按試卷的語言，之後會在該部裝置記住你上次的選擇。 -->
+- **Check an import against its file, and fix what it got wrong.** In the import review, Check
+  import compares the questions with the Word or PDF file and lists what went wrong, question by
+  question: words missing or garbled, symbols from a symbol font, page numbers, "Turn over" and
+  picture credits left in the text, marks still in the words or missing, options read as one,
+  tables read as text, pictures missing or in the wrong question, Chinese on the English side, and
+  diagrams drawn with Word shapes that could not come in. Each one shows the words as they are and
+  as they will be, with Apply and Skip; Apply all safe fixes does the ones that need no judgement.
+  Fixes change the import before you save, and ⌘Z takes them back. ✦ AI check, always on the
+  review bar, sends each question with its part of the file to the AI provider in Settings → AI
+  for what the rules cannot see. It shows how far it has got and roughly how long is left, then
+  always says what came of it: no problems found, or what it found, with a few lines on what it
+  checked; when it cannot run (no key, Gemini without a VPN, no answer) it says why. It can only
+  suggest the file's own words or marks, and nothing changes until you apply it.
+  On a paper you have already imported, ✦ AI → Check import does the same (it asks for the file
+  when the paper was imported before you opened the app), each fix one step of Undo.
+  <!-- zh: **把匯入的試卷與原檔案比較，修正出錯的地方。** 在匯入的檢查步驟中，按「檢查匯入」會把題目與 Word 或 PDF 檔案比較，逐題列出出錯的地方：缺少或亂碼的文字、符號字型的符號、殘留在文字中的頁碼、「請翻頁」和圖片來源說明、仍在文字中或缺少的分數、被讀成一個的選項、被讀成文字的表格、缺少或放錯題目的圖片、放在英文一邊的中文，以及無法匯入、用 Word 圖形繪畫的圖。每項都會顯示文字現在和修正後的樣子，並有「套用」及「略過」；「套用全部安全修正」會處理不需判斷的項目。修正會在儲存前改動匯入內容，⌘Z 可取消。檢查步驟頂部一直顯示的「✦ AI 檢查」會把每條題目及檔案中相應的部分傳送到「設定 → AI」中的 AI 服務，找出規則看不到的問題。檢查時會顯示進度及大約尚餘的時間，完成後一定會交代結果：沒有發現問題，或發現了甚麼，並以數行說明檢查了甚麼；無法執行時（沒有 API key、未開 VPN 使用 Gemini、沒有回應）會說明原因。AI 只能建議檔案本身的文字或分數，你按「套用」前不會有任何改動。已匯入的試卷可用 ✦ AI →「檢查匯入」做同樣的檢查（如試卷在開啟程式前已匯入，會要求選擇檔案），每項修正都可逐步復原。 -->
+- **Claude keys pay less for repeated instructions, and AI costs are recorded per task.** With your own Anthropic (Claude) key, the fixed instructions each AI task sends (diagram rules, translation rules, the question writer's rules) are now marked for Anthropic's prompt cache, so a second request within five minutes reads them at a tenth of the price. Every AI request now says which task it is for (picking the key point, writing, checking answers, diagrams, translating, …), so DSEcon Mentor credits are recorded by task instead of "other", and the editor keeps a small log of the tokens and credits each task used (token counts only, never your paper).
+  <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
+
+### Changed
+- **AI questions follow the grammar of HKDSE papers.** From all 725 Paper 1 questions, the
+  Question studio and Improve wording now follow the papers' grammar: active voice, "will" and
+  中文 「會」, conditions with "Suppose" / "If" and 「假設」 / 「若」, and cause and effect with "lead to",
+  "because" and 「令」 / 「導致」. The HKDSE style row notes words the papers do not use (for example
+  "Which one of the following", 「如果」, 「將會」) and shows the form they do use.
+  <!-- zh: **AI 擬題依從 HKDSE 試卷的文法。** 根據全部 725 條 Paper 1 試題，擬題工作室及「改善題目字眼」現在依從試卷的寫法：主動語態、"will" 及中文「會」、以 "Suppose"／"If" 及「假設」／「若」表達條件，以 "lead to"、"because" 及「令」／「導致」表達因果。「HKDSE 風格」一欄會提示試卷不用的字眼（例如 "Which one of the following"、「如果」、「將會」），並列出試卷的寫法。 -->
+- **AI questions may be set in an everyday Hong Kong scene.** Where it helps students see the
+  change, the Question studio may now set a question in a short local scene of its own (a noodle
+  shop, a family's choice, a public fee), as about four in ten HKDSE Paper 1 questions do. It
+  keeps Good X and Country A for abstract or number-heavy questions, and never uses real
+  companies, real statistics or past-paper scenarios.
+  <!-- zh: **AI 擬題可採用日常香港情境。** 若有助學生理解變化，擬題工作室現在可把題目設於自擬的簡短本地情境（例如一間麵店、一個家庭的選擇、一項公共服務收費），與約四成 HKDSE Paper 1 題目的做法一致。抽象或以數字為主的題目仍使用物品 X、甲國等名稱；不會使用真實公司、真實統計數字或歷屆試題的情境。 -->
+- **HKDSE style notes match the papers more closely.** In the Question studio and Improve
+  wording, a combination option in 中文 that joins two statements with 及 (只有(1)及(2)) now gets
+  the papers' form 只有 (1)、(2), and a 中文 amount written as $1 500 百萬元 is noted: the papers
+  write 1 500 百萬元. The AI is told the same, so new questions follow it.
+  <!-- zh: **HKDSE 風格提示更貼近試卷寫法。** 在擬題工作室及「改善題目字眼」中，中文組合選項若以「及」連接兩項陳述（只有(1)及(2)），會提示改用試卷的寫法「只有 (1)、(2)」；中文金額寫成「$1 500 百萬元」亦會提示，試卷寫作「1 500 百萬元」。AI 亦會按此擬題。 -->
+- **The Question studio's drafts are as wide as the worksheet page, and the chat takes the
+  rest.** A draft card used to be wider than the question inside it, leaving an empty band on
+  the right. Now the whole card (question, explanation, checks and buttons) is the width of the
+  page's text, so every line breaks exactly where it will in your worksheet, and the chat
+  beside it widens to use the space (up to a comfortable reading width). Side by side with the
+  reference makes room for two page-wide cards. In a narrow window the cards shrink as before.
+  <!-- zh: **擬題工作室的草稿與工作紙頁面同寬，餘下空間留給對話。** 以往草稿卡比卡內題目闊，右邊留下一大片空白。現在整張卡（題目、解釋、檢查及按鈕）與頁面文字同寬，每行在同一位置換行，與工作紙上一樣；旁邊的對話欄則加闊，用盡餘下空間（以舒適閱讀的闊度為限）。「與參考題並排」會留出兩張頁面闊的卡的位置。視窗較窄時，草稿卡會如常縮小。 -->
+- **A set of diagrams goes to the AI the way it is printed.** When a past-paper question you
+  base a question on has a grid of diagrams labelled (1) to (4), or a diagram for every option,
+  the Question studio sends them as one picture laid out as on the paper, each under its label.
+  The AI sees them as your students do, and it costs fewer credits than four separate pictures.
+  When the AI draws a diagram for the new question, it now works from the question's main
+  diagram, not from option A's.
+  <!-- zh: **一組圖表會按試卷的排版送給 AI。** 若你所參考的歷屆試題有一組標示 (1) 至 (4) 的方格圖表，或每個選項各有一幅圖，擬題工作室會把它們合成一張圖、按試卷的排版送出，每幅圖都附上標示。AI 看到的與學生看到的一樣，而且比分開送出四張圖用較少點數。AI 為新題目繪圖時，現在會以題目的主圖為參考，而不是選項 A 的圖。 -->
+- **The Question studio now writes 1 question by default, not 3.** The count picker is still there
+  (1, 3 or 5), and a number you type in your request ("3 questions…") still wins. The credit
+  estimate follows the count.
+  <!-- zh: **擬題工作室預設一次擬 1 條題目，不再是 3 條。**數量選擇仍在（1、3 或 5），你在要求中寫明的數量（例如「3 條…」）仍然優先；所需點數的估算會跟隨數量。 -->
+- **Translating with DSEcon Mentor credits costs less, and the estimate says so.** DSEcon Mentor
+  now runs translation (in a worksheet and the question bank's Fill missing 中文) on a lighter,
+  cheaper AI model, so "Uses about N credits" before a translation is about a third of what it
+  was. The Question studio and the import check stay on the main model, and their estimates do
+  not change.
+  <!-- zh: **使用 DSEcon Mentor 點數翻譯更便宜，預計點數亦會反映。** DSEcon Mentor 現以較輕巧、較便宜的 AI 模型進行翻譯（包括工作紙及題庫的「補上缺少的中文」），因此翻譯前顯示的「約用 N 點」約為以往的三分之一。擬題工作室及匯入檢查仍使用主要模型，其預計點數不變。 -->
+- **The question studio draws diagrams the way HKDSE papers do, and you can change them by
+  asking.** A question with a diagram now just says "Refer to the following diagram" instead of
+  describing it in words; every label its options name (Q1 to Q4, P1, area A) is on the diagram,
+  numbered in order, with the dashed lines from the right points; and the answer is worked out
+  again from the drawing itself, so the key always matches what you see. Price ceilings and
+  floors, taxes, subsidies, quotas and the PPC are covered. Ask for a change ("label Q1 and Q3",
+  "move P1 up") and the diagram changes, with the question's words left as they were (if the
+  change moves the answer, the key and explanation follow). Questions that need no diagram no
+  longer use AI credits on one.
+  <!-- zh: **擬題工作室會以 HKDSE 試卷的方式繪畫圖表，你亦可直接要求修改。** 附圖的題目現在只寫「參看下圖」，不再用文字描述圖表；選項提及的每個標示（Q1 至 Q4、P1、面積 A）都會畫在圖上，按次序編號，虛線由正確的點引出；答案會根據圖表本身重新推算，確保答案與圖表一致。涵蓋最高價格、最低價格、稅項、津貼、配額及生產可能曲線。要求修改（例如「標示 Q1 及 Q3」、「把 P1 移高」）時，圖表會跟著改，題目文字保持不變（若修改令答案改變，答案及解釋亦會隨之更新）。不需要圖表的題目不會再為圖表耗用 AI 點數。 -->
+- **The Question studio's key-point list names topics in your paper's language.** An English
+  paper shows English syllabus names, a Chinese one 中文 names; buttons stay in the app's language.
+  <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
+
+### Fixed
+- **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
+  the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
+  would not let you accept the change. Now it checks the statement numbers each option names: the
+  change can be accepted, and an option that really names other statements is still refused.
+  <!-- zh: **「改善題目字眼」現在可以整理組合選項。** 以往把「(1) & (2)」這類選項改成常用寫法「(1) and (2) only」時，會誤報選項次序有變，不讓你接受修改。現在會核對每個選項所列的敘述編號：這類修改可以接受，真正改了敘述編號的選項仍會被拒。 -->
+- **A studio diagram that leaves out the letters its question uses no longer passes.** A question
+  naming an area by its corners, the origin included ("area 0abc"), in its options or in its
+  statements (1)–(3), now fails the diagram check when the figure does not print those letters,
+  instead of showing a figure with none and "Diagram: ok". Asked about a draft's diagram, the chat
+  now answers from what the figure really shows. With only one draft it no longer asks which draft
+  you mean, and when it cannot redraw a diagram as asked it says so plainly.
+  <!-- zh: **擬題工作室的圖表若缺少題目所用的字母，不會再通過檢查。** 若題目的選項或陳述 (1)–(3) 以頂點字母（包括原點，如「面積 0abc」）指稱面積，而圖表沒有印出這些字母，圖表檢查會不合格，不會再顯示一幅沒有字母的圖並標示「圖表：正常」。問及草稿的圖表時，對話會按圖表實際顯示的內容回答。只有一份草稿時不會再問你指哪一份；未能按要求重畫圖表時，會清楚說明。 -->
+- **The Question studio draws a price ceiling that binds when demand rises.** A question like
+  HKDSE 2023 Paper 1 Q21 (a ceiling at P1, demand rises from D1 to D2, “under-production … area
+  abc”) now gets the paper's diagram on the first draft: D1, D2 and S, the ceiling as a dashed line
+  through the old equilibrium, a dashed line from b down to a, and the letters a, b, c and f on the
+  right points, each above its point as the paper prints them. Two options that name the same area
+  but differ in their words are no longer taken as two answers. A price-ceiling question whose
+  options name a fourth quantity (Q4) now gets it on the diagram, and a diagram missing a corner
+  letter the question uses is fixed before you see it.
+  <!-- zh: **擬題工作室能畫出需求上升後才生效的價格上限。** 類似 HKDSE 2023 Paper 1 第 21 題的題目（價格上限設於 P1，需求由 D1 增至 D2，「生產不足……面積 abc」）現在第一稿便得到與試卷相同的圖表：D1、D2 及 S，價格上限是穿過原均衡點的虛線，由 b 至 a 有一條虛線，字母 a、b、c、f 在正確的點上，並如試卷般標在點的上方。兩個選項指同一面積但文字不同時，不再被當作兩個答案。選項提到第四個數量（Q4）的價格上限題目，圖上現在會畫出 Q4；圖表缺少題目用到的角點字母時，會在你看到前修正。 -->
+- **The Question studio letters the corners of an area where the answer needs them.** A question
+  that names areas by their corners (“the deadweight loss increases by area fgmj”, as HKDSE 2018
+  Paper 1 Q22 does) now gets every letter its options and explanation use, each on the right point:
+  where two curves meet, or on a curve at a dashed line, and no other letters. A tax raised from t1
+  to t2 is drawn with its three supply curves. Each letter sits beside its own point, clear of the
+  lines and arrows. The studio checks that every side of each named area runs along a line of the
+  diagram and that the keyed area is the one asked, and fixes the drawing before you see it.
+  <!-- zh: **擬題工作室會把面積各角的字母標在答案需要的位置。** 以角點命名面積的題目（例如「效率損失增加面積 fgmj」，如 HKDSE 2018 Paper 1 第 22 題）現在會標出選項及解釋用到的每個字母，各在正確的點上：兩條曲線的交點，或曲線與虛線的交點，且不多標其他字母。稅款由 t1 提高至 t2 會畫出三條供應曲線。每個字母都放在其點旁，不會壓在線或箭咀上。工作室會檢查每個面積的每條邊都沿着圖中的線，以及答案的面積正是題目所問的，並在你看到前修正圖表。 -->
+- **AI questions no longer print “[picture]”.** A question written close to a past paper copied
+  the marker that stands for the paper's figure; it is now removed, from saved drafts too.
+  <!-- zh: **AI 擬題不再印出「[picture]」。** 仿照歷屆試題擬寫的題目曾抄入代表原題圖表的標記；現已刪除，已儲存的草稿亦然。 -->
+- **The studio warns when a diagram's label would be cut off.** A label that would run off a
+  narrow diagram, or sits away from its curve, is now flagged instead of the draft saying no
+  problems were found.
+  <!-- zh: **圖表標籤會被截斷時，工作室會提示。** 若圖表標籤會超出較窄的圖表或離開其曲線，現在會被標示，而非顯示「未發現問題」。 -->
+- **Codes and keys show in a fixed-width font.** Your DSEcon Mentor sign-in code, API key
+  fields and other codes in Settings were meant to use a fixed-width font but fell back to the
+  ordinary one; they now line up character by character, so a key is easier to check.
+  <!-- zh: **代碼和金鑰改用等寬字體顯示。** 設定中的 DSEcon Mentor 登入代碼、API key 欄位及其他代碼本應使用等寬字體，卻一直顯示為一般字體；現在每個字元對齊，較易核對金鑰。 -->
+- **AI labels and buttons on the page use the app's own font.** An AI draft waiting on your
+  paper (✦ AI draft · would be Q3, No problems found, Ask, Reject, Accept) and the AI-made tag
+  on a question were drawn in the paper's serif font, so in 中文 they looked like 明體; they now
+  match the rest of the app. Your questions still print in the paper's fonts.
+  <!-- zh: **頁面上的 AI 標籤和按鈕改用程式本身的字體。** 試卷上等待處理的 AI 草稿（✦ AI 草稿 · 將成為第 3 題、未發現問題、提問、不要、接受）和題目上的「AI 擬題」標籤，以前用了試卷的襯線字體，中文看起來像明體；現在與程式其他地方的字體一致。題目本身仍以試卷的字體列印。 -->
+- **A deleted Question studio chat stays deleted.** Deleting your last saved chat brought it
+  back the next time you opened the app; now it stays gone, and deleting one chat keeps all the
+  others. Chats saved by a newer version of the app on the same computer are never removed.
+  <!-- zh: **已刪除的擬題工作室對話不會再出現。** 以前刪除最後一個已儲存的對話後，下次開啟程式時它會重新出現；現在會保持刪除，而刪除一個對話亦不會影響其他對話。同一部電腦上由較新版本程式儲存的對話一律不會被移除。 -->
+- **Saved Question studio chats no longer fill this computer's storage.** A chat kept its
+  reference questions' diagrams inside the browser's small storage, which your worksheets
+  also use, so after a few chats with diagrams new chats quietly stopped being saved. The
+  diagrams are now kept separately, once each however many chats use them, and chats you
+  saved before move over by themselves the first time you open the app, with nothing lost.
+  If a chat still cannot be saved (storage full, or any other problem), a notice now tells
+  you, in English or 中文, instead of failing silently. Diagrams no chat uses any more are
+  cleared away.
+  <!-- zh: **擬題工作室儲存的對話不再佔滿這部電腦的儲存空間。** 以往對話會把參考題的圖表存進瀏覽器細小的儲存空間（你的工作紙亦存放在那裏），存了幾個附圖的對話後，新的對話便會靜靜地無法儲存。現在圖表另行儲存，多少個對話用到同一張圖也只存一次；你以前儲存的對話會在你首次開啟程式時自動轉移，不會遺失任何內容。若對話仍未能儲存（儲存空間已滿或其他問題），程式會以英文或中文通知你，不再無聲失敗。不再有對話使用的圖表會被清除。 -->
+- **A question written from your reference now stays on its concept.** Picking a past paper
+  question about tax structure (HKCEE 1990 Paper 2 Q47) could give a draft about AD-AS, because
+  the AI only kept to the broad syllabus key point (fiscal policy). The AI now reads the exact
+  idea your reference tests and every draft must test that idea, unless you ask for something
+  else. A new **Concept** check reads each draft again and flags in red one that drifted off it
+  (it is rewritten once first), so such a draft never shows "No problems found".
+  <!-- zh: **按參考題目擬寫的題目會緊貼它的概念。** 以往選了一條關於稅制結構的歷屆試題（HKCEE 1990 Paper 2 Q47），草稿卻可能變成 AD-AS 的題目，因為 AI 只守住較廣的課程要點（財政政策）。現在 AI 會先讀出參考題目所考的確切概念，每份草稿都必須考這個概念，除非你另有要求。新增的「概念」檢查會重新閱讀每份草稿，偏離概念的會先重寫一次，仍偏離便以紅色標示，不會再顯示「未發現問題」。 -->
+- **Tax graphs with an allowance or a cap are drawn as asked.** A graph that stays at zero up to
+  a tax-free allowance, or levels off at a standard rate, was drawn as a plain horizontal line,
+  so four different options could come out identical. These broken lines are drawn now, and
+  option diagrams drawn alike are redrawn, or flagged in red.
+  <!-- zh: **有免稅額或上限的稅務圖會按要求繪畫。** 以往在免稅額以下保持為零、或在標準稅率處變為水平的線，會被畫成一條水平線，四個選項的圖可能一模一樣。現在會畫出這些轉折線；選項的圖若畫得一樣，會重新繪畫，否則以紅色標示。 -->
+- **The Question studio says when it can't make a question in the same form.** If the
+  past-paper question you base a question on has several diagrams (like the numbered grid of
+  HKDSE 2023 Paper 1 Q36), a diagram for every option or a table for every option, the studio
+  now tells you in the chat that it can draw only one diagram per question for now. Each draft's
+  Format check asks you to read it, instead of quietly handing back a different kind of question.
+  <!-- zh: **擬題工作室無法擬出相同形式的題目時會告訴你。** 若你所參考的歷屆試題有多幅圖（例如 HKDSE 2023 Paper 1 Q36 的編號方格圖）、每個選項各有一幅圖，或每個選項各有一個表，擬題工作室現在會在對話中說明它目前每題只能繪畫一幅圖；每份草稿的「格式」檢查亦會請你細閱，而不是默默交出另一種題目。 -->
+- **The Question studio now sees every diagram of a past-paper question you base a question on.**
+  A question whose diagrams sit in a numbered grid, like HKDSE 2023 Paper 1 Q36 with its four
+  graphs labelled (1) to (4), used to reach the AI as words only, so it could not make one of the
+  same kind. Now every diagram goes with it and the AI is told where each one is printed (which
+  number, which option). That includes option D's diagram when every option is a diagram, tables
+  printed under the options, tables with merged headings, and the Chinese diagrams on a
+  Chinese paper.
+  <!-- zh: **擬題工作室現在會看到你所參考的歷屆試題中的每一幅圖。** 以往若題目的圖表排成編號方格（例如 HKDSE 2023 Paper 1 Q36，四幅圖分別標示 (1) 至 (4)），AI 只會收到文字，因此無法擬出同類題目。現在每幅圖都會一併送出，並告訴 AI 每幅圖印在哪裏（哪一個編號、哪一個選項）。這包括每個選項都是圖表時選項 D 的圖、印在選項下的表格、有合併標題的表格，以及中文試卷所用的中文版圖表。 -->
+- **The studio no longer loses a draft's reference question.** "Side by side with reference"
+  stays on for as long as the chat has drafts written from one, even after you remove the
+  reference from the message box, after a later request found no reference, or after the app
+  was closed and opened again. The reference is drawn as it prints, with its diagram or table,
+  read again from the Past paper bank (or from your own worksheet). The references the AI chose
+  are now clickable in the chat too. When the printed page really cannot be found, the studio
+  says why (bank off, offline, no longer in the bank, worksheet deleted); a chat with no
+  reference at all says so instead of showing a greyed-out button.
+  <!-- zh: **擬題工作室不再遺失草稿的參考題。** 只要對話中有按參考題擬出的草稿，「與參考題並排」都可使用，即使你已從訊息框移除該參考題、之後的要求找不到參考題，或關閉 app 再開啟亦然。參考題會按印刷版面顯示（連圖表或表格），從歷屆試題庫（或你自己的工作紙）重新讀取。對話中 AI 挑選的參考題現在亦可點擊查看。若真的找不到印刷版面，工作室會說明原因（試題庫已關閉、離線、試題庫已沒有這題、工作紙已刪除）；完全沒有參考題的對話會直接說明，而不是顯示灰色按鈕。 -->
+- **The AI menu is no longer cut off in the Question studio.** Clicking the AI credits button
+  under the studio's message box opened its menu (DSEcon Mentor credits / your own key) half
+  off the left side of the window. It now opens fully on screen, above or below the button,
+  wherever the button is.
+  <!-- zh: **擬題工作室的 AI 選單不再被遮去。** 在擬題工作室訊息框下方按 AI 點數按鈕時，選單（DSEcon Mentor 點數／你自己的 API key）有一半超出視窗左邊。現在無論按鈕在哪裏，選單都會完整顯示在按鈕的上方或下方。 -->
+- **Every question the studio writes is shown to you.** A draft that failed a check (too close
+  to a past paper or another question, or a format problem) used to be set apart as "Left out";
+  it is now a normal card you can read in full, accept, change or reject, with a red warning
+  that says why in plain words. A near-copy warning still says not to use it as it is. Chats
+  you saved before show those drafts the same way. Drafts with a table were often wrongly
+  marked as copies, only because tables share their numbers' layout; that is fixed, and a table
+  the AI writes now prints as a real table instead of lines with "|".
+  <!-- zh: **擬題工作室寫出的每條題目都會顯示給你。** 未通過檢查的草稿（與歷屆試題或其他題目太相似，或格式有問題）以往會被列為「已剔除」；現在會以一般卡片顯示，你可以完整閱讀、接受、修改或不要，卡片上以紅色警告清楚說明原因。近似抄襲的警告仍會提醒你不要直接使用。以往儲存的對話也會以同樣方式顯示這些草稿。附有表格的草稿以往常因表格數字排列相似而被誤判為抄襲，現已修正；AI 寫的表格現在會印成真正的表格，不再是帶「|」的文字。 -->
+- **The question studio's menus close when you click away.** The ⚙ options (how many, level,
+  language), the Chats list and Change key point now close when you click anywhere else or press
+  Esc; picking an option keeps the ⚙ panel open so you can set several. Picking a past-paper
+  question no longer types "Write 3 like this." into the message box: the box stays empty, and
+  pressing Send writes that many like it with your chosen options. Ask about this has a plain
+  icon instead of an emoji.
+  <!-- zh: **擬題工作室的選單按旁邊即會關閉。** ⚙ 選項（數量、程度、語言）、「對話」清單及「更改學習要點」，現在按畫面其他地方或按 Esc 即會關閉；在 ⚙ 選擇一項後面板仍保持開啟，方便連續設定。揀選歷屆試題後，訊息欄不再自動填上「仿照這題擬 3 題。」：訊息欄保持空白，直接按「傳送」即按你的選項仿照該題擬題。「就這題提問」改用簡潔圖示，不再用表情符號。 -->
+- **Coverage report downloads without a warning.** Downloading the syllabus coverage report as a
+  PDF no longer shows an error message in the app's developer console about repeated table
+  headings; every page of the report, in English or 中文, has each heading and row once.
+  <!-- zh: **下載課程覆蓋報告不再出現警告。** 將課程覆蓋報告下載為 PDF 時，程式的開發者主控台不再顯示表格標題重複的錯誤訊息；無論以英文或中文製作，報告每一頁的標題和每一行都只出現一次。 -->
+
 ## 0.11.0 — 2026-12-03
 
 ### Added
