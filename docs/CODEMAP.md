@@ -233,6 +233,14 @@ Invariants:
   `src/components/editor/PaperSetStrip.tsx:PaperSetStrip` lists them in the editor (and reads the set once for `src/components/editor/setMembers.ts:useSetPapers`)
 - `src/model/setDetails.ts:sharedLines` · `:withDetails` · `:detailDrift` — step B: school / examination (`CoverLine.sharedAs`), date sat, classes,
   copied into each paper; `src/components/start/SetDetailsDialog.tsx:SetDetailsDialog` (start screen ⋯ and the editor strip)
+- `src/model/topicScope.ts:normalizeTopicScope` · `:withTopicScope` · `:scopeKeyPoints` · `:inTopicScope` · `:scopeTagReport` · `:unionScope` — a paper's topic scope (k-0689):
+  `Worksheet.topicScope` (topic codes, `C` whole or `C.ped` one key point; absent = all topics, never empty, never printed, schema stays 1, in
+  `KNOWN_KEYS`; older builds keep it in `__unknown`, proven by `scripts/topic-scope-release.test.ts`); Set details copies it to every paper (`'topics'` in
+  `src/model/setDetails.ts:detailDrift`); UI `src/components/topicScope/TopicScopeField.tsx:TopicScopePicker` (New worksheet, Set details) ·
+  `src/components/topicScope/TopicScopeSetting.tsx:TopicScopeSetting` (Document setup + tag counts) · `src/components/topicScope/OutsideScopeNote.tsx:OutsideScopeNote`;
+  "This term" in `src/components/topicScope/thisTerm.ts:readThisTerm` (localStorage, one device); 題庫 tab `inScope` filter in `src/library/tabFilters.ts:rowInScope`;
+  scoped coverage report `src/coverage/report.ts:buildReport` (its `scope`, mirroring the skill's `--scope`, fixture `src/test/coverage/skill-scoped.json` from
+  `scripts/emit-skill-scoped-coverage.py`) and `src/coverage/report.ts:topicTally`; browser proof `scripts/topic-scope-verify.mjs`
 - Step C, the whole set: `src/model/duplicateSet.ts:duplicateSetPapers` · `:bumpYears` (Duplicate set…, years moved on in names, titles, covers);
   `src/components/preview/SetKeyPreview.tsx:SetKeyPreview` (Marking scheme → Whole set, read-only; `src/components/editor/KeyScopeSwitch.tsx:KeyScopeSwitch`);
   Export → Whole set in `src/components/editor/ExportDialog.tsx:ExportDialog` (.zip on the web, a folder on desktop; PDFs through

@@ -15,6 +15,21 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Choose a paper's topics.** New worksheet, Document setup (⌘K → Topics) and a paper set's
+  Set details now have a **Topics** field: tick whole topics A–J and the electives, or open a
+  topic to pick its sub-topics, with quick picks **All topics**, **Compulsory Part** and
+  **This term** (save your own term's topics on this device). Every paper starts on all
+  topics, mock sets too, so nothing changes until you choose. Once chosen, Document setup
+  shows how many of those sub-topics your questions are tagged with and which are not yet,
+  a question tagged with a topic outside the paper's topics gets a gentle note (and a dot in
+  Content), and the 題庫 tab shows this paper's topics first. Set details copies the topics to
+  every paper of the set and tells you when they differ. Files with topics still open in
+  older versions.
+  <!-- zh: **選擇試卷的課題範圍。** 「新增工作紙」、「文件設定」（⌘K → 課題範圍）及試卷組的「試卷組資料」新增**課題範圍**：可剔選整個課題 A–J 及選修部分，或打開課題逐個選擇細項；快速選擇有**全部課題**、**必修部分**及**本學期**（可在這部裝置儲存本學期的課題）。每份試卷（包括模擬試卷組）預設為全部課題，未選擇前一切不變。選好後，「文件設定」會顯示題目已標記多少個範圍內的細項、哪些尚未標記；標記了範圍以外課題的題目會有溫和提示（「內容」亦有小圓點），題庫分頁會先顯示這份試卷的課題。「試卷組資料」會把課題範圍套用到試卷組的每份試卷，不一致時會提示。設有課題範圍的檔案在舊版本仍可開啟。 -->
+- **✦ The syllabus coverage report counts within the paper's topics.** With topics chosen,
+  coverage percentages and gaps count only those topics (a whole set uses all its papers'
+  topics), questions outside them are listed, and topics outside are shown greyed.
+  <!-- zh: **✦ 課程覆蓋報告按試卷的課題範圍計算。** 選了課題範圍後，覆蓋百分比及缺口只計算範圍內的課題（整個試卷組按各份試卷的範圍合計），會列出範圍以外的題目，範圍以外的課題以灰色顯示。 -->
 - **✦ Rewrite a question with AI: change what it tests, or say it another way.** Select a
   question and choose **✦ AI** at its corner (or in its panel, or right-click → ✦ AI…), then
   **Rewrite question…**. Pick **Change the focus** and say what it should test instead (for
