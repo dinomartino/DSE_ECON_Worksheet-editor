@@ -12,6 +12,26 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+## 0.11.2 — 2026-12-03
+
+### Added
+- **Check an import against its file, and fix what it got wrong.** In the import review, Check
+  import compares the questions with the Word or PDF file and lists what went wrong, question by
+  question: words missing or garbled, symbols from a symbol font, page numbers, "Turn over" and
+  picture credits left in the text, marks still in the words or missing, options read as one,
+  tables read as text, pictures missing or in the wrong question, Chinese on the English side, and
+  diagrams drawn with Word shapes that could not come in. Each one shows the words as they are and
+  as they will be, with Apply and Skip; Apply all safe fixes does the ones that need no judgement.
+  Fixes change the import before you save, and ⌘Z takes them back. It runs on your computer and
+  sends nothing anywhere.
+  <!-- zh: **把匯入的試卷與原檔案比較，修正出錯的地方。** 在匯入的檢查步驟中，按「檢查匯入」會把題目與 Word 或 PDF 檔案比較，逐題列出出錯的地方：缺少或亂碼的文字、符號字型的符號、殘留在文字中的頁碼、「請翻頁」和圖片來源說明、仍在文字中或缺少的分數、被讀成一個的選項、被讀成文字的表格、缺少或放錯題目的圖片、放在英文一邊的中文，以及無法匯入、用 Word 圖形繪畫的圖。每項都會顯示文字現在和修正後的樣子，並有「套用」及「略過」；「套用全部安全修正」會處理不需判斷的項目。修正會在儲存前改動匯入內容，⌘Z 可取消。檢查在你的電腦上進行，不會傳送任何內容。 -->
+
+### Fixed
+- **The EDB term check is back.** Press **Check** in the toolbar (or ⌘J, Ctrl+J on Windows, or
+  ⌘K → Checks: EDB terms) to check your paper's English and 中文 terms against the EDB glossary,
+  as before. It runs on your computer and sends nothing anywhere.
+  <!-- zh: **EDB 用詞檢查回來了。** 按工具列的「檢查」（或 ⌘J、Windows 上的 Ctrl+J，或 ⌘K →「檢查：EDB 用詞」），即可像以前一樣按 EDB 詞彙表檢查試卷的英文及中文用詞。檢查在你的電腦上進行，不會傳送任何內容。 -->
+
 ## 0.11.1 — 2026-12-03
 
 ### Added
@@ -127,11 +147,6 @@ a version heading is edited afterwards.
   at the same place and every column of answers reads straight down. The same with "% correct"
   shown, on screen, in Word and in the PDF, in English, 中文 and both.
   <!-- zh: **MC「方格」中的答案字母對齊。** 每格的題號現在靠右排在答案之前，所以「1. **C**」、「12. **C**」和「100. **C**」的字母都在同一位置，每一行的答案上下對齊。顯示「答對百分比」時亦一樣；屏幕、Word 及 PDF 都一樣，英文、中文及中英對照皆適用。 -->
-- **The ✦ AI menu is hidden for now.** The ✦ AI button, ⌘J, the AI entries in the command search
-  and right-click menu, the Translate buttons beside text boxes, the question bank's AI menu and the
-  AI & translation settings stay out of sight until AI comes back together with DSEcon Mentor
-  credits. Nothing is deleted, and a key you saved is never sent anywhere.
-  <!-- zh: **✦ AI 選單暫時隱藏。** ✦ AI 按鈕、⌘J、指令搜尋與右鍵選單的 AI 項目、文字框旁的翻譯按鈕、題庫的 AI 選單，以及「AI 與翻譯」設定，在 AI 連同 DSEcon Mentor 點數重新推出前不會顯示。沒有刪除任何內容，已儲存的金鑰不會被傳送到任何地方。 -->
 - **A picture or graph inside a question's text has a blank line above and below it.** When a
   diagram sits between two parts of a question (DSE 2021 Paper 1 Q23's production chain, a graph
   between a part's lines), the page, Word, PDF, the copied question and the bank cards now leave

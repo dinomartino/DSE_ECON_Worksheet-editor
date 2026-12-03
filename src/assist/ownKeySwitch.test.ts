@@ -51,7 +51,7 @@ describe('own-key AI switch (k-0597, k-0666)', () => {
       expect(useAiMenu.getState().open).toBeNull();
     });
 
-    it('every verb counts as paused, so none is listed or started', async () => {
+    it('every AI verb counts as paused, so none is listed or started (the rules-only checks: releaseChecks.test.tsx)', async () => {
       off();
       const { isPaused } = await import('@/assist/paused');
       expect(isPaused('translate.fill')).toBe(true);
