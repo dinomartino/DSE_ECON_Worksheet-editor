@@ -16,7 +16,7 @@ import { CHECK_LABEL, Chip, StateGlyph, stateWord, toneOf } from './parts';
 import { draftItem, explanationLines, letterOf } from './studioView';
 import { STUDIO_TRIAL_MESSAGES } from './trial.messages';
 import { TrialMarks } from './TrialMarks';
-import { keyPointLabel, languageOfSides, readingList, sheetDraftOf, type ListFilter, type ListItem } from './trialView';
+import { keyPointLabel, languageOfSides, readingList, sheetDraftOf, type ListFilter, type ListItem } from './trialReading';
 
 /** The frame every preview is drawn in: its page, fonts and size (the question's own words are the draft's). */
 const FRAME = createWorksheet();

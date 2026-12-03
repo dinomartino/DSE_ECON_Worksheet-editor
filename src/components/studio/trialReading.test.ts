@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REQUEST, okOutcome, studioDraft } from '@/questionStudio/fixtures';
 import { createTrialLog } from '@/questionStudio/trialLog';
-import { keyPointLabel, languageOfSides, readingList, sheetDraftOf } from './trialView';
+import { keyPointLabel, languageOfSides, readingList, sheetDraftOf } from './trialReading';
 
 const copyFail = { id: 'copy' as const, state: 'fail' as const, findings: [{ id: 'copy.close' }], value: 40 };
 
