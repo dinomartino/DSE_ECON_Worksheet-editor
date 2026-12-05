@@ -211,7 +211,7 @@ export function retryDelayMs(body: unknown, headers: Headers): number | undefine
 
 type Rule = { kind: AiErrorKind; when: (status: number, text: string, provider: ProviderId) => boolean };
 
-/** The relay's own error code (`Outbox/k-0518/CONTRACT.md` §5: `{ "error": "<code>" }`). */
+/** The relay's own error code (the k-0518 notes (outside the repo) §5: `{ "error": "<code>" }`). */
 const relayCode = (t: string, ...codes: string[]) => codes.some((code) => new RegExp(`\\b${code}\\b`).test(t));
 
 /** First match wins: the hosted relay's own errors, then region and a blocked key before a plain bad key, policy before model. */

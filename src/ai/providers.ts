@@ -261,7 +261,7 @@ const ollama: ProviderPreset = {
 };
 
 /**
- * Mentor's app API root; the relay is `${MENTOR_API}/ai` (k-0519, `Outbox/k-0518/CONTRACT.md`).
+ * Mentor's app API root; the relay is `${MENTOR_API}/ai` (k-0519, the k-0518 notes (outside the repo)).
  * Production, or a develop build's `NEXT_PUBLIC_MENTOR_ORIGIN` (`mentorOrigin.ts`).
  */
 export const MENTOR_API = MENTOR.api;

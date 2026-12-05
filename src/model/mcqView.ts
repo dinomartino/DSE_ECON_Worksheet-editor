@@ -3,7 +3,7 @@ import { isPatternTag, parsePatternTag } from './patterns';
 import { isSubTopicCode, isTopicCode, matchesTopic, parentCode, topicDisplay, topicHeading, topicOf, TOPICS, type Topic, type TopicNames } from './topics';
 
 /**
- * **The MCQ view** of a question's tags (k-0569, `Outbox/k-0569/PLAN.md` § 3): which of the
+ * **The MCQ view** of a question's tags (k-0569, the k-0569 notes (outside the repo) § 3): which of the
  * teacher's MCQ topics it is under, read from the EDB codes it stores plus any `@mcq:` tag.
  * Nothing is migrated: a saved paper's tags are read as they are, every time.
  *

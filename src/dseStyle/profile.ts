@@ -3,7 +3,7 @@
  *
  * Measured on the 725 HKDSE Paper 1 questions of the public past-paper bank (2012–2026 papers,
  * the Practice Paper and the Sample Paper; no HKCEE or HKALE), English and 中文 apart. Method,
- * counts and question ids per rule: `Outbox/k-0548/DSE-STYLE.md` (the readable report).
+ * counts and question ids per rule: the k-0548 notes (outside the repo) (the readable report).
  * The ideas are from author-style-profile-mining (measured habits, per-sample spread, absent
  * markers as rules, DO/DON'T lines each backed by a count) and style-mirror (a profile block
  * steering the writer); no code from either (both MIT) is used.

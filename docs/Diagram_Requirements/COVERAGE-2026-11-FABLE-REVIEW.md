@@ -1,6 +1,6 @@
 # Independent review of DIAGRAM-COVERAGE.md (k-0583)
 
-> **Copy in the repo (k-0590, 2026-11-27).** Written as `FABLE-REVIEW.md` in `Outbox/k-0583/`; the text below is unchanged. It reviews the first draft of [`COVERAGE-2026-11.md`](./COVERAGE-2026-11.md) (then `DIAGRAM-COVERAGE.md`), so its row numbers are the draft's, which moved; the report's "Fable review" section maps each finding by type id. The `/root/scratch/…` files and `evidence/` it cites stayed on the server that ran the review.
+> **Copy in the repo (k-0590, 2026-11-27).** Written as `FABLE-REVIEW.md` in the k-0583 notes (outside the repo); the text below is unchanged. It reviews the first draft of [`COVERAGE-2026-11.md`](./COVERAGE-2026-11.md) (then `DIAGRAM-COVERAGE.md`), so its row numbers are the draft's, which moved; the report's "Fable review" section maps each finding by type id. The scratch files and `evidence/` it cites stayed on the server that ran the review.
 
 Reviewer: Fable 5.2, 2026-11-27. Code read at `origin/develop` 8369cd4b. No tracked file changed, no model called.
 
@@ -14,7 +14,7 @@ Reviewer: Fable 5.2, 2026-11-27. Code read at `origin/develop` 8369cd4b. No trac
 
 ## 1. Missed or misgrouped types
 
-My own list (written before opening the draft: `/root/scratch/k0583/fable/phaseA.md`) had 37 types. The report misses no frequent figure. Differences:
+My own list (written before opening the draft: `<scratch>/fable/phaseA.md`) had 37 types. The report misses no frequent figure. Differences:
 
 | Change | Why |
 |---|---|
@@ -30,7 +30,7 @@ My own list (written before opening the draft: `/root/scratch/k0583/fable/phaseA
 
 By hand: I agree with all 33 on the strength of the template list, but I did not drive the editor, so these are not verified. Three I doubt: row 32 (the line chart holds 12 categories; DSE2025/P1/Q45 is a daily series of about 25 points), row 19 (the 0–100 numbered grid of DSE2019 Q19 and 2025 Q23), row 21 (DSE2021 Q23 has a downward arrow to an unboxed "increase in inventory").
 
-AI today. "Probe" means I compiled a spec with the real compiler and looked at the picture (`/root/scratch/k0583/fable/p1`, `p2`).
+AI today. "Probe" means I compiled a spec with the real compiler and looked at the picture (`<scratch>/fable/p1`, `p2`).
 
 | Row | Report | Mine | Evidence |
 |---|---|---|---|
@@ -124,8 +124,8 @@ Order: A1, A2, D1, B (with studio-graphs), A3, E, D2, C.
 ## What I verified and how
 
 - Read whole: `prompt.ts`; `types.ts` to line 330; the `when:` lines and the `priceFloor` entry of `sceneCatalogue.ts`; the template, Shade and group lists in `registries.json`.
-- Opened 8 contact sheets (`/root/scratch/k0583/fable/s1_flow.png` … `s8.png`): the first picture of 155 pictured questions, plus every option of 4 option sets. Read the stems of all 235 pictured questions.
+- Opened 8 contact sheets (`<scratch>/fable/s1_flow.png` … `s8.png`): the first picture of 155 pictured questions, plus every option of 4 option sets. Read the stems of all 235 pictured questions.
 - Ran 40 probes: 10 of the author's re-run, 30 of mine (`fable/specs-p1.json`, `specs-p2.json`; pictures `fable/p1/sheetA.png`, `sheetB.png`, `fable/p2/sheet.png`).
 - Recounted from `evidence/merged.json`: per-type HKDSE question lists, the 9 flow papers, the 24 AD-AS papers, the supported / partial / missing totals.
 - Not verified: the hand-drawing ratings in the editor UI; rows 6, 7, 8 and 26 for the AI; the Paper 2 papers themselves; anything about what a live model returns.
-- I created no file in the worktree (I used the existing probe test) and edited nothing in Outbox but this file.
+- I created no file in the worktree (I used the existing probe test) and edited nothing in the notes folder but this file.

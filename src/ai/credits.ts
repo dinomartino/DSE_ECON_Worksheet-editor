@@ -145,7 +145,7 @@ export const TAG_SYSTEM_TOKENS = 3000;
 /**
  * On Jev (k-0567): the topic options and the instructions go with every question or part. The
  * teacher's 72 MCQ topics and the electives (k-0569): measured ≈ 3,930 a question with its words
- * on the 89-question blind set (`Outbox/k-0569/eval/jev`), against ≈ 3,400 for the 53 EDB topics.
+ * on the 89-question blind set (the k-0569 notes (outside the repo)), against ≈ 3,400 for the 53 EDB topics.
  */
 export const TAG_DECIDE_TOKENS_PER_ITEM = 3800;
 export function tagJob(questions: number, text: string, items = questions): CreditJob {
@@ -170,7 +170,7 @@ export function tagJob(questions: number, text: string, items = questions): Cred
  * The HKDSE house-style block in every studio write call's system prompt (k-0548,
  * `dseStyle/profile.ts`, v4 ≈ 2,350 tokens by `textTokens`; `dseStyle/check.test.ts` keeps this at or
  * above it). Gemini counts more: the block added 1,822 input tokens per write call at v2, 2,047 at v3
- * and 3,023 at v4 (live, `Outbox/k-0548/AB.md` and `DSE-STYLE.md` §7), so the estimate uses the measured
+ * and 3,023 at v4 (live, the k-0548 notes (outside the repo) and `DSE-STYLE.md` §7), so the estimate uses the measured
  * size. One write call writes the whole request.
  */
 export const STYLE_BLOCK_TOKENS = 3050;

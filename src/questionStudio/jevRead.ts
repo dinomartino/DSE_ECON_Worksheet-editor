@@ -20,7 +20,7 @@ import { draftsPayload, TURN_PARTS, type DraftBrief, type TurnPart } from './und
  * Code applies the read rules of `understand.ts` (the chip, "recent", every draft, a draft
  * that isn't there); Jev only answers the questions. The cut-offs are pinned to `jev-1.14.0`
  * (Mentor pins the model) and were set on k-0567's 80 invented messages
- * (`Outbox/k-0567/router/`).
+ * (the k-0567 notes (outside the repo)).
  */
 
 export const STUDIO_READ_VERSION = 'k0567.r1';

@@ -1,6 +1,6 @@
 # Diagram coverage audit: which common HKDSE Economics figures the editor and its AI can draw (k-0583)
 
-> **Copy in the repo (k-0590, 2026-11-27; user u-lze6 agreed).** Written as `DIAGRAM-COVERAGE.md` in `Outbox/k-0583/`; the text below is unchanged. Here `FABLE-REVIEW.md` is [`COVERAGE-2026-11-FABLE-REVIEW.md`](./COVERAGE-2026-11-FABLE-REVIEW.md) and `pictures/` is [`COVERAGE-2026-11-pictures/`](./COVERAGE-2026-11-pictures/). `evidence/` (classified figures, raw screener output, probe specs, scripts) stays in `Outbox/k-0583/evidence/` and is not in the repo. A snapshot at `origin/develop` 8369cd4b: counts and ratings age as `src/diagramGen/` changes. "Decisions for you" were open questions then, and its item 7 (the report lives only in Outbox) is now out of date.
+> **Copy in the repo (k-0590, 2026-11-27; user u-lze6 agreed).** Written as `DIAGRAM-COVERAGE.md` in the k-0583 notes (outside the repo); the text below is unchanged. Here `FABLE-REVIEW.md` is [`COVERAGE-2026-11-FABLE-REVIEW.md`](./COVERAGE-2026-11-FABLE-REVIEW.md) and `pictures/` is [`COVERAGE-2026-11-pictures/`](./COVERAGE-2026-11-pictures/). `evidence/` (classified figures, raw screener output, probe specs, scripts) stays in the k-0583 notes (outside the repo) and is not in the repo. A snapshot at `origin/develop` 8369cd4b: counts and ratings age as `src/diagramGen/` changes. "Decisions for you" were open questions then, and its item 7 (the report lives only in the notes folder) is now out of date.
 
 2026-11-27 · audit base `origin/develop` 8369cd4b (studio graphs round 3 included) · read only: no source file was changed · asked for by u-6nbo · includes an independent Fable review (`FABLE-REVIEW.md`, saved unedited).
 
@@ -272,4 +272,4 @@ Where I kept my position: `ppf` stays merged into `ppf-trade` and money market s
 
 6. **Coordinate with the studio-graphs session (k-0577).** B generalises its `ceilingDemandRise` and edits its catalogue; A1 to A3 touch `prompt.ts`, `compile.ts` and the schema it owns. Tell it before any of them starts.
 
-7. **Where the report lives.** It is in Outbox only and I committed nothing. Say so if you want a copy in `docs/` (for example `docs/design/diagram-coverage.md`).
+7. **Where the report lives.** It is in the notes folder only and I committed nothing. Say so if you want a copy in `docs/` (for example `docs/design/diagram-coverage.md`).

@@ -55,7 +55,7 @@ export function mentorEndpoints(origin: string) {
   return {
     origin,
     production,
-    /** The app API root; the relay is `${api}/ai` (`Outbox/k-0518/CONTRACT.md`). */
+    /** The app API root; the relay is `${api}/ai` (the k-0518 notes (outside the repo)). */
     api: `${origin}/api/app/v1`,
     pricingUrl: `${origin}/pricing#ai-credits`,
     buyUrl: `${origin}/account#ai-credits`,

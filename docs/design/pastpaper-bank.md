@@ -82,7 +82,7 @@ topic). Read on demand: the list when the bank is opened, a topic when it is ope
 ## Hosting and caching (k-0447)
 
 The user's question (u-1vja): GitHub limits with many teachers. Plan and measurements:
-`Outbox/k-0447-bank-caching/PLAN.md`; accepted as recommended (u-mzws): topic files from
+the k-0447-bank-caching notes (outside the repo); accepted as recommended (u-mzws): topic files from
 jsDelivr pinned to a commit, a tiny `latest.json` on GitHub, topics kept by fingerprint,
 GitHub at the commit as the fallback, offline for opened topics; one extra commit per publish
 and jsDelivr seeing teachers' IP addresses are accepted.
@@ -125,7 +125,7 @@ publish changing one topic = `latest.json` + the new list + that topic; jsDelivr
 files from GitHub raw at the commit; no connection = opened topics show, others say they can't
 be downloaded; no `latest.json` = the branch.
 
-### `latest.json`: what the export side must do (kp-bank; not built in this repo)
+### `latest.json`: what the export side must do (the private exporter; not built in this repo)
 
 **The file.** At the root of the public repo, on `main`, beside `manifest.json`. UTF-8, no BOM,
 one line and a newline:
@@ -145,23 +145,22 @@ one line and a newline:
 - `published`: when, ISO 8601 UTC. Informational; the editor does not compare it.
 - Nothing else in it (the editor ignores unknown keys; keep it tiny).
 
-**The exporter (`question_bank.py`)** must:
+**The exporter** must:
 
 1. Keep writing `manifest.json` and `topics/<id>.json` exactly as now, with a `sha256` (hex of
    the file's exact UTF-8 bytes) and `bytes` on **every** topic row: the fingerprint is what
    lets a publish re-download only changed topics (a row without one re-downloads at every
    publish). Deterministic output stays required (same bank → same bytes).
 2. Never put `latest.json` in the export folder: the export cannot know the data commit.
-3. Offer the writer, so the Mac step does not hand-type JSON: e.g. `question_bank.py
-   latest-json --commit <sha> --out <public clone>/latest.json` (and `--disabled` for the
+3. Offer the writer, so the publish step does not hand-type JSON: e.g. `<exporter> latest-json --commit <sha> --out <public clone>/latest.json` (and `--disabled` for the
    off switch), which refuses anything but 40 lower-case hex, writes the bytes above, and
    checks in the public clone that `git cat-file -e <sha>:manifest.json` succeeds and that
-   every topic row of that manifest has a `sha256`. The exact command name is kp-bank's call;
+   every topic row of that manifest has a `sha256`. The exact command name is the exporter's call;
    the bytes and checks are not.
 4. Keep every topic file under 20 MB (jsDelivr's per-file limit; the largest today is 6.2 MB).
    A larger file still works through the GitHub fallback, but loses the mirror.
 
-**The Mac publish step** (`Outbox/k-0441-question-bank/LOCAL-SYNC-PROMPT.md`, steps 10–11)
+**The publish step on the publisher's machine** (the k-0441-question-bank notes (outside the repo), steps 10–11)
 must become:
 
 1. Step 10 as now: copy `manifest.json` and `topics/` into the clean clone, check the diff,

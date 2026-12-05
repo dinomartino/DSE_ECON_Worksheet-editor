@@ -1,7 +1,7 @@
 import { MCQ_SECTION_ROWS } from './mcqTopics';
 
 /**
- * **Topic schemes** (k-0569, `Outbox/k-0569/PLAN.md` § 4): the lists a question bank groups
+ * **Topic schemes** (k-0569, the k-0569 notes (outside the repo) § 4): the lists a question bank groups
  * by, beside the EDB codes a question stores (`model/topics.ts`). Today one scheme exists,
  * the teacher's **MCQ topics** (DSEcon Mentor's 72, `mcqTopics.ts`); a later LQ scheme
  * merges and renames some of them (`from`), so `schemeFor` is the one place that will pick.

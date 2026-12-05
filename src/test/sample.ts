@@ -1,5 +1,5 @@
 /**
- * Sampled tables for the fast lane (k-0611, plan `Outbox/k-0604/TEST-AUDIT.md` §10, §17 R2).
+ * Sampled tables for the fast lane (k-0611, plan the k-0604 notes (outside the repo) §10, §17 R2).
  *
  * `npm test` is the fast lane: a generated table larger than about 60 cases runs a fixed,
  * chosen sample of itself. `npm run test:full` (the isolated lane, nightly and the release
@@ -15,7 +15,7 @@ type Size = 'small' | 'normal' | 'large';
  * The 5-triple design (demand slope, supply slope, size): the plain case plus the extremes,
  * every combination of steep and flat met once, at every size. Against the full 27 it killed
  * every mutant the full table kills, including the one only 10 of 1,593 cases catch
- * (`Outbox/k-0604/data/mutation-check-matrix.txt`).
+ * (the k-0604 notes (outside the repo)).
  */
 const DESIGN: ReadonlyArray<readonly [Slope, Slope, Size]> = [
   ['normal', 'normal', 'normal'],

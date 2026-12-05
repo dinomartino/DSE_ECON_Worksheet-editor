@@ -9,7 +9,7 @@ import type { AiFeature } from './types';
  * The job list is DSEcon Mentor's own (`DSE_Mentor/src/lib/ai-credits/models.ts`
  * `DEFAULT_LIGHT_FEATURES`, k-0539): the jobs that passed its side-by-side quality check.
  * `translate` covers the bank's "fill missing 中文" too (the same engine). `tag`, the bank's AI
- * tagging (k-0560, `Outbox/k-0560/`), joined on develop and Mentor's development only (u-sqrx). The key-point pick
+ * tagging (k-0560, the k-0560 notes (outside the repo)), joined on develop and Mentor's development only (u-sqrx). The key-point pick
  * (`studio.pick`) and the import check failed that check and never move. `lightJobs.test.ts`
  * compares this list with Mentor's when the Mentor repo sits beside this one.
  */

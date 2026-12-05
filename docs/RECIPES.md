@@ -421,7 +421,7 @@ nightly, release gate). Rules: `AGENTS.md` § Growing the tests.
 ## Measure the importer on real papers
 
 A folder of real papers (the Inbox's mock-paper zip, k-0655) never enters the repo: unzip it
-outside (`/root/mock-corpus/raw`), read it only with `python3 -I`, keep every output outside.
+outside (`<mock-corpus>/raw`), read it only with `python3 -I`, keep every output outside.
 
 1. Scans: `python3 -I scripts/ocr-pages.py <pdf> <dir>` per file (the desktop OCR, ported; models
    from `src-tauri/build.rs`'s URLs, checked by SHA-256), and a `path.txt` (the PDF's path under
@@ -430,10 +430,10 @@ outside (`/root/mock-corpus/raw`), read it only with `python3 -I`, keep every ou
    `MOCK_CORPUS=<raw> MOCK_CORPUS_OUT=<out> MOCK_CORPUS_OCR=<ocr dirs> MOCK_CORPUS_DUMP=1 nice -n 10 npx vitest run scripts/mock-corpus.test.ts`.
    `MOCK_CORPUS_FILTER=<regex>` narrows it; `MOCK_CORPUS_BASELINE=<out>` lists files that read worse.
    `MOCK_CORPUS_BUNDLES=<list>` (paths of the files holding Paper 1 and Paper 2, kept with the corpus:
-   `/root/mock-corpus/analysis/bundles-truth.txt`) checks which files split in two (u-wcy1);
+   `<mock-corpus>/analysis/bundles-truth.txt`) checks which files split in two (u-wcy1);
    `MOCK_CORPUS_STRICT=1` makes both checks fail the run.
 3. `python3 -I scripts/mock-corpus-score.py <raw> <after-out> <base-out> --truth <hand counts>`.
-   Tables (k-0661): `python3 -I scripts/mock-corpus-tables.py /root/mock-corpus/analysis/tables-truth.json <after-out> <base-out> [--list]`
+   Tables (k-0661): `python3 -I scripts/mock-corpus-tables.py <mock-corpus>/analysis/tables-truth.json <after-out> <base-out> [--list]`
    scores each hand-checked table (rows × columns, one block, the text before and after it, the
    options, the next question) and each look-alike that must not become a table.
 4. A new shape: re-type it with invented wording into `src/import/schoolShapes.test.ts` (or the

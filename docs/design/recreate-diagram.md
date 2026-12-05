@@ -69,9 +69,9 @@ is the cold price, about 35.
 
 `scripts/recreate-corpus.test.ts` imported every PDF in the local mock-paper corpus: **950
 pictures in 150 files** (932 croppable; 678 with words from the PDF). A fixed random sample of 36
-(seed 670, `Outbox/k-0670/eval/sample.txt`) was taken; the first 13 in that order were sent to
+(seed 670, the k-0670 notes (outside the repo)) was taken; the first 13 in that order were sent to
 the dev Mentor (Gemini 4 Hydrogen), 12 ran before the credit cap. Judged by eye on the picture
-beside its copy (`Outbox/k-0670/eval/*-sheet.png`). Spent: 301.54 credits on the test account
+beside its copy (the k-0670 notes (outside the repo)). Spent: 301.54 credits on the test account
 (≈ HK$3); 63.7 left there.
 
 | Kind | Sent | Right | Needs editing, and said so | Wrong, not flagged |
@@ -160,7 +160,7 @@ credits** for a recreate call; the real cost is still what is charged. The 63.7-
 can now make one cold call or two cached ones (k-0670c's live run below).
 ## Round 3: the audit's recommendations and scanned papers (k-0670c, u-v44z)
 
-**What changed** (audit `Outbox/k-0670/AUDIT.md`, items 1–5 and its bugs):
+**What changed** (audit the k-0670 notes (outside the repo), items 1–5 and its bugs):
 
 - **Refused before any call** (`src/diagramRecreate/screen.ts:screenPicture`): a mark or banner
   (a side under 30 pt, or under 60 pt with no words and no figure lines), a lone small box, or
@@ -204,7 +204,7 @@ can now make one cold call or two cached ones (k-0670c's live run below).
   - A scan's crop is at its recognition's 200 dpi already.
   - The figure's size in points is kept (`ImageBlock.pictureSizePt`) for the screen.
 
-**The sample** (`/root/mock-corpus/recreate/k0670c/sample.json`, local only):
+**The sample** (`<mock-corpus>/recreate/k0670c/sample.json`, local only):
 - 61 pictures, stratified by kind: 18 supply and demand, 12 AD-AS, 7 tax/graphs, 6 not diagrams,
   5 money market, 4 charts, 3 MC/MR, 3 PPF, 2 Lorenz, 1 flow. 10 of them are scans.
 - It includes the 12 from round 1.
@@ -236,7 +236,7 @@ can now make one cold call or two cached ones (k-0670c's live run below).
 - The other 60 pictures of the sample, about 1,400 credits at the round-1 mix (about 1.3 calls a
   picture, a cold call about 31, cached about 10–20). Allow 2,400 at most.
 - Each call needs about 40 credits of balance before it starts.
-- Run: `EVAL_ONLY=@<ids> RECREATE_DIR=/root/mock-corpus/recreate/k0670c … evals/recreate.eval.ts`,
+- Run: `EVAL_ONLY=@<ids> RECREATE_DIR=<mock-corpus>/recreate/k0670c … evals/recreate.eval.ts`,
   then `scripts/recreate-score.test.ts` for the three numbers by kind.
 
 ## Round 4: the sample run, two check fixes, the importer's boxes (k-0670d, u-zfiz)

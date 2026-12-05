@@ -2,7 +2,7 @@ import type { HttpDeps } from './types';
 
 /**
  * Test support, never shipped: a stand-in for Mentor's hosted AI (k-0519), answering as
- * `Outbox/k-0518/CONTRACT.md` v1.6 says: link-code sign-in (`/auth/link/start`, `/check`),
+ * the k-0518 notes (outside the repo) v1.6 says: link-code sign-in (`/auth/link/start`, `/check`),
  * `GET /ai/credits`, and `POST /ai/generate` (`{ feature, stream, request }` → `{ response,
  * mentor }`, or Gemini's chunks then `event: mentor`). It charges each call from
  * `usageMetadata` at the contract's rates, refuses with 402 when the credits are short and

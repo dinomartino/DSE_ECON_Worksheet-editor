@@ -9,7 +9,7 @@ import type { PaymentTerms } from './credits';
  * The DSEcon Mentor account's own calls (k-0519): sign in by link code, read the credits
  * left, sign out. Plain transport like the rest of `src/ai/`; the AI requests themselves go
  * through `createClient` (the `mentor` preset, `adapters/mentor.ts`). The wire is Mentor's
- * `Outbox/k-0518/CONTRACT.md` §1–2 (v1.6): fields may be added, never renamed.
+ * the k-0518 notes (outside the repo) §1–2 (v1.6): fields may be added, never renamed.
  */
 
 export interface LinkStart {

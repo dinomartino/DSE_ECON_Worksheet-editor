@@ -54,7 +54,7 @@ export interface ProviderPreset {
   quotaFallbackModel?: string;
   /**
    * 'mentor': Gemini's request, wrapped for DSEcon Mentor's relay (`src/ai/adapters/mentor.ts`,
-   * `Outbox/k-0518/CONTRACT.md`); the secret is the sign-in token, sent as a bearer (k-0519).
+   * the k-0518 notes (outside the repo)); the secret is the sign-in token, sent as a bearer (k-0519).
    */
   relay?: 'mentor';
 }

@@ -1,7 +1,7 @@
 /**
  * Audit k-0583 task A (k-0586): the audit's probe specs, and the fixed form of each, through the
  * real compiler and checks. `auditProbes.json` holds them: `from` says which came from the audit
- * (`Outbox/k-0583/evidence/probes`, the Fable review's p1/p2 sets) and which were added here;
+ * (the k-0583 notes (outside the repo), the Fable review's p1/p2 sets) and which were added here;
  * `expect.errors` are the error codes a probe must fail with ([] = it draws).
  */
 import { describe, expect, it } from 'vitest';

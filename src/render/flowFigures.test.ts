@@ -1,7 +1,7 @@
 /**
  * The flow figures a column chart could not draw (k-0588, audit k-0583 task D2): the
  * circular flow and the production-stage charts, checked against the HKDSE papers that
- * print them. Pictures of each: `Outbox/k-0588/`.
+ * print them. Pictures of each: the k-0588 notes (outside the repo).
  */
 import { describe, expect, it } from 'vitest';
 import { buildFromTemplate } from '@/model/diagramTemplates';

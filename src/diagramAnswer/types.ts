@@ -2,7 +2,7 @@ import type { Diagram } from '@/model/diagram';
 import type { ShadePresetId } from '@/model/diagramPresets';
 
 /**
- * ✦ Draw the answer on the diagram (k-0654, plan `Outbox/k-0654/PLAN.md`). The model reads
+ * ✦ Draw the answer on the diagram (k-0654, plan the k-0654 notes (outside the repo)). The model reads
  * the diagram in words and the part's answer, and returns **steps by name, never
  * coordinates**; code draws each step with the hand tools' own rules and checks it. The
  * result is a proposal: nothing touches the document until the teacher accepts it, and

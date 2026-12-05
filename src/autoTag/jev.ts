@@ -16,7 +16,7 @@ import type { TagConfidence, TagPartSuggestion, TagQuestion, TagSuggestion } fro
  * question's own language (k-0500: topic words follow the paper, not the interface). The
  * teacher's own 題型 is a second Choice over their names, with a companion Noul asking
  * whether any fits; it is kept only under the main topic, as in the prompt's rule.
- * Blind test (Outbox/k-0567): 77.9% exact topic on HKDSE 2024 + 2023 Paper 1 against
+ * Blind test (the k-0567 notes (outside the repo)): 77.9% exact topic on HKDSE 2024 + 2023 Paper 1 against
  * Flash-Lite's 76.7%, at about half the credits.
  */
 

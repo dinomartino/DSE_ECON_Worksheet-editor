@@ -16,7 +16,7 @@ import type {
 
 /**
  * A data-response question (DRQ) as DSE Paper 2 sets it (k-0474; DSE 2022–2026 read for it,
- * `Outbox/k-0474/DRQ-ANALYSIS.md`): an opening line, Sources A, B, C… each captioned
+ * the k-0474 notes (outside the repo)): an opening line, Sources A, B, C… each captioned
  * "Source X: …" above its frame, then parts that each open "Refer to Source X." and end
  * in a 14-mark essay part with a standard note printed before it.
  *

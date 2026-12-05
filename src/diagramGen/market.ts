@@ -16,7 +16,7 @@ import { isAreaAsk, type AreaAsk, type DiagramIssue, type DiagramSpec, type Solv
  * price buyers pay and sellers keep (the wedge of a tax or subsidy is supply minus cost), the
  * efficient quantity (where the social benefit meets the social cost), and from them the area.
  * The AI's own bands only say where its letters go: they never decide what the deadweight loss
- * is. That was the independent review's condition (Outbox/k-0577/round3/FABLE-REVIEW.md §3): a
+ * is. That was the independent review's condition (the k-0577 notes (outside the repo) §3): a
  * swapped-letter Q21 passed the plan path as "ok".
  *
  * Bands (`spec.bands`) are checked against their corner letters: the AI names the area by its

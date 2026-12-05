@@ -3,7 +3,7 @@ import { balanceOf } from '../relayOutcome';
 import { isRecord, trimBase, type Adapter } from './adapter';
 
 /**
- * DSEcon Mentor's relay (k-0519, `Outbox/k-0518/CONTRACT.md` §3): Gemini's own request,
+ * DSEcon Mentor's relay (k-0519, the k-0518 notes (outside the repo) §3): Gemini's own request,
  * wrapped as `{ feature, stream, request }` and sent to `POST {base}/generate` with the
  * sign-in token as a bearer. The server picks the model (the URL names none). The whole
  * answer is `{ response: <Gemini's>, mentor: {…} }`; a stream passes Gemini's chunks

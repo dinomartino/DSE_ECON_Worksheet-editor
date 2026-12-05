@@ -5,7 +5,7 @@ import { simplifiedChars } from '@/translate/simplified';
  * `profile.ts` a program can check without an AI call. Each rule holds on (nearly) every
  * HKDSE Paper 1 question in the past-paper bank: `check.test.ts` runs the check over the
  * bank when `DSE_BANK_DIR` points at its `topics/` folder, and the counts are in
- * `Outbox/k-0548/DSE-STYLE.md`. Findings are notes to read, never a block.
+ * the k-0548 notes (outside the repo). Findings are notes to read, never a block.
  *
  * Input is plain text per side with `**bold**` (a Question studio draft as it is, or an
  * editor question turned into the same shape): no dependency on the studio or the editor.
@@ -189,7 +189,7 @@ const FILLER_ZH: readonly [RegExp, string][] = [
 
 /**
  * Words the papers (almost) never use, with the form they do (k-0548 grammar pass, profile G;
- * counts over the 725 questions in `Outbox/k-0548/DSE-STYLE.md` §7): [pattern, what was written → paper form].
+ * counts over the 725 questions in the k-0548 notes (outside the repo) §7): [pattern, what was written → paper form].
  */
 const PAPER_WORDS_EN: readonly [RegExp, string][] = [
   [/\bWhich one of the following\b/i, 'Which of the following'], // 0 of 725 (304 "Which of the following")

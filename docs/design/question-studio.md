@@ -5,7 +5,7 @@ studio** with nothing to turn on (u-z4n3: "shown on the dev, no need turn on"). 
 build hides it**, so nothing is visible to teachers until the user ships it (§ The trial
 switch). The engine, the page, the AI-made label and the trial kit are built; no real model
 has run, so the user's trial (30 invented briefs and about 20 requests of their own, on their
-key) is what is next. The proposal is `Outbox/k-0495/AI-QUESTION-GEN-PROPOSAL.md` (not in the repo); the older design it
+key) is what is next. The proposal is the k-0495 notes (outside the repo) (not in the repo); the older design it
 builds on is `docs/design/ai-pattern-questions.md`.
 
 ## What it is
@@ -192,7 +192,7 @@ build with `NEXT_PUBLIC_RELEASE_BUILD=1 npm run build` to capture what teachers 
 
 ## The chat screen (k-0516, the k-0513 redesign; user u-6060, u-2ouc, u-lm1c, u-fwvn)
 
-The mockups and research are `Outbox/k-0513/` (README there). The user took all five
+The mockups and research are the k-0513 notes (outside the repo) (README there). The user took all five
 recommendations (u-2ouc): A's layout (chat left, the paper writing itself right) with D's
 one-click start from the bank and C's side-by-side compare in A's look (u-fwvn: C's own
 visuals were ugly); word-by-word streaming; ask before rewriting on a changed key point; chats
@@ -256,7 +256,7 @@ kept on this computer; the Trial kit in Settings → AI. **No topic picker anywh
 - **Browser proof** `scripts/studio-chat-verify.mjs` (mock AI with pick and diagram replies, an
   invented bank with a pictured question): the whole flow, saved chats across a reload, the bank's
   one-click start, Settings → AI, 中文, and (u-na4k) the ＋ Reference picker's topic and year lists
-  scrolling inside the dialog in a short window; screenshots in `Outbox/k-0516/`. Shared fixtures
+  scrolling inside the dialog in a short window; screenshots in the k-0516 notes (outside the repo). Shared fixtures
   (the invented bank, a long `/big/` bank, the blocked providers) are `scripts/studio-verify-kit.mjs`.
   The old studio-verify script (the form's screen, the 30-brief run in the browser) went with that
   screen; the trial kit's logic keeps its unit tests.
@@ -273,7 +273,7 @@ kept on this computer; the Trial kit in Settings → AI. **No topic picker anywh
   bank switched off opens the picker on this side, so the start buttons no longer wait for the bank. Each draft names
   the picked references ("Based on Mock 2026 · Q4", `src/components/studio/BasedOn.tsx:BasedOn`). Preview card
   `src/components/studio/ReferenceSheet.tsx:ReferenceSheet`. Browser proof
-  `scripts/studio-mine-verify.mjs` (screenshots `Outbox/k-0529/`; a 2400-question bank opens in under half a second).
+  `scripts/studio-mine-verify.mjs` (screenshots the k-0529 notes (outside the repo); a 2400-question bank opens in under half a second).
 - **Reference badge preview** (k-0533, u-9uf8): a reference's name, on the composer's chip or a past request's line,
   is a button (tooltip View this question 查看這題, Enter/Space) that opens the picker's card for it
   (`src/components/studio/ReferenceBadge.tsx:ReferenceBadge`, fixed popover above or below by room,
@@ -293,7 +293,7 @@ kept on this computer; the Trial kit in Settings → AI. **No topic picker anywh
   Code draws it (`scene.ts`) and works the answer out from the letters or ticks
   (`sceneCheck.ts:checkSceneKey`): a keyed option that is not the asked area is an error, repaired
   once, then a red "diagram could not be drawn to match" on the draft (`shape.figureFailed`), never a
-  silent wrong figure. Before/after on 18 live cases: `Outbox/k-0577/README.md`. Not drawn by any
+  silent wrong figure. Before/after on 18 live cases: the k-0577 notes (outside the repo). Not drawn by any
   scene or template (listed, not faked): firm cost curves (ATC/AVC/MC, shut-down), the Phillips
   curve (A-level only), and a perfectly elastic or inelastic curve inside a scene (curves draws those).
 - **Diagrams (k-0534).** The writer's reply has `figure`: one English line for the diagram maker,
@@ -447,7 +447,7 @@ already in Settings, with the same engine, checks and corpus as Write.
   any run that had no Past paper bank to compare with. **Copy report** writes it all as English
   text (the bar, the checks, each brief's result, up to 20 drafts that need a look).
 
-## Quality: DSE style and DSE concepts (u-bd41, u-uugw, u-7jvk; proposal `Outbox/k-0499/QUALITY-PROPOSAL.md`)
+## Quality: DSE style and DSE concepts (u-bd41, u-uugw, u-7jvk; proposal the k-0499 notes (outside the repo))
 
 The user found the drafts "not DSE style" and on concepts DSE rarely tests. Cause: the prompt
 named the syllabus (what is allowed, not what is asked), described style in a few generic

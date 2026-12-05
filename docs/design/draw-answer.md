@@ -1,6 +1,6 @@
 # ✦ Draw the answer on the diagram (k-0654)
 
-The plan, with the conflicts it avoids, is `Outbox/k-0654/PLAN.md` (outside the repo). The user
+The plan, with the conflicts it avoids, is the k-0654 notes (outside the repo) (outside the repo). The user
 took every pick ("all picks go", u-wcy1). Code map: `docs/CODEMAP.md` § diagramAnswer.
 
 ## What it does
