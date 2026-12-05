@@ -7,8 +7,10 @@
  *
  * Reads `<pack>/manifest.json` and every `topics/<id>.json`, writes `<out>/manifest.json`
  * with a `search` block and copies the topic files unchanged (their fingerprints stand).
- * The format is the one in docs/design/pastpaper-bank.md § "The search index"; this file is
- * its reference implementation. No bank data is in this repo: run it on a pack outside it.
+ * A list with long questions (`lq`) gets `lq.search` too, from every `lq/<id>.json`.
+ * The format is the one in docs/design/pastpaper-bank.md § "The search index" and § "Long
+ * questions"; this file is its reference implementation. No bank data is in this repo: run
+ * it on a pack outside it (or on the made-up one in src/test/pastpaper-lq/).
  */
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,6 +43,11 @@ function blockWords(blocks, lang, out) {
       if (block.label) out.words.push(side(block.label, lang));
       blockWords(block.blocks, lang, out);
       if (block.footnote) out.words.push(side(block.footnote, lang));
+    } else if (block.kind === 'figureGrid') {
+      for (const cell of block.cells ?? []) {
+        if (cell?.label) out.words.push(side(cell.label, lang));
+        blockWords([cell?.figure], lang, out);
+      }
     }
   }
 }
@@ -67,6 +74,38 @@ function stimuliServing(doc) {
   return served;
 }
 
+const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
+
+/**
+ * A long-question excerpt's parts, off its id (`pp-DSE2014_P2_Q2_c` → ["c"], `…_Q5_cii` →
+ * ["c/ii"], `…_Q2_a_c` → ["a", "c"]), each checked against the question's part root ids;
+ * undefined for a whole question (the editor's `pack.ts:excerptParts`).
+ */
+function excerptParts(question) {
+  if (question.type !== 'structured') return undefined;
+  const match = EXCERPT_ID.exec(typeof question.id === 'string' ? question.id : '');
+  const root = question.lineage?.rootId;
+  if (!match || typeof root !== 'string') return undefined;
+  const parts = match[1].slice(1).split('_').map((token) => (token.length > 1 ? `${token[0]}/${token.slice(1)}` : token));
+  const held = new Set();
+  for (const part of question.parts ?? []) {
+    if (typeof part.rootId === 'string') held.add(part.rootId);
+    for (const sub of part.subParts ?? []) if (typeof sub.rootId === 'string') held.add(sub.rootId);
+  }
+  return parts.every((part) => held.has(`${root}/${part}`)) ? parts : undefined;
+}
+
+/** A long question's total, as the editor counts it (`model/marks.ts:questionMarks`). */
+function questionMarks(question) {
+  const parts = question.parts ?? [];
+  if (parts.length === 0) return question.marks || 0;
+  return parts.reduce((sum, part) => {
+    const subs = part.subParts ?? [];
+    if (subs.some((sub) => sub.marks !== undefined)) return sum + subs.reduce((n, sub) => n + (sub.marks || 0), 0);
+    return sum + (part.marks || 0);
+  }, 0);
+}
+
 export function searchRows(topicId, doc) {
   const serving = stimuliServing(doc);
   const rows = [];
@@ -74,12 +113,20 @@ export function searchRows(topicId, doc) {
     const source = (question.tags ?? []).find((tag) => typeof tag === 'string' && SOURCE_TAG.test(tag));
     if (!source) continue;
     const row = { topic: topicId, source };
+    const parts = excerptParts(question);
+    if (parts) row.parts = parts;
     let pictures = 0;
     for (const lang of ['en', 'zh']) {
       const out = { words: [], pictures: 0 };
       const stimulus = serving.get(question.id);
       if (stimulus) blockWords(stimulus.blocks, lang, out);
       blockWords(question.blocks, lang, out);
+      // A long question: each part's lead-in and words, then its sub-parts' (no answer, no scheme).
+      for (const part of question.type === 'structured' ? question.parts ?? [] : []) {
+        blockWords(part.blocksBefore, lang, out);
+        blockWords(part.blocks, lang, out);
+        for (const sub of part.subParts ?? []) blockWords(sub.blocks, lang, out);
+      }
       for (const statement of question.statements ?? []) out.words.push(side(statement, lang));
       for (const option of question.options ?? []) {
         out.words.push(side(option.text, lang));
@@ -88,6 +135,7 @@ export function searchRows(topicId, doc) {
       row[lang] = tidy(out.words);
       if (lang === 'en') pictures = out.pictures;
     }
+    if (question.type === 'structured') row.marks = questionMarks(question);
     if (pictures > 0) row.pictures = pictures;
     rows.push(row);
   }
@@ -109,6 +157,16 @@ function main() {
     copyFileSync(join(packDir, topic.file), join(outDir, topic.file));
   }
   const out = { ...manifest, search: { version: 1, questions } };
+  if (manifest.lq && Array.isArray(manifest.lq.topics)) {
+    const lqQuestions = [];
+    for (const topic of manifest.lq.topics) {
+      const doc = JSON.parse(readFileSync(join(packDir, topic.file), 'utf8'));
+      lqQuestions.push(...searchRows(topic.id, doc));
+      mkdirSync(dirname(join(outDir, topic.file)), { recursive: true });
+      copyFileSync(join(packDir, topic.file), join(outDir, topic.file));
+    }
+    out.lq = { ...manifest.lq, search: { version: 1, questions: lqQuestions } };
+  }
   const text = JSON.stringify(out);
   writeFileSync(join(outDir, 'manifest.json'), text);
   const bytes = Buffer.byteLength(text);

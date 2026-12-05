@@ -65,6 +65,28 @@ export interface SourceParts {
   when: string;
   paper: number;
   number: number;
+  /**
+   * The parts a long-question excerpt takes, in the paper's own letters (docs/design/
+   * pastpaper-bank.md § Long questions): `['c']`, a sub-part `['c/ii']`, two parts
+   * `['a', 'c']`. Absent for a whole question and for every MC question.
+   */
+  parts?: string[];
+}
+
+/** One part token: a letter, or a letter and a sub-part numeral (`c`, `c/ii`). */
+export const PART_TOKEN = /^[a-z](?:\/[ivx]+)?$/;
+
+/** The parts as a source prints them after the number: `(c)`, `(c)(ii)`, `(a), (c)` (`sep` between parts). */
+export function partsSuffix(parts: readonly string[] | undefined, sep = ', '): string {
+  if (!parts || parts.length === 0) return '';
+  return parts.map((part) => part.split('/').map((p) => `(${p})`).join('')).join(sep);
+}
+
+/** `(c)`, `(c)(ii)`, `(a), (c)` / `(a)、(c)` back into tokens; undefined when it is not that shape. */
+function readParts(suffix: string | undefined): string[] | undefined {
+  if (!suffix) return undefined;
+  const parts = suffix.split(/\s*[,、]\s*/).map((group) => [...group.matchAll(/\(([a-z]+)\)/g)].map((m) => m[1]).join('/'));
+  return parts.every((part) => PART_TOKEN.test(part)) ? parts : undefined;
 }
 
 const EXAM_CODE: Record<string, SourceParts['exam']> = {
@@ -77,19 +99,30 @@ const EXAM_CODE: Record<string, SourceParts['exam']> = {
 };
 const WHEN_CODE: Record<string, string> = { 'Sample Paper': 'SP', 'Practice Paper': 'PP', 樣本試卷: 'SP', 練習卷: 'PP' };
 const ZH_DIGITS: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-const EN_SOURCE = /^(HKCEE|HKALE|HKDSE)\s+(\d{4}|Sample Paper|Practice Paper)\s+Paper\s+(\d+)\s+Q(\d+)$/;
-const ZH_SOURCE = /^(香港中學會考|香港高級程度會考|香港中學文憑考試)\s*(\d{4}|樣本試卷|練習卷)\s*卷([一二三四五六七八九]|\d+)\s*第\s*(\d+)\s*題$/;
+const PARTS = String.raw`((?:\([a-z]+\))+(?:\s*[,、]\s*(?:\([a-z]+\))+)*)?`;
+const EN_SOURCE = new RegExp(String.raw`^(HKCEE|HKALE|HKDSE)\s+(\d{4}|Sample Paper|Practice Paper)\s+Paper\s+(\d+)\s+Q(\d+)` + PARTS + '$');
+const ZH_SOURCE = new RegExp(String.raw`^(香港中學會考|香港高級程度會考|香港中學文憑考試)\s*(\d{4}|樣本試卷|練習卷)\s*卷([一二三四五六七八九]|\d+)\s*第\s*(\d+)` + PARTS + String.raw`\s*題$`);
 
 /**
  * The parts of a source the bank wrote ("HKDSE 2019 Paper 1 Q12", "HKDSE Sample Paper Paper 1
  * Q3", "香港中學會考 1991 卷二 第 1 題"; `pastpapers/pack.ts` sourceLabel), English side
- * first. Undefined for any other wording, such as a teacher's own note.
+ * first. A long-question excerpt names its parts after the number ("HKDSE 2014 Paper 2
+ * Q2(c)", "… Q2(a), (c)", "香港中學文憑考試 2014 卷二 第 2(c) 題"). Undefined for any other
+ * wording, such as a teacher's own note.
  */
 export function sourceParts(source: BiText): SourceParts | undefined {
+  const withParts = (found: Omit<SourceParts, 'parts'>, suffix: string | undefined): SourceParts | undefined => {
+    if (!suffix) return found;
+    const parts = readParts(suffix);
+    return parts ? { ...found, parts } : undefined;
+  };
   const en = EN_SOURCE.exec(plain(source.en).replace(/\s+/g, ' ').trim());
-  if (en) return { exam: EXAM_CODE[en[1]], when: WHEN_CODE[en[2]] ?? en[2], paper: Number(en[3]), number: Number(en[4]) };
+  if (en) {
+    const found = withParts({ exam: EXAM_CODE[en[1]], when: WHEN_CODE[en[2]] ?? en[2], paper: Number(en[3]), number: Number(en[4]) }, en[5]);
+    if (found) return found;
+  }
   const zh = ZH_SOURCE.exec(plain(source.zh).replace(/\s+/g, ' ').trim());
-  if (zh) return { exam: EXAM_CODE[zh[1]], when: WHEN_CODE[zh[2]] ?? zh[2], paper: ZH_DIGITS[zh[3]] ?? Number(zh[3]), number: Number(zh[4]) };
+  if (zh) return withParts({ exam: EXAM_CODE[zh[1]], when: WHEN_CODE[zh[2]] ?? zh[2], paper: ZH_DIGITS[zh[3]] ?? Number(zh[3]), number: Number(zh[4]) }, zh[5]);
   return undefined;
 }
 
@@ -108,12 +141,13 @@ const roman = (n: number) => {
 
 /**
  * The short form, the bank's own tag shape: "DSE2019/P1/Q12", or with the paper in Roman
- * numerals "DSE2019/I/Q12"; a sample or practice paper "DSESP/P1/Q3", "DSEPP/P1/Q3".
+ * numerals "DSE2019/I/Q12"; a sample or practice paper "DSESP/P1/Q3", "DSEPP/P1/Q3"; a
+ * long-question excerpt with its parts, "DSE2014/P2/Q2(c)", "DSE2014/P2/Q2(a),(c)".
  * The same on every language: codes and numbers, nothing to translate.
  */
 export function shortSource(parts: SourceParts, format: Exclude<QuestionSourceFormat, 'full'>): string {
   const paper = format === 'shortRoman' && parts.paper >= 1 && parts.paper <= 39 ? roman(parts.paper) : `P${parts.paper}`;
-  return `${parts.exam}${parts.when}/${paper}/Q${parts.number}`;
+  return `${parts.exam}${parts.when}/${paper}/Q${parts.number}${partsSuffix(parts.parts, ',')}`;
 }
 
 /**

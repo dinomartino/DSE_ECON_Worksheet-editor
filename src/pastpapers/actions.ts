@@ -1,5 +1,5 @@
 import { commitBankCopies } from '@/components/bank/bankSession';
-import { copyToBank, oneBank, type BankTarget } from '@/library/bankDocs';
+import { copyToBank, oneBank, type BankTarget, type CopyIdentity } from '@/library/bankDocs';
 import { withPastPaperOrigin } from '@/library/pastPaperCopies';
 import { rootIdOf } from '@/model/lineage';
 import { createWorksheetFrom } from '@/model/newWorksheet';
@@ -9,6 +9,10 @@ import { hasQuestionSources, printsQuestionSources } from '@/render/questionSour
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { worksheetStore, type WorksheetStore } from '@/storage';
 import { planCopies } from './copy';
+import { copyKey, heldBy } from './identity';
+
+/** The teacher's bank holds a past-paper question by root id, a long-question excerpt by its parts. */
+const PAST_PAPER_IDENTITY: CopyIdentity = { key: copyKey, heldBy };
 import { sourceOf, type PastPaperItem } from './pack';
 
 /**
@@ -78,8 +82,9 @@ export function insertIntoOpen(
 ): InsertOutcome {
   const store = useWorksheetStore.getState();
   if (store.readOnly) return { inserted: [], skipped: 0, refused: 'readOnly' };
-  const held = new Set(store.worksheet.questions.map(rootIdOf));
-  const skipped = new Set(items.map((item) => rootIdOf(item.question)).filter((root) => held.has(root))).size;
+  // A long-question excerpt is held only when the paper holds all of its parts (`identity.ts`).
+  const held = heldBy(store.worksheet.questions);
+  const skipped = new Set(items.filter((item) => held(item.question)).map((item) => copyKey(item.question))).size;
   const plan = planCopies(items, held);
   if (plan.questions.length === 0) return { inserted: [], skipped };
   const turnOn = showSources && sourceChoiceDecides(store.worksheet) && !printsQuestionSources(store.worksheet);
@@ -110,8 +115,9 @@ export function sourcesPatch(worksheet: Pick<Worksheet, 'questionSourceFormat'>,
   return worksheet.questionSourceFormat === undefined ? { showQuestionSources: true } : { showQuestionSources: true, questionSourceFormat: undefined };
 }
 
-/** The empty paper "New worksheet / Paper 1 from these" opens, before the picks go in. */
-export function emptyPaperFor(kind: 'classroom' | 'paper1', name: string): Worksheet {
+/** The empty paper "New worksheet / Paper 1 / Paper 2 from these" opens, before the picks go in. */
+export function emptyPaperFor(kind: 'classroom' | 'paper1' | 'paper2', name: string): Worksheet {
+  if (kind === 'paper2') return createWorksheetFrom({ documentType: 'lqMock', seedSample: false, name });
   return kind === 'paper1'
     ? createWorksheetFrom({ documentType: 'paper1', seedSample: false, name })
     : createWorksheetFrom({ documentType: 'classroom', sections: false, seedSample: false, name });
@@ -135,8 +141,8 @@ export async function copyIntoMyBank(items: readonly PastPaperItem[], io: { stor
   let to: BankTarget = await oneBank(io);
   // What the bank already holds is left out before planning, so a passage's span counts only the copies made.
   const existing = typeof to === 'string' ? await (io.store ?? worksheetStore).load(to).catch(() => undefined) : undefined;
-  const held = new Set(existing?.questions.map(rootIdOf) ?? []);
-  const alreadyCount = new Set(items.map((item) => rootIdOf(item.question)).filter((root) => held.has(root))).size;
+  const held = heldBy(existing?.questions ?? []);
+  const alreadyCount = new Set(items.filter((item) => held(item.question)).map((item) => copyKey(item.question))).size;
   const plan = planCopies(items, held);
   const byDoc = new Map<string, number[]>();
   plan.fromDocIds.forEach((docId, index) => byDoc.set(docId, [...(byDoc.get(docId) ?? []), index]));
@@ -145,7 +151,7 @@ export async function copyIntoMyBank(items: readonly PastPaperItem[], io: { stor
   let stimuli = 0;
   for (const [docId, indexes] of byDoc) {
     const leads = indexes.map((i) => plan.leads[i]);
-    const result = await copyToBank(indexes.map((i) => plan.questions[i]), docId, to, io, leads);
+    const result = await copyToBank(indexes.map((i) => plan.questions[i]), docId, to, io, leads, PAST_PAPER_IDENTITY);
     copied += result.copied;
     already += result.already.length;
     if (result.copied > 0) stimuli += leads.filter((lead, k) => lead && !result.already.includes(plan.questions[indexes[k]])).length;

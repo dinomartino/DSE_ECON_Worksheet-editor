@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSettings } from '@/settings/store';
 import { PAST_PAPER_SETTINGS, sourceUrl, type PastPaperView } from '@/pastpapers/config';
-import { usePastPaperBank, type TopicState } from '@/pastpapers/bank';
-import { matchItem, papersOf, paperKey, yearSpan, type PastPaperItem, type SearchRow, type SourceInfo } from '@/pastpapers/pack';
+import { listedTopics, usePastPaperBank, type TopicState } from '@/pastpapers/bank';
+import { matchItem, packTopicId, papersOf, paperKey, sourceKey, yearSpan, type PastPaperItem, type SearchRow, type SourceInfo } from '@/pastpapers/pack';
 import { compareByYear, sittingOfPaper, yearSelection } from '@/pastpapers/years';
 
 /**
@@ -25,7 +25,12 @@ export interface BrowseFilters {
   everywhere: boolean;
   /** One paper of every topic, in its question order (`paperKey`, `DSE2016/P1`). */
   paper?: string;
+  /** Long questions only: at most this many marks (the ≤ marks filter). */
+  maxMarks?: number;
 }
+
+/** MC questions or long questions (the list's `lq` block): the bank's MC / LQ switch. */
+export type BankKind = 'mc' | 'lq';
 
 /**
  * One question of what the filters leave: the loaded question when its topic is downloaded,
@@ -43,6 +48,7 @@ export const NO_FILTERS: BrowseFilters = { words: '', exams: [], everywhere: fal
 
 const TOPIC_KEY = 'econ-pastpaper-topic';
 const SITTING_KEY = 'econ-pastpaper-year';
+const KIND_KEY = 'econ-pastpaper-kind';
 
 function readSession(key: string): string | undefined {
   try {
@@ -67,6 +73,7 @@ export function usePastPaperBrowse() {
   const [topicId, setTopicId] = useState<string | undefined>(() => readSession(TOPIC_KEY));
   const [sittingId, setSittingId] = useState<string | undefined>(() => readSession(SITTING_KEY));
   const [filters, setFilters] = useState<BrowseFilters>(NO_FILTERS);
+  const [chosenKind, setChosenKind] = useState<BankKind>(() => (readSession(KIND_KEY) === 'lq' ? 'lq' : 'mc'));
   /** By topic or by year (k-0497): the last one chosen, remembered on this computer. */
   const view: PastPaperView = settings.view;
   const byYear = view === 'year';
@@ -76,7 +83,13 @@ export function usePastPaperBrowse() {
     void usePastPaperBank.getState().open();
   }, [base]);
 
-  const manifestTopics = bank.manifest?.topics;
+  /**
+   * MC or long questions: LQ only when the list has an `lq` block, and only By topic (By year
+   * and Arrange read MC; whole long questions by year come later, design § 3.2 item 7).
+   */
+  const lqListed = bank.manifest?.lq !== undefined;
+  const kind: BankKind = lqListed && view === 'topic' && chosenKind === 'lq' ? 'lq' : 'mc';
+  const manifestTopics = kind === 'lq' ? bank.manifest?.lq?.topics : bank.manifest?.topics;
   const topics = useMemo(() => manifestTopics ?? [], [manifestTopics]);
   const topic = topics.find((t) => t.id === topicId) ?? topics[0];
 
@@ -97,12 +110,17 @@ export function usePastPaperBrowse() {
     [topics, bank.topics],
   );
 
-  const index = bank.manifest?.search;
+  const index = kind === 'lq' ? bank.manifest?.lq?.search : bank.manifest?.search;
   const words = filters.words.trim();
 
   const everything = useMemo(() => (index && index.length > 0 ? index : loadedTopics.flatMap((t) => t.items)), [index, loadedTopics]);
   const years = useMemo(() => yearSpan(everything), [everything]);
   const papers = useMemo(() => papersOf(everything), [everything]);
+  /** The long questions' distinct totals, for the ≤ marks filter (none for MC). */
+  const marksOnOffer = useMemo(
+    () => (kind === 'lq' ? [...new Set(everything.flatMap((q) => (q.marks !== undefined ? [q.marks] : [])))].sort((a, b) => a - b) : []),
+    [everything, kind],
+  );
 
   /** A search of the whole bank, not the open topic or year. */
   const searchingAll = filters.everywhere && words !== '';
@@ -118,13 +136,15 @@ export function usePastPaperBrowse() {
 
   /** The bank as a whole, not the open topic: a search of every topic, one paper, or (by year) a year. */
   const acrossBank = byYear || filters.paper !== undefined || searchingAll;
-  const query = byYear ? year.query : { words: filters.words, exams: filters.exams, from: filters.from, to: filters.to, paper: filters.paper };
+  const query = byYear
+    ? year.query
+    : { words: filters.words, exams: filters.exams, from: filters.from, to: filters.to, paper: filters.paper, ...(kind === 'lq' && filters.maxMarks !== undefined ? { maxMarks: filters.maxMarks } : {}) };
   /** In question order: one paper, or (by year) exam, newest year, paper, number. */
   const ordered = byYear || filters.paper !== undefined;
 
   const itemByTag = useMemo(() => {
     const map = new Map<string, PastPaperItem>();
-    for (const t of loadedTopics) for (const item of t.items) if (item.source.tag) map.set(`${item.topicId}|${item.source.tag}`, item);
+    for (const t of loadedTopics) for (const item of t.items) if (item.source.tag) map.set(`${item.topicId}|${sourceKey(item.source)}`, item);
     return map;
   }, [loadedTopics]);
 
@@ -133,15 +153,17 @@ export function usePastPaperBrowse() {
     return topicState?.state === 'ready' ? topicState.data.items : [];
   }, [acrossBank, loadedTopics, topicState]);
 
+  // Two excerpts of one long question keep the paper's part order.
   const byNumber = (a: { source: SourceInfo }, b: { source: SourceInfo }) =>
-    byYear ? compareByYear(a.source, b.source) : (a.source.number ?? 0) - (b.source.number ?? 0);
+    (byYear ? compareByYear(a.source, b.source) : (a.source.number ?? 0) - (b.source.number ?? 0)) ||
+    sourceKey(a.source).localeCompare(sourceKey(b.source));
 
   const entries: BrowseEntry[] = useMemo(() => {
     if (acrossBank && index) {
       const rows = index.filter((row) => matchItem(row, query));
       if (ordered) rows.sort(byNumber);
       return rows.map((row) => {
-        const key = `${row.topicId}|${row.source.tag}`;
+        const key = `${row.topicId}|${sourceKey(row.source)}`;
         const item = itemByTag.get(key);
         return { key, topicId: row.topicId, tag: row.source.tag, row, ...(item ? { item } : {}) };
       });
@@ -151,7 +173,7 @@ export function usePastPaperBrowse() {
     return items.map((item) => ({ key: `${item.topicId}|${item.question.id}`, topicId: item.topicId, tag: item.source.tag, item }));
     // `query` is rebuilt from `filters` each render; `filters`, the view and the year are the real dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acrossBank, index, pool, filters, itemByTag, byYear, year]);
+  }, [acrossBank, index, pool, filters, itemByTag, byYear, year, kind]);
 
   const items = useMemo(() => entries.flatMap((entry) => (entry.item ? [entry.item] : [])), [entries]);
   /** How many the filters chose from: by year, the open year (or paper) unless the whole bank is searched. */
@@ -162,10 +184,25 @@ export function usePastPaperBrowse() {
         ? index.length
         : pool.length;
 
-  const docOf = useMemo(() => new Map(loadedTopics.map((t) => [t.entry.id, t.doc])), [loadedTopics]);
+  // Every downloaded topic of both kinds: a pick stays a pick across the MC / LQ switch.
+  const manifest = bank.manifest;
+  const everyLoaded = useMemo(
+    () => (manifest ? listedTopics(manifest) : []).flatMap((t) => {
+      const state = bank.topics[t.id];
+      return state?.state === 'ready' ? [state.data] : [];
+    }),
+    [manifest, bank.topics],
+  );
+  const docOf = useMemo(() => new Map(everyLoaded.map((t) => [t.entry.id, t.doc])), [everyLoaded]);
   const allLoaded = useMemo(() => loadedTopics.flatMap((t) => t.items), [loadedTopics]);
+  const everyItem = useMemo(() => everyLoaded.flatMap((t) => t.items), [everyLoaded]);
   const filtered =
-    words !== '' || filters.exams.length > 0 || filters.from !== undefined || filters.to !== undefined || filters.paper !== undefined;
+    words !== '' ||
+    filters.exams.length > 0 ||
+    filters.from !== undefined ||
+    filters.to !== undefined ||
+    filters.paper !== undefined ||
+    (kind === 'lq' && filters.maxMarks !== undefined);
 
   return {
     bank,
@@ -174,6 +211,20 @@ export function usePastPaperBrowse() {
     topic,
     topicState,
     setTopic: (id: string) => setTopicId(id),
+    /** MC or long questions, and whether the list offers long questions at all (the switch is drawn only then). */
+    kind,
+    lqListed,
+    /** To MC or LQ: the same topic when the other kind has it (`opportunity-cost` ↔ `lq:opportunity-cost`), else its first. */
+    setKind: (next: BankKind) => {
+      if (next === kind) return;
+      setChosenKind(next);
+      keepSession(KIND_KEY, next);
+      const other = next === 'lq' ? bank.manifest?.lq?.topics : bank.manifest?.topics;
+      const same = topic ? other?.find((t) => packTopicId(t) === packTopicId(topic)) : undefined;
+      setTopicId(same?.id ?? other?.[0]?.id);
+      // A paper or ≤ marks of the other kind would read as a filter that matches nothing.
+      if (filters.paper !== undefined || filters.maxMarks !== undefined) setFilters({ ...filters, paper: undefined, maxMarks: undefined });
+    },
     view,
     /**
      * By topic or by year. Going to By year opens the paper the Paper filter had chosen; going
@@ -203,13 +254,16 @@ export function usePastPaperBrowse() {
     items,
     years,
     papers,
+    marksOnOffer,
     docOf,
     /** The list has a search index: a search of every topic downloads only what it shows. */
     indexed: index !== undefined,
     acrossBank,
     loadedCount: loadedTopics.length,
-    /** Every item of every topic downloaded so far, for picks that span topics. */
+    /** Every item of every topic of this kind downloaded so far (Arrange reads it). */
     allLoaded,
+    /** Every item downloaded so far, MC and LQ, for picks that span topics and the switch. */
+    everyItem,
   };
 }
 

@@ -11,18 +11,18 @@ import { paperLanguage } from '@/settings/paperLanguage';
 import { useSettings } from '@/settings/store';
 import { PAST_PAPER_SETTINGS } from '@/pastpapers/config';
 import { worksheetStore, type WorksheetSummary } from '@/storage';
-import { rootIdOf } from '@/model/lineage';
+import { heldBy } from '@/pastpapers/identity';
 import { PAST_PAPER_MESSAGES } from './messages';
 import { WriteLikeButton } from '@/components/studio/WriteLikeButton';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { sourceFromQuestion } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
-import { BankStateNote, ExamChips, LanguageToggle, PaperSelect, SearchGlyph, YearSelects } from './PastPaperControls';
+import { BankStateNote, ExamChips, KindSwitch, LanguageToggle, MarksSelect, PaperSelect, SearchGlyph, YearSelects } from './PastPaperControls';
 import { PastPaperArrange, type ArrangeAddOptions } from './PastPaperArrange';
 import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { SourceFormatSelect } from './SourceFormatSelect';
 import { megabytes, NEARLY_FULL, webStorageUse } from '@/storage/webQuota';
-import { packName, paperKey, sittingLabel, sourceLabel } from '@/pastpapers/pack';
+import { packName, paperKey, sittingLabel, sourceKey, sourceLabel } from '@/pastpapers/pack';
 import { PastPaperSheet } from './PastPaperSheet';
 import { PastPaperTopicPicker } from './PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from './PastPaperYearPicker';
@@ -70,7 +70,8 @@ export function PastPaperScreen({
   const showSources = bankSettings.showSources;
   const sourceFormat = bankSettings.sourceFormat;
 
-  const itemOf = useMemo(() => new Map(browse.allLoaded.map((item) => [pickKey({ topicId: item.topicId, questionId: item.question.id }), item])), [browse.allLoaded]);
+  // Picks of both kinds stay picked across the MC / LQ switch.
+  const itemOf = useMemo(() => new Map(browse.everyItem.map((item) => [pickKey({ topicId: item.topicId, questionId: item.question.id }), item])), [browse.everyItem]);
   const pickedItems = useMemo(() => picks.flatMap((pick) => itemOf.get(pickKey(pick)) ?? []), [picks, itemOf]);
   const pickedKeys = new Set(picks.map(pickKey));
   const toggle = (item: PastPaperItem) => {
@@ -82,6 +83,11 @@ export function PastPaperScreen({
     () => [...summaries].filter((s) => s.kind !== 'bank').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 12),
     [summaries],
   );
+  // New Paper 1 for MC picks, New Paper 2 for long questions (both when the picks mix them).
+  const lqPicked = pickedItems.some((item) => item.question.type === 'structured');
+  const mcPicked = pickedItems.some((item) => item.question.type !== 'structured');
+  const newPapers = [...(mcPicked || !lqPicked ? ['new:paper1'] : []), ...(lqPicked ? ['new:paper2'] : [])];
+  const targetNow = target.startsWith('new:') && target !== 'new:classroom' && !newPapers.includes(target) ? 'new:classroom' : target;
 
   const sharedTopicName = (items: readonly PastPaperItem[]) => {
     const ids = new Set(items.map((item) => item.topicId));
@@ -97,7 +103,7 @@ export function PastPaperScreen({
    * Questions, in the order given, into a new worksheet or paper or one of the teacher's papers
    * (`to`, else the tray's Add to); `done` once they are in. The tray and Arrange both use it.
    */
-  const addItems = async (items: PastPaperItem[], done: () => void, { to = target, name, sourceFormat: format = sourceFormat, showSources: sources = showSources, topics }: ArrangeAddOptions = {}) => {
+  const addItems = async (items: PastPaperItem[], done: () => void, { to = targetNow, name, sourceFormat: format = sourceFormat, showSources: sources = showSources, topics }: ArrangeAddOptions = {}) => {
     if (items.length === 0) return;
     // The web build's ~5 MB: Arrange's questions are judged here, once they are downloaded.
     const use = webStorageUse(items.reduce((n, item) => n + JSON.stringify(item.question).length + (item.stimulus ? JSON.stringify(item.stimulus).length : 0), 0));
@@ -108,7 +114,7 @@ export function PastPaperScreen({
     setBusy(true);
     try {
       if (to.startsWith('new:')) {
-        const kind = to === 'new:paper1' ? 'paper1' : 'classroom';
+        const kind = to === 'new:paper1' ? 'paper1' : to === 'new:paper2' ? 'paper2' : 'classroom';
         onOpenWorksheet(emptyPaperFor(kind, name ?? sharedTopicName(items)), language);
         const { inserted } = insertIntoOpen(items, m.added, { showSources: sources, sourceFormat: format, topics });
         if (inserted.length > 0) done();
@@ -116,8 +122,8 @@ export function PastPaperScreen({
         return;
       }
       const saved = await worksheetStore.load(to).catch(() => undefined);
-      const held = new Set(saved?.questions.map(rootIdOf) ?? []);
-      const fresh = items.filter((item) => !held.has(rootIdOf(item.question)));
+      const held = heldBy(saved?.questions ?? []);
+      const fresh = items.filter((item) => !held(item.question));
       if (saved && fresh.length === 0) {
         onNotice(m.nothingAdded(items.length));
         return;
@@ -150,7 +156,8 @@ export function PastPaperScreen({
   };
   const copyPicks = () => copyItems(pickedItems, () => setPicks([]));
 
-  const totalBytes = bank.manifest?.topics.reduce((n, t) => n + (t.bytes ?? 0), 0) ?? 0;
+  const lq = browse.kind === 'lq';
+  const totalBytes = topics.reduce((n, t) => n + (t.bytes ?? 0), 0);
   const byYear = browse.view === 'year';
   const arranging = browse.view === 'arrange';
   /** The whole bank, not the open topic or year: what the topic picker greys its choice for. */
@@ -161,7 +168,7 @@ export function PastPaperScreen({
   const acrossTopics = browse.acrossBank;
   const loadEverything = () => {
     setLoadingAll({ done: 0, total: topics.length });
-    void bank.loadAll((done, total) => setLoadingAll({ done, total })).finally(() => setLoadingAll(undefined));
+    void bank.loadAll((done, total) => setLoadingAll({ done, total }), lq ? 'lq' : undefined).finally(() => setLoadingAll(undefined));
   };
   const topicName = (id: string) => {
     const entry = topics.find((t) => t.id === id);
@@ -217,12 +224,13 @@ export function PastPaperScreen({
       <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[12.5px] text-ink-muted" data-pastpaper-add-to>
         {m.addTo}
         <select
-          value={target}
+          value={targetNow}
           onChange={(e) => setTarget(e.target.value)}
           className="h-8 min-w-0 max-w-[260px] rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <option value="new:classroom">{m.newWorksheet}</option>
-          <option value="new:paper1">{m.newPaper1}</option>
+          {newPapers.includes('new:paper1') && <option value="new:paper1">{m.newPaper1}</option>}
+          {newPapers.includes('new:paper2') && <option value="new:paper2">{m.newPaper2}</option>}
           {papers.length > 0 && (
             <optgroup label={m.recentPapers}>
               {papers.map((paper) => (
@@ -251,7 +259,7 @@ export function PastPaperScreen({
         <span title={m.readOnlyTitle} className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
           {m.readOnly}
         </span>
-        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(bank.manifest.questions)}</span>}
+        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(lq && bank.manifest.lq ? bank.manifest.lq.questions : bank.manifest.questions)}</span>}
         <span className="flex-1" />
         {bank.status === 'ready' && (
           <label className="relative w-[min(340px,32vw)] min-w-[200px]">
@@ -345,7 +353,12 @@ export function PastPaperScreen({
               current={topic}
               active={!searchingAll}
               language={language}
-              top={<ViewSwitch value={browse.view} onChange={browse.setView} arrange />}
+              top={
+                <>
+                  <ViewSwitch value={browse.view} onChange={browse.setView} arrange />
+                  {browse.lqListed && <KindSwitch value={browse.kind} onChange={browse.setKind} />}
+                </>
+              }
               onPick={(id) => {
                 browse.setTopic(id);
                 if (filters.everywhere || filters.paper !== undefined) setFilters({ ...filters, everywhere: false, paper: undefined });
@@ -364,10 +377,13 @@ export function PastPaperScreen({
                 {m.shown(entries.length, browse.poolSize)}
               </span>
               {/* In front in a narrow window, so the sideways scroll never hides it (u-jwar); last from 1280 px. */}
-              <label className="flex shrink-0 cursor-pointer xl:order-last items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-muted" data-pastpaper-show-answers>
-                <input type="checkbox" checked={answers} onChange={(e) => setAnswers(e.target.checked)} className="accent-[var(--color-accent)]" />
-                {m.showAnswers}
-              </label>
+              {/* MC answer letters; a long question's marking scheme comes with its card (design § 3.2 item 2). */}
+              {!lq && (
+                <label className="flex shrink-0 cursor-pointer xl:order-last items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-muted" data-pastpaper-show-answers>
+                  <input type="checkbox" checked={answers} onChange={(e) => setAnswers(e.target.checked)} className="accent-[var(--color-accent)]" />
+                  {m.showAnswers}
+                </label>
+              )}
               <span className="flex-1" />
               {filters.words.trim() !== '' && (
                 <div role="radiogroup" aria-label={m.scopeLabel} className="flex shrink-0 whitespace-nowrap rounded-md border border-line p-0.5">
@@ -389,6 +405,7 @@ export function PastPaperScreen({
               )}
               <ExamChips filters={filters} onChange={setFilters} wrap={false} />
               <YearSelects filters={filters} years={browse.years} onChange={setFilters} />
+              {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
               {!byYear && <PaperSelect filters={filters} papers={browse.papers} language={language} onChange={setFilters} />}
               <LanguageToggle value={language} onChange={setLanguage} />
             </div>
@@ -450,7 +467,7 @@ export function PastPaperScreen({
                     headingRow,
                     <article
                       key={key}
-                      data-pastpaper-card={entry.tag}
+                      data-pastpaper-card={sourceKey(item.source)}
                       className={`rounded-xl border bg-surface p-3 transition-colors duration-150 ${picked ? 'border-accent ring-2 ring-accent/25' : 'border-line'}`}
                     >
                       <div className="mb-2 flex items-center gap-2.5 px-1">
@@ -473,6 +490,9 @@ export function PastPaperScreen({
                         )}
                         {answers && letter && (
                           <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink">{m.answer(letter)}</span>
+                        )}
+                        {item.marks !== undefined && (
+                          <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>
                         )}
                       </div>
                       <div className="cursor-pointer" onClick={() => toggle(item)}>

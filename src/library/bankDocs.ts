@@ -70,6 +70,23 @@ export interface CopyToBankResult {
  * edited one is brought up to date by `updateBankCopy`, never by a second copy. Nothing
  * to copy saves nothing.
  */
+/** How `copyToBank` tells a question the bank already holds. */
+export interface CopyIdentity {
+  /** Two questions with one key are one question. */
+  key(question: Question): string;
+  /** Whether a bank holding `questions` holds a question already. */
+  heldBy(questions: readonly Question[]): (question: Question) => boolean;
+}
+
+/** One question per root id: the teacher's own bank, as always. */
+export const ROOT_IDENTITY: CopyIdentity = {
+  key: rootIdOf,
+  heldBy: (questions) => {
+    const roots = new Set(questions.map(rootIdOf));
+    return (question) => roots.has(rootIdOf(question));
+  },
+};
+
 export async function copyToBank(
   questions: Question[],
   fromDocId: string,
@@ -82,18 +99,25 @@ export async function copyToBank(
    * whose question the bank already holds is not written.
    */
   leads?: readonly (Stimulus | undefined)[],
+  /**
+   * What the bank already holds a question as (default: its root id). The Past paper bank
+   * passes its own, so the excerpts of one long question are each copied
+   * (`pastpapers/identity.ts`).
+   */
+  identity: CopyIdentity = ROOT_IDENTITY,
 ): Promise<CopyToBankResult> {
   const store = io.store ?? worksheetStore;
   const bank = await bankFor(to, io);
-  const held = new Set(bank.questions.map(rootIdOf));
+  const heldBefore = identity.heldBy(bank.questions);
+  const taken = new Set<string>();
   const fresh: Question[] = [];
   const freshLeads: (Stimulus | undefined)[] = [];
   const already: Question[] = [];
   questions.forEach((question, index) => {
-    const root = rootIdOf(question);
-    if (held.has(root)) already.push(question);
+    const key = identity.key(question);
+    if (heldBefore(question) || taken.has(key)) already.push(question);
     else {
-      held.add(root);
+      taken.add(key);
       fresh.push(question);
       freshLeads.push(leads?.[index]);
     }

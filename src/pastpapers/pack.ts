@@ -6,11 +6,13 @@ import { isTopicCode, stringTags } from '@/model/topics';
 import { addViewCode } from '@/model/mcqView';
 import { questionTagSlots } from '@/model/tagSlots';
 import { mcqTag, mcqTopic } from '@/model/topicSchemes';
-import type { BiText, ContentBlock, LanguageMode, LayoutElement, McqQuestion, Question, TableBlock, Worksheet } from '@/model/types';
+import type { MarkScheme } from '@/model/markSchemeTypes';
+import type { BiText, ContentBlock, LanguageMode, LayoutElement, McqQuestion, Question, QuestionPart, StructuredQuestion, TableBlock, Worksheet } from '@/model/types';
+import { questionMarks } from '@/model/marks';
 import { getQuestionType } from '@/registry';
 import { fitTableToContent, tableFitPlace, type TableFitPlace } from '@/model/tableFit';
 import { DEFAULT_PAGE_METRICS, pageMetricsOf, type PageMetrics } from '@/render/ir';
-import { shortSource } from '@/render/questionSource';
+import { PART_TOKEN, partsSuffix, shortSource } from '@/render/questionSource';
 
 /**
  * Reading the Past paper bank's files (k-0443). The question bank pack is written by another
@@ -27,6 +29,8 @@ import { shortSource } from '@/render/questionSource';
  *  - per question: a tag `CE2011/P2/Q8` (exam, year, paper, number) for the source filters,
  *    `provenance {en, zh}` for the source line, `lineage.rootId` stable across exports.
  *  - a shared stimulus: a `stimulus` layout element directly before its questions in `flow`.
+ *  - optionally an `lq` block: long questions, listed apart so released builds never see them
+ *    (docs/design/pastpaper-bank.md § Long questions).
  */
 
 /**
@@ -53,7 +57,35 @@ export interface TopicEntry {
    * their syllabus part by these (k-0446). Absent in an older export.
    */
   syllabus?: string[];
+  /**
+   * A long-question topic (the list's `lq` block). Its `id` here is `lq:` + the list's id, so
+   * it never meets the MC topic of the same name in the picker, the store or a pick.
+   */
+  kind?: 'lq';
 }
+
+/** The prefix a long-question topic's id carries in memory (`TopicEntry.kind`). */
+export const LQ_TOPIC_PREFIX = 'lq:';
+
+/** A topic's id as the list writes it: `opportunity-cost` for both MC and `lq:opportunity-cost`. */
+export const packTopicId = (entry: Pick<TopicEntry, 'id' | 'kind'>) =>
+  entry.kind === 'lq' && entry.id.startsWith(LQ_TOPIC_PREFIX) ? entry.id.slice(LQ_TOPIC_PREFIX.length) : entry.id;
+
+/**
+ * The list's long questions (`lq`, docs/design/pastpaper-bank.md § Long questions). Absent
+ * when the list has none, turns them off (`lq.enabled: false`) or is of a later `lq.version`.
+ */
+export interface LqBlock {
+  version: number;
+  topics: TopicEntry[];
+  /** Excerpts, as the list says, else the topics' sum. */
+  questions: number;
+  /** One row per excerpt (`source` + `parts`); absent in a list without it. */
+  search?: SearchRow[];
+}
+
+/** The `lq` versions this reader understands; a later one is ignored and MC is kept. */
+export const LQ_VERSION = 1;
 
 export interface Manifest {
   enabled: boolean;
@@ -67,6 +99,8 @@ export interface Manifest {
    * of a later index version: the screen then offers to download every topic instead.
    */
   search?: SearchRow[];
+  /** Long questions, beside MC; never mixed into `topics` or `search`. */
+  lq?: LqBlock;
 }
 
 /** One question in the search index. */
@@ -80,6 +114,8 @@ export interface SearchRow {
   pictures: number;
   /** Lower-cased: both languages, the source line in both languages and the tag. */
   searchText: string;
+  /** A long-question excerpt's total marks, as the index says (`lq.search`). */
+  marks?: number;
 }
 
 /** The index versions this reader understands; a later one is ignored, not misread. */
@@ -89,14 +125,14 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const str = (x: unknown) => (typeof x === 'string' ? x : undefined);
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
 
-/** A manifest, or why not. Entries without an id or a file are dropped; duplicates keep the first. */
-export function parseManifest(raw: unknown): Manifest | { error: 'format' } {
-  if (!isObject(raw) || !Array.isArray(raw.topics)) return { error: 'format' };
-  const format = str(raw.format);
-  if (format !== undefined && format !== PACK_FORMAT) return { error: 'format' };
+/**
+ * A list's topic rows, MC (`topics`) or long questions (`lq.topics`, the same shape): entries
+ * without an id or a file are dropped, duplicates keep the first, in syllabus order.
+ */
+function parseTopicRows(rows: readonly unknown[], kind?: 'lq'): TopicEntry[] {
   const seen = new Set<string>();
   const topics: TopicEntry[] = [];
-  raw.topics.forEach((entry, index) => {
+  rows.forEach((entry, index) => {
     if (!isObject(entry)) return;
     const id = str(entry.id)?.trim();
     const file = str(entry.file)?.trim();
@@ -110,7 +146,7 @@ export function parseManifest(raw: unknown): Manifest | { error: 'format' } {
     const sha = str(entry.sha256)?.toLowerCase();
     const codes = (Array.isArray(entry.syllabus) ? entry.syllabus : [entry.syllabus]).filter((code): code is string => isTopicCode(code));
     topics.push({
-      id,
+      id: kind === 'lq' ? LQ_TOPIC_PREFIX + id : id,
       file,
       title: { en, zh: mcq?.zh ?? str(title.zh) ?? en },
       order: num(entry.syllabusOrder) ?? index + 1,
@@ -118,48 +154,105 @@ export function parseManifest(raw: unknown): Manifest | { error: 'format' } {
       ...(num(entry.bytes) !== undefined ? { bytes: num(entry.bytes) } : {}),
       ...(sha && /^[0-9a-f]{64}$/.test(sha) ? { sha256: sha } : {}),
       ...(codes.length > 0 ? { syllabus: [...new Set(codes)] } : {}),
+      ...(kind ? { kind } : {}),
     });
   });
-  topics.sort((a, b) => a.order - b.order);
+  return topics.sort((a, b) => a.order - b.order);
+}
+
+/** A manifest, or why not. Entries without an id or a file are dropped; duplicates keep the first. */
+export function parseManifest(raw: unknown): Manifest | { error: 'format' } {
+  if (!isObject(raw) || !Array.isArray(raw.topics)) return { error: 'format' };
+  const format = str(raw.format);
+  if (format !== undefined && format !== PACK_FORMAT) return { error: 'format' };
+  const topics = parseTopicRows(raw.topics);
   const sum = topics.reduce((total, t) => total + (t.questions ?? 0), 0);
   const search = parseSearch(raw.search, topics);
+  const lq = parseLq(raw.lq);
   return {
     enabled: raw.enabled !== false,
     version: num(raw.version) ?? 1,
     topics,
     questions: num(raw.questions) ?? sum,
     ...(search ? { search } : {}),
+    ...(lq ? { lq } : {}),
   };
 }
 
 /**
- * The list's `search` block, tolerant like the rest: a row naming no listed topic or no
- * source tag is dropped, a second row of one tag keeps the first, missing words read as
- * none. Rows come out in the list's topic order, each topic's in the order given.
+ * The list's `lq` block: read as tolerantly as the rest, and dropped whole (MC untouched)
+ * when it is off, of a later version, not a block, or names no topic this build can read.
+ */
+export function parseLq(raw: unknown): LqBlock | undefined {
+  if (!isObject(raw) || !Array.isArray(raw.topics) || raw.enabled === false) return undefined;
+  const version = num(raw.version) ?? 1;
+  if (version > LQ_VERSION) return undefined;
+  const topics = parseTopicRows(raw.topics, 'lq');
+  if (topics.length === 0) return undefined;
+  const search = parseSearch(raw.search, topics);
+  return {
+    version,
+    topics,
+    questions: num(raw.questions) ?? topics.reduce((total, t) => total + (t.questions ?? 0), 0),
+    ...(search ? { search } : {}),
+  };
+}
+
+/**
+ * The list's `search` block (or `lq.search`), tolerant like the rest: a row naming no listed
+ * topic or no source tag is dropped, a second row of one question keeps the first, missing
+ * words read as none. A long-question row is known by its tag **and** its parts
+ * (`sourceKey`: `DSE2014/P2/Q2(c)`), since one question's parts sit in several topics; a row
+ * whose `parts` this build cannot read is dropped. Rows come out in the list's topic order,
+ * each topic's in the order given.
  */
 export function parseSearch(raw: unknown, topics: readonly TopicEntry[]): SearchRow[] | undefined {
   if (!isObject(raw) || !Array.isArray(raw.questions)) return undefined;
   const version = num(raw.version) ?? 1;
   if (version > SEARCH_VERSION) return undefined;
-  const order = new Map(topics.map((t, i) => [t.id, i]));
+  const order = new Map(topics.map((t, i) => [packTopicId(t), i]));
+  const idOf = new Map(topics.map((t) => [packTopicId(t), t.id]));
   const seen = new Set<string>();
   const rows: SearchRow[] = [];
   for (const entry of raw.questions) {
     if (!isObject(entry)) continue;
-    const topicId = str(entry.topic);
+    const listed = str(entry.topic);
     const tag = str(entry.source)?.trim();
-    if (!topicId || !order.has(topicId) || !tag || seen.has(tag)) continue;
-    const source = sourceOf({ tags: [tag] });
-    if (source.exam === 'other') continue;
-    seen.add(tag);
+    if (!listed || !order.has(listed) || !tag) continue;
+    const parts = entry.parts === undefined ? undefined : readPartList(entry.parts);
+    if (parts === null) continue;
+    const base = sourceOf({ tags: [tag] });
+    if (base.exam === 'other') continue;
+    const source: SourceInfo = parts ? { ...base, parts } : base;
+    const key = sourceKey(source);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const en = (str(entry.en) ?? '').replace(/\s+/g, ' ').trim();
     const zh = (str(entry.zh) ?? '').replace(/\s+/g, ' ').trim();
     const pictures = Math.max(0, Math.floor(num(entry.pictures) ?? 0));
+    const marks = num(entry.marks);
     const label = sourceLabel(source);
-    rows.push({ topicId, source, en, zh, pictures, searchText: [en, zh, label.en, label.zh, tag].join(' ').toLowerCase() });
+    rows.push({
+      topicId: idOf.get(listed)!,
+      source,
+      en,
+      zh,
+      pictures,
+      searchText: [en, zh, label.en, label.zh, key].join(' ').toLowerCase(),
+      ...(marks !== undefined && marks >= 0 ? { marks } : {}),
+    });
   }
-  rows.sort((a, b) => order.get(a.topicId)! - order.get(b.topicId)!);
+  const rank = new Map(topics.map((t, i) => [t.id, i]));
+  rows.sort((a, b) => rank.get(a.topicId)! - rank.get(b.topicId)!);
   return rows;
+}
+
+/** An index row's `parts`: tokens (`c`, `c/ii`), none empty or repeated; `null` when unreadable, undefined when empty. */
+function readPartList(raw: unknown): string[] | undefined | null {
+  if (!Array.isArray(raw)) return null;
+  const parts = raw.map((part) => (typeof part === 'string' ? part.trim() : ''));
+  if (parts.some((part) => !PART_TOKEN.test(part)) || new Set(parts).size !== parts.length) return null;
+  return parts.length > 0 ? parts : undefined;
 }
 
 const PAPER_EN = { HKCEE: 'HKCEE', HKALE: 'HKALE', HKDSE: 'HKDSE', other: '' } as const;
@@ -199,7 +292,7 @@ export function sourceLabel(source: SourceInfo, withNumber = true): { en: string
   const en = `${PAPER_EN[source.exam]} ${when.en} ${paper.en}`;
   const zh = `${PAPER_ZH[source.exam]} ${when.zh} ${paper.zh}`;
   if (!withNumber || source.number === undefined) return { en, zh };
-  return { en: `${en} Q${source.number}`, zh: `${zh} 第 ${source.number} 題` };
+  return { en: `${en} Q${source.number}${partsSuffix(source.parts)}`, zh: `${zh} 第 ${source.number}${partsSuffix(source.parts, '、')} 題` };
 }
 
 /**
@@ -213,7 +306,7 @@ export function shortSourceLabel(source: SourceInfo): string {
   const exam = source.exam === 'HKCEE' ? 'CE' : source.exam === 'HKALE' ? 'AL' : 'DSE';
   const when = source.special ?? (source.year !== undefined ? String(source.year) : undefined);
   if (when === undefined) return source.tag;
-  return shortSource({ exam, when, paper: source.paper, number: source.number }, 'short');
+  return shortSource({ exam, when, paper: source.paper, number: source.number, ...(source.parts ? { parts: source.parts } : {}) }, 'short');
 }
 
 /**
@@ -247,6 +340,41 @@ export interface SourceInfo {
   number?: number;
   /** The tag itself, `CE2011/P2/Q8`; '' when there is none. */
   tag: string;
+  /**
+   * The parts a long-question excerpt takes, in the paper's letters (`['c']`, `['c/ii']`,
+   * `['a', 'c']`); absent for a whole question and every MC question.
+   */
+  parts?: string[];
+}
+
+/**
+ * What a question of the bank is known by: its tag, and for a long-question excerpt its
+ * parts too (`DSE2014/P2/Q2(c)`), since the parts of one question sit in several topics.
+ * An MC question's key is its tag, as before.
+ */
+export const sourceKey = (source: Pick<SourceInfo, 'tag' | 'parts'>) => source.tag + partsSuffix(source.parts, ',');
+
+const EXCERPT_ID = /^pp-(?:CE|AL|DSE)(?:\d{4}|SP|PP)_P\d+_Q\d+((?:_[a-z](?:[ivx]+)?)+)$/;
+
+/**
+ * The parts a long-question excerpt takes (docs/design/pastpaper-bank.md § Long questions):
+ * read off its id's suffix (`pp-DSE2014_P2_Q2_c` → `['c']`, `…_Q5_cii` → `['c/ii']`,
+ * `…_Q2_a_c` → `['a', 'c']`) and kept only when every one names a part or sub-part the
+ * question holds by its root id (`pp:DSE2014/P2/Q2/c`). Undefined for a whole question, an
+ * MC question, or an id of any other shape: nothing new is stored, it is all derived.
+ */
+export function excerptParts(question: Question): string[] | undefined {
+  if (question.type !== 'structured') return undefined;
+  const match = EXCERPT_ID.exec(typeof question.id === 'string' ? question.id : '');
+  const root = question.lineage?.rootId;
+  if (!match || typeof root !== 'string') return undefined;
+  const parts = match[1].slice(1).split('_').map((token) => (token.length > 1 ? `${token[0]}/${token.slice(1)}` : token));
+  const held = new Set<string>();
+  for (const part of (question as StructuredQuestion).parts ?? []) {
+    if (typeof part.rootId === 'string') held.add(part.rootId);
+    for (const sub of part.subParts ?? []) if (typeof sub.rootId === 'string') held.add(sub.rootId);
+  }
+  return parts.every((part) => held.has(`${root}/${part}`)) ? parts : undefined;
 }
 
 const EXAMS = { CE: 'HKCEE', AL: 'HKALE', DSE: 'HKDSE' } as const;
@@ -286,6 +414,8 @@ export interface PastPaperItem {
   searchText: string;
   /** Printed number in the topic file (preview only). */
   number?: number;
+  /** A long question's total marks (`model/marks.ts`); absent for MC. */
+  marks?: number;
 }
 
 export interface TopicData {
@@ -333,7 +463,11 @@ export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefin
   // column: a table that fits there fits in any paper a teacher copies it into.
   const page = pageMetricsOf(doc);
   const metrics = { ...page, textWidth: Math.min(page.textWidth, DEFAULT_PAGE_METRICS.textWidth) };
-  const fitted = known.map((question) => withMcqTopicTag(withFittedTables(question, metrics), entry.id));
+  // A long question's topics are per part (`parts[].tags`): no `@mcq:` view tag for it.
+  const fitted = known.map((question) => {
+    const sized = withFittedTables(question, metrics);
+    return entry.kind === 'lq' ? sized : withMcqTopicTag(sized, entry.id);
+  });
   const skipped = doc.questions.length - known.length;
   doc = {
     ...doc,
@@ -374,7 +508,8 @@ export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefin
   const rowOf = new Map(rows.map((row) => [row.questionId, row]));
   const items: PastPaperItem[] = fitted.map((question) => {
     const row = rowOf.get(question.id);
-    const source = sourceOf(question);
+    const parts = excerptParts(question);
+    const source: SourceInfo = parts ? { ...sourceOf(question), parts } : sourceOf(question);
     const provenance = sideText((question as { provenance?: BiText }).provenance);
     if (!provenance.en) provenance.en = source.tag;
     if (!provenance.zh) provenance.zh = provenance.en;
@@ -388,8 +523,9 @@ export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefin
       source,
       provenance,
       excerpt: row?.excerpt ?? { en: '', zh: '' },
-      searchText: [row?.searchText ?? '', provenance.en, provenance.zh, source.tag, ...stimulusWords].join(' ').toLowerCase(),
+      searchText: [row?.searchText ?? '', provenance.en, provenance.zh, sourceKey(source), ...stimulusWords].join(' ').toLowerCase(),
       ...(row?.number !== undefined ? { number: row.number } : {}),
+      ...(question.type === 'structured' ? { marks: questionMarks(question) } : {}),
     };
   });
   return { entry, doc, items, skipped };
@@ -417,6 +553,7 @@ const fitBlocks = <B extends { kind: string }>(blocks: B[], place: TableFitPlace
  * stored width; a table that has one (the export's, or a teacher's resize) is kept.
  */
 export function withFittedTables(question: Question, metrics: PageMetrics): Question {
+  if (question.type === 'structured') return withFittedLongTables(question as StructuredQuestion, metrics);
   const q = question as Question & { blocks?: ContentBlock[]; options?: McqQuestion['options'] };
   const blocks = Array.isArray(q.blocks) ? fitBlocks(q.blocks, inColumn(metrics)) : q.blocks;
   const grid = question.type === 'mcq' && (question as McqQuestion).optionLayout === 'columns2';
@@ -430,6 +567,76 @@ export function withFittedTables(question: Question, metrics: PageMetrics): Ques
   const optionsChanged = Array.isArray(q.options) && options!.some((option, i) => option !== q.options![i]);
   if (blocks === q.blocks && !optionsChanged) return question;
   return { ...q, ...(blocks ? { blocks } : {}), ...(optionsChanged ? { options } : {}) } as Question;
+}
+
+/** Some blocks with their tables sized, or the same array when none changed (absent stays absent). */
+const fitList = <B extends { kind: string }>(blocks: B[] | undefined, place: TableFitPlace): B[] | undefined =>
+  Array.isArray(blocks) ? fitBlocks(blocks, place) : blocks;
+
+/** A marking scheme with the tables under its points sized (`MarkPoint.blocks`). */
+function fitScheme(scheme: MarkScheme | undefined, place: TableFitPlace): MarkScheme | undefined {
+  if (!scheme || !Array.isArray(scheme.routes)) return scheme;
+  let changed = false;
+  const routes = scheme.routes.map((route) => {
+    if (!Array.isArray(route?.groups)) return route;
+    let routeChanged = false;
+    const groups = route.groups.map((group) => {
+      if (!Array.isArray(group?.points)) return group;
+      let groupChanged = false;
+      const points = group.points.map((point) => {
+        const blocks = fitList(point.blocks, place);
+        if (blocks === point.blocks) return point;
+        groupChanged = true;
+        return { ...point, blocks };
+      });
+      if (!groupChanged) return group;
+      routeChanged = true;
+      return { ...group, points };
+    });
+    if (!routeChanged) return route;
+    changed = true;
+    return { ...route, groups };
+  });
+  return changed ? { ...scheme, routes } : scheme;
+}
+
+/**
+ * A long question's tables sized as a stem's (§ 3.2 item 5 of the long-question design):
+ * the stem, every part's lead-in, words, answer blocks and scheme, and the same of each
+ * sub-part. Every one is sized for the text column, as the table bar's Fit to content sizes
+ * a table of a part (`model/tableFit.ts:tableFitPlace`). A table that has a width is kept.
+ */
+function withFittedLongTables(question: StructuredQuestion, metrics: PageMetrics): Question {
+  const place = inColumn(metrics);
+  type Leaf = { blocks?: ContentBlock[]; blocksBefore?: ContentBlock[]; answerBlocks?: ContentBlock[]; scheme?: MarkScheme };
+  const fitLeaf = <L extends Leaf>(leaf: L): L => {
+    const blocks = fitList(leaf.blocks, place);
+    const blocksBefore = fitList(leaf.blocksBefore, place);
+    const answerBlocks = fitList(leaf.answerBlocks, place);
+    const scheme = fitScheme(leaf.scheme, place);
+    if (blocks === leaf.blocks && blocksBefore === leaf.blocksBefore && answerBlocks === leaf.answerBlocks && scheme === leaf.scheme) return leaf;
+    return {
+      ...leaf,
+      ...(blocks !== leaf.blocks ? { blocks } : {}),
+      ...(blocksBefore !== leaf.blocksBefore ? { blocksBefore } : {}),
+      ...(answerBlocks !== leaf.answerBlocks ? { answerBlocks } : {}),
+      ...(scheme !== leaf.scheme ? { scheme } : {}),
+    };
+  };
+  const top = fitLeaf(question);
+  let partsChanged = false;
+  const parts = Array.isArray(question.parts)
+    ? question.parts.map((part): QuestionPart => {
+        const own = fitLeaf(part);
+        const subParts = Array.isArray(part.subParts) ? part.subParts.map(fitLeaf) : part.subParts;
+        const subChanged = Array.isArray(part.subParts) && subParts!.some((sub, i) => sub !== part.subParts![i]);
+        if (own === part && !subChanged) return part;
+        partsChanged = true;
+        return { ...own, ...(subChanged ? { subParts } : {}) };
+      })
+    : question.parts;
+  if (top === question && !partsChanged) return question;
+  return { ...top, ...(partsChanged ? { parts } : {}) };
 }
 
 /** A passage's tables, sized as a stem's. */
@@ -465,6 +672,8 @@ export interface PastPaperQuery {
   paper?: string;
   /** One exam year only, every paper of it (`sittingKey`, `DSE2016`, `DSESP`). */
   sitting?: string;
+  /** Long questions of at most this many marks; a question whose marks are unknown is kept. */
+  maxMarks?: number;
 }
 
 const yearOf = (source: SourceInfo) => source.year ?? (source.exam === 'HKDSE' ? 2012 : undefined);
@@ -473,13 +682,14 @@ const yearOf = (source: SourceInfo) => source.year ?? (source.exam === 'HKDSE' ?
  * Every word must appear (in either language, the source line or the tag). Works on a
  * loaded question and on a search-index row alike: both carry a source and a search text.
  */
-export function matchItem(item: Pick<PastPaperItem, 'source' | 'searchText'>, query: PastPaperQuery): boolean {
+export function matchItem(item: Pick<PastPaperItem, 'source' | 'searchText' | 'marks'>, query: PastPaperQuery): boolean {
   if (query.exams && query.exams.length > 0 && !query.exams.includes(item.source.exam)) return false;
   const year = yearOf(item.source);
   if (query.from !== undefined && (year === undefined || year < query.from)) return false;
   if (query.to !== undefined && (year === undefined || year > query.to)) return false;
   if (query.paper !== undefined && paperKey(item.source) !== query.paper) return false;
   if (query.sitting !== undefined && sittingKey(item.source) !== query.sitting) return false;
+  if (query.maxMarks !== undefined && item.marks !== undefined && item.marks > query.maxMarks) return false;
   const words = (query.words ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((word) => item.searchText.includes(word));
 }

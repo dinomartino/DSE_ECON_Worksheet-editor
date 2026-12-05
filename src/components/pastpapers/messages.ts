@@ -189,6 +189,17 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   insert: { en: 'Insert', zh: '插入' },
   insertTitle: { en: 'Insert a copy into this paper after the selected item', zh: '在選取項目後插入副本' },
   inPaper: { en: 'In this paper', zh: '已在此試卷' },
+  // A long-question excerpt some of whose parts the paper already holds (identity by part).
+  partsInPaper: { en: (held: number, of: number) => `${held} of ${of} parts in this paper`, zh: (held: number, of: number) => `此試卷已有 ${of} 個分題中的 ${held} 個` },
+  // The MC / LQ switch (long questions in the bank, k-0738). MC and LQ stay English (ui-language.md).
+  kindLabel: { en: 'Question type', zh: '題目類型' },
+  kindMc: { en: 'MC', zh: 'MC' },
+  kindLq: { en: 'LQ', zh: 'LQ' },
+  marksFilter: { en: 'Marks', zh: '分' },
+  anyMarks: { en: 'Any', zh: '任何' },
+  upToMarks: { en: (n: number) => `≤ ${n}`, zh: (n: number) => `≤ ${n}` },
+  marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
+  newPaper2: { en: 'New Paper 2', zh: '新 Paper 2' },
   tabHint: { en: 'Read-only. Insert puts a copy in your paper.', zh: '唯讀。「插入」會把副本放進你的試卷。' },
 });
 

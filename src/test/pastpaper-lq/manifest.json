@@ -1,0 +1,195 @@
+{
+ "version": 1,
+ "enabled": true,
+ "order": "year",
+ "editorSchemaVersion": 1,
+ "topics": [
+  {
+   "id": "opportunity-cost",
+   "syllabusOrder": 1,
+   "syllabus": [
+    "A.scarcity"
+   ],
+   "questions": 2,
+   "file": "topics/opportunity-cost.json",
+   "bytes": 3811,
+   "sha256": "4413ae6d1f75ba19e0ab8fbe7263c77149c2a3f1e6dbe62f2c8ff1f9d94de6ad"
+  },
+  {
+   "id": "efficiency",
+   "syllabusOrder": 2,
+   "syllabus": [
+    "E.efficiency"
+   ],
+   "questions": 1,
+   "file": "topics/efficiency.json",
+   "bytes": 1963,
+   "sha256": "f6c97a8bfc45412589641fb90df99fe313685e220378a288eba4c53bdca6c25b"
+  }
+ ],
+ "questions": 3,
+ "search": {
+  "version": 1,
+  "questions": [
+   {
+    "topic": "opportunity-cost",
+    "source": "DSE2090/P1/Q1",
+    "en": "Mei has one free evening. Which of the following is the cost of her going to the cinema? The ticket price only The most valued other use of that evening Every other use of that evening Nothing, as the evening is free",
+    "zh": "阿美有一個空閒的晚上。下列哪項是她去看電影的成本？ 只有戲票價錢 那個晚上價值最高的其他用途 那個晚上所有其他用途 沒有，因為那個晚上是空閒的"
+   },
+   {
+    "topic": "opportunity-cost",
+    "source": "DSE2090/P1/Q2",
+    "en": "A good is scarce when its price is high. people want more of it than is available at zero price. the government rations it. few people buy it.",
+    "zh": "當以下情況出現時，物品是稀少的： 它的價格高昂。 在零價格時，人們想要的數量多於可得到的數量。 政府對它實行配給。 很少人購買它。"
+   },
+   {
+    "topic": "efficiency",
+    "source": "DSE2091/P1/Q5",
+    "en": "Output is efficient when, at the last unit produced, marginal benefit equals marginal cost. total benefit equals total cost. price equals average cost. marginal cost is lowest.",
+    "zh": "當生產最後一個單位時，若以下情況出現，產量便有效率： 邊際利益等於邊際成本。 總利益等於總成本。 價格等於平均成本。 邊際成本最低。"
+   }
+  ]
+ },
+ "lq": {
+  "version": 1,
+  "editorSchemaVersion": 4,
+  "questions": 8,
+  "topics": [
+   {
+    "id": "opportunity-cost",
+    "syllabusOrder": 1,
+    "syllabus": [
+     "A.scarcity"
+    ],
+    "questions": 2,
+    "file": "lq/opportunity-cost.json",
+    "bytes": 8973,
+    "sha256": "952cef9834e241a74adf626c85fcbd7dac0ccfb9ce50c791c17e111a0f15c567"
+   },
+   {
+    "id": "types-of-market-structures",
+    "syllabusOrder": 2,
+    "syllabus": [
+     "D.structure"
+    ],
+    "questions": 2,
+    "file": "lq/types-of-market-structures.json",
+    "bytes": 8921,
+    "sha256": "0fadd56302b30fe63bd8842c178e761b03d8304c864bbcf539583527239afae8"
+   },
+   {
+    "id": "efficiency",
+    "syllabusOrder": 3,
+    "syllabus": [
+     "E.efficiency"
+    ],
+    "questions": 1,
+    "file": "lq/efficiency.json",
+    "bytes": 6264,
+    "sha256": "d663f8d7dd894c09a2d44cfb377cb549788a7d2a7c3d281a5582ea6624b47749"
+   },
+   {
+    "id": "in-trade-calculation",
+    "syllabusOrder": 4,
+    "syllabus": [
+     "J.trade"
+    ],
+    "questions": 2,
+    "file": "lq/in-trade-calculation.json",
+    "bytes": 19271,
+    "sha256": "6b86e8ce676dfc45083aa679f2412a6032aea483f31c8aedd6a44d1a0b9441e8"
+   },
+   {
+    "id": "elective-1",
+    "title": {
+     "en": "Elective 1: Monopoly pricing and competition policy",
+     "zh": "選修單元一：壟斷定價及競爭政策"
+    },
+    "syllabusOrder": 5,
+    "syllabus": [
+     "EL1"
+    ],
+    "questions": 1,
+    "file": "lq/elective-1.json",
+    "bytes": 2810,
+    "sha256": "fb5858bba14b7dfc6377477e7342be602701c6a8a9542fe078b83baa3ca1c8e7"
+   }
+  ],
+  "search": {
+   "version": 1,
+   "questions": [
+    {
+     "topic": "opportunity-cost",
+     "source": "DSE2090/P2/Q1",
+     "en": "Wing has finished school and is choosing what to do next year. Her order of preference is: First preference: to work as a trainee chef Second preference: to study design Third preference: to travel for a year Explain whether the cost to Wing of working as a trainee chef changes if the restaurant raises the trainee wage. the design school offers her a full scholarship.",
+     "zh": "阿穎剛畢業，正在選擇明年做甚麼。她的優先次序如下： 第一選擇： 當見習廚師 第二選擇： 修讀設計 第三選擇： 旅遊一年 在以下情況中，解釋阿穎當見習廚師的成本會否改變： 餐廳提高見習廚師的工資。 設計學校向她提供全額獎學金。",
+     "marks": 5
+    },
+    {
+     "topic": "opportunity-cost",
+     "source": "DSE2090/P2/Q4",
+     "parts": [
+      "a"
+     ],
+     "en": "Kwan runs a small bakery in a housing estate. Kwan left an office job to open the bakery. Explain one cost of this choice.",
+     "zh": "阿君在一個屋邨經營一間小麵包店。 阿君辭去文職工作開設麵包店。解釋這個選擇的一項成本。",
+     "marks": 2
+    },
+    {
+     "topic": "types-of-market-structures",
+     "source": "DSE2090/P2/Q4",
+     "parts": [
+      "b",
+      "c"
+     ],
+     "en": "Kwan runs a small bakery in a housing estate. Suppose three new bakeries open in the estate. State one change Kwan may see in her daily sales. Identify the market structure of bakeries in the estate. Give TWO reasons.",
+     "zh": "阿君在一個屋邨經營一間小麵包店。 假設屋邨內新開了三間麵包店。 指出阿君的每日銷售量可能出現的一項變化。 指出屋邨內麵包店的市場結構。舉出兩個理由。",
+     "marks": 5
+    },
+    {
+     "topic": "types-of-market-structures",
+     "source": "DSE2091/P2/Q5",
+     "parts": [
+      "b/ii"
+     ],
+     "en": "A ferry company is the only one serving an outlying island. Explain whether the company can set its fare without losing all of its passengers.",
+     "zh": "一間渡輪公司是唯一服務某離島的公司。 解釋該公司是否 能夠自行定價而不會失去所有乘客。",
+     "marks": 3
+    },
+    {
+     "topic": "efficiency",
+     "source": "DSE2091/P2/Q3",
+     "en": "Figure 1 shows the market for Good Y. Suppose the government sets a quota below the free-market quantity. Figure 1 With the aid of Figure 1, explain whether the quota is efficient.",
+     "zh": "圖一顯示物品 Y 的市場。假設政府設定的配額低於自由市場數量。 圖一 以圖一輔助，解釋該配額是否有效率。",
+     "marks": 6,
+     "pictures": 1
+    },
+    {
+     "topic": "in-trade-calculation",
+     "source": "DSE2091/P2/Q7",
+     "en": "Country P and Country Q each use half of their resources for rice and half for cloth. Their output is shown below. Rice (units) Cloth (units) Country P 60 30 Country Q 40 40 Explain whether Country Q has an absolute advantage in producing cloth. will export cloth. They trade at the ratio below. Calculate Country Q’s gain per unit of cloth exported. Exchange ratio 2 cloth : 3 rice",
+     "zh": "甲國和乙國各用一半資源生產米，一半生產布。它們的產量如下： 米（單位） 布（單位） 甲國 60 30 乙國 40 40 解釋乙國是否 在生產布方面享有絕對優勢。 會出口布。 它們按下列比率貿易。計算乙國每出口一單位布的貿易得益。 交換比率 2 布 : 3 米",
+     "marks": 8
+    },
+    {
+     "topic": "in-trade-calculation",
+     "source": "CE2090/P1/Q9",
+     "en": "Island R and Island S produce fish and fruit. Explain whether the islands gain from trade if they trade one fish for one fruit, and (I) shipping costs nothing. (II) shipping costs one fruit per fish.",
+     "zh": "甲島和乙島生產魚和水果。 在以下情況中，解釋兩島能否從貿易中獲益： 它們以一條魚交換一個水果，而且 (I) 運輸不需成本。 (II) 每條魚的運輸成本為一個水果。",
+     "marks": 6
+    },
+    {
+     "topic": "elective-1",
+     "source": "DSE2090/P2/Q12",
+     "parts": [
+      "c"
+     ],
+     "en": "A theme park sells a day ticket for $300 and a two-day ticket for $450. Is this an example of price discrimination? Explain.",
+     "zh": "一間主題公園的一天門票售 $300，兩天門票售 $450。 這是價格歧視的例子嗎？試加以解釋。",
+     "marks": 3
+    }
+   ]
+  }
+ }
+}

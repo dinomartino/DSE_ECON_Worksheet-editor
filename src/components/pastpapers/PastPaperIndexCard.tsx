@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import { usePastPaperBank } from '@/pastpapers/bank';
-import { packName, sourceLabel } from '@/pastpapers/pack';
+import { packName, sourceKey, sourceLabel } from '@/pastpapers/pack';
 import { PAST_PAPER_MESSAGES } from './messages';
 import type { BrowseEntry } from './usePastPaperBrowse';
 
@@ -55,13 +55,14 @@ export function PastPaperIndexCard({
   const cut = text.length > EXCERPT;
 
   return (
-    <article ref={ref} className="rounded-xl border border-line bg-surface p-3" data-pastpaper-index-card data-pastpaper-card={entry.tag}>
+    <article ref={ref} className="rounded-xl border border-line bg-surface p-3" data-pastpaper-index-card data-pastpaper-card={sourceKey(row.source)}>
       <div className="mb-2 flex items-center gap-2.5 px-1">
         <input type="checkbox" disabled aria-label={m.pickTitle(label)} className="h-4 w-4" />
         <span className="truncate text-[12.5px] font-medium text-ink">{label}</span>
         <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName)}</span>
         <span className="flex-1" />
         {row.pictures > 0 && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.pictures(row.pictures)}</span>}
+        {row.marks !== undefined && <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle">{m.marks(row.marks)}</span>}
       </div>
       <div className="rounded-md bg-surface-sunken px-4 py-3 text-[13px] leading-relaxed text-ink-muted">
         <p>

@@ -117,6 +117,9 @@ const filesFor = (base: string, rev: string | undefined) => {
   return github && rev ? pinnedSource(github, rev) : [base];
 };
 
+/** Every topic the list names: MC, then long questions (`lq`, ids `lq:…`, files under `lq/`). */
+export const listedTopics = (manifest: Manifest): TopicEntry[] => [...manifest.topics, ...(manifest.lq?.topics ?? [])];
+
 /** The list kept on this computer, used when the source can't be reached. */
 async function keptList(base: string, deps: Deps): Promise<ManifestResult | undefined> {
   const kept = await deps.cache.get(cacheKey(base, MANIFEST));
@@ -135,8 +138,8 @@ async function keepList(base: string, text: string, rev: string | undefined, dep
   }
   const key = cacheKey(base, MANIFEST);
   await deps.cache.put(key, { text, ...(rev ? { rev } : {}), savedAt: deps.now() });
-  // Topics no longer listed are dropped; a listed one is replaced when its fingerprint changes.
-  await deps.cache.prune(base, new Set([key, ...manifest.topics.map((t) => cacheKey(base, t.file))]));
+  // Topics no longer listed (MC or long questions) are dropped; a listed one is replaced when its fingerprint changes.
+  await deps.cache.prune(base, new Set([key, ...listedTopics(manifest).map((t) => cacheKey(base, t.file))]));
   return { ok: true, manifest, offline: false, files: filesFor(base, rev), ...(rev ? { rev } : {}) };
 }
 
@@ -265,8 +268,8 @@ export interface PastPaperState {
   open(force?: boolean): Promise<void>;
   /** Read a topic, once (again after an error). */
   topic(id: string): Promise<TopicState | undefined>;
-  /** Every listed topic, a few at a time; for search across the bank. */
-  loadAll(onProgress?: (done: number, total: number) => void): Promise<void>;
+  /** Every listed topic of one kind (MC unless `lq`), a few at a time; for search across the bank. */
+  loadAll(onProgress?: (done: number, total: number) => void, kind?: 'lq'): Promise<void>;
 }
 
 export interface BankOptions {
@@ -324,7 +327,8 @@ export function createPastPaperBank(options: BankOptions = {}): UseBoundStore<St
       },
       topic: (id) => {
         const base = sync();
-        const entry = get().manifest?.topics.find((t) => t.id === id);
+        const manifest = get().manifest;
+        const entry = manifest ? listedTopics(manifest).find((t) => t.id === id) : undefined;
         if (!base || !entry) return Promise.resolve(undefined);
         const now = get().topics[id];
         if (now?.state === 'ready') return Promise.resolve(now);
@@ -344,8 +348,9 @@ export function createPastPaperBank(options: BankOptions = {}): UseBoundStore<St
         pending.set(id, job);
         return job;
       },
-      loadAll: async (onProgress) => {
-        const topics = get().manifest?.topics ?? [];
+      loadAll: async (onProgress, kind) => {
+        const manifest = get().manifest;
+        const topics = (kind === 'lq' ? manifest?.lq?.topics : manifest?.topics) ?? [];
         let finished = 0;
         const queue = [...topics];
         const worker = async () => {
