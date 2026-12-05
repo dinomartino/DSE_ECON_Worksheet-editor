@@ -6,7 +6,7 @@ import { packName, sourceLabel, type PaperChoice } from '@/pastpapers/pack';
 import type { LanguageMode } from '@/model/types';
 import { useAppDialogs } from '@/store/appDialogs';
 import { PAST_PAPER_MESSAGES } from './messages';
-import { EXAMS, type BrowseFilters, type PastPaperBrowse } from './usePastPaperBrowse';
+import { EXAMS, type BankKind, type BrowseFilters, type PastPaperBrowse } from './usePastPaperBrowse';
 
 /** Small controls both views of the Past paper bank use. */
 
@@ -184,6 +184,87 @@ export function PaperSelect({
         {papers.map((paper) => (
           <option key={paper.key} value={paper.key}>
             {m.paperOption(name(paper), paper.questions)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * The bank's MC / LQ switch (long questions, k-0738): beside By topic / By year, drawn only
+ * when the list has long questions. ← → move between the two, as the view switch does.
+ */
+export function KindSwitch({ value, onChange, className = 'shrink-0 px-4 pt-2' }: { value: BankKind; onChange: (next: BankKind) => void; className?: string }) {
+  const m = useMessages(PAST_PAPER_MESSAGES);
+  const options: { id: BankKind; label: string }[] = [
+    { id: 'mc', label: m.kindMc },
+    { id: 'lq', label: m.kindLq },
+  ];
+  return (
+    <div className={className}>
+      <div
+        role="radiogroup"
+        aria-label={m.kindLabel}
+        className="flex rounded-lg border border-line p-0.5"
+        data-pastpaper-kind-switch
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          const next = value === 'mc' ? 'lq' : 'mc';
+          onChange(next);
+          event.currentTarget.querySelector<HTMLElement>(`[data-pastpaper-kind="${next}"]`)?.focus();
+        }}
+      >
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={value === option.id}
+            tabIndex={value === option.id ? 0 : -1}
+            data-pastpaper-kind={option.id}
+            onClick={() => onChange(option.id)}
+            className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:py-2 ${
+              value === option.id ? 'bg-surface-sunken font-medium text-ink' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Long questions of at most N marks (k-0738): N from the marks the questions carry. */
+export function MarksSelect({
+  filters,
+  marks,
+  onChange,
+  className = '',
+}: {
+  filters: BrowseFilters;
+  /** The distinct totals on offer, ascending. */
+  marks: readonly number[];
+  onChange: (next: BrowseFilters) => void;
+  className?: string;
+}) {
+  const m = useMessages(PAST_PAPER_MESSAGES);
+  if (marks.length < 2) return null;
+  return (
+    <label className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-muted ${className}`} data-pastpaper-marks-field>
+      <span>{m.marksFilter}</span>
+      <select
+        value={filters.maxMarks ?? ''}
+        onChange={(e) => onChange({ ...filters, maxMarks: e.target.value === '' ? undefined : Number(e.target.value) })}
+        className="h-7 rounded-md border border-line bg-surface px-1.5 text-[12px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-9"
+        data-pastpaper-marks
+      >
+        <option value="">{m.anyMarks}</option>
+        {marks.slice(0, -1).map((n) => (
+          <option key={n} value={n}>
+            {m.upToMarks(n)}
           </option>
         ))}
       </select>

@@ -8,7 +8,7 @@ import { notify } from '@/store/notices';
 import { PastPaperArrange, type ArrangeAddOptions } from './PastPaperArrange';
 import { escapeClears } from '@/components/bank/escapeClears';
 import { useMessages } from '@/i18n/language';
-import { rootIdOf } from '@/model/lineage';
+import { heldBy, leavesHeld } from '@/pastpapers/identity';
 import { emptyPaperFor, insertIntoOpen, sourceChoiceDecides } from '@/pastpapers/actions';
 import { PAST_PAPER_SETTINGS } from '@/pastpapers/config';
 import { printsQuestionSources, questionSourceFormat, withQuestionSourceFormat, withQuestionSources } from '@/render/questionSource';
@@ -16,12 +16,12 @@ import type { QuestionSourceFormat } from '@/model/types';
 import { SourceFormatSelect } from './SourceFormatSelect';
 import { useSettings } from '@/settings/store';
 import { groupTopics } from '@/pastpapers/groups';
-import { packName, paperLabel, sittingLabel, sourceLabel, whenLabel, type TopicEntry } from '@/pastpapers/pack';
+import { packName, paperLabel, sittingLabel, sourceKey, sourceLabel, whenLabel, type TopicEntry } from '@/pastpapers/pack';
 import { topicNamesFor } from '@/model/topics';
 import { bankTopicHeading as topicHeading } from '@/model/mcqView';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { PAST_PAPER_MESSAGES } from './messages';
-import { BankStateNote, ExamChips, SearchGlyph } from './PastPaperControls';
+import { BankStateNote, ExamChips, KindSwitch, MarksSelect, SearchGlyph } from './PastPaperControls';
 import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { PastPaperSheet } from './PastPaperSheet';
 import { ViewSwitch } from './PastPaperYearPicker';
@@ -41,7 +41,9 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const language = useWorksheetStore((s) => s.mode.language);
   const readOnly = useWorksheetStore((s) => s.readOnly);
-  const held = useMemo(() => new Set(worksheet.questions.map(rootIdOf)), [worksheet.questions]);
+  // A long-question excerpt is in the paper only when all its parts are (`identity.ts`).
+  const held = useMemo(() => heldBy(worksheet.questions), [worksheet.questions]);
+  const lq = browse.kind === 'lq';
   const commit = useWorksheetStore((s) => s.commit);
   // "Show source": before the paper has a sourced question it is the remembered choice its
   // first insert applies; after, it is this paper's own switch (`sourceChoiceDecides`, u-w7gs).
@@ -127,6 +129,7 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
         <div className="shrink-0 space-y-2 border-b border-line px-4 pb-3 pt-2.5">
           <p className="text-[11.5px] text-ink-subtle">{m.tabHint}</p>
           <ViewSwitch value={browse.view} onChange={browse.setView} arrange className="" />
+          {browse.lqListed && !byYear && <KindSwitch value={browse.kind} onChange={browse.setKind} className="" />}
           {byYear ? (
             <label className="block">
               <span className="sr-only">{m.yearsNav}</span>
@@ -181,6 +184,7 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
             <SearchGlyph />
           </label>
           <ExamChips filters={filters} onChange={setFilters} />
+          {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
           {byYear && !browse.indexed && <p className="text-[11.5px] text-ink-subtle">{m.yearsNeedAll(((browse.bank.manifest?.topics.reduce((n, t) => n + (t.bytes ?? 0), 0) ?? 0) / 1_000_000).toFixed(0))}</p>}
           <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-muted" title={m.showSourcesTitle} data-pastpaper-show-sources>
             <input
@@ -219,15 +223,17 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
               if (!item) return [heading, <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicTitle(entry.topicId)} language={language} />];
               const doc = browse.docOf.get(item.topicId);
               if (!doc) return heading;
-              const inPaper = held.has(rootIdOf(item.question));
+              const inPaper = held(item.question);
+              const some = inPaper ? undefined : leavesHeld(item.question, worksheet.questions);
               const letter = answerLetter(item);
               const source = packName(item.provenance, language);
               return [
                 heading,
-                <article key={entry.key} className="rounded-lg border border-line bg-surface p-2" data-pastpaper-card={entry.tag}>
+                <article key={entry.key} className="rounded-lg border border-line bg-surface p-2" data-pastpaper-card={sourceKey(item.source)}>
                   <div className="mb-1.5 flex items-center gap-2 px-1">
                     <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{source}</span>
                     {letter && <span className="shrink-0 text-[11px] text-ink-subtle">{m.answer(letter)}</span>}
+                    {item.marks !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>}
                     {inPaper ? (
                       <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted">{m.inPaper}</span>
                     ) : (
@@ -243,6 +249,11 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
                     )}
                   </div>
                   {item.stimulus && <p className="mb-1 px-1 text-[11px] text-ink-subtle">{m.shared}</p>}
+                  {some && some.held > 0 && (
+                    <p className="mb-1 px-1 text-[11px] text-ink-subtle" data-pastpaper-parts-in-paper>
+                      {m.partsInPaper(some.held, some.of)}
+                    </p>
+                  )}
                   <PastPaperSheet item={item} doc={doc} language={language} compact />
                 </article>,
               ];

@@ -1,0 +1,367 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useBankSession } from '@/components/bank/bankSession';
+import { plain } from '@/model/text';
+import type { BiText, Question, StructuredQuestion, TableBlock, Worksheet } from '@/model/types';
+import { shortSource, sourceParts, sourceTrail } from '@/render/questionSource';
+import type { WorksheetStore } from '@/storage';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { buildLqPack, LQ_PACK_DIR, withoutLq } from '@/test/pastpaperLqFixture';
+import lqReleaseReads from '@/test/corpus/lq-pack-release-reads.json';
+import { copyIntoMyBank, emptyPaperFor, insertIntoOpen } from './actions';
+import { createPastPaperBank, listedTopics, loadManifest, type Deps } from './bank';
+import { cacheKey, createMemoryCache } from './cache';
+import { planCopies } from './copy';
+import { copyKey, heldBy, leavesHeld, leafRoots } from './identity';
+import {
+  excerptParts,
+  matchItem,
+  packTopicId,
+  parseLq,
+  parseManifest,
+  parseTopic,
+  shortSourceLabel,
+  sourceKey,
+  sourceLabel,
+  type Manifest,
+  type PastPaperItem,
+  type TopicEntry,
+} from './pack';
+
+/**
+ * Long questions in the Past paper bank (k-0738, steps 1–2 of the long-question design;
+ * docs/design/pastpaper-bank.md § Long questions), on the made-up pack in
+ * `src/test/pastpaper-lq/`: the `lq` block and what released builds make of it, part-aware
+ * identity, tables inside parts, and search through parts with a marks filter.
+ */
+
+const pack = buildLqPack();
+const manifestRaw = JSON.parse(pack['manifest.json']);
+const manifest = parseManifest(manifestRaw) as Manifest;
+const lqEntry = (id: string) => manifest.lq!.topics.find((t) => t.id === `lq:${id}`)!;
+const mcEntry = (id: string) => manifest.topics.find((t) => t.id === id)!;
+const topicOf = (entry: TopicEntry) => parseTopic(JSON.parse(pack[entry.file]), entry)!;
+const lqItems = (id: string) => topicOf(lqEntry(id)).items;
+const provenanceOf = (question: Question) => (question as Question & { provenance: BiText }).provenance;
+const byKey = (items: readonly PastPaperItem[], key: string) => items.find((item) => sourceKey(item.source) === key)!;
+
+describe('the made-up pack (src/test/pastpaper-lq)', () => {
+  it('is on disk exactly as the builder makes it (EMIT_LQ_FIXTURE=1 writes it again)', () => {
+    if (process.env.EMIT_LQ_FIXTURE === '1') {
+      for (const [file, text] of Object.entries(pack)) {
+        mkdirSync(dirname(join(LQ_PACK_DIR, file)), { recursive: true });
+        writeFileSync(join(LQ_PACK_DIR, file), text);
+      }
+    }
+    for (const [file, text] of Object.entries(pack)) expect(readFileSync(join(LQ_PACK_DIR, file), 'utf8'), file).toBe(text);
+  });
+
+  it('names only sittings that never existed, so none of it can pass for a real paper', () => {
+    const tags = [...manifestRaw.search.questions, ...manifestRaw.lq.search.questions].map((row: { source: string }) => row.source);
+    expect(tags.length).toBeGreaterThan(0);
+    for (const tag of tags) expect(tag).toMatch(/^(DSE|CE)209\d\//);
+  });
+
+  it('fingerprints every topic file by its bytes, and its long-question files are schema 4 editor documents', () => {
+    for (const entry of listedTopics(manifest)) {
+      expect(entry.bytes).toBe(Buffer.byteLength(pack[entry.file]));
+      expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+    for (const entry of manifest.lq!.topics) expect(JSON.parse(pack[entry.file]).schemaVersion).toBe(4);
+  });
+});
+
+describe('the lq block', () => {
+  it('leaves MC exactly as a list without it reads (deep-equal)', () => {
+    const plainList = parseManifest(withoutLq(pack['manifest.json'])) as Manifest;
+    const { lq, ...mc } = manifest;
+    expect(lq).toBeDefined();
+    expect(mc).toEqual(plainList);
+    expect(plainList.lq).toBeUndefined();
+  });
+
+  it('lists long-question topics apart, ids prefixed, files under lq/, named as the editor names its MC topics', () => {
+    expect(manifest.lq!.topics.map((t) => t.id)).toEqual([
+      'lq:opportunity-cost',
+      'lq:types-of-market-structures',
+      'lq:efficiency',
+      'lq:in-trade-calculation',
+      'lq:elective-1',
+    ]);
+    expect(manifest.lq!.topics.every((t) => t.kind === 'lq' && t.file.startsWith('lq/'))).toBe(true);
+    expect(packTopicId(lqEntry('efficiency'))).toBe('efficiency');
+    expect(lqEntry('opportunity-cost').title).toEqual(mcEntry('opportunity-cost').title);
+    expect(lqEntry('elective-1')).toMatchObject({ syllabus: ['EL1'], title: { en: 'Elective 1: Monopoly pricing and competition policy' } });
+    expect(manifest.lq!.questions).toBe(8);
+    expect(manifest.questions).toBe(3);
+  });
+
+  it('is dropped whole, MC kept, when off, of a later version, or not a block', () => {
+    for (const lq of [{ ...manifestRaw.lq, enabled: false }, { ...manifestRaw.lq, version: 2 }, 'yes', [], { topics: [] }]) {
+      const read = parseManifest({ ...manifestRaw, lq }) as Manifest;
+      expect(read.lq).toBeUndefined();
+      expect(read.topics).toEqual(manifest.topics);
+      expect(read.search).toEqual(manifest.search);
+    }
+  });
+
+  it('a later lq.search version is ignored, the topics still listed', () => {
+    const lq = parseLq({ ...manifestRaw.lq, search: { ...manifestRaw.lq.search, version: 2 } })!;
+    expect(lq.topics).toHaveLength(5);
+    expect(lq.search).toBeUndefined();
+  });
+
+  it('released builds ignore it: recorded inside each release tag’s own checkout', () => {
+    // Written by scripts/lq-pack-release.test.ts, run inside each release's checkout.
+    expect(lqReleaseReads.releases.map((r) => r.tag)).toEqual(['v0.9.0', 'v0.9.1', 'v0.10.0', 'v0.10.1', 'v0.11.1', 'v0.11.2']);
+    for (const release of lqReleaseReads.releases) {
+      expect(release, release.tag).toMatchObject({ sameAsWithoutLq: true, topics: ['opportunity-cost', 'efficiency'], questions: 3, searchRows: 3, filesRead: ['manifest.json', 'topics/opportunity-cost.json', 'topics/efficiency.json'] });
+    }
+  });
+});
+
+describe('part-aware identity', () => {
+  it('keys index rows on tag + parts, so the excerpts of one question are all found', () => {
+    const rows = manifest.lq!.search!;
+    expect(rows.map((row) => sourceKey(row.source))).toEqual([
+      'DSE2090/P2/Q1',
+      'DSE2090/P2/Q4(a)',
+      'DSE2090/P2/Q4(b),(c)',
+      'DSE2091/P2/Q5(b)(ii)',
+      'DSE2091/P2/Q3',
+      'DSE2091/P2/Q7',
+      'CE2090/P1/Q9',
+      'DSE2090/P2/Q12(c)',
+    ]);
+    const q4 = rows.filter((row) => row.source.tag === 'DSE2090/P2/Q4');
+    expect(q4.map((row) => row.topicId)).toEqual(['lq:opportunity-cost', 'lq:types-of-market-structures']);
+    // MC rows are keyed by their tag, as before.
+    expect(manifest.search!.map((row) => sourceKey(row.source))).toEqual(manifest.search!.map((row) => row.source.tag));
+    expect(manifest.search!.every((row) => row.source.parts === undefined && row.marks === undefined)).toBe(true);
+  });
+
+  it('drops a row whose parts it cannot read, keeps a repeated tag with other parts', () => {
+    const topics = [{ id: 'lq:x', file: 'lq/x.json', title: { en: 'x', zh: 'x' }, order: 1, kind: 'lq' as const }];
+    const lq = parseLq({
+      topics: [{ id: 'x', file: 'lq/x.json' }],
+      search: { questions: [
+        { topic: 'x', source: 'DSE2090/P2/Q4', parts: ['a'] },
+        { topic: 'x', source: 'DSE2090/P2/Q4', parts: ['b'] },
+        { topic: 'x', source: 'DSE2090/P2/Q4', parts: ['b'] },
+        { topic: 'x', source: 'DSE2090/P2/Q4', parts: ['B!'] },
+        { topic: 'x', source: 'DSE2090/P2/Q4', parts: 'a' },
+        { topic: 'x', source: 'DSE2090/P2/Q4' },
+      ] },
+    })!;
+    expect(lq.topics).toMatchObject(topics);
+    expect(lq.search!.map((row) => sourceKey(row.source))).toEqual(['DSE2090/P2/Q4(a)', 'DSE2090/P2/Q4(b)', 'DSE2090/P2/Q4']);
+  });
+
+  it('reads an excerpt’s parts off its id, checked against its parts’ root ids', () => {
+    expect(byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').source.parts).toEqual(['a']);
+    expect(byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)').source.parts).toEqual(['b', 'c']);
+    expect(byKey(lqItems('types-of-market-structures'), 'DSE2091/P2/Q5(b)(ii)').source.parts).toEqual(['b/ii']);
+    expect(byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q1').source.parts).toBeUndefined();
+    const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').question;
+    // An id naming a part the question does not hold is no excerpt id: read as a whole question.
+    expect(excerptParts({ ...q4a, id: 'pp-DSE2090_P2_Q4_b' })).toBeUndefined();
+    expect(excerptParts({ ...q4a, id: 'teacher-own' })).toBeUndefined();
+  });
+
+  it('spells the source with its parts: full and short, both languages, as Show source prints it', () => {
+    const source = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)').source;
+    expect(sourceLabel(source)).toEqual({ en: 'HKDSE 2090 Paper 2 Q4(b), (c)', zh: '香港中學文憑考試 2090 卷二 第 4(b)、(c) 題' });
+    expect(shortSourceLabel(source)).toBe('DSE2090/P2/Q4(b),(c)');
+    const sub = byKey(lqItems('types-of-market-structures'), 'DSE2091/P2/Q5(b)(ii)');
+    expect(shortSourceLabel(sub.source)).toBe('DSE2091/P2/Q5(b)(ii)');
+    // The export's own provenance reads back to the same parts, and prints short with them.
+    for (const item of [...lqItems('types-of-market-structures'), ...lqItems('elective-1')]) {
+      const read = sourceParts(provenanceOf(item.question))!;
+      expect(read.parts).toEqual(item.source.parts);
+      expect(plain(sourceTrail(provenanceOf(item.question), 'short').en)).toBe(`(${shortSourceLabel(item.source)})`);
+    }
+    expect(sourceParts({ en: [], zh: [{ text: '香港中學文憑考試 2090 卷二 第 4(b)、(c) 題' }] })).toMatchObject({ number: 4, parts: ['b', 'c'] });
+    expect(shortSource({ exam: 'DSE', when: '2090', paper: 2, number: 4, parts: ['c/ii'] }, 'shortRoman')).toBe('DSE2090/II/Q4(c)(ii)');
+    // A wording that only looks like it stays in full.
+    expect(sourceParts({ en: [{ text: 'HKDSE 2090 Paper 2 Q4(B)' }], zh: [] })).toBeUndefined();
+  });
+
+  it('MC sources print exactly as before', () => {
+    const mc = topicOf(mcEntry('opportunity-cost')).items[0];
+    expect(mc.source.parts).toBeUndefined();
+    expect(sourceLabel(mc.source)).toEqual({ en: 'HKDSE 2090 Paper 1 Q1', zh: '香港中學文憑考試 2090 卷一 第 1 題' });
+    expect(sourceParts(provenanceOf(mc.question))).toEqual({ exam: 'DSE', when: '2090', paper: 1, number: 1 });
+    expect(mc.marks).toBeUndefined();
+  });
+
+  it('two excerpts of one question are two picks; the same excerpt twice is one', () => {
+    const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)');
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)');
+    expect(q4a.question.lineage?.rootId).toBe(q4bc.question.lineage?.rootId);
+    expect(copyKey(q4a.question)).not.toBe(copyKey(q4bc.question));
+    const plan = planCopies([q4a, q4bc, q4a]);
+    expect(plan.questions.map((q) => q.id)).toEqual([q4a.question.id, q4bc.question.id]);
+    expect(plan.repeats).toBe(1);
+    expect(leafRoots(q4bc.question)).toEqual(['pp:DSE2090/P2/Q4/b', 'pp:DSE2090/P2/Q4/c']);
+  });
+
+  it('a paper holds an excerpt only when it holds all its parts; a whole question holds its excerpts', () => {
+    const q7 = byKey(lqItems('in-trade-calculation'), 'DSE2091/P2/Q7').question;
+    const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').question;
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)').question;
+    const whole4 = { ...q4bc, id: 'pp-DSE2090_P2_Q4', parts: [...(q4a as StructuredQuestion).parts, ...(q4bc as StructuredQuestion).parts] } as StructuredQuestion;
+    expect(heldBy([q4a])(q4bc)).toBe(false);
+    expect(heldBy([q4a, q4bc])(whole4)).toBe(true);
+    expect(heldBy([whole4])(q4a)).toBe(true);
+    expect(leavesHeld(whole4, [q4a])).toEqual({ held: 1, of: 3 });
+    expect(heldBy([q7])(q7)).toBe(true);
+    // MC, as before: by root id.
+    const mc = topicOf(mcEntry('opportunity-cost')).items[0].question;
+    expect(heldBy([{ ...mc, id: 'copy' }])(mc)).toBe(true);
+    expect(leavesHeld(mc, [mc])).toEqual({ held: 0, of: 0 });
+  });
+});
+
+describe('taking long questions out', () => {
+  beforeEach(() => {
+    useWorksheetStore.getState().replaceWorksheet(emptyPaperFor('paper2', 'P2'));
+    useBankSession.setState({ review: null });
+  });
+
+  it('inserts Q4(a) and later Q4(b), (c) as two questions, and skips each when it is there', () => {
+    const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)');
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)');
+    expect(insertIntoOpen([q4a], () => '').inserted).toHaveLength(1);
+    const second = insertIntoOpen([q4bc, q4a], () => '');
+    expect(second).toMatchObject({ skipped: 1 });
+    expect(second.inserted).toHaveLength(1);
+    const paper = useWorksheetStore.getState().worksheet;
+    const copies = paper.questions.filter((q) => q.lineage?.rootId === 'pp:DSE2090/P2/Q4') as StructuredQuestion[];
+    expect(copies).toHaveLength(2);
+    // Copies keep their parts' identity, so a later look at the bank still knows them.
+    expect(copies.flatMap((q) => q.parts.map((p) => p.rootId))).toEqual(['pp:DSE2090/P2/Q4/a', 'pp:DSE2090/P2/Q4/b', 'pp:DSE2090/P2/Q4/c']);
+    expect(heldBy(paper.questions)(q4bc.question)).toBe(true);
+  });
+
+  it('copies two excerpts of one question into my bank as two questions', async () => {
+    const map = new Map<string, Worksheet>();
+    const store = {
+      list: async () => [...map.values()].map((d) => ({ id: d.id, title: 'Bank', updatedAt: d.updatedAt, kind: d.kind })),
+      load: async (id: string) => structuredClone(map.get(id)),
+      save: async (w: Worksheet) => void map.set(w.id, structuredClone(w)),
+    } as unknown as WorksheetStore;
+    const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)');
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)');
+    expect(await copyIntoMyBank([q4a], { store })).toMatchObject({ copied: 1, already: 0 });
+    expect(await copyIntoMyBank([q4bc, q4a], { store })).toMatchObject({ copied: 1, already: 1 });
+    expect([...map.values()][0].questions).toHaveLength(2);
+  });
+});
+
+describe('tables inside parts are sized to their words', () => {
+  const fitted = (table: TableBlock | undefined) => typeof table?.width === 'number' && table.width < 1;
+
+  it('in the stem, a part, and under a marking-scheme point', () => {
+    const q7 = byKey(lqItems('in-trade-calculation'), 'DSE2091/P2/Q7').question as StructuredQuestion;
+    expect(fitted(q7.blocks[1] as TableBlock)).toBe(true);
+    expect(fitted(q7.parts[1].blocks[1] as TableBlock)).toBe(true);
+    const point = q7.parts[0].subParts![1].scheme!.routes[0].groups[0].points[0];
+    expect(fitted(point.blocks![0] as TableBlock)).toBe(true);
+    // The file itself is untouched: the export leaves every table without a width.
+    const raw = JSON.parse(pack['lq/in-trade-calculation.json']).questions[0];
+    expect(raw.parts[1].blocks[1].width).toBeUndefined();
+  });
+
+  it('leaves a question with no table, and MC questions, as they were', () => {
+    const q4a = JSON.parse(pack['lq/opportunity-cost.json']).questions[1];
+    expect((byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').question as StructuredQuestion).parts).toEqual(q4a.parts);
+    const mcRaw = JSON.parse(pack['topics/efficiency.json']).questions[0];
+    expect(topicOf(mcEntry('efficiency')).items[0].question.blocks).toEqual(mcRaw.blocks);
+  });
+});
+
+describe('search walks parts, with a marks filter', () => {
+  const row = (key: string) => manifest.lq!.search!.find((r) => sourceKey(r.source) === key)!;
+
+  it('the index holds the stem, lead-ins and the taken parts in reading order, never the scheme', () => {
+    const q4bc = row('DSE2090/P2/Q4(b),(c)');
+    expect(q4bc.en).toBe(
+      'Kwan runs a small bakery in a housing estate. Suppose three new bakeries open in the estate. State one change Kwan may see in her daily sales. Identify the market structure of bakeries in the estate. Give TWO reasons.',
+    );
+    expect(q4bc.zh).toContain('假設屋邨內新開了三間麵包店。');
+    expect(q4bc.en).not.toContain('Monopolistic');
+    expect(row('DSE2091/P2/Q5(b)(ii)').en).toBe('A ferry company is the only one serving an outlying island. Explain whether the company can set its fare without losing all of its passengers.');
+    expect(row('DSE2091/P2/Q3').pictures).toBe(1);
+  });
+
+  it('carries each excerpt’s total as the editor counts it', () => {
+    expect(manifest.lq!.search!.map((r) => [sourceKey(r.source), r.marks])).toEqual([
+      ['DSE2090/P2/Q1', 5],
+      ['DSE2090/P2/Q4(a)', 2],
+      ['DSE2090/P2/Q4(b),(c)', 5],
+      ['DSE2091/P2/Q5(b)(ii)', 3],
+      ['DSE2091/P2/Q3', 6],
+      ['DSE2091/P2/Q7', 8],
+      ['CE2090/P1/Q9', 6],
+      ['DSE2090/P2/Q12(c)', 3],
+    ]);
+    for (const id of ['opportunity-cost', 'types-of-market-structures', 'efficiency', 'in-trade-calculation', 'elective-1']) {
+      for (const item of lqItems(id)) expect(item.marks, sourceKey(item.source)).toBe(row(sourceKey(item.source)).marks);
+    }
+  });
+
+  it('a downloaded excerpt is found by its part text and by its part-aware source', () => {
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)');
+    expect(matchItem(q4bc, { words: 'daily sales' })).toBe(true);
+    expect(matchItem(q4bc, { words: 'q4(b),(c)' })).toBe(true);
+    expect(matchItem(row('DSE2090/P2/Q4(b),(c)'), { words: 'daily sales' })).toBe(true);
+  });
+
+  it('≤ N marks keeps what is worth at most N; an MC row (no marks) is kept', () => {
+    const shown = (max: number) => manifest.lq!.search!.filter((r) => matchItem(r, { maxMarks: max })).map((r) => sourceKey(r.source));
+    expect(shown(3)).toEqual(['DSE2090/P2/Q4(a)', 'DSE2091/P2/Q5(b)(ii)', 'DSE2090/P2/Q12(c)']);
+    expect(shown(8)).toHaveLength(8);
+    expect(manifest.search!.every((r) => matchItem(r, { maxMarks: 1 }))).toBe(true);
+  });
+});
+
+describe('the bank store with long questions', () => {
+  const BASE = 'https://bank.test/';
+  const deps = (cache = createMemoryCache(), fetched: string[] = []): Deps => ({
+    fetchText: async (url) => {
+      const file = url.slice(BASE.length);
+      fetched.push(file);
+      return file in pack ? { ok: true, text: pack[file] } : { ok: false, reason: 'notFound' };
+    },
+    cache,
+    sha256: async (text) => (await import('node:crypto')).createHash('sha256').update(text, 'utf8').digest('hex'),
+    now: () => '2090-01-01T00:00:00Z',
+  });
+
+  it('opens an LQ topic by its lq: id, keeps it, and a new list keeps it too', async () => {
+    const cache = createMemoryCache();
+    const fetched: string[] = [];
+    const bank = createPastPaperBank({ deps: deps(cache, fetched), source: () => BASE });
+    await bank.getState().open();
+    const state = await bank.getState().topic('lq:efficiency');
+    expect(state).toMatchObject({ state: 'ready' });
+    expect(fetched).toEqual(['manifest.json', 'lq/efficiency.json']);
+    await loadManifest(BASE, deps(cache));
+    expect(await cache.get(cacheKey(BASE, 'lq/efficiency.json'))).toBeDefined();
+  });
+
+  it('downloads every LQ topic, and only those, for a search without an index', async () => {
+    const fetched: string[] = [];
+    const bank = createPastPaperBank({ deps: deps(createMemoryCache(), fetched), source: () => BASE });
+    await bank.getState().open();
+    await bank.getState().loadAll(undefined, 'lq');
+    expect(fetched.filter((f) => f !== 'manifest.json').sort()).toEqual(manifest.lq!.topics.map((t) => t.file).sort());
+    expect(Object.keys(bank.getState().topics).every((id) => id.startsWith('lq:'))).toBe(true);
+  });
+
+  it('a pick of an MC topic and its LQ namesake never meet (distinct ids)', () => {
+    const ids = listedTopics(manifest).map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

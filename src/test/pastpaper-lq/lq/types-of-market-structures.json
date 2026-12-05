@@ -1,0 +1,424 @@
+{
+ "schemaVersion": 4,
+ "id": "pp-lq-types-of-market-structures",
+ "kind": "bank",
+ "name": "types-of-market-structures",
+ "questions": [
+  {
+   "id": "pp-DSE2090_P2_Q4_b_c",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P2_Q4_b_c-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Kwan runs a small bakery in a housing estate."
+       }
+      ],
+      "zh": [
+       {
+        "text": "阿君在一個屋邨經營一間小麵包店。"
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2090_P2_Q4_b_c-b",
+     "rootId": "pp:DSE2090/P2/Q4/b",
+     "tags": [
+      "D.structure"
+     ],
+     "marks": 2,
+     "blocksBefore": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q4_b_c-b-lead",
+       "text": {
+        "en": [
+         {
+          "text": "Suppose three new bakeries open in the estate."
+         }
+        ],
+        "zh": [
+         {
+          "text": "假設屋邨內新開了三間麵包店。"
+         }
+        ]
+       }
+      }
+     ],
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q4_b_c-b-1",
+       "text": {
+        "en": [
+         {
+          "text": "State one change Kwan may see in her daily sales."
+         }
+        ],
+        "zh": [
+         {
+          "text": "指出阿君的每日銷售量可能出現的一項變化。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q4_b_c-b-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q4_b_c-b-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-b-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "Her daily sales may fall as buyers have more choices."
+              }
+             ],
+             "zh": [
+              {
+               "text": "由於買家有更多選擇，她的每日銷售量可能下跌。"
+              }
+             ]
+            },
+            "marks": 2
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P2_Q4_b_c-c",
+     "rootId": "pp:DSE2090/P2/Q4/c",
+     "tags": [
+      "D.structure"
+     ],
+     "marks": 3,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q4_b_c-c-1",
+       "text": {
+        "en": [
+         {
+          "text": "Identify the market structure of bakeries in the estate. Give TWO reasons."
+         }
+        ],
+        "zh": [
+         {
+          "text": "指出屋邨內麵包店的市場結構。舉出兩個理由。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "Monopolistic competition"
+              }
+             ],
+             "zh": [
+              {
+               "text": "壟斷性競爭"
+              }
+             ]
+            },
+            "marks": 1
+           }
+          ]
+         },
+         {
+          "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g2",
+          "heading": {
+           "en": [
+            {
+             "text": "Reasons:"
+            }
+           ],
+           "zh": [
+            {
+             "text": "理由："
+            }
+           ]
+          },
+          "each": 1,
+          "take": 2,
+          "firstOnly": true,
+          "max": 2,
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g2-p1",
+            "text": {
+             "en": [
+              {
+               "text": "many sellers"
+              }
+             ],
+             "zh": [
+              {
+               "text": "有很多賣家"
+              }
+             ]
+            },
+            "alternatives": [
+             {
+              "en": [
+               {
+                "text": "no dominant seller"
+               }
+              ],
+              "zh": [
+               {
+                "text": "沒有具支配力的賣家"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g2-p2",
+            "text": {
+             "en": [
+              {
+               "text": "each sells a slightly different product"
+              }
+             ],
+             "zh": [
+              {
+               "text": "各自售賣略有不同的產品"
+              }
+             ]
+            }
+           },
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g2-p3",
+            "text": {
+             "en": [
+              {
+               "text": "free entry into the market"
+              }
+             ],
+             "zh": [
+              {
+               "text": "自由進入市場"
+              }
+             ]
+            }
+           },
+           {
+            "id": "pp-DSE2090_P2_Q4_b_c-c-ms-r1-g2-p4",
+            "text": {
+             "en": [
+              {
+               "text": "any other relevant point"
+              }
+             ],
+             "zh": [
+              {
+               "text": "任何其他相關論點"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "tags": [
+    "DSE2090/P2/Q4"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 2 Q4(b), (c)"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷二 第 4(b)、(c) 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P2/Q4"
+   }
+  },
+  {
+   "id": "pp-DSE2091_P2_Q5_bii",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2091_P2_Q5_bii-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "A ferry company is the only one serving an outlying island."
+       }
+      ],
+      "zh": [
+       {
+        "text": "一間渡輪公司是唯一服務某離島的公司。"
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2091_P2_Q5_bii-b",
+     "rootId": "pp:DSE2091/P2/Q5/b",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q5_bii-b-1",
+       "text": {
+        "en": [
+         {
+          "text": "Explain whether the company"
+         }
+        ],
+        "zh": [
+         {
+          "text": "解釋該公司是否"
+         }
+        ]
+       }
+      }
+     ],
+     "subParts": [
+      {
+       "id": "pp-DSE2091_P2_Q5_bii-b-ii",
+       "rootId": "pp:DSE2091/P2/Q5/b/ii",
+       "tags": [
+        "D.structure"
+       ],
+       "marks": 3,
+       "blocks": [
+        {
+         "kind": "paragraph",
+         "id": "pp-DSE2091_P2_Q5_bii-b-ii-1",
+         "text": {
+          "en": [
+           {
+            "text": "can set its fare without losing all of its passengers."
+           }
+          ],
+          "zh": [
+           {
+            "text": "能夠自行定價而不會失去所有乘客。"
+           }
+          ]
+         }
+        }
+       ],
+       "scheme": {
+        "routes": [
+         {
+          "id": "pp-DSE2091_P2_Q5_bii-b-ii-ms-r1",
+          "groups": [
+           {
+            "id": "pp-DSE2091_P2_Q5_bii-b-ii-ms-r1-g1",
+            "points": [
+             {
+              "id": "pp-DSE2091_P2_Q5_bii-b-ii-ms-r1-g1-p1",
+              "text": {
+               "en": [
+                {
+                 "text": "Yes."
+                }
+               ],
+               "zh": [
+                {
+                 "text": "能夠。"
+                }
+               ]
+              },
+              "marks": 1
+             },
+             {
+              "id": "pp-DSE2091_P2_Q5_bii-b-ii-ms-r1-g1-p2",
+              "text": {
+               "en": [
+                {
+                 "text": "It faces a downward-sloping demand curve, so a higher fare loses only some passengers."
+                }
+               ],
+               "zh": [
+                {
+                 "text": "它面對向下傾斜的需求曲線，所以較高票價只會失去部分乘客。"
+                }
+               ]
+              },
+              "marks": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "tags": [
+    "DSE2091/P2/Q5"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2091 Paper 2 Q5(b)(ii)"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2091 卷二 第 5(b)(ii) 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2091/P2/Q5"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P2_Q4_b_c"
+  },
+  {
+   "type": "question",
+   "id": "pp-DSE2091_P2_Q5_bii"
+  }
+ ]
+}

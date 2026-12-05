@@ -1,6 +1,7 @@
 # Past paper bank 歷屆試題庫 (k-0443, k-0444, k-0447)
 
-Status: step B (k-0443) and step C (k-0444) built, 2026-11-16, on `develop` (not released). Plan: k-0441 `PLAN.md` § 15
+Status: step B (k-0443) and step C (k-0444) built, 2026-11-16, on `develop` (not released). Long questions: format and reading built
+2026-12-05 on `develop`, nothing published (§ Long questions). Plan: k-0441 `PLAN.md` § 15
 (the past-paper bank's own session), approved by the user with the data in a separate public repo,
 questions and official answers only (u-58jj). The user then asked for it to be **a bank of
 its own, not mixed into the 題庫** (u-xpin).
@@ -315,6 +316,8 @@ What it reads:
      as any other (no picture inside a cell of it).
    An unknown `type` still works as before: older builds leave it out and count it.
 6. **The search index** (k-0444, below).
+7. **Long questions**, optionally: an `lq` block in `manifest.json` and files under `lq/`
+   (§ Long questions below). Their marks and marking schemes are HKEAA's official ones only.
 
 ## The search index (k-0444)
 
@@ -367,7 +370,268 @@ a backup or the bank. A later publish's new questions go to the end of their own
 question or topic the bank drops leaves the lists. Code: `src/pastpapers/arrange.ts`,
 `src/components/pastpapers/PastPaperArrange.tsx`.
 
+## Long questions (format v1; editor reading built, nothing published yet)
+
+Long questions (Paper 2, and HKCEE Paper 1) go into the same pack, beside MC, without
+changing a byte of MC. Status: the format below and the editor's reading of it are built on
+`develop` and tested on a made-up pack (`src/test/pastpaper-lq/`). The exporter does not write
+LQ yet, and no LQ has been published.
+
+### Marks and marking schemes are HKEAA's official ones, and only those
+
+A long question in the public pack carries **the marks printed on the paper and the official
+HKEAA marking scheme, and nothing else**:
+
+- the marks of every part, sub-part and question are the ones the paper prints;
+- the scheme's points, their marks and their rules (`n@`, any N, first N only, `max: N`, `/`,
+  OR, levels, EC) are HKEAA's, read from the official marking scheme;
+- never a teacher's, a class's, a tutor's or any app's own answers or marking (no class notes,
+  no model answers written elsewhere, no AI-written scheme);
+- nothing is "fixed": where HKEAA's points add up to more or less than the printed marks, the
+  pack keeps both as they are, and the editor shows its usual mismatch warning on the teacher's
+  copy. The export never adds a `max` or changes a mark.
+
+An exporter that cannot match a question to its official scheme leaves the question out, or
+(when the scheme exists but cannot be read into points) gives its official wording as `answer`
+text, line for line; it never substitutes other answers.
+
+### Principles
+
+1. **One IR.** An LQ topic file is an editor document (`kind: "bank"`) that the editor's own
+   loader (`migrate`) opens, exactly as an MC topic file. The pack invents no LQ JSON of its
+   own: a long question is the editor's `structured` question, its scheme the editor's
+   `MarkScheme` (`src/model/markSchemeTypes.ts`).
+2. **Released builds never see LQ.** Every released build already accepts `structured` as a
+   known type, so LQ mixed into `topics[]` would show there under MC topic names with no answer,
+   and their search would drop rows. A separate `lq` block keeps them out (§ Backward
+   compatibility below).
+3. **The pack shows what the public by-topic booklets show.** Per topic, the same excerpts, in
+   source-tag order (HKCEE by year, then HKDSE Practice and Sample papers, then HKDSE by year),
+   with the official scheme.
+4. **Derived stays derived.** Part letters, totals and "(n marks)" lines come from the editor
+   (`src/model/numbering.ts`, `src/model/marks.ts`, `src/model/markScheme.ts`). The export
+   stores leaf marks and scheme rules only.
+
+### `manifest.json`: the `lq` block
+
+```json
+{
+  "version": 1, "enabled": true, "order": "year", "editorSchemaVersion": 1,
+  "topics": [ … MC rows, unchanged … ],
+  "questions": 1759,
+  "search": { … the MC index, unchanged … },
+
+  "lq": {
+    "version": 1,
+    "editorSchemaVersion": 4,
+    "questions": 933,
+    "topics": [
+      { "id": "opportunity-cost", "title": { "en": "Opportunity Cost", "zh": "機會成本" },
+        "syllabusOrder": 3, "syllabus": ["A.scarcity"], "questions": 22,
+        "file": "lq/opportunity-cost.json", "bytes": 412883, "sha256": "…64 hex…" }
+    ],
+    "search": { "version": 1, "questions": [ … see the LQ search index … ] }
+  }
+}
+```
+
+- **Rows have the MC rows' shape** and are read by the same code
+  (`src/pastpapers/pack.ts:parseLq`, sharing the MC row reader).
+- **`file` lives under `lq/`**, so it never collides with an MC file; jsDelivr and GitHub paths
+  work unchanged, and the download cache keeps both (keys are the file's path).
+- **Topic ids:** a topic that is also an MC topic uses the MC id (`opportunity-cost`), so the
+  editor offers MC | LQ inside one topic. An LQ-only topic has its own id (`elective-1`,
+  `elective-2`). `syllabus` is required for LQ topics, in the editor's codes
+  (`src/model/topics.ts`; electives `EL1` / `EL2`), so the A–J grouping works. In memory the
+  editor prefixes LQ topic ids with `lq:` (`src/pastpapers/pack.ts:LQ_TOPIC_PREFIX`), so an MC
+  topic and its LQ namesake never meet in the picker, the download store or a pick.
+- **Counts:** `lq.questions` counts excerpts. The top-level `questions` stays the MC count,
+  which released builds print.
+- **The off switch:** `lq.enabled: false` hides LQ only. The top-level `enabled: false` and a
+  disabled `latest.json` still turn off everything.
+- **Version:** `lq.version: 1`. A build that finds a later version ignores the `lq` block and
+  keeps MC, as for `search.version`.
+
+### An LQ topic file
+
+`lq/<id>.json` is an editor document like `topics/<id>.json`:
+
+- `schemaVersion: 4`, since answer tables and diagrams use v4 shapes (`MarkPoint.blocks`,
+  `answerBlocks`). Only builds that read the `lq` block open these files, all v4 or later. A
+  teacher's paper becomes v4 only when a copy brings a v4 shape.
+- `questions`: the excerpts, `type: "structured"`.
+- `flow`: one `{ "type": "question" }` per excerpt, in public order. No `stimulus` layout
+  elements: a Paper 2 question's shared data belongs to that one question.
+- `id`: `pp-lq-<topic id>`. Title, fonts and page setup as in the MC files.
+
+### One excerpt
+
+An excerpt is a question's stem plus **only the parts filed under that topic**, as the public
+booklets print them. One question's parts often sit in several topics, so the same question
+appears in several topic files, with different parts.
+
+| Field | Rule |
+|---|---|
+| `id` | `pp-<EXAM><WHEN>_P<n>_Q<n>`, then `_<parts>` when the excerpt is not the whole question: `pp-DSE2090_P2_Q4_a`, two parts `…_Q4_b_c`, a sub-part `…_Q5_bii` (letter, then the sub-part's numeral). Unique across the LQ pack. The editor reads the excerpt's parts off this suffix (`src/pastpapers/pack.ts:excerptParts`) and keeps them only when each names a part the question holds by root id. |
+| `type` | `"structured"` |
+| `blocks` | The question's stem as printed: paragraphs, tables (`borders` as on the paper), pictures, `source` panels. **Always carried, even when a booklet left it out.** |
+| `parts[]` | Only the parts this topic takes, in paper order. A part whose sub-parts are split across topics keeps its lead line and only the sub-parts taken. |
+| `parts[].blocksBefore` | A lead-in that revises the scenario ("Suppose the government now…"). An excerpt that starts after a lead-in the paper printed earlier carries that lead-in before its first part. |
+| `marks` | On the leaf, **as the paper prints it**. A label a group shares ("(4 marks)" under (i)–(ii)) goes on the part, with none on the sub-parts (`src/model/marks.ts:partMarks` reads this). A question with no parts carries its own `marks`. |
+| Third level `(I)(II)` | HKCEE only. Folded into the sub-part: hanging paragraphs "(I) …" / "(II) …" in its `blocks`, the marks label on the sub-part, the scheme's groups headed "(I)" and "(II)". Every word and mark is kept; only the separate "(n marks)" of (I) and (II) is not. |
+| `scheme` | Per leaf, the **official** scheme: on the sub-part, the part, or the question when it has no parts (next section). |
+| `answer` | Absent, except as the official scheme's text when it cannot be read into points. |
+| `answerSpace`, `answerGraph` | Absent: writing room is the teacher's paper's decision on insert. |
+| `tags` | The source tag `DSE2090/P2/Q4` (the question, never the part), as MC. Topic codes go **per part** (`parts[].tags`, `subParts[].tags`; `src/model/tagSlots.ts`). |
+| `provenance` | `{en: "HKDSE 2090 Paper 2 Q4(a)", zh: "香港中學文憑考試 2090 卷二 第 4(a) 題"}`. A whole question has no part suffix. Several parts: "Q4(b), (c)" / "第 4(b)、(c) 題"; a sub-part "Q5(b)(ii)" / "第 5(b)(ii) 題". |
+| `lineage.rootId` | `pp:DSE2090/P2/Q4`: the question, the same for every excerpt of it. |
+| `parts[].rootId`, `subParts[].rootId` | `pp:DSE2090/P2/Q4/a`, `pp:DSE2091/P2/Q5/b/ii`: they carry the paper's own letter, and every copy keeps them. |
+| `showTotalMarks` | Absent. |
+
+**Part letters are renumbered.** The editor numbers the parts it holds, so an excerpt of
+Q4(b), (c) prints as (a), (b); its source line keeps the paper's letters ("Q4(b), (c)"), and
+Show source in Short prints `DSE2090/P2/Q4(b),(c)` (`src/render/questionSource.ts:sourceParts`
+reads the part suffix; a build before it prints such a source in full).
+
+Section C electives are ordinary excerpts in their own topics, `elective-1` and `elective-2`.
+
+### The official marking scheme as `MarkScheme`
+
+| HKEAA notation | Stored as |
+|---|---|
+| a point mark "(1)" | `point.marks: 1`, its wording without "(1)" |
+| several points | `group.points[]`, one per line |
+| "@1; max: 2" | `group.each: 1, group.max: 2` |
+| "Any two of …" | `group.take: 2` (with `max` when stated) |
+| "[Mark the FIRST TWO points only.]" | `group.firstOnly: true` with `take` |
+| "any other relevant point" | an ordinary point without marks (it counts nothing) |
+| an underlined heading ("Verbal elaboration:") | `group.heading`, one group per heading |
+| "OR" between whole answers | `routes[]`, one per answer |
+| "/" between whole wordings worth one mark | `point.alternatives`; an unclear "/" stays in the text |
+| a table or diagram in the answer | `point.blocks` on the point it belongs to, or `answerBlocks` when it belongs to none |
+| level descriptors | `levels[]`, the points as indicative content, `contentMax` when stated |
+| Effective Communication | `ec` |
+| a marker's note ("[Mark the FIRST example only.]") | `firstOnly` with `take: 1`; any other note a second group of unmarked points |
+
+Rules for the exporter:
+
+1. **The official English scheme is the skeleton**; the official 中文 scheme fills the same
+   points, matched by position (`MarkPoint.text` is one BiText).
+2. **Marks come from the official English scheme**, never from an OCR of the Chinese one.
+3. **Both languages or held.** A question whose two schemes do not line up, or with a side
+   missing, is left out and listed for review, never exported half-done.
+4. **Totals are checked, never written.** The export runs the editor's arithmetic
+   (`src/model/markScheme.ts`) and lists every leaf whose scheme total differs from its printed
+   marks. It reports; it does not "fix" (see above: HKEAA's numbers are kept as they are).
+5. **No LaTeX.** Formulae become plain runs, sub- and superscripts as run formatting.
+6. **An unclear `/` stays in the text**: a wrong split changes how a teacher marks.
+7. **Text fallback.** A leaf whose official scheme cannot be read into points goes out as
+   `answer` text, line for line, with no `scheme`.
+
+### Languages and pictures
+
+- Every text field is BiText, and an excerpt goes out only when both sides are complete, so a
+  中文 paper never prints an empty part.
+- Chinese pictures become `srcZh` on the image (or on a picture in a table cell), as for MC.
+  JPEG/PNG as `data:` URLs, metadata stripped, pixels untouched, at most the 621 px column wide
+  (a picture in a cell at most its cell), `altText` from the figure caption.
+- Figures stay pictures; redrawing them as editor diagrams is not the pack's job.
+- No third-party marks: no site watermarks, page numbers or OCR credits in any text or picture.
+- Every LQ topic file stays under 15 MB (jsDelivr's limit is 20 MB).
+
+### The LQ search index (`lq.search`, version 1)
+
+```json
+{ "topic": "types-of-market-structures", "source": "DSE2090/P2/Q4", "parts": ["b", "c"],
+  "en": "Kwan runs a small bakery in a housing estate. Suppose three new bakeries open …",
+  "zh": "阿君在一個屋邨經營一間小麵包店。假設屋邨內新開了三間麵包店。…",
+  "marks": 5 }
+```
+
+- **The key is `source` + `parts`** (`src/pastpapers/pack.ts:sourceKey`, `DSE2090/P2/Q4(b),(c)`).
+  `parts` is absent for a whole question; each entry is a part letter, or a letter and the
+  sub-part's numeral (`"b/ii"`). One row per excerpt; a row whose `parts` the editor cannot read
+  is dropped, alone.
+- **The words** are the stem, then each taken part's lead-in, words and sub-parts' words, in
+  reading order: no answer, no scheme. Joined and whitespace collapsed, as for MC.
+- **`marks`** is the excerpt's total as the editor counts it (`src/model/marks.ts:questionMarks`),
+  so a card or the ≤ N marks filter needs no download. `pictures` as for MC.
+- **Reference implementation:** `scripts/pastpaper-index.mjs` (it writes `lq.search` when the list
+  has an `lq` block). The exporter's output must match it byte for byte, as for MC.
+
+### Ids at a glance
+
+| Thing | MC | LQ |
+|---|---|---|
+| topic file | `topics/efficiency.json` | `lq/efficiency.json` |
+| topic doc id | `pp-bank-efficiency` | `pp-lq-efficiency` |
+| question id | `pp-DSE2090_P1_Q1` | `pp-DSE2091_P2_Q3` (whole), `pp-DSE2090_P2_Q4_a` (excerpt) |
+| block ids | `pp-…-s-1` | `pp-…-s-1`; parts `pp-…-a`, sub-parts `pp-…-a-ii`, scheme `pp-…-a-ms-r1-g1-p2` |
+| root id | `pp:DSE2090/P1/Q1` | `pp:DSE2090/P2/Q4`, part `pp:DSE2090/P2/Q4/a` |
+| search key | `source` | `source` + `parts` |
+
+Ids are deterministic (same bank, same bytes), with no counters that change when another topic
+changes.
+
+### Backward compatibility
+
+| Reader | What it does with a pack that has `lq` | Safe? |
+|---|---|---|
+| Released editors (v0.9.0 to v0.11.2) | Ignore the unknown `lq` key; `topics[]`, `search` and the MC files are byte-identical, so nothing re-downloads | Yes |
+| This build | Reads `topics` and `lq`; MC and LQ side by side | Yes |
+| `latest.json` | Unchanged; it names the one data commit holding both | Yes |
+| Readers of `topics[]` only (other apps) | Never see an LQ id, as long as LQ never enters `topics[]` | Yes |
+| Teachers' papers with an LQ copy | An ordinary structured question; v4 only when it brought a point table or diagram, which v0.11.1 and later open | Yes |
+| `KNOWN_KEYS` | No new stored field: part `rootId`, `lineage`, `provenance` and `tags` already exist | Nothing to add |
+
+Proof: `src/pastpapers/lqPack.test.ts` (the list with `lq` reads, for MC, deep-equal to the list
+without it) and `scripts/lq-pack-release.test.ts`, run inside each release tag's own checkout,
+recorded in `src/test/corpus/lq-pack-release-reads.json`: v0.9.0, v0.9.1, v0.10.0, v0.10.1,
+v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would download only
+`manifest.json` and the MC topic files.
+
+### What this build does with LQ
+
+- **The MC | LQ switch** (`src/components/pastpapers/PastPaperControls.tsx:KindSwitch`): under By
+  topic / By year on the screen, under the view switch in the 題庫 tab, drawn only when the list
+  has an `lq` block. LQ lists `lq.topics` in the same topic picker (A–J); switching keeps the
+  topic when the other kind has it. By year and Arrange read MC only for now.
+- **Part-aware identity** (`src/pastpapers/identity.ts`): two excerpts of one question are two
+  picks and two copies; a paper (or the teacher's bank) holds an excerpt only when it holds all
+  its parts, so inserting Q4(a) leaves Q4(b), (c) insertable, and the tab says "1 of 2 parts in
+  this paper" where some are. MC is unchanged (by root id).
+- **Tables inside parts are fitted** like a stem's: every part's and sub-part's words, lead-in,
+  answer blocks and the tables under scheme points (`src/pastpapers/pack.ts:withFittedTables`).
+- **Search walks parts**, both the index and a downloaded topic, and finds the part-aware source
+  ("q4(b),(c)"). A **Marks ≤ N** filter (LQ only) uses the index's `marks`.
+- Cards show the excerpt's marks; Add to offers New Paper 2 when long questions are picked. The
+  card does not yet show the marking scheme.
+
+### Worked examples: the made-up pack
+
+`src/test/pastpaper-lq/` (built by `src/test/pastpaperLqFixture.ts`) is a complete pack in this
+format, with invented questions and sittings that never existed (DSE2090, DSE2091, CE2090), so
+it can never be mistaken for a real paper or its official scheme:
+
+- `lq/opportunity-cost.json`: a whole question with a borderless stem table and two parts
+  (DSE2090/P2/Q1), and the first excerpt of a question split across two topics (Q4(a));
+- `lq/types-of-market-structures.json`: the rest of that question (Q4(b), (c)) with a lead-in
+  before (b) and a scheme using `each`, `max`, `take`, `firstOnly`, `alternatives` and an
+  unmarked "any other relevant point"; a sub-part taken alone (DSE2091/P2/Q5(b)(ii));
+- `lq/efficiency.json`: no parts, a figure in the stem, headed groups and a picture under a
+  point, where the points add up to 7 against the printed 6, left as they are;
+- `lq/in-trade-calculation.json`: sub-parts, a table in a part and a table under a scheme
+  point; an HKCEE (I)(II) folded into its sub-part (CE2090/P1/Q9);
+- `lq/elective-1.json`: an elective topic (`EL1`) whose part has two OR routes.
+
+To try the bank on it: point Settings → Past paper bank → Another address at a local copy of
+the folder (served under `public/pastpaper-bank/`, never committed).
+
 ## Not built
 
 The editor's 題庫 tab searches the open topic only (the screen searches every topic). A
 passage inserted for one question and later its partner is two copies of the passage.
+
+Long questions (§ Long questions), still to come: the card's marking scheme on demand, writing
+room on insert, the key's HKEAA preset for a paper made from LQ picks, the iPhone layout, By
+year as whole questions with parts to pick, Arrange for LQ, and the exporter writing `lq/`.

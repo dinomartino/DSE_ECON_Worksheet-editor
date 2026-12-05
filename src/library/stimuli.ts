@@ -75,14 +75,19 @@ const sameStimulus = (a: CopyEntry | undefined, b: CopyEntry) =>
 export function planStimulusCopies<E extends CopyEntry>(
   entries: readonly E[],
   skipRoots: ReadonlySet<string> = new Set(),
-  /** Keep a second copy of one question (the 題庫's Insert copies every row it is given). */
-  { keepRepeats = false }: { keepRepeats?: boolean } = {},
+  /**
+   * Keep a second copy of one question (the 題庫's Insert copies every row it is given).
+   * `keyOf`: what makes two entries the same question (and what `skipRoots` holds); default
+   * the root id. The Past paper bank keys a long question by its parts too
+   * (`pastpapers/identity.ts:copyKey`).
+   */
+  { keepRepeats = false, keyOf = rootIdOf }: { keepRepeats?: boolean; keyOf?: (question: Question) => string } = {},
 ): PlannedStimulusCopies<E> {
   const seen = new Set<string>();
   const unique: E[] = [];
   let repeats = 0;
   for (const entry of entries) {
-    const root = rootIdOf(entry.question);
+    const root = keyOf(entry.question);
     if (seen.has(root) && !keepRepeats) {
       repeats += 1;
       continue;

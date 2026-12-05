@@ -15,6 +15,14 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Long questions in the Past paper bank (once they are published).** When the bank adds
+  Paper 2 questions, an **MC | LQ** switch appears beside By topic / By year: LQ lists the
+  long questions topic by topic, each with its marks and its parts as the paper numbers them
+  in the source line (Q4(b), (c)). Search reads every part, and **Marks ≤** keeps short ones.
+  Parts of one question filed under different topics can each go into your paper, and
+  **New Paper 2** is offered for them. Their marks and marking schemes will be HKEAA's
+  official ones only. Nothing changes until the bank publishes them.
+  <!-- zh: **歷屆試題庫加入長題目（待發布後）。** 題庫發布卷二題目後，「按課題／按年份」旁會出現 **MC | LQ** 切換：LQ 按課題列出長題目，每題顯示分數，出處行保留原卷分題編號（第 4(b)、(c) 題）。搜尋會讀取每個分題，**分 ≤** 可篩出較短的題目。同一題分屬不同課題的分題可各自加入試卷，亦可用 **新 Paper 2**。長題目的分數及評卷參考只會採用香港考評局的官方版本。題庫發布前一切不變。 -->
 - **Choose a paper's topics.** New worksheet, Document setup (⌘K → Topics) and a paper set's
   Set details now have a **Topics** field: tick whole topics A–J and the electives, or open a
   topic to pick its sub-topics, with quick picks **All topics**, **Compulsory Part** and

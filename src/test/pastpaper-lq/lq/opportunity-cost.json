@@ -1,0 +1,447 @@
+{
+ "schemaVersion": 4,
+ "id": "pp-lq-opportunity-cost",
+ "kind": "bank",
+ "name": "opportunity-cost",
+ "questions": [
+  {
+   "id": "pp-DSE2090_P2_Q1",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P2_Q1-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Wing has finished school and is choosing what to do next year. Her order of preference is:"
+       }
+      ],
+      "zh": [
+       {
+        "text": "阿穎剛畢業，正在選擇明年做甚麼。她的優先次序如下："
+       }
+      ]
+     }
+    },
+    {
+     "kind": "table",
+     "id": "pp-DSE2090_P2_Q1-s-2",
+     "borders": "none",
+     "rows": [
+      {
+       "id": "pp-DSE2090_P2_Q1-s-2-r1",
+       "cells": [
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r1-c1",
+         "text": {
+          "en": [
+           {
+            "text": "First preference:"
+           }
+          ],
+          "zh": [
+           {
+            "text": "第一選擇："
+           }
+          ]
+         }
+        },
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r1-c2",
+         "text": {
+          "en": [
+           {
+            "text": "to work as a trainee chef"
+           }
+          ],
+          "zh": [
+           {
+            "text": "當見習廚師"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "id": "pp-DSE2090_P2_Q1-s-2-r2",
+       "cells": [
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r2-c1",
+         "text": {
+          "en": [
+           {
+            "text": "Second preference:"
+           }
+          ],
+          "zh": [
+           {
+            "text": "第二選擇："
+           }
+          ]
+         }
+        },
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r2-c2",
+         "text": {
+          "en": [
+           {
+            "text": "to study design"
+           }
+          ],
+          "zh": [
+           {
+            "text": "修讀設計"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "id": "pp-DSE2090_P2_Q1-s-2-r3",
+       "cells": [
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r3-c1",
+         "text": {
+          "en": [
+           {
+            "text": "Third preference:"
+           }
+          ],
+          "zh": [
+           {
+            "text": "第三選擇："
+           }
+          ]
+         }
+        },
+        {
+         "id": "pp-DSE2090_P2_Q1-s-2-r3-c2",
+         "text": {
+          "en": [
+           {
+            "text": "to travel for a year"
+           }
+          ],
+          "zh": [
+           {
+            "text": "旅遊一年"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P2_Q1-s-3",
+     "text": {
+      "en": [
+       {
+        "text": "Explain whether the cost to Wing of working as a trainee chef changes if"
+       }
+      ],
+      "zh": [
+       {
+        "text": "在以下情況中，解釋阿穎當見習廚師的成本會否改變："
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2090_P2_Q1-a",
+     "rootId": "pp:DSE2090/P2/Q1/a",
+     "tags": [
+      "A.scarcity"
+     ],
+     "marks": 2,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q1-a-1",
+       "text": {
+        "en": [
+         {
+          "text": "the restaurant raises the trainee wage."
+         }
+        ],
+        "zh": [
+         {
+          "text": "餐廳提高見習廚師的工資。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q1-a-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q1-a-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q1-a-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "No."
+              }
+             ],
+             "zh": [
+              {
+               "text": "不會。"
+              }
+             ]
+            },
+            "marks": 1
+           },
+           {
+            "id": "pp-DSE2090_P2_Q1-a-ms-r1-g1-p2",
+            "text": {
+             "en": [
+              {
+               "text": "A higher wage changes the value of the option chosen, not of the best option given up."
+              }
+             ],
+             "zh": [
+              {
+               "text": "較高工資改變的是已選選項的價值，而非放棄了的最佳選項的價值。"
+              }
+             ]
+            },
+            "marks": 1
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P2_Q1-b",
+     "rootId": "pp:DSE2090/P2/Q1/b",
+     "tags": [
+      "A.scarcity"
+     ],
+     "marks": 3,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q1-b-1",
+       "text": {
+        "en": [
+         {
+          "text": "the design school offers her a full scholarship."
+         }
+        ],
+        "zh": [
+         {
+          "text": "設計學校向她提供全額獎學金。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q1-b-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q1-b-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q1-b-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "Yes, it may rise."
+              }
+             ],
+             "zh": [
+              {
+               "text": "會，可能上升。"
+              }
+             ]
+            },
+            "marks": 1
+           },
+           {
+            "id": "pp-DSE2090_P2_Q1-b-ms-r1-g1-p2",
+            "text": {
+             "en": [
+              {
+               "text": "The scholarship raises the value of studying design, her best option given up."
+              }
+             ],
+             "zh": [
+              {
+               "text": "獎學金提高了修讀設計的價值，而這是她放棄了的最佳選項。"
+              }
+             ]
+            },
+            "marks": 2
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "tags": [
+    "DSE2090/P2/Q1"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 2 Q1"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷二 第 1 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P2/Q1"
+   }
+  },
+  {
+   "id": "pp-DSE2090_P2_Q4_a",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P2_Q4_a-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Kwan runs a small bakery in a housing estate."
+       }
+      ],
+      "zh": [
+       {
+        "text": "阿君在一個屋邨經營一間小麵包店。"
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2090_P2_Q4_a-a",
+     "rootId": "pp:DSE2090/P2/Q4/a",
+     "tags": [
+      "A.scarcity"
+     ],
+     "marks": 2,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q4_a-a-1",
+       "text": {
+        "en": [
+         {
+          "text": "Kwan left an office job to open the bakery. Explain one cost of this choice."
+         }
+        ],
+        "zh": [
+         {
+          "text": "阿君辭去文職工作開設麵包店。解釋這個選擇的一項成本。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q4_a-a-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q4_a-a-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q4_a-a-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "The office salary she gave up"
+              }
+             ],
+             "zh": [
+              {
+               "text": "她放棄了的文職薪金"
+              }
+             ]
+            },
+            "marks": 1
+           },
+           {
+            "id": "pp-DSE2090_P2_Q4_a-a-ms-r1-g1-p2",
+            "text": {
+             "en": [
+              {
+               "text": "is the highest-valued option forgone."
+              }
+             ],
+             "zh": [
+              {
+               "text": "是被放棄選項中價值最高者。"
+              }
+             ]
+            },
+            "marks": 1
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "tags": [
+    "DSE2090/P2/Q4"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 2 Q4(a)"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷二 第 4(a) 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P2/Q4"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P2_Q1"
+  },
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P2_Q4_a"
+  }
+ ]
+}
