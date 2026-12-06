@@ -1,0 +1,103 @@
+import type { McpCall, McpClient, McpStarted } from '@/platform/mcp';
+import { clientLabel } from './clientNames';
+import { handleMcpMessage, toolList } from './server';
+import { OFF, useMcpStatus } from './status';
+import type { ToolContext } from './types';
+
+/**
+ * Runs the page half while the Settings switch is on (k-0759): starts the relay with the
+ * tool list, answers each `mcp-call` through `server.ts`, keeps `useMcpStatus` current, and
+ * stops the relay (closing every connection, dropping the token) when the switch goes off
+ * or the editor host unmounts. Calls run one at a time, in the order they came, so two
+ * writes never interleave.
+ */
+
+export interface McpPlatform {
+  start(tools: string): Promise<McpStarted>;
+  reply(conn: number, message: string): Promise<boolean>;
+  stop(): Promise<void>;
+  onCall(handler: (call: McpCall) => void): Promise<() => void>;
+  onClients(handler: (clients: McpClient[]) => void): Promise<() => void>;
+}
+
+export interface McpSwitch {
+  enabled(): boolean;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface McpHostDeps {
+  platform: McpPlatform;
+  enabled: McpSwitch;
+  context: Omit<ToolContext, 'clientName'>;
+}
+
+export function startMcpHost({ platform, enabled, context }: McpHostDeps): () => void {
+  let on = false;
+  let disposed = false;
+  let unlisten: Array<() => void> = [];
+  let queue: Promise<unknown> = Promise.resolve();
+  /** Starts and stops run in order, so a stop can never land before the start it undoes. */
+  let lifecycle: Promise<unknown> = Promise.resolve();
+  /** Bumped on every change of the switch: a start that resolves after a stop is undone. */
+  let generation = 0;
+
+  const names = new Map<number, string>();
+  const setStatus = (patch: Partial<ReturnType<typeof useMcpStatus.getState>>) => useMcpStatus.setState(patch);
+
+  const answer = (call: McpCall) => {
+    queue = queue
+      .then(async () => {
+        const ctx: ToolContext = { ...context, clientName: names.get(call.conn) };
+        const line = await handleMcpMessage(call.message, ctx);
+        if (line !== null) await platform.reply(call.conn, line);
+      })
+      .catch(() => undefined);
+  };
+
+  const clients = (list: McpClient[]) => {
+    names.clear();
+    for (const c of list) names.set(c.conn, clientLabel(c.name));
+    setStatus({ clients: list });
+  };
+
+  const turnOn = async (mine: number) => {
+    if (mine !== generation || disposed) return;
+    const listeners = await Promise.all([platform.onCall(answer), platform.onClients(clients)]);
+    if (mine !== generation || disposed) return listeners.forEach((u) => u());
+    unlisten = listeners;
+    try {
+      const started = await platform.start(JSON.stringify(toolList()));
+      if (mine !== generation || disposed) return;
+      clients(started.clients);
+      setStatus({ running: true, binary: started.binary, problem: undefined, detail: undefined });
+    } catch (cause) {
+      if (mine !== generation || disposed) return;
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      setStatus({ ...OFF, problem: detail === 'already-running' ? 'otherWindow' : 'failed', detail });
+    }
+  };
+
+  const turnOff = async () => {
+    unlisten.forEach((u) => u());
+    unlisten = [];
+    names.clear();
+    useMcpStatus.setState(OFF, true);
+    await platform.stop().catch(() => undefined);
+  };
+
+  const sync = () => {
+    const want = !disposed && enabled.enabled();
+    if (want === on) return;
+    on = want;
+    const mine = ++generation;
+    lifecycle = lifecycle.then(() => (want ? turnOn(mine) : turnOff())).catch(() => undefined);
+  };
+
+  const unsubscribe = enabled.subscribe(sync);
+  sync();
+  return () => {
+    disposed = true;
+    unsubscribe();
+    sync();
+  };
+}

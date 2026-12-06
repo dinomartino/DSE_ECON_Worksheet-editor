@@ -15,6 +15,7 @@ import { guardStrayFileDrops } from '@/platform/fileDropGuard';
 import { NewerDocumentError, stringifyWorksheet, worksheetStore, type WorksheetStore } from '@/storage';
 import { setSyncPause, whileSyncPaused } from '@/sync/syncPause';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { MCP_ENABLED } from '@/mcp/flag';
 
 /**
  * Client-only host for the editor.
@@ -182,6 +183,24 @@ export function EditorHost() {
     return () => {
       left = true;
       setSyncPause(undefined);
+      stop?.();
+    };
+  }, []);
+
+  // The teacher's own AI app (k-0759): desktop, develop builds, and only while its Settings
+  // switch is on (`mcp/host.ts`). Tools act on the open paper, so they read `editorOpen`.
+  useEffect(() => {
+    if (!isDesktop() || !MCP_ENABLED) return;
+    let stop: (() => void) | undefined;
+    let left = false;
+    void import('@/mcp/desktopHost')
+      .then(({ startDesktopMcpHost }) => {
+        if (left) return;
+        stop = startDesktopMcpHost({ isEditorOpen: () => editorOpen.current });
+      })
+      .catch(() => undefined);
+    return () => {
+      left = true;
       stop?.();
     };
   }, []);

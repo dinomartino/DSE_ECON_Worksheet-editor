@@ -97,6 +97,9 @@ fn main() {
         "library_unwatch",
         "ocr_status",
         "ocr_image",
+        "mcp_start",
+        "mcp_reply",
+        "mcp_stop",
       ])),
   )
   .expect("failed to run tauri-build");

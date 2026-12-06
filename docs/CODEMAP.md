@@ -776,6 +776,19 @@ Invariants:
 - Nothing reaches the document before Replace; Replace is one `commit`, refused when the picture changed (`stampOf`); the picture is kept whole and never printed.
 - No file here edits `src/diagramGen/`; it reuses its spec, compiler and drawing checks.
 
+## mcp — Your AI app: a local MCP server (k-0759; develop builds only)
+
+The teacher's AI app launches `<app> --mcp`; tools run in the page against the editor store. Design, clients, hand test: `docs/design/local-mcp.md`.
+
+- Rust: `src-tauri/src/mcp/bridge.rs:Bridge` (stdio side, answers `initialize`/`ping`, `NOT_OPEN` when the app is closed) · `src-tauri/src/mcp/relay.rs:Relay` (socket/pipe, token, `already-running`) · `src-tauri/src/mcp/commands.rs:mcp_start` / `:mcp_reply` / `:mcp_stop` · `src-tauri/src/mcp/paths.rs:default_dir`
+- Page: `src/mcp/host.ts:startMcpHost` (switch → relay, calls in order) · `src/mcp/server.ts:handleMcpMessage` · `src/mcp/tools/index.ts:MCP_TOOLS` · `src/mcp/status.ts:useMcpStatus` · `src/platform/mcp.ts:mcpStart`
+- Settings: `src/settings/mcp.ts:MCP_SETTINGS` · `src/components/settings/sections/mcpSection/McpSection.tsx` · Connect steps `src/mcp/connect.ts:connectStep`
+- Harness: `scripts/mcp-harness.test.ts` (plays the window for a real client)
+
+Invariants:
+- No TCP listener; the relay starts only from the switch (off by default); a connection without the start's token is refused.
+- Hidden outside develop builds (`src/mcp/flag.ts:MCP_ENABLED`).
+
 ## import — Import from Word or PDF (D1), the engine
 
 `docs/design/paste-import.md` (§ 10 As built). Pure: no React, no store, no DOM (the PDF reader's optional figure crops aside).

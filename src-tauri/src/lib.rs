@@ -2,6 +2,7 @@
 pub mod bundle_rename;
 pub mod cloud;
 pub mod library;
+pub mod mcp;
 pub mod ocr;
 pub mod pdf;
 pub mod secrets;
@@ -30,10 +31,14 @@ pub fn run() {
       library::library_watch,
       library::library_unwatch,
       ocr::ocr_status,
-      ocr::ocr_image
+      ocr::ocr_image,
+      mcp::commands::mcp_start,
+      mcp::commands::mcp_reply,
+      mcp::commands::mcp_stop
     ])
     .manage(library::LibraryState::default())
     .manage(ocr::OcrState::default())
+    .manage(mcp::commands::McpState::default())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_opener::init())

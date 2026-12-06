@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { McpCall, McpClient } from '@/platform/mcp';
+import { startMcpHost, type McpPlatform } from './host';
+import { OFF, useMcpStatus } from './status';
+import { openInStore, samplePaper } from './testKit';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function fakeSwitch(initial: boolean) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    enabled: () => value,
+    subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
+    set(next: boolean) {
+      value = next;
+      listeners.forEach((l) => l());
+    },
+  };
+}
+
+function fakePlatform(opts: { startError?: string } = {}) {
+  let onCall: ((c: McpCall) => void) | undefined;
+  let onClients: ((c: McpClient[]) => void) | undefined;
+  const replies: Array<{ conn: number; message: unknown }> = [];
+  const platform: McpPlatform & { calls: string[] } = {
+    calls: [],
+    start: vi.fn(async (tools: string) => {
+      platform.calls.push('start');
+      JSON.parse(tools);
+      if (opts.startError) throw new Error(opts.startError);
+      return { binary: '/app/econ-worksheet', clients: [] };
+    }),
+    stop: vi.fn(async () => void platform.calls.push('stop')),
+    reply: vi.fn(async (conn: number, message: string) => (replies.push({ conn, message: JSON.parse(message) }), true)),
+    onCall: async (h) => ((onCall = h), () => (onCall = undefined)),
+    onClients: async (h) => ((onClients = h), () => (onClients = undefined)),
+  };
+  return { platform, replies, call: (c: McpCall) => onCall?.(c), clients: (c: McpClient[]) => onClients?.(c), listening: () => !!onCall };
+}
+
+const context = () => {
+  const ctx = openInStore(samplePaper());
+  return { state: ctx.state, editorOpen: ctx.editorOpen };
+};
+
+afterEach(() => useMcpStatus.setState(OFF, true));
+
+describe('MCP host', () => {
+  it('does nothing while the switch is off', async () => {
+    const fake = fakePlatform();
+    const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(false), context: context() });
+    await flush();
+    expect(fake.platform.start).not.toHaveBeenCalled();
+    expect(fake.listening()).toBe(false);
+    stop();
+  });
+
+  it('starts with the tool list, answers calls, shows clients, and stops when switched off', async () => {
+    const fake = fakePlatform();
+    const sw = fakeSwitch(true);
+    const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+    await flush();
+    const tools = JSON.parse(vi.mocked(fake.platform.start).mock.calls[0]![0]);
+    expect(tools.map((t: { name: string }) => t.name)).toContain('get_paper');
+    expect(useMcpStatus.getState()).toMatchObject({ running: true, binary: '/app/econ-worksheet' });
+
+    fake.clients([{ conn: 1, name: 'claude-ai', version: '1' }]);
+    expect(useMcpStatus.getState().clients).toHaveLength(1);
+    fake.call({ conn: 1, message: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'get_paper' } }) });
+    fake.call({ conn: 1, message: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled' }) });
+    await flush();
+    await flush();
+    expect(fake.replies).toHaveLength(1);
+    expect(fake.replies[0]).toMatchObject({ conn: 1, message: { id: 9 } });
+
+    sw.set(false);
+    await flush();
+    expect(fake.platform.calls).toEqual(['start', 'stop']);
+    expect(fake.listening()).toBe(false);
+    expect(useMcpStatus.getState()).toEqual(OFF);
+    stop();
+  });
+
+  it('answers calls one at a time, in order', async () => {
+    const fake = fakePlatform();
+    const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context() });
+    await flush();
+    for (let id = 1; id <= 5; id++) {
+      fake.call({ conn: 2, message: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'get_paper' } }) });
+    }
+    for (let i = 0; i < 10; i++) await flush();
+    expect(fake.replies.map((r) => (r.message as { id: number }).id)).toEqual([1, 2, 3, 4, 5]);
+    stop();
+  });
+
+  it('a quick on-off-on keeps order: the relay ends up running once', async () => {
+    const fake = fakePlatform();
+    const sw = fakeSwitch(false);
+    const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+    sw.set(true);
+    sw.set(false);
+    sw.set(true);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(fake.platform.calls.at(-1)).toBe('start');
+    expect(useMcpStatus.getState().running).toBe(true);
+    stop();
+  });
+
+  it('stops the relay when the editor host goes away', async () => {
+    const fake = fakePlatform();
+    const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context() });
+    await flush();
+    stop();
+    await flush();
+    expect(fake.platform.calls).toEqual(['start', 'stop']);
+  });
+
+  it('says another window has it, or that it failed', async () => {
+    const other = fakePlatform({ startError: 'already-running' });
+    const stopA = startMcpHost({ platform: other.platform, enabled: fakeSwitch(true), context: context() });
+    await flush();
+    await flush();
+    expect(useMcpStatus.getState()).toMatchObject({ running: false, problem: 'otherWindow' });
+    stopA();
+    await flush();
+    const broken = fakePlatform({ startError: 'socket path too long' });
+    const stopB = startMcpHost({ platform: broken.platform, enabled: fakeSwitch(true), context: context() });
+    await flush();
+    await flush();
+    expect(useMcpStatus.getState()).toMatchObject({ problem: 'failed', detail: 'socket path too long' });
+    stopB();
+  });
+});

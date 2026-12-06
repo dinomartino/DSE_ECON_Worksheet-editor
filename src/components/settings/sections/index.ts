@@ -6,3 +6,4 @@ import './language';
 import './watermarks';
 import './storage';
 import './pastPapers';
+import './mcp';
