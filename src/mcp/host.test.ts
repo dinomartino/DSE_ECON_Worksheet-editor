@@ -94,6 +94,26 @@ describe('MCP host', () => {
     stop();
   });
 
+  it('tells the editor which app made a change', async () => {
+    const fake = fakePlatform();
+    const seen: string[] = [];
+    const base = context();
+    const stop = startMcpHost({
+      platform: fake.platform,
+      enabled: fakeSwitch(true),
+      context: { ...base, onChange: (change, _committed, client) => seen.push(`${client}:${change.kind}`) },
+    });
+    await flush();
+    fake.clients([{ conn: 4, name: 'codex-mcp-client', version: '1' }]);
+    fake.call({
+      conn: 4,
+      message: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'set_topic_scope', arguments: { topics: ['C'] } } }),
+    });
+    for (let i = 0; i < 5; i++) await flush();
+    expect(seen).toEqual(['Codex:scope']);
+    stop();
+  });
+
   it('answers calls one at a time, in order', async () => {
     const fake = fakePlatform();
     const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context() });

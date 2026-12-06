@@ -37,6 +37,24 @@ export const MCP_MESSAGES = defineMessages({
   copied: { en: 'Copied', zh: '已複製' },
   chip: { en: (name: string) => `${name} connected`, zh: (name: string) => `已連接 ${name}` },
   disconnect: { en: 'Disconnect', zh: '中斷連接' },
+  undo: { en: 'Undo', zh: '復原' },
+  addedNotice: {
+    en: (name: string, which: string) => `${name} added ${which}.`,
+    zh: (name: string, which: string) => `${name} 加入了${which}。`,
+  },
+  editedNotice: {
+    en: (name: string, where: string) => `${name} changed ${where}.`,
+    zh: (name: string, where: string) => `${name} 修改了${where}。`,
+  },
+  topicsNotice: {
+    en: (name: string, which: string) => `${name} changed the topics of ${which}.`,
+    zh: (name: string, which: string) => `${name} 修改了${which}的課題。`,
+  },
+  scopeNotice: { en: (name: string) => `${name} changed the paper's topic scope.`, zh: (name: string) => `${name} 修改了試卷的課題範圍。` },
+  questionRef: { en: (n: number) => `Q${n}`, zh: (n: number) => `第 ${n} 題` },
+  questionRange: { en: (a: number, b: number) => `Q${a}–Q${b}`, zh: (a: number, b: number) => `第 ${a}–${b} 題` },
+  questionsCount: { en: (n: number) => `${n} questions`, zh: (n: number) => `${n} 題` },
+  aText: { en: 'a text', zh: '一段文字' },
   connectedNotice: {
     en: (name: string) => `${name} is connected to Econ Studio. It can read and edit the open paper.`,
     zh: (name: string) => `${name} 已連接 Econ Studio，可讀取及修改開啟中的試卷。`,

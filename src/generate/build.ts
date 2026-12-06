@@ -49,7 +49,7 @@ function schemeOf(part: PartDraft): MarkScheme | undefined {
   return { routes: [{ ...createMarkRoute(), groups: [createMarkGroup(points)] }] };
 }
 
-function fillStructured(draft: StructuredDraft, recipe: Recipe, source: ContentBlock[]): QuestionBuild['fill'] {
+export function fillStructured(draft: StructuredDraft, recipe: Recipe, source: ContentBlock[]): QuestionBuild['fill'] {
   return (fresh) => {
     const q = fresh as StructuredQuestion;
     const parts = draft.parts.map((p): QuestionPart => {

@@ -2,7 +2,8 @@ import type { McpCall, McpClient, McpStarted } from '@/platform/mcp';
 import { clientLabel } from './clientNames';
 import { handleMcpMessage, toolList } from './server';
 import { OFF, useMcpStatus } from './status';
-import type { ToolContext } from './types';
+import type { Worksheet } from '@/model/types';
+import type { McpChange, ToolContext } from './types';
 
 /**
  * Runs the page half while the Settings switch is on (k-0759): starts the relay with the
@@ -28,7 +29,10 @@ export interface McpSwitch {
 export interface McpHostDeps {
   platform: McpPlatform;
   enabled: McpSwitch;
-  context: Omit<ToolContext, 'clientName'>;
+  /** `onChange` also gets the label of the app that made the change (the host knows which). */
+  context: Omit<ToolContext, 'clientName' | 'onChange'> & {
+    onChange?(change: McpChange, committed: Worksheet, client: string): void;
+  };
   /** An AI app just connected (its label): the editor says so, with Disconnect. */
   onConnected?: (label: string) => void;
 }
@@ -49,7 +53,13 @@ export function startMcpHost({ platform, enabled, context, onConnected }: McpHos
   const answer = (call: McpCall) => {
     queue = queue
       .then(async () => {
-        const ctx: ToolContext = { ...context, clientName: names.get(call.conn) };
+        const client = names.get(call.conn) ?? clientLabel('');
+        const { onChange, ...rest } = context;
+        const ctx: ToolContext = {
+          ...rest,
+          clientName: client,
+          ...(onChange ? { onChange: (change: McpChange, committed: Worksheet) => onChange(change, committed, client) } : {}),
+        };
         const line = await handleMcpMessage(call.message, ctx);
         if (line !== null) await platform.reply(call.conn, line);
       })

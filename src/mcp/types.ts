@@ -3,6 +3,13 @@ import type { useWorksheetStore } from '@/store/worksheetStore';
 /** The editor's store, as the tools see it. */
 export type EditorState = ReturnType<typeof useWorksheetStore.getState>;
 
+/** A change a write tool made, for the editor's notice ("Claude added Q5–Q6 · Undo"). */
+export type McpChange =
+  | { kind: 'added'; numbers: number[] }
+  | { kind: 'edited'; number?: number; place?: string }
+  | { kind: 'topics'; number: number }
+  | { kind: 'scope' };
+
 /** What a tool reads the editor through. Tests pass their own. */
 export interface ToolContext {
   state(): EditorState;
@@ -10,6 +17,8 @@ export interface ToolContext {
   editorOpen(): boolean;
   /** The connected client's name, for the notice ("Claude added Q12"). */
   clientName?: string;
+  /** After a write: `committed` is the document it produced (Undo applies while it is on top). */
+  onChange?(change: McpChange, committed: EditorState['worksheet']): void;
 }
 
 export interface TextContent {

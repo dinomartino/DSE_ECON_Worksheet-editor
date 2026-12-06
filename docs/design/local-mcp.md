@@ -41,6 +41,17 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
   letter; a number shared by two sections asks for the id, `src/mcp/tools/find.ts:findQuestion`),
   `list_topics` (codes, names, in scope), `get_style_guide` (`DSE_STYLE_PROFILE`),
   `check_questions` (`checkDseStyle` + the EDB term check, `termResultFromSlots`; no AI).
+  Write (phase 2), each one `commit` = one ⌘Z, refused on a read-only paper
+  (`src/mcp/tools/write.ts:refusal`), followed by `ToolContext.onChange` → the notice with Undo
+  (`src/components/mcp/notices.ts:changeNotice`, Undo only while that change is on top):
+  `add_questions` (the studio's drafts: `src/generate/validate.ts:draftOf` + `:checkDraft`, built
+  by `src/generate/build.ts:fillMcq` / `:fillStructured`, MC stems through
+  `src/questionStudio/stemTable.ts:stemBlocks`; `aiMade`, known topic codes only; a draft that fails
+  a basic check is left out and named; both languages kept, the toolbar's EN / 中文 being a view;
+  at most 10 per call), `edit_text` (`applyTranslations`' stale guard on `expected`; a whole-text
+  style is carried, mixed inline formatting refused: `src/mcp/tools/editText.ts:carriedStyle`),
+  `set_topics` (`src/components/editor/topicSync.ts:setQuestionTopics`, free tags kept),
+  `set_topic_scope` (`withTopicScope` in one commit). Undo proof: `src/mcp/tools/undo.property.test.ts`.
 - Seen by the teacher: `src/components/mcp/McpChip.tsx:McpChip` on the bar from 1440 px (the
   bar is full below that: Export would be pushed off), and below that the notice on connecting
   (`src/mcp/desktopHost.ts`), each with Disconnect (the switch off).
