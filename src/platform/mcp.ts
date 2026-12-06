@@ -53,3 +53,42 @@ async function on<T>(event: string, handler: (payload: T) => void): Promise<() =
 
 export const onMcpCall = (handler: (call: McpCall) => void) => on<McpCall>(MCP_CALL_EVENT, handler);
 export const onMcpClients = (handler: (clients: McpClient[]) => void) => on<McpClient[]>(MCP_CLIENTS_EVENT, handler);
+
+/** One-click Connect (`src-tauri/src/mcp/connect.rs`): ids Rust accepts. Claude Code is copy-command only. */
+export type OneClickClient = 'claudeDesktop' | 'antigravity' | 'codex';
+
+export type McpClientState =
+  | { state: 'notInstalled' }
+  | { state: 'absent' }
+  | { state: 'connected' }
+  | { state: 'other'; command: string | null; exists: boolean }
+  | { state: 'unreadable'; reason: string };
+
+export type McpClientStatus = McpClientState & {
+  client: OneClickClient;
+  /** The app's config file on this computer. */
+  file: string;
+};
+
+/** Why Rust left the file alone (rejects with this object). */
+export type McpConnectRefusal =
+  | { code: 'notInstalled' }
+  | { code: 'unreadable'; reason: string }
+  | { code: 'appLocation' }
+  | { code: 'io'; message: string };
+
+export async function mcpClients(): Promise<McpClientStatus[]> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<McpClientStatus[]>('mcp_clients');
+}
+
+/** Write our entry into the app's config file (the old file kept as `<file>.econ-studio.bak`). */
+export async function mcpConnect(client: OneClickClient): Promise<McpClientStatus> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<McpClientStatus>('mcp_connect', { client });
+}
+
+export async function mcpDisconnect(client: OneClickClient): Promise<McpClientStatus> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<McpClientStatus>('mcp_disconnect', { client });
+}

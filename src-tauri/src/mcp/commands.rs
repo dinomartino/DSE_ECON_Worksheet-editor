@@ -2,6 +2,7 @@
 //! or Disconnect). Each client line reaches the page as an `mcp-call` event; the page answers
 //! with `mcp_reply`. `mcp-clients` says who is connected, for the chip.
 
+use super::connect::{self, Client, Env, Refusal, State as ClientState, Status};
 use super::paths;
 use super::relay::{self, ClientInfo, Relay, RelayEvents};
 use serde::Serialize;
@@ -72,4 +73,46 @@ pub async fn mcp_stop(state: State<'_, McpState>) -> Result<(), String> {
     relay.stop();
   }
   Ok(())
+}
+
+fn located(client: &str) -> Result<(Client, connect::Location), Refusal> {
+  let client = Client::parse(client).ok_or(Refusal::Io { message: "unknown app".into() })?;
+  let loc = connect::location(client, &Env::from_process()).ok_or(Refusal::NotInstalled)?;
+  Ok((client, loc))
+}
+
+fn status_of(client: Client, loc: &connect::Location, state: ClientState) -> Status {
+  Status { client, file: loc.file.to_string_lossy().into_owned(), state }
+}
+
+fn binary_or_refusal() -> Result<String, Refusal> {
+  binary_path().map_err(|message| Refusal::Io { message })
+}
+
+/// Each AI app's config file and what our entry in it says (Settings → Your AI app).
+#[tauri::command]
+pub async fn mcp_clients() -> Result<Vec<Status>, Refusal> {
+  let binary = binary_or_refusal()?;
+  let env = Env::from_process();
+  Ok(
+    Client::ALL
+      .iter()
+      .filter_map(|&c| connect::location(c, &env).map(|loc| status_of(c, &loc, connect::status(c, &loc, &binary))))
+      .collect(),
+  )
+}
+
+/// One click: write our entry into the app's config (backup first). Never any other file.
+#[tauri::command]
+pub async fn mcp_connect(client: String) -> Result<Status, Refusal> {
+  let (client, loc) = located(&client)?;
+  let state = connect::connect(client, &loc, &binary_or_refusal()?)?;
+  Ok(status_of(client, &loc, state))
+}
+
+#[tauri::command]
+pub async fn mcp_disconnect(client: String) -> Result<Status, Refusal> {
+  let (client, loc) = located(&client)?;
+  let state = connect::disconnect(client, &loc, &binary_or_refusal()?)?;
+  Ok(status_of(client, &loc, state))
 }

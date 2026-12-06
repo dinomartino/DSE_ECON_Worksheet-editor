@@ -9,6 +9,8 @@
 
 pub mod bridge;
 pub mod commands;
+pub mod config;
+pub mod connect;
 pub mod line;
 pub mod paths;
 pub mod relay;

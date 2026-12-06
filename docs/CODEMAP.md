@@ -783,6 +783,8 @@ The teacher's AI app launches `<app> --mcp`; tools run in the page against the e
 - Rust: `src-tauri/src/mcp/bridge.rs:Bridge` (stdio side, answers `initialize`/`ping`, `NOT_OPEN` when the app is closed) · `src-tauri/src/mcp/relay.rs:Relay` (socket/pipe, token, `already-running`) · `src-tauri/src/mcp/commands.rs:mcp_start` / `:mcp_reply` / `:mcp_stop` · `src-tauri/src/mcp/paths.rs:default_dir`
 - Page: `src/mcp/host.ts:startMcpHost` (switch → relay, calls in order) · `src/mcp/server.ts:handleMcpMessage` · `src/mcp/tools/index.ts:MCP_TOOLS` · `src/mcp/status.ts:useMcpStatus` · `src/platform/mcp.ts:mcpStart`
 - Settings: `src/settings/mcp.ts:MCP_SETTINGS` · `src/components/settings/sections/mcpSection/McpSection.tsx` · Connect steps `src/mcp/connect.ts:connectStep`
+- One-click Connect: `src-tauri/src/mcp/connect.rs:connect` / `:disconnect` (fixed file per app, `.econ-studio.bak`, refuses an unparsable file) · `src-tauri/src/mcp/config.rs:json_connect` / `:toml_connect` (text-level, one entry) · `src-tauri/src/mcp/commands.rs:mcp_clients` · `src/mcp/oneClick.ts:rowOf` / `:repairMoved`
+- Tools beyond the editor: `src/mcp/tools/coverage.ts:saveCoverage` (paid check's `validatePicks` + `keepCoverageReport`) · `src/mcp/tools/searchBank.ts:searchBank` (`searchRows`, `matchItem`); wired in `src/mcp/desktopHost.ts`
 - Harness: `scripts/mcp-harness.test.ts` (plays the window for a real client)
 
 Invariants:

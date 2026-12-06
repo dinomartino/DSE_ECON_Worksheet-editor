@@ -27,5 +27,7 @@ export function changeNotice(change: McpChange, name: string, m: M): string {
       return m.topicsNotice(name, m.questionRef(change.number));
     case 'scope':
       return m.scopeNotice(name);
+    case 'coverage':
+      return m.coverageNotice(name, change.hit, change.of);
   }
 }

@@ -32,6 +32,14 @@ await page.addInitScript(
         if (cmd === 'mcp_start')
           return { binary: '/Applications/Econ Studio.app/Contents/MacOS/econ-worksheet', clients: [{ conn: 1, name: 'claude-ai', version: '1' }] };
         if (cmd === 'mcp_stop' || cmd === 'mcp_reply') return null;
+        // One-click rows (phase 3): one of each state worth seeing.
+        if (cmd === 'mcp_clients')
+          return [
+            { client: 'claudeDesktop', file: '/Users/teacher/Library/Application Support/Claude/claude_desktop_config.json', state: 'connected' },
+            { client: 'antigravity', file: '/Users/teacher/.gemini/config/mcp_config.json', state: 'other', command: '/Volumes/Econ Studio/econ-worksheet', exists: false },
+            { client: 'codex', file: '/Users/teacher/.codex/config.toml', state: 'absent' },
+          ];
+        if (cmd === 'mcp_connect' || cmd === 'mcp_disconnect') throw { code: 'appLocation' };
         if (cmd === 'plugin:event|listen') return next++;
         if (cmd === 'plugin:event|unlisten') return null;
         throw new Error(`not in this shot: ${cmd}`);

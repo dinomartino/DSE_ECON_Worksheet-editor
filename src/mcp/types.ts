@@ -1,3 +1,6 @@
+import type { BankRow } from '@/library/types';
+import type { SavedCoverageReport } from '@/model/types';
+import type { SearchRow, TopicEntry } from '@/pastpapers/pack';
 import type { useWorksheetStore } from '@/store/worksheetStore';
 
 /** The editor's store, as the tools see it. */
@@ -8,7 +11,21 @@ export type McpChange =
   | { kind: 'added'; numbers: number[] }
   | { kind: 'edited'; number?: number; place?: string }
   | { kind: 'topics'; number: number }
-  | { kind: 'scope' };
+  | { kind: 'scope' }
+  /** A coverage check kept with the paper; Undo deletes it again. */
+  | { kind: 'coverage'; record: SavedCoverageReport; hit: number; of: number };
+
+/** Keeping and deleting a coverage check (`store/coverageReports.ts`); tests pass a fake. */
+export interface CoverageKeeper {
+  keep(record: SavedCoverageReport): Promise<boolean>;
+}
+
+/** The teacher's own questions and the Past paper bank's search list, as `search_bank` reads them. */
+export interface BankAccess {
+  mine(): Promise<readonly BankRow[]>;
+  /** `undefined`: the Past paper bank could not be opened (offline, never downloaded). */
+  past(): Promise<{ rows: readonly SearchRow[]; topics: readonly TopicEntry[] } | undefined>;
+}
 
 /** What a tool reads the editor through. Tests pass their own. */
 export interface ToolContext {
@@ -19,6 +36,8 @@ export interface ToolContext {
   clientName?: string;
   /** After a write: `committed` is the document it produced (Undo applies while it is on top). */
   onChange?(change: McpChange, committed: EditorState['worksheet']): void;
+  coverage?: CoverageKeeper;
+  bank?: BankAccess;
 }
 
 export interface TextContent {

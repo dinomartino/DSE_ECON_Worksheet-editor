@@ -17,7 +17,9 @@ import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { describe, it } from 'vitest';
 import { handleMcpMessage, toolList } from '@/mcp/server';
+import { rowsOf } from '@/library/indexer';
 import { openInStore, samplePaper } from '@/mcp/testKit';
+import { keepCoverageReport } from '@/store/coverageReports';
 import { useWorksheetStore } from '@/store/worksheetStore';
 
 const dir = process.env.MCP_HARNESS_DIR ?? '';
@@ -31,7 +33,13 @@ describe.skipIf(!dir)('MCP harness (hand-run)', () => {
     const socketPath = path.join(dir, 's.sock');
     rmSync(socketPath, { force: true });
     writeFileSync(path.join(dir, 'tools.json'), JSON.stringify(toolList()), { mode: 0o600 });
-    const ctx = openInStore(samplePaper());
+    const paper = samplePaper();
+    const ctx = {
+      ...openInStore(paper),
+      // Kept in the store only (no disk); the bank is the sample paper, past papers not downloaded.
+      coverage: { keep: (record: Parameters<typeof keepCoverageReport>[0]) => keepCoverageReport(record, { load: async () => paper, save: async () => undefined }) },
+      bank: { mine: async () => rowsOf(paper), past: async () => undefined },
+    };
 
     const serve = (socket: Socket) => {
       let greeted = false;

@@ -1,3 +1,4 @@
+import type { SavedCoverageReport } from '@/model/types';
 import { describe, expect, it } from 'vitest';
 import { resolveMessages } from '@/i18n/catalogue';
 import { MCP_MESSAGES } from './messages';
@@ -16,5 +17,13 @@ describe('changeNotice', () => {
     expect(changeNotice({ kind: 'topics', number: 4 }, 'Antigravity', en)).toBe('Antigravity changed the topics of Q4.');
     expect(changeNotice({ kind: 'scope' }, 'Claude', en)).toBe("Claude changed the paper's topic scope.");
     expect(changeNotice({ kind: 'added', numbers: [5, 6] }, 'Claude', zh)).toBe('Claude 加入了第 5–6 題。');
+  });
+
+  it('a kept coverage check says its headline', () => {
+    const record = {} as SavedCoverageReport;
+    expect(changeNotice({ kind: 'coverage', record, hit: 31, of: 49 }, 'Codex', en)).toBe(
+      'Codex saved a syllabus coverage check: 31 of 49 key points tested.',
+    );
+    expect(changeNotice({ kind: 'coverage', record, hit: 31, of: 49 }, 'Codex', zh)).toBe('Codex 儲存了課程覆蓋檢查：涵蓋 49 個重點中的 31 個。');
   });
 });

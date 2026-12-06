@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { OFF, type McpStatus } from '@/mcp/status';
-import { McpSectionView } from '@/components/settings/sections/mcpSection/McpSection';
+import { McpSectionView, type OneClickProps } from '@/components/settings/sections/mcpSection/McpSection';
+import type { McpClientStatus } from '@/platform/mcp';
 import { McpChipView } from './McpChip';
 
 const chip = (s: Pick<McpStatus, 'running' | 'clients'>) => renderToStaticMarkup(<McpChipView {...s} />);
@@ -38,4 +39,57 @@ describe('Settings → Your AI app', () => {
     expect(html).toContain('claude mcp add --scope user econ-studio');
     expect(html).toContain('On · no AI app connected yet');
   });
+
+  const BIN = '/Applications/Econ Studio.app/Contents/MacOS/econ-worksheet';
+  const onePane = (props: OneClickProps) =>
+    renderToStaticMarkup(
+      <McpSectionView desktop enabled onEnabled={() => {}} status={{ running: true, binary: BIN, clients: [] }} {...props} />,
+    );
+  const rowHtml = (html: string, client: string) => {
+    const start = html.indexOf(`data-mcp-client="${client}"`);
+    return html.slice(start, html.indexOf('</li>', start));
+  };
+
+  it('one-click rows: Connect, Disconnect, Update, refusals, and the steps by hand', () => {
+    const clients: McpClientStatus[] = [
+      { client: 'claudeDesktop', file: '/Users/t/Library/Application Support/Claude/claude_desktop_config.json', state: 'absent' },
+      { client: 'antigravity', file: '/Users/t/.gemini/config/mcp_config.json', state: 'other', command: '/gone', exists: false },
+      { client: 'codex', file: '/Users/t/.codex/config.toml', state: 'connected' },
+    ];
+    const html = onePane({ clients, refusals: { claudeDesktop: { code: 'appLocation' } } });
+    const claude = rowHtml(html, 'claudeDesktop');
+    expect(claude).toContain('>Connect<');
+    expect(claude).toContain('Move Econ Studio to your Applications folder');
+    expect(claude).toContain('claude_desktop_config.json.econ-studio.bak');
+    expect(claude).toContain('Add it by hand');
+    expect(claude).toContain('&quot;--mcp&quot;');
+    const agy = rowHtml(html, 'antigravity');
+    expect(agy).toContain('>Update<');
+    expect(agy).toContain('>Disconnect<');
+    expect(agy).toContain('old copy of Econ Studio that is gone');
+    const codex = rowHtml(html, 'codex');
+    expect(codex).toContain('Connected. Restart the app if it is open.');
+    expect(codex).toContain('>Disconnect<');
+    expect(codex).not.toContain('>Connect<');
+    // Claude Code stays a command to copy.
+    expect(html).not.toContain('data-mcp-client="claudeCode"');
+    expect(html).toContain('claude mcp add --scope user econ-studio');
+  });
+
+  it('a busy row says so; an unreadable or missing app offers no write', () => {
+    const html = onePane({
+      clients: [
+        { client: 'claudeDesktop', file: '/c.json', state: 'unreadable', reason: 'x' },
+        { client: 'antigravity', file: '/a.json', state: 'notInstalled' },
+        { client: 'codex', file: '/x.toml', state: 'absent' },
+      ],
+      busy: 'codex',
+    });
+    expect(rowHtml(html, 'claudeDesktop')).toContain('left it alone');
+    expect(rowHtml(html, 'claudeDesktop')).not.toMatch(/>(Connect|Update|Disconnect)</);
+    expect(rowHtml(html, 'antigravity')).toContain('Not found on this computer');
+    expect(rowHtml(html, 'antigravity')).not.toContain('econ-studio.bak');
+    expect(rowHtml(html, 'codex')).toContain('Working…');
+  });
 });
+

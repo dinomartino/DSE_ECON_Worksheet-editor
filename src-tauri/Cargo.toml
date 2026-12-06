@@ -42,6 +42,9 @@ sha2 = "0.10"
 notify = "8"
 notify-debouncer-full = "0.6"
 getrandom = "0.3"
+# One-click Connect (`src/mcp/connect.rs`, k-0759): edits Codex's config.toml keeping its comments
+# and layout; the version the build tree already has.
+toml_edit = "0.25"
 # Offline OCR (`src/ocr`): PP-OCRv6 small on ONNX Runtime, linked statically (no dylib in the
 # bundle). rc.10 pins ONNX Runtime 1.22.0, the last pyke static build that includes Intel Macs.
 # CI vendors the same archives through ORT_LIB_LOCATION (`scripts/fetch-onnxruntime.mjs`);
