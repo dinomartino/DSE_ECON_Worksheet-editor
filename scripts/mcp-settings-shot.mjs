@@ -3,7 +3,9 @@
  * desktop-only, so this fakes the Tauri bridge in the page: `mcp_start` answers with a Mac
  * path and one connected client; every other command fails, as with no library folder.
  *
- *   node scripts/mcp-settings-shot.mjs <out.png> [--zh] [--off] [--port=3000]
+ *   node scripts/mcp-settings-shot.mjs <out.png> [--zh] [--off] [--chip] [--port=3000]
+ *
+ * `--chip`: open a new worksheet instead and capture the editor bar with the "Claude connected" chip.
  */
 import { chromium } from 'playwright-core';
 
@@ -11,10 +13,12 @@ const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? 'mcp-settings.png';
 const zh = args.includes('--zh');
 const off = args.includes('--off');
+const chip = args.includes('--chip');
+const width = Number(args.find((a) => a.startsWith('--width='))?.slice(8) ?? 1280);
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const page = await browser.newPage({ viewport: { width, height: 860 } });
 await page.addInitScript(
   ({ zh, off }) => {
     if (zh) localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: 'zh-HK', paper: 'en' }));
@@ -39,6 +43,20 @@ await page.addInitScript(
 );
 await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
+if (chip) {
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: zh ? '新增工作紙' : 'New worksheet', exact: true }).click();
+  await dialog.getByRole('radio', { name: zh ? /^課堂工作紙/ : /^Classroom worksheet/ }).click();
+  await dialog.getByLabel(zh ? '名稱' : 'Name', { exact: true }).fill('Unit 3 quiz');
+  await page.getByRole('button', { name: zh ? /建立工作紙/ : /Create worksheet/ }).click();
+  await page.locator('#print-root .paper').first().waitFor({ timeout: 15_000 });
+  if (!off) await page.locator('[data-mcp-chip]').waitFor({ state: 'attached', timeout: 10_000 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: OUT, clip: { x: 0, y: 0, width, height: args.includes('--full') ? 860 : 120 } });
+  await browser.close();
+  console.log(OUT);
+  process.exit(0);
+}
 await page.keyboard.press('Control+Comma');
 await page.getByRole('dialog').waitFor();
 await page.getByRole('dialog').getByText(zh ? '你的 AI 應用程式' : 'Your AI app', { exact: true }).first().click();

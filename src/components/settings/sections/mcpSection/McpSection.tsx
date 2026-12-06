@@ -8,6 +8,7 @@ import { CLIENT_IDS, CLIENT_NAMES, connectStep, osOf, type ConnectStep, type Os 
 import { useMcpStatus, type McpStatus } from '@/mcp/status';
 import { MCP_SETTINGS } from '@/settings/mcp';
 import { useSettings } from '@/settings/store';
+import type { SettingsSectionProps } from '@/settings/sections';
 
 /**
  * Settings → Your AI app (k-0759): "Let my AI app use Econ Studio", who is connected, and
@@ -61,18 +62,33 @@ function Step({ step }: { step: ConnectStep }) {
   );
 }
 
-export default function McpSection() {
-  const m = useMessages(MCP_MESSAGES);
+export default function McpSection({ env }: Pick<SettingsSectionProps, 'env'>) {
   const [{ enabled }, update] = useSettings(MCP_SETTINGS);
   const status = useMcpStatus();
+  return <McpSectionView desktop={env.desktop} enabled={enabled} onEnabled={(next) => update({ enabled: next })} status={status} />;
+}
+
+export function McpSectionView({
+  desktop,
+  enabled,
+  onEnabled,
+  status,
+}: {
+  desktop: boolean;
+  enabled: boolean;
+  onEnabled: (next: boolean) => void;
+  status: McpStatus;
+}) {
+  const m = useMessages(MCP_MESSAGES);
   const os = currentOs();
+  if (!desktop) return <p className="text-sm text-ink-muted">{m.desktopOnly}</p>;
   return (
     <div className="space-y-5">
       <label className="flex cursor-pointer items-start gap-2.5">
         <input
           type="checkbox"
           checked={enabled}
-          onChange={(e) => update({ enabled: e.target.checked })}
+          onChange={(e) => onEnabled(e.target.checked)}
           className="mt-0.5 size-4 accent-[var(--accent)]"
         />
         <span>

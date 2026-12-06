@@ -37,6 +37,13 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
 - `src/mcp/server.ts:handleMcpMessage` — JSON-RPC: `tools/list`, `tools/call` (a throwing tool
   is an `isError` result), `ping`; notifications get no reply.
 - Tools: `src/mcp/tools/index.ts:MCP_TOOLS`. Errors the AI may pass on carry English / 中文.
+  Read (phase 1): `get_paper` (outline), `get_question` (every text with its `path`, the MC
+  letter; a number shared by two sections asks for the id, `src/mcp/tools/find.ts:findQuestion`),
+  `list_topics` (codes, names, in scope), `get_style_guide` (`DSE_STYLE_PROFILE`),
+  `check_questions` (`checkDseStyle` + the EDB term check, `termResultFromSlots`; no AI).
+- Seen by the teacher: `src/components/mcp/McpChip.tsx:McpChip` on the bar from 1440 px (the
+  bar is full below that: Export would be pushed off), and below that the notice on connecting
+  (`src/mcp/desktopHost.ts`), each with Disconnect (the switch off).
 
 ## Clients (checked 2026-12-06)
 

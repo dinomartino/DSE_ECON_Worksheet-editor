@@ -82,6 +82,18 @@ describe('MCP host', () => {
     stop();
   });
 
+  it('says once when an AI app connects', async () => {
+    const fake = fakePlatform();
+    const said: string[] = [];
+    const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context(), onConnected: (l) => said.push(l) });
+    await flush();
+    fake.clients([{ conn: 1, name: 'claude-ai', version: '1' }]);
+    fake.clients([{ conn: 1, name: 'claude-ai', version: '1' }, { conn: 2, name: 'codex-mcp-client', version: '1' }]);
+    fake.clients([{ conn: 2, name: 'codex-mcp-client', version: '1' }]);
+    expect(said).toEqual(['Claude', 'Codex']);
+    stop();
+  });
+
   it('answers calls one at a time, in order', async () => {
     const fake = fakePlatform();
     const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context() });

@@ -35,6 +35,7 @@ import { useSyncFolderChosen } from '@/sync/syncView';
 import { holdHistoryNotices, type NoticeAction, type NoticeTone } from '@/store/notices';
 import { useNotices } from '@/components/ui/NoticeLayer';
 import { useSettingsSections } from '@/settings/sections';
+import { McpChip } from '@/components/mcp/McpChip';
 import { fillVerbFor, toolbarSettingsEntries } from '@/components/translate/translateMenu';
 import { openAi } from '@/assist/menuStore';
 import { collectTexts } from '@/model/textWalk';
@@ -452,6 +453,7 @@ export function Toolbar({
             onOpen={readOnly ? undefined : onOpenSettings}
           />
           <SaveStatus />
+          <McpChip />
         </span>
 
         {/* Every AI tool behind one door (⌘J); the untranslated count rides on it. */}

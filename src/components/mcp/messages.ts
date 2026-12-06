@@ -8,6 +8,10 @@ export const MCP_MESSAGES = defineMessages({
     en: 'Use the AI plan you already pay for. Your AI app reads and edits the open paper here; every change shows at once and ⌘Z (Ctrl+Z) undoes it.',
     zh: '使用你已付費的 AI 計劃。你的 AI 應用程式可讀取及修改這裏開啟的試卷；每項修改即時顯示，按 ⌘Z（Ctrl+Z）即可復原。',
   },
+  desktopOnly: {
+    en: 'Connecting your AI app works in the Econ Studio desktop app (Mac or Windows). A web page cannot accept connections from other apps.',
+    zh: '連接 AI 應用程式只適用於 Econ Studio 桌面版（Mac 或 Windows）。網頁無法接受其他應用程式的連接。',
+  },
   enable: { en: 'Let my AI app use Econ Studio', zh: '讓我的 AI 應用程式使用 Econ Studio' },
   enableNote: {
     en: 'Only apps on this computer can connect, and only while this is on. Nothing is sent to us.',
@@ -33,4 +37,8 @@ export const MCP_MESSAGES = defineMessages({
   copied: { en: 'Copied', zh: '已複製' },
   chip: { en: (name: string) => `${name} connected`, zh: (name: string) => `已連接 ${name}` },
   disconnect: { en: 'Disconnect', zh: '中斷連接' },
+  connectedNotice: {
+    en: (name: string) => `${name} is connected to Econ Studio. It can read and edit the open paper.`,
+    zh: (name: string) => `${name} 已連接 Econ Studio，可讀取及修改開啟中的試卷。`,
+  },
 });

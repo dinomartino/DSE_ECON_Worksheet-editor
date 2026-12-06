@@ -29,9 +29,11 @@ export interface McpHostDeps {
   platform: McpPlatform;
   enabled: McpSwitch;
   context: Omit<ToolContext, 'clientName'>;
+  /** An AI app just connected (its label): the editor says so, with Disconnect. */
+  onConnected?: (label: string) => void;
 }
 
-export function startMcpHost({ platform, enabled, context }: McpHostDeps): () => void {
+export function startMcpHost({ platform, enabled, context, onConnected }: McpHostDeps): () => void {
   let on = false;
   let disposed = false;
   let unlisten: Array<() => void> = [];
@@ -55,9 +57,11 @@ export function startMcpHost({ platform, enabled, context }: McpHostDeps): () =>
   };
 
   const clients = (list: McpClient[]) => {
+    const fresh = list.filter((c) => !names.has(c.conn)).map((c) => clientLabel(c.name));
     names.clear();
     for (const c of list) names.set(c.conn, clientLabel(c.name));
     setStatus({ clients: list });
+    for (const label of new Set(fresh)) onConnected?.(label);
   };
 
   const turnOn = async (mine: number) => {
