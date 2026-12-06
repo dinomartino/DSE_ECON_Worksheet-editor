@@ -74,6 +74,9 @@ describe('Settings → Your AI app', () => {
     // Claude Code stays a command to copy.
     expect(html).not.toContain('data-mcp-client="claudeCode"');
     expect(html).toContain('claude mcp add --scope user econ-studio');
+    // What to say next, and that the AI app may ask first.
+    expect(html).toContain('Then ask your AI app');
+    expect(html).toContain('may ask you to allow each Econ Studio tool');
   });
 
   it('a busy row says so; an unreadable or missing app offers no write', () => {

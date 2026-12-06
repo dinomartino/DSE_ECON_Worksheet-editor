@@ -51,6 +51,14 @@ export const MCP_MESSAGES = defineMessages({
     en: (file: string) => `Before each change the old file is kept as ${file}.`,
     zh: (file: string) => `每次修改前，舊檔案會保留為 ${file}。`,
   },
+  tryHeading: { en: 'Then ask your AI app', zh: '然後這樣問你的 AI 應用程式' },
+  try1: { en: '“Check the syllabus coverage of my open paper.”', zh: '「檢查開啟中試卷的課程覆蓋。」' },
+  try2: { en: '“Add 3 MC questions on price elasticity.”', zh: '「加入 3 條有關需求價格彈性的 MC 題目。」' },
+  try3: { en: '“Find past-paper questions on price ceilings.”', zh: '「找出有關價格上限的歷屆試題。」' },
+  allowNote: {
+    en: 'The first time, your AI app may ask you to allow each Econ Studio tool.',
+    zh: '第一次使用時，你的 AI 應用程式可能會要求你允許每個 Econ Studio 工具。',
+  },
   byHand: { en: 'Add it by hand', zh: '手動加入' },
   movedNotice: {
     en: (names: string) => `Econ Studio has moved, so its link in ${names} was updated. Restart the app to use it.`,

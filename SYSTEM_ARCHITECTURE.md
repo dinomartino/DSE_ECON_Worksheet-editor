@@ -4200,6 +4200,22 @@ releases vendor it per target with `scripts/fetch-onnxruntime.mjs` → `ORT_LIB_
 local builds fall back to `ort`'s `download-binaries` (same file and hash). The Windows
 archive carries DirectML: `build.rs` links its system libraries and delay-loads their DLLs.
 
+**Your AI app (local MCP, k-0759; develop builds only, `src/mcp/flag.ts:MCP_ENABLED`).** The
+teacher's own AI app (Claude Desktop or Code, Antigravity, Codex) launches this binary with
+`--mcp` (`src-tauri/src/main.rs`, before Tauri starts): `mcp/bridge.rs` speaks MCP over stdio and
+carries each tool call to the running window over a Unix socket in a 0700 folder under app data
+(a per-user named pipe on Windows), presenting the token the window's relay wrote when the
+Settings switch started it (`mcp/relay.rs`). **No TCP port, not even loopback**: a browser tab
+cannot reach it, and nothing listens until the teacher turns the switch on. Rust carries lines
+only; the tools run in the page against the editor store (`src/mcp/`), so the document's rules
+stay in one place: each write is one `commit` (one ⌘Z) with a notice and Undo, a read-only paper
+or a stale read is refused, no tool takes a path. A kept coverage check is the one write outside
+⌘Z (kept checks never are undo steps); its notice's Undo deletes it. **One-click Connect** writes
+the `econ-studio` entry into one of three fixed config files chosen in Rust by app name
+(`mcp/connect.rs`), text-level so nothing else in the file moves (`mcp/config.rs`), after copying
+it to `<file>.econ-studio.bak`, and never edits a file it cannot parse. The design, clients and
+the hand test: `docs/design/local-mcp.md`.
+
 **`app.security.csp` stays `null`.** Next's static export inlines its bootstrap scripts;
 any CSP without `'unsafe-inline'` blanks the app. Tightening it means nonced scripts first.
 

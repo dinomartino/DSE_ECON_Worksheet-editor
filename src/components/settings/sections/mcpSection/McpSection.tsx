@@ -283,6 +283,15 @@ export function McpSectionView({
                 );
               })}
             </ul>
+            <div className="mt-4">
+              <h4 className="text-xs font-semibold text-ink">{m.tryHeading}</h4>
+              <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+                <li>{m.try1}</li>
+                <li>{m.try2}</li>
+                <li>{m.try3}</li>
+              </ul>
+              <p className="mt-1.5 text-[11px] text-ink-muted">{m.allowNote}</p>
+            </div>
           </>
         ) : (
           <p className="mt-1 text-xs text-ink-muted">{m.connectNeedsOn}</p>

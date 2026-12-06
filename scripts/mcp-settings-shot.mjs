@@ -3,7 +3,7 @@
  * desktop-only, so this fakes the Tauri bridge in the page: `mcp_start` answers with a Mac
  * path and one connected client; every other command fails, as with no library folder.
  *
- *   node scripts/mcp-settings-shot.mjs <out.png> [--zh] [--off] [--chip] [--port=3000]
+ *   node scripts/mcp-settings-shot.mjs <out.png> [--zh] [--off] [--chip] [--port=3000] [--width=1280] [--height=860] [--bottom]
  *
  * `--chip`: open a new worksheet instead and capture the editor bar with the "Claude connected" chip.
  */
@@ -15,10 +15,11 @@ const zh = args.includes('--zh');
 const off = args.includes('--off');
 const chip = args.includes('--chip');
 const width = Number(args.find((a) => a.startsWith('--width='))?.slice(8) ?? 1280);
+const height = Number(args.find((a) => a.startsWith('--height='))?.slice(9) ?? 860);
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage({ viewport: { width, height: 860 } });
+const page = await browser.newPage({ viewport: { width, height } });
 await page.addInitScript(
   ({ zh, off }) => {
     if (zh) localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: 'zh-HK', paper: 'en' }));
@@ -60,7 +61,7 @@ if (chip) {
   await page.locator('#print-root .paper').first().waitFor({ timeout: 15_000 });
   if (!off) await page.locator('[data-mcp-chip]').waitFor({ state: 'attached', timeout: 10_000 });
   await page.waitForTimeout(800);
-  await page.screenshot({ path: OUT, clip: { x: 0, y: 0, width, height: args.includes('--full') ? 860 : 120 } });
+  await page.screenshot({ path: OUT, clip: { x: 0, y: 0, width, height: args.includes('--full') ? height : 120 } });
   await browser.close();
   console.log(OUT);
   process.exit(0);
@@ -69,6 +70,13 @@ await page.keyboard.press('Control+Comma');
 await page.getByRole('dialog').waitFor();
 await page.getByRole('dialog').getByText(zh ? '你的 AI 應用程式' : 'Your AI app', { exact: true }).first().click();
 await page.waitForTimeout(800);
+if (args.includes('--bottom'))
+  // The pane scrolls inside the dialog: show its end (the "Then ask" help).
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('[role="dialog"] *'))
+      if (el.scrollHeight > el.clientHeight + 10 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+  });
+await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });
 await browser.close();
 console.log(OUT);
