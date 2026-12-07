@@ -52,7 +52,8 @@ import type { ExportFormat, ExportWhat } from './exportSession';
 
 /**
  * `[mark] Econ Studio › name`: one button home to the start screen, the editor's only route
- * there. Below 1440px the word and chevron fold away; the mark keeps the label.
+ * there. Below 1680px the word and chevron fold away, the mark keeps the label: the room
+ * goes to the document's name, which a teacher does need (k-0762).
  */
 export function HomeCrumb({ onOpenFiles }: { onOpenFiles: () => void }) {
   // Not a hook: tests call this as a plain function. The Toolbar that renders it subscribes.
@@ -64,16 +65,16 @@ export function HomeCrumb({ onOpenFiles }: { onOpenFiles: () => void }) {
         aria-label={m.home}
         title={m.home}
         onClick={onOpenFiles}
-        className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md p-1 text-[13px] font-medium text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] min-[1440px]:pr-2"
+        className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md p-1 text-[13px] font-medium text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] min-[1680px]:pr-2"
       >
         {/* The app's own face, shared with the browser tab (`src/app/icon.svg`). */}
         <span className="flex text-ink">
           <AppMark size={22} />
         </span>
         {/* i18n-ignore: brand */}
-        <span className="hidden min-[1440px]:inline">Econ Studio</span>
+        <span className="hidden min-[1680px]:inline">Econ Studio</span>
       </button>
-      <ChevronRightIcon size={13} className="hidden shrink-0 text-ink-subtle min-[1440px]:block" />
+      <ChevronRightIcon size={13} className="hidden shrink-0 text-ink-subtle min-[1680px]:block" />
       <DocumentName />
     </nav>
   );
@@ -331,8 +332,9 @@ export function Toolbar({
   return (
     <div className="zone-dark relative border-b border-line bg-surface px-4 py-2.5">
       {/* One row from `lg` up: nothing wraps, so the document name is the one thing that
-          gives — it truncates (full name in its tooltip). Below `lg` the row may wrap. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 whitespace-nowrap lg:flex-nowrap xl:gap-x-3">
+          gives — it shortens in the middle (full name in its tooltip, and in the field a
+          click or tap opens). Below `lg` the row may wrap. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 whitespace-nowrap lg:flex-nowrap min-[1680px]:gap-x-3">
         {/* The mark carries the app and the way home; the name beside it is the
             *document's* — what the `.docx` downloads as. */}
         <HomeCrumb onOpenFiles={onOpenFiles} />
@@ -427,7 +429,8 @@ export function Toolbar({
 
         {/* Page setup, title, header and footer. On the bar rather than in the sidebar
             because they are decisions about the document as a whole, made once — the
-            sidebar is for the content being worked on now. Icon-only below `xl`. */}
+            sidebar is for the content being worked on now. Icon-only below 1680px, where
+            the document's name needs the room more (k-0762). */}
         <Button
           variant="subtle"
           onClick={onOpenSettings}
@@ -436,7 +439,7 @@ export function Toolbar({
           title={m.setupTitle}
         >
           <PageSetupIcon size={15} />
-          <span className="hidden xl:inline">{m.setup}</span>
+          <span className="hidden min-[1680px]:inline">{m.setup}</span>
         </Button>
 
         {/* The watermark: one click on or off, the arrow picks another saved one (k-0242). */}

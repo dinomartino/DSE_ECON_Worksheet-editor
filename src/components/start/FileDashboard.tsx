@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconButton, Segmented } from '@/components/ui';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
+import { FittedName } from '@/components/ui/FittedName';
 import { FolderIcon, PlusIcon, SetIcon, SheetIcon, TrashIcon } from '@/components/ui/icons';
 import { isDesktop, revealLabel } from '@/platform';
 import {
@@ -182,6 +183,9 @@ export function FileDashboard({
     writeDashboardView(next);
   };
 
+  // Every saved name, so a shortened one keeps the words it does not share (k-0762).
+  const names = useMemo(() => summaries.map((row) => row.title), [summaries]);
+
   return (
     <div className="mx-auto max-w-5xl">
       {/* One row at every width: the label is what gives, so the gear keeps its corner. */}
@@ -330,6 +334,7 @@ export function FileDashboard({
                   <DocumentCard
                     key={summary.id}
                     summary={summary}
+                    names={names}
                     actions={actions}
                     setsExist={setsExist}
                     inSet={inSet}
@@ -357,6 +362,7 @@ export function FileDashboard({
                   <SavedRow
                     key={summary.id}
                     summary={summary}
+                    names={names}
                     actions={actions}
                     setsExist={setsExist}
                     inSet={inSet}
@@ -649,6 +655,7 @@ function HitLine({ hit, className }: { hit: QuestionHit; className: string }) {
  */
 function DocumentCard({
   summary,
+  names,
   actions,
   setsExist = false,
   inSet = false,
@@ -659,6 +666,8 @@ function DocumentCard({
   enter,
 }: {
   summary: WorksheetSummary;
+  /** Every saved name: a shortened name keeps the words it does not share (k-0762). */
+  names?: readonly string[];
   actions: DocumentActions;
   /** Whether any set exists, so the menu offers Add to set…. */
   setsExist?: boolean;
@@ -706,9 +715,14 @@ function DocumentCard({
         <span className="mt-2.5 block pr-9">
           {/* Two lines for the name before it clips: at card width one line cut most
               real titles ("Unit 3 — Demand and…") to the words they all share. */}
-          <span className="line-clamp-2 text-[13px] font-medium leading-snug text-ink transition-colors duration-150 ease-out-soft group-hover:text-accent-ink">
-            {summary.title}
-          </span>
+          {/* Shortened in the middle when even two lines are not enough (k-0762): a school's
+              papers share their start, so the end is what tells them apart. */}
+          <FittedName
+            text={summary.title}
+            others={names}
+            lines={2}
+            className="line-clamp-2 text-[13px] font-medium leading-snug text-ink transition-colors duration-150 ease-out-soft group-hover:text-accent-ink"
+          />
           <span className="mt-1 block truncate text-[11px] leading-tight text-ink-subtle">
             {isBank ? (
               // A bank's count is its kind line: "Question bank · 12 questions".
@@ -767,6 +781,7 @@ function DocumentCard({
  */
 function SavedRow({
   summary,
+  names,
   actions,
   setsExist = false,
   inSet = false,
@@ -777,6 +792,8 @@ function SavedRow({
   enter,
 }: {
   summary: WorksheetSummary;
+  /** Every saved name: a shortened name keeps the words it does not share (k-0762). */
+  names?: readonly string[];
   actions: DocumentActions;
   setsExist?: boolean;
   /** Listed under its set's header: indented, and its kind names the paper. */
@@ -804,9 +821,11 @@ function SavedRow({
           <SheetIcon size={22} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-medium leading-tight text-ink">
-            {summary.title}
-          </span>
+          <FittedName
+            text={summary.title}
+            others={names}
+            className="block truncate text-[14px] font-medium leading-tight text-ink"
+          />
           <span className="mt-1 block truncate text-[11px] leading-tight text-ink-subtle">
             <KindAndCount summary={summary} inSet={inSet} />
             {folder && <FolderTag name={folder} />}

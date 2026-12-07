@@ -2768,7 +2768,16 @@ decision ("DSE Mock 2026 (final)") across the top of the paper.
   `title` and must not follow the file name.
 
 The toolbar's mark carries the app; the word beside it is the document's name
-(`editor/DocumentName.tsx`), renamed in place on click.
+(`editor/DocumentName.tsx`), renamed in place on click or tap, in a wrapping field that
+shows the whole name.
+
+- **A name too long for its box is shortened in the middle, never only at the end**
+  (k-0762). A school's papers share their start, so an end-cut left them all reading
+  alike. `ui/elideName.ts` decides the text (first word + "…" + the longest end that fits,
+  or the words where it differs from the teacher's other names); `ui/FittedName.tsx`
+  measures with a hidden copy of the box. Used by the bar, the outline header and the
+  start screen's cards and rows. The bar's brand word and the Setup/Watermark labels fold
+  away below 1680px so the name has the room.
 
 - **Blank and unchanged both store nothing** — the first is a slip that would leave the
   document reading "Untitled", the second would spend an undo entry renaming nothing.

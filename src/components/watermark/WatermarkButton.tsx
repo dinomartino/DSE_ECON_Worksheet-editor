@@ -77,7 +77,7 @@ export function WatermarkButton({ disabled = false }: { disabled?: boolean }) {
         className={on ? 'text-accent' : ''}
       >
         <WatermarkIcon size={15} />
-        <span className="hidden xl:inline">{m.button}</span>
+        <span className="hidden min-[1680px]:inline">{m.button}</span>
       </Button>
       {!disabled && (
         <Menu label={m.choose} align="left" items={items} trigger={<ChevronDownIcon size={13} />} />
