@@ -1,9 +1,10 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconButton, Segmented } from '@/components/ui';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { FittedName } from '@/components/ui/FittedName';
+import { NameTip, useNameTip } from './NameTip';
 import { FolderIcon, PlusIcon, SetIcon, SheetIcon, TrashIcon } from '@/components/ui/icons';
 import { isDesktop, revealLabel } from '@/platform';
 import {
@@ -689,6 +690,10 @@ function DocumentCard({
   const marks = cardMarks(summary);
   const role = useRoleLabel(summary, inSet);
   const sm = useMessages(SET_MESSAGES);
+  // The whole name on hover (when shortened) or a long-press (k-0762, u-08p1).
+  const [cut, setCut] = useState(false);
+  const tip = useNameTip(cut);
+  const coverRef = useRef<HTMLSpanElement>(null);
   return (
     <li
       className={`group relative min-w-0 transition-opacity duration-150 ease-out-soft ${dragging ? 'opacity-40' : ''} ${rise.className}`}
@@ -699,11 +704,16 @@ function DocumentCard({
         type="button"
         onClick={() => actions.open(summary)}
         aria-label={m.openTitle(summary.title)}
-        className="group/open block w-full cursor-pointer rounded-lg text-left focus-visible:outline-none"
+        {...tip.handlers}
+        // No text selection or iOS callout on a long-press: that press shows the name.
+        className="group/open block w-full cursor-pointer select-none rounded-lg text-left [-webkit-touch-callout:none] focus-visible:outline-none"
       >
         {/* Hover is colour only: the accent ring fades in, the paper stays put. The
             focus ring (a box-shadow) appears at once. */}
-        <span className="relative block transition-transform duration-[180ms] ease-out-soft group-active/open:scale-[0.985] group-active/open:duration-100">
+        <span
+          ref={coverRef}
+          className="relative block transition-transform duration-[180ms] ease-out-soft group-active/open:scale-[0.985] group-active/open:duration-100"
+        >
           <span className="relative block overflow-hidden rounded-[3px] shadow-[0_1px_2px_rgba(0,0,0,0.18),0_4px_14px_rgba(0,0,0,0.14)] ring-1 ring-black/5 group-focus-within:ring-2 group-focus-within:ring-accent">
             <PageThumbnail id={summary.id} updatedAt={summary.updatedAt} />
           </span>
@@ -721,6 +731,8 @@ function DocumentCard({
             text={summary.title}
             others={names}
             lines={2}
+            titleWhenCut={false}
+            onCut={setCut}
             className="line-clamp-2 text-[13px] font-medium leading-snug text-ink transition-colors duration-150 ease-out-soft group-hover:text-accent-ink"
           />
           <span className="mt-1 block truncate text-[11px] leading-tight text-ink-subtle">
@@ -767,8 +779,13 @@ function DocumentCard({
           {hit && <HitLine hit={hit} className="mt-1 line-clamp-2 text-[11px] leading-snug text-ink-subtle" />}
         </span>
       </button>
+      <NameTip text={summary.title} anchor={coverRef} shown={tip.shown} />
       <div className="absolute bottom-0 right-0">
-        <Menu label={m.actionsFor(summary.title)} items={menuItems(summary, actions, setsExist)} />
+        <Menu
+          label={m.actionsFor(summary.title)}
+          heading={summary.title}
+          items={menuItems(summary, actions, setsExist)}
+        />
       </div>
     </li>
   );
@@ -806,6 +823,10 @@ function SavedRow({
 }) {
   const m = useMessages(DASHBOARD_MESSAGES);
   const rise = entrance(enter);
+  // The whole name on hover (when shortened) or a long-press (k-0762, u-08p1).
+  const [cut, setCut] = useState(false);
+  const tip = useNameTip(cut);
+  const titleRef = useRef<HTMLSpanElement>(null);
   return (
     <li
       className={`group relative flex items-center gap-3 border-b border-line pr-1.5 last:border-b-0 transition-[background-color,opacity] duration-150 ease-out-soft hover:bg-surface-hover ${inSet ? 'pl-5' : ''} ${dragging ? 'opacity-40' : ''} ${rise.className}`}
@@ -815,16 +836,22 @@ function SavedRow({
       <button
         type="button"
         onClick={() => actions.open(summary)}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 py-3 pl-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        {...tip.handlers}
+        className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3.5 py-3 pl-4 text-left [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
         <span className="shrink-0 text-ink-subtle transition-colors duration-150 ease-out-soft group-hover:text-accent-ink">
           <SheetIcon size={22} />
         </span>
-        <span className="min-w-0 flex-1">
+        <span ref={titleRef} className="min-w-0 flex-1">
+          {/* Two lines before it shortens, then in the middle (k-0762): on a phone one
+              line left "DBS Economics G11 Enhancement…" on every paper of a school. */}
           <FittedName
             text={summary.title}
             others={names}
-            className="block truncate text-[14px] font-medium leading-tight text-ink"
+            lines={2}
+            titleWhenCut={false}
+            onCut={setCut}
+            className="line-clamp-2 break-words text-[14px] font-medium leading-tight text-ink"
           />
           <span className="mt-1 block truncate text-[11px] leading-tight text-ink-subtle">
             <KindAndCount summary={summary} inSet={inSet} />
@@ -836,7 +863,8 @@ function SavedRow({
           {relativeTime(summary.updatedAt)}
         </span>
       </button>
-      <Menu label={m.actionsFor(summary.title)} items={menuItems(summary, actions, setsExist)} />
+      <NameTip text={summary.title} anchor={titleRef} shown={tip.shown} />
+      <Menu label={m.actionsFor(summary.title)} heading={summary.title} items={menuItems(summary, actions, setsExist)} />
     </li>
   );
 }

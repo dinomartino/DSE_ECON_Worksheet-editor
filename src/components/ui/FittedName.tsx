@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { elideName, sharedStart } from './elideName';
 
 /**
@@ -16,7 +16,7 @@ import { elideName, sharedStart } from './elideName';
  * - `others` — the teacher's other document names; where this one differs from the
  *   nearest is kept on screen ({@link sharedStart}).
  * - `titleWhenCut` — a tooltip with the full name, only when it is cut. Off where the
- *   control already carries one.
+ *   control already carries one (or its own tip, `start/NameTip.tsx`).
  *
  * Assistive technology reads the full name: the shortened text is `aria-hidden`.
  */
@@ -26,12 +26,15 @@ export function FittedName({
   lines = 1,
   className = '',
   titleWhenCut = true,
+  onCut,
 }: {
   text: string;
   others?: readonly string[];
   lines?: 1 | 2;
   className?: string;
   titleWhenCut?: boolean;
+  /** Told whether the name is shortened, after each measure (a hover tip shows only then). */
+  onCut?: (cut: boolean) => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
@@ -56,6 +59,9 @@ export function FittedName({
   }, [text, othersKey, lines]);
 
   const cut = shown !== text;
+  useEffect(() => {
+    onCut?.(cut);
+  }, [cut, onCut]);
   return (
     <span ref={ref} className={className} title={cut && titleWhenCut ? text : undefined}>
       {cut ? (

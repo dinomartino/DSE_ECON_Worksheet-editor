@@ -52,8 +52,13 @@ export function Menu({
   trigger,
   onOpen,
   overOverlay = false,
+  heading,
 }: {
   items: MenuItem[];
+  /** A line of text above the items, wrapping: what the menu is for, said in full (a
+      document's whole name, k-0762). Visual only: the trigger's `label` names it for
+      assistive technology. */
+  heading?: string;
   label?: string;
   align?: 'left' | 'right';
   trigger?: ReactNode;
@@ -159,6 +164,18 @@ export function Menu({
             className={`fixed ${overOverlay ? 'z-[60]' : 'z-30'} min-w-[13rem] animate-pop-in overflow-hidden rounded-xl border border-line bg-surface-raised p-1 shadow-xl`}
             style={{ top: 0, left: 0, visibility: 'hidden' }}
           >
+            {heading && (
+              <>
+                <div
+                  aria-hidden
+                  data-menu-heading
+                  className="max-w-[16rem] break-words px-2.5 pb-1.5 pt-1.5 text-[12px] font-semibold leading-snug text-ink"
+                >
+                  {heading}
+                </div>
+                <div className="my-1 h-px bg-line" />
+              </>
+            )}
             {items.map((item, index) => (
               <div key={item.label}>
                 {item.separated && index > 0 && <div className="my-1 h-px bg-line" />}
