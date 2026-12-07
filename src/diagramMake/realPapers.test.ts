@@ -5,10 +5,10 @@ import type { DiagramSpec } from '@/diagramGen/types';
 import { createDiagramBlock, createImageBlock, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import type { BiText, ContentBlock, StructuredQuestion } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
-import { checkDrawnAnswer, missingConcepts, offLras } from './checks';
+import { checkDrawnAnswer, labelsTwice, missingConcepts, offLras } from './checks';
 import { asksForDiagram, figureMention, refusesDiagram } from './cues';
 import { isPartialFigure, runJobs } from './run';
-import { triageQuestion } from './triage';
+import { blankAxes, triageQuestion } from './triage';
 import { writeProposal } from './write';
 
 /**
@@ -233,3 +233,42 @@ describe('the checks on what was drawn: areas, gaps and full employment the answ
 function curve(id: string, label: string, points: Array<{ x: number; y: number }>) {
   return { id, points, shape: 'straight' as const, label: bi(label) };
 }
+
+describe('empty, untitled axes printed for the student: not copied (k-0764 live set)', () => {
+  const axesPicture = (words: string[], lines = 2) => ({
+    ...createImageBlock(PNG, 320, 240),
+    pictureWords: words,
+    pictureLines: Array.from({ length: lines }, (_, i) => ({ d: i ? [0, 0, 10, 0] : [0, 0, 0, 10] })),
+  });
+
+  it('reads blank axes from their two lines and lone "0"; titled axes, a curve or a scan are not blank', () => {
+    expect(blankAxes(axesPicture(['0']))).toBe(true);
+    expect(blankAxes(axesPicture([]))).toBe(true);
+    expect(blankAxes(axesPicture(['Price level ($)', 'Real Output']))).toBe(false);
+    expect(blankAxes(axesPicture(['0'], 3))).toBe(false);
+    expect(blankAxes({ ...createImageBlock(PNG, 320, 240), pictureWords: ['0'] })).toBe(false);
+  });
+
+  it('no copy is made, said on its row, and the ask is answered by a model diagram', () => {
+    const blank = axesPicture(['0']);
+    const q: StructuredQuestion = {
+      ...createStructuredQuestion(),
+      blocks: [createParagraphBlock(bi('Russia reduces its exports of wheat to Syria. The price of bread is regulated.'))],
+      parts: [{ ...createPart(), blocks: [createParagraphBlock(bi('Explain how the measure would make the shortage worse, with the aid of a diagram.')), blank], answer: bi('Supply decreases, so the supply curve shifts to the left. At the ceiling price the shortage increases.') }],
+    };
+    const ws = { ...createWorksheet(), questions: [q] };
+    const t = triageQuestion(ws, q.id, ['en'])!;
+    expect(t.jobs.map((j) => j.kind)).toEqual(['model']);
+    expect(t.skips).toEqual([{ questionId: q.id, part: '(a)', reason: 'blankAxes', pictureId: blank.id }]);
+  });
+});
+
+describe('a label printed twice (k-0764 live set: "P₂" as a tick and again as a label)', () => {
+  it('is named; distinct labels and empty ones are not', () => {
+    const base = { ...createDiagramBlock().diagram, curves: [curve('d', 'D', [{ x: 1, y: 9 }, { x: 9, y: 1 }])], labels: [], areas: [] };
+    const pt = (id: string, y: string) => ({ id, at: { x: 5, y: 5 }, yTickLabel: bi(y) });
+    expect(labelsTwice({ ...base, points: [pt('a', 'P_1'), pt('b', 'P_2')], labels: [{ id: 'l', at: { x: 1, y: 6 }, text: bi('P_2'), answer: true as const }] })).toEqual(['P_2']);
+    expect(labelsTwice({ ...base, points: [pt('a', 'P_1'), pt('b', 'P_2')] })).toEqual([]);
+    expect(labelsTwice({ ...base, points: [pt('a', ''), pt('b', '')] })).toEqual([]);
+  });
+});

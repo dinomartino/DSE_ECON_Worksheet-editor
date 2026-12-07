@@ -108,6 +108,13 @@ export function triageQuestion(worksheet: Worksheet, questionId: string, sides: 
     const context = pictureContext(worksheet, picture.id, side);
     if (!context || context.questionId !== questionId) continue;
     const part = context.place.part ?? (context.place.option ? context.place.option : '');
+    if (blankAxes(picture)) {
+      // The student's drawing space: a copy of it is two lines (k-0764 live set: 27 credits each
+      // for "the axes have no title"). An ask on it is answered by a model diagram of its own.
+      screened.add(picture.id);
+      skips.push({ questionId, part, reason: 'blankAxes', pictureId: picture.id });
+      continue;
+    }
     if (screenPicture(picture)) {
       screened.add(picture.id);
       skips.push({ questionId, part, reason: 'notDiagram', pictureId: picture.id });
@@ -281,4 +288,14 @@ function triageLeaves(worksheet: Worksheet, question: StructuredQuestion, sides:
     } else out.push({ ...job, mode: shared ? 'copy' : 'inPlace' });
   }
   return { jobs: out, skips };
+}
+
+/**
+ * Empty, untitled axes printed for the student to draw on: a PDF picture of at most two lines
+ * whose only words are the origin's "0". Titled axes are copied (the titles are worth keeping);
+ * a scan (no lines read) is never judged blank.
+ */
+export function blankAxes(picture: ImageBlock): boolean {
+  if (!picture.pictureLines || picture.pictureLines.length > 2) return false;
+  return (picture.pictureWords ?? []).every((w) => /^[\s0O()（）.]*$/.test(w));
 }

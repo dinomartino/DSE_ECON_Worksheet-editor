@@ -464,6 +464,7 @@ function findingText(f: Finding, m: M, side: Side, rm: Messages<typeof RECREATE_
       if (f.code === 'noLayer') return m.noLayer;
       if (f.code === 'completed') return m.completed;
       if (f.code === 'offLras') return m.offLras;
+      if (f.code === 'labelTwice') return m.labelTwice(f.vars?.names ?? '');
       if (f.code === 'labelMissing') return m.labelMissing(f.vars?.names ?? '');
       if (f.code === 'direction') return m.direction(f.vars?.name ?? '', f.vars?.sentence ?? '');
       return m.drawingCheck;
@@ -508,7 +509,7 @@ function NotDrawn({ p, m, side }: { p: Proposal; m: M; side: Side }) {
 }
 
 const skipReason = (s: Skip, m: M): string =>
-  s.reason === 'hasModel' ? m.skipHasModel : s.reason === 'noAnswer' ? m.skipNoAnswer : s.reason === 'severalFigures' ? m.skipSeveral : s.reason === 'notDiagram' ? m.skipNotDiagram : m.skipRefused;
+  s.reason === 'hasModel' ? m.skipHasModel : s.reason === 'noAnswer' ? m.skipNoAnswer : s.reason === 'severalFigures' ? m.skipSeveral : s.reason === 'notDiagram' ? m.skipNotDiagram : s.reason === 'blankAxes' ? m.skipBlankAxes : m.skipRefused;
 
 function Skips({ skips, m }: { skips: Skip[]; m: M }) {
   const reason = (s: Skip) => skipReason(s, m);

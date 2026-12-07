@@ -44,6 +44,8 @@ export type SkipReason =
   | 'severalFigures'
   /** A picture that is plainly not a diagram (a tiny picture, a blank box, page furniture). */
   | 'notDiagram'
+  /** Empty, untitled axes for the student's drawing: not copied (k-0764 live set). */
+  | 'blankAxes'
   /** The diagram already carries this part's answer, or another engine refused it. */
   | 'refused';
 
@@ -82,7 +84,9 @@ export type MakeNote =
   /** The paper's figure is only partly drawn (empty axes, or one curve): the model answer is drawn whole on it. */
   | 'completed'
   /** The answer returns the economy to full employment, but no new point is on LRAS. */
-  | 'offLras';
+  | 'offLras'
+  /** The same label is printed twice on the drawing. */
+  | 'labelTwice';
 
 /** How Accept writes a proposal; every write checks that what it was made from is still there, unchanged. */
 export type Write =

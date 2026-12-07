@@ -18,6 +18,8 @@ export function checkDrawnAnswer(diagram: Diagram, pieces: readonly AnswerPiece[
   const missing = [...new Set([...pieces.flatMap((p) => labelsIn(p.text)).filter((key) => !printed.has(key)), ...missingConcepts(diagram, pieces)])];
   if (missing.length) out.push({ level: 'look', from: 'make', code: 'labelMissing', vars: { names: missing.join(', ') } });
   if (offLras(diagram, pieces)) out.push({ level: 'look', from: 'make', code: 'offLras' });
+  const twice = labelsTwice(diagram);
+  if (twice.length) out.push({ level: 'look', from: 'make', code: 'labelTwice', vars: { names: twice.join(', ') } });
   for (const curve of diagram.curves) {
     if (!curve.answer || curve.derive?.kind !== 'shift') continue;
     const by = curve.derive.by;
@@ -100,4 +102,19 @@ export function offLras(diagram: Diagram, pieces: readonly AnswerPiece[]): boole
 function verticalX(curve: Diagram['curves'][number]): number | null {
   if (curve.points.length >= 2 && curve.points.every((pt) => Math.abs(pt.x - curve.points[0].x) < 1e-6)) return curve.points[0].x;
   return curve.derive?.kind === 'vertical' && typeof curve.derive.x === 'number' ? curve.derive.x : null;
+}
+
+/** Labels printed twice on one drawing ("P₂" as a tick and again as a label, k-0764 live set); a multi-panel figure is left alone. */
+export function labelsTwice(diagram: Diagram): string[] {
+  if (diagram.flow || diagram.pie || diagram.chart || diagram.forum || diagram.stakeholder || diagram.axes === 'none') return [];
+  const texts = [
+    ...diagram.curves.map((c) => c.label),
+    ...diagram.points.flatMap((p) => [p.label, p.xTickLabel, p.yTickLabel]),
+    ...diagram.labels.map((l) => l.text),
+  ]
+    .map((t) => (plainOf(t, 'en') || plainOf(t, 'zh')).trim())
+    .filter(Boolean);
+  const seen = new Map<string, number>();
+  for (const t of texts) seen.set(t, (seen.get(t) ?? 0) + 1);
+  return [...seen].filter(([, n]) => n > 1).map(([t]) => t);
 }
