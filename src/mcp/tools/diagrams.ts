@@ -52,9 +52,12 @@ const JOB_USE: Record<Job['kind'], string> = {
   model: 'A model answer diagram for the marking scheme, put in the part\'s answer (format "diagram"; when your spec is not a scene, add_diagrams asks for "steps" too, the change drawn on it).',
 };
 
+/** A `data:image/…;base64,` URL as MCP image content. Read by its comma, not a regex: a page picture can be megabytes. */
 function imageOf(dataUrl: string): ImageContent | null {
-  const m = /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(dataUrl);
-  return m ? { type: 'image', mimeType: m[1], data: m[2] } : null;
+  const comma = dataUrl.indexOf(',');
+  const head = comma > 0 ? dataUrl.slice(0, comma) : '';
+  const m = /^data:(image\/[a-z+.-]+);base64$/i.exec(head);
+  return m && comma < dataUrl.length - 1 ? { type: 'image', mimeType: m[1], data: dataUrl.slice(comma + 1) } : null;
 }
 
 /** The requests as the AI reads them, their pictures numbered across the reply ("picture 1", attached in that order). */
