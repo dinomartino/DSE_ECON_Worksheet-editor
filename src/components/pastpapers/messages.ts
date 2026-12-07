@@ -204,6 +204,25 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   anyMarks: { en: 'Any', zh: '任何' },
   upToMarks: { en: (n: number) => `≤ ${n}`, zh: (n: number) => `≤ ${n}` },
   marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
+  // A long question's card (design § 3.2 items 2 and 4, k-0784).
+  partOf: { en: (n: number) => `part of a ${n}-part question`, zh: (n: number) => `全題共 ${n} 個分題，此為其中部分` },
+  scheme: { en: 'Marking scheme', zh: '評卷參考' },
+  schemeShow: {
+    en: 'Show the official answers and marking scheme under each part, as your teacher version prints them',
+    zh: '在每個分題下顯示官方答案及評卷參考，與你的教師版所印的相同',
+  },
+  schemeHide: { en: 'Hide the marking scheme', zh: '隱藏評卷參考' },
+  schemeNone: { en: 'No marking scheme for this question in the bank', zh: '題庫中沒有此題的評卷參考' },
+  schemeOff: {
+    en: (label: string, scheme: number, printed: number) =>
+      `${label || 'The question'}: the marking scheme adds up to ${scheme}, the paper prints ${printed === 1 ? '1 mark' : `${printed} marks`}`,
+    zh: (label: string, scheme: number, printed: number) => `${label || '此題'}：評卷參考合共 ${scheme} 分，試卷印 ${printed} 分`,
+  },
+  writingRoom: { en: 'Answer space', zh: '答題空間' },
+  writingRoomTitle: {
+    en: 'Long questions go in with dotted lines from their marks, and blank axes where a part asks for a diagram',
+    zh: '長題目放入時按分數加上虛線，分題要求以圖解釋時加上空白坐標軸',
+  },
   newPaper2: { en: 'New Paper 2', zh: '新 Paper 2' },
   tabHint: { en: 'Read-only. Insert puts a copy in your paper.', zh: '唯讀。「插入」會把副本放進你的試卷。' },
 });
