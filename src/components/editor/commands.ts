@@ -18,6 +18,8 @@ import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
 import { picturesIn } from '@/diagramRecreate/target';
 import { RECREATE_MESSAGES } from '@/components/diagramRecreate/messages';
 import { useRecreate } from '@/components/diagramRecreate/recreateStore';
+import { MAKE_MESSAGES } from '@/components/diagramMake/messages';
+import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
 import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
 import { openRewrite } from '@/components/rewrite/rewriteStore';
@@ -262,6 +264,16 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
         where: more,
         keywords: 'ai recreate redraw picture image diagram editable import 重繪 圖片 圖表 可編輯',
         run: () => useRecreate.getState().pick(),
+      });
+    }
+    // ✦ Make diagrams for this question (k-0764): the selected question, where Recreate is.
+    if (makeOn() && selected !== undefined && worksheet.questions.some((q) => q.id === selected)) {
+      commands.push({
+        id: 'more:makeDiagrams',
+        label: pick(both(MAKE_MESSAGES), 'command'),
+        where: more,
+        keywords: 'ai make draw diagrams model answer figure picture recreate 製作 繪製 圖表 參考答案 圖片',
+        run: () => useMakeDiagrams.getState().start(selected),
       });
     }
   }

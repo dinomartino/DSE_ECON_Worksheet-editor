@@ -133,11 +133,23 @@ function counting(client: AiClient): { client: AiClient; take(): number | undefi
   };
 }
 
-export async function runJobs(worksheet: Worksheet, triage: Triage, sides: readonly Side[], deps: MakeDeps, signal: AbortSignal, onUpdate: (p: Proposal) => void = () => {}): Promise<RunResult> {
+/**
+ * `prior`: proposals from an earlier run of the same question (Continue after a stop or a top-up):
+ * a job drawn on one of them reads it; only the triage's jobs are run.
+ */
+export async function runJobs(
+  worksheet: Worksheet,
+  triage: Triage,
+  sides: readonly Side[],
+  deps: MakeDeps,
+  signal: AbortSignal,
+  onUpdate: (p: Proposal) => void = () => {},
+  prior: readonly Proposal[] = [],
+): Promise<RunResult> {
   const side = sideOf(sides);
   const counter = counting(deps.client);
   const engine = { client: counter.client, preset: deps.preset };
-  const byJob = new Map<string, Proposal>();
+  const byJob = new Map<string, Proposal>(prior.map((p) => [p.job.id, p]));
   const proposals: Proposal[] = triage.jobs.map((job) => {
     const p: Proposal = { job, state: 'waiting', findings: [] };
     byJob.set(job.id, p);
@@ -293,7 +305,7 @@ export async function runJobs(worksheet: Worksheet, triage: Triage, sides: reado
     } else {
       const base = byJob.get(job.on.jobId);
       p.dependsOn = job.on.jobId;
-      if (!base || base.state !== 'ready' || !base.block) return settle(p, { state: 'notDrawn', why: { kind: base?.why?.kind === 'nothing' ? 'noFigure' : 'baseNotDrawn' } });
+      if (!base || (base.state !== 'ready' && base.state !== 'accepted') || !base.block) return settle(p, { state: 'notDrawn', why: { kind: base?.why?.kind === 'nothing' ? 'noFigure' : 'baseNotDrawn' } });
       if (!canDraw(base.block.diagram)) return settle(p, { state: 'notDrawn', why: { kind: 'unsupportedKind' } });
       baseBlock = base.block;
       drawOn = job.mode === 'copy' ? questionLayer(base.block.diagram) : base.block.diagram;

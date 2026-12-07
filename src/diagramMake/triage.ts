@@ -90,12 +90,6 @@ function hasModel(leaf: Leaf): boolean {
   return lists.some((blocks) => diagramBlocksIn(blocks).length > 0 || imagesIn(blocks).length > 0);
 }
 
-/** The words of an MC question, for the figure the stem points at (the key is checked against it). */
-function mcqWords(q: Question, side: Side): string {
-  if (q.type !== 'mcq') return '';
-  return [wordsOf(q.blocks, side), ...(q.statements ?? []).map((s) => textOf(s, side)), ...q.options.map((o) => textOf(o.text, side))].join('\n');
-}
-
 /** The question's reading side: English unless the paper is 中文 only (as Recreate). */
 export const sideOf = (sides: readonly Side[]): Side => (sides.includes('en') ? 'en' : 'zh');
 
