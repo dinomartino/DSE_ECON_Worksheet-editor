@@ -25,7 +25,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, WriteHalf};
 use tokio::sync::Mutex;
 
 /// Newest first. A client asking for one we do not know gets the newest we do; the messages
-/// this server uses (tools/list, tools/call, text content, isError) are the same in all four.
+/// this server uses (tools/list, tools/call, text and image content, isError) are the same in all four.
 pub const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub const NOT_OPEN: &str = "Econ Studio is not open, or \"Let my AI app use Econ Studio\" is off in its Settings. \

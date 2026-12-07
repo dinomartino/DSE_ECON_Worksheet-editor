@@ -1,7 +1,7 @@
 import { NO_PAPER, failure } from './results';
 import { MCP_TOOLS } from './tools';
 import { ensureOpen } from './tools/library';
-import { toolDefinition, type McpTool, type ToolContext, type ToolResult } from './types';
+import { toolDefinition, type ImageContent, type McpTool, type TextContent, type ToolContext, type ToolResult } from './types';
 
 /**
  * The MCP server's page half (k-0759). The `--mcp` bridge answers `initialize` and `ping`
@@ -52,6 +52,13 @@ export async function runTool(tool: McpTool, given: Record<string, unknown>, ctx
   }
 }
 
+/** A result as MCP sends it: its pictures after its text, in `content`. */
+export function wire(result: ToolResult): Omit<ToolResult, 'images' | 'content'> & { content: Array<TextContent | ImageContent> } {
+  const { images, ...rest } = result;
+  if (!images?.length) return rest;
+  return { ...rest, content: [...rest.content, ...images.flatMap(({ label, image }) => [{ type: 'text' as const, text: label }, image])] };
+}
+
 /** One line in, the reply line out (null for a notification or a response). */
 export async function handleMcpMessage(line: string, ctx: ToolContext, tools: readonly McpTool[] = MCP_TOOLS): Promise<string | null> {
   let message: unknown;
@@ -73,7 +80,7 @@ export async function handleMcpMessage(line: string, ctx: ToolContext, tools: re
       if (!tool) return error(id, -32602, `Unknown tool: ${String(name)}`);
       const args = request.params?.arguments ?? {};
       if (!isObject(args)) return error(id, -32602, 'Tool arguments must be an object');
-      return reply(id, await runTool(tool, args, ctx));
+      return reply(id, wire(await runTool(tool, args, ctx)));
     }
     case 'ping':
       return reply(id, {});

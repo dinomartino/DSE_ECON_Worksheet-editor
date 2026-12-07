@@ -7,7 +7,7 @@ import { triageEstimate } from '@/diagramMake/estimate';
 import { runJobs, type JobGroup, type MakeDeps } from '@/diagramMake/run';
 import { sideOf, triageQuestion } from '@/diagramMake/triage';
 import type { Proposal, Skip, Triage } from '@/diagramMake/types';
-import { needsBase, writeProposal } from '@/diagramMake/write';
+import { writeProposals } from '@/diagramMake/write';
 import { newId } from '@/model/factories';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode, Worksheet } from '@/model/types';
@@ -323,21 +323,7 @@ export const useMakeDiagrams = create<Store>((set, get) => {
       .flatMap((r) => r.proposals)
       .filter((p) => wanted.has(p.job.id) && open(p));
     const copyIds = new Map(list.map((p) => [p.job.id, newId()]));
-    const apply = (worksheet: Worksheet): { worksheet: Worksheet; blocks: Map<string, string> } | { stale: string[] } => {
-      let ws = worksheet;
-      const blocks = new Map<string, string>();
-      const staleIds: string[] = [];
-      for (const p of list) {
-        const base = needsBase(p.write) ? byId.get(p.write.baseJobId) : undefined;
-        const done = writeProposal(ws, p, side, base, copyIds.get(p.job.id));
-        if ('stale' in done) staleIds.push(p.job.id);
-        else {
-          ws = done.worksheet;
-          blocks.set(p.job.id, done.blockId);
-        }
-      }
-      return staleIds.length ? { stale: staleIds } : { worksheet: ws, blocks };
-    };
+    const apply = (worksheet: Worksheet) => writeProposals(worksheet, list, side, byId, copyIds);
     const check = apply(store.worksheet);
     if ('stale' in check) {
       const runs = { ...s.runs };

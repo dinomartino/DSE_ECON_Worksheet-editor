@@ -7,9 +7,7 @@ import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
 import { errorActions, runErrorAction } from '@/components/ai/errorActions';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
-import { noteText } from '@/components/diagramAnswer/DrawAnswerDialog';
 import { DRAW_ANSWER_MESSAGES } from '@/components/diagramAnswer/messages';
-import { issueText } from '@/components/diagramRecreate/RecreateDialog';
 import { RECREATE_MESSAGES } from '@/components/diagramRecreate/messages';
 import { useRecreateOn } from '@/components/diagramRecreate/useRecreateOn';
 import { Button } from '@/components/ui';
@@ -26,6 +24,7 @@ import { useAiStatus } from '@/settings/aiSettings';
 import { useMentorAccount } from '@/settings/mentorAccount';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import type { QuestionRun } from './keptProposals';
+import { findingText, skipReason } from './findingText';
 import { MAKE_MESSAGES } from './messages';
 import { useMakeDiagrams, type Confirm, type ConfirmRow, type MakeState } from './makeStore';
 
@@ -450,27 +449,6 @@ function Preview({ p, m }: { p: Proposal; m: M }) {
   );
 }
 
-function findingText(f: Finding, m: M, side: Side, rm: Messages<typeof RECREATE_MESSAGES>, dm: Messages<typeof DRAW_ANSWER_MESSAGES>): string {
-  switch (f.from) {
-    case 'recreate':
-      return issueText(f.issue, rm, side);
-    case 'answer':
-      return noteText(f.note, dm, side);
-    case 'diagram':
-      // The diagram maker's checks speak English (for the model): the English interface adds it.
-      return side === 'en' ? `${m.drawingCheck} (${f.issue.text})` : m.drawingCheck;
-    case 'make':
-      if (f.code === 'drawnWhole') return m.drawnWhole;
-      if (f.code === 'noLayer') return m.noLayer;
-      if (f.code === 'completed') return m.completed;
-      if (f.code === 'offLras') return m.offLras;
-      if (f.code === 'labelTwice') return m.labelTwice(f.vars?.names ?? '');
-      if (f.code === 'labelMissing') return m.labelMissing(f.vars?.names ?? '');
-      if (f.code === 'direction') return m.direction(f.vars?.name ?? '', f.vars?.sentence ?? '');
-      return m.drawingCheck;
-  }
-}
-
 function Findings({ findings, m, side }: { findings: Finding[]; m: M; side: Side }) {
   const rm = useMessages(RECREATE_MESSAGES);
   const dm = useMessages(DRAW_ANSWER_MESSAGES);
@@ -507,9 +485,6 @@ function NotDrawn({ p, m, side }: { p: Proposal; m: M; side: Side }) {
     </div>
   );
 }
-
-const skipReason = (s: Skip, m: M): string =>
-  s.reason === 'hasModel' ? m.skipHasModel : s.reason === 'noAnswer' ? m.skipNoAnswer : s.reason === 'severalFigures' ? m.skipSeveral : s.reason === 'notDiagram' ? m.skipNotDiagram : s.reason === 'blankAxes' ? m.skipBlankAxes : m.skipRefused;
 
 function Skips({ skips, m }: { skips: Skip[]; m: M }) {
   const reason = (s: Skip) => skipReason(s, m);
