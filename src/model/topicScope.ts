@@ -12,8 +12,13 @@ import type { Question, Worksheet } from './types';
  *   `C.ped` = one sub-topic (an EDB key point), the same codes questions are tagged with and
  *   the coverage skill's `--scope` reads. A paper set's papers each hold a copy, written
  *   together by Set details (`model/setDetails.ts`), like the school and date.
- * - **Absent = all topics.** Every older file, every new worksheet, every mock set. There is
- *   no empty scope: choosing nothing is choosing everything. `All` clears the field.
+ * - **Absent = all topics.** Every older file, every new worksheet, every mock set. `All`
+ *   clears the field. There is no empty scope stored: a stored `[]` reads as all topics,
+ *   here and in every released build.
+ * - **Nothing ticked is not all topics** (k-0766). In the picker, after Clear all, nothing
+ *   ticked is a step on the way to a pick: the field reports `[]`, the callers hold back
+ *   (`components/topicScope/TopicScopeField.tsx`), and `withTopicScope` refuses to turn an
+ *   empty list into all topics. The MCP tools refuse an empty list too.
  * - **Never printed, never raises the written version.** An older build keeps it in
  *   `__unknown` and writes it back unchanged.
  * - **A later build's codes survive**: a code in the topic grammar that this build does not
@@ -71,8 +76,12 @@ export function sameScope(a: TopicScope | undefined, b: TopicScope | undefined):
   return (x ?? []).join(',') === (y ?? []).join(',');
 }
 
-/** `worksheet` with this scope (undefined = all topics); the same object when nothing changes. */
+/**
+ * `worksheet` with this scope (undefined = all topics); the same object when nothing changes.
+ * An empty list is nothing picked yet, not all topics (k-0766): the paper keeps its scope.
+ */
 export function withTopicScope<T extends Pick<Worksheet, 'topicScope'>>(worksheet: T, scope: TopicScope | undefined): T {
+  if (scope && scope.length === 0) return worksheet;
   const next = normalizeTopicScope(scope);
   const stored = worksheet.topicScope;
   if (next ? JSON.stringify(stored) === JSON.stringify(next) : stored === undefined) return worksheet;

@@ -9,7 +9,7 @@ import { scopeTagReport, topicScopeOf, withTopicScope, type ScopeTagReport } fro
 import { useViewLanguage } from '@/settings/paperLanguage';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { TOPIC_SCOPE_MESSAGES } from './messages';
-import { TopicScopeField } from './TopicScopeField';
+import { isNothingPicked, TopicScopeField } from './TopicScopeField';
 
 /**
  * Document setup → Paper plan → Topics (k-0689; its own tab since k-0760): the paper's topic scope, and what the
@@ -36,7 +36,11 @@ export function TopicScopeSetting() {
         ) : (
           <TopicScopeField
             value={scope}
-            onChange={(next) => commit((draft) => withTopicScope(draft, next), 'topic-scope')}
+            // Nothing ticked (`[]`, k-0766) commits nothing: the paper keeps its last scope
+            // until the teacher picks one, so Clear all then a tick is one Undo step.
+            onChange={(next) => {
+              if (!isNothingPicked(next)) commit((draft) => withTopicScope(draft, next), 'topic-scope');
+            }}
           />
         )}
         {report && <TagCounts report={report} names={names} />}

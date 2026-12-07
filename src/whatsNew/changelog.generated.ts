@@ -313,6 +313,14 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Picking one topic is quick: Clear all and Only.** In the Topics picker (Document setup →
+  Paper plan, New worksheet, Set details), **Clear all** unticks every topic so you can tick
+  back just the ones you want, and each topic row has **Only** (shown when you point at the
+  row; always there on iPad and iPhone) to keep that topic alone. Nothing ticked no longer
+  counts as all topics: the picker says "Pick at least one topic", Done waits, the paper keeps
+  its topics until you pick one, and Create or Apply waits too. **All topics** still ticks
+  everything.
+  <!-- zh: **只選一個課題更方便：全部取消及只選。** 課題範圍選擇器（「頁面設定」→「試卷規劃」、「新增工作紙」、「試卷組資料」）新增**全部取消**，可先取消所有課題，再剔選需要的課題；每個課題旁亦有**只選**（滑鼠指向該行時顯示，iPad 及 iPhone 上一直顯示），只保留該課題。沒有剔選任何課題不再當作全部課題：選擇器會提示「請至少選擇一個課題」，「完成」要待選了課題才可按，試卷在此之前保留原有課題範圍，「建立」及「套用」亦會等待。**全部課題**仍會剔選所有課題。 -->
 - **Topics, Target and Classes have their own tab in Document setup: Paper plan.** What a
   paper is meant to cover, what it aims for (MCQ, LQ, marks, time) and which classes sat it
   moved from the Worksheet tab to a new **Paper plan** tab, so the Worksheet tab is only about

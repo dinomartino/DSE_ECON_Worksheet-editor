@@ -234,7 +234,7 @@ Invariants:
 - `src/model/setDetails.ts:sharedLines` · `:withDetails` · `:detailDrift` — step B: school / examination (`CoverLine.sharedAs`), date sat, classes,
   copied into each paper; `src/components/start/SetDetailsDialog.tsx:SetDetailsDialog` (start screen ⋯ and the editor strip)
 - `src/model/topicScope.ts:normalizeTopicScope` · `:withTopicScope` · `:scopeKeyPoints` · `:inTopicScope` · `:scopeTagReport` · `:unionScope` — a paper's topic scope (k-0689):
-  `Worksheet.topicScope` (topic codes, `C` whole or `C.ped` one key point; absent = all topics, never empty, never printed, schema stays 1, in
+  `Worksheet.topicScope` (topic codes, `C` whole or `C.ped` one key point; absent = all topics, never empty (the picker's nothing-ticked `[]` is a draft callers hold back, k-0766: `src/components/topicScope/TopicScopeField.tsx:isNothingPicked`), never printed, schema stays 1, in
   `KNOWN_KEYS`; older builds keep it in `__unknown`, proven by `scripts/topic-scope-release.test.ts`); Set details copies it to every paper (`'topics'` in
   `src/model/setDetails.ts:detailDrift`); UI `src/components/topicScope/TopicScopeField.tsx:TopicScopePicker` (New worksheet, Set details) ·
   `src/components/topicScope/TopicScopeSetting.tsx:TopicScopeSetting` (Document setup → Paper plan, with Target and Classes, k-0760 + tag counts) · `src/components/topicScope/OutsideScopeNote.tsx:OutsideScopeNote`;
