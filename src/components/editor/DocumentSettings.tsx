@@ -47,6 +47,7 @@ import { cleanClasses, commitClassInput, isIsoDate } from '@/model/classes';
 import { cohortLabel } from '@/library/cohort';
 import { paperClasses } from '@/library/tabFilters';
 import type { Band, HeaderFooter, LanguageMode, PageMargins, PaperSize, PaperTarget } from '@/model/types';
+import type { SetupTab } from './editorRequests';
 import type { AnyQuestionTypeDefinition } from '@/registry/types';
 import { useWorksheetStore, type BandScope } from '@/store/worksheetStore';
 import { BandPreview, BandPresetCard } from './BandPreview';
@@ -80,8 +81,11 @@ import { isImeKeydown } from '@/components/ui/ime';
  * all has no visual representation there and so lives in a panel.
  */
 
-/** `furniture` is the header & footer tab, which also holds page 1's title. */
-type Tab = 'document' | 'page' | 'furniture' | 'cover';
+/**
+ * `furniture` is the header & footer tab, which also holds page 1's title; `plan` is Paper
+ * plan (k-0760), what the paper is for rather than how it prints.
+ */
+type Tab = SetupTab;
 
 /** Top/bottom before left/right — the order Word and every print dialog state them in. */
 const MARGIN_EDGES: Array<{
@@ -227,16 +231,26 @@ function DocumentTab() {
 
       <VersionsField />
 
-      <TopicScopeSetting />
-      <TargetField />
-
-      <BankField />
-
       {/* Section headings are typed on the page, not here.
           A section is a heading in the flow now, so it has a visual representation to
           click — which is the rule for what belongs on the paper rather than in a panel
           (§"the preview is the editor"). This list edited headings by index while the
           page showed them in place, giving two ways to change one thing. */}
+    </div>
+  );
+}
+
+/**
+ * Paper plan (k-0760, u-gjrl): what the paper is meant to cover, what it aims for, and who sat
+ * it. None of it prints; it feeds the checks, the toolbar summary and the question bank. Moved
+ * out of the Worksheet tab, which is about how the paper looks.
+ */
+function PlanTab() {
+  return (
+    <div className="space-y-5">
+      <TopicScopeSetting />
+      <TargetField />
+      <BankField />
     </div>
   );
 }
@@ -1681,6 +1695,7 @@ export function DocumentSettings({
         onChange={setTab}
         tabs={[
           { id: 'document', label: m.tabWorksheet, hint: m.tabWorksheetHint },
+          { id: 'plan', label: m.tabPlan, hint: m.tabPlanHint },
           { id: 'page', label: m.tabPage, hint: m.tabPageHint },
           { id: 'furniture', label: m.tabFurniture, hint: m.tabFurnitureHint },
           { id: 'cover', label: m.tabCover, hint: m.tabCoverHint },
@@ -1689,6 +1704,7 @@ export function DocumentSettings({
         {/* Keyed by tab so the incoming panel fades in rather than cutting. */}
         <div key={tab} ref={panelRef} className="animate-fade-in">
           {tab === 'document' && <DocumentTab />}
+          {tab === 'plan' && <PlanTab />}
           {tab === 'cover' && <CoverTab onClose={onClose} />}
           {tab === 'page' && <PageTab />}
           {tab === 'furniture' && <HeaderFooterTab />}

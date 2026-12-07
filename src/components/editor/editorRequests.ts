@@ -6,7 +6,8 @@ import type { ExportFormat, ExportWhat } from './exportSession';
  * to show), Export at a format, What's new and Send feedback. Their owners (`EditorApp`,
  * `Toolbar`) subscribe and open them; the counters make a second ask open again.
  */
-export type SetupTab = 'document' | 'page' | 'furniture' | 'cover';
+/** `plan` is Paper plan (k-0760): the paper's topics, target and classes. */
+export type SetupTab = 'document' | 'plan' | 'page' | 'furniture' | 'cover';
 
 interface EditorRequests {
   setup?: { tab: SetupTab; field?: string; n: number };

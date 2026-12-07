@@ -3,7 +3,7 @@ import { defineMessages } from '@/i18n/catalogue';
 type Edge = 'header' | 'footer';
 const zhEdge = (which: Edge) => (which === 'header' ? '頁首' : '頁尾');
 
-/** The Setup dialog: Worksheet, Page, Header & footer and Cover tabs. */
+/** The Setup dialog: Worksheet, Paper plan, Page, Header & footer and Cover tabs. */
 export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   // Dialog and tabs
   dialogTitle: { en: 'Document setup', zh: '頁面設定' },
@@ -13,6 +13,8 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   },
   tabWorksheet: { en: 'Worksheet', zh: '工作紙' },
   tabWorksheetHint: { en: 'Title, fonts, sections', zh: '標題、字型、部分' },
+  tabPlan: { en: 'Paper plan', zh: '試卷規劃' },
+  tabPlanHint: { en: 'Topics, target, classes', zh: '課題、目標、班別' },
   tabPage: { en: 'Page', zh: '頁面' },
   tabPageHint: { en: 'Paper, margins', zh: '紙張、邊界' },
   tabFurniture: { en: 'Header & footer', zh: '頁首及頁尾' },

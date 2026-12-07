@@ -383,7 +383,7 @@ from WP-0's contracts, not from that package's branch.
   one commit, one ⌘Z, returns the new ids.
 
 **WP-A · Topic tags UI** (S): the Topic row in the Inspector (picker over `TOPICS` +
-free text), classes, sat-on date and "Hide from bank" in Setup → Worksheet, a quiet tag line in
+free text), classes, sat-on date and "Hide from bank" in Setup → Worksheet (Setup → Paper plan since k-0760), a quiet tag line in
 Outline rows; test that tags never reach IR, `.docx` or clipboard.
 
 **WP-B · Persistent index** (M–L): the change-feed decorator at the store singleton

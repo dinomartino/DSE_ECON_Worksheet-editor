@@ -12,7 +12,7 @@ import { TOPIC_SCOPE_MESSAGES } from './messages';
 import { TopicScopeField } from './TopicScopeField';
 
 /**
- * Document setup → Document → Topics (k-0689): the paper's topic scope, and what the
+ * Document setup → Paper plan → Topics (k-0689; its own tab since k-0760): the paper's topic scope, and what the
  * questions' own tags say against it (no AI, so it works in every build): how many of the
  * scope's sub-topics are tagged, which are not yet, and which questions are tagged outside.
  * One commit per change, so Undo takes a pick back.

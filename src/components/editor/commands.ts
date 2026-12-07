@@ -54,10 +54,11 @@ export const SETUP_INDEX: ReadonlyArray<{ tab: SetupTab; key: SettingKey; keywor
   { tab: 'document', key: 'justifyText', keywords: 'justify justified align alignment 對齊 左右對齊' },
   { tab: 'document', key: 'optionLayoutAll', keywords: 'options layout columns mc abcd 選項 排列' },
   { tab: 'document', key: 'versions', keywords: 'versions shuffle version a b 版本 亂序' },
-  { tab: 'document', key: 'target', keywords: 'target marks time minutes 分數 時間' },
-  { tab: 'document', key: 'classes', keywords: 'class classes 班別' },
-  { tab: 'document', key: 'satOn', keywords: 'date exam date sat 日期' },
-  { tab: 'document', key: 'hideFromBank', keywords: 'bank hide 題庫 隱藏' },
+  { tab: 'plan', key: 'tabPlan', keywords: 'paper plan plan blueprint topics target classes 規劃 試卷規劃' },
+  { tab: 'plan', key: 'target', keywords: 'target marks time minutes 分數 時間' },
+  { tab: 'plan', key: 'classes', keywords: 'class classes 班別' },
+  { tab: 'plan', key: 'satOn', keywords: 'date exam date sat 日期' },
+  { tab: 'plan', key: 'hideFromBank', keywords: 'bank hide 題庫 隱藏' },
   { tab: 'page', key: 'paperSize', keywords: 'paper size page size a4 a3 letter 紙張' },
   { tab: 'page', key: 'orientation', keywords: 'orientation landscape portrait 橫向 直向' },
   { tab: 'page', key: 'margins', keywords: 'margin margins 邊界' },
@@ -75,6 +76,7 @@ export const SETUP_INDEX: ReadonlyArray<{ tab: SetupTab; key: SettingKey; keywor
 
 const TAB_KEY: Record<SetupTab, SettingKey> = {
   document: 'tabWorksheet',
+  plan: 'tabPlan',
   page: 'tabPage',
   furniture: 'tabFurniture',
   cover: 'tabCover',
@@ -186,14 +188,14 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
       keywords: 'setup page setup document settings 頁面設定',
       run: () => requestSetup('document'),
     });
-    // The paper's topic scope (k-0689), found by name: Setup › Document › Topics.
+    // The paper's topic scope (k-0689), found by name: Setup › Paper plan › Topics (k-0760).
     const scopeLabel = pick(both(TOPIC_SCOPE_MESSAGES), 'label');
     commands.push({
       id: 'setup:topicScope',
       label: scopeLabel,
-      where: { en: `${setupWhere.en} › ${pick(setup, TAB_KEY.document).en}`, zh: `${setupWhere.zh} › ${pick(setup, TAB_KEY.document).zh}` },
+      where: { en: `${setupWhere.en} › ${pick(setup, TAB_KEY.plan).en}`, zh: `${setupWhere.zh} › ${pick(setup, TAB_KEY.plan).zh}` },
       keywords: 'topics scope syllabus paper topics compulsory elective this term 課題 範圍 必修 選修',
-      run: () => requestSetup('document', scopeLabel[sideOf(uiLanguage())]),
+      run: () => requestSetup('plan', scopeLabel[sideOf(uiLanguage())]),
     });
   }
 

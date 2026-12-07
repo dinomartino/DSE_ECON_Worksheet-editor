@@ -44,7 +44,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages } from '@/i18n/language';
 import { TOOLBAR_MESSAGES } from './Toolbar.messages';
 import { useShortcutLabel } from '@/components/ui/useShortcutLabel';
-import { useEditorRequests } from './editorRequests';
+import { requestSetup, useEditorRequests } from './editorRequests';
 import { hideGhostsForPrint } from '@/components/studio/panel/writePanelState';
 import { openCommandPalette } from './CommandPalette';
 import { COMMAND_PALETTE_MESSAGES } from './CommandPalette.messages';
@@ -450,7 +450,8 @@ export function Toolbar({
             worksheet={worksheet}
             language={mode.language}
             pages={bodySheets ? bodySheets + (hasCoverSheet(worksheet, mode) ? 1 : 0) : undefined}
-            onOpen={readOnly ? undefined : onOpenSettings}
+            // The target lives on Setup's Paper plan tab (k-0760).
+            onOpen={readOnly ? undefined : () => requestSetup('plan')}
           />
           <SaveStatus />
           <McpChip />

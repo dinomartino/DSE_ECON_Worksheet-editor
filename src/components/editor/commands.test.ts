@@ -103,3 +103,28 @@ describe('the Setup index follows the Setup dialog', () => {
     expect(missing, 'add them to SETUP_INDEX in commands.ts').toEqual([]);
   });
 });
+
+describe('Paper plan has its own Setup tab (k-0760)', () => {
+  it('Topics, Target and Classes open Setup on Paper plan, not Worksheet', async () => {
+    const { useEditorRequests } = await import('./editorRequests');
+    for (const id of ['setup:topicScope', 'setup:target', 'setup:classes', 'setup:satOn', 'setup:hideFromBank', 'setup:tabPlan']) {
+      const command = commands().find((c) => c.id === id);
+      expect(command, id).toBeDefined();
+      expect(command!.where.en, id).toMatch(/› Paper plan$/);
+      expect(command!.where.zh, id).toMatch(/› 試卷規劃$/);
+      command!.run();
+      expect(useEditorRequests.getState().setup?.tab, id).toBe('plan');
+    }
+  });
+
+  it('the settings that stay on Worksheet still open it there', () => {
+    for (const key of ['title', 'fonts', 'versions', 'answerColour']) {
+      expect(SETUP_INDEX.find((entry) => entry.key === key)?.tab, key).toBe('document');
+    }
+  });
+
+  it('"paper plan" and "試卷規劃" find the tab', () => {
+    expect(top('paper plan')[0]).toBe('setup:tabPlan');
+    expect(top('試卷規劃')[0]).toBe('setup:tabPlan');
+  });
+});

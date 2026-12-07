@@ -21,7 +21,7 @@ export const TOPIC_SCOPE_MESSAGES = defineMessages({
   hideSubtopics: { en: (topic: string) => `Hide the sub-topics of ${topic}`, zh: (topic: string) => `隱藏 ${topic} 的學習要點` },
   picked: { en: (n: number, total: number) => `${n} of ${total}`, zh: (n: number, total: number) => `${total} 個中的 ${n} 個` },
   nothingPicked: { en: 'Nothing ticked counts as all topics.', zh: '沒有剔選即當作全部課題。' },
-  // What the Document setup row reports from the questions' own topic tags (no AI).
+  // What the Document setup → Paper plan row reports from the questions' own topic tags (no AI).
   tagged: {
     en: (n: number, of: number) => `Tagged: ${n} of ${of} sub-topics in scope`,
     zh: (n: number, of: number) => `範圍內 ${of} 個學習要點中，已標籤 ${n} 個`,
