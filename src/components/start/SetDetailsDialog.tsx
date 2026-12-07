@@ -21,7 +21,7 @@ import { worksheetTitle } from '@/storage';
 import { SET_DETAILS_MESSAGES } from './SetDetailsDialog.messages';
 import { SET_MESSAGES } from './sets.messages';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
-import { scopeSummary, TopicScopeField } from '@/components/topicScope/TopicScopeField';
+import { isNothingPicked, scopeSummary, TopicScopeField } from '@/components/topicScope/TopicScopeField';
 
 const INPUT =
   'h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-ink outline-none transition-colors duration-150 ease-out-soft placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25';
@@ -40,7 +40,7 @@ export interface DetailsDraft {
   exam: DetailText;
   satOn: string;
   classes: string;
-  /** The topic scope (k-0689); undefined = all topics. */
+  /** The topic scope (k-0689); undefined = all topics, `[]` = nothing ticked yet (k-0766: Apply waits). */
   topics?: string[];
   touched: ReadonlySet<SetDetail>;
 }
@@ -123,6 +123,8 @@ export function SetDetailsDialog({
     return s.en || s.zh;
   };
   const trimmed = draft.name.trim();
+  // Nothing ticked in Topics (k-0766) is not all topics: Apply waits for a pick.
+  const ready = Boolean(trimmed) && !isNothingPicked(draft.topics);
   const formId = 'set-details-form';
 
   return (
@@ -136,7 +138,7 @@ export function SetDetailsDialog({
           <Button variant="subtle" onClick={onClose}>
             {m.cancel}
           </Button>
-          <Button variant="primary" type="submit" form={formId} disabled={!trimmed}>
+          <Button variant="primary" type="submit" form={formId} disabled={!ready}>
             {m.apply}
           </Button>
         </>
@@ -148,7 +150,7 @@ export function SetDetailsDialog({
         className="space-y-4 px-5 py-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (trimmed) onApply(trimmed, draftPatch(draft));
+          if (ready) onApply(trimmed, draftPatch(draft));
         }}
       >
         <Field label={m.setName}>

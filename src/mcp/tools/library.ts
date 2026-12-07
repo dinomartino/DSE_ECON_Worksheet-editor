@@ -196,7 +196,7 @@ export const createWorksheet: McpTool = {
       },
       set: { type: 'boolean', description: 'paper1 or paper2: also make the other paper of the exam, blank, as a set.' },
       sections: { type: 'boolean', description: 'worksheet or paper1: start with section headings (default true).' },
-      topic_scope: { type: 'array', items: { type: 'string' }, description: 'Syllabus topic codes the paper covers (default all).' },
+      topic_scope: { type: 'array', items: { type: 'string' }, description: 'Syllabus topic codes the paper covers, at least one; leave it out for all topics.' },
       language: { type: 'string', enum: LANGUAGES },
       folder: { type: 'string', description: 'A folder id or name from list_worksheets.' },
       school: { type: 'string', description: 'paper1 or paper2: the school line on the cover.' },
@@ -216,8 +216,10 @@ export const createWorksheet: McpTool = {
     const exam = documentType === 'paper1' || documentType === 'lqMock';
     if (args.set === true && !exam) return failure('Only paper1 or paper2 can be made as a set.', '只有 paper1 或 paper2 可建立為一套試卷。');
     let topicScope: string[] | undefined;
-    if (Array.isArray(args.topic_scope) && args.topic_scope.length) {
+    if (Array.isArray(args.topic_scope)) {
       const given = args.topic_scope.filter((t): t is string => typeof t === 'string');
+      // An empty list is no topics, not all of them (k-0766): say so instead of guessing.
+      if (!given.length) return failure('topic_scope is empty: give topic codes, or leave it out for all topics.', 'topic_scope 是空的：請提供課題代號，或不填以涵蓋全部課題。');
       const unknown = unknownTopicCodes(given);
       if (unknown.length) return failure(`Not topic codes: ${unknown.join(', ')}. Use list_topics.`, `不是課題代號：${unknown.join('、')}。請使用 list_topics。`);
       topicScope = normalizeTopicScope(given);

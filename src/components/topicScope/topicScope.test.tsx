@@ -73,6 +73,40 @@ describe('the Topics field', () => {
     expect(pressed(field([...COMPULSORY_SCOPE], true), 'compulsory')).toBe(true);
   });
 
+  it('Clear all sits with the quick picks; every topic row offers Only this topic (k-0766)', () => {
+    const open = field(undefined, true);
+    expect(open).toMatch(/data-quick="none"/);
+    expect(open).not.toMatch(/data-quick="none"[^>]*disabled=""/);
+    expect(text(open)).toContain(en.clearAll);
+    expect(open.match(/data-only="/g)).toHaveLength(12);
+    expect(open).toContain(`aria-label="${en.onlyTopic('Basic Economic Concepts')}"`);
+    const zhOpen = field(undefined, true, 'zh-HK');
+    expect(text(zhOpen)).toContain(zh.clearAll);
+    expect(text(zhOpen)).toContain(zh.only);
+  });
+
+  it('nothing ticked ([]) reads as nothing picked, never all topics: the hint, Done shut, no pick pressed (k-0766)', () => {
+    const none = field([]);
+    // It opens itself: nothing ticked is only ever mid-pick.
+    expect(none).toContain('data-scope-picker');
+    expect(text(none)).toContain(en.noneSummary);
+    expect(none).toMatch(/data-scope-empty[^>]*>[^<]*Pick at least one topic/);
+    expect(none).toMatch(/data-scope-toggle="true"[^>]*disabled=""/);
+    expect(none).toMatch(/data-quick="none"[^>]*disabled=""/);
+    expect(none).not.toContain('aria-pressed="true"');
+    expect(none).not.toContain('data-save-term');
+    expect(none).not.toMatch(/<input type="checkbox" checked=""/);
+    const zhNone = text(field([], false, 'zh-HK'));
+    expect(zhNone).toContain(zh.noneSummary);
+    expect(zhNone).toContain(zh.pickOne);
+  });
+
+  it('a scope is not mistaken for nothing ticked: no hint, Done open', () => {
+    const some = field(['C'], true);
+    expect(some).not.toContain('data-scope-empty');
+    expect(some).not.toMatch(/data-scope-toggle="true"[^>]*disabled=""/);
+  });
+
   it('This term is off until saved; saved, it is offered and pressed when it matches', () => {
     stubLocalStorage();
     const none = field(['C'], true);

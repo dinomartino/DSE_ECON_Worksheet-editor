@@ -260,6 +260,8 @@ describe('create_worksheet', () => {
       { kind: 'worksheet', name: '  ' },
       { kind: 'worksheet', name: 'x', set: true },
       { kind: 'worksheet', name: 'x', topic_scope: ['Z9'] },
+      // No topics is not all topics (k-0766): leaving topic_scope out is how to ask for all.
+      { kind: 'worksheet', name: 'x', topic_scope: [] },
       { kind: 'worksheet', name: 'x', folder: 'Nope' },
     ]) {
       const r = await createWorksheet.run(args, h.ctx);

@@ -20,7 +20,12 @@ export const TOPIC_SCOPE_MESSAGES = defineMessages({
   showSubtopics: { en: (topic: string) => `Show the sub-topics of ${topic}`, zh: (topic: string) => `顯示 ${topic} 的學習要點` },
   hideSubtopics: { en: (topic: string) => `Hide the sub-topics of ${topic}`, zh: (topic: string) => `隱藏 ${topic} 的學習要點` },
   picked: { en: (n: number, total: number) => `${n} of ${total}`, zh: (n: number, total: number) => `${total} 個中的 ${n} 個` },
-  nothingPicked: { en: 'Nothing ticked counts as all topics.', zh: '沒有剔選即當作全部課題。' },
+  // Clear all and Only this topic (k-0766): nothing ticked is a step on the way, never a scope.
+  clearAll: { en: 'Clear all', zh: '全部取消' },
+  only: { en: 'Only', zh: '只選' },
+  onlyTopic: { en: (topic: string) => `Only this topic: ${topic}`, zh: (topic: string) => `只選此課題：${topic}` },
+  noneSummary: { en: 'No topics picked', zh: '未選擇課題' },
+  pickOne: { en: 'Pick at least one topic, or All topics.', zh: '請至少選擇一個課題，或按「全部課題」。' },
   // What the Document setup → Paper plan row reports from the questions' own topic tags (no AI).
   tagged: {
     en: (n: number, of: number) => `Tagged: ${n} of ${of} sub-topics in scope`,

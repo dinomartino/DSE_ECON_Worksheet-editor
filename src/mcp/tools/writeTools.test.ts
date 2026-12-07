@@ -203,6 +203,14 @@ describe('set_topic_scope', () => {
     expect(store().worksheet).toBe(original);
   });
 
+  it('an empty list keeps the paper\'s scope: no topics is never read as all topics (k-0766)', async () => {
+    await setTopicScope.run({ topics: ['C'] }, ctx);
+    const r = await setTopicScope.run({ topics: [] }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain('all: true');
+    expect(topicScopeOf(store().worksheet)).toEqual(['C']);
+  });
+
   it('refuses unknown codes and an empty list', async () => {
     expect((await setTopicScope.run({ topics: ['Q'] }, ctx)).isError).toBe(true);
     expect((await setTopicScope.run({ topics: [] }, ctx)).isError).toBe(true);
