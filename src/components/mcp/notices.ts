@@ -29,6 +29,8 @@ export function changeNotice(change: McpChange, name: string, m: M): string {
       return m.scopeNotice(name);
     case 'coverage':
       return m.coverageNotice(name, change.hit, change.of);
+    case 'diagrams':
+      return m.diagramsNotice(name, m.questionRef(change.number), change.count);
     case 'opened':
       return m.openedNotice(name, change.title);
     case 'created':

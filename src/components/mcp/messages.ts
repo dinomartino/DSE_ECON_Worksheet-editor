@@ -103,6 +103,10 @@ export const MCP_MESSAGES = defineMessages({
     en: (name: string, hit: number, of: number) => `${name} saved a syllabus coverage check: ${hit} of ${of} key points tested.`,
     zh: (name: string, hit: number, of: number) => `${name} 儲存了課程覆蓋檢查：涵蓋 ${of} 個重點中的 ${hit} 個。`,
   },
+  diagramsNotice: {
+    en: (name: string, which: string, n: number) => `${name} added ${n === 1 ? 'a diagram' : `${n} diagrams`} to ${which}.`,
+    zh: (name: string, which: string, n: number) => `${name} 為${which}加入了 ${n} 個圖表。`,
+  },
   // The AI app opened or made a paper (no Undo: the paper left is saved, on the home page).
   openedNotice: {
     en: (name: string, title: string) => `${name} opened “${title}”. The paper you had open is saved.`,

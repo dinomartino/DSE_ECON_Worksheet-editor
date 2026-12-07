@@ -137,6 +137,23 @@ function fromSteps(result: DrawResult): Finding[] {
   return out;
 }
 
+/**
+ * k-0764's drawn-answer checks after a step drawing: the steps engine already names the labels the
+ * answer gives that the drawing lacks, so those names are not said twice (only the areas and gaps
+ * it does not read stay in the make note).
+ */
+function afterSteps(stepFindings: readonly Finding[], drawn: readonly Finding[]): Finding[] {
+  const named = new Set(
+    stepFindings.flatMap((f) => (f.from === 'answer' && f.note.code === 'labelMissing' ? String(f.note.vars.names ?? '').split(', ') : [])),
+  );
+  if (!named.size) return [...drawn];
+  return drawn.flatMap((f) => {
+    if (f.from !== 'make' || f.code !== 'labelMissing') return [f];
+    const rest = (f.vars?.names ?? '').split(', ').filter((name) => name && !named.has(name));
+    return rest.length ? [{ ...f, vars: { ...f.vars, names: rest.join(', ') } }] : [];
+  });
+}
+
 const statusOf = (findings: readonly Finding[]): 'ok' | 'look' | 'failed' =>
   findings.some((f) => f.level === 'error') ? 'failed' : findings.length ? 'look' : 'ok';
 
@@ -337,7 +354,7 @@ export async function runJobs(
         findings.push(...fromSteps(drawn.result));
       }
       if (!hasAnswerLayer(block.diagram)) findings.push({ level: 'look', from: 'make', code: 'noLayer' });
-      else findings.push(...checkDrawnAnswer(block.diagram, leaf.pieces));
+      else findings.push(...afterSteps(findings, checkDrawnAnswer(block.diagram, leaf.pieces)));
     }
     return settle(p, { state: 'ready', status: statusOf(findings), block, findings, write });
   }
@@ -374,7 +391,8 @@ export async function runJobs(
     const drawn = await drawAnswer({ diagram: drawOn, question: leaf.words, pieces: leaf.pieces, sides, language: leaf.language, widthPx: baseBlock.widthPx, mint: newId }, engine, signal);
     if (drawn.kind === 'error') return failWith(p, drawn.error);
     if (!drawn.reply.steps.length) return settle(p, { state: 'notDrawn', why: { kind: 'nothing' } });
-    const findings = [...fromSteps(drawn.result), ...checkDrawnAnswer(drawn.result.diagram, leaf.pieces)];
+    const steps = fromSteps(drawn.result);
+    const findings = [...steps, ...afterSteps(steps, checkDrawnAnswer(drawn.result.diagram, leaf.pieces))];
     const block: DiagramBlock = { ...baseBlock, id: job.mode === 'copy' ? newId() : baseBlock.id, diagram: drawn.result.diagram };
     if (job.mode === 'copy') delete block.fromPicture;
     return settle(p, { state: 'ready', status: statusOf(findings), block, findings, write });

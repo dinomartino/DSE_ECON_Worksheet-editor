@@ -114,7 +114,7 @@ Added when it ships (it stays out of `CHANGELOG.md` until then, as k-0654's):
 3. The live test set (10 Paper 2 questions, English and the app's own 中文 translations; choice 7),
    then Mentor hold rules for the base and answer calls from the measured calls (choice 5). Done
    (below).
-4. Your AI app's two tools (choice 9).
+4. Your AI app's two tools (choice 9). Done (below).
 
 ## Live test (step 3, 2026-12-07)
 
@@ -136,3 +136,19 @@ only in capitals). Estimates ran ~80% high cold; now priced warm (above). Mentor
 Not fixed here, seen in the run: the translation turned "diagram" into 「圖書」 once; the importer
 misplaced some answers on one paper; Recreate sometimes keeps a stray "$" or "," in an axis title;
 diagramGen's `key.missing` note fires on figures that need no key.
+
+## Your AI app (step 4, 2026-12-07)
+
+Two tools for the teacher's own AI app (`docs/design/local-mcp.md`), shaped like the coverage pair,
+no credits: `diagram_inputs` (the jobs, each engine's request word for word, the pictures; with
+`format`, one engine's instructions and schema) and `add_diagrams` (the replies through the same
+engines and checks; a failing item refused with its reasons, the rest written at once in one ⌘Z
+with the notice, as u-ql9k chose for the AI app, not kept as proposals). One mechanism serves both
+(`fromApp.ts:runFromApp`): the run with a client that answers each engine call with the app's reply
+for that job, and records the first request of each format. A job that needs another reply first
+comes back under `next` with its request. Proven with Antigravity through the harness (local-mcp.md
+→ Try it by hand); not every app passes pictures to the model, and a copy needs one that does.
+
+Found on the way: after a step drawing, the drawn-answer check named the missing labels a second
+time (the steps engine already names them); it now names only what the steps engine does not read
+(`run.ts:afterSteps`).

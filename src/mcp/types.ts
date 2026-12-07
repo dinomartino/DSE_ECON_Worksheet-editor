@@ -15,6 +15,8 @@ export type McpChange =
   | { kind: 'scope' }
   /** A coverage check kept with the paper; Undo deletes it again. */
   | { kind: 'coverage'; record: SavedCoverageReport; hit: number; of: number }
+  /** Diagrams the AI app drew for one question (add_diagrams), in one ⌘Z step. */
+  | { kind: 'diagrams'; number: number; count: number }
   /** The AI app opened a saved paper (no Undo: the paper left is saved and still on the home page). */
   | { kind: 'opened'; title: string }
   /** The AI app made a new paper (and the blank partner of its set) and opened it. */
@@ -68,9 +70,19 @@ export interface TextContent {
   text: string;
 }
 
+/** A picture in a result (MCP `image` content), for apps that pass pictures to the model. */
+export interface ImageContent {
+  type: 'image';
+  /** Base64, no `data:` prefix. */
+  data: string;
+  mimeType: string;
+}
+
 /** An MCP `tools/call` result. */
 export interface ToolResult {
   content: TextContent[];
+  /** Pictures, sent after the text, each after its label ("Picture 2"): `server.ts:wire` appends them to `content`. */
+  images?: Array<{ label: string; image: ImageContent }>;
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }

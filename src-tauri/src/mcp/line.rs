@@ -3,7 +3,7 @@
 
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 
-/// 16 MB: far above any tool reply (text only), far below trouble.
+/// 16 MB: far above any tool reply (diagram_inputs keeps its pictures under 8 MB), far below trouble.
 pub const MAX_LINE: usize = 16 * 1024 * 1024;
 
 /// The next line without its `\n` (and `\r`), `None` at end of stream.

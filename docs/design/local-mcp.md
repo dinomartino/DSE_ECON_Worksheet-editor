@@ -63,6 +63,19 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
   bank's search list; a past-paper question always carries its source tag, words clipped at
   1,200 characters). Coverage and the bank reach the tools through `ToolContext.coverage` /
   `.bank` (`src/mcp/desktopHost.ts`), so tests pass fakes.
+- ✦ Make diagrams (k-0764 step 4, develop builds only like the button: `RECREATE_AVAILABLE`):
+  `diagram_inputs` (`src/mcp/tools/diagrams.ts:diagramInputs`) gives the free reading's jobs and,
+  per job, the request its engine would send, captured by running the real engines with a client
+  that only records (`src/diagramMake/fromApp.ts:runFromApp`); the pictures go as MCP `image`
+  content, each after a "Picture N" label (`ToolResult.images`, appended by `src/mcp/server.ts:wire`;
+  at most 8 MB a reply, `PICTURE_BUDGET`, as the channel refuses a line over 16 MB). With `format`
+  it gives one engine's instructions and schema word for word, as plain text (each under ~20k
+  tokens: Claude Code refuses a tool reply over 25k). `add_diagrams` runs the AI's replies through
+  the same engines and checks (a repair turn gets the same reply back, so the first is kept and its
+  failures reported), refuses an item that fails with the reasons, writes the rest in one commit
+  (`src/diagramMake/write.ts:writeProposals`, shared with the dialog's Accept) with the notice, and
+  returns under `next` the request of a job that needs another reply first (the drawing on a copy
+  just sent, steps on a model diagram that is not a scene). No Mentor credits.
 - No paper open, or the app closed (follow-up, u-i01z "some teacher may not know how it works"):
   see § The teacher never opens a paper first.
 - Seen by the teacher: `src/components/mcp/McpChip.tsx:McpChip` on the bar from 1440 px (the
@@ -172,6 +185,14 @@ with fakes (`src-tauri/src/mcp/relay.rs` tests) and the presence lock for real
 (`src-tauri/src/mcp/presence.rs` tests); the real start on macOS and Windows needs the user's
 machines.
 
+2026-12-07, ✦ Make diagrams (k-0764 step 4): Antigravity 1.5.23 (print mode, allow rules
+`mcp(econ-studio/*)` and `read_file` on its own `.system_generated` folder, where it saves long
+tool replies and pictures) opened the harness's invented "S5 Market diagrams", read Q1's jobs and
+the recreate and steps instructions, looked at the picture, sent the copy (written), then the
+red answer drawing `next` asked for (written: S shifts left to S1, E1, P1, Q1), then Q2's model
+answer as a per-unit-tax scene (written). Nothing refused, three notices. The harness writes the
+paper to `paper.json` after each change, to look at what was drawn.
+
 ## Rules a change must keep
 
 - No TCP listener. A new transport needs the MCP spec's rules for it (127.0.0.1 only,
@@ -193,6 +214,6 @@ machines.
 Added when it ships (it stays out of `CHANGELOG.md` until then, as the studio's does):
 
 ```
-- **Use your own AI app with Econ Studio** (desktop): turn on Settings → Your AI app and connect Claude Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can open, make and edit your papers (you never need to open one first, and it starts Econ Studio if it is closed), check their syllabus coverage and search your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
-<!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）：開啟「設定 → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可開啟、建立及修改你的試卷（你不必先自行開啟，如 Econ Studio 已關閉亦會自動啟動）、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
+- **Use your own AI app with Econ Studio** (desktop): turn on Settings → Your AI app and connect Claude Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can open, make and edit your papers (you never need to open one first, and it starts Econ Studio if it is closed), draw their diagrams, check their syllabus coverage and search your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
+<!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）：開啟「設定 → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可開啟、建立及修改你的試卷（你不必先自行開啟，如 Econ Studio 已關閉亦會自動啟動）、繪製試卷的圖表、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
 ```

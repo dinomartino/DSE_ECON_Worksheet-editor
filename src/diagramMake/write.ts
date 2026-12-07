@@ -128,3 +128,30 @@ export function writeProposal(worksheet: Worksheet, proposal: Proposal, side: Si
 
 /** Whether a write needs its base proposal in the paper first. */
 export const needsBase = (write: Write | undefined): write is Extract<Write, { kind: 'answerOnJob' }> => write?.kind === 'answerOnJob';
+
+/**
+ * Writes `list` in its order (bases before what is drawn on them), or none of it: the stale ones
+ * are named. `byId` finds a drawing's base; `copyIds` fixes each copy's id, so a check and the
+ * commit after it write the same blocks. The dialog's Accept and the AI app's add_diagrams share it.
+ */
+export function writeProposals(
+  worksheet: Worksheet,
+  list: readonly Proposal[],
+  side: Side,
+  byId: ReadonlyMap<string, Proposal>,
+  copyIds: ReadonlyMap<string, string>,
+): { worksheet: Worksheet; blocks: Map<string, string> } | { stale: string[] } {
+  let ws = worksheet;
+  const blocks = new Map<string, string>();
+  const staleIds: string[] = [];
+  for (const p of list) {
+    const base = needsBase(p.write) ? byId.get(p.write.baseJobId) : undefined;
+    const done = writeProposal(ws, p, side, base, copyIds.get(p.job.id));
+    if ('stale' in done) staleIds.push(p.job.id);
+    else {
+      ws = done.worksheet;
+      blocks.set(p.job.id, done.blockId);
+    }
+  }
+  return staleIds.length ? { stale: staleIds } : { worksheet: ws, blocks };
+}
