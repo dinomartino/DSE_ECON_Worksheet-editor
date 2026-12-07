@@ -12,7 +12,7 @@ import { createDiagramBlock, createImageBlock, createMcqQuestion, createParagrap
 import type { BiText, ContentBlock, ImageBlock, QuestionPart, StructuredQuestion, Worksheet } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
 import { answerDescribesDrawing, asksForDiagram, asksToDrawWhole, figureMention } from './cues';
-import { triageEstimate } from './estimate';
+import { triageEstimate, type Warm } from './estimate';
 import { MODEL_NOTE, runJobs } from './run';
 import { triageQuestion } from './triage';
 import type { Proposal } from './types';
@@ -109,6 +109,19 @@ describe('triage: which diagrams a question needs (no AI, no credits)', () => {
     const t = triageQuestion(worksheet, question.id, ['en'])!;
     expect(t.jobs).toEqual([]);
     expect(triageEstimate(worksheet, t, ['en'])).toBeNull();
+  });
+
+  it('prices a run as one: an engine that already ran pays less for its long instructions (cached)', () => {
+    const { worksheet, question } = paper([para('The government imposes a per-unit tax on cigarettes.')], [part('With the aid of a diagram, explain the effect on the price.', 'The supply curve shifts upward by the tax.')]);
+    const t = triageQuestion(worksheet, question.id, ['en'])!;
+    const warm: Warm = new Set();
+    const first = triageEstimate(worksheet, t, ['en'], warm)!;
+    const second = triageEstimate(worksheet, t, ['en'], warm)!;
+    expect(warm.has('studio.diagram')).toBe(true);
+    expect(second.inputTokens).toBeLessThan(first.inputTokens);
+    expect(second.outputTokens).toBe(first.outputTokens);
+    // A question priced on its own is always priced cold.
+    expect(triageEstimate(worksheet, t, ['en'])).toEqual(first);
   });
 
   it('a diagram in the paper with a words-only answer and no ask: nothing to draw', () => {
