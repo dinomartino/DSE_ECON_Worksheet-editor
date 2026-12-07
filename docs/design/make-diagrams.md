@@ -38,8 +38,18 @@ Each engine's own checks and repair turn, unchanged (Recreate: words and lines o
 diagramGen: drawing, scene words, key; k-0654: names, direction, new equilibrium, labels, layout,
 student copy). A model answer that a scene drew in one call also gets k-0654's checks that read a
 drawing itself (`checks.ts:checkDrawnAnswer`: every label the answer names is drawn, look; a
-shifted answer curve moves the way the answer says, red). A diagram that fails a check is still
-shown, in red, and can only be accepted with the editor open (as Recreate).
+shifted answer curve moves the way the answer says, red). Since the live test (step 3) those checks
+run on every answer drawing too, and read more: a concept the answer names but no label draws
+(TSS, DWL, CS, PS, the output gap: "差距", a bracketed "(output)"), an answer point off a
+full-employment LRAS the answer puts it on (`offLras`), and a label drawn twice (`labelTwice`). A
+diagram that fails a check is still shown, in red, and can only be accepted with the editor open
+(as Recreate).
+
+A figure the paper prints only in part (empty axes, or one curve such as a lone D) is not an answer
+drawing's base: k-0654 cannot add a curve. Its answer is drawn whole by the diagram maker on a
+copy of the printed figure (`run.ts:isPartialFigure`, `completeNote`; the scene's `given` = exactly
+the printed parts), with the note "the figure on the paper was only partly drawn…" (`completed`).
+A picture of blank axes alone (no curves, no words) is not copied at all (`triage.ts:blankAxes`).
 
 ## Doors (develop builds only)
 
@@ -80,9 +90,11 @@ paper's menu the one-question row stays greyed with "pick a question first".
 
 ## Credits
 
-Estimated per job at its engine's cold price (`estimate.ts`). Measured before (dev Mentor): a
-recreate ~37 cold / 8–21 cached, a diagram-maker call 31–38 cold / 11–15 cached, an answer
-drawing 7–11. A fatal error (no credits, monthly cap, no key) stops the run; finished proposals
+Estimated per job (`estimate.ts`), and a run priced as one: after an engine's first call its long
+instructions come from Gemini's cache, so later calls of that engine are priced warm (`Warm`). An
+answer on a partly printed figure is priced as the diagram maker's call. Measured in the live test
+(gemini-4-hydrogen): a recreate 12–33, a diagram-maker call 9–39, an answer drawing 5–15. 11 of 18
+questions came within ±30% of the estimate; most of the rest cost less than it said. A fatal error (no credits, monthly cap, no key) stops the run; finished proposals
 stay, and Continue makes only what is left, never repeating a paid call.
 
 ## Draft CHANGELOG line
@@ -100,5 +112,27 @@ Added when it ships (it stays out of `CHANGELOG.md` until then, as k-0654's):
 2. The whole paper: confirm list, grouped run, Stop and Continue, review marks, proposals kept
    on this computer for 7 days (choice 4). Done (above).
 3. The live test set (10 Paper 2 questions, English and the app's own 中文 translations; choice 7),
-   then Mentor hold rules for the base and answer calls from the measured calls (choice 5).
+   then Mentor hold rules for the base and answer calls from the measured calls (choice 5). Done
+   (below).
 4. Your AI app's two tools (choice 9).
+
+## Live test (step 3, 2026-12-07)
+
+Dev Mentor (gemini-4-hydrogen), the dev test account only, 994.88 credits over 81 calls (top-ups
+1,500 of the 1,800 allowed). 10 Paper 2 questions from five schools' mock papers, in English and in
+中文; **the 中文 copies are the app's own translations** (Fill missing 中文, flash-lite), not a
+teacher's, so the 中文 run tests the app reading its own translation. Plus one whole paper as a
+batch. The set and its truth live in `/root/mock-corpus/make/k0764` (never in the repo); the
+harness is `evals/makeDiagrams.eval.ts` (`scripts/make-diagrams-set.test.ts` builds the set).
+
+What the first run found, and the fixes it led to (all with tests in `realPapers.test.ts`): answers
+on empty axes or a lone D that k-0654 could not draw (now drawn whole, above); a missed TSS gain,
+output gap, DWL label and a point off LRAS that no check caught (now flagged); a label drawn twice;
+blank-axes copies spent for nothing (now skipped); 中文 asks the cues missed (「以…圖」, 「借助/利用/輔以
+…圖」, 「以一幅圖」); "As aggregate output…" read as AS (`words.ts:allowedDirs` reads abbreviations
+only in capitals). Estimates ran ~80% high cold; now priced warm (above). Mentor hold rules for
+`studio.diagram` and `diagram.answer` are on Mentor's development branch.
+
+Not fixed here, seen in the run: the translation turned "diagram" into 「圖書」 once; the importer
+misplaced some answers on one paper; Recreate sometimes keeps a stray "$" or "," in an axis title;
+diagramGen's `key.missing` note fires on figures that need no key.
