@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { escapeClears } from '@/components/bank/escapeClears';
 import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
@@ -21,6 +21,8 @@ import { SearchGlyph } from './PastPaperControls';
  * the open topic, so the questions keep the screen; the bar opens the list over them, and
  * choosing a topic folds it again. Names follow the question language, as all pack names do.
  */
+const railHeading = 'px-5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-subtle';
+
 export function PastPaperTopicPicker({
   topics,
   current,
@@ -29,6 +31,7 @@ export function PastPaperTopicPicker({
   top,
   all,
   partCounts,
+  scoped,
   onPick,
 }: {
   topics: readonly TopicEntry[];
@@ -46,6 +49,12 @@ export function PastPaperTopicPicker({
   all?: { label: string; count?: number; onPick: () => void };
   /** A section's count when its topics' counts do not add up to it (a question under two topics). */
   partCounts?: ReadonlyMap<string, number>;
+  /**
+   * The open paper's topics, listed first (the studio's reference picker, k-0768): these ids
+   * under "In this paper's topics", `gaps` marked Not yet, then every other topic by part under
+   * "Other topics". Absent or empty: the list as before. A filter searches the whole list.
+   */
+  scoped?: { ids: ReadonlySet<string>; gaps?: ReadonlySet<string> };
   onPick: (id: string) => void;
 }) {
   const m = useMessages(PAST_PAPER_MESSAGES);
@@ -56,6 +65,7 @@ export function PastPaperTopicPicker({
   const currentPart = groupOf(groups, current?.id)?.code;
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(currentPart !== undefined ? [currentPart] : []));
   const activeRow = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
 
   // The open topic's part opens whenever the topic changes (a pick, a remembered topic, a new
   // list), adjusted while rendering rather than in an effect.
@@ -65,13 +75,29 @@ export function PastPaperTopicPicker({
     if (currentPart !== undefined && !open.has(currentPart)) setOpen(new Set([...open, currentPart]));
   }
 
-  // Bring the open topic into view when the list first shows it (a topic in J sits far down).
+  // Bring the open topic into view when the list first shows it (a topic in J sits far down);
+  // not past the paper's own topics (k-0768) when it is one of the rest: those stay in view.
+  const keepTop = scoped !== undefined && topics.some((t) => scoped.ids.has(t.id)) && (current === undefined || !scoped.ids.has(current.id));
   useEffect(() => {
-    activeRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [phoneOpen, groups]);
+    if (!keepTop) activeRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [phoneOpen, groups, keepTop]);
 
   const filtering = filter.trim() !== '';
   const shown = useMemo(() => filterGroups(groups ?? [{ code: OTHER_PART, topics: [...topics] }], filter), [groups, topics, filter]);
+  // The paper's topics first (k-0768), in the list's own order; the parts below keep the rest.
+  const split = !filtering && scoped !== undefined && topics.some((t) => scoped.ids.has(t.id));
+  const firstTopics = useMemo(() => (scoped ? shown.flatMap((g) => g.topics.filter((t) => scoped.ids.has(t.id)).map((t) => ({ entry: t, part: g.code }))) : []), [shown, scoped]);
+  const restGroups = useMemo(() => {
+    if (!split || !scoped) return shown;
+    return shown.flatMap((g) => {
+      const left = g.topics.filter((t) => !scoped.ids.has(t.id));
+      if (left.length === g.topics.length) return [g];
+      if (left.length === 0) return [];
+      const counted = left.filter((t) => t.questions !== undefined);
+      // A part cut down counts only its topics left, never the whole part's count.
+      return [{ ...g, topics: left, cut: true, questions: counted.length > 0 ? counted.reduce((n, t) => n + (t.questions ?? 0), 0) : undefined }];
+    });
+  }, [split, scoped, shown]);
   const allOpen = groups !== undefined && groups.every((g) => open.has(g.code));
 
   const pick = (id: string) => {
@@ -86,8 +112,9 @@ export function PastPaperTopicPicker({
       return next;
     });
 
-  const topicRow = (entry: TopicEntry, indent: boolean) => {
+  const topicRow = (entry: TopicEntry, indent: boolean, part?: string) => {
     const on = active && entry.id === current?.id;
+    const gap = part !== undefined && scoped?.gaps?.has(entry.id);
     return (
       <li key={entry.id}>
         <button
@@ -97,21 +124,32 @@ export function PastPaperTopicPicker({
           data-pastpaper-topic={entry.id}
           onClick={() => pick(entry.id)}
           className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pr-4 text-left text-[12.5px] transition-colors duration-150 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-            indent ? 'pl-10' : 'pl-5'
+            part !== undefined ? 'pl-3' : indent ? 'pl-10' : 'pl-5'
           } ${on ? 'bg-accent-soft font-medium text-ink' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'}`}
         >
+          {part !== undefined && (
+            <span aria-hidden className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center self-center rounded bg-surface-sunken px-1 text-[11px] font-semibold tabular-nums text-ink-muted">
+              {part || '·'}
+            </span>
+          )}
           <span className="min-w-0 flex-1 truncate" title={packName(entry.title, language)}>
             {packName(entry.title, language)}
           </span>
+          {gap && (
+            <span title={m.notYetTitle} data-topic-gap className="shrink-0 self-center rounded-full border border-line px-1.5 text-[10.5px] leading-[18px] text-ink-muted">
+              {m.notYet}
+              <span className="sr-only">: {m.notYetTitle}</span>
+            </span>
+          )}
           {entry.questions !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{entry.questions}</span>}
         </button>
       </li>
     );
   };
 
-  const groupBlock = (group: TopicGroup) => {
+  const groupBlock = (group: TopicGroup & { cut?: boolean }) => {
     const expanded = filtering || open.has(group.code);
-    const count = (!filtering && partCounts?.get(group.code)) || group.questions;
+    const count = (!filtering && !group.cut && partCounts?.get(group.code)) || group.questions;
     const name = partName(group, names, m.otherTopics);
     const listId = `pastpaper-part-${group.code || 'other'}`;
     const heading = (
@@ -243,7 +281,22 @@ export function PastPaperTopicPicker({
             </button>
           )}
           {shown.length === 0 && <p className="px-5 py-2 text-[12.5px] text-ink-muted">{m.topicFilterNone}</p>}
-          {groups ? <ul>{shown.map(groupBlock)}</ul> : <ul>{shown.flatMap((g) => g.topics).map((entry) => topicRow(entry, false))}</ul>}
+          {split && (
+            <>
+              <h3 id={`${headingId}-paper`} className={railHeading}>
+                {m.paperTopics}
+              </h3>
+              <ul aria-labelledby={`${headingId}-paper`} className="pb-1" data-pastpaper-paper-topics>
+                {firstTopics.map(({ entry, part }) => topicRow(entry, false, part))}
+              </ul>
+              {restGroups.length > 0 && (
+                <h3 className={`${railHeading} mt-1 border-t border-line pt-3`} data-pastpaper-rest-topics>
+                  {m.restTopics}
+                </h3>
+              )}
+            </>
+          )}
+          {groups ? <ul>{restGroups.map(groupBlock)}</ul> : <ul>{restGroups.flatMap((g) => g.topics).map((entry) => topicRow(entry, false))}</ul>}
         </div>
       </div>
     </nav>

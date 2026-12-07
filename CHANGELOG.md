@@ -319,6 +319,12 @@ a version heading is edited afterwards.
   its topics until you pick one, and Create or Apply waits too. **All topics** still ticks
   everything.
   <!-- zh: **只選一個課題更方便：全部取消及只選。** 課題範圍選擇器（「頁面設定」→「試卷規劃」、「新增工作紙」、「試卷組資料」）新增**全部取消**，可先取消所有課題，再剔選需要的課題；每個課題旁亦有**只選**（滑鼠指向該行時顯示，iPad 及 iPhone 上一直顯示），只保留該課題。沒有剔選任何課題不再當作全部課題：選擇器會提示「請至少選擇一個課題」，「完成」要待選了課題才可按，試卷在此之前保留原有課題範圍，「建立」及「套用」亦會等待。**全部課題**仍會剔選所有課題。 -->
+- **✦ The question picker shows your paper's topics first.** When you choose a question to write
+  like from the ✦ Write tab, the topics you picked for the paper in Paper plan come first under
+  **In this paper's topics**, so you can tap one straight away; every other topic is still there
+  under **Other topics**. A topic your paper has no question on yet is marked **Not yet**. This
+  works for both Past papers and My questions. A paper on all topics shows the list as before.
+  <!-- zh: **✦ 選擇參考題目時，先列出試卷的課題。** 在「✦ 擬題」分頁選擇參考題目時，你在「試卷規劃」為試卷選定的課題會列在最前的「本試卷課題」之下，一按即可選題；其他課題仍在下面的「其他課題」中。試卷仍未有題目的課題會標示「未有」。「歷屆試題」及「我的題目」均適用。課題範圍為所有課題的試卷，清單維持原樣。 -->
 - **Topics, Target and Classes have their own tab in Document setup: Paper plan.** What a
   paper is meant to cover, what it aims for (MCQ, LQ, marks, time) and which classes sat it
   moved from the Worksheet tab to a new **Paper plan** tab, so the Worksheet tab is only about

@@ -29,6 +29,11 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   closeAll: { en: 'Close all', zh: '全部收起' },
   partQuestions: { en: (n: number) => `${n.toLocaleString('en')} questions`, zh: (n: number) => `${n.toLocaleString('en')} 題` },
   chooseTopic: { en: 'Choose a topic', zh: '選擇課題' },
+  // The studio's reference picker, the open paper's topics first (k-0768).
+  paperTopics: { en: "In this paper's topics", zh: '本試卷課題' },
+  restTopics: { en: 'Other topics', zh: '其他課題' },
+  notYet: { en: 'Not yet', zh: '未有' },
+  notYetTitle: { en: 'No question in this paper is tagged with this topic yet.', zh: '這份試卷仍未有題目標上這個課題。' },
   searchLabel: { en: 'Search the past paper bank', zh: '搜尋歷屆試題庫' },
   searchIn: { en: (topic: string) => `Search ${topic}…`, zh: (topic: string) => `在「${topic}」中搜尋…` },
   searchOpened: { en: 'Search the opened topics…', zh: '在已開啟的課題中搜尋…' },
