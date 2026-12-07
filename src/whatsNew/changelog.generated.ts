@@ -403,8 +403,10 @@ a version heading is edited afterwards.
   rather than "DBS…". Where your other papers share a longer start, the words that differ
   stay in view. Point at it for the full name; click or tap it to see the whole name,
   wrapped, and rename it there. Cards and rows on the start screen shorten names the same
-  way, so Paper 1 and Paper 2 no longer look identical.
-  <!-- zh: **即使同一學校的試卷名稱開頭都一樣，也能分辨正在開啟哪一份。** 在 MacBook 和 iPad 上，編輯器頂部的名稱會佔用更多空間；如果仍然太長，會從中間而不是尾段省略：顯示「DBS … 2024 Mock Paper 1」，而不是「DBS…」。如果你其他試卷的開頭相同部分更長，不同的字眼會保留顯示。把指標移到名稱上可看到全名；按一下或輕按名稱，會換行顯示完整名稱，並可直接重新命名。開始畫面的卡片和清單也以同樣方式縮短名稱，Paper 1 和 Paper 2 不會再看起來一模一樣。 -->
+  way (rows now take two lines first), so Paper 1 and Paper 2 no longer look identical.
+  Rest the pointer on a paper's cover or name to see its whole name; on an iPad or iPhone,
+  press and hold it, or open its ⋯ menu, which now starts with the whole name.
+  <!-- zh: **即使同一學校的試卷名稱開頭都一樣，也能分辨正在開啟哪一份。** 在 MacBook 和 iPad 上，編輯器頂部的名稱會佔用更多空間；如果仍然太長，會從中間而不是尾段省略：顯示「DBS … 2024 Mock Paper 1」，而不是「DBS…」。如果你其他試卷的開頭相同部分更長，不同的字眼會保留顯示。把指標移到名稱上可看到全名；按一下或輕按名稱，會換行顯示完整名稱，並可直接重新命名。開始畫面的卡片和清單也以同樣方式縮短名稱（清單現在會先用兩行顯示），Paper 1 和 Paper 2 不會再看起來一模一樣。把指標停在試卷封面或名稱上，即可看到完整名稱；在 iPad 或 iPhone 上，可按住試卷，或打開它的 ⋯ 選單，選單頂部現在會顯示完整名稱。 -->
 - **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
   the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
   would not let you accept the change. Now it checks the statement numbers each option names: the

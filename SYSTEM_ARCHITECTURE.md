@@ -2777,7 +2777,9 @@ shows the whole name.
   or the words where it differs from the teacher's other names); `ui/FittedName.tsx`
   measures with a hidden copy of the box. Used by the bar, the outline header and the
   start screen's cards and rows. The bar's brand word and the Setup/Watermark labels fold
-  away below 1680px so the name has the room.
+  away below 1680px so the name has the room. On the start screen the whole name is a
+  hover tip (when shortened) or a long-press tip on each card and row (`start/NameTip.tsx`),
+  and heads the card's ⋯ menu (`Menu` `heading`), the touch way in with no long-press.
 
 - **Blank and unchanged both store nothing** — the first is a slip that would leave the
   document reading "Untitled", the second would spend an undo entry renaming nothing.
