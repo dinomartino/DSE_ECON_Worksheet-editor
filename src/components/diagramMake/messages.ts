@@ -152,6 +152,15 @@ export const MAKE_MESSAGES = defineMessages({
     zh: '已整個繪製：這類圖表（洛倫茲曲線、流程圖或數據圖）沒有獨立的紅色答案層。',
   },
   noLayer: { en: 'The AI drew the diagram but marked no part of it as the answer: check it against the marking scheme.', zh: 'AI 已繪製圖表，但沒有標示任何部分為答案，請對照評卷參考檢查。' },
+  completed: {
+    en: 'The paper prints this figure only partly drawn (or as empty axes), so the AI drew the whole model answer on it: check it against the printed figure.',
+    zh: '試卷上的圖只畫了一部分（或只有空白座標軸），所以 AI 在其上繪畫了完整的參考答案：請對照試卷上的圖檢查。',
+  },
+  offLras: {
+    en: 'The answer says the economy returns to full employment, but no new equilibrium is on LRAS.',
+    zh: '答案指經濟回復充分就業，但新的均衡點不在 LRAS 上。',
+  },
+  labelTwice: { en: (names: string) => `${names} is printed twice on the diagram.`, zh: (names: string) => `${names} 在圖表上出現了兩次。` },
   labelMissing: { en: (names: string) => `The answer names ${names}, which the diagram does not show.`, zh: (names: string) => `答案提及 ${names}，但圖表沒有顯示。` },
   direction: {
     en: (name: string, sentence: string) => `${name} moves the other way from what the answer says: "${sentence}"`,
@@ -166,6 +175,10 @@ export const MAKE_MESSAGES = defineMessages({
   skipSeveral: {
     en: 'has several figures it could go on: use ✦ Draw on the diagram under its answer to pick one.',
     zh: '有多個可繪製的圖表：請在其答案下按「✦ 在圖表上繪製」選擇。',
+  },
+  skipBlankAxes: {
+    en: 'prints empty axes for the student to draw on: not copied; an answer drawn on them is made as a model diagram of its own.',
+    zh: '印有供學生作圖的空白座標軸：沒有複製；在上面繪畫的答案會另繪為參考答案圖表。',
   },
   skipNotDiagram: { en: 'has a picture that is plainly not a diagram (too small, a blank box or page words): not sent.', zh: '有一張明顯不是圖表的圖片（太小、空白方框或頁面文字）：沒有傳送。' },
   skipRefused: { en: "has an answer the app can't draw on its figure here.", zh: '的答案無法在此圖表上繪製。' },

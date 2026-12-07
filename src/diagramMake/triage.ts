@@ -8,7 +8,7 @@ import { partLabel, subPartLabel } from '@/model/numbering';
 import { plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
 import type { BiText, ContentBlock, ImageBlock, Question, StructuredQuestion, Worksheet } from '@/model/types';
-import { answerDescribesDrawing, answerNamesDiagram, asksForDiagram, asksToDrawWhole, figureMention } from './cues';
+import { answerDescribesDrawing, answerNamesDiagram, asksForDiagram, asksToDrawWhole, figureMention, refusesDiagram } from './cues';
 import type { FigureOn, Job, Skip, Triage } from './types';
 
 /**
@@ -108,6 +108,13 @@ export function triageQuestion(worksheet: Worksheet, questionId: string, sides: 
     const context = pictureContext(worksheet, picture.id, side);
     if (!context || context.questionId !== questionId) continue;
     const part = context.place.part ?? (context.place.option ? context.place.option : '');
+    if (blankAxes(picture)) {
+      // The student's drawing space: a copy of it is two lines (k-0764 live set: 27 credits each
+      // for "the axes have no title"). An ask on it is answered by a model diagram of its own.
+      screened.add(picture.id);
+      skips.push({ questionId, part, reason: 'blankAxes', pictureId: picture.id });
+      continue;
+    }
     if (screenPicture(picture)) {
       screened.add(picture.id);
       skips.push({ questionId, part, reason: 'notDiagram', pictureId: picture.id });
@@ -170,14 +177,26 @@ interface Known {
 }
 
 /** `fixed`: a figure nothing can draw on (a picture inside a row or grid). */
-type Found = { kind: 'none' } | { kind: 'several' } | { kind: 'one'; level: 'own' | 'parent' | 'stem'; on: FigureOn; drawable: boolean; fixed?: boolean };
+type Found = { kind: 'none' } | { kind: 'several' } | { kind: 'one'; level: 'own' | 'parent' | 'stem' | 'named'; on: FigureOn; drawable: boolean; fixed?: boolean };
 
-/** The figure a leaf reads: its own, else its parent part's, else the stem's; several at that level = not guessed. */
-function figureFor(question: StructuredQuestion, leaf: Leaf, known: Known): Found {
-  const levels: Array<['own' | 'parent' | 'stem', readonly ContentBlock[]]> = [
+/** Every block of a structured question: stem, parts and sub-parts (not answers). */
+const allQuestionBlocks = (question: StructuredQuestion): ContentBlock[] => [
+  ...question.blocks,
+  ...question.parts.flatMap((p) => [...(p.blocksBefore ?? []), ...p.blocks, ...(p.subParts ?? []).flatMap((s) => s.blocks)]),
+];
+
+/**
+ * The figure a leaf reads: its own, else its parent part's, else the stem's; several at that level =
+ * not guessed. Last (`named`): a leaf that names a numbered figure ("Indicate the gap in Figure 2")
+ * with none at those levels reads the question's one figure wherever it is printed, as in a sibling
+ * part (a real mock paper, k-0764 step 3); with two or more it is not guessed.
+ */
+function figureFor(question: StructuredQuestion, leaf: Leaf, known: Known, asked: string): Found {
+  const levels: Array<['own' | 'parent' | 'stem' | 'named', readonly ContentBlock[]]> = [
     ['own', leaf.own],
     ['parent', leaf.parent],
     ['stem', question.blocks],
+    ...(figureMention(asked)?.label ? [['named', allQuestionBlocks(question)] as ['named', ContentBlock[]]] : []),
   ];
   for (const [level, blocks] of levels) {
     const found: Array<{ on: FigureOn; drawable: boolean; fixed?: boolean }> = [];
@@ -211,6 +230,8 @@ function triageLeaves(worksheet: Worksheet, question: StructuredQuestion, sides:
     const describes = pieces.some(answerDescribesDrawing);
     const names = pieces.some(answerNamesDiagram);
     if (!ask && !describes) continue;
+    // "Without using a diagram": the teacher's paper says no drawing, so none is made.
+    if (refusesDiagram(asked)) continue;
     if (hasModel(leaf)) {
       skips.push({ questionId, part, reason: 'hasModel' });
       continue;
@@ -220,7 +241,7 @@ function triageLeaves(worksheet: Worksheet, question: StructuredQuestion, sides:
       continue;
     }
     const key = leafKey(leaf);
-    const found = figureFor(question, leaf, known);
+    const found = figureFor(question, leaf, known, asked);
     // Asked to draw a diagram of its own and not pointed at the printed figure: the student draws it whole.
     const ownDiagram = asksToDrawWhole(asked) && !figureMention(asked);
     if (found.kind === 'several' && !ownDiagram) {
@@ -267,4 +288,14 @@ function triageLeaves(worksheet: Worksheet, question: StructuredQuestion, sides:
     } else out.push({ ...job, mode: shared ? 'copy' : 'inPlace' });
   }
   return { jobs: out, skips };
+}
+
+/**
+ * Empty, untitled axes printed for the student to draw on: a PDF picture of at most two lines
+ * whose only words are the origin's "0". Titled axes are copied (the titles are worth keeping);
+ * a scan (no lines read) is never judged blank.
+ */
+export function blankAxes(picture: ImageBlock): boolean {
+  if (!picture.pictureLines || picture.pictureLines.length > 2) return false;
+  return (picture.pictureWords ?? []).every((w) => /^[\s0O()（）.]*$/.test(w));
 }

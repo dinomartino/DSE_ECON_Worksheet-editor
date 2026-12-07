@@ -18,11 +18,15 @@ const ASK_EN = [
   /\b(?:indicate|show|label|mark|shade|identify)\b[^.?!]{0,60}\b(?:in|on) (?:the |your |this )?(?:figure|fig\.|diagram|graph)\b/,
   /\b(?:in|on) (?:the |your )?(?:figure|fig\.|diagram|graph)\s*\d*\s*,?\s*(?:indicate|show|label|mark|shade)\b/,
 ];
-const ASK_ZH = [/以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖|在圖[中上內]|於圖[中上內]|在.{0,6}圖.{0,4}[中上]標示|標示|標出|陰影/];
+const ASK_ZH = [
+  /以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖|在圖[中上內]|於圖[中上內]|在.{0,6}圖.{0,4}[中上]標示|標示|標出|陰影/,
+  // "以一幅圖2輔助說明", "借助圖1", "利用圖2" (k-0764 live set); never "以下圖" / "以上圖", the figure below / above.
+  /以(?![下上])[^，。；]{0,4}圖|借助[^，。；]{0,3}圖|利用[^，。；]{0,3}圖|輔以[^，。；]{0,3}圖/,
+];
 
 /** "with the aid of a diagram" without a figure of the question's own: the student draws the whole diagram. */
 const DRAW_WHOLE_EN = /\bwith the (?:aid|help) of (?:an? |appropriate |suitable |a suitable )(?:diagrams?|graphs?)|\bwith (?:an? )?(?:diagrams?|graphs?)\b|\b(?:draw|sketch)\b|\billustrate\b[^.?!]{0,40}\b(?:diagrams?|graphs?|graphically)\b/;
-const DRAW_WHOLE_ZH = /以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖/;
+const DRAW_WHOLE_ZH = /以圖|以一幅圖(?![\d一二三四五六七八九十])|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖/;
 
 /** What an answer or marking point says about a drawing: shifts, a new equilibrium, shading, a figure. */
 const ANSWER_EN = [
@@ -45,8 +49,28 @@ const FIGURE_REF_EN = [
 ];
 const FIGURE_REF_ZH = [/圖\s*[一二三四五六七八九十\d]+|下圖|上圖|以下圖|以下的圖|附圖|下列圖|下面的圖|下表圖/];
 
+/**
+ * The question says not to draw ("without using a diagram", "no diagram is required", 毋須繪圖,
+ * 不用畫圖): no drawing is made for it, whatever its answer's words (real mock papers, k-0764 step 3).
+ */
+const NO_DIAGRAM_EN =
+  /\bwithout (?:using |drawing |the (?:aid|help|use) of )?(?:an? |any )?(?:diagrams?|graphs?)\b|\bno (?:diagrams?|graphs?) (?:is |are )?(?:required|needed)\b|\b(?:diagrams?|graphs?) (?:is |are )?not (?:required|needed)\b|\bdo not (?:draw|use) (?:an? |any )?(?:diagrams?|graphs?)\b/;
+const NO_DIAGRAM_ZH = /(?:毋須|無須|無需|不須|不需|不用|不必|不得|切勿|不要)(?:使用|繪畫|繪製|繪|畫|用)?(?:任何)?(?:圖表|圖像|圖)|不使用(?:任何)?(?:圖表|圖)/;
+
+/** The question says not to draw a diagram. */
+export function refusesDiagram(text: string): boolean {
+  return NO_DIAGRAM_EN.test(text.toLowerCase()) || NO_DIAGRAM_ZH.test(text);
+}
+
 /** Words that sit inside the ask but mean the student's own diagram ("the diagram you draw"). */
 const OWN_DIAGRAM = /\b(?:the|your) (?:diagram|graph) (?:you|that you) (?:draw|have drawn|drew)\b/;
+/**
+ * The ask brings in a diagram of the student's own ("Illustrate the situation in a diagram.
+ * Indicate the changes in the diagram."): a bare "the diagram" after it is that one, not a
+ * printed figure (a real mock paper, k-0764 step 3). "the diagram below" or "Figure 2" still point.
+ */
+const OWN_INTRO = /\b(?:in|with|on|using|draw|sketch|plot) (?:an?|your own) (?:diagrams?|graphs?)\b|\bwith the (?:aid|help) of (?:an?|appropriate|suitable|a suitable) (?:diagrams?|graphs?)\b/;
+const BARE_MENTION = /^(?:the|this) (?:diagram|graph)$/i;
 
 const anyOf = (patterns: readonly RegExp[], text: string) => patterns.some((p) => p.test(text));
 
@@ -75,6 +99,7 @@ export function figureMention(text: string): { label: string; words: string } | 
   if (OWN_DIAGRAM.test(text.toLowerCase())) return null;
   for (const p of FIGURE_REF_EN) {
     const m = p.exec(text);
+    if (m && BARE_MENTION.test(m[0]) && OWN_INTRO.test(text.toLowerCase())) continue;
     if (m) {
       const num = /(?:figure|fig\.)\s*\(?(\d+[a-z]?|[A-Z])\)?/i.exec(m[0]);
       return { label: num ? `Figure ${num[1]}` : '', words: m[0] };

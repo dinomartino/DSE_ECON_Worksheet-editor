@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
 import { addJobs, type CreditJob } from '@/ai/credits';
-import type { AiErrorInfo } from '@/ai/types';
+import type { AiErrorInfo, AiFeature } from '@/ai/types';
 import { RECREATE_AVAILABLE } from '@/diagramRecreate/available';
 import { triageEstimate } from '@/diagramMake/estimate';
 import { runJobs, type JobGroup, type MakeDeps } from '@/diagramMake/run';
@@ -126,7 +126,8 @@ export function triageFor(worksheet: Worksheet, questionId: string, language: La
 export function triagePaper(worksheet: Worksheet, language: LanguageMode): { triages: Triage[]; job: CreditJob | null; jobs: number } {
   const sides = sidesOf(language);
   const triages = worksheet.questions.flatMap((q) => triageQuestion(worksheet, q.id, sides) ?? []);
-  const estimates = triages.flatMap((t) => triageEstimate(worksheet, t, sides) ?? []);
+  const warm = new Set<AiFeature>();
+  const estimates = triages.flatMap((t) => triageEstimate(worksheet, t, sides, warm) ?? []);
   return { triages, job: estimates.length ? addJobs(...estimates) : null, jobs: triages.reduce((n, t) => n + t.jobs.length, 0) };
 }
 
@@ -277,7 +278,8 @@ export const useMakeDiagrams = create<Store>((set, get) => {
       todo.push({ ...t, jobs });
     }
     const jobIds = todo.flatMap((t) => t.jobs.map((j) => j.id));
-    const estimates = todo.flatMap((t) => triageEstimate(worksheet, t, sides) ?? []);
+    const warm = new Set<AiFeature>();
+    const estimates = todo.flatMap((t) => triageEstimate(worksheet, t, sides, warm) ?? []);
     put({ runs, batch: { scope, questionIds: triages.map((t) => t.questionId), jobIds, running: jobIds.length > 0, job: estimates.length ? addJobs(...estimates) : null } });
     if (!jobIds.length) return;
     const resolved = await env.resolve();
@@ -400,11 +402,13 @@ export const useMakeDiagrams = create<Store>((set, get) => {
       const { triages } = triagePaper(worksheet, useWorksheetStore.getState().mode.language);
       const sides = paper().sides;
       const runs = get().runs;
+      // One run: each engine's first call is priced cold, the rest warm (estimate.ts), in paper order.
+      const warm = new Set<AiFeature>();
       const rows: ConfirmRow[] = triages
         .filter((t) => t.jobs.length > 0)
         .map((t) => {
           const keptCount = (runs[t.questionId]?.proposals ?? []).filter(open).length;
-          return { questionId: t.questionId, questionNo: t.questionNo, counts: countGroups(t), job: triageEstimate(worksheet, t, sides), ticked: keptCount === 0, kept: keptCount };
+          return { questionId: t.questionId, questionNo: t.questionNo, counts: countGroups(t), job: triageEstimate(worksheet, t, sides, warm), ticked: keptCount === 0, kept: keptCount };
         });
       const skipped = triages.filter((t) => !t.jobs.length && t.skips.length).map((t) => ({ questionId: t.questionId, questionNo: t.questionNo, skips: t.skips }));
       put({ view: { kind: 'paper', step: 'confirm' }, confirm: { rows, skipped, total: worksheet.questions.length } }, false);
