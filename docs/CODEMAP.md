@@ -263,7 +263,7 @@ Invariants:
 - A paper set is the opposite: a field **in each document** (`paperSet`), so it syncs and survives `.json` and older
   builds; its index fields `set`/`paper` are a cache an older build may drop, repaired from the document — §Persistence.
 
-## sync — one engine for every storage source (desktop: Settings → Storage location chooses the folder)
+## sync — one engine for every storage source (desktop: Settings → Sync folder chooses the folder)
 
 `docs/design/sync-engine.md`. The store stays primary; a source is a mirror. Pure TypeScript.
 
@@ -280,7 +280,7 @@ Invariants:
 - `src/sync/syncNotices.ts:syncNotices` — conflict copies, refilled remote, unreachable (one per outage), stable ids
 - `src/sync/foundFolder.ts:offerFoundFolder` — at launch with no folder: one notice offering a library `library_found` saw in a cloud
   folder; its button is `:chooseFolder`'s flow; closed or used is kept in localStorage (`:FOUND_DONE_KEY`), so once per computer
-- `src/components/settings/sections/storageSection/StorageSection.tsx:StorageSectionView` — Settings → Storage location;
+- `src/components/settings/sections/storageSection/StorageSection.tsx:StorageSectionView` — Settings → Sync folder (id `storage`);
   this computer's name in `src/settings/sync.ts:SYNC_SETTINGS`, read by `src/sync/localNamer.ts:computerName`
 - `src/sync/openEditor.ts:openEditorGuard` — never writes under unsaved edits; a clean open document reloads, with a notice
 - `src/sync/localNamer.ts:localNamer` — copy names from `src/sync/messages.ts:SYNC_MESSAGES`, in the interface language
@@ -589,7 +589,7 @@ through `AppSettingsHost` alone.
 - `src/settings/store.ts:createSettingsStore` · `src/settings/store.ts:appSettings` · `src/settings/store.ts:useSettings` — per-field validation, unknown keys kept, never lowers `v`
 - `src/settings/aiSettings.ts:AI_SETTINGS` · `src/settings/aiSettings.ts:readAiStatus` · `src/settings/aiSettings.ts:useAiStatus` · `src/settings/aiSettings.ts:resolveAiConfig` — status never reads the keychain
 - `src/settings/appearance.ts:APPEARANCE_SETTINGS` · `src/settings/appearance.ts:THEMES` · `src/settings/appearance.ts:THEME_BOOT_SCRIPT` — the interface theme (stored ids `system` / `light` = Classic / `dark` keep their meaning); `<html data-theme>` names it and `data-scheme` (light/dark) drives `dark:` and native controls; `src/components/settings/sections/appearanceSection/AppearanceEffect.tsx:AppearanceEffect` follows the OS while System, `src/components/settings/sections/appearanceSection/AppearanceSection.tsx` previews each theme under its own `data-theme`. Tokens: `src/app/themes/tokens.css` (semantic names, zones, the paper's reset), one file of primitives per theme with `src/app/themes/light.css` as the contract (guard `src/app/themes/themes.test.ts`); non-default themes load for `screen` only, so print is always Classic. Proof: `scripts/theme-contrast.mjs` (WCAG AA per theme), `scripts/theme-verify.mjs` (paper/`.docx`/print identical across themes, default unchanged, gallery + live text audit)
-- `src/settings/termPreferences.ts:TERM_SETTINGS` — Settings → Translation terms (`econgen.settings.terms`, v2); the pane is `src/components/settings/sections/termsSection/TermsSection.tsx` over the pure `src/components/settings/sections/termsSection/termRows.ts`
+- `src/settings/termPreferences.ts:TERM_SETTINGS` — Settings → Language & terms → 中文 wording (`econgen.settings.terms`, v2); the pane is `src/components/settings/sections/termsSection/TermsSection.tsx` over the pure `src/components/settings/sections/termsSection/termRows.ts`
 - `src/settings/termData.ts:cleanCustomTerm` · `src/settings/termsCsv.ts:termsToCsv` · `src/settings/termsCsv.ts:parseTermsCsv` · `src/components/settings/sections/termsSection/termsImport.ts:previewImport` · `src/components/settings/sections/termsSection/termsBackup.ts:restoreTermsCsv` — the teacher's own wordings and terms: row validation, CSV, import preview, backup
 - `src/settings/language.ts:LANGUAGE_SETTINGS` · `src/settings/language.ts:LANGUAGE_BOOT_SCRIPT` — the interface language (`en` / `zh-HK`) and the paper language (`en` / `zh` / `bilingual`; read with `src/settings/paperLanguage.ts:paperLanguage` · `src/settings/paperLanguage.ts:usePaperLanguage` · `src/settings/paperLanguage.ts:paperSide`); `src/components/settings/sections/languageSection/LanguageEffect.tsx:LanguageEffect` keeps `<html lang>` in step
 - `src/i18n/catalogue.ts:defineMessages` · `src/i18n/catalogue.ts:resolveMessages` · `src/i18n/catalogue.ts:localize` · `src/i18n/catalogue.ts:TextKey` — co-located interface catalogues (§ Interface language; recipe: Translate an area's interface text)
@@ -603,7 +603,8 @@ through `AppSettingsHost` alone.
 - `src/components/settings/AppSettingsDialog.tsx:AppSettingsDialog` · `src/components/settings/AppSettingsDialog.tsx:AppSettingsFooter` · `src/components/settings/AppSettingsDialog.tsx:closeStep` — rail, lazy pane, close guard
 - `src/components/settings/shortcut.ts:shouldOpenSettings` — ⌘, / Ctrl+, rules
 - `src/components/settings/sections/index.ts` — one import per section
-- `src/components/settings/sections/ai.ts` — registers AI & translation; `src/components/settings/sections/language.ts` registers Language 語言; their rail text is `src/components/settings/sections/messages.ts`
+- `src/components/settings/sections/ai.ts` — registers AI (credits, own key, Your AI app = the `mcp` part, Translation); `src/components/settings/sections/language.ts` registers Language & terms (the `terms` part under it); their rail text is `src/components/settings/sections/messages.ts`. Tab order (k-0765): AI · Language & terms · Watermarks · Past paper bank · Appearance · Sync folder
+- `src/settings/sections.ts:settingsParts` · `src/settings/sections.ts:settingsTarget` · `src/components/settings/SettingsGroup.tsx:SettingsGroup` — parts inside a tab (`within`), old ids (`mcp`, `terms`) deep-linking to their tab, the sub-heading block
 - `src/components/settings/sections/aiSection/aiSetup.ts:aiSetupReducer` · `src/components/settings/sections/aiSection/AiSection.tsx` · `src/components/settings/sections/aiSection/AiSectionView.tsx:AiSectionView` — the AI pane
 - `src/components/settings/sections/aiSection/aiSetupRunner.ts:createAiSetupRunner` — the pane's side effects, injected; a flow never outlives its card
 - `src/test/secretsNeverLeave.test.ts` — a key is in no document, backup, export or setting

@@ -247,7 +247,9 @@ try {
 
   await check('the Trial kit is in Settings → AI', async () => {
     await page.locator('[data-studio-screen] [data-settings-gear]').first().click();
-    await page.getByText('AI & translation', { exact: true }).first().click();
+    await page.getByRole('dialog').getByRole('tab', { name: /^AI/ }).first().click();
+    // k-0765: the kit sits folded under Development tools at the end of the AI tab.
+    await page.getByRole('button', { name: 'Development tools' }).click();
     await page.locator('[data-studio-trial-block]').waitFor();
     await shot(page, 'A8-settings-trial');
     await page.locator('[data-studio-trial-block] button', { hasText: 'Open the trial kit' }).click();

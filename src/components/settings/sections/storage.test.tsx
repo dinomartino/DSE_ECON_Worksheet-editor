@@ -35,7 +35,7 @@ describe('Settings → Storage location', () => {
     await import('./index');
     expect(settingsSections({ desktop: false }).map((s) => s.id)).not.toContain('storage');
     const desktop = settingsSections({ desktop: true });
-    expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Storage location', zh: '儲存位置' } });
+    expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Sync folder', zh: '同步資料夾' } });
     expect(typeof (await desktop.at(-1)!.load()).default).toBe('function');
   });
 

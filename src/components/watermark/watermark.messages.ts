@@ -56,10 +56,10 @@ export const WATERMARK_MESSAGES = defineMessages({
 
   // Settings → Watermarks.
   sectionLabel: { en: 'Watermarks', zh: '浮水印' },
-  sectionHint: { en: 'School logos, text', zh: '學校標誌、文字' },
+  sectionHint: { en: 'School logos and text for any paper', zh: '學校標誌及文字，任何試卷可用' },
   sectionDescription: {
-    en: 'Saved on this computer for every paper. A paper keeps its own copy, so changing this list never changes a paper you have made.',
-    zh: '儲存在此電腦，所有試卷均可使用。每份試卷保留自己的副本，更改此清單不會改變已完成的試卷。',
+    en: 'Save a logo or a line of text once, then put it on any paper. Changing this list never changes a paper you have already made.',
+    zh: '儲存一次學校標誌或文字，之後任何試卷都可使用。更改這個清單不會影響已完成的試卷。',
   },
   addPicture: { en: 'Add a picture…', zh: '加入圖片…' },
   addPictureHint: { en: 'PNG, JPG or SVG, e.g. a school logo', zh: 'PNG、JPG 或 SVG，例如學校標誌' },
@@ -78,8 +78,8 @@ export const WATERMARK_MESSAGES = defineMessages({
     en: (name: string) => `Delete ${name}`,
     zh: (name: string) => `刪除${name}`,
   },
-  lastUsed: { en: 'Used by the one-click button', zh: '一按即用' },
-  useAsDefault: { en: 'Use for the one-click button', zh: '設為一按即用' },
+  lastUsed: { en: 'Used by the Watermark button', zh: '工具列「浮水印」按鈕會用這個' },
+  useAsDefault: { en: 'Use for the Watermark button', zh: '設為「浮水印」按鈕所用' },
   untitled: { en: 'Watermark', zh: '浮水印' },
   unreadable: {
     en: 'That file could not be read as a picture. Try a PNG, JPG or SVG.',
@@ -91,6 +91,6 @@ export const WATERMARK_MESSAGES = defineMessages({
   },
   storageFull: {
     en: 'This computer’s storage for the app is full, so the watermark was not saved. Delete a saved watermark, or use a smaller picture.',
-    zh: '此電腦為本程式預留的儲存空間已滿，浮水印未能儲存。請刪除一個已儲存的浮水印，或使用較小的圖片。',
+    zh: '這部電腦為本程式預留的儲存空間已滿，浮水印未能儲存。請刪除一個已儲存的浮水印，或使用較小的圖片。',
   },
 });

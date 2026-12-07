@@ -8,7 +8,7 @@ registerSettingsSection({
   label: m.label,
   hint: m.hint,
   description: m.description,
-  order: 38,
+  order: 40,
   available: () => pastPapersBuiltIn(),
   load: () => import('./pastPapersSection/PastPapersSection'),
 });

@@ -111,7 +111,7 @@ describe('the AI section', () => {
       localStorage: { getItem: (k: string) => local.get(k) ?? null },
     });
     const html = render();
-    expect(html).toMatch(/Your keys<\/h4><span[^>]*>2 saved</);
+    expect(html).toMatch(/Saved keys<\/h4><span[^>]*>2 saved</);
     expect(keyRowOf(html, 'gemini')).toContain('••••••••7Qx4');
     expect(keyRowOf(html, 'gemini')).toContain('in this tab only');
     expect(keyRowOf(html, 'gemini')).toContain('In use');
@@ -152,7 +152,7 @@ describe('the AI section', () => {
   });
 
   it('names the desktop keychain for Remember', () => {
-    expect(render(undefined, { desktop: true })).toContain('Remember in your Mac&#x27;s Keychain');
+    expect(render(undefined, { desktop: true })).toContain('Remember on this Mac (Keychain)');
   });
 });
 
@@ -188,7 +188,7 @@ describe('the AI section states', () => {
 
   it('has no "Your keys" until a key is saved', () => {
     const html = view({});
-    expect(html).not.toContain('Your keys');
+    expect(html).not.toContain('Saved keys');
     expect(html).not.toContain('Forget all');
   });
 

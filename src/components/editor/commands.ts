@@ -288,7 +288,7 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
     }
   }
   commands.push(
-    { id: 'more:settings', label: pick(own, 'settings'), where: more, keywords: 'settings preferences appearance dark language 設定 外觀 語言', shortcut: key(','), run: () => useAppDialogs.getState().openSettings() },
+    { id: 'more:settings', label: pick(own, 'settings'), where: more, keywords: 'settings preferences appearance dark language watermark terms sync credits api key 設定 外觀 語言 AI 點數 浮水印 用詞 翻譯 同步 歷屆試題庫', shortcut: key(','), run: () => useAppDialogs.getState().openSettings() },
     { id: 'more:whatsNew', label: pick(bar, 'whatsNew'), where: more, keywords: 'whats new changes release notes 最新', run: requestWhatsNew },
     { id: 'more:feedback', label: pick(bar, 'sendFeedback'), where: more, keywords: 'feedback bug report problem 意見 回饋', run: requestFeedback },
   );

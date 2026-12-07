@@ -6,7 +6,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /**
  * Sync's interface text (`docs/design/library-folder.md` § 1.4): the names of the copies it
  * makes (`localNamer.ts`), this computer's default name, its notices, and why a folder
- * cannot be reached (Settings → Storage location shows those too).
+ * cannot be reached (Settings → Sync folder shows those too).
  * A copy's name is written into the document, in the language of the computer that made it.
  */
 export const SYNC_MESSAGES = defineMessages({
@@ -53,7 +53,7 @@ export const SYNC_MESSAGES = defineMessages({
     zh: (label: string) => `在 ${label} 找到你的 Econ Studio 資料夾。要在這部電腦也使用嗎？`,
   },
   foundChoose: { en: 'Choose it…', zh: '選擇資料夾…' },
-  openStorage: { en: 'Storage location', zh: '儲存位置' },
+  openStorage: { en: 'Sync folder', zh: '同步資料夾' },
   /** Why the folder cannot be used:`LibraryUnavailableReason`, or `error` when a run failed. */
   reasonRootMissing: {
     en: 'The folder is not there. Your cloud drive may be signed out or still starting.',

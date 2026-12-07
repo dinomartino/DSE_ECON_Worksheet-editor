@@ -53,7 +53,7 @@ describe('the Settings dialog', () => {
     expect(html.match(/role="tab"/g)).toHaveLength(2);
     expect(html).toContain('ai label');
     expect(html).toContain('appearance label');
-    expect(html).toContain('Saved in this browser. Applies to every worksheet; never saved in a worksheet.');
+    expect(html).toContain('For every worksheet in this browser. One paper&#x27;s own settings are in Setup.');
     expect(html).not.toMatch(/coming soon/i);
     // One pane, the shown section's: the other is a tab label only.
     expect(html.match(/Loading…/g)).toHaveLength(1);
@@ -65,7 +65,7 @@ describe('the Settings dialog', () => {
     const html = renderToStaticMarkup(
       createElement(AppSettingsDialog, { sections: [section('ai', 10)], env: { desktop: true }, request: {}, onClose: () => {} }),
     );
-    expect(html).toContain('Saved on this computer.');
+    expect(html).toContain('For every worksheet on this computer.');
   });
 
   it('opens the deep-linked section, or the first for an unknown id', () => {

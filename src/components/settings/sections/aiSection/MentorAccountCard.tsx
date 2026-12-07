@@ -116,7 +116,7 @@ export function MentorAccountCard({
               {m.mentorPrices}
             </Button>
           </div>
-          <p className="text-[11px] text-ink-subtle">{m.mentorPrivacy}</p>
+          <p className="text-[11px] text-ink-subtle">{m.mentorPrivacyShort}</p>
         </>
       )}
 
@@ -200,7 +200,7 @@ export function MentorAccountCard({
               {web.kept === 'tab' ? m.mentorKeptTab : m.mentorKeptBrowser}
             </p>
           )}
-          <p className="text-[11px] text-ink-subtle">{m.mentorPrivacy}</p>
+          <p className="text-[11px] text-ink-subtle">{m.mentorPrivacyShort}</p>
         </>
       )}
     </section>

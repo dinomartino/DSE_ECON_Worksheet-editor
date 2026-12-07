@@ -269,7 +269,7 @@ export const WELCOME_MESSAGES = defineMessages({
     en: 'Using Econ Studio on another computer? Choose the same folder here too.',
     zh: '已在另一部電腦使用 Econ Studio？請在這裏也選擇同一個資料夾。',
   },
-  openStorage: { en: 'Storage location…', zh: '儲存位置…' },
+  openStorage: { en: 'Sync folder…', zh: '同步資料夾…' },
 });
 
 export const RENAME_MESSAGES = defineMessages({

@@ -23,11 +23,12 @@ import { createAiSetupRunner } from "./aiSetupRunner";
 import { AiSectionView } from "./AiSectionView";
 import { formatCredits, type MentorCardActions } from "./MentorAccountCard";
 import { TrialKitBlock } from "./TrialKitBlock";
+import { useStudioTrial } from "@/questionStudio/trial";
 import { AI_SECTION_MESSAGES } from "./messages";
 
 /**
- * Settings → AI & translation: your saved keys, then pick a provider, save and test its key,
- * choose a model. Nothing is sent until Test, Save & test or List my models is pressed. The state is the pure
+ * Settings → AI: DSEcon Mentor credits, your saved keys, then pick a provider, save and test
+ * its key, choose a model; Your AI app (a part) and Translation below (k-0765). Nothing is sent until Test, Save & test or List my models is pressed. The state is the pure
  * `aiSetupReducer`; `createAiSetupRunner` runs its side effects and writes settings live.
  */
 
@@ -56,6 +57,7 @@ export default function AiSection({
   focus,
   params,
   setCloseGuard,
+  parts,
 }: SettingsSectionProps) {
   const [settings, update] = useSettings(AI_SETTINGS);
   const m = useMessages(AI_SECTION_MESSAGES);
@@ -162,28 +164,26 @@ export default function AiSection({
     getKey: (url) => void openExternal(url),
   };
 
+  const trialOn = useStudioTrial();
   return (
-    <>
-      <AiSectionView
-        env={env}
-        focus={focus}
-        state={state}
-        settings={settings}
-        keys={keys}
-        configured={status.configured}
-        listed={listed?.provider === state.provider ? listed.models : null}
-        platform={secretPlatform(env.desktop)}
-        actions={actions}
-        mentor={mentor}
-        mentorActions={mentorActions}
-        mentorKept={mentorKept}
-        mentorServer={MENTOR.production ? undefined : MENTOR.label}
-        choice={choice}
-      />
-      <div className="mt-4 empty:hidden">
-        <TrialKitBlock />
-      </div>
-    </>
+    <AiSectionView
+      env={env}
+      focus={focus}
+      state={state}
+      settings={settings}
+      keys={keys}
+      configured={status.configured}
+      listed={listed?.provider === state.provider ? listed.models : null}
+      platform={secretPlatform(env.desktop)}
+      actions={actions}
+      mentor={mentor}
+      mentorActions={mentorActions}
+      mentorKept={mentorKept}
+      mentorServer={MENTOR.production ? undefined : MENTOR.label}
+      choice={choice}
+      parts={parts}
+      devTools={trialOn ? <TrialKitBlock on /> : undefined}
+    />
   );
 }
 

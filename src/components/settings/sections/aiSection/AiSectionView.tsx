@@ -12,7 +12,9 @@ import { baseUrlChoiceLabel, modelNote, providerCopy } from '@/components/ai/pro
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { AiSettings } from '@/settings/aiSettings';
+import type { SettingsPartSlot } from '@/settings/sections';
 import type { SettingsEnv } from '@/settings/types';
+import { scrollToGroup, SettingsGroup } from '../../SettingsGroup';
 import type { AiChoice } from '@/settings/aiChoice';
 import type { MentorState } from '@/settings/mentorAccount';
 import { AiChoiceField } from './AiChoiceField';
@@ -41,7 +43,10 @@ import { regionBanner } from './setupCardFlow';
 
 const TOP = TOP_PROVIDERS;
 const MORE = PROVIDER_IDS.filter((id) => PRESETS[id].group === 'more');
-const MORE_NAMES = MORE.map((id) => PRESETS[id].label.split(' ')[0]).join(', ');
+const moreNames = (m: Messages<typeof AI_SECTION_MESSAGES>) =>
+  MORE.map((id) => (id === 'custom' ? m.customShort : PRESETS[id].label.split(' ')[0])).join(m.listSeparator);
+/** The tab's own sub-sections' anchors (a part's is `partAnchor`). */
+const ANCHOR = { credits: 'settings-ai-credits', ownKey: 'settings-ai-ownkey', translation: 'settings-ai-translation' } as const;
 const OTHER_MODEL = '__other__';
 const INPUT =
   'h-8 min-w-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none transition-colors duration-150 ease-out-soft placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25';
@@ -67,6 +72,10 @@ export interface AiSectionViewProps {
   mentorServer?: string;
   /** Signed in AND an own key saved (k-0527): which one the AI uses, and the switch. */
   choice?: { using: AiChoice; own: string; credits: string | null; choose(choice: AiChoice): void } | null;
+  /** Parts of the AI tab (Your AI app), placed after the own key (k-0765). */
+  parts?: readonly SettingsPartSlot[];
+  /** The studio trial kit, under Development tools; absent while the trial is off. */
+  devTools?: ReactNode;
 }
 
 export function AiSectionView(props: AiSectionViewProps) {
@@ -104,46 +113,96 @@ export function AiSectionView(props: AiSectionViewProps) {
     </ProviderCard>
   );
 
+  const ownKeyOpen = settings.provider !== 'mentor' || props.focus === 'ownKey' || props.focus === 'key' || props.focus === 'model';
+  const parts = props.parts ?? [];
+  const links = [
+    { id: ANCHOR.credits, label: m.creditsLink },
+    { id: ANCHOR.ownKey, label: m.ownKeyHeading },
+    ...parts.map((part) => ({ id: `settings-part-${part.id}`, label: part.label })),
+    { id: ANCHOR.translation, label: m.translationHeading },
+  ];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <OnThisPage links={links} />
       {refusedBy && (
         <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn-ink">
           ⚠ {regionBanner(refusedBy)}
         </p>
       )}
-      {props.choice && <AiChoiceField using={props.choice.using} own={props.choice.own} credits={props.choice.credits} onChoose={props.choice.choose} />}
-      <MentorAccountCard
-        state={props.mentor}
-        inUse={settings.provider === 'mentor'}
-        choiceShown={Boolean(props.choice)}
-        focus={props.focus === 'account'}
-        web={props.env.desktop ? undefined : { kept: props.mentorKept ?? null }}
-        server={props.mentorServer}
-        actions={props.mentorActions}
-      />
+      <SettingsGroup id={ANCHOR.credits} first title={m.creditsHeading}>
+        <div className="space-y-4">
+          {props.choice && <AiChoiceField using={props.choice.using} own={props.choice.own} credits={props.choice.credits} onChoose={props.choice.choose} />}
+          <MentorAccountCard
+            state={props.mentor}
+            inUse={settings.provider === 'mentor'}
+            choiceShown={Boolean(props.choice)}
+            focus={props.focus === 'account'}
+            web={props.env.desktop ? undefined : { kept: props.mentorKept ?? null }}
+            server={props.mentorServer}
+            actions={props.mentorActions}
+          />
+        </div>
+      </SettingsGroup>
       {props.mentor.kind === 'signedIn' ? (
         // Signed in, the account is the default and own keys are Advanced (k-0519, u-x8td).
-        <div className="-mx-3">
-          <Collapsible plain title={m.ownKeyAdvanced} defaultOpen={settings.provider !== 'mentor' || props.focus === 'ownKey' || props.focus === 'key' || props.focus === 'model'}>
-            <div className="space-y-4">
-              <OwnKeys {...props} card={card} selectedInMore={selectedInMore} />
-            </div>
-          </Collapsible>
-        </div>
+        <section id={ANCHOR.ownKey} aria-label={m.ownKeyAdvanced} className="border-t border-line pt-1">
+          <div className="-mx-3">
+            <Collapsible plain title={<span className="text-sm font-semibold">{m.ownKeyAdvanced}</span>} defaultOpen={ownKeyOpen}>
+              <div className="space-y-4">
+                <OwnKeys {...props} card={card} selectedInMore={selectedInMore} />
+              </div>
+            </Collapsible>
+          </div>
+        </section>
       ) : (
-        <OwnKeys {...props} card={card} selectedInMore={selectedInMore} />
+        <SettingsGroup id={ANCHOR.ownKey} title={m.ownKeyHeading}>
+          <div className="space-y-4">
+            <OwnKeys {...props} card={card} selectedInMore={selectedInMore} />
+          </div>
+        </SettingsGroup>
       )}
-      <CheckField
-        label={m.includeTeacher}
-        checked={settings.includeTeacherText}
-        onChange={actions.includeTeacher}
-      />
-      <div className="-mx-3 -mt-2">
+      {parts.map((part) => part.node)}
+      <SettingsGroup id={ANCHOR.translation} title={m.translationHeading}>
+        <CheckField
+          label={m.includeTeacher}
+          checked={settings.includeTeacherText}
+          onChange={actions.includeTeacher}
+        />
+      </SettingsGroup>
+      <div className="-mx-3 -mt-2 border-t border-line">
         <Collapsible plain title={m.privacyAndTerms} keepMounted>
           <About {...props} />
         </Collapsible>
+        {props.devTools && (
+          <Collapsible plain title={m.devTools} keepMounted>
+            {props.devTools}
+          </Collapsible>
+        )}
       </div>
     </div>
+  );
+}
+
+/** "On this page: AI credits · Your own API key · …": each scrolls to its sub-section. */
+function OnThisPage({ links }: { links: readonly { id: string; label: string }[] }) {
+  const m = useMessages(AI_SECTION_MESSAGES);
+  return (
+    <nav aria-label={m.onThisPage.replace(/[:：]$/, '')} className="-mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-ink-muted" data-print-hide>
+      <span>{m.onThisPage}</span>
+      {links.map((link, index) => (
+        <span key={link.id} className="inline-flex items-center gap-x-1">
+          {index > 0 && <span aria-hidden>·</span>}
+          <button
+            type="button"
+            onClick={() => scrollToGroup(link.id)}
+            className="cursor-pointer rounded text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {link.label}
+          </button>
+        </span>
+      ))}
+    </nav>
   );
 }
 
@@ -157,12 +216,13 @@ function OwnKeys(props: AiSectionViewProps & { card: (id: ProviderId) => ReactNo
       <div role="radiogroup" aria-label={m.providerGroup} className="divide-y divide-line overflow-hidden rounded-xl border border-line">
         {TOP.map(card)}
       </div>
-      <div className="-mx-3">
+      {/* No rule under it: the next sub-section starts with its own (k-0765). */}
+      <div className="-mx-3 [&>div]:border-b-0">
         <Collapsible
           plain
           title={
             <>
-              {m.moreProviders} <span className="font-normal text-ink-muted">{MORE_NAMES}</span>
+              {m.moreProviders} <span className="font-normal text-ink-muted">{moreNames(m)}</span>
             </>
           }
           defaultOpen={selectedInMore}
@@ -736,6 +796,10 @@ function About({ state, env }: AiSectionViewProps) {
   const g = GLOSSARY_ATTRIBUTION;
   return (
     <div className="space-y-3 text-xs text-ink-muted">
+      <section className="space-y-1">
+        <h4 className="text-[13px] font-medium text-ink">{m.mentorPrivacyHeading}</h4>
+        <p>{m.mentorPrivacy}</p>
+      </section>
       <section className="space-y-1">
         <h4 className="text-[13px] font-medium text-ink">{m.whatIsSent}</h4>
         {/* One string: SWC drops the space in `{label} with` when the text wraps after it. */}

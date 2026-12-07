@@ -14,7 +14,7 @@ const field = (using: 'mentor' | 'own', credits: string | null = '9,003') => cre
 describe('the "Use for AI" choice', () => {
   it('two radios, the chosen one checked, each saying who pays (EN)', () => {
     const html = renderToStaticMarkup(field('mentor'));
-    expect(html).toContain('Use for AI');
+    expect(html).toContain('How AI is paid for');
     expect(html).toMatch(/role="radio" aria-checked="true" data-ai-choice="mentor"/);
     expect(html).toMatch(/role="radio" aria-checked="false" data-ai-choice="own"/);
     expect(html).toContain('DSEcon Mentor credits');
@@ -27,7 +27,7 @@ describe('the "Use for AI" choice', () => {
 
   it('in 中文', () => {
     const html = zh(field('own'));
-    expect(html).toContain('AI 使用');
+    expect(html).toContain('AI 收費方式');
     expect(html).toContain('DSEcon Mentor 點數');
     expect(html).toContain('我自己的 API key（Gemini）');
     expect(html).toContain('尚餘 9,003 點，毋須 VPN。');

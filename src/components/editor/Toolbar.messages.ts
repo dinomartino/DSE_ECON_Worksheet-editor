@@ -97,7 +97,7 @@ export const TOOLBAR_MESSAGES = defineMessages({
     zh: '這部電腦亦會停止與儲存資料夾同步，資料夾及其中的檔案會保持原狀。',
   },
   clearKept: {
-    en: 'Your settings and AI keys are kept. Remove a key in Settings → AI & translation.',
-    zh: '你的設定和 AI 金鑰會保留。如要移除金鑰，請前往「設定 → AI 與翻譯」。',
+    en: 'Your settings and AI keys are kept. Remove a key in Settings → AI.',
+    zh: '你的設定和 API key 會保留。如要移除 API key，請前往「設定 → AI」。',
   },
 });

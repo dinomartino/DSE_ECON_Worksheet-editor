@@ -20,9 +20,10 @@ import { useSettings } from '@/settings/store';
 import type { SettingsSectionProps } from '@/settings/sections';
 
 /**
- * Settings → Your AI app (k-0759): "Let my AI app use Econ Studio", who is connected, and
- * one row per AI app: Connect writes our entry into its config file (phase 3, u-ql9k), with
- * the entry to paste by hand beside it. Claude Code is a command to run.
+ * Settings → AI → Your AI app (k-0759; a part of the AI tab since k-0765): the "Let my AI app
+ * use Econ Studio" switch with its state beside it, and, while on, one row per AI app: Connect
+ * writes our entry into its config file (phase 3, u-ql9k), with the entry to paste by hand
+ * beside it. Claude Code is a command to run. While off: what turning it on gives, nothing more.
  */
 
 type Messages = ReturnType<typeof useMessages<typeof MCP_MESSAGES>>;
@@ -248,63 +249,87 @@ export function McpSectionView({
   const m = useMessages(MCP_MESSAGES);
   const os = currentOs();
   if (!desktop) return <p className="text-sm text-ink-muted">{m.desktopOnly}</p>;
+  // A problem is a sentence of its own under the switch; the short states sit beside it.
+  const problem = status.problem !== undefined;
+  const line = statusLine(status, m, enabled);
   return (
     <div className="space-y-5">
-      <label className="flex cursor-pointer items-start gap-2.5">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => onEnabled(e.target.checked)}
-          className="mt-0.5 size-4 accent-[var(--accent)]"
-        />
-        <span>
-          <span className="block text-sm font-medium text-ink">{m.enable}</span>
-          <span className="block text-xs text-ink-muted">{m.enableNote}</span>
-        </span>
-      </label>
-      <div role="status">
-        <p className={`text-xs ${status.problem ? 'text-danger-ink' : 'text-ink-muted'}`}>{statusLine(status, m, enabled)}</p>
-        {status.problem === 'failed' && status.detail && (
-          <p className="mt-0.5 break-words text-[11px] text-ink-muted">{m.failedDetail(status.detail)}</p>
+      <div>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={enabled}
+            onChange={(e) => onEnabled(e.target.checked)}
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden
+            className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150 ease-out-soft peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface ${
+              enabled ? 'bg-accent' : 'bg-line-strong'
+            }`}
+          >
+            <span
+              className={`absolute left-0.5 size-4 rounded-full bg-surface shadow-sm transition-transform duration-150 ease-out-soft ${
+                enabled ? 'translate-x-4' : ''
+              }`}
+            />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="text-sm font-medium text-ink">{m.enable}</span>
+              {!problem && (
+                <span role="status" className={`text-xs ${enabled && status.clients.length ? 'text-ink' : 'text-ink-muted'}`}>
+                  {line}
+                </span>
+              )}
+            </span>
+            <span className="mt-0.5 block text-xs text-ink-muted">{m.enableNote}</span>
+            {!enabled && !problem && !status.binary && <span className="mt-1.5 block text-xs text-ink-muted">{m.connectNeedsOn}</span>}
+          </span>
+        </label>
+        {problem && (
+          <div role="status" className="mt-2 pl-12">
+            <p className="text-xs text-danger-ink">{line}</p>
+            {status.problem === 'failed' && status.detail && (
+              <p className="mt-0.5 break-words text-[11px] text-ink-muted">{m.failedDetail(status.detail)}</p>
+            )}
+          </div>
         )}
       </div>
-      <section>
-        <h3 className="text-sm font-semibold text-ink">{m.connectHeading}</h3>
-        {status.binary ? (
-          <>
-            <p className="mt-1 text-xs text-ink-muted">{m.connectIntro}</p>
-            <ul className="mt-3 space-y-2">
-              {CLIENT_IDS.map((client) => {
-                const step = connectStep(client, status.binary!, os);
-                const oneClick = ONE_CLICK.find((c) => c === client);
-                // Until Rust has said where each app keeps its config, the steps to paste.
-                if (!oneClick || !clients) return <Step key={client} step={step} />;
-                return (
-                  <OneClickRow
-                    key={client}
-                    step={step}
-                    status={clients.find((c) => c.client === oneClick)}
-                    busy={busy === oneClick}
-                    refusal={refusals?.[oneClick]}
-                    onAction={(action) => onAction?.(oneClick, action)}
-                  />
-                );
-              })}
+      {status.binary && (
+        <section>
+          <h3 className="text-sm font-semibold text-ink">{m.connectHeading}</h3>
+          <p className="mt-1 text-xs text-ink-muted">{m.connectIntro}</p>
+          <ul className="mt-3 space-y-2">
+            {CLIENT_IDS.map((client) => {
+              const step = connectStep(client, status.binary!, os);
+              const oneClick = ONE_CLICK.find((c) => c === client);
+              // Until Rust has said where each app keeps its config, the steps to paste.
+              if (!oneClick || !clients) return <Step key={client} step={step} />;
+              return (
+                <OneClickRow
+                  key={client}
+                  step={step}
+                  status={clients.find((c) => c.client === oneClick)}
+                  busy={busy === oneClick}
+                  refusal={refusals?.[oneClick]}
+                  onAction={(action) => onAction?.(oneClick, action)}
+                />
+              );
+            })}
+          </ul>
+          <div className="mt-4">
+            <h4 className="text-xs font-semibold text-ink">{m.tryHeading}</h4>
+            <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+              <li>{m.try1}</li>
+              <li>{m.try2}</li>
+              <li>{m.try3}</li>
             </ul>
-            <div className="mt-4">
-              <h4 className="text-xs font-semibold text-ink">{m.tryHeading}</h4>
-              <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
-                <li>{m.try1}</li>
-                <li>{m.try2}</li>
-                <li>{m.try3}</li>
-              </ul>
-              <p className="mt-1.5 text-[11px] text-ink-muted">{m.allowNote}</p>
-            </div>
-          </>
-        ) : (
-          <p className="mt-1 text-xs text-ink-muted">{m.connectNeedsOn}</p>
-        )}
-      </section>
+            <p className="mt-1.5 text-[11px] text-ink-muted">{m.allowNote}</p>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

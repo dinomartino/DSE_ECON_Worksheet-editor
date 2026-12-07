@@ -7,6 +7,6 @@ registerSettingsSection({
   label: m.sectionLabel,
   hint: m.sectionHint,
   description: m.sectionDescription,
-  order: 35,
+  order: 30,
   load: () => import('@/components/watermark/WatermarksSection'),
 });

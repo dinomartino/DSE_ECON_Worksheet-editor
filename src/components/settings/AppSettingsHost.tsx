@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo } from 'react';
 import { isModalLayerOpen } from '@/components/ui/modalLayer';
 import { isDesktop } from '@/platform';
-import { useSettingsSections } from '@/settings/sections';
+import { settingsEffects, useSettingsSections } from '@/settings/sections';
 import { useAppDialogs } from '@/store/appDialogs';
 import { isEditableFocused, isMacPlatform, shouldOpenSettings } from './shortcut';
 // The registry's one eager importer: every section's metadata is registered before any
@@ -27,6 +27,8 @@ export function AppSettingsHost() {
   const open = useAppDialogs((s) => s.open);
   const close = useAppDialogs((s) => s.close);
   const count = sections.length;
+  // Re-read with the tabs: a registration renews `sections`. Parts' Effects mount too.
+  const effects = useMemo(() => (sections.length ? settingsEffects(env) : []), [sections, env]);
 
   useEffect(() => {
     if (count === 0) return;
@@ -44,7 +46,7 @@ export function AppSettingsHost() {
   if (count === 0) return null;
   return (
     <>
-      {sections.map(({ id, Effect }) => (Effect ? <Effect key={id} env={env} /> : null))}
+      {effects.map(({ id, Effect }) => (Effect ? <Effect key={id} env={env} /> : null))}
       {open?.kind === 'settings' && (
         <AppSettingsDialog
           sections={sections}

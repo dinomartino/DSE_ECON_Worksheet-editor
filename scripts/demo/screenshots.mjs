@@ -143,11 +143,11 @@ export const SHOTS = [
   },
   {
     file: '13-settings-translation-terms',
-    caption: 'Settings → Translation terms: your own wording for EDB glossary terms',
+    caption: 'Settings → Language & terms: your own 中文 wording for EDB glossary terms',
     async prepare(d) {
       await d.page.getByRole('button', { name: 'Settings' }).click();
       await d.wait(400);
-      await d.page.getByRole('dialog').getByRole('tab', { name: /Translation terms/ }).click();
+      await d.page.getByRole('dialog').getByRole('tab', { name: /Language & terms/ }).click();
       await d.wait(600);
     },
   },

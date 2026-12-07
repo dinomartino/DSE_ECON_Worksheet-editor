@@ -28,9 +28,9 @@ export function AiChoiceField({
     { value: 'own', label: m.choiceOwn(own), note: m.choiceOwnNote(own) },
   ];
   return (
-    <section aria-label={m.choiceTitle} data-ai-choice-field={using} className="space-y-1.5">
-      <h4 className="text-[13px] font-medium text-ink">{m.choiceTitle}</h4>
-      <div role="radiogroup" aria-label={m.choiceTitle} className="grid gap-2 sm:grid-cols-2">
+    <section aria-label={m.settingsChoiceTitle} data-ai-choice-field={using} className="space-y-1.5">
+      <h4 className="text-[13px] font-medium text-ink">{m.settingsChoiceTitle}</h4>
+      <div role="radiogroup" aria-label={m.settingsChoiceTitle} className="grid gap-2 sm:grid-cols-2">
         {options.map((option) => {
           const on = option.value === using;
           return (

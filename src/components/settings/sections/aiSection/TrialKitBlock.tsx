@@ -52,7 +52,7 @@ export function TrialKitBlockView({
   const m = useMessages(AI_SECTION_MESSAGES);
   return (
     <section
-      className="space-y-2 border-t border-line pt-4"
+      className="space-y-2"
       data-studio-trial-block
     >
       <h3 className="text-[13px] font-semibold text-ink">{m.trialTitle}</h3>

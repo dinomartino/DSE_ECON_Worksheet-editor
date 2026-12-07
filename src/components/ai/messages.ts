@@ -155,6 +155,8 @@ export const AI_UI_MESSAGES = defineMessages({
     zh: '按一下選擇使用 DSEcon Mentor 點數或你自己的 API key。',
   },
   choiceTitle: { en: 'Use for AI', zh: 'AI 使用' },
+  /** The same choice in Settings → AI, under AI credits (k-0765). */
+  settingsChoiceTitle: { en: 'How AI is paid for', zh: 'AI 收費方式' },
   choiceMentor: { en: 'DSEcon Mentor credits', zh: 'DSEcon Mentor 點數' },
   choiceOwn: { en: (p: string) => `My own key (${p})`, zh: (p: string) => `我自己的 API key（${p}）` },
   choiceMentorNote: {

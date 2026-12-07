@@ -706,7 +706,7 @@ async function run(engine, browserType) {
   await check(engine, 'forgetting the own key in use falls back to Mentor, and the choice goes away', async () => {
     await openSettingsAi();
     await settings.locator('[data-ai-choice-field="own"]').waitFor();
-    const row = settings.locator('section[aria-label="Your keys"] li').first();
+    const row = settings.locator('section[aria-label="Saved keys"] li').first();
     await row.getByRole('button', { name: 'Forget', exact: true }).click();
     await row.getByText('Forget this key?').waitFor();
     await row.getByRole('button', { name: 'Forget', exact: true }).click();

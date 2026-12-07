@@ -8,7 +8,7 @@ import { useSettings } from '@/settings/store';
 import { LANGUAGE_MESSAGES } from './messages';
 
 /**
- * Settings → Language 語言, two separate choices applied live: the interface (each named
+ * Settings → Language & terms, first its two separate choices applied live: the interface (each named
  * and sampled in its own language, so it reads the same in either interface) and the
  * language a new paper starts in, named as the editor's own EN / 中文 / EN+中 switch.
  */

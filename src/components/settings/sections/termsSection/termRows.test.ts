@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGlossary } from '@/glossary/load';
-import { settingsSections } from '@/settings/sections';
+import { settingsParts, settingsSections } from '@/settings/sections';
 import {
   addOwn,
   cleanPreferences,
@@ -33,11 +33,11 @@ describe('Translation terms rows', async () => {
   const term = (key: string) => byKey.get(key)!;
   const edbKeyFor = glossary.edbKeyFor;
 
-  it('registers after AI, before Appearance, and loads its pane on demand', async () => {
+  it('registers inside Language & terms, the second tab, and loads its pane on demand', async () => {
     await import('../index');
-    expect(settingsSections({ desktop: false }).map((s) => s.id)).toEqual(['ai', 'terms', 'appearance', 'language', 'watermarks', 'pastPapers']);
-    const section = settingsSections({ desktop: true })[1];
-    expect(section).toMatchObject({ label: { en: 'Translation terms', zh: '翻譯用語' } });
+    expect(settingsSections({ desktop: false }).map((s) => s.id)).toEqual(['ai', 'language', 'watermarks', 'pastPapers', 'appearance']);
+    const section = settingsParts('language', { desktop: true })[0];
+    expect(section).toMatchObject({ id: 'terms', label: { en: '中文 wording', zh: '中文用詞' } });
     expect(typeof (await section.load()).default).toBe('function');
   });
 

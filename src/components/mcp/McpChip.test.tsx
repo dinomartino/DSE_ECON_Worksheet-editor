@@ -32,7 +32,7 @@ describe('Settings → Your AI app', () => {
   });
 
   it('on desktop: the switch, then the Connect steps once the relay has started', () => {
-    expect(pane(true, OFF)).toContain('Turn on the switch above');
+    expect(pane(true, OFF)).toContain('Turn this on to connect Claude, Antigravity (Gemini) or Codex (ChatGPT).');
     const html = pane(true, { running: true, binary: '/Applications/Econ Studio.app/Contents/MacOS/econ-worksheet', clients: [] });
     expect(html).toContain('type="checkbox"');
     expect(html).toContain('Claude Desktop');

@@ -33,7 +33,7 @@ describe('the welcome desk', () => {
       <WelcomeDesk onCreate={() => {}} onOpenFile={() => {}} onRestore={() => {}} onOtherComputer={() => {}} />,
     );
     expect(desktop).toContain('Using Econ Studio on another computer? Choose the same folder here too.');
-    expect(desktop).toContain('Storage location…');
+    expect(desktop).toContain('Sync folder…');
   });
 
   it('leaves the panel one New worksheet button, empty or not; Open a file only once something is saved', () => {

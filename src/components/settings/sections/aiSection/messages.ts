@@ -3,11 +3,14 @@ import { defineMessages, type Messages, type TextKey } from '@/i18n/catalogue';
 import { GLOSSARY_ATTRIBUTION } from '@/glossary/attribution';
 import type { SecretStore } from '@/platform/secrets';
 
-/** Settings → AI & translation, and the provider badges the menu's SetupCard shares. */
+/** Settings → AI, and the provider badges the menu's SetupCard shares. */
 export const AI_SECTION_MESSAGES = defineMessages({
   unsavedKey: { en: "You haven't saved this key.", zh: '你還未儲存這個 API key。' },
   saveAndTest: { en: 'Save & test', zh: '儲存並測試' },
   moreProviders: { en: 'More providers', zh: '更多供應商' },
+  // The names after More providers: product names stay English, Custom is translated, a 中文 list takes 、.
+  customShort: { en: 'Custom', zh: '自訂' },
+  listSeparator: { en: ', ', zh: '、' },
   providerGroup: { en: 'AI provider', zh: 'AI 供應商' },
   moreProviderGroup: { en: 'More AI providers', zh: '更多 AI 供應商' },
   includeTeacher: {
@@ -29,7 +32,14 @@ export const AI_SECTION_MESSAGES = defineMessages({
   },
   trialOpen: { en: 'Open the trial kit', zh: '開啟試用工具' },
   trialOff: { en: 'Turn the trial off', zh: '關閉試用' },
-  privacyAndTerms: { en: 'Privacy and terminology', zh: '私隱與用詞' },
+  privacyAndTerms: { en: 'What is sent, and where terms come from', zh: '會傳送甚麼及用詞來源' },
+  // The tab's sub-headings and its "On this page" links (k-0765).
+  onThisPage: { en: 'On this page:', zh: '在此頁：' },
+  creditsHeading: { en: 'AI credits (DSEcon Mentor)', zh: 'AI 點數（DSEcon Mentor）' },
+  creditsLink: { en: 'AI credits', zh: 'AI 點數' },
+  ownKeyHeading: { en: 'Your own API key', zh: '自己的 API key' },
+  translationHeading: { en: 'Translation', zh: '翻譯' },
+  devTools: { en: 'Development tools', zh: '開發工具' },
 
   // The DSEcon Mentor account (k-0519): AI without a key, paid by credits.
   mentorTitle: { en: 'DSEcon Mentor account', zh: 'DSEcon Mentor 帳戶' },
@@ -90,6 +100,12 @@ export const AI_SECTION_MESSAGES = defineMessages({
   },
   mentorNotInUse: { en: 'AI uses your own key now.', zh: '現時 AI 使用你自己的 API key。' },
   mentorUse: { en: 'Use my DSEcon Mentor account', zh: '改用 DSEcon Mentor 帳戶' },
+  /** One line in the account card; the whole paragraph is under "What is sent" (k-0765). */
+  mentorPrivacyShort: {
+    en: 'Your text goes through DSEcon Mentor to Google Gemini and is never used for training. Mentor keeps only a usage record, never your text.',
+    zh: '你的文字會經 DSEcon Mentor 傳送到 Google Gemini，不會用作訓練模型。Mentor 只保留使用紀錄，不會保留你的文字。',
+  },
+  mentorPrivacyHeading: { en: 'DSEcon Mentor credits', zh: 'DSEcon Mentor 點數' },
   mentorPrivacy: {
     en: "Your text goes to DSEcon Mentor's server and on to Google Gemini; questions you ask it to tag by topic, and your studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the US) to choose the topics and tell what you're asking for. Neither uses them for training. Mentor keeps only a usage record (when, which feature, cost), never your text.",
     zh: '你的文字會傳送到 DSEcon Mentor 的伺服器，再轉交 Google Gemini；你要求標記課題的題目，以及你在題目工作室輸入的訊息和畫面上草稿的簡短摘要，亦會傳送到 TypeSafe（位於美國），以選出課題和理解你的要求。兩者都不會用這些內容訓練模型。Mentor 只保留使用紀錄（時間、功能、費用），不會保留你的文字。',
@@ -114,9 +130,9 @@ export const AI_SECTION_MESSAGES = defineMessages({
     zh: (host: string) => `測試版本：使用 ${host} 的 DSEcon Mentor，而不是 dseconmentor.com。`,
   },
   mentorKeptTab: { en: 'Signed in only in this tab: closing it signs you out.', zh: '只在這個分頁登入：關閉分頁即會登出。' },
-  ownKeyAdvanced: { en: 'Advanced: use your own API key', zh: '進階：使用自己的 API key' },
+  ownKeyAdvanced: { en: 'Your own API key (advanced)', zh: '自己的 API key（進階）' },
 
-  yourKeys: { en: 'Your keys', zh: '你的 API key' },
+  yourKeys: { en: 'Saved keys', zh: '已儲存的 API key' },
   savedCount: { en: (n: number) => `${n} saved`, zh: (n: number) => `已儲存 ${n} 個` },
   forgetAllAsk: { en: 'Forget every AI key saved here?', zh: '要移除這裏儲存的所有 AI key 嗎？' },
   forgetAll: { en: 'Forget all', zh: '全部移除' },
@@ -181,7 +197,7 @@ export const AI_SECTION_MESSAGES = defineMessages({
 
   rememberBrowser: { en: 'Remember this key in this browser', zh: '在這個瀏覽器記住這個 API key' },
   rememberWindows: { en: 'Remember in Windows Credential Manager', zh: '記住在 Windows 認證管理員' },
-  rememberMac: { en: "Remember in your Mac's Keychain", zh: '記住在你 Mac 的鑰匙圈' },
+  rememberMac: { en: 'Remember on this Mac (Keychain)', zh: '在這部 Mac 記住（鑰匙圈）' },
   rememberOffTitle: {
     en: 'Left off, the key is forgotten when you close the tab.',
     zh: '不剔選的話，關閉分頁後便會忘記這個 API key。',
@@ -219,7 +235,7 @@ export const AI_SECTION_MESSAGES = defineMessages({
     zh: '請使用 https:// 位址；http:// 只限這部電腦。',
   },
 
-  whatIsSent: { en: 'What is sent', zh: '會傳送甚麼' },
+  whatIsSent: { en: 'With your own key', zh: '用自己的 API key 時' },
   sentBody: {
     en: (desktop: boolean, provider: string, privacy: string) =>
       `When you translate, the texts you choose (and nearby translated lines from the same question, for context) go straight from this ${desktop ? 'computer' : 'browser'} to ${provider} with your key. Nothing is sent until you press Translate, Fill, Test, Save & test or List my models. ${privacy}`,

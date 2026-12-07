@@ -68,7 +68,9 @@ if (chip) {
 }
 await page.keyboard.press('Control+Comma');
 await page.getByRole('dialog').waitFor();
-await page.getByRole('dialog').getByText(zh ? '你的 AI 應用程式' : 'Your AI app', { exact: true }).first().click();
+// k-0765: Your AI app is a part of the AI tab; its "On this page" link scrolls to it.
+await page.getByRole('dialog').getByRole('tab', { name: /^AI/ }).first().click();
+await page.getByRole('dialog').getByRole('navigation').getByRole('button', { name: zh ? '你的 AI 應用程式' : 'Your AI app', exact: true }).click();
 await page.waitForTimeout(800);
 if (args.includes('--bottom'))
   // The pane scrolls inside the dialog: show its end (the "Then ask" help).

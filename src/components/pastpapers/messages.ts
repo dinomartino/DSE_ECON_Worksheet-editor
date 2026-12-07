@@ -211,10 +211,10 @@ export const PAST_PAPER_MESSAGES = defineMessages({
 /** Settings → Past paper bank. */
 export const PAST_PAPER_SETTINGS_MESSAGES = defineMessages({
   label: { en: 'Past paper bank', zh: '歷屆試題庫' },
-  hint: { en: 'On, off, or another source', zh: '開啟、關閉或其他來源' },
+  hint: { en: 'Turn it on or off', zh: '開啟或關閉' },
   description: {
-    en: 'The built-in bank of past paper MC questions. It is read-only and downloaded when you open it; it is never one of your documents.',
-    zh: '內置的歷屆 MC 試題庫。它是唯讀的，在你開啟時才下載；它不會成為你的文件。',
+    en: "Past paper MC questions you can add to any worksheet. They download when you open the bank; you can't change the bank itself.",
+    zh: '可加入任何工作紙的歷屆 MC 試題。開啟題庫時才下載；題庫本身不能修改。',
   },
   source: { en: 'Source', zh: '來源' },
   builtIn: { en: 'Built-in', zh: '內置' },
@@ -227,12 +227,14 @@ export const PAST_PAPER_SETTINGS_MESSAGES = defineMessages({
   off: { en: 'Off', zh: '關閉' },
   offNote: {
     en: 'Hides the past paper bank on this computer. Questions you already took stay in your worksheets.',
-    zh: '在此電腦上隱藏歷屆試題庫。你已取用的題目會保留在你的工作紙中。',
+    zh: '在這部電腦上隱藏歷屆試題庫。你已取用的題目會保留在你的工作紙中。',
   },
   custom: { en: 'Another address', zh: '其他地址' },
+  /** Another address sits folded under this (k-0765): only developers use it. */
+  advanced: { en: 'Advanced: another address', zh: '進階：其他地址' },
   customNote: {
     en: 'A folder holding manifest.json and topics/, on https, on this computer (http://localhost…), or a path on this app (/pastpaper-bank/).',
-    zh: '存放 manifest.json 及 topics/ 的資料夾：https 地址、此電腦上的地址（http://localhost…），或此程式內的路徑（/pastpaper-bank/）。',
+    zh: '存放 manifest.json 及 topics/ 的資料夾：https 地址、這部電腦上的地址（http://localhost…），或此程式內的路徑（/pastpaper-bank/）。',
   },
   address: { en: 'Address', zh: '地址' },
   invalid: { en: 'Not an address this can read from.', zh: '無法從此地址讀取。' },
@@ -240,7 +242,7 @@ export const PAST_PAPER_SETTINGS_MESSAGES = defineMessages({
     en: 'Opening the bank downloads its files from the source. Nothing of yours is sent.',
     zh: '開啟題庫時會從來源下載其檔案。你的任何資料都不會傳送出去。',
   },
-  kept: { en: 'Kept on this computer', zh: '保存在此電腦上' },
+  kept: { en: 'Downloaded bank files', zh: '已下載的題庫檔案' },
   keptSize: { en: (mb: string, files: number) => `${mb} MB in ${files} files`, zh: (mb: string, files: number) => `${files} 個檔案，共 ${mb} MB` },
   keptNone: { en: 'Nothing downloaded yet.', zh: '尚未下載任何檔案。' },
   clearKept: { en: 'Remove downloads', zh: '移除已下載檔案' },

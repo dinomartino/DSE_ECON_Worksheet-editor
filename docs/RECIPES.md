@@ -264,6 +264,13 @@ App Settings (this browser or computer) — never the document, which is **Setup
 3. One line in `src/components/settings/sections/index.ts`: `import './<id>';`.
 4. The pane reads and writes with `useSettings(SCHEMA)`; changes apply live.
 
+**A part of an existing tab instead of a new tab** (k-0765: Your AI app sits in AI, the term
+list in Language & terms): add `within: '<tab id>'`. The dialog draws it under its own
+sub-heading (`label`, then `description`) after the tab's pane, or the tab's pane places it
+(`placesParts`, read `SettingsSectionProps.parts`). Its id still deep-links: `openSettings({ section:
+'<part id>' })` opens the tab scrolled to it. A tab shows when its own pane or any part is
+available. Prefer a part over a new tab: six tabs is the most the iPhone strip holds well.
+
 Changing a field's meaning: bump `version` and add `migrate`. A write keeps keys this build
 does not know, so an older build never erases a newer one's settings.
 

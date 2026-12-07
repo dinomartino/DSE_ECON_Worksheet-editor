@@ -9,7 +9,7 @@ describe('the Appearance section registration', () => {
       expect(settingsSections({ desktop }).map((s) => s.id)).toEqual(['ai', 'appearance']);
     }
     const appearance = settingsSections({ desktop: false })[1];
-    expect(appearance).toMatchObject({ label: { en: 'Appearance' }, hint: { en: 'Theme: Classic, Dark and more' } });
+    expect(appearance).toMatchObject({ label: { en: 'Appearance' }, hint: { en: 'Colours of the editor' } });
     expect(typeof appearance.Effect).toBe('function');
     expect(typeof (await appearance.load()).default).toBe('function');
   });

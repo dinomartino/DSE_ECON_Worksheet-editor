@@ -311,6 +311,14 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Settings are easier to find your way around.** Eight tabs are now six: **AI**
+  (DSEcon Mentor credits, your own API key and, in the desktop app, Your AI app, all in one
+  place), **Language & terms** (the interface and new-paper languages, then your 中文
+  wording for EDB terms), Watermarks, Past paper bank, Appearance and **Sync folder** (was
+  Storage location). Every tab says in one line what it is for, the AI tab has "On this
+  page" links, and Your AI app is a switch that shows its state beside it. Clearer
+  wording throughout, in English and 中文. Nothing you set before changes or is lost.
+  <!-- zh: **設定更易找。** 八個分頁合併為六個：**AI**（DSEcon Mentor 點數、自己的 API key，以及桌面版的「你的 AI 應用程式」，集中一處）、**語言及用詞**（介面語言及新試卷的語言，之下是你為教育局詞彙選用的中文用詞）、浮水印、歷屆試題庫、外觀及**同步資料夾**（原稱「儲存位置」）。每個分頁都有一行說明用途；AI 分頁設有「在此頁」連結；「你的 AI 應用程式」改為開關，狀態就顯示在旁邊。中英文字眼全面改得更清楚。你之前的設定一律保留，不會改變。 -->
 - **Picking one topic is quick: Clear all and Only.** In the Topics picker (Document setup →
   Paper plan, New worksheet, Set details), **Clear all** unticks every topic so you can tick
   back just the ones you want, and each topic row has **Only** (shown when you point at the

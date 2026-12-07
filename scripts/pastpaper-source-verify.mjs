@@ -151,7 +151,7 @@ const printedText = async (name) => {
 
 for (const language of ['en', 'zh']) {
   await openBank();
-  if (language === 'zh') await page.getByRole('radiogroup', { name: 'Paper language' }).getByRole('radio', { name: '中文' }).click();
+  if (language === 'zh') await page.getByRole('radiogroup', { name: 'Language of new papers' }).getByRole('radio', { name: '中文' }).click();
   for (const source of PICKS) await pick(source);
   const tray = page.locator('[role="region"]');
   const box = tray.locator('[data-pastpaper-show-sources] input');

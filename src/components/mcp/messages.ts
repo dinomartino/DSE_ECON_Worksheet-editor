@@ -1,12 +1,11 @@
 import { defineMessages } from '@/i18n/catalogue';
 
-/** Settings → Your AI app, and the connected chip (k-0759). Product names stay English. */
+/** Settings → AI → Your AI app, and the connected chip (k-0759). Product names stay English. */
 export const MCP_MESSAGES = defineMessages({
   label: { en: 'Your AI app', zh: '你的 AI 應用程式' },
-  hint: { en: 'Claude, Gemini, ChatGPT', zh: 'Claude、Gemini、ChatGPT' },
   description: {
-    en: 'Use the AI plan you already pay for. Your AI app opens, makes and edits your papers here, so you never need to open one first; every change shows at once and ⌘Z (Ctrl+Z) undoes it.',
-    zh: '使用你已付費的 AI 計劃。你的 AI 應用程式可在這裏開啟、建立及修改你的試卷，你不必先自行開啟；每項修改即時顯示，按 ⌘Z（Ctrl+Z）即可復原。',
+    en: 'Use the AI plan you already pay for (Claude, Gemini or ChatGPT). Ask it to open, make or change a paper and it happens here; ⌘Z (Ctrl+Z) undoes any change.',
+    zh: '使用你已付費的 AI 計劃（Claude、Gemini 或 ChatGPT）。你叫它開啟、建立或修改試卷，就會在這裏完成；按 ⌘Z（Ctrl+Z）可復原任何修改。',
   },
   desktopOnly: {
     en: 'Connecting your AI app works in the Econ Studio desktop app (Mac or Windows). A web page cannot accept connections from other apps.',
@@ -14,9 +13,10 @@ export const MCP_MESSAGES = defineMessages({
   },
   enable: { en: 'Let my AI app use Econ Studio', zh: '讓我的 AI 應用程式使用 Econ Studio' },
   enableNote: {
-    en: 'Only apps on this computer can connect, and only while this is on. While it is on, your AI app can also start Econ Studio when it is closed (its window opens). Nothing is sent to us.',
-    zh: '只有這部電腦上的應用程式可以連接，而且只在開啟時。開啟期間，如 Econ Studio 已關閉，你的 AI 應用程式亦可啟動它（會開啟視窗）。不會傳送任何資料給我們。',
+    en: 'Only apps on this computer can connect, and only while this is on. Your AI app can then also open Econ Studio when it is closed. Nothing is sent to us.',
+    zh: '只有這部電腦上的應用程式可以連接，而且只限開啟期間。開啟後，即使 Econ Studio 已關閉，你的 AI 應用程式亦可把它開啟。不會傳送任何資料給我們。',
   },
+  // Beside the switch (k-0765); "On ·" stays so a starting relay never reads as off (u-fs32).
   statusOff: { en: 'Off', zh: '已關閉' },
   statusStarting: { en: 'On · starting…', zh: '已開啟 · 正在啟動…' },
   statusWaiting: { en: 'On · no AI app connected yet', zh: '已開啟 · 尚未有 AI 應用程式連接' },
@@ -31,8 +31,8 @@ export const MCP_MESSAGES = defineMessages({
   },
   failedDetail: { en: (why: string) => `Reason: ${why}`, zh: (why: string) => `原因：${why}` },
   disconnectedNotice: {
-    en: '“Let my AI app use Econ Studio” is now off in Settings. Your AI app can no longer use or start Econ Studio.',
-    zh: '設定中的「讓我的 AI 應用程式使用 Econ Studio」現已關閉。你的 AI 應用程式不能再使用或啟動 Econ Studio。',
+    en: '“Let my AI app use Econ Studio” is now off in Settings → AI. Your AI app can no longer use or start Econ Studio.',
+    zh: '「設定 → AI」中的「讓我的 AI 應用程式使用 Econ Studio」現已關閉。你的 AI 應用程式不能再使用或啟動 Econ Studio。',
   },
   turnOnAgain: { en: 'Turn on again', zh: '重新開啟' },
   connectHeading: { en: 'Connect an AI app', zh: '連接 AI 應用程式' },
@@ -74,7 +74,11 @@ export const MCP_MESSAGES = defineMessages({
     en: (names: string) => `Econ Studio has moved, so its link in ${names} was updated. Restart the app to use it.`,
     zh: (names: string) => `Econ Studio 已移動位置，已更新 ${names} 中的連結。請重新啟動該應用程式。`,
   },
-  connectNeedsOn: { en: 'Turn on the switch above to see the steps.', zh: '請先開啟上方的開關以查看步驟。' },
+  /** Under the switch while it is off (k-0765): what turning it on gives. */
+  connectNeedsOn: {
+    en: 'Turn this on to connect Claude, Antigravity (Gemini) or Codex (ChatGPT).',
+    zh: '開啟後，即可在這裏連接 Claude、Antigravity（Gemini）或 Codex（ChatGPT）。',
+  },
   fileAt: { en: (file: string) => `File: ${file}`, zh: (file: string) => `檔案：${file}` },
   runLabel: { en: 'Run in Terminal', zh: '在終端機執行' },
   copy: { en: 'Copy', zh: '複製' },

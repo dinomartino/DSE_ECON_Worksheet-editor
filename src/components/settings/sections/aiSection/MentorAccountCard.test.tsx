@@ -209,18 +209,18 @@ describe('Settings → AI with the account', () => {
   it('signed out: the account card first, the own-key providers as before', () => {
     const html = view({ kind: 'signedOut' }, 'gemini');
     expect(html.indexOf('data-mentor-account')).toBeLessThan(html.indexOf('data-provider="gemini"'));
-    expect(html).not.toContain('Advanced: use your own API key');
+    expect(html).not.toContain('Your own API key (advanced)');
   });
 
   it('signed in and in use: own keys move under Advanced, closed', () => {
     const html = view(SIGNED_IN, 'mentor');
-    expect(html).toContain('Advanced: use your own API key');
+    expect(html).toContain('Your own API key (advanced)');
     expect(html).not.toContain('data-provider="gemini"');
   });
 
   it('signed in with an own key in use: Advanced is open', () => {
     const html = view(SIGNED_IN, 'gemini');
-    expect(html).toContain('Advanced: use your own API key');
+    expect(html).toContain('Your own API key (advanced)');
     expect(html).toContain('data-provider="gemini"');
   });
 
