@@ -3,6 +3,7 @@
 import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
 import { AiMadeChip } from "./AiMadeChip";
+import { MakeReviewMark } from "@/components/diagramMake/MakeReviewMark";
 import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -4843,6 +4844,8 @@ const ItemBody = memo(
         {aiDoor && selected && ctx && (!range || range.from === 0) && (
           <QuestionAiChip questionId={item.question.questionId} shifted={aiMade} />
         )}
+        {/* ✦ Make diagrams left proposals for it (k-0764): reads its own store, screen only. */}
+        {aiDoor && ctx && (!range || range.from === 0) && <MakeReviewMark questionId={item.question.questionId} />}
         {bodyViews(nodes, language, ctx)}
       </div>
     );

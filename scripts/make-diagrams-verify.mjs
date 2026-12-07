@@ -10,7 +10,10 @@ import { chromium } from 'playwright-core';
  * (faked) Mentor relay answers by feature (a recreate spec, steps, a scene with its answer layer);
  * three proposals show before anything changes; "Accept with its figure" writes the copy and its
  * red drawing in one undo step; the model diagram goes in (b)'s answer; the ✦ AI menu lists the
- * verb with its count. English, then 中文; the dialog at iPad, Split View and iPhone widths. With
+ * verb with its count. The whole paper (k-0764 step 2): ⌘K opens the confirm list (nothing sent), the
+ * run groups both pictures before the model diagram and the answer drawings, each question gets a
+ * "✦ N to review" mark, the marks survive a reload of the page (kept in IndexedDB, not the file), and a
+ * mark opens its question, whose Accept all clears it. English, then 中文; the dialog at iPad, Split View and iPhone widths. With
  * --release, a second server built with NEXT_PUBLIC_RELEASE_BUILD=1 must show no ⌘K entry.
  *
  * Nothing leaves the machine: Mentor's host is answered by a stand-in, every provider host is
@@ -89,9 +92,22 @@ function paper(src) {
           },
         ],
       },
+      {
+        id: 'lq2',
+        type: 'structured',
+        blocks: [p('lq20', 'Figure 2 shows the market for wheat.', '圖 2 顯示小麥市場。'), { ...picture, id: 'pic2' }],
+        parts: [
+          {
+            id: 'pc',
+            blocks: [p('pc0', 'A drought hits the wheat farms. With the aid of Figure 2, explain the effect on the equilibrium price of wheat.', '旱災影響小麥農場。試以圖 2 解釋此事對小麥均衡價格的影響。')],
+            marks: 4,
+            answer: t('Supply decreases: the supply curve shifts to the left from S to S1, and the equilibrium price rises from P0 to P1.', '供應減少：供應曲線由 S 向左移至 S1，均衡價格由 P0 上升至 P1。'),
+          },
+        ],
+      },
     ],
     layout: [],
-    flow: [{ type: 'question', id: 'lq' }],
+    flow: [{ type: 'question', id: 'lq' }, { type: 'question', id: 'lq2' }],
   };
 }
 
@@ -212,8 +228,8 @@ async function open(base, lang, viewport = { width: 1440, height: 900 }) {
 }
 
 const WORDS = {
-  en: { command: 'Make diagrams for this question', heading: 'Diagrams for Question 1', acceptWith: 'Accept with its figure', accept: 'Accept', verb: 'Make diagrams for this question', stem: 'Figure 1 shows', recreate: 'Picture → editable diagram', model: 'Model answer diagram' },
-  zh: { command: '為此題製作圖表', heading: '第 1 題的圖表', acceptWith: '連同其圖表接受', accept: '接受', verb: '為此題製作圖表', stem: 'Figure 1 shows', recreate: '圖片 → 可編輯圖表', model: '參考答案圖表' },
+  en: { command: 'Make diagrams for this question', heading: 'Diagrams for Question 1', acceptWith: 'Accept with its figure', accept: 'Accept', verb: 'Make diagrams for this question', stem: 'Figure 1 shows', recreate: 'Picture → editable diagram', model: 'Model answer diagram', paperCommand: 'Make diagrams for the whole paper', makeIn: 'Make diagrams in 2 questions', acceptAll2: 'Accept all without problems (2)', heading2: 'Diagrams for Question 2', mark2: '2 diagrams to review', mark3: '3 diagrams to review' },
+  zh: { command: '為此題製作圖表', heading: '第 1 題的圖表', acceptWith: '連同其圖表接受', accept: '接受', verb: '為此題製作圖表', stem: 'Figure 1 shows', recreate: '圖片 → 可編輯圖表', model: '參考答案圖表', paperCommand: '為整份試卷製作圖表', makeIn: '為 2 題製作圖表', acceptAll2: '接受所有沒有問題的圖表（2）', heading2: '第 2 題的圖表', mark2: '2 個圖表待檢視', mark3: '3 個圖表待檢視' },
 };
 
 const doc = (page) => page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}'), DOC_ID);
@@ -305,6 +321,74 @@ async function run(lang) {
   await context.close();
 }
 
+/** The whole paper (k-0764 step 2): confirm list, grouped run, marks, kept across a reload, a mark's Accept all. */
+async function paperRun(lang) {
+  const w = WORDS[lang];
+  const tag = lang === 'zh' ? '-zh' : '';
+  const L = `[${lang} paper]`;
+  const { page, errors, relay, context } = await open(URL_BASE, lang);
+  const shot = (name) => page.screenshot({ path: join(OUT, `${name}${tag}.png`) });
+  const before = JSON.stringify(await doc(page));
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(600);
+  await page.keyboard.type(lang === 'zh' ? '整份試卷' : 'whole paper');
+  await page.waitForTimeout(600);
+  const cmd = page.getByRole('option', { name: new RegExp(w.paperCommand) });
+  check(`${L} 1 ⌘K lists "${w.paperCommand}"`, (await cmd.count()) > 0);
+  await cmd.first().click();
+  const confirm = page.locator('[data-testid="make-diagrams-paper"][data-step="confirm"]');
+  await confirm.waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(500);
+  check(`${L} 1 the confirm list has both questions, nothing sent yet`, (await page.getByTestId('make-confirm-row').count()) === 2 && relay.generates.length === 0, `${await page.getByTestId('make-confirm-row').count()} rows, ${relay.generates.length} calls`);
+  await shot('p1-confirm');
+
+  await page.getByRole('button', { name: w.makeIn, exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="make-question-row"] button').length === 2, null, { timeout: 90_000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const order = relay.generates.map((g) => g.feature).join(',');
+  check(`${L} 2 grouped: both pictures, then the model diagram, then both answer drawings`, order === 'diagram.recreate,diagram.recreate,studio.diagram,diagram.answer,diagram.answer', order);
+  check(`${L} 2 nothing changed before Accept`, JSON.stringify(await doc(page)) === before);
+  await shot('p2-summary');
+
+  await page.getByRole('button', { name: lang === 'zh' ? '關閉' : 'Close', exact: true }).last().click();
+  await page.waitForTimeout(800);
+  // The page's measurement probe draws a hidden copy of every question (aria-hidden, invisible): count what shows.
+  const marks = page.locator('[data-testid="make-review-mark"]:visible');
+  check(`${L} 3 a mark on each question: "${w.mark3}" and "${w.mark2}"`, (await marks.count()) === 2 && (await page.locator('[data-testid="make-review-mark"]:visible', { hasText: w.mark3 }).count()) === 1 && (await page.locator('[data-testid="make-review-mark"]:visible', { hasText: w.mark2 }).count()) === 1, String(await marks.count()));
+  await shot('p3-marks');
+
+  // A reload: the proposals come back from this computer (not the file), with their marks.
+  await page.waitForTimeout(800);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  const title = page.getByRole('button', { name: new RegExp(TITLE) }).first();
+  if (await title.count()) await title.click();
+  await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
+  await page.waitForTimeout(2000);
+  check(`${L} 4 after a reload both marks are back, no call made`, (await marks.count()) === 2 && relay.generates.length === 5, `${await marks.count()} marks, ${relay.generates.length} calls`);
+  check(`${L} 4 the paper file holds no proposal`, !JSON.stringify(await doc(page)).includes('"proposals"'));
+  await shot('p4-after-reload');
+
+  await page.locator('[data-testid="make-review-mark"][data-question="lq2"]:visible').click();
+  await page.getByText(w.heading2).first().waitFor({ timeout: 10_000 }).catch(() => {});
+  check(`${L} 5 the mark opens its question's cards`, (await page.getByText(w.heading2).count()) > 0);
+  await page.getByRole('button', { name: w.acceptAll2, exact: true }).click();
+  await waitSaved(page);
+  const after = await doc(page);
+  const q2 = after.questions.find((q) => q.id === 'lq2');
+  check(`${L} 5 Accept all: Question 2's picture is an editable diagram with the red answer`, q2?.blocks[1]?.kind === 'diagram' && q2.blocks[1].diagram.curves.some((c) => c.answer));
+  await page.getByRole('button', { name: lang === 'zh' ? '關閉' : 'Close', exact: true }).last().click();
+  await page.waitForTimeout(800);
+  check(`${L} 5 Question 2's mark is gone, Question 1's stays`, (await marks.count()) === 1 && (await page.locator('[data-testid="make-review-mark"][data-question="lq"]:visible').count()) === 1);
+  await shot('p5-q2-accepted');
+
+  check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
+  check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0 && relay.other.length === 0, [...relay.leaks, ...relay.other].join(' '));
+  await context.close();
+}
+
 /** The dialog at iPad, iPad Split View and iPhone widths: it opens, fits, its buttons inside. */
 async function widths() {
   for (const [name, viewport] of [['ipad', { width: 1024, height: 1366 }], ['splitview', { width: 678, height: 1024 }], ['phone', { width: 390, height: 844 }]]) {
@@ -319,6 +403,19 @@ async function widths() {
     const buttons = await page.getByRole('button', { name: WORDS.en.acceptWith, exact: true }).first().boundingBox().catch(() => null);
     check(`[${name}] "${WORDS.en.acceptWith}" is inside the screen`, buttons === null || (buttons.x >= 0 && buttons.x + buttons.width <= viewport.width + 1), JSON.stringify(buttons));
     await page.screenshot({ path: join(OUT, `7-${name}.png`) });
+    // The whole paper's confirm list at the same width.
+    await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {});
+    await page.keyboard.press('Control+k');
+    await page.waitForTimeout(600);
+    await page.keyboard.type('whole paper');
+    await page.waitForTimeout(600);
+    await page.getByRole('option', { name: new RegExp(WORDS.en.paperCommand) }).first().click().catch(() => {});
+    const confirm = page.locator('[data-testid="make-diagrams-paper"]');
+    await confirm.waitFor({ timeout: 20_000 }).catch(() => {});
+    // Question 1 was just made on its own, so it is unticked: "Make diagrams in 1 question".
+    const make = await page.getByRole('button', { name: /^Make diagrams in \d+ questions?$/ }).boundingBox().catch(() => null);
+    check(`[${name}] the paper's confirm list opens, its Make button inside the screen`, make !== null && make.x >= 0 && make.x + make.width <= viewport.width + 1, JSON.stringify(make));
+    await page.screenshot({ path: join(OUT, `7-${name}-paper.png`) });
     await context.close();
   }
 }
@@ -342,6 +439,8 @@ async function release() {
 try {
   await run('en');
   await run('zh');
+  await paperRun('en');
+  await paperRun('zh');
   await widths();
   if (RELEASE) await release();
 } catch (e) {

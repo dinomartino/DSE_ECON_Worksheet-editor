@@ -276,6 +276,16 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
         run: () => useMakeDiagrams.getState().start(selected),
       });
     }
+    // ✦ Make diagrams for the whole paper (k-0764 step 2): its confirm list, nothing sent from here.
+    if (makeOn() && worksheet.questions.length > 0) {
+      commands.push({
+        id: 'more:makeDiagramsPaper',
+        label: pick(both(MAKE_MESSAGES), 'paperCommand'),
+        where: more,
+        keywords: 'ai make draw diagrams whole paper all questions model answer figure picture recreate 整份 試卷 製作 繪製 圖表 參考答案',
+        run: () => useMakeDiagrams.getState().startPaper(),
+      });
+    }
   }
   commands.push(
     { id: 'more:settings', label: pick(own, 'settings'), where: more, keywords: 'settings preferences appearance dark language 設定 外觀 語言', shortcut: key(','), run: () => useAppDialogs.getState().openSettings() },

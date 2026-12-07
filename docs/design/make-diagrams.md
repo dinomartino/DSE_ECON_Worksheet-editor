@@ -45,8 +45,38 @@ shown, in red, and can only be accepted with the editor open (as Recreate).
 
 `makeOn()` = Recreate's `RECREATE_AVAILABLE` (off in release and `main` builds) and the Question
 studio switch. The question's ✦ AI chip (Create → Make diagrams for this question, with the count
-and the estimate before the click) and ⌘K for the selected question. The whole paper is greyed in
-step 1 ("pick a question first").
+and the estimate before the click) and ⌘K for the selected question. The paper's ✦ AI menu (Create
+→ Make diagrams for the whole paper, with the count) and ⌘K for the whole paper (step 2); in the
+paper's menu the one-question row stays greyed with "pick a question first".
+
+## The whole paper (step 2)
+
+1. **Confirm list, nothing sent.** One row per question with something to make: what it needs
+   (pictures to turn into diagrams, missing figures, answer diagrams; a model diagram counts as an
+   answer diagram), about what it costs, a tick. The total and the balance on top; when the
+   balance is below the total, "Your N credits may cover about K of the M questions" (the ticked
+   questions in paper order until the credits run out). A question that still has proposals from
+   an earlier run is unticked, with Open, so nothing is paid twice. Questions the reading left
+   alone are listed with why.
+2. **Grouped run** (`run.ts:runOrder`, plan §3): every picture of every ticked question, then every
+   missing figure and model diagram (the diagram maker's calls), then every answer drawing, each
+   group in paper order. Back-to-back calls of one kind reuse the cached instructions. The
+   progress line names the group ("Turning pictures into diagrams: 3 of 4…"); a question opens
+   once nothing of it is still being made.
+3. **Stop** cuts the call in progress (charged only for what it used): that diagram reads "not
+   made yet", like everything after it, never an error. **Continue** makes only what is not made;
+   a finished call is never sent again. A fatal error (no credits, the cap) stops the same way,
+   with Buy credits and Continue.
+4. **Afterwards** one row per question: "2 to review · 1 not drawn · Open"; Accept all without
+   problems over the whole paper (one ⌘Z) and Discard the rest. Each question with something to
+   review gets a mark on the page, "✦ 2 diagrams to review" (`MakeReviewMark`: screen only, absolute,
+   only on a page being typed on), which opens its cards; a question's dialog from the paper has
+   "← All questions".
+5. **Kept for 7 days** (choice 4, `keptProposals.ts`): undecided proposals are kept per paper on
+   this computer, outside the file, in IndexedDB `econ-make-diagrams`; closing the dialog or the
+   paper keeps them, opening the paper brings them back with their marks. Each question's are
+   dropped 7 days after the run that made them; a decided question is not kept. Every Accept checks
+   its stamp, so a kept proposal whose part changed since is refused with a note.
 
 ## Credits
 
@@ -60,15 +90,15 @@ stay, and Continue makes only what is left, never repeating a paid call.
 Added when it ships (it stays out of `CHANGELOG.md` until then, as k-0654's):
 
 ```
-- **✦ Make diagrams for this question**: one click reads the question with its answers and marking points and makes the diagrams it needs — editable copies of its pictures, a figure the words name but the paper lacks, the answer drawn in red on the figure, and model answer diagrams for "with the aid of a diagram". Each is a proposal you accept, edit or discard; nothing changes before you accept.
-<!-- zh: **✦ 為此題製作圖表**：一按即可按題目、答案及評分要點製作所需圖表——把圖片轉為可編輯圖表、補回文字提及而試卷欠缺的圖、在圖上以紅色繪製答案，以及為「試以圖解釋」繪製參考答案圖表。每個圖表都只是建議，你可接受、編輯或捨棄；接受之前不會有任何改動。 -->
+- **✦ Make diagrams for a question or the whole paper**: one click reads the question with its answers and marking points and makes the diagrams it needs — editable copies of its pictures, a figure the words name but the paper lacks, the answer drawn in red on the figure, and model answer diagrams for "with the aid of a diagram". For the whole paper you first see the list and the cost, and can leave questions out. Each diagram is a proposal you accept, edit or discard; nothing changes before you accept, and the ones you haven't decided on stay on your computer for 7 days.
+<!-- zh: **✦ 為一題或整份試卷製作圖表**：一按即可按題目、答案及評分要點製作所需圖表——把圖片轉為可編輯圖表、補回文字提及而試卷欠缺的圖、在圖上以紅色繪製答案，以及為「試以圖解釋」繪製參考答案圖表。為整份試卷製作時，會先顯示清單及所需點數，你可略過個別題目。每個圖表都只是建議，你可接受、編輯或捨棄；接受之前不會有任何改動，未決定的圖表會在你的電腦上保留 7 天。 -->
 ```
 
 ## Steps
 
-1. One question (this note): the reading, the run, the dialog, the ✦ chip verb, ⌘K, offline tests.
+1. One question: the reading, the run, the dialog, the ✦ chip verb, ⌘K, offline tests. Done.
 2. The whole paper: confirm list, grouped run, Stop and Continue, review marks, proposals kept
-   on this computer for 7 days (choice 4).
+   on this computer for 7 days (choice 4). Done (above).
 3. The live test set (10 Paper 2 questions, English and the app's own 中文 translations; choice 7),
    then Mentor hold rules for the base and answer calls from the measured calls (choice 5).
 4. Your AI app's two tools (choice 9).
