@@ -40,6 +40,11 @@ export interface MentorAccount {
   rates?: CreditRates;
   /** Which model each job runs on, and each model's rates (CONTRACT v1.6, k-0539); absent from an older Mentor. */
   models?: MentorModels;
+  /**
+   * An admin account (CONTRACT v1.9, k-0769): never refused for credits (Mentor tops the balance up on each call,
+   * logged there), so the card and the chip say "unlimited" instead of `credits`, which is only a working float.
+   */
+  unlimited?: true;
   /** The one-time trial credits this account was given. */
   trialCredits?: number;
   /** No trial: the same sign-in already had one on an earlier account (CONTRACT v1.3). */
@@ -150,6 +155,7 @@ export function readAccount(body: unknown, api: string): MentorAccount | null {
   const trial = isRecord(body.trial) ? num(body.trial.credits) : undefined;
   if (trial !== undefined && trial > 0) account.trialCredits = trial;
   if (isRecord(body.trial) && body.trial.refused === true) account.trialRefused = true;
+  if (body.unlimited === true) account.unlimited = true;
   const packs = Array.isArray(body.packs) ? body.packs.flatMap(readPack).slice(0, 6) : [];
   if (packs.length) account.packs = packs;
   const extra = num(body.extraPct);

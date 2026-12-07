@@ -375,6 +375,15 @@ describe('one request is charged once: Idempotency-Key (k-0521 F10, CONTRACT v1.
     expect(account.trialCredits).toBeUndefined();
   });
 
+  it('an admin account: unlimited is read only when Mentor says true (CONTRACT v1.9, k-0769)', async () => {
+    const server = fakeMentor({ unlimited: true });
+    expect(await createMentorRelay({ deps: server.deps }).account(server.token, signal())).toMatchObject({ unlimited: true });
+    const plain = fakeMentor();
+    expect((await createMentorRelay({ deps: plain.deps }).account(plain.token, signal())).unlimited).toBeUndefined();
+    expect(readAccount({ balance: 0, unlimited: true }, MENTOR_API)).toMatchObject({ credits: 0, unlimited: true });
+    for (const odd of ['true', 1, false, null]) expect(readAccount({ balance: 0, unlimited: odd }, MENTOR_API)?.unlimited).toBeUndefined();
+  });
+
   it('a different body (one step down the output ladder) gets its own key', async () => {
     const server = fakeMentor({ failWith: { status: 422, code: 'invalid_request', message: 'responseJsonSchema' } });
     await caught(createClient(config(server.token), server.deps).complete(request({ requestKey: 'job-0123456789' })));

@@ -118,6 +118,8 @@ export const AI_UI_MESSAGES = defineMessages({
   // The AI status chip in the studio's header and before big runs (k-0524; no status bar, k-0526).
   chipCredits: { en: (n: string) => `AI credits ${n}`, zh: (n: string) => `AI 點數 ${n}` },
   chipChecking: { en: 'AI credits …', zh: 'AI 點數 …' },
+  /** An admin account (CONTRACT v1.9, k-0769). */
+  chipUnlimited: { en: 'AI credits: unlimited', zh: 'AI 點數：不限' },
   chipOwnKey: { en: (p: string) => `AI: own key (${p})`, zh: (p: string) => `AI：自己的 API key（${p}）` },
   chipLocal: { en: (p: string) => `AI: ${p} on this computer`, zh: (p: string) => `AI：這部電腦的 ${p}` },
   chipSetup: { en: 'Set up AI', zh: '設定 AI' },

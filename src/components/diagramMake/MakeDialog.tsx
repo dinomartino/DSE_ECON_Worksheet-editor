@@ -174,7 +174,8 @@ function ConfirmBody() {
   const total = jobs.length ? addJobs(...jobs) : null;
   // "May cover about 3 of the 6": the ticked questions in paper order, until the credits run out.
   let cover: { credits: string; k: number } | null = null;
-  if (status.provider === 'mentor' && mentor.kind === 'signedIn' && mentor.account && total) {
+  // Not for an admin account (CONTRACT v1.9): its jobs are never refused for credits.
+  if (status.provider === 'mentor' && mentor.kind === 'signedIn' && mentor.account && !mentor.account.unlimited && total) {
     const account = mentor.account;
     const all = creditsFor(total, account);
     if (all !== null && all > account.credits) {

@@ -10,8 +10,8 @@ import { AI_SECTION_MESSAGES } from './messages';
 
 /**
  * Settings → AI's first card (k-0519): the DSEcon Mentor account. Signed out: what it is and
- * Sign in. Signing in: the link code and Open the page again. Signed in: credits left (and a
- * pause or switch-off), Buy credits, Sign out, and whether AI uses the account or an own key.
+ * Sign in. Signing in: the link code and Open the page again. Signed in: credits left (an admin
+ * account: unlimited, no buying, CONTRACT v1.9) (and a pause or switch-off), Buy credits, Sign out, and whether AI uses the account or an own key.
  * Web (k-0521 F15): a "shared computer" choice before Sign in, and how long the browser keeps
  * the sign-in. After a sign-out Mentor did not confirm (F9): where to end it. Props only.
  */
@@ -146,13 +146,15 @@ export function MentorAccountCard({
       {state.kind === 'signedIn' && (
         <>
           <p className="text-[13px] text-ink" aria-live="polite">
-            {state.account ? (
+            {state.account?.unlimited ? (
+              <span data-mentor-unlimited className="font-semibold">{m.mentorUnlimited}</span>
+            ) : state.account ? (
               <span className="font-semibold tabular-nums">{m.mentorCredits(formatCredits(state.account.credits, lang))}</span>
             ) : state.loading ? (
               <span className="text-ink-muted">{m.mentorChecking}</span>
             ) : null}
           </p>
-          {state.account && state.account.credits < 0 && (
+          {state.account && !state.account.unlimited && state.account.credits < 0 && (
             <p role="status" data-mentor-negative className="text-xs text-warn-ink">
               {m.mentorNegative}
             </p>
@@ -169,8 +171,8 @@ export function MentorAccountCard({
             </p>
           )}
           {!choiceShown && <p className={`text-xs ${inUse ? 'text-ink' : 'text-ink-muted'}`}>{inUse ? m.mentorInUse : m.mentorNotInUse}</p>}
-          {state.account?.buy && <BuyCredits buy={state.account.buy} primary={inUse} onBuy={actions.buy} />}
-          {!state.account?.buy && state.account?.packs && (
+          {state.account?.buy && !state.account.unlimited && <BuyCredits buy={state.account.buy} primary={inUse} onBuy={actions.buy} />}
+          {!state.account?.buy && !state.account?.unlimited && state.account?.packs && (
             <p data-mentor-packs className="text-xs tabular-nums text-ink-muted">
               {m.mentorPacks} {state.account.packs.map((pack) => m.mentorPack(formatCredits(pack.priceHkd, lang), formatCredits(pack.credits, lang))).join(' / ')}
             </p>
@@ -181,7 +183,7 @@ export function MentorAccountCard({
                 {m.mentorUse}
               </Button>
             )}
-            {!state.account?.buy && (
+            {!state.account?.buy && !state.account?.unlimited && (
               <Button variant={inUse ? 'primary' : 'default'} size="sm" onClick={() => actions.buy(state.account?.buyUrl ?? '')}>
                 {m.mentorBuy}
               </Button>
