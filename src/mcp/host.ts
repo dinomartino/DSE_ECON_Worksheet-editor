@@ -16,7 +16,11 @@ import type { McpChange, ToolContext } from './types';
 export interface McpPlatform {
   start(tools: string): Promise<McpStarted>;
   reply(conn: number, message: string): Promise<boolean>;
-  stop(): Promise<void>;
+  /**
+   * `switchOff`: the teacher turned the switch off, so the AI app may no longer start Econ
+   * Studio either (`src-tauri/src/mcp/presence.rs`). The window going away keeps that.
+   */
+  stop(switchOff: boolean): Promise<void>;
   onCall(handler: (call: McpCall) => void): Promise<() => void>;
   onClients(handler: (clients: McpClient[]) => void): Promise<() => void>;
 }
@@ -91,12 +95,12 @@ export function startMcpHost({ platform, enabled, context, onConnected }: McpHos
     }
   };
 
-  const turnOff = async () => {
+  const turnOff = async (switchOff: boolean) => {
     unlisten.forEach((u) => u());
     unlisten = [];
     names.clear();
     useMcpStatus.setState(OFF, true);
-    await platform.stop().catch(() => undefined);
+    await platform.stop(switchOff).catch(() => undefined);
   };
 
   const sync = () => {
@@ -104,7 +108,9 @@ export function startMcpHost({ platform, enabled, context, onConnected }: McpHos
     if (want === on) return;
     on = want;
     const mine = ++generation;
-    lifecycle = lifecycle.then(() => (want ? turnOn(mine) : turnOff())).catch(() => undefined);
+    // Off by the switch, not by the editor host going away (the window closing).
+    const switchOff = !disposed;
+    lifecycle = lifecycle.then(() => (want ? turnOn(mine) : turnOff(switchOff))).catch(() => undefined);
   };
 
   const unsubscribe = enabled.subscribe(sync);

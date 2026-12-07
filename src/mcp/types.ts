@@ -1,5 +1,6 @@
 import type { BankRow } from '@/library/types';
-import type { SavedCoverageReport } from '@/model/types';
+import type { LanguageMode, SavedCoverageReport, Worksheet } from '@/model/types';
+import type { FolderState, WorksheetSummary } from '@/storage';
 import type { SearchRow, TopicEntry } from '@/pastpapers/pack';
 import type { useWorksheetStore } from '@/store/worksheetStore';
 
@@ -13,7 +14,11 @@ export type McpChange =
   | { kind: 'topics'; number: number }
   | { kind: 'scope' }
   /** A coverage check kept with the paper; Undo deletes it again. */
-  | { kind: 'coverage'; record: SavedCoverageReport; hit: number; of: number };
+  | { kind: 'coverage'; record: SavedCoverageReport; hit: number; of: number }
+  /** The AI app opened a saved paper (no Undo: the paper left is saved and still on the home page). */
+  | { kind: 'opened'; title: string }
+  /** The AI app made a new paper (and the blank partner of its set) and opened it. */
+  | { kind: 'created'; title: string };
 
 /** Keeping and deleting a coverage check (`store/coverageReports.ts`); tests pass a fake. */
 export interface CoverageKeeper {
@@ -27,6 +32,23 @@ export interface BankAccess {
   past(): Promise<{ rows: readonly SearchRow[]; topics: readonly TopicEntry[] } | undefined>;
 }
 
+/**
+ * The home page's documents, as the AI app sees them (`src/mcp/tools/library.ts`): the same
+ * list, folders, open and create the teacher's own clicks use, so an AI-opened paper is opened
+ * the normal way (the one left is saved first; edits after it are ⌘Z steps with notices).
+ * `src/app/EditorHost.tsx` supplies it; tests pass a fake.
+ */
+export interface LibraryAccess {
+  list(): Promise<{ rows: readonly WorksheetSummary[]; folders: FolderState }>;
+  /** Open a saved paper in the editor. `missing`: nothing is stored under that id. */
+  open(id: string): Promise<'opened' | 'missing'>;
+  /**
+   * Save and open a new paper; `partner` (a mock set's blank other paper) is saved first, so
+   * the set strip lists it. Both are filed in `folderId` when that folder exists.
+   */
+  create(paper: Worksheet, options: { partner?: Worksheet; folderId?: string; language?: LanguageMode }): Promise<void>;
+}
+
 /** What a tool reads the editor through. Tests pass their own. */
 export interface ToolContext {
   state(): EditorState;
@@ -38,6 +60,7 @@ export interface ToolContext {
   onChange?(change: McpChange, committed: EditorState['worksheet']): void;
   coverage?: CoverageKeeper;
   bank?: BankAccess;
+  library?: LibraryAccess;
 }
 
 export interface TextContent {
@@ -62,7 +85,10 @@ export interface McpTool {
   description: string;
   inputSchema: JsonSchema;
   annotations: { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
-  /** Needs a paper open in the editor (every tool so far). */
+  /**
+   * Needs a paper open in the editor. Such a tool also takes an optional `worksheet_id`
+   * (added to its schema by `server.ts`): that paper is opened first when another, or none, is.
+   */
   needsPaper: boolean;
   run(args: Record<string, unknown>, ctx: ToolContext): ToolResult | Promise<ToolResult>;
 }

@@ -23,15 +23,19 @@ function fakePlatform(opts: { startError?: string } = {}) {
   let onCall: ((c: McpCall) => void) | undefined;
   let onClients: ((c: McpClient[]) => void) | undefined;
   const replies: Array<{ conn: number; message: unknown }> = [];
-  const platform: McpPlatform & { calls: string[] } = {
+  const platform: McpPlatform & { calls: string[]; switchOffs: boolean[] } = {
     calls: [],
+    switchOffs: [],
     start: vi.fn(async (tools: string) => {
       platform.calls.push('start');
       JSON.parse(tools);
       if (opts.startError) throw new Error(opts.startError);
       return { binary: '/app/econ-worksheet', clients: [] };
     }),
-    stop: vi.fn(async () => void platform.calls.push('stop')),
+    stop: vi.fn(async (switchOff: boolean) => {
+      platform.calls.push('stop');
+      platform.switchOffs.push(switchOff);
+    }),
     reply: vi.fn(async (conn: number, message: string) => (replies.push({ conn, message: JSON.parse(message) }), true)),
     onCall: async (h) => ((onCall = h), () => (onCall = undefined)),
     onClients: async (h) => ((onClients = h), () => (onClients = undefined)),
@@ -137,6 +141,21 @@ describe('MCP host', () => {
     expect(fake.platform.calls.at(-1)).toBe('start');
     expect(useMcpStatus.getState().running).toBe(true);
     stop();
+  });
+
+  it('tells the relay the switch went off (no more starting the app), but not when the window goes away', async () => {
+    const fake = fakePlatform();
+    const sw = fakeSwitch(true);
+    const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+    await flush();
+    sw.set(false);
+    await flush();
+    sw.set(true);
+    await flush();
+    stop();
+    await flush();
+    expect(fake.platform.calls).toEqual(['start', 'stop', 'start', 'stop']);
+    expect(fake.platform.switchOffs).toEqual([true, false]);
   });
 
   it('stops the relay when the editor host goes away', async () => {

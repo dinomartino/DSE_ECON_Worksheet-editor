@@ -63,9 +63,48 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
   bank's search list; a past-paper question always carries its source tag, words clipped at
   1,200 characters). Coverage and the bank reach the tools through `ToolContext.coverage` /
   `.bank` (`src/mcp/desktopHost.ts`), so tests pass fakes.
+- No paper open, or the app closed (follow-up, u-i01z "some teacher may not know how it works"):
+  see § The teacher never opens a paper first.
 - Seen by the teacher: `src/components/mcp/McpChip.tsx:McpChip` on the bar from 1440 px (the
   bar is full below that: Export would be pushed off), and below that the notice on connecting
   (`src/mcp/desktopHost.ts`), each with Disconnect (the switch off).
+
+## The teacher never opens a paper first (u-i01z, 2026-12-07)
+
+The user tested with Antigravity: edits worked, but only after they had opened the paper
+themselves. Now:
+
+- **Home-page tools** (`src/mcp/tools/library.ts`, `needsPaper: false`): `list_worksheets` (the
+  home page's rows newest first, without question banks, with marks, set, folder and which is
+  open; filter by name words or folder), `open_worksheet` (opens it in the window) and
+  `create_worksheet` (worksheet, paper1 or paper2, optionally a set with its blank partner, a
+  topic scope, a folder, cover lines; no sample question, the AI adds its own). They go through
+  `ToolContext.library` (`src/mcp/types.ts:LibraryAccess`), which `src/app/EditorHost.tsx` builds
+  from the home page's own `worksheetStore.list` / `readFolders`, its `open` (`openDocument`: the
+  paper left is saved first, sync held) and New worksheet's filing and set saving. So an
+  AI-opened paper is opened exactly as a click would open it, its edits stay ⌘Z steps with
+  notices, and a newer build's file opens read-only (writes refused). Opening or making a paper is
+  not an edit: its notice ("Antigravity opened …") has no Undo.
+- **`worksheet_id` on every paper tool**: `src/mcp/server.ts:toolList` adds it to the schema of
+  each `needsPaper` tool; `:runTool` opens that paper first (`library.ts:ensureOpen`) when another,
+  or none, is open. Without it and with no paper open, `NO_PAPER` names the three tools.
+- **A long-question worksheet is not offered by `create_worksheet`**: its kind is its questions'
+  dotted answer space (`src/model/documentShape.ts:paperKind`, never stored), so made empty it would
+  be a classroom worksheet and AI-added long questions would get no answer space.
+- **Econ Studio closed**: on a `tools/call` with no relay, `src-tauri/src/mcp/bridge.rs:Launcher`
+  starts the app, window showing, and waits up to 40 s for its relay (15 s for a copy that is
+  running but still loading), then forwards the call; otherwise `STARTING` or `launch_failed`.
+  Only when the switch is on: `mcp_start` writes `<mcp dir>/launch-ok`, `mcp_stop` with
+  `switchOff` (the teacher's switch or Disconnect, never the window closing) removes it. Never a
+  second window: every running app holds `<mcp dir>/app.lock` (`presence.rs:hold`, std
+  `File::try_lock`, hence `rust-version` 1.89), and the bridge starts one only when it can take
+  that lock itself (`:app_running`). macOS starts it through `open <bundle>` (Launch Services,
+  which also just brings a running copy forward), Windows detached with no console, Linux in its
+  own process group; never with our stdout. `tools/list` never starts the app: clients list tools
+  whenever they start.
+- **No headless edits.** Editing a saved file on disk without the editor would have no Undo, no
+  notice, and would race the editor's autosave and folder sync of the same document; the
+  open-it-in-the-window path above gives the teacher everything the AI did, visibly. Not built.
 
 ## Clients (checked 2026-12-06)
 
@@ -98,7 +137,8 @@ waits for the teacher's Update. Golden tests: `src-tauri/src/mcp/config.rs`, fil
 ## Try it by hand
 
 Server only (no window needed): `scripts/mcp-harness.test.ts` plays the app window with the
-real tools over a sample paper, at the socket the real relay would use:
+real tools, starting on the home page with three saved papers, at the socket the real relay
+would use:
 
 ```bash
 MCP_HARNESS_DIR=/tmp/mcp-h MCP_HARNESS_SECONDS=300 npx vitest run scripts/mcp-harness.test.ts &
@@ -113,13 +153,22 @@ Google (`antigravity-client`; print mode needs an allow rule `mcp(econ-studio/ge
 a window asks the teacher). All three read the sample paper back. Claude Desktop and Windows
 are checked on the user's machines.
 
+2026-12-07, the follow-up: Antigravity 1.5.23 (print mode, allow rule `mcp(econ-studio/*)`)
+from the harness's home page listed the papers, opened "S4 Quiz 3", made a Paper 1 and added an
+MC question to it, with the opened / created / added notices. Starting a closed app is proven
+with fakes (`src-tauri/src/mcp/relay.rs` tests) and the presence lock for real
+(`src-tauri/src/mcp/presence.rs` tests); the real start on macOS and Windows needs the user's
+machines.
+
 ## Rules a change must keep
 
 - No TCP listener. A new transport needs the MCP spec's rules for it (127.0.0.1 only,
   `Origin` checked, a bearer token) and a reason in this file.
-- The relay starts only from the switch; the switch is off by default.
+- The relay starts only from the switch; the switch is off by default. The bridge starts the app
+  only while the switch is on and no copy is running; `tools/list` never starts it.
 - Every write is one `commit` (one ⌘Z) with a notice; read-only files and stale reads are
-  refused, never forced. No tool takes a file path. A kept coverage check is the exception to
+  refused, never forced. No tool takes a file path, and no tool edits a file without the editor:
+  a paper is opened through the home page's own open first. A kept coverage check is the exception to
   ⌘Z (kept checks never are undo steps); its notice's Undo deletes it.
 - One-click Connect touches only the `econ-studio` entry of three fixed files, after a backup,
   and never a file it cannot parse.
@@ -130,6 +179,6 @@ are checked on the user's machines.
 Added when it ships (it stays out of `CHANGELOG.md` until then, as the studio's does):
 
 ```
-- **Use your own AI app with Econ Studio** (desktop): turn on Settings → Your AI app and connect Claude Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can read and edit the open paper, check its syllabus coverage and search your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
-<!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）：開啟「設定 → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可讀取及修改開啟中的試卷、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
+- **Use your own AI app with Econ Studio** (desktop): turn on Settings → Your AI app and connect Claude Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can open, make and edit your papers (you never need to open one first, and it starts Econ Studio if it is closed), check their syllabus coverage and search your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
+<!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）：開啟「設定 → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可開啟、建立及修改你的試卷（你不必先自行開啟，如 Econ Studio 已關閉亦會自動啟動）、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
 ```

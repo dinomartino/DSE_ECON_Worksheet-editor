@@ -45,6 +45,16 @@ pub fn tools_path(dir: &std::path::Path) -> PathBuf {
   dir.join("tools.json")
 }
 
+/// Held (locked) by every running app: the bridge never starts a second (`presence.rs`).
+pub fn lock_path(dir: &std::path::Path) -> PathBuf {
+  dir.join("app.lock")
+}
+
+/// Present while the Settings switch is on: the bridge may start the app (`presence.rs`).
+pub fn launch_path(dir: &std::path::Path) -> PathBuf {
+  dir.join("launch-ok")
+}
+
 #[cfg(unix)]
 pub fn socket_path(dir: &std::path::Path) -> PathBuf {
   dir.join("s.sock")

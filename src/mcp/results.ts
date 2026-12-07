@@ -14,6 +14,8 @@ export function failure(en: string, zh: string): ToolResult {
 }
 
 export const NO_PAPER = failure(
-  'No paper is open in Econ Studio. Ask the teacher to open one (from the start screen), then try again.',
-  'Econ Studio 未開啟任何試卷。請老師從開始畫面開啟一份，然後再試。',
+  'No paper is open in Econ Studio. Call list_worksheets to find one, then open_worksheet (or pass its id as ' +
+    'worksheet_id to this tool), or create_worksheet to make a new one. The teacher does not need to open it.',
+  'Econ Studio 未開啟任何試卷。請用 list_worksheets 找出試卷，再用 open_worksheet 開啟（或把其 id 作為 worksheet_id ' +
+    '傳給這個工具），或用 create_worksheet 建立新試卷。老師不必自行開啟。',
 );

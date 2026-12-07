@@ -1,5 +1,6 @@
 import { NO_PAPER, failure } from './results';
 import { MCP_TOOLS } from './tools';
+import { ensureOpen } from './tools/library';
 import { toolDefinition, type McpTool, type ToolContext, type ToolResult } from './types';
 
 /**
@@ -20,14 +21,31 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const reply = (id: Id, result: unknown) => JSON.stringify({ jsonrpc: '2.0', id, result });
 const error = (id: Id | null, code: number, message: string) => JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } });
 
+/** What a paper tool's schema gains: the paper to work on, opened first if need be. */
+export const WORKSHEET_ID_SCHEMA = {
+  type: 'string',
+  description: 'Optional: the paper to work on (an id from list_worksheets). Opened in the editor first if it is not the open one.',
+};
+
 export function toolList(tools: readonly McpTool[] = MCP_TOOLS) {
-  return tools.map(toolDefinition);
+  return tools.map((tool) => {
+    const definition = toolDefinition(tool);
+    if (!tool.needsPaper) return definition;
+    const schema = definition.inputSchema as { properties?: Record<string, unknown> };
+    return { ...definition, inputSchema: { ...definition.inputSchema, properties: { ...(schema.properties ?? {}), worksheet_id: WORKSHEET_ID_SCHEMA } } };
+  });
 }
 
-export async function runTool(tool: McpTool, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-  if (tool.needsPaper && !ctx.editorOpen()) return NO_PAPER;
+export async function runTool(tool: McpTool, given: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  const { worksheet_id: wanted, ...args } = given;
   try {
-    return await tool.run(args, ctx);
+    // A paper tool may name its paper: opened first, the way open_worksheet does (u-i01z).
+    if (tool.needsPaper && typeof wanted === 'string' && wanted.trim()) {
+      const refused = await ensureOpen(wanted.trim(), ctx);
+      if (refused) return refused;
+    }
+    if (tool.needsPaper && !ctx.editorOpen()) return NO_PAPER;
+    return await tool.run(tool.needsPaper ? args : given, ctx);
   } catch (cause) {
     const why = cause instanceof Error ? cause.message : String(cause);
     return failure(`Econ Studio could not do that: ${why}`, `Econ Studio 未能完成：${why}`);

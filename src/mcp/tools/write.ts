@@ -1,4 +1,6 @@
 import { computeNumbering } from '@/model/numbering';
+import { unknownScopeCodes } from '@/model/topicScope';
+import { isTopicCode as isTopicCodeShape } from '@/model/topics';
 import type { Worksheet } from '@/model/types';
 import { failure } from '../results';
 import type { EditorState, McpChange, ToolContext, ToolResult } from '../types';
@@ -35,3 +37,16 @@ export function numberOf(worksheet: Worksheet, questionId: string): number | und
 
 /** Topic codes the syllabus knows, and the rest (reported, never written). */
 export { isTopicCode } from '@/model/topics';
+
+/**
+ * The codes in `given` this build's syllabus does not list. `unknownScopeCodes` alone misses a
+ * code that is not even shaped like one ("Z9"): `normalizeTopicScope` drops it first, so a scope
+ * of only such codes would quietly become "all topics".
+ */
+export function unknownTopicCodes(given: readonly string[]): string[] {
+  return given.filter((code) => !isTopicCodeKnown(code));
+}
+
+function isTopicCodeKnown(code: string): boolean {
+  return isTopicCodeShape(code) && unknownScopeCodes([code]).length === 0;
+}

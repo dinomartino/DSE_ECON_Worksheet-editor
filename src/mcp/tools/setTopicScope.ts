@@ -1,7 +1,7 @@
-import { normalizeTopicScope, topicScopeOf, unknownScopeCodes, withTopicScope } from '@/model/topicScope';
+import { normalizeTopicScope, topicScopeOf, withTopicScope } from '@/model/topicScope';
 import { data, failure } from '../results';
 import type { McpTool } from '../types';
-import { changed, refusal, UNDO_NOTE } from './write';
+import { changed, refusal, UNDO_NOTE, unknownTopicCodes } from './write';
 
 export const setTopicScope: McpTool = {
   name: 'set_topic_scope',
@@ -26,7 +26,7 @@ export const setTopicScope: McpTool = {
     else {
       const given = Array.isArray(args.topics) ? args.topics.filter((t): t is string => typeof t === 'string') : [];
       if (!given.length) return failure('Give topic codes, or all: true.', '請提供課題代號，或 all: true。');
-      const unknown = unknownScopeCodes(given);
+      const unknown = unknownTopicCodes(given);
       if (unknown.length) return failure(`Not topic codes: ${unknown.join(', ')}. Use list_topics.`, `不是課題代號：${unknown.join('、')}。請使用 list_topics。`);
       scope = normalizeTopicScope(given);
     }

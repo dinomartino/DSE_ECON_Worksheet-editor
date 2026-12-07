@@ -4213,8 +4213,15 @@ or a stale read is refused, no tool takes a path. A kept coverage check is the o
 ⌘Z (kept checks never are undo steps); its notice's Undo deletes it. **One-click Connect** writes
 the `econ-studio` entry into one of three fixed config files chosen in Rust by app name
 (`mcp/connect.rs`), text-level so nothing else in the file moves (`mcp/config.rs`), after copying
-it to `<file>.econ-studio.bak`, and never edits a file it cannot parse. The design, clients and
-the hand test: `docs/design/local-mcp.md`.
+it to `<file>.econ-studio.bak`, and never edits a file it cannot parse. **The teacher never has
+to open a paper** (u-i01z): `list_worksheets`, `open_worksheet` and `create_worksheet` use the home
+page's own list, open and create (`ToolContext.library` from `src/app/EditorHost.tsx`), so a paper
+the AI opens is opened as a click would (the one left is saved first) and edits stay ⌘Z steps;
+any paper tool's `worksheet_id` opens that paper first. A closed app is started by the bridge, with
+its window, only while the switch is on (a `launch-ok` marker the switch writes and removes) and
+only when no copy holds the presence lock (`app.lock`, held for the app's whole run), so never a
+second window (`mcp/presence.rs`); `tools/list` never starts it. Files on disk are never edited
+without the editor. The design, clients and the hand test: `docs/design/local-mcp.md`.
 
 **`app.security.csp` stays `null`.** Next's static export inlines its bootstrap scripts;
 any CSP without `'unsafe-inline'` blanks the app. Tightening it means nonced scripts first.

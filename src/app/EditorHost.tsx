@@ -12,7 +12,9 @@ import { StartScreen } from '@/components/start/StartScreen';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { isDesktop } from '@/platform';
 import { guardStrayFileDrops } from '@/platform/fileDropGuard';
-import { NewerDocumentError, stringifyWorksheet, worksheetStore, type WorksheetStore } from '@/storage';
+import { NewerDocumentError, stringifyWorksheet, updateFolders, worksheetStore, type WorksheetStore } from '@/storage';
+import { moveToFolder } from '@/storage/folders';
+import type { LibraryAccess } from '@/mcp/types';
 import { setSyncPause, whileSyncPaused } from '@/sync/syncPause';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { MCP_ENABLED } from '@/mcp/flag';
@@ -156,6 +158,7 @@ export function EditorHost() {
 
   // Sync's open-editor guard reads it outside React (`src/sync/openEditor.ts`).
   const editorOpen = useRef(false);
+  const openRef = useRef<(worksheet: Worksheet, language?: LanguageMode) => Promise<void>>(async () => {});
   useEffect(() => {
     editorOpen.current = chosen;
   }, [chosen]);
@@ -188,15 +191,40 @@ export function EditorHost() {
   }, []);
 
   // The teacher's own AI app (k-0759): desktop, develop builds, and only while its Settings
-  // switch is on (`mcp/host.ts`). Tools act on the open paper, so they read `editorOpen`.
+  // switch is on (`mcp/host.ts`). Tools act on the open paper, so they read `editorOpen`; the
+  // home page's list, open and create reach them as `library` (u-i01z: the AI opens or makes
+  // the paper itself, the way the teacher's click would, through `openRef`).
   useEffect(() => {
     if (!isDesktop() || !MCP_ENABLED) return;
     let stop: (() => void) | undefined;
     let left = false;
+    const library: LibraryAccess = {
+      list: async () => {
+        const [rows, folders] = await Promise.all([worksheetStore.list(), worksheetStore.readFolders()]);
+        return { rows, folders };
+      },
+      // Read and opened with sync held, as the home page's own open (`StartScreen.openSaved`).
+      open: (id) =>
+        whileSyncPaused(async () => {
+          const loaded = await worksheetStore.load(id);
+          if (!loaded) return 'missing' as const;
+          await openRef.current(loaded);
+          return 'opened' as const;
+        }),
+      // As New worksheet does: filed first, a set's blank partner saved before the paper opens.
+      create: async (paper, { partner, folderId, language }) => {
+        if (folderId) {
+          const ids = partner ? [paper.id, partner.id] : [paper.id];
+          await updateFolders(worksheetStore, (state) => moveToFolder(state, ids, folderId)).catch(() => undefined);
+        }
+        if (partner) await worksheetStore.save(partner);
+        await openRef.current(paper, language);
+      },
+    };
     void import('@/mcp/desktopHost')
       .then(({ startDesktopMcpHost }) => {
         if (left) return;
-        stop = startDesktopMcpHost({ isEditorOpen: () => editorOpen.current });
+        stop = startDesktopMcpHost({ isEditorOpen: () => editorOpen.current, library });
       })
       .catch(() => undefined);
     return () => {
@@ -237,7 +265,7 @@ export function EditorHost() {
     setChosen(false);
   };
 
-  const open = (worksheet: Worksheet, language?: LanguageMode) => {
+  const open = (worksheet: Worksheet, language?: LanguageMode): Promise<void> => {
     // Any open forgets the way back and the kept Add-to target; the bank's "open in
     // worksheet" sets both again after.
     useBankReturn.getState().clear();
@@ -255,14 +283,19 @@ export function EditorHost() {
      */
     // The ref, not `chosen`: an import notice's Open runs this from the editor through the
     // start screen's (stale) closure, and the outgoing edits must still be flushed.
-    void openDocument(worksheet, editorOpen.current, () => {
+    const written = openDocument(worksheet, editorOpen.current, () => {
       editorOpen.current = true;
     });
     // Only a new document (the form, or the 題庫's picks) reports a language; opening a
     // saved worksheet leaves the current view mode alone, since the document stores none.
     if (language) setMode({ language });
     setChosen(true);
+    return written;
   };
+  // The AI app's open (`library` above) always reaches the latest render's `open`.
+  useEffect(() => {
+    openRef.current = open;
+  });
 
   // The start screen reads the platform and localStorage while rendering, which the
   // static prerender (a web build, no storage) cannot know — so it renders only on the

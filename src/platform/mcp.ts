@@ -39,10 +39,13 @@ export async function mcpReply(conn: number, message: string): Promise<boolean> 
   return invoke<boolean>('mcp_reply', { conn, message });
 }
 
-/** Close every connection and forget the token. */
-export async function mcpStop(): Promise<void> {
+/**
+ * Close every connection and forget the token. `switchOff`: the teacher turned the switch off,
+ * so an AI app may no longer start Econ Studio when it is closed.
+ */
+export async function mcpStop(switchOff = false): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('mcp_stop');
+  await invoke('mcp_stop', { switchOff });
 }
 
 async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {

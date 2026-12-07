@@ -6,6 +6,7 @@
 //! named pipe on Windows. No TCP port, not even loopback. The app side is [`relay`]: it checks
 //! the per-session token and hands each message to the window, where the tools run
 //! (`src/mcp/`). Rust only carries lines; every rule about the document lives in TypeScript.
+//! While the switch is on, a call that finds the app closed starts it ([`presence`]).
 
 pub mod bridge;
 pub mod commands;
@@ -13,4 +14,5 @@ pub mod config;
 pub mod connect;
 pub mod line;
 pub mod paths;
+pub mod presence;
 pub mod relay;

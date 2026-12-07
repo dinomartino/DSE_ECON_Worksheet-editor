@@ -186,6 +186,14 @@ describe('set_topics', () => {
 });
 
 describe('set_topic_scope', () => {
+  it('refuses a code not even shaped like one, never widening the scope to all topics', async () => {
+    await setTopicScope.run({ topics: ['C'] }, ctx);
+    const r = await setTopicScope.run({ topics: ['Z9'] }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain('Z9');
+    expect(topicScopeOf(store().worksheet)).toEqual(['C']);
+  });
+
   it('sets the scope and goes back to all topics, each one undo step', async () => {
     expect(out(await setTopicScope.run({ topics: ['C', 'D'] }, ctx)).topicScope).toEqual(['C', 'D']);
     expect(topicScopeOf(store().worksheet)).toEqual(['C', 'D']);

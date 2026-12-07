@@ -15,6 +15,7 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { useAppDialogs } from '@/store/appDialogs';
 import { startMcpHost } from './host';
+import type { LibraryAccess } from './types';
 
 const disconnect = () => appSettings.write(MCP_SETTINGS, { enabled: false });
 
@@ -27,7 +28,7 @@ async function repairLinks(): Promise<void> {
   useAppDialogs.getState().notify(m.movedNotice(fixed.map((c) => CLIENT_NAMES[c]).join(', ')));
 }
 
-export function startDesktopMcpHost({ isEditorOpen }: { isEditorOpen: () => boolean }): () => void {
+export function startDesktopMcpHost({ isEditorOpen, library }: { isEditorOpen: () => boolean; library: LibraryAccess }): () => void {
   const unwatch = useMcpStatus.subscribe((now, before) => {
     if (now.running && !before.running) void repairLinks().catch(() => undefined);
   });
@@ -40,6 +41,7 @@ export function startDesktopMcpHost({ isEditorOpen }: { isEditorOpen: () => bool
     context: {
       state: () => useWorksheetStore.getState(),
       editorOpen: isEditorOpen,
+      library,
       // Each write says what it did, with Undo while it is still the last change (u-ql9k).
       coverage: { keep: keepCoverageReport },
       bank: {
@@ -64,6 +66,11 @@ export function startDesktopMcpHost({ isEditorOpen }: { isEditorOpen: () => bool
             },
             live: kept,
           });
+          return;
+        }
+        // Opening or making a paper is not an edit: nothing to undo (the paper left is saved).
+        if (change.kind === 'opened' || change.kind === 'created') {
+          useAppDialogs.getState().notify(changeNotice(change, name, m));
           return;
         }
         const onTop = () => useWorksheetStore.getState().worksheet === committed;

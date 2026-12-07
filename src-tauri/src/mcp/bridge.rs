@@ -5,6 +5,10 @@
 //! closed (or its switch is off) `tools/list` reads the list the app last wrote and every
 //! `tools/call` says to open the app — the client never hangs and never sees a crash. Nothing
 //! but MCP messages is ever written to stdout.
+//!
+//! With the switch on and the app closed, a `tools/call` starts the app ([`Launcher`],
+//! `presence.rs`) and waits for its relay, so the teacher never has to open it first
+//! (u-i01z). `tools/list` never starts it: clients list tools whenever they start.
 
 use super::line::{read_line, MAX_LINE};
 use super::paths;
@@ -16,7 +20,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, WriteHalf};
 use tokio::sync::Mutex;
 
@@ -25,7 +29,50 @@ use tokio::sync::Mutex;
 pub const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub const NOT_OPEN: &str = "Econ Studio is not open, or \"Let my AI app use Econ Studio\" is off in its Settings. \
-Ask the teacher to open Econ Studio (and a paper), then try again. / Econ Studio 未開啟，或其設定中的「讓我的 AI 應用程式使用 Econ Studio」已關閉。請老師開啟 Econ Studio（及一份試卷）後再試。";
+Ask the teacher to open Econ Studio and turn that on, then try again. / Econ Studio 未開啟，或其設定中的「讓我的 AI 應用程式使用 Econ Studio」已關閉。請老師開啟 Econ Studio 並開啟該設定後再試。";
+
+pub const STARTING: &str = "Econ Studio is starting (its window is opening). Try this again in a few seconds. \
+If it keeps saying this, ask the teacher to check Econ Studio. / Econ Studio 正在啟動（視窗正在開啟）。請過幾秒再試；如持續出現，請老師查看 Econ Studio。";
+
+pub fn launch_failed(why: &str) -> String {
+  format!("Econ Studio could not be started ({why}). Ask the teacher to open it, then try again. / 無法啟動 Econ Studio（{why}）。請老師自行開啟後再試。")
+}
+
+/// Starting the app for a call (`presence.rs`); tests pass fakes.
+pub struct Launcher {
+  /// The Settings switch is on (its launch marker is there).
+  pub allowed: Box<dyn Fn() -> bool + Send + Sync>,
+  /// A copy of the app is running (it holds the presence lock).
+  pub running: Box<dyn Fn() -> bool + Send + Sync>,
+  pub launch: Box<dyn Fn() -> io::Result<()> + Send + Sync>,
+  /// How long to wait for the relay after starting the app.
+  pub after_launch: Duration,
+  /// … and for a running app whose relay is not up yet (its window still loading).
+  pub while_running: Duration,
+  pub poll: Duration,
+}
+
+impl Launcher {
+  pub fn system(dir: PathBuf) -> Launcher {
+    let (a, r) = (dir.clone(), dir);
+    Launcher {
+      allowed: Box::new(move || super::presence::launch_allowed(&a)),
+      running: Box::new(move || super::presence::app_running(&r)),
+      launch: Box::new(super::presence::launch_app),
+      // Inside a client's own tool-call timeout (about a minute in the clients we checked).
+      after_launch: Duration::from_secs(40),
+      while_running: Duration::from_secs(15),
+      poll: Duration::from_millis(300),
+    }
+  }
+}
+
+enum Wake {
+  Linked,
+  Off,
+  NotReady,
+  Failed(String),
+}
 
 pub const CLOSED: &str = "Econ Studio closed the connection before answering. Ask the teacher to check the app, then try again. \
 / Econ Studio 在回覆前中斷了連線。請老師查看應用程式後再試。";
@@ -45,6 +92,7 @@ struct Link {
 pub struct Bridge {
   dir: Option<PathBuf>,
   connect: Connect,
+  launcher: Option<Launcher>,
   out: Out,
   link: Mutex<Option<Link>>,
   /// Requests sent to the app and not yet answered: id (as JSON text) → method.
@@ -84,8 +132,10 @@ fn initialize_result(params: &Value) -> Value {
     "capabilities": { "tools": { "listChanged": true } },
     "serverInfo": { "name": "econ-studio", "title": "Econ Studio", "version": env!("CARGO_PKG_VERSION") },
     "instructions": "Econ Studio is the teacher's HKDSE Economics worksheet editor. These tools read and change \
-the paper open in it right now. Every change appears in the editor at once and the teacher can undo it with Cmd/Ctrl+Z. \
-Start with get_paper."
+its papers, and the teacher does not need to open anything first: list_worksheets lists the saved papers, \
+open_worksheet opens one in the window (or pass worksheet_id to any paper tool), create_worksheet makes a new one. \
+Every change appears in the editor at once and the teacher can undo it with Cmd/Ctrl+Z. Start with get_paper, or \
+list_worksheets when no paper is open."
   })
 }
 
@@ -98,9 +148,14 @@ async fn write_out(out: &Out, line: &str) {
 
 impl Bridge {
   pub fn new(dir: Option<PathBuf>, connect: Connect, out: Pin<Box<dyn AsyncWrite + Send>>) -> Arc<Self> {
+    Self::with_launcher(dir, connect, out, None)
+  }
+
+  pub fn with_launcher(dir: Option<PathBuf>, connect: Connect, out: Pin<Box<dyn AsyncWrite + Send>>, launcher: Option<Launcher>) -> Arc<Self> {
     Arc::new(Bridge {
       dir,
       connect,
+      launcher,
       out: Arc::new(Mutex::new(out)),
       link: Mutex::new(None),
       pending: Arc::new(StdMutex::new(HashMap::new())),
@@ -160,9 +215,20 @@ impl Bridge {
         self.send(&reply(&id, initialize_result(&params))).await;
       }
       "ping" => self.send(&reply(&id, json!({}))).await,
-      "tools/list" | "tools/call" => {
+      "tools/list" => {
         if !self.forward_request(&id, &method, line).await {
           self.answer_locally(&id, &method, NOT_OPEN).await;
+        }
+      }
+      "tools/call" => {
+        if self.forward_request(&id, &method, line).await {
+          return;
+        }
+        match self.wake().await {
+          Wake::Linked if self.forward_request(&id, &method, line).await => {}
+          Wake::Linked | Wake::NotReady => self.answer_locally(&id, &method, STARTING).await,
+          Wake::Off => self.answer_locally(&id, &method, NOT_OPEN).await,
+          Wake::Failed(why) => self.answer_locally(&id, &method, &launch_failed(&why)).await,
         }
       }
       _ => self.send(&error(&id, -32601, "Method not found")).await,
@@ -214,6 +280,40 @@ impl Bridge {
       self.answer_locally(id, method, CLOSED).await;
     }
     true
+  }
+
+  /// No relay: start the app when the switch allows it and none is running, or give a running
+  /// one (still loading) a moment; then wait for its relay.
+  async fn wake(self: &Arc<Self>) -> Wake {
+    let Some(launcher) = self.launcher.as_ref() else { return Wake::Off };
+    if !(launcher.allowed)() {
+      return Wake::Off;
+    }
+    let wait = if (launcher.running)() {
+      launcher.while_running
+    } else {
+      if let Err(e) = (launcher.launch)() {
+        return Wake::Failed(e.to_string());
+      }
+      launcher.after_launch
+    };
+    let deadline = Instant::now() + wait;
+    loop {
+      tokio::time::sleep(launcher.poll).await;
+      {
+        let mut link = self.link.lock().await;
+        if matches!(link.as_ref(), Some(l) if l.alive.load(Ordering::SeqCst)) {
+          return Wake::Linked;
+        }
+        if let Some(l) = self.open_link().await {
+          *link = Some(l);
+          return Wake::Linked;
+        }
+      }
+      if Instant::now() >= deadline {
+        return Wake::NotReady;
+      }
+    }
   }
 
   /// Connect, prove the token, start the reader. None when the app is not there.
@@ -314,7 +414,8 @@ pub fn main() -> i32 {
   };
   let dir = paths::default_dir();
   let code = runtime.block_on(async move {
-    let bridge = Bridge::new(dir.clone(), system_connect(dir), Box::pin(tokio::io::stdout()));
+    let launcher = dir.clone().map(Launcher::system);
+    let bridge = Bridge::with_launcher(dir.clone(), system_connect(dir), Box::pin(tokio::io::stdout()), launcher);
     match bridge.serve(tokio::io::stdin()).await {
       Ok(()) => 0,
       Err(e) => {

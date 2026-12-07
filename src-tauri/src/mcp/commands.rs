@@ -4,6 +4,7 @@
 
 use super::connect::{self, Client, Env, Refusal, State as ClientState, Status};
 use super::paths;
+use super::presence;
 use super::relay::{self, ClientInfo, Relay, RelayEvents};
 use serde::Serialize;
 use std::sync::Arc;
@@ -16,6 +17,19 @@ pub const CLIENTS_EVENT: &str = "mcp-clients";
 #[derive(Default)]
 pub struct McpState {
   relay: Mutex<Option<Relay>>,
+  /// The presence lock (`presence::hold`), held for the app's whole run once taken.
+  presence: std::sync::Mutex<Option<std::fs::File>>,
+}
+
+impl McpState {
+  /// Take the presence lock if this copy does not hold it yet (at launch, and at each start,
+  /// since the folder may only exist from the first start on).
+  pub fn hold_presence(&self) {
+    let mut held = self.presence.lock().unwrap();
+    if held.is_none() {
+      *held = paths::default_dir().and_then(|dir| presence::hold(&dir));
+    }
+  }
 }
 
 struct Emit<R: Runtime>(AppHandle<R>);
@@ -55,8 +69,11 @@ pub async fn mcp_start<R: Runtime>(app: AppHandle<R>, state: State<'_, McpState>
   relay::write_tools(&dir, &tools)?;
   let mut slot = state.relay.lock().await;
   if slot.is_none() {
-    *slot = Some(Relay::start(dir, Arc::new(Emit(app))).await?);
+    *slot = Some(Relay::start(dir.clone(), Arc::new(Emit(app))).await?);
   }
+  // The switch is on: from now on an AI app's call may start Econ Studio when it is closed.
+  state.hold_presence();
+  presence::allow_launch(&dir, true).map_err(|e| e.to_string())?;
   let clients = slot.as_ref().map(Relay::clients).unwrap_or_default();
   Ok(Started { binary: binary_path()?, clients })
 }
@@ -66,11 +83,17 @@ pub async fn mcp_reply(state: State<'_, McpState>, conn: u64, message: String) -
   Ok(state.relay.lock().await.as_ref().is_some_and(|r| r.reply(conn, message)))
 }
 
-/// Close every connection and forget the token. Idempotent.
+/// Close every connection and forget the token. Idempotent. `switch_off`: the teacher turned
+/// the switch off (or Disconnect), so the AI app may no longer start Econ Studio either.
 #[tauri::command]
-pub async fn mcp_stop(state: State<'_, McpState>) -> Result<(), String> {
+pub async fn mcp_stop(state: State<'_, McpState>, switch_off: Option<bool>) -> Result<(), String> {
   if let Some(relay) = state.relay.lock().await.take() {
     relay.stop();
+  }
+  if switch_off == Some(true) {
+    if let Some(dir) = paths::default_dir() {
+      presence::allow_launch(&dir, false).map_err(|e| e.to_string())?;
+    }
   }
   Ok(())
 }

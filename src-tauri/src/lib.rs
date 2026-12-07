@@ -47,6 +47,10 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_process::init())
     .setup(|app| {
+      // The AI app's bridge starts Econ Studio only when no copy holds this (k-0759 follow-up).
+      use tauri::Manager;
+      app.state::<mcp::commands::McpState>().hold_presence();
+
       // Desktop-only: the updater plugin has no mobile implementation.
       #[cfg(desktop)]
       app

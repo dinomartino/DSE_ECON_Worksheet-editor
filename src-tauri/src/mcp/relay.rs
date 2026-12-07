@@ -488,6 +488,151 @@ mod tests {
     });
   }
 
+  // --- Starting the app for a call (k-0759 follow-up, u-i01z) ---------------------------------
+
+  use super::super::bridge::{Launcher, STARTING};
+  use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+  type Slot = Arc<StdMutex<Option<Relay>>>;
+
+  fn launcher(allowed: bool, running: bool, launches: Arc<AtomicUsize>, start: impl Fn() -> std::io::Result<()> + Send + Sync + 'static) -> Launcher {
+    Launcher {
+      allowed: Box::new(move || allowed),
+      running: Box::new(move || running),
+      launch: Box::new(move || {
+        launches.fetch_add(1, AtomicOrdering::SeqCst);
+        start()
+      }),
+      after_launch: Duration::from_secs(5),
+      while_running: Duration::from_millis(800),
+      poll: Duration::from_millis(50),
+    }
+  }
+
+  fn bridge_with(dir: &Path, launcher: Launcher) -> (DuplexStream, tokio::io::Lines<BufReader<DuplexStream>>) {
+    let (client_in, bridge_in) = tokio::io::duplex(1 << 20);
+    let (bridge_out, client_out) = tokio::io::duplex(1 << 20);
+    let b = Bridge::with_launcher(Some(dir.to_path_buf()), system_connect(Some(dir.to_path_buf())), Box::pin(bridge_out), Some(launcher));
+    tokio::spawn(async move { b.serve(bridge_in).await });
+    (client_in, BufReader::new(client_out).lines())
+  }
+
+  /// The app's window coming up a moment after it is started: its relay starts after `delay`.
+  fn app_comes_up(dir: &Path, slot: &Slot, delay: Duration) {
+    let (dir, slot) = (dir.to_path_buf(), slot.clone());
+    tokio::spawn(async move {
+      tokio::time::sleep(delay).await;
+      let (relay, echo) = start(&dir, false).await;
+      std::mem::forget(echo);
+      *slot.lock().unwrap() = Some(relay);
+    });
+  }
+
+  fn stop(slot: &Slot) {
+    if let Some(relay) = slot.lock().unwrap().take() {
+      relay.stop();
+    }
+  }
+
+  #[test]
+  fn with_the_switch_on_a_call_starts_the_closed_app_and_goes_through() {
+    rt().block_on(async {
+      let dir = tempfile::tempdir().unwrap();
+      let launches = Arc::new(AtomicUsize::new(0));
+      let slot: Slot = Arc::default();
+      let (d, s) = (dir.path().to_path_buf(), slot.clone());
+      let (mut w, mut r) = bridge_with(
+        dir.path(),
+        launcher(true, false, launches.clone(), move || {
+          app_comes_up(&d, &s, Duration::from_millis(300));
+          Ok(())
+        }),
+      );
+      send(&mut w, init()).await;
+      next(&mut r).await;
+      send(&mut w, call(2)).await;
+      let answer = next(&mut r).await;
+      assert_eq!(answer["id"], 2);
+      assert_eq!(answer["result"]["content"][0]["text"], "echo \"get_paper\"");
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 1);
+      // Linked now: the next call does not start it again.
+      send(&mut w, call(3)).await;
+      assert_eq!(next(&mut r).await["id"], 3);
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 1);
+      stop(&slot);
+    });
+  }
+
+  #[test]
+  fn with_the_switch_off_the_app_is_never_started() {
+    rt().block_on(async {
+      let dir = tempfile::tempdir().unwrap();
+      let launches = Arc::new(AtomicUsize::new(0));
+      let (mut w, mut r) = bridge_with(dir.path(), launcher(false, false, launches.clone(), || Ok(())));
+      send(&mut w, init()).await;
+      next(&mut r).await;
+      send(&mut w, call(2)).await;
+      let answer = next(&mut r).await;
+      assert_eq!(answer["result"]["isError"], true);
+      assert_eq!(answer["result"]["content"][0]["text"], NOT_OPEN);
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 0);
+    });
+  }
+
+  #[test]
+  fn listing_tools_never_starts_the_app() {
+    rt().block_on(async {
+      let dir = tempfile::tempdir().unwrap();
+      write_tools(dir.path(), r#"[{"name":"get_paper","inputSchema":{"type":"object"}}]"#).unwrap();
+      let launches = Arc::new(AtomicUsize::new(0));
+      let (mut w, mut r) = bridge_with(dir.path(), launcher(true, false, launches.clone(), || Ok(())));
+      send(&mut w, init()).await;
+      next(&mut r).await;
+      send(&mut w, json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/list" })).await;
+      assert_eq!(next(&mut r).await["result"]["tools"][0]["name"], "get_paper");
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 0);
+    });
+  }
+
+  #[test]
+  fn a_running_app_still_loading_gets_a_moment_never_a_second_window() {
+    rt().block_on(async {
+      let dir = tempfile::tempdir().unwrap();
+      let launches = Arc::new(AtomicUsize::new(0));
+      let slot: Slot = Arc::default();
+      let (mut w, mut r) = bridge_with(dir.path(), launcher(true, true, launches.clone(), || Ok(())));
+      send(&mut w, init()).await;
+      next(&mut r).await;
+      // Not up within the wait: "starting", nothing launched.
+      send(&mut w, call(2)).await;
+      let answer = next(&mut r).await;
+      assert_eq!(answer["result"]["content"][0]["text"], STARTING);
+      // Up during the wait: the call goes through.
+      app_comes_up(dir.path(), &slot, Duration::from_millis(200));
+      send(&mut w, call(3)).await;
+      assert_eq!(next(&mut r).await["id"], 3);
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 0);
+      stop(&slot);
+    });
+  }
+
+  #[test]
+  fn a_start_that_fails_says_why() {
+    rt().block_on(async {
+      let dir = tempfile::tempdir().unwrap();
+      let launches = Arc::new(AtomicUsize::new(0));
+      let (mut w, mut r) = bridge_with(dir.path(), launcher(true, false, launches.clone(), || Err(std::io::Error::other("no such app"))));
+      send(&mut w, init()).await;
+      next(&mut r).await;
+      send(&mut w, call(2)).await;
+      let answer = next(&mut r).await;
+      assert_eq!(answer["result"]["isError"], true);
+      let text = answer["result"]["content"][0]["text"].as_str().unwrap().to_owned();
+      assert!(text.contains("could not be started") && text.contains("no such app"), "{text}");
+      assert_eq!(launches.load(AtomicOrdering::SeqCst), 1);
+    });
+  }
+
   #[test]
   fn the_tool_list_must_be_a_json_array() {
     let dir = tempfile::tempdir().unwrap();
