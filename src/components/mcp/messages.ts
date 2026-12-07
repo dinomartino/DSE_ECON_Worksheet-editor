@@ -18,13 +18,23 @@ export const MCP_MESSAGES = defineMessages({
     zh: '只有這部電腦上的應用程式可以連接，而且只在開啟時。開啟期間，如 Econ Studio 已關閉，你的 AI 應用程式亦可啟動它（會開啟視窗）。不會傳送任何資料給我們。',
   },
   statusOff: { en: 'Off', zh: '已關閉' },
+  statusStarting: { en: 'On · starting…', zh: '已開啟 · 正在啟動…' },
   statusWaiting: { en: 'On · no AI app connected yet', zh: '已開啟 · 尚未有 AI 應用程式連接' },
   statusConnected: { en: (names: string) => `Connected: ${names}`, zh: (names: string) => `已連接：${names}` },
   otherWindow: {
     en: 'Another Econ Studio window is already connected to your AI app. Turn it off there first.',
     zh: '另一個 Econ Studio 視窗已連接你的 AI 應用程式。請先在那裏關閉。',
   },
-  failed: { en: 'Could not start. Turn it off and on again.', zh: '未能啟動。請關閉後再開啟。' },
+  failed: {
+    en: 'On, but could not start. Turn it off and on again, or restart Econ Studio.',
+    zh: '已開啟，但未能啟動。請關閉後再開啟，或重新啟動 Econ Studio。',
+  },
+  failedDetail: { en: (why: string) => `Reason: ${why}`, zh: (why: string) => `原因：${why}` },
+  disconnectedNotice: {
+    en: '“Let my AI app use Econ Studio” is now off in Settings. Your AI app can no longer use or start Econ Studio.',
+    zh: '設定中的「讓我的 AI 應用程式使用 Econ Studio」現已關閉。你的 AI 應用程式不能再使用或啟動 Econ Studio。',
+  },
+  turnOnAgain: { en: 'Turn on again', zh: '重新開啟' },
   connectHeading: { en: 'Connect an AI app', zh: '連接 AI 應用程式' },
   connectIntro: {
     en: 'Click Connect, then restart the AI app. Works with Claude Pro or Max, Google AI Pro (Antigravity) and ChatGPT Plus (Codex). Web chats cannot connect.',

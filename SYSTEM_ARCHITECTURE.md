@@ -4218,7 +4218,9 @@ to open a paper** (u-i01z): `list_worksheets`, `open_worksheet` and `create_work
 page's own list, open and create (`ToolContext.library` from `src/app/EditorHost.tsx`), so a paper
 the AI opens is opened as a click would (the one left is saved first) and edits stay ⌘Z steps;
 any paper tool's `worksheet_id` opens that paper first. A closed app is started by the bridge, with
-its window, only while the switch is on (a `launch-ok` marker the switch writes and removes) and
+its window, only while the switch is on (a `launch-ok` marker the switch writes and removes; it
+is the switch's record, read back at launch by `mcp_switch`, since WKWebView's localStorage can
+lose a change made just before quitting, u-fs32) and
 only when no copy holds the presence lock (`app.lock`, held for the app's whole run), so never a
 second window (`mcp/presence.rs`); `tools/list` never starts it. Files on disk are never edited
 without the editor. The design, clients and the hand test: `docs/design/local-mcp.md`.

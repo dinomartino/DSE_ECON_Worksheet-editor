@@ -2,13 +2,14 @@ import { bankRowsNow } from '@/library/useBank';
 import { savedCoverageReports } from '@/model/coverageReports';
 import { listedTopics, usePastPaperBank } from '@/pastpapers/bank';
 import { deleteCoverageReport, keepCoverageReport } from '@/store/coverageReports';
-import { mcpClients, mcpConnect, mcpReply, mcpStart, mcpStop, onMcpCall, onMcpClients } from '@/platform/mcp';
+import { mcpClients, mcpConnect, mcpReply, mcpStart, mcpStop, mcpSwitch, onMcpCall, onMcpClients } from '@/platform/mcp';
 import { CLIENT_NAMES } from './connect';
 import { repairMoved } from './oneClick';
 import { useMcpStatus } from './status';
 import { MCP_SETTINGS } from '@/settings/mcp';
 import { appSettings } from '@/settings/store';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { disconnectAiApp } from '@/components/mcp/disconnect';
 import { MCP_MESSAGES } from '@/components/mcp/messages';
 import { changeNotice } from '@/components/mcp/notices';
 import { resolveMessages } from '@/i18n/catalogue';
@@ -16,8 +17,6 @@ import { uiLanguage } from '@/i18n/language';
 import { useAppDialogs } from '@/store/appDialogs';
 import { startMcpHost } from './host';
 import type { LibraryAccess } from './types';
-
-const disconnect = () => appSettings.write(MCP_SETTINGS, { enabled: false });
 
 /** The host on the real relay, settings and editor store. Loaded by `EditorHost` on desktop only. */
 /** Econ Studio moved since Connect: point the old entries at this copy, once per start. */
@@ -33,10 +32,11 @@ export function startDesktopMcpHost({ isEditorOpen, library }: { isEditorOpen: (
     if (now.running && !before.running) void repairLinks().catch(() => undefined);
   });
   const stop = startMcpHost({
-    platform: { start: mcpStart, reply: mcpReply, stop: mcpStop, onCall: onMcpCall, onClients: onMcpClients },
+    platform: { start: mcpStart, reply: mcpReply, stop: mcpStop, onCall: onMcpCall, onClients: onMcpClients, saved: mcpSwitch },
     enabled: {
       enabled: () => appSettings.read(MCP_SETTINGS).enabled,
       subscribe: (listener) => appSettings.subscribe(MCP_SETTINGS, listener),
+      set: (on) => appSettings.write(MCP_SETTINGS, { enabled: on }),
     },
     context: {
       state: () => useWorksheetStore.getState(),
@@ -87,7 +87,7 @@ export function startDesktopMcpHost({ isEditorOpen, library }: { isEditorOpen: (
       const m = resolveMessages(MCP_MESSAGES, uiLanguage());
       useAppDialogs.getState().notify(m.connectedNotice(label), {
         label: m.disconnect,
-        run: disconnect,
+        run: disconnectAiApp,
         live: () => appSettings.read(MCP_SETTINGS).enabled,
       });
     },

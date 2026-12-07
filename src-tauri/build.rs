@@ -100,6 +100,7 @@ fn main() {
         "mcp_start",
         "mcp_reply",
         "mcp_stop",
+        "mcp_switch",
         "mcp_clients",
         "mcp_connect",
         "mcp_disconnect",

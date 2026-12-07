@@ -19,7 +19,7 @@ function fakeSwitch(initial: boolean) {
   };
 }
 
-function fakePlatform(opts: { startError?: string } = {}) {
+function fakePlatform(opts: { startError?: string; saved?: () => Promise<boolean> } = {}) {
   let onCall: ((c: McpCall) => void) | undefined;
   let onClients: ((c: McpClient[]) => void) | undefined;
   const replies: Array<{ conn: number; message: unknown }> = [];
@@ -39,6 +39,7 @@ function fakePlatform(opts: { startError?: string } = {}) {
     reply: vi.fn(async (conn: number, message: string) => (replies.push({ conn, message: JSON.parse(message) }), true)),
     onCall: async (h) => ((onCall = h), () => (onCall = undefined)),
     onClients: async (h) => ((onClients = h), () => (onClients = undefined)),
+    ...(opts.saved ? { saved: opts.saved } : {}),
   };
   return { platform, replies, call: (c: McpCall) => onCall?.(c), clients: (c: McpClient[]) => onClients?.(c), listening: () => !!onCall };
 }
@@ -181,5 +182,90 @@ describe('MCP host', () => {
     await flush();
     expect(useMcpStatus.getState()).toMatchObject({ problem: 'failed', detail: 'socket path too long' });
     stopB();
+  });
+
+  // u-fs32: the switch "turned itself off". Its page copy is the webview's localStorage, which
+  // WKWebView can lose when the app quits soon after a change (and which a dev window keeps
+  // apart from the installed app); the launch marker on disk said on, so the AI app started
+  // Econ Studio, which then showed the switch off and refused every call.
+  describe('the switch kept on disk (u-fs32)', () => {
+    const deferred = () => {
+      let resolve!: (on: boolean) => void;
+      const promise = new Promise<boolean>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    it('on disk but lost from the page: comes back on and starts', async () => {
+      const fake = fakePlatform({ saved: async () => true });
+      const sw = fakeSwitch(false);
+      const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+      await flush();
+      await flush();
+      expect(sw.enabled()).toBe(true);
+      expect(fake.platform.calls).toEqual(['start']);
+      expect(useMcpStatus.getState()).toMatchObject({ running: true });
+      stop();
+    });
+
+    it('off on disk but still on in the page: goes off and never starts', async () => {
+      const fake = fakePlatform({ saved: async () => false });
+      const sw = fakeSwitch(true);
+      const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+      await flush();
+      await flush();
+      expect(sw.enabled()).toBe(false);
+      expect(fake.platform.calls).toEqual([]);
+      stop();
+    });
+
+    it('starts nothing before the disk has answered', async () => {
+      const disk = deferred();
+      const fake = fakePlatform({ saved: () => disk.promise });
+      const stop = startMcpHost({ platform: fake.platform, enabled: fakeSwitch(true), context: context() });
+      await flush();
+      expect(fake.platform.calls).toEqual([]);
+      disk.resolve(true);
+      await flush();
+      await flush();
+      expect(fake.platform.calls).toEqual(['start']);
+      stop();
+    });
+
+    it('a click while the disk is read wins', async () => {
+      const disk = deferred();
+      const fake = fakePlatform({ saved: () => disk.promise });
+      const sw = fakeSwitch(false);
+      const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+      sw.set(true);
+      disk.resolve(false);
+      await flush();
+      await flush();
+      expect(sw.enabled()).toBe(true);
+      expect(fake.platform.calls).toEqual(['start']);
+      stop();
+    });
+
+    it('a disk that cannot be read leaves the page copy in charge', async () => {
+      const fake = fakePlatform({ saved: async () => Promise.reject(new Error('no command')) });
+      const sw = fakeSwitch(true);
+      const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+      await flush();
+      await flush();
+      expect(sw.enabled()).toBe(true);
+      expect(fake.platform.calls).toEqual(['start']);
+      stop();
+    });
+
+    it('a start that fails leaves the switch on and says why', async () => {
+      const fake = fakePlatform({ startError: 'socket path too long', saved: async () => true });
+      const sw = fakeSwitch(true);
+      const stop = startMcpHost({ platform: fake.platform, enabled: sw, context: context() });
+      await flush();
+      await flush();
+      expect(sw.enabled()).toBe(true);
+      expect(useMcpStatus.getState()).toMatchObject({ running: false, problem: 'failed', detail: 'socket path too long' });
+      expect(fake.platform.switchOffs).toEqual([]);
+      stop();
+    });
   });
 });

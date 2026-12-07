@@ -67,13 +67,15 @@ fn binary_path() -> Result<String, String> {
 pub async fn mcp_start<R: Runtime>(app: AppHandle<R>, state: State<'_, McpState>, tools: String) -> Result<Started, String> {
   let dir = paths::default_dir().ok_or_else(|| "no data folder".to_string())?;
   relay::write_tools(&dir, &tools)?;
+  // The switch is on, kept on disk before anything can fail (u-fs32): a relay that cannot start
+  // leaves it on, with the reason shown, and `mcp_switch` reads it back at the next launch.
+  // From now on an AI app's call may start Econ Studio when it is closed.
+  presence::allow_launch(&dir, true).map_err(|e| e.to_string())?;
   let mut slot = state.relay.lock().await;
   if slot.is_none() {
     *slot = Some(Relay::start(dir.clone(), Arc::new(Emit(app))).await?);
   }
-  // The switch is on: from now on an AI app's call may start Econ Studio when it is closed.
   state.hold_presence();
-  presence::allow_launch(&dir, true).map_err(|e| e.to_string())?;
   let clients = slot.as_ref().map(Relay::clients).unwrap_or_default();
   Ok(Started { binary: binary_path()?, clients })
 }
@@ -81,6 +83,15 @@ pub async fn mcp_start<R: Runtime>(app: AppHandle<R>, state: State<'_, McpState>
 #[tauri::command]
 pub async fn mcp_reply(state: State<'_, McpState>, conn: u64, message: String) -> Result<bool, String> {
   Ok(state.relay.lock().await.as_ref().is_some_and(|r| r.reply(conn, message)))
+}
+
+/// The Settings switch as last kept on disk (the launch marker `mcp_start` writes and a switch-off
+/// `mcp_stop` removes). The page's own copy lives in the webview's localStorage, which WKWebView
+/// can lose when the app quits soon after a change, and which a dev window keeps apart from the
+/// installed app; this file is written at once, in the one folder every copy shares (u-fs32).
+#[tauri::command]
+pub async fn mcp_switch() -> Result<bool, String> {
+  Ok(paths::default_dir().is_some_and(|dir| presence::launch_allowed(&dir)))
 }
 
 /// Close every connection and forget the token. Idempotent. `switch_off`: the teacher turned

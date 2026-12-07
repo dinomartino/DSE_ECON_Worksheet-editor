@@ -48,6 +48,15 @@ export async function mcpStop(switchOff = false): Promise<void> {
   await invoke('mcp_stop', { switchOff });
 }
 
+/**
+ * The Settings switch as kept on disk by the app (`mcp_switch`): the record that survives a quit
+ * and that every copy of the app shares, unlike the webview's localStorage (u-fs32).
+ */
+export async function mcpSwitch(): Promise<boolean> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('mcp_switch');
+}
+
 async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
   const { listen } = await import('@tauri-apps/api/event');
   const unlisten = await listen<T>(event, ({ payload }) => handler(payload));

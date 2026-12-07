@@ -23,11 +23,20 @@ export interface McpPlatform {
   stop(switchOff: boolean): Promise<void>;
   onCall(handler: (call: McpCall) => void): Promise<() => void>;
   onClients(handler: (clients: McpClient[]) => void): Promise<() => void>;
+  /**
+   * The switch as the app last kept it on disk (`mcp_switch`), written by `start` and by a
+   * switch-off `stop`. Read once before anything starts: it wins over `McpSwitch`, whose copy
+   * (the webview's localStorage) can lose a change made just before the app quit, and is a
+   * separate copy in a dev window (u-fs32).
+   */
+  saved?(): Promise<boolean>;
 }
 
 export interface McpSwitch {
   enabled(): boolean;
   subscribe(listener: () => void): () => void;
+  /** Bring the page's copy in line with the one on disk (`McpPlatform.saved`). */
+  set?(on: boolean): void;
 }
 
 export interface McpHostDeps {
@@ -103,7 +112,16 @@ export function startMcpHost({ platform, enabled, context, onConnected }: McpHos
     await platform.stop(switchOff).catch(() => undefined);
   };
 
+  /** False until the switch on disk has been read: nothing starts or stops before that. */
+  let ready = !platform.saved;
+  /** The teacher flipped the switch while it was being read: their click wins. */
+  let flipped = false;
+
   const sync = () => {
+    if (!ready && !disposed) {
+      flipped = true;
+      return;
+    }
     const want = !disposed && enabled.enabled();
     if (want === on) return;
     on = want;
@@ -114,7 +132,17 @@ export function startMcpHost({ platform, enabled, context, onConnected }: McpHos
   };
 
   const unsubscribe = enabled.subscribe(sync);
-  sync();
+  if (platform.saved) {
+    const settle = (onDisk?: boolean) => {
+      if (disposed) return;
+      ready = true;
+      if (onDisk !== undefined && !flipped && onDisk !== enabled.enabled()) enabled.set?.(onDisk);
+      sync();
+    };
+    platform.saved().then(settle, () => settle());
+  } else {
+    sync();
+  }
   return () => {
     disposed = true;
     unsubscribe();

@@ -96,3 +96,27 @@ describe('Settings → Your AI app', () => {
   });
 });
 
+describe('Settings → Your AI app: the status line never reads as the switch off (u-fs32)', () => {
+  const view = (enabled: boolean, status: McpStatus) =>
+    renderToStaticMarkup(<McpSectionView desktop enabled={enabled} onEnabled={() => {}} status={status} />);
+
+  it('on while the relay is still starting says starting, not Off', () => {
+    const html = view(true, OFF);
+    expect(html).toContain('checked=""');
+    expect(html).toContain('On · starting…');
+    expect(html).not.toContain('>Off<');
+  });
+
+  it('Off only when the switch is off', () => {
+    const html = view(false, OFF);
+    expect(html).not.toContain('checked=""');
+    expect(html).toContain('>Off<');
+  });
+
+  it('a failed start keeps the switch on and shows the reason', () => {
+    const html = view(true, { ...OFF, problem: 'failed', detail: 'socket path too long' });
+    expect(html).toContain('checked=""');
+    expect(html).toContain('On, but could not start');
+    expect(html).toContain('Reason: socket path too long');
+  });
+});

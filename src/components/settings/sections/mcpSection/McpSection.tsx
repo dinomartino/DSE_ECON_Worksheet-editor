@@ -32,10 +32,15 @@ function currentOs(): Os {
   return osOf(`${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`);
 }
 
-export function statusLine(status: McpStatus, m: Messages): string {
+/**
+ * The switch's state comes first: on but not running is "starting" or the reason, never "Off",
+ * which read as the switch having turned itself off (u-fs32).
+ */
+export function statusLine(status: McpStatus, m: Messages, enabled: boolean): string {
   if (status.problem === 'otherWindow') return m.otherWindow;
   if (status.problem === 'failed') return m.failed;
-  if (!status.running) return m.statusOff;
+  if (!enabled) return m.statusOff;
+  if (!status.running) return m.statusStarting;
   if (!status.clients.length) return m.statusWaiting;
   return m.statusConnected([...new Set(status.clients.map((c) => clientLabel(c.name)))].join(', '));
 }
@@ -257,9 +262,12 @@ export function McpSectionView({
           <span className="block text-xs text-ink-muted">{m.enableNote}</span>
         </span>
       </label>
-      <p role="status" className={`text-xs ${status.problem ? 'text-danger-ink' : 'text-ink-muted'}`}>
-        {statusLine(status, m)}
-      </p>
+      <div role="status">
+        <p className={`text-xs ${status.problem ? 'text-danger-ink' : 'text-ink-muted'}`}>{statusLine(status, m, enabled)}</p>
+        {status.problem === 'failed' && status.detail && (
+          <p className="mt-0.5 break-words text-[11px] text-ink-muted">{m.failedDetail(status.detail)}</p>
+        )}
+      </div>
       <section>
         <h3 className="text-sm font-semibold text-ink">{m.connectHeading}</h3>
         {status.binary ? (

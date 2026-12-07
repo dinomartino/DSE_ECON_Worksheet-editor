@@ -35,6 +35,7 @@ pub fn run() {
       mcp::commands::mcp_start,
       mcp::commands::mcp_reply,
       mcp::commands::mcp_stop,
+      mcp::commands::mcp_switch,
       mcp::commands::mcp_clients,
       mcp::commands::mcp_connect,
       mcp::commands::mcp_disconnect

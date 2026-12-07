@@ -102,6 +102,18 @@ themselves. Now:
   which also just brings a running copy forward), Windows detached with no console, Linux in its
   own process group; never with our stdout. `tools/list` never starts the app: clients list tools
   whenever they start.
+- **The switch's record is the marker on disk (u-fs32, 2026-12-07).** The Settings switch also
+  lives in the webview's localStorage (`econgen.settings.mcp`), which is not a safe record:
+  WKWebView can lose a write made shortly before the app quits (Tauri issue 4455), and a dev window
+  (`npm run desktop:dev`) keeps its webview data apart from the installed app while both share the
+  one MCP folder. Turning it on and quitting could leave `launch-ok` on disk and the page's copy off:
+  the AI app started Econ Studio, which showed the switch off and refused every call (the user's
+  "it toggles off by itself"). So `mcp_start` writes the marker before the relay starts (a failed
+  start keeps the switch on, with the reason under it), and at launch `host.ts` reads it
+  (`mcp_switch`) before anything starts and brings the page's copy in line; a click made while it is
+  read wins, and a build without the command keeps the page's copy. The status line says
+  "On · starting…" rather than "Off" while the relay comes up, and Disconnect (chip ✕, the connected
+  notice) says in a notice that the switch is now off, with Turn on again (`components/mcp/disconnect.ts`).
 - **No headless edits.** Editing a saved file on disk without the editor would have no Undo, no
   notice, and would race the editor's autosave and folder sync of the same document; the
   open-it-in-the-window path above gives the teacher everything the AI did, visibly. Not built.
@@ -164,7 +176,9 @@ machines.
 
 - No TCP listener. A new transport needs the MCP spec's rules for it (127.0.0.1 only,
   `Origin` checked, a bearer token) and a reason in this file.
-- The relay starts only from the switch; the switch is off by default. The bridge starts the app
+- The relay starts only from the switch; the switch is off by default. Its record is the
+  `launch-ok` marker (written before the relay starts, removed only by a switch-off stop); the
+  page's localStorage copy follows it at launch, never the other way round. The bridge starts the app
   only while the switch is on and no copy is running; `tools/list` never starts it.
 - Every write is one `commit` (one ⌘Z) with a notice; read-only files and stale reads are
   refused, never forced. No tool takes a file path, and no tool edits a file without the editor:
