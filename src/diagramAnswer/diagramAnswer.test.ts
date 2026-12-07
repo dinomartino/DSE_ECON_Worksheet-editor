@@ -147,6 +147,14 @@ describe('checks against the words', () => {
     expect([...allowedDirs('Demand rises while supply falls.', 'rising', 'S')!].sort()).toEqual(['left', 'up']);
   });
 
+  it('reads AS, AD, MC only as written in capitals (or as the curve\'s own label): "As output is lower…" says nothing about supply', () => {
+    // k-0764 live set: a marking scheme's "As aggregate output (Yo) is lower than…" read as AS falling.
+    expect(allowedDirs('As aggregate output (Yo) is lower than the full employment output level (Yf), a deflationary gap exists.', 'rising', 'SRASo')).toBeNull();
+    expect([...allowedDirs('AS decreases.', 'rising', 'SRAS')!].sort()).toEqual(['left', 'up']);
+    expect([...allowedDirs('SRASo shifts to the right.', 'rising', 'SRASo')!].sort()).toEqual(['down', 'right']);
+    expect([...allowedDirs('ad falls.', 'falling', 'AD') ?? []]).toEqual([]);
+  });
+
   it('marks the new equilibrium "look" when the words say the price moves the other way', () => {
     const result = draw(buildFromTemplate('supply-demand'), [shiftD, meetD1], [piece('a1', 'Demand increases. The price falls to P1.')]);
     expect(result.outcomes[1]).toMatchObject({ status: 'look', notes: [{ code: 'priceClaim', vars: { said: 'down' } }] });

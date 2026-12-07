@@ -462,6 +462,8 @@ function findingText(f: Finding, m: M, side: Side, rm: Messages<typeof RECREATE_
     case 'make':
       if (f.code === 'drawnWhole') return m.drawnWhole;
       if (f.code === 'noLayer') return m.noLayer;
+      if (f.code === 'completed') return m.completed;
+      if (f.code === 'offLras') return m.offLras;
       if (f.code === 'labelMissing') return m.labelMissing(f.vars?.names ?? '');
       if (f.code === 'direction') return m.direction(f.vars?.name ?? '', f.vars?.sentence ?? '');
       return m.drawingCheck;

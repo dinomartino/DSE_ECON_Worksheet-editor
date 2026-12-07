@@ -89,8 +89,13 @@ export function allowedDirs(text: string, family: CurveFamily, own: string): Set
   const lower = text.toLowerCase();
   const subject = subjectPattern(family, own);
   const found: Array<Set<StepDir>> = [];
+  const ownKey = own.replace(/[^A-Za-z0-9]/g, '');
   for (const m of lower.matchAll(subject)) {
     const at = m.index ?? 0;
+    // An abbreviation (AS, AD, MC, SRAS…) only as written in capitals, or as the curve's own
+    // label: "As aggregate output is lower…" is not aggregate supply (k-0764 live set).
+    const token = text.slice(at, at + m[0].length);
+    if (/^[a-z]{1,5}$/i.test(token) && token !== token.toUpperCase() && token !== ownKey) continue;
     // The clause around the subject: a few words before ("an increase in demand"), to the
     // next clause break after.
     const window = lower.slice(Math.max(0, at - 18), at);

@@ -152,6 +152,14 @@ export const MAKE_MESSAGES = defineMessages({
     zh: '已整個繪製：這類圖表（洛倫茲曲線、流程圖或數據圖）沒有獨立的紅色答案層。',
   },
   noLayer: { en: 'The AI drew the diagram but marked no part of it as the answer: check it against the marking scheme.', zh: 'AI 已繪製圖表，但沒有標示任何部分為答案，請對照評卷參考檢查。' },
+  completed: {
+    en: 'The paper prints this figure only partly drawn (or as empty axes), so the AI drew the whole model answer on it: check it against the printed figure.',
+    zh: '試卷上的圖只畫了一部分（或只有空白座標軸），所以 AI 在其上繪畫了完整的參考答案：請對照試卷上的圖檢查。',
+  },
+  offLras: {
+    en: 'The answer says the economy returns to full employment, but no new equilibrium is on LRAS.',
+    zh: '答案指經濟回復充分就業，但新的均衡點不在 LRAS 上。',
+  },
   labelMissing: { en: (names: string) => `The answer names ${names}, which the diagram does not show.`, zh: (names: string) => `答案提及 ${names}，但圖表沒有顯示。` },
   direction: {
     en: (name: string, sentence: string) => `${name} moves the other way from what the answer says: "${sentence}"`,

@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createImageBlock, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { PRESETS } from '@/ai/providers';
+import { emptyScene, emptySpec } from '@/diagramGen/schema';
+import type { DiagramSpec } from '@/diagramGen/types';
+import { createDiagramBlock, createImageBlock, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import type { BiText, ContentBlock, StructuredQuestion } from '@/model/types';
+import { scriptedClient } from '@/translate/testKit';
+import { checkDrawnAnswer, missingConcepts, offLras } from './checks';
 import { asksForDiagram, figureMention, refusesDiagram } from './cues';
+import { isPartialFigure, runJobs } from './run';
 import { triageQuestion } from './triage';
+import { writeProposal } from './write';
 
 /**
  * What the k-0764 live set (real school mock Paper 2s through the app's own import) taught the
@@ -113,3 +120,104 @@ describe('a part that names "Figure 2" printed in a sibling part', () => {
     expect(t.skips.map((s) => [s.part, s.reason])).toEqual([['(a)', 'severalFigures']]);
   });
 });
+
+describe('a figure the paper prints only partly drawn: the answer is drawn whole on it (k-0764 live set)', () => {
+  const gemini = PRESETS.gemini;
+  const reply = (text: string, charged = 10) => ({ text, finish: 'stop', dialect: 'gemini-schema', model: 'f', ms: 1, charged }) as never;
+  const axes = (curves: DiagramSpec['curves']): DiagramSpec => {
+    const spec = emptySpec('curves');
+    spec.placement = 'question';
+    spec.xAxis = { en: 'Real output', zh: '實質產出' };
+    spec.yAxis = { en: 'Price level', zh: '物價水平' };
+    spec.curves = curves;
+    return spec;
+  };
+  const recreated = (spec: DiagramSpec) => JSON.stringify({ ...spec, seen: ['Price level', 'Real output'], drawable: 'yes', arrows: [], what: { en: 'axes', zh: '座標軸' } });
+  const adas = (): DiagramSpec =>
+    axes([
+      { id: 'ad', role: 'demand', slope: 'normal', place: 'mid', label: 'AD', through: [] },
+      { id: 'sras', role: 'supply', slope: 'normal', place: 'mid', label: 'SRAS', through: [] },
+    ] as never);
+  const question = (answer: string) => {
+    const fig = { ...createImageBlock(PNG, 320, 240), pictureWords: ['Price level', 'Real output'] };
+    const q: StructuredQuestion = {
+      ...createStructuredQuestion(),
+      blocks: [createParagraphBlock(bi('The government levies a general sales tax.'))],
+      parts: [{ ...createPart(), blocks: [createParagraphBlock(bi('With the aid of Figure 1, explain the effect on the price level.')), fig], answer: bi(answer) }],
+    };
+    return { ws: { ...createWorksheet(), questions: [q] }, q, fig };
+  };
+
+  it('reads empty axes and a lone curve as partly drawn; a market or a chart is not', () => {
+    expect(isPartialFigure(createDiagramBlock().diagram)).toBe(createDiagramBlock().diagram.curves.length < 2);
+    const blank = { ...createDiagramBlock().diagram, curves: [] };
+    expect(isPartialFigure(blank)).toBe(true);
+    expect(isPartialFigure({ ...blank, curves: [curve('d', 'D', [{ x: 1, y: 9 }, { x: 9, y: 1 }])] })).toBe(true);
+    expect(isPartialFigure({ ...blank, curves: [curve('d', 'D', [{ x: 1, y: 9 }, { x: 9, y: 1 }]), curve('s', 'S', [{ x: 1, y: 1 }, { x: 9, y: 9 }])] })).toBe(false);
+    expect(isPartialFigure({ ...blank, axes: 'none' })).toBe(false);
+  });
+
+  it('empty axes: the diagram maker draws the whole answer on axes with their titles, into the answer, standing alone', async () => {
+    const { ws, q, fig } = question('The sales tax lowers SRAS: SRAS shifts to the left, the price level rises and output falls.');
+    const t = triageQuestion(ws, q.id, ['en'])!;
+    expect(t.jobs.map((j) => j.kind)).toEqual(['recreate', 'answer']);
+    const client = scriptedClient([reply(recreated(axes([])), 14), reply(recreated(axes([])), 14), reply(JSON.stringify(adas()), 30), reply(JSON.stringify({ steps: [], skipped: [] }), 8)]);
+    const { proposals } = await runJobs(ws, t, ['en'], { client, preset: gemini }, new AbortController().signal);
+    // Bare axes fail one of Recreate's own checks here (its repair turn returns them again).
+    expect(client.requests.map((r) => r.feature)).toEqual(['diagram.recreate', 'diagram.recreate', 'studio.diagram']);
+    const note = JSON.parse(client.requests[2].turns[0].content).figure as string;
+    expect(note).toContain('EMPTY AXES');
+    expect(note).toContain('y-axis "Price level", x-axis "Real output"');
+    const [copy, answer] = proposals;
+    expect(copy.write).toMatchObject({ kind: 'replacePicture', pictureId: fig.id });
+    expect(answer).toMatchObject({ state: 'ready', write: { kind: 'model' } });
+    expect(answer.dependsOn).toBeUndefined();
+    expect(answer.findings.some((f) => f.from === 'make' && f.code === 'completed')).toBe(true);
+    // Written without the copy: the teacher may keep the printed picture and still take the answer.
+    const done = writeProposal(ws, answer, 'en');
+    expect('worksheet' in done).toBe(true);
+  });
+
+  it('a lone curve: the note names what is printed and asks for a figure the student completes', async () => {
+    const { ws, q } = question('The supply curve shifts upward by the tax; price rises and quantity falls.');
+    const t = triageQuestion(ws, q.id, ['en'])!;
+    const lone = axes([{ id: 'd', role: 'demand', slope: 'normal', place: 'mid', label: 'D', through: [] }] as never);
+    const scene: DiagramSpec = { ...emptySpec('scene'), placement: 'question', scene: { ...emptyScene(), type: 'unitTax', given: ['D'] } };
+    const client = scriptedClient([reply(recreated(lone)), reply(JSON.stringify(scene))]);
+    const { proposals } = await runJobs(ws, t, ['en'], { client, preset: gemini }, new AbortController().signal);
+    expect(client.requests.map((r) => r.feature)).toEqual(['diagram.recreate', 'studio.diagram']);
+    const note = JSON.parse(client.requests[1].turns[0].content).figure as string;
+    expect(note).toContain('showing only D');
+    expect(note).toContain('scene.given = exactly the printed parts');
+    expect(proposals[1]).toMatchObject({ state: 'ready', write: { kind: 'model' } });
+  });
+});
+
+describe('the checks on what was drawn: areas, gaps and full employment the answer asks for', () => {
+  const blank = () => ({ ...createDiagramBlock().diagram, curves: [], points: [], labels: [], areas: [] });
+  const pieces = (...texts: string[]) => texts.map((text) => ({ id: text, kind: 'point' as const, text }));
+
+  it('an area a marking point asks to show, missing from the drawing, is named (both languages); a passing mention is not', () => {
+    const d = { ...blank(), labels: [{ id: 'l', at: { x: 5, y: 5 }, text: bi('Increase in DWL'), answer: true as const }] };
+    expect(missingConcepts(d, pieces('Correct indication of gain in total social surplus', 'Correct indication of increase in deadweight loss'))).toEqual(['total social surplus']);
+    expect(missingConcepts(d, pieces('Total social surplus increases.'))).toEqual([]);
+    expect(missingConcepts(d, pieces('正確標示社會盈餘的增加'))).toEqual(['社會盈餘']);
+    expect(missingConcepts(d, pieces('Diagram: Decrease in AD and larger deflationary output gap'))).toEqual(['output gap']);
+    expect(missingConcepts({ ...d, labels: [{ id: 'g', at: { x: 5, y: 5 }, text: bi('deflationary gap') }] }, pieces('Diagram: larger deflationary output gap'))).toEqual([]);
+  });
+
+  it('"restore full employment" with the new equilibrium off LRAS is flagged; on it, or with no such claim, it is not', () => {
+    const lras = curve('lras', 'LRAS', [{ x: 6, y: 0 }, { x: 6, y: 10 }]);
+    const ad = curve('ad', 'AD', [{ x: 1, y: 9 }, { x: 9, y: 1 }]);
+    const at = (x: number) => ({ ...blank(), curves: [lras, ad], points: [{ id: 'e1', at: { x, y: 4 }, label: bi('E_1'), answer: true as const }] });
+    const restore = pieces('Wages fall, SRAS shifts to the right until output returns to the full employment level Yf.');
+    expect(offLras(at(5), restore)).toBe(true);
+    expect(offLras(at(6.1), restore)).toBe(false);
+    expect(offLras(at(5), pieces('AD shifts to the left and output falls.'))).toBe(false);
+    expect(checkDrawnAnswer(at(5), restore).map((f) => (f.from === 'make' ? f.code : f.from))).toContain('offLras');
+  });
+});
+
+function curve(id: string, label: string, points: Array<{ x: number; y: number }>) {
+  return { id, points, shape: 'straight' as const, label: bi(label) };
+}

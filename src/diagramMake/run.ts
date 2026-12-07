@@ -14,6 +14,7 @@ import { newId } from '@/model/factories';
 import { partLabel, subPartLabel } from '@/model/numbering';
 import { plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
+import type { Diagram } from '@/model/diagram';
 import type { BiText, ContentBlock, DiagramBlock, Question, Worksheet } from '@/model/types';
 import { checkDrawnAnswer } from './checks';
 import { sideOf } from './triage';
@@ -66,6 +67,33 @@ const textOf = (t: BiText | undefined, side: Side): string => {
   const other: Side = side === 'en' ? 'zh' : 'en';
   return (plain(t[side]) || plain(t[other])).trim();
 };
+
+/**
+ * A figure the paper prints for the student to complete (k-0764 step 3, real papers): empty axes,
+ * or axes with one curve (D alone, to add S or MC). The answer drawing only shifts and marks what
+ * is already drawn, so the answer on such a figure is drawn whole by the diagram maker instead.
+ */
+export function isPartialFigure(diagram: Diagram): boolean {
+  if (diagram.pie || diagram.flow || diagram.forum || diagram.stakeholder || diagram.chart || diagram.axes === 'none') return false;
+  return diagram.curves.length < 2;
+}
+
+/** The note for the model answer on a partly drawn figure: what the paper prints, and how to draw on it. */
+export function completeNote(diagram: Diagram, side: Side): string {
+  const y = textOf(diagram.y.title, side);
+  const x = textOf(diagram.x.title, side);
+  const axes = y || x ? `y-axis "${y}", x-axis "${x}"` : 'untitled axes';
+  const curves = diagram.curves.map((c) => textOf(c.label, side)).filter(Boolean);
+  if (!diagram.curves.length) {
+    return `MODEL ANSWER for the marking scheme: the paper prints EMPTY AXES (${axes}) for the student to draw this answer on. Draw the whole model answer on axes with exactly those titles: placement "answer".`;
+  }
+  return (
+    `MODEL ANSWER for the marking scheme: the paper prints a figure for the student to complete, showing only ${curves.length ? curves.join(', ') : 'one curve'} (${axes}). ` +
+    'If it is a scene, draw it as A FIGURE THE STUDENT COMPLETES: placement "question", scene.given = exactly the printed parts by part id, and everything the marking scheme rewards drawn as the answer layer. ' +
+    'Any other axes figure: placement "question", draw the printed parts and the starting position the answer begins from; the change is drawn on it afterwards.'
+  );
+}
+
 
 /** The question's own answers, for a missing figure's key: every part's answer and marking points, or the MC key. */
 function questionKey(question: Question, side: Side): string {
@@ -275,15 +303,16 @@ export async function runJobs(
     return { pieces: answerPieces(found.leaf.owner.answer, found.leaf.owner.scheme, language), words: questionWords(found.question, found.leaf, language), language, stamp };
   }
 
-  async function runModel(p: Proposal, job: Extract<Job, { kind: 'model' }>) {
+  /** A model answer diagram; `printed`: the partly drawn figure the paper prints for it (an answer job routed here). */
+  async function runModel(p: Proposal, job: Extract<Job, { kind: 'model' | 'answer' }>, printed?: Diagram) {
     const leaf = leafInput(job);
     if (!leaf) return settle(p, { state: 'notDrawn', why: { kind: 'baseNotDrawn' } });
-    const reference = job.referenceId ? findDiagramBlock(worksheet, job.referenceId) : null;
+    const reference = job.kind === 'model' && job.referenceId ? findDiagramBlock(worksheet, job.referenceId) : null;
     const got = await draw({
       question: leaf.words,
       key: leaf.pieces.map((x) => x.text).join('\n'),
       sides,
-      figure: reference ? WHOLE_NOTE : MODEL_NOTE,
+      figure: printed ? completeNote(printed, leaf.language) : reference ? WHOLE_NOTE : MODEL_NOTE,
       ...(reference ? { reference: { diagram: reference.diagram } } : {}),
     });
     if ('error' in got) return failWith(p, got.error);
@@ -291,11 +320,13 @@ export async function runJobs(
     let block = got.block;
     const findings = [...got.findings];
     const write = { kind: 'model' as const, leaf: job.leaf, stamp: leaf.stamp };
+    if (printed) findings.push({ level: 'look', from: 'make', code: 'completed' });
     if (reference || !canDraw(block.diagram)) {
       // Lorenz, flow, pie, chart: drawn whole, no red layer (choice 6).
       findings.push({ level: 'look', from: 'make', code: 'drawnWhole' });
-    } else if (hasAnswerLayer(block.diagram)) {
-      // A scene drew its starting position and the answer layer together: k-0654's checks on what it drew.
+    } else if (hasAnswerLayer(block.diagram) || (printed && !printed.curves.length)) {
+      // A scene drew its starting position and the answer layer together (or the whole answer on
+      // the paper's empty axes): k-0654's checks on what it drew.
       findings.push(...checkDrawnAnswer(block.diagram, leaf.pieces));
     } else {
       // The starting position: the answer drawn on it by steps (k-0654).
@@ -306,6 +337,7 @@ export async function runJobs(
         findings.push(...fromSteps(drawn.result));
       }
       if (!hasAnswerLayer(block.diagram)) findings.push({ level: 'look', from: 'make', code: 'noLayer' });
+      else findings.push(...checkDrawnAnswer(block.diagram, leaf.pieces));
     }
     return settle(p, { state: 'ready', status: statusOf(findings), block, findings, write });
   }
@@ -317,6 +349,8 @@ export async function runJobs(
     let drawOn;
     let write: Proposal['write'];
     if (job.on.kind === 'diagram') {
+      const printed = findDiagramBlock(worksheet, job.on.blockId);
+      if (printed && isPartialFigure(questionLayer(printed.diagram))) return runModel(p, job, questionLayer(printed.diagram));
       const plan = planForBlock(worksheet, job.on.blockId, job.leaf, side);
       const stamp = answerStamp(worksheet, job.leaf, job.on.blockId);
       if (plan.kind !== 'ready' || !stamp) return settle(p, { state: 'notDrawn', why: { kind: 'baseNotDrawn' } });
@@ -327,6 +361,11 @@ export async function runJobs(
       const base = byJob.get(job.on.jobId);
       p.dependsOn = job.on.jobId;
       if (!base || (base.state !== 'ready' && base.state !== 'accepted') || !base.block) return settle(p, { state: 'notDrawn', why: { kind: base?.why?.kind === 'nothing' ? 'noFigure' : 'baseNotDrawn' } });
+      if (isPartialFigure(base.block.diagram)) {
+        // Drawn whole into the answer: it stands alone, so discarding the copy keeps it.
+        delete p.dependsOn;
+        return runModel(p, job, base.block.diagram);
+      }
       if (!canDraw(base.block.diagram)) return settle(p, { state: 'notDrawn', why: { kind: 'unsupportedKind' } });
       baseBlock = base.block;
       drawOn = job.mode === 'copy' ? questionLayer(base.block.diagram) : base.block.diagram;
@@ -335,7 +374,7 @@ export async function runJobs(
     const drawn = await drawAnswer({ diagram: drawOn, question: leaf.words, pieces: leaf.pieces, sides, language: leaf.language, widthPx: baseBlock.widthPx, mint: newId }, engine, signal);
     if (drawn.kind === 'error') return failWith(p, drawn.error);
     if (!drawn.reply.steps.length) return settle(p, { state: 'notDrawn', why: { kind: 'nothing' } });
-    const findings = fromSteps(drawn.result);
+    const findings = [...fromSteps(drawn.result), ...checkDrawnAnswer(drawn.result.diagram, leaf.pieces)];
     const block: DiagramBlock = { ...baseBlock, id: job.mode === 'copy' ? newId() : baseBlock.id, diagram: drawn.result.diagram };
     if (job.mode === 'copy') delete block.fromPicture;
     return settle(p, { state: 'ready', status: statusOf(findings), block, findings, write });

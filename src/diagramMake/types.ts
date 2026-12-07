@@ -78,7 +78,11 @@ export type MakeNote =
   /** A label the answer names is not on the drawing. */
   | 'labelMissing'
   /** A curve moves the other way from what the answer says. */
-  | 'direction';
+  | 'direction'
+  /** The paper's figure is only partly drawn (empty axes, or one curve): the model answer is drawn whole on it. */
+  | 'completed'
+  /** The answer returns the economy to full employment, but no new point is on LRAS. */
+  | 'offLras';
 
 /** How Accept writes a proposal; every write checks that what it was made from is still there, unchanged. */
 export type Write =
