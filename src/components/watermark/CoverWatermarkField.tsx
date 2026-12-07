@@ -14,16 +14,17 @@ import { WATERMARK_MESSAGES } from './watermark.messages';
  * watermark; stored only when it differs from the paper's switch (`withCoverWatermark`),
  * so a paper never touched here saves as before.
  */
-export function CoverWatermarkField({ className = '' }: { className?: string }) {
+export function CoverWatermarkField({ inCoverOptions = false }: { inCoverOptions?: boolean }) {
   const m = useMessages(WATERMARK_MESSAGES);
   const mark = useWorksheetStore((s) => watermarkOf(s.worksheet));
   const covered = useWorksheetStore((s) => Boolean(s.worksheet.cover));
   const updateWorksheet = useWorksheetStore((s) => s.updateWorksheet);
   if (!mark || !covered) return null;
   return (
-    <div className={`space-y-0.5 ${className}`} data-testid="cover-watermark-field">
+    <div className="space-y-0.5" data-testid="cover-watermark-field">
       <CheckField
-        label={m.onCover}
+        // Under Page → Watermark the heading says what is printed; in Cover options it must.
+        label={inCoverOptions ? m.watermarkOnCover : m.onCover}
         checked={coverWatermark(mark)}
         onChange={(on) => updateWorksheet({ watermark: withCoverWatermark(mark, on) })}
       />

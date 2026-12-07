@@ -1529,7 +1529,7 @@ function CoverOptions() {
       </div>
 
       {/* The cover's watermark (u-9mam): the same switch as Page → Watermark's. */}
-      <CoverWatermarkField />
+      <CoverWatermarkField inCoverOptions />
     </div>
   );
 }

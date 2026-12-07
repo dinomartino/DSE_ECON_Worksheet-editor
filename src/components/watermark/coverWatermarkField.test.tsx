@@ -49,6 +49,13 @@ describe('the cover switch in Setup', () => {
     expect(renderToStaticMarkup(<CoverWatermarkField />)).toBe('');
   });
 
+  it('says “watermark” in Cover options, where no heading above does', () => {
+    useWorksheetStore.getState().replaceWorksheet(mock(MARK));
+    const markup = renderToStaticMarkup(<CoverWatermarkField inCoverOptions />);
+    expect(markup).toContain('Watermark on the cover');
+    expect(markup).not.toContain('Print it on the cover');
+  });
+
   it('is ticked by default, as every paper with a cover has printed until now', () => {
     useWorksheetStore.getState().replaceWorksheet(mock(MARK));
     expect(renderToStaticMarkup(<CoverWatermarkField />)).toMatch(/<input type="checkbox"[^>]*checked=""/);

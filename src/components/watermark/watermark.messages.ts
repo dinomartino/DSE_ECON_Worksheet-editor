@@ -31,6 +31,8 @@ export const WATERMARK_MESSAGES = defineMessages({
   resetPages: { en: 'Same on every page', zh: '每頁相同' },
   // Setup → Page, and Setup's Cover options (u-9mam): the cover's own switch.
   onCover: { en: 'Print it on the cover', zh: '在封面列印' },
+  // The same tick in Cover options, where nothing above says it is the watermark.
+  watermarkOnCover: { en: 'Watermark on the cover', zh: '封面印上浮水印' },
   onCoverHint: {
     en: 'Only the cover. The other pages keep their own setting.',
     zh: '只影響封面，其他頁面不變。',

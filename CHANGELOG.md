@@ -13,11 +13,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
-- **Keep the watermark off a mock paper's cover.** Document setup → Cover (Cover options) and Page →
-  Watermark have a new tick, **Print it on the cover**. Untick it and the cover has no
+- **Keep the watermark off a mock paper's cover.** A new tick, **Watermark on the cover** in Document
+  setup → Cover (Cover options) and **Print it on the cover** in Page → Watermark. Untick it and the cover has no
   watermark, on screen, in print, PDF and Word, while every other page keeps it. Papers you
   already have look the same: the tick starts on.
-  <!-- zh: **Mock 試卷封面可不印浮水印。** 「頁面設定 → 封面」的封面選項及「頁面 → 浮水印」新增 **在封面列印** 選項。取消剔選後，封面在屏幕、列印、PDF 及 Word 都不會有浮水印，其他頁面照常顯示。已有的試卷不變：此選項預設為剔選。 -->
+  <!-- zh: **Mock 試卷封面可不印浮水印。** 「頁面設定 → 封面」的封面選項新增 **封面印上浮水印**，「頁面 → 浮水印」新增 **在封面列印**（同一設定）。取消剔選後，封面在屏幕、列印、PDF 及 Word 都不會有浮水印，其他頁面照常顯示。已有的試卷不變：此選項預設為剔選。 -->
 - **Admin accounts show unlimited credits.** Signed in with a DSEcon Mentor admin account, Settings → AI and the AI chip
   say **Admin account: unlimited credits** instead of a balance (which read 0 before the first job), with no Buy
   credits and no "running low" warning. Jobs on such an account were never refused for credits.
