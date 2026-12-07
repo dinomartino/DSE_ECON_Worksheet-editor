@@ -311,6 +311,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **✦ The question picker shows your paper's topics first.** When you choose a question to write
+  like from the ✦ Write tab, the topics you picked for the paper in Paper plan come first under
+  **In this paper's topics**, so you can tap one straight away; every other topic is still there
+  under **Other topics**. A topic your paper has no question on yet is marked **Not yet**. This
+  works for both Past papers and My questions. A paper on all topics shows the list as before.
+  <!-- zh: **✦ 選擇參考題目時，先列出試卷的課題。** 在「✦ 擬題」分頁選擇參考題目時，你在「試卷規劃」為試卷選定的課題會列在最前的「本試卷課題」之下，一按即可選題；其他課題仍在下面的「其他課題」中。試卷仍未有題目的課題會標示「未有」。「歷屆試題」及「我的題目」均適用。課題範圍為所有課題的試卷，清單維持原樣。 -->
 - **Topics, Target and Classes have their own tab in Document setup: Paper plan.** What a
   paper is meant to cover, what it aims for (MCQ, LQ, marks, time) and which classes sat it
   moved from the Worksheet tab to a new **Paper plan** tab, so the Worksheet tab is only about

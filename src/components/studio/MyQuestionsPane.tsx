@@ -11,6 +11,7 @@ import { viewCodesOf } from '@/model/mcqView';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { worksheetStore } from '@/storage';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
+import { pickerScope } from './pickerScope';
 import { ReferenceSheet } from './ReferenceSheet';
 import {
   mineLabel,
@@ -41,11 +42,14 @@ export interface MineChoice {
 export function MyQuestionsPane({
   words,
   language,
+  paper,
   onChoice,
   onPick,
 }: {
   words: string;
   language: LanguageMode;
+  /** The open paper: its topic scope's topics come first on the rail (k-0768). */
+  paper?: Pick<Worksheet, 'topicScope' | 'questions'>;
   onChoice: (choice: MineChoice | undefined) => void;
   onPick: (ref: MineReference) => void;
 }) {
@@ -65,6 +69,7 @@ export function MyQuestionsPane({
     () => myTopicEntries(bank.groups, { general: REFERENCE_PICKER_MESSAGES.general, none: REFERENCE_PICKER_MESSAGES.untagged }),
     [bank.groups],
   );
+  const scoped = useMemo(() => pickerScope(paper, rail.topics), [paper, rail.topics]);
   const currentTopic = topic !== undefined ? rail.topics.find((t) => t.id === topic) : undefined;
   const labels = useMemo(() => distinctDocLabels(bank.rows), [bank.rows]);
 
@@ -133,6 +138,7 @@ export function MyQuestionsPane({
           active
           language={language}
           partCounts={rail.parts}
+          scoped={scoped}
           all={{ label: m.allTopics, count: list.total, onPick: () => setTopic(undefined) }}
           onPick={setTopic}
           top={

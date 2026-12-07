@@ -150,6 +150,7 @@ export function WritePanel() {
       <ReferencePicker
         open={picker}
         language={mine.settings.language}
+        paper={worksheet}
         onClose={() => setPicker(false)}
         onPick={(source, keyPoint, item) => {
           // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".

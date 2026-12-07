@@ -11,13 +11,14 @@ import { isImeKeydown } from '@/components/ui/ime';
 import { CloseIcon } from '@/components/ui/icons';
 import { useModalLayer } from '@/components/ui/modalLayer';
 import { useMessages } from '@/i18n/language';
-import type { LanguageMode } from '@/model/types';
+import type { LanguageMode, Worksheet } from '@/model/types';
 import { packName } from '@/pastpapers/pack';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { sourceFromQuestion } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
 import { MyQuestionsPane, type MineChoice } from './MyQuestionsPane';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
+import { pickerScope } from './pickerScope';
 import { keyPointOfTags } from './studioView';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
@@ -56,24 +57,41 @@ const rememberSource = (side: PickerSource) => {
  * Two sides: any Past paper bank question, drawn as it prints (k-0516; reuses the Past paper
  * screen's browse state, topic and year pickers, search and bank-state notes), or one of the
  * teacher's own questions from their papers and 題庫 (k-0529, `MyQuestionsPane`). Only
- * multiple-choice questions can be picked.
+ * multiple-choice questions can be picked. Opened from a paper (`paper`), both rails list that
+ * paper's topic scope first (k-0768, `pickerScope.ts`).
  */
+/** The open paper the picker writes for: its topic scope and questions (for Not yet). */
+export type PickerPaper = Pick<Worksheet, 'topicScope' | 'questions'>;
+
 export function ReferencePicker({
   open,
   onClose,
   onPick,
   language,
+  paper,
 }: {
   open: boolean;
   onClose: () => void;
   onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
   language: LanguageMode;
+  /** The paper open in the editor; absent in the studio screen, which has none. */
+  paper?: PickerPaper;
 }) {
   if (!open) return null;
-  return <PickerDialog onClose={onClose} onPick={onPick} language={language} />;
+  return <PickerDialog onClose={onClose} onPick={onPick} language={language} paper={paper} />;
 }
 
-function PickerDialog({ onClose, onPick, language }: { onClose: () => void; onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void; language: LanguageMode }) {
+function PickerDialog({
+  onClose,
+  onPick,
+  language,
+  paper,
+}: {
+  onClose: () => void;
+  onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
+  language: LanguageMode;
+  paper?: PickerPaper;
+}) {
   useModalLayer();
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
   const browse = usePastPaperBrowse();
@@ -137,6 +155,7 @@ function PickerDialog({ onClose, onPick, language }: { onClose: () => void; onPi
   }, [entries, labelOf]);
 
   const shown = useMemo(() => keepEntries(entries, built, onlyDiagram), [entries, built, onlyDiagram]);
+  const scoped = useMemo(() => pickerScope(paper, topics), [paper, topics]);
 
   const chosen = selected !== undefined ? built.get(selected) : undefined;
   const chosenLabel = mine ? mineChoice?.label : chosen?.source.label;
@@ -231,7 +250,7 @@ function PickerDialog({ onClose, onPick, language }: { onClose: () => void; onPi
 
         <div className="flex min-h-0 flex-1 flex-col">
           {mine ? (
-            <MyQuestionsPane words={mineWords} language={language} onChoice={setMineChoice} onPick={pickMine} />
+            <MyQuestionsPane words={mineWords} language={language} paper={paper} onChoice={setMineChoice} onPick={pickMine} />
           ) : (
           <BankStateNote browse={browse}>
             <div className="flex min-h-0 flex-1">
@@ -262,6 +281,7 @@ function PickerDialog({ onClose, onPick, language }: { onClose: () => void; onPi
                     current={topic}
                     active={!searchingAll}
                     language={language}
+                    scoped={scoped}
                     top={<ViewSwitch value={browse.view} onChange={browse.setView} />}
                     onPick={(id) => {
                       browse.setTopic(id);
