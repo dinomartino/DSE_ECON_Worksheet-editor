@@ -53,6 +53,8 @@ import { DrawAnswerDialog } from '@/components/diagramAnswer/DrawAnswerDialog';
 import { RecreateDialog } from '@/components/diagramRecreate/RecreateDialog';
 import { useRecreate } from '@/components/diagramRecreate/recreateStore';
 import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
+import { MakeDialog } from '@/components/diagramMake/MakeDialog';
+import { useMakeDiagrams } from '@/components/diagramMake/makeStore';
 
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
 const openBank = () => useBankSession.getState().openBank();
@@ -180,6 +182,20 @@ export function EditorApp({
         queueMicrotask(() => {
           const request = useDrawAnswer.getState().openCanvas;
           if (request) setDrawingBlockId(request.blockId);
+        });
+      }),
+    [],
+  );
+  // ✦ Make diagrams (k-0764): "Accept and edit" opens the written diagram; the dialog waits behind it.
+  const makeOpen = useMakeDiagrams((st) => st.state.phase !== 'idle');
+  useEffect(
+    () =>
+      useMakeDiagrams.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        const request = st.openCanvas;
+        queueMicrotask(() => {
+          setDrawingBlockId(request.blockId);
+          useMakeDiagrams.getState().canvasOpened();
         });
       }),
     [],
@@ -823,12 +839,14 @@ export function EditorApp({
             block={drawingBlock}
             onChange={(next) => replaceBlock(next.id, next)}
             onClose={() => setDrawingBlockId(undefined)}
-            keysSuspended={drawAnswerOpen || recreateOpen}
+            keysSuspended={drawAnswerOpen || recreateOpen || (makeOpen && drawingBlockId === undefined)}
           />
         ))}
       {/* ✦ Draw the answer's proposal (k-0654), over the canvas when it was opened from there. */}
       <DrawAnswerDialog />
       <RecreateDialog />
+      {/* Hidden, not closed, while "Accept and edit" has the diagram editor open: its other proposals wait. */}
+      <MakeDialog hidden={drawingBlockId !== undefined} />
     </div>
   );
 }

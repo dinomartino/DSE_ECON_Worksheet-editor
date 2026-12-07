@@ -11,5 +11,6 @@ import './coverage';
 import './importCheck';
 import './polish';
 import './recreate';
+import './makeDiagrams';
 import './rewrite';
 import './studio';
