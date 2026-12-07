@@ -56,6 +56,13 @@ describe('"without using a diagram": no drawing is made', () => {
   });
 });
 
+describe('the 中文 ask "以一幅圖2輔助說明你的答案" (an app-translated paper)', () => {
+  it('reads the 中文 asks that name a figure, and not "the figure below"', () => {
+    for (const text of ['以一幅圖2輔助說明你的答案。', '借助圖1，解釋價格的變化。', '利用圖2解釋你的答案。', '試輔以圖3說明。']) expect(asksForDiagram(text), text).toBe(true);
+    for (const text of ['以下圖顯示人民幣匯率的變動。', '以上圖表顯示失業率。']) expect(asksForDiagram(text), text).toBe(false);
+  });
+});
+
 describe(`"Illustrate in a diagram … in the diagram": the student's own diagram, not a missing figure`, () => {
   it(`a bare "the diagram" after the ask brings one in is the student's; a pointed one still points`, () => {
     expect(figureMention('Illustrate the situation in a diagram. Indicate the changes in domestic production in the diagram.')).toBeNull();
@@ -204,6 +211,11 @@ describe('the checks on what was drawn: areas, gaps and full employment the answ
     expect(missingConcepts(d, pieces('正確標示社會盈餘的增加'))).toEqual(['社會盈餘']);
     expect(missingConcepts(d, pieces('Diagram: Decrease in AD and larger deflationary output gap'))).toEqual(['output gap']);
     expect(missingConcepts({ ...d, labels: [{ id: 'g', at: { x: 5, y: 5 }, text: bi('deflationary gap') }] }, pieces('Diagram: larger deflationary output gap'))).toEqual([]);
+    expect(missingConcepts(d, pieces('Diagram: a larger deflationary (output) gap'))).toEqual(['deflationary (output) gap']);
+    // The EDB 2025 term (差距) and the older one (缺口).
+    expect(missingConcepts(d, pieces('→ 圖表：總需求減少及通縮差距擴大'))).toEqual(['通縮差距']);
+    expect(missingConcepts(d, pieces('圖表：通縮（產出）缺口擴大'))).toEqual(['通縮（產出）缺口']);
+    expect(missingConcepts({ ...d, labels: [{ id: 'g', at: { x: 5, y: 5 }, text: bi('', '通縮差距') }] }, pieces('→ 圖表：通縮差距擴大'))).toEqual([]);
   });
 
   it('"restore full employment" with the new equilibrium off LRAS is flagged; on it, or with no such claim, it is not', () => {

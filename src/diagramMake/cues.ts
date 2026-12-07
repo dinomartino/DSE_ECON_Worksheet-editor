@@ -18,11 +18,15 @@ const ASK_EN = [
   /\b(?:indicate|show|label|mark|shade|identify)\b[^.?!]{0,60}\b(?:in|on) (?:the |your |this )?(?:figure|fig\.|diagram|graph)\b/,
   /\b(?:in|on) (?:the |your )?(?:figure|fig\.|diagram|graph)\s*\d*\s*,?\s*(?:indicate|show|label|mark|shade)\b/,
 ];
-const ASK_ZH = [/以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖|在圖[中上內]|於圖[中上內]|在.{0,6}圖.{0,4}[中上]標示|標示|標出|陰影/];
+const ASK_ZH = [
+  /以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖|在圖[中上內]|於圖[中上內]|在.{0,6}圖.{0,4}[中上]標示|標示|標出|陰影/,
+  // "以一幅圖2輔助說明", "借助圖1", "利用圖2" (k-0764 live set); never "以下圖" / "以上圖", the figure below / above.
+  /以(?![下上])[^，。；]{0,4}圖|借助[^，。；]{0,3}圖|利用[^，。；]{0,3}圖|輔以[^，。；]{0,3}圖/,
+];
 
 /** "with the aid of a diagram" without a figure of the question's own: the student draws the whole diagram. */
 const DRAW_WHOLE_EN = /\bwith the (?:aid|help) of (?:an? |appropriate |suitable |a suitable )(?:diagrams?|graphs?)|\bwith (?:an? )?(?:diagrams?|graphs?)\b|\b(?:draw|sketch)\b|\billustrate\b[^.?!]{0,40}\b(?:diagrams?|graphs?|graphically)\b/;
-const DRAW_WHOLE_ZH = /以圖|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖/;
+const DRAW_WHOLE_ZH = /以圖|以一幅圖(?![\d一二三四五六七八九十])|圖解|繪畫|繪製|繪圖|畫出|畫圖|作圖/;
 
 /** What an answer or marking point says about a drawing: shifts, a new equilibrium, shading, a figure. */
 const ANSWER_EN = [

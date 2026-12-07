@@ -47,7 +47,8 @@ const CONCEPTS: ReadonlyArray<{ asks: RegExp; shown: RegExp }> = [
   { asks: /dead[- ]?weight loss|\bDWL\b|welfare loss|無謂損失|福利損失/i, shown: /dead[- ]?weight|\bDWL\b|welfare loss|無謂損失|福利損失/i },
   { asks: /consumer surplus|消費者盈餘/i, shown: /consumer surplus|\bCS\b|消費者盈餘/i },
   { asks: /producer surplus|生產者盈餘/i, shown: /producer surplus|\bPS\b|生產者盈餘/i },
-  { asks: /(?:deflationary|inflationary|recessionary|output) gap|(?:通縮|通脹|產出|衰退)缺口/i, shown: /\bgap\b|缺口/i },
+  // EDB 2025 says 差距 where older papers say 缺口 (k-0336).
+  { asks: /(?:deflationary|inflationary|recessionary|output)\s*(?:\(output\)\s*)?gap|(?:通縮|通脹|產出|衰退)\s*(?:[（(]產出[）)]\s*)?(?:缺口|差距)/i, shown: /\bgap\b|缺口|差距/i },
 ];
 
 /** Every word printed on a drawing, both languages. */
