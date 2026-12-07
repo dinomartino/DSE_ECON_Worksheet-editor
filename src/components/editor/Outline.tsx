@@ -1,5 +1,6 @@
 'use client';
 
+import { FittedName } from '@/components/ui/FittedName';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
 import { outsideScope } from '@/model/topicScope';
 import { derivedTags } from '@/model/tagSlots';
@@ -762,9 +763,8 @@ export function Outline({
           looks for "where do I change the title?" — next to the title, rather than
           behind an accordion labelled in 10px capitals. */}
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink" title={title}>
-          {title}
-        </span>
+        {/* Shortened in the middle, as on the bar (k-0762): the end tells papers apart. */}
+        <FittedName text={title} className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink" />
         <Button size="sm" variant="subtle" onClick={onOpenSettings} title={m.setupTitle}>
           <PageSetupIcon size={14} />
           {m.setup}

@@ -381,6 +381,14 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **You can tell which paper is open, even when a school's papers all start alike.** The
+  name at the top of the editor gets more of the bar on a MacBook and iPad, and when it is
+  still too long it is shortened in the middle, not at the end: "DBS … 2024 Mock Paper 1"
+  rather than "DBS…". Where your other papers share a longer start, the words that differ
+  stay in view. Point at it for the full name; click or tap it to see the whole name,
+  wrapped, and rename it there. Cards and rows on the start screen shorten names the same
+  way, so Paper 1 and Paper 2 no longer look identical.
+  <!-- zh: **即使同一學校的試卷名稱開頭都一樣，也能分辨正在開啟哪一份。** 在 MacBook 和 iPad 上，編輯器頂部的名稱會佔用更多空間；如果仍然太長，會從中間而不是尾段省略：顯示「DBS … 2024 Mock Paper 1」，而不是「DBS…」。如果你其他試卷的開頭相同部分更長，不同的字眼會保留顯示。把指標移到名稱上可看到全名；按一下或輕按名稱，會換行顯示完整名稱，並可直接重新命名。開始畫面的卡片和清單也以同樣方式縮短名稱，Paper 1 和 Paper 2 不會再看起來一模一樣。 -->
 - **Improve wording can now tidy combination options.** When it put an option like "(1) & (2)" in
   the usual form, "(1) and (2) only", it wrongly reported that the options had changed order and
   would not let you accept the change. Now it checks the statement numbers each option names: the
