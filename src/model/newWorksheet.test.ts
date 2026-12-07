@@ -38,8 +38,17 @@ describe('defaults', () => {
   it('with no answers matches a plain new worksheet', () => {
     // The wizard is a way to answer sooner, never a different kind of document — so
     // "skip every question" and "New worksheet" have to reach the same place. Ids and
-    // timestamps are the only legitimate differences.
-    expect(shapeOf(createWorksheetFrom())).toEqual(shapeOf(createWorksheet()));
+    // timestamps are the only legitimate differences — and, since u-wlo0/u-xm7g (test change
+    // OK'd in u-5ow9), the two new-document defaults: 12pt section headings that show their marks.
+    const plainNew = createWorksheet();
+    const expected = {
+      ...plainNew,
+      sectionHeadingSize: 12,
+      layout: (plainNew.layout ?? []).map((element) =>
+        element.kind === 'section' ? { ...element, showMarks: true } : element,
+      ),
+    };
+    expect(shapeOf(createWorksheetFrom())).toEqual(shapeOf(expected));
   });
 
   it('gives each new document its own id', () => {

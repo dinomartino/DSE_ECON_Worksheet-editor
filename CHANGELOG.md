@@ -311,6 +311,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **New headings start at the sizes you use.** A new "Section A: Multiple Choice" line is now
+  12 pt instead of 14 pt, and a centred line you add to the first-page header (school, paper,
+  subject), or take from the header presets, is now bold 14 pt. New section headings also show
+  their marks, "Section A: Multiple Choice (22 marks)", and one mark now reads "(1 mark)". Worksheets
+  you already saved keep their sizes and headings, and you can still change any line.
+  <!-- zh: **新增標題的預設大小改為你慣用的大小。** 新的「Section A: Multiple Choice」等部分標題由 12 pt 起（原為 14 pt）；首頁頁首新增的置中文字行（學校、試卷、科目）及頁首範本內的置中標題行改為粗體 14 pt。已儲存的工作紙維持原有大小，任何一行的大小仍可自行更改。新的部分標題亦預設顯示分數，例如「Section A: Multiple Choice（22分）」，一分的英文改為「(1 mark)」。已儲存的工作紙維持原有標題。 -->
 - **Topics, Target and Classes have their own tab in Document setup: Paper plan.** What a
   paper is meant to cover, what it aims for (MCQ, LQ, marks, time) and which classes sat it
   moved from the Worksheet tab to a new **Paper plan** tab, so the Worksheet tab is only about

@@ -101,11 +101,16 @@ export interface NewWorksheetOptions {
  */
 export const QAB_BASE_FONT_SIZE = 10;
 
+/** Size a new worksheet's section headings print at, in points (u-wlo0). */
+export const NEW_SECTION_HEADING_SIZE = 12;
+
 /** The section headings a new exam-shaped document starts with. */
 function defaultSections(): LayoutElement[] {
   return [
-    createSectionElement(bi('Section A: Multiple Choice', '甲部：多項選擇題')),
-    createSectionElement(bi('Section B: Structured Questions', '乙部：結構性問題')),
+    // Each says its marks, "(22 marks)", derived at render (u-xm7g). A saved worksheet's
+    // sections keep whatever they stored.
+    { ...createSectionElement(bi('Section A: Multiple Choice', '甲部：多項選擇題')), showMarks: true },
+    { ...createSectionElement(bi('Section B: Structured Questions', '乙部：結構性問題')), showMarks: true },
   ];
 }
 
@@ -420,6 +425,9 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
 
   return {
     ...base,
+    // New documents print section headings at 12pt; one saved without the field keeps the
+    // style's 14pt (§ `Worksheet.sectionHeadingSize`).
+    sectionHeadingSize: NEW_SECTION_HEADING_SIZE,
     // A fresh id per document, so "New" beside an open worksheet saves as its own entry
     // rather than overwriting the one it was started from.
     id: newId(),

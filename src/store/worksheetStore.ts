@@ -5,6 +5,7 @@ import {
   addField,
   createBand,
   createTextField,
+  HEADER_TITLE_LINE_SIZE,
   moveField,
   removeField,
   updateField,
@@ -1607,11 +1608,20 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
 
   addHeaderFooterField: (which, bandId, zone, field) =>
-    get().commit((draft) =>
-      patchHeaderFooterBand(draft, which, (band) => band.id === bandId, (band) =>
-        addField(band, zone, field),
-      ),
-    ),
+    get().commit((draft) => {
+      // A new centred text line on page 1's own header is a title line (school, paper,
+      // subject): bold 14pt unless the caller already formatted it (u-r5p0). Running
+      // rows and the footer keep the plain body size; saved headers are untouched.
+      const onFirstPage =
+        which === 'header' && !!draft.header?.firstPage?.bands.some((band) => band.id === bandId);
+      const added =
+        onFirstPage && zone === 'center' && field.kind === 'text' && !field.format
+          ? { ...field, format: { bold: true, fontSize: HEADER_TITLE_LINE_SIZE } }
+          : field;
+      return patchHeaderFooterBand(draft, which, (band) => band.id === bandId, (band) =>
+        addField(band, zone, added),
+      );
+    }),
 
   updateHeaderFooterField: (which, fieldId, patch) =>
     get().commit((draft) =>

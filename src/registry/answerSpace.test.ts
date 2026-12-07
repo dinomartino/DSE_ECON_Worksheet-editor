@@ -227,7 +227,7 @@ describe('the QAB starting shape', () => {
     const worksheet = createWorksheetFrom({});
     const sections = worksheet.layout.filter((element) => element.kind === 'section');
     expect(sections).toHaveLength(2);
-    expect(sections.every((s) => s.showMarks === undefined)).toBe(true);
+    expect(sections.every((s) => s.showMarks === true)).toBe(true); // u-xm7g, test change OK'd in u-5ow9
   });
 
   it('gives the MCQ paper its own shape instead of the worksheet sections', () => {

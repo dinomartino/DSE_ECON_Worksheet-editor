@@ -731,6 +731,7 @@ function renderResolved(worksheet: Worksheet, mode: OutputMode): RenderedWorkshe
         // counts exactly the questions a candidate can see and number through.
         numbering.questions.length,
         stimulus,
+        worksheet.sectionHeadingSize,
       );
       const shown = withAnswerLayers(laid, mode);
       const nodes = withSpacedLines(justify ? withJustifiedBody(shown) : shown, spacing);
@@ -965,7 +966,7 @@ function markedHeading(
   edit: EditTarget,
 ): { text: BiText; segments: { en: EditSegment[]; zh: EditSegment[] } } {
   const suffix = (side: 'en' | 'zh'): InlineRun => {
-    const text = side === 'en' ? ` (${total} marks)` : `（${total}分）`;
+    const text = side === 'en' ? ` (${total} ${total === 1 ? 'mark' : 'marks'})` : `（${total}分）`;
     const last = [...authored[side]].reverse().find((run) => run.text.trim() !== '');
     if (!last) return { text };
     const run: InlineRun = { ...last, text };
@@ -1004,6 +1005,8 @@ function renderLayoutElement(
   questionTotal = 0,
   /** A stimulus's derived range and spacing, computed by the walker. */
   stimulus?: StimulusRender,
+  /** `Worksheet.sectionHeadingSize`: a section's size when it sets none (absent = the style's). */
+  sectionHeadingSize?: number,
 ): RenderNode[] {
   switch (element.kind) {
     // A section heading and a free heading render identically; they differ only in
@@ -1024,7 +1027,10 @@ function renderLayoutElement(
             style: 'Section Heading',
             ...(showMarks ? markedHeading(element.text, sectionTotal, edit) : { text: element.text }),
             keepNext: true,
-            format: element.format,
+            format:
+              element.kind === 'section' && sectionHeadingSize !== undefined
+                ? { fontSize: sectionHeadingSize, ...element.format }
+                : element.format,
             edit,
           },
         ],
