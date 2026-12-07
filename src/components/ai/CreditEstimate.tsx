@@ -36,7 +36,9 @@ export function CreditEstimate({
   if (!using || !job || mentor.kind !== 'signedIn' || !mentor.account) return null;
   const raw = creditsFor(job, mentor.account);
   if (raw === null) return null;
-  return <CreditEstimateLine credits={roundCredits(raw)} left={mentor.account.credits} lang={lang} m={m} className={className} showLeft={showLeft} />;
+  // An admin account (CONTRACT v1.9): never short and no "N left" (the balance is only a working float).
+  const unlimited = mentor.account.unlimited === true;
+  return <CreditEstimateLine credits={roundCredits(raw)} left={unlimited ? Infinity : mentor.account.credits} lang={lang} m={m} className={className} showLeft={showLeft && !unlimited} />;
 }
 
 export function CreditEstimateLine({

@@ -39,6 +39,17 @@ describe('aiChipState', () => {
     expect(aiChipState(status('mentor'), signedIn(account(9000, { status: 'off' })))).toMatchObject({ tone: 'low', stopped: 'off' });
   });
 
+  it('an admin account (CONTRACT v1.9): unlimited, never low or out, whatever the balance; a pause still shows', () => {
+    for (const credits of [0, -12, 5, 999.9]) {
+      expect(aiChipState(status('mentor'), signedIn(account(credits, { unlimited: true })))).toMatchObject({ kind: 'credits', tone: 'normal', unlimited: true });
+    }
+    expect(aiChipState(status('mentor'), signedIn(account(0, { unlimited: true, status: 'paused' })))).toMatchObject({ tone: 'low', stopped: 'paused', unlimited: true });
+    expect(aiChipState(status('mentor'), signedIn(account(0)))).not.toHaveProperty('unlimited');
+    const chip = aiChipState(status('mentor'), signedIn(account(0, { unlimited: true })));
+    expect(chipLabel(chip, en, 'en')).toBe('AI credits: unlimited');
+    expect(chipLabel(chip, zh, 'zh-HK')).toBe('AI 點數：不限');
+  });
+
   it('an own key names its provider; Ollama is on this computer; nothing set up says so', () => {
     expect(aiChipState(status('gemini'), signedIn(account(500)))).toEqual({ kind: 'ownKey', provider: 'gemini', name: 'Gemini', local: false });
     expect(aiChipState(status('anthropic'), { kind: 'signedOut' })).toMatchObject({ name: 'Claude' });

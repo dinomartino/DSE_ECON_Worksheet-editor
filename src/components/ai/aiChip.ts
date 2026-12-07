@@ -6,15 +6,18 @@ import type { MentorState } from '@/settings/mentorAccount';
 
 /**
  * What the AI status chip says (k-0524, u-fs5v), from Settings' provider and the DSEcon Mentor
- * account: the credits left (amber when low, red at 0 or below), an own key and whose, or that AI
+ * account: the credits left (amber when low, red at 0 or below; an admin account: unlimited), an own key and whose, or that AI
  * isn't set up. Pure, so every state is tested without a browser.
  */
 
 export type ChipTone = 'normal' | 'low' | 'out';
 
 export type AiChip =
-  /** `credits` null: not read yet. `stopped`: Mentor paused (today) or switched off the account. */
-  | { kind: 'credits'; credits: number | null; tone: ChipTone; low: number; stopped?: 'paused' | 'off' }
+  /**
+   * `credits` null: not read yet. `stopped`: Mentor paused (today) or switched off the account.
+   * `unlimited`: an admin account (CONTRACT v1.9): never low or out, whatever the balance.
+   */
+  | { kind: 'credits'; credits: number | null; tone: ChipTone; low: number; stopped?: 'paused' | 'off'; unlimited?: true }
   /** `local`: a keyless provider on this computer (Ollama). */
   | { kind: 'ownKey'; provider: ProviderId; name: string; local: boolean }
   | { kind: 'setup' };
@@ -53,6 +56,7 @@ export function aiChipState(status: { provider: ProviderId; preset: Pick<Provide
     const low = lowCreditsLine(account);
     if (!account) return { kind: 'credits', credits: null, tone: 'normal', low };
     const stopped = account.status === 'on' ? undefined : account.status;
+    if (account.unlimited) return { kind: 'credits', credits: account.credits, tone: stopped ? 'low' : 'normal', low, unlimited: true, ...(stopped ? { stopped } : {}) };
     const tone: ChipTone = account.credits <= 0 ? 'out' : account.credits < low || stopped ? 'low' : 'normal';
     return { kind: 'credits', credits: account.credits, tone, low, ...(stopped ? { stopped } : {}) };
   }

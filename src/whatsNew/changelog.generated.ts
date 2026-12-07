@@ -15,6 +15,10 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Admin accounts show unlimited credits.** Signed in with a DSEcon Mentor admin account, Settings → AI and the AI chip
+  say **Admin account: unlimited credits** instead of a balance (which read 0 before the first job), with no Buy
+  credits and no "running low" warning. Jobs on such an account were never refused for credits.
+  <!-- zh: **管理員帳戶顯示不限點數。** 以 DSEcon Mentor 管理員帳戶登入時，「設定 → AI」及 AI 標籤會顯示 **管理員帳戶：不限點數**，不再顯示結餘（第一次使用前會顯示 0），亦不會顯示「購買點數」或「點數快將用完」。這類帳戶的工作從來不會因點數不足而被拒。 -->
 - **Long questions in the Past paper bank (once they are published).** When the bank adds
   Paper 2 questions, an **MC | LQ** switch appears beside By topic / By year: LQ lists the
   long questions topic by topic, each with its marks and its parts as the paper numbers them

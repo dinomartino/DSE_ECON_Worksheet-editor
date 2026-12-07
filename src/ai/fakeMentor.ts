@@ -32,6 +32,8 @@ export interface FakeMentorOptions {
   deadline?: boolean;
   /** `/ai/credits` says the trial was refused and the balance is this (may be below zero). */
   trialRefused?: boolean;
+  /** `/ai/credits` says `unlimited: true` (an admin account, CONTRACT v1.9). */
+  unlimited?: boolean;
   /** An older Mentor (before v1.4): `/ai/credits` has `packs` but no `buy`. */
   noBuy?: boolean;
   /** An older Mentor (before v1.6): one model for every job, `/ai/credits` has no `models`. */
@@ -126,6 +128,7 @@ export function fakeMentor(opts: FakeMentorOptions = {}) {
       return json(200, {
         status: opts.status ?? 'on',
         balance: state.credits,
+        ...(opts.unlimited ? { unlimited: true } : {}),
         trial: opts.trialRefused ? { credits: 0, refused: true } : { credits: 500, grantedAt: '2026-11-23T09:58:01.000Z', refused: false },
         month: { spent: 0, cap: 20000, resetsAt: '2026-11-30T16:00:00.000Z' },
         model: 'gemini-4-hydrogen',

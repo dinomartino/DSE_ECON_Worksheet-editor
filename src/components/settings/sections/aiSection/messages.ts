@@ -115,6 +115,8 @@ export const AI_SECTION_MESSAGES = defineMessages({
     zh: '因退款或爭議，你的點數結餘已低於零。請購買點數以繼續。',
   },
   mentorNoTrial: { en: 'No free trial on this account.', zh: '這個帳戶沒有免費試用。' },
+  /** An admin account (CONTRACT v1.9, k-0769): shown instead of the credits left. */
+  mentorUnlimited: { en: 'Admin account: unlimited credits', zh: '管理員帳戶：不限點數' },
   mentorRevokeFailed: {
     en: 'Signed out on this computer, but DSEcon Mentor couldn’t be reached, so the sign-in still works there. To end it, open your account and press Sign out under “Econ Studio sign-ins”.',
     zh: '已在這部電腦登出，但未能連上 DSEcon Mentor，所以這次登入在 Mentor 仍然有效。如要結束，請打開你的帳戶，在「Econ Studio 登入」下按「登出」。',

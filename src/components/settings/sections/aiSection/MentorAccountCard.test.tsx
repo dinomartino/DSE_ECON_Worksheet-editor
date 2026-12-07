@@ -133,6 +133,24 @@ describe('MentorAccountCard', () => {
     expect(zh(card({ ...SIGNED_IN, account: { ...SIGNED_IN.account!, credits: -1, trialRefused: true } }))).toContain('這個帳戶沒有免費試用');
   });
 
+  it('an admin account (CONTRACT v1.9, k-0769): unlimited instead of the credits left, no buying, in both languages', () => {
+    const admin = (credits: number, buy?: MentorBuy) => card({ ...SIGNED_IN, account: { ...SIGNED_IN.account!, credits, unlimited: true, ...(buy ? { buy } : {}) } });
+    for (const el of [admin(0), admin(-3), admin(992.3, FAKE_BUY)]) {
+      const html = renderToStaticMarkup(el);
+      expect(html).toContain('data-mentor-unlimited');
+      expect(html).toContain('Admin account: unlimited credits');
+      expect(html).not.toContain('credits left');
+      expect(html).not.toContain('Buy credits');
+      expect(html).not.toContain('Credit packs');
+      expect(html).not.toContain('data-mentor-negative');
+      expect(html).toContain('Sign out');
+    }
+    const zhHtml = zh(admin(0));
+    expect(zhHtml).toContain('管理員帳戶：不限點數');
+    expect(zhHtml).not.toContain('尚餘');
+    expect(renderToStaticMarkup(card(SIGNED_IN))).not.toContain('data-mentor-unlimited');
+  });
+
   it("Mentor's v1.3 errors read in 中文 too", () => {
     const relay = (status: number, body: Record<string, unknown>) => describeHttpError('mentor', status, body, new Headers(), {});
     const cases = [

@@ -125,6 +125,7 @@ type UiMessages = ReturnType<typeof useMessages<typeof AI_UI_MESSAGES>>;
 export function chipLabel(chip: AiChip, m: UiMessages, lang: string): string {
   switch (chip.kind) {
     case 'credits':
+      if (chip.unlimited) return m.chipUnlimited;
       return chip.credits === null ? m.chipChecking : m.chipCredits(formatCredits(chip.credits, lang));
     case 'ownKey':
       return chip.local ? m.chipLocal(chip.name) : m.chipOwnKey(chip.name);
@@ -136,10 +137,10 @@ export function chipLabel(chip: AiChip, m: UiMessages, lang: string): string {
 function chipTitle(chip: AiChip, m: UiMessages, s: ReturnType<typeof useMessages<typeof AI_SECTION_MESSAGES>>, lang: string): string {
   switch (chip.kind) {
     case 'credits': {
-      const lines: string[] = [m.chipTitleCredits];
+      const lines: string[] = [chip.unlimited ? s.mentorUnlimited : m.chipTitleCredits];
       if (chip.stopped) lines.push(chip.stopped === 'paused' ? s.mentorPaused : s.mentorOff);
       if (chip.tone === 'out') lines.push(m.chipTitleOut);
-      else if (chip.credits !== null && chip.credits < chip.low) lines.push(m.chipTitleLow(formatCredits(chip.low, lang)));
+      else if (!chip.unlimited && chip.credits !== null && chip.credits < chip.low) lines.push(m.chipTitleLow(formatCredits(chip.low, lang)));
       return lines.join('\n');
     }
     case 'ownKey':
