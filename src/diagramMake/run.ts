@@ -133,13 +133,30 @@ function counting(client: AiClient): { client: AiClient; take(): number | undefi
   };
 }
 
+/** The three groups of a run, in order (plan §3): calls of one kind back to back reuse their cached instructions. */
+export type JobGroup = 'pictures' | 'figures' | 'answers';
+export const groupOf = (job: Job): JobGroup => (job.kind === 'recreate' ? 'pictures' : job.kind === 'answer' ? 'answers' : 'figures');
+const GROUP_RANK: Record<JobGroup, number> = { pictures: 0, figures: 1, answers: 2 };
+
 /**
- * `prior`: proposals from an earlier run of the same question (Continue after a stop or a top-up):
- * a job drawn on one of them reads it; only the triage's jobs are run.
+ * One question's jobs in its own order; several questions' (the whole paper, step 2) grouped:
+ * every picture first, then every missing figure and model diagram (the diagram maker's calls),
+ * then every answer drawing, each group in paper order. A drawing always comes after what it
+ * goes on, since that is a picture copy or a missing figure.
+ */
+export function runOrder(triages: readonly Triage[]): Job[] {
+  if (triages.length === 1) return [...triages[0].jobs];
+  const all = triages.flatMap((t, q) => t.jobs.map((job, i) => ({ job, q, i })));
+  return all.sort((a, b) => GROUP_RANK[groupOf(a.job)] - GROUP_RANK[groupOf(b.job)] || a.q - b.q || a.i - b.i).map((x) => x.job);
+}
+
+/**
+ * `prior`: proposals from an earlier run (Continue after a stop or a top-up, or kept from an
+ * earlier day): a job drawn on one of them reads it; only the triages' jobs are run.
  */
 export async function runJobs(
   worksheet: Worksheet,
-  triage: Triage,
+  triages: Triage | readonly Triage[],
   sides: readonly Side[],
   deps: MakeDeps,
   signal: AbortSignal,
@@ -150,12 +167,14 @@ export async function runJobs(
   const counter = counting(deps.client);
   const engine = { client: counter.client, preset: deps.preset };
   const byJob = new Map<string, Proposal>(prior.map((p) => [p.job.id, p]));
-  const proposals: Proposal[] = triage.jobs.map((job) => {
+  const list = Array.isArray(triages) ? (triages as readonly Triage[]) : [triages as Triage];
+  const proposals: Proposal[] = runOrder(list).map((job) => {
     const p: Proposal = { job, state: 'waiting', findings: [] };
     byJob.set(job.id, p);
     return p;
   });
-  const question = worksheet.questions.find((q) => q.id === triage.questionId);
+  const questionOf = (job: Job): Question | undefined => worksheet.questions.find((q) => q.id === job.questionId);
+  let question: Question | undefined;
   let fatal: AiErrorInfo | undefined;
 
   const settle = (p: Proposal, next: Partial<Proposal>) => {
@@ -170,6 +189,7 @@ export async function runJobs(
   };
 
   for (const p of proposals) {
+    question = questionOf(p.job);
     if (fatal || signal.aborted || !question) {
       p.state = 'notRun';
       onUpdate({ ...p });
@@ -186,7 +206,8 @@ export async function runJobs(
     } catch {
       failWith(p, aiErrorInfo('badOutput', deps.preset.id));
     }
-    if (signal.aborted && p.state === 'running') settle(p, { state: 'notRun' });
+    // Stopped: the call in progress was cut (charged only for what it used), so it is not made yet, not a failure.
+    if (signal.aborted && (p.state === 'running' || (p.state === 'error' && !p.error?.fatal))) settle(p, { state: 'notRun', error: undefined });
   }
   return { proposals, ...(fatal ? { fatal } : {}) };
 

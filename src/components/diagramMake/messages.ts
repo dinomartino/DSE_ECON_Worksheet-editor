@@ -37,10 +37,71 @@ export const MAKE_MESSAGES = defineMessages({
     zh: '「繼續」只會製作尚未完成的圖表，已完成的不會再次傳送。',
   },
   close: { en: 'Close', zh: '關閉' },
-  closeDrops: { en: 'Close drops the proposals you have not accepted.', zh: '關閉後，未接受的建議會被捨棄。' },
+  keptNote: {
+    en: 'Diagrams you have not decided on stay with this paper on this computer for 7 days; the mark on the question opens them again.',
+    zh: '未決定的圖表會在這部電腦上隨此試卷保留 7 天；按題目上的標記即可再次開啟。',
+  },
+  discardRest: { en: 'Discard the rest', zh: '捨棄其餘' },
+  allQuestions: { en: '← All questions', zh: '← 所有題目' },
   acceptAll: { en: (n: number) => `Accept all without problems (${n})`, zh: (n: number) => `接受所有沒有問題的圖表（${n}）` },
   usedCredits: { en: (n: string) => `Used ${n} credits.`, zh: (n: string) => `已用 ${n} 點。` },
   leftAlone: { en: 'Left alone', zh: '不作處理' },
+
+  // The whole paper (step 2)
+  paperVerbLabel: { en: 'Make diagrams for the whole paper', zh: '為整份試卷製作圖表' },
+  paperCommand: { en: '✦ Make diagrams for the whole paper', zh: '✦ 為整份試卷製作圖表' },
+  paperVerbNothing: { en: 'Nothing in this paper calls for a diagram', zh: '此試卷沒有需要繪製的圖表' },
+  paperSends: {
+    en: (provider: string) => `Sends each question, its answers and its pictures to ${provider}, one at a time, after you confirm the list`,
+    zh: (provider: string) => `確認清單後，逐題把題目、答案及圖片傳送至 ${provider}`,
+  },
+  paperHeading: { en: 'Diagrams for the whole paper', zh: '整份試卷的圖表' },
+  paperSummary: { en: (n: number, total: number) => `Make diagrams in ${n} of ${total} questions:`, zh: (n: number, total: number) => `為 ${total} 題中的 ${n} 題製作圖表：` },
+  paperNothing: {
+    en: 'Nothing in this paper calls for a diagram: no picture of one, no figure the words point at, and no answer that draws. No credits were used.',
+    zh: '此試卷沒有需要繪製的圖表：沒有圖表的圖片、沒有文字提及而欠缺的圖，亦沒有需要繪圖的答案。沒有使用點數。',
+  },
+  countPictures: { en: (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'} to turn into diagrams`, zh: (n: number) => `${n} 張圖片轉為圖表` },
+  countFigures: { en: (n: number) => `${n} missing ${n === 1 ? 'figure' : 'figures'}`, zh: (n: number) => `${n} 個欠缺的圖` },
+  countAnswers: { en: (n: number) => `${n} answer ${n === 1 ? 'diagram' : 'diagrams'}`, zh: (n: number) => `${n} 個答案圖表` },
+  questionLabel: { en: (n: number) => `Question ${n}`, zh: (n: number) => `第 ${n} 題` },
+  untickHint: { en: 'Untick a question to leave it out. Nothing is sent until you press Make.', zh: '取消剔選即可略過該題。按「製作」之前不會傳送任何內容。' },
+  keptRow: {
+    en: (n: number) => `${n} from an earlier run still to review, so it is unticked`,
+    zh: (n: number) => `有 ${n} 個較早製作的圖表待檢視，故未剔選`,
+  },
+  open: { en: 'Open', zh: '開啟' },
+  makeIn: { en: (n: number) => `Make diagrams in ${n} ${n === 1 ? 'question' : 'questions'}`, zh: (n: number) => `為 ${n} 題製作圖表` },
+  mayCover: {
+    en: (credits: string, k: number, n: number) => `Your ${credits} credits may cover about ${k} of the ${n} questions. It stops cleanly when credits run out and keeps what is finished.`,
+    zh: (credits: string, k: number, n: number) => `你的 ${credits} 點或只足夠約 ${n} 題中的 ${k} 題。點數用完時會停止，並保留已完成的圖表。`,
+  },
+  groupPictures: {
+    en: (done: number, total: number) => `Turning pictures into diagrams: ${done} of ${total}…`,
+    zh: (done: number, total: number) => `正在把圖片轉為圖表：第 ${done} 個（共 ${total} 個）…`,
+  },
+  groupFigures: {
+    en: (done: number, total: number) => `Drawing figures and model diagrams: ${done} of ${total}…`,
+    zh: (done: number, total: number) => `正在繪製圖及參考圖表：第 ${done} 個（共 ${total} 個）…`,
+  },
+  groupAnswers: {
+    en: (done: number, total: number) => `Drawing answers on figures: ${done} of ${total}…`,
+    zh: (done: number, total: number) => `正在圖上繪製答案：第 ${done} 個（共 ${total} 個）…`,
+  },
+  groupNote: {
+    en: 'Pictures first, then figures, then answers: calls of one kind in a row cost less. A question’s diagrams are ready to review once its last one is made.',
+    zh: '先處理圖片，再繪圖，最後繪製答案：同類工作接連處理，點數較少。某題的最後一個圖表完成後，即可檢視該題。',
+  },
+  rowToReview: { en: (n: number) => `${n} to review`, zh: (n: number) => `${n} 個待檢視` },
+  rowNotDrawn: { en: (n: number) => `${n} not drawn`, zh: (n: number) => `${n} 個未能繪製` },
+  rowLeft: { en: (n: number) => `${n} not made yet`, zh: (n: number) => `${n} 個尚未製作` },
+  rowDone: { en: 'Decided', zh: '已處理' },
+  rowWaiting: { en: 'Waiting', zh: '等候中' },
+  rowWorking: { en: 'Working…', zh: '處理中…' },
+
+  // The mark on the page
+  mark: { en: (n: number) => `${n} ${n === 1 ? 'diagram' : 'diagrams'} to review`, zh: (n: number) => `${n} 個圖表待檢視` },
+  markTitle: { en: 'Open the diagrams Make diagrams made for this question', zh: '開啟為此題製作的圖表' },
 
   // A card
   kindRecreate: { en: 'Picture → editable diagram', zh: '圖片 → 可編輯圖表' },

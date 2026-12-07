@@ -776,21 +776,25 @@ Invariants:
 - Nothing reaches the document before Replace; Replace is one `commit`, refused when the picture changed (`stampOf`); the picture is kept whole and never printed.
 - No file here edits `src/diagramGen/`; it reuses its spec, compiler and drawing checks.
 
-## diagramMake — ✦ Make the diagrams for a question (k-0764; develop builds only)
+## diagramMake — ✦ Make the diagrams for a question or the whole paper (k-0764; develop builds only)
 
-One click reads a question with no AI, then runs the three engines above in order and shows each diagram as a proposal. Design and the live results: `docs/design/make-diagrams.md`.
+One click reads a question (or every question) with no AI, then runs the three engines above in order and shows each diagram as a proposal. Design and the live results: `docs/design/make-diagrams.md`.
 
 - `src/diagramMake/cues.ts:asksForDiagram` · `:asksToDrawWhole` · `:answerDescribesDrawing` · `:answerNamesDiagram` · `:figureMention` — the cue words (English and 中文)
 - `src/diagramMake/triage.ts:triageQuestion` — the free reading: every picture of its own → `recreate` (screened ones skipped); a figure the words name that the question lacks → `figure`; a part asking for a drawing → `answer` on the figure it reads (own, parent, stem) or `model` (none, or "with the aid of a diagram"); several parts on one figure → copies (k-0654 4a); a Lorenz/flow/chart figure → `model` drawn whole (`referenceId`)
-- `src/diagramMake/run.ts:runJobs` — one call at a time: `recreateDiagram`, `generateDiagram` (missing figure: `:figureNote`; model answer: `:MODEL_NOTE`, a scene's `given` = the starting position, else the base then `drawAnswer`; `:WHOLE_NOTE`), `drawAnswer`; a fatal error stops the run, the rest `notRun`; `prior` = Continue
+- `src/diagramMake/run.ts:runOrder` — the whole paper's jobs grouped: every picture, then every missing figure and model diagram, then every answer drawing, each in paper order (cache; a drawing always after its base)
+- `src/diagramMake/run.ts:runJobs` — one call at a time (one question, or several triages grouped by `runOrder`): `recreateDiagram`, `generateDiagram` (missing figure: `:figureNote`; model answer: `:MODEL_NOTE`, a scene's `given` = the starting position, else the base then `drawAnswer`; `:WHOLE_NOTE`), `drawAnswer`; a fatal error stops the run, the rest `notRun`; `prior` = Continue
 - `src/diagramMake/checks.ts:checkDrawnAnswer` — k-0654's label and direction checks on a scene's own answer layer
 - `src/diagramMake/write.ts:writeProposal` — each write checked against its stamp (`replacePicture`, `insertFigure` under the naming paragraph, `answerOnDiagram` = k-0654's accept, `answerOnJob` on an earlier proposal's block, `model` = end of the part's answer)
 - `src/diagramMake/estimate.ts:triageEstimate` — each job at its engine's own cold price
-- UI: `src/components/diagramMake/makeStore.ts:useMakeDiagrams` (run, stop, `continueRun`, accept = one commit with its base, `acceptAll`, discard with dependents; `openCanvas`) · `src/components/diagramMake/MakeDialog.tsx:MakeDialog` (hidden, not closed, while Accept and edit's editor is open) · `src/assist/verbs/makeDiagrams.ts:makeDiagramsVerb` (✦ AI, one question) · ⌘K `more:makeDiagrams`; words `src/components/diagramMake/messages.ts:MAKE_MESSAGES`
+- UI: `src/components/diagramMake/makeStore.ts:useMakeDiagrams` (the open paper's `runs` per question, one `batch` at a time, the `view`: a question or the whole paper; `startPaper` = the confirm list, `runPaper`, stop, `continueRun` of what is in view, accept = one commit with its base, `acceptAll`, discard with dependents, `discardRest`; `state` = the question view; `openCanvas`) · `src/components/diagramMake/MakeDialog.tsx:MakeDialog` (question cards, the paper's confirm list and its run; hidden, not closed, while Accept and edit's editor is open) · `src/components/diagramMake/MakeReviewMark.tsx:MakeReviewMark` ("✦ N diagrams to review" on the page, from `src/components/preview/Preview.tsx`) · `src/assist/verbs/makeDiagrams.ts:makeDiagramsVerb` (✦ AI, one question) · `src/assist/verbs/makeDiagrams.ts:makePaperDiagramsVerb` (✦ AI, the whole paper) · ⌘K `more:makeDiagrams`, `more:makeDiagramsPaper`; words `src/components/diagramMake/messages.ts:MAKE_MESSAGES`
+- `src/components/diagramMake/keptProposals.ts:createKeptStore` — undecided proposals kept per paper on this computer for `KEEP_DAYS` (IndexedDB `econ-make-diagrams`, outside the file); `:readKept` drops old or unreadable questions one by one
 
 Invariants:
 - Hidden outside develop builds and with the studio switch off (`src/components/diagramMake/makeStore.ts:makeOn`).
 - Nothing reaches the document before Accept; a drawing on an earlier proposal is accepted and discarded with it.
+- Kept proposals never go in the paper file; a kept one whose source changed is refused at Accept (its stamp), never forced in.
+- Stop cuts the call in progress: that job is `notRun` (not an error), and Continue makes only `notRun` and `error` jobs.
 - No new stored field and no prompt change: each engine's fixed system prompt is used as it is (cache), the per-question words ride in its payload.
 
 ## mcp — Your AI app: a local MCP server (k-0759; develop builds only)

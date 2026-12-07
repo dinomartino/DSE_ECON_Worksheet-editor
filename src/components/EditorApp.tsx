@@ -54,7 +54,7 @@ import { RecreateDialog } from '@/components/diagramRecreate/RecreateDialog';
 import { useRecreate } from '@/components/diagramRecreate/recreateStore';
 import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
 import { MakeDialog } from '@/components/diagramMake/MakeDialog';
-import { useMakeDiagrams } from '@/components/diagramMake/makeStore';
+import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
 const openBank = () => useBankSession.getState().openBank();
@@ -187,7 +187,7 @@ export function EditorApp({
     [],
   );
   // ✦ Make diagrams (k-0764): "Accept and edit" opens the written diagram; the dialog waits behind it.
-  const makeOpen = useMakeDiagrams((st) => st.state.phase !== 'idle');
+  const makeOpen = useMakeDiagrams((st) => st.view !== null);
   useEffect(
     () =>
       useMakeDiagrams.subscribe((st, prev) => {
@@ -495,6 +495,10 @@ export function EditorApp({
   // The bank indexes this paper's autosaves late (the editor never shows its own rows):
   // let go on leaving or switching papers, so the start screen and 題庫 see the last save.
   const openId = worksheet.id;
+  // ✦ Make diagrams (k-0764): the proposals this paper's runs left undecided come back (7 days, this computer).
+  useEffect(() => {
+    if (makeOn()) useMakeDiagrams.getState().load(openId);
+  }, [openId]);
   useEffect(() => {
     holdBankDocument(openId);
     return () => holdBankDocument(undefined);
