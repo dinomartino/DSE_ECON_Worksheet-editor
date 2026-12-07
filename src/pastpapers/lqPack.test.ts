@@ -13,7 +13,12 @@ import { copyIntoMyBank, emptyPaperFor, insertIntoOpen } from './actions';
 import { createPastPaperBank, listedTopics, loadManifest, type Deps } from './bank';
 import { cacheKey, createMemoryCache } from './cache';
 import { planCopies } from './copy';
-import { copyKey, heldBy, leavesHeld, leafRoots } from './identity';
+import { copyKey, heldBy, leavesHeld, leafRoots, partLettersByTag, wholeQuestionParts } from './identity';
+import { BANK_ANSWER_GRAPH, withWritingRoom } from './writingRoom';
+import { resolveAnswerKeyLayout } from '@/model/answerKeyLayout';
+import { isUnchangedPastPaperCopy } from '@/library/pastPaperCopies';
+import { pastPaperPreviewHtml, schemeFacts } from '@/components/pastpapers/pastPaperPreview';
+import { REFLOW_WIDTH, sheetScale } from '@/components/pastpapers/PastPaperSheet';
 import {
   excerptParts,
   matchItem,
@@ -256,6 +261,136 @@ describe('taking long questions out', () => {
     expect(await copyIntoMyBank([q4a], { store })).toMatchObject({ copied: 1, already: 0 });
     expect(await copyIntoMyBank([q4bc, q4a], { store })).toMatchObject({ copied: 1, already: 1 });
     expect([...map.values()][0].questions).toHaveLength(2);
+  });
+});
+
+describe('writing room on insert (design § 3.2 item 4)', () => {
+  const para = (id: string, en: string, zh = '') => ({ kind: 'paragraph' as const, id, text: { en: en ? [{ text: en }] : [], zh: zh ? [{ text: zh }] : [] } });
+  const asked = (en: string, zh = ''): StructuredQuestion =>
+    ({ id: 'q', type: 'structured', marks: 0, blocks: [para('s', 'Stem.')], parts: [{ id: 'p', blocks: [para('pa', en, zh)], marks: 4 }] }) as unknown as StructuredQuestion;
+  const roomOf = (q: StructuredQuestion) => (withWritingRoom(q) as StructuredQuestion).parts[0];
+
+  it('gives each marked leaf dotted lines from its marks: a part, a sub-part, an essay', () => {
+    const q4bc = withWritingRoom(byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)').question) as StructuredQuestion;
+    // 2 marks → 5 lines, 3 → 7 (the seeded sample's rhythm, `answerSpaceFor`).
+    expect(q4bc.parts.map((p) => p.answerSpace)).toEqual([5, 7]);
+    const q5 = withWritingRoom(byKey(lqItems('types-of-market-structures'), 'DSE2091/P2/Q5(b)(ii)').question) as StructuredQuestion;
+    expect(q5.parts[0].answerSpace).toBeUndefined();
+    expect(q5.parts[0].subParts!.map((sub) => sub.answerSpace)).toEqual([7]);
+    const q3 = withWritingRoom(byKey(lqItems('efficiency'), 'DSE2091/P2/Q3').question) as StructuredQuestion;
+    expect(q3.parts).toHaveLength(0);
+    expect(q3.answerSpace).toBe(11);
+  });
+
+  it('a group of sub-parts under one marks label gets its room after the group', () => {
+    const group = {
+      id: 'g', type: 'structured', marks: 0, blocks: [],
+      parts: [{ id: 'p', marks: 5, blocks: [para('pa', 'Explain.')], subParts: [{ id: 's1', blocks: [para('a', 'One.')] }, { id: 's2', blocks: [para('b', 'Two.')] }] }],
+    } as unknown as StructuredQuestion;
+    const part = roomOf(group);
+    expect(part.answerSpace).toBe(10);
+    expect(part.subParts!.every((sub) => sub.answerSpace === undefined)).toBe(true);
+  });
+
+  it('blank axes, no titles, where a part asks for a diagram of the student’s own; none for a printed figure or “without”', () => {
+    expect(roomOf(asked('With the aid of a diagram, explain the effect on price.')).answerGraph).toEqual(BANK_ANSWER_GRAPH);
+    expect(BANK_ANSWER_GRAPH).toEqual({ lines: 16, width: 'half', showOrigin: true });
+    expect(roomOf(asked('', '試以圖解釋價格的變動。')).answerGraph).toEqual(BANK_ANSWER_GRAPH);
+    expect(roomOf(asked('With the aid of Figure 2, explain the effect on price.')).answerGraph).toBeUndefined();
+    expect(roomOf(asked('Explain, without using a diagram, the effect on price.')).answerGraph).toBeUndefined();
+    expect(roomOf(asked('Explain the effect on price.')).answerGraph).toBeUndefined();
+    // The fixture's essay works on its own Figure 1: lines, no axes.
+    expect((withWritingRoom(byKey(lqItems('efficiency'), 'DSE2091/P2/Q3').question) as StructuredQuestion).answerGraph).toBeUndefined();
+  });
+
+  it('keeps room a question already has, gives none to a leaf with no marks, and leaves MC alone', () => {
+    const own = asked('With the aid of a diagram, explain.');
+    own.parts[0].answerSpace = 3;
+    own.parts[0].answerGraph = { lines: 8 };
+    expect(roomOf(own)).toMatchObject({ answerSpace: 3, answerGraph: { lines: 8 } });
+    const unmarked = asked('Explain.');
+    delete unmarked.parts[0].marks;
+    expect(withWritingRoom(unmarked)).toBe(unmarked);
+    const mc = topicOf(mcEntry('opportunity-cost')).items[0].question;
+    expect(withWritingRoom(mc)).toBe(mc);
+  });
+
+  it('goes in with the copy only when asked, and the copy still counts as the past paper’s own question', () => {
+    useWorksheetStore.getState().replaceWorksheet(emptyPaperFor('paper2', 'P2'));
+    const q4bc = byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)');
+    insertIntoOpen([q4bc], () => '', { writingRoom: true });
+    const [copy] = useWorksheetStore.getState().worksheet.questions as StructuredQuestion[];
+    expect(copy.parts.map((p) => p.answerSpace)).toEqual([5, 7]);
+    expect(isUnchangedPastPaperCopy(copy)).toBe(true);
+    // The bank's own question is never written.
+    expect((q4bc.question as StructuredQuestion).parts.every((p) => p.answerSpace === undefined)).toBe(true);
+    useWorksheetStore.getState().replaceWorksheet(emptyPaperFor('paper2', 'P2'));
+    insertIntoOpen([q4bc], () => '');
+    expect((useWorksheetStore.getState().worksheet.questions[0] as StructuredQuestion).parts.every((p) => p.answerSpace === undefined)).toBe(true);
+  });
+});
+
+describe('a paper of long questions opens its key in the HKEAA style (design § 3.2 item 10)', () => {
+  it('New Paper 2, and a worksheet of long questions only: the hkeaa preset, a Marks column', () => {
+    for (const paper of [emptyPaperFor('paper2', 'P2'), emptyPaperFor('classroom', 'W', { lq: true })]) {
+      expect(paper.answerKeyLayout).toEqual({ preset: 'hkeaa' });
+      expect(resolveAnswerKeyLayout(paper.answerKeyLayout)).toMatchObject({ preset: 'hkeaa', lqLayout: 'marksColumn' });
+    }
+  });
+
+  it('a Paper 1 and a worksheet with MC keep the Classic key (no field)', () => {
+    expect(emptyPaperFor('paper1', 'P1').answerKeyLayout).toBeUndefined();
+    expect(emptyPaperFor('classroom', 'W').answerKeyLayout).toBeUndefined();
+    expect(emptyPaperFor('paper1', 'P1', { lq: true }).answerKeyLayout).toBeUndefined();
+  });
+});
+
+describe('the long-question card (design § 3.2 item 2)', () => {
+  it('says which excerpts are part of a bigger question, from the index', () => {
+    const letters = partLettersByTag(manifest.lq!.search!);
+    expect([...letters.get('DSE2090/P2/Q4')!].sort()).toEqual(['a', 'b', 'c']);
+    expect(wholeQuestionParts(byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').source, letters)).toBe(3);
+    expect(wholeQuestionParts(byKey(lqItems('types-of-market-structures'), 'DSE2090/P2/Q4(b),(c)').source, letters)).toBe(3);
+    // A whole question, MC, and an excerpt whose question the index knows no other part of: nothing to say.
+    expect(wholeQuestionParts(byKey(lqItems('efficiency'), 'DSE2091/P2/Q3').source, letters)).toBeUndefined();
+    expect(wholeQuestionParts(topicOf(mcEntry('opportunity-cost')).items[0].source, letters)).toBeUndefined();
+    expect(wholeQuestionParts(byKey(lqItems('types-of-market-structures'), 'DSE2091/P2/Q5(b)(ii)').source, letters)).toBeUndefined();
+    expect(wholeQuestionParts({ tag: 'DSE2090/P2/Q4', parts: ['a'] }, new Map())).toBeUndefined();
+  });
+
+  it('opens the marking scheme as the teacher version prints it, folded by default', () => {
+    const q3 = byKey(lqItems('efficiency'), 'DSE2091/P2/Q3');
+    const doc = topicOf(lqEntry('efficiency')).doc;
+    const student = pastPaperPreviewHtml(q3, doc, 'en')!.html;
+    const teacher = pastPaperPreviewHtml(q3, doc, 'en', { scheme: true })!.html;
+    expect(student).toContain('With the aid of Figure 1');
+    expect(student).not.toContain('Correct quota line');
+    expect(teacher).toContain('With the aid of Figure 1');
+    expect(teacher).toContain('Correct quota line');
+    expect(pastPaperPreviewHtml(q3, doc, 'zh', { scheme: true })!.html).toContain('正確的配額線');
+  });
+
+  it('names a leaf whose scheme adds up to other than its marks, as HKEAA printed it (never corrected)', () => {
+    // DSE2091/P2/Q3: 7 points of 1 mark against "(6 marks)" (as DSE2014/P2/Q3 is).
+    expect(schemeFacts(byKey(lqItems('efficiency'), 'DSE2091/P2/Q3'))).toEqual({ teacher: true, mismatches: [{ label: '', scheme: 7, printed: 6 }] });
+    expect(schemeFacts(byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)'))).toEqual({ teacher: true, mismatches: [] });
+    expect(schemeFacts(topicOf(mcEntry('opportunity-cost')).items[0])).toBeUndefined();
+  });
+
+  it('a narrow card reads the paper at its own type size; a wide one keeps the page, as before', () => {
+    const page = 600;
+    expect(sheetScale(390 - 68, page)).toBe(1);
+    expect(sheetScale(REFLOW_WIDTH, page)).toBe(1);
+    // From 580 px up: the page scaled to fit, never under 72% (unchanged).
+    expect(sheetScale(580, page)).toBeCloseTo(580 / 600);
+    expect(sheetScale(700, page)).toBe(1);
+    expect(sheetScale(0, page)).toBe(0);
+    // From 580 px up it is exactly the old rule.
+    for (const width of [580, 600, 640, 900]) expect(sheetScale(width, page)).toBe(Math.min(1, Math.max(0.72, width / page)));
+    // No jump as a card narrows past the reflow width: one pixel never moves the text size by 1%.
+    for (let width = 700; width > 300; width -= 1) {
+      expect(Math.abs(sheetScale(width, page) - sheetScale(width - 1, page))).toBeLessThan(0.01);
+    }
   });
 });
 

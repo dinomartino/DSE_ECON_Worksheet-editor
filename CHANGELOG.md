@@ -30,6 +30,16 @@ a version heading is edited afterwards.
   **New Paper 2** is offered for them. Their marks and marking schemes will be HKEAA's
   official ones only. Nothing changes until the bank publishes them.
   <!-- zh: **歷屆試題庫加入長題目（待發布後）。** 題庫發布卷二題目後，「按課題／按年份」旁會出現 **MC | LQ** 切換：LQ 按課題列出長題目，每題顯示分數，出處行保留原卷分題編號（第 4(b)、(c) 題）。搜尋會讀取每個分題，**分 ≤** 可篩出較短的題目。同一題分屬不同課題的分題可各自加入試卷，亦可用 **新 Paper 2**。長題目的分數及評卷參考只會採用香港考評局的官方版本。題庫發布前一切不變。 -->
+- **Long questions from the Past paper bank: their marking scheme, room to write, and the HKEAA key.**
+  Each long question's card has a **Marking scheme** button: it shows the official answers and
+  marking scheme under each part, as your teacher version will print them, and flags a part
+  whose scheme adds up to more or less than its marks. A card says when it is only part of a
+  question ("part of a 3-part question"). Questions go into your paper with dotted lines
+  from their marks, and blank axes where a part asks for a diagram (untick **Answer space** to
+  leave them out). A new Paper 2 made from them opens its marking scheme in the HKEAA style,
+  with a Marks column. On an iPhone or iPad the questions read at full size, and a long
+  question's bar stays in view as you scroll.
+  <!-- zh: **歷屆試題庫的長題目：評卷參考、答題空間及考評局格式答案。** 每張長題目卡新增 **評卷參考** 按鈕，在每個分題下顯示官方答案及評卷參考，與教師版所印的相同；分題的評卷參考合計與分數不符時會標示出來。卡片亦會註明是否只節錄題目的部分分題（「全題共 3 個分題，此為其中部分」）。題目放入試卷時會按分數加上虛線，分題要求以圖解釋時加上空白坐標軸（取消剔選 **答題空間** 即不加）。以這些題目新增的 Paper 2，評卷參考會以考評局格式（右方分數欄）開啟。在 iPhone 或 iPad 上，題目以原大顯示，捲動時長題目的標題列會保持可見。 -->
 - **Choose a paper's topics.** New worksheet, Document setup → Paper plan (⌘K → Topics) and a paper set's
   Set details now have a **Topics** field: tick whole topics A–J and the electives, or open a
   topic to pick its sub-topics, with quick picks **All topics**, **Compulsory Part** and

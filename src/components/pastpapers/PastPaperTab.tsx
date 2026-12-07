@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { revealQuestion } from '@/components/bank/page/bankReturn';
 import type { Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
@@ -8,7 +8,7 @@ import { notify } from '@/store/notices';
 import { PastPaperArrange, type ArrangeAddOptions } from './PastPaperArrange';
 import { escapeClears } from '@/components/bank/escapeClears';
 import { useMessages } from '@/i18n/language';
-import { heldBy, leavesHeld } from '@/pastpapers/identity';
+import { heldBy, leavesHeld, partLettersByTag, wholeQuestionParts } from '@/pastpapers/identity';
 import { emptyPaperFor, insertIntoOpen, sourceChoiceDecides } from '@/pastpapers/actions';
 import { PAST_PAPER_SETTINGS } from '@/pastpapers/config';
 import { printsQuestionSources, questionSourceFormat, withQuestionSourceFormat, withQuestionSources } from '@/render/questionSource';
@@ -25,7 +25,8 @@ import { BankStateNote, ExamChips, KindSwitch, MarksSelect, SearchGlyph } from '
 import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { PastPaperSheet } from './PastPaperSheet';
 import { ViewSwitch } from './PastPaperYearPicker';
-import { answerLetter } from './pastPaperPreview';
+import { answerLetter, schemeFacts } from './pastPaperPreview';
+import { LqCardNotes, SchemeButton } from './PastPaperLqCard';
 import { usePastPaperBrowse } from './usePastPaperBrowse';
 
 /**
@@ -60,6 +61,17 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
     setBankSettings({ sourceFormat: next });
     if (!decides && !readOnly) commit((draft) => withQuestionSourceFormat(draft, next));
   };
+  // Long questions go in with writing room (design § 3.2 item 4), the screen's remembered switch.
+  const writingRoom = bankSettings.writingRoom;
+  const [schemesOpen, setSchemesOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleScheme = (key: string) =>
+    setSchemesOpen((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  const lqSearch = browse.bank.manifest?.lq?.search;
+  const partLetters = useMemo(() => partLettersByTag(lqSearch ?? []), [lqSearch]);
   // Topic names and sources are paper words: the document's language, not the interface's.
   // A bilingual paper lists both names, as the sidebar's own topic rows do (`wide`).
   const name = (t: { title: { en: string; zh: string } }, room: 'tight' | 'wide' = 'tight') => packName(t.title, language, room);
@@ -87,12 +99,13 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
   const addFromArrange = (items: PastPaperItem[], done: () => void, { to, name, showSources, sourceFormat: fmt, topics }: ArrangeAddOptions = {}) => {
     if (to?.startsWith('new:')) {
       if (!onNewWorksheet) return;
-      onNewWorksheet(emptyPaperFor(to === 'new:paper1' ? 'paper1' : 'classroom', name ?? m.newName));
+      const kind = to === 'new:paper1' ? 'paper1' : to === 'new:paper2' ? 'paper2' : 'classroom';
+      onNewWorksheet(emptyPaperFor(kind, name ?? m.newName, { lq: items.every((item) => item.question.type === 'structured') }));
     } else if (readOnly) {
       notify({ tone: 'warning', body: m.readOnlyPaper });
       return;
     }
-    const { inserted, skipped, refused } = insertIntoOpen(items, m.added, { showSources, sourceFormat: fmt, topics });
+    const { inserted, skipped, refused } = insertIntoOpen(items, m.added, { showSources, sourceFormat: fmt, topics, writingRoom });
     if (refused) notify({ tone: 'warning', body: m.readOnlyPaper });
     else if (inserted.length === 0 && skipped > 0) notify({ tone: 'info', body: m.nothingAdded(items.length) });
     if (inserted.length > 0) done();
@@ -197,6 +210,17 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
             {decides ? m.showSources : m.showSourcesThisPaper}
           </label>
           {sourcesOn && <SourceFormatSelect value={format} disabled={readOnly && !decides} onChange={setFormat} className="pl-[22px]" />}
+          {lq && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-muted" title={m.writingRoomTitle} data-pastpaper-writing-room>
+              <input
+                type="checkbox"
+                checked={writingRoom}
+                onChange={(e) => setBankSettings({ writingRoom: e.target.checked })}
+                className="h-4 w-4 accent-[var(--color-accent)]"
+              />
+              {m.writingRoom}
+            </label>
+          )}
         </div>
 
         <div className="scroll-slim min-h-0 flex-1 overflow-y-auto bg-desk px-3 py-3">
@@ -227,10 +251,20 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
               const some = inPaper ? undefined : leavesHeld(item.question, worksheet.questions);
               const letter = answerLetter(item);
               const source = packName(item.provenance, language);
+              const facts = schemeFacts(item);
+              const schemeOpen = facts !== undefined && schemesOpen.has(entry.key);
+              const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
               return [
                 heading,
                 <article key={entry.key} className="rounded-lg border border-line bg-surface p-2" data-pastpaper-card={sourceKey(item.source)}>
-                  <div className="mb-1.5 flex items-center gap-2 px-1">
+                  <div
+                    className={
+                      facts
+                        ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg bg-surface px-3 pb-1.5 pt-2'
+                        : 'mb-1.5 flex items-center gap-2 px-1'
+                    }
+                    data-pastpaper-card-bar
+                  >
                     <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{source}</span>
                     {letter && <span className="shrink-0 text-[11px] text-ink-subtle">{m.answer(letter)}</span>}
                     {item.marks !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>}
@@ -241,12 +275,14 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
                         type="button"
                         disabled={readOnly}
                         title={m.insertTitle}
-                        onClick={() => insertIntoOpen([item], m.added, { showSources: sourcesOn, sourceFormat: format })}
+                        onClick={() => insertIntoOpen([item], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
                         className="shrink-0 cursor-pointer rounded-md bg-cta px-2.5 py-0.5 text-[11.5px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
                       >
                         {m.insert}
                       </button>
                     )}
+                    {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(entry.key)} />}
+                    {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full" />}
                   </div>
                   {item.stimulus && <p className="mb-1 px-1 text-[11px] text-ink-subtle">{m.shared}</p>}
                   {some && some.held > 0 && (
@@ -254,7 +290,7 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
                       {m.partsInPaper(some.held, some.of)}
                     </p>
                   )}
-                  <PastPaperSheet item={item} doc={doc} language={language} compact />
+                  <PastPaperSheet item={item} doc={doc} language={language} compact scheme={schemeOpen} />
                 </article>,
               ];
             })}

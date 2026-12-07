@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import { usePastPaperBank } from '@/pastpapers/bank';
+import { partLettersByTag, wholeQuestionParts } from '@/pastpapers/identity';
 import { packName, sourceKey, sourceLabel } from '@/pastpapers/pack';
+import { LqCardNotes } from './PastPaperLqCard';
 import { PAST_PAPER_MESSAGES } from './messages';
 import type { BrowseEntry } from './usePastPaperBrowse';
 
@@ -30,6 +32,9 @@ export function PastPaperIndexCard({
   const ref = useRef<HTMLElement>(null);
   const state = usePastPaperBank((s) => s.topics[entry.topicId]);
   const row = entry.row;
+  // A long-question excerpt says what it is part of, as its drawn card will (design § 3.2 item 2).
+  const lqSearch = usePastPaperBank((s) => s.manifest?.lq?.search);
+  const partLetters = useMemo(() => partLettersByTag(lqSearch ?? []), [lqSearch]);
 
   useEffect(() => {
     const element = ref.current;
@@ -64,6 +69,7 @@ export function PastPaperIndexCard({
         {row.pictures > 0 && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.pictures(row.pictures)}</span>}
         {row.marks !== undefined && <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle">{m.marks(row.marks)}</span>}
       </div>
+      {row.marks !== undefined && <LqCardNotes partOf={wholeQuestionParts(row.source, partLetters)} open={false} className="mb-2 px-1" />}
       <div className="rounded-md bg-surface-sunken px-4 py-3 text-[13px] leading-relaxed text-ink-muted">
         <p>
           {words}

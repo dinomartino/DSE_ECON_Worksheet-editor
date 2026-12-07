@@ -88,6 +88,12 @@ export interface PastPaperSettings {
    * reads it as by topic). The last one chosen, remembered on this computer.
    */
   view: PastPaperView;
+  /**
+   * Writing room for long questions as they go into a paper (design § 3.2 item 4, the user's
+   * D7): dotted lines from the marks, blank axes where a part asks for a diagram
+   * (`writingRoom.ts`). Remembered on this computer; on by default.
+   */
+  writingRoom: boolean;
 }
 
 export type PastPaperView = 'topic' | 'year' | 'arrange';
@@ -119,13 +125,14 @@ export const PAST_PAPER_SETTINGS: SettingsSchema<PastPaperSettings> = {
   section: 'pastPapers',
   version: 1,
   storageKey: 'econgen.settings.pastPapers',
-  defaults: () => ({ mode: 'builtIn', url: '', showSources: false, sourceFormat: 'full', view: 'topic' }),
+  defaults: () => ({ mode: 'builtIn', url: '', showSources: false, sourceFormat: 'full', view: 'topic', writingRoom: true }),
   fields: {
     mode: oneOf<PastPaperMode>(['builtIn', 'off', 'custom']),
     url: sourceAddress,
     showSources: bool,
     sourceFormat: oneOf<QuestionSourceFormat>(['full', 'short', 'shortRoman']),
     view: oneOf<PastPaperView>(['topic', 'year', 'arrange']),
+    writingRoom: bool,
   },
 };
 

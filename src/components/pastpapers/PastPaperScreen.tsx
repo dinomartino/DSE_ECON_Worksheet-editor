@@ -11,7 +11,7 @@ import { paperLanguage } from '@/settings/paperLanguage';
 import { useSettings } from '@/settings/store';
 import { PAST_PAPER_SETTINGS } from '@/pastpapers/config';
 import { worksheetStore, type WorksheetSummary } from '@/storage';
-import { heldBy } from '@/pastpapers/identity';
+import { heldBy, partLettersByTag, wholeQuestionParts } from '@/pastpapers/identity';
 import { PAST_PAPER_MESSAGES } from './messages';
 import { WriteLikeButton } from '@/components/studio/WriteLikeButton';
 import { keyPointOfTags } from '@/components/studio/studioView';
@@ -22,11 +22,12 @@ import { PastPaperArrange, type ArrangeAddOptions } from './PastPaperArrange';
 import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { SourceFormatSelect } from './SourceFormatSelect';
 import { megabytes, NEARLY_FULL, webStorageUse } from '@/storage/webQuota';
-import { packName, paperKey, sittingLabel, sourceKey, sourceLabel } from '@/pastpapers/pack';
+import { packName, paperKey, shortSourceLabel, sittingLabel, sourceKey, sourceLabel } from '@/pastpapers/pack';
 import { PastPaperSheet } from './PastPaperSheet';
 import { PastPaperTopicPicker } from './PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from './PastPaperYearPicker';
-import { answerLetter } from './pastPaperPreview';
+import { answerLetter, schemeFacts } from './pastPaperPreview';
+import { LqCardNotes, SchemeButton } from './PastPaperLqCard';
 import { NO_FILTERS, pickKey, usePastPaperBrowse, type BrowseEntry, type Pick } from './usePastPaperBrowse';
 
 /**
@@ -69,6 +70,18 @@ export function PastPaperScreen({
   const [bankSettings, setBankSettings] = useSettings(PAST_PAPER_SETTINGS);
   const showSources = bankSettings.showSources;
   const sourceFormat = bankSettings.sourceFormat;
+  const writingRoom = bankSettings.writingRoom;
+  // Long questions' Marking scheme, open per card (folded by default, design § 3.2 item 2).
+  const [schemesOpen, setSchemesOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleScheme = (key: string) =>
+    setSchemesOpen((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  // "part of a 3-part question": every excerpt's parts, from the list's long-question index.
+  const lqSearch = bank.manifest?.lq?.search;
+  const partLetters = useMemo(() => partLettersByTag(lqSearch ?? []), [lqSearch]);
 
   // Picks of both kinds stay picked across the MC / LQ switch.
   const itemOf = useMemo(() => new Map(browse.everyItem.map((item) => [pickKey({ topicId: item.topicId, questionId: item.question.id }), item])), [browse.everyItem]);
@@ -115,8 +128,9 @@ export function PastPaperScreen({
     try {
       if (to.startsWith('new:')) {
         const kind = to === 'new:paper1' ? 'paper1' : to === 'new:paper2' ? 'paper2' : 'classroom';
-        onOpenWorksheet(emptyPaperFor(kind, name ?? sharedTopicName(items)), language);
-        const { inserted } = insertIntoOpen(items, m.added, { showSources: sources, sourceFormat: format, topics });
+        const lqOnly = items.every((item) => item.question.type === 'structured');
+        onOpenWorksheet(emptyPaperFor(kind, name ?? sharedTopicName(items), { lq: lqOnly }), language);
+        const { inserted } = insertIntoOpen(items, m.added, { showSources: sources, sourceFormat: format, topics, writingRoom });
         if (inserted.length > 0) done();
         if (inserted[0]) revealQuestion(inserted[0]);
         return;
@@ -129,7 +143,7 @@ export function PastPaperScreen({
         return;
       }
       onOpenDocument(to, () => {
-        const { inserted, refused } = insertIntoOpen(items, m.added, { showSources: sources, sourceFormat: format, topics });
+        const { inserted, refused } = insertIntoOpen(items, m.added, { showSources: sources, sourceFormat: format, topics, writingRoom });
         if (refused) onError(m.readOnlyPaper);
         if (inserted.length > 0) done();
         if (inserted[0]) revealQuestion(inserted[0]);
@@ -220,6 +234,17 @@ export function PastPaperScreen({
       )}
       {showSources && withSources && (
         <SourceFormatSelect value={sourceFormat} onChange={(next) => setBankSettings({ sourceFormat: next })} className="max-w-[240px]" />
+      )}
+      {withSources && lqPicked && (
+        <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[12.5px] text-ink-muted" title={m.writingRoomTitle} data-pastpaper-writing-room>
+          <input
+            type="checkbox"
+            checked={writingRoom}
+            onChange={(e) => setBankSettings({ writingRoom: e.target.checked })}
+            className="h-4 w-4 accent-[var(--color-accent)]"
+          />
+          {m.writingRoom}
+        </label>
       )}
       <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-[12.5px] text-ink-muted" data-pastpaper-add-to>
         {m.addTo}
@@ -354,10 +379,11 @@ export function PastPaperScreen({
               active={!searchingAll}
               language={language}
               top={
-                <>
-                  <ViewSwitch value={browse.view} onChange={browse.setView} arrange />
-                  {browse.lqListed && <KindSwitch value={browse.kind} onChange={browse.setKind} />}
-                </>
+                // Side by side on a phone, so the questions get the screen (design § 3.2 item 9); stacked in the sidebar.
+                <div className="flex shrink-0 flex-row gap-2 px-4 pt-3 md:flex-col">
+                  <ViewSwitch value={browse.view} onChange={browse.setView} arrange className="min-w-0 flex-[3] md:flex-none" />
+                  {browse.lqListed && <KindSwitch value={browse.kind} onChange={browse.setKind} className="min-w-0 flex-[2] md:flex-none" />}
+                </div>
               }
               onPick={(id) => {
                 browse.setTopic(id);
@@ -410,7 +436,7 @@ export function PastPaperScreen({
               <LanguageToggle value={language} onChange={setLanguage} />
             </div>
 
-            <div className="scroll-slim min-h-0 flex-1 overflow-y-auto bg-desk px-6 py-5">
+            <div className="scroll-slim min-h-0 flex-1 overflow-y-auto bg-desk px-3 py-3 sm:px-6 sm:py-5">
               <div className="mx-auto flex max-w-[860px] flex-col gap-4">
                 {searchingAll && browse.indexed && <p className="text-[12px] text-ink-subtle">{m.indexNote}</p>}
                 {searchingAll && !byYear && !browse.indexed && !allLoaded && (
@@ -463,17 +489,31 @@ export function PastPaperScreen({
                   const source = packName(item.provenance, language);
                   const letter = answerLetter(item);
                   const mcq = item.question.type === 'mcq' ? item.question : undefined;
+                  // A long question: its Marking scheme on demand, and what the excerpt is of (design § 3.2 item 2).
+                  const facts = schemeFacts(item);
+                  const schemeOpen = facts !== undefined && schemesOpen.has(key);
+                  const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
                   return [
                     headingRow,
                     <article
                       key={key}
                       data-pastpaper-card={sourceKey(item.source)}
-                      className={`rounded-xl border bg-surface p-3 transition-colors duration-150 ${picked ? 'border-accent ring-2 ring-accent/25' : 'border-line'}`}
+                      className={`rounded-xl border bg-surface p-2 transition-colors duration-150 sm:p-3 ${picked ? 'border-accent ring-2 ring-accent/25' : 'border-line'}`}
                     >
-                      <div className="mb-2 flex items-center gap-2.5 px-1">
+                      {/* A long question's bar stays in view while its card scrolls by (design § 3.2 item 9). */}
+                      <div
+                        className={
+                          facts
+                            ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-t-xl bg-surface px-3 pb-2 pt-2 sm:top-[-1.25rem] sm:-mx-3 sm:-mt-3 sm:px-4 sm:pt-3'
+                            : 'mb-2 flex items-center gap-2.5 px-1'
+                        }
+                        data-pastpaper-card-bar
+                      >
                         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                           <input type="checkbox" checked={picked} onChange={() => toggle(item)} aria-label={m.pickTitle(source)} className="h-4 w-4 accent-[var(--color-accent)]" />
-                          <span className="truncate text-[12.5px] font-medium text-ink">{source}</span>
+                          {/* A long question's bar on a phone names it short (DSE2014/P2/Q3), as the design's iPhone card. */}
+                          <span className={`truncate text-[12.5px] font-medium text-ink ${facts ? 'max-sm:hidden' : ''}`}>{source}</span>
+                          {facts && <span className="truncate text-[12.5px] font-medium tabular-nums text-ink sm:hidden">{shortSourceLabel(item.source)}</span>}
                           {acrossTopics && <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName(item.topicId))}</span>}
                         </label>
                         {item.stimulus && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.shared}</span>}
@@ -494,9 +534,11 @@ export function PastPaperScreen({
                         {item.marks !== undefined && (
                           <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>
                         )}
+                        {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(key)} />}
+                        {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full pl-[26px]" />}
                       </div>
                       <div className="cursor-pointer" onClick={() => toggle(item)}>
-                        <PastPaperSheet item={item} doc={doc} language={language} />
+                        <PastPaperSheet item={item} doc={doc} language={language} scheme={schemeOpen} />
                       </div>
                     </article>,
                   ];
@@ -505,7 +547,11 @@ export function PastPaperScreen({
             </div>
 
             {pickedItems.length > 0 && (
-              <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-surface px-6 py-3" role="region" aria-label={m.picked(pickedItems.length)}>
+              <div
+                className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"
+                role="region"
+                aria-label={m.picked(pickedItems.length)}
+              >
                 <span className="text-[13px] font-medium text-ink">{m.picked(pickedItems.length)}</span>
                 <button type="button" onClick={() => setPicks([])} className="cursor-pointer text-[12.5px] text-ink-muted hover:text-ink hover:underline">
                   {m.clear}

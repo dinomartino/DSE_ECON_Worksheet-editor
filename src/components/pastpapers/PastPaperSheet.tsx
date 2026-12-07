@@ -9,6 +9,27 @@ import { pastPaperPreviewHtml } from './pastPaperPreview';
 /** The smallest the paper is drawn; narrower cards reflow instead (as the 題庫 preview). */
 const MIN_SCALE = 0.72;
 
+/**
+ * A card at most this wide (CSS px of the sheet's frame) draws the paper at its own type size
+ * and reflows it: an iPhone, the editor's 400 px tab, an iPad in portrait or Split View
+ * (design § 3.2 item 9). Shrinking a page to 72% there leaves ~10 px text on a phone.
+ */
+export const REFLOW_WIDTH = 420;
+
+/**
+ * How much the paper is scaled in a frame `width` wide, its text column `paperWidth` wide:
+ * never up; down with the frame to keep the page's line breaks; and from `REFLOW_WIDTH` down
+ * to it, back towards full size, so the text grows smoothly as the card narrows instead of
+ * jumping, and below it the paper reflows at its own type size.
+ */
+export function sheetScale(width: number, paperWidth: number): number {
+  if (!(width > 0) || !(paperWidth > 0)) return 0;
+  const fit = Math.min(1, width / paperWidth);
+  // 1 at REFLOW_WIDTH, easing to MIN_SCALE over the next 160 px.
+  const floor = Math.min(1, Math.max(MIN_SCALE, 1 - ((width - REFLOW_WIDTH) / 160) * (1 - MIN_SCALE)));
+  return Math.max(fit, floor);
+}
+
 /** The white paper's side padding (each side), compact or not. */
 const padX = (compact: boolean) => (compact ? 14 : 28);
 
@@ -32,6 +53,7 @@ export function PastPaperSheet({
   language,
   compact = false,
   eager = false,
+  scheme = false,
 }: {
   item: PastPaperItem;
   doc: Worksheet;
@@ -40,6 +62,8 @@ export function PastPaperSheet({
   compact?: boolean;
   /** Draw at once: the caller already mounts the sheet only near the screen. */
   eager?: boolean;
+  /** A long question's Teacher version: answers and marking scheme under each part (`pastPaperPreviewHtml`). */
+  scheme?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -73,13 +97,13 @@ export function PastPaperSheet({
   const preview = useMemo(() => {
     if (!near) return undefined;
     try {
-      return pastPaperPreviewHtml(item, doc, language);
+      return pastPaperPreviewHtml(item, doc, language, { scheme });
     } catch {
       return undefined;
     }
-  }, [near, item, doc, language]);
+  }, [near, item, doc, language, scheme]);
 
-  const scale = preview && width > 0 ? Math.min(1, Math.max(MIN_SCALE, width / preview.widthPx)) : 0;
+  const scale = preview ? sheetScale(width, preview.widthPx) : 0;
   const layoutWidth = preview && scale > 0 ? Math.min(preview.widthPx, width / scale) : 0;
 
   useEffect(() => {
@@ -101,12 +125,13 @@ export function PastPaperSheet({
 
   return (
     <div
-      className="relative w-full"
+      // A phone-width screen gives the paper the compact padding: the words get the room (item 9).
+      className={`relative w-full ${compact ? 'px-[14px] py-3' : 'px-[14px] py-3 sm:px-7 sm:py-5'}`}
       style={{
         background: '#ffffff',
         boxShadow: '0 1px 4px rgba(40, 36, 30, 0.16), 0 0 0 1px rgba(40, 36, 30, 0.06)',
-        padding: compact ? `12px ${padX(true)}px` : `20px ${padX(false)}px`,
       }}
+      data-pastpaper-sheet={scheme ? 'teacher' : 'student'}
     >
       <div ref={frameRef} style={{ height: preview ? height * scale : 96, position: 'relative' }}>
         <div

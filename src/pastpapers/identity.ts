@@ -47,3 +47,39 @@ export function leavesHeld(question: Question, questions: readonly Question[]): 
   const leaves = new Set(questions.flatMap(leafRoots));
   return { held: own.filter((leaf) => leaves.has(leaf)).length, of: own.length };
 }
+
+/** What `wholeQuestionParts` reads of a source or an index row: its tag and the parts it takes. */
+interface TaggedParts {
+  tag: string;
+  parts?: readonly string[];
+}
+
+/**
+ * Per question tag, the top-level part letters its excerpts take, from the list's long-question
+ * index (`lq.search`, one row per excerpt): `c/ii` counts as `c`. Every part of a question is
+ * filed under some topic, so the letters of all a tag's rows are the whole question's parts.
+ */
+export function partLettersByTag(rows: readonly { source: TaggedParts }[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const { source } of rows) {
+    if (!source.tag || !source.parts) continue;
+    const letters = out.get(source.tag) ?? new Set<string>();
+    for (const part of source.parts) letters.add(part.split('/')[0]);
+    out.set(source.tag, letters);
+  }
+  return out;
+}
+
+/**
+ * An excerpt that is only some of its question ("part of a 3-part question", design § 3.2
+ * item 1): how many parts the whole question has. Undefined for MC, a whole question, an
+ * excerpt taking every part the index names, or a tag the index does not know.
+ */
+export function wholeQuestionParts(source: TaggedParts, letters: ReadonlyMap<string, ReadonlySet<string>>): number | undefined {
+  if (!source.parts || source.parts.length === 0) return undefined;
+  const all = letters.get(source.tag);
+  if (!all) return undefined;
+  const own = new Set(source.parts.map((part) => part.split('/')[0]));
+  const takesSome = [...all].some((letter) => !own.has(letter)) || source.parts.some((part) => part.includes('/'));
+  return takesSome && all.size > 1 ? all.size : undefined;
+}

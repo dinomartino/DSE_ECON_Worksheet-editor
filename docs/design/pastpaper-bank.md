@@ -603,8 +603,34 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
   answer blocks and the tables under scheme points (`src/pastpapers/pack.ts:withFittedTables`).
 - **Search walks parts**, both the index and a downloaded topic, and finds the part-aware source
   ("q4(b),(c)"). A **Marks ≤ N** filter (LQ only) uses the index's `marks`.
-- Cards show the excerpt's marks; Add to offers New Paper 2 when long questions are picked. The
-  card does not yet show the marking scheme.
+- Cards show the excerpt's marks; Add to offers New Paper 2 when long questions are picked.
+- **The card's marking scheme on demand** (k-0784; `src/components/pastpapers/PastPaperLqCard.tsx`):
+  a Marking scheme button on every long question's card (screen and 題庫 tab), folded by default,
+  44 px tall under a finger. Open, the card draws the **Teacher version** of the question
+  (`pastPaperPreview.ts:pastPaperPreviewHtml` with `scheme`): each part's official answer and
+  scheme under it, by the teacher paper's own renderer. A leaf whose scheme adds up to other than
+  its printed marks is named under the card's bar (`pastPaperPreview.ts:schemeFacts`, the
+  editor's `schemeMismatch`); HKEAA's numbers are never corrected. A card that is only some of
+  its question says "part of a 3-part question" (`identity.ts:wholeQuestionParts`, from
+  `lq.search`: every part of a question is filed under some topic).
+- **Writing room on insert** (`src/pastpapers/writingRoom.ts`, the user's D7): dotted lines from
+  the marks (`generate/recipe.ts:answerSpaceFor`) on each marked leaf (a group under one label
+  gets its room after the group), and blank axes with no titles (labelling them is the
+  student's work) where the leaf asks for a diagram of the student's own (`diagramMake/cues.ts`;
+  never for "with the aid of Figure 2" or "without using a diagram"). An **Answer space** tick in
+  the tray (LQ picked) and in the 題庫 tab (LQ on), remembered on this computer
+  (`PastPaperSettings.writingRoom`, on by default). Added before the copy records its origin,
+  so the copy still counts as the past paper's own question (k-0559).
+- **The HKEAA key for a paper of long questions** (`actions.ts:emptyPaperFor` with `lq`): a New
+  Paper 2, or a new worksheet of long questions only, stores `answerKeyLayout: { preset: 'hkeaa' }`
+  (Marks column, legend, note for markers). No new field.
+- **Phone and iPad** (design item 9): a card's paper reads at its own type size and reflows when
+  the card is at most 420 px wide (`PastPaperSheet.tsx:sheetScale`, no jump past it; from 580 px
+  up the page is scaled as before), the screen's padding shrinks, the view and MC | LQ switches
+  sit side by side under `md`, a long question's bar names it short on a phone
+  (DSE2014/P2/Q3) and stays at the top while its card scrolls by. The marks label no longer runs
+  over a wrapped line (a float inherited the paragraph's negative indent; card CSS only, the
+  clipboard HTML is unchanged). Browser proof: `scripts/pastpaper-lq-card-verify.mjs`.
 
 ### Worked examples: the made-up pack
 
@@ -631,6 +657,9 @@ the folder (served under `public/pastpaper-bank/`, never committed).
 The editor's 題庫 tab searches the open topic only (the screen searches every topic). A
 passage inserted for one question and later its partner is two copies of the passage.
 
-Long questions (§ Long questions), still to come: the card's marking scheme on demand, writing
-room on insert, the key's HKEAA preset for a paper made from LQ picks, the iPhone layout, By
-year as whole questions with parts to pick, Arrange for LQ, and the exporter writing `lq/`.
+Long questions (§ Long questions), still to come: By year as whole questions with parts to
+pick, Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
+`lq/` (being built outside this repo). On an iPhone, Add to still opens the paper editor, whose
+phone layout is not fixed. A topic the editor names itself (`model/mcqTopics.ts`) keeps the
+editor's name over the list's `title` (`pack.ts`, k-0569), long questions too; a rename made
+only in the list's `title` does not show for those ids.

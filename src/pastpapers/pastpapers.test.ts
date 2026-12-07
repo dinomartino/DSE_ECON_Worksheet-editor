@@ -104,7 +104,7 @@ describe('config: the switch and the source', () => {
     for (const bad of ['http://evil.example/', '//evil.example/', 'https://u:p@x.example/', 'https://x.example/?k=1', 'ftp://x/', 'not a url']) {
       expect(sourceAddress(bad)).toBeUndefined();
     }
-    expect(PAST_PAPER_SETTINGS.defaults({ desktop: false })).toEqual({ mode: 'builtIn', url: '', showSources: false, sourceFormat: 'full', view: 'topic' });
+    expect(PAST_PAPER_SETTINGS.defaults({ desktop: false })).toEqual({ mode: 'builtIn', url: '', showSources: false, sourceFormat: 'full', view: 'topic', writingRoom: true });
   });
 
   it('reads settings saved before the source format existed as full, and an unknown format as full (u-z6ft)', () => {
@@ -116,6 +116,14 @@ describe('config: the switch and the source', () => {
     expect(read({ v: 1, mode: 'builtIn', url: '', showSources: true })).toMatchObject({ showSources: true, sourceFormat: 'full' });
     expect(read({ v: 1, showSources: true, sourceFormat: 'tiny' }).sourceFormat).toBe('full');
     expect(read({ v: 1, showSources: true, sourceFormat: 'shortRoman' }).sourceFormat).toBe('shortRoman');
+  });
+
+  it('reads settings saved before the Answer space switch existed as on, and keeps it off once turned off', () => {
+    const storage = (value: unknown) => ({ getItem: () => JSON.stringify(value), setItem: () => undefined });
+    const read = (value: unknown) => createSettingsStore(() => storage(value), { desktop: false }).read(PAST_PAPER_SETTINGS);
+    expect(read({ v: 1, mode: 'builtIn', url: '', showSources: true }).writingRoom).toBe(true);
+    expect(read({ v: 1, writingRoom: false }).writingRoom).toBe(false);
+    expect(read({ v: 1, writingRoom: 'no' }).writingRoom).toBe(true);
   });
 
   it('never reads a file outside the source', () => {

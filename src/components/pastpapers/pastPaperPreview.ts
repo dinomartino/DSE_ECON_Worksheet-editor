@@ -2,8 +2,12 @@ import { diagramImages } from '@/components/start/thumbnail';
 import { questionClipboardHtml, worksheetClipboardHtml } from '@/export/clipboard';
 import { cssFontFamilies } from '@/model/fonts';
 import { contentWidth, pageSetupOf } from '@/model/page';
-import type { LanguageMode, OutputMode, Worksheet } from '@/model/types';
+import { answerBlocksOf } from '@/model/answerBlocks';
+import { anchorSchemeMismatch, isSchemeEmpty } from '@/model/markScheme';
+import { plain } from '@/model/text';
+import type { BiText, LanguageMode, OutputMode, QuestionPart, StructuredQuestion, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
+import { requireQuestionType } from '@/registry';
 
 /**
  * One past-paper question as it prints, for the Past paper bank's cards (k-0443): through
@@ -20,6 +24,10 @@ const PREVIEW_CSS =
   '.sheet p,.sheet h1,.sheet h2,.sheet h3,.sheet ul,.sheet ol,.sheet li{margin-block:0}' +
   '.sheet img{max-width:100%;height:auto}' +
   '.sheet .stimulus{padding-bottom:8px;margin-bottom:8px;border-bottom:1px dashed #c9c4ba}' +
+  // A marks label floats right inside a hung paragraph and so inherits its negative
+  // text-indent: the float came out narrower than its words, which then ran over the
+  // question's line once a narrow card wrapped it (k-0784, seen at 390 and 820).
+  '.sheet span[style^="float:right"]{text-indent:0}' +
   // The gap a question keeps above itself on a paper: nothing to read on a card.
   '.sheet>p:first-child,.sheet>.stimulus>p:first-child,.sheet>.stimulus+p{margin-top:0!important}';
 
@@ -33,11 +41,21 @@ export interface PastPaperPreview {
 /** Blank lines the question carries above itself (its gap on a paper): nothing to read on a card. */
 const withoutLeadingBlanks = (html: string) => html.replace(/^(?:\s*<p[^>]*>(?:&nbsp;|\s|<br\s*\/?>)*<\/p>)+/, '');
 
-/** The Student version: the card's own chip says the answer, so the paper never repeats it. */
-export function pastPaperPreviewHtml(item: PastPaperItem, doc: Worksheet, language: LanguageMode): PastPaperPreview | undefined {
+/**
+ * The Student version: the card's own chip says the answer, so the paper never repeats it.
+ * With `scheme` (a long question's Marking scheme button, design § 3.2 item 2), the Teacher
+ * version: each part's answer and official marking scheme under it, by the same renderer as
+ * the teacher's paper (`render/markScheme.ts`), so the card shows what a copy will print.
+ */
+export function pastPaperPreviewHtml(
+  item: PastPaperItem,
+  doc: Worksheet,
+  language: LanguageMode,
+  { scheme = false }: { scheme?: boolean } = {},
+): PastPaperPreview | undefined {
   const base: Worksheet = { ...doc, bands: undefined, versions: undefined, layout: [], questions: [], flow: [] };
   const single: Worksheet = { ...base, questions: [item.question], flow: [{ type: 'question', id: item.question.id }] };
-  const mode: OutputMode = { language, version: 'student', omitAnswerSpace: true };
+  const mode: OutputMode = { language, version: scheme ? 'teacher' : 'student', omitAnswerSpace: true };
   let body = withoutLeadingBlanks(bodyOf(questionClipboardHtml(single, item.question.id, mode, diagramImages(single, mode), item.source.number)));
   if (!body) return undefined;
   if (item.stimulus) {
@@ -65,4 +83,31 @@ export function pastPaperPreviewHtml(item: PastPaperItem, doc: Worksheet, langua
 export function answerLetter(item: PastPaperItem): string | undefined {
   const index = (item.question as { answerIndex?: unknown }).answerIndex;
   return typeof index === 'number' && index >= 0 && index < 26 ? String.fromCharCode(65 + index) : undefined;
+}
+
+/** What a long question's card says about its marking scheme (design § 3.2 item 2). */
+export interface SchemeFacts {
+  /** Anything the Teacher version adds: an answer or a marking scheme on some leaf. */
+  teacher: boolean;
+  /** Leaves whose scheme totals other than the marks printed for them ("(b)": 7 against 6). */
+  mismatches: { label: string; scheme: number; printed: number }[];
+}
+
+const hasWords = (text: BiText | undefined) => !!text && (plain(text.en).trim() !== '' || plain(text.zh).trim() !== '');
+type AnswerOwner = Pick<QuestionPart, 'answer' | 'answerBlocks' | 'answerDiagram'>;
+const answered = (owner: AnswerOwner) => hasWords(owner.answer) || answerBlocksOf(owner).length > 0;
+
+/** A long question's scheme facts; undefined for MC. HKEAA's numbers are shown as they are, never corrected (D3). */
+export function schemeFacts(item: PastPaperItem): SchemeFacts | undefined {
+  const question = item.question;
+  if (question.type !== 'structured') return undefined;
+  const structured = question as StructuredQuestion;
+  const anchors = requireQuestionType(question).qualityView?.(question).anchors ?? [];
+  const owners: AnswerOwner[] = [structured, ...(structured.parts ?? []).flatMap((part) => [part, ...(part.subParts ?? [])])];
+  const schemed = anchors.some((anchor) => anchor.scheme !== undefined && !isSchemeEmpty(anchor.scheme));
+  const mismatches = anchors.flatMap((anchor) => {
+    const off = anchorSchemeMismatch(anchor);
+    return off ? [{ label: anchor.label, ...off }] : [];
+  });
+  return { teacher: schemed || owners.some(answered), mismatches };
 }

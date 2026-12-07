@@ -4,12 +4,14 @@ import { withPastPaperOrigin } from '@/library/pastPaperCopies';
 import { rootIdOf } from '@/model/lineage';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { createHeadingElement } from '@/model/flow';
+import { withAnswerKeyPreset } from '@/model/answerKeyLayout';
 import type { BiText, LayoutElement, Question, QuestionSourceFormat, Worksheet } from '@/model/types';
 import { hasQuestionSources, printsQuestionSources } from '@/render/questionSource';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { worksheetStore, type WorksheetStore } from '@/storage';
 import { planCopies } from './copy';
 import { copyKey, heldBy } from './identity';
+import { withWritingRoom } from './writingRoom';
 
 /** The teacher's bank holds a past-paper question by root id, a long-question excerpt by its parts. */
 const PAST_PAPER_IDENTITY: CopyIdentity = { key: copyKey, heldBy };
@@ -73,9 +75,12 @@ export function insertIntoOpen(
     showSources = false,
     sourceFormat = 'full',
     topics,
+    writingRoom = false,
   }: {
     showSources?: boolean;
     sourceFormat?: QuestionSourceFormat;
+    /** Dotted lines from the marks, blank axes where a part asks for a diagram (`writingRoom.ts`; long questions only). */
+    writingRoom?: boolean;
     /** By question (`rootId`), the topic it goes in under: a heading starts each topic's run (Arrange, k-0556). */
     topics?: ReadonlyMap<string, TopicHeading>;
   } = {},
@@ -97,7 +102,11 @@ export function insertIntoOpen(
     {
       openId: store.worksheet.id,
       // Each copy keeps its source tag and what it says now: unchanged, it stays out of the 題庫 (k-0559).
-      found: plan.questions.map((question, index) => ({ question: withPastPaperOrigin(question, sourceOf(question).tag), docId: plan.fromDocIds[index] })),
+      // Writing room first: it is the copy's room, not an edit, so the copy still reads as unchanged.
+      found: plan.questions.map((question, index) => ({
+        question: withPastPaperOrigin(writingRoom ? withWritingRoom(question) : question, sourceOf(question).tag),
+        docId: plan.fromDocIds[index],
+      })),
       missing: [],
     },
     { summary: (count) => summary(count, skipped), leads, ...(turnOn ? { patch: sourcesPatch(store.worksheet, sourceFormat) } : {}) },
@@ -115,12 +124,23 @@ export function sourcesPatch(worksheet: Pick<Worksheet, 'questionSourceFormat'>,
   return worksheet.questionSourceFormat === undefined ? { showQuestionSources: true } : { showQuestionSources: true, questionSourceFormat: undefined };
 }
 
-/** The empty paper "New worksheet / Paper 1 / Paper 2 from these" opens, before the picks go in. */
-export function emptyPaperFor(kind: 'classroom' | 'paper1' | 'paper2', name: string): Worksheet {
-  if (kind === 'paper2') return createWorksheetFrom({ documentType: 'lqMock', seedSample: false, name });
-  return kind === 'paper1'
-    ? createWorksheetFrom({ documentType: 'paper1', seedSample: false, name })
-    : createWorksheetFrom({ documentType: 'classroom', sections: false, seedSample: false, name });
+/**
+ * The empty paper "New worksheet / Paper 1 / Paper 2 from these" opens, before the picks go in.
+ * A paper made from long questions (a Paper 2, or a worksheet of long questions only: `lq`)
+ * opens its marking scheme in the HKEAA style, marks in a right-hand column, as the official
+ * scheme it came from prints (design § 3.2 item 10). Only the key's preset is set, the field
+ * every build since the key layouts reads (`Worksheet.answerKeyLayout`); the teacher can pick
+ * another in the Marking scheme view.
+ */
+export function emptyPaperFor(kind: 'classroom' | 'paper1' | 'paper2', name: string, { lq = false }: { lq?: boolean } = {}): Worksheet {
+  const paper =
+    kind === 'paper2'
+      ? createWorksheetFrom({ documentType: 'lqMock', seedSample: false, name })
+      : kind === 'paper1'
+        ? createWorksheetFrom({ documentType: 'paper1', seedSample: false, name })
+        : createWorksheetFrom({ documentType: 'classroom', sections: false, seedSample: false, name });
+  if (kind === 'paper1' || (kind === 'classroom' && !lq)) return paper;
+  return { ...paper, answerKeyLayout: withAnswerKeyPreset(paper.answerKeyLayout, 'hkeaa') };
 }
 
 export interface BankCopyOutcome {
