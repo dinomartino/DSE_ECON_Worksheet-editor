@@ -135,6 +135,13 @@ export interface HeaderFooterPreset {
   build: () => Band[];
 }
 
+/**
+ * Size, in pt, of a centred title line in a header: the school name, paper name and
+ * subject rows of a page-1 header (u-r5p0). Stored on the field, so a header saved
+ * before this default keeps whatever size it had.
+ */
+export const HEADER_TITLE_LINE_SIZE = 14;
+
 const bold = (text: BiText, fontSize?: number): BandField => ({
   ...createTextField(text),
   format: fontSize ? { bold: true, fontSize } : { bold: true },
@@ -175,9 +182,9 @@ export const HEADER_FOOTER_PRESETS: HeaderFooterPreset[] = [
         left: [createTextField({ en: [{ text: '2025-2026 S6 Mock Examination' }], zh: [] })],
         right: [createPageNumberField('plain')],
       }),
-      createBand({ center: [bold({ en: [{ text: 'SCHOOL NAME' }], zh: [] })] }),
-      createBand({ center: [bold({ en: [{ text: '2025 – 2026 S.6 MOCK EXAMINATION' }], zh: [] })] }),
-      createBand({ center: [bold({ en: [{ text: 'ECONOMICS I' }], zh: [] })] }),
+      createBand({ center: [bold({ en: [{ text: 'SCHOOL NAME' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
+      createBand({ center: [bold({ en: [{ text: '2025 – 2026 S.6 MOCK EXAMINATION' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
+      createBand({ center: [bold({ en: [{ text: 'ECONOMICS I' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
       createBand({
         left: [createTotalMarksField()],
         right: [createFillInField({ en: [{ text: 'Date:' }], zh: [{ text: '日期：' }] }, 10)],
@@ -190,9 +197,9 @@ export const HEADER_FOOTER_PRESETS: HeaderFooterPreset[] = [
     edge: 'header',
     // head3.png: the plainest of the three — school, paper, subject, nothing else.
     build: () => [
-      createBand({ center: [bold({ en: [{ text: 'SCHOOL NAME' }], zh: [] })] }),
-      createBand({ center: [bold({ en: [{ text: 'S.6 Term Test (2025 - 2026)' }], zh: [] })] }),
-      createBand({ center: [bold({ en: [{ text: 'ECONOMICS II' }], zh: [] })] }),
+      createBand({ center: [bold({ en: [{ text: 'SCHOOL NAME' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
+      createBand({ center: [bold({ en: [{ text: 'S.6 Term Test (2025 - 2026)' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
+      createBand({ center: [bold({ en: [{ text: 'ECONOMICS II' }], zh: [] }, HEADER_TITLE_LINE_SIZE)] }),
     ],
   },
   {

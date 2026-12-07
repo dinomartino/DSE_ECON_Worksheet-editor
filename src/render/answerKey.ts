@@ -168,6 +168,8 @@ export interface AnswerKeyData {
   total: number;
   /** Candidates' performance, entered after the exam (`Worksheet.examResults`). */
   performance?: { mc?: BiText; sq?: BiText };
+  /** `Worksheet.sectionHeadingSize`: the group headings' size; absent = the style's 14pt. */
+  sectionHeadingSize?: number;
 }
 
 /**
@@ -248,7 +250,13 @@ export function collectAnswerKey(worksheet: Worksheet): AnswerKeyData {
   }
   const { mcComments: mc, sqComments: sq } = worksheet.examResults ?? {};
   const performance = mc || sq ? { ...(mc ? { mc } : {}), ...(sq ? { sq } : {}) } : undefined;
-  return { groups, letters, total, ...(performance ? { performance } : {}) };
+  return {
+    groups,
+    letters,
+    total,
+    ...(performance ? { performance } : {}),
+    ...(worksheet.sectionHeadingSize !== undefined ? { sectionHeadingSize: worksheet.sectionHeadingSize } : {}),
+  };
 }
 
 // --- Styles --------------------------------------------------------------------------
@@ -336,6 +344,8 @@ export function renderStandardKey(
     text: group.heading!,
     ...(layout.sectionTotals ? { marks: group.total } : {}),
     keepNext: true,
+    // Follows the paper's section headings (new worksheets 12pt, saved ones the style's 14pt).
+    ...(data.sectionHeadingSize !== undefined ? { format: { fontSize: data.sectionHeadingSize } } : {}),
   });
 
   if (data.letters.length > 0) {

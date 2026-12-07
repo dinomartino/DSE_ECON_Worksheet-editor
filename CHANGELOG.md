@@ -333,6 +333,12 @@ a version heading is edited afterwards.
   under **Other topics**. A topic your paper has no question on yet is marked **Not yet**. This
   works for both Past papers and My questions. A paper on all topics shows the list as before.
   <!-- zh: **✦ 選擇參考題目時，先列出試卷的課題。** 在「✦ 擬題」分頁選擇參考題目時，你在「試卷規劃」為試卷選定的課題會列在最前的「本試卷課題」之下，一按即可選題；其他課題仍在下面的「其他課題」中。試卷仍未有題目的課題會標示「未有」。「歷屆試題」及「我的題目」均適用。課題範圍為所有課題的試卷，清單維持原樣。 -->
+- **New headings start at the sizes you use.** A new "Section A: Multiple Choice" line is now
+  12 pt instead of 14 pt, and a centred line you add to the first-page header (school, paper,
+  subject), or take from the header presets, is now bold 14 pt. New section headings also show
+  their marks, "Section A: Multiple Choice (22 marks)", and one mark now reads "(1 mark)". Worksheets
+  you already saved keep their sizes and headings, and you can still change any line.
+  <!-- zh: **新增標題的預設大小改為你慣用的大小。** 新的「Section A: Multiple Choice」等部分標題由 12 pt 起（原為 14 pt）；首頁頁首新增的置中文字行（學校、試卷、科目）及頁首範本內的置中標題行改為粗體 14 pt。已儲存的工作紙維持原有大小，任何一行的大小仍可自行更改。新的部分標題亦預設顯示分數，例如「Section A: Multiple Choice（22分）」，一分的英文改為「(1 mark)」。已儲存的工作紙維持原有標題。 -->
 - **Topics, Target and Classes have their own tab in Document setup: Paper plan.** What a
   paper is meant to cover, what it aims for (MCQ, LQ, marks, time) and which classes sat it
   moved from the Worksheet tab to a new **Paper plan** tab, so the Worksheet tab is only about

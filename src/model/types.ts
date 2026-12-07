@@ -1176,6 +1176,14 @@ export interface Worksheet {
    */
   baseFontSize?: number;
   /**
+   * The size, in points, a *section* heading ("Section A: Multiple Choice") prints at
+   * when the section sets none of its own (u-wlo0). Absent means the Section Heading
+   * style's 14pt, so every document saved before this field keeps its headings; a
+   * worksheet made from New worksheet carries 12. A document property rather than a
+   * format on each section, so a default section still stores no direct formatting.
+   */
+  sectionHeadingSize?: number;
+  /**
    * Print the body text justified (Document setup): stems, paragraphs, statements, part
    * text and stacked options. An element's own `align` (or `optionAlign`) wins. Absent =
    * off, stored only as `true` (`withJustifyText`). Applied at render (`withJustifiedBody`).
