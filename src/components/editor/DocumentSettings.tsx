@@ -59,6 +59,7 @@ import { BetweenQuestionsField } from './BetweenQuestionsField';
 import { StartEveryQuestionField } from './StartEveryQuestionField';
 import { QuestionSourcesField } from './QuestionSourcesField';
 import { WatermarkField } from '@/components/watermark/WatermarkField';
+import { CoverWatermarkField } from '@/components/watermark/CoverWatermarkField';
 import { OptionLayoutField } from './OptionLayoutField';
 import type { Messages as MessagesOf } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
@@ -1526,6 +1527,9 @@ function CoverOptions() {
         />
         <p className="pl-6 text-[11px] text-ink-muted">{m.examinerGridHint}</p>
       </div>
+
+      {/* The cover's watermark (u-9mam): the same switch as Page → Watermark's. */}
+      <CoverWatermarkField />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { openWatermarkLibrary, WatermarkThumb } from './WatermarkThumb';
 import { useWatermarkLibrary } from './useWatermarkLibrary';
 import { WATERMARK_MESSAGES } from './watermark.messages';
+import { CoverWatermarkField } from './CoverWatermarkField';
 
 /**
  * Setup → Page → Watermark (k-0242): which saved watermark this paper uses, the paper's
@@ -84,15 +85,16 @@ export function WatermarkField() {
       {mark && (
         <div className="space-y-2.5">
           <CheckField label={m.printOnPages} checked={mark.on} onChange={(on) => set(withPaperWatermark(mark, on))} />
+          <CoverWatermarkField />
           {differing > 0 && (
             <p className="flex items-center gap-2 pl-6 text-[11px] text-ink-muted">
               {m.pagesDiffer(differing)}
               <button
                 type="button"
                 onClick={() => {
+                  // The cover keeps its own switch (u-9mam): it is not one of the counted pages.
                   const rest = { ...mark };
                   delete rest.pages;
-                  delete rest.cover;
                   set(rest);
                 }}
                 className="cursor-pointer font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"

@@ -29,6 +29,12 @@ export const WATERMARK_MESSAGES = defineMessages({
     zh: (n: number) => `${n} 頁有自己的設定。`,
   },
   resetPages: { en: 'Same on every page', zh: '每頁相同' },
+  // Setup → Page, and Setup's Cover options (u-9mam): the cover's own switch.
+  onCover: { en: 'Print it on the cover', zh: '在封面列印' },
+  onCoverHint: {
+    en: 'Only the cover. The other pages keep their own setting.',
+    zh: '只影響封面，其他頁面不變。',
+  },
   faintness: { en: 'Strength', zh: '深淺' },
   fitPlacement: { en: 'Auto', zh: '自動' },
   fitPlacementTitle: {
