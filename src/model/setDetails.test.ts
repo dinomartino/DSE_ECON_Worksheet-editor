@@ -126,6 +126,12 @@ describe('shared details: the topic scope (k-0689)', () => {
     expect(withDetails(chosen, { classes: ['6A'] }).topicScope).toBeUndefined();
   });
 
+  it('an empty topics list leaves every paper\'s scope as it was (nothing picked is not all, k-0766)', () => {
+    const { chosen } = mock();
+    const scoped = withDetails(chosen, { topics: ['C'] });
+    expect(withDetails(scoped, { topics: [] })).toBe(scoped);
+  });
+
   it('two papers with different scopes drift, the newest paper\'s offered (all topics as null)', () => {
     const { chosen, blank } = mock();
     const p1 = at(withDetails(chosen, { topics: ['C'] }), 5);

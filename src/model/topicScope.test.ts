@@ -127,6 +127,13 @@ describe('stored with the paper', () => {
     expect(withTopicScope(scoped, TOPICS.map((t) => t.code)).topicScope).toBeUndefined();
   });
 
+  it('an empty list is nothing picked yet, never all topics: the paper keeps its scope (k-0766)', () => {
+    const ws = createWorksheet();
+    const scoped = withTopicScope(ws, ['C']);
+    expect(withTopicScope(scoped, [])).toBe(scoped);
+    expect(withTopicScope(ws, [])).toBe(ws);
+  });
+
   it('round-trips through save and load as a known field, at the oldest version (never printed)', () => {
     const ws = withTopicScope(createWorksheet(), ['C', 'J.trade']);
     const saved = serializeWorksheet(ws);

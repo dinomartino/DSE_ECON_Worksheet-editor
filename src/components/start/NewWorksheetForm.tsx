@@ -20,7 +20,7 @@ import type { UiLanguage } from '@/settings/language';
 import { paperLanguage } from '@/settings/paperLanguage';
 import { PaperSketch } from './PaperSketch';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
-import { TopicScopeField } from '@/components/topicScope/TopicScopeField';
+import { isNothingPicked, TopicScopeField } from '@/components/topicScope/TopicScopeField';
 import { topicNamesFor } from '@/model/topics';
 import { DOCUMENT_SETTINGS_MESSAGES, MARGIN_PRESET_KEYS } from '@/components/editor/DocumentSettings.messages';
 import { NEW_FORM_MESSAGES } from './screen.messages';
@@ -140,6 +140,7 @@ export function NewWorksheetForm({
   // The paper's topic scope (k-0689): all topics until the teacher narrows it, for a mock
   // set too (both papers get it).
   const [topicScope, setTopicScope] = useState<string[] | undefined>(undefined);
+  const scopeRef = useRef<HTMLDivElement>(null);
   const isExam = documentType === 'paper1' || documentType === 'lqMock';
   const makesSet = isExam && make === 'set';
   const chooseMake = (next: MakeChoice) => {
@@ -157,6 +158,11 @@ export function NewWorksheetForm({
     if (!filingName) {
       setNameMissing(true);
       nameRef.current?.focus();
+      return;
+    }
+    // Nothing ticked (k-0766) is not all topics: the field already says to pick one.
+    if (isNothingPicked(topicScope)) {
+      scopeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
     const options: NewWorksheetOptions = {
@@ -338,7 +344,9 @@ export function NewWorksheetForm({
       </Field>
 
       <Field label={tm.label} hint={makesSet ? `${tm.hint} ${tm.setHint}` : tm.hint}>
-        <TopicScopeField value={topicScope} onChange={setTopicScope} names={topicNamesFor(language, 'wide')} />
+        <div ref={scopeRef}>
+          <TopicScopeField value={topicScope} onChange={setTopicScope} names={topicNamesFor(language, 'wide')} />
+        </div>
       </Field>
 
       {/* The three page selects on one row. Each on its own line spent a third of the
