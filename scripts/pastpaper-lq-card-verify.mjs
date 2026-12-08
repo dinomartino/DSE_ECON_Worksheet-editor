@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
  *
  *   node scripts/pastpaper-lq-card-verify.mjs <out-dir> [--port=3000] [--pack=public/pastpaper-bank]
  *        [--topic=efficiency] [--name=Efficiency --name-zh=效率] [--draw=<topic>:<key>]
+ *        [--notation=<topic>:<key>]
  *
  * `--topic` is the LQ topic opened (its names are read from the pack's own list, so a renamed
  * topic needs no change here); `--draw` names an excerpt whose part asks for a diagram of the
@@ -21,7 +22,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
  * MC | LQ switches side by side. At 1440 EN: two picks → Answer space ticked → New Paper 2: the
  * saved paper has dotted lines on its leaves (and blank axes on `--draw`'s part), its key the
  * HKEAA preset, and the Marking scheme view shows the Marks column; then the editor's 題庫 tab
- * at its 400 px with a card's scheme open. Screenshots in <out-dir>.
+ * at its 400 px with a card's scheme open. With `--notation` (an excerpt whose plain-text
+ * scheme carries HKEAA's "@2; max: 4", u-6yzr; real packs: types-of-market-structures:CE2010/P1/Q4),
+ * at 1440 and 390: its open scheme shows "n@" / "max: m" in the marks column, and no answer
+ * line still ends in the raw notation. Screenshots in <out-dir>.
  */
 
 const args = process.argv.slice(2);
@@ -31,6 +35,7 @@ const port = opt('port', '3000');
 const packDir = opt('pack', 'public/pastpaper-bank');
 const topicId = opt('topic', 'efficiency');
 const draw = opt('draw', '');
+const notation = opt('notation', '');
 const URL = `http://localhost:${port}`;
 mkdirSync(OUT, { recursive: true });
 
@@ -240,6 +245,55 @@ async function insertFlow(page, screen, name) {
   await page.screenshot({ path: `${OUT}/${name}-07-editor-tab.png` });
 }
 
+/** `--notation`'s card: the plain-text scheme's notation in the marks column, none left at a line's end. */
+async function notationCheck({ width, height, touch }) {
+  const [topic, key] = [notation.slice(0, notation.indexOf(':')), notation.slice(notation.indexOf(':') + 1)];
+  const name = `${width}-notation`;
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch && width < 500 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const screen = await openBank(page, false);
+  await openTopic(page, screen, topic, false, width < 768);
+  const card = screen.locator(`article[data-pastpaper-card="${key}"]`);
+  check((await card.count()) === 1, `[${name}] the card ${key} is shown`);
+  await card.locator('[data-pastpaper-scheme-button]').click();
+  await page.waitForTimeout(900);
+  const read = await card.locator('[data-pastpaper-sheet]').evaluate((sheet) => {
+    const root = [...sheet.querySelectorAll('div')].find((d) => d.shadowRoot)?.shadowRoot;
+    const spans = [...(root?.querySelectorAll('span[style^="float:right"]') ?? [])];
+    const labels = spans.map((span) => span.textContent);
+    // Two labels on one line: a label-only paragraph that collapsed, its label beside the next words.
+    const tops = spans.map((span) => Math.round(span.getBoundingClientRect().top));
+    const shared = tops.filter((top, index) => tops.indexOf(top) !== index).length;
+    // The words only: the labels just checked are not lines of the answer.
+    const words = root?.querySelector('.sheet')?.cloneNode(true);
+    words?.querySelectorAll('span[style^="float:right"]').forEach((span) => span.remove());
+    const lines = (words?.textContent ?? '') && [...(words?.querySelectorAll('p') ?? [])].flatMap((p) => p.innerHTML.split(/<br\/?>/i).map((h) => h.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim()));
+    return { labels, lines, shared };
+  });
+  check(read.labels.some((l) => /^\d+@\*?$/.test(l)) && read.labels.some((l) => /^max: \d+\*?$/.test(l)), `[${name}] "n@" and "max: m" sit in the marks column`, read.labels.join(' · '));
+  check(read.shared === 0, `[${name}] every label has a line of its own`, `${read.shared} share a line`);
+  const raw = read.lines.filter((line) => /(?:^|\s)(?:\d+\s*@|@\s*\d+)(?:\s*[;,]\s*max\.?\s*:?\s*\d+)?\s*\*?\s*$/i.test(line));
+  check(raw.length === 0, `[${name}] no answer line still ends in the raw notation`, raw.slice(0, 3).join(' | '));
+  const problems = await sheetProblems(page);
+  check(problems.overlaps.length === 0 && problems.wide.length === 0, `[${name}] the labels are clear of the words`, [...problems.overlaps, ...problems.wide].slice(0, 3).join(' | '));
+  await card.scrollIntoViewIfNeeded();
+  const label = card.locator('[data-pastpaper-sheet]');
+  await label.evaluate((sheet) => {
+    const root = [...sheet.querySelectorAll('div')].find((d) => d.shadowRoot)?.shadowRoot;
+    [...(root?.querySelectorAll('span[style^="float:right"]') ?? [])].find((s) => /@/.test(s.textContent))?.scrollIntoView({ block: 'center' });
+  });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+  check(errors.length === 0, `[${name}] no page errors`, errors.join(' | '));
+  await context.close();
+}
+
+if (notation) {
+  await notationCheck({ width: 1440, height: 900, touch: false });
+  await notationCheck({ width: 390, height: 844, touch: true });
+}
 await walk({ width: 1440, height: 900, touch: false, zh: false });
 await walk({ width: 1440, height: 900, touch: false, zh: true });
 await walk({ width: 820, height: 1180, touch: true, zh: false });

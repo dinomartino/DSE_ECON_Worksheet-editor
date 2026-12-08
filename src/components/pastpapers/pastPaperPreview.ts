@@ -8,6 +8,8 @@ import { plain } from '@/model/text';
 import type { BiText, LanguageMode, OutputMode, QuestionPart, StructuredQuestion, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { requireQuestionType } from '@/registry';
+import { withNotationInMarksColumn } from '@/pastpapers/schemeNotation';
+import type { RenderNode } from '@/render/ir';
 
 /**
  * One past-paper question as it prints, for the Past paper bank's cards (k-0443): through
@@ -56,7 +58,11 @@ export function pastPaperPreviewHtml(
   const base: Worksheet = { ...doc, bands: undefined, versions: undefined, layout: [], questions: [], flow: [] };
   const single: Worksheet = { ...base, questions: [item.question], flow: [{ type: 'question', id: item.question.id }] };
   const mode: OutputMode = { language, version: scheme ? 'teacher' : 'student', omitAnswerSpace: true };
-  let body = withoutLeadingBlanks(bodyOf(questionClipboardHtml(single, item.question.id, mode, diagramImages(single, mode), item.source.number)));
+  // The Teacher view shows a plain-text answer's "@2; max: 4" as a scheme does, in the marks column.
+  const notation = scheme ? (nodes: RenderNode[]) => withNotationInMarksColumn(nodes, language) : undefined;
+  let body = withoutLeadingBlanks(
+    bodyOf(questionClipboardHtml(single, item.question.id, mode, diagramImages(single, mode), item.source.number, notation)),
+  );
   if (!body) return undefined;
   if (item.stimulus) {
     const lead: Worksheet = {

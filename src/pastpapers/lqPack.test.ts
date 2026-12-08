@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useBankSession } from '@/components/bank/bankSession';
-import { plain } from '@/model/text';
+import { bi, plain } from '@/model/text';
 import type { BiText, Question, StructuredQuestion, TableBlock, Worksheet } from '@/model/types';
 import { shortSource, sourceParts, sourceTrail } from '@/render/questionSource';
 import type { WorksheetStore } from '@/storage';
@@ -18,6 +18,7 @@ import { BANK_ANSWER_GRAPH, withWritingRoom } from './writingRoom';
 import { resolveAnswerKeyLayout } from '@/model/answerKeyLayout';
 import { isUnchangedPastPaperCopy } from '@/library/pastPaperCopies';
 import { pastPaperPreviewHtml, schemeFacts } from '@/components/pastpapers/pastPaperPreview';
+import { questionClipboardHtml } from '@/export/clipboard';
 import { REFLOW_WIDTH, sheetScale } from '@/components/pastpapers/PastPaperSheet';
 import {
   excerptParts,
@@ -86,7 +87,7 @@ describe('the lq block', () => {
     expect(plainList.lq).toBeUndefined();
   });
 
-  it('lists long-question topics apart, ids prefixed, files under lq/, named as the editor names its MC topics', () => {
+  it('lists long-question topics apart, ids prefixed, files under lq/, named as the editor names its MC topics where the pack gives no title', () => {
     expect(manifest.lq!.topics.map((t) => t.id)).toEqual([
       'lq:opportunity-cost',
       'lq:types-of-market-structures',
@@ -100,6 +101,39 @@ describe('the lq block', () => {
     expect(lqEntry('elective-1')).toMatchObject({ syllabus: ['EL1'], title: { en: 'Elective 1: Monopoly pricing and competition policy' } });
     expect(manifest.lq!.questions).toBe(8);
     expect(manifest.questions).toBe(3);
+  });
+
+  it('names a long-question topic by the pack’s own title, so a rename needs no editor change; MC keeps the editor’s names (u-6yzr)', () => {
+    const renamed = {
+      ...manifestRaw,
+      topics: manifestRaw.topics.map((t: { id: string }) => (t.id === 'opportunity-cost' ? { ...t, title: { en: 'Old MC name', zh: '舊名' } } : t)),
+      lq: {
+        ...manifestRaw.lq,
+        topics: manifestRaw.lq.topics.map((t: { id: string }) =>
+          t.id === 'opportunity-cost'
+            ? { ...t, title: { en: 'Scarcity and choice', zh: '稀少性與選擇' } }
+            : t.id === 'efficiency'
+              ? { ...t, title: { en: 'Efficiency and equity' } }
+              : t.id === 'in-trade-calculation'
+                ? { ...t, title: { en: '  ', zh: '' } }
+                : t.id === 'types-of-market-structures'
+                  ? { ...t, id: 'market-structures', title: { en: 'Market structures', zh: '市場結構' } }
+                  : t,
+        ),
+      },
+    };
+    const read = parseManifest(renamed) as Manifest;
+    const lq = (id: string) => read.lq!.topics.find((t) => t.id === `lq:${id}`)!;
+    // A rename of a topic the editor also names: the pack wins, both sides.
+    expect(lq('opportunity-cost').title).toEqual({ en: 'Scarcity and choice', zh: '稀少性與選擇' });
+    // A side the pack leaves out takes the editor's name for it; a blank title is no title.
+    expect(lq('efficiency').title).toEqual({ en: 'Efficiency and equity', zh: mcEntry('efficiency').title.zh });
+    expect(lq('in-trade-calculation').title).toEqual(lqEntry('in-trade-calculation').title);
+    // A new id: the pack's name, as before.
+    expect(lq('market-structures').title).toEqual({ en: 'Market structures', zh: '市場結構' });
+    // MC is unchanged: one of the editor's topics keeps the editor's name whatever the export wrote (k-0569).
+    expect(read.topics.find((t) => t.id === 'opportunity-cost')!.title).toEqual(mcEntry('opportunity-cost').title);
+    expect(mcEntry('opportunity-cost').title.en).not.toBe('Old MC name');
   });
 
   it('is dropped whole, MC kept, when off, of a later version, or not a block', () => {
@@ -391,6 +425,58 @@ describe('the long-question card (design § 3.2 item 2)', () => {
     for (let width = 700; width > 300; width -= 1) {
       expect(Math.abs(sheetScale(width, page) - sheetScale(width - 1, page))).toBeLessThan(0.01);
     }
+  });
+});
+
+describe('a plain-text scheme’s notation on the card (u-6yzr)', () => {
+  const q4a = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)');
+  const doc = topicOf(lqEntry('opportunity-cost')).doc;
+  const answer = [
+    'Reasons:',
+    '- practice makes perfect',
+    '- any other relevant point @ 1; max: 2',
+    '@2; max: 4',
+    '(1) for naming + @1; max: 3 for reasons',
+    '1 @, max : 3*',
+  ].join('\n');
+  const withAnswer = (text: BiText): PastPaperItem => {
+    const question = q4a.question as StructuredQuestion;
+    return { ...q4a, question: { ...question, parts: [{ ...question.parts[0], answer: text, scheme: undefined }, ...question.parts.slice(1)] } };
+  };
+  const float = (label: string) => `<span style="float:right">${label}</span>`;
+
+  it('prints "n@" and "max: m" in the marks column, as a marking scheme does; the words stay', () => {
+    const html = pastPaperPreviewHtml(withAnswer({ en: [{ text: answer }], zh: [] }), doc, 'en', { scheme: true })!.html;
+    expect(html).toContain(`${float('1@')}- any other relevant point`);
+    expect(html).toContain(float('max: 2'));
+    // A label with no words beside it holds a line of its own, as a scheme prints it, rather
+    // than riding up beside the next line's words (a paragraph of only a float has no height).
+    expect(html).toMatch(new RegExp(`${float('2@')}\u00a0</p>`));
+    expect(html).toMatch(new RegExp(`${float('max: 4')}\u00a0</p>`));
+    expect(html).toContain(float('max: 3*'));
+    expect(html).toContain('- practice makes perfect');
+    expect(html).not.toContain('@2; max: 4');
+    expect(html).not.toContain('@ 1; max: 2');
+    // Notation inside prose is HKEAA's sentence: printed as written.
+    expect(html).toContain('(1) for naming + @1; max: 3 for reasons');
+  });
+
+  it('in Chinese as a Chinese scheme prints it; the Student view and Word copy are unchanged', () => {
+    const zh = withAnswer({ en: [], zh: [{ text: '理由：\n@2; max: 4' }] });
+    expect(pastPaperPreviewHtml(zh, doc, 'zh', { scheme: true })!.html).toContain(float('最高：4'));
+    const item = withAnswer({ en: [{ text: answer }], zh: [] });
+    expect(pastPaperPreviewHtml(item, doc, 'en')!.html).not.toContain('@');
+    const single: Worksheet = { ...doc, questions: [item.question], flow: [{ type: 'question', id: item.question.id }] };
+    const word = questionClipboardHtml(single, item.question.id, { language: 'en', version: 'teacher' });
+    expect(word).toContain('@2; max: 4');
+    expect(word).toContain('- any other relevant point @ 1; max: 2');
+    expect(word).not.toContain(float('2@'));
+  });
+
+  it('leaves an answer without notation exactly as before', () => {
+    const plainAnswer = withAnswer(bi('Demand increases.\nPrice rises.', ''));
+    const html = pastPaperPreviewHtml(plainAnswer, doc, 'en', { scheme: true })!.html;
+    expect(html).toContain('Demand increases.<br/>Price rises.');
   });
 });
 

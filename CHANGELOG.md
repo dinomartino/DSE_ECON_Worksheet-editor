@@ -40,6 +40,12 @@ a version heading is edited afterwards.
   with a Marks column. On an iPhone or iPad the questions read at full size, and a long
   question's bar stays in view as you scroll.
   <!-- zh: **歷屆試題庫的長題目：評卷參考、答題空間及考評局格式答案。** 每張長題目卡新增 **評卷參考** 按鈕，在每個分題下顯示官方答案及評卷參考，與教師版所印的相同；分題的評卷參考合計與分數不符時會標示出來。卡片亦會註明是否只節錄題目的部分分題（「全題共 3 個分題，此為其中部分」）。題目放入試卷時會按分數加上虛線，分題要求以圖解釋時加上空白坐標軸（取消剔選 **答題空間** 即不加）。以這些題目新增的 Paper 2，評卷參考會以考評局格式（右方分數欄）開啟。在 iPhone 或 iPad 上，題目以原大顯示，捲動時長題目的標題列會保持可見。 -->
+- **Long questions' marking schemes read as a scheme does, and their topics keep the bank's names.**
+  Where a long question's official scheme is kept as plain text, its "@2; max: 4" now shows on the
+  card the way a marking scheme shows it: **2@** and **max: 4** in the marks column on the right.
+  Long-question topics are named as the bank names them, so a topic the bank renames shows its
+  new name without an update.
+  <!-- zh: **長題目的評卷參考按評卷格式顯示，課題名稱跟隨題庫。** 長題目的官方評卷參考以純文字保存時，卡片上的「@2; max: 4」現時與評卷參考的顯示方式相同：**2@** 及 **最高：4** 列於右方分數欄。長題目課題按題庫的名稱顯示，題庫更改課題名稱後毋須更新即可看到新名稱。 -->
 - **Choose a paper's topics.** New worksheet, Document setup → Paper plan (⌘K → Topics) and a paper set's
   Set details now have a **Topics** field: tick whole topics A–J and the electives, or open a
   topic to pick its sub-topics, with quick picks **All topics**, **Compulsory Part** and

@@ -631,6 +631,19 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
   (DSE2014/P2/Q3) and stays at the top while its card scrolls by. The marks label no longer runs
   over a wrapped line (a float inherited the paragraph's negative indent; card CSS only, the
   clipboard HTML is unchanged). Browser proof: `scripts/pastpaper-lq-card-verify.mjs`.
+- **Plain-text schemes' notation on the card** (u-6yzr, option 1): a leaf whose scheme the pack
+  keeps as text, as the public PDF prints it ("@2; max: 4", "2@; max: 4", "1@, max: 2", "1 @, max
+  : 3*"), shows in the card's Teacher view as a scheme shows the same rules: "2@" in the marks
+  column, then "max: 4" on its own line under it (`src/pastpapers/schemeNotation.ts`, through
+  `export/clipboard.ts:questionClipboardNodes`'s `rewriteNodes`, the card's only). Only a line
+  that ends in the notation moves; notation inside prose ("(1) for naming + @1; max: 3 for
+  reasons") or with more after it ("@4; anyone", "2@ x 3", "@1+1; max: 4") prints as written.
+  The data, Word copy and the paper are unchanged.
+- **Topic names** (u-6yzr): a long-question topic is named by its pack's `title` first
+  (`pack.ts:parseTopicRows`), so the exporter renames or adds a topic with no editor change; the
+  editor's own name (`model/mcqTopics.ts`) stands in for a side the pack leaves out. Grouping
+  comes from the topic's `syllabus` codes. MC topics keep the editor's names (k-0569), so an MC
+  and an LQ topic of one id can read differently if the export words it differently.
 
 ### Worked examples: the made-up pack
 
@@ -660,6 +673,5 @@ passage inserted for one question and later its partner is two copies of the pas
 Long questions (§ Long questions), still to come: By year as whole questions with parts to
 pick, Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
 `lq/` (being built outside this repo). On an iPhone, Add to still opens the paper editor, whose
-phone layout is not fixed. A topic the editor names itself (`model/mcqTopics.ts`) keeps the
-editor's name over the list's `title` (`pack.ts`, k-0569), long questions too; a rename made
-only in the list's `title` does not show for those ids.
+phone layout is not fixed. A plain-text scheme's notation is laid out on the card only: an
+inserted copy prints it as written.
