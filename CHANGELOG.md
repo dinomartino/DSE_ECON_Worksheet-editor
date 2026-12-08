@@ -434,6 +434,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **Picking a question to write like works on an iPhone.** In the ✦ Write tab, the window for
+  choosing a past-paper question or one of your own now fits a phone screen: the topics fold
+  into one bar above the questions, the questions show full width and scroll, and every
+  button is easy to tap. MacBook and iPad look the same as before.
+  <!-- zh: **在 iPhone 上也能揀題目作參考。** 「✦ 擬題」分頁中，揀選歷屆試題或自己題目的視窗現在可完整顯示於手機屏幕：課題收合成題目上方的一列，題目以全寬顯示並可捲動，每個按鈕都容易按。MacBook 及 iPad 的樣子不變。 -->
 - **You can tell which paper is open, even when a school's papers all start alike.** The
   name at the top of the editor gets more of the bar on a MacBook and iPad, and when it is
   still too long it is shortened in the middle, not at the end: "DBS … 2024 Mock Paper 1"
