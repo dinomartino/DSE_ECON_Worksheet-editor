@@ -721,8 +721,10 @@ export function questionClipboardHtml(
   mode: OutputMode,
   diagramImages: DiagramImageMap = new Map(),
   printedNumber?: number,
+  /** A reader's own change to the nodes before they become HTML (the bank card's, `rewriteNodes`). */
+  rewriteNodes?: (nodes: RenderNode[]) => RenderNode[],
 ): string {
-  const nodes = questionClipboardNodes(worksheet, questionId, mode, diagramImages, printedNumber);
+  const nodes = questionClipboardNodes(worksheet, questionId, mode, diagramImages, printedNumber, rewriteNodes);
   return wrapHtml(nodes.map((node) => node.html).join(''), fontCss(worksheet));
 }
 
@@ -744,12 +746,19 @@ export function questionClipboardNodes(
   mode: OutputMode,
   diagramImages: DiagramImageMap = new Map(),
   printedNumber?: number,
+  /**
+   * A display-only change a reader makes to the question's nodes (the bank card's scheme
+   * notation, `pastpapers/schemeNotation.ts`). Absent, as for Word copy, the nodes are the
+   * renderer's own.
+   */
+  rewriteNodes?: (nodes: RenderNode[]) => RenderNode[],
 ): ClipboardNodeHtml[] {
   const rendered = renderWorksheet(worksheet, mode);
   const css = fontCss(worksheet);
   const match = rendered.questions.find((entry) => entry.questionId === questionId);
   if (!match) return [];
-  const nodes = printedNumber === undefined ? match.nodes : match.nodes.map((node) => withQuestionNumber(node, printedNumber));
+  const numbered = printedNumber === undefined ? match.nodes : match.nodes.map((node) => withQuestionNumber(node, printedNumber));
+  const nodes = rewriteNodes ? rewriteNodes(numbered) : numbered;
   const width = contentWidth(pageSetupOf(worksheet));
   const indents = listIndentScheme(documentShape(worksheet));
   return nodes.map((node) => {

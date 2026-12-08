@@ -139,16 +139,22 @@ function parseTopicRows(rows: readonly unknown[], kind?: 'lq'): TopicEntry[] {
     if (!id || !file || seen.has(id)) return;
     seen.add(id);
     const title = isObject(entry.title) ? entry.title : {};
-    // One of the teacher's MCQ topics is named as the editor names it everywhere (k-0569,
-    // Mentor's current wording), whatever an older export wrote.
     const mcq = mcqTopic(id);
-    const en = mcq?.en ?? str(title.en) ?? str(entry.title) ?? id;
+    const packEn = str(title.en) ?? str(entry.title);
+    // One of the teacher's MCQ topics is named as the editor names it everywhere (k-0569,
+    // Mentor's current wording), whatever an older export wrote. A long-question topic is
+    // named by its pack first (the user's u-6yzr): the exporter renames it without an editor
+    // change; the editor's name stands in only where the pack gives none.
+    const pack = kind === 'lq';
+    const filled = (x: string | undefined) => (x?.trim() ? x.trim() : undefined);
+    const en = (pack ? filled(packEn) ?? mcq?.en : mcq?.en ?? packEn) ?? id;
+    const zh = (pack ? filled(str(title.zh)) ?? mcq?.zh : mcq?.zh ?? str(title.zh)) ?? en;
     const sha = str(entry.sha256)?.toLowerCase();
     const codes = (Array.isArray(entry.syllabus) ? entry.syllabus : [entry.syllabus]).filter((code): code is string => isTopicCode(code));
     topics.push({
       id: kind === 'lq' ? LQ_TOPIC_PREFIX + id : id,
       file,
-      title: { en, zh: mcq?.zh ?? str(title.zh) ?? en },
+      title: { en, zh },
       order: num(entry.syllabusOrder) ?? index + 1,
       ...(num(entry.questions) !== undefined ? { questions: num(entry.questions) } : {}),
       ...(num(entry.bytes) !== undefined ? { bytes: num(entry.bytes) } : {}),
