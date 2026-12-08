@@ -128,10 +128,11 @@ export function MyQuestionsPane({
   const excerpt = (e: MyEntry) => (language === 'zh' ? e.row.excerpt.zh || e.row.excerpt.en : e.row.excerpt.en || e.row.excerpt.zh);
 
   return (
-    <div className="flex min-h-0 flex-1" data-my-questions>
+    <div className="flex min-h-0 flex-1 max-sm:flex-col" data-my-questions>
       {/* The Past paper bank's topic picker (k-0578): sections A–J, each opening onto its
-          MCQ topics with their counts, a filter across them, and All topics first. */}
-      <div className="flex min-h-0 shrink-0 border-r border-line bg-surface-sunken [&>nav]:min-h-0" aria-label={m.mineRail} data-my-rail>
+          MCQ topics with their counts, a filter across them, and All topics first. A phone
+          (k-0771) stacks rail, list and preview; the preview shows once a question is chosen. */}
+      <div className="flex min-h-0 shrink-0 border-r border-line bg-surface-sunken [&>nav]:min-h-0 max-sm:max-h-[75%] max-sm:border-r-0" aria-label={m.mineRail} data-my-rail>
         <PastPaperTopicPicker
           topics={rail.topics}
           current={currentTopic}
@@ -148,7 +149,7 @@ export function MyQuestionsPane({
                 value={when}
                 onChange={(event) => setWhen(WHEN_CHOICES.find((w) => w === event.target.value) ?? 'any')}
                 data-my-when
-                className="h-8 w-full cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-10"
+                className="h-8 w-full cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-10 max-sm:h-11 max-sm:text-[16px]"
               >
                 {WHEN_CHOICES.map((w) => (
                   <option key={w} value={w}>
@@ -161,7 +162,7 @@ export function MyQuestionsPane({
         />
       </div>
 
-      <div className="scroll-slim flex w-[min(400px,36%)] min-h-0 shrink-0 flex-col overflow-y-auto border-r border-line p-3" data-my-list>
+      <div className="scroll-slim flex w-[min(400px,36%)] min-h-0 shrink-0 flex-col overflow-y-auto border-r border-line p-3 max-sm:w-full max-sm:flex-1 max-sm:basis-0 max-sm:border-r-0" data-my-list>
         <p className="mb-1 px-1 text-[12px] tabular-nums text-ink-subtle" role="status">
           {status === 'scanning' && list.total === 0 ? m.mineScanning : m.mineShown(list.entries.length, list.total)}
         </p>
@@ -213,7 +214,7 @@ export function MyQuestionsPane({
           <button
             type="button"
             onClick={() => setPaged({ key: filterKey, limit: limit + PAGE_SIZE })}
-            className="mt-2 cursor-pointer self-center rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="mt-2 cursor-pointer self-center rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11"
             data-my-more
           >
             {m.showMore(list.entries.length - limit)}
@@ -221,7 +222,7 @@ export function MyQuestionsPane({
         )}
       </div>
 
-      <div className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk p-4" data-my-preview>
+      <div className={`scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk p-4 max-sm:basis-0 max-sm:border-t max-sm:border-line max-sm:p-3 ${entry ? '' : 'max-sm:hidden'}`} data-my-preview>
         {!entry ? (
           <p className="text-[13px] text-ink-muted">{m.previewNone}</p>
         ) : failed ? (

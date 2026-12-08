@@ -109,7 +109,7 @@ export function PastPaperYearPicker({
           data-pastpaper-row={sitting.key}
           tabIndex={sitting.key === (current?.key ?? firstYear) ? 0 : -1}
           onClick={() => onPick(sitting.key)}
-          className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pl-10 pr-4 text-left text-[12.5px] transition-colors duration-150 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pl-10 pr-4 text-left text-[12.5px] transition-colors duration-150 pointer-coarse:py-2.5 max-sm:min-h-11 max-sm:items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
             on ? 'bg-accent-soft font-medium text-ink' : open ? 'font-medium text-ink hover:bg-surface-sunken' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'
           }`}
         >
@@ -166,7 +166,7 @@ export function PastPaperYearPicker({
                   aria-expanded={expanded}
                   aria-controls={listId}
                   onClick={() => toggle(group.exam)}
-                  className="flex w-full cursor-pointer items-center gap-2 py-1.5 pl-3 pr-4 text-[12.5px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-sunken pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                  className="flex w-full cursor-pointer items-center gap-2 py-1.5 pl-3 pr-4 text-[12.5px] font-semibold text-ink transition-colors duration-150 hover:bg-surface-sunken pointer-coarse:py-2.5 max-sm:min-h-11 max-sm:items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                 >
                   <ChevronRightIcon size={14} className={`shrink-0 text-ink-subtle transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`} />
                   <span className="min-w-0 flex-1 text-left">{group.exam}</span>
@@ -230,7 +230,7 @@ export function ViewSwitch({
             tabIndex={value === option.id ? 0 : -1}
             data-pastpaper-view={option.id}
             onClick={() => onChange(option.id)}
-            className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:py-2 ${
+            className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:py-2 max-sm:min-h-11 ${
               value === option.id ? 'bg-surface-sunken font-medium text-ink' : 'text-ink-muted hover:text-ink'
             }`}
           >

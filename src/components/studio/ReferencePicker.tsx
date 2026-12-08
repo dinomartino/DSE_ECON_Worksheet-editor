@@ -188,12 +188,12 @@ function PickerDialog({
         aria-modal="true"
         aria-label={m.title}
         tabIndex={-1}
-        style={{ width: 'min(1120px, calc(100vw - 60px))', height: 'min(760px, calc(100vh - 60px))' }}
-        className="zone-light relative flex animate-dialog-in flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl outline-none"
+        className="zone-light relative flex h-[min(760px,calc(100vh-60px))] w-[min(1120px,calc(100vw-60px))] animate-dialog-in flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl outline-none max-sm:h-[calc(100dvh-16px)] max-sm:w-[calc(100vw-16px)]"
       >
-        <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5">
-          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink">{m.title}</h2>
-          <div role="radiogroup" aria-label={m.sources} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5" data-picker-sources>
+        {/* A phone (k-0771): title and close on one line, then the switch, then the search, each full width. */}
+        <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5 max-sm:flex-wrap max-sm:gap-2 max-sm:px-3 max-sm:py-2">
+          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-sm:order-1 max-sm:flex-1 max-sm:pl-1">{m.title}</h2>
+          <div role="radiogroup" aria-label={m.sources} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5 max-sm:order-3 max-sm:w-full" data-picker-sources>
             {(['past', 'mine'] as const).map((s) => (
               <button
                 key={s}
@@ -202,7 +202,7 @@ function PickerDialog({
                 aria-checked={side === s}
                 onClick={() => setSide(s)}
                 data-picker-source={s}
-                className={`cursor-pointer rounded-md px-3 py-1 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`cursor-pointer rounded-md px-3 py-1 text-[12.5px] max-sm:min-h-11 max-sm:flex-1 max-sm:text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   side === s ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -210,9 +210,9 @@ function PickerDialog({
               </button>
             ))}
           </div>
-          <span className="flex-1" />
+          <span className="flex-1 max-sm:hidden" />
           {mine && (
-            <label className="relative w-[min(340px,30vw)] min-w-[200px]">
+            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-sm:order-4 max-sm:w-full max-sm:min-w-0">
               <span className="sr-only">{m.mineSearch}</span>
               <input
                 type="search"
@@ -220,20 +220,20 @@ function PickerDialog({
                 placeholder={m.mineSearchPlaceholder}
                 onChange={(event) => setMineWords(event.target.value)}
                 data-my-search
-                className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+                className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25 max-sm:h-11 max-sm:text-[16px]"
               />
               <SearchGlyph />
             </label>
           )}
           {!mine && browse.bank.status === 'ready' && (
-            <label className="relative w-[min(340px,30vw)] min-w-[200px]">
+            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-sm:order-4 max-sm:w-full max-sm:min-w-0">
               <span className="sr-only">{m.search}</span>
               <input
                 type="search"
                 value={filters.words}
                 placeholder={m.searchPlaceholder}
                 onChange={(event) => setFilters({ ...filters, words: event.target.value, everywhere: event.target.value.trim() !== '' })}
-                className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25"
+                className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25 max-sm:h-11 max-sm:text-[16px]"
               />
               <SearchGlyph />
             </label>
@@ -242,7 +242,7 @@ function PickerDialog({
             type="button"
             aria-label={m.close}
             onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:order-2 max-sm:h-11 max-sm:w-11"
           >
             <CloseIcon size={16} />
           </button>
@@ -253,11 +253,13 @@ function PickerDialog({
             <MyQuestionsPane words={mineWords} language={language} paper={paper} onChoice={setMineChoice} onPick={pickMine} />
           ) : (
           <BankStateNote browse={browse}>
-            <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 flex-1 max-sm:flex-col">
               {/* A row, so the rail (a column that sizes to its list) is stretched to the dialog's
                   height and its list scrolls inside it (u-na4k: in a column it grew past the
-                  footer and the topics below could not be reached). */}
-              <div className="flex min-h-0 shrink-0 border-r border-line bg-surface-sunken [&>nav]:min-h-0" aria-label={m.rail} data-reference-rail>
+                  footer and the topics below could not be reached). A phone has no room beside
+                  it (k-0771: the rail took the whole row and no card could be seen), so there it
+                  sits above the cards, capped so its open list scrolls and the cards keep room. */}
+              <div className="flex min-h-0 shrink-0 border-r border-line bg-surface-sunken [&>nav]:min-h-0 max-sm:max-h-[75%] max-sm:border-r-0" aria-label={m.rail} data-reference-rail>
                 {byYear ? (
                   <PastPaperYearPicker
                     groups={browse.yearGroups}
@@ -290,7 +292,7 @@ function PickerDialog({
                   />
                 )}
               </div>
-              <div className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk p-4">
+              <div className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk p-4 max-sm:p-3">
                 <p className="mb-3 text-[12px] tabular-nums text-ink-subtle" role="status">
                   {m.shown(shown.length)}
                 </p>
@@ -341,24 +343,24 @@ function PickerDialog({
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center gap-4 border-t border-line bg-surface-sunken px-5 py-3">
+        <footer className="flex shrink-0 items-center gap-4 border-t border-line bg-surface-sunken px-5 py-3 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
           {!mine && (
-            <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-ink-muted">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-ink-muted max-sm:min-h-11 max-sm:w-full max-sm:text-[13.5px]">
               <input type="checkbox" checked={onlyDiagram} onChange={(e) => setOnlyDiagram(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
               {m.onlyDiagram}
             </label>
           )}
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted" role="status">
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted max-sm:basis-full max-sm:pb-1" role="status">
             {chosenLabel ? m.selected(chosenLabel) : m.noneSelected}
           </span>
-          <button type="button" className={button} onClick={onClose}>
+          <button type="button" className={`${button} max-sm:min-h-11 max-sm:flex-1`} onClick={onClose}>
             {m.cancel}
           </button>
           <button
             type="button"
             disabled={!chosenLabel}
             onClick={() => (mine ? mineChoice?.use() : use(selected))}
-            className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50"
+            className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 max-sm:min-h-11 max-sm:flex-1"
           >
             {m.use}
           </button>

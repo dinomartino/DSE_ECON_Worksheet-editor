@@ -123,7 +123,7 @@ export function PastPaperTopicPicker({
           aria-current={on ? 'true' : undefined}
           data-pastpaper-topic={entry.id}
           onClick={() => pick(entry.id)}
-          className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pr-4 text-left text-[12.5px] transition-colors duration-150 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pr-4 text-left text-[12.5px] transition-colors duration-150 pointer-coarse:py-2.5 max-sm:min-h-11 max-sm:items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
             part !== undefined ? 'pl-3' : indent ? 'pl-10' : 'pl-5'
           } ${on ? 'bg-accent-soft font-medium text-ink' : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'}`}
         >
@@ -172,7 +172,7 @@ export function PastPaperTopicPicker({
         )}
       </>
     );
-    const head = 'flex w-full items-center gap-2 py-1.5 pl-3 pr-4 text-[12.5px] font-semibold text-ink pointer-coarse:py-2.5';
+    const head = 'flex w-full items-center gap-2 py-1.5 pl-3 pr-4 text-[12.5px] font-semibold text-ink pointer-coarse:py-2.5 max-sm:min-h-11 max-sm:items-center';
     return (
       <li key={group.code || 'other'} data-pastpaper-part={group.code || 'other'}>
         {filtering ? (
@@ -257,7 +257,7 @@ export function PastPaperTopicPicker({
                   setFilter('');
                 }
               }}
-              className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25 pointer-coarse:h-10 pointer-coarse:text-[16px]"
+              className="h-8 w-full rounded-lg border border-transparent bg-surface-sunken pl-8 pr-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/25 pointer-coarse:h-10 pointer-coarse:text-[16px] max-sm:h-11 max-sm:text-[16px]"
             />
             <SearchGlyph />
           </label>
@@ -272,7 +272,7 @@ export function PastPaperTopicPicker({
                 all.onPick();
                 setPhoneOpen(false);
               }}
-              className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pl-[42px] pr-4 text-left text-[12.5px] font-semibold transition-colors duration-150 pointer-coarse:py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+              className={`flex w-full cursor-pointer items-baseline gap-2 py-1.5 pl-[42px] pr-4 text-left text-[12.5px] font-semibold transition-colors duration-150 pointer-coarse:py-2.5 max-sm:min-h-11 max-sm:items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                 active && !current ? 'bg-accent-soft text-ink' : 'text-ink hover:bg-surface-sunken'
               }`}
             >
