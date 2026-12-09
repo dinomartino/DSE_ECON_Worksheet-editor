@@ -10,6 +10,7 @@ import { AiBar } from './AiBar';
 import { AiMenu } from './AiMenu';
 import { RewriteDialog } from '@/components/rewrite/RewriteDialog';
 import { QuestionChatDialog } from '@/components/questionChat/QuestionChatDialog';
+import { LqDraftDialog } from '@/components/lqDraft/LqDraftDialog';
 import { shouldOpenAi } from './shortcut';
 // Every verb registers itself on import.
 import '@/assist/verbs';
@@ -41,6 +42,7 @@ export function AiHost() {
       <AiBar />
       {OWN_KEY_AI_ENABLED && <RewriteDialog />}
       {OWN_KEY_AI_ENABLED && <QuestionChatDialog />}
+      {OWN_KEY_AI_ENABLED && <LqDraftDialog />}
     </>
   );
 }

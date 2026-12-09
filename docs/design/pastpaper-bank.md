@@ -1,7 +1,7 @@
 # Past paper bank 歷屆試題庫 (k-0443, k-0444, k-0447)
 
 Status: step B (k-0443) and step C (k-0444) built, 2026-11-16, on `develop` (not released). Long questions: format and reading built
-2026-12-05 on `develop`, nothing published (§ Long questions). Plan: k-0441 `PLAN.md` § 15
+2026-12-05 on `develop`; published since 2026-12-08 (§ Long questions). Plan: k-0441 `PLAN.md` § 15
 (the past-paper bank's own session), approved by the user with the data in a separate public repo,
 questions and official answers only (u-58jj). The user then asked for it to be **a bank of
 its own, not mixed into the 題庫** (u-xpin).
@@ -369,12 +369,14 @@ a backup or the bank. A later publish's new questions go to the end of their own
 question or topic the bank drops leaves the lists. Code: `src/pastpapers/arrange.ts`,
 `src/components/pastpapers/PastPaperArrange.tsx`.
 
-## Long questions (format v1; editor reading built, nothing published yet)
+## Long questions (format v1; editor reading built, published)
 
 Long questions (Paper 2, and HKCEE Paper 1) go into the same pack, beside MC, without
 changing a byte of MC. Status: the format below and the editor's reading of it are built on
-`develop` and tested on a made-up pack (`src/test/pastpaper-lq/`). The exporter does not write
-LQ yet, and no LQ has been published.
+`develop` and tested on a made-up pack (`src/test/pastpaper-lq/`). The exporter writes LQ, and
+the public pack has carried them since 2026-12-08 (564 excerpts in 50 topics at its README's
+count then). ✦ Draft an LQ (k-0797) reads them as models for an AI-written question in a teacher's
+own paper; it never writes anything back, so an AI-written scheme can never reach the pack.
 
 ### Marks and marking schemes are HKEAA's official ones, and only those
 

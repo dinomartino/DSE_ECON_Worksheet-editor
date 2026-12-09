@@ -1,0 +1,126 @@
+/**
+ * ✦ Draft a long question (k-0797, user u-bbhy / u-qjry): the teacher says what they want in
+ * their own words, the AI picks the EDB key point (u-lm1c: no topic picker), real long
+ * questions on it are read as models (the Past paper bank's LQ and the teacher's own), and one
+ * request writes a whole HKDSE Paper 2 style question: a stem with its data, parts and
+ * sub-parts with marks, and an HKEAA-notation marking scheme for every part. Point-marked
+ * parts only (u-qjry: no essay, no levels, no EC). Types only; the engine is pure over
+ * injected deps, like `src/generate`.
+ */
+import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
+import type { BiDraft } from '@/generate/types';
+import type { Glossary } from '@/glossary/types';
+import type { Side } from '@/model/textSlots';
+import type { StructuredQuestion } from '@/model/types';
+
+export type { BiDraft };
+
+/** One marking point as the model returns it. */
+export interface PointDraft {
+  text: BiDraft;
+  marks: number;
+  /** HKEAA's `/`: other wordings that earn the same mark. */
+  alternatives: BiDraft[];
+}
+
+/** Points marked together under one rule: `n@` (each), "any N" (take), `max: N`. 0 = no rule. */
+export interface GroupDraft {
+  heading: BiDraft;
+  each: number;
+  take: number;
+  max: number;
+  points: PointDraft[];
+}
+
+/** A leaf's scheme: one route (a second approach is rare enough to leave to the teacher). */
+export interface SchemeDraft {
+  groups: GroupDraft[];
+}
+
+export interface SubPartDraft {
+  text: BiDraft;
+  marks: number;
+  scheme: SchemeDraft;
+}
+
+export interface PartDraft {
+  text: BiDraft;
+  /** The leaf's marks; ignored (derived) when the part has sub-parts. */
+  marks: number;
+  scheme: SchemeDraft;
+  subParts: SubPartDraft[];
+}
+
+/**
+ * A whole long question. `stem` is the lead-in and its data: a table is written as
+ * pipe rows (`| Year | 2023 | 2024 |`), drawn as a table on the paper (`questionStudio/stemTable.ts`).
+ */
+export interface LqDraft {
+  stem: BiDraft;
+  parts: PartDraft[];
+}
+
+/** Where an example came from: the public Past paper bank, or the teacher's own papers. */
+export type ExampleFrom = 'bank' | 'mine';
+
+/** A real long question shown to the model as a model of style, structure and scheme notation. */
+export interface LqExample {
+  /** `DSE2015/P2/Q11(c)`, or `mine:<doc>/<question>`. */
+  id: string;
+  from: ExampleFrom;
+  /** What the teacher reads: the source line, or the paper's name and number. */
+  label: string;
+  question: StructuredQuestion;
+  /** The excerpt's total marks. */
+  marks: number;
+}
+
+export interface LqDraftRequest {
+  /** What the teacher typed. */
+  text: string;
+  /** The total the question should carry; undefined = the model chooses (8–12). */
+  marks?: number;
+  /** The EDB key point(s), main first (from the AI's pick or the teacher's change). */
+  keyPoints: string[];
+  /** The sides the paper prints: the model writes exactly these. */
+  sides: Side[];
+  examples: LqExample[];
+  /** The previous try, sent again on Try again so the next one differs. */
+  previous?: LqDraft;
+}
+
+export interface LqDraftDeps {
+  client: AiClient;
+  preset: ProviderPreset;
+  /** null → no pins or term notes. */
+  glossary: Glossary | null;
+}
+
+/** One finding the teacher should read before adding the question. Never hides the draft (k-0531). */
+export interface DraftNote {
+  code: 'total' | 'scheme' | 'noScheme' | 'term' | 'nearCopy' | 'empty' | 'levels';
+  /** `(b)(ii)` when it is about one part. */
+  where?: string;
+  /** Plain words in English (the dialog shows its own catalogue text by code; this is the detail). */
+  detail: string;
+}
+
+export interface CheckedDraft {
+  draft: LqDraft;
+  /** Problems that mean the question cannot be built at all (no parts, empty text). */
+  fails: string[];
+  notes: DraftNote[];
+}
+
+export type LqDraftOutcome =
+  | { ok: true; draft: LqDraft; notes: DraftNote[]; model: string; usage: { input: number; output: number } }
+  | { ok: false; error: AiErrorInfo }
+  | { ok: false; fails: string[]; model: string };
+
+/** Totals the teacher may ask for; undefined = Any. HKDSE Paper 2 Section A runs 4–8, Section B 8–12. */
+export const MARK_CHOICES = [6, 8, 10, 12] as const;
+/** What "Any" asks of the model. */
+export const ANY_MARKS = { min: 8, max: 12 } as const;
+/** The most bank examples sent, and of the teacher's own. */
+export const MAX_BANK_EXAMPLES = 3;
+export const MAX_MINE_EXAMPLES = 2;

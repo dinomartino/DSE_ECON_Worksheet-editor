@@ -15,3 +15,4 @@ import './makeDiagrams';
 import './rewrite';
 import './questionChat';
 import './studio';
+import './lqDraft';
