@@ -80,7 +80,7 @@ export const SOURCE_SYSTEM_PROMPT = [
   'Return JSON only.',
 ].join('\n');
 
-const PAPER_NAME: Record<Recipe['paper'], string> = {
+export const PAPER_NAME: Record<Recipe['paper'], string> = {
   paper1: 'HKDSE Economics Paper 1 (multiple choice)',
   lqMock: 'HKDSE Economics Paper 2 (Question-Answer Book)',
   lqWorksheet: 'long-question worksheet (Paper 2 style)',

@@ -13,4 +13,5 @@ import './polish';
 import './recreate';
 import './makeDiagrams';
 import './rewrite';
+import './questionChat';
 import './studio';

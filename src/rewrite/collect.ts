@@ -1,6 +1,6 @@
 import { findTableBlock } from '@/model/edits';
 import { computeNumbering } from '@/model/numbering';
-import { isRichTextEmpty, plain } from '@/model/text';
+import { isBiTextEmpty, isRichTextEmpty, plain } from '@/model/text';
 import type { Side, SlotKind, TextSlot } from '@/model/textSlots';
 import { collectTexts } from '@/model/textWalk';
 import type { ContentBlock, Question, Worksheet } from '@/model/types';
@@ -77,11 +77,20 @@ function keyLines(slots: readonly TextSlot[]): RewriteKeyLine[] {
   return out;
 }
 
+export interface CollectOptions {
+  /**
+   * The answer, explanation and marking scheme as fields the AI may change (kind `key`), not
+   * read-only `key` lines: Modify this question (u-x2xl), where the teacher may ask for them.
+   */
+  keyFields?: boolean;
+}
+
 export function rewriteQuestions(
   ws: Worksheet,
   scope: TranslateScope,
   slots: readonly TextSlot[] = collectTexts(ws),
   questionLabel: (n: number) => string = (n) => `Question ${n}`,
+  opts: CollectOptions = {},
 ): RewriteQuestion[] {
   const direct = scope.kind === 'questions' || scope.kind === 'flowItems' ? new Set(scope.ids) : null;
   const touched = new Set<string>();
@@ -104,7 +113,12 @@ export function rewriteQuestions(
     let stems = 0;
     let parts = 0;
     let statements = 0;
+    let keys = 0;
     for (const slot of own) {
+      if (opts.keyFields && slot.role === 'teacher' && !slot.unprinted && KEY_KINDS.has(slot.kind) && !isBiTextEmpty(slot.text)) {
+        fields.push({ key: `k${(keys += 1)}`, kind: 'key', slotKind: slot.kind, label: slot.label ?? '', path: slot.path, ...(slot.target ? { target: slot.target } : {}), text: slot.text });
+        continue;
+      }
       if (slot.role !== 'print' || slot.unprinted) continue;
       const target = slot.target;
       let field: Omit<RewriteField, 'path' | 'text'> | null = null;
@@ -123,7 +137,9 @@ export function rewriteQuestions(
       if (!field) continue;
       fields.push({ ...field, path: slot.path, ...(target ? { target } : {}), text: slot.text });
     }
-    const sides = (['en', 'zh'] as const).filter((side) => fields.some((f) => !isRichTextEmpty(f.text[side]) && plain(f.text[side]).trim() !== ''));
+    // The languages come from the printed words: a key alone does not make a question.
+    const printed = fields.filter((f) => f.kind !== 'key');
+    const sides = (['en', 'zh'] as const).filter((side) => printed.some((f) => !isRichTextEmpty(f.text[side]) && plain(f.text[side]).trim() !== ''));
     if (sides.length === 0) continue;
     const table: RewriteQuestion['table'] = {};
     for (const side of sides) {
@@ -138,7 +154,7 @@ export function rewriteQuestions(
       sides: [...sides],
       ...(question.type === 'mcq' ? { answer: LETTERS[question.answerIndex] ?? '' } : {}),
       table,
-      key: keyLines(own),
+      key: opts.keyFields ? [] : keyLines(own),
     });
   }
   return out;

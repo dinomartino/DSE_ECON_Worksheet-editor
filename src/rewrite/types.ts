@@ -1,6 +1,6 @@
 import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
-import type { Side, TextPath } from '@/model/textSlots';
+import type { Side, SlotKind, TextPath } from '@/model/textSlots';
 import type { BiText, Question } from '@/model/types';
 import type { EditTarget } from '@/render/ir';
 
@@ -13,7 +13,10 @@ import type { EditTarget } from '@/render/ir';
 
 export type RewriteMode = 'focus' | 'reword';
 
-export type RewriteFieldKind = 'stem' | 'part' | 'statement' | 'option';
+/** `key`: a teacher-only text (answer, explanation, marking point), editable only when the
+ *  collector is asked for it (`keyFields`, Modify this question, u-x2xl); Rewrite question sends
+ *  them as read-only `key` lines instead. */
+export type RewriteFieldKind = 'stem' | 'part' | 'statement' | 'option' | 'key';
 
 /** One printed text the AI may rewrite: a paragraph of the stem or a part, a statement, an option. */
 export interface RewriteField {
@@ -26,6 +29,8 @@ export interface RewriteField {
   label: string;
   /** The stored text as read (the stale guard). */
   text: BiText;
+  /** Kind `key` only: which teacher text it is (answer, explanation, marking point…). */
+  slotKind?: SlotKind;
 }
 
 /** Teacher-only words the rewrite must still fit: a model answer, a marking point, an explanation. */
@@ -63,6 +68,7 @@ export interface RewriteChange {
   target?: EditTarget;
   key: string;
   kind: RewriteFieldKind;
+  slotKind?: SlotKind;
   label: string;
   before: BiText;
   after: BiText;

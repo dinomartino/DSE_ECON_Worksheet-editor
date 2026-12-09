@@ -136,6 +136,17 @@ export function rewriteJob(questions: ReadonlyArray<{ mc: boolean; text: string 
 }
 
 /**
+ * ✦ Draft this question (u-x2xl): one message writes one whole question (an MC one led by the
+ * style block), in each of the paper's languages, with its answer and marking points, plus the
+ * model's thinking. Recorded as `rewrite`, like the chat's Modify (CONTRACT §3).
+ */
+export function questionDraftJob(mc: boolean, sides: number, notes = ''): CreditJob {
+  const tokens = textTokens(notes);
+  const perSide = mc ? 450 : 900;
+  return { inputTokens: (mc ? STYLE_BLOCK_TOKENS : 0) + 1300 + Math.ceil(tokens * 1.3), outputTokens: 700 + perSide * Math.max(1, sides), feature: 'rewrite' };
+}
+
+/**
  * AI tagging (k-0560, `tag`): up to 10 questions a request, each led by the topic list
  * (`autoTag/prompt.ts:systemTag`, about TAG_SYSTEM_TOKENS); back, one short item a question
  * (codes, a reason) and the model's thinking.
