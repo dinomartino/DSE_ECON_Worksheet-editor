@@ -18,6 +18,7 @@ import { KeyScopeSwitch, useWholeSetKey } from '@/components/editor/KeyScopeSwit
 import { PrintJobView, usePrintJob } from '@/components/editor/printJob';
 import { SetKeyPreview } from '@/components/preview/SetKeyPreview';
 import { AiHost } from '@/components/ai/AiHost';
+import { BalanceKeyHost } from '@/components/balanceKey/BalanceKeyDialog';
 import { ChevronRightIcon } from '@/components/ui/icons';
 import { createTextField, type ZoneName } from '@/model/bands';
 import { DiagramCanvas } from '@/components/editor/DiagramCanvas';
@@ -812,6 +813,9 @@ export function EditorApp({
           }}
         />
       )}
+
+      {/* Balance answer key (k-0802): Setup → Worksheet and ⌘K. */}
+      <BalanceKeyHost />
 
       {/* The AI door: menu, run bar and ⌘J / Ctrl+J. */}
       <AiHost />

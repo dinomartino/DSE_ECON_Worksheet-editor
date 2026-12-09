@@ -33,6 +33,9 @@ import { studioTrialOn } from '@/questionStudio/trial';
 import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { requestDevReport, requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
 import { buildInsertEntries, type InsertEntry } from './insertEntries';
+import { keyTally } from '@/balanceKey/plan';
+import { BALANCE_KEY_MESSAGES } from '@/components/balanceKey/messages';
+import { useBalanceKey } from '@/components/balanceKey/balanceStore';
 import { requestTableGrid } from './railRequest';
 
 /**
@@ -187,6 +190,17 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
         // A tab named for itself opens the tab; a setting is shown inside it.
         run: () =>
           requestSetup(tab, settingKey === TAB_KEY[tab] ? undefined : (setup[sideOf(uiLanguage())][settingKey] as string)),
+      });
+    }
+    // Balance answer key (k-0802): an action on the paper's MC options, beside Option layout in Setup.
+    if (keyTally(worksheet).total > 0) {
+      const tabName = pick(setup, 'tabWorksheet');
+      commands.push({
+        id: 'setup:balanceKey',
+        label: pick(both(BALANCE_KEY_MESSAGES), 'command'),
+        where: { en: `${setupWhere.en} › ${tabName.en}`, zh: `${setupWhere.zh} › ${tabName.zh}` },
+        keywords: 'balance answer key spread distribution shuffle options order abcd letters even 平均 答案 分佈 選項 次序 調動 打亂',
+        run: () => useBalanceKey.getState().openDialog(),
       });
     }
     commands.push({

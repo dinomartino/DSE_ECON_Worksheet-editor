@@ -61,6 +61,7 @@ import { QuestionSourcesField } from './QuestionSourcesField';
 import { WatermarkField } from '@/components/watermark/WatermarkField';
 import { CoverWatermarkField } from '@/components/watermark/CoverWatermarkField';
 import { OptionLayoutField } from './OptionLayoutField';
+import { BalanceKeyField } from '@/components/balanceKey/BalanceKeyField';
 import type { Messages as MessagesOf } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
 import { isImeKeydown } from '@/components/ui/ime';
@@ -229,6 +230,8 @@ function DocumentTab() {
       <AnswerColourField />
 
       <OptionLayoutField />
+
+      <BalanceKeyField />
 
       <VersionsField />
 

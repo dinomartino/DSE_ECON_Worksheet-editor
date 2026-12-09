@@ -102,6 +102,16 @@ Invariants:
   commit). Tests: `src/registry/mcqLayouts.test.ts`, `src/registry/mcqLayoutsSurfaces.test.tsx` (every surface,
   bulk = by hand), `src/components/editor/optionLayoutAction.test.ts`; fixture `src/test/optionLayoutFixture.ts:buildOptionLayoutPaper`;
   browser proof `scripts/option-layout-verify.mjs`
+- `src/balanceKey/plan.ts:planBalance` · `:applyBalance` · `:keyTally` — Balance answer key (k-0802): the
+  paper's MC keys spread over A–D, no letter > `MAX_RUN` (3) in a row, fewest questions moved (exact layered
+  search `solve`, ties by seed); a move swaps the key's option with the one at its new letter, rationales ride
+  along, option letters in the explanation/rationales remapped by `src/balanceKey/letters.ts:remapLetters`
+  ("(A)", "option A", "A is correct", 選項A, 答案是A…; "point A", "Country B", "D'" left and reported as unsure).
+  Held, never moved: `keepsOptionOrder`, `optionStaysPut` (positional), numbers in order, pinned key, empty
+  options, a stem/option naming letters, no key, odd option count. UI `src/components/balanceKey/` (Setup →
+  Worksheet `BalanceKeyField`, ⌘K `setup:balanceKey`, `BalanceKeyDialog.tsx:BalanceKeyHost` preview → one
+  commit via `balanceStore.ts:applyPlan`, review rows with Show + ✦ Regenerate explanation). Tests
+  `src/balanceKey/*.test.ts`, `src/components/balanceKey/balanceKey.test.tsx`
 - `src/registry/mcq.ts:mcqType` · `:resolveOptionLayout` · `:optionRationales` — teacher-only notes:
   `McqOption.rationale` (travels with its option through a shuffle) and `McqQuestion.provenance`
   ("Source:", `src/model/text.ts:provenanceLabel`); teacher version + answer key only

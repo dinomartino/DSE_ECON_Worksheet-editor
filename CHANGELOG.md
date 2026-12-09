@@ -13,6 +13,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Balance the answer key of an MC paper.** Too many Ds, or the same letter four times running? Open **Setup →
+  Worksheet → Answer key spread** (or ⌘K, *Balance answer key*). It shows how often each letter is the answer now
+  and after, and which questions would move: only as many as needed, each by swapping the right option with the
+  one at its new letter, so A, B, C and D come out about even with no letter more than 3 times in a row. Questions
+  whose order matters stay as they are, and it says which and why: "(1) and (2) only" options, numbers in order,
+  "All of the above" or "Both A and B", a pinned answer. Option letters in the explanation ("A is correct", "選項A")
+  follow the move; letters that might be labels on a diagram ("point A") are left alone and listed for you to check.
+  One click applies it all and one Undo takes it all back. It is one paper changed in place, not paper versions.
+  <!-- zh: **平均 MC 試卷的答案分佈。** D 太多，或同一字母連續四題是答案？開啟 **頁面設定 → 工作紙 → 答案分佈**（或按 ⌘K 搜尋「平均答案分佈」）。它會顯示現時及調動後每個字母作為答案的次數，以及會調動哪些題目：只調動所需最少的題目，每題只把正確選項與新字母位置的選項對調，令 A、B、C、D 大致平均，同一字母不會連續超過 3 題是答案。次序有意義的題目會保持不變，並列明原因：「只有 (1) 及 (2)」一類選項、按次序排列的數字、「以上皆是」或「A 和 B 皆是」、已固定的答案。解釋中的選項字母（例如「A is correct」、「選項A」）會跟隨調動；可能是圖中標示的字母（例如「A點」）不會更改，並列出供你檢查。按一下即全部套用，復原一次即全部還原。這是直接改動同一份試卷，並非製作不同版本。 -->
 - **Regenerate an MC question's explanation after you edit it.** Changed the question, the options or the answer
   by hand? Select the question, press its **✦ AI** and choose **Regenerate explanation**: the AI writes its
   explanation (and any option's rationale you had) again to fit the question as it is now, in the paper's languages
