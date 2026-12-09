@@ -3,8 +3,8 @@ import type { ItemDraft, Recipe } from '@/generate/types';
 import { checkDraft, draftOf } from '@/generate/validate';
 import { markChanges, marksOf } from '@/rewrite/marks';
 import { parseRewriteReply } from '@/rewrite/prompt';
-import { proposalOf } from '@/rewrite/run';
-import type { RewriteQuestion } from '@/rewrite/types';
+import { proposalOf, rewordChecks, rewriteOne } from '@/rewrite/run';
+import type { RewriteMode, RewriteQuestion } from '@/rewrite/types';
 import { buildDraftRequest, buildModifyRequest, parseObject, summaryOf, type DraftSetting } from './prompt';
 import type { ChatAsk, ChatDeps, ChatQuestion, ChatResult, DraftProposal, ModifyProposal } from './types';
 
@@ -47,6 +47,9 @@ export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDep
     if (read.kind === 'failed') continue;
     if (read.kind === 'unchanged' && !answer && !marks.length) return { kind: 'unchanged', summary };
     const base = read.kind === 'proposal' ? read.proposal : { changes: [], warnings: [], termFixes: [] };
+    // A follow-up to a Reword is still a Reword (k-0808): its numbers and option order are checked against the question as it stands.
+    const reword = previous?.quick === 'reword';
+    const printed = base.changes.filter((c) => c.kind !== 'key');
     const proposal: ModifyProposal = {
       kind: 'modify',
       questionId: q.questionId,
@@ -54,12 +57,28 @@ export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDep
       ...(answer ? { answer } : {}),
       marks,
       summary,
-      warnings: base.warnings.filter((w) => w.code !== 'key'),
+      warnings: [...base.warnings.filter((w) => w.code !== 'key'), ...(reword ? rewordChecks(q, printed) : [])],
       termFixes: base.termFixes,
+      ...(previous?.quick ? { quick: previous.quick } : {}),
     };
     return { kind: 'proposal', proposal };
   }
   return { kind: 'failed' };
+}
+
+/**
+ * Modify's quick actions (k-0808, u-8hko): Change the focus (to `ask.message`) or Reword, through
+ * Rewrite question's own engine on the question as Rewrite reads it (`readQuickQuestion`: the key
+ * read-only). Its warnings all stand (terms, numbers, order, the key letter it reads, an answer or
+ * scheme that may no longer fit); the key itself is never moved. `previous`: the waiting proposal
+ * of the same action, so pressing it again asks for a clearly different version.
+ */
+export async function quickOnce(q: RewriteQuestion, mode: RewriteMode, ask: ChatAsk, deps: ChatDeps, signal: AbortSignal, previous?: ModifyProposal): Promise<ChatResult> {
+  const result = await rewriteOne(q, { mode, focus: mode === 'focus' ? ask.message : '' }, deps, signal, previous?.quick === mode ? previous.changes : undefined);
+  if (result.kind === 'failed') return { kind: 'failed', ...(result.error ? { error: result.error } : {}) };
+  if (result.kind === 'unchanged') return { kind: 'unchanged', summary: result.summary };
+  const { changes, summary, warnings, termFixes } = result.proposal;
+  return { kind: 'proposal', proposal: { kind: 'modify', questionId: q.questionId, changes, marks: [], summary, warnings, termFixes, quick: mode } };
 }
 
 /** The draft's checks: the paper's languages, a long question's usual marks; no source. */

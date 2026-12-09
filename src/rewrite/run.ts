@@ -52,6 +52,32 @@ export function termsOf(change: RewriteChange, glossary: Glossary | null): { aft
   return { after: { ...change.after, zh }, fixes: fixed.fixes.map(({ from, to }) => ({ from, to })), warnings };
 }
 
+/**
+ * Reword's guards (k-0687): a number lost or added in a changed text (once a text), and options
+ * or statements that read as moved. Also run on a chat's follow-up to a Reword (k-0808), so a
+ * refined Reword is held to the same promise.
+ */
+export function rewordChecks(q: Pick<RewriteQuestion, 'fields' | 'sides'>, changes: readonly RewriteChange[]): RewriteWarning[] {
+  const warnings: RewriteWarning[] = [];
+  for (const change of changes) {
+    for (const side of change.sides) {
+      const moved = numbersMoved(change.before[side], change.after[side]);
+      if (!moved) continue;
+      warnings.push({ code: 'numbers', label: change.label, detail: [...moved.lost.map((n) => `−${n}`), ...moved.added.map((n) => `+${n}`)].join(' ') });
+      break;
+    }
+  }
+  for (const kind of ['option', 'statement'] as const) {
+    const list = q.fields.filter((f) => f.kind === kind);
+    const now = list.map((f) => changes.find((c) => c.path === f.path)?.after ?? f.text);
+    if (orderMoved(list.map((f) => f.text), now, q.sides)) {
+      warnings.push({ code: 'order' });
+      break;
+    }
+  }
+  return warnings;
+}
+
 /** A question's proposal from its reply, every warning marked, nothing applied. */
 export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: Codecs, request: Pick<RewriteRequest, 'mode'>, glossary: Glossary | null): RewriteResult {
   const fieldBy = new Map(q.fields.map((f) => [normKey(f.key), f]));
@@ -77,25 +103,8 @@ export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: C
     changes.push(change);
     termFixes.push(...terms.fixes);
     warnings.push(...terms.warnings);
-    if (request.mode === 'reword') {
-      for (const side of change.sides) {
-        const moved = numbersMoved(field.text[side], change.after[side]);
-        if (!moved) continue;
-        warnings.push({ code: 'numbers', label: field.label, detail: [...moved.lost.map((n) => `−${n}`), ...moved.added.map((n) => `+${n}`)].join(' ') });
-        break;
-      }
-    }
   }
-  if (request.mode === 'reword') {
-    for (const kind of ['option', 'statement'] as const) {
-      const list = q.fields.filter((f) => f.kind === kind);
-      const now = list.map((f) => changes.find((c) => c.path === f.path)?.after ?? f.text);
-      if (orderMoved(list.map((f) => f.text), now, q.sides)) {
-        warnings.push({ code: 'order' });
-        break;
-      }
-    }
-  }
+  if (request.mode === 'reword') warnings.push(...rewordChecks(q, changes));
   if (q.answer && /^[A-H]$/.test(reply.answer) && reply.answer !== q.answer) warnings.push({ code: 'key', from: q.answer, to: reply.answer });
   if (q.key.length && reply.keyFits === 'no') warnings.push({ code: 'answer', why: reply.keyWhy });
   if (!changes.length) return { kind: 'unchanged', questionId: q.questionId, summary: reply.summary };

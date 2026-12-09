@@ -2,10 +2,11 @@ import '@/registry';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRESETS } from '@/ai/providers';
-import { createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import { plain } from '@/model/text';
 import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { DRAFT_MARKER, MODIFY_MARKER } from '@/questionChat';
+import { REWRITE_MARKER } from '@/rewrite';
 import { scriptedClient } from '@/translate/testKit';
 import { QUESTION_CHAT_MESSAGES } from './messages';
 
@@ -24,9 +25,8 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 });
 
 const { useWorksheetStore } = await import('@/store/worksheetStore');
-const { setQuestionChatEnv, useQuestionChat, openQuestionChat, draftSessionFor, MAX_REFS } = await import('./chatStore');
-const { QuestionChatDialog } = await import('./QuestionChatDialog');
-const { DraftPane } = await import('./DraftPane');
+const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, MAX_REFS } = await import('./chatStore');
+const { QuestionChatPane } = await import('./QuestionChatPane');
 const { draftVerb, modifyVerb, chipPreselect } = await import('@/assist/verbs/questionChat');
 const { buildCommands } = await import('@/components/editor/commands');
 const { menuGroups } = await import('@/components/ai/aiMenuModel');
@@ -76,11 +76,11 @@ async function say(text: string) {
   await settle();
 }
 
-/** The ✦ Write tab's Draft pane for the open draft session, rendered. */
+/** The ✦ Write tab's question chat (Draft or Modify) for the open session, rendered. */
 function renderPane(): string {
-  const session = draftSessionFor(useQuestionChat.getState().session, useWorksheetStore.getState().worksheet.id);
-  if (!session?.brief) return '';
-  return renderToStaticMarkup(<DraftPane session={{ ...session, brief: session.brief }} />);
+  const session = paneSessionFor(useQuestionChat.getState().session, useWorksheetStore.getState().worksheet.id);
+  if (!session) return '';
+  return renderToStaticMarkup(<QuestionChatPane session={session} />);
 }
 
 const aiTurns = () => (useQuestionChat.getState().session?.turns ?? []).filter((t) => t.who === 'ai');
@@ -101,14 +101,15 @@ describe('where it is offered', () => {
     expect(modifyVerb.available(ctxFor(ws, { kind: 'questions', ids: [full.id] }))).toEqual({});
     expect(draftVerb.available(ctxFor(ws, { kind: 'questions', ids: [full.id, empty.id] }))).toEqual({ disabledReason: EN.pickOne.en });
     expect(draftVerb.available(ctxFor(ws, { kind: 'paper' }))).toBeNull();
+    // One question: Modify carries Rewrite's two modes, so Rewrite is not on its menu (k-0808).
     const rows = menuGroups(ctxFor(ws, { kind: 'questions', ids: [full.id] })).find((g) => g.group === 'write')!.rows.map((r) => r.verb.id);
-    expect(rows).toEqual(['write.rewrite', 'write.draft', 'write.modify']);
+    expect(rows).toEqual(['write.draft', 'write.modify']);
   });
 
-  it('the chip highlights Draft on an empty question, and ⌘K offers both for the selected one', () => {
+  it('the chip highlights Draft on an empty question, Modify on one with words, and ⌘K offers both for the selected one', () => {
     const { ws, empty, full } = setup([]);
     expect(chipPreselect(ws, empty.id)).toBe('write.draft');
-    expect(chipPreselect(ws, full.id)).toBe('write.rewrite');
+    expect(chipPreselect(ws, full.id)).toBe('write.modify');
     const ids = () => buildCommands({ worksheet: ws, readOnly: false, labelFor: () => undefined }).map((c) => c.id);
     useWorksheetStore.setState({ selectedQuestionId: empty.id });
     expect(ids()).toContain('more:draft');
@@ -128,8 +129,7 @@ describe('the chat', () => {
     expect(lastAi()).toMatchObject({ status: 'done', outcome: 'open', mode: 'draft' });
     expect(useWorksheetStore.getState().worksheet).toBe(before);
 
-    // Draft lives in the ✦ Write tab (u-cq0j): no dialog over the paper, the proposal in the pane.
-    expect(renderToStaticMarkup(<QuestionChatDialog />)).toBe('');
+    // Draft lives in the ✦ Write tab (u-cq0j): the proposal in the pane.
     const html = renderPane();
     expect(html).toContain('data-print-hide');
     expect(html).toContain('data-proposal="draft"');
@@ -183,7 +183,7 @@ describe('the chat', () => {
     useWorksheetStore.getState().replaceWorksheet({ ...createWorksheet(), questions: [lq] });
     openQuestionChat(lq.id, 'modify');
     await say('make (a) 4 marks');
-    const html = renderToStaticMarkup(<QuestionChatDialog />);
+    const html = renderPane();
     expect(html).toContain('data-mark-change="m1"');
     expect(html).toContain('4 marks');
     useQuestionChat.getState().accept(lastAi().id);
@@ -228,7 +228,7 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
 
   it('opens with no dialog, the settings filled in from the question, and asks the sidebar for its tab', () => {
     const { empty } = setup([]);
-    const opens = useQuestionChat.getState().draftOpens;
+    const opens = useQuestionChat.getState().paneOpens;
     useWorksheetStore.getState().commit((ws) => ({
       ...ws,
       questions: ws.questions.map((q) => (q.id === empty.id && q.type === 'mcq' ? { ...q, tags: ['C.ped'], statements: [bi('One'), bi('Two')] } : q)),
@@ -236,8 +236,7 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     openQuestionChat(empty.id, 'draft');
     const session = useQuestionChat.getState().session!;
     expect(session.brief).toEqual({ keyPoint: 'C.ped', level: 'same', form: 'combination', refs: [], examples: true });
-    expect(useQuestionChat.getState().draftOpens).toBe(opens + 1);
-    expect(renderToStaticMarkup(<QuestionChatDialog />)).toBe('');
+    expect(useQuestionChat.getState().paneOpens).toBe(opens + 1);
     const html = renderPane();
     expect(html).toContain('data-draft-settings');
     expect(html).toContain('data-draft-keypoint="C.ped"');
@@ -345,12 +344,17 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('Modify this question still opens its own dialog, with no settings', () => {
+  it('Modify this question opens in the ✦ Write tab too (k-0808): no settings, its quick actions instead', () => {
     const { full } = setup([]);
+    const opens = useQuestionChat.getState().paneOpens;
     openQuestionChat(full.id, 'modify');
     expect(useQuestionChat.getState().session!.brief).toBeUndefined();
-    expect(renderToStaticMarkup(<QuestionChatDialog />)).toContain('data-question-chat');
-    expect(renderPane()).toBe('');
+    expect(useQuestionChat.getState().paneOpens).toBe(opens + 1);
+    const html = renderPane();
+    expect(html).toContain(`data-question-chat="${full.id}"`);
+    expect(html).not.toContain('data-draft-settings');
+    expect(html).toContain('data-quick="focus"');
+    expect(html).toContain('data-quick="reword"');
   });
 });
 
@@ -397,3 +401,147 @@ describe('notes grounding (k-0806)', () => {
     }
   });
 });
+
+describe("Modify's quick actions (k-0808): Rewrite question's two modes on this one question", () => {
+  const rewriteReply = (fields: Array<{ id: string; en: string }>, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ fields: fields.map((f) => ({ ...f, zh: '' })), answer: 'A', keyFits: 'none', keyWhy: { en: '', zh: '' }, summary: { en: 'Reworded it.', zh: '' }, ...extra });
+
+  /** The free-good question with a picture under its stem and an explanation (sent read-only). */
+  function withPicture(replies: string[]) {
+    const env = setup(replies);
+    const picture = createImageBlock('data:image/png;base64,AAAA', 40, 30);
+    useWorksheetStore.getState().replaceWorksheet({
+      ...env.ws,
+      questions: env.ws.questions.map((q) => (q.id === env.full.id && q.type === 'mcq' ? { ...q, blocks: [...q.blocks, picture], explanation: bi('Air is not scarce.') } : q)),
+    });
+    return { ...env, picture };
+  }
+
+  it('Reword: sent at once through Rewrite\'s engine and the grounded client; warnings shown, nothing written before Accept, the key never moved; Accept + Undo', async () => {
+    const { full, client, picture } = withPicture([
+      rewriteReply([{ id: 'stem1', en: 'Which of the following 2 goods is a free good?' }], { answer: 'B', keyFits: 'no', keyWhy: { en: 'The explanation names air.', zh: '' } }),
+    ]);
+    openQuestionChat(full.id, 'modify');
+    const before = useWorksheetStore.getState().worksheet;
+    useQuestionChat.getState().reword();
+    await settle();
+    await settle();
+
+    const request = client.requests[0];
+    expect(request.system).toContain(REWRITE_MARKER);
+    const payload = JSON.parse(request.turns[0].content);
+    expect(payload.task).toBe('reword');
+    expect(payload.question.key).toEqual([expect.objectContaining({ en: 'Air is not scarce.' })]);
+    // Notes grounding (k-0806) goes with it: the question as it stands is the search.
+    expect(request.grounding?.query).toContain('Which is a free good?');
+
+    expect(lastAi()).toMatchObject({ status: 'done', outcome: 'open', mode: 'modify' });
+    const turn = lastAi();
+    const proposal = turn.result?.kind === 'proposal' ? turn.result.proposal : null;
+    expect(proposal).toMatchObject({ kind: 'modify', quick: 'reword', marks: [] });
+    expect(proposal?.kind === 'modify' && proposal.answer).toBeFalsy();
+    expect(proposal?.kind === 'modify' && proposal.warnings.map((w) => w.code).sort()).toEqual(['answer', 'key', 'numbers']);
+    expect(useWorksheetStore.getState().worksheet).toBe(before);
+
+    const html = renderPane();
+    expect(html).toContain('data-quick="reword"');
+    expect(html).toContain('data-before-after="en"');
+    expect(html).toContain('data-warning="key"');
+    expect(html).toContain(EN.warnKey.en('A', 'B'));
+    expect(html).toContain(EN.warnAnswer.en('The explanation names air.'));
+    expect(html).toContain(EN.warnNumbers.en(EN.stem.en, '+2'));
+
+    useQuestionChat.getState().accept(turn.id);
+    const now = question(full.id) as McqQuestion;
+    expect(now.blocks[0].kind === 'paragraph' && plain(now.blocks[0].text.en)).toBe('Which of the following 2 goods is a free good?');
+    expect(now.blocks[1]).toEqual(picture);
+    expect(now.answerIndex).toBe(0);
+    expect(lastAi().outcome).toBe('accepted');
+    useQuestionChat.getState().undo(lastAi().id);
+    expect(useWorksheetStore.getState().worksheet.questions).toEqual(before.questions);
+  });
+
+  it('Change the focus: the box asks what to test instead and waits for it; leaving it goes back to a free request', async () => {
+    const { full, client } = setup([rewriteReply([{ id: 'stem1', en: 'Which is a public good?' }], { summary: { en: 'Now on public goods.', zh: '' } })]);
+    openQuestionChat(full.id, 'modify');
+    useQuestionChat.getState().setQuick('focus');
+    let html = renderPane();
+    expect(html).toContain('data-quick-asking="focus"');
+    expect(html).toContain(EN.focusLabel.en);
+    expect(html).not.toContain('data-quick-actions');
+
+    // Nothing to focus on yet: nothing is sent.
+    useQuestionChat.getState().send();
+    expect(client.requests).toHaveLength(0);
+
+    useQuestionChat.getState().setQuick(null);
+    expect(renderPane()).toContain('data-quick-actions');
+    useQuestionChat.getState().setQuick('focus');
+    await say('public goods instead of free goods');
+    const payload = JSON.parse(client.requests[0].turns[0].content);
+    expect(payload).toMatchObject({ task: 'focus', focus: 'public goods instead of free goods' });
+    expect(client.requests[0].grounding?.query).toContain('public goods instead of free goods');
+    expect(useQuestionChat.getState().quick).toBeNull();
+    html = renderPane();
+    expect(html).toContain('data-quick="focus"');
+    expect(html).toContain('public goods instead of free goods');
+    expect(lastAi().result).toMatchObject({ kind: 'proposal', proposal: { quick: 'focus' } });
+  });
+
+  it('pressing Reword again asks for a clearly different version, replacing the one waiting', async () => {
+    const { full, client } = setup([rewriteReply([{ id: 'stem1', en: 'Which one is a free good?' }]), rewriteReply([{ id: 'stem1', en: 'Which of these is a free good?' }])]);
+    openQuestionChat(full.id, 'modify');
+    useQuestionChat.getState().reword();
+    await settle();
+    await settle();
+    const first = lastAi();
+    useQuestionChat.getState().reword();
+    await settle();
+    await settle();
+    expect(JSON.parse(client.requests[1].turns[0].content).previous).toEqual([{ id: 'stem1', en: 'Which one is a free good?' }]);
+    expect(aiTurns().find((t) => t.id === first.id)?.outcome).toBe('replaced');
+  });
+
+  it('a follow-up to a Reword is held to its number check, and history says it was a Reword', async () => {
+    const { full, client } = setup([
+      rewriteReply([{ id: 'stem1', en: 'Which one is a free good?' }]),
+      JSON.stringify({ fields: [{ id: 'stem1', en: 'Which one of the 3 is a free good?', zh: '' }], answer: 'A', marks: [], summary: { en: 'Shorter.', zh: '' } }),
+    ]);
+    openQuestionChat(full.id, 'modify');
+    useQuestionChat.getState().reword();
+    await settle();
+    await settle();
+    await say('shorter please');
+    expect(client.requests[1].system).toContain(MODIFY_MARKER);
+    expect(JSON.parse(client.requests[1].turns[0].content).history[0].teacher).toMatch(/^Reword it/);
+    const proposal = lastAi().result?.kind === 'proposal' ? lastAi().result : null;
+    expect(proposal).toMatchObject({ proposal: { quick: 'reword', warnings: [expect.objectContaining({ code: 'numbers' })] } });
+  });
+
+  it('offered only while the next message edits words: not on an empty question, not while a Draft proposal waits', async () => {
+    const { empty } = setup([MC_DRAFT]);
+    openQuestionChat(empty.id, 'draft');
+    expect(renderPane()).not.toContain('data-quick-actions');
+    await say('demand for rice');
+    expect(renderPane()).not.toContain('data-quick-actions');
+    useQuestionChat.getState().reword();
+    expect(aiTurns()).toHaveLength(1);
+    // Accepted: the chat goes on as Modify, and the quick actions appear.
+    useQuestionChat.getState().accept(lastAi().id);
+    expect(renderPane()).toContain('data-quick-actions');
+  });
+
+  it('several questions: Rewrite selected questions… stays the batch tool; Draft and Modify greyed', () => {
+    const { ws, full } = setup([]);
+    const other = mc('Which is a public good?', ['Lighthouse', 'Rice', 'Car', 'Phone']);
+    const two = { ...ws, questions: [...ws.questions, other] };
+    useWorksheetStore.getState().replaceWorksheet(two);
+    const rows = menuGroups(ctxFor(two, { kind: 'questions', ids: [full.id, other.id] })).find((g) => g.group === 'write')!.rows;
+    expect(rows.map((r) => [r.verb.id, r.runnable])).toEqual([
+      ['write.rewrite', true],
+      ['write.draft', false],
+      ['write.modify', false],
+    ]);
+  });
+});
+

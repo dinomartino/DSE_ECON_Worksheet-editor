@@ -6,16 +6,15 @@ import { defineMessages } from '@/i18n/catalogue';
  * 題目, 分題, 選項, 答案, 評分準則.
  */
 export const REWRITE_MESSAGES = defineMessages({
-  verbLabel: { en: 'Rewrite question…', zh: '改寫題目…' },
-  verbPickFirst: { en: 'Select a question on the page first', zh: '請先在頁面上選取題目' },
+  verbLabel: { en: 'Rewrite selected questions…', zh: '改寫所選題目…' },
+  verbPickFirst: { en: 'Select two or more questions on the page first', zh: '請先在頁面上選取兩條或以上題目' },
   verbSends: {
     en: (n: number, provider: string) => `You say how first; then sends ${n === 1 ? 'the question' : `${n} questions`} to ${provider}`,
     zh: (n: number, provider: string) => `先說明要怎樣改寫，然後把 ${n} 條題目傳送到 ${provider}`,
   },
   verbOpened: { en: 'Say how to rewrite it.', zh: '請說明要怎樣改寫。' },
-  command: { en: '✦ Rewrite question…', zh: '✦ 改寫題目…' },
 
-  title: { en: '✦ Rewrite question', zh: '✦ 改寫題目' },
+  title: { en: '✦ Rewrite selected questions', zh: '✦ 改寫所選題目' },
   titleMany: { en: (n: number) => `✦ Rewrite ${n} questions`, zh: (n: number) => `✦ 改寫 ${n} 條題目` },
   modeLabel: { en: 'How?', zh: '怎樣改寫？' },
   focus: { en: 'Change the focus', zh: '改變考核重點' },
@@ -85,7 +84,7 @@ export const REWRITE_MESSAGES = defineMessages({
     en: (where: string, term: string, expected: string, found: string) => `${where}: “${term}” is ${expected}${found ? ` (reads ${found})` : ''}.`,
     zh: (where: string, term: string, expected: string, found: string) => `${where}：「${term}」應為 ${expected}${found ? `（現為 ${found}）` : ''}。`,
   },
-  chipTitle: { en: 'AI tools for this question: draft, modify, rewrite, check terms, improve wording, translate', zh: '這條題目的 AI 工具：擬寫、修改、改寫、檢查用詞、改善字眼、翻譯' },
+  chipTitle: { en: 'AI tools for this question: draft, modify, check terms, improve wording, translate', zh: '這條題目的 AI 工具：擬寫、修改、檢查用詞、改善字眼、翻譯' },
   chip: { en: '✦ AI', zh: '✦ AI' },
 });
 

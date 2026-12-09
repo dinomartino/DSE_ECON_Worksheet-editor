@@ -5,6 +5,7 @@ import type { Side } from '@/model/textSlots';
 import { collectTexts } from '@/model/textWalk';
 import type { ContentBlock, LanguageMode, Question, Worksheet } from '@/model/types';
 import { rewriteQuestions } from '@/rewrite/collect';
+import type { RewriteQuestion } from '@/rewrite/types';
 import type { ChatQuestion } from './types';
 
 /**
@@ -52,6 +53,14 @@ export function readChatQuestion(
     printedChars: Math.max(chars('en'), chars('zh')),
     figures: figuresOf(numbered.question),
   };
+}
+
+/**
+ * The question as Rewrite question reads it (k-0808, Modify's quick actions): its printed words as
+ * fields, the answer, explanation and marking scheme as read-only `key` lines the AI only judges.
+ */
+export function readQuickQuestion(ws: Worksheet, questionId: string, questionLabel: (n: number) => string = (n) => `Question ${n}`): RewriteQuestion | null {
+  return rewriteQuestions(ws, { kind: 'questions', ids: [questionId] }, collectTexts(ws), questionLabel)[0] ?? null;
 }
 
 /** The question exactly as stored: Accept writes only while it still reads so. */

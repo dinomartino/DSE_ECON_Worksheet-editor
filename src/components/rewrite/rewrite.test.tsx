@@ -85,13 +85,14 @@ afterEach(() => {
 });
 
 describe('where it is offered', () => {
-  it('is a Write row for the questions a scope reaches, greyed with its reason on the whole paper', () => {
+  it('is a Write row for the several questions a scope reaches, left out for one (Modify has its modes), greyed with its reason on the whole paper', () => {
     const { ws, q1, q2 } = paper();
     expect(rewriteVerb.group).toBe('write');
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'questions', ids: [q1.id] }))).toMatchObject({ count: 1 });
+    expect(rewriteVerb.label(ctxFor(ws, { kind: 'questions', ids: [q1.id, q2.id] }))).toBe('Rewrite selected questions…');
+    expect(rewriteVerb.available(ctxFor(ws, { kind: 'questions', ids: [q1.id] }))).toBeNull();
     expect(rewriteVerb.available(ctxFor(ws, { kind: 'questions', ids: [q1.id, q2.id] }))).toMatchObject({ count: 2 });
     const optionPath = collectTexts(ws).find((s) => s.kind === 'option')!.path;
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'paths', paths: [optionPath] }))).toMatchObject({ count: 1 });
+    expect(rewriteVerb.available(ctxFor(ws, { kind: 'paths', paths: [optionPath] }))).toBeNull();
     expect(rewriteVerb.available(ctxFor(ws, { kind: 'paper' }))).toEqual({ disabledReason: EN.verbPickFirst.en });
     expect(rewriteVerb.available(ctxFor(createWorksheet(), { kind: 'paper' }))).toBeNull();
   });
@@ -105,14 +106,13 @@ describe('where it is offered', () => {
     expect(html).toContain(`<span data-reason="true" class="mt-0.5 block text-[11px] leading-snug text-ink-muted">${EN.verbPickFirst.en}</span>`);
   });
 
-  it('is in ⌘K for the selected question, and the selected question carries its own ✦ AI chip', () => {
+  it('is not in ⌘K for the one selected question (Modify is, k-0808), and the selected question carries its own ✦ AI chip', () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
     const ids = () => buildCommands({ worksheet: ws, readOnly: false, labelFor: () => undefined }).map((c) => c.id);
-    useWorksheetStore.setState({ selectedQuestionId: undefined });
-    expect(ids()).not.toContain('more:rewrite');
     useWorksheetStore.setState({ selectedQuestionId: q1.id });
-    expect(ids()).toContain('more:rewrite');
+    expect(ids()).not.toContain('more:rewrite');
+    expect(ids()).toContain('more:modify');
     const chip = renderToStaticMarkup(<QuestionAiChip questionId={q1.id} />);
     expect(chip).toContain('data-print-hide=""');
     expect(chip).toContain(`data-question-ai="${q1.id}"`);

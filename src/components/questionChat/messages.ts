@@ -2,7 +2,9 @@ import { defineMessages } from '@/i18n/catalogue';
 
 /**
  * ✦ Draft this question / ✦ Modify this question (u-x2xl): the ✦ AI menu's two rows, ⌘K, and
- * the chat dialog. Terms as `docs/design/ui-language.md`: 題目, 分題, 選項, 答案, 評分準則, 復原.
+ * the chat in the ✦ Write tab (Draft u-cq0j, Modify and its quick actions k-0808). Terms as
+ * `docs/design/ui-language.md`: 題目, 分題, 選項, 答案, 評分準則, 復原. The quick actions' names
+ * are Rewrite question's (改變考核重點, 換個說法), so a teacher who knew them finds them here.
  */
 export const QUESTION_CHAT_MESSAGES = defineMessages({
   draftLabel: { en: 'Draft this question…', zh: '擬寫這條題目…' },
@@ -16,10 +18,10 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
     zh: (provider: string) => `在「✦ 擬題」分頁開啟並填好設定：可加參考題，每次擬寫都會傳送到 ${provider}`,
   },
   modifySends: {
-    en: (provider: string) => `Opens a chat: say what to change, and each message goes to ${provider}`,
-    zh: (provider: string) => `開啟對話：說明要修改甚麼，每則訊息都會傳送到 ${provider}`,
+    en: (provider: string) => `Opens in the ✦ Write tab: say what to change, or Change the focus or Reword; each request goes to ${provider}`,
+    zh: (provider: string) => `在「✦ 擬題」分頁開啟：說明要修改甚麼，或選「改變考核重點」或「換個說法」；每次要求都會傳送到 ${provider}`,
   },
-  opened: { en: 'Say what you want in the chat.', zh: '請在對話中說明你的要求。' },
+  opened: { en: 'Say what to change in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁說明要修改甚麼。' },
   openedPanel: { en: 'Set up the draft in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁設定擬寫。' },
 
   // Draft this question in the ✦ Write tab (u-cq0j).
@@ -28,6 +30,30 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   paneCloseTitle: { en: 'Stop drafting this question', zh: '停止擬寫這條題目' },
   otherSelected: { en: (where: string) => `${where} is selected.`, zh: (where: string) => `已選取${where}。` },
   draftThatOne: { en: (where: string) => `Draft ${where} instead`, zh: (where: string) => `改為擬寫${where}` },
+
+  // Modify this question in the ✦ Write tab, and its quick actions (k-0808).
+  paneHeadingModify: { en: (where: string) => `✦ Modifying ${where}`, zh: (where: string) => `✦ 修改${where}` },
+  paneCloseTitleModify: { en: 'Stop modifying this question', zh: '停止修改這條題目' },
+  modifyThatOne: { en: (where: string) => `Modify ${where} instead`, zh: (where: string) => `改為修改${where}` },
+  introModifyKeeps: {
+    en: 'EDB terms and your chosen wordings are kept. Pictures, tables and charts stay.',
+    zh: '會保留 EDB 用詞及你選定的字眼；圖片、表格及圖表亦會保留。',
+  },
+  quickGroup: { en: 'Quick changes', zh: '快速修改' },
+  quickFocus: { en: 'Change the focus', zh: '改變考核重點' },
+  quickFocusShort: { en: 'Test something else', zh: '改考其他內容' },
+  quickFocusHelp: { en: 'Test another concept, skill or situation, in the same form.', zh: '以相同題型考核另一個概念、技巧或情境。' },
+  quickReword: { en: 'Reword', zh: '換個說法' },
+  quickRewordShort: { en: 'Same meaning, numbers, answer', zh: '意思、數字、答案不變' },
+  quickRewordHelp: { en: 'Same meaning, numbers and answer, in other words.', zh: '意思、數字及答案不變，用另一種說法。' },
+  quickLeave: { en: 'Back to a free request', zh: '返回自由輸入' },
+  focusLabel: { en: 'What should it test instead?', zh: '要改為考核甚麼？' },
+  focusPlaceholder: {
+    en: 'For example: price elasticity of supply instead of demand; ask students to evaluate the policy',
+    zh: '例如：改考供應的價格彈性而非需求；要求學生評鑑該政策',
+  },
+  before: { en: 'Before', zh: '原文' },
+  after: { en: 'After', zh: '修改後' },
   settings: { en: 'For this question', zh: '這條題目的設定' },
   settingsNote: { en: 'Filled in from the question and the paper. Change any of them; none is required.', zh: '已按題目及試卷填好，可隨意更改，全部可選。' },
   keyPointRow: { en: 'Key point', zh: '課題重點' },
@@ -137,6 +163,13 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
     zh: (term: string, expected: string, found: string) => `「${term}」應為 ${expected}${found ? `（現為 ${found}）` : ''}。`,
   },
   termFixed: { en: (from: string, to: string) => `EDB term: ${from} → ${to}`, zh: (from: string, to: string) => `EDB 用詞：${from} → ${to}` },
+  warnNumbers: { en: (where: string, detail: string) => `${where}: a number changed (${detail}).`, zh: (where: string, detail: string) => `${where}：數字有改動（${detail}）。` },
+  warnOrder: { en: 'The options or statements read as moved.', zh: '選項或陳述的次序似乎有改動。' },
+  warnKey: {
+    en: (from: string, to: string) => `The AI reads ${to} as the answer now, not ${from}. The key is not changed: check it.`,
+    zh: (from: string, to: string) => `AI 認為答案現在是 ${to}，而非 ${from}。答案不會自動更改，請檢查。`,
+  },
+  warnAnswer: { en: (why: string) => `The answer or marking scheme may no longer fit${why ? `: ${why}` : '.'}`, zh: (why: string) => `答案或評分準則可能已不適用${why ? `：${why}` : '。'}` },
   english: { en: 'EN', zh: 'EN' },
   chinese: { en: '中', zh: '中' },
 });

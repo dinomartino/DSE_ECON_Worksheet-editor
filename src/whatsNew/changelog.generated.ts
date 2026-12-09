@@ -37,12 +37,17 @@ a version heading is edited afterwards.
   parts). Change any of them, add past paper questions or your own as references, say anything else if you like,
   and press **Draft**: it writes the question for you (an MC question with its options, answer and explanation; a
   long question with its parts, marks, model answers and marking points; for a long question with a key point it
-  can also learn from real long questions on it). **Modify this question…** opens a chat that changes the question
-  you have as you ask (its words, the MC answer, a long question's marks per part and per marking point, and its
-  answer and marking scheme). Each reply shows exactly what would change; nothing is written until you press
-  **Accept**, and **Undo** puts it back. Keep asking to refine it. It always edits the question you selected and
-  never adds a new one. Pictures, tables and diagrams already in the question stay.
-  <!-- zh: **用 AI 擬寫或修改題目。** 選取題目後按 **✦ AI**，新增兩個選項。**擬寫這條題目…** 會在右側欄開啟 **✦ 擬題** 分頁，並已按這條題目填好設定（按題目的課題標籤填上課題重點、程度、一般或陳述題、長題目的分數及分題數目）。你可更改任何設定、加入歷屆試題或你自己的題目作參考題、補充其他要求，然後按 **擬寫**，AI 便會寫出題目（MC 題連選項、答案及解說；長題目連分題、分數、參考答案及評分要點；有課題重點的長題目亦可參考該重點的真實長題目）。**修改這條題目…** 會開啟對話，按你的要求修改現有題目（文字、MC 答案、長題目每個分題及每個評分要點的分數，以及答案和評分準則）。每個回覆都會清楚顯示將會更改甚麼；你按 **接受** 前不會寫入任何內容，按 **復原** 即可還原。可繼續提出要求再作修改。它只會修改你選取的題目，不會新增題目；題目內已有的圖片、表格及圖表會保留。 -->
+  can also learn from real long questions on it). **Modify this question…** opens in the same **✦ Write** tab: say
+  what to change and it changes the question you have (its words, the MC answer, a long question's marks per part
+  and per marking point, and its answer and marking scheme). Two quick buttons there do the common jobs in one tap:
+  **Change the focus** asks what the question should test instead, and **Reword** says the same thing in other
+  words, keeping its meaning, numbers and answer. EDB terms and your chosen wordings are kept, and you are warned
+  when the answer or marking scheme may no longer fit, when an MC question's correct option seems to have moved
+  (the answer is never changed for you), and, for Reword, when a number or the order of the options changed. Each
+  reply shows exactly what would change, the text before and after; nothing is written until you press **Accept**,
+  and **Undo** puts it back. Keep asking to refine it. It always edits the question you selected and never adds a
+  new one. Pictures, tables and charts already in the question stay.
+  <!-- zh: **用 AI 擬寫或修改題目。** 選取題目後按 **✦ AI**，新增兩個選項。**擬寫這條題目…** 會在右側欄開啟 **✦ 擬題** 分頁，並已按這條題目填好設定（按題目的課題標籤填上課題重點、程度、一般或陳述題、長題目的分數及分題數目）。你可更改任何設定、加入歷屆試題或你自己的題目作參考題、補充其他要求，然後按 **擬寫**，AI 便會寫出題目（MC 題連選項、答案及解說；長題目連分題、分數、參考答案及評分要點；有課題重點的長題目亦可參考該重點的真實長題目）。**修改這條題目…** 亦在同一 **✦ 擬題** 分頁開啟：說明要修改甚麼，AI 便會修改現有題目（文字、MC 答案、長題目每個分題及每個評分要點的分數，以及答案和評分準則）。分頁內有兩個快速按鈕：**改變考核重點** 會問你要改為考核甚麼；**換個說法** 會保留原有意思、數字及答案，只改用另一種說法。會保留 EDB 用詞及你選定的字眼；如答案或評分準則可能已不適用、MC 題的正確選項似乎改變了（答案不會自動更改），或在「換個說法」時數字或選項次序有改動，都會提示你。每個回覆都會清楚顯示將會更改甚麼，列出修改前後的文字；你按 **接受** 前不會寫入任何內容，按 **復原** 即可還原。可繼續提出要求再作修改。它只會修改你選取的題目，不會新增題目；題目內已有的圖片、表格及圖表會保留。 -->
 - **Keep the watermark off a mock paper's cover.** A new tick, **Watermark on the cover** in Document
   setup → Cover (Cover options) and **Print it on the cover** in Page → Watermark. Untick it and the cover has no
   watermark, on screen, in print, PDF and Word, while every other page keeps it. Papers you
@@ -98,18 +103,19 @@ a version heading is edited afterwards.
   coverage percentages and gaps count only those topics (a whole set uses all its papers'
   topics), questions outside them are listed, and topics outside are shown greyed.
   <!-- zh: **✦ 課程覆蓋報告按試卷的課題範圍計算。** 選了課題範圍後，覆蓋百分比及缺口只計算範圍內的課題（整個試卷組按各份試卷的範圍合計），會列出範圍以外的題目，範圍以外的課題以灰色顯示。 -->
-- **✦ Rewrite a question with AI: change what it tests, or say it another way.** Select a
-  question and choose **✦ AI** at its corner (or in its panel, or right-click → ✦ AI…), then
-  **Rewrite question…**. Pick **Change the focus** and say what it should test instead (for
+- **✦ Rewrite several questions with AI: change what they test, or say them another way.** Select
+  two or more questions, press **✦ AI** (or right-click → ✦ AI…, or ⌘J), then **Rewrite selected
+  questions…**. (For one question, the same two choices are quick buttons in **Modify this
+  question…**.) Pick **Change the focus** and say what they should test instead (for
   example "price elasticity of supply instead of demand"), or **Reword** to keep the meaning,
   numbers and answer in other words. It works for MC and long questions, in English, 中文 or
-  both, and for several selected questions at once. You see the original and the rewritten
+  both. You see each original and rewritten
   question side by side, the words taken out and put in marked, and nothing changes until you
   press **Accept** (one step to undo); **Try again** asks for a different version, **Keep
   original** leaves it as it is. EDB terms and your chosen wordings are kept. The dialog warns
   you when the answer or marking scheme may no longer fit, when an MC question's correct option
   seems to have moved, and, for Reword, when a number or the order of the options changed.
-  <!-- zh: **✦ 用 AI 改寫題目：改變考核重點，或換個說法。** 選取題目後按題目角落（或其面板中）的「✦ AI」，或按右鍵 →「✦ AI…」，再選「改寫題目…」。選「改變考核重點」並說明要改考甚麼（例如「改考供應的價格彈性而非需求」），或選「換個說法」，保留原有意思、數字及答案，只改用另一種說法。適用於 MC 及長題目，英文、中文或雙語皆可，亦可一次改寫多條已選取的題目。原題與改寫後的題目會並排顯示，刪去和加入的字眼都有標示；按「接受」前不會更改任何內容（一步即可復原）；「再試一次」會要求另一個版本，「保留原題」則維持原樣。會保留 EDB 用詞及你選定的字眼。如答案或評分準則可能已不適用、MC 題的正確選項似乎改變了，或在「換個說法」時數字或選項次序有改動，對話框都會提示你。 -->
+  <!-- zh: **✦ 用 AI 一次改寫多條題目：改變考核重點，或換個說法。** 選取兩條或以上題目後按「✦ AI」（或按右鍵 →「✦ AI…」，或按 ⌘J），再選「改寫所選題目…」。（只改一條題目時，同樣兩個選擇是「修改這條題目…」內的快速按鈕。）選「改變考核重點」並說明要改考甚麼（例如「改考供應的價格彈性而非需求」），或選「換個說法」，保留原有意思、數字及答案，只改用另一種說法。適用於 MC 及長題目，英文、中文或雙語皆可。原題與改寫後的題目會並排顯示，刪去和加入的字眼都有標示；按「接受」前不會更改任何內容（一步即可復原）；「再試一次」會要求另一個版本，「保留原題」則維持原樣。會保留 EDB 用詞及你選定的字眼。如答案或評分準則可能已不適用、MC 題的正確選項似乎改變了，或在「換個說法」時數字或選項次序有改動，對話框都會提示你。 -->
 - **✦ Draft a long question with AI, written like real HKDSE questions.** In **✦ AI** choose
   **Draft an LQ…** and say what it should test (for example "unit tax on cigarettes, with a diagram
   part"), and pick a total if you like. The AI picks the topic itself (you can change it), reads real
@@ -424,12 +430,12 @@ a version heading is edited afterwards.
   <!-- zh: **課題範圍、目標及班別移到「頁面設定」的新分頁：試卷規劃。** 試卷打算考核的課題、目標（MCQ、LQ、總分、時間）及考過的班別，由「工作紙」分頁移到新的**試卷規劃**分頁，「工作紙」分頁只管試卷的外觀。其他一切不變：⌘K → 課題範圍、目標或班別，以及工具列的摘要都會開啟新分頁，已儲存的試卷內容全部保留。 -->
 - **✦ Every AI tool is in the one ✦ AI menu.** The ✦ AI button on the toolbar (⌘J) lists every
   AI tool for what you have selected, under Translate, Check, Write and Create, now including
-  **Write new questions…** (opens the ✦ Write tab) and **Rewrite question…**. A selected
+  **Write new questions…** (opens the ✦ Write tab) and **Rewrite selected questions…**. A selected
   question has its own ✦ AI button, at its corner on the page and in its panel, which opens the
   same menu for that question. A tool that needs a question selected says so on its row, so it
   is clear on an iPad too, where there are no tooltips. Recreate as diagram now has the same
   name everywhere.
-  <!-- zh: **✦ 所有 AI 工具都在同一個 ✦ AI 選單。** 工具列上的「✦ AI」按鈕（⌘J）按你選取的內容列出所有 AI 工具，分為翻譯、檢查、撰寫及建立，現在亦包括「擬寫新題目…」（開啟「✦ 擬題」分頁）及「改寫題目…」。選取的題目有自己的「✦ AI」按鈕，位於頁面上題目的角落及其面板中，會開啟同一個選單，只處理該題目。需要先選取題目的工具會在該行註明，在沒有提示文字的 iPad 上亦一目了然。「重繪為圖表」現在各處名稱一致。 -->
+  <!-- zh: **✦ 所有 AI 工具都在同一個 ✦ AI 選單。** 工具列上的「✦ AI」按鈕（⌘J）按你選取的內容列出所有 AI 工具，分為翻譯、檢查、撰寫及建立，現在亦包括「擬寫新題目…」（開啟「✦ 擬題」分頁）及「改寫所選題目…」。選取的題目有自己的「✦ AI」按鈕，位於頁面上題目的角落及其面板中，會開啟同一個選單，只處理該題目。需要先選取題目的工具會在該行註明，在沒有提示文字的 iPad 上亦一目了然。「重繪為圖表」現在各處名稱一致。 -->
 - **AI questions follow the grammar of HKDSE papers.** From all 725 Paper 1 questions, the
   Question studio and Improve wording now follow the papers' grammar: active voice, "will" and
   中文 「會」, conditions with "Suppose" / "If" and 「假設」 / 「若」, and cause and effect with "lead to",

@@ -11,7 +11,7 @@ import { WritePanel } from '@/components/studio/panel/WritePanel';
 import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
 import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
-import { draftSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
+import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
 import { Inspector } from './Inspector';
 import { usePressedClick } from './pressedClick';
 import { AnswerKeyLayoutPanel } from './AnswerKeyLayoutPanel';
@@ -71,9 +71,9 @@ export function Sidebar({
   const wm = useMessages(WRITE_PANEL_MESSAGES);
   // ✦ Write (k-0516 B): the Question studio's chat for this paper, where the studio is shown
   // (a develop build; `trial.ts`). Not in the Marking scheme view: drafts go into the paper.
-  // Draft this question (u-cq0j) lives there too, wherever it was opened from.
-  const draftHere = useQuestionChat((s) => draftSessionFor(s.session, worksheet.id) !== null);
-  const writeOn = (useStudioTrial() && !keyView) || draftHere;
+  // Draft / Modify this question (u-cq0j, k-0808) live there too, wherever they were opened from.
+  const chatHere = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id) !== null);
+  const writeOn = (useStudioTrial() && !keyView) || chatHere;
   const [tab, setTab] = useState<Tab>(keyView ? 'layout' : 'content');
   const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank', ...(writeOn ? (['write'] as const) : [])];
   const shown: Tab = tab === 'write' && !writeOn ? 'content' : tab;
@@ -116,8 +116,8 @@ export function Sidebar({
     [],
   );
 
-  // ✦ AI → Draft this question… (u-cq0j): its settings open in the ✦ Write tab, in any view;
-  // closing it goes back to the tab it was opened from (Edit, mostly).
+  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808): the chat opens in the ✦ Write tab, in
+  // any view; closing it goes back to the tab it was opened from (Edit, mostly).
   const tabRef = useRef(tab);
   useEffect(() => {
     tabRef.current = tab;
@@ -126,10 +126,10 @@ export function Sidebar({
   useEffect(
     () =>
       useQuestionChat.subscribe((state, previous) => {
-        if (state.draftOpens !== previous.draftOpens && state.session?.brief) {
+        if (state.paneOpens !== previous.paneOpens && state.session) {
           if (beforeDraft.current === null) beforeDraft.current = tabRef.current;
           setTab('write');
-        } else if (previous.session?.brief && !state.session?.brief) {
+        } else if (previous.session && !state.session) {
           const back = beforeDraft.current;
           beforeDraft.current = null;
           if (back && back !== 'write') setTab((current) => (current === 'write' ? back : current));

@@ -12,6 +12,7 @@ import type { Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { lookupCode } from '@/syllabus';
 import type { SourceQuestion } from '@/questionStudio/types';
+import type { RewriteMode } from '@/rewrite/types';
 import {
   applyDraft,
   applyModify,
@@ -19,7 +20,9 @@ import {
   chatGrounding,
   draftOnce,
   modifyOnce,
+  quickOnce,
   readChatQuestion,
+  readQuickQuestion,
   type ChatAsk,
   type ChatDeps,
   type ChatExchange,
@@ -40,9 +43,11 @@ import { QUESTION_CHAT_MESSAGES } from './messages';
 /**
  * The one question chat at a time (u-x2xl), shared by its doors (the ✦ AI menu's Draft this
  * question / Modify this question rows, from a question's ✦ AI chip, the toolbar, ⌘J, ⌘K).
- * Every reply is a proposal for the same question; only the newest can be accepted, and a new
- * message refines it. Accept is one commit with Undo; nothing is written without it. After an
- * accept the chat goes on as Modify, on the question as it now stands.
+ * Both live in the editor's ✦ Write tab (Draft u-cq0j, Modify k-0808). Every reply is a
+ * proposal for the same question; only the newest can be accepted, and a new message refines
+ * it. Accept is one commit with Undo; nothing is written without it. After an accept the chat
+ * goes on as Modify, on the question as it now stands. Modify's quick actions (Change the focus,
+ * Reword: Rewrite question's modes, k-0808) go through the same `ask`, notes grounding and all.
  */
 
 export type Outcome = 'open' | 'accepted' | 'discarded' | 'stale' | 'replaced';
@@ -50,8 +55,10 @@ export type Outcome = 'open' | 'accepted' | 'discarded' | 'stale' | 'replaced';
 export interface TeacherTurn {
   id: string;
   who: 'teacher';
-  /** '' = Draft pressed with an empty box: written from the ✦ Write tab's settings alone (u-cq0j). */
+  /** '' = Draft pressed with an empty box: written from the ✦ Write tab's settings alone (u-cq0j), or Reword. */
   text: string;
+  /** Sent by a quick action (k-0808): the bubble names it. */
+  quick?: RewriteMode;
 }
 
 export interface AiTurn {
@@ -110,7 +117,7 @@ export interface ChatSession {
   /** The row it was opened from. */
   opened: ChatMode;
   turns: ChatTurn[];
-  /** Draft this question in the ✦ Write tab (u-cq0j): its settings. Absent = the Modify dialog. */
+  /** Draft this question's settings (u-cq0j). Absent = Modify (k-0808: in the same tab, with its quick actions). */
   brief?: PanelBrief;
 }
 
@@ -233,9 +240,19 @@ export function historyOf(turns: readonly ChatTurn[]): ChatExchange[] {
     if (turn.who !== 'teacher' || next?.who !== 'ai' || next.status !== 'done' || !next.result || next.result.kind === 'failed') continue;
     const summary = next.result.kind === 'proposal' ? next.result.proposal.summary : next.result.summary;
     const said = zh ? summary.zh || summary.en : summary.en || summary.zh;
-    out.push({ teacher: turn.text, ai: said });
+    // A quick action's bubble has no words of its own (Reword) or only the new focus: say which it was.
+    const teacher = turn.quick === 'reword' ? 'Reword it: same meaning, numbers and answer.' : turn.quick === 'focus' ? `Change the focus: ${turn.text}` : turn.text;
+    out.push({ teacher, ai: said });
   }
   return out;
+}
+
+/**
+ * Whether Modify's quick actions are on offer (k-0808): the question has words and the next
+ * message would edit them (not while a Draft proposal waits: that one is refined or accepted first).
+ */
+export function quickReady(session: ChatSession, question: ChatQuestion | null): boolean {
+  return question?.rewrite != null && nextMode(session, question) === 'modify';
 }
 
 /** Whether an empty box may be sent: Draft in the ✦ Write tab writes from its settings alone. */
@@ -247,8 +264,10 @@ interface Store {
   session: ChatSession | null;
   /** The composer's text, kept while the chat is open. */
   text: string;
-  /** Bumped each time Draft this question opens: the sidebar turns to its ✦ Write tab (u-cq0j). */
-  draftOpens: number;
+  /** Bumped each time the chat opens: the sidebar turns to its ✦ Write tab (u-cq0j, k-0808). */
+  paneOpens: number;
+  /** Change the focus is waiting for what to test instead (k-0808): the box asks for it, Send runs it. */
+  quick: 'focus' | null;
   open(questionId: string, mode: ChatMode, brief?: PanelBrief): void;
   /** Changes Draft's settings (u-cq0j); the next request takes them. */
   setBrief(patch: Partial<PanelBrief>): void;
@@ -256,8 +275,12 @@ interface Store {
   addRef(source: SourceQuestion): boolean;
   removeRef(id: string): void;
   setText(text: string): void;
-  /** Sends the composer's text. */
+  /** Sends the composer's text (Change the focus's words, while it waits for them). */
   send(): void;
+  /** Change the focus (k-0808): the box asks what to test instead; null leaves it. */
+  setQuick(quick: 'focus' | null): void;
+  /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
+  reword(): void;
   /** Sends that turn's message again (a failed or stopped reply, or a stale proposal). */
   retry(turnId: string): void;
   stop(): void;
@@ -334,7 +357,8 @@ export const useQuestionChat = create<Store>((set, get) => {
       return;
     }
     const pending = pendingTurn(s);
-    const mode = nextMode(s, question);
+    // A quick action edits what is there (k-0808); it is offered only while the next message would.
+    const mode = ask.quick ? 'modify' : nextMode(s, question);
     const previous = proposalOf(pending);
     const turn: AiTurn = { id: turnId, who: 'ai', mode, ask, status: 'working', baseline: baselineOf(live), question };
     set({ session: { ...s, turns: [...s.turns, turn] } });
@@ -356,7 +380,11 @@ export const useQuestionChat = create<Store>((set, get) => {
       return { ...resolved.deps, client: groundedClient(resolved.deps.client, search, tally.seen) };
     };
     try {
-      if (mode === 'modify' && question.rewrite) {
+      if (ask.quick) {
+        // Rewrite question's engine on this one question, through the same grounded client.
+        const quick = readQuickQuestion(paper().worksheet, s.questionId, words().questionN);
+        result = quick ? await quickOnce(quick, ask.quick, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined) : { kind: 'failed' };
+      } else if (mode === 'modify' && question.rewrite) {
         result = await modifyOnce(question.rewrite, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined);
       } else {
         const ws = paper().worksheet;
@@ -385,7 +413,8 @@ export const useQuestionChat = create<Store>((set, get) => {
   return {
     session: null,
     text: '',
-    draftOpens: 0,
+    paneOpens: 0,
+    quick: null,
 
     open(questionId, mode, brief) {
       const store = paper();
@@ -395,7 +424,8 @@ export const useQuestionChat = create<Store>((set, get) => {
       set((st) => ({
         session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], ...(brief ? { brief } : {}) },
         text: '',
-        draftOpens: brief ? st.draftOpens + 1 : st.draftOpens,
+        quick: null,
+        paneOpens: st.paneOpens + 1,
       }));
     },
 
@@ -423,10 +453,28 @@ export const useQuestionChat = create<Store>((set, get) => {
       const s = get().session;
       const text = get().text.trim();
       if (!s || busy()) return;
+      if (get().quick === 'focus') {
+        // Change the focus needs to know what to test instead.
+        if (!text || !quickReady(s, chatQuestionNow(s.questionId))) return;
+        set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text, quick: 'focus' }] }, text: '', quick: null });
+        void ask({ message: text, history: historyOf(s.turns), quick: 'focus' });
+        return;
+      }
       if (!text && !sendsEmpty(s, chatQuestionNow(s.questionId))) return;
       const history = historyOf(s.turns);
       set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text }] }, text: '' });
       void ask({ message: text, history });
+    },
+
+    setQuick(quick) {
+      set({ quick });
+    },
+
+    reword() {
+      const s = get().session;
+      if (!s || busy() || !quickReady(s, chatQuestionNow(s.questionId))) return;
+      set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text: '', quick: 'reword' }] }, quick: null });
+      void ask({ message: '', history: historyOf(s.turns), quick: 'reword' });
     },
 
     retry(turnId) {
@@ -492,15 +540,15 @@ export const useQuestionChat = create<Store>((set, get) => {
     close() {
       controller?.abort();
       controller = null;
-      set({ session: null, text: '' });
+      set({ session: null, text: '', quick: null });
     },
   };
 });
 
 /**
- * What every door calls: the chat for this question (the store reads the paper itself). Draft
- * opens in the editor's ✦ Write tab with its settings filled in from the question (u-cq0j);
- * Modify opens its dialog.
+ * What every door calls: the chat for this question (the store reads the paper itself), in the
+ * editor's ✦ Write tab. Draft comes with its settings filled in from the question (u-cq0j);
+ * Modify with its quick actions (k-0808).
  */
 export function openQuestionChat(questionId: string, mode: ChatMode): void {
   if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
@@ -509,7 +557,7 @@ export function openQuestionChat(questionId: string, mode: ChatMode): void {
   useQuestionChat.getState().open(questionId, 'draft', briefFor(question));
 }
 
-/** Draft this question in the ✦ Write tab, for the paper open now (u-cq0j). */
-export function draftSessionFor(session: ChatSession | null, worksheetId: string): ChatSession | null {
-  return session?.brief && session.worksheetId === worksheetId ? session : null;
+/** The question chat in the ✦ Write tab, Draft or Modify, for the paper open now (k-0808). */
+export function paneSessionFor(session: ChatSession | null, worksheetId: string): ChatSession | null {
+  return session && session.worksheetId === worksheetId ? session : null;
 }

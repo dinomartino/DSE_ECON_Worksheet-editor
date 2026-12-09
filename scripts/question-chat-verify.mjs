@@ -13,8 +13,12 @@ import { startBank } from './ref-scope-fixture.mjs';
  * a proposal card (the whole question) while nothing changes; a follow-up refines it (the first
  * marked replaced); Accept writes the same question in place as one undo step, Undo puts it back;
  * Close goes back to the tab it came from. Then a long question's Draft opens with its marks and
- * parts as the settings and writes in place; its Modify (still a dialog) changes a part's text
- * and its marks (a part's and its marking points'), shown before Accept and written on Accept.
+ * parts as the settings and writes in place; its Modify opens in the same ✦ Write tab (k-0808,
+ * no dialog) and changes a part's text and its marks (a part's and its marking points'), shown
+ * before Accept and written on Accept; its quick Reword goes as Rewrite's request, its card shows
+ * Before / After and the number and answer warnings, nothing written before Accept, Undo. Then
+ * an MC question with words: its ✦ AI shows Modify highlighted and no Rewrite row (k-0808), and
+ * Change the focus asks what to test instead, sends it, and flags the key the AI now reads.
  * Mac (1440), iPad portrait (touch), iPad Split View (678, touch), iPhone (390, touch); English,
  * plus 中文 on the Mac. Shots to --out.
  *
@@ -82,11 +86,25 @@ function paper() {
           { id: 'pb', blocks: [{ kind: 'paragraph', id: 'pb0', text: t('Explain ONE effect on landlords.', '解釋對業主的一項影響。') }], marks: 2 },
         ],
       },
+      {
+        id: 'fq',
+        type: 'mcq',
+        marks: 1,
+        blocks: [{ kind: 'paragraph', id: 'fq0', text: t('Which of the following is a free good?', '下列哪項是免費物品？') }],
+        options: [
+          { id: 'fa', text: t('Air on a mountain', '山上的空氣') },
+          { id: 'fb', text: t('Tap water', '自來水') },
+          { id: 'fc', text: t('A public park', '公園') },
+          { id: 'fd', text: t('A textbook', '課本') },
+        ],
+        answerIndex: 0,
+      },
     ],
     layout: [],
     flow: [
       { type: 'question', id: 'eq' },
       { type: 'question', id: 'lq' },
+      { type: 'question', id: 'fq' },
     ],
   };
 }
@@ -125,6 +143,25 @@ const MODIFY_REPLY = JSON.stringify({
   answer: '',
   marks: [{ id: 'm1', marks: 4 }, { id: 'm2', marks: 2 }, { id: 'm3', marks: 2 }],
   summary: { en: 'Part (a) now asks for a diagram and is worth 4 marks.', zh: '分題 (a) 現在要求繪圖，佔 4 分。' },
+});
+
+// Modify's quick actions (k-0808) go as Rewrite question's request (`Task: question-rewrite.`).
+const REWORD_REPLY = JSON.stringify({
+  fields: [{ id: 'p1', en: 'With the aid of a diagram, explain why 2 kinds of flats fall short.', zh: '試以圖解釋為何兩類住宅單位會出現短缺。' }],
+  answer: '',
+  keyFits: 'no',
+  keyWhy: { en: 'The marking points speak of one market.', zh: '評分要點只談及一個市場。' },
+  summary: { en: 'Reworded part (a).', zh: '改寫了分題 (a) 的說法。' },
+});
+const FOCUS_REPLY = JSON.stringify({
+  fields: [
+    { id: 'stem1', en: 'Which of the following is a public good?', zh: '下列哪項是公共物品？' },
+    { id: 'C', en: 'A lighthouse', zh: '燈塔' },
+  ],
+  answer: 'C',
+  keyFits: 'none',
+  keyWhy: { en: '', zh: '' },
+  summary: { en: 'Now tests public goods.', zh: '改為考核公共物品。' },
 });
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
@@ -206,7 +243,15 @@ async function open(device) {
       } catch {}
       relay.generates.push(body);
       relay.raws.push(raw);
-      const reply = raw.includes('Task: question-modify.') ? MODIFY_REPLY : raw.includes('\\"type\\":\\"long\\"') ? LQ_DRAFT_REPLY : draftReply(raw.includes('\\"draft\\":'));
+      const reply = raw.includes('Task: question-rewrite.')
+        ? raw.includes('\\"task\\":\\"focus\\"')
+          ? FOCUS_REPLY
+          : REWORD_REPLY
+        : raw.includes('Task: question-modify.')
+          ? MODIFY_REPLY
+          : raw.includes('\\"type\\":\\"long\\"')
+            ? LQ_DRAFT_REPLY
+            : draftReply(raw.includes('\\"draft\\":'));
       const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4200, candidatesTokenCount: 600 } };
       const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 9, balance: 8778, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
@@ -231,8 +276,8 @@ async function open(device) {
 }
 
 const WORDS = {
-  en: { draft: 'Draft this question…', modify: 'Modify this question…', modifyEmpty: 'This question has no words yet', send: 'Send', accept: 'Accept', undo: 'Undo', done: 'Done', replaced: 'Replaced by the next proposal', marks: '4 marks', use: 'Use as reference', fromSettings: 'Draft it from the settings' },
-  zh: { draft: '擬寫這條題目…', modify: '修改這條題目…', modifyEmpty: '這條題目還沒有內容', send: '傳送', accept: '接受', undo: '復原', done: '完成', replaced: '已由下一個建議取代', marks: '4 分', use: '用作參考', fromSettings: '按設定擬寫' },
+  en: { draft: 'Draft this question…', modify: 'Modify this question…', modifyEmpty: 'This question has no words yet', send: 'Send', accept: 'Accept', undo: 'Undo', done: 'Done', replaced: 'Replaced by the next proposal', marks: '4 marks', use: 'Use as reference', fromSettings: 'Draft it from the settings', focusAsk: 'What should it test instead?', keyWarn: 'The AI reads C as the answer now, not A', answerWarn: 'The answer or marking scheme may no longer fit', numbersWarn: 'a number changed', before: 'Before', after: 'After' },
+  zh: { draft: '擬寫這條題目…', modify: '修改這條題目…', modifyEmpty: '這條題目還沒有內容', send: '傳送', accept: '接受', undo: '復原', done: '完成', replaced: '已由下一個建議取代', marks: '4 分', use: '用作參考', fromSettings: '按設定擬寫', focusAsk: '要改為考核甚麼？', keyWarn: 'AI 認為答案現在是 C，而非 A', answerWarn: '答案或評分準則可能已不適用', numbersWarn: '數字有改動', before: '原文', after: '修改後' },
 };
 
 const doc = (page) => page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}'), DOC_ID);
@@ -255,10 +300,17 @@ async function run(name) {
   // The iPhone's editor has no room for the sheet beside its panels (an open layout problem,
   // STATUS): there the question is picked from the Content tab's list.
   const pick = async (id) => {
-    if (device.mobile) {
+    // The third question sits low on a sheet drawn at 19% in Split View, where a tap can land on
+    // the add rail beside it: narrow widths pick it from the Content list too.
+    if (device.mobile || (narrow && id === 'fq')) {
+      await page.keyboard.press('Escape').catch(() => {});
       await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
       await page.waitForTimeout(400);
-      const row = page.locator('aside').getByText(id === 'eq' ? /Untitled question/ : /rent ceil/).first();
+      const row = page.locator('aside').getByText(id === 'eq' ? /Untitled question/ : id === 'fq' ? /free good/ : /rent ceil/).first();
+      if (!(await row.isVisible().catch(() => false))) {
+        await press(page.locator('[data-sidebar-tab="content"]').first(), true).catch(() => {});
+        await page.waitForTimeout(400);
+      }
       await press(row, true);
     } else await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
     await page.waitForTimeout(700);
@@ -294,7 +346,8 @@ async function run(name) {
   await pane.waitFor();
   await page.waitForTimeout(500);
   check(`${L} 2 Draft opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
-  check(`${L} 2 no dialog over the paper`, (await page.locator('[data-question-chat]').count()) === 0 && (await page.getByRole('dialog').count()) === 0);
+  // The pane carries `data-question-chat` too (k-0808): no dialog means no dialog role.
+  check(`${L} 2 no dialog over the paper`, (await page.getByRole('dialog').count()) === 0);
   check(`${L} 2 the settings are there: key point, level, MC form, references`, (await pane.locator('[data-draft-keypoint]').count()) === 1 && (await pane.locator('[data-draft-setting="level"]').count()) === 1 && (await pane.locator('[data-draft-setting="form"]').count()) === 1 && (await pane.locator('[data-draft-add-ref]').count()) === 1);
   const fits = async (what) => {
     const box = await pane.boundingBox();
@@ -351,7 +404,7 @@ async function run(name) {
   await press(pane.locator('[data-chat-accept]').last(), device.touch);
   await waitSaved(page);
   let now = await doc(page);
-  check(`${L} 6 still two questions, the same ids`, now.questions.map((q) => q.id).join() === 'eq,lq', now.questions.map((q) => q.id).join());
+  check(`${L} 6 still three questions, the same ids`, now.questions.map((q) => q.id).join() === 'eq,lq,fq', now.questions.map((q) => q.id).join());
   check(`${L} 6 Accept wrote the draft into it`, now.questions[0].options[0].text.en.map((r) => r.text).join('').includes('normal good'));
   await shot('6-accepted');
   await press(pane.getByRole('button', { name: w.undo, exact: true }), device.touch);
@@ -391,7 +444,7 @@ async function run(name) {
   await press(lqPane.locator('[data-chat-accept]').last(), device.touch);
   await waitSaved(page);
   now = await doc(page);
-  check(`${L} 7 Accept wrote it in place`, now.questions.map((q) => q.id).join() === 'eq,lq' && now.questions[1].parts[1].blocks[0].text.en.map((r) => r.text).join('').includes('allocated'));
+  check(`${L} 7 Accept wrote it in place`, now.questions.map((q) => q.id).join() === 'eq,lq,fq' && now.questions[1].parts[1].blocks[0].text.en.map((r) => r.text).join('').includes('allocated'));
   await press(lqPane.getByRole('button', { name: w.undo, exact: true }), device.touch);
   await waitSaved(page);
   await press(lqPane.locator('[data-draft-close]'), device.touch);
@@ -400,20 +453,103 @@ async function run(name) {
   await press(chipFor('lq'), device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.modify"]'), device.touch);
-  await composer.waitFor();
+  // 8. Modify opens in the ✦ Write tab too (k-0808): no dialog, its quick actions over the box.
+  const modPane = page.locator('aside [data-question-chat="lq"]');
+  await modPane.waitFor();
+  await page.waitForTimeout(400);
+  check(`${L} 8 Modify opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
+  check(`${L} 8 no dialog over the paper`, (await page.getByRole('dialog').count()) === 0);
+  check(`${L} 8 Change the focus and Reword are offered`, (await modPane.locator('[data-quick="focus"]').count()) === 1 && (await modPane.locator('[data-quick="reword"]').count()) === 1);
+  check(`${L} 8 no Draft settings in Modify`, (await modPane.locator('[data-draft-settings]').count()) === 0);
+  if (device.touch) {
+    const small = await modPane.locator('[data-quick], [data-draft-close], [data-chat-send]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => `${el.textContent?.trim()} ${Math.round(el.getBoundingClientRect().height)}`));
+    check(`${L} 8 its controls are 44 px tall on touch`, small.length === 0, small.join(', '));
+  }
+  const fitsPane = async (what, el) => {
+    const box = await el.boundingBox();
+    if (device.mobile) return console.log(`note  ${L} ${what}: the sidebar is ${Math.round(box?.width ?? 0)} px in a ${device.viewport.width} px window (known phone layout problem)`);
+    check(`${L} ${what} fits the window`, Boolean(box) && box.x >= -1 && box.x + box.width <= device.viewport.width + 1 && box.y + box.height <= device.viewport.height + 1, JSON.stringify(box));
+  };
+  await fitsPane('8 the Modify pane', modPane);
+  await shot('9-lq-modify-pane');
   await say(device.lang === 'zh' ? '分題 (a) 要求繪圖，改為 4 分' : 'Make (a) ask for a diagram, worth 4 marks');
-  check(`${L} 8 Modify still opens its dialog`, (await page.locator('[data-question-chat="lq"]').count()) === 1);
-  check(`${L} 5 the request was Modify`, (relay.raws.at(-1) ?? '').includes('Task: question-modify.'));
-  check(`${L} 5 the card shows the marks that change`, (await page.locator('[data-mark-change]').count()) === 3 && (await page.getByText(w.marks).count()) >= 1);
-  await shot('9-lq-modify');
-  await press(page.locator('[data-chat-accept]').last(), device.touch);
+  check(`${L} 8 the request was Modify`, (relay.raws.at(-1) ?? '').includes('Task: question-modify.'));
+  check(`${L} 8 the card shows the marks that change`, (await modPane.locator('[data-mark-change]').count()) === 3 && (await modPane.getByText(w.marks).count()) >= 1);
+  await shot('10-lq-modify');
+  await press(modPane.locator('[data-chat-accept]').last(), device.touch);
   await waitSaved(page);
   now = await doc(page);
   const pa = now.questions[1].parts[0];
-  check(`${L} 5 Accept wrote (a)'s marks and its points'`, pa.marks === 4 && pa.scheme.routes[0].groups[0].points.map((p) => p.marks).join() === '2,2', JSON.stringify([pa.marks, pa.scheme.routes[0].groups[0].points.map((p) => p.marks)]));
-  check(`${L} 5 and (a)'s words`, pa.blocks[0].text.en.map((r) => r.text).join('').startsWith('With the aid of a diagram'));
-  await shot('10-lq-accepted');
-  await press(page.getByRole('button', { name: w.done, exact: true }), device.touch);
+  check(`${L} 8 Accept wrote (a)'s marks and its points'`, pa.marks === 4 && pa.scheme.routes[0].groups[0].points.map((p) => p.marks).join() === '2,2', JSON.stringify([pa.marks, pa.scheme.routes[0].groups[0].points.map((p) => p.marks)]));
+  check(`${L} 8 and (a)'s words`, pa.blocks[0].text.en.map((r) => r.text).join('').startsWith('With the aid of a diagram'));
+  await shot('11-lq-accepted');
+
+  // 9. Reword (k-0808): sent at once as Rewrite's request; Before / After, the warnings; nothing written before Accept.
+  const beforeReword = JSON.stringify((await doc(page)).questions);
+  await press(modPane.locator('[data-quick="reword"]'), device.touch);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const rewordRaw = relay.raws.at(-1) ?? '';
+  check(`${L} 9 Reword went as Rewrite's request, task reword, tagged rewrite`, rewordRaw.includes('Task: question-rewrite.') && rewordRaw.includes('\\"task\\":\\"reword\\"') && relay.generates.at(-1)?.feature === 'rewrite', rewordRaw.slice(0, 200));
+  check(`${L} 9 the answer and scheme went read-only`, rewordRaw.includes('\\"key\\":['), rewordRaw.slice(-300));
+  check(`${L} 9 the bubble names Reword`, (await modPane.locator('[data-turn="teacher"] [data-quick="reword"]').count()) === 1);
+  const rewordCard = modPane.locator('[data-proposal="modify"]').last();
+  check(`${L} 9 the card shows ${w.before} / ${w.after}`, (await rewordCard.locator('[data-before-after]').count()) >= 1 && (await rewordCard.getByText(w.before, { exact: true }).count()) >= 1 && (await rewordCard.getByText(w.after, { exact: true }).count()) >= 1);
+  check(`${L} 9 the number and answer warnings show`, (await rewordCard.locator('[data-warning="numbers"]').count()) === 1 && (await rewordCard.getByText(w.numbersWarn, { exact: false }).count()) === 1 && (await rewordCard.getByText(w.answerWarn, { exact: false }).count()) === 1);
+  check(`${L} 9 nothing changed before Accept`, JSON.stringify((await doc(page)).questions) === beforeReword);
+  await fitsPane('9 the pane with a Reword card', modPane);
+  await shot('12-lq-reword');
+  await press(rewordCard.locator('[data-chat-accept]'), device.touch);
+  await waitSaved(page);
+  now = await doc(page);
+  check(`${L} 9 Accept wrote the reworded (a), marks kept`, now.questions[1].parts[0].blocks[0].text.en.map((r) => r.text).join('').includes('2 kinds of flats') && now.questions[1].parts[0].marks === 4);
+  await press(rewordCard.getByRole('button', { name: w.undo, exact: true }), device.touch);
+  await waitSaved(page);
+  check(`${L} 9 Undo puts it back`, JSON.stringify((await doc(page)).questions) === beforeReword);
+  await press(modPane.locator('[data-draft-close]'), device.touch);
+  await page.waitForTimeout(400);
+  check(`${L} 9 Close goes back to the tab it came from`, (await modPane.count()) === 0 && (await page.locator('[data-sidebar-tab="edit"][aria-selected="true"]').count()) === 1);
+
+  // 10. An MC question with words: Modify highlighted, no Rewrite row; Change the focus asks, sends, flags the key.
+  if (device.mobile) {
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+    await page.getByRole('button', { name: new RegExp(`${TITLE}|LQ practice`) }).first().click();
+    await page.waitForSelector('#print-root .paper', { state: 'attached', timeout: 60_000 });
+    await page.waitForTimeout(1500);
+  }
+  await pick('fq');
+  await shot('13-mc-picked');
+  await press(chipFor('fq'), device.touch);
+  await page.waitForTimeout(600);
+  const fqModify = page.locator('[data-verb="write.modify"]');
+  check(`${L} 10 one question: "${w.modify}" highlighted, no Rewrite row`, ((await fqModify.getAttribute('class')) ?? '').includes('bg-surface-hover') && (await page.locator('[data-verb="write.rewrite"]').count()) === 0);
+  await shot('13b-mc-menu');
+  await press(fqModify, device.touch);
+  const fqPane = page.locator('aside [data-question-chat="fq"]');
+  await fqPane.waitFor();
+  await press(fqPane.locator('[data-quick="focus"]'), device.touch);
+  await fqPane.locator('[data-quick-asking="focus"]').waitFor();
+  check(`${L} 10 Change the focus asks "${w.focusAsk}"`, (await fqPane.getByText(w.focusAsk, { exact: false }).count()) === 1);
+  check(`${L} 10 the box waits for an answer`, await fqPane.locator('[data-chat-send]').isDisabled());
+  await shot('14-mc-focus-ask');
+  const beforeFocus = JSON.stringify((await doc(page)).questions);
+  await fqPane.locator('[data-chat-input]').fill(device.lang === 'zh' ? '改考公共物品' : 'public goods instead');
+  await press(fqPane.locator('[data-chat-send]'), device.touch);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const focusRaw = relay.raws.at(-1) ?? '';
+  check(`${L} 10 it went as Rewrite's request with the new focus`, focusRaw.includes('\\"task\\":\\"focus\\"') && focusRaw.includes(device.lang === 'zh' ? '改考公共物品' : 'public goods instead'), focusRaw.slice(0, 300));
+  const focusCard = fqPane.locator('[data-proposal="modify"]').last();
+  check(`${L} 10 the card flags the key the AI now reads, and the key is not moved`, (await focusCard.locator('[data-warning="key"]').count()) === 1 && (await focusCard.getByText(w.keyWarn, { exact: false }).count()) === 1 && (await focusCard.locator('[data-answer-move]').count()) === 0);
+  check(`${L} 10 nothing changed before Accept`, JSON.stringify((await doc(page)).questions) === beforeFocus);
+  await fitsPane('10 the pane with a Change the focus card', fqPane);
+  await shot('15-mc-focus-card');
+  await press(focusCard.locator('[data-chat-discard]'), device.touch);
+  await waitSaved(page);
+  check(`${L} 10 Discard writes nothing`, JSON.stringify((await doc(page)).questions) === beforeFocus);
+  await press(fqPane.locator('[data-draft-close]'), device.touch);
+  await page.waitForTimeout(300);
 
   check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
   check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0 && relay.other.length === 0, [...relay.leaks, ...relay.other].join(' '));

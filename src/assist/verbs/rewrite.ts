@@ -10,12 +10,14 @@ import type { AiVerb, VerbContext, VerbOutcome } from '../types';
 import { slotsOf } from './translateShared';
 
 /**
- * ✦ AI → Rewrite question… (k-0687, user u-5gxb): the questions the scope reaches, MC or long,
- * go to a dialog that asks how (Change the focus, with what to focus on, or Reword), runs, and
- * shows each rewritten question beside its original with Accept / Try again / Keep original.
- * Nothing is written from here. A whole-paper scope offers it greyed with the reason: it is a
- * per-question tool, reached from the question itself (its ✦ AI chip, right-click) or a
- * selection.
+ * ✦ AI → Rewrite selected questions… (k-0687, user u-5gxb; renamed k-0808): the questions the
+ * scope reaches, MC or long, go to a dialog that asks how (Change the focus, with what to focus
+ * on, or Reword), runs, and shows each rewritten question beside its original with Accept / Try
+ * again / Keep original. Nothing is written from here.
+ *
+ * Since k-0808 (u-8hko) it is the several-questions tool: on one question its two modes are
+ * Modify this question's quick actions, so the row is left out there (the menu shows Modify).
+ * A whole-paper scope offers it greyed with the reason (select questions first).
  */
 const words = () => resolveMessages(REWRITE_MESSAGES, uiLanguage());
 
@@ -37,7 +39,8 @@ export const rewriteVerb: AiVerb = {
       return ctx.worksheet.questions.length ? { disabledReason: words().verbPickFirst } : null;
     }
     const count = rewriteIds(ctx).length;
-    return count > 0 ? { count, unit: assistMessages().unitQuestions(count) } : null;
+    // One question: Modify this question… carries Change the focus and Reword (k-0808).
+    return count > 1 ? { count, unit: assistMessages().unitQuestions(count) } : null;
   },
 
   sendsLine: (ctx, providerLabel) => words().verbSends(rewriteIds(ctx).length, providerLabel),

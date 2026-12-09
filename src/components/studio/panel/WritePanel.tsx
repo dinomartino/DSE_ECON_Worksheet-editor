@@ -35,8 +35,8 @@ import { usePaperGhosts } from './PageDrafts';
 import { acceptDrafts, usePaperChat } from './paperChat';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
-import { draftSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
-import { DraftPane } from '@/components/questionChat/DraftPane';
+import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
+import { QuestionChatPane } from '@/components/questionChat/QuestionChatPane';
 
 /**
  * The editor's ✦ Write tab (k-0516 package B, mockup B): the Question studio's chat for the open
@@ -46,10 +46,10 @@ import { DraftPane } from '@/components/questionChat/DraftPane';
  * back out. An empty chat opens on the paper's topics, offering the first one with no question.
  */
 export function WritePanel() {
-  // ✦ Draft this question (u-cq0j): the selected question's settings and replies take the tab's place while it is open.
+  // ✦ Draft / Modify this question (u-cq0j, k-0808): the question chat takes the tab's place while it is open.
   const worksheetId = useWorksheetStore((s) => s.worksheet.id);
-  const draft = useQuestionChat((s) => draftSessionFor(s.session, worksheetId));
-  if (draft?.brief) return <DraftPane session={{ ...draft, brief: draft.brief }} />;
+  const chat = useQuestionChat((s) => paneSessionFor(s.session, worksheetId));
+  if (chat) return <QuestionChatPane session={chat} />;
   return <StudioWritePanel />;
 }
 

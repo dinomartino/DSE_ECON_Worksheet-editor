@@ -17,20 +17,25 @@ import { questionText } from '@/rewrite/prompt';
 import { notify } from '@/store/notices';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { lookupCode } from '@/syllabus';
-import { chatQuestionNow, nextMode, openQuestionChat, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from './chatStore';
+import { chatQuestionNow, nextMode, openQuestionChat, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from './chatStore';
+import { Turn, type M } from './ChatTurns';
 import { QUESTION_CHAT_MESSAGES } from './messages';
-import { Turn, type M } from './QuestionChatDialog';
 
 /**
- * ✦ Draft this question in the editor's ✦ Write tab (u-cq0j): the user's "stick with the right
- * sidebar". In place of the Draft dialog, the tab shows the selected question's settings filled
- * in from the question and the paper (key point from its tags, level, MC form, LQ marks and
- * parts), the references the teacher adds (Past papers · My questions, the tab's own picker), the
- * replies with each proposal shown before it lands, and a box for anything else. Draft with an
- * empty box writes from the settings alone. Accept writes the question in place, one commit with
- * Undo (`chatStore.ts`, as k-0796). Close goes back to the tab it was opened from (`Sidebar.tsx`).
+ * The question chat in the editor's ✦ Write tab: the user's "stick with the right sidebar".
+ *
+ * - ✦ Draft this question (u-cq0j): the selected question's settings filled in from the question
+ *   and the paper (key point from its tags, level, MC form, LQ marks and parts), the references
+ *   the teacher adds (Past papers · My questions, the tab's own picker), and a box for anything
+ *   else. Draft with an empty box writes from the settings alone.
+ * - ✦ Modify this question (k-0808, u-8hko; was a dialog): a box for what to change, and two quick
+ *   actions, Rewrite question's modes folded in: Change the focus (the box asks what to test
+ *   instead) and Reword (sent at once). Rewrite question… itself stays for several questions.
+ *
+ * Either way the replies show each proposal before it lands; Accept writes the question in place,
+ * one commit with Undo (`chatStore.ts`). Close goes back to the tab it was opened from (`Sidebar.tsx`).
  */
-export function DraftPane({ session }: { session: ChatSession & { brief: PanelBrief } }) {
+export function QuestionChatPane({ session }: { session: ChatSession }) {
   const m = useMessages(QUESTION_CHAT_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const language = useWorksheetStore((s) => s.mode.language);
@@ -43,18 +48,21 @@ export function DraftPane({ session }: { session: ChatSession & { brief: PanelBr
   const where = question?.where ?? '';
   const langs = question ? question.paperSides.map((s) => (s === 'en' ? m.english : m.chinese)).join(' + ') : '';
   const brief = session.brief;
+  const drafting = session.opened === 'draft';
+  // The other question: Modify it when it has words, else Draft it.
+  const otherMode = drafting || !other?.rewrite ? 'draft' : 'modify';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-print-hide data-question-draft={session.questionId}>
+    <div className="flex min-h-0 flex-1 flex-col" data-print-hide data-question-draft={drafting ? session.questionId : undefined} data-question-chat={session.questionId}>
       <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-2 text-[12px]">
         <span className="min-w-0 flex-1 truncate">
-          <span className="font-semibold text-ink">{m.paneHeading(where)}</span>
+          <span className="font-semibold text-ink">{drafting ? m.paneHeading(where) : m.paneHeadingModify(where)}</span>
           {question && <span className="text-ink-muted"> · {question.mc ? m.kindMc : m.kindLq} · {langs}</span>}
         </span>
         <button
           type="button"
           onClick={() => store.close()}
-          title={m.paneCloseTitle}
+          title={drafting ? m.paneCloseTitle : m.paneCloseTitleModify}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:px-3"
           data-draft-close
         >
@@ -66,25 +74,33 @@ export function DraftPane({ session }: { session: ChatSession & { brief: PanelBr
           <span>{m.otherSelected(other.where)}</span>
           <button
             type="button"
-            onClick={() => openQuestionChat(other.questionId, 'draft')}
+            onClick={() => openQuestionChat(other.questionId, otherMode)}
             className="cursor-pointer rounded-md font-medium text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
             data-draft-switch
           >
-            {m.draftThatOne(other.where)}
+            {otherMode === 'draft' ? m.draftThatOne(other.where) : m.modifyThatOne(other.where)}
           </button>
         </div>
       )}
       <Log session={session} m={m}>
         <div className="flex items-start gap-2 rounded-lg bg-surface-sunken px-3 py-2.5 text-[12.5px] leading-snug text-ink-muted" data-chat-intro>
           <SparkleIcon size={13} className="mt-0.5 shrink-0 text-accent" />
-          <span>
-            {m.introDraft}
-            {(question?.printedChars ?? 0) > 0 && <span className="mt-1 block">{m.introDraftReplaces}</span>}
-          </span>
+          {drafting ? (
+            <span>
+              {m.introDraft}
+              {(question?.printedChars ?? 0) > 0 && <span className="mt-1 block">{m.introDraftReplaces}</span>}
+            </span>
+          ) : (
+            <span>
+              {m.introModify}
+              <span className="mt-1 block">{m.introModifyKeeps}</span>
+            </span>
+          )}
         </div>
-        {question && <Settings brief={brief} mc={question.mc} language={language} onAddRef={() => setPicker(true)} m={m} />}
+        {question && brief && <Settings brief={brief} mc={question.mc} language={language} onAddRef={() => setPicker(true)} m={m} />}
       </Log>
       <Composer session={session} disabled={!question} m={m} />
+      {brief && (
       <ReferencePicker
         open={picker}
         language={language}
@@ -94,6 +110,7 @@ export function DraftPane({ session }: { session: ChatSession & { brief: PanelBr
           if (!useQuestionChat.getState().addRef(source)) notify({ id: 'question-draft-full', tone: 'info', body: m.refsFull });
         }}
       />
+      )}
     </div>
   );
 }
@@ -243,18 +260,39 @@ function Settings({ brief, mc, language, onAddRef, m }: { brief: PanelBrief; mc:
   );
 }
 
-/** The box at the foot: anything else (optional), then Draft; Send for a change once a draft is accepted. */
+/**
+ * The box at the foot. Draft: anything else (optional), then Draft; Send for a change once a draft
+ * is accepted. Modify (k-0808): what to change, with Change the focus and Reword above the box;
+ * Change the focus turns the box into its question (what to test instead) until sent or left.
+ */
 function Composer({ session, disabled, m }: { session: ChatSession; disabled: boolean; m: M }) {
   const text = useQuestionChat((s) => s.text);
+  const quick = useQuestionChat((s) => s.quick);
   const working = session.turns.some((t) => t.who === 'ai' && t.status === 'working');
   const store = useQuestionChat.getState();
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const question = useMemo(() => (worksheet ? chatQuestionNow(session.questionId) : null), [worksheet, session.questionId]);
   const mode = nextMode(session, question);
-  const empty = sendsEmpty(session, question);
+  const offersQuick = !disabled && quickReady(session, question);
+  const focusing = quick === 'focus' && offersQuick;
+  const empty = !focusing && sendsEmpty(session, question);
   const canSend = !disabled && !working && (text.trim().length > 0 || empty);
   const pending = session.turns.some((t) => t.who === 'ai' && t.outcome === 'open');
-  const placeholder = pending ? m.placeholderPaneFollow : mode === 'draft' ? m.placeholderPane : m.placeholderModify;
+  const placeholder = focusing
+    ? m.focusPlaceholder
+    : pending
+      ? session.brief
+        ? m.placeholderPaneFollow
+        : m.placeholderFollow
+      : mode === 'draft'
+        ? session.brief
+          ? m.placeholderPane
+          : m.placeholderDraft
+        : m.placeholderModify;
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusing) box.current?.focus();
+  }, [focusing]);
   const job = question
     ? mode === 'modify' && question.rewrite
       ? rewriteJob([{ mc: question.mc, text: questionText(question.rewrite) }])
@@ -262,8 +300,27 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
     : null;
   return (
     <div className="shrink-0 border-t border-line bg-surface px-3 pb-3 pt-2.5" data-chat-composer>
+      {offersQuick && !focusing && <QuickActions disabled={working} m={m} />}
       <div className="rounded-xl border border-line-strong bg-surface px-2.5 pb-1.5 pt-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+        {focusing && (
+          <div className="mb-1 flex items-start gap-2" data-quick-asking="focus">
+            <p className="min-w-0 flex-1 text-[12px] leading-snug text-ink-muted">
+              <span className="font-semibold text-ink">{m.quickFocus}</span> · {m.focusLabel}
+            </p>
+            <button
+              type="button"
+              onClick={() => store.setQuick(null)}
+              aria-label={m.quickLeave}
+              title={m.quickLeave}
+              className="shrink-0 cursor-pointer rounded-md px-1 text-ink-subtle hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              data-quick-leave
+            >
+              <CloseIcon size={12} className="mx-auto" />
+            </button>
+          </div>
+        )}
         <textarea
+          ref={box}
           value={text}
           rows={2}
           maxLength={1200}
@@ -272,6 +329,11 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
           disabled={disabled}
           onChange={(event) => store.setText(event.target.value)}
           onKeyDown={(event) => {
+            if (event.key === 'Escape' && focusing && !isImeKeydown(event.nativeEvent)) {
+              event.preventDefault();
+              store.setQuick(null);
+              return;
+            }
             if (event.key === 'Enter' && !event.shiftKey && !isImeKeydown(event.nativeEvent)) {
               event.preventDefault();
               if (canSend) store.send();
@@ -288,7 +350,7 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
             </Button>
           ) : (
             <Button size="sm" variant="primary" className="pointer-coarse:min-h-11" disabled={!canSend} onClick={store.send} data-chat-send>
-              {mode === 'draft' ? `✦ ${m.draftGo}` : m.send}
+              {focusing ? `✦ ${m.quickFocus}` : mode === 'draft' ? `✦ ${m.draftGo}` : m.send}
             </Button>
           )}
         </div>
@@ -299,6 +361,29 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
           <CreditEstimate job={job} showLeft={false} className="!inline" />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Modify's quick actions (k-0808): Rewrite question's two modes for this one question. Change the
+ * focus asks what to test instead (in the box); Reword is sent at once. Each says what it keeps,
+ * on the button where there is no hover (an iPad, an iPhone).
+ */
+function QuickActions({ disabled, m }: { disabled: boolean; m: M }) {
+  const store = useQuestionChat.getState();
+  const button =
+    'flex min-w-0 flex-1 cursor-pointer flex-col items-start rounded-lg border border-line bg-surface px-2.5 py-1.5 text-left hover:border-accent/50 hover:bg-accent-soft/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11';
+  return (
+    <div role="group" aria-label={m.quickGroup} className="mb-2 flex gap-2" data-quick-actions>
+      <button type="button" className={button} disabled={disabled} onClick={() => store.setQuick('focus')} title={m.quickFocusHelp} data-quick="focus">
+        <span className="text-[12.5px] font-medium text-ink">✦ {m.quickFocus}</span>
+        <span className="text-[11px] leading-snug text-ink-muted">{m.quickFocusShort}</span>
+      </button>
+      <button type="button" className={button} disabled={disabled} onClick={() => store.reword()} title={m.quickRewordHelp} data-quick="reword">
+        <span className="text-[12.5px] font-medium text-ink">✦ {m.quickReword}</span>
+        <span className="text-[11px] leading-snug text-ink-muted">{m.quickRewordShort}</span>
+      </button>
     </div>
   );
 }

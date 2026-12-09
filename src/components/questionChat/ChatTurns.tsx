@@ -1,114 +1,32 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
-import { questionDraftJob, rewriteJob } from '@/ai/credits';
-import { AiStatusChip } from '@/components/ai/AiStatusChip';
-import { CreditEstimate } from '@/components/ai/CreditEstimate';
 import { errorActions, runErrorAction } from '@/components/ai/errorActions';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { Button } from '@/components/ui';
-import { Dialog, NoticeInsetSpacer } from '@/components/ui/Dialog';
 import { SparkleIcon } from '@/components/ui/icons';
-import { isImeKeydown } from '@/components/ui/ime';
 import { sideOf, type Messages } from '@/i18n/catalogue';
-import { useMessages, useUiLanguage } from '@/i18n/language';
+import { useUiLanguage } from '@/i18n/language';
 import type { BiDraft, ItemDraft } from '@/generate/types';
 import { plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
 import { diffText } from '@/polish/diff';
-import type { ChatQuestion, DraftProposal, ModifyProposal } from '@/questionChat';
+import type { DraftProposal, ModifyProposal } from '@/questionChat';
 import type { MarkChange } from '@/rewrite/marks';
-import { questionText } from '@/rewrite/prompt';
-import type { RewriteChange, RewriteField } from '@/rewrite/types';
+import type { RewriteChange, RewriteField, RewriteWarning } from '@/rewrite/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
-import { chatQuestionNow, nextMode, useQuestionChat, type AiTurn, type ChatSession, type ChatTurn } from './chatStore';
+import { useQuestionChat, type AiTurn, type ChatTurn } from './chatStore';
 
 export type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
 
 /**
- * The question chat (u-x2xl): the teacher's messages and the AI's replies, each reply a card
- * showing what would change in the selected question (Draft: the whole question it would
- * write; Modify: each changed text with the words taken out struck and the words put in
- * marked, a moved MC key, changed marks), and Discard / Accept. Accept is one commit with Undo.
- * The composer stays at the foot; Enter sends, Shift+Enter is a new line. Screen only.
+ * The question chat's turns (u-x2xl), shown in the ✦ Write tab's pane (`QuestionChatPane.tsx`,
+ * Draft u-cq0j, Modify k-0808): the teacher's messages and the AI's replies, each reply a card
+ * showing what would change in the selected question (Draft: the whole question it would write;
+ * Modify: each changed text with the words taken out struck and the words put in marked, a quick
+ * action's as Before / After, a moved MC key, changed marks, and what to check before accepting),
+ * and Discard / Accept. Accept is one commit with Undo. Screen only.
  */
-export function QuestionChatDialog() {
-  const session = useQuestionChat((s) => s.session);
-  // Draft this question lives in the editor's ✦ Write tab (u-cq0j, `DraftPane.tsx`); this dialog is Modify's.
-  if (!session || session.brief) return null;
-  return <Body session={session} />;
-}
-
-function Body({ session }: { session: ChatSession }) {
-  const m = useMessages(QUESTION_CHAT_MESSAGES);
-  const close = useQuestionChat((s) => s.close);
-  // Re-read on every edit: the question as it stands decides the next message's mode.
-  const worksheet = useWorksheetStore((s) => s.worksheet);
-  const question = useMemo(() => (worksheet ? chatQuestionNow(session.questionId) : null), [worksheet, session.questionId]);
-  const where = question?.where ?? '';
-  const title = session.opened === 'draft' ? m.titleDraft(where) : m.titleModify(where);
-  const langs = question ? (question.rewrite?.sides ?? question.paperSides).map((s) => (s === 'en' ? m.english : m.chinese)).join(' + ') : '';
-  const description = question ? `${question.mc ? m.kindMc : m.kindLq} · ${langs}` : m.gone;
-  const mode = nextMode(session, question);
-  const job = question
-    ? mode === 'modify' && question.rewrite
-      ? rewriteJob([{ mc: question.mc, text: questionText(question.rewrite) }])
-      : questionDraftJob(question.mc, question.paperSides.length, question.rewrite ? questionText(question.rewrite) : '')
-    : null;
-  return (
-    <Dialog
-      title={title}
-      description={description}
-      onClose={close}
-      width={720}
-      height={820}
-      scrollBody={false}
-      footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto flex min-w-0 flex-wrap items-center gap-2">
-            <AiStatusChip />
-            <CreditEstimate job={job} />
-          </span>
-          <Button variant="primary" className="max-sm:h-11" onClick={close}>
-            {m.done}
-          </Button>
-        </div>
-      }
-    >
-      <div className="flex min-h-0 flex-1 flex-col" data-print-hide data-question-chat={session.questionId}>
-        <Turns session={session} question={question} m={m} />
-        <Composer mode={mode} hasPending={session.turns.some((t) => t.who === 'ai' && t.outcome === 'open')} disabled={!question} m={m} />
-      </div>
-    </Dialog>
-  );
-}
-
-function Turns({ session, question, m }: { session: ChatSession; question: ChatQuestion | null; m: M }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const last = session.turns[session.turns.length - 1];
-  const tick = `${session.turns.length}:${last?.who === 'ai' ? `${last.status}${last.outcome ?? ''}` : ''}`;
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [tick]);
-  const replaces = session.opened === 'draft' && (question?.printedChars ?? 0) > 0;
-  return (
-    <div ref={scroller} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-4 sm:px-5" data-chat-turns aria-live="polite">
-      <div className="flex items-start gap-2 rounded-lg bg-surface-sunken px-3 py-2.5 text-[13px] leading-snug text-ink-muted" data-chat-intro>
-        <SparkleIcon size={13} className="mt-0.5 shrink-0 text-accent" />
-        <span>
-          {session.opened === 'draft' ? m.introDraft : m.introModify}
-          {replaces && <span className="mt-1 block">{m.introDraftReplaces}</span>}
-        </span>
-      </div>
-      {session.turns.map((turn) => (
-        <Turn key={turn.id} turn={turn} m={m} />
-      ))}
-      <NoticeInsetSpacer />
-    </div>
-  );
-}
 
 /** One turn of the chat: the teacher's message, or the AI's reply with its proposal card (also the ✦ Write tab's Draft pane, u-cq0j). */
 export function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
@@ -117,7 +35,14 @@ export function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
       <div className="flex justify-end" data-turn="teacher">
         <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent-soft px-3 py-2 text-[14px] leading-relaxed text-ink">
           <span className="sr-only">{m.you}: </span>
-          {turn.text || <span className="text-ink-muted">{m.fromSettings}</span>}
+          {turn.quick ? (
+            <span data-quick={turn.quick}>
+              <span className="font-semibold">{turn.quick === 'focus' ? m.quickFocus : m.quickReword}</span>
+              {turn.quick === 'focus' ? `: ${turn.text}` : <span className="block text-[12.5px] text-ink-muted">{m.quickRewordHelp}</span>}
+            </span>
+          ) : (
+            turn.text || <span className="text-ink-muted">{m.fromSettings}</span>
+          )}
         </p>
       </div>
     );
@@ -200,6 +125,7 @@ function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retr
 function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal; m: M }) {
   const side = sideOf(useUiLanguage());
   const store = useQuestionChat.getState();
+  const pick = (t: { en: string; zh: string }) => (side === 'zh' ? t.zh || t.en : t.en || t.zh);
   // Re-read on every history move, so Undo goes once a later edit retires it.
   useWorksheetStore((s) => s.past.length + s.future.length * 1000);
   const summary = side === 'zh' ? proposal.summary.zh || proposal.summary.en : proposal.summary.en || proposal.summary.zh;
@@ -229,9 +155,14 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
           <div className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn-ink" role="note">
             {proposal.warnings.length > 0 && <div className="mb-0.5 font-semibold">{m.warnTitle}</div>}
             <ul className="space-y-0.5">
-              {proposal.warnings.flatMap((w, i) =>
-                w.code === 'term' ? [<li key={i} data-warning="term">{m.warnTerm(w.en, w.expected, w.found ?? '')}</li>] : [],
-              )}
+              {proposal.warnings.map((w, i) => (
+                <li key={i} data-warning={w.code}>
+                  {warningText(w, pick, (label) => {
+                    const change = proposal.changes.find((c) => c.label === label);
+                    return change ? fieldLabel(change, m) : label;
+                  }, m)}
+                </li>
+              ))}
               {proposal.termFixes.map((f, i) => (
                 <li key={`t${i}`} className="text-ink-muted" lang="zh-HK">
                   {m.termFixed(f.from, f.to)}
@@ -266,6 +197,26 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
       </section>
     </div>
   );
+}
+
+/**
+ * What the teacher should check, by the engine's code (Rewrite question's safeguards, k-0808):
+ * an EDB term, a number or the option order a Reword moved, the key letter the AI now reads
+ * (never moved for them), an answer or marking scheme that may no longer fit.
+ */
+function warningText(w: RewriteWarning, pick: (t: { en: string; zh: string }) => string, where: (label: string) => string, m: M): string {
+  switch (w.code) {
+    case 'term':
+      return m.warnTerm(w.en, w.expected, w.found ?? '');
+    case 'numbers':
+      return m.warnNumbers(where(w.label), w.detail);
+    case 'order':
+      return m.warnOrder;
+    case 'key':
+      return m.warnKey(w.from, w.to);
+    case 'answer':
+      return m.warnAnswer(pick(w.why));
+  }
 }
 
 // ---- Draft: the whole question ----
@@ -415,7 +366,9 @@ function markLabel(c: MarkChange, m: M): string {
 
 function ChangeList({ proposal, fields, sides, m }: { proposal: ModifyProposal; fields: readonly RewriteField[]; sides: readonly Side[]; m: M }) {
   const both = sides.length > 1;
-  const rest = Math.max(0, fields.length - proposal.changes.length);
+  // A quick action changes printed words only: the answer and scheme are not its to edit.
+  const editable = proposal.quick ? fields.filter((f) => f.kind !== 'key') : fields;
+  const rest = Math.max(0, editable.length - proposal.changes.length);
   return (
     <div className="space-y-2" data-change-list>
       <ol className="space-y-2">
@@ -425,9 +378,12 @@ function ChangeList({ proposal, fields, sides, m }: { proposal: ModifyProposal; 
               const before = plain(change.before[side]);
               const after = plain(change.after[side]);
               if (!before && !after) return null;
+              const tag = both && <span className="mr-1 text-[10px] font-semibold text-ink-subtle">{side === 'zh' ? m.chinese : m.english}</span>;
+              // A quick action rewrites whole sentences: the text before, then after, each whole (k-0808).
+              if (proposal.quick) return <BeforeAfter key={side} side={side} tag={tag} before={before} after={after} m={m} />;
               return (
                 <p key={side} lang={side === 'zh' ? 'zh-HK' : 'en'} className="whitespace-pre-wrap break-words text-ink">
-                  {both && <span className="mr-1 text-[10px] font-semibold text-ink-subtle">{side === 'zh' ? m.chinese : m.english}</span>}
+                  {tag}
                   <Diff before={before} after={after} />
                 </p>
               );
@@ -453,6 +409,46 @@ function ChangeList({ proposal, fields, sides, m }: { proposal: ModifyProposal; 
   );
 }
 
+/**
+ * One text as two lines (k-0808, a quick action's card): Before, the words taken out struck;
+ * After, the words put in marked. Stacked, so it reads the same in a 400 px tab and on an iPhone.
+ */
+function BeforeAfter({ side, tag, before, after, m }: { side: Side; tag: React.ReactNode; before: string; after: string; m: M }) {
+  const parts = before === after ? [{ op: 'same' as const, text: after }] : diffText(before, after);
+  const lang = side === 'zh' ? 'zh-HK' : 'en';
+  const label = 'mr-1.5 inline-block min-w-[3.25rem] text-[10px] font-semibold uppercase tracking-wide text-ink-subtle';
+  return (
+    <div className="space-y-0.5" data-before-after={side}>
+      <p lang={lang} className="whitespace-pre-wrap break-words text-ink-muted" data-before>
+        <span className={label}>{m.before}</span>
+        {tag}
+        {parts.map((part, i) =>
+          part.op === 'ins' ? null : part.op === 'del' ? (
+            <del key={i} data-diff-op="del" className="rounded-sm bg-danger-soft text-danger-ink decoration-danger-ink/60">
+              {part.text}
+            </del>
+          ) : (
+            <span key={i}>{part.text}</span>
+          ),
+        )}
+      </p>
+      <p lang={lang} className="whitespace-pre-wrap break-words text-ink" data-after>
+        <span className={label}>{m.after}</span>
+        {tag}
+        {parts.map((part, i) =>
+          part.op === 'del' ? null : part.op === 'ins' ? (
+            <ins key={i} data-diff-op="ins" className="rounded-sm bg-accent-soft text-accent-ink no-underline">
+              {part.text}
+            </ins>
+          ) : (
+            <span key={i}>{part.text}</span>
+          ),
+        )}
+      </p>
+    </div>
+  );
+}
+
 /** One text, before and after in one line: the words taken out struck, the words put in marked. */
 function Diff({ before, after }: { before: string; after: string }) {
   if (before === after) return <span className="text-ink-muted">{after}</span>;
@@ -472,50 +468,5 @@ function Diff({ before, after }: { before: string; after: string }) {
         ),
       )}
     </>
-  );
-}
-
-// ---- The composer ----
-
-function Composer({ mode, hasPending, disabled, m }: { mode: 'draft' | 'modify'; hasPending: boolean; disabled: boolean; m: M }) {
-  const text = useQuestionChat((s) => s.text);
-  const working = useQuestionChat((s) => s.session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false);
-  const store = useQuestionChat.getState();
-  const canSend = !disabled && !working && text.trim().length > 0;
-  const placeholder = hasPending ? m.placeholderFollow : mode === 'draft' ? m.placeholderDraft : m.placeholderModify;
-  return (
-    <div className="shrink-0 border-t border-line bg-surface px-3 pb-3 pt-2.5 sm:px-5" data-chat-composer>
-      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface px-2.5 py-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
-        <textarea
-          autoFocus
-          value={text}
-          rows={2}
-          maxLength={1200}
-          aria-label={m.message}
-          placeholder={placeholder}
-          disabled={disabled}
-          onChange={(event) => store.setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !isImeKeydown(event.nativeEvent)) {
-              event.preventDefault();
-              if (canSend) store.send();
-            }
-          }}
-          // 16 px on a phone: iOS zooms the page into any smaller field it focuses.
-          className="block max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent text-[16px] leading-relaxed text-ink outline-none placeholder:text-ink-subtle sm:text-[14px]"
-          data-chat-input
-        />
-        {working ? (
-          <Button size="md" className="max-sm:h-11" onClick={store.stop} data-chat-stop>
-            {m.stop}
-          </Button>
-        ) : (
-          <Button size="md" variant="primary" className="max-sm:h-11" disabled={!canSend} onClick={store.send} data-chat-send>
-            {m.send}
-          </Button>
-        )}
-      </div>
-      <p className="mt-1 hidden text-[11px] text-ink-subtle sm:block">{m.enterHint}</p>
-    </div>
   );
 }

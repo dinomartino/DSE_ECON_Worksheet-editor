@@ -14,11 +14,13 @@ import { rewriteIds } from './rewrite';
 
 /**
  * ✦ AI → Draft this question… / Modify this question… (u-x2xl): a chat about the one question
- * the scope reaches, every reply a proposal for that same question, written in place on Accept
- * (never a new question). Draft writes an empty or near-empty question whole; Modify changes what
- * is there, as the teacher asks. Both sit under Write beside Rewrite question, on a question's
- * own menu (its ✦ AI chip, a selection); a selection of several questions offers them greyed,
- * with the reason. The whole paper's menu leaves them out.
+ * the scope reaches, in the ✦ Write tab (Draft u-cq0j, Modify k-0808), every reply a proposal for
+ * that same question, written in place on Accept (never a new question). Draft writes an empty or
+ * near-empty question whole; Modify changes what is there, as the teacher asks, or with its quick
+ * actions Change the focus / Reword (Rewrite question's modes, k-0808). Both sit under Write on a
+ * question's own menu (its ✦ AI chip, right-click, ⌘J on a selection); a selection of several
+ * questions offers them greyed, with the reason, beside Rewrite selected questions…. The whole
+ * paper's menu leaves them out.
  */
 const words = () => resolveMessages(QUESTION_CHAT_MESSAGES, uiLanguage());
 
@@ -39,7 +41,7 @@ export function questionHasWords(ws: Worksheet, questionId: string): boolean {
 }
 
 function availability(ctx: VerbContext, mode: ChatMode): VerbAvailability | null {
-  // Per-question tools: off the whole paper's menu, where Rewrite question's greyed row already
+  // Per-question tools: off the whole paper's menu, where Rewrite selected questions' greyed row already
   // says to select a question first (three greyed rows would say it three times).
   if (ctx.scope.kind === 'paper') return null;
   const ids = chatTargets(ctx);
@@ -80,9 +82,9 @@ function makeVerb(mode: ChatMode, order: number): AiVerb {
 export const draftVerb = makeVerb('draft', 2);
 export const modifyVerb = makeVerb('modify', 3);
 
-/** The row a question's ✦ AI chip highlights: Draft for an empty question, else Rewrite. */
+/** The row a question's ✦ AI chip highlights: Draft for an empty question, else Modify (k-0808). */
 export function chipPreselect(ws: Worksheet, questionId: string): string {
-  return questionHasWords(ws, questionId) ? 'write.rewrite' : 'write.draft';
+  return questionHasWords(ws, questionId) ? 'write.modify' : 'write.draft';
 }
 
 registerVerb(draftVerb);

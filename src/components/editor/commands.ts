@@ -21,8 +21,6 @@ import { useRecreate } from '@/components/diagramRecreate/recreateStore';
 import { MAKE_MESSAGES } from '@/components/diagramMake/messages';
 import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
-import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
-import { openRewrite } from '@/components/rewrite/rewriteStore';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { openQuestionChat } from '@/components/questionChat/chatStore';
 import { questionHasWords } from '@/assist/verbs/questionChat';
@@ -265,17 +263,11 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
       // A release build keeps the rules-only checks behind the same shortcut (k-0693).
       commands.push({ id: 'more:checks', label: pick(own, 'checks'), where: more, keywords: 'check terms edb glossary 檢查 用詞 詞彙', shortcut: key('J'), run: () => openChecks() });
     }
-    // ✦ Rewrite question (k-0687): the selected question, in a build with ✦ AI.
+    // ✦ Draft / Modify this question (u-x2xl), in a build with ✦ AI: a chat that edits the selected
+    // question in place. Rewrite's Change the focus / Reword are Modify's quick actions now (k-0808),
+    // so ⌘K finds Modify by their words too; Rewrite selected questions… is for several (the ✦ AI menu).
     const selected = store.selectedQuestionId;
     if (OWN_KEY_AI_ENABLED && selected !== undefined && worksheet.questions.some((q) => q.id === selected)) {
-      commands.push({
-        id: 'more:rewrite',
-        label: pick(both(REWRITE_MESSAGES), 'command'),
-        where: more,
-        keywords: 'ai rewrite reword focus change wording question 改寫 題目 字眼 考核重點 說法',
-        run: () => openRewrite([selected]),
-      });
-      // ✦ Draft / Modify this question (u-x2xl): a chat that edits this question in place.
       commands.push({
         id: 'more:draft',
         label: pick(both(QUESTION_CHAT_MESSAGES), 'draftCommand'),
@@ -288,7 +280,7 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
           id: 'more:modify',
           label: pick(both(QUESTION_CHAT_MESSAGES), 'modifyCommand'),
           where: more,
-          keywords: 'ai modify edit change chat question marks 修改 題目 對話 分數',
+          keywords: 'ai modify edit change chat question marks rewrite reword focus wording 修改 題目 對話 分數 改寫 考核重點 換個說法 字眼',
           run: () => openQuestionChat(selected, 'modify'),
         });
       }

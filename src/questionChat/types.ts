@@ -3,7 +3,7 @@ import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import type { MarkChange } from '@/rewrite/marks';
-import type { RewriteChange, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
+import type { RewriteChange, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
 
 /**
  * ✦ Draft this question / ✦ Modify this question (u-x2xl): a chat about the one selected
@@ -16,6 +16,11 @@ import type { RewriteChange, RewriteQuestion, RewriteWarning } from '@/rewrite/t
  *   engine's fields, its answer, explanation and marking points included), an MC key moved
  *   when the AI says so, and a long question's marks (each part's, sub-part's and marking
  *   point's, `rewrite/marks.ts`, u-qjry). Formatting, tables and figures are kept.
+ * - Modify's quick actions (k-0808, u-8hko): Change the focus and Reword, Rewrite question's two
+ *   modes folded in. They run the Rewrite engine on the one question (`quickOnce`), so its
+ *   safeguards come along: EDB terms and the teacher's wordings kept, the answer and marking
+ *   scheme sent read-only with a warning when they may no longer fit, an MC key the AI reads as
+ *   moved flagged (never moved), and for Reword a number or the order of the options that moved.
  */
 
 export type ChatMode = 'draft' | 'modify';
@@ -29,8 +34,10 @@ export interface ChatExchange {
 
 /** What one message asks for, with what came before it. */
 export interface ChatAsk {
-  /** The teacher's newest message. */
+  /** The teacher's newest message. Change the focus: what to test instead; Reword: ''. */
   message: string;
+  /** One of Modify's quick actions (k-0808): Rewrite question's mode, run on this one question. */
+  quick?: RewriteMode;
   /** Earlier exchanges in this chat, oldest first (the last few). */
   history: ChatExchange[];
 }
@@ -53,6 +60,8 @@ export interface ModifyProposal {
   summary: { en: string; zh: string };
   warnings: RewriteWarning[];
   termFixes: Array<{ from: string; to: string }>;
+  /** Made by a quick action (k-0808), or a follow-up to one: shown as before / after, held to its checks. */
+  quick?: RewriteMode;
 }
 
 export type ChatProposal = DraftProposal | ModifyProposal;

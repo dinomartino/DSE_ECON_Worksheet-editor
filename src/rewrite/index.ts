@@ -7,5 +7,5 @@ export { applyPolishEdits as applyRewrite } from '@/polish/apply';
 export { rewriteQuestions, type CollectOptions } from './collect';
 export { applyMarks, markChanges, marksOf, type MarkChange, type MarkOwner, type MarkSlot } from './marks';
 export { REWRITE_MARKER, REWRITE_PROMPT_VERSION, SYSTEM_REWRITE_LONG, SYSTEM_REWRITE_MC, buildRequest, glossaryLines, parseRewriteReply, questionText } from './prompt';
-export { proposalOf, rewriteOne, runRewrite, termsOf, type RewriteRun } from './run';
+export { proposalOf, rewordChecks, rewriteOne, runRewrite, termsOf, type RewriteRun } from './run';
 export type * from './types';
