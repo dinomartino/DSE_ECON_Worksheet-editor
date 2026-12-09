@@ -12,7 +12,7 @@ export const LQ_DRAFT_MESSAGES = defineMessages({
     zh: (provider: string) => `先說明你想要的題目，然後交給 ${provider}`,
   },
   verbOpened: { en: 'Say what the question should test.', zh: '請說明題目要考核甚麼。' },
-  verbNotHere: { en: 'Paper 1 holds MC only', zh: '卷一只有多項選擇題' },
+  verbNotHere: { en: 'Paper 1 holds MC only', zh: 'Paper 1 只有 MC' },
 
   title: { en: '✦ Draft an LQ', zh: '✦ 草擬 LQ' },
   askLabel: { en: 'What should it test?', zh: '題目要考核甚麼？' },
