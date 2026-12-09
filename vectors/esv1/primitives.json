@@ -1,0 +1,170 @@
+{
+ "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+ "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+ "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+ "description": "esv1 KDF outputs, object ids, proof keys and PADMÉ values (spec § 2, § 3.3, § 6.2).",
+ "kdf": [
+  {
+   "label": "object id",
+   "ikmHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "contextHex": "64d49038f514853396e30344a99bf51d00000001",
+   "outputHex": "5d59714fcf44abce87a89e9b86c28cb1a6597a0f642f9b0191755a3bb0382b7e"
+  },
+  {
+   "label": "server auth",
+   "ikmHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "contextHex": "64d49038f514853396e30344a99bf51d00000001",
+   "outputHex": "36d4c504db4a86fc594770c19b2cb74ec5766325a1989b861657ca4546a69d33"
+  },
+  {
+   "label": "object id",
+   "ikmHex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+   "contextHex": "64d49038f514853396e30344a99bf51d00000002",
+   "outputHex": "cd83ad5f0ccbd0f9f40d379571e27825b8574f597e9e3f9c89ffd6e88abf5308"
+  },
+  {
+   "label": "upload key",
+   "ikmHex": "3b3fb5e0d3f24b19cfc510430a3272bce977a651d72cf457c2a52caaf7a83861",
+   "contextHex": "637478",
+   "outputHex": "31924e51d222787371ff8383082858e7f46027fa15cb25c3c9337e3e35ffaf6a"
+  }
+ ],
+ "objectIds": [
+  {
+   "generation": 1,
+   "kind": 1,
+   "key": "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.worksheet.json",
+   "objectIdHex": "14e7cfb6262a3bf51cbda696d10d8a709770707fc99d676ededa39932674ce49"
+  },
+  {
+   "generation": 1,
+   "kind": 1,
+   "key": "trash/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.worksheet.json",
+   "objectIdHex": "64402d017e5b100deb5b8b06fe88c4b970306358af93f45baab4cc076252c2ec"
+  },
+  {
+   "generation": 1,
+   "kind": 1,
+   "key": "試卷.worksheet.json",
+   "objectIdHex": "4e6314a1d09a8e3464adec3f00031fa8420f3b80ededf80db4a93c8c7e72d84f"
+  },
+  {
+   "generation": 1,
+   "kind": 2,
+   "key": "",
+   "objectIdHex": "621659abeb6a4b56af7ee32cf3703d1b55e9c7f63ec20be67e0e5a7341bbc0be"
+  },
+  {
+   "generation": 2,
+   "kind": 1,
+   "key": "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.worksheet.json",
+   "objectIdHex": "369f714c378ceb1783e839cc9c59147b0085d55345a552762e8d8fa795f33dbe"
+  },
+  {
+   "generation": 2,
+   "kind": 1,
+   "key": "trash/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.worksheet.json",
+   "objectIdHex": "3534235ac927e790c341fa4fba5d3859891ce912e89aa0e2bc2cb7263013e75b"
+  },
+  {
+   "generation": 2,
+   "kind": 1,
+   "key": "試卷.worksheet.json",
+   "objectIdHex": "d3052a0306b540c090a1e93ce547f179f4c0e630c40255328da5482ecf6a5e54"
+  },
+  {
+   "generation": 2,
+   "kind": 2,
+   "key": "",
+   "objectIdHex": "67afbf2333cdeddd0304d18f893dcd4a0691ef133a2fb9c9b7a548f939928fbe"
+  }
+ ],
+ "proofKeys": [
+  {
+   "generation": 1,
+   "proofKeyHex": "36d4c504db4a86fc594770c19b2cb74ec5766325a1989b861657ca4546a69d33"
+  },
+  {
+   "generation": 2,
+   "proofKeyHex": "d2fb99a32d2c6abb03b4930f91321dd1e2d5450a137fc72c2bcde2ca1a8a5121"
+  }
+ ],
+ "padme": [
+  {
+   "length": 8,
+   "padme": 8
+  },
+  {
+   "length": 9,
+   "padme": 10
+  },
+  {
+   "length": 15,
+   "padme": 16
+  },
+  {
+   "length": 16,
+   "padme": 16
+  },
+  {
+   "length": 17,
+   "padme": 18
+  },
+  {
+   "length": 100,
+   "padme": 104
+  },
+  {
+   "length": 255,
+   "padme": 256
+  },
+  {
+   "length": 256,
+   "padme": 256
+  },
+  {
+   "length": 257,
+   "padme": 272
+  },
+  {
+   "length": 1000,
+   "padme": 1024
+  },
+  {
+   "length": 4097,
+   "padme": 4352
+  },
+  {
+   "length": 65536,
+   "padme": 65536
+  },
+  {
+   "length": 65537,
+   "padme": 67584
+  },
+  {
+   "length": 70000,
+   "padme": 71680
+  },
+  {
+   "length": 1048576,
+   "padme": 1048576
+  },
+  {
+   "length": 1048577,
+   "padme": 1081344
+  },
+  {
+   "length": 26214408,
+   "padme": 26738688
+  }
+ ],
+ "maxDoc": 26214400,
+ "maxBody": 26745216,
+ "badKeys": [
+  "",
+  "a\u0000b",
+  "é.worksheet.json",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+ ]
+}

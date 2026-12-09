@@ -1,0 +1,625 @@
+{
+ "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+ "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+ "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+ "description": "Index objects (kind 2) and the acceptance rules (spec § 8.4, § 8.5). Each scenario starts from 'state' and feeds 'steps' in order: the object by name, the revision the server claims, the intermediates (names, [] for none, null for 'the server says it no longer has them'), optional daysSinceLastAccept (this computer's own clock, default 0), and the outcome ('ok', 'ok:chain_gap' or an error). Reader: vk1 at generation 1 unless the scenario gives readerGeneration 2 (vk2), and previousGeneration 1 when vk1 is still kept for the chain walk. State changes only after an 'ok'.",
+ "indexObjectIds": {
+  "generation1Hex": "621659abeb6a4b56af7ee32cf3703d1b55e9c7f63ec20be67e0e5a7341bbc0be",
+  "generation2Hex": "67afbf2333cdeddd0304d18f893dcd4a0691ef133a2fb9c9b7a548f939928fbe"
+ },
+ "objects": {
+  "r1": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4mxao58Qq6fxKuatVACsL0yw5HDptJesBTtw8ucBAfmmdHGSUZGEWTmQP0menIor3wg0mUheqkWkCcEl09tSLtopU3lX+o2ebIfCKe9PvQjQCug9JtFIBXJZtf7RDTb6fgNp4NA/HZGnKGqcXKYx4piTo6KQbj+CHnryCekYPWBtx3HJhJGvmm6JSKHobMJpv7j3I+pyo47DUbYDeh1Xr08mAsBltVOd7W1FAR26x2M9H9cmj60bsOZZPR+dk6gnlmDEqwNxfdsRaOAHzZCDVJWdr9VaFcJ+COf2CH705ZXx0ZDgnZVJTwU4Xl8We3x6JQV6qS+mqQ3Wzp+VaFhf6CwG7ccmz3xl+LHQKXyyAroePvPdIQ+qv+1aPvWuFaB0WEXfH0aeJJjea1MECM7xvPPNMeL7ZB3L2tg34bOFlsQaOAgJjbRO6SJp/PtZqAdAvAPfaXopU/RqbNH5q4qwU+Tz2HF89zy7xHTilNBF5An9GRfjDv+rKHqonbFriWj3nwdJ59ahimh8XdKwJVDbEV6JRqdV2zd/BfcyZaGgb/AJRLV0d3y65yaI0+BC22W+XAbkVZkmvoIl6an8HbmFHwEVNU2onEJX8/nA8OUSYdeUmVBCi+l0KOvIyjJlVsYFtec3THgheWYx6lJMiclRiyJjFntVOM9H8Pte1tpx9QujYjQQxgBlM6RccV2Dk7IBa5B2/5bjlcSfoyx0jxFF/Tw2AX1d7TNC/3GBf0c4e/RRZVu/x+SX0pmJFx5weoDxZ+F6arqiPyVhkB2yXrOMq3UZsuAMIwKzGUFM3x2+zxfmLsVJZSnI5f658pg7Z+gWIPu7L78JTlD7hDcEJqL7SnisUr6QF3wsJn7MdIRLGKdHIEzvETZunuuttkHKW1epZckRd+p8ip3QcSZAI3K9tGCbkox7roXrH2RobyP1eNA8EP2stgMvM5bYfPbvMgXVuSLXUTdQb5Hokp3RxtsVfROhASj/8yQgtmSvi0tKG9gweo0drePzgD0XlUYrWbIBH6GM0q54O+QrysEvL7h+i5P",
+  "r2": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4lR1frV/vkUOCoF9TM9CS9dudleXc1T03SC4sLFpgPzLjUXDh5q7oBcNYq4DHmz1MbRW1vPoLA1QcBvzXVjEkjQVhCUim6YqR7NkmnSlcMLj6fkGhwnRxMESEvw+0Xf+yX0QBeFqCbBYN1Xt/ujqEo/2sLqhXlLFCd50aVHO6cXZuEaTRgS7bcB6JBfIC5ZwdRoOSLp+jDBBKtYZHwREfifgeS/lmLBFfTpLjchCyzDbTcAcjpv9VkgqRt5U8U5yFd9ZcC0mZTG5dzkNO6Y5jA4+gDt9gXOu0d15I2FoY3YZZ7kNVCtwsCZb5Vi47HrLgdzsfA7IlwtXSnVcCanmVoJSy7LQWB0BIuWTg2wKPeZ56qCIWSgTA1UKM7bZGSkEcBz9JMbXkE+G/D9eO3ANrxqBe+JhK5zqiSf/a3kR6i59kKisWih/ugmu5cRxgcdEb9+h4ye3ropbTlTdNUIs8ni0VXqohXZfCRpC/LBMUTXX4ZjJwsdxT/5gtnv9C61YAfpu0D9pmIQzt0ELyXqkVhSxGWSQckIr3rtfP+BgCKaqFIeppDynVJKmDU/kn0IOSlDFQApt13BGT87crZMHli9y5TeRrud+EQDPAnMe3c4JLoeKwUpKudhwi11Cks1XNekak3EIVrkNLS9qHzApSYPlsi0uVDWQgyeZ0+piV/fnYC1v0GIAN+kM9l2yyR2bc9pVMHo+sb9mY+rYYfy3S21ARhgu9Q3lT7dxyjPmgMweOloryQh2tZmnYrN9aeL+yosQHn+GRq6onVPnx9KIElNWvMPXNhxjFpcy858XHMNqUeUI8ZnDRC6L7QKMX5nrsaXQ6bd7Vl7I6+bl+FL8srTwUeI70drbSOp916byOGrk5j8+HKDA1CcWHbhb1Uh0j0KuGUK6SCK9eDg2B8rCsM84GSsfJh6MQHNHmQP7ppv04UcHEAUAvOj+cUfebY0XEnB1IwkppjsVb/RHnjet24sG3vlNWwzvMuDvOJpr/uRuladpkmQK6A3xblmRgXd407zs3GdzzWSBYWe2+CSJxg/VTmy3u3RvNnJoyGdkATBVckuXrPayIw251YbQ0ILtP0duibOwk4aT3CwKS+kbtBvGZvMz4Pz76fiQ1yc13w/mJ3bDJANyN3LK8iG+lM7feP/8QTvMyWqwGzHvV/gEiPNI/F5KPoh1Iug/vrIQO4QB6kcJIvFcFTL1coarE4wvrM=",
+  "r3": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4lL97spYZUX+w3BIANaxLJxmVl2Qr/M4ijTvdjdLyt0HOnGAtEtyoL+0iO/grnzDmhjldkwIe01tIioP1ugBACCq+vPri284B2XNNnxp2/5mS0tTM1zaZzYB2Wyv5n1TB+1+ZgNF01DeC7L8Onn+ArSgsGZNSecpV6wU3h5/DDXyqFIq+XTGRFQaoCiAJWr8eGdYyAD30NOQDibu8jCbrUenv7KD23Niran1lIAl1hbqQoF9kyhQWiVzh4ePRZ2Q1+oDEnbWawDbtCAxL16GZ2NlpPJy3zpTkwXpvtwsO/9YmbQI/HkafhpwI1u1nPMU/fNxfcji0ixEw0MyYO+hZb0S/xytbgzUOcvGfrtqnQ3dspVp0a+/FHggg+UbfDeZb7XEnovxe2OhkcZJ1J3O0YQh0wh+tVmQXk3GM83QcCf7EJZsyMm7ejgzrY/HIffRRA1tyrno1+yTb4a9cYt+YLeUC+UMmnrr8KJTyFF4GUgFjLBDCHcc58EbvAZ92dmB/IpqJB8Ueawo7bIe5cXhPEaAHghDP0T5M1RZ+R+sIHwKE+qjo6H2NLZJ2zcveT4jqUaqEXsr/rWCZIGzTEQEF8oqfc45Ww61OhsesxooHwk8jawShZ+mBo+9hjS99p6t2Fi3k18dbNWH8SbsDJJOjLcE3J90Ldw/LqMAxZmtj5byjZpJ8ngg8pAvIWsvwFw6FNDe9+r4Z3IVIYrnnT6OVo+Up7KEapPALslcNWo/Mw1pwmXF4vRB+jh1c9BTxS+ocOSxB3AsrGEtpFZDeisnUAi0wezFnNjw9Xfu6J0Rlkeevn1RK6L2UkTKc0Qkqza+G6Umg75rXomdpbDdIMCEZi7DugOiywx8ZkWNNMs5o9uh7hAYl9FzGTrbP2HpM9kj0viKKKHcmY0SXTQHF/IQPHWLU3foNVr8cFqAnYOKBQEf9GXL/vwh/D/Gwx4ZiTqfRBXMx1+ysJ74utJSzTClprHR4dPoAmUofes6yUtdr/cQpKF9QxSzvnY6hVbGcXFAgCl+UmcjHnDDdDTnNKQtzzB0E3OtXzWUWGGFNu5U6syTnGEDtqyXlkTpk2pdxHfFWh4pgH3xsAsgZocheHyiU9spgNrvd0WO2eGa9HXrJD4ec6ALe75RKVD8mPnkPI0885PSpXcibWtokuqO6uHFzSZB+tbMMI7PLWGzq6u6t7h5apRKrcsnH/ip7zJ2+slQelY277C0iZtIb0pNP73G4PcyrAdQMNd2yQrUmRVaE2JFowaRRnv41XZdYZX73MoflLG9jtz+0ipRHjXm7OxS6yMAkr1K2OViFjgEd8Gy410+WymTQAdTycjZJb5sDblvt4B51KCcY1mB5X6OzIcPIUk3PvJ2wL9E7MoTV8w4Q400sSbqU6VjiNe/lsBJCb2SVS4K/OvYIRNjICF5K5khULrbv5vqHGroyKqK1a59v2C6ukPdWSbgaUj8nNy9xejwSocQ0BPlIdXUi66sWCxr/7BgEuv+yOulGorn5nyaBUeLk8vvv6cXX5xTZUxTUe+rUpalMp8qhLiW97kYMea7DeD",
+  "r3-fork": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4kBNRo6gYC8ZoXzkw2E7iEsvqpWbTURkIcXCwpaHfMtTDKUcoYMy5FUEX7mSm3gkek7euZzj3B8LHg+iciapA0bq5RZNW0X58Qg6s7Zm1fF+4DeaRKqhT6jn+hNgfU7sLDBQYbhyooTXfj8b/VQR3b31PpqFGZaF3kmIVuFYMYJjYPsHbUjugYKxs7aS0zYmiOgmQCO7XHpTqg6dDkeNV490xUQQKmK5rAyb4fddSaX7z30A9AC1hNC+q74gnmcBFX3O1isSE01eBMlY+uzC8xKEnPtNNDjfmcJewVSuzL/4hukljiH6qRBQr+I1rtBrSn5+/pMSdQlYzQjtkK9F+Wi5TyotxVonmf/mbHEpQcyayrSgjScgfV2DMXk9UKehlUZ+AVZuM1v2mdUSx26LrVtmDDhf1vXtrTRammDYA08WbAN52p1jNiyNxFS0CRWkvYS8qSuwMfxnuRCLqHhIdVWww37IS51KxxOM1PlTTy+LEXWuFbPDCtjauWS91jyCkMueTdUzSOc2VAP2CdACNFmqdCu+0naNd33Y7qRkVFEtSQON8L/R3Z64xXcxQcI6X4RFkgxk9K04dS7b+g7TKoswJRjusiAEWTrzyvOP/wj+MAyaL7wxS/zXYWhIQBlJBhLcZ4TAKCVXq965JQlM/94F0COW+2wiPsZEeSQGBTY5eaKvcGNo18KDd6obhNz92spfqEaVUETFvH5y0AgMxZs2jqZioXTvEGwzqck8J+YLa1bXfC1AlnQMjddN7YCnuJOXccMR6zIhlvefcB7+PIbUX2MdYfSHQwLvrFB3w4tQJ+283cZEjA0p3PE0wIfGeo+2rihibguGGjKJktDIYMGN1D9t0mYoVveUbIGLcsgQZJj8NKQQC3sax24hfNx1XM64V/NoKyoQlaRODQ5rNB+/pohvWQRAIPJqTgRr9tf7RKxk4hEfGEv/251LQd8FV8dBgD/BE0N1LoJark5TQEI4OHl4XescgU9uejWcJrR/vR/PbHrzn3ARauIUkDp13zIH6+B4lCPlKFudwiWxoVQTlpen9rrwpIiuoOkbiP2egMWpDanXHMzvkf9hty0ENFNaIxMUF+05AdNW18yn2pESiLjSC0CMLTxsoxCmdrzEXLvuDtA9+Z/TM/wq3nESW7FKcHTau4dP1+FcPVe6GJ9PPMYj6VO1evwsLaxLU++7pwNYyQKvC8c0bz9Fx+iY/0=",
+  "r4-fork": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4kMxSSD85sJHbpLZn5uydUONPdD8/Km6JGHO+/VZ7jzM2IMqCGxD9pgNk1B7t5d5wvEjxaVX0Y3ov6gGtzR4Gy1290IxU1A6ezVV+fF0+KtSwFYIR7cbe1wCRuIOtHy+S3NZWKdwzu3DZfrponEkKlDNj8qyyPQGvjRjx5kQ0ERo3SJ3OU8jM+2j1pQ2BJjVZ7M6kiQFAiUoHlh/8Mqtgw2Gm4VdHDjEQlklbR/4bx6JFB8DznPpKMTC4ZLtvJQGo9joE7K8NSaXU5q/Q98i0Ow6tHRBfOpTd9gnEDj/+U0e6AYyHwz084H2bncah6F2yyCBXjSLtAPwG3J/B4fb4ikfgYWXOT+QzHUPG7Qhn1rUlTXGOkCznPKd8FQjp2e2QHzS+VMlxemY4Raf6J+cRdEX37wFD1m/JRsyOAl/Lg/XxQsY9WlBvucarJszXzBf4ohsTuPFNW/fk8gc7eV7vQ5MFsBCGNAQ4rMRYzCCe3YBiQ+a/4KD6HVrQFuwnMDU1yX0Brwp1Bon/LDWbAktcyFTDjWjcxL7CXxVYUzy5LJ+IRwLwJPuhoiUsLebOMNluSrRZT/uZv3cCZQXmLoSJ56u4O6IDuGlwfu8fOrPmOxH2DU6pHTPeljh8QPUJikpgYpikb88GEgfBXX8D+1rb8lri7wy+M+2ENXrTswnVQf/NWJabFDefU84mroRjOwNlVhyf0y6bs/bwqIRu5d6GF9RJERGPn4T5Jf30lj6okYgflc1NVqU02xS3oDN46K3OnlEGhcAx0vb47BMGIWrtZcxV7j+7+Ue1DrrnWNXYZtOxLmPPjoU+s0l/P3DPX2s07RHOlLMKx7RGKJJXyFio0c+r4VfSOw5+mUL/gkfBCKLDlxEw7yt2of129NeohQTNZY0AlgK5yh7MSMZYfKHE3Adm2UcsYL6zYO87tz4y/2E6+ZyFiIJHazK89MZQxtMu8Nq5qHx8FnspTiOozha44/LFfkLMvFye560XBAbZAeYY7az5QVmey1wL+xaJBHFisLOzTRVMKjl56Ea53tpattC0n6jBwZJDKQrPB4sRw3kcfmWtXdVQCnFNC8gk1Ieodzie5OAGi0xhuN5qRbgAm4W+TYhrnxfQefDL5U43vGvO/+HP0cvzhmV+WJ3bZRiDI0sqVnJfSLGrfxmML/tO4dMlk9YLR00irnTPM/ytbH0/v46RvvzAkPEMdotn3R/dI=",
+  "r4-badprev": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4k5TvU9p3p+QJ3fMhkejypnYL7im2HxLi91NnOSftXChETSYgR7/rr5n7xyTmUR3z5fGmcxawx6e2i9YPKio+i9/IEPkHLuHgSzgDMqCoQehP8KLEknEyT1/Y0kmKalFEH4PDPXHrxONL+D2yRutq8XDpWWVWeTRH1KKp8lYqbLVN/l1Fw3pYeLv1Ps6pODKWJwgC3PdVrPogDouCET55hpP99iB47ANB2ijWfqmFX5qjVpNbdi/15IYmB3at/QHzW0d1z/bboJ4arqzYW2m6mHsYwREboH4IJQOX/uALxH2cObsEXeHiJ9z4z+yepEfNjgmptnZpaWoGasmVlh9B+XVqaKIef9brCP/2BNtd1mNkIM0iRNYia+kTXjBSqiaBef/RfOHCMLitmeLO5/BRZVSrIUhQEUEj+kGPB+Va1wzjgPcIknxWaQYXHvbmX5WVRHojlM6je7aAPSvf4TKN4NzPDtHLnC6S/Z0k1ugcRnf9di185wTAsBUA0xUwjoGrh9xkuJYYuVUllCumb1D0f0U8n7pV6z1KL8A+Ryj9PrlEVDWu4UPj8wCiTN7dRE+ZYxgU/87L89UGnwv2SkG7aUu2iAhqA2DUmsuWkyt/r3ry5qz6fDmSTh8GiqDVefrJTJaBi1kh1JpUetZDElY9XGHrpQplV3AxF9PZmSNHkpisHilTATu4NJeXGoBujaujunkAO6D00xtYYAsPJ4JoAtklwBWwsCGEkgujQ/nIIDcgyFflx35AKLlbBpi+cciwoQ9SKWUl+VaQn6c009sNybvcFaf/AopDAwitQrNIZRIbokvh7XuJDcFVfl8CQUhrzrKqTteUgqIUaTKEjhRKWxv6yfb0gHDIhsKHvY6RWf2f9UzgKJ5Mp7flju8frDQuhHAByC3MoDPaezKzBxV8kubKrtWIPDDT1mt8GbhtRph9OBEzH+QpE7g2JNDCR0x/BsaSMGwGIiQm6yqVZePV/kfoxuK+H3OlUwlYCVeHR2ObAihvFU06Xa+PTNDr+wqVk2yoHzMgEDAIDS44M/o4OFgbGrYSa3cWttagEhItY46TjXRYiqoOgBVKvAjE38rZu2PjG0IfBD6Nvdc+F/ZV/CitLME/PM/QxnKgk8QTNyVw4I3cwRPEE/+c6TuN9TC9osav3rlMNQHyvgaXegzEAW/nwVc70isVYmNxJ5nICR55EHlR22H6AhVbuqkTf/aTg=",
+  "r4": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4mars0AJ0GEtjAyX2ll2sMwv248+kOGGqeO2X4Bz75+TFdxEKAVUW0glEdqe4YLfBKABxH3MJUYtJtudVRpzzjOJkoilFU6k5YEgTps7L5k1KgEwUywMnOZCzda6lyRlJ5Nq6JtcTgzhe+cDuXF2EmMvNV7GXWhHBNpXcbVVneWCbdMgH8Ti6uVVEj/ig4OVwn5M8zEq2Ces+hPapjaCSa5jSnSgCcTTMoBlBQmYuaoogQXdhetfApa7ITN5Rz6NAYwvIkTZmB+kHtA6fG+pSNWdpP0on0hzwSSB96T2QZDcVLCwMZJ13RbsNGS1PVekP/0mDHAbvTubYBlwczrZA6xz71C1pWJMGVuTPcGezss5B8NQsqJlm2oRcU+DlajQEgbG9mSGLuM6jS0K1FrN4Pf8bABu2YvWIMRM8mGZ92WM3GtnTyC71F6HB1TdW6icDilFDU/uiq7SiiJHuMr5MyhqFHm3YnvNxSBXi0CiUS/V+e/00qeF+1yv247UVK875cO8a2AMdRm4mmLS1oCHobL+61/RYwXd4SvDQf0qsEUYsbi7archT2zCIGlk2vpD+0fO7j5LG/M15wtAwrTZ8tvXi8DEAgF8lzxSZToO6LaxXBgknnO1CPg1BXM8iLCzADUz7gzh/OJiy6ebJc0Ega9YFaVFJWNQv37sG1DGB0fO567hDrDXoQm7G4257Y5wWWXglruZ2MX0a2vKCYQIsZlp8O8kkRcZbgEDrU9MM0kJaAaUCPa5mFDfUZXZOOjrWvg07gnin24SNdZkJy5jUAoDyv90DH7XE4oTVSxBiCk0mlZsuzolhbqIyTZKktKFg9UG4TUpgItlvvCflSj0nV76pg0RnZ6bOENKj11hS7v+z05hJnimyaVXDDJM9A7Mt64PiZrjN/JVL74F54eMbr665AxR6fsFbUzd+bv/NVXdFMW+lttSZW6luBI6dep1WG8PfxeBEi6Ls/y9K4bJOVtHg7kQ4LHDK8PZoLUif4f3oKpyYTIcP34KlDaPm3ymJPouc5an+Ksz2sEBPDSmVyOlbBxkPdcwtw/HMU+GIV6g6Y5cmqRfY+gTDe82xLdI504MJrQkshUtnyjyGGIjMq18z/scOIbNnrfRU2DpxIvS7xOABtyWq3xtRdSXprZcqrVzZEbZYTgbuN/qeGoM04siLTrh6fHPcA8Mb2DG3rObq1IJtXg0d7uov9osndO6WE=",
+  "k5": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdZ6+/IzPN7d0DBNGPiT3NSgaR7xM6L7nJt6VI+TmSj74AAAACgCrXz2vfiN/IETvoYBTse2mvLsQtooCO7KQkgSu/SM6kmlKZs29NQuGkMUpD9X04yN6NPpgDb/0JSNIqn7ApiDDjHVS+mIQa6chQ/I2S75OSvoqLDthNJ9QkpYERQU7koYTa9eIYrhYK94c0tWjIETdYOsKIjr/d5W/3eCyMrYZfNceQd9va9Fo2A8llxZsUpwPw7ICoE+yGk6pSa9Vc4L1d83xs7EuXlmmIaD4YsttkigESfJ/ltHXjUKWl0TDwmZxxsTGf09AgLicXnDPYWonBOpn+C1mm0q5yvaSHKf+/hjdlReHi1MpC0EhCQTnrx1bb1FTCTmLftVRwPhT+/xT1jEoOruh/AFrw/r8hu+2ZsulM17KEf1YqUC2BccbzW7NW1rigYxX6LQI86ZZbYOtIA81eNYYhah86FZU1av0IkyyYgoylbqIdfZ8c1c9gko2LFFmtrQGecmfWQWg8VE4S97uswIWOrLGNQdGenAMxSbtWAUaANdQ834/KpIZwRC/aAfX2nJ7TR3tcaCeGSyfzq2QSlVEZIXcE0VY9920/DUkIuTIfwDTSt+51hJQYUAhL2wenSql9ArH8Ad11Hg1HY5J7reag5+dAutnU/jYN81F+9monxH5e6V1cJkS7zr8FprKAp/WPPIEFXNysBCv8GmWhdxKC3DrTniLvz5ynr9Mji9Ri2qtCD4UB6wY4UoTn1KuWM4YxRStD9FcvFlAjGolV/OcQYs0msYDvEFxh8kA+pC1uT8D9Prmn1D+zZrLXMJnbUGNYba8VRwip1jIOWosD49mAuPDRrnUtKLpM6KVH1DIS0uWaO44gzxYLUW2iMNoBTBR2d4RQB15Qw0/a9mviAr7aRTzrY7foS+dQARWq9GjUuPb1gNsVJjq+pfib0S64vBRu8PEQuVUdctZqFoj1ZJccRgdVh0mc2bUmkvljxi4nfAWLeLX1bzNv5f5ELQ+5XwgB8NlIAHoloNKaBCjN5Zqc1uxg9q0dHo+JW8OUdQxIHHP35LXy+uD/0l7ztXPWVd22WMs2OdOm+dx7vd0lDa57Pp8OF4yVKD9pbviOCXID9fgQWWkihJ/XkAUzw3g139ocJnSYOSfDEUhLI7M37NTU01sxb6pG8zaIDke5EdHsUJ6SIurlR4ckdA5qk0/pVaiACYBBbazWoWxRGc7t/Z3hFuAXBZrd/u9vq78tfMPZdtPKsP1U4WBUTku7/iSCsdVOkQjHSjAVNOuv8zKvjRMzsbOMLUcALK5p47vqqUovHpE3FB7kOF2jCy1q5EVsMqCt/4fgPDM8GgIu3ITQXsFVrlKgTPZsVfqM5RJgRnjaJMjakgQ=",
+  "k6": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdZ6+/IzPN7d0DBNGPiT3NSgaR7xM6L7nJt6VI+TmSj74AAAACgCrXz2vfiN/IETvoYBTse2mvLsQtooCO7KQkgSu/SM6kmlKZs29NQuGkMUpD9X04yN6NPpgDb/0JSNIqn7ApiDDjHVS+mIQa6chQ/I2S75OSvoqLDthNJ9QkpYFGYbuofTQM4Coo98COJfd7z1olN17LagTnWd4hx+qshSRiU4GPdTBRUBXiHKPxZd5XdxV2VpR+cy/Gar0BgFZDOS9Hl/2uFTjGPhj8n4rHYy2TF/3sHJtXNdycHiIJ+nkC3C4dguJjss9EjgmkiFh0DB1x0i5qCkFnik0fxTJXjdlAo9qKs0iQ9sxINOF8ZsURad5+bOKYoDOIvsPCsiXni/fVKgv4jwRbOBcVdVi6D5oefEnT/GazAnZLMLBvYb0SuI3ziFjeMgz2DltKCkb142LrUd5FmQP+qoJZpzqt0KrhGKfVz1eBPi1e+5Su1c2lxtE9/RazhdNHE1Z2WZanMmaXpIHrKEinQ8KfbNWnkyQGKh45+3LICw7HcQUUpsQfECFEi7LpVLAhtQ7ZLqZi3g6af1juBTx4SOYERdnCsLPu9ZM009QFBcrgWpWLFu6IhNEVnkVhQWvQmLROI87m9Go56o/q/3x/pAN1/77a74cboVMjoT/Se3DNglqh34IJm8rPFwPcIV7ZMy4hOrO4BFlwgVi5MvqG2oOroZp6UIwXnkvHLyT2RIxx/ZsQYAaX5qmaNQkyth2UdJu9F5kxXMX1S1Nh+R8Vdg5ZMd273oxwn1yo0FWpo1hw2yKpcc9A+PVuPKqFT7jcjbzxTiWgdeZpKwwSOMA1cp2KK0BWx11V2TZv96uxGgGxRpT32w7wFu9h00nSzJRmHK/qQ1cxkTsvdJQ5/YxdjUYeFH3w2y0jgeBHD2ELq0oTt1pAzWDQAwd2mlkim+8JrDfp91P1cH1i6cy+gE9ZJbDHyXK5h1+3eUq+bv0CCNwDoIr9bfqB6UTl7DqZ/hRL6qN7OlkmFi2EUnkMqoQpis9wX8nnFjfukqefcOHDFVr4bsTHQ2vka+uBgaNuCh/shwmo3fTY6Vl5EsPDkwZSqsskgBM/hp3pTN52CmUODZscSNmLjZu0TXLYXOMSGbS5HsOC/GB33Y0rXoGk8xui07PqUlB3NCVTqprg2xVyqPLV64tOK8uO7JIQQcGalwBQc6jP9BCsa6TRcxQ9prLUdOYJ01hG0AFjgBGQhsUOuqC9BcadDZe5VJvtdSYiwcNetnMJ2bB4EnjIKonneqPHQpWkue46tm5lUX1fBLVlVhLi+ZMTZbwuGM6zqiLgGVZdA/ccVsnW4+1Ajr2qifszB/bi7xlZJLNV0NwYB4f/ozfaAPzQzu4=",
+  "bad-entry": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4mGzhLOu4CxWU3orWYmT73xZjA5aXv2noYc9r5w0QR4I/zLm4daGyZfowMmxsLH9GBlcu54rgSVq16SXmcay5Lrdho2RVOhIYFj8MrlPE4Jj2DyvJNpU4Bu85x/x+sHCWZHc3FdXnRwfY0Ivt/WmlekRShzYnoZNCKVo0TOmVkqE/PL5uh1EsNfwUtLoJqawc0p1O63CqS3QT6vsKLnHtCOkiOvBLL8osrkBhd0kJmz4AASDZi9O5zE/TckX3TUQIvluFtic+Qif7hyNoUpXFP+s/22iMrV8Vb2Zn85rpwjqLkIQf75TgzhkAr3XGMBOd1aNXEGIMYdjKY3cFxwUalgqvXjyS5WHKg/KpB7jfTjgoVv39kPNpORdTliHnWG5NUK3+Vq2vr8eQf4ZSDt7+fNbO7/9st2imxPu4l3WLsd7cBmBQPkSfQCay9StUzPKVkOHsUJFBKR3ZnCi3f4+kuZmXz8Bx0D/bRItcf3HgJQ7PwAlIVdYtagZxvnP5VsXSDX2HAiZq0gNlbSrfAcrpQjscmQ/9W+Hnk6ou2XYOIsESptJwAJirkN7DrUemUr9IxTDwN4pX5YPkcfot2qEK2cj4d/hj7p4xQFs6QJAtLM5/ogEHJTxO+bKHMSN+88ZB3/K8qjfpqGC1KfEBQ5NAwRRwhv0s62Sy876c5uyGR+2Ro1limXwz35fd22GP5Cj6Il3kVcW8PrQBYQqPYOd4Hf/THmxfXqGEmfs10FiXqUVKKAuxVwdvJf8502dx8MeADN3l8h0YFWGJ8uOWHig1mDg/z2EdgDFvfeJ4iqiOHm4ufJ+9qTDd9bluVKIz1PkoPU5ClHVM1OuuehzNnLWtogRurVW3pxE4+qA1vwBA6Ekbx0WEGEKxYZQt0gVZN8fJgGT7vCk7LGGrj2Lv6ECpvfkwqWaKUa7Edo08x1bIx6LZqFAIIqKoUukWzD5TxI+br43xDt1liJPl01GC0hxIKPNqlrPdS1XPDSp4Qbmf6PnGrFjof6Ja4WdCKjJJ90tbWv77Ppze7HrJLZgTZbgSyAg9FBZBzlvK3LOpGw94i/hV7CQMTyGdqf144g0w/YQNbHHrQpRV17yo9TLnfMM8bj0e7dc++h860NyhkD/pOULw==",
+  "newer": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4kv9lsWLVuUwC4S6nq/cgAQVPbLnYH4FEUi28NoGnP1KiXntUZDT1UzCT/BN6Uii06P4GgybLINU5Orb6Rgmbe5P8sFLT3c19MBBwPMDCfi/1ZeaK1kZPXH1htCiaOZehRENL8txwO95jhHjaDOaxXoNp4Uf1jU2zG0UaWSsAeFUxIc79geCuH8vfSX/P+r+MoPRMIcX5m0XmifGj30BqValnZ38xHBYFP5zWKUObQx/P8ih0kZOLqMWpoDZJu/XveCbHSC4n6pA3GktjI7MNad7M/e5CVOCX502mh3mxsxTJvycnI0nXAJZlLcbrv5ctiIFPrrkcTuaAXsvn5+7LSHGpVRQrweiOCViuKeFfN9+qLIxy4QHLe83QmOyH30iQI6SQf9HOvhtxdJaecGE/ZlpUzPYcpc2qBn4GfF/kDkr7s3myROjiBnan0y/YontMVkur/CwSQ6nl4unoS0DLEHDT8xLxxBIns3ugx8BhgYvIrZD0EzLFOMcx+hfExhrbJP9DZ6A/rwVKe47QelwIKfLc7UxuPeOxHxeV7jRGt0RziQwfIo1JStr+4vokRG0LivdzkBNVAzoUGObjggZ7Ont4F6VJUinGxlyhZE7I3e+Hsd+Op1UUPzWGhfza+32dYBeof1AGLjC5gEdfPL2ZNVkBT8IuQOrHmtbLd0zRzAPHHFyMgLBMMyekJOfRDJYKyfxq8b+Jl17f1vvwh70sBzBN86KyypDboOr2vJBtUwuyVvCt0zSj52AaCf00F97v8=",
+  "genmis": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4mRURX5emL+LLGPRnrvLr3JlVWJIZSO7kmi/iMSWtvUcmgm7MkcTtzY0zFGkdAnxlYVVwkufnwNLuxV7u8Fbjz09HMAzi3d8dDzWwYWjtgSvq6+tRKqvY/ycM299q1/+VLygmUgZfitErQU4+0KR06vvllLsHujPHVQcfTCUIicaT5wwsg5PEE7Q7dPtdWsuCqObf8nF7N3d1fWBmd5PU0voh++Mso9cMxua58k02PBosltobN5I4Fd4nMdQU59Vg0LBYqKYAt5Uks90u2fw5kHqTxXlrgzWkmt/kC2n0KnTK9zQUzhlZr6Oigcz3237jsYOM14y3VBFG5/DvVrjl0lffRhcPqeYXb1MDCNJicudufKuQzaai3PCUpKU0g70U/zwpRRFqlPp7nqF9Z9o8vRxeGdQEHDsUpy97Equbmp6UdTKDgJ2sk/89O8Ez5fBnPOlwVo5JoGE5L51rSXpdLjhf7c10leU1W9SkVQRh25P5L+ZSxK8navuiVCkYsXKDcApMF+xLc3LGoEMccYuflKIAZct24Lb/SawO7Plh+tzyZ3r0/3Md8WggBufdRVm7PkS7KaLgXa4ggYPuaQP9WZBIrAnNg4ACWSirPc+SrP0OKoZJZjTcdouMQukYphyfiKyZnhD0E4Fo6jNC/ITvnmScSsxBomNoeaFuQjaH6t0stI2uioa6Vdip+IZecnWJrlnI7Gv570zbaCHq6niD7zb/rGsGeqrutOi5FeES6G8tXMIBsPzUFWnY2LMFoQoUE=",
+  "minlow": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4kxuJ3Fmxx9/xW8oOaexD8GrvTZvv82jNcVm01ciZyviYlsnGz/3wOpRn7n4cIGrIOsSS/+VeOhKDqzQhlfRgYcxvYjk2bDxF1OYDzX0mWIwd14042eyZpNK7SOmWy9CmplY2G0XTxawC/Glfi4fEI3qYNpy20XDPV8ESh8oXq94KSA1SKv3ZXj6BgBSxAWQUj1cBRNj5SebMLubVV1SX9oWwFwTTmamxf92RT55nlv8a1S4oS65bBf9PfqswHvVkg2351gsxw86F0uY9T9aE+vjOrKK/4+FF7/LgVIiF/2fQVq0S8s6WUCXqYnft9djDjHmyr6KgR82oa68teQGRxmjh1BuvLTnwtqd+DV4wKCUahKdlgI6CTKluKCKt4WbBGC0BfAx99zKstsJoflfR0UfzoHWfSeN07fgTTyegNob3OJihp3820rIh9oDvHHvffbxA2Rs13odDjeL0PmWF4oGcbZI4ytOlRGviEtjr6cJcVa92+49o6pFRJ3ANaoaWmihPidlZ5KP3KJ8C1Jk4uEfV6hBeypsmOSRwk4igbRmW/VrZIxGzpqsqtg6o+yjcgyGMj+lGQdcYRKCEDPR35fn5R4292eKxPN0ssWfhKXuK/Np7zt2eJ9AxA3MycVQbjX/zqYWDrYB8bZXqeJVAQpbwuOf/LmIwmRkrmM/x9Mv5Xe/JcbLb+w2W8jdkrQ/8FdOR9Ot8kM+0xT4AzaezBFw12yDyIAHdcdbPZiT7y7XD3bMQaNW94KaskarcASW8g=",
+  "writer-missing": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4li8KL1nfto+arwYrMJEImwimxdBt32D3INIpIQVViQ0d2SOp8UMrVhWihR8wrbsWKVNncgKZYYX9nT6Mu3PRdYAXmHGi3b48I/6ncJYac3f34l1/IIO8RWIc4ise3NFjhIxy/2E2venTcdinNx3yHyqcContLNdVc7JUk/N/lGW7TsEFT44LAfiH/cyhYO6FqUcInXdtud+M6+NnZYFjYKZvkAo0lthp3WbMTGCWLta29zBKUDk4zI4xPZzkx6vbw1nb81/QWJ1PYBuwwP+9hF4v6dbP+E/KBHPfSwjMoIm+CP132+f02J8RLkTNNXwIUlE27cIMlSgWp5jRlEQpSwC+/d1g2+dR+GddPLyDB4KoZmA6WNIw0j85aoNd2umXcVmoCxtmDzlHagsvr9HsjTqRDlbDoBT8DNQoMuUrqHi/PCY/CuX+jl1uzUBidPiuMV19vHo/34NSYDlBpnix+RQpYutIMA0OwTLCgz1lOUBN5YU1VzcdknD/iiU+jqbfSW3zI0gy5mwWtruth6+tIVw8YEWKSrwoXgsOtFj1zfDY9ClGDAaTR7svEcZzgWRJfw+uYgp2Wba8hX+Z33o4cBRCTNY4mCHM6QGAV3TLcYP7mY/WftedMP8vAhvjJ+Fb5K5vz+c6/sLoRRFGnuuUFBHvnbtvi4comfThKwwb8R+PJhOWd1pO/NLTkZM+5bO5FbWcM2AMMA//aP7YgMUcgzFI2XBe66W4IkKyPz9VG6cg90cDdTwcbmALIN46mTygE=",
+  "dup-key": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4l5JDbBuXH20A1uFZi6Dd0BL2TWTeHD1Wh1L0hzjljiINsKsZJ4/CzKXr6HzQNEYNOaDJynmlTuodBmcg8PZdExiblq8uezeMYADMD6WMul6HCb8c36pvWU/Xsz6VcgJn+teURRA8zUV7UES6rQJqFrYbbrc+qvUc0UnncblKK5WFod0OJ3F3KGmWjwCGMGE6E479xAozwq1IbdZgo1mGG+Dh5Qo7h/hFdzD/Ot5tPM2ncdFG5ULAEvXAu3/WViLpDV0K9XLVtOPcdPpqPt6YwE/Ta1+EHiu+MA4eBxKF1zf95omAQohZZjIqGEs3q/Sv0DuZn0frpdx4WP3DUAu7rpGpvYXa9CToc0Jy9jiWRdPMwbkGYc/T9eY+TzNGBoKTdk05jBtxJNC3xQF5SBX+/shmpf9yllaj9gjvcp2KcJB4U5gVUVEBCNdtQuVT1w8szPH7iVGeg8w9D5i8IF+obG8EmAMrCNoYUTgBbAUjbHI2s+uXpLPPTKfQ+xxyqJofmjUK953egybIqG7k4j3SQkx4TBiTW/EJzPxdXd1h//4Ik6gl5iWyHb4AxfaocWzuNrtssJxs4fFJIzlDWu4evpJRJzPCW9wEF7L97rjqt0xb6Tjckz//ZBHdUNQOFofrzSM/0GAI3QrwrSbYEn1Tsd5FyAQHxtfEF7uDId5HR5ykLoOFqgO53TSkCxtbSS/8c2V+CBJ+Q2hWW52etif81tvclvK0pOiNsIBiodIJ7w8QIy6aeSzxTVMlSRe0bn/vNr8qMRycd5g78+MECP65wv",
+  "float": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4nLO3fB9++E7AnS5dRl61ttFkgUBdUw2Pn6Z0LpH4hwKGAEvM6JS+ojpHi2pfHxz0ChX4gmykLUrjnirXbOfqqSP8dpSwAuM4Ko56LnJYeG5WjEc+Y5AcagGB3TDoehbkZSfTdhDK9fS4OhMz32IGMrLxIdCAplzvAs3dAw53ZXLv819qB1FvaFEcukA7hZzz0qyw4F/Rzqd8MXsjzS1anGajdMQ9KSELsRxAm13O7sI+EjPAm6IbL5vTt/18FXhpAWZdNakPjby9mH3eD7mj6Wmn7Jw/ejyGpBx/JGUxC3ROStLDDNGNY95mAxSyLExfi2VoIgOABW7sCVkh6W3wMKameJ/jiaJzahUDFtWHRpQhxKdobySgDwSg64RKwKtu1Gty2fCj82z6Gy7pUE3BsKp/tlTKDxfUoIcvw1OiJCual+bMFQHfo58MH7xEqrsdmpA95ONlKuHKSGqnM+/OysRaRGyA6JGPZbVcsJBeGZFQLgpK5v2usyqTsSd/cOaN8wBLmHQZpOGcRsZ5WCrbVDRrCO62Q9jF5FgMIZP4iLySNQ0HO57RUH4kBVBjPrL80QVQh1ooRqaML9Yi04sRqebBp7Mrwp93tkxVJsAslMEx1yXN2VtxyDLmk7sa6c0oy6FbN0/r78fL6HtkorNThnGhkEw93037sIMEcMYYKHG3szDbScq2waOXDoHljMEIndaNQQh2tgcOvHsv9HspBXOt5kOy1ckMsvj2ucHZYwxs5LZV4xs8g/cI1xsbxYct0=",
+  "exponent": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4lB+PqH6Lu7p6zJ5+SK/GpbYeo4YdRMxr1MqHAyVprBMsbC77I5N+Ithl7eci7eMMOe+OWRVkW7RzaeMbAhUFZhRwXdMHwPyeWgw3UVkiHSiDUgY6/2crSb7XXYRoQDGsgsuYWnfUk/mrFey9COFlDqNlJTbUXQFY2mEa1Z3xdNe/u8ZollV45syf4ZcngzUY7h9SnkpldMnjw9tDpgqTq+RjiYSs1EhykxiR+IzPKNg+lrRqECPQkU+9jOQKFcaeT/bRugGOdIDOU/mHnJ9LkKpHFQ3g0B9FOSz6pKdt3fcT5XunPLFioE1nHYNfwLOqkDdHdASjPehNBem4EgIrqUS2VNMVYYmtzA1ibTwqUv2hL4YLd9EdRtK8yBo6g4O06+WhlWusSOudlqKOozTVfz+KRXris/vPeSC3N8PNb/YEEPNxtSr6/b7DobTDGveEfUg+6YALYVsHspxTSF41i3P6FdN/CVCEM0ugXc3DqryrCv3/E02WwhDzbu9T+gFwdairGQhL/F9VWMjTQBGOgKW3bi7DCBQeKEPAj7yl17jlX7+y5p1qeX0/DvvPzIB82WWVRhbmPlnJ7qT3TsfT7E6LuBGpECV/LHX3JAgwu9zGcgZ4GTfe+TmtvESmde6SzfJMph0DHppItZQfVXBNeYOj2+WWsOn6VVKzE1wsxp2tUuo88/jtNSDHBnMn8suhqPQytr0Lgvx07WUUrFm+Tx2mgcEo+8+xDJrCQUPuagEZIQYViJkYj4sljpxHIn5+Q=",
+  "upper-hex": "RVNWMQECEABk1JA49RSFM5bjA0Spm/UdYhZZq+tqS1avfuMs83A9G1Xpx/Y+wgvmfg5ac0G7wL4AAAABjHsRIYRlDZaoZF7mZcGfUEqpsLbThkphHU+wg0VND9qFAHlPU4e/YSPEEwnqqBmz8WjEPcZeWhV7TcWZ5XF6v0HuVHnjdWh/4fMV0XF01yKCXLFzfUk9RbuOg4no1HfODfVURHz0wV+Uv9nEappoC6URwo8zHplhm5zAEbou3zzmrVVfcq0/gqErCSreAIYXiAKwQKOu7hx31U6WichrWabGOIUG6tSMDMGkHm9cgSZKpgtDZfwpQZrKauctltJFDH5dT8o/bBF+T8FQWFQCNEaaZQ9DHx4U7o4rg+qZynX76C4Zoh8Xtmn83alIDwtW6iO7ekQC5KRHX8TsvbITte14cu0XOVuc24BhZrPpmSOHvNUQTnp+k6nZm1FOeCGCTL5qAhoTuG+2Qc/RtqrcCtHuDdGzXnl0cL8PInSZtoAzeMyBwKm8vq30oaKZ6K43jqE6KJHA5NhC40EZwUuvbhyexswreBkektGhGIWA+8axxGuHwef3htrJm4qi2VPPrlxLDiRZfei5X47Ea7M6yCAiWd2viOiYjyEdDDeaQEl9xFZbimnTGWQERbv/CKMlIBzIghM01vSmBb8zCAuKy2SCBkHP2U4U9oMNNjpoqfQENWv+NF7qKzEo1UgV03qoeEUcMORh4c5zPAu0tsvphQs4Y+LKDjW1FzPqal4Moudtc4YlBBQdb12dZ1qNZouR4liuozn77gRgrDzbYbKGFiTtAWuo3w/baN5ZyAhkVZPAZoeIjru95Ue1leGAKkGm7A0htQmyIHq/UHuKK9CpXx+wIHZqI7Rmq0l6SNZVM97gl/ookxeprcR6k512+00VdPxL7kAN7QvmsCRVzBxY8BPJEY/+VBUG5p0lmtQFso70fXL7eogVNJ91kco="
+ },
+ "plaintextOfR2": {
+  "format": "esv1-index",
+  "version": 1,
+  "vaultId": "64d49038f514853396e30344a99bf51d",
+  "generation": 1,
+  "minGeneration": 1,
+  "revision": 2,
+  "prev": "901ccf57652a79610fe26c98797e4321e04d6765421e5fd8081d5ac8cdc13ee2",
+  "writer": "e58daa700bc6c5225db03b7752ad003e",
+  "devices": {
+   "9f417ec29bed5b7f4700eac47c23efba": {
+    "revision": 1
+   },
+   "e58daa700bc6c5225db03b7752ad003e": {
+    "revision": 2
+   }
+  },
+  "passwordWrap": "a728c4fe6489fb5f5ccb14c8060fc06dee3c902068912e466f79b3ebac9f6ce3",
+  "codeWrap": "c75d95af0889d2c5c5ca93611947d540d97f781a5bd90c1bb927e0da1b9850bf",
+  "entries": [
+   {
+    "key": "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.worksheet.json",
+    "objectId": "14e7cfb6262a3bf51cbda696d10d8a709770707fc99d676ededa39932674ce49",
+    "sha256": "248c40bb0a2c9588b1d0e8ef138c2e76c708fc7d0b3a77722ba50e786ce76b11",
+    "size": 568,
+    "deleted": false,
+    "title": "Vector paper"
+   }
+  ],
+  "futureField": {
+   "kept": true
+  }
+ },
+ "scenarios": [
+  {
+   "name": "first-sync-then-follow",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [
+      "r2"
+     ],
+     "expect": "ok"
+    },
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": [],
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "gap-after-a-long-absence",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": null,
+     "daysSinceLastAccept": 40,
+     "expect": "ok:chain_gap"
+    }
+   ]
+  },
+  {
+   "name": "server-claims-history-pruned-too-soon",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": null,
+     "daysSinceLastAccept": 3,
+     "expect": "index_chain_break",
+     "note": "Mentor keeps 30 days of index revisions: after 3 days it must still have them"
+    }
+   ]
+  },
+  {
+   "name": "rollback",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r2",
+     "serverRevision": 2,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "index_rollback"
+    }
+   ]
+  },
+  {
+   "name": "same-revision-same-object-is-fine",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "fork-same-revision",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [
+      "r2"
+     ],
+     "expect": "ok"
+    },
+    {
+     "object": "r3-fork",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "index_fork"
+    }
+   ]
+  },
+  {
+   "name": "fork-hides-my-commit",
+   "state": {
+    "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+    "myLastCommit": 3
+   },
+   "steps": [
+    {
+     "object": "r2",
+     "serverRevision": 2,
+     "intermediates": [],
+     "expect": "index_own_commit_missing",
+     "note": "A committed revision 3 and is now shown r2, which doesn't include it"
+    }
+   ]
+  },
+  {
+   "name": "crash-recovery-matches-pending-commit",
+   "state": {
+    "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+    "revision": 2,
+    "sha256Hex": "fe8456efbf24097b21f2939acd7ddd522a3e65f3a3f8d1f7b93e88c2ffa86228",
+    "myLastCommit": 1,
+    "pending": [
+     3,
+     "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95"
+    ]
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "ok",
+     "note": "A crashed after its swap to revision 3 landed, before saving its state; it had saved the pending commit first"
+    }
+   ]
+  },
+  {
+   "name": "foreign-writer-with-my-device-id",
+   "state": {
+    "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+    "revision": 2,
+    "sha256Hex": "fe8456efbf24097b21f2939acd7ddd522a3e65f3a3f8d1f7b93e88c2ffa86228",
+    "myLastCommit": 1
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "index_foreign_writer",
+     "note": "a commit under A's id that A never recorded: a cloned computer, or a former key holder"
+    }
+   ]
+  },
+  {
+   "name": "foreign-writer-pending-hash-differs",
+   "state": {
+    "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+    "revision": 2,
+    "sha256Hex": "fe8456efbf24097b21f2939acd7ddd522a3e65f3a3f8d1f7b93e88c2ffa86228",
+    "myLastCommit": 1,
+    "pending": [
+     3,
+     "c6478e622b6249a5ac6a2b4a3cd8e302b62d65ae6e7aa58f64f2cf94f958ed27"
+    ]
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "index_foreign_writer"
+    }
+   ]
+  },
+  {
+   "name": "fork-later-noticed",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "ok",
+     "note": "C first sees A's revision 3"
+    },
+    {
+     "object": "r4-fork",
+     "serverRevision": 4,
+     "intermediates": [],
+     "expect": "index_chain_break",
+     "note": "r4-fork's prev is r3-fork, not r3"
+    }
+   ]
+  },
+  {
+   "name": "one-ahead-needs-no-intermediates-but-must-chain",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r4-fork",
+     "serverRevision": 4,
+     "intermediates": null,
+     "expect": "index_chain_break"
+    }
+   ]
+  },
+  {
+   "name": "device-regression-across-a-gap",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+    "revision": 1,
+    "sha256Hex": "901ccf57652a79610fe26c98797e4321e04d6765421e5fd8081d5ac8cdc13ee2",
+    "maxSeen": {
+     "9f417ec29bed5b7f4700eac47c23efba": 3,
+     "e58daa700bc6c5225db03b7752ad003e": 2
+    }
+   },
+   "steps": [
+    {
+     "object": "r4-fork",
+     "serverRevision": 4,
+     "intermediates": null,
+     "daysSinceLastAccept": 40,
+     "expect": "index_device_regression",
+     "note": "this computer once saw A at revision 3; r4-fork says A's last commit is 1"
+    }
+   ]
+  },
+  {
+   "name": "chain-break",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [
+      "r2"
+     ],
+     "expect": "ok"
+    },
+    {
+     "object": "r4-badprev",
+     "serverRevision": 4,
+     "intermediates": [],
+     "expect": "index_chain_break"
+    }
+   ]
+  },
+  {
+   "name": "wrong-intermediates",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": [
+      "r2",
+      "r3-fork"
+     ],
+     "expect": "index_chain_break"
+    }
+   ]
+  },
+  {
+   "name": "missing-intermediates-list-too-short",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r1",
+     "serverRevision": 1,
+     "intermediates": [],
+     "expect": "ok"
+    },
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": [
+      "r2"
+     ],
+     "expect": "index_chain_break"
+    }
+   ]
+  },
+  {
+   "name": "chain-across-a-key-change",
+   "readerGeneration": 2,
+   "previousGeneration": 1,
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95"
+   },
+   "steps": [
+    {
+     "object": "k6",
+     "serverRevision": 6,
+     "intermediates": [
+      "r4",
+      "k5"
+     ],
+     "expect": "ok",
+     "note": "r4 is generation 1, opened with the kept old VK only for this walk"
+    }
+   ]
+  },
+  {
+   "name": "chain-across-a-key-change-without-the-old-key",
+   "readerGeneration": 2,
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95"
+   },
+   "steps": [
+    {
+     "object": "k6",
+     "serverRevision": 6,
+     "intermediates": [
+      "r4",
+      "k5"
+     ],
+     "expect": "ok:chain_gap"
+    }
+   ]
+  },
+  {
+   "name": "old-generation-index-after-a-key-change",
+   "readerGeneration": 2,
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+    "revision": 6,
+    "sha256Hex": "117a0c848d757c28be34cad11693fb4b334297c3eea4e4212077c561cf8b9a7c",
+    "minGeneration": 2
+   },
+   "steps": [
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": null,
+     "expect": "wrong_object",
+     "note": "a generation-1 index served to a computer that has moved to generation 2: object ids come from VK, so step 8 refuses it before step 9 would"
+    }
+   ]
+  },
+  {
+   "name": "server-mislabels-revision",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "r2",
+     "serverRevision": 5,
+     "intermediates": null,
+     "expect": "index_server_revision_mismatch"
+    }
+   ]
+  },
+  {
+   "name": "entry-object-id-wrong",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "bad-entry",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad_entry"
+    }
+   ]
+  },
+  {
+   "name": "newer-index-format",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "newer",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_newer_format"
+    }
+   ]
+  },
+  {
+   "name": "generation-disagrees-with-header",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "genmis",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_generation_mismatch"
+    }
+   ]
+  },
+  {
+   "name": "min-generation-above-generation",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "minlow",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_generation_mismatch"
+    }
+   ]
+  },
+  {
+   "name": "writer-not-in-devices",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "writer-missing",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad"
+    }
+   ]
+  },
+  {
+   "name": "duplicate-json-key",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "dup-key",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad"
+    }
+   ]
+  },
+  {
+   "name": "float-revision",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "float",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad"
+    }
+   ]
+  },
+  {
+   "name": "exponent-revision",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "exponent",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad"
+    }
+   ]
+  },
+  {
+   "name": "upper-case-hex-device-id",
+   "state": {
+    "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+   },
+   "steps": [
+    {
+     "object": "upper-hex",
+     "serverRevision": 2,
+     "intermediates": null,
+     "expect": "index_bad"
+    }
+   ]
+  }
+ ]
+}
