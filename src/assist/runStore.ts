@@ -8,7 +8,8 @@ import { paperSetFor } from './paperSetSource';
 import { isPaused } from './paused';
 import { verbById } from './registry';
 import { scopeFromSelection, scopeLabel } from './scope';
-import type { VerbContext, VerbOutcome } from './types';
+import type { Question, Worksheet } from '@/model/types';
+import type { ReviewItem, VerbContext, VerbOutcome } from './types';
 
 export type ReviewOutcome = Extract<VerbOutcome, { kind: 'inserted' | 'findings' | 'nothing' | 'report' }>;
 type ItemOutcome = Extract<ReviewOutcome, { kind: 'inserted' | 'findings' }>;
@@ -85,6 +86,85 @@ function applyView(outcome: Extract<VerbOutcome, { kind: 'inserted' | 'findings'
 /** Set by `retry` for the one `startVerb` it calls. */
 let retrying: VerbContext | null = null;
 
+/**
+ * What each accepted card wrote (k-0809): the document right after its one commit, so an Undo
+ * of it (that state in `future`) opens the suggestion again and a Redo closes it; and, per
+ * question, every version of it this review's own cards made, so a change by anything else
+ * (another AI tool, typing) fades the accepted mark. Belongs to the review in `phase`: cleared
+ * whenever it ends or a new run starts.
+ */
+interface Accepted {
+  after: Worksheet;
+  /** Seen in `future`: undone, until it is the document (or in `past`) again. */
+  undone: boolean;
+}
+const accepted = new Map<string, Accepted>();
+const ownVersions = new Map<string, Set<Question>>();
+/** True while a card's action runs: its own commit is not someone else's change. */
+let acting = false;
+
+function forgetAccepted(): void {
+  accepted.clear();
+  ownVersions.clear();
+}
+
+const questionIn = (ws: Worksheet, id: string | undefined): Question | undefined =>
+  id === undefined ? undefined : ws.questions.find((q) => q.id === id);
+
+function noteOwnVersion(ws: Worksheet, questionId: string | undefined): void {
+  const q = questionIn(ws, questionId);
+  if (!q || questionId === undefined) return;
+  const seen = ownVersions.get(questionId) ?? new Set<Question>();
+  seen.add(q);
+  ownVersions.set(questionId, seen);
+}
+
+/** The bar after the items changed, re-read from the paper (a findings bar's `refresh`). Only the
+ *  fresh `dismissLabel` counts: none means nothing is left, so the bar ends on Done (k-0809). */
+function reread(outcome: ItemOutcome, items: ReviewItem[]): ReviewOutcome {
+  if (outcome.kind !== 'findings' || !outcome.refresh) return { ...outcome, items };
+  const { refresh } = outcome;
+  const fresh = refresh();
+  return {
+    kind: 'findings',
+    summary: fresh.summary,
+    items,
+    refresh,
+    ...(fresh.applyAll ? { applyAll: fresh.applyAll } : {}),
+    ...(fresh.dismissLabel ? { dismissLabel: fresh.dismissLabel } : {}),
+  };
+}
+
+/**
+ * A change outside history rewrites every snapshot one for one (the origin id stamped at the
+ * first save, `forSave`; a report kept with its paper, `adoptSavedElsewhere`): the accepted
+ * states move to their rewritten copies, so an Undo after a save is still recognised. A commit
+ * (`past` grows), Undo or Redo (lengths move) and a typing run (same `past`) are not rewrites.
+ */
+type History = { worksheet: Worksheet; past: readonly Worksheet[]; future: readonly Worksheet[] };
+function followRewrite(state: History, prev: History): void {
+  if (state.past === prev.past || state.past.length !== prev.past.length || state.future.length !== prev.future.length) return;
+  const moved = new Map<Worksheet, Worksheet>([[prev.worksheet, state.worksheet]]);
+  prev.past.forEach((was, i) => moved.set(was, state.past[i]));
+  prev.future.forEach((was, i) => moved.set(was, state.future[i]));
+  for (const record of accepted.values()) record.after = moved.get(record.after) ?? record.after;
+}
+
+/** Each accepted item as the document now has it: undone (open again), redone, or faded. */
+function syncAccepted(item: ReviewItem, ws: Worksheet, past: readonly Worksheet[], future: readonly Worksheet[]): ReviewItem {
+  const record = accepted.get(item.id);
+  if (!record) return item;
+  if (future.includes(record.after)) record.undone = true;
+  else if (ws === record.after || past.includes(record.after)) record.undone = false;
+  const rest: ReviewItem = { ...item };
+  delete rest.resolved;
+  delete rest.faded;
+  if (record.undone) return rest;
+  const q = questionIn(ws, item.questionId);
+  const own = item.questionId === undefined || (q !== undefined && ownVersions.get(item.questionId)?.has(q) === true);
+  return { ...rest, resolved: true, ...(own ? {} : { faded: true as const }) };
+}
+
 const itemCount = (phase: AiRunPhase): number =>
   phase.kind === 'review' && hasItems(phase.outcome) ? phase.outcome.items.length : 0;
 
@@ -128,6 +208,7 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
     // report is even read: closing it without downloading loses nothing.
     if (outcome.kind === 'report' && outcome.fresh) void keepCoverageReport(outcome.record);
     runs += 1;
+    forgetAccepted();
     set({ phase: { kind: 'review', verbId, runId: runs, outcome, index: 0 } });
   },
 
@@ -155,29 +236,32 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
     if (phase.kind !== 'review' || !hasItems(phase.outcome)) return;
     const item = phase.outcome.items[index];
     if (!item?.action || item.resolved) return;
-    if (item.action.run() === false) return;
+    const before = useWorksheetStore.getState().worksheet;
+    acting = true;
+    let ran: boolean | void;
+    try {
+      ran = item.action.run();
+    } finally {
+      acting = false;
+    }
+    if (ran === false) return;
     const now = get().phase;
     if (now.kind !== 'review' || now.runId !== phase.runId || !hasItems(now.outcome)) return;
-    const items = now.outcome.items.map((it, i) => (i === index ? { ...it, resolved: true as const } : it));
-    let outcome: ReviewOutcome = { ...now.outcome, items };
-    if (outcome.kind === 'findings' && outcome.refresh) {
-      const { refresh } = outcome;
-      const fresh = refresh();
-      const dismissLabel = fresh.dismissLabel ?? outcome.dismissLabel;
-      outcome = {
-        kind: 'findings',
-        summary: fresh.summary,
-        items,
-        refresh,
-        ...(fresh.applyAll ? { applyAll: fresh.applyAll } : {}),
-        ...(dismissLabel ? { dismissLabel } : {}),
-      };
+    const after = useWorksheetStore.getState().worksheet;
+    if (after !== before) {
+      // The question as it was, and as this card left it, are both this review's own.
+      noteOwnVersion(before, item.questionId);
+      noteOwnVersion(after, item.questionId);
+      accepted.set(item.id, { after, undone: false });
+      watchHistory();
     }
-    set({ phase: { ...now, outcome } });
+    const items = now.outcome.items.map((it, i) => (i === index ? { ...it, resolved: true as const } : it));
+    set({ phase: { ...now, outcome: reread(now.outcome, items) } });
   },
 
   dismiss: () => {
     if (get().phase.kind === 'running') return;
+    forgetAccepted();
     set({ phase: { kind: 'idle' } });
   },
 
@@ -192,6 +276,7 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
     const phase = get().phase;
     if (phase.kind !== 'review') return;
     if (phase.outcome.kind === 'inserted' && phase.outcome.undo?.live()) phase.outcome.undo.run();
+    forgetAccepted();
     set({ phase: { kind: 'idle' } });
   },
 }));
@@ -202,7 +287,34 @@ export function resetAiRunForTest(): void {
   controller = null;
   last = null;
   retrying = null;
+  forgetAccepted();
   useAiRun.setState({ phase: { kind: 'idle' } });
+}
+
+/**
+ * Every edit, Undo and Redo re-reads the accepted cards (k-0809), from the first accepted card on
+ * (subscribed then, never at import: tests and the prerender load this module with a stand-in store): an accepted change taken back
+ * by Undo is a suggestion again, with its mark and Accept; anything else that changes its
+ * question takes its blue mark off, so a mark never stays on text the card did not write.
+ */
+let watching = false;
+function watchHistory(): void {
+  if (watching) return;
+  watching = true;
+  useWorksheetStore.subscribe((state, prev) => {
+    if (acting || accepted.size === 0) return;
+    if (state.worksheet === prev.worksheet && state.past === prev.past && state.future === prev.future) return;
+    followRewrite(state, prev);
+    const phase = useAiRun.getState().phase;
+    if (phase.kind !== 'review' || !hasItems(phase.outcome)) return;
+    const items = phase.outcome.items.map((item) => syncAccepted(item, state.worksheet, state.past, state.future));
+    const same = items.every((item, i) => {
+      const was = (phase.outcome as ItemOutcome).items[i];
+      return item === was || (item.resolved === was.resolved && item.faded === was.faded);
+    });
+    if (same) return;
+    useAiRun.setState({ phase: { ...phase, outcome: reread(phase.outcome, items) } });
+  });
 }
 
 /**
