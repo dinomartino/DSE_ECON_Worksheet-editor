@@ -98,8 +98,12 @@ export interface ReviewItem {
   /** One-click action in the card: "Replace with 稅收承擔", "Remove". Commits once;
    *  `false` = nothing changed (the text moved on), so the item stays open. */
   action?: { label: string; run(): boolean | void };
-  /** Its action ran: the card reads Done, no chip counts it. Set by `useAiRun.act`. */
+  /** Its action ran: the card reads Done, no chip counts it. Set by `useAiRun.act`; taken off
+   *  again by an Undo of that action (k-0809), so the suggestion is open again. */
   resolved?: true;
+  /** Resolved, but its question has changed since by something else (another AI tool, typing):
+   *  the page text is no longer what this card wrote, so it marks nothing (k-0809). Set by `useAiRun`. */
+  faded?: true;
 }
 
 /** A findings outcome's bar after a card's action, re-read from the paper as it is now. */

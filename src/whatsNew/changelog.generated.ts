@@ -486,6 +486,15 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **An AI suggestion's highlight no longer sticks to the question.** After you accepted every suggestion from
+  Improve wording or Regenerate explanation, the bar's last button still said Discard, and the blue highlight on the
+  changed text stayed until you pressed it, even after another AI tool had rewritten the question. Now the bar ends
+  on Done once nothing is left, and an accepted card's Done closes it. Undo of an accepted suggestion brings the
+  suggestion back to accept again, and a highlight goes as soon as something else changes that question. Opening
+  Draft this question, Modify this question, Rewrite question or Draft an LQ from anywhere (⌘K too) closes the
+  earlier review first, so a question never carries two AI reviews at once. Nothing of this was ever saved in your
+  file: reopening it shows no highlight.
+  <!-- zh: **AI 建議的標示不會再卡在題目上。** 以往在「改善題目字眼（HKDSE 風格）」或「重寫解釋」接受所有建議後，工具列最後的按鈕仍寫着「捨棄」，改動文字上的藍色標示要按了它才消失，即使題目已被另一個 AI 工具重寫亦然。現在沒有待處理的建議時，工具列會顯示「完成」，已接受的建議卡上按「完成」即可關閉。復原已接受的建議會把該建議放回，可再次接受；題目一旦被其他改動，標示便會消失。從任何地方（包括 ⌘K）開啟「擬寫這條題目」、「修改這條題目」、「改寫題目」或「草擬 LQ」時，會先關閉之前的檢視，同一條題目不會同時有兩個 AI 檢視。這些標示從不儲存在檔案中：重新開啟不會見到任何標示。 -->
 - **The AI bar fits an iPhone screen.** After an AI action or Check terms on an iPhone, the bar at the bottom
   with the summary, Accept all and Done was squeezed into a thin strip; it now spans the screen.
   <!-- zh: **AI 工具列在 iPhone 上完整顯示。** 在 iPhone 上執行 AI 工具或檢查用詞後，底部顯示摘要、全部接受及完成的工具列以往被擠成窄條，現在會橫跨整個畫面。 -->

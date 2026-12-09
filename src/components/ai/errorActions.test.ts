@@ -82,6 +82,12 @@ describe('markTones', () => {
     const fixed: ReviewItem = { id: 'a', tone: 'finding', where: '', notes: [], targetKey: 'k1', resolved: true };
     expect([...markTones([fixed])]).toEqual([['k1', 'inserted']]);
   });
+
+  it('a faded one (its question changed since, k-0809) marks nothing; an open item on the same text still marks', () => {
+    const faded: ReviewItem = { id: 'a', tone: 'finding', where: '', notes: [], targetKey: 'k1', resolved: true, faded: true };
+    const open: ReviewItem = { id: 'b', tone: 'look', where: '', notes: [], targetKey: 'k2' };
+    expect([...markTones([faded, open])]).toEqual([['k2', 'look']]);
+  });
 });
 
 describe('Not enough credits → Use my own key (k-0527)', () => {

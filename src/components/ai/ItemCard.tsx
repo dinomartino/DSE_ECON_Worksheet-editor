@@ -114,10 +114,11 @@ export function ItemCard({
       )}
       <div className="mt-2.5 flex items-center gap-1">
         {item.action && (
+          // Once its action ran the button reads Done and closes the card: a greyed Done that did
+          // nothing left teachers tapping a card they could not shut (k-0809).
           <Button
             size="sm"
-            disabled={acted}
-            onClick={onAct}
+            onClick={acted ? onClose : onAct}
           >
             {acted ? m.done : item.action.label}
           </Button>
