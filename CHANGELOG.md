@@ -389,6 +389,10 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **The desktop app runs only its own code.** It now refuses any script that isn't part of the app, so text or
+  pictures in a paper you open, paste or import can't run as a program, even a booby-trapped file. Everything
+  else works as before: the past-paper bank, import, export and updates.
+  <!-- zh: **桌面版只會執行自己的程式。** 桌面版現會拒絕執行任何不屬於本程式的程式碼，所以你開啟、貼上或匯入的試卷中的文字或圖片，即使是刻意設計的惡意檔案，也無法當作程式執行。其他功能照常運作：歷屆試題庫、匯入、匯出及更新。 -->
 - **Clearer translation setting.** Settings → AI now reads **Include answers, explanations and mark schemes when
   translating**: the switch has always covered MC explanations too, and the label now says so.
   <!-- zh: **翻譯設定更清楚。** 「設定 → AI」現顯示 **翻譯時包括答案、解說和評卷參考**：此開關一向亦包括 MC 解說，現在標籤亦清楚說明。 -->
@@ -490,6 +494,15 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **An AI suggestion's highlight no longer sticks to the question.** After you accepted every suggestion from
+  Improve wording or Regenerate explanation, the bar's last button still said Discard, and the blue highlight on the
+  changed text stayed until you pressed it, even after another AI tool had rewritten the question. Now the bar ends
+  on Done once nothing is left, and an accepted card's Done closes it. Undo of an accepted suggestion brings the
+  suggestion back to accept again, and a highlight goes as soon as something else changes that question. Opening
+  Draft this question, Modify this question, Rewrite question or Draft an LQ from anywhere (⌘K too) closes the
+  earlier review first, so a question never carries two AI reviews at once. Nothing of this was ever saved in your
+  file: reopening it shows no highlight.
+  <!-- zh: **AI 建議的標示不會再卡在題目上。** 以往在「改善題目字眼（HKDSE 風格）」或「重寫解釋」接受所有建議後，工具列最後的按鈕仍寫着「捨棄」，改動文字上的藍色標示要按了它才消失，即使題目已被另一個 AI 工具重寫亦然。現在沒有待處理的建議時，工具列會顯示「完成」，已接受的建議卡上按「完成」即可關閉。復原已接受的建議會把該建議放回，可再次接受；題目一旦被其他改動，標示便會消失。從任何地方（包括 ⌘K）開啟「擬寫這條題目」、「修改這條題目」、「改寫題目」或「草擬 LQ」時，會先關閉之前的檢視，同一條題目不會同時有兩個 AI 檢視。這些標示從不儲存在檔案中：重新開啟不會見到任何標示。 -->
 - **The AI bar fits an iPhone screen.** After an AI action or Check terms on an iPhone, the bar at the bottom
   with the summary, Accept all and Done was squeezed into a thin strip; it now spans the screen.
   <!-- zh: **AI 工具列在 iPhone 上完整顯示。** 在 iPhone 上執行 AI 工具或檢查用詞後，底部顯示摘要、全部接受及完成的工具列以往被擠成窄條，現在會橫跨整個畫面。 -->

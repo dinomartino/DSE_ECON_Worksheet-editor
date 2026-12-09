@@ -308,9 +308,10 @@ All of it lives in Rust, `src-tauri/src/oauth.rs` (new):
   `src/platform/` (the "Never import `@tauri-apps/*` at top level" rule). The commands are
   listed in `src-tauri/build.rs` (as `print_to_pdf` is) and granted in
   `src-tauri/capabilities/default.json`, whose description must say so.
-- **CSP:** `app.security.csp` is `null` in `src-tauri/tauri.conf.json` and the web sets
-  none, so nothing changes today. If either is ever tightened, allow
-  `https://accounts.google.com`, `https://oauth2.googleapis.com`, `https://www.googleapis.com`.
+- **CSP:** the desktop's `app.security.csp` (k-0807) allows `connect-src https:`, so the
+  Google endpoints (`https://accounts.google.com`, `https://oauth2.googleapis.com`,
+  `https://www.googleapis.com`) need no change; the web sets none. If `connect-src` is ever
+  narrowed to named hosts, add those three.
 
 Drive calls themselves are plain `fetch` from shared code on both platforms (as `src/ai/http.ts`
 does), behind the provider interface, so OneDrive later is one more provider:

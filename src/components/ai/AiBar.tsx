@@ -12,6 +12,7 @@ import { COVERAGE_MESSAGES } from './coverageReport.messages';
 import { CoverageReportDialog } from './CoverageReportDialog';
 import { ItemCard } from './ItemCard';
 import { AI_UI_MESSAGES } from './messages';
+import { watchOtherAiTools } from './oneReview';
 import { markTones, pageTextFor, useMarkClicks, usePageMarks } from './pageMarks';
 
 const NOTHING_DISMISS_MS = 4000;
@@ -53,6 +54,9 @@ export function AiBar() {
     if (run.phase.kind === 'running') run.stop();
     else run.dismiss();
   }, [worksheet.id]);
+
+  // One AI review at a time: Draft / Modify / Rewrite / Draft an LQ opened from any door ends it (k-0809).
+  useEffect(() => watchOtherAiTools(), []);
 
   const review = phase.kind === 'review' ? phase : null;
   // A report opens by itself when its run ends; Close keeps the bar, so it can be reopened.
