@@ -5,6 +5,7 @@ import { mentorAdapter } from './adapters/mentor';
 import { openaiCompatAdapter } from './adapters/openaiCompat';
 import { aiErrorInfo, describeHttpError, isSchemaRejection, keyLikeModel, mapThrown, relayErrorOf } from './errors';
 import { COMPLETION_TIMEOUT_MS, PROBE_TIMEOUT_MS, RELAY_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpResponse } from './http';
+import { groundBody, readGround } from './grounding';
 import { lightRefused, modelForJob, reportLightFallback } from './lightJobs';
 import { presetFor, supportsImages } from './providers';
 import { reportRelayOutcome, type RelayOutcome } from './relayOutcome';
@@ -22,6 +23,8 @@ import {
   type DecideAnswer,
   type DecideRequest,
   type DecideResult,
+  type GroundLabels,
+  type GroundRequest,
   type HttpDeps,
   type OutputDialect,
   type ProviderConfig,
@@ -78,6 +81,8 @@ const keyFor = (base: string, n: number) => (n === 0 ? base : `${base}-${n}`);
 const DECIDE_KEY = /^[A-Za-z0-9._:-]{8,100}$/;
 /** Jev answers in well under a second; the server's Gemini fallback can take ~45 s. */
 const DECIDE_TIMEOUT_MS = 60_000;
+/** `/ai/ground`: one embedding per item, 40 at most. */
+const GROUND_TIMEOUT_MS = 30_000;
 
 /** `/ai/decide`'s 200 body (CONTRACT v1.7 §3a), checked; null when it isn't one. */
 export function readDecide(body: unknown): Omit<DecideResult, 'ms'> | null {
@@ -160,6 +165,15 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
   const logUsage = (req: CompletionRequest, res: CompletionResult) =>
     recordUsage({ job, feature: req.feature ?? 'other', provider, family: preset.family, relay: Boolean(preset.relay), model: res.model, usage: res.usage, charged: res.charged, ms: res.ms, at: Date.now() });
   const timeoutFor = (req: { timeoutMs?: number }) => req.timeoutMs ?? (preset.relay ? RELAY_TIMEOUT_MS : COMPLETION_TIMEOUT_MS);
+  // Notes grounding (k-0806): only on the relay, only for an account `/ai/credits` offered it to.
+  const grounds = preset.relay === 'mentor' && cfg.grounding === true;
+  /** The request as sent: without `grounding` unless this account may ground (then exactly as before). */
+  const asSent = (req: CompletionRequest): CompletionRequest => {
+    if (req.grounding === undefined || grounds) return req;
+    const { grounding: _dropped, ...rest } = req;
+    void _dropped;
+    return rest;
+  };
 
   /** Why nothing can be sent, or null. */
   const blocked = (needsModel: boolean): AiErrorInfo | null => {
@@ -197,7 +211,8 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     if (preset.relay) reportRelayOutcome(note.balance === undefined ? {} : { balance: note.balance });
   };
 
-  async function complete(asked: Parameters<AiClient['complete']>[0], note: RelayOutcome, m: string) {
+  async function complete(given: Parameters<AiClient['complete']>[0], note: RelayOutcome, m: string) {
+    const asked = asSent(given);
     // A provider that cannot read pictures is never sent one (the caller asks `supportsImages` to word its prompt).
     const req = asked.images?.length && !supportsImages(preset) ? { ...asked, images: undefined } : asked;
     const problem = blocked(true);
@@ -236,9 +251,10 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
   }
 
   /** `complete`, read as a stream: same rungs, same errors; `onText` gets the reply so far. */
-  async function stream(asked: Parameters<AiClient['complete']>[0], onText: (reply: string) => void, note: RelayOutcome, m: string) {
+  async function stream(given: Parameters<AiClient['complete']>[0], onText: (reply: string) => void, note: RelayOutcome, m: string) {
     const problem = blocked(true);
     if (problem) throw new AiError(problem);
+    const asked = asSent(given);
     const req = asked.images?.length && !supportsImages(preset) ? { ...asked, images: undefined } : asked;
     const started = http.now();
     const rungs = adapter.rungs(preset);
@@ -255,6 +271,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       let failed: string | undefined;
       let failedCharged: number | undefined;
       let charged: number | undefined;
+      let grounding: CompletionResult['grounding'];
       let settled = false;
       let res: Awaited<ReturnType<typeof sendStream>>;
       try {
@@ -274,6 +291,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
           }
           if (piece.settled) settled = true;
           if (piece.charged !== undefined) charged = piece.charged;
+          if (piece.grounding) grounding = piece.grounding;
           if (piece.balance !== undefined) note.balance = piece.balance;
           if (piece.text) {
             text += piece.text;
@@ -301,7 +319,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       // A relay stream closed without its receipt was cut off: nothing it said can be trusted as whole.
       if (adapter.mustSettle && !settled) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: 'stream ended early' }));
       workingRung.set(cacheKey, dialect);
-      return { text, finish: finish ?? 'stop', dialect, model: m, ms: http.now() - started, ...(usage ? { usage } : {}), ...(charged !== undefined ? { charged } : {}) } satisfies CompletionResult;
+      return { text, finish: finish ?? 'stop', dialect, model: m, ms: http.now() - started, ...(usage ? { usage } : {}), ...(charged !== undefined ? { charged } : {}), ...(grounding ? { grounding } : {}) } satisfies CompletionResult;
     }
   }
 
@@ -347,6 +365,44 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     }
   }
 
+  /**
+   * Mentor's `/ai/ground` (k-0806, CONTRACT v1.10 §3b): labels only. Never throws: any refusal
+   * (404 not for this account or off, 403 `desktop_only`, 429) or failure is null, logged as
+   * `{status}` only, and the caller goes on as without it. Nothing it sends or gets is logged.
+   */
+  async function ground(req: GroundRequest): Promise<GroundLabels[] | null> {
+    const body = groundBody(req.items);
+    if (!body || req.signal.aborted || blocked(false)) return null;
+    const note: RelayOutcome = {};
+    try {
+      const started = http.now();
+      const res = await request(
+        { url: `${trimBase(cfg.baseUrl)}/ground`, headers: { 'content-type': 'application/json', authorization: `Bearer ${key ?? ''}` }, body: JSON.stringify(body) },
+        req.signal,
+        GROUND_TIMEOUT_MS,
+      );
+      if (res.status < 200 || res.status >= 300) {
+        noteFailure(note, res);
+        if (res.status !== 404) console.warn('Notes labels not available', { status: res.status });
+        return null;
+      }
+      const labels = readGround(res.body, new Set(body.items.map((i) => i.key)));
+      if (!labels) return null;
+      const m = typeof res.body === 'object' && res.body !== null ? (res.body as { mentor?: unknown }).mentor : undefined;
+      const receipt = (typeof m === 'object' && m !== null ? m : {}) as Record<string, unknown>;
+      const fin = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+      if (fin(receipt.balance) !== undefined) note.balance = fin(receipt.balance);
+      recordUsage({ job, feature: req.feature, provider, family: preset.family, relay: true, model: typeof receipt.model === 'string' ? receipt.model : 'embedding', charged: fin(receipt.charged), ms: http.now() - started, at: Date.now() });
+      return labels;
+    } catch (error) {
+      const info = mapThrown(provider, error, null);
+      if (info.kind !== 'cancelled') console.warn('Notes labels not available', { kind: info.kind, status: info.status });
+      return null;
+    } finally {
+      report(note);
+    }
+  }
+
   return {
     async stream(req, onText) {
       const note: RelayOutcome = {};
@@ -379,6 +435,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     },
 
     ...(preset.relay === 'mentor' ? { decide: (req: DecideRequest) => decide(req) } : {}),
+    ...(grounds ? { ground: (req: GroundRequest) => ground(req) } : {}),
 
     async listModels(signal) {
       if (blocked(false) || preset.relay) return [];

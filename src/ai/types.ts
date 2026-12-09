@@ -68,6 +68,13 @@ export interface ProviderConfig {
    * on, when the teacher turned it on. Absent = every job on `model`. Ignored by every other provider.
    */
   lightModel?: string;
+  /**
+   * The hosted relay only (k-0806, CONTRACT v1.10 §3b): `/ai/credits` said `grounding.status: "on"`
+   * for this account. Only then does a request's `grounding` reach Mentor and `ground` exist;
+   * absent, the client drops `grounding` and every request is exactly as before. Mentor decides
+   * who may (SUPER_ADMIN, desktop app); the editor only follows its answer.
+   */
+  grounding?: true;
 }
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 /** A picture sent with a request: `data:image/png|jpeg|webp|gif;base64,…`. Never a remote URL. */
@@ -99,6 +106,45 @@ export interface CompletionRequest {
    * thing after a timeout passes the key it used before.
    */
   requestKey?: string;
+  /**
+   * Notes grounding (k-0806, CONTRACT v1.10 §3b): what Mentor searches its own teaching notes
+   * with; the passages are added on Mentor and never come back. Sent only when the client's
+   * config allows it (`ProviderConfig.grounding`), else dropped. Set by `groundedClient`.
+   */
+  grounding?: GroundingAsk;
+}
+/** `grounding` on `/ai/generate`: the teacher's request and the question text; up to 4 syllabus key-point codes. */
+export interface GroundingAsk {
+  query: string;
+  keyPoints?: readonly string[];
+}
+/** How Mentor's receipt says grounding went: `used` = passages were added; every other status ran without notes. */
+export type GroundingStatus = 'used' | 'none' | 'off' | 'desktop_only' | 'rate_limited' | 'unavailable';
+/** The receipt's `grounding`, counts only (there is never note text in it). */
+export interface GroundingReceipt {
+  status: GroundingStatus;
+  passages: number;
+}
+/** One question for `/ai/ground`: a request-local key and its plain text. */
+export interface GroundItem {
+  key: string;
+  text: string;
+}
+/** `/ai/ground`'s labels for one item (CONTRACT v1.10 §3b). Codes are shape-checked only: callers check them against the syllabus. */
+export interface GroundLabels {
+  key: string;
+  /** The closest key points, best first; `notRequired` = EDB's "NOT required" limits for each. */
+  keyPoints: Array<{ code: string; score: number; notRequired: string[] }>;
+  /** The topics of the nearest past-paper MCQs, by name exactly as the bank lists them. */
+  mcqTopics: Array<{ topic: string; votes: number; score: number }>;
+  /** Whether Mentor's notes cover it. */
+  notes?: { covered: boolean; topic?: string; score?: number };
+}
+export interface GroundRequest {
+  items: readonly GroundItem[];
+  /** Which job asked, for the usage log only (it isn't sent). */
+  feature: AiFeature;
+  signal: AbortSignal;
 }
 /** The relay's `feature` (CONTRACT §3): recorded with the usage, never sent to Google. */
 export type AiFeature =
@@ -121,6 +167,8 @@ export interface CompletionResult {
   balance?: number;
   /** The hosted relay only: credits Mentor's receipt says this call cost (k-0537). */
   charged?: number;
+  /** The hosted relay only: the receipt's `grounding` (k-0806), when the request carried `grounding`. */
+  grounding?: GroundingReceipt;
 }
 export interface TokenUsage { input?: number; output?: number; thinking?: number; cached?: number; cacheWrite?: number }
 export type AiErrorKind =
@@ -173,6 +221,14 @@ export interface AiClient {
    * through `complete` as before. Throws AiError like `complete` (credits, sign-in, network).
    */
   decide?(req: DecideRequest): Promise<DecideResult | null>;
+  /**
+   * Mentor's `/ai/ground` (k-0806, CONTRACT v1.10 §3b): syllabus key points, past-paper MCQ
+   * topics and notes coverage per item, labels only. Present only on the hosted relay's client
+   * when the account may (`ProviderConfig.grounding`). Never throws: null for any refusal or
+   * failure (404, 403 `desktop_only`, a limit, the network, a cancel), and the caller goes on
+   * exactly as without it. At most `GROUND_MAX_ITEMS` items a call.
+   */
+  ground?(req: GroundRequest): Promise<GroundLabels[] | null>;
 }
 /** One typed question (docs.typesafe.ai/primitives): pick one option of `criteria`, or yes/no. */
 export interface DecideQuestion {

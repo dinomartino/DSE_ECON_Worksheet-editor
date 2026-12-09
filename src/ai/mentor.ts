@@ -45,6 +45,12 @@ export interface MentorAccount {
    * logged there), so the card and the chip say "unlimited" instead of `credits`, which is only a working float.
    */
   unlimited?: true;
+  /**
+   * Notes grounding (CONTRACT v1.10 §3b, k-0806): 'on' = this account's AI jobs may use Mentor's
+   * notes; 'desktop_only' = it may, but only from the desktop app. Absent for everyone else (and
+   * while Mentor's switch is off): then nothing about grounding is shown or sent.
+   */
+  grounding?: 'on' | 'desktop_only';
   /** The one-time trial credits this account was given. */
   trialCredits?: number;
   /** No trial: the same sign-in already had one on an earlier account (CONTRACT v1.3). */
@@ -156,6 +162,7 @@ export function readAccount(body: unknown, api: string): MentorAccount | null {
   if (trial !== undefined && trial > 0) account.trialCredits = trial;
   if (isRecord(body.trial) && body.trial.refused === true) account.trialRefused = true;
   if (body.unlimited === true) account.unlimited = true;
+  if (isRecord(body.grounding) && (body.grounding.status === 'on' || body.grounding.status === 'desktop_only')) account.grounding = body.grounding.status;
   const packs = Array.isArray(body.packs) ? body.packs.flatMap(readPack).slice(0, 6) : [];
   if (packs.length) account.packs = packs;
   const extra = num(body.extraPct);
