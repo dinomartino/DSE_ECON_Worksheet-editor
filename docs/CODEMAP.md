@@ -348,7 +348,7 @@ Invariants:
 - Never import `@tauri-apps/*` statically — dynamic `import()` behind `isDesktop()`, only in `src/platform/`, `src/desktop/`, `src/storage/fileStore.ts` — §Desktop shell.
   Guards: `src/test/tauriImports.test.ts`, the ESLint rule in `eslint.config.mjs`, `scripts/check-web-bundle.mjs` (`postbuild`).
 - Nothing reads `process.env` or the filesystem at runtime on the web path — §Deployment. The build-time constants Next inlines are the exception: `NODE_ENV` and `src/platform/buildChannel.ts:RELEASE_BUILD` (only `release.yml` sets it; `src/platform/buildChannel.test.ts` pins that).
-- `src-tauri/tauri.conf.json` `app.security.csp` stays `null` — §Desktop shell.
+- `src-tauri/tauri.conf.json` `app.security.csp` is strict (`script-src 'self'` plus Tauri's build-time hashes, no `'unsafe-inline'` or `'unsafe-eval'` for scripts); a new kind of load needs the policy changed — §Desktop shell. Check: `scripts/csp-verify.mjs` (serves `out/` through `scripts/csp-serve.mjs`).
 - The changelog copy is committed and must match `CHANGELOG.md`: `src/whatsNew/changelog.generated.test.ts` fails CI when stale (`npm run changelog`).
 - Every CHANGELOG entry carries its 繁體中文 in HK wording: `src/whatsNew/changelogZh.test.ts`.
 

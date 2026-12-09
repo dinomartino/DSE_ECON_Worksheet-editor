@@ -5,7 +5,7 @@
  * (`src/test/networkCalls.test.ts`); the other is `src/ai/http.ts`.
  *
  * The desktop app needs no extra permission for it: the webview's own fetch, as the AI
- * requests use (the app's CSP is null; no Tauri plugin involved).
+ * requests use (the desktop CSP allows any https host in `connect-src`; no Tauri plugin).
  */
 
 /** Larger than any topic file (the largest is ~4 MB); a bigger answer is refused, not read. */

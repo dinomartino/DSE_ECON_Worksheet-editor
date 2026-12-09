@@ -4236,8 +4236,29 @@ only when no copy holds the presence lock (`app.lock`, held for the app's whole 
 second window (`mcp/presence.rs`); `tools/list` never starts it. Files on disk are never edited
 without the editor. The design, clients and the hand test: `docs/design/local-mcp.md`.
 
-**`app.security.csp` stays `null`.** Next's static export inlines its bootstrap scripts;
-any CSP without `'unsafe-inline'` blanks the app. Tightening it means nonced scripts first.
+**The desktop CSP** (`app.security.csp`, k-0807) is what keeps an injected payload from
+running: paper content reaches the page through ~20 `innerHTML` / `dangerouslySetInnerHTML`
+sites (SVG previews, page thumbnails, the bank's sheets), and the window may call
+`secret_get`. `script-src` is `'self'` only: no `'unsafe-inline'`, no `'unsafe-eval'`, no
+remote host. Next's inline bootstrap scripts still run because Tauri, at build time, adds the
+sha256 of every inline `<script>` in each HTML file and of every `.js` file in `out/` to
+`script-src` (tauri-codegen `embedded_assets.rs`, `context.rs`); adding `'unsafe-inline'` would
+gain nothing and lose the protection. `style-src` keeps `'unsafe-inline'` (React `style`
+props, the SVG markup's `style` attributes, Next's `<style>`), so
+`dangerousDisableAssetCspModification: ["style-src"]` stops Tauri from adding a style nonce:
+a nonce would make the browser ignore `'unsafe-inline'`. `connect-src` and `img-src` allow
+any `https:` plus `http://localhost:*` / `http://127.0.0.1:*`, because a teacher types their
+own AI endpoint, Ollama address, past-paper source or Mentor test origin, and the settings
+validators accept exactly https anywhere or http on localhost (`src/ai/providers.ts` custom,
+`src/pastpapers/config.ts`, `src/ai/mentorOrigin.ts`; `http://[::1]` can't be written in a
+CSP, so a bank source on `[::1]` is refused). `ipc: http://ipc.localhost` is Tauri's own IPC.
+`object-src`, `frame-src` and `form-action` are `'none'`. Tauri sends the header on HTML
+responses only and only in a built app: `npm run desktop:dev` loads `localhost:3000` without
+it, so a policy breakage shows only in a build. Check one without a Mac: `npm run build &&
+node scripts/csp-verify.mjs` (WebKit + Chromium against `scripts/csp-serve.mjs`, which
+rebuilds Tauri's header and reports what is blocked). A new kind of load (a CDN font, a
+remote script, an iframe, `eval` in a new dependency) needs the policy changed here and in
+`src-tauri/tauri.conf.json`, or it is silently blocked in the desktop app.
 
 **Version** is `package.json`, synced into `tauri.conf.json` and `Cargo.toml` by
 `scripts/sync-version.mjs` on `npm version`. **Signing**: macOS is Developer ID + notarised
