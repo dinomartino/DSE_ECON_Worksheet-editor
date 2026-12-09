@@ -353,3 +353,47 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(renderPane()).toBe('');
   });
 });
+
+describe('notes grounding (k-0806)', () => {
+  const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+  function grounded(text: string, receipt?: { status: 'used' | 'off'; passages: number }) {
+    const client = scriptedClient([() => ({ text, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, ...(receipt ? { grounding: receipt } : {}) })]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    return client;
+  }
+
+  it('Draft: the message and the key point go as the search; a receipt with passages shows "Grounded in your notes (N)"', async () => {
+    const { empty } = setup([]);
+    const tagged = { ...empty, tags: ['C.ped'] };
+    useWorksheetStore.getState().replaceWorksheet({ ...useWorksheetStore.getState().worksheet, questions: [question(useWorksheetStore.getState().worksheet.questions[0].id), tagged] });
+    const client = grounded(MC_DRAFT, { status: 'used', passages: 3 });
+    openQuestionChat(tagged.id, 'draft');
+    await say('A question on elasticity');
+    expect(client.requests[0].grounding?.query).toContain('A question on elasticity');
+    expect(client.requests[0].grounding?.keyPoints).toEqual(['C.ped']);
+    expect(lastAi()).toMatchObject({ status: 'done', grounded: 3 });
+    expect(renderPane()).toContain(EN.groundedInNotes.en(3));
+  });
+
+  it('Modify: the message and the question as it stands go as the search', async () => {
+    const { full } = setup([]);
+    const client = grounded(MODIFY, { status: 'used', passages: 2 });
+    openQuestionChat(full.id, 'modify');
+    await say('Make it harder');
+    const query = client.requests[0].grounding?.query ?? '';
+    expect(query).toContain('Make it harder');
+    expect(query).toContain('Which is a free good?');
+  });
+
+  it('no receipt, or one that ran without notes: no line, the turn exactly as before', async () => {
+    for (const receipt of [undefined, { status: 'off' as const, passages: 0 }]) {
+      const { empty } = setup([]);
+      grounded(MC_DRAFT, receipt);
+      openQuestionChat(empty.id, 'draft');
+      await say('A question on demand for rice');
+      expect(lastAi().grounded).toBeUndefined();
+      expect(renderPane()).not.toContain('data-grounded');
+      useQuestionChat.getState().close();
+    }
+  });
+});

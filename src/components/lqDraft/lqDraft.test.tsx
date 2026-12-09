@@ -251,3 +251,39 @@ describe('✦ Draft an LQ: Add', () => {
     notify.mockRestore();
   });
 });
+
+describe('✦ Draft an LQ: notes grounding (k-0806)', () => {
+  const used = (text: string) => () => ({ text, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, grounding: { status: 'used' as const, passages: 4 } });
+
+  it("Mentor's closest key points lead the pick's list; the write is grounded on the picks; the review says so", async () => {
+    const { client } = setup([PICK, used(DRAFT()) as never]);
+    const sent: string[][] = [];
+    Object.assign(client, {
+      ground: async (r: { items: Array<{ key: string; text: string }> }) => {
+        sent.push(r.items.map((i) => i.text));
+        return [{ key: 'request', keyPoints: [{ code: 'J.trade', score: 0.8, notRequired: [] }, { code: 'nonsense', score: 0.5, notRequired: [] }], mcqTopics: [] }];
+      },
+    });
+    store().open();
+    store().setText('Comparative advantage between two countries');
+    await store().run();
+    expect(sent).toEqual([['Comparative advantage between two countries']]);
+    const pick = JSON.parse(client.requests[0].turns[0].content);
+    expect(pick.likelyKeyPoints.map((k: { code: string }) => k.code)).toEqual(['J.trade']);
+    expect(client.requests[0].system).toContain('likelyKeyPoints');
+    expect(client.requests[1].grounding).toEqual({ query: expect.stringContaining('Comparative advantage between two countries'), keyPoints: ['J.trade'] });
+    const state = store().state;
+    expect(state.phase === 'review' && state.review.grounded).toBe(4);
+    expect(html()).toContain(EN.groundedInNotes.en(4));
+  });
+
+  it('no ground() (the account may not): the pick request is exactly as before and no line shows', async () => {
+    const { client } = setup([PICK, DRAFT()]);
+    store().open();
+    store().setText('Comparative advantage between two countries');
+    await store().run();
+    expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
+    expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+    expect(html()).not.toContain('data-grounded');
+  });
+});

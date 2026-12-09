@@ -151,6 +151,14 @@ describe('MentorAccountCard', () => {
     expect(renderToStaticMarkup(card(SIGNED_IN))).not.toContain('data-mentor-unlimited');
   });
 
+  it('notes grounding (CONTRACT v1.10, k-0806): one line only when Mentor offers it, desktop only said so', () => {
+    const with_ = (grounding: 'on' | 'desktop_only') => card({ ...SIGNED_IN, account: { ...SIGNED_IN.account!, unlimited: true, grounding } });
+    expect(renderToStaticMarkup(with_('on'))).toContain('data-mentor-grounding="on"');
+    expect(renderToStaticMarkup(with_('desktop_only'))).toContain('works in the desktop app only');
+    expect(zh(with_('desktop_only'))).toContain('只限桌面版');
+    expect(renderToStaticMarkup(card(SIGNED_IN))).not.toContain('data-mentor-grounding');
+  });
+
   it("Mentor's v1.3 errors read in 中文 too", () => {
     const relay = (status: number, body: Record<string, unknown>) => describeHttpError('mentor', status, body, new Headers(), {});
     const cases = [

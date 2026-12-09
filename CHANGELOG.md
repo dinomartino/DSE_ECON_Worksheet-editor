@@ -46,6 +46,13 @@ a version heading is edited afterwards.
   watermark, on screen, in print, PDF and Word, while every other page keeps it. Papers you
   already have look the same: the tick starts on.
   <!-- zh: **Mock 試卷封面可不印浮水印。** 「頁面設定 → 封面」的封面選項新增 **封面印上浮水印**，「頁面 → 浮水印」新增 **在封面列印**（同一設定）。取消剔選後，封面在屏幕、列印、PDF 及 Word 都不會有浮水印，其他頁面照常顯示。已有的試卷不變：此選項預設為剔選。 -->
+- **Admin accounts can use their DSEcon Mentor teaching notes (desktop app, when Mentor turns it on).** On an
+  account Mentor allows, Draft this question, Modify this question, Regenerate explanation and Draft an LQ are written
+  with passages from your notes on Mentor, and say **Grounded in your notes (N)** when they were. Check syllabus
+  coverage and ✦ Tag topics get Mentor's closest key points and past-paper topics as hints, and Tag shows **Mentor
+  suggests** beside the AI's pick. The notes stay on Mentor: the editor never receives them. Every other account, and
+  every own API key, works exactly as before.
+  <!-- zh: **管理員帳戶可使用自己在 DSEcon Mentor 的教學筆記（桌面版，須 Mentor 開啟）。** 在 Mentor 允許的帳戶上，「擬寫此題」、「修改此題」、「重新產生解釋」及「草擬 LQ」會參考你在 Mentor 上的筆記撰寫，並顯示 **已參考你的筆記（N）**。「檢查課程覆蓋」及「✦ 標記課題」會以 Mentor 找到最接近的課題要點及歷屆試題課題作參考，標記時並在 AI 建議旁顯示 **Mentor 建議**。筆記只留在 Mentor，編輯器不會收到。其他帳戶及你自己的 API key 一切如常。 -->
 - **Admin accounts show unlimited credits.** Signed in with a DSEcon Mentor admin account, Settings → AI and the AI chip
   say **Admin account: unlimited credits** instead of a balance (which read 0 before the first job), with no Buy
   credits and no "running low" warning. Jobs on such an account were never refused for credits.

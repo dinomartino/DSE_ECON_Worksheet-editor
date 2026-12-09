@@ -146,3 +146,39 @@ describe('write.explanation', () => {
     expect(plain(q2().explanation!.en)).toBe('Old: lights are shared.');
   });
 });
+
+describe('write.explanation: notes grounding (k-0806)', () => {
+  beforeEach(() => {
+    resetAiRunForTest();
+    useAiMenu.getState().close();
+    load((q) => ({ ...q, tags: ['C.ped'] }));
+  });
+  afterEach(() => {
+    resetAiRunForTest();
+    registerVerb(makeRegenerateExplanationVerb());
+  });
+
+  function installWith(receipt?: { status: 'used' | 'none'; passages: number }) {
+    const client = scriptedClient([(req) => ({ text: cannedReply(req) as string, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, ...(receipt ? { grounding: receipt } : {}) })]);
+    registerVerb(makeRegenerateExplanationVerb(async () => ({ ok: true, deps: { client, preset: { ...presetFor('gemini'), concurrency: 1 }, model: 'fake', glossary: null } })));
+    return client;
+  }
+
+  it('searches with the stem, the options and the key, and the key points its tags name', async () => {
+    const client = installWith({ status: 'used', passages: 2 });
+    const outcome = await run();
+    const ask = client.requests[0].grounding!;
+    expect(ask.keyPoints).toEqual(['C.ped']);
+    expect(ask.query).toMatch(/Answer: [A-D]/);
+    expect(outcome.summary).toBe('2 new explanations: compare each with the old one, then Accept · grounded in your notes (2)');
+  });
+
+  it('a receipt without passages, or none: the bar says exactly what it said before', async () => {
+    for (const receipt of [undefined, { status: 'none' as const, passages: 0 }]) {
+      resetAiRunForTest();
+      installWith(receipt);
+      const outcome = await run();
+      expect(outcome.summary).toBe('2 new explanations: compare each with the old one, then Accept');
+    }
+  });
+});
