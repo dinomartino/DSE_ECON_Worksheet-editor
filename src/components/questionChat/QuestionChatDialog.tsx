@@ -24,7 +24,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
 import { chatQuestionNow, nextMode, useQuestionChat, type AiTurn, type ChatSession, type ChatTurn } from './chatStore';
 
-type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
+export type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
 
 /**
  * The question chat (u-x2xl): the teacher's messages and the AI's replies, each reply a card
@@ -35,7 +35,8 @@ type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
  */
 export function QuestionChatDialog() {
   const session = useQuestionChat((s) => s.session);
-  if (!session) return null;
+  // Draft this question lives in the editor's ✦ Write tab (u-cq0j, `DraftPane.tsx`); this dialog is Modify's.
+  if (!session || session.brief) return null;
   return <Body session={session} />;
 }
 
@@ -109,13 +110,14 @@ function Turns({ session, question, m }: { session: ChatSession; question: ChatQ
   );
 }
 
-function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
+/** One turn of the chat: the teacher's message, or the AI's reply with its proposal card (also the ✦ Write tab's Draft pane, u-cq0j). */
+export function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
   if (turn.who === 'teacher') {
     return (
       <div className="flex justify-end" data-turn="teacher">
         <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent-soft px-3 py-2 text-[14px] leading-relaxed text-ink">
           <span className="sr-only">{m.you}: </span>
-          {turn.text}
+          {turn.text || <span className="text-ink-muted">{m.fromSettings}</span>}
         </p>
       </div>
     );
@@ -167,7 +169,14 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
   return (
     <div className="flex items-start gap-2" data-turn="ai" data-status={turn.status} data-outcome={turn.outcome}>
       <SparkleIcon size={14} className="mt-1 shrink-0 text-accent" />
-      <div className="min-w-0 flex-1">{body}</div>
+      <div className="min-w-0 flex-1">
+        {turn.followed?.length ? (
+          <p className="mb-1 text-[12px] leading-snug text-ink-subtle" data-followed={turn.followed.length}>
+            {m.followed(turn.followed.join(' · '))}
+          </p>
+        ) : null}
+        {body}
+      </div>
     </div>
   );
 }

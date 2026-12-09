@@ -95,6 +95,22 @@ describe('Draft', () => {
     expect(payload(client)).toMatchObject({ task: 'draft', type: 'mc', languages: ['en'], message: 'A question on demand shifters', notes: [{ where: 'Stem', en: 'demand for rice' }] });
   });
 
+  it('sends the ✦ Write tab’s settings as "brief", only what says something; none without them (u-cq0j)', async () => {
+    const q = createMcqQuestion();
+    const cq = readChatQuestion(paperOf(q), q.id, 'bilingual')!;
+    const plainRun = deps([JSON.stringify(MC_DRAFT)]);
+    await draftOnce(cq, ask('demand'), setting, plainRun.deps, new AbortController().signal);
+    expect(payload(plainRun.client)).not.toHaveProperty('brief');
+
+    const { client, deps: d } = deps([JSON.stringify(MC_DRAFT)]);
+    const brief = { level: 'same' as const, form: 'any' as const, marks: 9, references: [{ label: 'DSE2019/P1/Q12', text: { en: 'Which…\nKey: B', zh: '下列…' } }] };
+    await draftOnce(cq, ask(''), { ...setting, brief }, d, new AbortController().signal);
+    // MC: no marks; "same" and "any" say nothing.
+    expect(payload(client).brief).toEqual({ references: [{ label: 'DSE2019/P1/Q12', en: 'Which…\nKey: B', zh: '下列…' }] });
+    expect(payload(client).message).toBe('');
+    expect(client.requests[0].system).toContain('"brief", when present');
+  });
+
   it('asks again when a draft fails a hard check, and gives up after the second', async () => {
     const q = createMcqQuestion();
     const cq = readChatQuestion(paperOf(q), q.id, 'en')!;

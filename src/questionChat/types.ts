@@ -85,3 +85,29 @@ export interface ChatQuestion {
   /** Pictures, diagrams, tables and sources already in it (kept by Draft). */
   figures: number;
 }
+
+/** A question the teacher picked to follow (Past papers · My questions, or a real long question found for them), as text. */
+export interface ReferenceText {
+  /** "DSE2019/P1/Q12", or the teacher's paper and number. */
+  label: string;
+  /** Its words in the paper's languages (a language it lacks is left out). */
+  text: Partial<Record<Side, string>>;
+}
+
+/**
+ * What the teacher set in the ✦ Write tab for drafting this question (u-cq0j): prefilled from
+ * the question and the paper, every part editable, none required. The message overrides it.
+ */
+export interface DraftBrief {
+  /** The EDB key point it is on, "C3 · Price elasticity of demand"; absent = the AI reads it from the words and references. */
+  keyPoint?: string;
+  level: 'easier' | 'same' | 'harder';
+  /** MC: plain options or a combination item (statements); 'any' = the AI's choice. */
+  form: 'any' | 'plain' | 'combination';
+  /** A long question's total, exactly; absent = the paper's usual. */
+  marks?: number;
+  /** A long question's number of parts; absent = the AI's choice. */
+  parts?: number;
+  /** Questions to follow (style and idea, never copied). */
+  references: ReferenceText[];
+}

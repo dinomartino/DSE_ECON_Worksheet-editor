@@ -24,8 +24,9 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 });
 
 const { useWorksheetStore } = await import('@/store/worksheetStore');
-const { setQuestionChatEnv, useQuestionChat, openQuestionChat } = await import('./chatStore');
+const { setQuestionChatEnv, useQuestionChat, openQuestionChat, draftSessionFor, MAX_REFS } = await import('./chatStore');
 const { QuestionChatDialog } = await import('./QuestionChatDialog');
+const { DraftPane } = await import('./DraftPane');
 const { draftVerb, modifyVerb, chipPreselect } = await import('@/assist/verbs/questionChat');
 const { buildCommands } = await import('@/components/editor/commands');
 const { menuGroups } = await import('@/components/ai/aiMenuModel');
@@ -75,6 +76,13 @@ async function say(text: string) {
   await settle();
 }
 
+/** The ✦ Write tab's Draft pane for the open draft session, rendered. */
+function renderPane(): string {
+  const session = draftSessionFor(useQuestionChat.getState().session, useWorksheetStore.getState().worksheet.id);
+  if (!session?.brief) return '';
+  return renderToStaticMarkup(<DraftPane session={{ ...session, brief: session.brief }} />);
+}
+
 const aiTurns = () => (useQuestionChat.getState().session?.turns ?? []).filter((t) => t.who === 'ai');
 const lastAi = () => aiTurns().at(-1)!;
 const question = (id: string) => useWorksheetStore.getState().worksheet.questions.find((q) => q.id === id)!;
@@ -120,7 +128,9 @@ describe('the chat', () => {
     expect(lastAi()).toMatchObject({ status: 'done', outcome: 'open', mode: 'draft' });
     expect(useWorksheetStore.getState().worksheet).toBe(before);
 
-    const html = renderToStaticMarkup(<QuestionChatDialog />);
+    // Draft lives in the ✦ Write tab (u-cq0j): no dialog over the paper, the proposal in the pane.
+    expect(renderToStaticMarkup(<QuestionChatDialog />)).toBe('');
+    const html = renderPane();
     expect(html).toContain('data-print-hide');
     expect(html).toContain('data-proposal="draft"');
     expect(html).toContain('data-chat-accept');
@@ -202,5 +212,144 @@ describe('the chat', () => {
     openQuestionChat(empty.id, 'draft');
     expect(useQuestionChat.getState().session).toBeNull();
     useWorksheetStore.setState({ readOnly: false });
+  });
+});
+
+describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
+  const ref = (id: string) => ({
+    id,
+    label: `DSE2019/P1/Q${id}`,
+    stem: { en: 'Which of the following raises the demand for pork?', zh: '' },
+    statements: [],
+    options: [{ en: 'A', zh: '' }, { en: 'B', zh: '' }, { en: 'C', zh: '' }, { en: 'D', zh: '' }],
+    answerIndex: 1,
+    hasFigure: false,
+  });
+
+  it('opens with no dialog, the settings filled in from the question, and asks the sidebar for its tab', () => {
+    const { empty } = setup([]);
+    const opens = useQuestionChat.getState().draftOpens;
+    useWorksheetStore.getState().commit((ws) => ({
+      ...ws,
+      questions: ws.questions.map((q) => (q.id === empty.id && q.type === 'mcq' ? { ...q, tags: ['C.ped'], statements: [bi('One'), bi('Two')] } : q)),
+    }));
+    openQuestionChat(empty.id, 'draft');
+    const session = useQuestionChat.getState().session!;
+    expect(session.brief).toEqual({ keyPoint: 'C.ped', level: 'same', form: 'combination', refs: [], examples: true });
+    expect(useQuestionChat.getState().draftOpens).toBe(opens + 1);
+    expect(renderToStaticMarkup(<QuestionChatDialog />)).toBe('');
+    const html = renderPane();
+    expect(html).toContain('data-draft-settings');
+    expect(html).toContain('data-draft-keypoint="C.ped"');
+    expect(html).toContain('data-draft-setting="form"');
+    expect(html).not.toContain('data-draft-setting="marks"');
+    expect(html).toContain('data-draft-add-ref');
+  });
+
+  it('Draft with an empty box writes from the settings: key point, level, form and references go with the request', async () => {
+    const { empty, client } = setup([MC_DRAFT]);
+    useWorksheetStore.getState().commit((ws) => ({ ...ws, questions: ws.questions.map((q) => (q.id === empty.id ? { ...q, tags: ['C.ped'] } : q)) }));
+    openQuestionChat(empty.id, 'draft');
+    useQuestionChat.getState().setBrief({ level: 'harder', form: 'plain' });
+    expect(useQuestionChat.getState().addRef(ref('12') as never)).toBe(true);
+    await say('');
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.message).toBe('');
+    expect(sent.brief).toMatchObject({ keyPoint: expect.stringMatching(/^C\.ped · \S/), level: 'harder', form: 'plain', references: [{ label: 'DSE2019/P1/Q12', en: expect.stringContaining('Key: B') }] });
+    expect(lastAi()).toMatchObject({ mode: 'draft', outcome: 'open', followed: ['DSE2019/P1/Q12'] });
+    expect(renderPane()).toContain(EN.fromSettings.en);
+    useQuestionChat.getState().accept(lastAi().id);
+    expect(question(empty.id).id).toBe(empty.id);
+    expect(plain((question(empty.id) as McqQuestion).options[0].text.en)).toBe('A rise in income.');
+    // After an accept the next message modifies: an empty box no longer sends.
+    useQuestionChat.getState().setText('');
+    useQuestionChat.getState().send();
+    expect(client.requests).toHaveLength(1);
+  });
+
+  it('references: none twice, at most three, each removable', () => {
+    const { empty } = setup([]);
+    openQuestionChat(empty.id, 'draft');
+    const store = useQuestionChat.getState();
+    expect(store.addRef(ref('1') as never)).toBe(true);
+    expect(store.addRef(ref('1') as never)).toBe(true);
+    expect(store.addRef(ref('2') as never)).toBe(true);
+    expect(store.addRef(ref('3') as never)).toBe(true);
+    expect(store.addRef(ref('4') as never)).toBe(false);
+    expect(useQuestionChat.getState().session!.brief!.refs.map((r) => r.id)).toEqual(['1', '2', '3']);
+    expect(MAX_REFS).toBe(3);
+    store.removeRef('2');
+    expect(useQuestionChat.getState().session!.brief!.refs.map((r) => r.id)).toEqual(['1', '3']);
+  });
+
+  it('a long question: its marks and parts are the settings, and real long questions on its key point go as examples, never itself', async () => {
+    const lq: StructuredQuestion = {
+      ...createStructuredQuestion(),
+      tags: ['C.intervention'],
+      blocks: [createParagraphBlock(bi('A rent ceiling is set.'))],
+      parts: [
+        { ...createPart(), blocks: [createParagraphBlock(bi('Explain the shortage.'))], marks: 3 },
+        { ...createPart(), blocks: [createParagraphBlock(bi('Explain ONE effect.'))], marks: 4 },
+      ],
+    };
+    const LQ_DRAFT = JSON.stringify({
+      stem: { en: 'A rent ceiling is set below the equilibrium rent.', zh: '' },
+      statements: [],
+      options: [],
+      answer: 0,
+      explanation: { en: '', zh: '' },
+      parts: [
+        { stem: { en: 'Explain why a shortage arises.', zh: '' }, marks: 3, answer: { en: 'Qd > Qs.', zh: '' }, points: [{ text: { en: 'Qd rises', zh: '' }, marks: 1 }, { text: { en: 'Qs falls', zh: '' }, marks: 2 }] },
+        { stem: { en: 'Explain ONE effect on landlords.', zh: '' }, marks: 5, answer: { en: 'Lower income.', zh: '' }, points: [{ text: { en: 'Income falls', zh: '' }, marks: 5 }] },
+      ],
+      summary: { en: 'Wrote it.', zh: '' },
+    });
+    const { client } = setup([LQ_DRAFT]);
+    useWorksheetStore.getState().replaceWorksheet({ ...createWorksheet(), questions: [lq] });
+    const asked: unknown[] = [];
+    const example = {
+      id: 'DSE2016/P2/Q9',
+      from: 'bank',
+      label: 'DSE2016/P2/Q9',
+      marks: 6,
+      question: { ...createStructuredQuestion(), blocks: [createParagraphBlock(bi('Rent control in a city.'))], parts: [{ ...createPart(), blocks: [createParagraphBlock(bi('Explain ONE problem.'))], marks: 6 }] },
+    };
+    setQuestionChatEnv({
+      resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }),
+      examples: async (keyPoints, marks, opts) => {
+        asked.push({ keyPoints, marks, exclude: [...opts.exclude] });
+        return [example as never];
+      },
+    });
+    openQuestionChat(lq.id, 'draft');
+    expect(useQuestionChat.getState().session!.brief).toMatchObject({ keyPoint: 'C.intervention', marks: 7, parts: 2, examples: true });
+    const html = renderPane();
+    expect(html).toContain('data-draft-setting="marks"');
+    expect(html).toContain('data-draft-setting="parts"');
+    expect(html).toContain('data-draft-examples');
+    useQuestionChat.getState().setBrief({ marks: 8 });
+    await say('');
+    await settle();
+    const ws = useWorksheetStore.getState().worksheet;
+    expect(asked).toEqual([{ keyPoints: ['C.intervention'], marks: 8, exclude: [`mine:${ws.id}/${lq.id}`] }]);
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.marks).toBeUndefined();
+    expect(sent.brief).toMatchObject({ marks: 8, parts: 2, references: [{ label: 'DSE2016/P2/Q9', en: expect.stringContaining('Rent control') }] });
+    expect(lastAi()).toMatchObject({ outcome: 'open', followed: ['DSE2016/P2/Q9'] });
+    useQuestionChat.getState().accept(lastAi().id);
+    expect((question(lq.id) as StructuredQuestion).parts.map((p) => p.marks)).toEqual([3, 5]);
+
+    // Turned off: no examples are looked for.
+    openQuestionChat(lq.id, 'draft');
+    useQuestionChat.getState().setBrief({ examples: false });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('Modify this question still opens its own dialog, with no settings', () => {
+    const { full } = setup([]);
+    openQuestionChat(full.id, 'modify');
+    expect(useQuestionChat.getState().session!.brief).toBeUndefined();
+    expect(renderToStaticMarkup(<QuestionChatDialog />)).toContain('data-question-chat');
+    expect(renderPane()).toBe('');
   });
 });

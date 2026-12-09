@@ -5,7 +5,12 @@ import { PAPER_NAME } from '@/generate/prompt';
 import { recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
-import type { Worksheet } from '@/model/types';
+import type { LqExample } from '@/lqDraft/types';
+import { questionMarks } from '@/model/marks';
+import type { Question, Worksheet } from '@/model/types';
+import { keyPointOfTags } from '@/components/studio/studioView';
+import { lookupCode } from '@/syllabus';
+import type { SourceQuestion } from '@/questionStudio/types';
 import {
   applyDraft,
   applyModify,
@@ -20,7 +25,10 @@ import {
   type ChatProposal,
   type ChatQuestion,
   type ChatResult,
+  type DraftBrief,
   type DraftSetting,
+  referenceOfExample,
+  referenceOfSource,
 } from '@/questionChat';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useAppDialogs } from '@/store/appDialogs';
@@ -40,6 +48,7 @@ export type Outcome = 'open' | 'accepted' | 'discarded' | 'stale' | 'replaced';
 export interface TeacherTurn {
   id: string;
   who: 'teacher';
+  /** '' = Draft pressed with an empty box: written from the ✦ Write tab's settings alone (u-cq0j). */
   text: string;
 }
 
@@ -62,9 +71,34 @@ export interface AiTurn {
   /** The question as Modify read it then: the card shows its texts beside the changes. */
   question?: ChatQuestion;
   undo?: { run(): void; live(): boolean };
+  /** The questions it was asked to follow: the teacher's references, then real long questions found for them. */
+  followed?: string[];
 }
 
 export type ChatTurn = TeacherTurn | AiTurn;
+
+/**
+ * Draft this question's settings in the ✦ Write tab (u-cq0j): prefilled from the question and
+ * the paper (`briefFor`), every one editable, none required; sent with each draft request.
+ */
+export interface PanelBrief {
+  /** The EDB key point (a code like 'C3') from the question's tags or kept by the teacher; absent = the AI reads it. No picker (u-lm1c). */
+  keyPoint?: string;
+  level: DraftBrief['level'];
+  /** MC only. */
+  form: DraftBrief['form'];
+  /** LQ: the total, exactly; absent = the paper's usual. */
+  marks?: number;
+  /** LQ: how many parts; absent = the AI's choice. */
+  parts?: number;
+  /** The teacher's references (Past papers · My questions), in the order picked. */
+  refs: SourceQuestion[];
+  /** LQ with a key point: real long questions on it (the bank's and the teacher's own, k-0797) are sent as examples. */
+  examples: boolean;
+}
+
+/** References a draft request takes (each is a whole question of words). */
+export const MAX_REFS = 3;
 
 export interface ChatSession {
   questionId: string;
@@ -72,11 +106,15 @@ export interface ChatSession {
   /** The row it was opened from. */
   opened: ChatMode;
   turns: ChatTurn[];
+  /** Draft this question in the ✦ Write tab (u-cq0j): its settings. Absent = the Modify dialog. */
+  brief?: PanelBrief;
 }
 
-/** What the store needs from the app: the AI client and the glossary. Swapped in tests. */
+/** What the store needs from the app: the AI client and the glossary, and real long questions to follow. Swapped in tests. */
 export interface QuestionChatEnv {
   resolve(): Promise<{ ok: true; deps: ChatDeps } | { ok: false; error: AiErrorInfo }>;
+  /** Real long questions on these key points (k-0797's finder: the Past paper bank's and the teacher's own), never `exclude`. */
+  examples?(keyPoints: string[], marks: number | undefined, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
 }
 
 export const liveQuestionChatEnv: QuestionChatEnv = {
@@ -91,6 +129,10 @@ export const liveQuestionChatEnv: QuestionChatEnv = {
     } catch {
       return { ok: false, error: aiErrorInfo('notConfigured', provider) };
     }
+  },
+  async examples(keyPoints, marks, opts) {
+    const [{ findExamples }, { liveLqDraftEnv }] = await Promise.all([import('@/lqDraft'), import('@/components/lqDraft/lqDraftStore')]);
+    return findExamples({ bank: liveLqDraftEnv.bank, own: liveLqDraftEnv.own }, keyPoints, marks, opts);
   },
 };
 
@@ -112,6 +154,47 @@ export function chatQuestionNow(questionId: string): ChatQuestion | null {
 export function draftSetting(ws: Worksheet): DraftSetting & { answerSpace: boolean } {
   const recipe = recipeFor(ws);
   return { paper: PAPER_NAME[recipe.paper], ...(recipe.structured ? { marks: recipe.marks } : {}), answerSpace: recipe.answerSpace };
+}
+
+/** The key point a question's tags name: the question's own, else its parts' (a long question tags per part). */
+function keyPointOf(question: Question): string | undefined {
+  const own = keyPointOfTags(question.tags);
+  if (own || question.type !== 'structured') return own;
+  for (const part of question.parts) {
+    const code = keyPointOfTags(part.tags);
+    if (code) return code;
+  }
+  return undefined;
+}
+
+const hasWords = (blocks: Question['blocks'] | undefined) => (blocks ?? []).some((b) => b.kind !== 'paragraph' || b.text.en.length > 0 || b.text.zh.length > 0);
+
+/**
+ * Draft this question's settings as the question and paper already say them (u-cq0j): its key
+ * point from its tags; MC: combination when it has statements; LQ: its marks and the parts it
+ * has once they hold something. The rest is left to the teacher or the AI.
+ */
+export function briefFor(question: Question): PanelBrief {
+  const brief: PanelBrief = { level: 'same', form: 'any', refs: [], examples: true };
+  const keyPoint = keyPointOf(question);
+  if (keyPoint) brief.keyPoint = keyPoint;
+  if (question.type === 'mcq') {
+    if (question.statements?.length) brief.form = 'combination';
+  } else if (question.type === 'structured') {
+    const marks = questionMarks(question);
+    if (marks > 0) brief.marks = marks;
+    const used = question.parts.filter((p) => (p.marks ?? 0) > 0 || hasWords(p.blocks)).length;
+    if (used > 0) brief.parts = used;
+  }
+  return brief;
+}
+
+/** "C3 · Price elasticity of demand" in the paper's first language, for the request. */
+export function keyPointLine(code: string, side: 'en' | 'zh'): string {
+  const hit = lookupCode(code);
+  const name = hit ? (hit.point ?? hit.keyPoint) : undefined;
+  const words = name ? name[side] || name.en : '';
+  return words ? `${code} · ${words}` : code;
 }
 
 const proposalOf = (turn: ChatTurn | undefined): ChatProposal | undefined =>
@@ -151,11 +234,23 @@ export function historyOf(turns: readonly ChatTurn[]): ChatExchange[] {
   return out;
 }
 
+/** Whether an empty box may be sent: Draft in the ✦ Write tab writes from its settings alone. */
+export function sendsEmpty(session: ChatSession, question: ChatQuestion | null): boolean {
+  return session.brief !== undefined && nextMode(session, question) === 'draft';
+}
+
 interface Store {
   session: ChatSession | null;
   /** The composer's text, kept while the chat is open. */
   text: string;
-  open(questionId: string, mode: ChatMode): void;
+  /** Bumped each time Draft this question opens: the sidebar turns to its ✦ Write tab (u-cq0j). */
+  draftOpens: number;
+  open(questionId: string, mode: ChatMode, brief?: PanelBrief): void;
+  /** Changes Draft's settings (u-cq0j); the next request takes them. */
+  setBrief(patch: Partial<PanelBrief>): void;
+  /** Adds a reference (none twice, at most `MAX_REFS`); false when it is full. */
+  addRef(source: SourceQuestion): boolean;
+  removeRef(id: string): void;
   setText(text: string): void;
   /** Sends the composer's text. */
   send(): void;
@@ -166,6 +261,37 @@ interface Store {
   discard(turnId: string): void;
   undo(turnId: string): void;
   close(): void;
+}
+
+/**
+ * The settings as the request takes them: the key point named, the references as words, and
+ * for a long question with a key point, real long questions on it (k-0797's finder; none when
+ * the bank cannot be read). Never this question itself.
+ */
+async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksheet, signal: AbortSignal): Promise<{ brief: DraftBrief; followed: string[] }> {
+  const sides = question.paperSides;
+  const references = panel.refs.slice(0, MAX_REFS).map((source) => referenceOfSource(source, sides));
+  const followed = panel.refs.slice(0, MAX_REFS).map((source) => source.label);
+  if (!question.mc && panel.examples && panel.keyPoint && env.examples) {
+    try {
+      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude: new Set([`mine:${ws.id}/${question.questionId}`]) });
+      for (const example of found) {
+        references.push(referenceOfExample(example, sides));
+        followed.push(example.label);
+      }
+    } catch {
+      // The bank or the library could not be read: the draft goes without them.
+    }
+  }
+  const brief: DraftBrief = {
+    level: panel.level,
+    form: question.mc ? panel.form : 'any',
+    references: references.filter((r) => Object.keys(r.text).length > 0),
+    ...(panel.keyPoint ? { keyPoint: keyPointLine(panel.keyPoint, sides[0] ?? 'en') } : {}),
+    ...(!question.mc && panel.marks ? { marks: panel.marks } : {}),
+    ...(!question.mc && panel.parts ? { parts: panel.parts } : {}),
+  };
+  return { brief, followed };
 }
 
 let controller: AbortController | null = null;
@@ -222,7 +348,11 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (mode === 'modify' && question.rewrite) {
         result = await modifyOnce(question.rewrite, ask, resolved.deps, own.signal, previous?.kind === 'modify' ? previous : undefined);
       } else {
-        result = await draftOnce(question, ask, draftSetting(paper().worksheet), resolved.deps, own.signal, previous?.kind === 'draft' ? previous.draft : undefined);
+        const ws = paper().worksheet;
+        const brief = s.brief ? await briefToSend(s.brief, question, ws, own.signal) : undefined;
+        if (brief?.followed.length) patchTurn(turnId, { followed: brief.followed });
+        const setting = { ...draftSetting(ws), ...(brief ? { brief: brief.brief } : {}) };
+        result = await draftOnce(question, ask, setting, resolved.deps, own.signal, previous?.kind === 'draft' ? previous.draft : undefined);
       }
     } catch (error) {
       if (controller !== own) return;
@@ -243,21 +373,45 @@ export const useQuestionChat = create<Store>((set, get) => {
   return {
     session: null,
     text: '',
+    draftOpens: 0,
 
-    open(questionId, mode) {
+    open(questionId, mode, brief) {
       const store = paper();
       if (store.readOnly || !store.worksheet.questions.some((q) => q.id === questionId)) return;
       controller?.abort();
       controller = null;
-      set({ session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [] }, text: '' });
+      set((st) => ({
+        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], ...(brief ? { brief } : {}) },
+        text: '',
+        draftOpens: brief ? st.draftOpens + 1 : st.draftOpens,
+      }));
     },
 
     setText: (text) => set({ text }),
 
+    setBrief(patch) {
+      set((st) => (st.session?.brief ? { session: { ...st.session, brief: { ...st.session.brief, ...patch } } } : st));
+    },
+
+    addRef(source) {
+      const brief = get().session?.brief;
+      if (!brief) return false;
+      if (brief.refs.some((r) => r.id === source.id)) return true;
+      if (brief.refs.length >= MAX_REFS) return false;
+      get().setBrief({ refs: [...brief.refs, source] });
+      return true;
+    },
+
+    removeRef(id) {
+      const brief = get().session?.brief;
+      if (brief) get().setBrief({ refs: brief.refs.filter((r) => r.id !== id) });
+    },
+
     send() {
       const s = get().session;
       const text = get().text.trim();
-      if (!s || !text || busy()) return;
+      if (!s || busy()) return;
+      if (!text && !sendsEmpty(s, chatQuestionNow(s.questionId))) return;
       const history = historyOf(s.turns);
       set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text }] }, text: '' });
       void ask({ message: text, history });
@@ -331,7 +485,19 @@ export const useQuestionChat = create<Store>((set, get) => {
   };
 });
 
-/** What every door calls: the chat for this question (the store reads the paper itself). */
+/**
+ * What every door calls: the chat for this question (the store reads the paper itself). Draft
+ * opens in the editor's ✦ Write tab with its settings filled in from the question (u-cq0j);
+ * Modify opens its dialog.
+ */
 export function openQuestionChat(questionId: string, mode: ChatMode): void {
-  useQuestionChat.getState().open(questionId, mode);
+  if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
+  const question = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === questionId);
+  if (!question) return;
+  useQuestionChat.getState().open(questionId, 'draft', briefFor(question));
+}
+
+/** Draft this question in the ✦ Write tab, for the paper open now (u-cq0j). */
+export function draftSessionFor(session: ChatSession | null, worksheetId: string): ChatSession | null {
+  return session?.brief && session.worksheetId === worksheetId ? session : null;
 }

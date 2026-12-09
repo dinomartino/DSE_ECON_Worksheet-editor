@@ -5,6 +5,7 @@
  */
 export { applyDraft, applyModify, type ApplyResult } from './apply';
 export { baselineOf, figuresOf, readChatQuestion } from './context';
-export { DRAFT_MARKER, MODIFY_MARKER, QUESTION_CHAT_PROMPT_VERSION, buildDraftRequest, buildModifyRequest, type DraftSetting } from './prompt';
+export { DRAFT_MARKER, MODIFY_MARKER, QUESTION_CHAT_PROMPT_VERSION, buildDraftRequest, buildModifyRequest, briefPayload, type DraftSetting } from './prompt';
 export { draftOnce, modifyOnce } from './run';
 export type * from './types';
+export { referenceOfExample, referenceOfSource, sourceText } from './references';

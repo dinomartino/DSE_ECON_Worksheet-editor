@@ -72,7 +72,7 @@ function makeVerb(mode: ChatMode, order: number): AiVerb {
       const [questionId] = chatTargets(ctx);
       if (questionId) openQuestionChat(questionId, mode === 'modify' && !chatQuestionNow(questionId)?.rewrite ? 'draft' : mode);
       dismissOpenedBar(id);
-      return { kind: 'nothing', summary: words().opened };
+      return { kind: 'nothing', summary: mode === 'draft' || !chatQuestionNow(questionId ?? '')?.rewrite ? words().openedPanel : words().opened };
     },
   };
 }

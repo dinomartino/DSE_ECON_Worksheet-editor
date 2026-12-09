@@ -8,7 +8,7 @@ import { codecKey, glossaryLines, type Codecs } from '@/rewrite/prompt';
 import { marksOf } from '@/rewrite/marks';
 import type { RewriteQuestion } from '@/rewrite/types';
 import { encodeRuns } from '@/translate/wire';
-import type { ChatAsk, ChatQuestion, ModifyProposal } from './types';
+import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types';
 
 /**
  * The two chat requests (u-x2xl), one JSON payload each, flat schemas (no optional fields or
@@ -23,7 +23,7 @@ import type { ChatAsk, ChatQuestion, ModifyProposal } from './types';
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c1';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c2';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -67,7 +67,8 @@ export const DRAFT_RULES = [
   '5. "marks", when present, is the usual total for a long question on this paper; follow the teacher when they ask for other marks or another number of parts.',
   '6. "**bold**" is the only markup, for a word the student must not miss (**NOT**, **TWO**). Pitch the question at HKDSE (S4–S6).',
   '7. When the message cannot be done as asked (another type of question, say), write the closest question you can and say so in "summary".',
-  ...SHARED_RULES.map((rule, i) => `${i + 8}. ${rule}`),
+  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. "references" are questions the teacher picked: test the same idea in their style and shape, but never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
+  ...SHARED_RULES.map((rule, i) => `${i + 9}. ${rule}`),
 ].join('\n');
 
 export const SYSTEM_MODIFY_MC = `${DSE_STYLE_PROFILE}\n\n${MODIFY_RULES}`;
@@ -255,11 +256,26 @@ export interface DraftSetting {
   paper: string;
   /** A long question's usual total here; absent for MC. */
   marks?: { min: number; max: number };
+  /** What the teacher set in the ✦ Write tab (u-cq0j); absent = the message alone. */
+  brief?: DraftBrief;
+}
+
+/** The brief as sent: only what says something (a "same"/"any" choice is left out). */
+export function briefPayload(brief: DraftBrief, mc: boolean) {
+  return {
+    ...(brief.keyPoint ? { keyPoint: brief.keyPoint } : {}),
+    ...(brief.level !== 'same' ? { level: brief.level } : {}),
+    ...(mc && brief.form !== 'any' ? { form: brief.form } : {}),
+    ...(!mc && brief.marks ? { marks: brief.marks } : {}),
+    ...(!mc && brief.parts ? { parts: brief.parts } : {}),
+    ...(brief.references.length ? { references: brief.references.map((r) => ({ label: r.label, ...r.text })) } : {}),
+  };
 }
 
 export function buildDraftPayload(cq: ChatQuestion, ask: ChatAsk, setting: DraftSetting, glossary: string[], previous?: ItemDraft) {
   const notes = notesOf(cq);
   const table = tableOf(cq.rewrite, cq.paperSides);
+  const brief = setting.brief ? briefPayload(setting.brief, cq.mc) : undefined;
   return {
     task: 'draft',
     message: ask.message.trim(),
@@ -267,12 +283,13 @@ export function buildDraftPayload(cq: ChatQuestion, ask: ChatAsk, setting: Draft
     type: cq.mc ? 'mc' : 'long',
     paper: setting.paper,
     languages: cq.paperSides,
-    ...(!cq.mc && setting.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
+    ...(!cq.mc && setting.marks && !setting.brief?.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
     ...(notes.length ? { notes } : {}),
     ...(cq.figures ? { figures: cq.figures } : {}),
     ...(Object.keys(table).length ? { table } : {}),
     ...(glossary.length ? { glossary } : {}),
     ...(previous ? { draft: draftShape(previous) } : {}),
+    ...(brief && Object.keys(brief).length ? { brief } : {}),
   };
 }
 

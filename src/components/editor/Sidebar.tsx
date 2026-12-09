@@ -11,6 +11,7 @@ import { WritePanel } from '@/components/studio/panel/WritePanel';
 import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
 import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
+import { draftSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
 import { Inspector } from './Inspector';
 import { usePressedClick } from './pressedClick';
 import { AnswerKeyLayoutPanel } from './AnswerKeyLayoutPanel';
@@ -70,7 +71,9 @@ export function Sidebar({
   const wm = useMessages(WRITE_PANEL_MESSAGES);
   // ✦ Write (k-0516 B): the Question studio's chat for this paper, where the studio is shown
   // (a develop build; `trial.ts`). Not in the Marking scheme view: drafts go into the paper.
-  const writeOn = useStudioTrial() && !keyView;
+  // Draft this question (u-cq0j) lives there too, wherever it was opened from.
+  const draftHere = useQuestionChat((s) => draftSessionFor(s.session, worksheet.id) !== null);
+  const writeOn = (useStudioTrial() && !keyView) || draftHere;
   const [tab, setTab] = useState<Tab>(keyView ? 'layout' : 'content');
   const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank', ...(writeOn ? (['write'] as const) : [])];
   const shown: Tab = tab === 'write' && !writeOn ? 'content' : tab;
@@ -109,6 +112,28 @@ export function Sidebar({
     () =>
       useWritePanel.subscribe((state, previous) => {
         if (state.openRequest !== previous.openRequest && !lastKeyView.current) setTab('write');
+      }),
+    [],
+  );
+
+  // ✦ AI → Draft this question… (u-cq0j): its settings open in the ✦ Write tab, in any view;
+  // closing it goes back to the tab it was opened from (Edit, mostly).
+  const tabRef = useRef(tab);
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
+  const beforeDraft = useRef<Tab | null>(null);
+  useEffect(
+    () =>
+      useQuestionChat.subscribe((state, previous) => {
+        if (state.draftOpens !== previous.draftOpens && state.session?.brief) {
+          if (beforeDraft.current === null) beforeDraft.current = tabRef.current;
+          setTab('write');
+        } else if (previous.session?.brief && !state.session?.brief) {
+          const back = beforeDraft.current;
+          beforeDraft.current = null;
+          if (back && back !== 'write') setTab((current) => (current === 'write' ? back : current));
+        }
       }),
     [],
   );

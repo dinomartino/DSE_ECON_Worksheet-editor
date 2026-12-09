@@ -13,15 +13,18 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
-- **Draft or modify a question by chatting with the AI.** Select a question and press its **✦ AI**: two new
-  choices, **Draft this question…** and **Modify this question…**, open a chat. Draft writes an empty question for
-  you from what you ask (an MC question with its options, answer and explanation; a long question with its parts,
-  marks, model answers and marking points). Modify changes the question you have as you ask (its words, the MC
-  answer, a long question's marks per part and per marking point, and its answer and marking scheme). Each reply
-  shows exactly what would change; nothing is written until you press **Accept**, and **Undo** puts it back. Keep
-  chatting to refine it. It always edits the question you selected and never adds a new one. Pictures, tables and
-  diagrams already in the question stay.
-  <!-- zh: **與 AI 對話擬寫或修改題目。** 選取題目後按 **✦ AI**，新增兩個選項：**擬寫這條題目…** 及 **修改這條題目…**，會開啟對話。「擬寫」按你的要求為空白題目寫出內容（MC 題連選項、答案及解說；長題目連分題、分數、參考答案及評分要點）。「修改」按你的要求修改現有題目（文字、MC 答案、長題目每個分題及每個評分要點的分數，以及答案和評分準則）。每個回覆都會清楚顯示將會更改甚麼；你按 **接受** 前不會寫入任何內容，按 **復原** 即可還原。可繼續對話再作修改。它只會修改你選取的題目，不會新增題目；題目內已有的圖片、表格及圖表會保留。 -->
+- **Draft or modify a question with the AI.** Select a question and press its **✦ AI**: two new choices.
+  **Draft this question…** opens the **✦ Write** tab in the right sidebar with the settings for that question
+  already filled in (its key point from its topic tags, the level, MC or statements, a long question's marks and
+  parts). Change any of them, add past paper questions or your own as references, say anything else if you like,
+  and press **Draft**: it writes the question for you (an MC question with its options, answer and explanation; a
+  long question with its parts, marks, model answers and marking points; for a long question with a key point it
+  can also learn from real long questions on it). **Modify this question…** opens a chat that changes the question
+  you have as you ask (its words, the MC answer, a long question's marks per part and per marking point, and its
+  answer and marking scheme). Each reply shows exactly what would change; nothing is written until you press
+  **Accept**, and **Undo** puts it back. Keep asking to refine it. It always edits the question you selected and
+  never adds a new one. Pictures, tables and diagrams already in the question stay.
+  <!-- zh: **用 AI 擬寫或修改題目。** 選取題目後按 **✦ AI**，新增兩個選項。**擬寫這條題目…** 會在右側欄開啟 **✦ 擬題** 分頁，並已按這條題目填好設定（按題目的課題標籤填上課題重點、程度、一般或陳述題、長題目的分數及分題數目）。你可更改任何設定、加入歷屆試題或你自己的題目作參考題、補充其他要求，然後按 **擬寫**，AI 便會寫出題目（MC 題連選項、答案及解說；長題目連分題、分數、參考答案及評分要點；有課題重點的長題目亦可參考該重點的真實長題目）。**修改這條題目…** 會開啟對話，按你的要求修改現有題目（文字、MC 答案、長題目每個分題及每個評分要點的分數，以及答案和評分準則）。每個回覆都會清楚顯示將會更改甚麼；你按 **接受** 前不會寫入任何內容，按 **復原** 即可還原。可繼續提出要求再作修改。它只會修改你選取的題目，不會新增題目；題目內已有的圖片、表格及圖表會保留。 -->
 - **Keep the watermark off a mock paper's cover.** A new tick, **Watermark on the cover** in Document
   setup → Cover (Cover options) and **Print it on the cover** in Page → Watermark. Untick it and the cover has no
   watermark, on screen, in print, PDF and Word, while every other page keeps it. Papers you

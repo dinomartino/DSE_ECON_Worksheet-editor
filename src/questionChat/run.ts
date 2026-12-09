@@ -69,7 +69,7 @@ function checkContext(cq: ChatQuestion, ask: ChatAsk, setting: DraftSetting, dep
     mcq: cq.mc ? 1 : 0,
     structured: cq.mc ? 0 : 1,
     combination: 0,
-    marks: setting.marks ?? { min: 1, max: 99 },
+    marks: setting.brief?.marks ? { min: setting.brief.marks, max: setting.brief.marks } : (setting.marks ?? { min: 1, max: 99 }),
     sourceAs: 'stimulus',
     answerSpace: false,
   };
