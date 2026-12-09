@@ -73,7 +73,7 @@ topic). Read on demand: the list when the bank is opened, a topic when it is ope
   Per computer: Settings → Past paper bank → Built-in / Off / Another address (https; http
   only on localhost; or a path on the app's origin). Remove downloads is there too.
 - The desktop app needs no permission for it: the webview's own fetch, as the AI requests
-  (CSP null; no Tauri plugin). The download is a GET with no credentials and no body.
+  (the desktop CSP allows `connect-src https:`; no Tauri plugin). The download is a GET with no credentials and no body.
 - **The public data repo is live** (2026-11-17, u-qbmp):
   `https://raw.githubusercontent.com/dinomartino/dse-econ-question-bank/main/` (`BUILT_IN_SOURCE`).
   Its manifest names no format; question ids start `pp-`, root ids `pp:`. This repo is public

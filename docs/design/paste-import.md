@@ -493,9 +493,12 @@ readPdf(bytes: ArrayBuffer, options?: { prepareImage?: (blob: Blob) => Promise<I
 - **pdf.js** (`pdfjs-dist` 6.4, the legacy build: the modern one calls `getOrInsertComputed` and
   `Math.sumPrecise` unpolyfilled) loads only on the first `readPdf` call. Its worker is bundled by
   Turbopack from `src/import/pdf.worker.ts` and served beside the page, same origin, no CDN. If the
-  worker cannot start, pdf.js parses on the main thread (`useMainThread`). The desktop CSP is `null`.
-  WebKit gives a `tauri://` URL the origin `null`, which Turbopack's worker bootstrap refuses, so the
-  macOS shell probably takes the fallback (unproven: no desktop build was run).
+  worker cannot start, pdf.js parses on the main thread (`useMainThread`). The desktop CSP (k-0807)
+  allows `worker-src 'self' blob:`. In a production build the worker never starts, web or desktop:
+  Turbopack copies `pdf.worker.ts` into `out/_next/static/media/` as raw source (its bare
+  `import 'pdfjs-dist/…'` does not resolve), and Tauri serves a `.ts` file as `text/html`, so every
+  build takes the main-thread fallback (found by `scripts/csp-verify.mjs`, k-0807; a PDF import
+  still works there).
 - **Layout** (`layoutPdf`, pure, tested on plain item arrays): rows by baseline; rows repeated in
   the same place on most pages, lone page numbers and rotated text dropped; two-column bands read
   column by column; a lone label item takes the text to its right (detached letters, hanging numbers);
