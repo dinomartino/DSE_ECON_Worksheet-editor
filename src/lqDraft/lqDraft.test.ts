@@ -262,7 +262,7 @@ describe('a real long question as the model reads it', () => {
         {
           ...createMarkRoute(),
           groups: [
-            { ...createMarkGroup([{ ...createMarkPoint(1), text: bi('Higher cost'), alternatives: [bi('more expensive')] }, { ...createMarkPoint(1), text: bi('Fewer firms') }]), take: 1, each: 2, max: 2, heading: bi('Possible reasons:') },
+            { ...createMarkGroup([{ ...createMarkPoint(1), text: bi('Higher cost', ''), alternatives: [bi('more expensive', '')] }, { ...createMarkPoint(1), text: bi('Fewer firms', '') }]), take: 1, each: 2, max: 2, heading: bi('Possible reasons:', '') },
           ],
         },
       ],
