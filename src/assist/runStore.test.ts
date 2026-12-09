@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiError, type AiErrorInfo } from '@/ai/types';
-import { createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { createMcqQuestion, createParagraphBlock, createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { markTones } from '@/components/ai/pageMarks';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { withFlow } from '@/test/fixtures';
 import { openAi, useAiMenu } from './menuStore';
@@ -186,6 +187,136 @@ describe('useAiRun', () => {
     await useAiRun.getState().startVerb('t.stale');
     useAiRun.getState().undoAll();
     expect(undo.run).not.toHaveBeenCalled();
+    expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
+  });
+});
+
+/**
+ * k-0809 (u-z9sw): a card accepted in the bar's review left its blue "changed" mark on the page
+ * with only a Discard button to end it, and the mark stayed on text that an Undo or another AI
+ * tool had since taken away. A run whose cards write real edits, as Improve wording does.
+ */
+describe('useAiRun: accepted cards never leave a stuck mark (k-0809)', () => {
+  const textOf = (id: string) => {
+    const q = useWorksheetStore.getState().worksheet.questions.find((x) => x.id === id);
+    const block = q?.blocks[0];
+    return block?.kind === 'paragraph' ? block.text.en.map((r) => r.text).join('') : '';
+  };
+  const setText = (id: string, text: string) =>
+    useWorksheetStore.getState().updateQuestion(id, { blocks: [createParagraphBlock({ en: [{ text }], zh: [] })] });
+
+  /** Two suggestions, each rewording one question's stem; a card's Accept is one commit. */
+  function wordingVerb(): AiVerb {
+    const changes = [
+      { id: 'a', questionId: 'q1', before: 'Which one', after: 'Which' },
+      { id: 'b', questionId: 'q2', before: "can't", after: 'cannot' },
+    ];
+    const open = () => changes.filter((c) => textOf(c.questionId) === c.before);
+    const bar = () => {
+      const left = open().length;
+      return {
+        summary: left ? `${left} left` : 'All dealt with',
+        ...(left === changes.length ? { dismissLabel: 'Discard' } : left ? { dismissLabel: 'Discard the rest' } : {}),
+      };
+    };
+    return fakeVerb('t.wording', async () => ({
+      kind: 'findings',
+      ...bar(),
+      items: changes.map((c) => ({
+        id: c.id,
+        tone: 'finding' as const,
+        where: c.questionId,
+        notes: [],
+        targetKey: `stem:${c.questionId}`,
+        questionId: c.questionId,
+        action: { label: 'Accept', run: () => (textOf(c.questionId) === c.before ? (setText(c.questionId, c.after), true) : false) },
+      })),
+      refresh: bar,
+    }));
+  }
+
+  beforeEach(() => {
+    const q1 = { ...createMcqQuestion(), id: 'q1' };
+    const q2 = { ...createMcqQuestion(), id: 'q2' };
+    useWorksheetStore.getState().replaceWorksheet(withFlow(createWorksheet(), [q1, q2]));
+    setText('q1', 'Which one');
+    setText('q2', "can't");
+    registerVerb(wordingVerb());
+  });
+
+  const outcome = () => {
+    const phase = useAiRun.getState().phase;
+    if (phase.kind !== 'review' || phase.outcome.kind !== 'findings') throw new Error(`not in review: ${phase.kind}`);
+    return phase.outcome;
+  };
+
+  it('once every card is accepted the bar ends on Done, not Discard', async () => {
+    await useAiRun.getState().startVerb('t.wording');
+    expect(outcome().dismissLabel).toBe('Discard');
+    useAiRun.getState().act(0);
+    expect(outcome().dismissLabel).toBe('Discard the rest');
+    useAiRun.getState().act(1);
+    expect(outcome().summary).toBe('All dealt with');
+    expect(outcome().dismissLabel).toBeUndefined();
+  });
+
+  it('Undo of an accepted card puts its suggestion back (no mark on the old text); Redo accepts it again', async () => {
+    await useAiRun.getState().startVerb('t.wording');
+    useAiRun.getState().act(0);
+    expect(markTones(outcome().items).get('stem:q1')).toBe('inserted');
+    useWorksheetStore.getState().undo();
+    expect(textOf('q1')).toBe('Which one');
+    expect(outcome().items[0].resolved).toBeUndefined();
+    expect(markTones(outcome().items).get('stem:q1')).toBe('finding');
+    expect(outcome().summary).toBe('2 left');
+    expect(outcome().dismissLabel).toBe('Discard');
+    useWorksheetStore.getState().redo();
+    expect(outcome().items[0].resolved).toBe(true);
+    expect(outcome().summary).toBe('1 left');
+    // Accept works again after an Undo, and is still one commit.
+    useWorksheetStore.getState().undo();
+    useAiRun.getState().act(0);
+    expect(textOf('q1')).toBe('Which');
+    expect(outcome().items[0].resolved).toBe(true);
+  });
+
+  it('Undo after the first save (which stamps every snapshot outside history) still puts the suggestion back', async () => {
+    await useAiRun.getState().startVerb('t.wording');
+    useAiRun.getState().act(0);
+    const store = useWorksheetStore.getState();
+    expect(store.worksheet.originId).toBeUndefined();
+    store.forSave(store.worksheet);
+    expect(useWorksheetStore.getState().worksheet.originId).toBeDefined();
+    useWorksheetStore.getState().undo();
+    expect(textOf('q1')).toBe('Which one');
+    expect(outcome().items[0].resolved).toBeUndefined();
+    useWorksheetStore.getState().redo();
+    expect(outcome().items[0].resolved).toBe(true);
+    expect(outcome().items[0].faded).toBeUndefined();
+  });
+
+  it('another change to that question (a second AI tool, typing) takes the accepted mark off; other questions keep theirs', async () => {
+    await useAiRun.getState().startVerb('t.wording');
+    useAiRun.getState().act(0);
+    useAiRun.getState().act(1);
+    setText('q1', 'Which of the following will increase the demand for rice?');
+    const items = outcome().items;
+    expect(items[0]).toMatchObject({ resolved: true, faded: true });
+    expect(items[1].faded).toBeUndefined();
+    expect([...markTones(items)]).toEqual([['stem:q2', 'inserted']]);
+    // Undo of that other change brings the accepted text, and its mark, back.
+    useWorksheetStore.getState().undo();
+    expect(outcome().items[0].faded).toBeUndefined();
+    expect(markTones(outcome().items).get('stem:q1')).toBe('inserted');
+  });
+
+  it('Done ends the review: no item, so no mark, is left', async () => {
+    await useAiRun.getState().startVerb('t.wording');
+    useAiRun.getState().act(0);
+    useAiRun.getState().dismiss();
+    expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
+    // A later Undo of what was accepted does nothing to a finished review.
+    useWorksheetStore.getState().undo();
     expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
   });
 });
