@@ -211,6 +211,24 @@ export function keyPointLine(code: string, side: 'en' | 'zh'): string {
 const proposalOf = (turn: ChatTurn | undefined): ChatProposal | undefined =>
   turn?.who === 'ai' && turn.result?.kind === 'proposal' ? turn.result.proposal : undefined;
 
+/**
+ * Whether a waiting proposal can still be written as it is (k-0808 after k-0809): the same test
+ * Accept makes, on the paper as it stands. Draft: the question is exactly as when it was sent.
+ * Modify: every text, mark and key it changes still reads as it did (edits elsewhere are fine).
+ * False once another tool or an edit changed what it would write over, so the card can say so
+ * and offer Re-run / Discard instead of an Accept that would be refused.
+ */
+export function proposalFits(turn: AiTurn): boolean {
+  const proposal = proposalOf(turn);
+  if (!proposal) return false;
+  const { worksheet } = useWorksheetStore.getState();
+  if (proposal.kind === 'draft') {
+    const live = worksheet.questions.find((q) => q.id === proposal.questionId);
+    return live !== undefined && baselineOf(live) === (turn.baseline ?? '');
+  }
+  return applyModify(worksheet, proposal).applied;
+}
+
 /** The newest proposal still waiting for Accept or Discard, if any. */
 export function pendingTurn(session: ChatSession): AiTurn | undefined {
   for (let i = session.turns.length - 1; i >= 0; i -= 1) {
@@ -281,7 +299,7 @@ interface Store {
   setQuick(quick: 'focus' | null): void;
   /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
   reword(): void;
-  /** Sends that turn's message again (a failed or stopped reply, or a stale proposal). */
+  /** Sends that turn's message again (a failed or stopped reply; a stale proposal, or one the question moved on from: Re-run on the current question). */
   retry(turnId: string): void;
   stop(): void;
   accept(turnId: string): void;
@@ -347,8 +365,15 @@ export const useQuestionChat = create<Store>((set, get) => {
   };
 
   async function ask(ask: ChatAsk): Promise<void> {
-    const s = get().session;
+    let s = get().session;
     if (!s) return;
+    // A waiting proposal the question has moved on from is not refined: the new reply starts from the question as it is.
+    const waiting = pendingTurn(s);
+    if (waiting && !proposalFits(waiting)) {
+      patchTurn(waiting.id, { outcome: 'replaced' });
+      s = get().session;
+      if (!s) return;
+    }
     const question = chatQuestionNow(s.questionId);
     const turnId = nextId();
     const live = paper().worksheet.questions.find((q) => q.id === s.questionId);
@@ -482,7 +507,8 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (!s || busy()) return;
       const turn = s.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
       if (!turn) return;
-      if (turn.outcome === 'stale') patchTurn(turnId, { outcome: 'replaced' });
+      // Re-run on the current question: a stale proposal, or one the question has moved on from, gives way to the new reply.
+      if (turn.outcome === 'stale' || (turn.outcome === 'open' && proposalOf(turn) && !proposalFits(turn))) patchTurn(turnId, { outcome: 'replaced' });
       void ask(turn.ask);
     },
 
@@ -516,7 +542,7 @@ export const useQuestionChat = create<Store>((set, get) => {
 
     discard(turnId) {
       const turn = get().session?.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
-      if (turn?.outcome === 'open') patchTurn(turnId, { outcome: 'discarded' });
+      if (turn?.outcome === 'open' || turn?.outcome === 'stale') patchTurn(turnId, { outcome: 'discarded' });
     },
 
     undo(turnId) {

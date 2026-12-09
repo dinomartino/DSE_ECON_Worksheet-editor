@@ -494,6 +494,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **A Draft or Modify proposal that no longer fits says so.** If the question changes while a proposal waits (you
+  edit it, or another AI tool rewrites it), its card now says the question changed and offers **Re-run on current
+  question** or **Discard**, instead of an Accept that was then refused. A new message also starts from the question
+  as it is now.
+  <!-- zh: **擬寫或修改題目的建議不再適用時會清楚說明。** 如建議等待期間題目有改動（你自行修改，或其他 AI 工具改寫了題目），建議卡會說明題目已改動，並提供 **按現時題目重新執行** 或 **捨棄**，不再顯示按下後才被拒絕的「接受」。新傳送的訊息亦會按現時的題目處理。 -->
 - **An AI suggestion's highlight no longer sticks to the question.** After you accepted every suggestion from
   Improve wording or Regenerate explanation, the bar's last button still said Discard, and the blue highlight on the
   changed text stayed until you pressed it, even after another AI tool had rewritten the question. Now the bar ends

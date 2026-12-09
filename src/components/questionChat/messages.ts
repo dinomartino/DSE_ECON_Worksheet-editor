@@ -134,9 +134,10 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   discarded: { en: 'Discarded', zh: '已捨棄' },
   acceptedNotice: { en: (where: string) => `${where} updated.`, zh: (where: string) => `已更新${where}。` },
   stale: {
-    en: 'This question changed since the proposal was made, so nothing was written. Send your message again.',
-    zh: '提出建議後題目已有改動，因此沒有寫入任何內容。請再次傳送訊息。',
+    en: 'This question changed after this proposal was made (by you or another tool), so it can’t be accepted as it is. Re-run it on the question as it is now, or discard it.',
+    zh: '提出這個建議後，題目已有改動（由你或其他工具所改），因此不能直接接受。可按現時的題目重新執行，或捨棄這個建議。',
   },
+  rerun: { en: 'Re-run on current question', zh: '按現時題目重新執行' },
   gone: { en: 'This question is no longer on the paper.', zh: '這條題目已不在試卷上。' },
   done: { en: 'Done', zh: '完成' },
 

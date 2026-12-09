@@ -206,6 +206,62 @@ describe('the chat', () => {
     expect(useWorksheetStore.getState().worksheet).toBe(edited);
   });
 
+  it('a proposal the question moved on from (another tool, an edit) says so: Re-run on the current question or Discard, no dead Accept (k-0808 after k-0809)', async () => {
+    const changeA = JSON.stringify({ fields: [{ id: 'A', en: 'Sunlight', zh: '' }], answer: 'A', marks: [], summary: { en: 'Changed A.', zh: '' } });
+    const { full, client } = setup([changeA, changeA, changeA]);
+    openQuestionChat(full.id, 'modify');
+    await say('change option A');
+    const first = lastAi();
+    expect(renderPane()).toContain('data-chat-accept');
+    expect(renderPane()).not.toContain('data-proposal-changed');
+
+    // Another tool rewrites option A while the proposal waits.
+    const otherTool = (text: string) =>
+      useWorksheetStore.getState().commit((ws) => ({ ...ws, questions: ws.questions.map((q) => (q.id === full.id && q.type === 'mcq' ? { ...q, options: q.options.map((o, i) => (i === 0 ? { ...o, text: bi(text) } : o)) } : q)) }));
+    otherTool('Oxygen');
+    let html = renderPane();
+    expect(html).toContain('data-proposal-changed');
+    expect(html).toContain(EN.rerun.en);
+    expect(html).not.toContain('data-chat-accept');
+    expect(first.outcome).toBe('open');
+
+    // Re-run: the same message, on the question as it is now, not as a refinement of the old proposal.
+    useQuestionChat.getState().retry(first.id);
+    await settle();
+    await settle();
+    expect(aiTurns().find((t) => t.id === first.id)?.outcome).toBe('replaced');
+    const rerun = JSON.parse(client.requests[1].turns[0].content);
+    expect(rerun.draft).toBeUndefined();
+    expect(JSON.stringify(rerun)).toContain('Oxygen');
+    html = renderPane();
+    expect(html).toContain('data-chat-accept');
+    useQuestionChat.getState().accept(lastAi().id);
+    expect(plain((question(full.id) as McqQuestion).options[0].text.en)).toBe('Sunlight');
+
+    // Discard on one the question moved on from; a typed message never refines it either.
+    useQuestionChat.getState().undo(lastAi().id);
+    await say('change option A again');
+    otherTool('Water vapour');
+    expect(renderPane()).toContain('data-proposal-changed');
+    const waiting = lastAi();
+    useQuestionChat.getState().discard(waiting.id);
+    expect(lastAi().outcome).toBe('discarded');
+    expect(plain((question(full.id) as McqQuestion).options[0].text.en)).toBe('Water vapour');
+  });
+
+  it('a Draft proposal the question was filled in since: Re-run drafts afresh, no old draft sent', async () => {
+    const { empty, client } = setup([MC_DRAFT, MC_DRAFT]);
+    openQuestionChat(empty.id, 'draft');
+    await say('demand for rice');
+    useWorksheetStore.getState().commit((ws) => ({ ...ws, questions: ws.questions.map((q) => (q.id === empty.id ? { ...q, blocks: [createParagraphBlock(bi('Typed by hand.'))] } : q)) }));
+    expect(renderPane()).toContain('data-proposal-changed');
+    expect(renderPane()).not.toContain('data-chat-accept');
+    // A typed follow-up starts from the question as it is: the old draft is not sent to refine.
+    await say('make it harder');
+    expect(JSON.parse(client.requests[1].turns[0].content).draft).toBeUndefined();
+    expect(aiTurns()[0].outcome).toBe('replaced');
+  });
+
   it('opens nothing in a read-only document', () => {
     const { empty } = setup([]);
     useWorksheetStore.setState({ readOnly: true });

@@ -15,7 +15,7 @@ import type { MarkChange } from '@/rewrite/marks';
 import type { RewriteChange, RewriteField, RewriteWarning } from '@/rewrite/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
-import { useQuestionChat, type AiTurn, type ChatTurn } from './chatStore';
+import { proposalFits, useQuestionChat, type AiTurn, type ChatTurn } from './chatStore';
 
 export type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
 
@@ -131,6 +131,10 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
   const summary = side === 'zh' ? proposal.summary.zh || proposal.summary.en : proposal.summary.en || proposal.summary.zh;
   const outcome = turn.outcome ?? 'open';
   const folded = outcome === 'replaced' || outcome === 'discarded';
+  // Another tool or an edit changed what it would write over (k-0808 after k-0809): say so, offer Re-run / Discard, no Accept.
+  useWorksheetStore((s) => s.worksheet);
+  const fits = outcome !== 'open' || proposalFits(turn);
+  const changed = outcome === 'stale' || !fits;
   const sides = turn.question?.paperSides ?? ['en'];
   return (
     <div className="flex flex-col gap-2">
@@ -151,7 +155,7 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
           ) : (
             <ChangeList proposal={proposal} fields={turn.question?.rewrite?.fields ?? []} sides={turn.question?.rewrite?.sides ?? sides} m={m} />
           ))}
-        {outcome === 'open' && proposal.kind === 'modify' && (proposal.warnings.length > 0 || proposal.termFixes.length > 0) && (
+        {outcome === 'open' && fits && proposal.kind === 'modify' && (proposal.warnings.length > 0 || proposal.termFixes.length > 0) && (
           <div className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn-ink" role="note">
             {proposal.warnings.length > 0 && <div className="mb-0.5 font-semibold">{m.warnTitle}</div>}
             <ul className="space-y-0.5">
@@ -171,19 +175,28 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
             </ul>
           </div>
         )}
-        {outcome === 'stale' && <p className="mt-2 text-[13px] text-danger-ink">{m.stale}</p>}
+        {changed && (
+          <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn-ink" role="note" data-proposal-changed>
+            {m.stale}
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {outcome === 'accepted' && turn.undo?.live() && (
             <Button size="sm" className="max-sm:h-11" onClick={() => store.undo(turn.id)}>
               {m.undo}
             </Button>
           )}
-          {outcome === 'stale' && (
-            <Button size="sm" className="max-sm:h-11" onClick={() => store.retry(turn.id)}>
-              {m.tryAgain}
-            </Button>
+          {changed && (
+            <>
+              <Button size="sm" className="max-sm:h-11" onClick={() => store.discard(turn.id)} data-chat-discard>
+                {m.discard}
+              </Button>
+              <Button size="sm" variant="primary" className="max-sm:h-11" onClick={() => store.retry(turn.id)} data-chat-rerun>
+                {m.rerun}
+              </Button>
+            </>
           )}
-          {outcome === 'open' && (
+          {outcome === 'open' && !changed && (
             <>
               <Button size="sm" className="max-sm:h-11" onClick={() => store.discard(turn.id)} data-chat-discard>
                 {m.discard}

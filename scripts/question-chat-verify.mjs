@@ -459,7 +459,7 @@ async function run(name) {
   await page.waitForTimeout(400);
   check(`${L} 8 Modify opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
   check(`${L} 8 no dialog over the paper`, (await page.getByRole('dialog').count()) === 0);
-  check(`${L} 8 Change the focus and Reword are offered`, (await modPane.locator('[data-quick="focus"]').count()) === 1 && (await modPane.locator('[data-quick="reword"]').count()) === 1);
+  check(`${L} 8 Change the focus and Reword are offered`, (await modPane.locator('button[data-quick="focus"]').count()) === 1 && (await modPane.locator('button[data-quick="reword"]').count()) === 1);
   check(`${L} 8 no Draft settings in Modify`, (await modPane.locator('[data-draft-settings]').count()) === 0);
   if (device.touch) {
     const small = await modPane.locator('[data-quick], [data-draft-close], [data-chat-send]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => `${el.textContent?.trim()} ${Math.round(el.getBoundingClientRect().height)}`));
@@ -486,7 +486,7 @@ async function run(name) {
 
   // 9. Reword (k-0808): sent at once as Rewrite's request; Before / After, the warnings; nothing written before Accept.
   const beforeReword = JSON.stringify((await doc(page)).questions);
-  await press(modPane.locator('[data-quick="reword"]'), device.touch);
+  await press(modPane.locator('button[data-quick="reword"]'), device.touch);
   await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(500);
   const rewordRaw = relay.raws.at(-1) ?? '';
@@ -506,6 +506,25 @@ async function run(name) {
   await press(rewordCard.getByRole('button', { name: w.undo, exact: true }), device.touch);
   await waitSaved(page);
   check(`${L} 9 Undo puts it back`, JSON.stringify((await doc(page)).questions) === beforeReword);
+  // 9b. A proposal the question moved on from (k-0808 after k-0809): Reword again, then undo step 8's
+  // accept with ⌘Z (an edit under the waiting proposal): the card says so, no Accept; Re-run brings a fresh one.
+  await press(modPane.locator('button[data-quick="reword"]'), device.touch);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const waitingCard = modPane.locator('[data-proposal="modify"]').last();
+  check(`${L} 9b a second Reword waits with its Accept`, (await waitingCard.locator('[data-chat-accept]').count()) === 1);
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForTimeout(800);
+  check(`${L} 9b the undo took (a) back to before Modify`, (await doc(page)).questions[1].parts[0].marks === 2 || (await waitSaved(page), (await doc(page)).questions[1].parts[0].marks === 2));
+  check(`${L} 9b the card says the question changed, Re-run and Discard, no Accept`, (await waitingCard.locator('[data-proposal-changed]').count()) === 1 && (await waitingCard.locator('[data-chat-accept]').count()) === 0 && (await waitingCard.locator('[data-chat-rerun]').count()) === 1);
+  await shot('12b-changed-since');
+  const callsBefore = relay.generates.length;
+  await press(waitingCard.locator('[data-chat-rerun]'), device.touch);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  check(`${L} 9b Re-run asked again, and the new card can be accepted`, relay.generates.length === callsBefore + 1 && (await modPane.locator('[data-proposal="modify"]').last().locator('[data-chat-accept]').count()) === 1);
+  await press(modPane.locator('[data-proposal="modify"]').last().locator('[data-chat-discard]'), device.touch);
   await press(modPane.locator('[data-draft-close]'), device.touch);
   await page.waitForTimeout(400);
   check(`${L} 9 Close goes back to the tab it came from`, (await modPane.count()) === 0 && (await page.locator('[data-sidebar-tab="edit"][aria-selected="true"]').count()) === 1);
@@ -528,7 +547,7 @@ async function run(name) {
   await press(fqModify, device.touch);
   const fqPane = page.locator('aside [data-question-chat="fq"]');
   await fqPane.waitFor();
-  await press(fqPane.locator('[data-quick="focus"]'), device.touch);
+  await press(fqPane.locator('button[data-quick="focus"]'), device.touch);
   await fqPane.locator('[data-quick-asking="focus"]').waitFor();
   check(`${L} 10 Change the focus asks "${w.focusAsk}"`, (await fqPane.getByText(w.focusAsk, { exact: false }).count()) === 1);
   check(`${L} 10 the box waits for an answer`, await fqPane.locator('[data-chat-send]').isDisabled());
