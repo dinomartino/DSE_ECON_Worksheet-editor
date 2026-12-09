@@ -347,6 +347,9 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Clearer translation setting.** Settings → AI now reads **Include answers, explanations and mark schemes when
+  translating**: the switch has always covered MC explanations too, and the label now says so.
+  <!-- zh: **翻譯設定更清楚。** 「設定 → AI」現顯示 **翻譯時包括答案、解說和評卷參考**：此開關一向亦包括 MC 解說，現在標籤亦清楚說明。 -->
 - **Settings are easier to find your way around.** Eight tabs are now six: **AI**
   (DSEcon Mentor credits, your own API key and, in the desktop app, Your AI app, all in one
   place), **Language & terms** (the interface and new-paper languages, then your 中文

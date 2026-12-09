@@ -14,8 +14,8 @@ export const AI_SECTION_MESSAGES = defineMessages({
   providerGroup: { en: 'AI provider', zh: 'AI 供應商' },
   moreProviderGroup: { en: 'More AI providers', zh: '更多 AI 供應商' },
   includeTeacher: {
-    en: 'Include answers and mark schemes when translating',
-    zh: '翻譯時包括答案和評卷參考',
+    en: 'Include answers, explanations and mark schemes when translating',
+    zh: '翻譯時包括答案、解說和評卷參考',
   },
   geminiLight: {
     en: 'Use the cheaper Gemini Flash-Lite for simple jobs (translation, topic tagging, test)',
