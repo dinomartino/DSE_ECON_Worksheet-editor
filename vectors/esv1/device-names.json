@@ -1,0 +1,36 @@
+{
+ "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+ "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+ "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+ "description": "Encrypted computer names (spec § 7).",
+ "valid": [
+  {
+   "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "name": "Staff room PC 教員室",
+   "recordHex": "4553444e0100000064d49038f514853396e30344a99bf51d000000019f417ec29bed5b7f4700eac47c23efba0ea90ae1ca7678097c52f7d75db4c40ce219312ccfa8ac554d7e7f840eb549b91325b19b7b29056584b30d7cb0f9dca5dc542abd296f42771965fadcc86c4cbc02614acba9907feb07dfca73ec3276f8c89a20"
+  }
+ ],
+ "mustFail": [
+  {
+   "name": "other-device",
+   "deviceIdHex": "e58daa700bc6c5225db03b7752ad003e",
+   "recordHex": "4553444e0100000064d49038f514853396e30344a99bf51d000000019f417ec29bed5b7f4700eac47c23efba0ea90ae1ca7678097c52f7d75db4c40ce219312ccfa8ac554d7e7f840eb549b91325b19b7b29056584b30d7cb0f9dca5dc542abd296f42771965fadcc86c4cbc02614acba9907feb07dfca73ec3276f8c89a20",
+   "expectError": "wrong_object",
+   "why": "a name moved to another computer's row"
+  },
+  {
+   "name": "device-id-rewritten",
+   "deviceIdHex": "e58daa700bc6c5225db03b7752ad003e",
+   "recordHex": "4553444e0100000064d49038f514853396e30344a99bf51d00000001e58daa700bc6c5225db03b7752ad003e0ea90ae1ca7678097c52f7d75db4c40ce219312ccfa8ac554d7e7f840eb549b91325b19b7b29056584b30d7cb0f9dca5dc542abd296f42771965fadcc86c4cbc02614acba9907feb07dfca73ec3276f8c89a20",
+   "expectError": "commit_mismatch",
+   "why": "bound to the device id"
+  },
+  {
+   "name": "flipped",
+   "deviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "recordHex": "4553444e0100000064d49038f514853396e30344a99bf51d000000019f417ec29bed5b7f4700eac47c23efba0ea90ae1ca7678097c52f7d75db4c40ce219312ccfa8ac554d7e7f840eb549b91325b19b7b29056584b30d7cb0f9dca5dc542abd296f42771965fadcc86c4cbc02614acba9907feb07dfca73ec3276f8c89a21",
+   "expectError": "auth_failed",
+   "why": "damaged"
+  }
+ ]
+}
