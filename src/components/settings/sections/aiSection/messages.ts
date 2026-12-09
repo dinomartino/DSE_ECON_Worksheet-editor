@@ -117,6 +117,14 @@ export const AI_SECTION_MESSAGES = defineMessages({
   mentorNoTrial: { en: 'No free trial on this account.', zh: '這個帳戶沒有免費試用。' },
   /** An admin account (CONTRACT v1.9, k-0769): shown instead of the credits left. */
   mentorUnlimited: { en: 'Admin account: unlimited credits', zh: '管理員帳戶：不限點數' },
+  mentorGroundingOn: {
+    en: 'Your teaching notes on DSEcon Mentor guide drafts, explanations, syllabus checks and topic tagging. The notes stay on Mentor.',
+    zh: '你在 DSEcon Mentor 上的教學筆記會用於擬題、解釋、課程覆蓋檢查和課題標記。筆記只留在 Mentor。',
+  },
+  mentorGroundingDesktop: {
+    en: 'Using your teaching notes on DSEcon Mentor works in the desktop app only.',
+    zh: '使用你在 DSEcon Mentor 上的教學筆記只限桌面版。',
+  },
   mentorRevokeFailed: {
     en: 'Signed out on this computer, but DSEcon Mentor couldn’t be reached, so the sign-in still works there. To end it, open your account and press Sign out under “Econ Studio sign-ins”.',
     zh: '已在這部電腦登出，但未能連上 DSEcon Mentor，所以這次登入在 Mentor 仍然有效。如要結束，請打開你的帳戶，在「Econ Studio 登入」下按「登出」。',

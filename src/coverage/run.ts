@@ -3,7 +3,7 @@ import type { Side } from '@/model/textSlots';
 import type { ScratchRun } from '@/platform/scratch';
 import { lookupCode } from '@/syllabus';
 import { buildRequest, coverageChars, parsePicks, type RawPick } from './prompt';
-import type { CoverageDeps, CoverageQuestion, CoverageRunOutcome, Pick, QuestionResult, UnitResult } from './types';
+import type { CoverageDeps, CoverageHint, CoverageQuestion, CoverageRunOutcome, Pick, QuestionResult, UnitResult } from './types';
 
 /**
  * The run: whole questions in chunks to the model; each question's validated result is
@@ -83,12 +83,13 @@ interface Run {
   side: Side;
   whyLanguage: 'en' | 'zh';
   signal: AbortSignal;
+  hints?: ReadonlyMap<string, CoverageHint>;
 }
 
 /** One request for `chunk`; a cut-off, blocked or unreadable reply splits it in two. Throws AiError. */
 async function analyse(run: Run, chunk: CoverageQuestion[], retried = false): Promise<QuestionResult[]> {
   if (run.signal.aborted) throw new AiError({ kind: 'cancelled', provider: run.deps.preset.id, message: 'Stopped.', fatal: false, actions: [] });
-  const result = await run.deps.client.complete(buildRequest(chunk, run.side, run.whyLanguage, run.deps.preset, run.signal));
+  const result = await run.deps.client.complete(buildRequest(chunk, run.side, run.whyLanguage, run.deps.preset, run.signal, run.hints));
   const split = async (): Promise<QuestionResult[]> => {
     if (chunk.length === 1) return [failed(chunk[0])];
     const mid = Math.ceil(chunk.length / 2);
@@ -117,7 +118,14 @@ export async function runCoverage(
   questions: CoverageQuestion[],
   deps: CoverageDeps,
   scratch: ScratchRun,
-  opts: { side: Side; whyLanguage: 'en' | 'zh'; signal: AbortSignal; onProgress?(done: number, total: number): void },
+  opts: {
+    side: Side;
+    whyLanguage: 'en' | 'zh';
+    signal: AbortSignal;
+    onProgress?(done: number, total: number): void;
+    /** Notes grounding's labels by question key (k-0806); absent = every request as before. */
+    hints?: ReadonlyMap<string, CoverageHint>;
+  },
 ): Promise<CoverageRunOutcome> {
   const { signal } = opts;
   const order = new Map(questions.map((q, i) => [q.question.questionId, i]));
@@ -125,7 +133,7 @@ export async function runCoverage(
   let done = 0;
   opts.onProgress?.(0, total);
   const queue = chunkQuestions(questions);
-  const run: Run = { deps, side: opts.side, whyLanguage: opts.whyLanguage, signal };
+  const run: Run = { deps, side: opts.side, whyLanguage: opts.whyLanguage, signal, ...(opts.hints?.size ? { hints: opts.hints } : {}) };
   let fatal: AiErrorInfo | undefined;
   let stopped = false;
   const save = async (results: QuestionResult[]) => {

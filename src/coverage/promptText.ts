@@ -55,3 +55,9 @@ ${syllabusList()}
 EXCLUDED (the guide says these are NOT required)
 ${excludedList()}`;
 }
+
+/**
+ * The one paragraph added when a request carries notes hints (k-0806); without hints the
+ * system prompt is exactly `systemCoverage`.
+ */
+export const COVERAGE_HINT_RULE = `HINTS: a question may carry "hints", found by searching the teacher's own notes and past papers with its words: "keyPoints" are the closest key points (best first), "notRequired" what the guide says is NOT required under them, "notesCover" whether the teacher's notes cover the question. Use them only as hints: the question's words and marks decide every code. When earning the marks needs something in "notRequired", say so in "outside".`;

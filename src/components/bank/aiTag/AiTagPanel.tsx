@@ -224,6 +224,11 @@ function AiTagCard({
         </div>
       )}
       {!item.parts && suggestion?.why && !item.changed && <p className="mt-1 text-[12px] leading-snug text-ink-muted">{suggestion.why}</p>}
+      {suggestion?.mentor && !item.changed && (
+        <p className="mt-1 text-[12px] leading-snug text-ink-muted" title={m.mentorTitle} data-ai-tag-mentor={suggestion.mentor}>
+          <span className="text-ink-subtle">{m.mentorSuggests}</span> {label(suggestion.mentor, language)}
+        </p>
+      )}
 
       {!item.parts && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">

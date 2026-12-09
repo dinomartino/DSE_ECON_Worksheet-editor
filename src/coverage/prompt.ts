@@ -1,8 +1,8 @@
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { anchorEmpty, anchorText } from '@/quality/collect';
 import type { Side } from '@/model/textSlots';
-import { systemCoverage } from './promptText';
-import type { Band, Confidence, CoverageQuestion } from './types';
+import { COVERAGE_HINT_RULE, systemCoverage } from './promptText';
+import type { Band, Confidence, CoverageHint, CoverageQuestion } from './types';
 
 /** Bump with any change to the rendered request (words, payload shape, schema). */
 export const PROMPT_VERSION = 'k0317.1';
@@ -52,7 +52,8 @@ export function leadSide(questions: CoverageQuestion[]): Side {
   return zh > en ? 'zh' : 'en';
 }
 
-export function buildPayload(questions: CoverageQuestion[], side: Side) {
+/** `hints` (k-0806): a question's notes labels, sent on that question only; absent = the payload as before. */
+export function buildPayload(questions: CoverageQuestion[], side: Side, hints?: ReadonlyMap<string, CoverageHint>) {
   const other: Side = side === 'en' ? 'zh' : 'en';
   return {
     questions: questions.map(({ question, key, units }) => ({
@@ -67,6 +68,7 @@ export function buildPayload(questions: CoverageQuestion[], side: Side) {
           ...(anchor.keyed ? { keyed: true as const } : {}),
         })),
       units: units.map((unit) => ({ key: unit.key, label: unit.label || 'whole question', marks: unit.marks })),
+      ...(hints?.get(key) ? { hints: hints.get(key) } : {}),
     })),
   };
 }
@@ -81,12 +83,14 @@ export function buildRequest(
   whyLanguage: 'en' | 'zh',
   preset: ProviderPreset,
   signal: AbortSignal,
+  hints?: ReadonlyMap<string, CoverageHint>,
 ): CompletionRequest {
   const units = questions.reduce((n, q) => n + q.units.length, 0);
   const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const hinted = questions.some((q) => hints?.has(q.key));
   return {
-    system: systemCoverage(whyLanguage),
-    turns: [{ role: 'user', content: JSON.stringify(buildPayload(questions, side)) }],
+    system: hinted ? `${systemCoverage(whyLanguage)}\n\n${COVERAGE_HINT_RULE}` : systemCoverage(whyLanguage),
+    turns: [{ role: 'user', content: JSON.stringify(buildPayload(questions, side, hinted ? hints : undefined)) }],
     schema: COVERAGE_SCHEMA,
     shapeHint: SHAPE_HINT,
     maxOutputTokens: Math.min(preset.outputCap, 1024 + 300 * units + thinking),

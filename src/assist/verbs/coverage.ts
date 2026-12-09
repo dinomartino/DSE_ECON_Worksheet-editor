@@ -15,6 +15,7 @@ import {
   type CoverageResult,
   type PaperRun,
 } from '@/coverage/result';
+import { coverageHints } from '@/coverage/grounding';
 import { runCoverage } from '@/coverage/run';
 import type { CoverageDeps, CoverageQuestion, CoverageRunOutcome } from '@/coverage/types';
 import { coverageQuestions, paperFingerprint, wholePaperQuestions } from '@/coverage/questions';
@@ -59,9 +60,12 @@ async function analysePaper(
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void,
 ): Promise<CoverageRunOutcome> {
+  const side = leadSide(questions);
+  // Notes grounding (k-0806): Mentor's labels as hints, only where the account may; else none.
+  const hints = await coverageHints(deps.client, questions, side, signal);
   const scratch = await openScratch(SCRATCH_JOB);
   try {
-    return await runCoverage(questions, deps, scratch, { side: leadSide(questions), whyLanguage: language, signal, onProgress });
+    return await runCoverage(questions, deps, scratch, { side, whyLanguage: language, signal, onProgress, ...(hints.size ? { hints } : {}) });
   } finally {
     await scratch.dispose();
   }

@@ -29,6 +29,17 @@ export interface CoverageQuestion {
   units: MarkedUnit[];
 }
 
+/**
+ * Notes grounding's labels for one question (k-0806, Mentor's `/ai/ground`), by its request-local
+ * key: the syllabus key points closest to it (best first), EDB's "NOT required" limits on them,
+ * and whether Mentor's notes cover it. Hints for the model only; absent = the request as before.
+ */
+export interface CoverageHint {
+  keyPoints: string[];
+  notRequired: string[];
+  notesCover?: boolean;
+}
+
 /** One syllabus item the AI says a unit tests. */
 export interface Pick {
   /** A key-point code ('C.ped') or point code ('C.ped#arc'). */

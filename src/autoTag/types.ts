@@ -37,6 +37,19 @@ export interface TagQuestion {
    * one for the question. Absent = tagged as a whole (MC, no parts, one part).
    */
   parts?: TagPart[];
+  /** Notes grounding's labels for it (k-0806, `grounding.ts`); absent = sent as before. */
+  hint?: TagHint;
+}
+
+/**
+ * What Mentor's `/ai/ground` found nearest a question (k-0806): MCQ topic keys of the nearest
+ * past-paper MCQs (as LIST names them, by votes) and the closest syllabus key points. Hints only.
+ */
+export interface TagHint {
+  topics: string[];
+  keyPoints: string[];
+  /** Mentor's own pick (a view code, `@mcq:quota`), shown beside the AI's; absent when too few past papers agree. */
+  mentor?: string;
 }
 
 /** One part sent to be tagged on its own. */
@@ -65,6 +78,8 @@ export interface TagSuggestion {
    * the least sure part's, `pattern` absent and `why` empty: the parts carry them.
    */
   parts?: TagPartSuggestion[];
+  /** Notes grounding (k-0806): Mentor's own topic for the question (a view code), shown beside the AI's pick. */
+  mentor?: string;
 }
 
 /** What the AI suggests for one part, checked like a whole question's. */

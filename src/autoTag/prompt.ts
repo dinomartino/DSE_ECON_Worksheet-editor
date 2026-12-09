@@ -226,14 +226,23 @@ export function buildPayload(questions: readonly TagQuestion[]) {
       entries: q.entries.map((e) => ({ role: e.role, ...(e.label ? { label: e.label } : {}), text: e.text, ...(e.keyed ? { keyed: true as const } : {}) })),
       ...(q.patterns && Object.keys(q.patterns).length > 0 ? { patterns: listPatterns(q.patterns) } : {}),
       ...(q.parts && q.parts.length > 0 ? { parts: q.parts.map((part) => part.label) } : {}),
+      ...(q.hint ? { hints: { likelyTopics: q.hint.topics, keyPoints: q.hint.keyPoints } } : {}),
     })),
   };
 }
 
+/**
+ * The one rule added when a request carries notes hints (k-0806); without hints the system
+ * prompt is exactly `systemTag`.
+ */
+export const TAG_HINT_RULE =
+  'HINTS: a question may carry "hints", found by searching the teacher\'s notes and past papers with its words: "likelyTopics" are LIST topics that the nearest past-paper questions were filed under (most first), "keyPoints" the closest syllabus key points. Use them only as hints: what the question asks the student to do decides.';
+
 export function buildRequest(questions: readonly TagQuestion[], whyLanguage: 'en' | 'zh', preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const thinking = preset.family === 'gemini' ? 2048 : 0;
+  const hinted = questions.some((q) => q.hint);
   return {
-    system: systemTag(whyLanguage),
+    system: hinted ? `${systemTag(whyLanguage)}\n\n${TAG_HINT_RULE}` : systemTag(whyLanguage),
     turns: [{ role: 'user', content: JSON.stringify(buildPayload(questions)) }],
     schema: TAG_SCHEMA,
     shapeHint: SHAPE_HINT,

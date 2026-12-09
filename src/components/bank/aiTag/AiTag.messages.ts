@@ -58,6 +58,11 @@ export const AI_TAG_MESSAGES = defineMessages({
   now: { en: 'Now:', zh: '現有：' },
   suggested: { en: 'Suggested', zh: '建議' },
   yourPick: { en: 'Your pick', zh: '你的選擇' },
+  mentorSuggests: { en: 'Mentor suggests', zh: 'Mentor 建議' },
+  mentorTitle: {
+    en: 'From the past-paper questions nearest this one, found by DSEcon Mentor with your notes. A hint beside the AI\'s pick.',
+    zh: '來自 DSEcon Mentor 以你的筆記找到最接近此題的歷屆試題，只作參考，與 AI 的建議並列。',
+  },
   replaces: { en: 'Accepting replaces its topics', zh: '接受後會取代現有課題' },
   pattern: { en: '題型', zh: '題型' },
   confHigh: { en: 'Confident', zh: '把握高' },

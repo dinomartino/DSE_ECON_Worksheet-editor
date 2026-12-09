@@ -160,6 +160,11 @@ export function MentorAccountCard({
             </p>
           )}
           {state.account?.trialRefused && <p className="text-xs text-ink-muted">{m.mentorNoTrial}</p>}
+          {state.account?.grounding && (
+            <p data-mentor-grounding={state.account.grounding} className="text-xs text-ink-muted">
+              {state.account.grounding === 'on' ? m.mentorGroundingOn : m.mentorGroundingDesktop}
+            </p>
+          )}
           {state.account && state.account.status !== 'on' && (
             <p role="status" className="text-xs text-warn-ink">
               {state.account.status === 'paused' ? m.mentorPaused : m.mentorOff}

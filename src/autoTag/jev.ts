@@ -58,13 +58,18 @@ export function topicCriteria(): Record<string, string> {
 /** Question names Mentor accepts: letters, digits and `_ . : ( ) -`. */
 const nameOf = (key: string, label?: string) => (label ? `${key}_${label}` : key).replace(/[^A-Za-z0-9_.:()-]/g, '');
 
-function topicQuestion(key: string, label: string | undefined): DecideQuestion {
+/** The sentence added to a question's instructions when it carries notes hints (k-0806); none without. */
+export const JEV_HINT =
+  '`hints` in it were found by searching the teacher\'s notes and past papers with its words: `likelyTopics` are topics the nearest past-paper questions were filed under (most first), `keyPoints` the closest syllabus key points. They are only hints: what the question asks decides.';
+
+function topicQuestion(key: string, label: string | undefined, hinted = false): DecideQuestion {
   const target = `\`questions.${key}\``;
+  const hint = hinted ? { hint: JEV_HINT } : {};
   return {
     type: 'choice',
     instructions: label
-      ? { task: TASK, question: `Which ONE topic does part ${label} of ${target} test? File what THAT part asks the student to do; the stem, the data and the other parts are only its context.` }
-      : { task: TASK, question: `Which ONE topic does ${target} mostly test?` },
+      ? { task: TASK, question: `Which ONE topic does part ${label} of ${target} test? File what THAT part asks the student to do; the stem, the data and the other parts are only its context.`, ...hint }
+      : { task: TASK, question: `Which ONE topic does ${target} mostly test?`, ...hint },
     criteria: topicCriteria(),
   };
 }
@@ -113,7 +118,7 @@ export function buildDecide(chunk: readonly TagQuestion[], signal: AbortSignal):
     const labels = q.parts?.length ? q.parts.map((p) => p.label) : [undefined];
     for (const label of labels) {
       const name = nameOf(q.key, label);
-      questions[name] = topicQuestion(q.key, label);
+      questions[name] = topicQuestion(q.key, label, Boolean(q.hint));
       Object.assign(questions, patternQuestions(q, q.key, label, name));
     }
   }

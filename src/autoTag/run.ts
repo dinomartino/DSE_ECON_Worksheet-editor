@@ -1,4 +1,5 @@
 import { AiError, isAiError, type AiErrorInfo } from '@/ai/types';
+import { withTagHints } from './grounding';
 import { buildDecide, completeIn, suggestionsFromDecide } from './jev';
 import { buildRequest, itemKey, parseTagReply, questionChars, questionItems, suggestionOf, TAG_CHUNK, TAG_CHUNK_CHARS } from './prompt';
 import type { TagDeps, TagOutcome, TagQuestion, TagSuggestion } from './types';
@@ -118,8 +119,10 @@ export async function runTagging(questions: readonly TagQuestion[], deps: TagDep
   let stopped = false;
   const worker = async () => {
     while (queue.length && !fatal && !signal.aborted) {
-      const chunk = queue.shift()!;
+      const asked = queue.shift()!;
       try {
+        // Notes grounding (k-0806): Mentor's labels as hints, only where the account may; else the chunk as before.
+        const chunk = await withTagHints(deps.client, asked, signal);
         let answers = run.jev ? await tagChunkJev(run, chunk) : null;
         if (!answers) {
           run.jev = false;
@@ -127,7 +130,8 @@ export async function runTagging(questions: readonly TagQuestion[], deps: TagDep
         }
         const fresh: TagSuggestion[] = [];
         for (const q of chunk) {
-          const answer = answers.get(q.rootId) ?? null;
+          const got = answers.get(q.rootId) ?? null;
+          const answer = got && q.hint?.mentor ? { ...got, mentor: q.hint.mentor } : got;
           answered.set(q.rootId, answer);
           if (answer) fresh.push(answer);
         }
@@ -138,7 +142,7 @@ export async function runTagging(questions: readonly TagQuestion[], deps: TagDep
           continue;
         }
         if (isAiError(error) && error.info.fatal) fatal ??= error.info;
-        else for (const q of chunk) answered.set(q.rootId, null);
+        else for (const q of asked) answered.set(q.rootId, null);
       }
       onProgress(answered.size, questions.length);
     }
