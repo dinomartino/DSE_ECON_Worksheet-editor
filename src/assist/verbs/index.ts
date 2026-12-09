@@ -14,3 +14,4 @@ import './recreate';
 import './makeDiagrams';
 import './rewrite';
 import './studio';
+import './lqDraft';
