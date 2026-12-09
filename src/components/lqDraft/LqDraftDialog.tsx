@@ -304,6 +304,11 @@ function ReviewView({ review, m }: { review: Review; m: M }) {
           {stale && <span className="mt-1 block text-[12px] text-accent-ink" data-lq-pick-stale>{m.changedPick}</span>}
         </div>
         <Examples examples={examples} m={m} />
+        {review.grounded ? (
+          <p className="text-[12px] leading-snug text-ink-subtle" data-grounded={review.grounded} title={m.groundedTitle}>
+            {m.groundedInNotes(review.grounded)}
+          </p>
+        ) : null}
         {review.notes.length > 0 && (
           <div className="rounded-lg bg-warn-soft px-3 py-2" data-lq-notes={review.notes.length}>
             <span className="text-[12.5px] font-medium text-warn-ink">{m.notesHead}</span>

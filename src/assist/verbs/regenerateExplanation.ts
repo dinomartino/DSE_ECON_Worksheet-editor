@@ -1,4 +1,6 @@
 import { questionsJob } from '@/ai/credits';
+import { groundedClient, groundingTally } from '@/ai/grounding';
+import type { GroundingAsk } from '@/ai/types';
 import {
   applyExplanations,
   changeIsOpen,
@@ -12,6 +14,7 @@ import { runAnswers } from '@/answers/run';
 import { copyMessages } from '@/components/translate/text';
 import { editTargetKey } from '@/model/edits';
 import { plain } from '@/model/text';
+import { tagKeyPoints } from '@/questionChat/grounding';
 import type { Side } from '@/model/textSlots';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -68,6 +71,21 @@ const requestText = (plan: RegeneratePlan): string =>
   ]
     .filter(Boolean)
     .join('\n');
+
+/**
+ * What the request asks Mentor's notes with (k-0806): the question's stem and options as printed
+ * and its key, with the key points its tags name. Sent only where the account may ground.
+ */
+export function regenerateGrounding(plan: RegeneratePlan, tags: readonly string[] | undefined): GroundingAsk | null {
+  const lines = [...plan.answers.contexts.values()].flatMap((c) => c.lines.flatMap((line) => [line.en, line.zh])).filter(Boolean);
+  const target = plan.answers.targets.values().next().value;
+  const leaf = target?.leaf;
+  if (leaf?.shape === 'choice' && Number.isInteger(leaf.answerIndex) && leaf.answerIndex >= 0) lines.push(`Answer: ${String.fromCharCode(65 + leaf.answerIndex)}`);
+  const query = lines.join('\n').trim();
+  if (!query) return null;
+  const keyPoints = tagKeyPoints(tags);
+  return keyPoints.length ? { query, keyPoints } : { query };
+}
 
 const openOf = (plan: RegeneratePlan, changes: readonly ExplanationChange[]) => {
   const ws = useWorksheetStore.getState().worksheet;
@@ -157,16 +175,21 @@ export function makeRegenerateExplanationVerb(deps: () => Promise<AnswerDepsResu
       if (!plan) return { kind: 'nothing', summary: m.regenNothing(availability(ctx)?.disabledReason ?? m.regenPickOne) };
       const resolved = await deps();
       if (!resolved.ok) return { kind: 'error', error: resolved.error };
-      const outcome = await runAnswers(plan.answers, resolved.deps, io.signal, ({ done, total }) => io.progress(done, total, m.regenRunning));
+      // Notes grounding (k-0806): only where the account may; else the client is unchanged.
+      const tally = groundingTally();
+      const tags = ctx.worksheet.questions.find((q) => q.id === plan.questionId)?.tags;
+      const runDeps = { ...resolved.deps, client: groundedClient(resolved.deps.client, regenerateGrounding(plan, tags), tally.seen) };
+      const outcome = await runAnswers(plan.answers, runDeps, io.signal, ({ done, total }) => io.progress(done, total, m.regenRunning));
       const result = outcome.results.get(plan.answers.chunks[0].targetKeys[0]);
       if (!result) return outcome.fatal ? { kind: 'error', error: outcome.fatal } : { kind: 'nothing', summary: m.regenStopped };
       if (result.status === 'failed') return { kind: 'nothing', summary: m.regenNothing(result.notes[0] ?? '') };
       const changes = explanationChanges(plan, outcome);
       if (changes.length === 0) return { kind: 'nothing', summary: m.regenSame };
       const bar = barOf(plan, changes, true);
+      const passages = tally.passages();
       return {
         kind: 'findings',
-        summary: bar.summary,
+        summary: passages > 0 ? `${bar.summary} · ${m.groundedInNotes(passages)}` : bar.summary,
         items: changes.map((change, index) => reviewItem(plan, change, index)),
         ...(bar.applyAll ? { applyAll: bar.applyAll } : {}),
         ...(bar.dismissLabel ? { dismissLabel: bar.dismissLabel } : {}),

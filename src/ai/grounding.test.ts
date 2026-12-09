@@ -182,14 +182,13 @@ describe('client.ground (labels only)', () => {
 });
 
 describe('groundAll: batches, one at a time', () => {
-  const echo = (): AiClient['ground'] & { calls: number[] } => {
+  const echo = () => {
     const calls: number[] = [];
-    const fn = (async (r: GroundRequest) => {
+    const fn: NonNullable<AiClient['ground']> = async (r) => {
       calls.push(r.items.length);
       return r.items.map((i) => ({ key: i.key, keyPoints: [], mcqTopics: [] }));
-    }) as AiClient['ground'] & { calls: number[] };
-    fn.calls = calls;
-    return fn;
+    };
+    return Object.assign(fn, { calls });
   };
   const items = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `q${i}`, text: 't' }));
 

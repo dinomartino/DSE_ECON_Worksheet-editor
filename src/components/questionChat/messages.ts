@@ -55,6 +55,11 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   placeholderPaneFollow: { en: 'Ask for a change, or Draft again with new settings', zh: '可要求修改，或更改設定後再擬寫' },
   fromSettings: { en: 'Draft it from the settings', zh: '按設定擬寫' },
   followed: { en: (labels: string) => `Following ${labels}`, zh: (labels: string) => `參考：${labels}` },
+  groundedInNotes: { en: (n: number) => `Grounded in your notes (${n})`, zh: (n: number) => `已參考你的筆記（${n}）` },
+  groundedTitle: {
+    en: 'Written with passages from your teaching notes on DSEcon Mentor. The notes stay on Mentor.',
+    zh: '撰寫時參考了你在 DSEcon Mentor 上的教學筆記。筆記只留在 Mentor。',
+  },
 
   questionN: { en: (n: number) => `Question ${n}`, zh: (n: number) => `第 ${n} 題` },
   titleDraft: { en: (where: string) => `✦ Draft ${where}`, zh: (where: string) => `✦ 擬寫${where}` },

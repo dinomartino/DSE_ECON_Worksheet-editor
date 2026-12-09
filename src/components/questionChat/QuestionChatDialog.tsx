@@ -170,6 +170,11 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
     <div className="flex items-start gap-2" data-turn="ai" data-status={turn.status} data-outcome={turn.outcome}>
       <SparkleIcon size={14} className="mt-1 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
+        {turn.grounded ? (
+          <p className="mb-1 text-[12px] leading-snug text-ink-subtle" data-grounded={turn.grounded} title={m.groundedTitle}>
+            {m.groundedInNotes(turn.grounded)}
+          </p>
+        ) : null}
         {turn.followed?.length ? (
           <p className="mb-1 text-[12px] leading-snug text-ink-subtle" data-followed={turn.followed.length}>
             {m.followed(turn.followed.join(' · '))}

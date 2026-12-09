@@ -7,6 +7,11 @@ import { defineMessages } from '@/i18n/catalogue';
  */
 export const LQ_DRAFT_MESSAGES = defineMessages({
   verbLabel: { en: 'Draft an LQ…', zh: '草擬 LQ…' },
+  groundedInNotes: { en: (n: number) => `Grounded in your notes (${n})`, zh: (n: number) => `已參考你的筆記（${n}）` },
+  groundedTitle: {
+    en: 'Written with passages from your teaching notes on DSEcon Mentor. The notes stay on Mentor.',
+    zh: '撰寫時參考了你在 DSEcon Mentor 上的教學筆記。筆記只留在 Mentor。',
+  },
   verbSends: {
     en: (provider: string) => `You say what you want first; then asks ${provider}`,
     zh: (provider: string) => `先說明你想要的題目，然後交給 ${provider}`,

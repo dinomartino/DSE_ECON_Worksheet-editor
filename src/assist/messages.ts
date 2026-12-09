@@ -315,6 +315,7 @@ export const ASSIST_MESSAGES = defineMessages({
     en: (n: number) => (n === 1 ? 'New explanation: compare it with the old one, then Accept' : `${n} new explanations: compare each with the old one, then Accept`),
     zh: (n: number) => (n === 1 ? '新的解釋：與舊的比較後按「接受」' : `${n} 段新的解釋：逐段與舊的比較後按「接受」`),
   },
+  groundedInNotes: { en: (n: number) => `grounded in your notes (${n})`, zh: (n: number) => `已參考你的筆記（${n}）` },
   regenSame: { en: 'The AI wrote the same explanation you have', zh: 'AI 寫出的解釋與現有的相同' },
   regenNothing: { en: (why: string) => `No new explanation: ${why}`, zh: (why: string) => `沒有新的解釋：${why}` },
   regenStopped: { en: 'Stopped. Nothing changed', zh: '已停止，沒有更改任何內容' },

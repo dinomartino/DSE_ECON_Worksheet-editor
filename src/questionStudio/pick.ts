@@ -94,16 +94,26 @@ export interface PickInput {
   current?: readonly string[];
   /** The concept the chat is on now (k-0554): a follow-up keeps it. */
   currentConcept?: BiDraft;
+  /**
+   * Key points a search of DSEcon Mentor's notes and past papers found closest to the request,
+   * best first (k-0806, `/ai/ground`; only where the account may ground). Shown to the model at
+   * the head of the list as hints; absent or empty = the request exactly as before.
+   */
+  hints?: readonly string[];
 }
 
+/** The pick's one extra rule when hints come with the request (k-0806). */
+export const PICK_HINT_RULE =
+  '"likelyKeyPoints", when given, are the key points a search of the teacher\'s own notes and past papers found closest to the request, best first. Look at them first and prefer one that fits; they are only hints: the request and the examples decide, and you may pick any key point in "syllabus".';
+
 /** The chat's current key points as the picker sees them: real key points only, no repeats, at most `MAX_PICKS`. */
-export function currentList(codes: readonly string[] | undefined): Array<{ code: string; en: string; zh: string }> {
+export function currentList(codes: readonly string[] | undefined, max = MAX_PICKS): Array<{ code: string; en: string; zh: string }> {
   const out: Array<{ code: string; en: string; zh: string }> = [];
   for (const code of codes ?? []) {
     const hit = lookupCode(code.trim());
     if (!hit || out.some((k) => k.code === hit.keyPoint.code)) continue;
     out.push({ code: hit.keyPoint.code, en: hit.keyPoint.en, zh: hit.keyPoint.zh });
-    if (out.length >= MAX_PICKS) break;
+    if (out.length >= max) break;
   }
   return out;
 }
@@ -111,17 +121,19 @@ export function currentList(codes: readonly string[] | undefined): Array<{ code:
 export function buildPickRequest(input: PickInput, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const vision = supportsImages(preset);
   const figures = sentFigures(input.examples, vision);
+  const hints = currentList(input.hints, 3);
   const payload = {
     task: 'question-studio-pick',
     request: input.text.trim(),
     ...(currentList(input.current).length ? { currentKeyPoints: currentList(input.current) } : {}),
     ...(conceptOf(input.currentConcept) ? { currentConcept: conceptOf(input.currentConcept) } : {}),
     ...(input.examples.length ? { examples: input.examples.map((e, i) => examplePayload(e, ['en', 'zh'], figures[i].length)) } : {}),
+    ...(hints.length ? { likelyKeyPoints: hints } : {}),
     syllabus: syllabusList(),
   };
   const images = figures.flat().slice(0, MAX_REQUEST_FIGURES);
   return {
-    system: PICK_SYSTEM_PROMPT,
+    system: hints.length ? `${PICK_SYSTEM_PROMPT}\n${PICK_HINT_RULE}` : PICK_SYSTEM_PROMPT,
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: PICK_SCHEMA,
     shapeHint: PICK_SHAPE_HINT,

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
+import { groundedClient, groundingTally } from '@/ai/grounding';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { PAPER_NAME } from '@/generate/prompt';
 import { recipeFor } from '@/generate/recipe';
@@ -15,6 +16,7 @@ import {
   applyDraft,
   applyModify,
   baselineOf,
+  chatGrounding,
   draftOnce,
   modifyOnce,
   readChatQuestion,
@@ -73,6 +75,8 @@ export interface AiTurn {
   undo?: { run(): void; live(): boolean };
   /** The questions it was asked to follow: the teacher's references, then real long questions found for them. */
   followed?: string[];
+  /** Notes grounding (k-0806): how many of Mentor's note passages the reply was written with; absent = none. */
+  grounded?: number;
 }
 
 export type ChatTurn = TeacherTurn | AiTurn;
@@ -344,15 +348,22 @@ export const useQuestionChat = create<Store>((set, get) => {
       return patchTurn(turnId, { status: 'error', error: resolved.error });
     }
     let result: ChatResult;
+    // Notes grounding (k-0806): only where the account may; else the client is unchanged.
+    const tally = groundingTally();
+    const grounded = (keyPoint?: string) => {
+      const line = keyPoint ? keyPointLine(keyPoint, question.paperSides[0] ?? 'en') : undefined;
+      const search = chatGrounding(mode === 'modify' && question.rewrite ? 'modify' : 'draft', ask, question, keyPoint ? { code: keyPoint, line } : undefined);
+      return { ...resolved.deps, client: groundedClient(resolved.deps.client, search, tally.seen) };
+    };
     try {
       if (mode === 'modify' && question.rewrite) {
-        result = await modifyOnce(question.rewrite, ask, resolved.deps, own.signal, previous?.kind === 'modify' ? previous : undefined);
+        result = await modifyOnce(question.rewrite, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined);
       } else {
         const ws = paper().worksheet;
         const brief = s.brief ? await briefToSend(s.brief, question, ws, own.signal) : undefined;
         if (brief?.followed.length) patchTurn(turnId, { followed: brief.followed });
         const setting = { ...draftSetting(ws), ...(brief ? { brief: brief.brief } : {}) };
-        result = await draftOnce(question, ask, setting, resolved.deps, own.signal, previous?.kind === 'draft' ? previous.draft : undefined);
+        result = await draftOnce(question, ask, setting, grounded(s.brief ? s.brief.keyPoint : keyPointOf(live)), own.signal, previous?.kind === 'draft' ? previous.draft : undefined);
       }
     } catch (error) {
       if (controller !== own) return;
@@ -365,7 +376,8 @@ export const useQuestionChat = create<Store>((set, get) => {
     if (own.signal.aborted) return patchTurn(turnId, { status: 'stopped' });
     // A new proposal takes the waiting one's place: only the newest is ever accepted.
     if (result.kind === 'proposal' && pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
-    patchTurn(turnId, { status: 'done', result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}) });
+    const passages = tally.passages();
+    patchTurn(turnId, { status: 'done', result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) });
   }
 
   const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;
