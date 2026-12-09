@@ -15,6 +15,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Draft or modify a question by chatting with the AI.** Select a question and press its **✦ AI**: two new
+  choices, **Draft this question…** and **Modify this question…**, open a chat. Draft writes an empty question for
+  you from what you ask (an MC question with its options, answer and explanation; a long question with its parts,
+  marks, model answers and marking points). Modify changes the question you have as you ask (its words, the MC
+  answer, a long question's marks per part and per marking point, and its answer and marking scheme). Each reply
+  shows exactly what would change; nothing is written until you press **Accept**, and **Undo** puts it back. Keep
+  chatting to refine it. It always edits the question you selected and never adds a new one. Pictures, tables and
+  diagrams already in the question stay.
+  <!-- zh: **與 AI 對話擬寫或修改題目。** 選取題目後按 **✦ AI**，新增兩個選項：**擬寫這條題目…** 及 **修改這條題目…**，會開啟對話。「擬寫」按你的要求為空白題目寫出內容（MC 題連選項、答案及解說；長題目連分題、分數、參考答案及評分要點）。「修改」按你的要求修改現有題目（文字、MC 答案、長題目每個分題及每個評分要點的分數，以及答案和評分準則）。每個回覆都會清楚顯示將會更改甚麼；你按 **接受** 前不會寫入任何內容，按 **復原** 即可還原。可繼續對話再作修改。它只會修改你選取的題目，不會新增題目；題目內已有的圖片、表格及圖表會保留。 -->
 - **Keep the watermark off a mock paper's cover.** A new tick, **Watermark on the cover** in Document
   setup → Cover (Cover options) and **Print it on the cover** in Page → Watermark. Untick it and the cover has no
   watermark, on screen, in print, PDF and Word, while every other page keeps it. Papers you
@@ -75,6 +84,18 @@ a version heading is edited afterwards.
   you when the answer or marking scheme may no longer fit, when an MC question's correct option
   seems to have moved, and, for Reword, when a number or the order of the options changed.
   <!-- zh: **✦ 用 AI 改寫題目：改變考核重點，或換個說法。** 選取題目後按題目角落（或其面板中）的「✦ AI」，或按右鍵 →「✦ AI…」，再選「改寫題目…」。選「改變考核重點」並說明要改考甚麼（例如「改考供應的價格彈性而非需求」），或選「換個說法」，保留原有意思、數字及答案，只改用另一種說法。適用於 MC 及長題目，英文、中文或雙語皆可，亦可一次改寫多條已選取的題目。原題與改寫後的題目會並排顯示，刪去和加入的字眼都有標示；按「接受」前不會更改任何內容（一步即可復原）；「再試一次」會要求另一個版本，「保留原題」則維持原樣。會保留 EDB 用詞及你選定的字眼。如答案或評分準則可能已不適用、MC 題的正確選項似乎改變了，或在「換個說法」時數字或選項次序有改動，對話框都會提示你。 -->
+- **✦ Draft a long question with AI, written like real HKDSE questions.** In **✦ AI** choose
+  **Draft an LQ…** and say what it should test (for example "unit tax on cigarettes, with a diagram
+  part"), and pick a total if you like. The AI picks the topic itself (you can change it), reads real
+  long questions on that topic, past papers from the Past paper bank and your own saved long
+  questions, and writes a whole question: the case and its data table, parts (a), (b) and (i), (ii)
+  with marks, and a marking scheme for every part in HKEAA's style (marks per point, "any 2",
+  "max"). You see it as your teacher version will print it, with anything to check (a scheme
+  that does not add up to its part, a total you did not ask for, EDB terms, words too close to a
+  real question), and nothing goes in until you press **Add to paper** (one step to undo); **Try
+  again** writes a different one. It is marked AI-made until you check it, and its marking scheme
+  is the AI's, not HKEAA's. Point-marked parts only for now.
+  <!-- zh: **✦ 用 AI 草擬長題目，參考真實 HKDSE 題目撰寫。** 在「✦ AI」選「草擬 LQ…」，說明題目要考核甚麼（例如「香煙從量稅，包括繪圖分題」），亦可選總分。AI 會自行選出課題（你可更改），參考該課題的真實長題目：試題庫的歷屆試題及你儲存的長題目，然後撰寫整條題目：個案及數據表、(a)、(b) 及 (i)、(ii) 分題連分數，以及每個分題按考評局格式的評卷參考（每點分數、「任何兩點」、「最多」）。你會先看到教師版的樣子，連同需要檢查的地方（評卷參考與分題分數不符、總分與要求不同、EDB 用詞、與真實題目太相似），按「加入試卷」前不會加入（可一步復原）；按「再試一次」會寫另一條。題目會標示為 AI 製作，直至你檢查；評卷參考由 AI 撰寫，並非考評局的。現時只有按要點給分的分題。 -->
 - **✦ Turn an imported picture into a diagram you can edit.** Select a picture on the page (for
   example a graph that came in from a PDF) and choose **✦ Recreate as diagram** on its bar, or find
   it in ⌘K or the ✦ AI menu. The AI redraws it as an ordinary diagram, with the same curves, labels,

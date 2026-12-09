@@ -21,7 +21,9 @@ import type { RewriteChange, RewriteDeps, RewriteField, RewriteProposal, Rewrite
  */
 
 const PART_LABEL = /^\s*[(（](?:[a-h]|[ivx]{1,4})[)）]\s*/i;
-const STRIP: Record<RewriteField['kind'], RegExp> = { stem: STEM_NUMBER, part: PART_LABEL, statement: STATEMENT_NUMBER, option: OPTION_LETTER };
+/** A teacher-only text prints no label of its own: nothing to strip. */
+const NOTHING = /(?!)/;
+const STRIP: Record<RewriteField['kind'], RegExp> = { stem: STEM_NUMBER, part: PART_LABEL, statement: STATEMENT_NUMBER, option: OPTION_LETTER, key: NOTHING };
 
 /** One side of the model's text back to runs, or null when it cannot be read. */
 function decodeSide(raw: string, field: RewriteField, side: Side, codecs: Codecs): RichText | null {
@@ -30,7 +32,7 @@ function decodeSide(raw: string, field: RewriteField, side: Side, codecs: Codecs
   // A label the paper prints is dropped, unless the teacher's own text starts that way.
   const text = STRIP[field.kind].test(plain(field.text[side])) ? raw.trim() : raw.trim().replace(STRIP[field.kind], '');
   if (!text) return null;
-  const decoded = decodeWire(text, codec, side, field.kind);
+  const decoded = decodeWire(text, codec, side, field.kind === 'key' ? (field.slotKind ?? 'answer') : field.kind);
   if (!decoded.ok) return null;
   return normalizeRuns(tidyRuns(decoded.runs, side));
 }
@@ -51,7 +53,7 @@ export function termsOf(change: RewriteChange, glossary: Glossary | null): { aft
 }
 
 /** A question's proposal from its reply, every warning marked, nothing applied. */
-export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: Codecs, request: RewriteRequest, glossary: Glossary | null): RewriteResult {
+export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: Codecs, request: Pick<RewriteRequest, 'mode'>, glossary: Glossary | null): RewriteResult {
   const fieldBy = new Map(q.fields.map((f) => [normKey(f.key), f]));
   const changes: RewriteChange[] = [];
   const warnings: RewriteWarning[] = [];
@@ -67,7 +69,7 @@ export function proposalOf(q: RewriteQuestion, reply: RawRewriteReply, codecs: C
       const runs = decodeSide(raw[side], field, side, codecs);
       if (runs) after[side] = runs;
     }
-    let change: RewriteChange = { path: field.path, ...(field.target ? { target: field.target } : {}), key: field.key, kind: field.kind, label: field.label, before: field.text, after, sides: [] };
+    let change: RewriteChange = { path: field.path, ...(field.target ? { target: field.target } : {}), key: field.key, kind: field.kind, ...(field.slotKind ? { slotKind: field.slotKind } : {}), label: field.label, before: field.text, after, sides: [] };
     const terms = termsOf(change, glossary);
     change = { ...change, after: terms.after };
     change.sides = q.sides.filter((side) => !sameRuns(normalizeRuns(change.after[side]), normalizeRuns(field.text[side])));

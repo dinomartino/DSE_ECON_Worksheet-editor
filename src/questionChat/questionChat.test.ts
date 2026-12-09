@@ -1,0 +1,281 @@
+import '@/registry';
+import { describe, expect, it } from 'vitest';
+import { PRESETS } from '@/ai/providers';
+import { DSE_STYLE_MARKER } from '@/dseStyle';
+import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createSubPart, createWorksheet } from '@/model/factories';
+import { createMarkGroup, createMarkPoint, createMarkRoute } from '@/model/markScheme';
+import type { MarkScheme } from '@/model/markSchemeTypes';
+import { plain } from '@/model/text';
+import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
+import { applyMarks, markChanges, marksOf } from '@/rewrite/marks';
+import { scriptedClient } from '@/translate/testKit';
+import { applyDraft, applyModify, baselineOf, draftOnce, DRAFT_MARKER, modifyOnce, MODIFY_MARKER, readChatQuestion, type ChatAsk, type DraftProposal, type ModifyProposal } from '.';
+
+/**
+ * ✦ Draft / Modify this question's engine (u-x2xl, u-qjry), on invented questions with scripted
+ * AI replies: what a question reads as, the two requests, the checks a draft must pass, and
+ * accepting in place (same id, same place, figures kept, guarded against later edits), for MC
+ * and long questions, marks included.
+ */
+
+const bi = (en: string, zh = ''): BiText => ({ en: en ? [{ text: en }] : [], zh: zh ? [{ text: zh }] : [] });
+const ask = (message: string, history: ChatAsk['history'] = []): ChatAsk => ({ message, history });
+const deps = (replies: string[]) => {
+  const client = scriptedClient(replies);
+  return { client, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } };
+};
+const setting = { paper: 'classroom worksheet', marks: { min: 3, max: 6 } };
+const payload = (client: ReturnType<typeof scriptedClient>, i = 0) => JSON.parse(client.requests[i].turns[0].content);
+
+function mc(stem: string, options: string[], explanation?: string): McqQuestion {
+  const base = createMcqQuestion();
+  return {
+    ...base,
+    blocks: [createParagraphBlock(bi(stem))],
+    options: base.options.map((o, i) => ({ ...o, text: bi(options[i] ?? '') })),
+    answerIndex: 0,
+    ...(explanation ? { explanation: bi(explanation) } : {}),
+  };
+}
+
+const scheme = (...marks: number[]): MarkScheme => ({
+  routes: [{ ...createMarkRoute(), groups: [createMarkGroup(marks.map((n, i) => ({ ...createMarkPoint(n), text: bi(`Point ${i + 1}`) })))] }],
+});
+
+function lq(): StructuredQuestion {
+  return {
+    ...createStructuredQuestion(),
+    blocks: [createParagraphBlock(bi('The government imposes a rent ceiling.'))],
+    parts: [
+      { ...createPart(), blocks: [createParagraphBlock(bi('Explain why a shortage arises.'))], marks: 2, answer: bi('Qd exceeds Qs.'), scheme: scheme(1, 1) },
+      { ...createPart(), blocks: [createParagraphBlock(bi('Explain ONE effect on landlords.'))], marks: 2 },
+    ],
+  };
+}
+
+const paperOf = (...questions: Worksheet['questions']): Worksheet => ({ ...createWorksheet(), questions });
+
+const MC_DRAFT = {
+  stem: { en: 'Which of the following will raise the demand for rice?', zh: '' },
+  statements: [],
+  options: [{ en: 'A rise in income.', zh: '' }, { en: 'A fall in the price of rice.', zh: '' }, { en: 'A rise in the cost of rice.', zh: '' }, { en: 'A subsidy to farmers.', zh: '' }],
+  answer: 0,
+  explanation: { en: 'Rice is a normal good.', zh: '' },
+  parts: [],
+  summary: { en: 'Wrote a demand question.', zh: '擬寫了需求題。' },
+};
+
+describe('the question as a chat reads it', () => {
+  it('an empty question has nothing to modify; a written one offers its key too', () => {
+    const empty = createMcqQuestion();
+    const full = mc('Which is a free good?', ['Air', 'Water', 'Rice', 'Land'], 'Air has no cost.');
+    const ws = paperOf(empty, full);
+    const a = readChatQuestion(ws, empty.id, 'en')!;
+    expect(a).toMatchObject({ mc: true, where: 'Question 1', paperSides: ['en'], rewrite: null, printedChars: 0, figures: 0 });
+    const b = readChatQuestion(ws, full.id, 'bilingual')!;
+    expect(b.paperSides).toEqual(['en', 'zh']);
+    expect(b.rewrite!.fields.map((f) => f.kind)).toEqual(['stem', 'option', 'option', 'option', 'option', 'key']);
+    expect(b.rewrite!.fields.at(-1)).toMatchObject({ slotKind: 'explanation' });
+    expect(b.rewrite!.key).toEqual([]);
+    expect(readChatQuestion(ws, 'nope', 'en')).toBeNull();
+  });
+});
+
+describe('Draft', () => {
+  it('writes an MC question from the message, the paper’s languages and the teacher’s notes', async () => {
+    const q = { ...createMcqQuestion(), blocks: [createParagraphBlock(bi('demand for rice'))] };
+    const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+    const { client, deps: d } = deps([JSON.stringify(MC_DRAFT)]);
+    const result = await draftOnce(cq, ask('A question on demand shifters'), setting, d, new AbortController().signal);
+    expect(result.kind).toBe('proposal');
+    const req = client.requests[0];
+    expect(req.system).toContain(DSE_STYLE_MARKER);
+    expect(req.system).toContain(DRAFT_MARKER);
+    expect(req.feature).toBe('rewrite');
+    expect(payload(client)).toMatchObject({ task: 'draft', type: 'mc', languages: ['en'], message: 'A question on demand shifters', notes: [{ where: 'Stem', en: 'demand for rice' }] });
+  });
+
+  it('asks again when a draft fails a hard check, and gives up after the second', async () => {
+    const q = createMcqQuestion();
+    const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+    const three = JSON.stringify({ ...MC_DRAFT, options: MC_DRAFT.options.slice(0, 3) });
+    const first = deps([three, JSON.stringify(MC_DRAFT)]);
+    expect((await draftOnce(cq, ask('x'), setting, first.deps, new AbortController().signal)).kind).toBe('proposal');
+    expect(first.client.requests).toHaveLength(2);
+    const never = deps([three, three]);
+    expect((await draftOnce(cq, ask('x'), setting, never.deps, new AbortController().signal)).kind).toBe('failed');
+  });
+
+  it('sends its last unaccepted version when the teacher refines it', async () => {
+    const q = createMcqQuestion();
+    const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+    const first = await draftOnce(cq, ask('demand'), setting, deps([JSON.stringify(MC_DRAFT)]).deps, new AbortController().signal);
+    const previous = first.kind === 'proposal' && first.proposal.kind === 'draft' ? first.proposal.draft : undefined;
+    const { client, deps: d } = deps([JSON.stringify(MC_DRAFT)]);
+    await draftOnce(cq, ask('make it harder', [{ teacher: 'demand', ai: 'Wrote a demand question.' }]), setting, d, new AbortController().signal, previous);
+    expect(payload(client)).toMatchObject({ history: [{ teacher: 'demand', you: 'Wrote a demand question.' }], draft: { answer: 0 } });
+  });
+
+  it('accepting writes the same question in place: id, place and pictures kept, AI-made marked', async () => {
+    const before = mc('', ['', '', '', '']);
+    const picture = createImageBlock('data:image/png;base64,AA', 40, 40);
+    const q: McqQuestion = { ...before, blocks: [...before.blocks, picture], tags: ['E1'] };
+    const other = mc('Other', ['a', 'b', 'c', 'd']);
+    const ws = paperOf(other, q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    expect(cq.figures).toBe(1);
+    const result = await draftOnce(cq, ask('demand'), setting, deps([JSON.stringify({ ...MC_DRAFT, answer: 2 })]).deps, new AbortController().signal);
+    const proposal = (result as { proposal: DraftProposal }).proposal;
+    const out = applyDraft(ws, proposal, baselineOf(q), { answerSpace: false });
+    expect(out.applied).toBe(true);
+    expect(out.worksheet.questions.map((x) => x.id)).toEqual([other.id, q.id]);
+    expect(out.worksheet.questions[0]).toBe(other);
+    const now = out.worksheet.questions[1] as McqQuestion;
+    expect(plain(now.blocks[0].kind === 'paragraph' ? now.blocks[0].text.en : [])).toBe(MC_DRAFT.stem.en);
+    expect(now.blocks[1]).toBe(picture);
+    expect(now.options.map((o) => o.id)).toEqual(q.options.map((o) => o.id));
+    expect(now.options.map((o) => plain(o.text.en))).toEqual(MC_DRAFT.options.map((o) => o.en));
+    expect(now).toMatchObject({ answerIndex: 2, tags: ['E1'], aiMade: true });
+    expect(plain(now.explanation?.en)).toBe('Rice is a normal good.');
+  });
+
+  it('writes nothing when the question changed since it was sent', async () => {
+    const q = createMcqQuestion();
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const result = await draftOnce(cq, ask('demand'), setting, deps([JSON.stringify(MC_DRAFT)]).deps, new AbortController().signal);
+    const proposal = (result as { proposal: DraftProposal }).proposal;
+    const edited = paperOf({ ...q, blocks: [createParagraphBlock(bi('typed meanwhile'))] });
+    const out = applyDraft(edited, proposal, baselineOf(q), { answerSpace: false });
+    expect(out).toEqual({ worksheet: edited, applied: false });
+  });
+
+  it('writes a long question: parts, marks, model answers and a marking scheme that adds up', async () => {
+    const q = createStructuredQuestion();
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const reply = {
+      stem: { en: 'Hong Kong sets a minimum wage.', zh: '' },
+      statements: [],
+      options: [],
+      answer: 0,
+      explanation: { en: '', zh: '' },
+      parts: [
+        { stem: { en: 'Draw a diagram showing its effect.', zh: '' }, marks: 3, answer: { en: 'Surplus of labour.', zh: '' }, points: [{ text: { en: 'Correct diagram', zh: '' }, marks: 2 }, { text: { en: 'Surplus shown', zh: '' }, marks: 1 }] },
+        { stem: { en: 'Explain **ONE** effect on workers.', zh: '' }, marks: 2, answer: { en: 'Some lose jobs.', zh: '' }, points: [{ text: { en: 'Unemployment', zh: '' }, marks: 1 }] },
+      ],
+      summary: { en: 'Two parts.', zh: '兩個分題。' },
+    };
+    const { client, deps: d } = deps([JSON.stringify(reply)]);
+    const result = await draftOnce(cq, ask('minimum wage, two parts'), setting, d, new AbortController().signal);
+    expect(payload(client)).toMatchObject({ type: 'long', marks: '3–6' });
+    expect(client.requests[0].system).not.toContain(DSE_STYLE_MARKER);
+    const proposal = (result as { proposal: DraftProposal }).proposal;
+    const out = applyDraft(ws, proposal, baselineOf(q), { answerSpace: true });
+    const now = out.worksheet.questions[0] as StructuredQuestion;
+    expect(now.id).toBe(q.id);
+    expect(now.parts[0].id).toBe(q.parts[0].id);
+    expect(now.parts.map((p) => p.marks)).toEqual([3, 2]);
+    expect(now.parts[0].scheme?.routes[0].groups[0].points.map((p) => p.marks)).toEqual([2, 1]);
+    // Points that do not add up to the part's marks are dropped, never printed wrong.
+    expect(now.parts[1].scheme).toBeUndefined();
+    expect(plain(now.parts[1].answer?.en)).toBe('Some lose jobs.');
+    expect(now.parts[1].blocks[0].kind === 'paragraph' && now.parts[1].blocks[0].text.en.some((r) => r.bold && r.text === 'ONE')).toBe(true);
+    expect(now.parts.map((p) => p.answerSpace)).toEqual([7, 5]);
+  });
+});
+
+describe('Modify', () => {
+  it('changes texts as asked, the explanation too, and moves the MC key', async () => {
+    const q = mc('Which will raise the demand for rice?', ['A rise in income.', 'A fall in price.', 'A rise in cost.', 'A subsidy.'], 'Rice is normal.');
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const reply = { fields: [{ id: 'B', en: 'A rise in the price of wheat.', zh: '' }, { id: 'k1', en: 'Wheat is a substitute.', zh: '' }], answer: 'B', marks: [], summary: { en: 'B is now the key.', zh: '' } };
+    const { client, deps: d } = deps([JSON.stringify(reply)]);
+    const result = await modifyOnce(cq.rewrite!, ask('make B the answer'), d, new AbortController().signal);
+    expect(client.requests[0].system).toContain(MODIFY_MARKER);
+    expect(payload(client).question.fields.at(-1)).toMatchObject({ id: 'k1', role: 'explanation' });
+    const proposal = (result as { proposal: ModifyProposal }).proposal;
+    expect(proposal.answer).toEqual({ from: 'A', to: 'B' });
+    expect(proposal.changes.map((c) => c.key)).toEqual(['B', 'k1']);
+    const out = applyModify(ws, proposal);
+    const now = out.worksheet.questions[0] as McqQuestion;
+    expect(out.applied).toBe(true);
+    expect(now.answerIndex).toBe(1);
+    expect(plain(now.options[1].text.en)).toBe('A rise in the price of wheat.');
+    expect(plain(now.explanation?.en)).toBe('Wheat is a substitute.');
+    expect(now.id).toBe(q.id);
+  });
+
+  it('says so, with nothing to accept, when the AI changes nothing', async () => {
+    const q = mc('Stem', ['a', 'b', 'c', 'd']);
+    const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+    const reply = { fields: [], answer: 'A', marks: [], summary: { en: 'I cannot add a fifth option.', zh: '' } };
+    const result = await modifyOnce(cq.rewrite!, ask('add option E'), deps([JSON.stringify(reply)]).deps, new AbortController().signal);
+    expect(result).toEqual({ kind: 'unchanged', summary: { en: 'I cannot add a fifth option.', zh: '' } });
+  });
+
+  it('changes a long question’s marks: a part’s and its marking points’', async () => {
+    const q = lq();
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const reply = {
+      fields: [{ id: 'p1', en: 'Explain, with a diagram, why a shortage arises.', zh: '' }],
+      answer: '',
+      marks: [{ id: 'm1', marks: 4 }, { id: 'm2', marks: 2 }, { id: 'm3', marks: 2 }, { id: 'm9', marks: 5 }],
+      summary: { en: 'Now 4 marks.', zh: '' },
+    };
+    const { client, deps: d } = deps([JSON.stringify(reply)]);
+    const result = await modifyOnce(cq.rewrite!, ask('make (a) worth 4 marks with a diagram'), d, new AbortController().signal);
+    expect(payload(client).question.marks).toEqual([
+      { id: 'm1', of: 'part', where: '(a)', marks: 2 },
+      { id: 'm2', of: 'point', where: '(a) marking point 1', marks: 1 },
+      { id: 'm3', of: 'point', where: '(a) marking point 2', marks: 1 },
+      { id: 'm4', of: 'part', where: '(b)', marks: 2 },
+    ]);
+    const proposal = (result as { proposal: ModifyProposal }).proposal;
+    expect(proposal.marks.map((m) => [m.key, m.from, m.to])).toEqual([['m1', 2, 4], ['m2', 1, 2], ['m3', 1, 2]]);
+    const out = applyModify(ws, proposal);
+    const now = out.worksheet.questions[0] as StructuredQuestion;
+    expect(now.parts[0].marks).toBe(4);
+    expect(now.parts[0].scheme?.routes[0].groups[0].points.map((p) => p.marks)).toEqual([2, 2]);
+    expect(plain(now.parts[0].blocks[0].kind === 'paragraph' ? now.parts[0].blocks[0].text.en : [])).toBe('Explain, with a diagram, why a shortage arises.');
+    expect(now.parts[1]).toBe(q.parts[1]);
+  });
+
+  it('writes nothing at all when any part of the proposal changed since', async () => {
+    const q = lq();
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const reply = { fields: [{ id: 'stem1', en: 'A new stem.', zh: '' }], answer: '', marks: [{ id: 'm1', marks: 3 }], summary: { en: '', zh: '' } };
+    const proposal = ((await modifyOnce(cq.rewrite!, ask('x'), deps([JSON.stringify(reply)]).deps, new AbortController().signal)) as { proposal: ModifyProposal }).proposal;
+    const edited = paperOf({ ...q, parts: [{ ...q.parts[0], marks: 5 }, q.parts[1]] });
+    expect(applyModify(edited, proposal)).toEqual({ worksheet: edited, applied: false });
+  });
+});
+
+describe('a long question’s marks (shared, rewrite/marks.ts)', () => {
+  it('offers only stored marks: sub-parts labelled, n@ groups and unmarked points left alone', () => {
+    const each: MarkScheme = { routes: [{ ...createMarkRoute(), groups: [{ ...createMarkGroup([createMarkPoint(1), createMarkPoint(1)]), each: 1 }] }] };
+    const q: StructuredQuestion = {
+      ...createStructuredQuestion(),
+      parts: [
+        { ...createPart(), marks: undefined, subParts: [{ ...createSubPart(), marks: 2, scheme: each }, { ...createSubPart(), marks: 3 }] },
+        { ...createPart(), marks: 4, scheme: { routes: [{ ...createMarkRoute(), groups: [createMarkGroup([{ ...createMarkPoint(), marks: undefined }])] }] } },
+      ],
+    };
+    expect(marksOf(q).map((s) => [s.key, s.of, s.where, s.marks])).toEqual([
+      ['m1', 'subPart', '(a)(i)', 2],
+      ['m2', 'subPart', '(a)(ii)', 3],
+      ['m3', 'part', '(b)', 4],
+    ]);
+    expect(marksOf(createMcqQuestion())).toEqual([]);
+    const changes = markChanges(marksOf(q), [{ id: 'M2', marks: 4 }, { id: 'm3', marks: 4 }, { id: 'm1', marks: 1.5 }, { id: 'm1', marks: -1 }]);
+    expect(changes.map((c) => [c.key, c.to])).toEqual([['m2', 4]]);
+    const ws = paperOf(q);
+    const out = applyMarks(ws, q.id, changes);
+    expect((out.worksheet.questions[0] as StructuredQuestion).parts[0].subParts?.[1].marks).toBe(4);
+    expect(out.applied).toBe(1);
+    expect(applyMarks(out.worksheet, q.id, changes)).toEqual({ worksheet: out.worksheet, applied: 0 });
+  });
+});

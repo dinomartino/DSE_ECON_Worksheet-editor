@@ -1,0 +1,87 @@
+import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
+import type { ItemDraft } from '@/generate/types';
+import type { Glossary } from '@/glossary/types';
+import type { Side } from '@/model/textSlots';
+import type { MarkChange } from '@/rewrite/marks';
+import type { RewriteChange, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
+
+/**
+ * ✦ Draft this question / ✦ Modify this question (u-x2xl): a chat about the one selected
+ * question. Every reply is a proposal for that same question, shown before anything lands;
+ * Accept writes it in place (one commit, one Undo). It never adds a question.
+ *
+ * - Draft: an empty or near-empty question written whole from what the teacher asks (the
+ *   question's own type, the paper's languages). Pictures, tables and diagrams already in it stay.
+ * - Modify: the question's own texts changed as the teacher asks, one for one (the Rewrite
+ *   engine's fields, its answer, explanation and marking points included), an MC key moved
+ *   when the AI says so, and a long question's marks (each part's, sub-part's and marking
+ *   point's, `rewrite/marks.ts`, u-qjry). Formatting, tables and figures are kept.
+ */
+
+export type ChatMode = 'draft' | 'modify';
+
+/** One earlier exchange, sent so a follow-up reads in context. */
+export interface ChatExchange {
+  teacher: string;
+  /** The AI's one-line account of what it did, in the interface language's side first. */
+  ai: string;
+}
+
+/** What one message asks for, with what came before it. */
+export interface ChatAsk {
+  /** The teacher's newest message. */
+  message: string;
+  /** Earlier exchanges in this chat, oldest first (the last few). */
+  history: ChatExchange[];
+}
+
+export interface DraftProposal {
+  kind: 'draft';
+  questionId: string;
+  draft: ItemDraft;
+  summary: { en: string; zh: string };
+}
+
+export interface ModifyProposal {
+  kind: 'modify';
+  questionId: string;
+  changes: RewriteChange[];
+  /** MC: the key moves, from → to ("C" → "B"). */
+  answer?: { from: string; to: string };
+  /** LQ: marks of parts, sub-parts and marking points that change. */
+  marks: MarkChange[];
+  summary: { en: string; zh: string };
+  warnings: RewriteWarning[];
+  termFixes: Array<{ from: string; to: string }>;
+}
+
+export type ChatProposal = DraftProposal | ModifyProposal;
+
+export type ChatResult =
+  | { kind: 'proposal'; proposal: ChatProposal }
+  /** The AI changed nothing; its words say why (a question it could not do, say). */
+  | { kind: 'unchanged'; summary: { en: string; zh: string } }
+  | { kind: 'failed'; error?: AiErrorInfo };
+
+export interface ChatDeps {
+  client: AiClient;
+  preset: ProviderPreset;
+  /** The EDB glossary under the teacher's term choices; null = no pins or term checks. */
+  glossary: Glossary | null;
+}
+
+/** The selected question, read for a chat. */
+export interface ChatQuestion {
+  questionId: string;
+  mc: boolean;
+  /** "Question 3" / "第 3 題". */
+  where: string;
+  /** The languages the paper is written in: Draft writes exactly these. */
+  paperSides: Side[];
+  /** Modify's view: every text the AI may change, its key included. Null: no words yet. */
+  rewrite: RewriteQuestion | null;
+  /** Characters of printed words (stem, parts, statements, options), the longer side. */
+  printedChars: number;
+  /** Pictures, diagrams, tables and sources already in it (kept by Draft). */
+  figures: number;
+}

@@ -215,6 +215,7 @@ function fieldLabel(field: Pick<RewriteField, 'kind' | 'label'>, m: M): string {
     case 'statement':
       return m.statement(field.label);
     case 'part':
+    case 'key':
       return field.label;
   }
 }

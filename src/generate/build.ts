@@ -15,8 +15,8 @@ import { toRuns } from './validate';
  * here, never in a shared module (§ Question-type registry).
  */
 
-const biText = (draft: BiDraft): BiText => ({ en: toRuns(draft.en), zh: toRuns(draft.zh) });
-const hasText = (draft: BiDraft) => draft.en.trim() !== '' || draft.zh.trim() !== '';
+export const biText = (draft: BiDraft): BiText => ({ en: toRuns(draft.en), zh: toRuns(draft.zh) });
+export const hasText = (draft: BiDraft) => draft.en.trim() !== '' || draft.zh.trim() !== '';
 const paragraph = (draft: BiDraft): ParagraphBlock => createParagraphBlock(biText(draft));
 
 /** The pasted source, verbatim, one paragraph per blank-line-separated block, on its own side. */
@@ -43,7 +43,7 @@ export function fillMcq(draft: McqDraft): QuestionBuild['fill'] {
   };
 }
 
-function schemeOf(part: PartDraft): MarkScheme | undefined {
+export function schemeOf(part: PartDraft): MarkScheme | undefined {
   if (!part.points.length) return undefined;
   const points = part.points.map((p) => ({ ...createMarkPoint(p.marks), text: biText(p.text) }));
   return { routes: [{ ...createMarkRoute(), groups: [createMarkGroup(points)] }] };

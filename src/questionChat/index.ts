@@ -1,0 +1,10 @@
+/**
+ * ✦ Draft this question / ✦ Modify this question (u-x2xl): a chat about the selected question
+ * whose every reply is a proposal for that same question, written in place on Accept. The
+ * verbs are `assist/verbs/questionChat.ts`; the dialog is `components/questionChat`.
+ */
+export { applyDraft, applyModify, type ApplyResult } from './apply';
+export { baselineOf, figuresOf, readChatQuestion } from './context';
+export { DRAFT_MARKER, MODIFY_MARKER, QUESTION_CHAT_PROMPT_VERSION, buildDraftRequest, buildModifyRequest, type DraftSetting } from './prompt';
+export { draftOnce, modifyOnce } from './run';
+export type * from './types';

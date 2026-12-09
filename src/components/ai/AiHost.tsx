@@ -9,12 +9,13 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { AiBar } from './AiBar';
 import { AiMenu } from './AiMenu';
 import { RewriteDialog } from '@/components/rewrite/RewriteDialog';
+import { QuestionChatDialog } from '@/components/questionChat/QuestionChatDialog';
 import { LqDraftDialog } from '@/components/lqDraft/LqDraftDialog';
 import { shouldOpenAi } from './shortcut';
 // Every verb registers itself on import.
 import '@/assist/verbs';
 
-/** Mounted once in `EditorApp`: the AI menu, the run bar, ✦ Rewrite question's dialog, and the one ⌘J / Ctrl+J listener.
+/** Mounted once in `EditorApp`: the AI menu, the run bar, ✦ Rewrite question's dialog, the question chat (u-x2xl), and the one ⌘J / Ctrl+J listener.
  *  A release build mounts them too, for the rules-only checks (k-0693): ⌘J opens `openChecks`. */
 export function AiHost() {
   useEffect(() => {
@@ -40,6 +41,7 @@ export function AiHost() {
       <AiMenu />
       <AiBar />
       {OWN_KEY_AI_ENABLED && <RewriteDialog />}
+      {OWN_KEY_AI_ENABLED && <QuestionChatDialog />}
       {OWN_KEY_AI_ENABLED && <LqDraftDialog />}
     </>
   );

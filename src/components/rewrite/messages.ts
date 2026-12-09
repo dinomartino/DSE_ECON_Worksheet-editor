@@ -85,7 +85,7 @@ export const REWRITE_MESSAGES = defineMessages({
     en: (where: string, term: string, expected: string, found: string) => `${where}: “${term}” is ${expected}${found ? ` (reads ${found})` : ''}.`,
     zh: (where: string, term: string, expected: string, found: string) => `${where}：「${term}」應為 ${expected}${found ? `（現為 ${found}）` : ''}。`,
   },
-  chipTitle: { en: 'AI tools for this question: rewrite, check terms, improve wording, translate', zh: '這條題目的 AI 工具：改寫、檢查用詞、改善字眼、翻譯' },
+  chipTitle: { en: 'AI tools for this question: draft, modify, rewrite, check terms, improve wording, translate', zh: '這條題目的 AI 工具：擬寫、修改、改寫、檢查用詞、改善字眼、翻譯' },
   chip: { en: '✦ AI', zh: '✦ AI' },
 });
 
