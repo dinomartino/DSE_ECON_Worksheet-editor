@@ -47,14 +47,24 @@ export interface ChoiceLeaf extends LeafBase {
   options: ChoiceOptionLeaf[];
   /** Index into `options`; out of range = no key set. */
   answerIndex: number;
+  /**
+   * The question's own explanation (why the key is correct), where the type has one; written
+   * only by a `replace` fill (Regenerate explanation, k-0801). Absent = none written.
+   */
+  explanation?: BiText;
+  /** Where that explanation prints in the teacher version; absent = the type has none. */
+  explanationTarget?: EditTarget;
 }
 
 export type AnswerLeaf = WrittenLeaf | ChoiceLeaf;
 
 export type AnswerFill =
   | { shape: 'written'; answer?: BiText; scheme?: MarkScheme }
-  /** Option id → rationale. */
-  | { shape: 'choice'; rationales: Readonly<Record<string, BiText>> };
+  /**
+   * Option id → rationale. `replace` (k-0801, Regenerate explanation): the given rationales and
+   * `explanation` replace what is there; without it only empty fields are written.
+   */
+  | { shape: 'choice'; rationales: Readonly<Record<string, BiText>>; explanation?: BiText; replace?: true };
 
 /** Return a fill to write, or undefined to leave the leaf. */
 export type AnswerVisitor = (leaf: AnswerLeaf) => AnswerFill | undefined;
@@ -71,9 +81,15 @@ export function fillWritten<T extends { answer?: BiText; scheme?: MarkScheme }>(
   return patch(leaf, changes);
 }
 
-/** A choice fill onto one option: only an empty rationale is written. */
+/** A choice fill onto one option: only an empty rationale is written, unless the fill replaces. */
 export function fillRationale<T extends { id: string; rationale?: BiText }>(option: T, fill: AnswerFill | undefined): T {
   if (!fill || fill.shape !== 'choice') return option;
   const next = fill.rationales[option.id];
-  return next && isBiTextEmpty(option.rationale) ? patch(option, { rationale: next } as Partial<T>) : option;
+  return next && (fill.replace || isBiTextEmpty(option.rationale)) ? patch(option, { rationale: next } as Partial<T>) : option;
+}
+
+/** A choice fill onto the question's explanation: the same rule as `fillRationale`. */
+export function fillExplanation<T extends { explanation?: BiText }>(question: T, fill: AnswerFill | undefined): T {
+  if (!fill || fill.shape !== 'choice' || !fill.explanation) return question;
+  return fill.replace || isBiTextEmpty(question.explanation) ? patch(question, { explanation: fill.explanation } as Partial<T>) : question;
 }

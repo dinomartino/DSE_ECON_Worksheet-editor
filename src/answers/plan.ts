@@ -94,7 +94,7 @@ function scopedQuestions(ws: Worksheet, slots: readonly TextSlot[], scope: Trans
   return out;
 }
 
-function contextFor(questionId: string, slots: readonly TextSlot[]): QuestionContext {
+export function contextFor(questionId: string, slots: readonly TextSlot[]): QuestionContext {
   const lines: ContextLine[] = [];
   let where = '';
   for (const slot of slots) {

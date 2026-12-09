@@ -86,6 +86,20 @@ export function AiBar() {
     [setCardOpen],
   );
 
+  // A comparison to read (Regenerate explanation) opens its first card as the run ends: once
+  // per run, set while rendering (React's "adjusting state on a prop change"), then shown.
+  const firstFor = review?.outcome.kind === 'findings' && review.outcome.openFirst ? review.runId : null;
+  const [openedFirst, setOpenedFirst] = useState<number | null>(null);
+  if (firstFor !== null && openedFirst !== firstFor) {
+    setOpenedFirst(firstFor);
+    setCardFor(firstFor);
+  }
+  useEffect(() => {
+    // Once per run, read from the store: a card's action replaces the items, not the run.
+    const now = useAiRun.getState().phase;
+    if (firstFor !== null && now.kind === 'review' && hasItems(now.outcome)) reveal(now.outcome.items[0]);
+  }, [firstFor]);
+
   const walk = useCallback(
     (step: 1 | -1) => {
       const now = useAiRun.getState().phase;
@@ -126,7 +140,7 @@ export function AiBar() {
           onClose={() => setCardOpen(false)}
         />
       )}
-      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4">
+      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4 max-sm:left-2 max-sm:right-2 max-sm:px-0">
         <div
           role={phase.kind === 'error' ? 'alert' : 'status'}
           aria-label={OWN_KEY_AI_ENABLED ? m.ai : m.checksMenu}

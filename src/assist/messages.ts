@@ -287,6 +287,38 @@ export const ASSIST_MESSAGES = defineMessages({
     zh: '這段文字在 AI 讀取後已有更改，保持原樣。',
   },
 
+  // Regenerate explanation (k-0801): an edited MC question's explanation written again
+  regenLabel: { en: 'Regenerate explanation', zh: '重寫解釋' },
+  regenCommand: { en: '✦ Regenerate explanation', zh: '✦ 重寫解釋' },
+  regenPickOne: { en: 'Select one MC question', zh: '請只選取一條 MC 題目' },
+  regenNoKey: { en: 'Set the answer first', zh: '請先設定答案' },
+  regenNoneModify: {
+    en: 'No explanation yet: use Modify this question to write one',
+    zh: '還沒有解釋：請用「修改這條題目」撰寫',
+  },
+  regenNoneAnswers: {
+    en: 'No explanation yet: use Write answers & mark scheme',
+    zh: '還沒有解釋：請用「撰寫答案及評卷參考」',
+  },
+  sendsRegen: {
+    en: (provider: string) => `Sends this question ${toWithKey(provider)}. Nothing changes until you accept.`,
+    zh: (provider: string) => `${zhSend(provider, '這條題目')}。接受前不會更改任何內容。`,
+  },
+  regenRunning: { en: 'Writing the explanation again', zh: '正在重寫解釋' },
+  regenKicker: { en: 'New explanation', zh: '新的解釋' },
+  regenWhereExplanation: { en: (where: string) => `${where} · Explanation`, zh: (where: string) => `${where} · 解釋` },
+  regenWhereRationale: {
+    en: (where: string, letter: string) => `${where} · Option ${letter}`,
+    zh: (where: string, letter: string) => `${where} · 選項 ${letter}`,
+  },
+  regenHead: {
+    en: (n: number) => (n === 1 ? 'New explanation: compare it with the old one, then Accept' : `${n} new explanations: compare each with the old one, then Accept`),
+    zh: (n: number) => (n === 1 ? '新的解釋：與舊的比較後按「接受」' : `${n} 段新的解釋：逐段與舊的比較後按「接受」`),
+  },
+  regenSame: { en: 'The AI wrote the same explanation you have', zh: 'AI 寫出的解釋與現有的相同' },
+  regenNothing: { en: (why: string) => `No new explanation: ${why}`, zh: (why: string) => `沒有新的解釋：${why}` },
+  regenStopped: { en: 'Stopped. Nothing changed', zh: '已停止，沒有更改任何內容' },
+
   // Write answers & mark scheme
   writeAnswersLabel: { en: 'Write answers & mark scheme', zh: '撰寫答案及評卷參考' },
   unitParts: { en: 'parts', zh: '個分題' },

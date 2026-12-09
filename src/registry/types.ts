@@ -66,7 +66,8 @@ export interface QuestionTypeDefinition<Q extends Question = Question> {
   mapTexts: (question: Q, walk: TextWalker) => Q;
   /**
    * The leaves the AI answer writer may fill (`model/answerLeaves.ts`), in print order,
-   * each visited once; a returned fill writes only into empty fields. Return the question
+   * each visited once; a returned fill writes only into empty fields (a choice fill marked
+   * `replace` overwrites, k-0801). Return the question
    * itself when nothing was written. Absent = nothing to answer.
    */
   mapAnswers?: (question: Q, visit: AnswerVisitor) => Q;

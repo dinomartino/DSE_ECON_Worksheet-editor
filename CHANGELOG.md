@@ -13,6 +13,13 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Regenerate an MC question's explanation after you edit it.** Changed the question, the options or the answer
+  by hand? Select the question, press its **✦ AI** and choose **Regenerate explanation**: the AI writes its
+  explanation (and any option's rationale you had) again to fit the question as it is now, in the paper's languages
+  with EDB terms. Each new text shows beside the old one, words taken out and put in; nothing changes until you press
+  **Accept** (or **Accept all**), and one Undo puts the old one back. The question, its options and its answer are
+  never changed. A question with no explanation yet tells you how to write one.
+  <!-- zh: **修改 MC 題目後重寫解釋。** 自行改了題目、選項或答案？選取題目，按 **✦ AI**，再選 **重寫解釋**：AI 會按題目現時的內容重寫解釋（以及你已寫的各選項理據），使用試卷的語言及 EDB 用詞。每段新文字會與舊文字並排顯示，標出刪去及加入的字眼；按 **接受**（或 **全部接受**）前不會更改任何內容，復原一次即可還原。題目、選項及答案一概不會更改。未有解釋的題目會提示你如何撰寫。 -->
 - **Draft or modify a question with the AI.** Select a question and press its **✦ AI**: two new choices.
   **Draft this question…** opens the **✦ Write** tab in the right sidebar with the settings for that question
   already filled in (its key point from its topic tags, the level, MC or statements, a long question's marks and
@@ -461,6 +468,9 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The AI bar fits an iPhone screen.** After an AI action or Check terms on an iPhone, the bar at the bottom
+  with the summary, Accept all and Done was squeezed into a thin strip; it now spans the screen.
+  <!-- zh: **AI 工具列在 iPhone 上完整顯示。** 在 iPhone 上執行 AI 工具或檢查用詞後，底部顯示摘要、全部接受及完成的工具列以往被擠成窄條，現在會橫跨整個畫面。 -->
 - **Picking a question to write like works on an iPhone.** In the ✦ Write tab, the window for
   choosing a past-paper question or one of your own now fits a phone screen: the topics fold
   into one bar above the questions, the questions show full width and scroll, and every

@@ -7,6 +7,7 @@ import './checkTerms';
 import './fromSource';
 import './quality';
 import './writeAnswers';
+import './regenerateExplanation';
 import './coverage';
 import './importCheck';
 import './polish';

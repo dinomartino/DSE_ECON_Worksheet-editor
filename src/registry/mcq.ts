@@ -1,4 +1,4 @@
-import { fillRationale, type AnswerVisitor } from '@/model/answerLeaves';
+import { fillExplanation, fillRationale, type AnswerVisitor } from '@/model/answerLeaves';
 import { createMcqQuestion } from '@/model/factories';
 import { optionLabel, statementLabel, toUpperLetter } from '@/model/numbering';
 import { areBlocksEmpty, bi, isBiTextEmpty, plain, provenanceLabel } from '@/model/text';
@@ -563,13 +563,16 @@ function mapAnswers(question: McqQuestion, visit: AnswerVisitor): McqQuestion {
   const questionId = question.id;
   const fill = visit({
     shape: 'choice', key: 'options', label: '', stamp: question, answerIndex: question.answerIndex,
+    ...(question.explanation ? { explanation: question.explanation } : {}),
+    explanationTarget: { kind: 'mcqExplanation', questionId },
     options: question.options.map((option, index) => ({
       id: option.id, letter: toUpperLetter(index), rationale: option.rationale,
       blank: isBiTextEmpty(option.text) && areBlocksEmpty(option.blocks),
       target: { kind: 'mcqRationale', questionId, optionId: option.id },
     })),
   });
-  return fill ? patch(question, { options: mapSame(question.options, (option) => fillRationale(option, fill)) }) : question;
+  if (!fill) return question;
+  return fillExplanation(patch(question, { options: mapSame(question.options, (option) => fillRationale(option, fill)) }), fill);
 }
 
 /** The key as a letter (null when it points at no option), blank and duplicate options. */

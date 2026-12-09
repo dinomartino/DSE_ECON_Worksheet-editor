@@ -121,6 +121,10 @@ export type VerbOutcome =
       refresh?(): FindingsRefresh;
       /** The bar's closing button in place of Done ("Discard": nothing accepted is kept otherwise). */
       dismissLabel?: string;
+      /** The cards sit by teacher-only text: switch the page to the teacher version (k-0801). */
+      showTeacher?: boolean;
+      /** Open the first card as the bar appears: the run is a comparison to read (k-0801). */
+      openFirst?: boolean;
     }
   | { kind: 'nothing'; summary: string }
   /**

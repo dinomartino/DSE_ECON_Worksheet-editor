@@ -26,6 +26,9 @@ import { openRewrite } from '@/components/rewrite/rewriteStore';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { openQuestionChat } from '@/components/questionChat/chatStore';
 import { questionHasWords } from '@/assist/verbs/questionChat';
+import { ASSIST_MESSAGES } from '@/assist/messages';
+import { isPaused } from '@/assist/paused';
+import { readRegenerate } from '@/answers/regenerate';
 import { studioTrialOn } from '@/questionStudio/trial';
 import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { requestDevReport, requestExport, requestFeedback, requestSetup, requestWhatsNew, type SetupTab } from './editorRequests';
@@ -273,6 +276,18 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
           where: more,
           keywords: 'ai modify edit change chat question marks 修改 題目 對話 分數',
           run: () => openQuestionChat(selected, 'modify'),
+        });
+      }
+      // ✦ Regenerate explanation (k-0801): an MC question with an explanation. Opens the ✦ AI
+      // menu on that row, so the cost line shows before anything is sent.
+      const mode = useWorksheetStore.getState().mode;
+      if (!isPaused('write.explanation') && readRegenerate(worksheet, selected, mode).ok) {
+        commands.push({
+          id: 'more:regenerateExplanation',
+          label: pick(both(ASSIST_MESSAGES), 'regenCommand'),
+          where: more,
+          keywords: 'ai regenerate rewrite explanation rationale why answer mc 重寫 解釋 理據 原因 答案',
+          run: () => openAi({ scope: { kind: 'questions', ids: [selected] }, preselect: 'write.explanation' }),
         });
       }
     }

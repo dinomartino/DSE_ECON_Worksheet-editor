@@ -73,10 +73,10 @@ function withPaperSet(worksheet: VerbContext['worksheet']): Pick<VerbContext, 'p
   return paperSet ? { paperSet } : {};
 }
 
-function applyView(outcome: Extract<VerbOutcome, { kind: 'inserted' }>): void {
+function applyView(outcome: Extract<VerbOutcome, { kind: 'inserted' | 'findings' }>): void {
   const store = useWorksheetStore.getState();
   const { language, version } = store.mode;
-  if (outcome.showSide && language !== 'bilingual' && language !== outcome.showSide) {
+  if (outcome.kind === 'inserted' && outcome.showSide && language !== 'bilingual' && language !== outcome.showSide) {
     store.setMode({ language: outcome.showSide });
   }
   if (outcome.showTeacher && version !== 'teacher') store.setMode({ version: 'teacher' });
@@ -123,7 +123,7 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
       set({ phase: { kind: 'error', verbId, error: outcome.error } });
       return;
     }
-    if (outcome.kind === 'inserted') applyView(outcome);
+    if (outcome.kind === 'inserted' || outcome.kind === 'findings') applyView(outcome);
     // A finished coverage check is kept with its paper(s) at once (k-0489 v2), before the
     // report is even read: closing it without downloading loses nothing.
     if (outcome.kind === 'report' && outcome.fresh) void keepCoverageReport(outcome.record);
