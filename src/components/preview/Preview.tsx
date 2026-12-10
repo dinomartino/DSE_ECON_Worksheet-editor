@@ -252,6 +252,7 @@ import { openAi } from "@/assist/menuStore";
 import { scopeFromSelection } from "@/assist/scope";
 import { coverWatermark, sheetWatermarks, watermarkOf, withCoverWatermark, withSheetWatermark, withCenteredPlacement, withFittedPlacement, isFitted } from "@/model/watermark";
 import { SheetWatermarkToggle, WatermarkAdjuster, WatermarkLayer } from "./WatermarkLayer";
+import { PageBreakMarker } from "./PageBreakMarker";
 import { isPanelOnlyDiagram } from "@/model/diagram";
 import { answerColourStyle } from "@/model/answerColour";
 
@@ -5973,6 +5974,17 @@ export function Preview({
     setFocusRegion("body");
   };
 
+  /**
+   * Select a teacher's page break from its marker (k-0818). Everything else drops first, so
+   * the whole-item Delete handler is the one armed and acts on the break alone; the rail
+   * then inserts after it, as it does after any selected layout element.
+   */
+  const selectPageBreak = (breakId: string) => {
+    clearPageSelection();
+    setSelectedLayoutId(breakId);
+    setInsertAnchor(breakId);
+  };
+
   const beginSweep = useCallback(
     (
       originX: number,
@@ -8046,6 +8058,23 @@ export function Preview({
           // scroll target rather than its first block, so a click lands on the top of
           // the paper including its header, which is where "page 3" visually begins.
           <div key={pageIndex} data-page-index={pageIndex} className="relative">
+            {/*
+              The teacher's page break that opened this sheet, made visible and removable
+              (k-0818, § PageBreakMarker): editing only, in the gap above the sheet.
+            */}
+            {typing && onDeleteLayout && openedBy[pageIndex] && (
+              <PageBreakMarker
+                breakId={openedBy[pageIndex]!}
+                selected={selectedLayoutId === openedBy[pageIndex]}
+                scale={scale}
+                onSelect={() => selectPageBreak(openedBy[pageIndex]!)}
+                onRemove={() => {
+                  const breakId = openedBy[pageIndex]!;
+                  if (selectedLayoutId === breakId) setSelectedLayoutId(undefined);
+                  onDeleteLayout(breakId);
+                }}
+              />
+            )}
             {watermarkSwitches && (
               <SheetWatermarkToggle
                 on={sheetMarks[pageIndex] ?? false}

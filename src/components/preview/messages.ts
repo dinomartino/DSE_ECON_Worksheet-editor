@@ -141,6 +141,14 @@ export const PREVIEW_MESSAGES = defineMessages({
     zh: '此頁是空白的，匯出後仍會保留。',
   },
 
+  // The marker of a page break the teacher inserted (k-0818), in the gap above the sheet it opens.
+  pageBreakMarker: { en: 'Page break', zh: '分頁' },
+  pageBreakSelect: {
+    en: 'Page break. Select it, then press Delete to remove it',
+    zh: '分頁。選取後按 Delete 鍵移除',
+  },
+  pageBreakRemove: { en: 'Remove page break', zh: '移除分頁' },
+
   // Right-click menu.
   pageActions: { en: 'Page actions', zh: '頁面操作' },
   rowsAndColumns: { en: 'Rows & columns', zh: '列與欄' },
