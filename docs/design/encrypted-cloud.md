@@ -276,7 +276,9 @@ proof key = KDF(VK, "server auth", vaultId ‖ u32(g))
 
 Every computer holding VK has it; Mentor can't get VK from it. Mentor requires proof of it on every changing
 route (new object versions, index commits, deletions, the password and code wraps, adding or removing
-computers, starting over) (PLAN R5).
+computers) (PLAN R5). **Starting over is the one exception** (PLAN § 3.6, Mentor k-0815): the proof key is
+optional there, because a teacher who lost the password, the backup code and every set-up computer has no
+proof key to send. See *Start over* below.
 
 - **It crosses the wire once per generation**: at vault creation and at a full key change (both also need a
   fresh website sign-in, § 11.3), over TLS, never in a URL or a log. Mentor keeps it sealed with
@@ -285,6 +287,13 @@ computers, starting over) (PLAN R5).
   server nonce ‖ method ‖ path ‖ SHA-256(body))`. Phase 3 fixes the exact framing and the nonce's life; the
   rule fixed here is that the proof key is never a bearer value, so one captured request (a log, a monitoring
   tool) gives a replay of that request at most, not write power over the whole generation.
+- **Start over (`DELETE /vault`) does not need the proof key.** It needs a **fresh website confirmation**
+  (the sign-in page re-authenticates with `max_age=0`, so a stolen token alone can't do it). A proof sent
+  with it must be valid (a wrong one is refused), but none is required. Without one, Mentor emails the
+  account (a "deleted" notice) and keeps the old vault's rows and files for 30 days; there is no restore
+  tool, so undoing it is a manual database job. This follows PLAN § 3.6 ("Losing things": no password, no
+  code, no set-up computer → Settings → Start over), which can only work without the proof key; it
+  replaces the earlier "starting over needs the proof key" in this section and in PLAN R5 (k-0815).
 - A malicious Mentor that learns the proof key gains nothing it doesn't already have: it can already refuse or
   delete, and it still can't write an object or an index a computer will accept (that needs DKs and VK).
 
