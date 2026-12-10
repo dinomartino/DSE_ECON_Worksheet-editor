@@ -74,6 +74,10 @@ a version heading is edited afterwards.
   Modify this question, Regenerate explanation and Draft an LQ are written without them, and Check syllabus coverage and ✦ Tag topics get no hints from them, exactly as before notes existed.
   Accounts without notes see no switch.
   <!-- zh: **自行選擇 AI 是否使用你的筆記。** 若 Mentor 允許你的帳戶使用教學筆記，**✦ 擬題** 分頁的 **擬寫**／**傳送** 按鈕旁（試卷的擬題對話及「擬寫此題」）、以及「草擬 LQ」的 **擬寫** 按鈕旁會有 **使用我的筆記** 開關：各處是同一個開關。開關預設為開，並會記在這部裝置上。關上後，一律不使用你的筆記：✦ 擬題對話擬寫的題目、「擬寫此題」、「修改此題」、「重新產生解釋」及「草擬 LQ」都不會參考筆記，「檢查課程覆蓋」及「✦ 標記課題」亦不會以筆記作提示，與未有筆記功能前完全一樣。未有筆記功能的帳戶不會看到這個開關。 -->
+- **The ✦ Write chat shows its options in full.** On a computer or an iPad, the options line beside **＋ Reference**
+  (how many questions, the level, the language) now shows whole, over two or three short lines if needed, instead of
+  being cut off with “…”. On a phone it stays on one line, shortened, so the row still fits; tap it for all the options.
+  <!-- zh: **✦ 擬題對話會完整顯示選項。** 在電腦或 iPad 上，**＋ 參考題** 旁的選項（題數、程度、語言）現在會完整顯示，有需要時分兩三行，不再以「…」截斷。在手機上仍只佔一行並會縮短，讓整行放得下；點按即可看到所有選項。 -->
 - **Admin accounts can use their DSEcon Mentor teaching notes (desktop app, when Mentor turns it on).** On an
   account Mentor allows, questions from the ✦ Write chat, Draft this question, Modify this question, Regenerate
   explanation and Draft an LQ are written with passages from your notes on Mentor, and say **Grounded in your notes (N)** when they were. Check syllabus

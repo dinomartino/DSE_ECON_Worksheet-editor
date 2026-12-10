@@ -226,7 +226,10 @@ async function run(browser, name) {
     const settings = await panel.locator('[data-chat-settings]').boundingBox();
     check(`${L} does not overlap the ⚙ summary`, Boolean(settings && box) && settings.x + settings.width <= box.x, `${fmt(settings)} | ${fmt(box)}`);
     const one = async (sel) => (await panel.locator(sel).evaluate((el) => el.getClientRects().length === 1 && el.getBoundingClientRect().height <= 34 && [...el.querySelectorAll('span')].every((s) => s.getClientRects().length <= 1)).catch(() => false));
-    check(`${L} "+ Reference" and the ⚙ summary stay on one line each`, (await one('[data-add-reference]')) && (await one('[data-chat-settings]')), `${fmt(await panel.locator('[data-add-reference]').boundingBox())} | ${fmt(settings)}`);
+    // The ⚙ summary: one line ("…") below 640 px; from 640 px it shows whole and may wrap (u-nrvk, scripts/summary-line-verify.mjs).
+    const whole = async () => (await panel.locator('[data-chat-settings-summary]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1).catch(() => false));
+    if (device.viewport.width < 640) check(`${L} "+ Reference" and the ⚙ summary stay on one line each`, (await one('[data-add-reference]')) && (await one('[data-chat-settings]')), `${fmt(await panel.locator('[data-add-reference]').boundingBox())} | ${fmt(settings)}`);
+    else check(`${L} "+ Reference" stays on one line, the ⚙ summary shows whole`, (await one('[data-add-reference]')) && (await whole()), `${fmt(await panel.locator('[data-add-reference]').boundingBox())} | ${fmt(settings)}`);
     if (device.touch) check(`${L} touch target ≥ 44 px`, (box?.height ?? 0) >= 44, String(box?.height));
     const panelBox = await panel.boundingBox();
     check(`${L} the switch fits in the panel`, Boolean(box && panelBox) && box.x >= panelBox.x && box.x + box.width <= panelBox.x + panelBox.width + 1, `${fmt(box)} in ${fmt(panelBox)}`);

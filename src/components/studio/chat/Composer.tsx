@@ -227,17 +227,23 @@ export function Composer({
             aria-expanded={settingsOpen}
             aria-haspopup="dialog"
             onClick={() => setSettingsOpen((v) => !v)}
-            // With "Use my notes" in the row (k-0819) a phone has little room: the summary shortens with "…", never wraps.
-            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink"
+            // The panel is the same width everywhere, so the rule is the window's (u-nrvk): below 640 px (a phone, a
+            // narrow Split View) the summary shortens with "…" on one line, as k-0819 made it; from 640 px (Mac, iPad)
+            // it shows whole, wrapping onto more lines.
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-left text-[12px] leading-snug text-ink-muted hover:bg-surface-hover hover:text-ink"
             data-chat-settings
           >
-            <SlidersIcon size={14} /> <span className="min-w-0 truncate">{m.settingsSummary(count, levelWord, langWord)}</span>
+            <SlidersIcon size={14} className="shrink-0" />{' '}
+            {/* keep-all: a 中文 word (相同程度) never splits when the summary wraps. */}
+            <span className="min-w-0 truncate sm:overflow-visible sm:whitespace-normal sm:break-keep" data-chat-settings-summary>
+              {m.settingsSummary(count, levelWord, langWord)}
+            </span>
           </button>
           <span className="flex-1" />
           {/* "Use my notes" beside Send, as in Draft this question (k-0812, k-0819); nothing when Mentor offers no notes. */}
           <NotesToggle className="mr-1" />
           {running ? (
-            <button type="button" onClick={onStop} aria-label={m.stop} title={m.stop} className="h-8 w-8 cursor-pointer rounded-lg bg-danger text-[13px] text-white hover:opacity-90" data-chat-stop>
+            <button type="button" onClick={onStop} aria-label={m.stop} title={m.stop} className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-danger text-[13px] text-white hover:opacity-90" data-chat-stop>
               ■
             </button>
           ) : (
@@ -247,7 +253,7 @@ export function Composer({
               disabled={!canSend}
               aria-label={m.send}
               title={m.send}
-              className="h-8 w-8 cursor-pointer rounded-lg bg-cta text-[15px] text-on-cta hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-cta text-[15px] text-on-cta hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-40"
               data-chat-send
             >
               ↑
