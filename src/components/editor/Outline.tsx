@@ -48,6 +48,7 @@ import {
   PlusIcon,
   SectionIcon,
   PageSetupIcon,
+  SheetIcon,
   SparkleIcon,
   SpacerIcon,
   StructuredIcon,
@@ -64,6 +65,7 @@ import type { UiLanguage } from '@/settings/language';
 import { AI_MADE_MESSAGES } from './AiMade.messages';
 import { OUTLINE_MESSAGES } from './Outline.messages';
 import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
+import { OutlinePageBreak } from './OutlinePageBreak';
 
 /**
  * The question navigator.
@@ -482,8 +484,13 @@ function QuestionRow({
  * two questions — which is a faithful description of the model and a poor description
  * of what a teacher made. They added a page; the row said "Page break" and sat in the
  * list looking like a divider, giving no clue which of the questions below it were on
- * that page. So the break is promoted out of the list and becomes the heading of the
- * run it opens, and its delete action removes the page rather than "the element".
+ * that page. So the break became the heading of the run it opens, and its delete action
+ * removes the page rather than "the element".
+ *
+ * Every sheet gets a tab, the automatic ones too, so a tab alone did not say which pages a
+ * teacher's break opened (k-0818, u-2169). The break is drawn again above the tab it opens,
+ * as `OutlinePageBreak`, the way its marker sits above the sheet; the tab itself carries a
+ * plain sheet icon, so the break's glyph means only a teacher's break.
  *
  * It is also a drop target: dropping a question on the tab moves it to the **start** of
  * that page, which is the one position the rows underneath cannot express (they can
@@ -553,7 +560,7 @@ function PageGroupHeader({
           />
         </span>
         <span className="shrink-0 text-ink-subtle" aria-hidden>
-          <PageBreakIcon size={12} />
+          <SheetIcon size={12} />
         </span>
         <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink-muted transition-colors duration-150 ease-out-soft group-hover/page:text-ink">
           {label}
@@ -717,6 +724,27 @@ export function groupByPage(
   return groups;
 }
 
+/**
+ * Where the Content list draws each page break (k-0818, u-2169).
+ *
+ * A break the page has measured opened a sheet (`PageComposition.breakId`), so it heads that
+ * sheet's group and is drawn above the group's tab (`aboveTab`), out of the rows. A break the
+ * page has not measured yet (added since the last measurement, or none has run) stays in the
+ * rows at its place in the flow, so it never vanishes for a frame.
+ */
+export function placeBreaks(
+  items: ReturnType<typeof resolveFlow>,
+  pages: PageComposition[],
+): { rows: ReturnType<typeof resolveFlow>; aboveTab: Set<string> } {
+  const opened = new Set(pages.flatMap((page) => (page.breakId ? [page.breakId] : [])));
+  const isBreak = (item: ReturnType<typeof resolveFlow>[number]) =>
+    item.type === 'layout' && item.element.kind === 'pageBreak';
+  return {
+    rows: items.filter((item) => !(isBreak(item) && opened.has(item.id))),
+    aboveTab: new Set(items.filter((item) => isBreak(item) && opened.has(item.id)).map((item) => item.id)),
+  };
+}
+
 export function Outline({
   numbering,
   pages,
@@ -734,6 +762,9 @@ export function Outline({
   const select = useWorksheetStore((s) => s.select);
   const addQuestion = useWorksheetStore((s) => s.addQuestion);
   const addLayoutElement = useWorksheetStore((s) => s.addLayoutElement);
+  const removeLayoutElement = useWorksheetStore((s) => s.removeLayoutElement);
+  const requestElementSelect = useWorksheetStore((s) => s.requestElementSelect);
+  const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
   const dragQuestionId = useWorksheetStore((s) => s.dragQuestionId);
   const view = useWorksheetStore((s) => s.mode.language);
 
@@ -783,19 +814,33 @@ export function Outline({
           }
 
           /*
-           * A page break is not listed as an item — it heads the run it opened
-           * (§`PageGroupHeader`). Filtering it here rather than inside the grouping
-           * keeps `groupByPage` a pure cut of whatever it is handed, and so testable
-           * without knowing which kinds are drawn.
+           * A measured page break is not listed as an item — it heads the run it opened
+           * (§`PageGroupHeader`) and is drawn above that run's tab (§`placeBreaks`).
+           * Taking it out here rather than inside the grouping keeps `groupByPage` a pure
+           * cut of whatever it is handed, and so testable without knowing which kinds are
+           * drawn.
            */
-          const visible = items.filter(
-            (item) => !(item.type === 'layout' && item.element.kind === 'pageBreak'),
-          );
+          const { rows: visible, aboveTab } = placeBreaks(items, pages);
           const groups = groupByPage(visible, pages);
+
+          const breakRow = (breakId: string, as: 'li' | 'div') => (
+            <OutlinePageBreak
+              key={`break-${breakId}`}
+              breakId={breakId}
+              as={as}
+              selected={selectedElementId === breakId}
+              onSelect={() => requestElementSelect(breakId)}
+              onRemove={() => removeLayoutElement(breakId)}
+            />
+          );
+          // A break heads one group; drawn once even if its page number heads two.
+          const drawn = new Set<string>();
 
           const renderItems = (group: PageGroup) =>
             group.items.map((item) =>
-              item.type === 'question' ? (
+              item.type === 'layout' && item.element.kind === 'pageBreak' ? (
+                breakRow(item.id, 'li')
+              ) : item.type === 'question' ? (
                 <QuestionRow
                   key={item.id}
                   question={item.question}
@@ -829,8 +874,11 @@ export function Outline({
           return groups.map((group, groupIndex) => {
             const key = `${group.pageNumber ?? 'unplaced'}-${groupIndex}`;
             const open = !collapsed.has(key);
+            const breakId = group.breakId && aboveTab.has(group.breakId) && !drawn.has(group.breakId) ? group.breakId : undefined;
+            if (breakId) drawn.add(breakId);
             return (
               <div key={key}>
+                {breakId && breakRow(breakId, 'div')}
                 <PageGroupHeader
                   group={group}
                   open={open}

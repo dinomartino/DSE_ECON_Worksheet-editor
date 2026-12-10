@@ -5985,6 +5985,32 @@ export function Preview({
     setInsertAnchor(breakId);
   };
 
+  /*
+   * The Content list's page break row asks for the same selection (k-0818, u-2169): the break
+   * is selected as its marker would select it, then its marker is brought into view. Only while
+   * the page is editable, which is when markers are drawn. **Subscribed, not rendered**: the
+   * request is an event, and the latest `selectPageBreak` is read through a ref so the
+   * subscription is made once.
+   */
+  const pageBreakRequest = useRef({ select: selectPageBreak, on: false });
+  useEffect(() => {
+    pageBreakRequest.current = { select: selectPageBreak, on: typing && Boolean(onDeleteLayout) };
+  });
+  useEffect(
+    () =>
+      useWorksheetStore.subscribe((state, previous) => {
+        const request = state.elementSelectRequest;
+        if (!request || request === previous.elementSelectRequest) return;
+        if (!pageBreakRequest.current.on) return;
+        if (!state.worksheet.layout.some((element) => element.id === request.id && element.kind === "pageBreak")) return;
+        pageBreakRequest.current.select(request.id);
+        containerRef.current
+          ?.querySelector(`[data-page-break-marker="${CSS.escape(request.id)}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }),
+    [],
+  );
+
   const beginSweep = useCallback(
     (
       originX: number,

@@ -15,6 +15,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Page breaks in the Content list.** Each page break you insert now shows in the Content sidebar too, in its
+  place between the questions, as a dashed line with the same **Page break** label as on the page. Click or tap it
+  to select that break and jump to it on the page; press Delete or use its **×** to remove it, and Undo brings it
+  back. A question's own *Start on a new page* and the pages that simply fill up get no line.
+  <!-- zh: **「內容」列表顯示分頁。** 你插入的每個分頁現在亦會在「內容」側欄中顯示，位於題目之間的相應位置，以虛線及與頁面上相同的「分頁」標示表示。按一下標示即可選取該分頁並跳到頁面上的位置；按 Delete 鍵或旁邊的 **×** 可移除，按「復原」可以還原。題目本身的「此題由新頁開始」及頁面寫滿時自動換頁，都不會顯示這條線。 -->
 - **See and remove your page breaks.** Every page break you insert now shows on the page as a dashed line with a
   **Page break** label, in the gap above the page it starts. Click or tap the label to select it and press Delete, or
   use its **×**, to remove it; Undo brings it back. It is only there while you edit: Preview, printing, PDF and Word

@@ -63,6 +63,8 @@ beforeEach(() => {
     selectedQuestionId: undefined,
     insertAnchorId: undefined,
     insertMenuRequest: 0,
+    selectedElementId: undefined,
+    elementSelectRequest: undefined,
     dirty: false,
   });
 });
@@ -846,6 +848,25 @@ describe('page 1 can be built first (§ page 1 can differ)', () => {
  * other than where the rail said costs a teacher an undo and a hunt through the
  * document, and nothing on screen explains it.
  */
+describe('asking the page to select an element (k-0818, u-2169)', () => {
+  it('is a new event every time, even for the same id, and never touches the document', () => {
+    const before = store().worksheet;
+    store().requestElementSelect('b1');
+    const first = store().elementSelectRequest;
+    store().requestElementSelect('b1');
+    const second = store().elementSelectRequest;
+    expect(first?.id).toBe('b1');
+    expect(second?.id).toBe('b1');
+    expect(second).not.toBe(first);
+    expect(second!.n).toBeGreaterThan(first!.n);
+    // A request, not a selection: the page owns that, and mirrors it back.
+    expect(store().selectedElementId).toBeUndefined();
+    expect(store().worksheet).toBe(before);
+    expect(store().dirty).toBe(false);
+    expect(store().past).toHaveLength(0);
+  });
+});
+
 describe('insertion anchor (§where things land)', () => {
   const flowIds = () => resolveFlow(store().worksheet).map((item) => item.id);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageComposition } from '@/components/preview/pagination';
-import { dropEdge, groupByPage } from './Outline';
+import { dropEdge, groupByPage, placeBreaks } from './Outline';
 
 /**
  * Cutting a section's flow into the sheets it landed on.
@@ -154,5 +154,42 @@ describe('dropping on an outline row (GitHub #4)', () => {
     expect(over(114)).toBe('before');
     expect(over(116)).toBe('after');
     expect(over(129)).toBe('after');
+  });
+});
+
+describe('where the Content list draws a page break (k-0818, u-2169)', () => {
+  const brk = (id: string) => ({ type: 'layout', id, element: { id, kind: 'pageBreak' } }) as unknown as Item;
+  const divider = (id: string) => ({ type: 'layout', id, element: { id, kind: 'divider' } }) as unknown as Item;
+  const ids = (list: Item[]) => list.map((i) => i.id);
+
+  it('draws a measured break above the tab of the page it opened, out of the rows', () => {
+    const items = [item('q1'), brk('b1'), item('q2'), divider('d1')];
+    const { rows, aboveTab } = placeBreaks(items, [page(0, ['q1']), page(1, ['q2', 'd1'], 'b1')]);
+    expect(ids(rows)).toEqual(['q1', 'q2', 'd1']);
+    expect([...aboveTab]).toEqual(['b1']);
+    // The group it heads is the one that names it, so the row lands right above that tab.
+    expect(groupByPage(rows, [page(0, ['q1']), page(1, ['q2', 'd1'], 'b1')]).map((g) => g.breakId)).toEqual([undefined, 'b1']);
+  });
+
+  it('keeps every break of a run of them, each above its own (empty) page', () => {
+    const pages = [page(0, ['q1']), page(1, [], 'b1'), page(2, ['q2'], 'b2')];
+    const { rows, aboveTab } = placeBreaks([item('q1'), brk('b1'), brk('b2'), item('q2')], pages);
+    expect(ids(rows)).toEqual(['q1', 'q2']);
+    expect([...aboveTab]).toEqual(['b1', 'b2']);
+    expect(groupByPage(rows, pages).map((g) => g.breakId)).toEqual([undefined, 'b1', 'b2']);
+  });
+
+  it('leaves a break the page has not measured yet in the rows, at its place', () => {
+    const { rows, aboveTab } = placeBreaks([item('q1'), brk('b1'), item('q2')], []);
+    expect(ids(rows)).toEqual(['q1', 'b1', 'q2']);
+    expect(aboveTab.size).toBe(0);
+  });
+
+  it('draws nothing for a page that opened without a break element', () => {
+    // An automatic break (a full sheet) or a question's own Start on a new page opens a
+    // sheet with no `breakId`: there is no element, so there is no row.
+    const { rows, aboveTab } = placeBreaks([item('q1'), item('q2')], [page(0, ['q1']), page(1, ['q2'])]);
+    expect(ids(rows)).toEqual(['q1', 'q2']);
+    expect(aboveTab.size).toBe(0);
   });
 });

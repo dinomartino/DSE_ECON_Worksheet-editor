@@ -169,6 +169,14 @@ interface WorksheetState {
    */
   selectedElementId?: string;
   /**
+   * A request from the sidebar to select a layout element **on the page** (the Content list's
+   * page break row, k-0818 u-2169). The page owns its layout selection (`selectedElementId` is
+   * only its mirror), so the sidebar asks rather than writes: the page selects the element,
+   * scrolls to it and mirrors the selection back. `n` makes a second request for the same id
+   * a new event. Editor state, never persisted.
+   */
+  elementSelectRequest?: { id: string; n: number };
+  /**
    * The component selected on the page, as an `editTargetKey` — the finest of the
    * page's selections, mirrored so the sidebar can scroll its matching control into
    * view. A **key**, not the target: the sidebar only ever compares it with the keys
@@ -273,6 +281,8 @@ interface WorksheetState {
   select: (questionId?: string) => void;
   /** Mirror the page's layout-element selection; see `selectedElementId`. */
   selectElement: (elementId?: string) => void;
+  /** Ask the page to select (and show) a layout element; see `elementSelectRequest`. */
+  requestElementSelect: (elementId: string) => void;
   /** Mirror the page's component selection; see `selectedTargetKey`. */
   setSelectedTargetKey: (key?: string) => void;
   /** Mirror the page's multi-selection; see `selectedFlowIds`. */
@@ -1043,6 +1053,9 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   // A mirror of the preview's own selection, so no anchor writes here — the preview
   // already points the rail when a layout element is clicked.
   selectElement: (selectedElementId) => set({ selectedElementId }),
+
+  requestElementSelect: (id) =>
+    set((state) => ({ elementSelectRequest: { id, n: (state.elementSelectRequest?.n ?? 0) + 1 } })),
 
   setSelectedTargetKey: (selectedTargetKey) => set({ selectedTargetKey }),
   setSelectedFlowIds: (ids) => set({ selectedFlowIds: ids && ids.length > 0 ? ids : undefined }),
