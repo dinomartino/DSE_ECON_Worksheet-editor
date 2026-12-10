@@ -3002,6 +3002,16 @@ zones, and the band is entered by double-click, as Word's header is).
   while the scaled sheet fits the column, else from the column's left edge. Placing the
   unscaled box (`mx-auto`) put a fitted page under the sidebar at 1024, and a zoomed one
   past the left edge where no scroll reaches.
+- **The page column is never squeezed to nothing** (`src/components/editor/columns.ts`,
+  u-tctp): the add rail, page rail and side panel are fixed widths (76 + 152 + 400), and the
+  page took the rest, so a 678 px Split View fitted the sheet to 2 px and a phone drew it
+  full size under the panel. `editorColumns` keeps the page column at least
+  `PAGE_COLUMN_MIN` (300) while a panel can give way: the page rail first, then the side
+  panel. A panel that gives way is a 28 px strip and opens *over* the page (closed until
+  asked; a request that opens a sidebar tab, 題庫 or ✦ Write, opens it), so opening it never
+  re-fits the sheet. Fixed chrome keeps clear of the panel through `--side-panel-w`, never a
+  hard-coded 400. Guard: `columns.test.ts` (every width 320–2000, and the page-break chip's
+  44 px targets against the smallest fitted page).
 - **A list is one Tab stop; arrows move within it** (the 題庫 tab's rows, the bank's
   review rail): the current row holds `tabIndex` 0, the rest -1, and the focus ring is
   the accent inset ring in both themes.

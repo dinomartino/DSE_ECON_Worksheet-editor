@@ -9,6 +9,7 @@ import { AnswerKeyPreview, SheetZoom } from "./AnswerKeyPreview";
 import { ANSWER_KEY_PREVIEW_MESSAGES } from "./AnswerKeyPreview.messages";
 import { MM_TO_PX } from "./Preview";
 import { sheetStackMargin } from "./sheetStack";
+import { fitScale as fitToColumn } from "@/components/editor/columns";
 
 /**
  * The whole set's marking scheme on screen (k-0299 step C): the Marking scheme view's "Whole
@@ -66,7 +67,7 @@ export function SetKeyPreview({
     const fit = () => {
       const available = element.clientWidth;
       const pageWidth = pageWidthMm * MM_TO_PX;
-      setFitScale(available > 0 && available < pageWidth ? available / pageWidth : 1);
+      setFitScale(fitToColumn(available, pageWidth));
     };
     fit();
     const observer = new ResizeObserver(fit);

@@ -105,6 +105,7 @@ import {
 } from "@/model/tableClipboard";
 import { isModalLayerOpen } from "@/components/ui/modalLayer";
 import { offerPastedQuestions, pastePicture } from "@/components/editor/pasteActions";
+import { fitScale as fitToColumn } from "@/components/editor/columns";
 import { useWorksheetStore, type BandScope } from "@/store/worksheetStore";
 import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
 import { diagramNodeSvg } from "@/render/diagramPage";
@@ -7123,9 +7124,7 @@ export function Preview({
     const fit = () => {
       const available = element.clientWidth;
       const pageWidth = pageWidthMm * MM_TO_PX;
-      setFitScale(
-        available > 0 && available < pageWidth ? available / pageWidth : 1,
-      );
+      setFitScale(fitToColumn(available, pageWidth));
     };
 
     fit();
@@ -7969,7 +7968,7 @@ export function Preview({
       {/* Zoom sits with the canvas, floating at its bottom-right the way every
           document tool places it, rather than in the toolbar among the export
           actions — it changes how the page is *viewed*, never what it contains. */}
-      {!measureOnly && <div className="pointer-events-none fixed bottom-4 right-[416px] z-30">
+      {!measureOnly && <div className="pointer-events-none fixed bottom-4 right-[calc(var(--side-panel-w,400px)+16px)] z-30">
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-1 shadow-md">
           <IconButton
             label={m.zoomOut}
@@ -8375,7 +8374,7 @@ export function Preview({
           invisible once the pointer is up — the rings alone do not say how many, and
           nothing on screen would mention the shortcuts. */}
       {multiIds.size + multiFields.size > 0 && (
-        <div className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-40 flex justify-center">
+        <div className="pointer-events-none fixed bottom-16 left-[76px] right-(--side-panel-w,400px) z-40 flex justify-center">
           <div className="pointer-events-auto flex animate-slide-up-in items-center gap-3 rounded-full border border-line bg-surface-raised/95 py-2 pl-4 pr-2 text-[12px] shadow-xl backdrop-blur">
             <span className="font-medium text-ink">
               {m.selectedCount(multiIds.size + multiFields.size)}

@@ -168,17 +168,11 @@ async function run(name) {
   await page.waitForSelector('[data-page-break-marker]', { timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(1500);
 
-  // A page column too narrow to edit in (Split View with both side panels open fits the sheet to
-  // a few per cent; the same for every element on the page, from before k-0818): only that the
-  // markers are there is checked, and it is said, not passed silently.
+  // The sheet fits the page column at every width (u-tctp): at 678 px (Split View) the side
+  // panels used to leave it 2 px on screen, and this script skipped the taps there.
   const sheetWidth = await page.evaluate(() => document.querySelector('#print-root .paper')?.getBoundingClientRect().width ?? 0);
-  if (sheetWidth < 200) {
-    check(`${L} markers present (b1,b2,b3)`, ids(await markers(page)) === 'b1,b2,b3', ids(await markers(page)));
-    console.log(`note  ${L} the sheet is ${Math.round(sheetWidth)} px wide on screen: the page column is too narrow to edit in (not k-0818's); taps not tried`);
-    await shot('1-marker');
-    await context.close();
-    return;
-  }
+  const columnWidth = await page.evaluate(() => document.querySelector('main')?.clientWidth ?? 0);
+  check(`${L} the sheet fits its column, wide enough to edit (${Math.round(sheetWidth)} px)`, sheetWidth >= 200 && sheetWidth <= columnWidth, `sheet ${Math.round(sheetWidth)} column ${columnWidth}`);
 
   // 0. One marker per teacher break, on the sheet it opened, in the gap; none for q3's own setting.
   const start = await markers(page);

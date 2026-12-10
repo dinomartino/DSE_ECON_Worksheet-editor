@@ -20,7 +20,8 @@ import type { PageComposition } from '@/components/preview/pagination';
 import { Outline } from './Outline';
 import { useMessages } from '@/i18n/language';
 import { ViewLanguageProvider } from '@/settings/paperLanguage';
-import { SIDEBAR_MESSAGES } from './shell.messages';
+import { SIDE_PANEL_MESSAGES, SIDEBAR_MESSAGES } from './shell.messages';
+import { ChevronRightIcon } from '@/components/ui/icons';
 import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
 
 /**
@@ -44,6 +45,8 @@ export function Sidebar({
   pages,
   onOpenSettings,
   onOpenDocument,
+  onHide,
+  onReveal,
 }: {
   /**
    * How the flow landed on sheets, from the paginator. Passed through rather than read
@@ -54,7 +57,20 @@ export function Sidebar({
   onOpenSettings: () => void;
   /** Open another worksheet in the editor (the 題庫 tab's Arrange → New worksheet, u-jwar). */
   onOpenDocument?: (worksheet: Worksheet) => void;
+  /** Hide the panel (u-tctp): its column collapses to a strip, or it closes over the page. */
+  onHide?: () => void;
+  /**
+   * Show the panel: called when a request opens one of its tabs (From 題庫…, ✦ Write,
+   * Draft / Modify this question), so a closed panel does not take the request out of sight.
+   * Not called when the tab merely follows the page's selection.
+   */
+  onReveal?: () => void;
 }) {
+  const revealRef = useRef(onReveal);
+  useEffect(() => {
+    revealRef.current = onReveal;
+  }, [onReveal]);
+  const reveal = () => revealRef.current?.();
   // A press on a panel control clicks it even if the panel moved under the pointer (k-0478).
   const asideRef = useRef<HTMLElement>(null);
   usePressedClick(asideRef);
@@ -64,6 +80,7 @@ export function Sidebar({
   const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
   const numbering = computeNumbering(worksheet);
   const m = useMessages(SIDEBAR_MESSAGES);
+  const pm = useMessages(SIDE_PANEL_MESSAGES);
   const kinds = useMessages(LAYOUT_KIND_MESSAGES);
 
   const keyView = useWorksheetStore((s) => s.documentView === 'answerKey');
@@ -111,7 +128,10 @@ export function Sidebar({
   useEffect(
     () =>
       useWritePanel.subscribe((state, previous) => {
-        if (state.openRequest !== previous.openRequest && !lastKeyView.current) setTab('write');
+        if (state.openRequest !== previous.openRequest && !lastKeyView.current) {
+          setTab('write');
+          reveal();
+        }
       }),
     [],
   );
@@ -129,6 +149,7 @@ export function Sidebar({
         if (state.paneOpens !== previous.paneOpens && state.session) {
           if (beforeDraft.current === null) beforeDraft.current = tabRef.current;
           setTab('write');
+          reveal();
         } else if (previous.session && !state.session) {
           const back = beforeDraft.current;
           beforeDraft.current = null;
@@ -142,7 +163,10 @@ export function Sidebar({
   useEffect(
     () =>
       useBankSession.subscribe((state, previous) => {
-        if (state.openRequest !== previous.openRequest && !lastKeyView.current) setTab('bank');
+        if (state.openRequest !== previous.openRequest && !lastKeyView.current) {
+          setTab('bank');
+          reveal();
+        }
       }),
     [],
   );
@@ -167,12 +191,14 @@ export function Sidebar({
   return (
     <aside
       ref={asideRef}
-      className="flex h-full min-h-0 w-[400px] shrink-0 flex-col overflow-hidden border-l border-line bg-surface">
+      // The width is its holder's (`EditorApp`): 400 px as a column, less over a phone (u-tctp).
+      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border-l border-line bg-surface">
       {/* Two tabs in the toolbar's own dialect: words with a short accent underline
           naming the active one — no icons, no count chip, one control language. The
           underline is one bar that slides between the halves, so the selection travels
           rather than blinking from tab to tab. */}
-      <div role="tablist" aria-label={m.sidebar} className="relative flex shrink-0 border-b border-line px-2">
+      <div className="flex shrink-0 items-stretch border-b border-line">
+      <div role="tablist" aria-label={m.sidebar} className="relative flex min-w-0 flex-1 px-2">
         {tabs.map((entry) => {
           const active = shown === entry.id;
           const dim = entry.id === 'edit' && !selected && !panelElementId;
@@ -205,6 +231,20 @@ export function Sidebar({
         >
           <span className="block h-0.5 rounded-full bg-accent" />
         </span>
+      </div>
+      {/* Hide the panel (u-tctp): the page gets its width; the strip it leaves shows it again. */}
+      {onHide && (
+        <button
+          type="button"
+          aria-label={pm.hide}
+          title={pm.hide}
+          data-side-panel-hide
+          onClick={onHide}
+          className="flex w-8 shrink-0 cursor-pointer items-center justify-center text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:scale-[0.97] pointer-coarse:w-11"
+        >
+          <ChevronRightIcon size={14} />
+        </button>
+      )}
       </div>
 
       {/* One region, full height. Both panels are mounted-on-demand rather than hidden,

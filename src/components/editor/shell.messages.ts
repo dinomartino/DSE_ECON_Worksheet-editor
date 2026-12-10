@@ -45,6 +45,12 @@ export const SIDEBAR_MESSAGES = defineMessages({
   bank: { en: '題庫 Bank', zh: '題庫' },
 });
 
+/** The sidebar's Show / Hide buttons (u-tctp): a column, or over the page on a narrow window. */
+export const SIDE_PANEL_MESSAGES = defineMessages({
+  show: { en: 'Show sidebar', zh: '顯示側欄' },
+  hide: { en: 'Hide sidebar', zh: '隱藏側欄' },
+});
+
 /** The update bar, the start screen's version line and the newer-version notice. */
 export const UPDATE_MESSAGES = defineMessages({
   installing: {

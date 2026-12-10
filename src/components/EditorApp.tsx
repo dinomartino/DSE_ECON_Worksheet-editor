@@ -9,6 +9,8 @@ import { dropRunAnchor } from '@/components/preview/pagination';
 import { AddRail } from '@/components/editor/AddRail';
 import { PageRail } from '@/components/editor/PageRail';
 import { hasCoverSheet, showsPageRail } from '@/components/editor/sheets';
+import { editorColumns, PAGE_RAIL_WIDTH, SIDE_PANEL_WIDTH, STRIP_WIDTH } from '@/components/editor/columns';
+import { useWindowWidth } from '@/components/editor/useWindowWidth';
 import { Sidebar } from '@/components/editor/Sidebar';
 import { DocumentSettings } from '@/components/editor/DocumentSettings';
 import { Toolbar } from '@/components/editor/Toolbar';
@@ -39,7 +41,7 @@ import { BankDragLayer, isBankDragActive, useBankDrag } from '@/components/bank/
 import { holdsTextUndo, isSaveChord, isUndoRedoKey, undoChord } from '@/components/ui/undoChord';
 import { provisionalWorksheet } from '@/components/bank/dropSlot';
 import { uiLanguage, useMessages } from '@/i18n/language';
-import { PAGE_RAIL_MESSAGES } from '@/components/editor/shell.messages';
+import { PAGE_RAIL_MESSAGES, SIDE_PANEL_MESSAGES } from '@/components/editor/shell.messages';
 import { EditHint } from './EditHint';
 import { PasteOfferBar } from '@/components/editor/PasteOfferBar';
 import { CommandPalette } from '@/components/editor/CommandPalette';
@@ -76,6 +78,7 @@ export function EditorApp({
   onOpenDocument: (worksheet: Worksheet) => void;
 }) {
   const rail = useMessages(PAGE_RAIL_MESSAGES);
+  const sidePanelText = useMessages(SIDE_PANEL_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const readOnly = useWorksheetStore((s) => s.readOnly);
   const mode = useWorksheetStore((s) => s.mode);
@@ -163,8 +166,44 @@ export function EditorApp({
   const [keyPaperSheets, setKeyPaperSheets] = useState<PageComposition[] | undefined>();
   // The cover is a sheet of its own, outside `pages` — the rail counts it all the same.
   const coverSheet = hasCoverSheet(worksheet, mode);
-  /** Whether the page rail (left-side page thumbnails) is expanded. */
+  /** Whether the page rail (left-side page thumbnails) is expanded where it fits as a column. */
   const [pageRailOpen, setPageRailOpen] = useState(true);
+  /** The side panel (Content, Edit, 題庫, ✦ Write) where it fits as a column: open by default. */
+  const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  /**
+   * Where the window is too narrow for a panel to be a column (iPad Split View, iPhone), it
+   * floats over the page instead, closed until the teacher opens it (u-tctp, `columns.ts`).
+   */
+  const [pageRailPeek, setPageRailPeek] = useState(false);
+  const [sidePanelPeek, setSidePanelPeek] = useState(false);
+  const windowWidth = useWindowWidth();
+  const pageRailShown = !keyView && showsPageRail(pages.length, coverSheet);
+  const columns = editorColumns({
+    window: windowWidth,
+    addRail: !readOnly && !keyView,
+    pageRail: pageRailShown,
+    pageRailOpen,
+    pageRailPeek,
+    sidePanel: !readOnly,
+    sidePanelOpen,
+    sidePanelPeek,
+  });
+  const showPageRail = () => (columns.pageRailFloats ? setPageRailPeek(true) : setPageRailOpen(true));
+  const hidePageRail = () => (columns.pageRailFloats ? setPageRailPeek(false) : setPageRailOpen(false));
+  const showSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(true) : setSidePanelOpen(true));
+  const hideSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(false) : setSidePanelOpen(false));
+  // A floating page rail is a quick jump, not a place to stay: a press anywhere else closes it.
+  const pageRailRef = useRef<HTMLDivElement>(null);
+  const pageRailFloating = columns.pageRail === 'floating';
+  useEffect(() => {
+    if (!pageRailFloating) return;
+    const onDown = (event: PointerEvent) => {
+      if (pageRailRef.current?.contains(event.target as Node)) return;
+      setPageRailPeek(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [pageRailFloating]);
   /**
    * The diagram opened by double-clicking it on the page, held by **id**.
    *
@@ -608,7 +647,13 @@ export function EditorApp({
   }, [undo, redo]);
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div
+      className="flex h-full flex-col bg-surface"
+      // What the side panel takes from the window's right, for the fixed chrome that keeps
+      // clear of it (zoom, selection bar, AI bar): 400 as a column, a 28 px strip when it is
+      // closed or floats over the page (u-tctp).
+      style={{ '--side-panel-w': `${columns.rightInset}px` } as React.CSSProperties}
+    >
       <Toolbar
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFiles={onOpenFiles}
@@ -631,21 +676,31 @@ export function EditorApp({
         {/* The page rail sits beside the add rail rather than under it: both are
             full-height columns, and stacking them would give each half a screen —
             enough for neither a long insert menu nor a long document. */}
-        {!keyView && showsPageRail(pages.length, coverSheet) && (
+        {pageRailShown && (
           <div
+            ref={pageRailRef}
+            data-page-rail-place={columns.pageRail}
             // The width snaps; only the contents fade. Animating `width` resized the
             // page's scroller every frame, and the preview's ResizeObservers on it
             // re-measured each time — the rail stuttered and the sheet crawled sideways.
-            className="zone-dark relative flex shrink-0 overflow-hidden border-r border-line bg-surface"
-            style={{ width: pageRailOpen ? 152 : 28 }}
+            // Where the window is too narrow for it (u-tctp) it stays a strip and opens
+            // over the page, so opening it never squeezes the sheet.
+            className={`zone-dark relative flex shrink-0 border-r border-line bg-surface ${
+              columns.pageRail === 'floating' ? 'z-40' : 'overflow-hidden'
+            }`}
+            style={{ width: columns.pageRail === 'column' ? PAGE_RAIL_WIDTH : STRIP_WIDTH }}
           >
             <div
-              className="flex shrink-0 transition-opacity duration-200 ease-out-soft"
+              className={`flex shrink-0 transition-opacity duration-200 ease-out-soft ${
+                columns.pageRail === 'floating'
+                  ? 'absolute inset-y-0 left-0 border-r border-line bg-surface shadow-xl'
+                  : ''
+              }`}
               style={{
-                width: 152,
-                minWidth: 152,
-                opacity: pageRailOpen ? 1 : 0,
-                pointerEvents: pageRailOpen ? 'auto' : 'none',
+                width: PAGE_RAIL_WIDTH,
+                minWidth: PAGE_RAIL_WIDTH,
+                opacity: columns.pageRail === 'strip' ? 0 : 1,
+                pointerEvents: columns.pageRail === 'strip' ? 'none' : 'auto',
               }}
             >
               <PageRail
@@ -654,22 +709,22 @@ export function EditorApp({
                 activeIndex={activePage}
                 draggingItemIds={draggingItemIds}
                 onDropItemsOnPage={handleDropItemsOnPage}
-                onToggle={() => setPageRailOpen(false)}
+                onToggle={hidePageRail}
               />
             </div>
             <div
               className="absolute inset-0 flex items-start justify-center pt-3 transition-opacity duration-200 ease-out-soft"
               style={{
-                opacity: pageRailOpen ? 0 : 1,
-                pointerEvents: pageRailOpen ? 'none' : 'auto',
+                opacity: columns.pageRail === 'strip' ? 1 : 0,
+                pointerEvents: columns.pageRail === 'strip' ? 'auto' : 'none',
               }}
             >
               <button
                 type="button"
                 aria-label={rail.showRail}
                 title={rail.showRail}
-                onClick={() => setPageRailOpen(true)}
-                className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97]"
+                onClick={showPageRail}
+                className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] pointer-coarse:min-h-11"
               >
                 <ChevronRightIcon size={14} />
               </button>
@@ -795,7 +850,50 @@ export function EditorApp({
           {!readOnly && <PasteOfferBar />}
         </div>
         {/* The sidebar is an inspector for editing; read-only has nothing to inspect with. */}
-        {!readOnly && <Sidebar pages={pages} onOpenSettings={() => setSettingsOpen(true)} onOpenDocument={onOpenDocument} />}
+        {/* A column where the window has room (u-tctp, `columns.ts`); else a strip whose
+            Show button opens it over the page. Always mounted, so its tab and the requests
+            that open it (題庫, ✦ Write) live on while it is closed. */}
+        {!readOnly && (
+          <div
+            data-side-panel-place={columns.sidePanel}
+            className="relative flex shrink-0"
+            style={{ width: columns.sidePanel === 'column' ? SIDE_PANEL_WIDTH : STRIP_WIDTH }}
+          >
+            {columns.sidePanel !== 'column' && (
+              <div className="zone-dark flex w-full items-start justify-center border-l border-line bg-surface pt-3">
+                <button
+                  type="button"
+                  aria-label={sidePanelText.show}
+                  title={sidePanelText.show}
+                  aria-expanded={columns.sidePanel === 'floating'}
+                  onClick={columns.sidePanel === 'floating' ? hideSidePanel : showSidePanel}
+                  className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] pointer-coarse:min-h-11"
+                >
+                  <ChevronRightIcon size={14} className="rotate-180" />
+                </button>
+              </div>
+            )}
+            <div
+              className={
+                columns.sidePanel === 'column'
+                  ? 'flex h-full w-full'
+                  : columns.sidePanel === 'floating'
+                    ? 'absolute inset-y-0 right-0 z-40 flex shadow-xl'
+                    : 'hidden'
+              }
+              // Floating: the panel's own width, or the window less the add rail's edge on a phone.
+              style={columns.sidePanel === 'floating' ? { width: `min(${SIDE_PANEL_WIDTH}px, 100vw - 24px)` } : undefined}
+            >
+              <Sidebar
+                pages={pages}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenDocument={onOpenDocument}
+                onHide={hideSidePanel}
+                onReveal={showSidePanel}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ⌘K, and the top bar's 🔍: find any command by name (k-0201). */}

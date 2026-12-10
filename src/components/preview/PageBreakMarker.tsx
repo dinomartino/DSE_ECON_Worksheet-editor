@@ -14,11 +14,13 @@ export const SHEET_GAP_PX = 24;
 export const MARKER_TAP_PX = 44;
 
 /**
- * The most the chip is scaled back up. A fitted iPhone page (~0.45) needs ~2.2; past this the
- * page is too small to edit on anyway (a Split View column with both panels open can fit the
- * sheet to a few per cent), and an unbounded counter-scale drew the chip across the whole UI.
+ * The most the chip is scaled back up. A fitted page on the smallest iPhone in use (375 px wide,
+ * beside the add rail and the two panel strips, `editor/columns.ts`) is ~0.25 and needs 4; the
+ * column rules keep the page from fitting smaller than that from 375 px up (pinned by
+ * `columns.test.ts`). The cap stays because an unbounded counter-scale drew the chip across the
+ * whole UI when a Split View column could fit the sheet to a few per cent (before u-tctp).
  */
-export const MAX_COUNTER_SCALE = 2.5;
+export const MAX_COUNTER_SCALE = 4.5;
 
 /**
  * The visible mark of a page break the teacher inserted (k-0818, u-1vqe).
@@ -45,7 +47,7 @@ export const MAX_COUNTER_SCALE = 2.5;
  *
  * `scale` is the stack's zoom. The chip is counter-scaled so it keeps its size, and its
  * 44 px tap targets, down to a zoom of 1 / `MAX_COUNTER_SCALE`; the stack's transform would
- * otherwise shrink them with the paper (a fitted iPad page is ~0.8, an iPhone ~0.45).
+ * otherwise shrink them with the paper (a fitted iPad page is ~0.8, an iPhone ~0.26).
  */
 export function PageBreakMarker({
   breakId,

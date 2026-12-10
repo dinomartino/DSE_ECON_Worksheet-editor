@@ -544,6 +544,12 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The page fits narrow windows (iPad Split View, iPhone).** In Split View the page used to shrink to a sliver, and on
+  an iPhone it ran under the sidebar. Now the page always fits the space it has. When the window is too narrow for the
+  sidebar and the page rail beside the page, they fold to a thin strip; tap its arrow to open them over the page, and
+  the page stays the same size. On a wide screen nothing moves, and the new arrow at the end of the sidebar's tabs hides
+  it when you want more room for the page.
+  <!-- zh: **頁面在窄視窗也能放得下（iPad 分割畫面、iPhone）。** 以往在分割畫面中，頁面會縮成一條細線；在 iPhone 上則會被側欄遮住。現在頁面一定會按可用空間顯示。視窗太窄、放不下頁面旁的側欄和頁面列時，它們會收成一條窄邊；按上面的箭頭即可在頁面上方打開，頁面大小不變。在闊屏幕上一切照舊，側欄分頁旁新增的箭頭可把側欄收起，讓頁面有更多空間。 -->
 - **The window no longer scrolls past the end of the app.** After a long chat in the ✦ Write tab, the whole window
   could be scrolled down until the editor, the page thumbnails and the sidebar stopped short, leaving an empty strip
   with only the zoom control. The app now fills the window exactly: only the paper and the sidebar scroll. In

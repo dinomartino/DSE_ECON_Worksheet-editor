@@ -130,7 +130,7 @@ export function BankReviewBar() {
   };
 
   return (
-    <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4">
+    <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-(--side-panel-w,400px) z-[45] flex justify-center px-4">
       <div
         role="status"
         aria-label="題庫"

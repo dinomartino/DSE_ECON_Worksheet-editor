@@ -144,7 +144,7 @@ export function AiBar() {
           onClose={() => setCardOpen(false)}
         />
       )}
-      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4 max-sm:left-2 max-sm:right-2 max-sm:px-0">
+      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-(--side-panel-w,400px) z-[45] flex justify-center px-4 max-sm:left-2 max-sm:right-2 max-sm:px-0">
         <div
           role={phase.kind === 'error' ? 'alert' : 'status'}
           aria-label={OWN_KEY_AI_ENABLED ? m.ai : m.checksMenu}

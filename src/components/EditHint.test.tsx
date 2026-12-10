@@ -31,9 +31,10 @@ describe('the edit hint', () => {
   it('below that stands right-aligned above the zoom: 16px, its 38px, 8px', () => {
     const markup = draw();
     expect(markup).toContain('class="flex justify-end px-4 pb-[62px] ');
-    // The zoom it clears floats 16px up, at the column's right (Preview, AnswerKeyPreview).
+    // The zoom it clears floats 16px up, 16px in from the column's right (Preview,
+    // AnswerKeyPreview): the side panel's real width, 400 as a column, 28 as a strip (u-tctp).
     for (const file of ['src/components/preview/Preview.tsx', 'src/components/preview/AnswerKeyPreview.tsx']) {
-      expect(readFileSync(file, 'utf8'), file).toContain('fixed bottom-4 right-[416px]');
+      expect(readFileSync(file, 'utf8'), file).toContain('fixed bottom-4 right-[calc(var(--side-panel-w,400px)+16px)]');
     }
   });
 

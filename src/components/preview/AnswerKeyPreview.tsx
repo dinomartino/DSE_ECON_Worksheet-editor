@@ -43,6 +43,7 @@ import { useWorksheetStore } from "@/store/worksheetStore";
 import { PageFormatBars, useCellRange, useFractionDialog, usePageSelectionKeys, type PageFormatHandlers } from "./PageFormatBars";
 import type { TextSelection } from "./InlineEditable";
 import { useFieldReveal } from "./fieldReveal";
+import { fitScale as fitToColumn } from "@/components/editor/columns";
 
 /**
  * The Marking scheme view: the answer key (`render/answerKey.ts`) on real sheets.
@@ -643,7 +644,7 @@ export function AnswerKeyPreview({
     const fit = () => {
       const available = element.clientWidth;
       const pageWidth = pageWidthMm * MM_TO_PX;
-      setFitScale(available > 0 && available < pageWidth ? available / pageWidth : 1);
+      setFitScale(fitToColumn(available, pageWidth));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -856,7 +857,7 @@ export function SheetZoom({
   const m = useMessages(PREVIEW_MESSAGES);
   const setZoom = onZoom;
   return (
-    <div className="pointer-events-none fixed bottom-4 right-[416px] z-30">
+    <div className="pointer-events-none fixed bottom-4 right-[calc(var(--side-panel-w,400px)+16px)] z-30">
       <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-1 shadow-md">
         <IconButton
           label={m.zoomOut}

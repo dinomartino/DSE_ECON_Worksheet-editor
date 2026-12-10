@@ -196,6 +196,13 @@ async function run(name) {
 
   await press(page.getByRole('button', { name: new RegExp(TITLE) }).first(), device.touch);
   await page.waitForSelector('#print-root [data-page-index="0"]', { timeout: 60_000 });
+  // A narrow window opens the editor with the sidebar closed, the page first (u-tctp): the
+  // teacher shows it from its strip, over the page.
+  const strip = page.locator('[data-side-panel-place="strip"] > div > button');
+  if (await strip.count()) {
+    await press(strip.first(), device.touch);
+    await page.waitForSelector('[data-side-panel-place="floating"]');
+  }
   await page.waitForSelector('[data-outline-page-break]', { timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(1500);
 
