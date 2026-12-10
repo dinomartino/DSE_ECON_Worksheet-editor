@@ -23,6 +23,7 @@ import type { DiagramGenInput, DiagramSpec, SolvedKey } from '@/diagramGen/types
 import { figureWords } from '@/diagramGen/words';
 import type { FigureAsk, FigureAt } from '@/diagramGen/figureAt';
 import type { CheckRow, DraftChange, DraftDiagram, DraftDiagramSet, Finding, Refinement, Stage, StudioEvent, SolveResult, StudioDeps, StudioDraft, StudioOutcome, StudioRequest, Usage } from './types';
+import { MAX_NOTE_CHARS } from './types';
 import { cleanMcq, localChecks, parseWriteReply, statusOf, type CheckContext, type RawDraft } from './validate';
 
 /**
@@ -685,7 +686,7 @@ export function refine(
   // starts from the spec; the hand-drawn version stays in the draft's version list.)
   const handDrawn = target.diagram?.edited && target.diagram.block ? target.diagram : undefined;
   if (handDrawn && refinement.kind === 'change' && parts && !parts.includes('diagram')) {
-    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, 400) } }).then((out) =>
+    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } }).then((out) =>
       out.ok ? { ...out, drafts: out.drafts.map((d) => ({ ...d, diagram: handDrawn })) } : out,
     );
   }
@@ -694,7 +695,7 @@ export function refine(
   // for figures); anything else redraws them in one request, from the old ones as a start.
   const set = deps.diagrams ? target.diagramSet : undefined;
   if (set && refinement.kind === 'change' && parts && !parts.includes('diagram')) {
-    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, 400) } }).then((out) =>
+    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } }).then((out) =>
       out.ok ? { ...out, drafts: out.drafts.map((d) => ({ ...d, ...(target.figureSet ? { figureSet: target.figureSet } : {}), diagramSet: set })) } : out,
     );
   }
@@ -712,7 +713,7 @@ export function refine(
     { ...request, count: 1, level: refinement.kind === 'harder' ? 'harder' : refinement.kind === 'easier' ? 'easier' : request.level },
     deps,
     hooks,
-    { avoid: others, rewrite: { how, target, ...(refinement.kind === 'change' ? { note: refinement.text.trim().slice(0, 400) } : {}) }, ...figure },
+    { avoid: others, rewrite: { how, target, ...(refinement.kind === 'change' ? { note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } : {}) }, ...figure },
   );
 }
 
@@ -748,7 +749,7 @@ async function changeWithFigure(
   emit({ type: 'diagram', index: 0, state: 'working' });
   const input = diagramInput(target.draft, sides, target.figure);
   const out = await generateDiagram(
-    { ...input, edit: { spec, note: note.trim().slice(0, 400) } },
+    { ...input, edit: { spec, note: note.trim().slice(0, MAX_NOTE_CHARS) } },
     { client: countingClient(deps.client, usage), preset: deps.preset },
     hooks.signal,
   );
@@ -758,7 +759,7 @@ async function changeWithFigure(
     // The words must change too: the writer rewrites them; the edited figure is the one to keep.
     const rewritten = await writeDrafts({ ...request, count: 1 }, deps, hooks, {
       avoid: others,
-      rewrite: { how: 'change', target, note: `${note.trim()}\n${out.questionChange}`.slice(0, 900) },
+      rewrite: { how: 'change', target, note: `${note.trim().slice(0, MAX_NOTE_CHARS)}\n${out.questionChange.slice(0, 900)}` },
       figure: { spec: out.spec, mode: 'keep' },
     });
     if (rewritten.ok) {

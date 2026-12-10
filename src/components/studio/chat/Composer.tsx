@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { studioJob } from '@/ai/credits';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
@@ -8,13 +8,19 @@ import { SlidersIcon } from '@/components/ui/icons';
 import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
-import type { Level } from '@/questionStudio/types';
+import { MAX_NOTE_CHARS, type Level } from '@/questionStudio/types';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { useDismiss } from '../dismiss';
 import { ReferenceBadge } from '../ReferenceBadge';
 import { CHAT_COUNTS, type Chat, type ChatCount, type ChatSettings } from './chatTypes';
 import { briefsOf, readLocally, recentOf } from './intent';
+
+/** The box grows with its text up to this, then scrolls: at most 16rem, and never more than a third of what is visible (an iPhone with its keyboard up). */
+const boxCap = () => {
+  const seen = typeof window === 'undefined' ? 800 : (window.visualViewport?.height ?? window.innerHeight);
+  return Math.max(64, Math.min(256, Math.round(seen / 3)));
+};
 
 const seg = (on: boolean) =>
   `cursor-pointer rounded-md px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`;
@@ -26,6 +32,8 @@ const seg = (on: boolean) =>
  * into the box for the teacher (k-0528): with a reference and an empty box, Send means "N more
  * like this" and the placeholder says so; ✎ Describe shows its example as the placeholder.
  * The ⚙ popover closes on a press outside, Esc or focus leaving it; a choice keeps it open.
+ * The message may be long (a pasted brief, k-0813): the box grows, then scrolls, and only at
+ * `MAX_NOTE_CHARS` (what the engine keeps whole) does it stop and say so.
  */
 export function Composer({
   chat,
@@ -106,6 +114,29 @@ export function Composer({
           : m.draftChip(shownGuess.drafts[0])
     : '';
   const placeholder = draft ? m.placeholderDraft(draft.no) : mine.length > 0 ? m.placeholderRef(count) : hint ? hint.text : m.placeholder;
+  // Grow with the text, then scroll; again when the visible height changes (a keyboard opening).
+  const [cap, setCap] = useState(256);
+  useEffect(() => {
+    const view = window.visualViewport;
+    const read = () => setCap(boxCap());
+    read();
+    view?.addEventListener('resize', read);
+    window.addEventListener('resize', read);
+    return () => {
+      view?.removeEventListener('resize', read);
+      window.removeEventListener('resize', read);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const full = el.scrollHeight;
+    el.style.height = `${Math.min(full, cap)}px`;
+    el.style.overflowY = full > cap ? 'auto' : 'hidden';
+  }, [text, cap, placeholder]);
+  const atLimit = text.length >= MAX_NOTE_CHARS;
+  const limitId = useId();
 
   const send = () => {
     if (!canSend) return;
@@ -164,12 +195,19 @@ export function Composer({
             }
           }}
           rows={2}
-          maxLength={600}
+          maxLength={MAX_NOTE_CHARS}
           aria-label={m.message}
+          aria-describedby={atLimit ? limitId : undefined}
           placeholder={placeholder}
-          className="block max-h-32 min-h-[40px] w-full resize-none bg-transparent text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-subtle"
+          // 16 px on a phone: iOS zooms the page into any smaller field it focuses.
+          className="block min-h-[40px] w-full resize-none overflow-y-hidden overscroll-contain bg-transparent text-[16px] leading-relaxed text-ink outline-none placeholder:text-ink-subtle sm:text-[13px]"
           data-chat-input
         />
+        {atLimit && (
+          <p id={limitId} role="status" className="mt-1 text-[12px] leading-snug text-danger" data-chat-limit>
+            {m.tooLong(MAX_NOTE_CHARS.toLocaleString('en-US'))}
+          </p>
+        )}
         <div className="mt-1 flex items-center gap-1">
           <button
             type="button"

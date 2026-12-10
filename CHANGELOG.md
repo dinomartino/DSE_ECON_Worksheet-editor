@@ -389,6 +389,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Long requests in the Question studio chat.** The chat box no longer stops at 600 characters: paste or type a
+  whole brief (a scenario, a data passage, a list of what you want) and every word reaches the AI, including when you
+  ask for a change to a draft. Earlier, anything past 400 characters was quietly left out. The box grows as you type,
+  then scrolls, and stays usable on an iPhone with the keyboard up. A message can hold up to 20,000 characters; only
+  if you reach that does the box say so.
+  <!-- zh: **擬題工作室對話可輸入較長的要求。** 對話框不再限制在 600 字以內：可貼上或輸入完整的要求（情境、資料段落、各項要求），每一個字都會送到 AI，要求修改草稿時亦然。以往超過 400 字的部分會被略去而沒有提示。輸入框會隨文字加高，之後可捲動；在 iPhone 開啟鍵盤時亦可正常使用。每則訊息最多可容納 20,000 字，只有達到上限時才會顯示提示。 -->
 - **The desktop app runs only its own code.** It now refuses any script that isn't part of the app, so text or
   pictures in a paper you open, paste or import can't run as a program, even a booby-trapped file. Everything
   else works as before: the past-paper bank, import, export and updates.

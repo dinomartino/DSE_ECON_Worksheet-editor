@@ -277,6 +277,9 @@ export interface DiagramPayload {
   edit?: { spec: DiagramSpec; note: string };
 }
 
+/** The longest edit note kept whole: the studio's own limit (`MAX_NOTE_CHARS`, k-0813), so a teacher's change is never cut short here. */
+export const MAX_EDIT_NOTE_CHARS = 20_000;
+
 export function buildPayload(input: DiagramGenInput, imageAttached: boolean): DiagramPayload {
   const payload: DiagramPayload = {
     task: 'diagram',
@@ -287,7 +290,7 @@ export function buildPayload(input: DiagramGenInput, imageAttached: boolean): Di
   };
   if (input.edit) {
     payload.task = 'diagram-edit';
-    payload.edit = { spec: input.edit.spec, note: input.edit.note.trim().slice(0, 400) };
+    payload.edit = { spec: input.edit.spec, note: input.edit.note.trim().slice(0, MAX_EDIT_NOTE_CHARS) };
   } else if (input.base) payload.previous = input.base;
   const ref = input.reference;
   if (ref && (ref.diagram || ref.image || ref.text?.trim())) {

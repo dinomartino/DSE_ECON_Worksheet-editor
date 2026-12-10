@@ -52,6 +52,11 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
 
   // composer
   placeholder: { en: 'Ask for questions, or say what to change…', zh: '要求擬題，或說明要修改甚麼…' },
+  // k-0813: shown only once the box holds the most a message can (anything pasted past it is not added)
+  tooLong: {
+    en: (max: string) => `This message has reached the ${max}-character limit, so nothing more can be added. Shorten it, or send the rest in another message.`,
+    zh: (max: string) => `這則訊息已達 ${max} 字的上限，不能再加入文字。請刪減內容，或把餘下部分另外傳送。`,
+  },
   placeholderRef: {
     en: (n: number) => `Send as it is to write ${n === 1 ? 'one' : n} like this, or add what you want…`,
     zh: (n: number) => `可以直接傳送（仿照這題擬 ${n} 題），或補充要求…`,

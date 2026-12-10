@@ -4,7 +4,7 @@ import { fakeGlossary } from '@/translate/fakeGlossary';
 import { PAYLOAD_KEYS, briefPayload, examplePayload, keyPlan, makeBrief, normalizeRequest, sentSummary } from './brief';
 import { EXAMPLE, REQUEST } from './fixtures';
 import { buildWriteRequest, emptyJob, STUDIO_SYSTEM_PROMPT, WRITE_TASK_MARKER } from './prompt';
-import { MAX_EXAMPLES } from './types';
+import { MAX_EXAMPLES, MAX_NOTE_CHARS } from './types';
 
 const seeded = () => {
   let n = 7;
@@ -31,12 +31,12 @@ describe('normalizeRequest', () => {
       ...REQUEST,
       count: 99,
       examples: [EXAMPLE, EXAMPLE, EXAMPLE, EXAMPLE, EXAMPLE],
-      note: ` ${'x'.repeat(900)} `,
+      note: ` ${'x'.repeat(MAX_NOTE_CHARS + 500)} `,
       points: ['C.ped#arc', 'C.ped#arc', 'A.scarcity#choice-cost', 'nonsense'],
     });
     expect(r.count).toBe(5);
     expect(r.examples).toHaveLength(MAX_EXAMPLES);
-    expect(r.note).toHaveLength(400);
+    expect(r.note).toHaveLength(MAX_NOTE_CHARS);
     expect(r.points.every((p) => p.startsWith('C.ped#'))).toBe(true);
     expect(normalizeRequest({ ...REQUEST, count: 0 }).count).toBe(1);
   });

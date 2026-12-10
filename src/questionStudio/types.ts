@@ -30,8 +30,13 @@ export const MAX_COUNT = 5;
 export const MAX_EXAMPLES = 3;
 /** Real questions the studio adds by itself as style references when none is picked (3 to 5). */
 export const MAX_AUTO_EXAMPLES = 5;
-/** The Change line's longest text. */
-export const MAX_NOTE_CHARS = 400;
+/**
+ * The longest message a teacher can send the studio (k-0813): the chat box stops here and says
+ * so, and the engine keeps every word up to it (the note, a change to a draft, a diagram edit).
+ * Mentor takes far more (4 MB a request, 600,000 characters of text; 512 KB for Jev's read),
+ * and so does every model's context; this keeps a pasted brief whole while bounding its cost.
+ */
+export const MAX_NOTE_CHARS = 20_000;
 
 /**
  * A question to write like (decision 1c: its own words go to the provider). `label` is for
