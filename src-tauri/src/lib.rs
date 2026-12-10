@@ -6,6 +6,8 @@ pub mod mcp;
 pub mod ocr;
 pub mod pdf;
 pub mod secrets;
+// The esv1 format of Encrypted cloud (k-0814): no command, nothing calls it yet.
+pub mod vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

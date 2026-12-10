@@ -71,3 +71,4 @@ __pycache__/
 *.p12
 *.p8
 /out-diagram-gen/
+/scripts/argon2-timing/target

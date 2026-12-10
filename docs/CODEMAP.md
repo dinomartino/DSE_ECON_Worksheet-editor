@@ -831,6 +831,21 @@ Invariants:
 - No TCP listener; the relay starts only from the switch (off by default); a connection without the start's token is refused.
 - Hidden outside develop builds (`src/mcp/flag.ts:MCP_ENABLED`).
 
+## vault — Encrypted cloud's `esv1` format (k-0814, phase 2; nothing calls it yet)
+
+The spec is `docs/design/encrypted-cloud.md` (frozen vectors `vectors/esv1/`, generator `scripts/esv1_reference.py`). Three implementations written separately from the spec, each passing every vector: no command, no UI, no network.
+
+- Rust core (what the app will use, phase 4): `src-tauri/src/vault/object.rs:open_object` / `:seal_object` (§ 6) · `src-tauri/src/vault/password.rs:open_password_wrap` / `:seal_password_wrap` / `:check_settings` / `:argon2id` / `:DEFAULT_SETTINGS` (§ 4) · `src-tauri/src/vault/backup_code.rs:decode` / `:open_code_wrap` (§ 5) · `src-tauri/src/vault/device_name.rs:open_device_name` (§ 7) · `src-tauri/src/vault/index.rs:accept_index` / `:check_index` / `:IndexDraft` (§ 8) · `src-tauri/src/vault/json.rs:parse` (strict JSON) · `src-tauri/src/vault/kdf.rs:kdf` · `src-tauri/src/vault/rng.rs:fill` (the only randomness) · errors `src-tauri/src/vault/error.rs:VaultError`. Tests: `src-tauri/src/vault/tests.rs` (every vector, RFC 5869 A.1, RFC 9106 § 5.3), `src-tauri/src/vault/properties.rs` (`cargo test vault`)
+- TypeScript mirror (tests and a future web build; WebCrypto + `@noble/hashes` Argon2id): `src/vault/object.ts:openObject` / `:sealObject` · `src/vault/password.ts:openPasswordWrap` · `src/vault/backupCode.ts:decodeBackupCode` · `src/vault/index.ts:acceptIndex` / `:buildNextIndex` · `src/vault/strictJson.ts:parseStrictJson`; the 256 MiB vectors run whole only under `TEST_FULL=1`
+- Independent decrypter: `scripts/vault-decrypt.py` (`cryptography` + `argon2-cffi`; `verify vectors/esv1`, `unlock`, `open`), run with `/root/.venvs/esv1/bin/python -I`
+- Argon2id timing: `scripts/argon2-timing/` (Rust, the app's own code) and `scripts/argon2-timing.py`; steps and Zo's numbers in `docs/design/argon2-timing.md`
+
+Invariants:
+- The vectors and the spec are frozen: an implementation that disagrees is wrong (or the spec is, which is a new format version). The JSON nesting limit (no value deeper than 64) is the same in all three, pinned by tests, not by the spec.
+- Randomness only from the OS (`getrandom`, `crypto.getRandomValues`): `src/vault/noMathRandom.test.ts`.
+- `DEFAULT_SETTINGS` is provisional until the user picks it from the timing (spec § 4.3).
+- Known spec flaw (k-0814): § 8.5's walk takes `chain_gap` from an unauthenticated header generation, so a server can force it; don't build on `accept_index` / `acceptIndex` until the spec is decided (`docs/STATUS.md`).
+
 ## import — Import from Word or PDF (D1), the engine
 
 `docs/design/paste-import.md` (§ 10 As built). Pure: no React, no store, no DOM (the PDF reader's optional figure crops aside).

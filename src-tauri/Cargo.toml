@@ -53,11 +53,24 @@ toml_edit = "0.25"
 ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries"] }
 ort-sys = { version = "=2.0.0-rc.10", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Encrypted cloud's esv1 format (`src/vault`, k-0814; spec docs/design/encrypted-cloud.md):
+# RustCrypto only. sha2 0.11 sits beside the 0.10 above because hkdf/hmac 0.13 need it.
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize", "parallel"] }
+hkdf = "0.13.0"
+hmac = "0.13.0"
+sha2_011 = { package = "sha2", version = "0.11.0" }
+subtle = "2.6.1"
+zeroize = { version = "1.8", features = ["derive"] }
+unicode-normalization = "0.1.26"
 
 # Export → PDF writes the file natively (`src/pdf`). The versions wry already pulls in,
 # default features off (they default to every framework class).
 [dev-dependencies]
 tempfile = "3"
+# The esv1 vectors (`src/vault/tests.rs`) and property tests (`src/vault/properties.rs`).
+base64 = "0.22"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -83,4 +96,9 @@ opt-level = 3
 [profile.dev.package.png]
 opt-level = 3
 [profile.dev.package.fdeflate]
+opt-level = 3
+# Argon2id at 256 MiB takes about a minute unoptimised; the vault tests run it a few dozen times.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
 opt-level = 3
