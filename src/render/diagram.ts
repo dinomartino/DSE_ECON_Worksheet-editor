@@ -218,6 +218,25 @@ export interface DiagramSvgOptions {
    * itself, the SVG is byte for byte what it was.
    */
   ink?: string;
+  /**
+   * What lies under the drawing (k-0820, user u-sdqj). `white` (absent): a white ground
+   * over the whole box, byte for byte as before, for a copy that leaves the page (a pasted
+   * PNG, the graph library's, a thumbnail) where whatever is behind it is unknown. `clear`:
+   * no ground, so the paper and its watermark show through the diagram as through the text
+   * around it; the page, print and a watermarked `.docx` draw it so. Ink is the same either
+   * way, and so are the fills that hide something under them on purpose: a forum bubble
+   * over its picture, a stakeholder box over its links, the white halo behind a letter on
+   * hatching. White that only stands for the paper goes clear with the ground: a flow
+   * chart's boxes, a pie's white and patterned slices (its greys stay filled).
+   */
+  ground?: DiagramGround;
+}
+
+export type DiagramGround = 'white' | 'clear';
+
+/** The box-sized white ground, or nothing when the diagram is drawn clear. */
+function groundRect(width: number, height: number, ground: DiagramGround | undefined): string {
+  return ground === 'clear' ? '' : `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`;
 }
 
 /** The black every diagram is drawn in, as an attribute or style value. */
@@ -1850,7 +1869,10 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
     const a1 = angle + (slice.value / total) * Math.PI * 2;
     angle = a1;
     const paint = PIE_FILLS[index % PIE_FILLS.length];
-    const fill = `fill="${typeof paint === 'object' && 'tint' in paint ? paint.tint : '#fff'}"`;
+    const tint = typeof paint === 'object' && 'tint' in paint ? paint.tint : '#fff';
+    // White is the paper's own colour, so on a clear ground it is left unpainted and the
+    // watermark reads through a white or patterned slice; the greys stay filled.
+    const fill = `fill="${tint === '#fff' && options.ground === 'clear' ? 'none' : tint}"`;
     // A lone slice is the whole circle; its wedge path would collapse (the arc's two
     // endpoints coincide), so it is drawn as the circle it is.
     const whole = a1 - a0 >= Math.PI * 2 - 1e-6;
@@ -1884,7 +1906,7 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
   // rather than a blank strip.
   const empty =
     slices.length === 0
-      ? `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="#fff" ${stroke}/>`
+      ? `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${options.ground === 'clear' ? 'none' : '#fff'}" ${stroke}/>`
       : '';
 
   // Bold and not underlined, as the reference pie prints its heading — unlike the axes
@@ -1899,8 +1921,8 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
   );
 
   const body = [
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`,
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground),
     empty,
     ...wedges,
     ...labels,
@@ -2712,7 +2734,9 @@ function flowSvg(diagram: Diagram, flow: FlowChart, options: DiagramSvgOptions):
     ? `${cssFontFamilies(options.fonts, '')}, serif`
     : 'Times New Roman, serif';
 
-  const boxStroke = `stroke="#000" stroke-width="1.2" fill="#fff"`;
+  // Clear inside on a clear ground: the boxes are drawn first, so nothing lies under
+  // them to hide, and the watermark reads through a box as through the space around it.
+  const boxStroke = `stroke="#000" stroke-width="1.2" fill="${options.ground === 'clear' ? 'none' : '#fff'}"`;
   const parts: string[] = [];
   for (const box of layout.boxes) {
     if (box.node.boxed !== false) {
@@ -2777,8 +2801,8 @@ function flowSvg(diagram: Diagram, flow: FlowChart, options: DiagramSvgOptions):
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -3177,8 +3201,8 @@ function forumSvg(diagram: Diagram, forum: ForumChart, options: DiagramSvgOption
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -3462,7 +3486,8 @@ function stakeholderSvg(diagram: Diagram, chart: StakeholderChart, options: Diag
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -3874,7 +3899,8 @@ function chartSvg(diagram: Diagram, chart: DataChart, options: DiagramSvgOptions
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -4142,8 +4168,8 @@ function drawDiagramSvg(stored: Diagram, options: DiagramSvgOptions): string {
 
   const areas = diagram.areas ?? [];
   const body = [
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`,
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground),
     // Shading under everything, so axes and curves stay crisp over it. No areas, no
     // bytes: an older diagram renders exactly as it always did.
     ...areas.map((area) => on('areas', area.id, (a) => areaFillSvg(diagram, answerPaint(area, a), proj, scale))),

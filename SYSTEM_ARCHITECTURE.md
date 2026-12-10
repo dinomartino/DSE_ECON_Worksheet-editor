@@ -1193,6 +1193,16 @@ Renderer rules:
   Layout always uses the whole diagram, so student and teacher frames are identical. The
   flag rides `DiagramNode.answers` (teacher walker, answer key); each export builds its own
   PNG map from its own mode, so a student file cannot reuse a red picture.
+- **The ground is white unless the copy sits on the paper** (`DiagramSvgOptions.ground`,
+  k-0820). The default draws a box-sized white rect first, byte for byte as before. `clear`
+  drops it (and the white that only stands for paper: flow boxes, a pie's white and
+  patterned slices), so the watermark shows through: the page and print always
+  (`diagramNodeSvg`, `AnswerGraphView`), the `.docx` when it prints a watermark
+  (`exportGround`, which also skips `rasterize`'s white canvas fill). White that hides
+  something stays (forum bubbles, stakeholder boxes, label halos). Copy for Word, the
+  graph library and thumbnails stay white: a transparent PNG loses its black lines on
+  Word's dark-mode page, a risk only a watermark is worth. Uploaded pictures are never
+  touched; their own white still covers the mark.
 
 ### A diagram's words live inside its own image
 

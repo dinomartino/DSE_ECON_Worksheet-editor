@@ -7,6 +7,7 @@ import { isBiTextEmpty, plain, runLines } from '@/model/text';
 import { cssFontFamilies } from '@/model/fonts';
 import type { AnswerGraph, BiText, FontPair, LanguageMode } from '@/model/types';
 import type { AnswerGraphNode, SchemeAddress } from './ir';
+import type { DiagramGround } from './diagram';
 
 /**
  * The graph answer space's IR node, its printed box, and its drawing (§ `AnswerGraph`).
@@ -101,6 +102,8 @@ export interface AnswerGraphSvgOptions {
   fonts?: FontPair;
   /** Scale every dimension; the exporter rasterises at 3×. */
   scale?: number;
+  /** White ground (absent) or none, as a diagram's (§ `DiagramSvgOptions.ground`). */
+  ground?: DiagramGround;
 }
 
 function escapeXml(value: string): string {
@@ -163,7 +166,7 @@ export function answerGraphPlot(
   return { left, right, top, bottom };
 }
 
-/** The drawing: white ground, optional grid, two arrowed axes, titles, origin. */
+/** The drawing: white ground (unless `clear`), optional grid, two arrowed axes, titles, origin. */
 export function answerGraphSvg(node: AnswerGraphNode, options: AnswerGraphSvgOptions): string {
   const scale = options.scale ?? 1;
   const width = options.widthPx * scale;
@@ -256,7 +259,7 @@ export function answerGraphSvg(node: AnswerGraphNode, options: AnswerGraphSvgOpt
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    (options.ground === 'clear' ? '' : `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`) +
     grid +
     axes +
     origin +

@@ -1,8 +1,9 @@
-import { diagramSvg } from '@/render/diagram';
+import { diagramSvg, type DiagramGround } from '@/render/diagram';
 import { answerGraphBox, answerGraphSvg } from '@/render/answerGraph';
 import type { AnswerGraphNode, DiagramNode, RenderNode } from '@/render/ir';
 import { answerColourCss } from '@/model/answerColour';
 import { contentWidth, pageSetupOf } from '@/model/page';
+import { docxWatermarkPlan } from '@/model/watermark';
 import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import type { Diagram } from '@/model/diagram';
 import { renderWorksheet } from '@/render/worksheet';
@@ -110,7 +111,12 @@ export function collectAnswerGraphNodes(worksheet: Worksheet, mode: OutputMode):
  * if the SVG pulled in anything external. That is why `diagramSvg` embeds no external
  * references.
  */
-export async function rasterize(svg: string, width: number, height: number): Promise<string> {
+export async function rasterize(
+  svg: string,
+  width: number,
+  height: number,
+  ground: DiagramGround = 'white',
+): Promise<string> {
   const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -126,17 +132,21 @@ export async function rasterize(svg: string, width: number, height: number): Pro
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas 2D is unavailable in this browser.');
 
-  // Opaque white ground: a transparent PNG would pick up whatever is behind it once
-  // it is placed in a Word document.
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, width, height);
+  // Opaque white ground unless asked for a clear one: a transparent PNG picks up whatever
+  // is behind it once placed — the paper's watermark in its own `.docx` (wanted, k-0820),
+  // but a dark page in Word's dark mode or a coloured slide for a copy that leaves the app.
+  if (ground === 'white') {
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+  }
   context.drawImage(image, 0, 0, width, height);
 
   return canvas.toDataURL('image/png');
 }
 
 /**
- * One diagram's PNG data URL at `EXPORT_SCALE`, on white: what a `.docx` places for it.
+ * One diagram's PNG data URL at `EXPORT_SCALE`, on white unless `ground` is `clear`: what a
+ * `.docx` places for it.
  * `answers` follows the node (`DiagramNode.answers`): a student export's map never holds
  * a red answer, because each export builds its own map from its own mode's IR.
  */
@@ -146,6 +156,7 @@ export function rasterizeDiagram(
   language: LanguageMode,
   /** The document's answer colour (`answerColourCss`): a diagram inside an answer inks in it (u-bs1l). */
   answerColour?: string,
+  ground: DiagramGround = 'white',
 ): Promise<string> {
   const svg = diagramSvg(block.diagram, {
     widthPx: block.widthPx,
@@ -155,8 +166,9 @@ export function rasterizeDiagram(
     scale: EXPORT_SCALE,
     ...(block.answers ? { answers: 'show' as const } : {}),
     ...(block.inAnswer && answerColour ? { ink: answerColour } : {}),
+    ...(ground === 'clear' ? { ground } : {}),
   });
-  return rasterize(svg, block.widthPx * EXPORT_SCALE, block.heightPx * EXPORT_SCALE);
+  return rasterize(svg, block.widthPx * EXPORT_SCALE, block.heightPx * EXPORT_SCALE, ground);
 }
 
 /**
@@ -173,8 +185,11 @@ async function rasterizeDiagrams(
   language: LanguageMode,
   images: DiagramImageMap,
   answerColour: string,
+  ground: DiagramGround,
 ): Promise<void> {
-  const rasterized = await Promise.all(nodes.map((node) => rasterizeDiagram(node, fonts, language, answerColour)));
+  const rasterized = await Promise.all(
+    nodes.map((node) => rasterizeDiagram(node, fonts, language, answerColour, ground)),
+  );
   nodes.forEach((node, index) => images.set(node.blockId, rasterized[index]));
 }
 
@@ -188,29 +203,51 @@ export async function renderNodeDiagramImages(
   language: LanguageMode,
   /** The nodes' document's answer colour (`answerColourCss`), for the diagrams inside answers. */
   answerColour: string,
+  /** `clear` when the document prints a watermark (`exportGround`). */
+  ground: DiagramGround = 'white',
 ): Promise<DiagramImageMap> {
   const images: DiagramImageMap = new Map();
   if (typeof document === 'undefined') return images;
-  await rasterizeDiagrams(collectDiagramNodesIn(nodes), fonts, language, images, answerColour);
+  await rasterizeDiagrams(collectDiagramNodesIn(nodes), fonts, language, images, answerColour, ground);
   return images;
+}
+
+/**
+ * The ground a document's exported diagrams take (k-0820, user u-sdqj): clear when its
+ * `.docx` prints the watermark on any body page, so the mark shows through a diagram as it
+ * does on the page; else white, as before. Not clear everywhere: a transparent PNG on
+ * Word's dark-mode page loses its black lines, and only a watermark is worth that risk.
+ */
+export function exportGround(worksheet: Worksheet): DiagramGround {
+  return docxWatermarkPlan(worksheet) === 'none' ? 'white' : 'clear';
 }
 
 /**
  * Render every diagram in the worksheet to a PNG data URL, once each.
  *
  * Deduplicated by block id, so a diagram that appears in both the student and teacher
- * pass of an export is rasterized a single time.
+ * pass of an export is rasterized a single time. `ground`: white unless the caller places
+ * them over the document's watermark (`exportGround`); Copy for Word stays white, as the
+ * watermark does not travel with the copy.
  */
 export async function renderDiagramImages(
   worksheet: Worksheet,
   mode: OutputMode,
   language: LanguageMode = mode.language,
+  ground: DiagramGround = 'white',
 ): Promise<DiagramImageMap> {
   const images: DiagramImageMap = new Map();
   if (typeof document === 'undefined') return images;
 
   // Deduplicated by block id, written in document order (the map's iteration order).
-  await rasterizeDiagrams(collectDiagramNodes(worksheet, mode), worksheet.fonts, language, images, answerColourCss(worksheet));
+  await rasterizeDiagrams(
+    collectDiagramNodes(worksheet, mode),
+    worksheet.fonts,
+    language,
+    images,
+    answerColourCss(worksheet),
+    ground,
+  );
 
   // Graph answer spaces join the same map under their content key, sized from the live
   // text column exactly as the `.docx` places them (§ `answerGraphBox`).
@@ -225,8 +262,9 @@ export async function renderDiagramImages(
         language,
         fonts: worksheet.fonts,
         scale: EXPORT_SCALE,
+        ...(ground === 'clear' ? { ground } : {}),
       });
-      return rasterize(svg, box.widthPx * EXPORT_SCALE, box.imageHeightPx * EXPORT_SCALE);
+      return rasterize(svg, box.widthPx * EXPORT_SCALE, box.imageHeightPx * EXPORT_SCALE, ground);
     }),
   );
   graphs.forEach((node, index) => images.set(node.key, graphImages[index]));

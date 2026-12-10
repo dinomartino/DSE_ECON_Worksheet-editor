@@ -414,6 +414,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Watermarks show through diagrams.** A diagram no longer sits in a white box that hides your watermark: the
+  watermark now shows behind its lines and words, as it does behind the text, on the page, in print and PDF, and in
+  the Word file of a paper that has a watermark. Flow-chart boxes and a pie chart's white and patterned slices let it
+  through too; shaded slices, speech bubbles and stakeholder boxes stay solid. Pictures you upload or paste are not
+  changed: a picture with its own white background still covers the watermark.
+  <!-- zh: **浮水印會透過圖表顯示。** 圖表不再放在一個遮住浮水印的白色方框內：浮水印現在會像在文字後面一樣，出現在圖表的線條和文字後面，在頁面上、列印和 PDF 中，以及有浮水印的試卷所匯出的 Word 檔都是如此。流程圖的方框，以及圓形圖中白色和有圖案的部分也會透出浮水印；灰色部分、對話框和持份者方框則保持實心。你上載或貼上的圖片不受影響：本身有白色背景的圖片仍會蓋住浮水印。 -->
 - **Long requests in the Question studio chat.** The chat box no longer stops at 600 characters: paste or type a
   whole brief (a scenario, a data passage, a list of what you want) and every word reaches the AI, including when you
   ask for a change to a draft. Earlier, anything past 400 characters was quietly left out. The box grows as you type,

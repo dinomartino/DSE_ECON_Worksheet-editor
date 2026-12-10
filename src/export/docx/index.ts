@@ -41,6 +41,7 @@ import {
   collectAnswerGraphNodes,
   collectDiagramNodes,
   collectDiagramNodesIn,
+  exportGround,
   renderDiagramImages,
   renderNodeDiagramImages,
   type DiagramImageMap,
@@ -697,7 +698,8 @@ export async function exportDocx(
 ): Promise<Blob> {
   // Diagrams are rasterized first so the rest of the pipeline stays synchronous and
   // sees a diagram as just another embedded picture.
-  const diagramImages = await renderDiagramImages(worksheet, mode);
+  // Clear diagrams over a watermark (k-0820), so it shows through as on the page.
+  const diagramImages = await renderDiagramImages(worksheet, mode, mode.language, exportGround(worksheet));
   assertEveryDiagramRasterized(worksheet, mode, diagramImages);
   const bakedWatermark = await bakeWatermarkImage(worksheet);
   return zipPackage(
@@ -1019,7 +1021,7 @@ export async function exportAnswerKeyDocx(
   const diagramImages: DiagramImageMap = new Map();
   for (const [index, nodes] of parts.entries()) {
     // In the key's one answer colour, as its words and tables are (the `Marking Scheme` style).
-    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language, answerColourCss(worksheet))) {
+    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language, answerColourCss(worksheet), exportGround(all[index]))) {
       diagramImages.set(key, src);
     }
   }

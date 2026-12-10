@@ -105,6 +105,8 @@ export function AnswerGraphView({
         heightPx: box.imageHeightPx,
         language,
         fonts,
+        // Clear, as a diagram on the page is (`diagramNodeSvg`): the watermark shows through.
+        ground: 'clear',
       }),
     [node, box.widthPx, box.imageHeightPx, language, fonts],
   );
