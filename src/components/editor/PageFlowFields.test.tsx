@@ -132,10 +132,10 @@ describe('when asking to start a new page changes nothing', () => {
     );
   });
 
-  it('says a New page break straight above already starts a page', () => {
+  it('says a page break straight above already starts a page', () => {
     const b = structured('b', { startOnNewPage: true });
     expect(note(draw(paper('classroom', [structured('a'), pageBreak, b]), b))).toBe(
-      'A New page break sits right above, so this question already starts a page.',
+      'A page break sits right above, so this question already starts a page.',
     );
   });
 });
@@ -154,7 +154,7 @@ describe('with Setup’s Start every question on a new page on', () => {
     expect(boxes(draw(every([structured('a'), b]), b))[0]).toEqual(['Start on a new page', false]);
   });
 
-  it('keeps its own notes where the switch opens nothing: the first question, one under a New page', () => {
+  it('keeps its own notes where the switch opens nothing: the first question, one under a Page break', () => {
     const a = structured('a');
     const b = structured('b');
     expect(note(draw(every([a, structured('x')]), a))).toBeUndefined();
@@ -182,7 +182,7 @@ describe('in Chinese', () => {
     expect(text(draw(paper('classroom', [structured('a'), b]), b, 'zh-HK'))).toContain('此題保持在同一頁');
     expect(text(draw(paper('classroom', [structured('a'), b]), b, 'zh-HK'))).toContain('高於一頁的題目仍會分頁');
     expect(text(draw(paper('classroom', [first, b]), first, 'zh-HK'))).toContain('這是第一題，本來就在試卷開首。');
-    expect(text(draw(paper('classroom', [structured('a'), pageBreak, b]), b, 'zh-HK'))).toContain('上方已有「新頁面」');
+    expect(text(draw(paper('classroom', [structured('a'), pageBreak, b]), b, 'zh-HK'))).toContain('上方已有「分頁」');
     expect(text(draw(paper('paper1', [structured('a'), b]), b, 'zh-HK'))).toContain('Paper 1 的每一題都保持在同一頁。');
   });
 });

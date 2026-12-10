@@ -220,7 +220,7 @@ async function dressQuiz(d) {
   await question(page, 2).locator('span.absolute').first().click();
   await d.wait(300);
   await page.getByRole('button', { name: /^Element/ }).click();
-  await page.getByRole('menuitem', { name: /New page/ }).click();
+  await page.getByRole('menuitem', { name: /Page break/ }).click();
   await d.wait(500);
 }
 

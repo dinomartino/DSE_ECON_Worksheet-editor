@@ -4,14 +4,14 @@ export const PAGE_FLOW_MESSAGES = defineMessages({
   startOnNewPage: { en: 'Start on a new page', zh: '此題由新頁開始' },
   // Said under the box when it is ticked but the page already begins here, so a tick never
   // quietly does nothing. The first question stays on page 1 under the title: a title page is
-  // made with a New page element, not by this.
+  // made with a Page break element, not by this.
   startFirst: {
     en: 'This is the first question, so it already opens the paper.',
     zh: '這是第一題，本來就在試卷開首。',
   },
   startAfterBreak: {
-    en: 'A New page break sits right above, so this question already starts a page.',
-    zh: '上方已有「新頁面」，這題本來就由新頁開始。',
+    en: 'A page break sits right above, so this question already starts a page.',
+    zh: '上方已有「分頁」，這題本來就由新頁開始。',
   },
   // The paper-wide switch is on, so the box (ticked or not) is not what starts this page.
   startEvery: {

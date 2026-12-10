@@ -30,7 +30,7 @@ export function pageFlowPatch(field: keyof PageFlowPatch, on: boolean): PageFlow
  *
  * An MC is always kept whole, and so is every question of a Paper 1, so the second choice is
  * not offered there (the Paper 1 says why; an MC says nothing, as nothing was ever optional).
- * When a tick cannot change the page (the first question, or a New page break straight above)
+ * When a tick cannot change the page (the first question, or a page break straight above)
  * a line under it says why. With Setup's "Start every question on a new page" on, a question it
  * opens a page for says so whether or not its own box is ticked: an empty box beside a question
  * that does start a page would read as "it does not".

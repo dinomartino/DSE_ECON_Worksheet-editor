@@ -1955,8 +1955,8 @@ measured sheets do, with the break at the end of the paragraph before).
   a lead-in or a source above it, and a rubric under the heading, travel with it, and a closing line such
   as "END OF SECTION A" stays on the page it ends. It is a break, not a squeeze: nothing above is pulled
   along (`pullGluedTail` is not used). The first question never opens a sheet (the masthead is not a
-  reason to push it to page 2; a title page is a New page element), nor does one straight under a New
-  page element; the panel says so (`startsPageStatus`).
+  reason to push it to page 2; a title page is a Page break element), nor does one straight under a Page
+  break element; the panel says so (`startsPageStatus`).
 - **No air above what opens a sheet**: the walker stamps no boundary gap on it, so Copy for Word, which
   has no pages, agrees with the sheet that drops the gap, and the drag handle is not offered.
 - **Keep on one page** is told to the paginator as `RenderedQuestion.keptTogether`: no legal boundary
@@ -1969,7 +1969,7 @@ measured sheets do, with the break at the end of the paragraph before).
   copied into another document leaves `startOnNewPage` behind (`copyQuestion`); `keepOnOnePage`, about
   its own size, travels.
 - **Known, not fixed:** the page rail shows no card for a sheet that holds only the tail of a split
-  question (`composePages` gives a split item to the page it starts on); a manual New page element does
+  question (`composePages` gives a split item to the page it starts on); a manual Page break element does
   the same, and a question kept on one page removes most such sheets.
 
 ### The `.docx` breaks its pages where the preview does (`export/docx/pageBreaks.ts`)

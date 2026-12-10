@@ -41,7 +41,7 @@ document opens, previews and exports to `.docx` at all.
 ## `option-layout-mix.json` — Option layout for all MC questions (k-0178)
 
 Four MC questions whose options suit different layouts, then a structured question, over two pages
-(a New page after Q2). Q1 (short options) is already set to 2 columns and Q2 (mid-length) to a row,
+(a Page break after Q2). Q1 (short options) is already set to 2 columns and Q2 (mid-length) to a row,
 by hand; Q3 (full sentences) and Q4 (four diagrams) are stacked.
 
 Open Setup (頁面設定), the Worksheet tab, **Option layout for all MC questions**. It reads "Now: 2
@@ -103,7 +103,7 @@ printed ones for the first section; Section B restarts at 1, so Q4–Q6 print as
 4. Click the **MC** at the end: its panel has **Start on a new page** but no Keep choice (an MC is
    always kept whole). Tick it: a fourth sheet opens at the MC.
 5. Click **Q1** and tick Start on a new page: nothing moves, and a line says it is the first question
-   and already opens the paper. (A title page is made with a New page element.)
+   and already opens the paper. (A title page is made with a Page break element.)
 6. Click **Q5**, set **Space above** to 4 lines, then tick Start on a new page: the page shows no space
    above it, and the line under Space above says so.
 7. Back on the start screen, the document's card ends its first page where a question starts a page.
@@ -144,7 +144,7 @@ does nothing in the app, say which one and what you saw.
 
 ## `table-justify-mix.json` — Justify in table cells (k-0178 #4)
 
-Three questions whose tables hold sentences, over two pages (a New page after Q2). Q1: a policy table, a
+Three questions whose tables hold sentences, over two pages (a Page break after Q2). Q1: a policy table, a
 bold centred heading row, then a short term beside a three-line description. Q2: a table of numbers
 (flush right) and a table whose top cell spans both columns. Q3 (page 2): an MC whose table holds a
 sentence in each language. Nothing is justified: every cell is flush left, centred or flush right.

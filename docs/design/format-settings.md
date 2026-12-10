@@ -255,7 +255,7 @@ What follows is the proposal as it was approved.
 **Today.** An MC question is always kept whole (`keepWhole` on the MC type in `src/registry/mcq.ts`;
 a Paper 1 mock keeps every question whole). A structured question on a classroom worksheet or
 booklet splits wherever the packer finds a break (`keepQuestionWhole` in `src/render/worksheet.ts`
-chains the nodes; `src/components/preview/pagination.ts` packs). A **New page** 新頁面 element forces
+chains the nodes; `src/components/preview/pagination.ts` packs). A **Page break** 分頁 element forces
 a break (`src/components/editor/AddRail.tsx`). The `.docx` carries no keep flags, by the user's
 decision in 0.8.4 (no black ¶ squares): it breaks where the preview breaks, with plain page breaks
 (`src/export/docx/pageBreaks.ts`, `src/components/preview/measurePageStarts.tsx`).
@@ -266,12 +266,12 @@ pages, which is what a teacher wants to prevent.
 
 **Proposal (S–M).** A per-question **Keep this question on one page** 此題保持在同一頁 for
 structured questions (default off, so nothing moves), read where `keepWhole` is decided; a
-per-question **Start on a new page** 此題由新頁開始 that emits the same `pageBreak` node the New page
+per-question **Start on a new page** 此題由新頁開始 that emits the same `pageBreak` node the Page break
 element does; and, if wanted, a paper-wide **Start every question on a new page** for LQ papers.
 Because the `.docx` follows the preview's measured breaks, there is no Word code at all, and the
 rule that the file never carries `w:keepNext` is untouched. A question taller than a sheet still
 cannot be kept (the chain is cut, as today); the hint says so. No MC opt-out is proposed: no real
-paper splits an MC question. (GitHub #4's half-empty page 2 was a manual New page break, not
+paper splits an MC question. (GitHub #4's half-empty page 2 was a manual page break, not
 keep-whole: § 7.)
 
 ### 4.4 Justify: what is left
@@ -444,7 +444,7 @@ written (`523ad87b`, merged on `develop` as `bbb0494e`; unreleased, and the issu
 answered, `docs/STATUS.md`), so nothing was changed here. What the screenshots show: the 內容
 outline lists Q5 alone under 第 2 頁 and Q6–Q8 under 第 3 頁, and the page view shows page 2
 holding Q5 and Q6 with most of the sheet blank and Q7 starting page 3, which is a paper whose
-pages end in a manual New page break. Per that commit: a layout element is filed under the
+pages end in a manual page break. Per that commit: a layout element is filed under the
 question before it (`resolveFlow`), the outline's Move up/down reordered `questions` only, so the
 break travelled with its question, and outline rows took every drop *before* themselves, so
 nothing could follow the last question of a page. Move up/down now goes through the resolved flow
@@ -603,7 +603,7 @@ leaves a kept question no legal boundary (its node boundaries are still measured
 sheet ends, as before).
 
 **Decided while building** (what the proposal left open, or got differently):
-- **A mark, not the `pageBreak` node.** The proposal had Start on a new page emit the same `pageBreak` node the New page element
+- **A mark, not the `pageBreak` node.** The proposal had Start on a new page emit the same `pageBreak` node the Page break element
   does. A break node inside a question's nodes is invisible to the paginator (a manual break is its own zero-height flow item), and
   a synthetic break item would carry an id the page rail, the Content list and drag/drop cannot address (Remove page break would
   do nothing). Marked instead, the sheet it opens is nobody's break, so the `.docx`'s own measured page start does the work, at the
@@ -613,8 +613,8 @@ sheet ends, as before).
 - **What travels with the question:** the heading, lead-in (a Paper 1's "There are 45 questions…") or source above it, and a
   rubric between a heading and its question; a closing line such as "END OF SECTION A" stays on the page it ends. A request for a
   page is a break, not a squeeze: the question above is not pulled along, though its last part is held against the next stem.
-- **The first question never opens a sheet,** and one straight under a New page element does not open a second; the panel says so
-  under the box. The masthead above the first question is not a reason to push it to page 2 (a title page is a New page element).
+- **The first question never opens a sheet,** and one straight under a Page break element does not open a second; the panel says so
+  under the box. The masthead above the first question is not a reason to push it to page 2 (a title page is a Page break element).
 - **No air above what opens a sheet,** by construction: the walker stamps no gap on it (it would die at the sheet top; Copy for
   Word, with no pages, would have kept it), hides the drag handle, and Space above says "This question starts a new page, so no
   space is left above it" if a number is set.
@@ -641,7 +641,7 @@ the real Export dialog on both builds compare equal part by part, 31 byte-identi
 (versions B and C, and the answer keys) differing only by the version shuffle's random ids, which the old build also does against
 itself. `npm run samples` writes seven `page-flow/` files, rendered by LibreOffice: its pages match the editor's. **Found:** a sheet
 that holds only the tail of a split question had no group in the Content list (Page 1, then Page 3; the old build does the same with
-a New page element after it). This first said "the page rail"; the rail does show its card (inert: nothing on it to drag or
+a Page break element after it). This first said "the page rail"; the rail does show its card (inert: nothing on it to drag or
 delete). **Fixed 2026-10-24 (`fix/rail-tail-sheet`):** the group its question ends now reads Pages 1–2 (`groupByPage`,
 `lastPageNumber`; `src/components/editor/outline.test.ts`). **Not tried in real Word, on an iPad, or in the desktop app.** In Word, open
 `page-flow/page-flow-default-en.docx` (the control: Q3 cut across pages 1–2), then `page-flow-keep-q3-en.docx` (Q3 whole on
@@ -697,7 +697,7 @@ they were except the chosen cells) and `table-justify-bilingual-teacher.docx` (t
 
 **What a teacher sees.** Document setup → Page, under Between questions: a box **Start every question on a new page** 每題由新頁開始
 with a hint. Ticked, every question after the first begins a page, and the heading, lead-in or source directly above it goes
-with it, exactly as a question's own **Start on a new page** does (§ 9.3). The first question and one straight under a New page
+with it, exactly as a question's own **Start on a new page** does (§ 9.3). The first question and one straight under a Page break
 stay where they are. It is off in every saved paper, so none moves. It is not offered on a Paper 1 (forty-five MC on forty-five
 pages is never meant), and a stored `true` is ignored there. Every question's own boxes (Keep this question on one page, Start on
 a new page, Space above) still work beside it. The page, the rail, the `.docx`, Copy for Word and the start card follow.
@@ -713,7 +713,7 @@ says it has nothing to space while the switch is on (`BetweenQuestionsField`; ev
 paper's, not the question's).
 
 **Verified.** `startEveryQuestion.test.ts` (opens at every question but the first, off and stored false do nothing, heading / lead-in /
-source go along, New page break and first question open nothing, classroom / LQ / booklet / MC, Paper 1 ignores it, the boxes beside it,
+source go along, page break and first question open nothing, classroom / LQ / booklet / MC, Paper 1 ignores it, the boxes beside it,
 no air above a sheet opener, no key on a paper that has it off), `StartEveryQuestionField.test.tsx` (EN + 中), the model test that
 `KNOWN_KEYS` covers the type, the frozen-corpus guards. `scripts/start-every-verify.mjs` (Chrome, EN + 中, real clicks): off on a saved
 paper, hint, ticking gives six sheets with Section B's heading on its question's sheet, rail, Undo/Redo one step, the question boxes

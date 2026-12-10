@@ -17,7 +17,7 @@ import { chromium } from 'playwright-core';
  *    bar, which takes the text back and adds the questions in one undo; a pasted picture goes
  *    into the selected question (real ⌘V / Ctrl+V on the system clipboard; MacBook and iPad);
  *  - command: ⌘K / Ctrl+K (and the top bar's 🔍) opens the command search, also with a text open;
- *    "font" opens Setup at Fonts, "page break" adds a New page, "table" opens the Insert menu's
+ *    "font" opens Setup at Fonts, "page break" adds a Page break, "table" opens the Insert menu's
  *    size grid, "print" opens Export on PDF, in both languages; Esc closes it;
  *  - sample: "Open a sample paper" on an empty start screen, in the start panel and on an empty
  *    paper opens a new, filled, bilingual Classroom worksheet, hidden from the 題庫, each part's
@@ -426,10 +426,10 @@ async function verifyCommands(ui, size) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
 
-    // "page break" → a New page.
+    // "page break" → a Page break.
     const breaksBefore = ((await doc()).layout ?? []).filter((e) => e.kind === 'pageBreak').length;
     first = await ask(w.pageBreak);
-    check(`[${tag}] "${w.pageBreak}" finds New page first`, first === 'insert:pageBreak', String(first));
+    check(`[${tag}] "${w.pageBreak}" finds Page break first`, first === 'insert:pageBreak', String(first));
     await page.keyboard.press('Enter');
     await page.waitForTimeout(1600);
     const breaksAfter = ((await doc()).layout ?? []).filter((e) => e.kind === 'pageBreak').length;

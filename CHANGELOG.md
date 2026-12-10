@@ -412,6 +412,10 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **New page is now called Page break.** Insert → **Page break** (it was **New page**), and the sidebar, the Content
+  list and the notes in Setup and a question's panel use the same name as the label on the page. It does the same
+  thing as before, and pages you already made stay where they are.
+  <!-- zh: **「新頁」改稱「分頁」。** 插入 → **分頁**（以往稱為「新頁」），側欄、「內容」列表，以及「頁面設定」和題目面板的說明，都改用與頁面上標示相同的名稱。功能與以往完全一樣，你已加入的分頁維持原位。 -->
 - **Watermarks show through diagrams.** A diagram no longer sits in a white box that hides your watermark: the
   watermark now shows behind its lines and words, as it does behind the text, on the page, in print and PDF, and in
   the Word file of a paper that has a watermark. Flow-chart boxes and a pie chart's white and patterned slices let it

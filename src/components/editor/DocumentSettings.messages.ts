@@ -241,8 +241,8 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
     zh: '在題目上方獨立一行以括號印出其出處（考試、年份及題號），與題號左邊對齊。歷屆試題庫的題目已附出處；亦可在 MC 題目面板加入或修改。中英對照試卷會印簡寫，例如 DSE2024/P1/Q38。',
   },
   startEveryQuestionHint: {
-    en: 'Each question begins a page, with the heading, lead-in or source above it. The first question, and one right under a New page, stay where they are. A question can still be kept on one page from its own panel.',
-    zh: '每一題都由新頁開始，其上方的標題、引言或資料會一併移到新頁。第一題，以及緊接「新頁面」的題目維持原位。個別題目仍可在其面板設定保持在同一頁。',
+    en: 'Each question begins a page, with the heading, lead-in or source above it. The first question, and one right under a page break, stay where they are. A question can still be kept on one page from its own panel.',
+    zh: '每一題都由新頁開始，其上方的標題、引言或資料會一併移到新頁。第一題，以及緊接「分頁」的題目維持原位。個別題目仍可在其面板設定保持在同一頁。',
   },
   gapDefault: {
     en: (lines: number) => `Default: ${lines} lines (the reference paper)`,

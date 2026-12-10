@@ -39,6 +39,6 @@ describe('Start every question on a new page in Setup', () => {
     expect(text(draw(base))).toContain('Start every question on a new page');
     const zh = text(draw(base, 'zh-HK'));
     expect(zh).toContain('每題由新頁開始');
-    expect(zh).toContain('新頁面');
+    expect(zh).toContain('緊接「分頁」');
   });
 });

@@ -76,7 +76,7 @@ describe('grouping the outline by page', () => {
   });
 
   it('names the sheets a cut question runs onto when they hold nothing else', () => {
-    // q2 starts on page 1 and its tail fills page 2, then q3 starts page 3 (a New page,
+    // q2 starts on page 1 and its tail fills page 2, then q3 starts page 3 (a Page break,
     // or Start on a new page). Page 2 has no item of its own, so it used to vanish from
     // the outline: Page 1, then Page 3.
     const groups = groupByPage(

@@ -239,7 +239,7 @@ function pageFlowMix(): Worksheet {
  * centred heading row and then a short term beside a three-line description. Q2: a table of
  * numbers (one line a cell, the right-hand column flush right) and a table whose top cell spans
  * both columns. Q3: an MC whose table holds a sentence in each language, for bilingual mode, on a
- * second page (a New page after Q2, so the page rail has two thumbnails to draw).
+ * second page (a Page break after Q2, so the page rail has two thumbnails to draw).
  * Nothing is justified: every cell prints as in any paper saved before this feature.
  */
 function tableJustifyMix(): Worksheet {

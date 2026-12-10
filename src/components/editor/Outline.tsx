@@ -480,7 +480,7 @@ function QuestionRow({
  *
  * A page break used to appear in the outline as an ordinary row — an item *between*
  * two questions — which is a faithful description of the model and a poor description
- * of what a teacher made. They added a page; the row said "New page" and sat in the
+ * of what a teacher made. They added a page; the row said "Page break" and sat in the
  * list looking like a divider, giving no clue which of the questions below it were on
  * that page. So the break is promoted out of the list and becomes the heading of the
  * run it opens, and its delete action removes the page rather than "the element".
@@ -644,7 +644,7 @@ interface PageGroup {
   pageNumber?: number;
   /**
    * The last sheet this group's content runs onto, when its last item is cut across
-   * sheets that hold nothing else (a long question's tail, before a New page or a
+   * sheets that hold nothing else (a long question's tail, before a Page break or a
    * question that starts one). Those sheets have no item of their own to group, so
    * without this the outline went from Page 1 to Page 3.
    */
