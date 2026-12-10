@@ -4,6 +4,8 @@ import { answersPaper, cannedReply } from '@/answers/testKit';
 import { menuGroups } from '@/components/ai/aiMenuModel';
 import { bi, plain } from '@/model/text';
 import type { McqQuestion } from '@/model/types';
+import { NOTES_SETTINGS } from '@/settings/grounding';
+import { appSettings } from '@/settings/store';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { scriptedClient } from '@/translate/testKit';
 import { useAiMenu } from '../menuStore';
@@ -171,6 +173,19 @@ describe('write.explanation: notes grounding (k-0806)', () => {
     expect(ask.keyPoints).toEqual(['C.ped']);
     expect(ask.query).toMatch(/Answer: [A-D]/);
     expect(outcome.summary).toBe('2 new explanations: compare each with the old one, then Accept · grounded in your notes (2)');
+  });
+
+  it('"Use my notes" off (k-0812): no grounding on the request, and the bar says what it said before', async () => {
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    try {
+      const client = installWith({ status: 'used', passages: 2 });
+      const outcome = await run();
+      expect(client.requests.length).toBeGreaterThan(0);
+      for (const r of client.requests) expect(r).not.toHaveProperty('grounding');
+      expect(outcome.summary).toBe('2 new explanations: compare each with the old one, then Accept');
+    } finally {
+      appSettings.reset(NOTES_SETTINGS);
+    }
   });
 
   it('a receipt without passages, or none: the bar says exactly what it said before', async () => {

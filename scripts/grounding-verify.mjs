@@ -15,18 +15,25 @@ import { chromium } from 'playwright-core';
  *        shows "Grounded in your notes (3)" on the reply, and Settings → AI says the notes are used.
  *   desk `desktop_only`: nothing is sent; Settings says the desktop app only.
  *
- * The real gate (SUPER_ADMIN, the desktop app's Origin) is Mentor's; this checks only that the
- * editor follows `/ai/credits`. Mac (1440) in English and 中文, iPhone (390, touch). Shots to --out.
  *
- *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0806/shots] [--port=3806] [--only=mac,zh,iphone]
+ * "Use my notes" (k-0812, u-3mwo): the switch beside the credits line in the ✦ Write tab and under
+ * the account in Settings → AI shows only with `on` (none with off or `desktop_only`), starts on,
+ * and when the teacher turns it off the same Draft sends no `grounding` and shows no line; off is
+ * still off after a reload. On touch screens the switch is at least 44 px tall.
+ *
+ * The real gate (SUPER_ADMIN, the desktop app's Origin) is Mentor's; this checks only that the
+ * editor follows `/ai/credits`. Mac (1440) in English and 中文, iPad (1024), Split View (678) and
+ * iPhone (390), touch. Shots to --out.
+ *
+ *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0812/shots] [--port=3806] [--only=mac,zh,ipad,split,iphone]
  */
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const OUT = opt('out', '/home/workspace/Outbox/k-0806/shots');
+const OUT = opt('out', '/home/workspace/Outbox/k-0812/shots');
 const PORT = opt('port', '3806');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -125,11 +132,13 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: proce
 const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
+  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
   iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
 };
 const WORDS = {
-  en: { draft: 'Draft this question…', grounded: 'Grounded in your notes (3)', on: 'Your teaching notes on DSEcon Mentor guide', desk: 'works in the desktop app only' },
-  zh: { draft: '擬寫這條題目…', grounded: '已參考你的筆記（3）', on: '你在 DSEcon Mentor 上的教學筆記會用於', desk: '只限桌面版' },
+  en: { draft: 'Draft this question…', grounded: 'Grounded in your notes (3)', on: 'Your teaching notes on DSEcon Mentor guide', desk: 'works in the desktop app only', toggle: 'Use my notes' },
+  zh: { draft: '擬寫這條題目…', grounded: '已參考你的筆記（3）', on: '你在 DSEcon Mentor 上的教學筆記會用於', desk: '只限桌面版', toggle: '使用我的筆記' },
 };
 
 async function open(device, grounding) {
@@ -200,43 +209,84 @@ async function press(locator, touch) {
   else await locator.click();
 }
 
-async function run(name, grounding) {
+async function openDraft(page, device) {
+  const narrow = device.viewport.width < 800;
+  if (device.mobile) {
+    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
+    await page.waitForTimeout(400);
+    await press(page.locator('aside').getByText(/Untitled question|未命名題目/).first(), true);
+  } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch);
+  await page.waitForTimeout(700);
+  await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
+  await page.waitForTimeout(700);
+  await press(page.locator('[data-verb="write.draft"]'), device.touch);
+  const pane = page.locator('aside [data-question-draft="eq"]');
+  await pane.waitFor();
+  return pane;
+}
+
+/** `flip`: the teacher turns "Use my notes" off before drafting (only offered with `on`). */
+async function run(name, grounding, flip = false) {
   const device = DEVICES[name];
   const w = WORDS[device.lang];
-  const L = `[${name} ${grounding ?? 'off'}]`;
+  const tag = `${grounding ?? 'off'}${flip ? '-switched-off' : ''}`;
+  const L = `[${name} ${tag}]`;
   const { context, page, errors, relay } = await open(device, grounding);
-  const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${grounding ?? 'off'}-${step}.png`) });
-  const narrow = device.viewport.width < 800;
+  const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${tag}-${step}.png`) });
 
-  if (grounding !== 'desktop_only') {
-    // Draft this question from the empty question's ✦ AI, from the ✦ Write tab's settings.
-    if (device.mobile) {
-      await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-      await page.waitForTimeout(400);
-      await press(page.locator('aside').getByText(/Untitled question|未命名題目/).first(), true);
-    } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch);
-    await page.waitForTimeout(700);
-    await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
-    await page.waitForTimeout(700);
-    await press(page.locator('[data-verb="write.draft"]'), device.touch);
-    const pane = page.locator('aside [data-question-draft="eq"]');
-    await pane.waitFor();
-    await press(pane.locator('[data-chat-send]'), device.touch);
-    await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
-    await page.waitForTimeout(600);
-    check(`${L} one AI call`, relay.generates.length === 1, String(relay.generates.length));
-    const sent = relay.generates[0] ?? {};
-    const line = pane.locator('[data-grounded]');
-    if (grounding === 'on') {
-      check(`${L} the request carried grounding with the key point`, typeof sent.grounding?.query === 'string' && sent.grounding.query.length > 0 && JSON.stringify(sent.grounding.keyPoints) === '["C.ped"]', JSON.stringify(sent.grounding));
-      check(`${L} "${w.grounded}" shows on the reply`, (await line.count()) === 1 && (await line.innerText()).includes(w.grounded), await line.innerText().catch(() => ''));
-      await line.scrollIntoViewIfNeeded();
-    } else {
-      check(`${L} no grounding field at all`, !('grounding' in sent) && !(relay.raws[0] ?? '').includes('grounding'));
-      check(`${L} no grounded line`, (await line.count()) === 0);
+  // Draft this question from the empty question's ✦ AI, from the ✦ Write tab's settings.
+  const pane = await openDraft(page, device);
+  const status = pane.locator('[data-chat-ai-status]');
+  const toggle = status.locator('[data-notes-toggle]');
+  await page.waitForTimeout(800);
+  if (grounding === 'on') {
+    check(`${L} "${w.toggle}" shows beside the credits line, on`, (await toggle.count()) === 1 && (await toggle.getAttribute('data-notes-toggle')) === 'on' && (await toggle.innerText()).includes(w.toggle), await toggle.innerText().catch(() => ''));
+    const box = await toggle.boundingBox();
+    const sw = await toggle.locator('[role="switch"]').isChecked().catch(() => null);
+    check(`${L} the switch reads checked`, sw === true, String(sw));
+    if (device.touch) check(`${L} touch target ≥ 44 px`, (box?.height ?? 0) >= 44, String(box?.height));
+    const right = (box?.x ?? 0) + (box?.width ?? 0);
+    const paneBox = await pane.boundingBox();
+    if (!device.mobile) check(`${L} the switch fits in the pane`, box !== null && paneBox !== null && right <= paneBox.x + paneBox.width + 1, `${right} > ${(paneBox?.x ?? 0) + (paneBox?.width ?? 0)}`);
+    await status.scrollIntoViewIfNeeded();
+    await shot('0-toggle');
+    if (flip) {
+      await press(toggle, device.touch);
+      await page.waitForTimeout(300);
+      check(`${L} tapped: the switch is off`, (await toggle.getAttribute('data-notes-toggle')) === 'off');
+      await shot('0-toggle-off');
     }
-    check(`${L} the proposal shows`, (await pane.locator('[data-proposal="draft"]').count()) === 1);
-    await shot('1-draft');
+  } else {
+    check(`${L} no "${w.toggle}" switch (not offered)`, (await page.locator('[data-notes-toggle]').count()) === 0);
+  }
+  await press(pane.locator('[data-chat-send]'), device.touch);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  check(`${L} one AI call`, relay.generates.length === 1, String(relay.generates.length));
+  const sent = relay.generates[0] ?? {};
+  const line = pane.locator('[data-grounded]');
+  if (grounding === 'on' && !flip) {
+    check(`${L} the request carried grounding with the key point`, typeof sent.grounding?.query === 'string' && sent.grounding.query.length > 0 && JSON.stringify(sent.grounding.keyPoints) === '["C.ped"]', JSON.stringify(sent.grounding));
+    check(`${L} "${w.grounded}" shows on the reply`, (await line.count()) === 1 && (await line.innerText()).includes(w.grounded), await line.innerText().catch(() => ''));
+    await line.scrollIntoViewIfNeeded();
+  } else {
+    check(`${L} no grounding field at all`, !('grounding' in sent) && !(relay.raws[0] ?? '').includes('grounding'));
+    check(`${L} no grounded line`, (await line.count()) === 0);
+  }
+  check(`${L} the proposal shows`, (await pane.locator('[data-proposal="draft"]').count()) === 1);
+  await shot('1-draft');
+
+  if (flip) {
+    // Remembered on this device: still off after a reload.
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+    const title = page.getByRole('button', { name: new RegExp(TITLE) }).first();
+    if (await title.count()) await title.click();
+    await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const again = await openDraft(page, device);
+    await page.waitForTimeout(800);
+    check(`${L} after a reload the switch is still off`, (await again.locator('[data-notes-toggle]').getAttribute('data-notes-toggle').catch(() => null)) === 'off');
   }
 
   // Settings → AI: the account card says it only when Mentor offers it.
@@ -247,10 +297,17 @@ async function run(name, grounding) {
   await page.locator('[role="dialog"] button', { hasText: /^AI$/ }).first().click().catch(() => {});
   await page.waitForTimeout(500);
   const note = account.locator('[data-mentor-grounding]');
-  if (grounding === 'on') check(`${L} Settings: the notes line`, (await note.count()) === 1 && (await note.innerText()).includes(w.on), await note.innerText().catch(() => ''));
-  else if (grounding === 'desktop_only') check(`${L} Settings: desktop app only`, (await note.count()) === 1 && (await note.innerText()).includes(w.desk), await note.innerText().catch(() => ''));
-  else check(`${L} Settings: no grounding line`, (await account.count()) === 1 && (await note.count()) === 0);
-  if ((await note.count()) === 1) await note.scrollIntoViewIfNeeded();
+  const settingsToggle = account.locator('[data-notes-toggle]');
+  if (grounding === 'on') {
+    check(`${L} Settings: the notes line`, (await note.count()) === 1 && (await note.innerText()).includes(w.on), await note.innerText().catch(() => ''));
+    check(`${L} Settings: "${w.toggle}" under it, ${flip ? 'off' : 'on'}`, (await settingsToggle.count()) === 1 && (await settingsToggle.getAttribute('data-notes-toggle')) === (flip ? 'off' : 'on'));
+  } else {
+    check(`${L} Settings: no "${w.toggle}" switch`, (await settingsToggle.count()) === 0);
+    if (grounding === 'desktop_only') check(`${L} Settings: desktop app only`, (await note.count()) === 1 && (await note.innerText()).includes(w.desk), await note.innerText().catch(() => ''));
+    else check(`${L} Settings: no grounding line`, (await account.count()) === 1 && (await note.count()) === 0);
+  }
+  if ((await settingsToggle.count()) === 1) await settingsToggle.scrollIntoViewIfNeeded();
+  else if ((await note.count()) === 1) await note.scrollIntoViewIfNeeded();
   await shot('2-settings');
 
   check(`${L} no /ai/ground call from Draft`, relay.grounds === 0, String(relay.grounds));
@@ -262,6 +319,7 @@ async function run(name, grounding) {
 try {
   for (const name of ONLY) {
     for (const grounding of name === 'mac' ? [undefined, 'on', 'desktop_only'] : ['on']) await run(name, grounding);
+    await run(name, 'on', true);
   }
 } finally {
   await browser.close();

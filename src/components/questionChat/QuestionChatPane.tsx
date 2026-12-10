@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { questionDraftJob, rewriteJob } from '@/ai/credits';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
+import { NotesToggle } from '@/components/ai/NotesToggle';
 import { ReferenceBadge } from '@/components/studio/ReferenceBadge';
 import { ReferencePicker } from '@/components/studio/ReferencePicker';
 import { syllabusName } from '@/components/studio/studioView';
@@ -359,6 +360,7 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-chat-ai-status>
           <AiStatusChip />
           <CreditEstimate job={job} showLeft={false} className="!inline" />
+          <NotesToggle />
         </div>
       )}
     </div>

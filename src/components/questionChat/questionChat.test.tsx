@@ -7,6 +7,8 @@ import { plain } from '@/model/text';
 import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { DRAFT_MARKER, MODIFY_MARKER } from '@/questionChat';
 import { REWRITE_MARKER } from '@/rewrite';
+import { NOTES_SETTINGS } from '@/settings/grounding';
+import { appSettings } from '@/settings/store';
 import { scriptedClient } from '@/translate/testKit';
 import { QUESTION_CHAT_MESSAGES } from './messages';
 
@@ -443,6 +445,27 @@ describe('notes grounding (k-0806)', () => {
     const query = client.requests[0].grounding?.query ?? '';
     expect(query).toContain('Make it harder');
     expect(query).toContain('Which is a free good?');
+  });
+
+  it('"Use my notes" off (k-0812): Draft and Modify send no grounding, and no line shows', async () => {
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    try {
+      const { empty, full } = setup([]);
+      const draft = grounded(MC_DRAFT, { status: 'used', passages: 3 });
+      openQuestionChat(empty.id, 'draft');
+      await say('A question on elasticity');
+      expect(draft.requests[0]).not.toHaveProperty('grounding');
+      expect(lastAi().grounded).toBeUndefined();
+      expect(renderPane()).not.toContain('data-grounded');
+      useQuestionChat.getState().close();
+      const modify = grounded(MODIFY, { status: 'used', passages: 2 });
+      openQuestionChat(full.id, 'modify');
+      await say('Make it harder');
+      expect(modify.requests[0]).not.toHaveProperty('grounding');
+      useQuestionChat.getState().close();
+    } finally {
+      appSettings.reset(NOTES_SETTINGS);
+    }
   });
 
   it('no receipt, or one that ran without notes: no line, the turn exactly as before', async () => {

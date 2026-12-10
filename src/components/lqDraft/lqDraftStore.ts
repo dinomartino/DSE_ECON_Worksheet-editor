@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
-import { groundAll, groundedClient, groundingTally } from '@/ai/grounding';
-import type { AiErrorInfo } from '@/ai/types';
+import { groundAll, groundingTally } from '@/ai/grounding';
+import type { AiErrorInfo, GroundLabels } from '@/ai/types';
 import { recipeFor, sidesFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
@@ -11,6 +11,7 @@ import type { CorpusIndex } from '@/questionStudio/nearCopy';
 import { usePastPaperBank } from '@/pastpapers/bank';
 import { pickKeyPoints, type KeyPick } from '@/questionStudio/pick';
 import { readAiStatus } from '@/settings/aiSettings';
+import { notesClient, notesWanted } from '@/settings/grounding';
 import { lookupCode } from '@/syllabus';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -168,8 +169,9 @@ export const useLqDraft = create<Store>((set, get) => {
     let picks = get().picks;
     if (opts.pick) {
       set({ state: { phase: 'running', step: 'pick' } });
-      // Notes grounding (k-0806): Mentor's closest key points lead the pick's list, where the account may.
-      const labels = await groundAll(deps.client, [{ key: 'request', text }], 'studio.pick', signal);
+      // Notes grounding (k-0806): Mentor's closest key points lead the pick's list, where the account
+      // may and "Use my notes" is on (k-0812); off, no `/ai/ground` call at all.
+      const labels = notesWanted() ? await groundAll(deps.client, [{ key: 'request', text }], 'studio.pick', signal) : new Map<string, GroundLabels>();
       if (signal.aborted) return;
       const hints = (labels.get('request')?.keyPoints ?? []).map((k) => k.code);
       const picked = await pickKeyPoints({ text, examples: [], ...(hints.length ? { hints } : {}) }, deps, signal);
@@ -191,7 +193,7 @@ export const useLqDraft = create<Store>((set, get) => {
     set({ state: { phase: 'running', step: 'write' } });
     const corpus = await env.corpus();
     const tally = groundingTally();
-    const writer = { ...deps, client: groundedClient(deps.client, writeGrounding(text, keyPoints), tally.seen) };
+    const writer = { ...deps, client: notesClient(deps.client, writeGrounding(text, keyPoints), tally.seen) };
     const out = await draftLongQuestion({ text, marks, keyPoints, sides, examples, ...(opts.previous ? { previous: opts.previous } : {}) }, writer, { corpus }, signal);
     if (signal.aborted) return;
     const grounded = tally.passages();

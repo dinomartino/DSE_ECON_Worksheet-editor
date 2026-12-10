@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
-import { groundedClient, groundingTally } from '@/ai/grounding';
+import { groundingTally } from '@/ai/grounding';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { PAPER_NAME } from '@/generate/prompt';
 import { recipeFor } from '@/generate/recipe';
@@ -10,6 +10,7 @@ import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
 import type { Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
+import { notesClient } from '@/settings/grounding';
 import { lookupCode } from '@/syllabus';
 import type { SourceQuestion } from '@/questionStudio/types';
 import type { RewriteMode } from '@/rewrite/types';
@@ -397,12 +398,12 @@ export const useQuestionChat = create<Store>((set, get) => {
       return patchTurn(turnId, { status: 'error', error: resolved.error });
     }
     let result: ChatResult;
-    // Notes grounding (k-0806): only where the account may; else the client is unchanged.
+    // Notes grounding (k-0806): only where the account may and "Use my notes" is on (k-0812); else the client is unchanged.
     const tally = groundingTally();
     const grounded = (keyPoint?: string) => {
       const line = keyPoint ? keyPointLine(keyPoint, question.paperSides[0] ?? 'en') : undefined;
       const search = chatGrounding(mode === 'modify' && question.rewrite ? 'modify' : 'draft', ask, question, keyPoint ? { code: keyPoint, line } : undefined);
-      return { ...resolved.deps, client: groundedClient(resolved.deps.client, search, tally.seen) };
+      return { ...resolved.deps, client: notesClient(resolved.deps.client, search, tally.seen) };
     };
     try {
       if (ask.quick) {

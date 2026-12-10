@@ -1,5 +1,10 @@
-import type { ProviderId } from '@/ai/types';
-import { mentorSession } from './mentorAccount';
+import { groundedClient } from '@/ai/grounding';
+import type { AiClient, GroundingAsk, GroundingReceipt, ProviderId } from '@/ai/types';
+import { useAiStatus } from './aiSettings';
+import { mentorSession, useMentorAccount, type MentorState } from './mentorAccount';
+import { appSettings } from './store';
+import type { SettingsSchema } from './types';
+import { bool } from './validators';
 
 /**
  * Whether this run's AI jobs may ask DSEcon Mentor for notes grounding (k-0806, CONTRACT v1.10
@@ -21,4 +26,50 @@ export async function groundingAllowed(provider: ProviderId): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * "Use my notes" (k-0812, u-3mwo): the teacher's own on/off for notes grounding in the AI writing
+ * actions (Draft this question, Modify, Regenerate explanation, Draft an LQ). On by default, kept
+ * on this device. It only narrows what Mentor offers: off, those actions send no `grounding` (and
+ * Draft an LQ asks no `/ai/ground`), so each request is exactly what it was before grounding.
+ * Who may ground at all stays Mentor's call (`groundingAllowed`).
+ */
+export interface NotesSettings {
+  useMyNotes: boolean;
+}
+
+export const NOTES_SETTINGS: SettingsSchema<NotesSettings> = {
+  section: 'notes',
+  version: 1,
+  storageKey: 'econgen.settings.notes',
+  defaults: () => ({ useMyNotes: true }),
+  fields: { useMyNotes: bool },
+};
+
+/** The teacher's choice, read when an action starts (so a run already going keeps its own). */
+export const notesWanted = (): boolean => appSettings.read(NOTES_SETTINGS).useMyNotes;
+
+/**
+ * Whether the "Use my notes" switch has anything to switch: the DSEcon Mentor account is the
+ * provider and `/ai/credits` said `grounding.status: "on"`. Otherwise it isn't shown at all
+ * (never a dead switch): `desktop_only`, own key, signed out, not read yet.
+ */
+export function notesOffered(provider: ProviderId, mentor: MentorState): boolean {
+  return provider === 'mentor' && mentor.kind === 'signedIn' && mentor.account?.grounding === 'on';
+}
+
+/** `notesOffered`, live. */
+export function useNotesOffered(): boolean {
+  const status = useAiStatus();
+  const mentor = useMentorAccount();
+  return notesOffered(status.provider, mentor);
+}
+
+/**
+ * A writing action's client: grounded on `ask` while the teacher wants their notes, the client
+ * itself when "Use my notes" is off (nothing added, nothing seen).
+ */
+export function notesClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void): AiClient {
+  return notesWanted() ? groundedClient(client, ask, seen) : client;
 }

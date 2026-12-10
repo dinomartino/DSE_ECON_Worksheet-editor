@@ -17,6 +17,13 @@ export const AI_UI_MESSAGES = defineMessages({
     zh: '你的 Google API key 未能使用 Gemini Flash-Lite，簡單工作會改用你所選的模型。',
   },
 
+  // "Use my notes" beside the credits line (k-0812, u-3mwo); shown only when Mentor offers grounding
+  useMyNotes: { en: 'Use my notes', zh: '使用我的筆記' },
+  useMyNotesTitle: {
+    en: 'On: when DSEcon Mentor drafts or rewrites a question or an explanation, it adds passages from your teaching notes, and the reply says how many it used. Off: those requests go without them. The notes stay on Mentor.',
+    zh: '開：DSEcon Mentor 擬寫或改寫題目、解釋時，會加入你教學筆記中的相關段落，回覆會註明用了多少段。關：這些要求不附筆記。筆記只留在 Mentor。',
+  },
+
   // Toolbar button
   aiTools: { en: 'AI tools', zh: 'AI 工具' },
   aiToolsTitle: { en: (hint: string) => `AI tools (${hint})`, zh: (hint: string) => `AI 工具（${hint}）` },
