@@ -118,8 +118,8 @@ export const AI_SECTION_MESSAGES = defineMessages({
   /** An admin account (CONTRACT v1.9, k-0769): shown instead of the credits left. */
   mentorUnlimited: { en: 'Admin account: unlimited credits', zh: '管理員帳戶：不限點數' },
   mentorGroundingOn: {
-    en: 'Your teaching notes on DSEcon Mentor guide drafts, explanations, syllabus checks and topic tagging. The notes stay on Mentor.',
-    zh: '你在 DSEcon Mentor 上的教學筆記會用於擬題、解釋、課程覆蓋檢查和課題標記。筆記只留在 Mentor。',
+    en: 'Your teaching notes on DSEcon Mentor guide drafts, explanations, syllabus checks and topic tagging. The notes stay on Mentor. To work without them, turn off Use my notes beside the Draft or Send button in the ✦ Write tab.',
+    zh: '你在 DSEcon Mentor 上的教學筆記會用於擬題、解釋、課程覆蓋檢查和課題標記。筆記只留在 Mentor。如不想使用，可在 ✦ 擬題分頁的「擬寫」或「傳送」按鈕旁關上「使用我的筆記」。',
   },
   mentorGroundingDesktop: {
     en: 'Using your teaching notes on DSEcon Mentor works in the desktop app only.',

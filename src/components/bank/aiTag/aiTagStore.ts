@@ -11,6 +11,7 @@ import { listCode, listCodesOf } from '@/autoTag/prompt';
 import type { Worksheet } from '@/model/types';
 import type { WorksheetStore } from '@/storage/types';
 import type { RunDepsResult } from '@/translate/types';
+import { notesHintsDeps } from '@/settings/grounding';
 
 /**
  * AI tagging in the question bank (k-0560, user u-4cgi), one run at a time. The questions
@@ -396,7 +397,8 @@ export function createAiTag(deps: AiTagDeps): UseBoundStore<StoreApi<AiTagState>
             return;
           }
           set({ status: 'running' });
-          const outcome = await runTagging(questions, resolved.deps, {
+          // "Use my notes" off (k-0812, u-c6fd): no ground(), so no notes hints and every request as before.
+          const outcome = await runTagging(questions, notesHintsDeps(resolved.deps), {
             whyLanguage: deps.whyLanguage(),
             signal: own.signal,
             onProgress: (done, total) => controller === own && set({ done, total }),

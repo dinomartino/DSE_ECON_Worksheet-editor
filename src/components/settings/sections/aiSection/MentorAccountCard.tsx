@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
-import { NotesToggle } from '@/components/ai/NotesToggle';
 import { Button, Pill } from '@/components/ui';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { MentorState } from '@/settings/mentorAccount';
@@ -166,7 +165,6 @@ export function MentorAccountCard({
               {state.account.grounding === 'on' ? m.mentorGroundingOn : m.mentorGroundingDesktop}
             </p>
           )}
-          <NotesToggle detail />
           {state.account && state.account.status !== 'on' && (
             <p role="status" className="text-xs text-warn-ink">
               {state.account.status === 'paused' ? m.mentorPaused : m.mentorOff}

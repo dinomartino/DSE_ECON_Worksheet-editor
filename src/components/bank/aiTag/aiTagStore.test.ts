@@ -8,6 +8,8 @@ import { copyQuestion } from '@/model/lineage';
 import { viewCodesOf } from '@/model/mcqView';
 import { derivedTags, slotRef, tagStateOf } from '@/model/tagSlots';
 import type { McqQuestion, Worksheet } from '@/model/types';
+import { NOTES_SETTINGS } from '@/settings/grounding';
+import { appSettings } from '@/settings/store';
 import { scriptedClient } from '@/translate/testKit';
 import type { RunDepsResult } from '@/translate/types';
 import { acceptEdit, acceptPartEdit, createAiTag, TAGGED_MEANWHILE, undoPartEdit, untaggedRows, type AiTagDeps } from './aiTagStore';
@@ -185,6 +187,40 @@ describe('AI tagging in the bank: nothing saved without the teacher', () => {
     expect(client.requests).toHaveLength(0);
     run.getState().dismissError();
     expect(run.getState().status).toBe('stopped');
+  });
+
+  it('"Use my notes" off (k-0812, u-c6fd): no /ai/ground call, no hints, the requests exactly as without notes; on asks', async () => {
+    const tagRun = async (withGround: boolean) => {
+      const client = answering('elasticity');
+      let grounds = 0;
+      if (withGround) {
+        Object.assign(client, {
+          ground: async (r: { items: Array<{ key: string }> }) => {
+            grounds += 1;
+            return r.items.map((i) => ({ key: i.key, keyPoints: [{ code: 'C.ped', score: 0.8, notRequired: [] }], mcqTopics: [{ topic: 'Elasticity', votes: 6, score: 0.8 }] }));
+          },
+        });
+      }
+      const { run, rows } = setup([docWith([choiceQuestion('If the price of rice rises by 10%, total revenue falls. Demand is…')], { id: 'd' })], client);
+      await run.getState().start(untaggedRows(rows()));
+      const item = run.getState().items[0];
+      return { grounds, sent: client.requests.map((r) => ({ ...r, signal: undefined })), item: { state: item.state, topics: item.topics, mentor: item.suggestion?.mentor } };
+    };
+    const before = await tagRun(false);
+    const on = await tagRun(true);
+    expect(on.grounds).toBe(1);
+    expect(on.sent).not.toEqual(before.sent);
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    try {
+      const off = await tagRun(true);
+      expect(off.grounds).toBe(0);
+      expect(off.sent).toEqual(before.sent);
+      expect(JSON.stringify(off.sent)).not.toContain('likelyTopics');
+      expect(off.item).toEqual(before.item);
+      expect(off.item.mentor).toBeUndefined();
+    } finally {
+      appSettings.reset(NOTES_SETTINGS);
+    }
   });
 
   it('Close stops and forgets; nothing unaccepted is written', async () => {

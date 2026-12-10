@@ -28,6 +28,7 @@ import type { Worksheet } from '@/model/types';
 import { isDesktop } from '@/platform';
 import { openScratch, sweepScratch } from '@/platform/scratch';
 import { qualityQuestions, questionEmpty } from '@/quality/collect';
+import { notesHintsDeps } from '@/settings/grounding';
 import { createRunDeps } from '@/translate/deps';
 import { assistMessages } from '../text';
 import { registerVerb } from '../registry';
@@ -61,7 +62,7 @@ async function analysePaper(
   onProgress: (done: number, total: number) => void,
 ): Promise<CoverageRunOutcome> {
   const side = leadSide(questions);
-  // Notes grounding (k-0806): Mentor's labels as hints, only where the account may; else none.
+  // Notes grounding (k-0806): Mentor's labels as hints, only where the account may and "Use my notes" is on; else none.
   const hints = await coverageHints(deps.client, questions, side, signal);
   const scratch = await openScratch(SCRATCH_JOB);
   try {
@@ -114,9 +115,11 @@ export const coverageVerb: AiVerb = {
     const questions = coverageQuestions(ctx);
     const resolved = await createRunDeps({ glossary: false });
     if (!resolved.ok) return { kind: 'error', error: depsError(resolved, isDesktop()) };
+    // "Use my notes" off (k-0812, u-c6fd): no ground(), so no notes hints and every request as before.
+    const deps = notesHintsDeps(resolved.deps);
     const language = reportLanguage([questions], ctx.mode.language, appLanguage());
     await sweepScratch(SCRATCH_JOB);
-    const outcome = await analysePaper(questions, resolved.deps, language, io.signal, (done, total) =>
+    const outcome = await analysePaper(questions, deps, language, io.signal, (done, total) =>
       io.progress(done, total, m.analysingQuestions(total)));
     const { results, total } = outcome;
     const analysed = results.filter((r) => r.ok).length;
@@ -185,6 +188,8 @@ export const coverageSetVerb: AiVerb = {
     if (papers.length === 0) return { kind: 'nothing', summary: m.coverageNothing };
     const resolved = await createRunDeps({ glossary: false });
     if (!resolved.ok) return { kind: 'error', error: depsError(resolved, isDesktop()) };
+    // "Use my notes" off (k-0812, u-c6fd): no ground(), so no notes hints and every request as before.
+    const deps = notesHintsDeps(resolved.deps);
     const language = reportLanguage(papers.map((p) => p.questions), ctx.mode.language, appLanguage());
     const numbers = paperNumbers(papers.map((p) => setRoleOf(p.worksheet)));
     const grand = papers.reduce((n, p) => n + p.questions.length, 0);
@@ -201,7 +206,7 @@ export const coverageSetVerb: AiVerb = {
         break;
       }
       const offset = before;
-      const outcome = await analysePaper(questions, resolved.deps, language, io.signal, (done) =>
+      const outcome = await analysePaper(questions, deps, language, io.signal, (done) =>
         io.progress(offset + done, grand, m.analysingPaper(i + 1, papers.length, questions.length)));
       before += questions.length;
       stopped ||= outcome.stopped;

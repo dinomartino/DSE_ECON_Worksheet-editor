@@ -20,9 +20,10 @@ export const AI_UI_MESSAGES = defineMessages({
   // "Use my notes" beside the credits line (k-0812, u-3mwo); shown only when Mentor offers grounding
   useMyNotes: { en: 'Use my notes', zh: '使用我的筆記' },
   useMyNotesTitle: {
-    en: 'On: when DSEcon Mentor drafts or rewrites a question or an explanation, it adds passages from your teaching notes, and the reply says how many it used. Off: those requests go without them. The notes stay on Mentor.',
-    zh: '開：DSEcon Mentor 擬寫或改寫題目、解釋時，會加入你教學筆記中的相關段落，回覆會註明用了多少段。關：這些要求不附筆記。筆記只留在 Mentor。',
+    en: 'On: drafts, rewrites and explanations are written with passages from your teaching notes (the reply says how many), and Check syllabus coverage and ✦ Tag topics get hints from them. Off: nothing uses your notes. The notes stay on Mentor.',
+    zh: '開：擬寫、改寫題目及解釋時會參考你教學筆記中的相關段落（回覆會註明用了多少段），「檢查課程覆蓋」及「✦ 標記課題」亦會以筆記作提示。關：一律不使用你的筆記。筆記只留在 Mentor。',
   },
+
 
   // Toolbar button
   aiTools: { en: 'AI tools', zh: 'AI 工具' },

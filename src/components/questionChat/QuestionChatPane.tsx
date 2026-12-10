@@ -345,6 +345,8 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
           data-chat-input
         />
         <div className="mt-1 flex items-center justify-end gap-2">
+          {/* "Use my notes" where the teacher sends (k-0812, u-swv3); nothing when Mentor offers no notes. */}
+          <NotesToggle className="mr-auto" />
           {working ? (
             <Button size="sm" className="pointer-coarse:min-h-11" onClick={store.stop} data-chat-stop>
               {m.stop}
@@ -360,7 +362,6 @@ function Composer({ session, disabled, m }: { session: ChatSession; disabled: bo
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-chat-ai-status>
           <AiStatusChip />
           <CreditEstimate job={job} showLeft={false} className="!inline" />
-          <NotesToggle />
         </div>
       )}
     </div>

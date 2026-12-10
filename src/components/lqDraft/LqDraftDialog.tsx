@@ -71,8 +71,9 @@ function Ask({ m }: { m: M }) {
           <span className="mr-auto flex min-w-0 flex-wrap items-center gap-2">
             <AiStatusChip />
             <CreditEstimate job={lqDraftJob(language === 'bilingual' ? 2 : 1)} />
-            <NotesToggle />
           </span>
+          {/* "Use my notes" by the Draft button (k-0812, u-swv3); nothing when Mentor offers no notes. */}
+          <NotesToggle className="mr-2" />
           <Button onClick={store.close}>{m.cancel}</Button>
           <Button variant="primary" disabled={short} onClick={() => void store.run()} data-lq-draft-run>
             {m.draft}

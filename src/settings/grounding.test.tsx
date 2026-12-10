@@ -9,7 +9,7 @@ import { ITEMS_SCHEMA } from '@/ai/schema';
 import type { CompletionRequest, ProviderConfig } from '@/ai/types';
 import { NotesSwitch } from '@/components/ai/NotesToggle';
 import { UiLanguageOverride } from '@/i18n/language';
-import { NOTES_SETTINGS, notesClient, notesOffered, notesWanted } from './grounding';
+import { NOTES_SETTINGS, notesClient, notesHintsDeps, notesOffered, notesWanted } from './grounding';
 import type { MentorState } from './mentorAccount';
 import { appSettings, createSettingsStore } from './store';
 
@@ -87,7 +87,7 @@ describe('offered only when /ai/credits offers grounding to the account in use',
     expect(en).toContain('data-print-hide');
     const zh = renderToStaticMarkup(
       <UiLanguageOverride.Provider value="zh-HK">
-        <NotesSwitch offered on={false} onChange={() => undefined} detail />
+        <NotesSwitch offered on={false} onChange={() => undefined} />
       </UiLanguageOverride.Provider>,
     );
     expect(zh).toContain('使用我的筆記');
@@ -130,5 +130,27 @@ describe('notesClient: off sends no grounding, byte for byte as before', () => {
     await notesClient(client, ASK, () => undefined).complete(req());
     expect(calls[0].json).not.toHaveProperty('grounding');
     expect(calls[1].json).toHaveProperty('grounding');
+  });
+});
+
+describe('notesHintsDeps: coverage and Tag topics lose ground() when off (u-c6fd)', () => {
+  it('on: the very same deps; off: the same client without ground(), everything else kept', async () => {
+    const { fetch, calls } = fakeFetch([answer()]);
+    const deps = { client: createClient(allowed, instantDeps(fetch).deps), model: 'm' };
+    expect(deps.client.ground).toBeTypeOf('function');
+    expect(notesHintsDeps(deps)).toBe(deps);
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    const off = notesHintsDeps(deps);
+    expect(off.client).not.toHaveProperty('ground');
+    expect(off.model).toBe('m');
+    expect(deps.client.ground).toBeTypeOf('function');
+    await off.client.complete(req());
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a client that cannot ground anyway is left as it is', () => {
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    const deps = { client: createClient(notGrounding) };
+    expect(notesHintsDeps(deps)).toBe(deps);
   });
 });

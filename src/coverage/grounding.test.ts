@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { presetFor } from '@/ai/providers';
 import type { CompletionRequest, GroundRequest } from '@/ai/types';
 import { coverageQuestions } from '@/assist/verbs/coverage';
@@ -95,5 +95,51 @@ describe('coverageHints', () => {
     }
     expect(payloadOf(client.requests[0]).questions.find((q) => q.key === 'q2')?.hints).toEqual(HINT);
     expect(client.requests[0].system).toContain(COVERAGE_HINT_RULE);
+  });
+});
+
+describe('"Use my notes" off (k-0812, u-c6fd)', () => {
+  /** Check syllabus on the test paper through the verb; the client asks Mentor when `withGround`. */
+  async function check(withGround: boolean, notesOff = false) {
+    const client = scriptedClient(['{"items":[]}']);
+    let grounds = 0;
+    if (withGround) {
+      Object.assign(client, {
+        ground: async (r: GroundRequest) => {
+          grounds += 1;
+          return r.items.map((i) => ({ key: i.key, keyPoints: [{ code: 'C.ped', score: 0.8, notRequired: [] }], mcqTopics: [] }));
+        },
+      });
+    }
+    vi.resetModules();
+    vi.doMock('@/translate/deps', () => ({ createRunDeps: async () => ({ ok: true, deps: { client, preset, model: 'fake' } }) }));
+    try {
+      // The verb below is a fresh module, and so is the settings store it reads: set the switch there.
+      if (notesOff) (await import('@/settings/store')).appSettings.write((await import('@/settings/grounding')).NOTES_SETTINGS, { useMyNotes: false });
+      const { coverageVerb } = await import('@/assist/verbs/coverage');
+      const ctx = { worksheet: qualityWorksheet(), mode: {} as never, scope: { kind: 'paper' } as const, scopeLabel: 'Whole paper' };
+      const outcome = await coverageVerb.run(ctx, { signal: signal(), progress: () => {} });
+      // The canned reply tags nothing, so the verb ends "nothing"; what matters here is what it sent.
+      expect(outcome.kind).not.toBe('error');
+      expect(client.requests.length).toBeGreaterThan(0);
+    } finally {
+      vi.doUnmock('@/translate/deps');
+    }
+    return { grounds, sent: client.requests.map((r) => ({ ...r, signal: undefined })) };
+  }
+
+  it('no /ai/ground call and no hints: every request exactly as without notes; on still asks', async () => {
+    const before = await check(false);
+    const on = await check(true);
+    expect(on.grounds).toBeGreaterThan(0);
+    expect(on.sent).not.toEqual(before.sent);
+    const off = await check(true, true);
+    expect(off.grounds).toBe(0);
+    expect(off.sent).toEqual(before.sent);
+    for (const r of off.sent) {
+      expect(r).not.toHaveProperty('grounding');
+      expect(r.system).not.toContain(COVERAGE_HINT_RULE);
+      expect(payloadOf({ ...r, signal: signal() }).questions.some((q) => q.hints)).toBe(false);
+    }
   });
 });

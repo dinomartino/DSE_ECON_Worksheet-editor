@@ -29,11 +29,12 @@ export async function groundingAllowed(provider: ProviderId): Promise<boolean> {
 }
 
 /**
- * "Use my notes" (k-0812, u-3mwo): the teacher's own on/off for notes grounding in the AI writing
- * actions (Draft this question, Modify, Regenerate explanation, Draft an LQ). On by default, kept
- * on this device. It only narrows what Mentor offers: off, those actions send no `grounding` (and
- * Draft an LQ asks no `/ai/ground`), so each request is exactly what it was before grounding.
- * Who may ground at all stays Mentor's call (`groundingAllowed`).
+ * "Use my notes" (k-0812, u-3mwo, u-c6fd): the teacher's own on/off for every use of their notes:
+ * the AI writing actions (Draft this question, Modify, Regenerate explanation, Draft an LQ) and
+ * the hints in Check syllabus coverage and ✦ Tag topics. On by default, kept on this device. It
+ * only narrows what Mentor offers: off, no request carries `grounding` and nothing asks
+ * `/ai/ground`, so each request is exactly what it was before grounding. Who may ground at all
+ * stays Mentor's call (`groundingAllowed`).
  */
 export interface NotesSettings {
   useMyNotes: boolean;
@@ -72,4 +73,16 @@ export function useNotesOffered(): boolean {
  */
 export function notesClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void): AiClient {
   return notesWanted() ? groundedClient(client, ask, seen) : client;
+}
+
+/**
+ * A notes-hints job's run deps (Check syllabus coverage, ✦ Tag topics; u-c6fd): as they are while
+ * the teacher wants their notes, else the same client without `ground()`, which those jobs read
+ * as "no hints": no `/ai/ground` call and every request exactly as before grounding.
+ */
+export function notesHintsDeps<D extends { client: AiClient }>(deps: D): D {
+  if (notesWanted() || !deps.client.ground) return deps;
+  const { ground: _off, ...client } = deps.client;
+  void _off;
+  return { ...deps, client };
 }
