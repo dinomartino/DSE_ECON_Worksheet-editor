@@ -81,6 +81,10 @@ function StudioWritePanel() {
   }, [worksheet.id]);
 
   const chat = chats.find((each) => each.id === activeId);
+  // The open chat is another paper's, or none (all history deleted from Settings): this paper's again.
+  useEffect(() => {
+    if (chat?.paper !== worksheet.id) usePaperChat.getState().openPaper(worksheet.id);
+  }, [chat?.paper, worksheet.id]);
   const mine = chat?.paper === worksheet.id ? chat : undefined;
   const running = run !== undefined;
   // The review tools (k-0598): a develop build on the desktop only.
@@ -110,9 +114,9 @@ function StudioWritePanel() {
       <WhereBar
         worksheet={worksheet}
         onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined}
-        past={pastChatsOf(chats, worksheet.id).filter((each) => each.id !== mine.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
+        past={pastChatsOf(chats, worksheet.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
       />
-      {pastOpen && !running && (
+      {pastOpen && !running && pastChatsOf(chats, worksheet.id).length > 0 && (
         <PastChatsList
           chats={chats}
           paper={worksheet.id}
@@ -126,6 +130,10 @@ function StudioWritePanel() {
             store.deleteChat(id);
             // Deleting the open chat lands on another paper's or a blank one: back to this paper's newest.
             store.openPaper(worksheet.id);
+          }}
+          onDeleteAll={() => {
+            store.deletePaperChats(worksheet.id);
+            setPastOpen(false);
           }}
         />
       )}

@@ -76,6 +76,8 @@ export interface AiSectionViewProps {
   parts?: readonly SettingsPartSlot[];
   /** The studio trial kit, under Development tools; absent while the trial is off. */
   devTools?: ReactNode;
+  /** Settings → AI → Chat history (k-0817): its block loads on its own. */
+  chatHistory?: ReactNode;
 }
 
 export function AiSectionView(props: AiSectionViewProps) {
@@ -170,6 +172,7 @@ export function AiSectionView(props: AiSectionViewProps) {
           onChange={actions.includeTeacher}
         />
       </SettingsGroup>
+      {props.chatHistory}
       <div className="-mx-3 -mt-2 border-t border-line">
         <Collapsible plain title={m.privacyAndTerms} keepMounted>
           <About {...props} />

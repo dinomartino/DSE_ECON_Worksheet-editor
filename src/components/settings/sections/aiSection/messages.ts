@@ -5,6 +5,22 @@ import type { SecretStore } from '@/platform/secrets';
 
 /** Settings → AI, and the provider badges the menu's SetupCard shares. */
 export const AI_SECTION_MESSAGES = defineMessages({
+  // Chat history (k-0817, u-wx1z)
+  chatHistoryHeading: { en: 'Chat history', zh: '對話紀錄' },
+  chatHistoryBody: {
+    en: 'Your ✦ Write and Econ Studio chats are kept only on this computer, with the pictures in them.',
+    zh: '你在 ✦ 擬題和 Econ Studio 的對話，連同其中的圖片，只儲存在這部電腦。',
+  },
+  chatHistoryDelete: { en: 'Delete all chat history on this computer', zh: '刪除這部電腦上的所有對話紀錄' },
+  chatHistoryAsk: {
+    en: (n: number) => `Delete ${n === 1 ? 'the 1 saved chat' : `all ${n} saved chats`} on this computer, in ✦ Write and Econ Studio, with their pictures? This can't be undone. Questions you already added to a paper stay in the paper.`,
+    zh: (n: number) => `刪除這部電腦上 ✦ 擬題和 Econ Studio 的${n === 1 ? ' 1 個' : `全部 ${n} 個`}已儲存對話及其圖片？此操作無法復原。已加入試卷的題目會保留在試卷中。`,
+  },
+  chatHistoryGo: { en: (n: number) => `Delete ${n === 1 ? '1 chat' : `${n} chats`}`, zh: (n: number) => `刪除 ${n} 個對話` },
+  chatHistoryCancel: { en: 'Cancel', zh: '取消' },
+  chatHistoryBusy: { en: 'The AI is writing. Delete the history when it has finished.', zh: 'AI 正在撰寫。完成後才可刪除對話紀錄。' },
+  chatHistoryNone: { en: 'No saved chats.', zh: '沒有已儲存的對話。' },
+  chatHistoryDone: { en: 'All chat history on this computer was deleted.', zh: '這部電腦上的所有對話紀錄已刪除。' },
   unsavedKey: { en: "You haven't saved this key.", zh: '你還未儲存這個 API key。' },
   saveAndTest: { en: 'Save & test', zh: '儲存並測試' },
   moreProviders: { en: 'More providers', zh: '更多供應商' },

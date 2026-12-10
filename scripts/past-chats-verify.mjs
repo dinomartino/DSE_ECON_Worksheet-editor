@@ -8,7 +8,9 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
  * "Past chats" lists them (newest first, the open one marked), a tap reopens one, the control is
  * off while a run goes, delete asks first and lands on the paper's newest. Checked on a Mac
  * (EN and 中文), an iPad, iPad Split View and an iPhone: rows and buttons at least 44 px, nothing
- * wider than the window. The AI is the mock; nothing real is reached.
+ * wider than the window. Also Delete all chats for this paper (confirm, count, blank chat after)
+ * and Settings → AI → Delete all chat history on this computer (both saved lists and the
+ * picture store emptied, the panel left on a blank chat). The AI is the mock; nothing real is reached.
  *
  *   npm run dev -- -p 3217
  *   node scripts/past-chats-verify.mjs [--url=http://localhost:3217] [--out=/tmp/past-chats]
@@ -143,7 +145,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 
 try {
   for (const [name, device] of Object.entries(DEVICES)) {
-    const { context, page, leaks, errors } = await newPage(browser, { ui: device.ui, seed: seeded });
+    const { context, page, leaks, errors } = await newPage(browser, { ui: device.ui, seed: seeded, slow: 1400 });
     await page.setViewportSize(device.viewport);
     const tag = (s) => `${name}: ${s}`;
     await openPaper(page);
@@ -214,6 +216,80 @@ try {
         expect(!(await button.isDisabled()), 'still disabled after the run');
       });
     }
+
+    await check(tag('Delete all chats for this paper asks with the count, then leaves a blank chat'), async () => {
+      const n = await list.locator('[data-past-chat]').count();
+      await list.locator('[data-past-chats-delete-all]').click();
+      const confirm = list.locator('[data-past-chats-confirm]');
+      await confirm.waitFor();
+      const text = await confirm.innerText();
+      expect(text.includes(String(n)) && /undo|復原/.test(text), `${n}: ${text}`);
+      const heights = await confirm.locator('button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+      expect(heights.every((h) => h >= 44), `heights ${heights.join(',')}`);
+      await shot(page, `${name}-5-delete-all-ask`);
+      await confirm.locator('[data-past-chats-delete-all-go]').click();
+      await page.locator('[data-write-opener]').waitFor();
+      expect((await button.count()) === 0, 'Past chats still offered');
+      const left = await page.evaluate(() => JSON.parse(localStorage.getItem('econgen.paperChats.v1') ?? '[]').length);
+      expect(left === 0, `${left} saved`);
+    });
+
+    await check(tag('Settings → AI → Delete all chat history: both lists and the picture store emptied, the panel stays on a blank chat'), async () => {
+      await page.evaluate(
+        ({ chats }) =>
+          new Promise((resolve, reject) => {
+            localStorage.setItem('econgen.studioChats.v1', JSON.stringify(chats.slice(0, 1).map((c) => ({ ...c, paper: undefined }))));
+            localStorage.setItem('econgen.paperChats.v1', JSON.stringify(chats.slice(1)));
+            const open = indexedDB.open('econ-studio-pictures');
+            open.onupgradeneeded = () => open.result.createObjectStore('pictures', { keyPath: 'id' });
+            open.onsuccess = () => {
+              const tx = open.result.transaction('pictures', 'readwrite');
+              tx.objectStore('pictures').put({ id: 'abc-1', dataUrl: 'data:image/png;base64,' + 'A'.repeat(600), savedAt: 1 });
+              tx.oncomplete = () => {
+                open.result.close();
+                resolve(undefined);
+              };
+              tx.onerror = () => reject(tx.error);
+            };
+          }),
+        { chats: CHATS },
+      );
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('#print-root .paper', { timeout: 30_000 }).catch(() => {});
+      await page.keyboard.press('Control+,');
+      await page.getByRole('tab', { name: /^AI/ }).first().click().catch(() => {});
+      const del = page.locator('[data-chat-history-delete]');
+      await del.waitFor({ timeout: 20_000 });
+      await del.scrollIntoViewIfNeeded();
+      expect((await del.evaluate((e) => Math.round(e.getBoundingClientRect().height))) >= 44, 'button under 44 px');
+      await del.click();
+      const confirm = page.locator('[data-chat-history-confirm]');
+      await confirm.waitFor();
+      const text = await confirm.innerText();
+      expect(/3/.test(text) && /undo|復原/.test(text), text);
+      await shot(page, `${name}-6-settings-ask`);
+      await page.locator('[data-chat-history-go]').click();
+      await page.locator('[role="status"]').filter({ hasText: /deleted|已刪除/ }).waitFor();
+      const after = await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const lists = ['econgen.studioChats.v1', 'econgen.paperChats.v1'].map((k) => JSON.parse(localStorage.getItem(k) ?? '[]').length);
+            const open = indexedDB.open('econ-studio-pictures');
+            open.onsuccess = () => {
+              const req = open.result.transaction('pictures').objectStore('pictures').count();
+              req.onsuccess = () => resolve({ lists, pictures: req.result });
+            };
+          }),
+      );
+      expect(after.lists.join() === '0,0' && after.pictures === 0, JSON.stringify(after));
+      await shot(page, `${name}-7-settings-done`);
+      await page.getByRole('button', { name: /^(Done|完成)$/ }).click();
+      await page.waitForTimeout(400);
+      await openPaper(page);
+      await openWrite(page);
+      await page.locator('[data-write-opener]').waitFor({ timeout: 10_000 });
+      expect((await page.locator('[data-write-past-chats]').count()) === 0, 'Past chats offered after deleting everything');
+    });
 
     await check(tag('nothing reached a real provider, and no errors'), async () => {
       expect(leaks.length === 0, `reached ${leaks[0]}`);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { PROVIDER_IDS, type ModelInfo, type ProviderId } from "@/ai/types";
 import { openExternal } from "@/platform";
 import { peekSecret, subscribeSecrets } from "@/platform/secrets";
@@ -23,6 +23,9 @@ import { createAiSetupRunner } from "./aiSetupRunner";
 import { AiSectionView } from "./AiSectionView";
 import { formatCredits, type MentorCardActions } from "./MentorAccountCard";
 import { TrialKitBlock } from "./TrialKitBlock";
+
+/** The chat stores come with it: loaded when Settings → AI is shown, not with the app's settings. */
+const ChatHistoryBlock = lazy(() => import("./ChatHistoryBlock"));
 import { useStudioTrial } from "@/questionStudio/trial";
 import { AI_SECTION_MESSAGES } from "./messages";
 
@@ -183,6 +186,11 @@ export default function AiSection({
       choice={choice}
       parts={parts}
       devTools={trialOn ? <TrialKitBlock on /> : undefined}
+      chatHistory={
+        <Suspense fallback={null}>
+          <ChatHistoryBlock />
+        </Suspense>
+      }
     />
   );
 }

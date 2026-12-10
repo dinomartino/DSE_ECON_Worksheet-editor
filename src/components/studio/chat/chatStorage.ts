@@ -136,6 +136,12 @@ export interface ChatStorage {
   restore?(chats: readonly Chat[]): Promise<ReadonlyMap<string, string>>;
   /** Saves, now or once new pictures are kept; resolves undefined when a later save replaced it. */
   save(chats: readonly Chat[]): void | SaveReport | Promise<SaveReport | undefined>;
+  /**
+   * Forgets every saved chat (k-0817): the list is written empty, and every picture in the
+   * picture store is dropped (it holds only chats' pictures). Never throws; a save still
+   * waiting on pictures writes nothing.
+   */
+  clear?(): Promise<void>;
 }
 
 /** The ✦ Write panel's chats (one list for every paper, each chat naming its paper). */
@@ -369,5 +375,39 @@ export function localChatStorage(
       return found;
     },
     save: (chats) => save(chats),
+    async clear() {
+      generation += 1;
+      try {
+        store?.setItem(key, '[]');
+      } catch {
+        // Unwritable storage: nothing more to do for the list; the pictures below still go.
+      }
+      named = new Set();
+      keeper.known.clear();
+      try {
+        await pictures.prune(new Set(), Number.MAX_SAFE_INTEGER);
+      } catch {
+        // Pictures left in the store are tidied by the next start.
+      }
+    },
   };
+}
+
+/**
+ * How many chats are saved on this computer, in both lists (the ✦ Write panel's and the Econ
+ * Studio screen's), read from the stored lists: what Settings' "Delete all chat history" counts.
+ */
+export function savedChatCount(store: Pick<Storage, 'getItem'> | undefined = typeof window === 'undefined' ? undefined : window.localStorage): number {
+  if (!store) return 0;
+  let n = 0;
+  for (const key of CHAT_KEYS) {
+    try {
+      const raw = store.getItem(key);
+      const data: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(data)) n += data.map(readChat).filter((c) => c !== undefined && c.turns.length > 0).length;
+    } catch {
+      // An unreadable list counts as none.
+    }
+  }
+  return n;
 }

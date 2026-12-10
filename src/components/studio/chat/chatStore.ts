@@ -73,6 +73,13 @@ export interface ChatState {
    */
   openPaper(paper: string): void;
   deleteChat(id: string): void;
+  /** Every chat of this paper (k-0817); nothing while a run goes. The open chat becomes a blank one for the paper. */
+  deletePaperChats(paper: string): void;
+  /**
+   * All chat history in this list (k-0817): every chat, the pictures they named, their review
+   * records; a blank chat is left. Nothing while a run goes.
+   */
+  clearAll(): void;
   setSettings(patch: Partial<ChatSettings>): void;
   /** False when already there or `MAX_EXAMPLES` reached. */
   addReference(source: SourceQuestion, keyPoint?: string, item?: PastPaperItem): boolean;
@@ -721,6 +728,34 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         if (chats.length === 0) chats.push(blank());
         set({ chats, activeId: get().activeId === id ? chats[0].id : get().activeId });
         save();
+      },
+      deletePaperChats: (paper) => {
+        if (get().run) return;
+        for (const c of get().chats.filter((each) => each.paper === paper)) {
+          try {
+            deps.trace?.forget(c.id);
+          } catch {
+            // Left behind: an export reads only the chats that exist.
+          }
+        }
+        const kept = get().chats.filter((c) => c.paper !== paper);
+        const chat = blank(paper);
+        set({ chats: [chat, ...kept], activeId: chat.id });
+        save();
+      },
+      clearAll: () => {
+        if (get().run) return;
+        for (const c of get().chats) {
+          try {
+            deps.trace?.forget(c.id);
+          } catch {
+            // Left behind: an export reads only the chats that exist.
+          }
+        }
+        const chat = blank();
+        pictures = new Map();
+        set({ chats: [chat], activeId: chat.id, items: {}, saveProblem: undefined });
+        void Promise.resolve(deps.storage.clear?.()).catch(() => undefined);
       },
       setSettings: (patch) => edit(active().id, (c) => ({ ...c, settings: { ...c.settings, ...patch } })),
 

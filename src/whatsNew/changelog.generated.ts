@@ -20,6 +20,12 @@ a version heading is edited afterwards.
   each made. Tap one to open it again; the open one is marked. You can delete a chat there (it asks first). The list
   is off while the AI is writing. This computer keeps the newest 30 chats across all papers.
   <!-- zh: **✦ 擬題側欄的過往對話。** 按「＋ 新對話」之後，之前的對話不會再找不回來：旁邊的「過往對話」會列出這份試卷已儲存的對話（最新的在最上面），顯示第一個要求、日期時間和草稿數目。按一下就可重新開啟，目前開啟的會有標記。你也可以在這裡刪除對話（會先確認）。AI 撰寫期間，這個清單會暫時停用。這部電腦會保留最新的 30 個對話（所有試卷合計）。 -->
+- **Delete your chat history.** In **Past chats**, *Delete all chats for this paper* clears that paper's chats after
+  asking, with how many it will delete. For everything, **Settings → AI → Chat history → Delete all chat history on
+  this computer** removes every saved chat from ✦ Write and Econ Studio, together with the pictures in them, and
+  leaves a fresh blank chat. Both ask first, say it can't be undone, and wait while the AI is writing. Questions you
+  already added to a paper stay in the paper.
+  <!-- zh: **刪除對話紀錄。** 在「過往對話」中，「刪除這份試卷的所有對話」會在確認後清除該試卷的對話，並顯示會刪除多少個。要清除全部，可到**設定 → AI → 對話紀錄 → 刪除這部電腦上的所有對話紀錄**：✦ 擬題和 Econ Studio 的所有已儲存對話連同其中的圖片都會移除，並留下一個全新的空白對話。兩者都會先確認、說明此操作無法復原，而且在 AI 撰寫期間不能使用。已加入試卷的題目會保留在試卷中。 -->
 - **Balance the answer key of an MC paper.** Too many Ds, or the same letter four times running? Open **Setup →
   Worksheet → Answer key spread** (or ⌘K, *Balance answer key*). It shows how often each letter is the answer now
   and after, and which questions would move: only as many as needed, each by swapping the right option with the

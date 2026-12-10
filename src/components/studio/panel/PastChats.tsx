@@ -23,6 +23,7 @@ export function PastChatsList({
   total,
   onOpen,
   onDelete,
+  onDeleteAll,
 }: {
   chats: readonly Chat[];
   paper: string;
@@ -31,10 +32,13 @@ export function PastChatsList({
   total: number;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Every chat of this paper (after the list's own confirm). */
+  onDeleteAll: () => void;
 }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const [asking, setAsking] = useState<string>();
+  const [askingAll, setAskingAll] = useState(false);
   const list = pastChatsOf(chats, paper);
   return (
     <div className="max-h-[50%] shrink-0 overflow-y-auto border-b border-line bg-surface p-1.5" role="group" aria-label={m.pastChatsLabel} data-past-chats-list>
@@ -73,6 +77,31 @@ export function PastChatsList({
           </div>
         );
       })}
+      {askingAll ? (
+        <div className="mt-1 rounded-lg border border-line p-2.5" role="alertdialog" aria-label={m.deleteAllPaper} data-past-chats-confirm>
+          <p className="text-[12px] text-ink">{m.deleteAllPaperAsk(list.length)}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAskingAll(false);
+                onDeleteAll();
+              }}
+              className="min-h-11 cursor-pointer rounded-md bg-danger px-3 text-[12px] text-white"
+              data-past-chats-delete-all-go
+            >
+              {m.deleteAllPaperGo(list.length)}
+            </button>
+            <button type="button" onClick={() => setAskingAll(false)} className="min-h-11 cursor-pointer rounded-md px-3 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink">
+              {m.cancel}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setAskingAll(true)} className="mt-0.5 flex min-h-11 w-full cursor-pointer items-center rounded-lg px-2.5 text-left text-[12px] text-danger hover:bg-surface-hover" data-past-chats-delete-all>
+          {m.deleteAllPaper}
+        </button>
+      )}
       {total >= MAX_CHATS && <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-ink-subtle">{m.pastChatsFull(MAX_CHATS)}</p>}
     </div>
   );

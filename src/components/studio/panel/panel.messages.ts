@@ -12,6 +12,13 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   newChat: { en: 'New chat', zh: '新對話' },
   pastChats: { en: 'Past chats', zh: '過往對話' },
   pastChatsLabel: { en: 'Past chats for this paper', zh: '這份試卷的過往對話' },
+  deleteAllPaper: { en: 'Delete all chats for this paper', zh: '刪除這份試卷的所有對話' },
+  deleteAllPaperAsk: {
+    en: (n: number) => `Delete ${n === 1 ? 'the 1 chat' : `all ${n} chats`} for this paper? This can't be undone. Questions you already added stay in the paper.`,
+    zh: (n: number) => `刪除這份試卷的${n === 1 ? ' 1 個對話' : `全部 ${n} 個對話`}？此操作無法復原。已加入試卷的題目會保留。`,
+  },
+  deleteAllPaperGo: { en: (n: number) => `Delete ${n === 1 ? '1 chat' : `${n} chats`}`, zh: (n: number) => `刪除 ${n} 個對話` },
+  cancel: { en: 'Cancel', zh: '取消' },
   pastChatNow: { en: 'open now', zh: '目前開啟' },
   pastChatsFull: {
     en: (n: number) => `This computer keeps the newest ${n} chats, across all papers. Older ones are removed as new chats are saved.`,
