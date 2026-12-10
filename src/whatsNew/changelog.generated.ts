@@ -15,6 +15,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **See and remove your page breaks.** Every page break you insert now shows on the page as a dashed line with a
+  **Page break** label, in the gap above the page it starts. Click or tap the label to select it and press Delete, or
+  use its **×**, to remove it; Undo brings it back. It is only there while you edit: Preview, printing, PDF and Word
+  never show it. A question's own *Start on a new page* setting is unchanged and has no marker.
+  <!-- zh: **看見並移除分頁。** 你插入的每個分頁現在都會在頁面上顯示為一條虛線，並標示「分頁」，位於它所開始的那一頁上方的空隙。按一下標示選取後按 Delete 鍵，或按旁邊的 **×**，即可移除；按「復原」可以還原。標示只在編輯時出現：預覽、列印、PDF 和 Word 都不會顯示。題目本身的「由新一頁開始」設定不變，也不會有這個標示。 -->
 - **Past chats in the ✦ Write sidebar.** After ＋ New chat, the earlier chat is no longer out of reach: **Past chats**
   beside it lists this paper's saved chats, newest first, with the first request, date and time and how many drafts
   each made. Tap one to open it again; the open one is marked. You can delete a chat there (it asks first). The list
