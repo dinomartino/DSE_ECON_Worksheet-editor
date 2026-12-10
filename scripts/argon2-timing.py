@@ -10,11 +10,15 @@ numbers stand in for the app's, slightly on the fast side. It measures, it decid
     python -m pip install argon2-cffi
     python scripts/argon2-timing.py            (add --runs 5 for more runs, --quick for ≤ 256 MiB)
 
-Prints the same table as the Rust tool. Standard library + argon2-cffi only.
+Prints the same table as the Rust tool. Each setting runs in a fresh Python process (--one),
+so its peak memory is that setting's alone: on macOS a freed large block stays counted in the
+process's resident memory, and one process for every setting added the peaks up down the table.
+Standard library + argon2-cffi only.
 """
 import argparse
 import os
 import platform
+import subprocess
 import sys
 import time
 
@@ -63,29 +67,43 @@ def one(m, t, p):
     return time.perf_counter() - t0
 
 
+def row(i, runs):
+    note, m, t, p = ROWS[i]
+    try:
+        one(m, t, p)  # warm-up
+    except Exception as e:  # noqa: BLE001 - a laptop without 1 GiB free: report, keep going
+        return f"| {m // 1024} MiB | {t} | {p} | failed: {e} | | | {note} |"
+    times = sorted(one(m, t, p) for _ in range(runs))
+    return f"| {m // 1024} MiB | {t} | {p} | {times[0]:.2f} s | {times[len(times) // 2]:.2f} s | {peak_mib():.0f} MiB | {note} |"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--quick", action="store_true", help="only settings up to 256 MiB")
+    ap.add_argument("--one", type=int, help=argparse.SUPPRESS)  # child: measure one row
     a = ap.parse_args()
+    if a.one is not None:
+        print(row(a.one, a.runs))
+        return
     from importlib.metadata import version
     print(f"esv1 Argon2id timing (Python {platform.python_version()}, argon2-cffi {version('argon2-cffi')}, reference C with threads)")
     print(f"OS {platform.system()} {platform.release()} / {platform.machine()}, {os.cpu_count()} logical CPUs, {a.runs} timed runs each")
     print()
     print("| memory | passes | lanes | fastest | median | peak memory | note |")
     print("|---|---|---|---|---|---|---|")
-    for note, m, t, p in ROWS:
+    flags = ["-I"] if sys.flags.isolated else []
+    for i, (note, m, t, p) in enumerate(ROWS):
         if a.quick and m > 262_144:
             continue
-        try:
-            one(m, t, p)  # warm-up
-        except Exception as e:  # noqa: BLE001 - a laptop without 1 GiB free: report, keep going
-            print(f"| {m // 1024} MiB | {t} | {p} | failed: {e} | | | {note} |")
-            continue
-        times = sorted(one(m, t, p) for _ in range(a.runs))
-        print(f"| {m // 1024} MiB | {t} | {p} | {times[0]:.2f} s | {times[len(times) // 2]:.2f} s | {peak_mib():.0f} MiB | {note} |")
+        r = subprocess.run([sys.executable, *flags, os.path.abspath(__file__), "--one", str(i), "--runs", str(a.runs)],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            print(r.stdout.rstrip("\n"))
+        else:
+            print(f"| {m // 1024} MiB | {t} | {p} | failed: the process ended ({r.returncode}) | | | {note} |")
     print()
-    print("Peak memory is the whole process's highest so far, so it only grows down the table.")
+    print("Each row ran in a fresh process; its peak memory is that process's highest (the setting plus Python and argon2-cffi, about 30 MiB).")
 
 
 if __name__ == "__main__":
