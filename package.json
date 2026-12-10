@@ -49,6 +49,7 @@
     "eval:usage": "vitest run --config vitest.eval.config.ts evals/usage.eval.ts"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.0",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "@tauri-apps/plugin-fs": "^2.5.2",
