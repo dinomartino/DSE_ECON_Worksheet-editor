@@ -7,7 +7,14 @@ reference implementation that produced the vectors is `scripts/esv1_reference.py
 code); the frozen vectors are in `vectors/esv1/`.
 
 **Provisional until phase 2:** the default Argon2id memory, passes and lanes (§ 4.3). Everything else is
-fixed for format version 1. A change to anything fixed here is a new format version with new vector files
+fixed for format version 1.
+
+**Amended 2026-12-10 with the user's OK (u-u9f9, "OK spec fix"; found in phase 2, k-0814):** reader rules
+only, no byte of any record, object or index changes, so this is still format version 1. § 8.5's chain walk
+no longer trusts an object's unauthenticated generation byte to skip the check (`lastGeneration`), and four
+details the phase 2 implementations all had to settle are now written down: a stream too short to hold
+`L` (§ 6.5 step 14), JSON nesting (§ 8.2), index `version` 0 and a non-object entry (§ 8.4). The frozen files
+in `vectors/esv1/` are unchanged and still pass; `index-walk.json` beside them covers the amended walk (§ 10). A change to anything fixed here is a new format version with new vector files
 beside the old ones; the old files never change.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
@@ -610,7 +617,8 @@ generation. These steps run in this order; the vectors assert the first error.
 12. Upload commitment → `commit_mismatch`.
 13. Open every chunk `i` with `IV_i` (the last-chunk flag set only for `i = n − 1`) → `auth_failed`. A cut,
     dropped, reordered, appended or flipped chunk fails here.
-14. Framing: `L` (read as an unsigned 64-bit number) beyond the stream → `bad_length`; `L` above the cap →
+14. Framing: a stream shorter than 8 bytes (so `L` can't be read) → `bad_length`; `L` (read as an
+    unsigned 64-bit number) beyond the stream → `bad_length`; `L` above the cap →
     `too_large`; stream length ≠ `padme(8 + L)` or a non-zero padding byte → `bad_padding`.
 
 Result: the document bytes. What the document *means* (the paper's own id matching the key name, the index
@@ -702,7 +710,11 @@ Required fields (all of them; any missing or of another type is `index_bad`, an 
 could otherwise write an index the app and the independent decrypter read differently): UTF-8 without a
 byte-order mark; **no duplicate key in any object at any depth**; numbers only as non-negative integer
 tokens (no `.`, no exponent, no `-`, no leading zeros, no NaN or Infinity) below 2⁵³; strings valid Unicode
-(no lone `\uD800`-style escapes); hex exactly the length given and lower case. Anything else is `index_bad`.
+(no lone `\uD800`-style escapes); hex exactly the length given and lower case; **no value nested deeper than
+64 levels** (the top-level value is level 0, each array element or object member one level below its
+container; a value at level 65 or deeper, scalar or not, refuses the whole index; amended 2026-12-10, u-u9f9:
+an index is four levels deep, and the limit keeps a hostile index from exhausting a reader's stack, the same
+input in every implementation). Anything else is `index_bad`.
 
 - `revision` starts at 1 and goes up by exactly 1 per commit. After a full key change the revision keeps
   counting and `prev` is the last old-generation index's hash, so the chain runs across generations.
@@ -752,17 +764,19 @@ write(key, text, expectRevision):
 
 1. Not strict JSON (§ 8.2) → `index_bad`. `format` ≠ `esv1-index` or `version` not an integer →
    `index_bad`; `version` above 1 → `index_newer_format` (read-only: never commit on top of it), checked
-   before any other field, so a newer index with new fields gets this code.
+   before any other field, so a newer index with new fields gets this code; `version` 0 → `index_bad`.
 2. Any required field missing or ill-typed (§ 8.2's table); `revision` < 1; `prev` null when `revision` > 1
    or present at 1; a device entry above `revision`; `devices[writer].revision` ≠ `revision` → `index_bad`.
 3. `vaultId` ≠ the header's, `generation` ≠ the header's, or `minGeneration` not in 1…`generation` →
    `index_generation_mismatch`.
-4. Each entry (after steps 1–3, so a wrongly typed entry is `index_bad_entry`, not `index_bad`): well-typed, a valid key name, `objectId` = `HMAC(id key, 0x01 ‖ key)` for its `key`, no key
+4. Each entry (after steps 1–3, so a wrongly typed entry is `index_bad_entry`, not `index_bad`; that
+   includes an element of `entries` that isn't an object at all): well-typed, a valid key name, `objectId` = `HMAC(id key, 0x01 ‖ key)` for its `key`, no key
    twice → `index_bad_entry`.
 
 ### 8.5 Rollback and fork rules
 
-A computer keeps, per vault (§ 8.7): the last accepted `revision` and its object's SHA-256; its device id;
+A computer keeps, per vault (§ 8.7): the last accepted `revision`, its object's SHA-256 and its
+`generation` (`lastGeneration`, added 2026-12-10, u-u9f9); its device id;
 the last revision it committed (`myLastCommit`) and any pending commit (§ 8.3); the highest revision it has
 seen for each device (`maxSeen`); the minimum generation; and, by its own clock, when it last accepted an
 index. Accepting index object `I` (revision `R`) that Mentor labelled `rs`, after § 6.5 and § 8.4:
@@ -775,11 +789,24 @@ index. Accepting index object `I` (revision `R`) that Mentor labelled `rs`, afte
    - The list must hold exactly `R − last − 1` objects (checked first). Each, then `I`, must open, pass
      § 8.4, and have revision = previous + 1 and `prev` = SHA-256 of the previous object. Any failure →
      `index_chain_break`.
-   - Across a full key change, objects of the previous generation are opened with the previous VK, which a
-     computer keeps **read-only, only for this walk**, until it has accepted an index of the new generation.
-     A computer that no longer holds that VK stops the walk at the first object of a generation it has no
-     key for, below the one it holds, and accepts with the note `chain_gap` (later objects are not checked).
-     An object of a generation it does hold that fails to open is `index_chain_break`.
+   - **Which key opens each object of the walk** (amended 2026-12-10, u-u9f9). The key is picked by the
+     generation the object's header names, and that byte isn't authenticated until the object opens: a
+     server can change it. So, with `G` the last accepted index's generation (`lastGeneration`), `g` the
+     generation of the VK the computer holds and `x` the generation the object's header names, in this order:
+     1. `x` > `g`, or `x` < `G`, or the object is too short to name one → `index_chain_break` (an honest chain
+        never goes back below a generation already accepted, and a newer generation can't be opened);
+     2. `x` = `g` → opened with the VK held;
+     3. `x` is the previous generation and the computer still keeps that VK → opened with it. A computer keeps
+        the previous VK **read-only, only for this walk**, until it has accepted an index of the new generation;
+     4. otherwise (`G` ≤ `x` < `g` with no key for `x`) → the walk stops here and the index is accepted with
+        the note `chain_gap`; later objects, and `I`'s own link to the last one walked, are not checked.
+
+     Only a computer that moved to a newer generation and no longer holds the old VK can reach step 4, and
+     only for generations between the last index it accepted and its own. A computer that holds every key
+     the walk needs, including one that never went through a key change, can't be pushed into a gap. (Before
+     this amendment the walk stopped at any generation below `g` it had no key for, so a server could set one
+     intermediate's generation byte to 0 and skip the whole check.) An object the walk opens that fails to
+     open or fails § 8.4 is `index_chain_break`.
    - If Mentor says it no longer has them: when `R` is exactly one ahead, `I.prev` must still equal the
      remembered hash (`index_chain_break`). Further ahead, the computer accepts with `chain_gap` **only** if
      its own clock says it last accepted an index more than 25 days ago, or `R` is more than 256 revisions
@@ -797,7 +824,7 @@ index. Accepting index object `I` (revision `R`) that Mentor labelled `rs`, afte
 8. For every device in `maxSeen`, its revision in `I` (absent = −1) below what was seen →
    `index_device_regression`: another computer's commit went backwards, so this computer is on a fork.
 
-On success the computer stores `R`, `SHA-256(I)`, the higher of `myLastCommit` and `devices[me]` (and clears
+On success the computer stores `R`, `SHA-256(I)`, `I`'s `generation` as `lastGeneration`, the higher of `myLastCommit` and `devices[me]` (and clears
 the pending commit once `myLastCommit` has reached its revision), the higher `maxSeen` values, the higher minimum generation, and the time. Any
 `index_*` refusal stops sync for this vault and says "Encrypted cloud sent something this computer doesn't
 trust" with Retry; papers stay as they are locally.
@@ -890,6 +917,7 @@ server learns nothing from the difference, and the teacher sees the same message
 | `password-wrap.json` | 5 valid records (the floor, the 256 MiB default, NFC composed and decomposed input, a Chinese passphrase at generation 2) with their intermediate keys and unlock proofs, 28 must-fail (wrong password, case, trailing space, downgrades to 32 MiB, 2 passes and OWASP's 19 MiB/2, raised settings, changed lanes, out-of-range settings, flipped salt/commitment/IV/ciphertext, changed generation, old generation, other vault, wrong lengths, unknown KDF, newer version, a code record given as a password record, a lone surrogate, 1025 bytes, empty) and the new-password rule |
 | `backup-code.json` | encodings (incl. all-zero and all-one secrets), lenient input, 8 refused inputs (mistyped, swapped, wrong lengths, `U`, `*`, a full-width digit, non-canonical), a valid code wrap and 8 must-fail (wrong code, mistyped, non-canonical, damaged, changed generation, old generation, wrong record type, trailing byte) |
 | `device-names.json` | a computer name, and three must-fail |
+| `index-walk.json` | added 2026-12-10 (u-u9f9) for the amended chain walk (§ 8.5 rule 4): intermediates whose generation byte a server changed (to 0, to a newer generation, an old-key relabel) are `index_chain_break`, with and without a kept previous VK; the honest walks and the honest gap still pass. It names index objects from `index.json` and edits of them, and gives `lastGeneration` in each state. **`index.json`'s states predate `lastGeneration`: read them with `lastGeneration` = 1**, the generation of every accepted state in it that reaches the walk |
 | `index.json` | 18 index objects (two generations) and 29 scenarios: following a chain, a gap after a long absence, a "pruned" claim too soon, rollback, a repeat of the same revision, a fork at the same revision, a hidden own commit, crash recovery against a pending commit, a foreign writer under this computer's id (no pending, wrong pending hash), a fork noticed later, chain breaks, wrong and missing intermediates, the chain across a key change with and without the old key, an old-generation index after a key change, a mislabelled revision, a bad entry, a newer format, generation mismatches, a writer missing from `devices`, and strict JSON (duplicate key, `2.0`, `2e0`, upper-case hex) |
 
 `scripts/esv1_reference.py verify vectors/esv1` checks every vector and that regenerating gives the same files
@@ -970,7 +998,7 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 | Compression | none | size side channel, decompression surface (§ 6.2) |
 | Size cap | **25 MiB** of document per object | 5× the web build's picture budget; bounded memory; quota (§ 6.6) |
 | Index | strict JSON inside an `ESV1` object; `devices` never deleted; unknown fields kept, except on an entry whose object changes | § 8.2 |
-| Chain gaps | only after 25 days away (own clock) or > 256 revisions | "pruned" is a server's word (§ 8.5) |
+| Chain gaps | only after 25 days away (own clock) or > 256 revisions; in a walk, only at a generation between `lastGeneration` and the one held, with no key for it (amended 2026-12-10, u-u9f9) | "pruned" is a server's word; a generation byte is a server's word too until the object opens (§ 8.5) |
 | Crash recovery | a pending commit saved before every swap; anything else under my id is `index_foreign_writer` | catches cloned computers (§ 8.3, § 8.7) |
 | Index state and sync base | live and die together; no state = first sync with no base | an old index can't trash papers (§ 8.7) |
 | Index tombstones | may be dropped after 90 days | bounded index; the late computer trashes a deleted paper, which is right |
