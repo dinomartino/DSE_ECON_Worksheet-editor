@@ -500,6 +500,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The window no longer scrolls past the end of the app.** After a long chat in the ✦ Write tab, the whole window
+  could be scrolled down until the editor, the page thumbnails and the sidebar stopped short, leaving an empty strip
+  with only the zoom control. The app now fills the window exactly: only the paper and the sidebar scroll. In
+  Safari on an iPhone the app also fits the screen with the toolbar showing.
+  <!-- zh: **視窗不會再捲動至程式以外的空白位置。** 在 ✦ 擬題分頁長時間對話後，整個視窗可向下捲動，令編輯區、頁面縮圖及側欄提早結束，下方只剩縮放控制的一片空白。現時程式剛好填滿視窗：只有試卷及側欄會各自捲動。在 iPhone 的 Safari 中，即使顯示工具列，程式亦剛好填滿畫面。 -->
 - **A Draft or Modify proposal that no longer fits says so.** If the question changes while a proposal waits (you
   edit it, or another AI tool rewrites it), its card now says the question changed and offers **Re-run on current
   question** or **Discard**, instead of an Accept that was then refused. A new message also starts from the question
