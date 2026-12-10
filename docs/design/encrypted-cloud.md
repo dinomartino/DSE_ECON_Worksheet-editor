@@ -796,7 +796,7 @@ index. Accepting index object `I` (revision `R`) that Mentor labelled `rs`, afte
      1. `x` > `g`, or `x` < `G`, or the object is too short to name one → `index_chain_break` (an honest chain
         never goes back below a generation already accepted, and a newer generation can't be opened);
      2. `x` = `g` → opened with the VK held;
-     3. `x` is the previous generation and the computer still keeps that VK → opened with it. A computer keeps
+     3. `x` = `g` − 1 (the previous generation) and the computer still keeps that VK → opened with it. A computer keeps
         the previous VK **read-only, only for this walk**, until it has accepted an index of the new generation;
      4. otherwise (`G` ≤ `x` < `g` with no key for `x`) → the walk stops here and the index is accepted with
         the note `chain_gap`; later objects, and `I`'s own link to the last one walked, are not checked.

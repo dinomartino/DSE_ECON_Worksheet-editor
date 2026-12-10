@@ -346,25 +346,12 @@ fn device_names() {
 
 // ---------------------------------------------------------------- index.json
 
-#[test]
-fn index_scenarios() {
-    let d = load("index.json");
-    let c = common(&d);
-    let objects: BTreeMap<String, Vec<u8>> =
-        d["objects"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), b64(v))).collect();
-    let ids = &d["indexObjectIds"];
-    assert_eq!(to_hex(&kdf::index_object_id(&c.vk1, &c.vault, 1)), s(&ids["generation1Hex"]));
-    assert_eq!(to_hex(&kdf::index_object_id(&c.vk2, &c.vault, 2)), s(&ids["generation2Hex"]));
-
-    // The README's sample plaintext is what r2 opens to.
-    let r1_keys = VaultKeys { vault_id: c.vault, generation: 1, vk: c.vk1.clone(), min_generation: 1 };
-    let r2 = super::index::open_index(&objects["r2"], &r1_keys).unwrap();
-    let want: Value = d["plaintextOfR2"].clone();
-    let got: Value = serde_json::from_str(&r2.json.to_text()).unwrap();
-    assert_eq!(got, want);
-
+/// Runs one vector file's scenarios. `objects` are the index objects by name; a state with a
+/// `revision` takes `lastGeneration` from the file, or `default_last_generation` (index.json
+/// predates it: spec § 10 says read it with 1).
+fn run_scenarios(c: &Common, scenarios: &Value, objects: &BTreeMap<String, Vec<u8>>, default_last_generation: Option<u32>) -> usize {
     let mut count = 0;
-    for sc in d["scenarios"].as_array().unwrap() {
+    for sc in scenarios.as_array().unwrap() {
         let name = s(&sc["name"]);
         let st = &sc["state"];
         let reader_gen = sc.get("readerGeneration").map_or(1, |g| u(g) as u32);
@@ -378,6 +365,10 @@ fn index_scenarios() {
         if let Some(r) = st.get("revision") {
             state.accepted = Some((u(r), hex_n(&st["sha256Hex"])));
             state.last_accept_at = Some(0);
+            state.last_generation = match st.get("lastGeneration") {
+                Some(g) => u(g) as u32,
+                None => default_last_generation.unwrap_or_else(|| panic!("{name}: state without lastGeneration")),
+            };
         }
         if let Some(m) = st.get("myLastCommit") {
             state.my_last_commit = u(m);
@@ -410,6 +401,7 @@ fn index_scenarios() {
             match (want, got) {
                 ("ok", Ok(a)) => {
                     assert_eq!(a.note, AcceptNote::None, "{what}");
+                    assert_eq!(a.state.last_generation, a.index.generation, "{what}: lastGeneration stored");
                     state = a.state;
                 }
                 ("ok:chain_gap", Ok(a)) => {
@@ -422,5 +414,47 @@ fn index_scenarios() {
             count += 1;
         }
     }
-    assert!(count >= 29);
+    count
+}
+
+fn index_objects(d: &Value) -> BTreeMap<String, Vec<u8>> {
+    d["objects"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), b64(v))).collect()
+}
+
+#[test]
+fn index_scenarios() {
+    let d = load("index.json");
+    let c = common(&d);
+    let objects = index_objects(&d);
+    let ids = &d["indexObjectIds"];
+    assert_eq!(to_hex(&kdf::index_object_id(&c.vk1, &c.vault, 1)), s(&ids["generation1Hex"]));
+    assert_eq!(to_hex(&kdf::index_object_id(&c.vk2, &c.vault, 2)), s(&ids["generation2Hex"]));
+
+    // The README's sample plaintext is what r2 opens to.
+    let r1_keys = VaultKeys { vault_id: c.vault, generation: 1, vk: c.vk1.clone(), min_generation: 1 };
+    let r2 = super::index::open_index(&objects["r2"], &r1_keys).unwrap();
+    let want: Value = d["plaintextOfR2"].clone();
+    let got: Value = serde_json::from_str(&r2.json.to_text()).unwrap();
+    assert_eq!(got, want);
+
+    assert!(run_scenarios(&c, &d["scenarios"], &objects, Some(1)) >= 29);
+}
+
+/// index-walk.json (spec § 10, amended 2026-12-10): forged generation bytes in the walk.
+#[test]
+fn index_walk_scenarios() {
+    let d = load("index-walk.json");
+    let c = common(&d);
+    assert_eq!(s(&d["objectsFrom"]), "index.json");
+    let base = load("index.json");
+    let mut objects = index_objects(&base);
+    for (name, v) in d["derived"].as_object().unwrap() {
+        let mut b = objects[s(&v["base"])].clone();
+        for f in v["flip"].as_array().unwrap() {
+            b[u(&f["offset"]) as usize] ^= hex(&f["xor"])[0];
+        }
+        assert_eq!(to_hex(&kdf::sha256(&b)), s(&v["sha256Hex"]), "{name}");
+        objects.insert(name.clone(), b);
+    }
+    assert!(run_scenarios(&c, &d["scenarios"], &objects, None) >= 11);
 }

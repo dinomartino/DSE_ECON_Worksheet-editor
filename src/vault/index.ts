@@ -200,6 +200,8 @@ export interface IndexState {
   revision: number;
   /** SHA-256 of the last accepted index object, or null with no state. */
   sha256: string | null;
+  /** The generation of the last accepted index (§ 8.5, amended 2026-12-10); 0 with no state. */
+  lastGeneration: number;
   /** The last revision this computer committed. */
   myLastCommit: number;
   pending: { revision: number; sha256: string } | null;
@@ -209,7 +211,7 @@ export interface IndexState {
 }
 
 export function emptyIndexState(deviceId: string, minGeneration = 1): IndexState {
-  return { deviceId, revision: 0, sha256: null, myLastCommit: 0, pending: null, maxSeen: {}, minGeneration };
+  return { deviceId, revision: 0, sha256: null, lastGeneration: 0, myLastCommit: 0, pending: null, maxSeen: {}, minGeneration };
 }
 
 export interface AcceptIndexInput {
@@ -297,6 +299,7 @@ export async function acceptIndex(input: AcceptIndexInput): Promise<AcceptedInde
       deviceId: state.deviceId,
       revision: R,
       sha256: opened.sha256,
+      lastGeneration: idx.generation,
       myLastCommit,
       pending,
       maxSeen,
@@ -336,16 +339,17 @@ async function walkChain(
   let prevRevision = lastAccepted;
   let prevHash = rememberedHash;
   for (const bytes of mids) {
-    const g = peekGeneration(bytes);
+    // § 8.5 rule 4, "Which key opens each object of the walk": the header's generation byte is not
+    // authenticated until the object opens, so it only picks a key inside [lastGeneration, held].
+    const x = peekGeneration(bytes);
+    const G = state.lastGeneration;
+    if (x === null || x > current.generation || x < G) return fail('index_chain_break');
     let r: { vk: Uint8Array; vaultId: Uint8Array; generation: number; minGeneration: number };
-    if (g === null) return fail('index_chain_break');
-    if (g === current.generation) r = current;
-    else if (reader.previous && g === reader.previous.generation) {
-      r = { vk: reader.previous.vk, vaultId: reader.vaultId, generation: g, minGeneration: 1 };
-    } else if (g < current.generation && (!reader.previous || g < reader.previous.generation)) {
-      return 'chain_gap'; // no key for this older generation: the walk stops here
+    if (x === current.generation) r = current;
+    else if (reader.previous && x === current.generation - 1 && x === reader.previous.generation) {
+      r = { vk: reader.previous.vk, vaultId: reader.vaultId, generation: x, minGeneration: 1 };
     } else {
-      return fail('index_chain_break');
+      return 'chain_gap'; // G <= x < g with no key for x: the walk stops here
     }
     let o: OpenedIndex;
     try {

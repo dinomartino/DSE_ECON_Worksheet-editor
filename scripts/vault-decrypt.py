@@ -432,8 +432,8 @@ def _check_strings(o):
             _check_strings(v)
 
 
-# No value deeper than 64 (the top-level value is depth 0). The spec sets no limit; the Rust
-# core and the TypeScript mirror refuse the same inputs (k-0814; for the spec to state).
+# 8.2 (amended 2026-12-10): no value nested deeper than 64 levels; the top-level value is level 0,
+# a value at level 65 or deeper (scalar or not) refuses the index.
 MAX_JSON_DEPTH = 64
 
 
@@ -563,10 +563,11 @@ class IndexState:
     """Per-vault local state (8.5 / 8.7). All fields empty for a computer with no state."""
 
     def __init__(self, device_id, revision=None, sha256=None, my_last_commit=0, max_seen=None,
-                 min_generation=1, pending=None):
+                 min_generation=1, pending=None, last_generation=None):
         self.device_id = device_id            # 16 bytes
         self.revision = revision              # last accepted revision, or None
         self.sha256 = sha256                  # SHA-256 of that index object (bytes), or None
+        self.last_generation = last_generation  # generation of that index (8.5, amended), or None
         self.my_last_commit = my_last_commit
         self.max_seen = dict(max_seen or {})  # device id hex -> revision
         self.min_generation = min_generation
@@ -606,20 +607,19 @@ def accept_index(state, reader, data, server_revision, intermediates, days_since
                 fail("index_chain_break")
             prev_rev, prev_sha = last, state.sha256
             gapped = False
+            G = state.last_generation if state.last_generation is not None else 1
             for obj in intermediates:
-                if len(obj) >= 60 and obj[0:4] == b"ESV1":
-                    g = int.from_bytes(obj[56:60], "big")
-                else:
-                    fail("index_chain_break", "unreadable intermediate")
-                if g == reader.gen:
+                # 8.5 rule 4, "Which key opens each object of the walk", in this order
+                x = int.from_bytes(obj[56:60], "big") if len(obj) >= 60 else None
+                if x is None or x > reader.gen or x < G:                # step 1
+                    fail("index_chain_break", "generation of an intermediate")
+                if x == reader.gen:                                     # step 2
                     gen, vk, mn = reader.gen, reader.vk, state.min_generation
-                elif reader.prev is not None and g == reader.prev[0]:
+                elif reader.prev is not None and x == reader.gen - 1 and x == reader.prev[0]:   # step 3: x = g - 1
                     gen, vk, mn = reader.prev[0], reader.prev[1], reader.prev_min_gen
-                elif g < reader.gen:
-                    gapped = True      # a generation below the one held and no key for it
+                else:                                                   # step 4: G <= x < g, no key
+                    gapped = True
                     break
-                else:
-                    fail("index_chain_break", "generation above the one held")
                 try:
                     idoc, _ = open_index_object(obj, gen, vk, vault_id, mn)
                 except EsvError:
@@ -650,7 +650,7 @@ def accept_index(state, reader, data, server_revision, intermediates, days_since
         if doc["devices"].get(dev, {}).get("revision", -1) < seen:
             fail("index_device_regression")
     # success: update the state
-    state.revision, state.sha256 = R, sha_I
+    state.revision, state.sha256, state.last_generation = R, sha_I, doc["generation"]
     state.my_last_commit = max(state.my_last_commit, mine)
     if state.pending is not None and state.my_last_commit >= state.pending[0]:
         state.pending = None
@@ -1009,7 +1009,12 @@ def verify_index(d):
         # the "bad" ones are meant to fail 8.4; the rest must open
         t.check("object %s opens or fails with an index_* code" % name,
                 r[0] == "ok" or (r[0] == "err" and r[1].startswith("index_")), "ok or index_*", r)
-    for sc in v["scenarios"]:
+    _run_scenarios(t, v["scenarios"], objs, vault, vks)
+    return t
+
+
+def _run_scenarios(t, scenarios, objs, vault, vks):
+    for sc in scenarios:
         rg = sc.get("readerGeneration", 1)
         prev = None
         if "previousGeneration" in sc:
@@ -1017,6 +1022,7 @@ def verify_index(d):
             prev = (pg, vks[pg])
         reader = Reader(vault, rg, vks[rg], min_gen=rg, prev=prev, prev_min_gen=1)
         s = sc["state"]
+        # index.json's states predate lastGeneration: read them with lastGeneration = 1
         st = IndexState(
             _hexb(s["deviceIdHex"]),
             revision=s.get("revision"),
@@ -1024,7 +1030,8 @@ def verify_index(d):
             my_last_commit=s.get("myLastCommit", 0),
             max_seen=s.get("maxSeen"),
             min_generation=s.get("minGeneration", rg),
-            pending=(s["pending"][0], _hexb(s["pending"][1])) if s.get("pending") else None)
+            pending=(s["pending"][0], _hexb(s["pending"][1])) if s.get("pending") else None,
+            last_generation=s.get("lastGeneration", 1) if "revision" in s else None)
         for i, step in enumerate(sc["steps"]):
             inter = None if step["intermediates"] is None else [objs[n] for n in step["intermediates"]]
             r = _run(lambda: accept_index(st, reader, objs[step["object"]], step["serverRevision"], inter,
@@ -1034,6 +1041,21 @@ def verify_index(d):
                 t.check("%s step %d" % (sc["name"], i), r == ("ok", want), want, r)
             else:
                 t.expect_err("%s step %d" % (sc["name"], i), r, want)
+
+
+def verify_walk(d):
+    t = Tally("index-walk.json")
+    v = _load(d, "index-walk.json")
+    base_file = _load(d, v["objectsFrom"])
+    objs = {k: base64.b64decode(b) for k, b in base_file["objects"].items()}
+    for name, spec in v["derived"].items():
+        data = _apply_edit(objs[spec["base"]], {"flip": spec.get("flip", [])})
+        t.check("derived %s sha256" % name, sha256(data).hex() == spec["sha256Hex"],
+                spec["sha256Hex"], sha256(data).hex())
+        objs[name] = data
+    vault = _hexb(v["vaultIdHex"])
+    vks = {1: _hexb(v["vk1Hex"]), 2: _hexb(v["vk2Hex"])}
+    _run_scenarios(t, v["scenarios"], objs, vault, vks)
     return t
 
 
@@ -1042,7 +1064,7 @@ def verify(d):
     bad = selftest()
     print("selftest             %s" % ("pass" if not bad else "FAIL " + "; ".join(bad)))
     failed = bool(bad)
-    for fn in (verify_primitives, verify_objects, verify_password, verify_code, verify_names, verify_index):
+    for fn in (verify_primitives, verify_objects, verify_password, verify_code, verify_names, verify_index, verify_walk):
         t = fn(d)
         print(t.line())
         for m in t.msgs:

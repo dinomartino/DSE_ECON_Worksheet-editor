@@ -182,6 +182,9 @@ pub struct IndexState {
     pub device_id: DeviceId,
     /// The last accepted revision and its object's SHA-256.
     pub accepted: Option<(u64, [u8; 32])>,
+    /// The generation of that last accepted index (`lastGeneration`, § 8.5, amended
+    /// 2026-12-10): the chain walk never goes below it. Meaningless while `accepted` is `None`.
+    pub last_generation: u32,
     pub my_last_commit: u64,
     /// Saved before every compare-and-swap (§ 8.3 step 4).
     pub pending: Option<(u64, [u8; 32])>,
@@ -196,6 +199,7 @@ impl IndexState {
         IndexState {
             device_id,
             accepted: None,
+            last_generation: 0,
             my_last_commit: 0,
             pending: None,
             max_seen: BTreeMap::new(),
@@ -292,21 +296,24 @@ pub fn accept_index(state: &IndexState, keys: &ReaderKeys, input: &AcceptInput<'
                     let (mut prev_rev, mut prev_sha) = (last_rev, last_sha);
                     let mut gap = false;
                     for obj in list {
-                        let g = header_generation(obj).ok_or(Break)?;
-                        let reader = if g == keys.generation {
-                            &current
-                        } else if g < keys.generation {
+                        // Which key opens it (§ 8.5 rule 4, amended 2026-12-10, u-u9f9). The
+                        // header's generation isn't authenticated until the object opens.
+                        let x = header_generation(obj).ok_or(Break)?;
+                        if x > keys.generation || x < state.last_generation {
+                            return Err(Break); // 1
+                        }
+                        let reader = if x == keys.generation {
+                            &current // 2
+                        } else {
                             match &previous {
-                                Some(p) if p.generation == g => p,
-                                // A generation it has no key for, below the one it holds:
-                                // the walk stops here and later objects are not checked.
+                                Some(p) if p.generation == x && x + 1 == keys.generation => p, // 3
+                                // 4: lastGeneration ≤ x < held, no key for x: stop here;
+                                // later objects and I's link are not checked.
                                 _ => {
                                     gap = true;
                                     break;
                                 }
                             }
-                        } else {
-                            return Err(Break);
                         };
                         let step = open_index(obj, reader).map_err(|_| Break)?;
                         if !links(&step, prev_rev, &prev_sha) {
@@ -372,6 +379,7 @@ pub fn accept_index(state: &IndexState, keys: &ReaderKeys, input: &AcceptInput<'
 
     let mut next = state.clone();
     next.accepted = Some((r, sha_i));
+    next.last_generation = doc.generation;
     next.my_last_commit = state.my_last_commit.max(mine);
     if let Some((p_rev, _)) = next.pending {
         if next.my_last_commit >= p_rev {

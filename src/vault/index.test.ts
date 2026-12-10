@@ -11,13 +11,14 @@ import {
   type IndexReader,
   type IndexState,
 } from './index';
-import { idKey } from './kdf';
+import { idKey, sha256 } from './kdf';
 import { openObject, sealObject } from './object';
 import { b64, expectCode, hex, loadVectors, queueRandom } from './vectors';
 
 interface VState {
   deviceIdHex: string;
   revision?: number;
+  lastGeneration?: number;
   sha256Hex?: string;
   myLastCommit?: number;
   maxSeen?: Record<string, number>;
@@ -67,6 +68,7 @@ function stateOf(s: VState): IndexState {
     deviceId: s.deviceIdHex,
     revision: s.revision ?? 0,
     sha256: s.sha256Hex ?? null,
+    lastGeneration: s.lastGeneration ?? (s.revision ? 1 : 0), // index.json predates lastGeneration: read it as 1
     myLastCommit: s.myLastCommit ?? 0,
     pending: s.pending ? { revision: s.pending[0], sha256: s.pending[1] } : null,
     maxSeen: s.maxSeen ?? {},
@@ -74,31 +76,74 @@ function stateOf(s: VState): IndexState {
   };
 }
 
+async function runScenario(sc: Scenario, objectOf: (name: string) => Uint8Array): Promise<void> {
+  let state = stateOf(sc.state);
+  const reader = readerOf(sc);
+  for (const step of sc.steps) {
+    const run = () =>
+      acceptIndex({
+        reader,
+        state,
+        bytes: objectOf(step.object),
+        serverRevision: step.serverRevision,
+        intermediates: step.intermediates === null ? null : step.intermediates.map(objectOf),
+        daysSinceLastAccept: step.daysSinceLastAccept,
+      });
+    if (step.expect === 'ok' || step.expect === 'ok:chain_gap') {
+      const got = await run();
+      expect(got.note).toBe(step.expect === 'ok' ? null : 'chain_gap');
+      expect(got.state.lastGeneration).toBe(got.index.generation);
+      state = got.state; // the state changes only after an ok
+    } else {
+      const before = JSON.stringify(state);
+      await expectCode(run, step.expect);
+      expect(JSON.stringify(state)).toBe(before);
+    }
+  }
+}
+
 describe('index scenarios (spec § 8.4, § 8.5)', () => {
-  for (const sc of v.scenarios) {
+  for (const sc of v.scenarios) it(sc.name, () => runScenario(sc, obj));
+});
+
+interface Walk {
+  objectsFrom: string;
+  derived: Record<string, { base: string; flip: { offset: number; xor: string }[]; sha256Hex: string }>;
+  scenarios: Scenario[];
+}
+const w = loadVectors<Walk>('index-walk');
+
+describe('index-walk scenarios (spec § 8.5 rule 4, amended 2026-12-10)', () => {
+  const objects = new Map<string, Uint8Array>(Object.keys(v.objects).map((n) => [n, obj(n)]));
+  const objectOf = (name: string): Uint8Array => {
+    const o = objects.get(name);
+    if (!o) throw new Error(`unknown object ${name}`);
+    return o;
+  };
+
+  // Built here, not inside a test, so every scenario below can run on its own (-t).
+  for (const [name, d] of Object.entries(w.derived)) {
+    const bytes = objectOf(d.base).slice();
+    for (const f of d.flip) bytes[f.offset] ^= parseInt(f.xor, 16);
+    objects.set(name, bytes);
+  }
+
+  it('builds every derived object with the listed hash', async () => {
+    expect(w.objectsFrom).toBe('index.json');
+    for (const [name, d] of Object.entries(w.derived)) {
+      expect(toHex(await sha256(objectOf(name))), name).toBe(d.sha256Hex);
+    }
+  });
+
+  for (const sc of w.scenarios) {
     it(sc.name, async () => {
-      let state = stateOf(sc.state);
-      const reader = readerOf(sc);
-      for (const step of sc.steps) {
-        const run = () =>
-          acceptIndex({
-            reader,
-            state,
-            bytes: obj(step.object),
-            serverRevision: step.serverRevision,
-            intermediates: step.intermediates === null ? null : step.intermediates.map(obj),
-            daysSinceLastAccept: step.daysSinceLastAccept,
-          });
-        if (step.expect === 'ok' || step.expect === 'ok:chain_gap') {
-          const got = await run();
-          expect(got.note).toBe(step.expect === 'ok' ? null : 'chain_gap');
-          state = got.state; // the state changes only after an ok
-        } else {
-          const before = JSON.stringify(state);
-          await expectCode(run, step.expect);
-          expect(JSON.stringify(state)).toBe(before);
-        }
+      // The derived objects are built in the previous test; build them here too so each case stands alone.
+      for (const [name, d] of Object.entries(w.derived)) {
+        const bytes = obj(d.base).slice();
+        for (const f of d.flip) bytes[f.offset] ^= parseInt(f.xor, 16);
+        objects.set(name, bytes);
       }
+      await runScenario(sc, objectOf);
     });
   }
 });
