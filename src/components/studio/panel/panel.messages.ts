@@ -10,6 +10,13 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   whereEnd: { en: 'at the end', zh: '加在最後' },
   whereHint: { en: 'Click a question on the page to write after it.', zh: '按頁面上的題目，新題目就會加在它之後。' },
   newChat: { en: 'New chat', zh: '新對話' },
+  pastChats: { en: 'Past chats', zh: '過往對話' },
+  pastChatsLabel: { en: 'Past chats for this paper', zh: '這份試卷的過往對話' },
+  pastChatNow: { en: 'open now', zh: '目前開啟' },
+  pastChatsFull: {
+    en: (n: number) => `This computer keeps the newest ${n} chats, across all papers. Older ones are removed as new chats are saved.`,
+    zh: (n: number) => `這部電腦只保留最新的 ${n} 個對話（所有試卷合計），儲存新對話時會移除最舊的。`,
+  },
   openerTitle: { en: 'Write questions for this paper', zh: '為這份試卷擬題' },
   openerBody: {
     en: 'Say what you need, or pick a past-paper question to write like. The AI picks the key point. Drafts appear on the page where they would go; nothing is in your paper until you accept it.',

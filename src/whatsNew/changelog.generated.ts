@@ -15,6 +15,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Past chats in the ✦ Write sidebar.** After ＋ New chat, the earlier chat is no longer out of reach: **Past chats**
+  beside it lists this paper's saved chats, newest first, with the first request, date and time and how many drafts
+  each made. Tap one to open it again; the open one is marked. You can delete a chat there (it asks first). The list
+  is off while the AI is writing. This computer keeps the newest 30 chats across all papers.
+  <!-- zh: **✦ 擬題側欄的過往對話。** 按「＋ 新對話」之後，之前的對話不會再找不回來：旁邊的「過往對話」會列出這份試卷已儲存的對話（最新的在最上面），顯示第一個要求、日期時間和草稿數目。按一下就可重新開啟，目前開啟的會有標記。你也可以在這裡刪除對話（會先確認）。AI 撰寫期間，這個清單會暫時停用。這部電腦會保留最新的 30 個對話（所有試卷合計）。 -->
 - **Balance the answer key of an MC paper.** Too many Ds, or the same letter four times running? Open **Setup →
   Worksheet → Answer key spread** (or ⌘K, *Balance answer key*). It shows how often each letter is the answer now
   and after, and which questions would move: only as many as needed, each by swapping the right option with the

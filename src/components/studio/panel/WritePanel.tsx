@@ -30,6 +30,7 @@ import { ReferencePicker } from '../ReferencePicker';
 import { ChatNoteBox, ExportReviewButton, TurnNoteBox, useReviewAvailable } from '../review/ReviewTools';
 import { syllabusName } from '../studioView';
 import { paperCoverage } from './coverage';
+import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
 import { acceptDrafts, usePaperChat } from './paperChat';
@@ -66,6 +67,7 @@ function StudioWritePanel() {
   const [text, setText] = useState('');
   const [hint, setHint] = useState<{ text: string; at: number }>();
   const [picker, setPicker] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const store = usePaperChat.getState();
 
@@ -105,7 +107,28 @@ function StudioWritePanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-write-panel>
       <ChatSaveNotice store={usePaperChat} />
-      <WhereBar worksheet={worksheet} onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined} />
+      <WhereBar
+        worksheet={worksheet}
+        onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined}
+        past={pastChatsOf(chats, worksheet.id).filter((each) => each.id !== mine.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
+      />
+      {pastOpen && !running && (
+        <PastChatsList
+          chats={chats}
+          paper={worksheet.id}
+          activeId={mine.id}
+          total={chats.filter((each) => each.turns.length > 0).length}
+          onOpen={(id) => {
+            store.openChat(id);
+            setPastOpen(false);
+          }}
+          onDelete={(id) => {
+            store.deleteChat(id);
+            // Deleting the open chat lands on another paper's or a blank one: back to this paper's newest.
+            store.openPaper(worksheet.id);
+          }}
+        />
+      )}
       <div ref={log} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" role="log" aria-live="polite">
         {mine.turns.length === 0 ? (
           <Opener
@@ -184,7 +207,7 @@ function jumpTo(draftId: string) {
 }
 
 /** "Writing for Mock 2026 · Paper 1 · after Q14": where Accept puts a draft. */
-function WhereBar({ worksheet, onNewChat }: { worksheet: Worksheet; onNewChat?: () => void }) {
+function WhereBar({ worksheet, onNewChat, past }: { worksheet: Worksheet; onNewChat?: () => void; past?: { open: boolean; disabled: boolean; onToggle: () => void } }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const anchorId = useWorksheetStore((s) => s.insertAnchorId);
@@ -197,8 +220,20 @@ function WhereBar({ worksheet, onNewChat }: { worksheet: Worksheet; onNewChat?: 
       <span className="min-w-0 flex-1 truncate text-ink-muted">
         {m.writingFor} <span className="font-semibold text-ink">{name}</span> · <span className="font-medium text-ink">{where}</span>
       </span>
+      {past && (
+        <button
+          type="button"
+          onClick={past.onToggle}
+          disabled={past.disabled}
+          aria-expanded={past.open && !past.disabled}
+          className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-md px-2 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          data-write-past-chats
+        >
+          {m.pastChats} {past.open && !past.disabled ? '▴' : '▾'}
+        </button>
+      )}
       {onNewChat && (
-        <button type="button" onClick={onNewChat} className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink" data-write-new-chat>
+        <button type="button" onClick={onNewChat} className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-md px-2 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink" data-write-new-chat>
           ＋ {m.newChat}
         </button>
       )}
