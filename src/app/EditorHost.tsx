@@ -152,6 +152,14 @@ export function openDocument(
  */
 const noSubscribe = () => () => {};
 
+/**
+ * The window's height. `100dvh` is the part a browser actually shows: in an iPhone's Safari tab
+ * `100vh` is the height with the toolbars hidden, taller than the window while they show, so the
+ * window scrolled by the difference (u-jngs). Elsewhere (the desktop app, the home-screen app,
+ * the iPad) the two are equal. `100vh` stays for engines without `dvh` (macOS 12.0–12.2).
+ */
+const APP_HEIGHT = 'h-screen supports-[height:100dvh]:h-dvh';
+
 export function EditorHost() {
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [chosen, setChosen] = useState(false);
@@ -301,11 +309,16 @@ export function EditorHost() {
   // static prerender (a web build, no storage) cannot know — so it renders only on the
   // client. Hydrating it against the prerender made the desktop app rebuild the tree.
   // `data-app-booting` tells the launch splash the start screen is not up yet.
-  if (!hydrated) return <div data-app-booting className="h-screen bg-desk" />;
+  if (!hydrated) return <div data-app-booting className={`${APP_HEIGHT} bg-desk`} />;
 
   // The shell fills the window and never scrolls; its panes do. Print keeps its old overflow.
+  // `relative` makes it the containing block of every `absolute` element inside with no nearer
+  // positioned ancestor (a screen-reader label, `sr-only`, in a long chat): otherwise its
+  // `overflow: hidden` does not clip them, they keep their unscrolled place far below the window
+  // and the window itself scrolls past the app (u-jngs). It is the window's box, so nothing
+  // moves. Print keeps it static, as before.
   return (
-    <div className="flex h-screen flex-col overflow-hidden print:overflow-visible">
+    <div data-app-shell className={`relative flex ${APP_HEIGHT} flex-col overflow-hidden print:static print:overflow-visible`}>
       {/* Raises the desktop "update ready" notice; draws nothing itself. */}
       <UpdateBanner />
       {/* App Settings: the start screen and the editor both reach it. */}
