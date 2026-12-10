@@ -8,6 +8,8 @@ import { createWorksheetFrom } from '@/model/newWorksheet';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { NOTES_SETTINGS } from '@/settings/grounding';
+import { appSettings } from '@/settings/store';
 import { scriptedClient } from '@/translate/testKit';
 import { LQ_DRAFT_MESSAGES } from './messages';
 
@@ -275,6 +277,31 @@ describe('✦ Draft an LQ: notes grounding (k-0806)', () => {
     const state = store().state;
     expect(state.phase === 'review' && state.review.grounded).toBe(4);
     expect(html()).toContain(EN.groundedInNotes.en(4));
+  });
+
+  it('"Use my notes" off (k-0812): no /ai/ground call, no hints in the pick, no grounding on the write, no line', async () => {
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    try {
+      const { client } = setup([PICK, used(DRAFT()) as never]);
+      let grounds = 0;
+      Object.assign(client, {
+        ground: async () => {
+          grounds += 1;
+          return [{ key: 'request', keyPoints: [{ code: 'J.trade', score: 0.8, notRequired: [] }], mcqTopics: [] }];
+        },
+      });
+      store().open();
+      store().setText('Comparative advantage between two countries');
+      await store().run();
+      expect(grounds).toBe(0);
+      expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
+      expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+      expect(client.requests[1]).not.toHaveProperty('grounding');
+      expect(store().state.phase).toBe('review');
+      expect(html()).not.toContain('data-grounded');
+    } finally {
+      appSettings.reset(NOTES_SETTINGS);
+    }
   });
 
   it('no ground() (the account may not): the pick request is exactly as before and no line shows', async () => {

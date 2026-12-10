@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import type { AiErrorInfo } from '@/ai/types';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
+import { NotesToggle } from '@/components/ai/NotesToggle';
 import { errorActions, runErrorAction } from '@/components/ai/errorActions';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
@@ -70,6 +71,7 @@ function Ask({ m }: { m: M }) {
           <span className="mr-auto flex min-w-0 flex-wrap items-center gap-2">
             <AiStatusChip />
             <CreditEstimate job={lqDraftJob(language === 'bilingual' ? 2 : 1)} />
+            <NotesToggle />
           </span>
           <Button onClick={store.close}>{m.cancel}</Button>
           <Button variant="primary" disabled={short} onClick={() => void store.run()} data-lq-draft-run>

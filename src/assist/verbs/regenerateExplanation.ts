@@ -1,5 +1,5 @@
 import { questionsJob } from '@/ai/credits';
-import { groundedClient, groundingTally } from '@/ai/grounding';
+import { groundingTally } from '@/ai/grounding';
 import type { GroundingAsk } from '@/ai/types';
 import {
   applyExplanations,
@@ -16,6 +16,7 @@ import { editTargetKey } from '@/model/edits';
 import { plain } from '@/model/text';
 import { tagKeyPoints } from '@/questionChat/grounding';
 import type { Side } from '@/model/textSlots';
+import { notesClient } from '@/settings/grounding';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { isPaused } from '../paused';
@@ -175,10 +176,10 @@ export function makeRegenerateExplanationVerb(deps: () => Promise<AnswerDepsResu
       if (!plan) return { kind: 'nothing', summary: m.regenNothing(availability(ctx)?.disabledReason ?? m.regenPickOne) };
       const resolved = await deps();
       if (!resolved.ok) return { kind: 'error', error: resolved.error };
-      // Notes grounding (k-0806): only where the account may; else the client is unchanged.
+      // Notes grounding (k-0806): only where the account may and "Use my notes" is on (k-0812); else the client is unchanged.
       const tally = groundingTally();
       const tags = ctx.worksheet.questions.find((q) => q.id === plan.questionId)?.tags;
-      const runDeps = { ...resolved.deps, client: groundedClient(resolved.deps.client, regenerateGrounding(plan, tags), tally.seen) };
+      const runDeps = { ...resolved.deps, client: notesClient(resolved.deps.client, regenerateGrounding(plan, tags), tally.seen) };
       const outcome = await runAnswers(plan.answers, runDeps, io.signal, ({ done, total }) => io.progress(done, total, m.regenRunning));
       const result = outcome.results.get(plan.answers.chunks[0].targetKeys[0]);
       if (!result) return outcome.fatal ? { kind: 'error', error: outcome.fatal } : { kind: 'nothing', summary: m.regenStopped };
