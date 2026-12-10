@@ -1,4 +1,4 @@
-import type { AiClient, AiFeature, GroundItem, GroundLabels, GroundingAsk, GroundingReceipt, GroundingStatus } from './types';
+import type { AiClient, AiFeature, CompletionRequest, GroundItem, GroundLabels, GroundingAsk, GroundingReceipt, GroundingStatus } from './types';
 
 /**
  * Notes grounding (k-0806, CONTRACT v1.10 §3b; plan k-0803): Mentor's own teaching notes and
@@ -115,20 +115,22 @@ export async function groundAll(client: Pick<AiClient, 'ground'>, items: readonl
 }
 
 /**
- * The same client, with `grounding` added to every `complete` and `stream` request it sends,
- * and each receipt's grounding handed to `seen`. With no `ask` (nothing to search with) it is
+ * The same client, with `grounding` added to every `complete` and `stream` request it sends
+ * (or, given `only`, to those of these features), and each receipt's grounding handed to `seen`. With no `ask` (nothing to search with) it is
  * the client itself. The client drops `grounding` when the account may not use it.
  */
-export function groundedClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void): AiClient {
+export function groundedClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void, only?: readonly AiFeature[]): AiClient {
   if (!ask || !groundingField(ask)) return client;
   const note = <T extends { grounding?: GroundingReceipt }>(res: T): T => {
     if (res.grounding) seen(res.grounding);
     return res;
   };
+  // `only`: just these features' requests carry it (the studio grounds its writing, not its solves or diagrams, k-0819).
+  const wants = (req: CompletionRequest) => !only || (req.feature !== undefined && only.includes(req.feature));
   return {
     ...client,
-    complete: async (req) => note(await client.complete({ ...req, grounding: ask })),
-    ...(client.stream ? { stream: async (req, onText) => note(await client.stream!({ ...req, grounding: ask }, onText)) } : {}),
+    complete: async (req) => (wants(req) ? note(await client.complete({ ...req, grounding: ask })) : client.complete(req)),
+    ...(client.stream ? { stream: async (req, onText) => (wants(req) ? note(await client.stream!({ ...req, grounding: ask }, onText)) : client.stream!(req, onText)) } : {}),
   };
 }
 

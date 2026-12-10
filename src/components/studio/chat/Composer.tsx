@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { studioJob } from '@/ai/credits';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
+import { NotesToggle } from '@/components/ai/NotesToggle';
 import { SlidersIcon } from '@/components/ui/icons';
 import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
@@ -214,7 +215,7 @@ export function Composer({
             title={m.addReferenceTitle}
             onClick={onAddReference}
             disabled={running}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink disabled:opacity-50"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink disabled:opacity-50"
             data-add-reference
           >
             ＋ {m.addReference}
@@ -226,12 +227,15 @@ export function Composer({
             aria-expanded={settingsOpen}
             aria-haspopup="dialog"
             onClick={() => setSettingsOpen((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink"
+            // With "Use my notes" in the row (k-0819) a phone has little room: the summary shortens with "…", never wraps.
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink"
             data-chat-settings
           >
-            <SlidersIcon size={14} /> {m.settingsSummary(count, levelWord, langWord)}
+            <SlidersIcon size={14} /> <span className="min-w-0 truncate">{m.settingsSummary(count, levelWord, langWord)}</span>
           </button>
           <span className="flex-1" />
+          {/* "Use my notes" beside Send, as in Draft this question (k-0812, k-0819); nothing when Mentor offers no notes. */}
+          <NotesToggle className="mr-1" />
           {running ? (
             <button type="button" onClick={onStop} aria-label={m.stop} title={m.stop} className="h-8 w-8 cursor-pointer rounded-lg bg-danger text-[13px] text-white hover:opacity-90" data-chat-stop>
               ■

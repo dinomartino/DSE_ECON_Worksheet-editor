@@ -173,6 +173,12 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   whichNew: { en: 'Write new ones', zh: '擬寫新題目' },
   answeredWhich: { en: (what: string) => `→ ${what}`, zh: (what: string) => `→ ${what}` },
   noteNoReply: { en: (n: number) => `No answer came back about draft ${n}. Try again, or ask it another way.`, zh: (n: number) => `未能取得關於第 ${n} 題的回答。請再試，或換個問法。` },
+  /** Notes grounding (k-0819): the reply's drafts were written with Mentor's note passages. */
+  groundedInNotes: { en: (n: number) => `Grounded in your notes (${n})`, zh: (n: number) => `已參考你的筆記（${n}）` },
+  groundedTitle: {
+    en: 'Written with passages from your teaching notes on DSEcon Mentor. The notes stay on Mentor.',
+    zh: '撰寫時參考了你在 DSEcon Mentor 上的教學筆記。筆記只留在 Mentor。',
+  },
   askRewrite: { en: 'The drafts here were written on the old key point.', zh: '這裏的草稿是按原來的學習要點擬寫的。' },
   rewriteThem: { en: 'Rewrite them', zh: '重寫' },
   keepThem: { en: 'Keep them', zh: '保留' },

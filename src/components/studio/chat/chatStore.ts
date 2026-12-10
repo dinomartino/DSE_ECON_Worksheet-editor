@@ -1,10 +1,13 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
+import { groundingTally } from '@/ai/grounding';
 import type { AiErrorInfo } from '@/ai/types';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
 import { figureLang } from '@/questionStudio/figures';
+import { STUDIO_GROUNDED_FEATURES, studioGrounding } from '@/questionStudio/grounding';
 import type { PastPaperItem } from '@/pastpapers/pack';
+import { notesClient } from '@/settings/grounding';
 import { sidesOf, withReferences, type Compared, type RunInfo, type StudioEnv } from '@/questionStudio/session';
 import { MAX_EXAMPLES, type Refinement, type SourceQuestion, type StudioDeps, type StudioDraft, type StudioOutcome, type StudioRequest } from '@/questionStudio/types';
 import { putPicturesBack } from './chatPictures';
@@ -287,6 +290,20 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       return { deps: client === resolved.deps.client ? resolved.deps : { ...resolved.deps, client }, compared: resolved.compared };
     }
 
+    /**
+     * Notes grounding (k-0819, as Draft this question, k-0806/k-0812): only the drafting requests
+     * (`studio.write`) carry `ask`, only where the account may ground and "Use my notes" is on;
+     * the pick, solve and diagram requests go as before. Off or not offered: the client itself.
+     */
+    const withNotes = (ready: StudioDeps, ask: ReturnType<typeof studioGrounding>, seen: Parameters<typeof notesClient>[2]): StudioDeps => {
+      const client = notesClient(ready.client, ask, seen, STUDIO_GROUNDED_FEATURES);
+      return client === ready.client ? ready : { ...ready, client };
+    };
+    /** The reply was written with this many of Mentor's note passages (the most any of its drafts used). */
+    const noteGrounded = (chatId: string, turnId: string, passages: number) => {
+      if (passages > 0) editTurn(chatId, turnId, (t) => ({ ...t, grounded: Math.max(t.grounded ?? 0, passages) }));
+    };
+
     const record = (info: RunInfo) => {
       try {
         deps.onRun?.(info);
@@ -382,8 +399,9 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       const avoid = (get().chats.find((c) => c.id === chatId)?.drafts ?? []).filter((d) => d.state !== 'rejected').map((d) => d.entry.draft);
       trace(chatId, turnId, () => ({ t: 'request', kind: 'write', request: { ...requestNote(request), avoid: replace ? 0 : avoid.length } }));
       let outcome: StudioOutcome;
+      const tally = groundingTally();
       try {
-        outcome = await deps.engine.write(request, ready.deps, hooksFor(chatId, turnId, count, signal), replace ? [] : avoid);
+        outcome = await deps.engine.write(request, withNotes(ready.deps, studioGrounding(request), tally.seen), hooksFor(chatId, turnId, count, signal), replace ? [] : avoid);
       } catch {
         failTurn(chatId, turnId, aiErrorInfo('badOutput', ready.deps.preset.id));
         return;
@@ -398,6 +416,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         return;
       }
       setStep(chatId, turnId, { kind: 'write', state: 'done', count });
+      noteGrounded(chatId, turnId, tally.passages());
       setStep(chatId, turnId, { kind: 'check', state: 'done' });
       settle(chatId, turnId);
       edit(chatId, (c) => {
@@ -584,8 +603,10 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         const others = chat.drafts.filter((d) => d.id !== draftId && d.state !== 'rejected').map((d) => d.entry.draft);
         trace(chatId, turnId, () => ({ t: 'request', kind: 'refine', request: requestNote(target.entry.request), refinement, target: { no: target.no, id: target.entry.draft.id } }));
         let outcome: StudioOutcome;
+        const tally = groundingTally();
+        const ask = studioGrounding(target.entry.request, refinement.kind === 'change' ? refinement.text : '');
         try {
-          outcome = await deps.engine.refine(target.entry.request, target.entry.draft, refinement, others, ready.deps, hooksFor(chatId, turnId, 1, signal, true));
+          outcome = await deps.engine.refine(target.entry.request, target.entry.draft, refinement, others, withNotes(ready.deps, ask, tally.seen), hooksFor(chatId, turnId, 1, signal, true));
         } catch {
           failTurn(chatId, turnId, aiErrorInfo('badOutput', ready.deps.preset.id));
           return;
@@ -601,6 +622,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         }
         const made = outcome.drafts[0];
         setStep(chatId, turnId, { kind: 'change', state: 'done', draftNo: target.no, how });
+        noteGrounded(chatId, turnId, tally.passages());
         if (!made) continue;
         if (how === 'another') {
           let no = 0;

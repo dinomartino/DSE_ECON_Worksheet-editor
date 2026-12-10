@@ -1,5 +1,5 @@
 import { groundedClient } from '@/ai/grounding';
-import type { AiClient, GroundingAsk, GroundingReceipt, ProviderId } from '@/ai/types';
+import type { AiClient, AiFeature, GroundingAsk, GroundingReceipt, ProviderId } from '@/ai/types';
 import { useAiStatus } from './aiSettings';
 import { mentorSession, useMentorAccount, type MentorState } from './mentorAccount';
 import { appSettings } from './store';
@@ -30,8 +30,9 @@ export async function groundingAllowed(provider: ProviderId): Promise<boolean> {
 
 /**
  * "Use my notes" (k-0812, u-3mwo, u-c6fd): the teacher's own on/off for every use of their notes:
- * the AI writing actions (Draft this question, Modify, Regenerate explanation, Draft an LQ) and
- * the hints in Check syllabus coverage and ✦ Tag topics. On by default, kept on this device. It
+ * the AI writing actions (Draft this question, Modify, Regenerate explanation, Draft an LQ, the
+ * ✦ Write tab's studio drafts, k-0819) and the hints in Check syllabus coverage and ✦ Tag topics.
+ * On by default, kept on this device. It
  * only narrows what Mentor offers: off, no request carries `grounding` and nothing asks
  * `/ai/ground`, so each request is exactly what it was before grounding. Who may ground at all
  * stays Mentor's call (`groundingAllowed`).
@@ -69,10 +70,11 @@ export function useNotesOffered(): boolean {
 
 /**
  * A writing action's client: grounded on `ask` while the teacher wants their notes, the client
- * itself when "Use my notes" is off (nothing added, nothing seen).
+ * itself when "Use my notes" is off (nothing added, nothing seen). `only`: just these features'
+ * requests are grounded (the studio's drafting, k-0819), every other one goes as it is.
  */
-export function notesClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void): AiClient {
-  return notesWanted() ? groundedClient(client, ask, seen) : client;
+export function notesClient(client: AiClient, ask: GroundingAsk | null | undefined, seen: (receipt: GroundingReceipt) => void, only?: readonly AiFeature[]): AiClient {
+  return notesWanted() ? groundedClient(client, ask, seen, only) : client;
 }
 
 /**

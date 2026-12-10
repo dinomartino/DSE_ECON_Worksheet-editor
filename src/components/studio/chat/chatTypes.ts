@@ -85,6 +85,8 @@ export interface AiTurn {
   notes: Note[];
   /** Drafts this reply made or changed, by draft id. */
   draftIds: string[];
+  /** Notes grounding (k-0819): how many of Mentor's note passages the reply was written with; absent = none (an older build ignores it). */
+  grounded?: number;
   error?: AiErrorInfo;
   /** The teacher closed the error's notice: it is not raised again. */
   errorSeen?: boolean;

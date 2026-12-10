@@ -203,6 +203,11 @@ function AiReply({
           ))}
         </ul>
       )}
+      {turn.grounded ? (
+        <p className="mt-1 text-[12px] leading-snug text-ink-subtle" data-grounded={turn.grounded} title={m.groundedTitle}>
+          {m.groundedInNotes(turn.grounded)}
+        </p>
+      ) : null}
       {turn.notes.map((note, i) => (
         <p key={`${note.kind}:${i}`} className={`mt-1 text-ink ${note.kind === 'reply' ? 'whitespace-pre-line' : ''}`} data-note={note.kind}>
           {noteWords(note, m, language, fm)}
