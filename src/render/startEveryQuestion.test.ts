@@ -77,7 +77,7 @@ describe('Start every question on a new page', () => {
     expect(opened(w)).toEqual(['sec', 'stim']);
   });
 
-  it('adds nothing under a New page break, and never makes a blank page of it', () => {
+  it('adds nothing under a page break, and never makes a blank page of it', () => {
     expect(opened(paper([structured('a'), pageBreak(), structured('b'), structured('c')], 'classroom', ON))).toEqual(['c']);
   });
 

@@ -520,7 +520,7 @@ export interface QuestionBase {
    * and the heading, lead-in or source above it travels with it (with any rubric under the
    * heading), so a page never begins under a stranded heading. Stored as `true` or absent.
    * Nothing happens where a page already begins (the first question, or straight under a
-   * New page break). Placement, not content: `contentKey` ignores it, and a copy taken into
+   * page break). Placement, not content: `contentKey` ignores it, and a copy taken into
    * another document leaves it behind (`copyQuestion`).
    */
   startOnNewPage?: boolean;
@@ -1211,7 +1211,7 @@ export interface Worksheet {
    * each want a page of their own (a long-question paper). Stored as `true` or absent, never
    * `false`; off by default, so a saved paper does not move. It asks of each question what its
    * own "Start on a new page" does (§ `render/pageFlow.ts`: the heading, lead-in or source above
-   * travels with it; the first question and one under a New page element open nothing), and a
+   * travels with it; the first question and one under a Page break element open nothing), and a
    * question's own boxes still work beside it. Ignored on a Paper 1, where forty-five MC
    * questions on forty-five pages is never what the switch means.
    */

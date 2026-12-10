@@ -701,7 +701,7 @@ export function worksheetClipboardHtml(
   for (const item of rendered.items) {
     const placed = item.type === 'question' ? item.question : item.layout;
     // A question that asked to start a new page (`startOnNewPage`) carries the same break a
-    // New page element does. A copy has no pages of its own to measure, so the break is
+    // Page break element does. A copy has no pages of its own to measure, so the break is
     // written here, ahead of the item that opens the sheet (the heading that travels with it).
     if (placed.startsPage) parts.push(CLIPBOARD_PAGE_BREAK + CLIPBOARD_MANUAL_BREAK);
     for (const node of placed.nodes) parts.push(html(node));

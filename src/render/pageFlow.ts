@@ -50,8 +50,8 @@ function introduces(element: LayoutElement): boolean {
  *   that opens the run of elements directly above it.
  * - `first`: it (with whatever travels with it) is the first thing on the paper, which opens
  *   the first page already. The masthead above is not a reason to push it to page 2: a title
- *   page is made with a New page element.
- * - `afterBreak`: a New page break stands straight above it, which already starts a page.
+ *   page is made with a Page break element.
+ * - `afterBreak`: a page break stands straight above it, which already starts a page.
  */
 export type StartsPageStatus = 'applies' | 'first' | 'afterBreak';
 
@@ -118,7 +118,7 @@ export function withStartEveryQuestionOnNewPage(worksheet: Worksheet, on: boolea
  * The flow items that must open a sheet because a question that asked to start a page is theirs
  * (itself, or the heading it travels with). The walker stamps `startsPage` on exactly these.
  * `every` is the paper-wide switch (`startsEveryQuestion`): then every question asks, and the
- * same rules (heading travels, the first and one under a New page open nothing) apply to each.
+ * same rules (heading travels, the first and one under a Page break open nothing) apply to each.
  */
 export function sheetOpeners(flow: readonly ResolvedItem[], every = false): Set<number> {
   const openers = new Set<number>();

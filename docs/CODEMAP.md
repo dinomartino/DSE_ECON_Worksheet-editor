@@ -142,7 +142,7 @@ Invariants:
   `scripts/question-gap-verify.mjs`
 - `src/render/pageFlow.ts:sheetStart` · `:sheetOpeners` · `:startsPageStatus` · `:isKeptWhole` — what a question asks of its page:
   `QuestionBase.startOnNewPage` (a sheet opens at the question, or at the heading, lead-in or source that opens the run of
-  elements above it, with a rubric under the heading; never for the first question or straight under a New page element) and
+  elements above it, with a rubric under the heading; never for the first question or straight under a Page break element) and
   `keepOnOnePage` (a structured question the paginator offers no break inside; an MC and a Paper 1's questions are kept whole
   already, `isKeptWhole`). The walker stamps `RenderedQuestion.startsPage` · `:keptTogether` · `RenderedLayout.startsPage` and
   leaves no gap above what opens a sheet; `src/components/preview/flowFlags.ts:startsSheetOf` · `:keptTogetherOf` hand them

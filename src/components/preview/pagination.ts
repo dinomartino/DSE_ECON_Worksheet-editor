@@ -333,7 +333,7 @@ export function packPages<T extends PackItem>(
    * end exactly at a boundary, Word emits no sheet for it, and showing one would have
    * the preview disagree with the export about how long the document is.
    *
-   * A page a teacher explicitly *added* is different. Adding "New page" and seeing the
+   * A page a teacher explicitly *added* is different. Adding "Page break" and seeing the
    * document not change is the preview reporting that the element was never inserted,
    * and the natural response is to add it again — so the flow ends up carrying several
    * breaks nobody wanted. The element exists in the model, the .docx will contain its

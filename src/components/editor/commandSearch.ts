@@ -1,6 +1,6 @@
 /**
  * ⌘K's search (k-0201): a teacher's words against every command's name in both languages,
- * where it lives, and the Word words for it ("page break" finds New page). Pure, so the
+ * where it lives, and the Word words for it ("page break" finds Page break). Pure, so the
  * ranking is tested without a page.
  */
 

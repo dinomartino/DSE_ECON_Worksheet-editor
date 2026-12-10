@@ -7,7 +7,7 @@ export const LAYOUT_KIND_MESSAGES = defineMessages({
   text: { en: 'Text', zh: '文字' },
   spacer: { en: 'Blank space', zh: '留白' },
   divider: { en: 'Divider', zh: '分隔線' },
-  pageBreak: { en: 'New page', zh: '新頁面' },
+  pageBreak: { en: 'Page break', zh: '分頁' },
   answerLines: { en: 'Answer lines', zh: '答題線' },
   answerSpace: { en: 'Answer space', zh: '答題空間' },
   partHeader: { en: 'Part header', zh: '分部標題' },

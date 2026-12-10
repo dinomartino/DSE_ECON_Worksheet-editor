@@ -217,7 +217,7 @@ export const LAYOUT_NAME: Record<LayoutElement['kind'], string> = {
   text: 'Text',
   spacer: 'Blank space',
   divider: 'Divider',
-  pageBreak: 'New page',
+  pageBreak: 'Page break',
   answerLines: 'Answer lines',
   answerSpace: 'Answer space',
   partHeader: 'Part header',

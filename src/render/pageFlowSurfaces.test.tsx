@@ -73,7 +73,7 @@ const keyOf = (item: RenderedItem) => (item.type === 'question' ? item.question.
  */
 function startsOf(worksheet: Worksheet, mode: OutputMode = EN, each = 30) {
   const blocks: PackItem[] = renderWorksheet(worksheet, mode).items.map((item) => {
-    // A New page element is a forced break that takes no room, as `Preview` packs it.
+    // A Page break element is a forced break that takes no room, as `Preview` packs it.
     const manual = item.type === 'layout' && item.layout.nodes.some((node) => node.kind === 'pageBreak');
     return {
       key: keyOf(item),
@@ -201,7 +201,7 @@ describe('a heading that travels with the question', () => {
 });
 
 describe('where the page already begins', () => {
-  it('writes one break under a New page break, the element’s own', () => {
+  it('writes one break under a page break, the element’s own', () => {
     const w = paper([structured('a'), pageBreak(), structured('b', { startOnNewPage: true })]);
     expect(count(worksheetClipboardHtml(w, EN), CLIPBOARD_PAGE_BREAK)).toBe(1);
     // The element's break is in the file; the paginator opens no second sheet for the question.

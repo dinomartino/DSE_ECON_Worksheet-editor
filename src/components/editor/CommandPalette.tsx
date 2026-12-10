@@ -18,7 +18,7 @@ import { isImeKeydown } from '@/components/ui/ime';
 /**
  * ⌘K / Ctrl+K, and the 🔍 in the top bar for a touch screen (k-0201): one box that finds every
  * insert, Setup setting, export and view by its name in either language or by Word's word
- * for it ("page break" → New page, "font" → Setup › Fonts). Enter or a click runs it.
+ * for it ("page break" → Page break, "font" → Setup › Fonts). Enter or a click runs it.
  */
 
 export const useCommandPalette = create<{ open: boolean }>(() => ({ open: false }));

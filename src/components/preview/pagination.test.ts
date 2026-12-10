@@ -66,7 +66,7 @@ describe('packing the flow onto sheets', () => {
 
   it('keeps a trailing page that a manual break opened', () => {
     /*
-     * The reported bug: adding "New page" with nothing after it changed nothing on
+     * The reported bug: adding "Page break" with nothing after it changed nothing on
      * screen, so the page looked like it had not been added — and the natural next
      * move is to add it again.
      */
@@ -90,7 +90,7 @@ describe('packing the flow onto sheets', () => {
   });
 
   it('gives each of two trailing breaks its own page', () => {
-    // Two "New page" clicks mean two pages. Absorbing the second into the first would
+    // Two "Page break" clicks mean two pages. Absorbing the second into the first would
     // both hide a page the teacher asked for and leave its break with no sheet to
     // name it, so the rail could neither move nor delete it.
     const { pages, openedBy } = pack([item('q1'), brk('b1'), brk('b2')]);

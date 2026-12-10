@@ -83,7 +83,7 @@ export const PREVIEW_MESSAGES = defineMessages({
   layoutText: { en: 'Text', zh: '文字' },
   layoutSpacer: { en: 'Blank space', zh: '空白' },
   layoutDivider: { en: 'Divider', zh: '分隔線' },
-  layoutPageBreak: { en: 'New page', zh: '新頁' },
+  layoutPageBreak: { en: 'Page break', zh: '分頁' },
   layoutAnswerLines: { en: 'Answer lines', zh: '答題線' },
   layoutAnswerSpace: { en: 'Answer space', zh: '答題空間' },
   layoutPartHeader: { en: 'Part header', zh: '分部標題' },

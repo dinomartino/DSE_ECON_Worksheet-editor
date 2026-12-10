@@ -191,20 +191,20 @@ describe('where a question that starts a page opens its sheet', () => {
     expect(startsPageStatus(w, 'a')).toBe('first');
   });
 
-  it('does not push the first question off the title page: a title page is a New page element', () => {
+  it('does not push the first question off the title page: a title page is a Page break element', () => {
     const w = paper([structured('a', { startOnNewPage: true })], base(), { title: bi('A worksheet', ''), instructions: bi('Answer all.', '') });
     expect(openersOf(w)).toEqual([]);
     const rendered = renderWorksheet(w, EN);
     expect(rendered.items.some((item) => (item.type === 'question' ? item.question.startsPage : item.layout.startsPage))).toBe(false);
   });
 
-  it('adds nothing under a New page break, which already starts a page', () => {
+  it('adds nothing under a page break, which already starts a page', () => {
     const w = paper([structured('a'), pageBreak(), structured('b', { startOnNewPage: true })]);
     expect(openersOf(w)).toEqual([]);
     expect(startsPageStatus(w, 'b')).toBe('afterBreak');
   });
 
-  it('adds nothing for a heading that sits under a New page break either', () => {
+  it('adds nothing for a heading that sits under a page break either', () => {
     const w = paper([structured('a'), pageBreak(), section(), structured('b', { startOnNewPage: true })]);
     expect(openersOf(w)).toEqual([]);
     expect(startsPageStatus(w, 'b')).toBe('afterBreak');

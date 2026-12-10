@@ -62,6 +62,6 @@ export const ADD_RAIL_MESSAGES = defineMessages({
   spacerHint: { en: '留白', zh: '空白位置' },
   divider: { en: 'Divider', zh: '分隔線' },
   dividerHint: { en: '分隔線', zh: '一條分隔線' },
-  pageBreak: { en: 'New page', zh: '新頁面' },
+  pageBreak: { en: 'Page break', zh: '分頁' },
   pageBreakHint: { en: 'start a new page · 分頁', zh: '開始新的一頁' },
 });
