@@ -19,7 +19,7 @@ export interface KdfSettings {
 
 export const KDF_FLOOR = { memoryKiB: 65_536, passes: 3 } as const;
 export const KDF_CEILING = { memoryKiB: 1_048_576, passes: 16, maxLanes: 16 } as const;
-/** Provisional default for new wraps (§ 4.3; frozen only after phase 2's measurements). */
+/** The settings of every new password wrap (§ 4.3): frozen 2026-12-10 from phase 2's timing (u-q6g4). */
 export const DEFAULT_KDF_SETTINGS: KdfSettings = { memoryKiB: 262_144, passes: 3, lanes: 4 };
 export const MAX_PASSWORD_BYTES = 1024;
 export const MIN_NEW_PASSWORD_CODE_POINTS = 15;

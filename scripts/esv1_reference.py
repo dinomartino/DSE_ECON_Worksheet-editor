@@ -83,7 +83,7 @@ ARGON2_MAX_M_KIB = 1024 * 1024  # 1 GiB: a hostile server must not make a school
 ARGON2_MAX_T = 16
 ARGON2_MIN_P = 1
 ARGON2_MAX_P = 16
-ARGON2_DEFAULT = (256 * 1024, 3, 4)  # provisional (m KiB, t, p): frozen after phase 2 timing
+ARGON2_DEFAULT = (256 * 1024, 3, 4)  # (m KiB, t, p): frozen 2026-12-10 after phase 2's timing (u-q6g4)
 SALT_LEN = 32
 
 PASSWORD_MAX_BYTES = 1024

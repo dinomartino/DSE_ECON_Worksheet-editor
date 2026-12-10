@@ -1,7 +1,7 @@
 //! Times Argon2id at esv1's settings with the app's own code (k-0814).
 //!
-//! `cargo run --release` in this folder. It measures, it decides nothing: the default stays
-//! provisional (spec § 4.3) until the user picks it from these numbers.
+//! `cargo run --release` in this folder. It measures, it decides nothing: the default (spec § 4.3)
+//! was frozen from these numbers on 2026-12-10 (u-q6g4).
 //!
 //! Each setting runs in a fresh child process of this program (`--one`): one warm-up hash, then
 //! `--runs` timed hashes (default 3); it prints the fastest, the median and that process's peak
@@ -21,7 +21,7 @@ use vault::password::{argon2id, KdfSettings, DEFAULT_SETTINGS};
 const ROWS: &[(&str, u32, u32, u32)] = &[
     ("floor (refused below)", 65_536, 3, 4),
     ("", 131_072, 3, 4),
-    ("provisional default", 262_144, 3, 4),
+    ("the default (frozen)", 262_144, 3, 4),
     ("default, 1 lane", 262_144, 3, 1),
     ("", 524_288, 3, 4),
     ("", 524_288, 4, 4),
@@ -87,7 +87,7 @@ fn main() {
     println!("esv1 Argon2id timing (Rust, the app's vault code; argon2 0.6.0 with threads)");
     println!("OS {} / {}, {} logical CPUs, {runs} timed runs each", std::env::consts::OS, std::env::consts::ARCH,
         std::thread::available_parallelism().map_or(0, |n| n.get()));
-    println!("Provisional default in the code: {} MiB, t={}, p={}", DEFAULT_SETTINGS.memory_kib / 1024, DEFAULT_SETTINGS.passes, DEFAULT_SETTINGS.lanes);
+    println!("Default in the code (frozen, spec § 4.3): {} MiB, t={}, p={}", DEFAULT_SETTINGS.memory_kib / 1024, DEFAULT_SETTINGS.passes, DEFAULT_SETTINGS.lanes);
     println!();
     println!("| memory | passes | lanes | fastest | median | peak memory | note |");
     println!("|---|---|---|---|---|---|---|");

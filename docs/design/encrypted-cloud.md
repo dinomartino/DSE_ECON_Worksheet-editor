@@ -6,8 +6,9 @@ reasons: the k-0804 notes (outside the repo: `PLAN.md` § 2–§ 4, § 8, § 10,
 reference implementation that produced the vectors is `scripts/esv1_reference.py` (a phase 2 seed, not app
 code); the frozen vectors are in `vectors/esv1/`.
 
-**Provisional until phase 2:** the default Argon2id memory, passes and lanes (§ 4.3). Everything else is
-fixed for format version 1.
+**Frozen 2026-12-10 with the user's pick (u-q6g4, "1. go for recommendation"):** the default Argon2id
+settings for new wraps, 256 MiB, 3 passes, 4 lanes (§ 4.3), after phase 2's timing. They were the last
+open part, so all of format version 1 is now fixed.
 
 **Amended 2026-12-10 with the user's OK (u-u9f9, "OK spec fix"; found in phase 2, k-0814):** reader rules
 only, no byte of any record, object or index changes, so this is still format version 1. § 8.5's chain walk
@@ -329,12 +330,12 @@ computers, starting over) (PLAN R5).
 |---|---|---|---|
 | **Floor** (refused below: `weak_kdf_settings`) | 65,536 (64 MiB) | 3 | — |
 | **Ceiling** (refused above: `kdf_settings_out_of_range`) | 1,048,576 (1 GiB) | 16 | 1 to 16 |
-| **Provisional default** for new wraps | 262,144 (256 MiB) | 3 | 4 |
+| **Default** for new wraps (frozen 2026-12-10, u-q6g4) | 262,144 (256 MiB) | 3 | 4 |
 
 - The floor is RFC 9106's SECOND RECOMMENDED option (§ 4 step 2 and § 7.4: t=3, 64 MiB), as PLAN § 3.6
   set it. OWASP's lower floor (19 MiB, t=2) is not esv1's. Settings below the floor are refused **before**
   Argon2id runs, so a hostile server can't even make a computer compute a weak hash.
-- The ceiling (1 GiB, 4× the provisional default) exists so a hostile server can't make a computer allocate
+- The ceiling (1 GiB, 4× the default) exists so a hostile server can't make a computer allocate
   without limit: RFC 9106's FIRST RECOMMENDED 2 GiB would swap or fail on the 4–8 GB laptops schools buy.
   16 passes keeps the worst case to tens of seconds. Lanes have no floor beyond RFC 9106's 1; lanes outside
   1–16 are `kdf_settings_out_of_range`. A record both below the floor and above the ceiling (32 MiB with
@@ -345,10 +346,13 @@ computers, starting over) (PLAN R5).
   multithreaded implementation finish up to four times sooner, which buys more memory for the same wait. A
   single-threaded implementation (hash-wasm in a browser) computes the 4 lanes one after another and gets
   the same result in the same time as p = 1.
-- **Provisional**: phase 2 measures time and memory on the slowest Mac and Windows laptops available, aiming
-  at about one second, then freezes the default here. Only the default for *new* wraps moves; the floor and
-  ceiling are fixed, and every wrap carries its own settings, so wraps made before or after the freeze keep
-  opening.
+- **Frozen 2026-12-10** (the user's pick, u-q6g4; numbers in `docs/design/argon2-timing.md`). Phase 2
+  measured 256 MiB, 3 passes, 4 lanes at 0.10 s on a 10-core Apple silicon Mac and 0.18 s on a server. It
+  estimated about 0.5 s on a 2015–2017 Intel MacBook and about 0.8 s on a low-end Windows laptop, inside the
+  one-second aim. New password wraps use these settings. Only the default was
+  ever open: the floor and ceiling are fixed, and every wrap carries its own settings, so a wrap with other
+  settings within them still opens. `password-wrap.json`'s `provisional-default-256MiB` (named before the
+  freeze) is a wrap at exactly this default.
 - Writers SHOULD choose `t > log₂(m × 1024) − 26`: RFC 9106 § 7.2 says this many passes completely prevents
   the [AB16] trade-offs (stated for Argon2i; Argon2id's first half-pass is Argon2i). 256 MiB needs t ≥ 3;
   1 GiB would need t ≥ 5.

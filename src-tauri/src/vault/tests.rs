@@ -278,6 +278,40 @@ fn password_wraps() {
     }
 }
 
+/// § 4.3's default for new wraps, frozen 2026-12-10 (u-q6g4): 256 MiB, 3 passes, 4 lanes. It is the
+/// settings of the frozen vector `provisional-default-256MiB` (named before the freeze), passes the
+/// floor and ceiling and RFC 9106 § 7.2's pass rule, and a wrap sealed with it opens. One step below
+/// the floor on either axis is still refused before Argon2id.
+#[test]
+fn default_settings_are_frozen() {
+    let def = password::DEFAULT_SETTINGS;
+    assert_eq!(def, KdfSettings { memory_kib: 262_144, passes: 3, lanes: 4 });
+    assert_eq!(password::check_settings(def), Ok(()));
+    assert!(i64::from(def.passes) > i64::from((u64::from(def.memory_kib) * 1024).ilog2()) - 26, "RFC 9106 § 7.2");
+
+    let d = load("password-wrap.json");
+    let c = common(&d);
+    let v = d["valid"].as_array().unwrap().iter().find(|v| s(&v["name"]) == "provisional-default-256MiB").expect("default vector");
+    let record = hex(&v["recordHex"]);
+    let mut want = Vec::new();
+    for n in [def.memory_kib, def.passes, def.lanes] {
+        want.extend_from_slice(&n.to_be_bytes());
+    }
+    assert_eq!(record[28..40], want[..], "the vector's m, t, p are the default");
+
+    let pw = password::password_text("correct horse battery staple 2026").unwrap();
+    let vk = Key32([7u8; 32]);
+    let (sealed, _) = password::seal_password_wrap(&pw, &c.vault, 1, def, &vk).unwrap();
+    assert_eq!(sealed[28..40], want[..]);
+    let got = password::open_password_wrap(&sealed, "correct horse battery staple 2026", &c.vault, 1).unwrap();
+    assert_eq!(got.vk.as_bytes(), vk.as_bytes());
+
+    for weaker in [KdfSettings { memory_kib: 65_535, ..def }, KdfSettings { passes: 2, ..def }] {
+        assert_eq!(password::check_settings(weaker), Err(VaultError::WeakKdfSettings), "{weaker:?}");
+        assert_eq!(password::seal_password_wrap(&pw, &c.vault, 1, weaker, &vk).map(|_| ()), Err(VaultError::WeakKdfSettings), "{weaker:?}");
+    }
+}
+
 // ---------------------------------------------------------------- backup-code.json
 
 #[test]

@@ -72,7 +72,8 @@ pub const FLOOR_PASSES: u32 = 3;
 pub const CEILING_MEMORY_KIB: u32 = 1_048_576;
 pub const CEILING_PASSES: u32 = 16;
 pub const MAX_LANES: u32 = 16;
-/// Provisional until the phase 2 timing is decided by the user (§ 4.3).
+/// The settings of every new password wrap (§ 4.3): frozen 2026-12-10 from phase 2's timing, the
+/// user's pick (u-q6g4). Records with other settings within the floor and ceiling still open.
 pub const DEFAULT_SETTINGS: KdfSettings = KdfSettings { memory_kib: 262_144, passes: 3, lanes: 4 };
 
 /// § 4.3 / § 4.5 step 6, before any Argon2id: the floor first, then the ceiling and lanes.

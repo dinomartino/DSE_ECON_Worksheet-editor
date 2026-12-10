@@ -843,7 +843,7 @@ The spec is `docs/design/encrypted-cloud.md` (frozen vectors `vectors/esv1/`, ge
 Invariants:
 - The vectors and the spec are frozen: an implementation that disagrees is wrong (or the spec is, which is a new format version). The JSON nesting limit (no value deeper than 64) is in the spec (§ 8.2) and pinned by tests in all three.
 - Randomness only from the OS (`getrandom`, `crypto.getRandomValues`): `src/vault/noMathRandom.test.ts`.
-- `DEFAULT_SETTINGS` is provisional until the user picks it from the timing (spec § 4.3).
+- `DEFAULT_SETTINGS` (256 MiB, 3 passes, 4 lanes) is frozen (spec § 4.3, 2026-12-10, u-q6g4); tests pin it to the `provisional-default-256MiB` vector in all three implementations.
 - The chain walk never trusts an object's header generation to skip the check: `lastGeneration` bounds it (spec § 8.5, amended 2026-12-10, u-u9f9); `vectors/esv1/index-walk.json` (generator `scripts/esv1_walk_vectors.py`) pins it in all three.
 
 ## import — Import from Word or PDF (D1), the engine

@@ -5,7 +5,8 @@ docs/design/encrypted-cloud.md § 4.3), for computers without Rust (a Windows la
 It times the reference C implementation of Argon2 through argon2-cffi, which, like the
 app, computes the 4 lanes on threads. On Zo it came within about 30 % of the app's Rust
 code, usually a little faster (scripts/argon2-timing/, docs/design/argon2-timing.md), so its
-numbers stand in for the app's, slightly on the fast side. It measures, it decides nothing: the default stays provisional until the user picks it.
+numbers stand in for the app's, slightly on the fast side. It measures, it decides nothing: the default (spec § 4.3) was frozen from these numbers on
+2026-12-10 (u-q6g4).
 
     python -m pip install argon2-cffi
     python scripts/argon2-timing.py            (add --runs 5 for more runs, --quick for ≤ 256 MiB)
@@ -30,7 +31,7 @@ except ImportError:
 ROWS = [
     ("floor (refused below)", 65_536, 3, 4),
     ("", 131_072, 3, 4),
-    ("provisional default", 262_144, 3, 4),
+    ("the default (frozen)", 262_144, 3, 4),
     ("default, 1 lane", 262_144, 3, 1),
     ("", 524_288, 3, 4),
     ("", 524_288, 4, 4),

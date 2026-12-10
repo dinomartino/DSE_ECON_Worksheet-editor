@@ -1,11 +1,10 @@
 # Argon2id timing for the Cloud storage password (k-0814)
 
-The spec (`docs/design/encrypted-cloud.md` § 4.3) leaves the **default** Argon2id settings for new
-password wraps provisional (256 MiB, 3 passes, 4 lanes) until they are measured on the slowest
-computers teachers use, aiming at about one second. The floor (64 MiB, 3 passes) and the ceiling
-(1 GiB, 16 passes, 1–16 lanes) are fixed and don't move. These tools only **measure**; the user
-picks the default from the numbers, and that choice is a spec edit of § 4.3 plus
-`DEFAULT_SETTINGS` in `src-tauri/src/vault/password.rs`.
+**Decided 2026-12-10: the default is frozen at 256 MiB, 3 passes, 4 lanes** (the user's pick of option 1
+below, u-q6g4; spec `docs/design/encrypted-cloud.md` § 4.3 and `DEFAULT_SETTINGS` in
+`src-tauri/src/vault/password.rs`, `DEFAULT_KDF_SETTINGS` in `src/vault/password.ts`). The floor (64 MiB,
+3 passes) and the ceiling (1 GiB, 16 passes, 1–16 lanes) were fixed all along. This page keeps the
+measurements and the options it was picked from; the tools still work for checking a new computer.
 
 Two tools print the same table:
 
@@ -106,13 +105,13 @@ estimated:
 A Windows run (steps below) replaces the last column with a measurement. A 4-core budget chip
 (Intel N100 class) would land between the two estimated columns.
 
-## Options for the default (the user picks; § 4.3 and `DEFAULT_SETTINGS` change only then)
+## Options for the default (the user picked 1, 2026-12-10, u-q6g4)
 
 The wait comes only when the password is typed: setting up a computer, the 30-day "Check you still
 remember it", and changing the password. A set-up computer keeps its key in the keychain and doesn't
 hash at launch, unless "Ask for my password when the app opens" is on (shared computers, PLAN § 3.1).
 
-1. **Keep 256 MiB, 3 passes, 4 lanes** (the provisional default). About 0.5 s on an older Intel
+1. **Keep 256 MiB, 3 passes, 4 lanes** (the provisional default; picked). About 0.5 s on an older Intel
    MacBook and about 1 s on a cheap Windows laptop, well inside the one-second aim. 256 MiB is easy
    to spare on a 4 GB laptop.
 2. **512 MiB, 4 passes, 4 lanes.** Each password guess costs an attacker about 2.7× more. But about
@@ -121,8 +120,7 @@ hash at launch, unless "Ask for my password when the app opens" is on (shared co
 3. **128 MiB, 3 passes, 4 lanes.** Twice as quick, but half the cost to an attacker. Worth it only
    if a real Windows run shows the default taking over about 2 s.
 
-A one-off Windows run (steps below) would turn the cheap-laptop estimate into a measurement before
-the choice is frozen.
+A one-off Windows run (steps below) would still turn the cheap-laptop estimate into a measurement.
 
 ## On the slowest Mac
 

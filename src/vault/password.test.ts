@@ -5,6 +5,7 @@ import { toHex } from './bytes';
 import {
   checkKdfSettings,
   checkNewPassword,
+  DEFAULT_KDF_SETTINGS,
   openPasswordWrap,
   passwordBytes,
   passwordUnlockProof,
@@ -186,6 +187,43 @@ describe('password text and settings rules (spec § 4.1 to § 4.3)', () => {
       'weak_kdf_settings',
     );
   });
+});
+
+// § 4.3's default for new wraps, frozen 2026-12-10 (u-q6g4).
+describe('the frozen default settings (spec § 4.3)', () => {
+  const settingsBytes = (s: Settings) => {
+    const b = new Uint8Array(12);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0, s.memoryKiB);
+    dv.setUint32(4, s.passes);
+    dv.setUint32(8, s.lanes);
+    return toHex(b);
+  };
+
+  it('are 256 MiB, 3 passes, 4 lanes: the frozen default vector, inside floor and ceiling, RFC 9106 § 7.2', () => {
+    expect(DEFAULT_KDF_SETTINGS).toEqual({ memoryKiB: 262_144, passes: 3, lanes: 4 });
+    expect(() => checkKdfSettings(DEFAULT_KDF_SETTINGS)).not.toThrow();
+    expect(DEFAULT_KDF_SETTINGS.passes).toBeGreaterThan(Math.log2(DEFAULT_KDF_SETTINGS.memoryKiB * 1024) - 26);
+    const r = v.valid.find((x) => x.name === 'provisional-default-256MiB')!;
+    expect(r.settings).toEqual(DEFAULT_KDF_SETTINGS);
+    expect(r.recordHex.slice(56, 80)).toBe(settingsBytes(DEFAULT_KDF_SETTINGS));
+  });
+
+  it('one step below the floor from the default is refused before Argon2id', async () => {
+    await expectCode(() => checkKdfSettings({ ...DEFAULT_KDF_SETTINGS, memoryKiB: 65_535 }), 'weak_kdf_settings');
+    await expectCode(() => checkKdfSettings({ ...DEFAULT_KDF_SETTINGS, passes: 2 }), 'weak_kdf_settings');
+  });
+
+  // Argon2id at 256 MiB twice in JavaScript (about 3 s): the full lane only.
+  if (FULL) it('a wrap sealed without settings carries the default and opens', async () => {
+    const vk = new Uint8Array(32).fill(7);
+    const vaultId = hex(v.vaultIdHex);
+    const sealed = await sealPasswordWrap({ password: 'correct horse battery staple 2026', vk, vaultId, generation: 1 });
+    expect(toHex(sealed.record.slice(28, 40))).toBe(settingsBytes(DEFAULT_KDF_SETTINGS));
+    const got = await openPasswordWrap({ record: sealed.record, password: 'correct horse battery staple 2026', vaultId, minGeneration: 1 });
+    expect(toHex(got.vk)).toBe(toHex(vk));
+    expect(got.settings).toEqual(DEFAULT_KDF_SETTINGS);
+  }, 60_000);
 });
 
 describe('Argon2id library check (RFC 9106 § 5.3)', () => {

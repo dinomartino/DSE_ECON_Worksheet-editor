@@ -39,6 +39,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
@@ -275,6 +276,9 @@ def password_strength(text):
 
 FLOOR_M, FLOOR_T = 65536, 3
 CEIL_M, CEIL_T, MIN_P, MAX_P = 1048576, 16, 1, 16
+# 4.3's default for new wraps, frozen 2026-12-10 (u-q6g4). This decrypter makes no wraps; verify
+# checks that the vector at the default carries it and that it obeys 4.3's rules.
+DEFAULT_M, DEFAULT_T, DEFAULT_P = 262144, 3, 4
 
 
 def _header_checks(rec, magic, length, version_pos=4):
@@ -925,6 +929,13 @@ def verify_password(d):
                                m=s["memoryKiB"], t=s["passes"], p=s["lanes"],
                                salt=rec[40:72], iv=rec[104:116])
         t.check(it["name"] + " re-seals byte for byte", resealed == rec, "same bytes", "differ")
+    d_ok = (FLOOR_M <= DEFAULT_M <= CEIL_M and FLOOR_T <= DEFAULT_T <= CEIL_T and MIN_P <= DEFAULT_P <= MAX_P
+            and DEFAULT_T > math.log2(DEFAULT_M * 1024) - 26)
+    t.check("default settings within floor, ceiling and RFC 9106 7.2", d_ok, True, d_ok)
+    dv = [it for it in v["valid"] if it["name"] == "provisional-default-256MiB"]
+    got = dv and _hexb(dv[0]["recordHex"])[28:40]
+    want = b"".join(n.to_bytes(4, "big") for n in (DEFAULT_M, DEFAULT_T, DEFAULT_P))
+    t.check("provisional-default-256MiB carries the frozen default", got == want, want.hex(), got and got.hex())
     for it in v["mustFail"]:
         if "passwordUtf16Hex" in it:
             pw = _hexb(it["passwordUtf16Hex"]).decode("utf-16-be", "surrogatepass")
