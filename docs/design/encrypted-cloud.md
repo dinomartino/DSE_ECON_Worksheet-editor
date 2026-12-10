@@ -932,8 +932,8 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 2. A new VK, `g + 1`; a new DK for every object and the index; new object ids (they come from VK).
 3. Every paper, the index and every computer name re-sealed and uploaded (staged on Mentor), the index at
    `revision + 1` with `prev` chained to the last old index, `generation` and `minGeneration` = `g + 1`.
-4. **A new Cloud storage password, always, and a new backup code (or none) if one existed.** This goes
-   beyond the plan for the stolen-computer case, which kept the password: if the new generation's wraps
+4. **A new Cloud storage password, always, and a new backup code (or none) if one existed.** Agreed by the
+   user on 2026-12-10, also for the stolen-computer case, where the plan had kept the password: if the new generation's wraps
    open with the *same* password or code as the old ones, a hostile server that kept the old wraps can hand
    a *new* computer the old generation's wrap. That computer unlocks the old VK with what the teacher
    types, sees no newer index (the server hides it), and seals new work under keys the thief already has.
@@ -974,7 +974,7 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 | Crash recovery | a pending commit saved before every swap; anything else under my id is `index_foreign_writer` | catches cloned computers (§ 8.3, § 8.7) |
 | Index state and sync base | live and die together; no state = first sync with no base | an old index can't trash papers (§ 8.7) |
 | Index tombstones | may be dropped after 90 days | bounded index; the late computer trashes a deleted paper, which is right |
-| Full key change | fresh website sign-in; **always a new password, and a new code if one existed** (plan: the stolen-computer case kept the password) | defeats the old-wrap replay to a new computer (§ 11.3). **The user may veto the new password for the stolen-computer case**; without it, § 13 item 3 gets worse |
+| Full key change | fresh website sign-in; **always a new password, and a new code if one existed**, also after a stolen computer (the plan had kept the password there) | defeats the old-wrap replay to a new computer (§ 11.3). **Agreed by the user on 2026-12-10** |
 | Failed decryptions | a sync run stops after 3 `auth_failed` / `commit_mismatch` | SP 800-38D Appendix B (§ 2.4) |
 | Proof key | sent once per generation, sealed at rest; requests carry an HMAC | never a bearer value (§ 3.5); exact framing in phase 3 |
 
