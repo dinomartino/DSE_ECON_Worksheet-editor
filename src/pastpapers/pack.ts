@@ -3,9 +3,9 @@ import { stimuliServing } from '@/library/stimuli';
 import { migrate } from '@/model/migrations';
 import { plain } from '@/model/text';
 import { isTopicCode, stringTags } from '@/model/topics';
-import { addViewCode } from '@/model/mcqView';
-import { questionTagSlots } from '@/model/tagSlots';
-import { mcqTag, mcqTopic } from '@/model/topicSchemes';
+import { addViewCode, mcqCovers, viewCodesOf } from '@/model/mcqView';
+import { questionTagSlots, tagStateOf, withTagState } from '@/model/tagSlots';
+import { lqTag, lqTopic, mcqTag, mcqTopic } from '@/model/topicSchemes';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import type { BiText, ContentBlock, LanguageMode, LayoutElement, McqQuestion, Question, QuestionPart, StructuredQuestion, TableBlock, Worksheet } from '@/model/types';
 import { questionMarks } from '@/model/marks';
@@ -454,6 +454,27 @@ export function withMcqTopicTag<Q extends Question>(question: Q, topicId: string
   return next.length === tags.length ? question : { ...question, tags: [...next, ...(Array.isArray(question.tags) ? question.tags.filter((tag) => typeof tag !== 'string') : [])] };
 }
 
+/**
+ * A long question of a bank LQ topic says so (k-0841), as an MC question says its MCQ topic:
+ * each list of topics it carries (a part's, else the question's) that its EDB codes alone do
+ * not file under that LQ topic gains `@lq:<topic id>` (a Tax excerpt's 'I.fiscal' is shared
+ * with Fiscal/Monetary Policies). Only a list whose codes the topic covers; in memory only, so
+ * every copy taken out is filed exactly and the file is never changed.
+ */
+export function withLqTopicTag<Q extends Question>(question: Q, topicId: string): Q {
+  const topic = lqTopic(topicId);
+  if (!topic) return question;
+  const code = lqTag(topic.key);
+  const tagged = (list: string[]): string[] =>
+    !viewCodesOf(list, 'lq').includes(code) && list.some((tag) => isTopicCode(tag) && mcqCovers(topic, tag, 'lq')) ? [...list, code] : list;
+  const state = tagStateOf(question);
+  const slots = state.slots.map((slot) => (slot.own ? { ...slot, own: tagged(slot.own) } : slot));
+  const ownTagged = state.slots.some((slot, index) => slot.own !== slots[index].own);
+  const tags = state.slots.length === 0 || !state.slots.some((slot) => slot.own) ? tagged(state.tags) : state.tags;
+  if (!ownTagged && tags === state.tags) return question;
+  return withTagState(question, { tags, slots });
+}
+
 export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefined {
   let doc: Worksheet;
   try {
@@ -469,10 +490,10 @@ export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefin
   // column: a table that fits there fits in any paper a teacher copies it into.
   const page = pageMetricsOf(doc);
   const metrics = { ...page, textWidth: Math.min(page.textWidth, DEFAULT_PAGE_METRICS.textWidth) };
-  // A long question's topics are per part (`parts[].tags`): no `@mcq:` view tag for it.
+  // A long question's topics are per part (`parts[].tags`): its LQ topic's `@lq:` tag goes there (k-0841).
   const fitted = known.map((question) => {
     const sized = withFittedTables(question, metrics);
-    return entry.kind === 'lq' ? sized : withMcqTopicTag(sized, entry.id);
+    return entry.kind === 'lq' ? withLqTopicTag(sized, packTopicId(entry)) : withMcqTopicTag(sized, entry.id);
   });
   const skipped = doc.questions.length - known.length;
   doc = {

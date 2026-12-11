@@ -75,7 +75,7 @@ describe('railSections', () => {
     expect(sections.map((s) => [s.key, s.label, s.entries.map((e) => e.group.rootId)])).toEqual([
       ['@mcq:elasticity', 'Elasticity', ['ped', 'ped2']],
       ['@mcq:consumer-producer-surplus', 'Consumer/Producer Surplus', ['ped2']],
-      ['C.equilibrium', 'Demand, supply and price · pick the MCQ topic', ['eq']],
+      ['C.equilibrium', 'Demand, supply and price · pick the topic', ['eq']],
       ['general', 'General', ['coarse']],
     ]);
     expect(railOrder(sections).map((e) => e.group.rootId)).toEqual(['ped', 'ped2', 'ped2', 'eq', 'coarse']);
@@ -246,11 +246,11 @@ describe('a question tagged by part on the review page', () => {
   const [lq] = rowsOf(docWith([question]));
   const labels = (query: SlotQuery) => partsTesting(lq, query).map((slot) => slot.label);
 
-  it('is listed under each MCQ topic of the section, each entry naming the other', () => {
+  it('is listed under each topic of the section (a long question’s LQ topics), each entry naming the other', () => {
     const sections = railSections(groupRows([lq]), 'C');
     expect(sections.map((s) => [s.key, s.entries.map((e) => [e.query, e.alsoIn])])).toEqual([
-      ['@mcq:relative-price-law-of-demand', [[{ topic: '@mcq:relative-price-law-of-demand' }, ['Elasticity']]]],
-      ['@mcq:elasticity', [[{ topic: '@mcq:elasticity' }, ['Relative Price & Law of Demand']]]],
+      ['@lq:relative-price', [[{ topic: '@lq:relative-price' }, ['Elasticity']]]],
+      ['@mcq:elasticity', [[{ topic: '@mcq:elasticity' }, ['Relative Price']]]],
     ]);
     expect(alsoInText(sections[0].entries[0].alsoIn)).toBe('Also in Elasticity');
     expect(alsoInText([])).toBeUndefined();

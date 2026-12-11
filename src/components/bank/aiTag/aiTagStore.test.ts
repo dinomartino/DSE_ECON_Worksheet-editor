@@ -259,7 +259,8 @@ describe('part by part (u-g13t)', () => {
   /** What each part of the saved question tests, by label. */
   const byLabel = (store: ReturnType<typeof memoryStore>, docId: string) =>
     Object.fromEntries((rowsOf(store.saved.get(docId)!)[0].slots ?? []).map((slot) => [slot.label, slot.tags]));
-  const partsAnswer = () => answering('elasticity', '', { '(a)': 'price-ceiling', '(b)': 'efficiency', '(c)(i)': 'elasticity', '(c)(ii)': 'per-unit-tax' });
+  // A long question's parts are tagged with the LQ topics (k-0841): the answers are LQ keys.
+  const partsAnswer = () => answering('elasticity', '', { '(a)': 'government-intervention', '(b)': 'efficiency', '(c)(i)': 'elasticity', '(c)(ii)': 'tax' });
 
   it('suggests per part and writes nothing until a part is accepted; Accept writes that part only, in every copy', async () => {
     const q = partedQuestion([{}, {}]);
@@ -269,18 +270,18 @@ describe('part by part (u-g13t)', () => {
     const item = run.getState().items[0];
     expect(item.state).toBe('ready');
     expect(item.parts?.map((p) => [p.label, p.topics, p.state, p.suggestion?.why])).toEqual([
-      ['(a)', ['@mcq:price-ceiling'], 'ready', 'Tests q1(a).'],
-      ['(b)', ['@mcq:efficiency'], 'ready', 'Tests q1(b).'],
+      ['(a)', ['@lq:government-intervention'], 'ready', 'Tests q1(a).'],
+      ['(b)', ['@lq:efficiency'], 'ready', 'Tests q1(b).'],
     ]);
     expect(store.saves()).toBe(0);
     await run.getState().accept(item.rootId, item.parts![1].slot);
-    expect(byLabel(store, 'a')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@mcq:efficiency'] });
-    expect(byLabel(store, 'b')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@mcq:efficiency'] });
+    expect(byLabel(store, 'a')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@lq:efficiency'] });
+    expect(byLabel(store, 'b')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@lq:efficiency'] });
     expect(run.getState().items[0].parts?.map((p) => p.state)).toEqual(['ready', 'saved']);
     expect(run.getState().items[0].state).toBe('ready');
     // The other part is still accepted on its own, though the question has a topic now.
     await run.getState().accept(item.rootId, item.parts![0].slot);
-    expect(byLabel(store, 'a')).toEqual({ '(a)': ['C.intervention', '@mcq:price-ceiling'], '(b)': ['E.efficiency', '@mcq:efficiency'] });
+    expect(byLabel(store, 'a')).toEqual({ '(a)': ['C.intervention'], '(b)': ['E.efficiency', '@lq:efficiency'] });
     expect(run.getState().items[0].state).toBe('saved');
   });
 
@@ -295,7 +296,7 @@ describe('part by part (u-g13t)', () => {
     await run.getState().change(item.rootId, ['E.equity'], undefined, b.slot);
     await run.getState().accept(item.rootId);
     expect(run.getState().items[0].parts?.map((p) => p.state)).toEqual(['skipped', 'saved', 'saved', 'saved']);
-    expect(byLabel(store, 'd')).toEqual({ '(a)': [], '(b)': ['E.equity'], '(c)': [], '(c)(i)': ['C.ped', 'C.pes'], '(c)(ii)': ['C.intervention', '@mcq:per-unit-tax'] });
+    expect(byLabel(store, 'd')).toEqual({ '(a)': [], '(b)': ['E.equity'], '(c)': [], '(c)(i)': ['C.ped', 'C.pes'], '(c)(ii)': ['I.fiscal', '@lq:tax'] });
     expect(run.getState().items[0].parts![1].changed).toBe(true);
     expect(ci.state).toBe('ready');
   });
@@ -309,8 +310,8 @@ describe('part by part (u-g13t)', () => {
     await run.getState().accept(root, a.slot);
     await run.getState().accept(root, b.slot);
     await run.getState().undo(root, a.slot);
-    expect(byLabel(store, 'd')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@mcq:efficiency'] });
-    expect(topicsOf(store, 'd', q.id)).toEqual(['E.efficiency', '@mcq:efficiency', 'S5']);
+    expect(byLabel(store, 'd')).toEqual({ '(a)': [], '(b)': ['E.efficiency', '@lq:efficiency'] });
+    expect(topicsOf(store, 'd', q.id)).toEqual(['E.efficiency', '@lq:efficiency', 'S5']);
     expect(run.getState().items[0].parts?.map((p) => p.state)).toEqual(['ready', 'saved']);
   });
 
@@ -326,7 +327,7 @@ describe('part by part (u-g13t)', () => {
       ['notSaved', TAGGED_MEANWHILE],
       ['saved', undefined],
     ]);
-    expect(byLabel(store, 'd')).toEqual({ '(a)': ['J.trade'], '(b)': ['E.efficiency', '@mcq:efficiency'] });
+    expect(byLabel(store, 'd')).toEqual({ '(a)': ['J.trade'], '(b)': ['E.efficiency', '@lq:efficiency'] });
   });
 
   it('asked again about a tagged question, a part’s accept replaces that part’s topics only', async () => {
@@ -336,7 +337,7 @@ describe('part by part (u-g13t)', () => {
     const [a] = run.getState().items[0].parts!;
     expect(a.before).toEqual(['J.trade']);
     await run.getState().accept(run.getState().items[0].rootId, a.slot);
-    expect(byLabel(store, 'd')).toEqual({ '(a)': ['C.intervention', '@mcq:price-ceiling'], '(b)': ['H.money'] });
+    expect(byLabel(store, 'd')).toEqual({ '(a)': ['C.intervention'], '(b)': ['H.money'] });
     await run.getState().undo(run.getState().items[0].rootId, a.slot);
     expect(byLabel(store, 'd')).toEqual({ '(a)': ['J.trade'], '(b)': ['H.money'] });
   });
@@ -347,8 +348,8 @@ describe('part by part (u-g13t)', () => {
     await run.getState().start(untaggedRows(rows()));
     const [, b] = run.getState().items[0].parts!;
     expect(b.state).toBe('noAnswer');
-    await run.getState().change(run.getState().items[0].rootId, ['@mcq:efficiency'], undefined, b.slot);
-    expect(byLabel(store, 'd')['(b)']).toEqual(['E.efficiency', '@mcq:efficiency']);
+    await run.getState().change(run.getState().items[0].rootId, ['@lq:efficiency'], undefined, b.slot);
+    expect(byLabel(store, 'd')['(b)']).toEqual(['E.efficiency', '@lq:efficiency']);
   });
 
   it('a part with no words is listed, not sent', async () => {

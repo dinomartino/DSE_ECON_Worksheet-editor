@@ -49,7 +49,7 @@ describe('a question tagged per part reads as every part’s topics', () => {
     expect(traySummary([groupRows(rows)[0].rows[0]]).mix).toEqual(
       expect.arrayContaining([
         { code: '@mcq:elasticity', count: 1 },
-        { code: 'C.intervention', count: 1 },
+        { code: '@lq:government-intervention', count: 1 },
       ]),
     );
   });
@@ -57,8 +57,8 @@ describe('a question tagged per part reads as every part’s topics', () => {
   it('is listed under both the MCQ topic and the code to pick on the rail, each entry naming the other', () => {
     const sections = railSections(groupRows(filterRows(rows, { ...DEFAULT_FILTERS, topic: 'C' })), 'C');
     expect(sections.map((s) => [s.key, s.entries.map((e) => e.alsoIn)])).toEqual([
-      ['@mcq:elasticity', [['Market intervention · pick the MCQ topic']]],
-      ['C.intervention', [['Elasticity']]],
+      ['@mcq:elasticity', [['Government Intervention']]],
+      ['@lq:government-intervention', [['Elasticity']]],
     ]);
   });
 

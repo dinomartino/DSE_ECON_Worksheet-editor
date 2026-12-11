@@ -1,5 +1,6 @@
 import { roundMinutes, MINUTES_PER_MARK } from '@/model/paperSummary';
-import { hasViewTopic, VIEW_SECTIONS, viewCodesOf, viewOrder, viewSections, viewTagList, viewTopicOf } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
+import { codeInScheme, hasViewTopic, VIEW_SECTIONS, viewCodesOf, viewOrder, viewSections, viewTagList, viewTopicOf } from '@/model/mcqView';
 import { uiLanguage } from '@/i18n/language';
 import { resolveMessages, type TextKey } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
@@ -37,13 +38,13 @@ export type TopicPick = 'all' | 'untagged' | string;
  * A row has a topic when any of its tags falls under a known code or MCQ topic (a later
  * build's 'C.new' counts under C); free tags do not count.
  */
-export function hasTopic(row: Pick<BankRow, 'tags'>): boolean {
-  return hasViewTopic(row.tags);
+export function hasTopic(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): boolean {
+  return hasViewTopic(row.tags, schemeFor(row.typeId));
 }
 
 /** The sections a row falls under in the MCQ view ('C.ped' → 'C', 'A.circular-flow' → 'F'), each once. */
-export function coarseCodes(row: Pick<BankRow, 'tags'>): string[] {
-  return viewSections(row.tags);
+export function coarseCodes(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): string[] {
+  return viewSections(row.tags, schemeFor(row.typeId));
 }
 
 export interface CoverageBar {
@@ -105,7 +106,8 @@ export function coverage(rows: readonly BankRow[]): Coverage {
     seenTypes.add(row.typeId);
     const codes = coarseCodes(row);
     if (codes.length === 0) untagged.add(row.rootId);
-    if (viewCodesOf(row.tags).some((code) => viewTopicOf(code)?.kind === 'pick')) toPick.add(row.rootId);
+    const scheme = schemeFor(row.typeId);
+    if (viewCodesOf(row.tags, scheme).some((code) => viewTopicOf(code, scheme)?.kind === 'pick')) toPick.add(row.rootId);
     for (const code of codes) {
       const types = byTopic.get(code) ?? new Map<string, Set<string>>();
       byTopic.set(code, types);
@@ -462,10 +464,12 @@ export function rowMinutes(row: Pick<BankRow, 'typeId' | 'marks'>): number {
   return getQuestionType(row.typeId)?.summary?.minutesPerItem ?? row.marks * MINUTES_PER_MARK.classroom;
 }
 
-export function traySummary(rows: readonly BankRow[]): TraySummary {
+export function traySummary(rows: readonly Pick<BankRow, 'tags' | 'typeId' | 'marks'>[]): TraySummary {
   const mix = new Map<string, number>();
   for (const row of rows) {
-    for (const code of viewCodesOf(row.tags)) mix.set(code, (mix.get(code) ?? 0) + 1);
+    // A topic of both lists counts as one (`@lq:tax` with `@mcq:tax`); an LQ-only one keeps its own.
+    const scheme = schemeFor(row.typeId);
+    for (const code of new Set(viewCodesOf(row.tags, scheme).map((found) => codeInScheme(found, 'mcq')))) mix.set(code, (mix.get(code) ?? 0) + 1);
   }
   return {
     count: rows.length,
@@ -594,9 +598,13 @@ export function bankCountLabel(coverage: Pick<Coverage, 'total' | 'papers' | 'ba
  * fall under, with its name, then the free tags as stored; 題型 are listed apart
  * (`patternLines`). EDB codes and `@mcq:` tags are read through the view, never listed raw.
  */
-export function tagLines(tags: readonly string[], view: LanguageMode = paperLanguage()): { code: string; name?: string }[] {
-  const codes = new Set(viewCodesOf(tags));
-  return viewTagList(tags).map((code) => (codes.has(code) ? { code, name: tagName(code, view) } : { code }));
+export function tagLines(
+  tags: readonly string[],
+  view: LanguageMode = paperLanguage(),
+  scheme: TopicSchemeId = 'mcq',
+): { code: string; name?: string }[] {
+  const codes = new Set(viewCodesOf(tags, scheme));
+  return viewTagList(tags, scheme).map((code) => (codes.has(code) ? { code, name: tagName(code, view) } : { code }));
 }
 
 /** A row's 題型 as the preview lists them: sub-topic code and name. */

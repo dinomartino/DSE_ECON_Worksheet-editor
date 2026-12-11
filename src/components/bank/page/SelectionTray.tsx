@@ -8,6 +8,7 @@ import { rowExcerpt } from '@/components/bank/bankText';
 import type { BankRow } from '@/library/types';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { useViewLanguage } from '@/settings/paperLanguage';
+import { schemeFor } from '@/model/topicSchemes';
 import { cartTopicLabel, cartTotals, isSortedByType, readCartOpen, sortLabel, stepTarget, typeSplitLabel, writeCartOpen } from './bankCart';
 import { mixLabel, rowKey, traySummary, type BankTarget, type NewTargetType } from './bankPage';
 import { BANK_PAGE_MESSAGES } from './bankPage.messages';
@@ -219,7 +220,7 @@ export function SelectionTray({
             {rows.map((row, index) => {
               const key = keys[index];
               const excerpt = rowExcerpt(row, view) || m.untitled;
-              const topic = cartTopicLabel(row.tags, view);
+              const topic = cartTopicLabel(row.tags, view, schemeFor(row.typeId));
               const meta = [topic ?? w.noTopic, typeLabel(row.typeId), marksLabel(row.marks), sourceLabel(row)].join(' · ');
               const dragging = drag?.moving && drag.key === key;
               return (

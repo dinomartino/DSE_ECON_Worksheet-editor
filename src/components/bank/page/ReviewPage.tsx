@@ -1,6 +1,7 @@
 'use client';
 
 import { viewTagList } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button, Segmented } from '@/components/ui';
 import { marksLabel, SourceText, sourceLabel, tagTitle, typeLabel, sittingLabel, usedLabel } from '@/components/bank/BankRow';
@@ -620,7 +621,8 @@ function Stage({
   const owned = worksheet?.questions.find((q) => q.id === row.questionId);
   const mcq = owned?.type === 'mcq' ? owned : undefined;
   // MCQ topics as the bank groups them (k-0569), then free tags; never raw EDB codes or @mcq: tags.
-  const topicTags = viewTagList(row.tags);
+  const scheme = schemeFor(row.typeId);
+  const topicTags = viewTagList(row.tags, scheme);
   const byPart = topicsByPart(row);
   const patterns = patternLines(row.tags);
   // Which part tests the heading it is listed under: said above the paper, marked on it.
@@ -726,9 +728,9 @@ function Stage({
               ) : byPart ? (
                 <span className="grid" data-fact-by-part>
                   {byPart.map((line) => {
-                    const names = viewTagList(line.tags);
+                    const names = viewTagList(line.tags, scheme);
                     return (
-                      <span key={line.label} className="flex min-w-0 gap-1.5" title={tagTitle(line.tags, language)}>
+                      <span key={line.label} className="flex min-w-0 gap-1.5" title={tagTitle(line.tags, language, scheme)}>
                         <span className="shrink-0 text-ink-muted">{line.label}</span>
                         <span className={`min-w-0 truncate ${names.length === 0 ? 'text-ink-subtle' : ''}`}>
                           {names.length === 0 ? m.noTopicYet : names.map((tag) => topicName(tag, language, 'wide')).join(' · ')}
@@ -738,7 +740,7 @@ function Stage({
                   })}
                 </span>
               ) : (
-                <span title={tagTitle(topicTags, language)}>{topicTags.map((tag) => topicName(tag, language, 'wide')).join(' · ')}</span>
+                <span title={tagTitle(topicTags, language, scheme)}>{topicTags.map((tag) => topicName(tag, language, 'wide')).join(' · ')}</span>
               )}
               {onEditTopics && worksheet && !isNewerThanBuild(worksheet) && (
                 <button

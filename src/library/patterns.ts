@@ -216,12 +216,13 @@ export function rowHasPatternName(row: Pick<BankRow, 'tags'>, topic: string, nam
 
 /**
  * Whether a pattern's sub-topic falls under the tab's Topic filter: any topic when none is
- * set, the sub-topic itself, else a view code (k-0569: a section or an MCQ topic) reading it.
+ * set, the sub-topic itself, else a view code (k-0569: a section or an MCQ topic; k-0841: an LQ topic) reading it.
  */
 export function patternUnder(patternTopic: string, filterTopic: string): boolean {
   if (!filterTopic) return true;
   if (holdsPatterns(filterTopic)) return patternTopic === filterTopic;
-  return matchesBankTopic([patternTopic], filterTopic);
+  // A long question's 題型 sit under the same EDB codes: an LQ topic filter (k-0841) reads them in its own list.
+  return matchesBankTopic([patternTopic], filterTopic) || matchesBankTopic([patternTopic], filterTopic, 'lq');
 }
 
 /** Whether the row carries the named 題型 under any sub-topic the Topic filter ('' = any) covers. */

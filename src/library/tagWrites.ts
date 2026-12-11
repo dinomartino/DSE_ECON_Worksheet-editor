@@ -14,7 +14,8 @@ import {
   type SlotState,
   type TagState,
 } from '@/model/tagSlots';
-import { addViewCode, removeViewCode, withViewCodes } from '@/model/mcqView';
+import { addViewCode, codeInScheme, removeViewCode, withViewCodes, writeCodeIn } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import type { Question, Worksheet } from '@/model/types';
 import { liveIds, writableDocument, type CopySkip } from './sameCopies';
 import { stateOfRow, tagTime } from './sharedTags';
@@ -44,18 +45,25 @@ import type { WorksheetStore } from '@/storage/types';
  * question's list and every part's, `model/tagSlots.ts`). A plain `TagEdit` given to a
  * write means the whole question (`wholeQuestion`): on a question tagged per part, every
  * part gets it. `atSlot` edits one part, found in each copy by its key.
+ *
+ * **Lists (k-0841).** Every edit is told which topic list the question reads in (`scheme`,
+ * `topicSchemes.ts:schemeFor` of its type: MC the MCQ topics, a long question the LQ
+ * topics): `retagQuestion` passes it from the question, a draft (`applyDraft`) from its row.
+ * So one edit applied to MC and long questions together (bulk Set topic) writes each in its
+ * own list, an other list's topic taken as its namesake or merge (`mcqView.ts:writeCodeIn`).
  */
 
-/** A question's new tags, from its current ones. */
-export type TagEdit = (tags: readonly string[]) => string[];
+/** A question's new tags, from its current ones, in the list its type reads (MCQ when not said). */
+export type TagEdit = (tags: readonly string[], scheme?: TopicSchemeId) => string[];
 
 const STATE_EDIT: unique symbol = Symbol('StateEdit');
 
 /** A question's new tag state, from its current one (normalized: `normalizeTagState`). Made by the lifters below. */
-export type StateEdit = ((state: TagState) => TagState) & { readonly [STATE_EDIT]: true };
+export type StateEdit = ((state: TagState, scheme?: TopicSchemeId) => TagState) & { readonly [STATE_EDIT]: true };
 
 /** A function over whole states, marked as one. */
-export const stateEdit = (fn: (state: TagState) => TagState): StateEdit => Object.assign(fn, { [STATE_EDIT]: true as const });
+export const stateEdit = (fn: (state: TagState, scheme?: TopicSchemeId) => TagState): StateEdit =>
+  Object.assign(fn, { [STATE_EDIT]: true as const });
 
 export const isStateEdit = (edit: TagEdit | StateEdit): edit is StateEdit => STATE_EDIT in edit;
 
@@ -78,9 +86,9 @@ const free = (tags: readonly string[]) => tags.filter((tag) => !isTopicalTag(tag
  * rename or take away (`removeTopics`, `renamePatternEdit`, `removePatternEdit`).
  */
 export const everywhere = (edit: TagEdit): StateEdit =>
-  stateEdit((state) => ({
-    tags: edit(state.tags),
-    slots: state.slots.map((slot) => (slot.own ? withOwnList(slot, edit(slot.own)) : slot)),
+  stateEdit((state, scheme) => ({
+    tags: edit(state.tags, scheme),
+    slots: state.slots.map((slot) => (slot.own ? withOwnList(slot, edit(slot.own, scheme)) : slot)),
   }));
 
 /**
@@ -92,14 +100,14 @@ export const everywhere = (edit: TagEdit): StateEdit =>
  * `bulkTopicEdit`, `setPatternsEdit`, tag as you go.
  */
 export function wholeQuestion(edit: TagEdit): StateEdit {
-  return stateEdit((state) => {
-    if (state.slots.length === 0) return { tags: edit(state.tags), slots: [] };
+  return stateEdit((state, scheme) => {
+    if (state.slots.length === 0) return { tags: edit(state.tags, scheme), slots: [] };
     const effective = effectiveSlotTags(state);
     return {
-      tags: free(edit(state.tags)),
+      tags: free(edit(state.tags, scheme)),
       slots: state.slots.map((slot) => {
-        if (slot.parent === undefined) return withOwnList(slot, topical(edit(effective.get(slot.key) ?? [])));
-        return slot.own ? withOwnList(slot, topical(edit(slot.own))) : slot;
+        if (slot.parent === undefined) return withOwnList(slot, topical(edit(effective.get(slot.key) ?? [], scheme)));
+        return slot.own ? withOwnList(slot, topical(edit(slot.own, scheme))) : slot;
       }),
     };
   });
@@ -111,10 +119,10 @@ export function wholeQuestion(edit: TagEdit): StateEdit {
  * copy of the same shape (`findSlot`); a copy without it is left as it is.
  */
 export function atSlot(ref: SlotRef, edit: TagEdit): StateEdit {
-  return stateEdit((state) => {
+  return stateEdit((state, scheme) => {
     const slot = findSlot(state.slots, ref);
     if (!slot) return state;
-    const own = topical(edit(effectiveSlotTags(state).get(slot.key) ?? []));
+    const own = topical(edit(effectiveSlotTags(state).get(slot.key) ?? [], scheme));
     return { ...state, slots: state.slots.map((entry) => (entry === slot ? withOwnList(entry, own) : entry)) };
   });
 }
@@ -130,35 +138,42 @@ export function inheritAtSlot(ref: SlotRef): StateEdit {
 
 /** The edit on the question's free tags only (topic codes and 題型 are left where they are). */
 export function freeTags(edit: TagEdit): StateEdit {
-  return stateEdit((state) => ({ ...state, tags: [...topical(state.tags), ...free(edit(free(state.tags)))] }));
+  return stateEdit((state, scheme) => ({ ...state, tags: [...topical(state.tags), ...free(edit(free(state.tags), scheme))] }));
 }
 
 /** Each edit on the result of the one before. */
 export const thenState = (...edits: readonly (TagEdit | StateEdit)[]): StateEdit =>
-  stateEdit((state) => edits.reduce((acc, edit) => asStateEdit(edit)(acc), state));
+  stateEdit((state, scheme) => edits.reduce((acc, edit) => asStateEdit(edit)(acc, scheme), state));
+
+/** Codes of either list as the question's own list writes them (`writeCodeIn`), each once. */
+const inList = (codes: readonly string[], scheme: TopicSchemeId | undefined) => [...new Set(codes.flatMap((code) => writeCodeIn(code, scheme)))];
 
 /**
  * Replace the topics, keep free tags (in their place, after the topics). Topics are read
- * and written through the MCQ view (k-0569, `model/mcqView.ts:withViewCodes`): an MCQ topic
- * keeps or gains the EDB codes it stands for (and its `@mcq:` tag where those do not say
- * it); a section or an EDB code stays itself. A 題型 stays only while its sub-topic does.
+ * and written through the question's list view (k-0569, k-0841, `model/mcqView.ts:withViewCodes`):
+ * a list topic keeps or gains the EDB codes it stands for (and its `@mcq:` / `@lq:` tag where
+ * those do not say it); a section or an EDB code stays itself. A 題型 stays only while its
+ * sub-topic does.
  */
 export const replaceTopics =
   (codes: readonly string[]): TagEdit =>
-  (tags) =>
-    unique(withViewCodes(tags, codes));
+  (tags, scheme) =>
+    unique(withViewCodes(tags, inList(codes, scheme), scheme));
 
 /** Add topics (view codes, or EDB codes) to whatever is there. */
 export const addTopics =
   (codes: readonly string[]): TagEdit =>
-  (tags) =>
-    unique(codes.reduce<string[]>((acc, code) => addViewCode(acc, code), [...tags]));
+  (tags, scheme) =>
+    unique(inList(codes, scheme).reduce<string[]>((acc, code) => addViewCode(acc, code, scheme), [...tags]));
 
-/** Take topics off, with their 題型 (an MCQ topic with the EDB codes only it needed); keep everything else. */
+/** Take topics off, with their 題型 (a list topic with the EDB codes only it needed); keep everything else. */
 export const removeTopics =
   (codes: readonly string[]): TagEdit =>
-  (tags) =>
-    unique(codes.reduce<string[]>((acc, code) => removeViewCode(acc, code), [...tags]));
+  (tags, scheme) =>
+    unique(removeCodesIn(codes, scheme).reduce<string[]>((acc, code) => removeViewCode(acc, code, scheme), [...tags]));
+
+/** Codes to take off, in the question's list: an other list's topic as its namesake only (never a merge's codes). */
+const removeCodesIn = (codes: readonly string[], scheme: TopicSchemeId | undefined) => [...new Set(codes.map((code) => codeInScheme(code, scheme)))];
 
 /** Take these exact tags off (and the 題型 hanging on any of them), reading nothing: an Undo of what one save added. */
 export const withoutTags =
@@ -228,7 +243,7 @@ export const rootOf = (question: Pick<Question, 'id' | 'lineage'>): string => ro
 export function retagQuestion<Q extends Question>(question: Q, edit: TagEdit | StateEdit, now: string, shared?: TagState): Q {
   const own = collapseTagState(normalizeTagState(tagStateOf(question)));
   const before = shared ? collapseTagState(normalizeTagState(stateFor(tagStateOf(question), shared))) : own;
-  const after = collapseTagState(asStateEdit(edit)(before));
+  const after = collapseTagState(asStateEdit(edit)(before, schemeFor(question.type)));
   const decided = shared !== undefined && !sameTagState(after, before);
   if (!decided && sameTagState(after, own)) return question;
   const { tagsAt: _old, ...rest } = withTagState(question, after);

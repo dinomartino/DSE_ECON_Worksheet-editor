@@ -35,7 +35,7 @@ import { escapeClears } from './escapeClears';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
 import { topicNamesFor, type TopicNames } from '@/model/topics';
-import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, VIEW_SECTIONS } from '@/model/mcqView';
+import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, viewSectionsForType } from '@/model/mcqView';
 import { useViewLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import { useAppDialogs } from '@/store/appDialogs';
@@ -57,9 +57,13 @@ import { rowExcerpt, versionDiff } from './bankText';
 const PAGE = 60;
 const FILL_COUNTS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
 
-/** Each section an optgroup (the teacher's MCQ topics, k-0569): the whole section first, then its MCQ topics. */
-function topicGroups(names: TopicNames, allOf: (code: string, name: string) => string) {
-  return VIEW_SECTIONS.map((topic) => ({
+/**
+ * Each section an optgroup: the whole section first, then its topics in the list the Type
+ * filter reads (k-0569 the teacher's MCQ topics; k-0841 long questions the LQ topics; any
+ * type both, an LQ topic with an MCQ namesake listed once).
+ */
+function topicGroups(names: TopicNames, allOf: (code: string, name: string) => string, typeId = '') {
+  return viewSectionsForType(typeId).map((topic) => ({
     label: `${topic.code} · ${topicDisplay(topic.code, names)}`,
     options: [
       { value: topic.code, label: allOf(topic.code, topicDisplay(topic.code, names)) },
@@ -71,11 +75,11 @@ function topicGroups(names: TopicNames, allOf: (code: string, name: string) => s
 /** The Topic select's value for "This paper's topics" (k-0689): never a topic code (`@` is reserved). */
 const SCOPE_VALUE = '@scope';
 
-function TopicOptions({ scope = false }: { scope?: boolean }) {
+function TopicOptions({ scope = false, typeId = '' }: { scope?: boolean; typeId?: string }) {
   const m = useMessages(BANK_TAB_MESSAGES);
   const sm = useMessages(TOPIC_SCOPE_MESSAGES);
   const names = topicNamesFor(useViewLanguage());
-  const groups = useMemo(() => topicGroups(names, m.allOfTopic), [names, m]);
+  const groups = useMemo(() => topicGroups(names, m.allOfTopic, typeId), [names, m, typeId]);
   return (
     <>
       <option value="">{m.anyTopic}</option>
@@ -453,7 +457,7 @@ export function BankTab() {
               onChange={(topic) => update(topic === SCOPE_VALUE ? { topic: '', inScope: true, pattern: '' } : { topic, inScope: false, pattern: '' })}
               className="flex-[1.6]"
             >
-              <TopicOptions scope={!!ctx.scope} />
+              <TopicOptions scope={!!ctx.scope} typeId={filters.typeId} />
             </MiniSelect>
             <MiniSelect
               label={m.type}
@@ -567,7 +571,7 @@ export function BankTab() {
             </MiniSelect>
             <span className="shrink-0">{m.fillFrom}</span>
             <MiniSelect label={m.fillTopic} value={effectiveFillTopic} onChange={setFillTopic} className="flex-1">
-              <TopicOptions />
+              <TopicOptions typeId={effectiveFillType} />
             </MiniSelect>
           </div>
           <div className="flex items-center gap-2.5">

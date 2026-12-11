@@ -496,7 +496,11 @@ describe('tables inside parts are sized to their words', () => {
 
   it('leaves a question with no table, and MC questions, as they were', () => {
     const q4a = JSON.parse(pack['lq/opportunity-cost.json']).questions[1];
-    expect((byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').question as StructuredQuestion).parts).toEqual(q4a.parts);
+    const parts = (byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)').question as StructuredQuestion).parts;
+    // Only the topic tag differs (k-0841: 'A.scarcity' is shared, so the excerpt says its LQ topic in memory).
+    const withoutTags = (list: Array<Record<string, unknown>>) => list.map((part) => Object.fromEntries(Object.entries(part).filter(([key]) => key !== 'tags')));
+    expect(withoutTags(parts as never)).toEqual(withoutTags(q4a.parts));
+    expect(parts.map((part) => part.tags)).toEqual(q4a.parts.map((part: { tags: string[] }) => [...part.tags, '@lq:opportunity-cost']));
     const mcRaw = JSON.parse(pack['topics/efficiency.json']).questions[0];
     expect(topicOf(mcEntry('efficiency')).items[0].question.blocks).toEqual(mcRaw.blocks);
   });
