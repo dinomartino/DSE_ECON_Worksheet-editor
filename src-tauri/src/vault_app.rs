@@ -235,6 +235,17 @@ pub struct NewPasswordInput {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase", tag = "status")]
+pub enum ResealOut {
+    #[serde(rename = "ok", rename_all = "camelCase")]
+    Ok { generation: u32, password_wrap: String, current_proof: String, proof_key: String },
+    #[serde(rename = "wrong")]
+    Wrong,
+    #[serde(rename = "no_record")]
+    NoRecord,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase", tag = "status")]
 pub enum NewPasswordOut {
     #[serde(rename = "ok", rename_all = "camelCase")]
     Ok {
@@ -1163,6 +1174,32 @@ impl Core {
         }
     }
 
+    /// Mentor docs/VAULT.md § 13 (k-0858, u-ks0v): Mentor lost `VAULT_SEAL_KEY`. Hands back exactly what it
+    /// held: this computer's copy of the current password record, its unlock proof and the proof key. Only
+    /// when that record opens, with the password typed now, to the VK held at the held generation: never a
+    /// new record, so Mentor learns nothing it didn't have.
+    pub fn reseal_records(&self, password: Secret) -> Res<ResealOut> {
+        let (record, vk, vault_id, generation) = {
+            let mut inner = lock(&self.inner);
+            let h = self.held(&mut inner)?;
+            match &h.password_wrap {
+                Some(r) if r.len() == WRAP_RECORD_LEN && read_u32(r, 24) == h.generation => (r.clone(), h.vk.clone(), h.vault_id, h.generation),
+                _ => return Ok(ResealOut::NoRecord),
+            }
+        };
+        let text = password.text()?;
+        match open_own_record(&record, &text) {
+            Ok((opened, proof)) if ct_eq(opened.as_bytes(), vk.as_bytes()) => Ok(ResealOut::Ok {
+                generation,
+                password_wrap: b64(&record),
+                current_proof: to_hex(proof.as_bytes()),
+                proof_key: to_hex(proof_key(&vk, &vault_id, generation).as_bytes()),
+            }),
+            Ok(_) | Err(VaultError::WrongPassword) => Ok(ResealOut::Wrong),
+            Err(e) => Err(code(e)),
+        }
+    }
+
     /// § 11.1: a new password record of the held VK. Argon2id runs outside the lock.
     pub fn new_password_wrap(&self, input: NewPasswordInput) -> Res<NewPasswordOut> {
         let (record, vk, vault_id, generation) = {
@@ -1601,6 +1638,11 @@ pub async fn vault_open_device_names(state: State<'_, VaultApp>, records: Vec<De
 #[tauri::command]
 pub async fn vault_adopt_records(state: State<'_, VaultApp>, input: RecordsInput) -> Res<RecordsMatch> {
     run(&state, move |c| c.adopt_records(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_reseal_records(state: State<'_, VaultApp>, password: Secret) -> Res<ResealOut> {
+    run(&state, move |c| c.reseal_records(password)).await
 }
 
 #[tauri::command]
@@ -2089,6 +2131,28 @@ mod tests {
         let older = core_on(&shelf);
         assert_eq!(older.status().unwrap().password_record, Some(false));
         assert_eq!(older.check_password(secret(PASSWORD)).unwrap(), "no_record");
+    }
+
+    #[test]
+    fn restoring_mentors_records_hands_back_only_what_it_held() {
+        // Mentor docs/VAULT.md § 13: after a lost VAULT_SEAL_KEY, the exact record, its proof and the proof key.
+        let shelf = Arc::new(MemoryShelf::default());
+        let core = core_on(&shelf);
+        let created = create(&core);
+        core.keep().unwrap();
+        assert!(matches!(core.reseal_records(secret("not the password at all")).unwrap(), ResealOut::Wrong));
+        let ResealOut::Ok { generation, password_wrap, current_proof, proof_key } = core.reseal_records(secret(PASSWORD)).unwrap() else {
+            panic!("not ok")
+        };
+        assert_eq!(generation, created.generation);
+        assert_eq!(password_wrap, created.password_wrap, "byte for byte the record Mentor stored");
+        assert_eq!(current_proof, created.password_proof, "the proof Mentor's verifier was made from");
+        assert_eq!(proof_key, created.proof_key);
+        // No copy of the record on this computer (a keychain item from before k-0858): nothing to hand back.
+        let mut item: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
+        item.as_object_mut().unwrap().remove("passwordWrap");
+        shelf.put(item.to_string().as_bytes());
+        assert!(matches!(core_on(&shelf).reseal_records(secret(PASSWORD)).unwrap(), ResealOut::NoRecord));
     }
 
     #[test]

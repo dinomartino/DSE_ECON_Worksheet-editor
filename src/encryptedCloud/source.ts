@@ -45,7 +45,9 @@ export type CloudUnavailableReason =
   | 'busy'
   | 'quota'
   | 'untrusted'
-  | 'relock';
+  | 'relock'
+  /** Mentor can't open the records it keeps (a lost `VAULT_SEAL_KEY`, Mentor docs/VAULT.md § 13): restore from Settings. */
+  | 'reseal';
 
 export interface EncryptedCloudOptions {
   api: VaultApi;
@@ -127,6 +129,7 @@ export function reasonOf(error: unknown): CloudUnavailableReason | null {
     if (error.code === 'no_vault') return 'no_vault';
     if (error.code === 'quota_exceeded') return 'quota';
     if (error.code === 'generation_mismatch') return 'relock';
+    if (error.code === 'records_unreadable') return 'reseal';
     if (error.status === 429) return 'busy';
     return 'server';
   }

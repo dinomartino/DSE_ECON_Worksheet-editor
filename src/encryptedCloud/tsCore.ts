@@ -579,6 +579,27 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
       }
     },
 
+    async resealRecords(password) {
+      const h = need();
+      if (!h.passwordWrap || h.passwordWrap.length !== 164 || new DataView(h.passwordWrap.buffer, h.passwordWrap.byteOffset).getUint32(24) !== h.generation) {
+        return { status: 'no_record' } as const;
+      }
+      try {
+        const opened = await openPasswordWrap({ record: h.passwordWrap, password, vaultId: h.vaultId, minGeneration: 1 });
+        if (!constantTimeEqual(opened.vk, h.vk)) return { status: 'wrong' } as const;
+        return {
+          status: 'ok',
+          generation: h.generation,
+          passwordWrap: toBase64(h.passwordWrap),
+          currentProof: toHex(opened.unlockProof),
+          proofKey: toHex(await proofKey(h.vk, h.vaultId, h.generation)),
+        } as const;
+      } catch (error) {
+        if (error instanceof VaultError && error.code === 'wrong_password') return { status: 'wrong' } as const;
+        throw error;
+      }
+    },
+
     async newPasswordWrap({ password, current, info }): Promise<NewPasswordWrap> {
       const h = need();
       let currentProof: string | undefined;

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { memoryBaseStore } from '@/sync/baseStore';
 import { documentKey } from '@/sync/keys';
 import { MemoryCloud } from '@/sync/memorySource';
-import { computer, library, paper } from '@/sync/testKit';
+import { computer, edit, library, paper } from '@/sync/testKit';
 import { seededServer, testVault, TEST_KDF, TEST_PASSWORD, type MadeVault, type TestComputer } from '@/test/encryptedCloudFixture';
 import type { FakeVaultServer } from './fakeVaultServer';
 import {
@@ -17,17 +17,18 @@ import {
   rememberDue,
   removeBackupCode,
   removeComputer,
+  resealVault,
   sameGroup,
   skipRemember,
   startOver,
   unlockAgain,
   type ManageDeps,
 } from './manage';
-import { unlockVaultByCode } from './setup';
+import { unlockVault, unlockVaultByCode } from './setup';
 import { encryptedCloudSource } from './source';
 import { memoryStateStore } from './state';
 import { createVaultApi } from './api';
-import { tsVaultCore } from './tsCore';
+import { memoryShelf, tsVaultCore } from './tsCore';
 
 /**
  * Encrypted cloud after setup (k-0858, PLAN § 4 / § 3.6; esv1 § 11): every action a teacher has in
@@ -347,3 +348,63 @@ describe('Encrypted cloud: the 30-day remember check and start over', () => {
     expect(forgot).toBe(1);
   });
 });
+
+describe('Encrypted cloud: Mentor lost VAULT_SEAL_KEY (Mentor docs/VAULT.md § 13)', () => {
+  it('a set-up computer gives back exactly what Mentor held; sync and new computers work again; the code is dropped', async () => {
+    const seeded = await seededServer(vault);
+    const { server, a } = seeded;
+    const A = manager(server, a);
+    const kitA = computer(new MemoryCloud(), 'A', undefined, () => A.live);
+    const doc = paper('Kept through the outage');
+    await kitA.store.save(doc);
+    await kitA.sync();
+    const code = await newBackupCode(A.deps, () => [0, 1]);
+    const groups = code.code.split('-');
+    expect(await code.save([groups[0], groups[1]])).toBe('saved');
+    const before = server.vault()!.passwordWrap;
+
+    server.loseSealKey();
+    await edit(kitA, doc.id, 'Edited during the outage');
+    expect(await kitA.sync()).toMatchObject({ status: 'unavailable', reason: 'reseal' });
+    const refused = manager(server, a, async () => null);
+    expect(await resealVault(refused.deps, { password: 'not the password, not at all' })).toEqual({ status: 'wrong', triesLeft: null });
+    expect(server.vault()!.wrongTries).toBe(0); // checked on this computer: no try spent at Mentor
+    expect(await resealVault(refused.deps, { password: TEST_PASSWORD })).toEqual({ status: 'cancelled' });
+
+    expect(await resealVault(A.deps, { password: TEST_PASSWORD })).toEqual({ status: 'done', hadCode: true });
+    expect(server.vault()).toMatchObject({ hasCode: false, passwordWrap: before });
+    expect(await checkRecords(A.deps)).toEqual({ password: true, code: true });
+    expect((await kitA.sync()).status).toBe('ok');
+    // Not during an outage: nothing to restore.
+    expect(await resealVault(A.deps, { password: TEST_PASSWORD })).toEqual({ status: 'not_needed' });
+
+    // A new computer unlocks with the same password and reads the edit.
+    const core = tsVaultCore({ kdf: TEST_KDF });
+    const api = createVaultApi({ api: server.api, token: async () => 'token-N', core, send: server.fetchFor('token-N') });
+    const state = memoryStateStore();
+    expect((await unlockVault({ api, core, state }, { password: TEST_PASSWORD, deviceName: 'N' })).status).toBe('unlocked');
+    const kitN = computer(new MemoryCloud(), 'N', undefined, () => encryptedCloudSource({ api, core, state, base: { clear: async () => {} } }));
+    await kitN.sync();
+    expect(await library(kitN)).toEqual([`live ${doc.id} Edited during the outage`]);
+  }, 120_000);
+
+  it('Start over still works during the outage (the proof key is what was lost)', async () => {
+    const seeded = await seededServer(vault);
+    const { server, a } = seeded;
+    server.loseSealKey();
+    expect(await startOver(manager(server, a).deps, { withProof: true, forgetHere: async () => {} })).toBe('deleted');
+    expect(server.vault()?.deleted).toBe(true);
+  });
+
+  it('a computer without its copy of the record sends nothing', async () => {
+    const seeded = await seededServer(vault);
+    const { server, a } = seeded;
+    server.loseSealKey();
+    const bare = tsVaultCore({ kdf: TEST_KDF, shelf: memoryShelf({ ...vault.kept, passwordWrap: undefined }) });
+    const deps = { ...manager(server, a).deps, core: bare };
+    const sent = server.log.length;
+    expect(await resealVault(deps, { password: TEST_PASSWORD })).toEqual({ status: 'no_record' });
+    expect(server.log.length).toBe(sent);
+  });
+});
+
