@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-close-guard-answer"
+description = "Enables the close_guard_answer command without any pre-configured scope."
+commands.allow = ["close_guard_answer"]
+
+[[permission]]
+identifier = "deny-close-guard-answer"
+description = "Denies the close_guard_answer command without any pre-configured scope."
+commands.deny = ["close_guard_answer"]

@@ -580,13 +580,19 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
-- **Closing the tab or window no longer loses your last edits.** The editor used to save about a second after
-  you stopped typing, so a tab closed during a run of edits lost them without a word. Now, whenever the page is
-  closed, hidden or switched away from (another tab, the iPad or iPhone home screen, the app switcher), unsaved
-  edits are saved at once. In the browser, if that save can't be made (the browser's storage is full), it asks
-  before leaving. In the desktop app, papers are now written in a way that a crash or quit partway through can't
-  leave a damaged file that won't open.
-  <!-- zh: **關閉分頁或視窗不再遺失最後的修改。** 編輯器以往在你停止輸入約一秒後才儲存，所以連續修改時關閉分頁，修改會無聲遺失。現在每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改會即時儲存。在瀏覽器中，如未能儲存（瀏覽器儲存空間已滿），離開前會先詢問。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
+- **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
+  long questions side by side, which made them hard to read; each now takes the full width of the list. MC
+  questions still sit in two columns.
+  <!-- zh: **參考題目選擇器的 LQ 每行只顯示一條。** 在較闊的視窗，LQ 分頁原本並排顯示兩條題目，不易閱讀；現在每條佔滿整行。MC 仍然分兩欄。 -->
+- **Closing without saving asks first, as in Word.** In the desktop app, closing the window or quitting (⌘Q)
+  with changes not yet saved now asks **Save changes to "…" before closing?** with **Save**, **Don't Save** and
+  **Cancel**; with everything saved it closes at once. In the browser, closing the tab with unsaved changes shows
+  the browser's own "Leave site?" question (browsers don't let a page add a Save button). Either way, whenever the
+  page is closed, hidden or switched away from (another tab, the iPad or iPhone home screen, the app switcher),
+  unsaved changes are now saved at once, so a tab closed during a run of edits no longer loses them. In the desktop
+  app, papers are also written in a way that a crash or quit partway through can't leave a damaged file that won't
+  open.
+  <!-- zh: **未儲存就關閉時會先詢問，就像 Word。** 在桌面版中，有未儲存的修改時關閉視窗或結束程式（⌘Q），會先詢問 **關閉前要儲存「…」的修改嗎？**，可選 **儲存**、**不儲存** 或 **取消**；所有修改已儲存時則會直接關閉。在瀏覽器中，有未儲存的修改時關閉分頁，會顯示瀏覽器本身的「要離開網站嗎？」提示（瀏覽器不容許網頁加入「儲存」按鈕）。此外，每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改都會即時儲存，所以連續修改時關閉分頁也不會再遺失。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each

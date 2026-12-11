@@ -2,7 +2,7 @@
  * Leaving the page saves the paper (k-0831). Before this, closing a tab within autosave's
  * 1.2 s pause lost the edits silently; the browser proof is `Outbox/k-0831` (save-close
  * harness). Here: which events write, that the web write is stored before the event
- * returns, and that the prompt shows only when that write failed.
+ * returns, and that the browser's leave prompt shows while anything is unsaved (u-bq08).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
@@ -150,7 +150,7 @@ describe('saveOnLeave: the web prompt before leaving', () => {
 
   it('listens for beforeunload only while something is unsaved', () => {
     const { store, set } = fakeStore({ dirty: false });
-    attachSaveOnLeave(win, doc, { store, save: async () => {}, stored: () => true, prompt: true });
+    attachSaveOnLeave(win, doc, { store, save: async () => {}, prompt: true });
     expect(win.counts.get('beforeunload') ?? 0).toBe(0);
     set({ dirty: true });
     expect(win.counts.get('beforeunload')).toBe(1);
@@ -160,24 +160,32 @@ describe('saveOnLeave: the web prompt before leaving', () => {
     expect(win.counts.get('beforeunload')).toBe(0);
   });
 
-  it('writes and leaves quietly when the write stored the paper', () => {
+  it('writes, then asks before leaving whenever the paper has unsaved edits (u-bq08: like Word)', () => {
     const { store } = fakeStore({ dirty: true });
     const save = vi.fn(async () => {});
-    attachSaveOnLeave(win, doc, { store, save, stored: () => true, prompt: true });
+    attachSaveOnLeave(win, doc, { store, save, prompt: true });
     const event = beforeUnload(win);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
   });
 
-  it('warns when the write did not store the paper (a full browser store)', () => {
+  it('asks when the write fails too (a full browser store)', () => {
     const { store } = fakeStore({ dirty: true });
-    attachSaveOnLeave(win, doc, { store, save: async () => Promise.reject(new Error('full')), stored: () => false, prompt: true });
+    attachSaveOnLeave(win, doc, { store, save: async () => Promise.reject(new Error('full')), prompt: true });
     expect(beforeUnload(win).defaultPrevented).toBe(true);
+  });
+
+  it('does not ask once everything is saved', async () => {
+    const { store } = fakeStore({ dirty: true });
+    attachSaveOnLeave(win, doc, { store, save: async () => {}, prompt: true });
+    win.dispatchEvent(new Event('pagehide'));
+    await flush();
+    expect(beforeUnload(win).defaultPrevented).toBe(false);
   });
 
   it('never warns without prompt (desktop)', () => {
     const { store } = fakeStore({ dirty: true });
-    attachSaveOnLeave(win, doc, { store, save: async () => {}, stored: () => false });
+    attachSaveOnLeave(win, doc, { store, save: async () => {} });
     expect(win.counts.get('beforeunload') ?? 0).toBe(0);
     expect(beforeUnload(win).defaultPrevented).toBe(false);
   });
@@ -216,7 +224,6 @@ describe('saveOnLeave with the real editor store and the web store', () => {
     const doc = new Target();
     attachSaveOnLeave(win, doc, {
       save: (worksheet) => local.save(worksheet),
-      stored: (worksheet) => local.wrote(worksheet),
       prompt: true,
     });
     return { storage, state, win, doc };
@@ -234,9 +241,9 @@ describe('saveOnLeave with the real editor store and the web store', () => {
     expect(JSON.parse(storage.getItem('econ-worksheet-index') ?? '[]').map((r: { id: string }) => r.id)).toEqual(['leave-1']);
   });
 
-  it('beforeunload saves without a prompt; with the store full it prompts and stays unsaved', async () => {
+  it('beforeunload saves and asks; with the store full it asks and stays unsaved', async () => {
     const ok = setUp();
-    expect(beforeUnload(ok.win).defaultPrevented).toBe(false);
+    expect(beforeUnload(ok.win).defaultPrevented).toBe(true);
     expect(ok.storage.getItem('econ-worksheet:leave-1')).not.toBeNull();
     await flush();
     useWorksheetStore.setState(initial, true);
