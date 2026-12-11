@@ -1,4 +1,4 @@
-// Minimal WAV I/O (PCM 16/24/32, float32) to Float32 channel arrays; writes float32 WAV.
+// Minimal WAV I/O (PCM 16/24/32, float32; also the WAVE_FORMAT_EXTENSIBLE header ffmpeg writes) to Float32 channel arrays; writes float32 WAV.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 export function readWav(file) {
@@ -8,7 +8,11 @@ export function readWav(file) {
   for (let p = 12; p + 8 <= b.length; ) {
     const id = b.toString('ascii', p, p + 4);
     const size = b.readUInt32LE(p + 4);
-    if (id === 'fmt ') fmt = { tag: b.readUInt16LE(p + 8), ch: b.readUInt16LE(p + 10), sr: b.readUInt32LE(p + 12), bits: b.readUInt16LE(p + 22) };
+    if (id === 'fmt ') {
+      let tag = b.readUInt16LE(p + 8);
+      if (tag === 0xfffe && size >= 40) tag = b.readUInt16LE(p + 8 + 24); // WAVE_FORMAT_EXTENSIBLE (ffmpeg writes it for float and 24-bit): the sub-format GUID starts with the real tag
+      fmt = { tag, ch: b.readUInt16LE(p + 10), sr: b.readUInt32LE(p + 12), bits: b.readUInt16LE(p + 22) };
+    }
     if (id === 'data') data = b.subarray(p + 8, Math.min(b.length, p + 8 + size));
     p += 8 + size + (size & 1);
   }

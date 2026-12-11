@@ -3,7 +3,7 @@
 // scripts/film3/beatgrid.<slug>.json, the versioned copy timeline.mjs loads (the stage
 // cannot read demo-media/). Never derive the grid from a constant-tempo estimate alone: film 2's
 // drifted ~0.7 s over its track. The verified grid's unit is the eighth ("pulse"). The grid file
-// is the track's own (music.mjs `grid`); the committed beatgrid.placeholder.json is a made-up stand-in.
+// is the track's own (music.mjs `grid`).
 //   node scripts/film3/tools/beatgrid.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

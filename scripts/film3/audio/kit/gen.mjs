@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KIT, ROOM, PEAK_DBFS, REEL_GAP } from './params.mjs';
-import { SR, hz, secs, db, noise, biquad, room, place, fade, trimTail, peak, maxMomentary } from './dsp.mjs';
+import { KIT, ROOM, PEAK_DBFS, HIGHPASS, REEL_GAP } from './params.mjs';
+import { SR, hz, secs, db, noise, biquad, room, place, fade, trimTail, peak, onsetIndex, maxMomentary } from './dsp.mjs';
 import { writeWav } from '../wav.mjs';
 import { KIT_DIR } from '../../paths.mjs';
 
@@ -46,7 +46,7 @@ const R = {
       const f = (t) => f0 * (t < p.glide.dur ? k ** (1 - t / p.glide.dur) : 1);
       const x = tone(p.length, f, (t) => env(t, p.attack, p.decay), p.triangle);
       mixInto(x, tone(p.length, (t) => 2 * f(t), (t) => db(p.octave) * env(t, p.attack, p.decay / 2.5)));
-      return { id: nt.replace('#', 's'), x: biquad(x, 'lp', p.lowpass), anchor: 0, notes: [nt] };
+      return { id: nt.replace('#', 's'), x: biquad(x, 'lp', p.lowpass), anchor: 0, notes: [nt], glide: [[f0 * 2 ** (-0.35 / 12), f0 * k * 1.02]] };
     });
   },
   air(p, v) {
@@ -76,24 +76,41 @@ const R = {
       return { id: name.replace('#', 's'), x: biquad(x, 'lp', p.lowpass), anchor: 0, notes };
     });
   },
-  bloom(p) {
-    const S = p.swell, T = p.thump, P = p.pad, at = secs(S.length);
+  hit(p) {
+    const T = p.thump, A = p.tap, P = p.ping;
+    const x = new Float32Array(secs(p.length));
+    const f1 = hz(T.to), th = (t) => f1 * (T.from / f1) ** Math.max(0, 1 - t / T.glide);
+    mixInto(x, tone(p.length, th, (t) => env(t, T.attack, T.decay)));
+    mixInto(x, tone(p.length, (t) => 2 * th(t), (t) => db(T.octave) * env(t, T.attack, T.decay * 0.7)));
+    const n = biquad(biquad(noise(secs(A.ms / 1000), 51), 'hp', A.band[0], A.q), 'lp', A.band[1], A.q);
+    for (let i = 0; i < n.length; i++) x[i] += n[i] * env(i / SR, A.attack, A.decay) * db(A.level) * 4;
+    mixInto(x, tone(p.length, () => hz(P.note), (t) => db(P.level) * env(t, 0.002, P.decay)));
+    return [{ id: 'soft', x, anchor: 0, notes: [P.note, T.to], glide: [[f1 * 0.98, T.from * 1.02]] }];
+  },
+  bloom(p, v) {
+    const S = v.swell, T = v.thump, P = v.pad, C = v.crash, at = secs(S.length);
     const x = new Float32Array(at + secs(P.length));
-    // reverse swell: rises as (t / L)^curve, gone `gap` s before the hit
-    const sw = new Float32Array(at);
-    for (const nt of S.notes) mixInto(sw, tone(S.length, () => hz(nt), () => 1));
-    const sn = biquad(noise(at, 31), 'lp', S.lowpass);
+    // lead-in: a chord swelling as (t / L)^curve with noise whose low-pass opens upward, gone `gap` s before the hit
+    const tonal = new Float32Array(at);
+    for (const nt of S.notes) mixInto(tonal, tone(S.length, () => hz(nt), () => 1));
+    const [n0, n1] = S.noiseSweep, tn = biquad(tonal, 'lp', S.lowpass);
+    const sn = biquad(noise(at, 31), 'lp', (i) => n0 * (n1 / n0) ** (i / at));
     const cut = S.length - S.gap, fl = 0.03; // raised-cosine release over fl s, silent from `cut`
+    const sw = new Float32Array(at);
     for (let i = 0; i < at; i++) {
       const t = i / SR, rel = t < cut - fl ? 1 : t < cut ? 0.5 + 0.5 * Math.cos((Math.PI * (t - cut + fl)) / fl) : 0;
-      sw[i] = (sw[i] / S.notes.length + sn[i] * db(S.noise) * 3) * (t / S.length) ** S.curve * rel * db(S.level);
+      sw[i] = (tn[i] / S.notes.length + sn[i] * db(S.noise) * 3) * (t / S.length) ** S.curve * rel * db(S.level);
     }
-    mixInto(x, biquad(sw, 'lp', S.lowpass));
+    mixInto(x, sw);
+    // the hit: a round thump, a felt tap, a short crash of band-passed noise
     const f1 = hz(T.to), th = (t) => f1 * (T.from / f1) ** Math.max(0, 1 - t / T.glide);
     mixInto(x, tone(2.4, th, (t) => env(t, T.attack, T.decay)), at);
     mixInto(x, tone(2.4, (t) => 2 * th(t), (t) => db(T.octave) * env(t, T.attack, T.decay * 0.7)), at);
     const felt = biquad(noise(secs(T.felt.dur), 33), 'lp', T.felt.lowpass);
     mixInto(x, fade(felt, 0.002, T.felt.dur / 2), at, db(T.felt.level) * 4);
+    const cn = biquad(biquad(noise(secs(1.6), 35), 'hp', C.band[0]), 'lp', C.band[1]);
+    for (let i = 0; i < cn.length; i++) cn[i] *= env(i / SR, C.attack, C.decay);
+    mixInto(x, cn, at, db(C.level) * 3);
     const pad = new Float32Array(secs(P.length));
     P.notes.forEach((nt, j) => {
       for (const c of [-P.detune, P.detune]) {
@@ -102,7 +119,7 @@ const R = {
       }
     });
     mixInto(x, biquad(pad, 'lp', P.lowpass), at, db(P.level));
-    return [{ id: 'lift', x, anchor: S.length, notes: [T.to, ...P.notes] }];
+    return [{ id: v.id, x, anchor: S.length, notes: [T.to, ...P.notes], lead: S.notes, glide: [[f1 * 0.98, T.from * 1.02]] }]; // the hit starts at S.length; its onset is found in synthKit
   },
   bell(p, v) {
     const x = new Float32Array(secs(p.length));
@@ -135,18 +152,33 @@ const R = {
   },
 };
 
-/** Every kit file: { name, sound, ch: [L, R], anchor, notes }. */
+/**
+ * Every kit file: { name, sound, ch: [L, R], anchor (s), anchor_n (sample), peak, notes }. The anchor is the sample that
+ * sfx.mjs puts on the event's own sample: the sound's onset (dsp.mjs onsetIndex: 25 % of its attack's peak), or, for a
+ * whoosh, the peak of its sweep. A file whose onset lies far from where its recipe starts it fails here (a swell
+ * louder than its hit would pull the onset into the riser).
+ */
 export function synthKit() {
   const ir = room(ROOM), out = [];
   for (const [sound, p] of Object.entries(KIT)) {
     const parts = (p.variants ?? [null]).flatMap((v) => R[sound](p, v));
     parts.forEach((part, j) => {
+      part.x = biquad(part.x, 'hp', HIGHPASS); // the kick and sub of the track own what is below
       fade(part.x, p.fade[0], p.fade[1]);
       const pan = p.pan ? p.pan[j % p.pan.length] : 0;
       let ch = trimTail(place(part.x, ir, p.wet, pan));
       const g = db(PEAK_DBFS) / peak(ch);
       ch = ch.map((c) => c.map((s) => s * g));
-      out.push({ name: `${sound}-${part.id}`, sound, ch, anchor: part.anchor, notes: part.notes, wet: p.wet });
+      const name = `${sound}-${part.id}`;
+      let anchorN = sound === 'air' ? Math.round(part.anchor * SR) : onsetIndex(ch, part.anchor);
+      // the onset window sits around the onset itself (verify.mjs reads the stem the same way, around the cue): settle on it
+      for (let k = 0; k < 4 && sound !== 'air' && anchorN >= 0; k++) {
+        const again = onsetIndex(ch, anchorN / SR);
+        if (again === anchorN) break;
+        anchorN = again;
+      }
+      if (anchorN < 0 || (sound !== 'air' && Math.abs(anchorN / SR - part.anchor) > 0.012)) throw new Error(`kit: ${name}: onset at ${(anchorN / SR).toFixed(4)} s is not where its recipe starts it (${part.anchor.toFixed(4)} s)`);
+      out.push({ name, sound, ch, anchor: anchorN / SR, anchor_n: anchorN, peak: peak(ch), notes: part.notes, lead: part.lead ?? [], glide: part.glide ?? [], wet: p.wet });
     });
   }
   return out;
@@ -160,7 +192,7 @@ export function writeKit(dir = KIT_DIR, { reel = true, use = {}, placed = [] } =
   for (const f of files) {
     writeWav(resolve(dir, `${f.name}.wav`), f.ch, SR);
     const m = maxMomentary(f.ch);
-    catalog.push({ name: f.name, sound: f.sound, anchor_s: +f.anchor.toFixed(4), duration_s: +(f.ch[0].length / SR).toFixed(4), notes: f.notes, wet: f.wet, lufs: +m.lufs.toFixed(2), loudest_s: m.at });
+    catalog.push({ name: f.name, sound: f.sound, anchor_n: f.anchor_n, anchor_s: +f.anchor.toFixed(5), peak: +f.peak.toFixed(4), duration_s: +(f.ch[0].length / SR).toFixed(4), notes: f.notes, ...(f.lead.length ? { lead: f.lead } : {}), ...(f.glide.length ? { glide: f.glide.map((r) => r.map((v) => +v.toFixed(1))) } : {}), wet: f.wet, lufs: +m.lufs.toFixed(2), loudest_s: m.at });
   }
   writeWav(resolve(dir, 'room-ir.wav'), room(ROOM), SR); // for check.py (RT60)
   writeFileSync(resolve(dir, 'catalog.json'), `${JSON.stringify({ hash: kitHash(), files: catalog }, null, 1)}\n`);

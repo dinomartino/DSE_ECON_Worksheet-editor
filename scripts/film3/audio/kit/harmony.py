@@ -4,14 +4,25 @@
 # keys, the chord on every beat (diatonic triads of the key, best cosine to the beat's chroma),
 # and the accent strength of every eighth pulse (onset strength, percentile 0..100 over the track).
 # The kit pitches every tonal sound from the chord under its event; sfx.mjs skips a transition
-# sound whose cut already lands on a strong music accent. Re-run only when the track changes
-# (until then harmony-placeholder.mjs writes a made-up harmony.json for the placeholder grid):
+# sound whose cut already lands on a strong music accent. Re-run only when the track changes.
+# Without librosa and soundfile (Zo) this file hands over to harmony_np.py, the numpy-only twin that wrote the
+# committed harmony.json; this librosa path keeps one known flaw: in a MINOR key its triads leave out VII and
+# name ii° as a minor chord (harmony_np.py has the right set), so prefer the twin:
 #   <venv with numpy, librosa, soundfile>/bin/python scripts/film3/audio/kit/harmony.py \
 #       scripts/film3/beatgrid.<slug>.json demo-media/film-promo/audio/music/<slug>.norm.wav
-import json, os, sys
-import numpy as np, librosa, soundfile as sf
+import importlib.util, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if importlib.util.find_spec('librosa') is None or importlib.util.find_spec('soundfile') is None:
+    # No librosa or soundfile here (Zo has neither): the numpy-only twin writes the same harmony.json
+    # (and picks the chords from the minor key's own triads, which this file gets wrong: see its header)
+    spec = importlib.util.spec_from_file_location('harmony_np', os.path.join(HERE, 'harmony_np.py'))
+    twin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(twin)
+    twin.main(sys.argv[1:])
+    sys.exit(0)
+import numpy as np, librosa, soundfile as sf
+
 if len(sys.argv) != 3:
     sys.exit('usage: harmony.py <beatgrid.<slug>.json> <track.norm.wav>')
 GRID = json.load(open(sys.argv[1]))

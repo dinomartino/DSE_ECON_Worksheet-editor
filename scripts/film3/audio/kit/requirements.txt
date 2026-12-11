@@ -1,4 +1,6 @@
 numpy
+# optional: check.py draws spectrogram PNGs with matplotlib; harmony.py uses librosa and soundfile when both are installed
+# (without them it hands over to harmony_np.py, which needs numpy alone)
+matplotlib
 soundfile
 librosa
-matplotlib

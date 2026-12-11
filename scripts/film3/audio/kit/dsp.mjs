@@ -146,6 +146,20 @@ export function peak(ch) {
   for (const x of ch) for (const v of x) p = Math.max(p, Math.abs(v));
   return p;
 }
+/**
+ * The sample where a sound speaks: the first sample from t - span (s) whose loudest-channel |x| reaches `frac` of the
+ * loudest |x| in [t - span, t + look]. (A low thump's energy peaks a cycle after it starts; its onset does not.)
+ * -1 when the window is silent.
+ */
+export function onsetIndex(ch, t, { span = 0.015, look = 0.03, frac = 0.25 } = {}) {
+  const a = Math.max(0, Math.round((t - span) * SR)), b = Math.min(ch[0].length, Math.round((t + look) * SR));
+  const amp = (i) => Math.max(...ch.map((c) => Math.abs(c[i])));
+  let pk = 0;
+  for (let i = a; i < b; i++) pk = Math.max(pk, amp(i));
+  if (pk === 0) return -1;
+  for (let i = a; i < b; i++) if (amp(i) >= frac * pk) return i;
+  return -1;
+}
 
 // BS.1770 K-weighting at 48 kHz (stage 1 shelf, stage 2 RLB high-pass).
 const K1 = [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585];
@@ -175,6 +189,21 @@ export function momentary(pw, j) {
   let e = 0; // outside the series counts as silence: a window is always 400 ms
   for (let i = Math.max(0, j - 20); i < Math.min(pw.length, j + 20); i++) e += pw[i];
   return -0.691 + 10 * Math.log10(e / 40 + 1e-12);
+}
+/** Integrated loudness (LUFS, BS.1770 gating: -70 LUFS absolute, -10 LU relative) of a 10 ms power series (kPower): 400 ms blocks every 100 ms. */
+export function integrated(pw) {
+  const lufs = (e) => -0.691 + 10 * Math.log10(e + 1e-12);
+  const blocks = [];
+  for (let j = 0; j + 40 <= pw.length; j += 10) {
+    let e = 0;
+    for (let i = j; i < j + 40; i++) e += pw[i];
+    blocks.push(e / 40);
+  }
+  const loud = blocks.filter((e) => lufs(e) > -70);
+  if (!loud.length) return -Infinity;
+  const gate = lufs(loud.reduce((a, b) => a + b, 0) / loud.length) - 10;
+  const kept = loud.filter((e) => lufs(e) > gate);
+  return lufs(kept.reduce((a, b) => a + b, 0) / kept.length);
 }
 /** The loudest momentary loudness of a sound and where (s). */
 export function maxMomentary(ch) {
