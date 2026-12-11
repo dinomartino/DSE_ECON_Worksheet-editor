@@ -6,7 +6,7 @@
 // A shot = { at, size, focus, safe?, zoom?, anchor?, move?, drift?, dim? } (scene seconds; source
 // CSS px). It lasts until the next shot's `at` (a cut) or `end`. `move: { to: {size, focus, …},
 // at?, dur? }` is the one move (push / pull, inOutSoft, default 4 pulses from the shot's start);
-// without one the shot drifts (scale +drift over the shot, sineInOut, default 1.5 %, ≤ 3 %).
+// the shot drifts too (scale +drift over the shot at constant speed, default 1.5 %, ≤ 3 %), under the move as well.
 // `safe` is a rect that must stay wholly visible (no word cut by an edge): the camera shrinks
 // and slides to keep it in, but never shows ground inside the card (coverage wins; `safeOk`).
 // The dim (medium/wide only) is capped at 0.16 and eases in and out on inOutSoft.
@@ -17,7 +17,7 @@
 //              { at: P(8), size: 'close', focus: Q1, safe: Q1_TEXT, move: { to: { zoom: 2.8 } } }]);
 //   update: cam.update(t); clip.at(...); cam.toScreen([x, y]) for dots and callouts.
 import { h, show, C } from './dom.js';
-import { clamp, lerp, prog, inOutSoft, sineInOut } from './ease.js';
+import { clamp, lerp, prog, inOutSoft } from './ease.js';
 import { f } from './tween.js';
 import { focus as focusMask } from './focus.js';
 import { C1, C1N, WIDE } from './layout.js';
@@ -158,10 +158,11 @@ export function camera(ctx, { src = { w: 1440, h: 900 }, parent = ctx.el, name =
       if (s.move) {
         const m0 = s.at + (s.move.at ?? 0);
         F = between(s.A, s.B, inOutSoft(prog(t, m0, m0 + (s.move.dur ?? 4 * PULSE))), src);
-      } else {
-        const k = 1 + (s.drift ?? 0) * sineInOut(prog(t, s.at, s.end));
-        F = { ...s.A, pose: cover({ ...s.A.pose, a: [...s.A.pose.a], c: [...s.A.pose.c], s: s.A.pose.s * k }, s.A.rect, src) };
-      }
+      } else F = s.A;
+      // The shot's slow push (+drift over the shot) runs under a move too (film 3): between the cut and the move, and after
+      // it, a shot is never a frozen frame. It only ever zooms in, so it hides content at an edge and never reveals any.
+      const k = 1 + (s.drift ?? 0) * prog(t, s.at, s.end); // constant speed: an eased push would stand still just before the cut
+      if (k !== 1) F = { ...F, pose: cover({ ...F.pose, a: [...F.pose.a], c: [...F.pose.c], s: F.pose.s * k }, F.rect, src) };
       const { rect: r, pose: q } = F;
       Object.assign(card.style, {
         left: `${f(r.x, 2)}px`, top: `${f(r.y, 2)}px`, width: `${f(r.w, 2)}px`, height: `${f(r.h, 2)}px`,

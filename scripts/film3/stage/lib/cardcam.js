@@ -18,23 +18,35 @@ const smoother = (x) => {
   return k * k * k * (k * (k * 6 - 15) + 10);
 };
 
+/** A hold's slow push (film 3): the zoom grows PUSH per second while the camera holds a pose, at most PUSH_MAX, so a still crop of the app is never a frozen frame. */
+const PUSH = 0.01;
+const PUSH_MAX = 0.04;
+const push = (secs) => 1 + Math.min(PUSH_MAX, PUSH * Math.max(0, secs));
+
 /**
  * The pose { cx, cy, s } at clip second t (pure). keys[i] = { at, to, x, y, zoom }: from clip second
  * `at` the camera eases to centre (x, y) (source CSS px) at `zoom` (design px per source CSS px),
  * arriving at `to`; keys[0] is the start pose. The card shows card.w / s × card.h / s source px.
+ * While the camera holds a pose it pushes in slowly (push above); the next move starts from the pushed zoom.
  */
 export function poseAt(keys, t, src, card) {
   let cx = keys[0].x, cy = keys[0].y, s = keys[0].zoom;
+  let arrived = keys[0].to ?? keys[0].at; // clip second the camera reached the pose it holds; null while it moves
   for (const k of keys.slice(1)) {
-    if (t >= k.to) [cx, cy, s] = [k.x, k.y, k.zoom];
-    else if (t > k.at) {
+    if (t <= k.at) break; // still holding the pose reached before this move
+    const s0 = s * push(k.at - arrived); // the hold's push goes into the move
+    if (t < k.to) {
       const e = smoother((t - k.at) / (k.to - k.at));
-      s = Math.exp(Math.log(s) + e * (Math.log(k.zoom) - Math.log(s)));
+      s = Math.exp(Math.log(s0) + e * (Math.log(k.zoom) - Math.log(s0)));
       cx += e * (k.x - cx);
       cy += e * (k.y - cy);
+      arrived = null;
       break;
-    } else break;
+    }
+    [cx, cy, s] = [k.x, k.y, k.zoom];
+    arrived = k.to;
   }
+  if (arrived !== null) s *= push(t - arrived);
   const hw = card.w / s / 2, hh = card.h / s / 2;
   return { cx: clamp(cx, hw, src.w - hw), cy: clamp(cy, hh, src.h - hh), s };
 }

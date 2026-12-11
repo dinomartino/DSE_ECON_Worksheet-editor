@@ -12,3 +12,6 @@ export { cardcam, poseAt as cardPoseAt } from './cardcam.js';
 export { mark, lockup, PHASES as SPLASH_PHASES, SPLASH_MS } from './mark.js';
 export { sketch, KINDS as SKETCH_KINDS } from './sketch.js';
 export { placedEvents } from './clip.js';
+export { cueOr, cutOf } from './cues.js';
+export { docWindow, WINDOW } from './win.js';
+export { shockRing, beatMark } from './hit.js';

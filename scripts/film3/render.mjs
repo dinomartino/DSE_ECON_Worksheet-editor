@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Renders the film 3 stage to video (FILM.md §7). N Chrome workers each render a contiguous frame
 // range: film.seek(t) → CDP screenshot (PNG) → their own lossless ffmpeg segment; segments are
-// concatenated and encoded once, muxed with $FILM_OUT/audio/mix.wav (music + sfx, audio/mix.mjs) when it exists, else the
-// music master (MUSIC.audio). The stage is DOM/SVG: no GPU needed, no score gate.
+// concatenated and encoded once, muxed with the cut's own mix ($FILM_OUT/audio/mix.wav for the hero, mix-reels.wav for the
+// Reels: music + sfx, audio/mix.mjs) when it exists, else the music master (MUSIC.audio). The stage is DOM/SVG: no GPU needed, no score gate.
 //
 //   node scripts/film3/render.mjs --preview              half size, 30 fps
 //   node scripts/film3/render.mjs --final                full size (hero 1920×1080 60 fps; the default)
-//   … --cut=reels                                        the 9:16 Reels cut (1080×1920 30 fps, 44 s) instead of the hero
+//   … --cut=reels                                        the 9:16 Reels cut (1080×1920 30 fps, 48.4 s) instead of the hero
 //   … --from=<s> --to=<s> | --scene=<id>                 a range (writes renders/)
 //   … --stills=<step s> | --at=<s,s,…>                    PNG frames → $FILM_OUT/stills/
 //   … --workers=N --out=<file> --events-only --keep
 //
-// A FINAL video is refused while a registered clip is missing from the footage store, or while the music is
-// the PLACEHOLDER (music.mjs): nothing can reach a release by accident. --allow-placeholders overrides both
+// A FINAL video is refused while a registered clip is missing from the footage store, or while any registered
+// clip is a STAND-IN take (assets.mjs `standIn`: made-up content, a stand-in AI, no real run): nothing can reach a
+// release by accident, and the release takes wait for k-0827 and k-0859. --allow-placeholders overrides both
 // (previews and stills are never refused: clips that are missing draw as labelled panels).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -21,7 +22,9 @@ import { cpus } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as TL from './timeline.mjs';
-import { OUT, BUILD, AUDIO, MUSIC_FILE, ensureDirs } from './paths.mjs';
+import { ASSETS } from './assets.mjs';
+import { outputs } from './audio/cli.mjs';
+import { OUT, BUILD, MUSIC_FILE, ensureDirs } from './paths.mjs';
 import { serve } from './tools/serve.mjs';
 import { launch, openStage } from '../film/tools/chrome.mjs';
 
@@ -29,7 +32,7 @@ export const RENDER_FLAGS = {
   cut: '<hero|reels> the 16:9 hero (default) or the 9:16 Reels cut',
   preview: 'half size, 30 fps',
   final: 'full size (hero 1920×1080 60 fps; the default)',
-  'allow-placeholders': 'let a FINAL video render with clips missing or the placeholder music',
+  'allow-placeholders': 'let a FINAL video render with clips missing or stand-in takes',
   from: '<s> start of a range, film seconds',
   to: '<s> end of a range, film seconds',
   scene: '<id> one scene\'s window (transitions included)',
@@ -112,12 +115,12 @@ async function capture(cdp) {
   return Buffer.from(data, 'base64');
 }
 
-/** The audio input for [from, from + dur) of cut `P.CUT`: the hero's audio/mix.wav (music + sfx, mastered,
- *  film time) when built (`npm run film3:audio`), else the music master from the cut's offset, else
- *  silence. (The Reels cut has no sfx mix yet: it plays the music master.) */
+/** The audio input for [from, from + dur) of cut `P.CUT`: the cut's own mix (the hero's audio/mix.wav, the Reels'
+ *  audio/mix-reels.wav: music + sfx, mastered, film time) when built (`npm run film3:audio`), else the music master
+ *  from the cut's offset (no sfx), else silence. */
 function audioArgs(P, from, dur) {
-  const mix = resolve(AUDIO, 'mix.wav');
-  if (P.cut === 'hero' && existsSync(mix)) return { inputs: ['-ss', from.toFixed(6), '-t', dur.toFixed(6), '-i', mix], map: ['-map', '1:a:0'], used: mix };
+  const mix = outputs(P.cut).mix;
+  if (existsSync(mix)) return { inputs: ['-ss', from.toFixed(6), '-t', dur.toFixed(6), '-i', mix], map: ['-map', '1:a:0'], used: mix };
   if (!existsSync(MUSIC_FILE)) {
     return { inputs: ['-f', 'lavfi', '-t', dur.toFixed(6), '-i', 'anullsrc=r=48000:cl=stereo'], map: ['-map', '1:a:0'], used: 'silent' };
   }
@@ -155,6 +158,8 @@ export async function render(args) {
     if (!args.stills && !args.at && !P.preview && !args['allow-placeholders']) {
       const why = [];
       if (report.missingClips.length) why.push(`clips not captured: ${report.missingClips.join(', ')}`);
+      const standIn = Object.keys(ASSETS).filter((id) => ASSETS[id].standIn);
+      if (standIn.length) why.push(`stand-in takes, not the release footage: ${standIn.join(', ')} (assets.mjs)`);
       if (TL.MUSIC.placeholder) why.push(`the music is a placeholder (music.mjs: ${TL.MUSIC.title})`);
       if (why.length) throw new Error(`render: refusing a final video (${why.join('; ')}). --preview or --stills still work; --allow-placeholders overrides.`);
     }
