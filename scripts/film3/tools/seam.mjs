@@ -4,20 +4,27 @@
 // big MAD at frame 0 and quiet either side; a transition reads as a smooth run; a bad seam
 // shows a spike next to the cut (a duplicate or a half-state frame). --strict exits 1 when a
 // hard cut shows no change or has a spike (> --spike × the quieter side) within ± N frames.
-//   node scripts/film3/tools/seam.mjs <video> [--from=<film s>] [--frames=3] [--scene=<id>] [--strict]
+//   node scripts/film3/tools/seam.mjs <video> [--cut=hero|reels] [--from=<film s>] [--frames=3] [--scene=<id>] [--strict]
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCENES, halfIn, isCut } from '../timeline.mjs';
+import { CUTS, halfIn, isCut } from '../timeline.mjs';
 import { frameStats, parseFlags, probe } from './motion-check.mjs';
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { o, pos } = parseFlags('node scripts/film3/tools/seam.mjs', 'frames ± N around each scene boundary: mean luma and MAD to the previous frame', {
+    cut: '<hero|reels> the cut the video is of (default hero)',
     from: '<s> film time of the video\'s first frame (default 0)',
     frames: '<n> frames either side (default 3)',
     scene: '<id> only the boundary into this scene',
     spike: '<x> with --strict: neighbour MAD over this × the quieter side is a spike (default 4)',
     strict: 'exit 1 on a weak hard cut or a spike beside a cut',
   });
+  const cutId = o.cut === undefined ? 'hero' : o.cut;
+  if (!CUTS[cutId]) {
+    console.error(`seam: unknown cut "${cutId}" (${Object.keys(CUTS).join(', ')})`);
+    process.exit(2);
+  }
+  const SCENES = CUTS[cutId].SCENES;
   const video = resolve(pos[0]);
   const n = Number(o.frames ?? 3), from = Number(o.from ?? 0), spike = Number(o.spike ?? 4);
   const { fps } = await probe(video);

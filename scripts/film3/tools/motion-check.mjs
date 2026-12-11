@@ -11,22 +11,26 @@
 //              in at once settles over a few frames), and outside a declared footage UI
 //              change (a scene's `ui` times: a dialog opening in the real app, to 0.12 s after)
 //   flashes    a run of ≤ 0.15 s whose mean luma is black (< 8) or white (> 247) while the
-//              picture on both sides is not
+//              picture on both sides is not (not when it starts at a declared cut, footage UI change or move:
+//              a white page the footage itself shows)
 //   weakCuts   a scene cut that shows no change (MAD < 1.5 within ± 1 frame); not a match cut,
 //              whose two frames are meant to agree
 //   staleCuts  the same for a declared in-act cut: reported, not failed (the scene moved on)
+// A designed fast move (an iris opening, the desk collapsing into the dot) is declared as `moves: [[from, to], …]`: a jump
+// inside it is meant, and a stall inside it is still a stall.
 // A hold is declared in timeline.mjs as `holds: [[from, to], …]` (film seconds) on a scene, or
 // with --hold=a-b,c-d. An `alive: [[from, to, still?], …]` range on a scene (or --alive) is an
 // intentional slow drift (a lockup push, a breathing chart): there a frame counts as still only
 // under its own threshold (default --alive-still=0.02), so a frozen picture still flags.
 // Exit 1 when any of the first three, or a weak cut, is found.
 //   node scripts/film3/tools/motion-check.mjs <video> [--from=<film s of the first frame>]
-//                                             [--out=<dir>] [--still=0.08] [--stall=0.3] [--jump=5]
+//                                             [--cut=hero|reels] [--out=<dir>] [--still=0.08] [--stall=0.3] [--jump=5]
+// --cut names the cut the video is of (default hero): its SCENES hold the planned cuts, holds, ui changes and alive ranges.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCENES, halfIn, isCut } from '../timeline.mjs';
+import { CUTS, SCENES, halfIn, isCut } from '../timeline.mjs';
 import { OUT } from '../paths.mjs';
 
 export const SW = 240, SH = 136;
@@ -97,18 +101,19 @@ export async function frameStats(video) {
   return { mad, luma };
 }
 
-/** Planned hard cuts (a scene entered by a cut), transition windows and declared holds, film seconds. */
-export function plannedChanges() {
-  const cuts = [], transitions = [], holds = [], ui = [], alive = [];
-  SCENES.forEach((s, i) => {
+/** Planned hard cuts (a scene entered by a cut), transition windows and declared holds, film seconds (the hero's SCENES unless a cut's are given). */
+export function plannedChanges(scenes = SCENES) {
+  const cuts = [], transitions = [], holds = [], ui = [], alive = [], moves = [];
+  scenes.forEach((s, i) => {
     if (i > 0 && isCut(s)) cuts.push({ t: s.from, scene: s.id, kind: s.in?.type ?? 'cut' });
     for (const t of s.cuts ?? []) cuts.push({ t, scene: s.id, kind: 'in-act' });
     for (const t of s.ui ?? []) ui.push({ t, scene: s.id });
     for (const r of s.alive ?? []) alive.push(r);
+    for (const r of s.moves ?? []) moves.push(r);
     if (i > 0 && !isCut(s)) transitions.push({ a: s.from - halfIn(s), b: s.from + halfIn(s), scene: s.id, type: s.in.type });
     for (const h of s.holds ?? (s.hold ? [s.hold] : [])) holds.push(Array.isArray(h) ? h : [h.from, h.to]);
   });
-  return { cuts, transitions, holds, ui, alive };
+  return { cuts, transitions, holds, ui, alive, moves };
 }
 
 const median = (a) => {
@@ -116,15 +121,22 @@ const median = (a) => {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 };
 
-export function analyse({ mad, luma }, { fps, from = 0, still = 0.08, stall = 0.3, jump = 5, extraHolds = [], aliveStill = 0.02, extraAlive = [] }) {
-  const { cuts, transitions, holds: declared, ui, alive: aliveDeclared } = plannedChanges();
+export function analyse({ mad, luma }, { fps, from = 0, still = 0.08, stall = 0.3, jump = 5, extraHolds = [], aliveStill = 0.02, extraAlive = [], scenes = SCENES }) {
+  const { cuts, transitions, holds: declared, ui, alive: aliveDeclared, moves } = plannedChanges(scenes);
   const alive = [...aliveDeclared, ...extraAlive];
-  const holds = [...declared, ...extraHolds];
+  // Holds that touch are one hold (a still run across the seam of two acts, e.g. the dot resting through a bar line).
+  const holds = [...declared, ...extraHolds].sort((x, y) => x[0] - y[0]).reduce((out, h) => {
+    const last = out[out.length - 1];
+    if (last && h[0] <= last[1] + 1e-3) last[1] = Math.max(last[1], h[1]);
+    else out.push([...h]);
+    return out;
+  }, []);
   const t = (i) => from + i / fps;
   const nearCut = (i) => cuts.some((c) => Math.abs(t(i) - c.t) <= 1.01 / fps);
   const after = (list, d) => (i) => list.some((c) => t(i) - c.t >= -1.01 / fps && t(i) - c.t <= d + 0.01 / fps);
   const afterCut = after(cuts, 0.1), afterUi = after(ui, 0.12);
   const inTransition = (i) => transitions.some((x) => t(i) >= x.a - 1 / fps && t(i) <= x.b + 1 / fps);
+  const inMove = (i) => moves.some(([a, b]) => t(i) >= a - 1 / fps && t(i) <= b + 1 / fps);
   const inHold = (a, b) => holds.some(([h0, h1]) => a >= h0 - HOLD_EASE && b <= h1 + HOLD_EASE);
 
   // Inside an `alive` range a slow drift is meant: a frame is still only under that range's
@@ -146,7 +158,7 @@ export function analyse({ mad, luma }, { fps, from = 0, still = 0.08, stall = 0.
 
   const jumps = [];
   for (let i = 1; i < mad.length; i++) {
-    if (mad[i] <= 3 || afterCut(i) || afterUi(i) || inTransition(i)) continue;
+    if (mad[i] <= 3 || afterCut(i) || afterUi(i) || inTransition(i) || inMove(i)) continue;
     const near = [...mad.slice(Math.max(1, i - 6), i), ...mad.slice(i + 1, i + 7)];
     const local = Math.max(median(near), 0.3);
     if (mad[i] > jump * local) jumps.push({ t: +t(i).toFixed(3), frame: i, mad: +mad[i].toFixed(2), local: +local.toFixed(2), hardCut: mad[i] > 20 });
@@ -163,7 +175,8 @@ export function analyse({ mad, luma }, { fps, from = 0, still = 0.08, stall = 0.
     let j = i;
     while (j < luma.length && extreme(luma[j]) && (luma[j] < 8) === (luma[i] < 8)) j++;
     const before = luma[i - side], after = luma[j + side - 1];
-    if (j - i <= maxRun && before != null && after != null && !extreme(before) && !extreme(after)) {
+    // A white page the footage itself shows (an iris opening on it, a cut to it, a UI change that fills the frame) is not a flash.
+    if (j - i <= maxRun && before != null && after != null && !extreme(before) && !extreme(after) && !(afterCut(i) || afterUi(i) || inMove(i) || inTransition(i))) {
       flashes.push({ t: +t(i).toFixed(3), frames: j - i, luma: +luma[i].toFixed(1), kind: luma[i] < 8 ? 'black' : 'white' });
     }
     i = j;
@@ -181,7 +194,7 @@ export function analyse({ mad, luma }, { fps, from = 0, still = 0.08, stall = 0.
   const q = (p) => +(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0).toFixed(3);
   return {
     frames: mad.length, fps, from, duration: +(mad.length / fps).toFixed(3),
-    planned: { cuts: cuts.filter((c) => c.t >= from && c.t < from + mad.length / fps), transitions, holds, ui, alive },
+    planned: { cuts: cuts.filter((c) => c.t >= from && c.t < from + mad.length / fps), transitions, holds, ui, alive, moves },
     stats: { mean: +(sorted.reduce((a, b) => a + b, 0) / Math.max(1, sorted.length)).toFixed(3), p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1) },
     stalls, jumps, flashes, weakCuts, staleCuts,
   };
@@ -191,6 +204,7 @@ export const parseRange = (s) => String(s ?? '').split(',').filter(Boolean).map(
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { o, pos } = parseFlags('node scripts/film3/tools/motion-check.mjs', 'stalls, jumps, flashes and weak cuts of a rendered video against timeline.mjs SCENES', {
+    cut: '<hero|reels> the cut the video is of (default hero)',
     from: '<s> film time of the video\'s first frame (a partial render; default 0)',
     out: '<dir> report directory (default $FILM_OUT/motion)',
     still: '<mad> a frame this close to the last counts as still (default 0.08)',
@@ -200,17 +214,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     alive: '<a-b,c-d> extra alive ranges (a slow drift is meant), film seconds',
     'alive-still': '<mad> the still threshold inside an alive range (default 0.02)',
   });
+  const cutId = o.cut === undefined ? 'hero' : o.cut;
+  if (!CUTS[cutId]) {
+    console.error(`motion-check: unknown cut "${cutId}" (${Object.keys(CUTS).join(', ')})`);
+    process.exit(2);
+  }
   const video = resolve(pos[0]);
   const { fps } = await probe(video);
   const stats = await frameStats(video);
-  const r = analyse(stats, { fps, from: Number(o.from ?? 0), still: Number(o.still ?? 0.08), stall: Number(o.stall ?? 0.3), jump: Number(o.jump ?? 5), extraHolds: parseRange(o.hold), extraAlive: parseRange(o.alive), aliveStill: Number(o['alive-still'] ?? 0.02) });
+  const r = analyse(stats, { fps, from: Number(o.from ?? 0), still: Number(o.still ?? 0.08), stall: Number(o.stall ?? 0.3), jump: Number(o.jump ?? 5), extraHolds: parseRange(o.hold), extraAlive: parseRange(o.alive), aliveStill: Number(o['alive-still'] ?? 0.02), scenes: CUTS[cutId].SCENES });
   const dir = resolve(o.out ?? resolve(OUT, 'motion'));
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, `${basename(video).replace(/\.[^.]+$/, '')}.json`);
   writeFileSync(file, `${JSON.stringify({ video, ...r }, null, 1)}\n`);
   console.log(`${basename(video)}: ${r.frames} frames at ${r.fps} fps from ${r.from} s; MAD mean ${r.stats.mean}, p95 ${r.stats.p95}, max ${r.stats.max}`);
   const sceneCuts = r.planned.cuts.filter((c) => c.kind !== 'in-act');
-  console.log(`  planned: ${sceneCuts.map((c) => `${c.scene}@${c.t.toFixed(2)}`).join(' ') || 'no scene cut'}; ${r.planned.cuts.length - sceneCuts.length} in-act cuts, ${r.planned.ui.length} footage UI changes, ${r.planned.transitions.length} transitions, ${r.planned.holds.length} holds`);
+  console.log(`  planned: ${sceneCuts.map((c) => `${c.scene}@${c.t.toFixed(2)}`).join(' ') || 'no scene cut'}; ${r.planned.cuts.length - sceneCuts.length} in-act cuts, ${r.planned.ui.length} footage UI changes, ${r.planned.transitions.length} transitions, ${r.planned.holds.length} holds, ${r.planned.moves.length} moves`);
   for (const k of ['stalls', 'jumps', 'flashes', 'weakCuts', 'staleCuts']) {
     console.log(`  ${k}: ${r[k].length}`);
     for (const x of r[k].slice(0, 12)) console.log(`    ${JSON.stringify(x)}`);

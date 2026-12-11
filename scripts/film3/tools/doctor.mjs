@@ -76,6 +76,7 @@ function timeline(CUT) {
     for (const u of s.ui ?? []) if (!(u > s.from - half && u < s.to)) bad(`scene ${s.id}: footage UI change ${u} s is outside the act`);
     for (const [a, b] of s.holds ?? []) if (!(a < b && a >= s.from - half && b <= s.to + 1e-6)) bad(`scene ${s.id}: hold ${a}..${b} is empty or outside the scene`);
     for (const [a, b] of s.alive ?? []) if (!(a < b && a >= s.from - half && b <= s.to + 1e-6)) bad(`scene ${s.id}: alive ${a}..${b} is empty or outside the scene`);
+    for (const [a, b] of s.moves ?? []) if (!(a < b && a >= s.from - half && b <= s.to + 1e-6)) bad(`scene ${s.id}: move ${a}..${b} is empty or outside the scene`);
     at = s.to;
   });
   if (Math.abs(at - CUT.DURATION) > 1e-6) bad(`scenes end at ${at} s, DURATION is ${CUT.DURATION} s`);
@@ -93,8 +94,9 @@ function timeline(CUT) {
     if (!existsSync(resolve(FILM3_DIR, 'stage/scenes', `${s.module}.js`))) bad(`scene ${s.id}: stage/scenes/${s.module}.js does not exist`);
   }
   if (!n) {
-    const drift = Math.max(...CUT.SCENES.slice(1).map((s) => Math.abs(s.from - (s.target + CUT.liftT - CUT.liftAt))));
-    say('ok', `${CUT.SCENES.length} scenes tile 0..${CUT.DURATION} s (target ${CUT.length} s), cuts on the ${(TL.PULSE * 1000).toFixed(1)} ms pulse; ${CUT.CUES.length} cues sorted and unique; acts snapped to bars, at most ${drift.toFixed(2)} s from their target seconds`);
+    const drift = Math.abs(CUT.DURATION - CUT.length);
+    say('ok', `${CUT.SCENES.length} scenes tile 0..${CUT.DURATION.toFixed(2)} s (nominal ${CUT.length} s, ${drift.toFixed(2)} s apart), cuts on the ${(TL.PULSE * 1000).toFixed(1)} ms pulse; ${CUT.CUES.length} cues sorted and unique; acts on bars ${CUT.SCENES.map((s) => `${s.id} ${s.bars[0]}`).join(', ')}, ends on bar ${CUT.END_BAR}`);
+    if (drift > 1) say('warn', `the ${CUT.id} cut lasts ${CUT.DURATION.toFixed(2)} s, ${drift.toFixed(1)} s from its nominal ${CUT.length} s (the bars decide, see timeline.mjs)`);
   }
   const stubs = CUT.SCENES.filter((s) => s.module === 'stub').map((s) => s.id);
   if (stubs.length) say('warn', `${stubs.length} acts are stubs (scenes/stub.js: copy on cream, no footage or choreography yet): ${stubs.join(', ')}`);
@@ -168,6 +170,8 @@ function assets() {
     if (M && Math.abs(M.end - clipMeta[id].duration) > 1.5 / meta.fps) say('warn', `${id}: assets.mjs moments.end ${M.end.toFixed(3)} s, the clip lasts ${clipMeta[id].duration.toFixed(3)} s`);
   }
   if (!missing) say('ok', `${Object.keys(REGISTRY).length} registry assets present (store ${ASSETS})`);
+  const standIn = Object.keys(REGISTRY).filter((id) => asset(id).standIn);
+  if (standIn.length) say('warn', `${standIn.length} stand-in takes (made-up content, a stand-in AI, no credit spent): ${standIn.join(', ')}. render.mjs refuses a FINAL video until stage 3 replaces them (k-0827, k-0859)`);
   if (TL.MUSIC.placeholder) say('warn', `the music is a placeholder (${TL.MUSIC.title}): the grid, offsets and lift bar in music.mjs are stand-ins until the track is picked`);
   if (!existsSync(MUSIC_GRID)) say(TL.MUSIC.placeholder ? 'warn' : 'error', `the verified grid ${MUSIC_GRID} is missing`);
   else {
@@ -285,15 +289,28 @@ function typeRules(blocks, step) {
   const heads = blocks.filter((b) => b.face !== 'sans' && b.size >= 56);
   for (const b of heads) {
     if (!PRESET_SIZES.includes(b.size)) say('warn', `${b.scene}: ${q(b)} is ${b.size} px, not a preset (HEADLINE ${PRESET_SIZES[0]} / STATEMENT ${PRESET_SIZES[1]} / CAPTION ${PRESET_SIZES[4]})`);
+  }
+  // The hold is the viewer's reading time, so it is measured across a cut: the same words handed from one act to
+  // the next (up in full on both sides of the bar line, e.g. hero ask → breath) are one run. Different words,
+  // or the same words after a gap, are separate runs.
+  const lines = new Map();
+  for (const b of heads) {
     if (!b.shown.length) continue;
-    let best = 0, start = b.shown[0].t, prev = start;
-    for (const s of b.shown.slice(1)) {
-      if (s.t - prev > step * 1.5) { best = Math.max(best, prev - start + step); start = s.t; }
-      prev = s.t;
+    const key = `${b.en}|${b.zh}|${b.preset}|${b.size}`;
+    const g = lines.get(key) ?? lines.set(key, { b, scenes: [], shown: [] }).get(key);
+    g.scenes.push(b.scene);
+    g.shown.push(...b.shown);
+  }
+  for (const g of lines.values()) {
+    const ts = g.shown.map((s) => s.t).sort((a, c) => a - c);
+    let best = 0, start = ts[0], prev = start;
+    for (const x of ts.slice(1)) {
+      if (x - prev > step * 1.5) { best = Math.max(best, prev - start + step); start = x; }
+      prev = x;
     }
     best = Math.max(best, prev - start + step);
-    const need = b.preset === 'caption' ? 1.8 : 2.0;
-    if (best < need - 1e-6) say('warn', `${b.scene}: ${q(b)} is fully visible for ${best.toFixed(1)} s in one run (≥ ${need.toFixed(1)} s)`);
+    const need = g.b.preset === 'caption' ? 1.8 : 2.0;
+    if (best < need - 1e-6) say('warn', `${[...new Set(g.scenes)].join(' + ')}: ${q(g.b)} is fully visible for ${best.toFixed(1)} s in one run (≥ ${need.toFixed(1)} s)`);
   }
   if (!n) say('ok', `${blocks.reduce((s, b) => s + (b.rendered?.length ?? 0), 0)} rendered lines, none ends in punctuation; ${heads.length} headlines, statements and captions checked`);
 }
