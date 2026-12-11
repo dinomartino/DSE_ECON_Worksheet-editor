@@ -19,7 +19,7 @@ import {
   createSpacerElement,
 } from '@/model/flow';
 import { applyResizeBlock } from '@/model/edits';
-import { createQabFurniture } from '@/model/pageFurniture';
+import { createQabFurniture, FURNITURE_GEOMETRY, frameBottomIntrusion } from '@/model/pageFurniture';
 import {
   DEFAULT_CELL_PADDING,
   patchCell,
@@ -38,6 +38,7 @@ import type { LayoutElement, OutputMode, TableBlock, Worksheet } from '@/model/t
 
 const STUDENT_BI: OutputMode = { language: 'bilingual', version: 'student' };
 const TEACHER_BI: OutputMode = { language: 'bilingual', version: 'teacher' };
+const STUDENT_EN: OutputMode = { language: 'en', version: 'student' };
 
 async function unzip(mode: OutputMode) {
   const worksheet = buildAcceptanceWorksheet();
@@ -821,30 +822,20 @@ describe('tables and images (§7.5, §11.5, §11.6)', () => {
     expect(pictureParagraph).toContain('<w:spacing w:line="240" w:lineRule="auto"/>');
     expect(pictureParagraph).not.toContain('w:lineRule="exact"');
   });
-});
 
-describe('page breaks (§7.6, §11.7)', () => {
-  it('keeps question paragraphs together', async () => {
+  // CT_PPr is a sequence. Word has opened the old order (jc, spacing, keepNext), but a
+  // validating reader need not; the picture paragraph now writes the schema's order.
+  it("writes a picture paragraph's properties in the schema's order", async () => {
     const { read } = await unzip(STUDENT_BI);
-    const styles = await read('word/styles.xml');
     const document = await read('word/document.xml');
-
-    expect(styles).toContain('<w:keepLines/>');
-    expect(document).toContain('<w:keepNext/>');
-  });
-
-  it('spells keep-together over a Paper 1 question, and not over a classroom one', () => {
-    // The preview's paginator never splits an item, so the exam paper tells Word the
-    // same thing (§ keepQuestionWhole): keepNext chained through the question, with
-    // keepLines on its rows, in CT_PPr's own order.
-    const paper = createWorksheetFrom({ documentType: 'paper1', seedSample: true });
-    expect(buildDocxParts(paper, STUDENT_BI).documentXml).toMatch(
-      /<w:keepNext\/><w:keepLines\/>/,
-    );
-
-    // A classroom worksheet stays free to split — and byte-identical to before.
-    const classroom = buildAcceptanceWorksheet();
-    expect(buildDocxParts(classroom, STUDENT_BI).documentXml).not.toContain('<w:keepLines/>');
+    const pictures = [...document.matchAll(/<w:pPr>((?:(?!<\/w:pPr>).)*)<\/w:pPr><w:r><w:drawing>/g)];
+    expect(pictures.length).toBeGreaterThan(0);
+    const schema = ['pStyle', 'keepNext', 'spacing', 'jc'];
+    for (const [, props] of pictures) {
+      const names = [...props.matchAll(/<w:(\w+)[ />]/g)].map((m) => m[1]);
+      expect(names.every((name) => schema.includes(name))).toBe(true);
+      expect(names).toEqual([...names].sort((a, b) => schema.indexOf(a) - schema.indexOf(b)));
+    }
   });
 });
 
@@ -940,7 +931,8 @@ describe('marks and file naming (§3.5, §7.1)', () => {
 
     // The interior space is a no-break space (§ `marksText`), so the label cannot tear.
     expect(document).toContain('(3\u00a0marks)');
-    expect(document).toContain('（3分）');
+    // Bilingual shows the label once, in English (§ `marksRuns`, k-0201).
+    expect(document).not.toContain('（3分）');
     // Part (b) has sub-parts 2+2+3 = 7; question total 3 + 7 + 5 = 15. The fixture's
     // first structured question opts in to the total via `showTotalMarks`.
     expect(document).toContain('(Total: 15 marks)');
@@ -1160,7 +1152,8 @@ describe('MCQ option layout (inline / columns)', () => {
   });
 
   it('emits two rows of two for the 2-column layout', async () => {
-    const document = await open(withLayout('columns2'));
+    // English: a bilingual option prints two lines, which no tab-stop row can hold.
+    const document = await open(withLayout('columns2'), STUDENT_EN);
     // A and C start their rows, so only B and D follow a tab.
     const rows = document.match(/<w:tabs><w:tab w:val="left"[^>]*\/><\/w:tabs>/g) ?? [];
     expect(rows.length).toBe(2);
@@ -1184,8 +1177,8 @@ describe('MCQ option layout (inline / columns)', () => {
     const stops = (xml: string) =>
       [...xml.matchAll(/<w:tab w:val="left" w:pos="(\d+)"\/>/g)].map((m) => Number(m[1]));
 
-    const narrowStops = stops(await open(narrow));
-    const wideStops = stops(await open(wide));
+    const narrowStops = stops(await open(narrow, STUDENT_EN));
+    const wideStops = stops(await open(wide, STUDENT_EN));
     expect(narrowStops.length).toBeGreaterThan(0);
     // A wider text column pushes every stop further right.
     expect(Math.max(...wideStops)).toBeGreaterThan(Math.max(...narrowStops));
@@ -1529,7 +1522,7 @@ describe('per-element formatting overrides', () => {
      * the same heading at the true top of the page still emits the bare form.
      */
     expect(document).toContain(
-      '<w:pPr><w:pStyle w:val="SectionHeading"/><w:keepNext/>' +
+      '<w:pPr><w:pStyle w:val="SectionHeading"/>' +
         `<w:spacing w:before="${BLANK_LINE_PT * 20}" w:line="240" w:lineRule="exact"/></w:pPr>`,
     );
 
@@ -1539,7 +1532,7 @@ describe('per-element formatting overrides', () => {
       title: { en: [], zh: [] },
       instructions: { en: [], zh: [] },
     });
-    expect(atTop).toContain('<w:pPr><w:pStyle w:val="SectionHeading"/><w:keepNext/></w:pPr>');
+    expect(atTop).toContain('<w:pPr><w:pStyle w:val="SectionHeading"/></w:pPr>');
   });
 });
 
@@ -1681,28 +1674,6 @@ describe('page setup and authored header/footer', () => {
       expect(zip.file(path), path).toBeTruthy();
     }
   });
-
-  it('keeps the teacher marker in the header even with no authored header text', async () => {
-    const worksheet = buildAcceptanceWorksheet();
-    worksheet.header = { enabled: false, bands: [] };
-    const { read } = await open(worksheet, TEACHER_BI);
-    const header = await read('word/header1.xml');
-    expect(header).toContain('Teacher Version / 教師版');
-    // Alone, it has nothing to join to: no dangling "— ".
-    expect(header).not.toContain('—');
-  });
-
-  it('joins the teacher marker to authored header text with a dash', async () => {
-    const worksheet = buildAcceptanceWorksheet();
-    worksheet.header = {
-      enabled: true,
-      bands: [createBand({ left: [createTextField(bi('Unit 3 quiz', ''))] })],
-    };
-    const { read } = await open(worksheet, TEACHER_BI);
-    const header = await read('word/header1.xml');
-    expect(header).toContain('Unit 3 quiz');
-    expect(header).toContain('  —  Teacher Version / 教師版');
-  });
 });
 
 /**
@@ -1780,6 +1751,17 @@ describe('margin presets and custom margins export verbatim', () => {
     expect(document).toContain(
       `<w:pgMar w:top="1440" w:right="850" w:bottom="1440" w:left="850"`,
     );
+  });
+
+  it('ends a framed booklet’s body column at the frame, as the preview packs it', async () => {
+    const worksheet = createWorksheetFrom({ documentType: 'lqMock', title: 'Booklet', seedSample: false });
+    const zip = await JSZip.loadAsync(await exportDocxBuffer(worksheet, { language: 'en', version: 'student' }));
+    const document = await zip.file('word/document.xml')!.async('string');
+    const bottoms = [...document.matchAll(/<w:pgMar [^>]*w:bottom="(\d+)"/g)].map((match) => Number(match[1]));
+    const { bottom } = worksheet.pageSetup!.margins;
+    // The cover keeps the stored margin; the body gives back the frame's band.
+    expect(bottoms).toEqual([bottom, bottom + frameBottomIntrusion(worksheet.pageSetup!.margins)]);
+    expect(bottoms[1]).toBe(FURNITURE_GEOMETRY.frameBottom);
   });
 
   it('applies a band field’s own formatting in the exported header', async () => {

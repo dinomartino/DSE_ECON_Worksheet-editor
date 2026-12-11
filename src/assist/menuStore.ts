@@ -1,4 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { scopeFromSelection, scopeLabel } from './scope';
 import type { AiScope } from './types';
@@ -39,5 +40,16 @@ export const useAiMenu: UseBoundStore<StoreApi<AiMenuState>> = create<AiMenuStat
 
 /** What every entry point calls. */
 export function openAi(opts?: Partial<AiMenuOpen>): void {
+  if (!OWN_KEY_AI_ENABLED) return;
+  useAiMenu.getState().openMenu(opts);
+}
+
+/**
+ * The release build's door (k-0693): the same menu, listing only the rules-only checks
+ * (`assist/paused.ts:RELEASE_VERBS`). Only the toolbar's Check button, ⌘J and ⌘K call it;
+ * every AI door keeps calling `openAi`, which stays shut in a release build.
+ */
+export function openChecks(opts?: Partial<AiMenuOpen>): void {
+  if (OWN_KEY_AI_ENABLED) return openAi(opts);
   useAiMenu.getState().openMenu(opts);
 }

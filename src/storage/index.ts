@@ -2,6 +2,8 @@ import type { Worksheet } from '@/model/types';
 import { isDesktop, JSON_FILTERS, pickTextFile, saveFile, type SavedTo } from '@/platform';
 import { isNewerThanBuild } from '@/model/migrations';
 import {
+  adoptRefused,
+  holdsExpected,
   NewerDocumentError,
   parseWorksheet,
   stringifyWorksheet,
@@ -20,12 +22,14 @@ import {
   serializeFolders,
   type FolderState,
 } from './folders';
-import type { TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
+import type { AdoptExpect, TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
 import { localPatternFile, PATTERNS_KEY, type PatternFile } from './patterns';
 import { graphDirFiles, patternsFile } from './fileStore';
 import { browserStorage, GRAPH_PREFIX, GraphStore, localGraphFiles } from './graphs';
+import { forgetOnWrite, memoryHashCache } from '@/sync/hashCache';
+import type { HashCache } from '@/sync/types';
 
-export type { TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
+export type { AdoptExpect, ListOptions, TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
 export {
   EMPTY_FOLDERS,
   FOLDER_NAME_MAX,
@@ -38,6 +42,20 @@ export {
   type FolderState,
 } from './folders';
 export { TRASH_RETENTION_DAYS, trashAge } from './trash';
+export {
+  addToSet,
+  canJoinASet,
+  changeSetMembers,
+  compareMembers,
+  leaveSet,
+  makeSet,
+  renameSet,
+  setGroups,
+  summaryRole,
+  summarySet,
+  type SetChangeResult,
+  type SetGroup,
+} from './paperSets';
 export {
   duplicateWorksheet,
   editableCopy,
@@ -76,12 +94,16 @@ const FOLDERS_KEY = 'econ-worksheet-folders';
 
 export class LocalStorageWorksheetStore implements WorksheetStore {
   private readonly now: () => number;
+  private readonly storageOverride: (() => Storage | undefined) | undefined;
 
-  constructor(now: () => number = Date.now) {
+  /** `storage` replaces `window.localStorage` (tests simulating two computers). */
+  constructor(now: () => number = Date.now, storage?: () => Storage | undefined) {
     this.now = now;
+    this.storageOverride = storage;
   }
 
   private get storage(): Storage | undefined {
+    if (this.storageOverride) return this.storageOverride();
     if (typeof window === 'undefined') return undefined;
     try {
       return window.localStorage;
@@ -136,6 +158,14 @@ export class LocalStorageWorksheetStore implements WorksheetStore {
     return parseWorksheet(raw);
   }
 
+  /** On the web a trashed document keeps its key, so this is `load` gated on its Trash row. */
+  async loadTrashed(id: string): Promise<Worksheet | undefined> {
+    const storage = this.storage;
+    if (!storage) return undefined;
+    if (!this.readTrash(storage).some((row) => row.id === id)) return undefined;
+    return this.load(id);
+  }
+
   async save(worksheet: Worksheet): Promise<void> {
     const storage = this.storage;
     if (!storage) return;
@@ -143,6 +173,29 @@ export class LocalStorageWorksheetStore implements WorksheetStore {
     if (isNewerThanBuild(worksheet) && storage.getItem(PREFIX + worksheet.id) !== null) {
       throw new NewerDocumentError();
     }
+    await this.write(storage, worksheet);
+  }
+
+  /**
+   * The key is shared with a trashed copy, so the rule also guards Trash (§ adoptRefused).
+   * `expect` is checked synchronously before the write: nothing else runs in between.
+   */
+  async adopt(worksheet: Worksheet, expect?: AdoptExpect): Promise<void | 'changed'> {
+    const storage = this.storage;
+    if (!storage) return;
+    const stored = storage.getItem(PREFIX + worksheet.id);
+    if (expect !== undefined) {
+      const trashed =
+        this.readTrash(storage).some((row) => row.id === worksheet.id) &&
+        !this.readIndex(storage).some((row) => row.id === worksheet.id);
+      const found = stored === null ? null : { place: trashed ? ('trash' as const) : ('live' as const), text: stored };
+      if (!holdsExpected(found, expect)) return 'changed';
+    }
+    if (stored !== null && adoptRefused(stored, worksheet)) throw new NewerDocumentError();
+    await this.write(storage, worksheet);
+  }
+
+  private async write(storage: Storage, worksheet: Worksheet): Promise<void> {
     storage.setItem(PREFIX + worksheet.id, stringifyWorksheet(worksheet));
 
     const next = withSummaryFirst(await this.list(), summarize(worksheet));
@@ -369,17 +422,25 @@ export async function pickWorksheetFile(): Promise<Worksheet | undefined> {
 }
 
 /**
+ * Local documents' content hashes, for the sync engine (`src/sync/hashCache.ts`). Sound only
+ * because every write through `worksheetStore` forgets its id: no other writer may bypass it.
+ */
+export const worksheetHashCache: HashCache = memoryHashCache();
+
+/**
  * The store this build uses.
  *
  * Chosen once, at module load, by where we are running: the desktop shell keeps
  * documents as files under its app data directory, the browser keeps them in
  * `localStorage`. Both implement the same interface and the same rules, so nothing
  * above this line knows which it has. Wrapped in the change feed (§ changes.ts), which
- * announces every successful mutation — the question bank's index listens to it.
+ * announces every successful mutation — the question bank's index listens to it — over
+ * `forgetOnWrite`, which drops each written id's cached hash before that announcement.
  */
 export const worksheetStore: WorksheetStore = withChangeFeed(
-  isDesktop() ? new FileWorksheetStore() : new LocalStorageWorksheetStore(),
+  forgetOnWrite(isDesktop() ? new FileWorksheetStore() : new LocalStorageWorksheetStore(), worksheetHashCache),
 );
+
 
 /**
  * Where the 題型 registry lives (§ patterns.ts): `worksheets/patterns.json` on desktop,

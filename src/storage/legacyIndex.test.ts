@@ -14,9 +14,13 @@
  * change to the module makes these literals wrong, that change orphans real documents,
  * and this test is where it must fail.
  */
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import bankIndexCorpus from '@/test/corpus/bank-v0.6.0-index.json';
 import { LocalStorageWorksheetStore } from '.';
-import { DEFAULT_QUERY, visibleSummaries } from '@/components/start/dashboard';
+import { usableSummaries } from './summaries';
+import { cardMarks, DEFAULT_QUERY, visibleSummaries } from '@/components/start/dashboard';
+import { worksheetMarks } from '@/model/marks';
 
 const INDEX_KEY = 'econ-worksheet-index';
 const PREFIX = 'econ-worksheet:';
@@ -294,9 +298,9 @@ describe('a bank whose index row v0.5.0 wrote', () => {
     await store().list();
     const raw = JSON.parse(storage.getItem(INDEX_KEY)!) as Record<string, unknown>[];
     expect(raw).toHaveLength(4);
-    expect(raw[0]).toEqual({ ...V050_BANK_ROW, kind: 'bank', indexRev: 2 });
+    expect(raw[0]).toEqual({ ...V050_BANK_ROW, kind: 'bank', indexRev: 3 });
     expect(raw[1]).toEqual({ id: 'broken' });
-    expect(raw[2]).toEqual({ ...LEGACY_ENTRY, indexRev: 2 });
+    expect(raw[2]).toEqual({ ...LEGACY_ENTRY, indexRev: 3 });
     // Its document is not there to ask: the row stays as it was, still listed.
     expect(raw[3]).toEqual({ ...LEGACY_ENTRY, id: 'gone' });
 
@@ -313,7 +317,7 @@ describe('a bank whose index row v0.5.0 wrote', () => {
   });
 
   it('a row written by this build is trusted, and a later build’s kind comes through', async () => {
-    storage.setItem(INDEX_KEY, JSON.stringify([{ ...LEGACY_ENTRY, indexRev: 2 }, { ...V050_BANK_ROW, id: 'notes-1' }]));
+    storage.setItem(INDEX_KEY, JSON.stringify([{ ...LEGACY_ENTRY, indexRev: 3 }, { ...V050_BANK_ROW, id: 'notes-1' }]));
     storage.setItem(PREFIX + 'legacy-doc', JSON.stringify({ ...LEGACY_DOC, kind: 'bank' }));
     storage.setItem(PREFIX + 'notes-1', JSON.stringify({ ...LEGACY_DOC, id: 'notes-1', kind: 'notes' }));
     const listed = await store().list();
@@ -325,7 +329,7 @@ describe('a bank whose index row v0.5.0 wrote', () => {
     const bank = (await store().load('bank-1'))!;
     await store().save({ ...bank, updatedAt: '2026-10-01T00:00:00.000Z' });
     const raw = JSON.parse(storage.getItem(INDEX_KEY)!) as Record<string, unknown>[];
-    expect(raw[0]).toMatchObject({ id: 'bank-1', kind: 'bank', indexRev: 2 });
+    expect(raw[0]).toMatchObject({ id: 'bank-1', kind: 'bank', indexRev: 3 });
   });
 });
 
@@ -348,5 +352,100 @@ describe('a document written at schema 2 (answer layer or key layout)', () => {
     // A v1 document saved here stays at 1.
     await store().save((await store().load('legacy-doc'))!);
     expect(JSON.parse(storage.getItem(PREFIX + 'legacy-doc')!).schemaVersion).toBe(1);
+  });
+});
+
+/**
+ * The frozen v0.6.0 corpus: the index rows (`kind`, `indexRev` 2) and both documents as
+ * the release stored them (`scripts/emit-bank-v0.6.0-corpus.test.ts`). Never regenerated.
+ */
+describe('the index v0.6.0 wrote, beside its paper and bank', () => {
+  const ROWS = bankIndexCorpus['econ-worksheet-index'];
+  const RAW_INDEX = JSON.stringify(ROWS);
+
+  beforeEach(() => {
+    storage.setItem(INDEX_KEY, RAW_INDEX);
+    for (const name of ['paper', 'bank']) {
+      const raw = readFileSync(`src/test/corpus/bank-v0.6.0-${name}.json`, 'utf8');
+      storage.setItem(PREFIX + `bank-v060-${name}`, raw.trimEnd());
+    }
+  });
+
+  it('lists every row with every field it was written with, revised once for sets', async () => {
+    expect(ROWS).toHaveLength(2);
+    expect(usableSummaries(ROWS)).toHaveLength(2);
+    const listed = await store().list();
+    // indexRev 2 says the rows record kind, not sets (k-0299): each is read from its document
+    // once and revised to 3. Neither is an exam paper or in a set, so nothing else is added.
+    expect(listed).toEqual(ROWS.map((row) => ({ ...row, indexRev: 3 })));
+    expect(listed.find((row) => row.id === 'bank-v060-bank')?.kind).toBe('bank');
+    expect(listed.find((row) => row.id === 'bank-v060-paper')).not.toHaveProperty('kind');
+    const revised = storage.getItem(INDEX_KEY);
+    expect(JSON.parse(revised!)).toEqual(ROWS.map((row) => ({ ...row, indexRev: 3 })));
+    // Revised once: the next list rewrites nothing.
+    await store().list();
+    expect(storage.getItem(INDEX_KEY)).toBe(revised);
+    expect(visibleSummaries(listed, { ...DEFAULT_QUERY, kind: 'worksheet' }).map((row) => row.id)).toEqual([
+      'bank-v060-paper',
+    ]);
+  });
+
+  it('opens the document each row names, holding the questions it counts', async () => {
+    for (const row of ROWS) {
+      const loaded = await store().load(row.id);
+      expect(loaded?.id).toBe(row.id);
+      expect(loaded?.questions).toHaveLength(row.questionCount);
+    }
+  });
+
+  it('a save here keeps both rows and every field of the saved one', async () => {
+    const paper = (await store().load('bank-v060-paper'))!;
+    await store().save(paper);
+    const raw = JSON.parse(storage.getItem(INDEX_KEY)!) as Record<string, unknown>[];
+    expect(raw.map((row) => row.id)).toEqual(['bank-v060-paper', 'bank-v060-bank']);
+    // The saved row is this build's: every field it had, at revision 3.
+    expect(raw[0]).toMatchObject({ ...ROWS.find((row) => row.id === 'bank-v060-paper')!, indexRev: 3 });
+    // The other row is as written, revised to 3 by the list the save makes (nothing added).
+    expect(raw[1]).toEqual({ ...ROWS.find((row) => row.id === 'bank-v060-bank'), indexRev: 3 });
+  });
+});
+
+/**
+ * F4: rows now record `totalMarks`, derived at save. Every row written before has none;
+ * it is read as "not known" (no figure on the card) and is never backfilled on read, so
+ * listing still rewrites nothing. The next save of that document records it.
+ */
+describe('an index row written before totalMarks', () => {
+  const ROWS = bankIndexCorpus['econ-worksheet-index'];
+
+  beforeEach(() => {
+    storage.setItem(INDEX_KEY, JSON.stringify(ROWS));
+    for (const name of ['paper', 'bank']) {
+      const raw = readFileSync(`src/test/corpus/bank-v0.6.0-${name}.json`, 'utf8');
+      storage.setItem(PREFIX + `bank-v060-${name}`, raw.trimEnd());
+    }
+  });
+
+  it('lists with no marks shown, and gets them on its next save', async () => {
+    const listed = await store().list();
+    expect(listed.map(cardMarks)).toEqual([undefined, undefined]);
+
+    const paper = (await store().load('bank-v060-paper'))!;
+    await store().save(paper);
+    const saved = (await store().list()).find((row) => row.id === 'bank-v060-paper')!;
+    expect(saved.totalMarks).toBe(worksheetMarks(paper));
+    expect(cardMarks(saved)).toBe(worksheetMarks(paper) || undefined);
+    // The bank beside it is untouched, and a bank never shows a paper total.
+    expect((await store().list()).find((row) => row.id === 'bank-v060-bank')).not.toHaveProperty('totalMarks');
+  });
+
+  it('a row with an unreadable totalMarks is still listed, with no figure', async () => {
+    storage.setItem(
+      INDEX_KEY,
+      JSON.stringify([{ ...LEGACY_ENTRY, totalMarks: 'lots' }, { ...LEGACY_ENTRY, id: 'other', totalMarks: -3 }]),
+    );
+    const listed = await store().list();
+    expect(listed.map((row) => row.id).sort()).toEqual(['legacy-doc', 'other']);
+    expect(listed.map(cardMarks)).toEqual([undefined, undefined]);
   });
 });

@@ -3,12 +3,14 @@ import { DEFAULT_LIST_INDENTS, toUpperLetter } from '@/model/numbering';
 import { DEFAULT_CELL_PADDING } from '@/model/table';
 import { bi, isBiTextEmpty, plain, provenanceLabel } from '@/model/text';
 import type { BiText, ContentBlock, LanguageMode, LqKeyLayout, McKeyLayout } from '@/model/types';
-import { hasAnswerLayer } from '@/model/diagramAnswers';
 import {
-  diagramNodeFor,
   pushGap,
+  markInAnswer,
+  renderContentBlocks,
   trailLabel,
+  withAnswerLayers,
   type ColumnsNode,
+  type NodeStyle,
   type EditSegment,
   type EditTarget,
   type RenderNode,
@@ -17,10 +19,19 @@ import {
   type TableNodeCell,
   type TextNode,
 } from './ir';
-import { MARK_SCHEME_WORDING, renderMarkScheme, schemePointGroups } from './markScheme';
+import {
+  MARK_SCHEME_WORDING,
+  renderMarkScheme,
+  schemeParagraphs,
+  schemePointGroups,
+  type PointLine,
+} from './markScheme';
 import { ANSWER_KEY_WORDING, KEY_LAYOUT_WORDING } from './answerKeyWording';
+import { percentNote } from './examResultsKey';
 import type { AnswerKeyRow, KeyChoice, KeyGroup, KeyLine, KeyScheme } from './answerKey';
-import { schemeLevels } from '@/model/markScheme';
+import { contentMax, schemeDisplay, schemeLevels } from '@/model/markScheme';
+import type { MarkScheme } from '@/model/markSchemeTypes';
+import { contentWidth, DEFAULT_PAGE_SETUP } from '@/model/page';
 
 /**
  * The answer key's section layouts: how the MC answers and the long questions are laid
@@ -30,8 +41,12 @@ import { schemeLevels } from '@/model/markScheme';
  * plus its id in `model/answerKeyLayout.ts`.
  */
 
-/** Number/letter pairs per grid row. */
-export const ANSWER_GRID_PAIRS_PER_ROW = 5;
+/**
+ * Answers per grid row: ten, so question n sits in row ⌈n/10⌉ (its tens) and column n mod
+ * 10 (u-0fte). Five when the "% correct" rides each letter, which needs the room.
+ */
+export const ANSWER_GRID_PAIRS_PER_ROW = 10;
+export const ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT = 5;
 
 /** What an unkeyed choice prints: a dash, never a guess. */
 export const UNANSWERED_MARK = '—';
@@ -66,6 +81,8 @@ export interface KeySectionContext {
   own: Own;
   /** The next figure number in this key (HKEAA's "Figure n"); derived per render, never stored. */
   nextFigure?: () => number;
+  /** The Marking scheme view being typed on: empty points get a line (§ `TextNode.editOnly`). */
+  editing?: boolean;
 }
 
 /**
@@ -138,7 +155,7 @@ export function renderPaperTotal(nodes: RenderNode[], total: number): void {
     kind: 'text',
     style: 'Body',
     text: KEY_LAYOUT_WORDING.paperTotal(total),
-    format: { bold: true, align: 'right' },
+    format: { align: 'right' },
   });
 }
 
@@ -159,33 +176,105 @@ const centred = (text: BiText, bold = false, edges?: TableCellEdges): TableNodeC
 const ownedBy = (cell: TableNodeCell, choice: KeyChoice | undefined): TableNodeCell =>
   choice ? { ...cell, questionId: choice.questionId } : cell;
 
-/** Number → letter pairs, `ANSWER_GRID_PAIRS_PER_ROW` to a row; a short last row pads empty. */
+/** A choice's key as printed: its letter (a dash when unset), then "(65%)" when entered. */
+export function keyText(choice: KeyChoice): string {
+  const letter = choice.letter ?? UNANSWERED_MARK;
+  return choice.percent === undefined ? letter : `${letter} ${percentNote(choice.percent)}`;
+}
+
+/** A key cell's text: the letter alone, or with its % correct after it in plain type. */
+function keyCellText(choice: KeyChoice, language: LanguageMode, boldLetter: boolean): Pick<TableNodeCell, 'text' | 'format'> {
+  if (choice.percent === undefined) {
+    return { text: neutral(keyText(choice), language), ...(boldLetter ? { format: { bold: true } } : {}) };
+  }
+  const runs = [
+    { text: choice.letter ?? UNANSWERED_MARK, ...(boldLetter ? { bold: true } : {}) },
+    { text: ` ${percentNote(choice.percent)}` },
+  ];
+  return { text: language === 'bilingual' ? { en: runs, zh: [] } : { en: runs, zh: runs } };
+}
+
+/**
+ * Where a grid box splits between its number and its letter, as a share of the box: the
+ * number sits right-aligned before the split, the letter left-aligned after it. Chosen so
+ * "12. C" sits about centred in its box; a paper reaching question 100 moves the split right
+ * so "100." still fits on one line at 12 pt (it wraps at 0.55). With % correct the box is
+ * twice as wide and the letter side holds "C (100%)", so the split sits left of centre.
+ */
+export const ANSWER_GRID_NUMBER_SHARE = 0.55;
+export const ANSWER_GRID_NUMBER_SHARE_THREE_DIGITS = 0.64;
+export const ANSWER_GRID_NUMBER_SHARE_WITH_PERCENT = 0.36;
+
+/** The gap between a grid box's number and its letter, in twips: about a space (≈ 2.8 pt). */
+const ANSWER_GRID_GAP = 56;
+
+/**
+ * One grid box as two cells ruled as one: the number ("12.") right-aligned in the first,
+ * the key (the letter bold, any % correct after it in plain type) left-aligned in the
+ * second, with no rule between them. So the box still reads "12. C" in one place (u-0fte),
+ * and every letter starts at the same x down its column whatever the number's width —
+ * "1. C", "12. C", "100. C" (u-94pv). Two cells rather than padded text: figure spaces and
+ * tabular digits depend on the font, and Word picks a different font for a figure space
+ * than for a digit in Chinese text; a column edge lines up in every backend and font.
+ */
+function gridBox(choice: KeyChoice | undefined, language: LanguageMode): TableNodeCell[] {
+  const box = (side: 'number' | 'key'): TableNodeCell => ({
+    ...centred(neutral('', language)),
+    align: side === 'number' ? 'right' : 'left',
+    padding:
+      side === 'number'
+        ? { ...DEFAULT_CELL_PADDING, right: ANSWER_GRID_GAP / 2 }
+        : { ...DEFAULT_CELL_PADDING, left: ANSWER_GRID_GAP / 2 },
+    edges: { top: true, bottom: true, left: side === 'number', right: side === 'key' },
+  });
+  if (!choice) return [box('number'), box('key')];
+  const keyRuns = [
+    { text: choice.letter ?? UNANSWERED_MARK, bold: true },
+    ...(choice.percent !== undefined ? [{ text: ` ${percentNote(choice.percent)}` }] : []),
+  ];
+  return [
+    ownedBy({ ...box('number'), text: neutral(`${choice.number}.`, language) }, choice),
+    ownedBy(
+      { ...box('key'), text: language === 'bilingual' ? { en: keyRuns, zh: [] } : { en: keyRuns, zh: keyRuns } },
+      choice,
+    ),
+  ];
+}
+
+/**
+ * The MC answers as a grid of "number. letter" boxes running across the rows, ten to a row
+ * (`ANSWER_GRID_PAIRS_PER_ROW`): 1–10, 11–20, … Each box is two cells (`gridBox`), so the
+ * table has two columns per answer. A short last row pads empty boxes; a key shorter than
+ * one row prints only its own boxes, each as wide as in a full row.
+ */
 export function answerGrid(choices: KeyChoice[], language: LanguageMode): TableNode {
-  const cell = (text: string, bold = false) => centred(neutral(text, language), bold);
+  const withPercent = choices.some((choice) => choice.percent !== undefined);
+  const perRow = withPercent ? ANSWER_GRID_PAIRS_PER_ROW_WITH_PERCENT : ANSWER_GRID_PAIRS_PER_ROW;
+  const threeDigits = choices.some((choice) => choice.number >= 100);
+  const numberShare = withPercent
+    ? ANSWER_GRID_NUMBER_SHARE_WITH_PERCENT
+    : threeDigits
+      ? ANSWER_GRID_NUMBER_SHARE_THREE_DIGITS
+      : ANSWER_GRID_NUMBER_SHARE;
+  const boxCount = Math.max(1, Math.min(perRow, choices.length));
 
   const rows: TableNodeCell[][] = [];
-  for (let start = 0; start < choices.length; start += ANSWER_GRID_PAIRS_PER_ROW) {
+  for (let start = 0; start < choices.length; start += boxCount) {
     const row: TableNodeCell[] = [];
-    for (let offset = 0; offset < ANSWER_GRID_PAIRS_PER_ROW; offset++) {
-      const choice = choices[start + offset];
-      row.push(
-        ownedBy(cell(choice ? String(choice.number) : ''), choice),
-        ownedBy(cell(choice ? (choice.letter ?? UNANSWERED_MARK) : '', true), choice),
-      );
-    }
+    for (let offset = 0; offset < boxCount; offset++) row.push(...gridBox(choices[start + offset], language));
     rows.push(row);
   }
 
-  const columnCount = ANSWER_GRID_PAIRS_PER_ROW * 2;
   return {
     kind: 'table',
     rows,
-    columnCount,
-    columnWidths: Array.from({ length: columnCount }, () => 1 / columnCount),
-    width: 1,
+    columnCount: boxCount * 2,
+    columnWidths: Array.from({ length: boxCount }, () => [numberShare / boxCount, (1 - numberShare) / boxCount]).flat(),
+    width: boxCount / perRow,
     indent: 0,
     align: 'left',
-    borders: 'all',
+    // Each box rules its own edges, so no rule falls between a number and its letter.
+    borders: 'headerRule',
     rowHeights: rows.map(() => undefined),
     blockId: 'answer-key-grid',
     captionPlacement: 'below',
@@ -219,7 +308,7 @@ export function hkeaaTable(choices: KeyChoice[], language: LanguageMode): TableN
       const choice = choices[pair * down + index];
       row.push(
         ownedBy(centred(neutral(choice ? `${choice.number}.` : '', language), false, ruled), choice),
-        ownedBy(centred(neutral(choice ? (choice.letter ?? UNANSWERED_MARK) : '', language), false, ruled), choice),
+        ownedBy(centred(neutral(choice ? keyText(choice) : '', language), false, ruled), choice),
       );
     }
     rows.push(row);
@@ -247,6 +336,7 @@ export function shownNotes(choice: KeyChoice, layout: ResolvedAnswerKeyLayout): 
     note: layout.showExplanations ? choice.note : undefined,
     rationale: layout.showRationales ? choice.rationale : undefined,
     provenance: layout.showSources ? choice.provenance : undefined,
+    percent: layout.showMcPercent ? choice.percent : undefined,
   };
 }
 
@@ -343,7 +433,7 @@ function renderChoiceList(nodes: RenderNode[], choices: KeyChoice[], context: Ke
   const { language, layout, own } = context;
   for (const choice of choices) {
     const start = nodes.length;
-    const letter = choice.letter ?? UNANSWERED_MARK;
+    const letter = keyText(choice);
     const stem = layout.showStems ? (choice.stem ?? []) : [];
     const lines: NoteLine[] = [
       ...stem.map((line) => ({ text: line.text, ...(line.edit ? { edit: line.edit } : {}) })),
@@ -416,6 +506,7 @@ interface CellOptions {
   align?: TableNodeCell['align'];
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
   /** Spans this many columns; the row then carries `colSpan - 1` covered cells after it. */
   span?: number;
 }
@@ -425,6 +516,7 @@ function keyCell(content: Pick<TableNodeCell, 'text' | 'edit' | 'segments'>, opt
   const format = {
     ...(options.bold ? { bold: true } : {}),
     ...(options.italic ? { italic: true } : {}),
+    ...(options.underline ? { underline: true } : {}),
   };
   return {
     ...content,
@@ -505,7 +597,9 @@ export function rationaleTable(choices: KeyChoice[], language: LanguageMode): Ta
     ];
     rows.push([
       ownedBy(keyCell({ text: neutral(`${choice.number}.`, language) }, { align: 'center' }), choice),
-      ownedBy(keyCell({ text: neutral(choice.letter ?? UNANSWERED_MARK, language) }, { align: 'center', bold: true }), choice),
+      choice.percent !== undefined
+        ? ownedBy({ ...keyCell({ text: { en: [], zh: [] } }, { align: 'center' }), ...keyCellText(choice, language, true) }, choice)
+        : ownedBy(keyCell({ text: neutral(choice.letter ?? UNANSWERED_MARK, language) }, { align: 'center', bold: true }), choice),
       keyCell(cellText(explanation)),
       keyCell(
         cellText(others.map((reason) => ({ lead: neutral(`${reason.letter}. `, language), value: reason.text, edit: reason.edit }))),
@@ -557,7 +651,8 @@ export const MC_KEY_RENDERERS: Record<McKeyLayout, McKeyRenderer> = {
 // --- Long questions ------------------------------------------------------------------
 
 /** Whether any of these nodes prints a label in the marks position. */
-const carriesMarks = (nodes: TextNode[]) => nodes.some((node) => node.trail !== undefined || node.marks !== undefined);
+const carriesMarks = (nodes: RenderNode[]) =>
+  nodes.some((node) => node.kind === 'text' && (node.trail !== undefined || node.marks !== undefined));
 
 /** Question or part wording before an answer: italic, typed where it prints. */
 function stemNodes(lines: KeyLine[] | undefined, indent: number): TextNode[] {
@@ -589,14 +684,22 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
   const stems = layout.showStems ? stemNodes(scheme.stem, question[0].left) : [];
   const total = layout.questionTotals && scheme.total > 0;
   const inColumn = (node: TextNode): TextNode => (column ? { ...node, marksColumn: column } : node);
+  const inColumnText = (node: RenderNode): RenderNode => (node.kind === 'text' ? inColumn(node) : node);
 
   // The rows' scheme nodes first: whether a row's marks move into the column depends on them.
+  // A point's figures (k-0595) come with them, their answer layers drawn as the whole key's are.
   const rows = scheme.rows.map((row) => ({
     row,
-    schemeNodes: renderMarkScheme(row.scheme, {
-      indent: row.depth === 1 ? partText : subPartText,
-      ...(row.schemeAt ? { at: row.schemeAt } : {}),
-    }),
+    schemeNodes: withAnswerLayers(
+      renderMarkScheme(row.scheme, {
+        indent: row.depth === 1 ? partText : subPartText,
+        ...(row.schemeAt ? { at: row.schemeAt } : {}),
+        ...(context.editing ? { editing: true } : {}),
+        omitEc: true,
+        language,
+      }),
+      { language, version: 'teacher' },
+    ),
   }));
   /** A line's own total: "(n marks)" at the line end, or "(n)" in an unclaimed column. */
   const marksOf = (marks: number | undefined, claimed: boolean): Partial<TextNode> => {
@@ -622,7 +725,7 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
     const prompts = layout.showStems && row.label !== undefined ? stemNodes(row.prompt, answerIndent) : [];
     const hasAnswer =
       (row.answer !== undefined && !isBiTextEmpty(row.answer)) ||
-      row.diagram !== undefined ||
+      (row.blocks?.length ?? 0) > 0 ||
       schemeNodes.length > 0;
     const last = index === scheme.rows.length - 1;
     if (row.label !== undefined) {
@@ -651,33 +754,59 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
           ...(row.answerEdit ? { edit: row.answerEdit } : {}),
         }),
       );
+    } else if (context.editing && row.answerEdit) {
+      // No answer yet: typed on the page here too (k-0638), on a line no export receives.
+      nodes.push(
+        inColumn({
+          kind: 'text',
+          style: 'Marking Scheme',
+          text: row.answer ?? { en: [], zh: [] },
+          indent: answerIndent,
+          editOnly: true,
+          edit: row.answerEdit,
+        }),
+      );
     }
-    const diagram = answerDiagramNode(row);
-    // HKEAA (the Marks column): the points under "Indicate in Figure n:", then the figure
-    // captioned "Figure n". Elsewhere the diagram precedes the scheme, uncaptioned.
-    if (diagram && column) {
-      const figure = context.nextFigure?.() ?? 1;
+    if (row.scheme?.ec) {
+      nodes.push(...ecBlock(row.scheme, answerIndent, column, row.schemeAt, language).map((node) =>
+        node.kind === 'text' ? inColumn(node) : node,
+      ));
+    }
+    const blockNodes = answerBlockNodes(row, answerIndent, 'Marking Scheme', language);
+    // HKEAA (the Marks column): the points under "Indicate in Figure n:" (the answer's first
+    // figure), then the answer's blocks, each diagram captioned "Figure n". Elsewhere the
+    // blocks precede the scheme, uncaptioned.
+    const figureCount = blockNodes.filter((node) => node.kind === 'diagram').length;
+    if (figureCount > 0 && column) {
+      const figures = Array.from({ length: figureCount }, () => context.nextFigure?.() ?? 1);
       if (schemeNodes.length > 0) {
         nodes.push(
           inColumn({
             kind: 'text',
             style: 'Marking Scheme',
-            text: KEY_LAYOUT_WORDING.indicateIn(figure),
+            text: KEY_LAYOUT_WORDING.indicateIn(figures[0]),
             indent: answerIndent,
             keepNext: true,
           }),
-          ...schemeNodes.map(inColumn),
+          ...schemeNodes.map(inColumnText),
         );
       }
-      nodes.push(
-        { kind: 'text', style: 'Body', text: KEY_LAYOUT_WORDING.figure(figure), keepNext: true, format: { align: 'center' } },
-        diagram,
-      );
+      let figure = 0;
+      for (const node of blockNodes) {
+        if (node.kind === 'diagram') {
+          nodes.push(
+            { kind: 'text', style: 'Body', text: KEY_LAYOUT_WORDING.figure(figures[figure++]), keepNext: true, format: { align: 'center' } },
+            node,
+          );
+        } else {
+          nodes.push(inColumnText(node));
+        }
+      }
       return;
     }
     // Not teacher-only: the whole key is the teacher's, answer layer included.
-    if (diagram) nodes.push(diagram);
-    nodes.push(...schemeNodes.map(inColumn));
+    nodes.push(...blockNodes.map(inColumnText));
+    nodes.push(...schemeNodes.map(inColumnText));
   });
   if (total) {
     // The total belongs to its question: whatever printed last keeps with it.
@@ -688,17 +817,80 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
       kind: 'text',
       style: 'Body',
       text: KEY_LAYOUT_WORDING.questionTotal(scheme.total),
-      format: { bold: true, align: 'right' },
+      format: { align: 'right' },
     });
   }
   own(start, scheme.questionId);
 }
 
-/** A row's model answer diagram, its answer layer drawn (the whole key shows answers). */
-function answerDiagramNode(row: AnswerKeyRow): RenderNode | undefined {
-  if (!row.diagram) return undefined;
-  const node = diagramNodeFor(row.diagram, {});
-  return hasAnswerLayer(row.diagram.diagram) ? { ...node, answers: true } : node;
+/** Marks | Performance, as HKEAA's EC table divides it. */
+const EC_TABLE_COLUMNS = [0.12, 0.88];
+
+/**
+ * A leaf's EC as HKEAA's marking schemes print it, before the content points (k-0470):
+ * "Marks for effective communication (EC: max 2 marks)", a ruled Marks | Performance
+ * table with each row typed where it prints, then "The maximum mark for content is N
+ * marks." (derived, when the content earns any). The table sits at the answer's indent
+ * and, in the Marks column layout, stops short of the column. Fractions of an A4 page's
+ * text width: the key's backends lay a table out in fractions of the content width.
+ */
+function ecBlock(
+  scheme: MarkScheme,
+  indent: number,
+  column: number | undefined,
+  at: AnswerKeyRow['schemeAt'],
+  language: LanguageMode,
+): RenderNode[] {
+  const ec = scheme.ec!;
+  const width = contentWidth(DEFAULT_PAGE_SETUP);
+  const left = Math.min(0.5, indent / width);
+  const right = column ? column / width : 0;
+  const rows: TableNodeCell[][] = [headingRow([MARK_SCHEME_WORDING.ecMarks, MARK_SCHEME_WORDING.ecPerformance])];
+  const keep: boolean[] = [true];
+  for (const descriptor of ec.descriptors ?? []) {
+    rows.push([
+      keyCell({ text: neutral(String(descriptor.marks), language) }, { align: 'center' }),
+      keyCell({ text: descriptor.text, ...(at ? { edit: { kind: 'schemeEc', ...at, descriptorId: descriptor.id } } : {}) }),
+    ]);
+    keep.push(false);
+  }
+  keep[keep.length - 1] = false;
+  const table: TableNode = {
+    ...keyTable(rows, keep, EC_TABLE_COLUMNS, `answer-key-ec-${at?.subPartId ?? at?.partId ?? at?.questionId ?? 'leaf'}`),
+    indent: left,
+    width: Math.max(0.3, 1 - left - right),
+  };
+  const content = contentMax(scheme);
+  return [
+    { kind: 'text', style: 'Marking Scheme', text: MARK_SCHEME_WORDING.ecTableHeading(ec.max), indent, keepNext: true },
+    table,
+    ...(content > 0
+      ? [{ kind: 'text', style: 'Marking Scheme', text: MARK_SCHEME_WORDING.contentMax(content), indent } as TextNode]
+      : []),
+  ];
+}
+
+/**
+ * A row's answer blocks as the key prints them (u-0c5q): in order, at the answer's column, a
+ * paragraph in `style`, every diagram with its answer layer drawn (the whole key shows
+ * answers). Not teacher-only: the whole key is the teacher's. A lone model diagram is the
+ * one node it always was. In the answer colour where the words are (`Marking Scheme`),
+ * tables (k-0638) and diagrams (u-bs1l) alike, except a question's own figure.
+ */
+function answerBlockNodes(
+  row: Pick<AnswerKeyRow, 'blocks' | 'questionFigure'>,
+  indent: number,
+  style: NodeStyle,
+  language: LanguageMode,
+): RenderNode[] {
+  const blocks = row.blocks ?? [];
+  if (blocks.length === 0) return [];
+  const nodes: RenderNode[] = [];
+  renderContentBlocks(nodes, blocks, style, { indent, language });
+  // In the answer's colour where its words are (k-0638); a handout's black answers stay black,
+  // and so does a question's own figure reprinted for its answer layer (u-bs1l).
+  if (style === 'Marking Scheme' && !row.questionFigure) markInAnswer(nodes);
+  return withAnswerLayers(nodes, { language, version: 'teacher' });
 }
 
 /** The bullet's hang: the point's text column sits this far right of the bullet. */
@@ -725,9 +917,25 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
 
   const rows = scheme.rows.map((row) => {
     const indent = row.depth === 1 ? partText : subPartText;
-    const [route] = layout.schemeAsPoints ? schemePointGroups(row.scheme, row.schemeAt) : [];
-    const points = (route ?? []).flatMap((group) => group.points);
-    const bullets: ColumnsNode[] = points.map((point) => ({
+    // Shown as a paragraph (`MarkScheme.display`), the first route prints as one, unbulleted.
+    const asParagraph = layout.schemeAsPoints && schemeDisplay(row.scheme) === 'paragraph';
+    const [paragraph] = asParagraph ? schemeParagraphs(row.scheme, row.schemeAt ? { at: row.schemeAt } : {}) : [];
+    const [route] = layout.schemeAsPoints && !asParagraph ? schemePointGroups(row.scheme, row.schemeAt) : [];
+    const bullets: RenderNode[] = paragraph
+      ? [
+          {
+            kind: 'text',
+            style: 'Body',
+            text: paragraph.text,
+            indent,
+            keepLines: true,
+            ...(paragraph.blocks ? { keepNext: true } : {}),
+            ...(paragraph.segments ? { segments: paragraph.segments } : {}),
+          },
+          ...answerBlockNodes(paragraph, indent, 'Body', language),
+        ]
+      : [];
+    const bullet = (point: PointLine): ColumnsNode => ({
       kind: 'columns',
       style: 'Body',
       indent: indent + BULLET_HANG,
@@ -741,7 +949,27 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
           ...(point.segments ? { segments: point.segments } : point.edit ? { edit: point.edit } : {}),
         },
       ],
-    }));
+    });
+    // A group's heading (k-0475) heads its bullets, underlined, as the scheme prints it.
+    for (const group of route ?? []) {
+      if (group.heading) {
+        bullets.push({
+          kind: 'text',
+          style: 'Body',
+          text: group.heading,
+          indent,
+          format: { underline: true },
+          keepNext: group.points.length > 0,
+          ...(group.headingEdit ? { edit: group.headingEdit } : {}),
+        });
+      }
+      // A point's own figures (k-0595) under its bullet, at its text column, kept with it.
+      for (const point of group.points) {
+        const node = bullet(point);
+        if (point.blocks) node.keepNext = true;
+        bullets.push(node, ...answerBlockNodes(point, indent + BULLET_HANG, 'Body', language));
+      }
+    }
     return { row, indent, bullets };
   });
 
@@ -757,7 +985,7 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
   rows.forEach(({ row, indent, bullets }, index) => {
     const prompts = layout.showStems && row.label !== undefined ? stemNodes(row.prompt, indent) : [];
     const answered = row.answer !== undefined && !isBiTextEmpty(row.answer);
-    const hasAnswer = answered || row.diagram !== undefined || bullets.length > 0;
+    const hasAnswer = answered || (row.blocks?.length ?? 0) > 0 || bullets.length > 0;
     const last = index === rows.length - 1;
     if (row.label !== undefined) {
       nodes.push({
@@ -783,8 +1011,7 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
         ...(row.answerEdit ? { edit: row.answerEdit } : {}),
       });
     }
-    const diagram = answerDiagramNode(row);
-    if (diagram) nodes.push(diagram);
+    nodes.push(...answerBlockNodes(row, indent, 'Body', language));
     nodes.push(...bullets);
   });
   if (total) {
@@ -794,7 +1021,7 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
       kind: 'text',
       style: 'Body',
       text: KEY_LAYOUT_WORDING.questionTotal(scheme.total),
-      format: { bold: true, align: 'right' },
+      format: { align: 'right' },
     });
   }
   own(start, scheme.questionId);
@@ -912,18 +1139,25 @@ function renderSchemeTable(nodes: RenderNode[], scheme: KeyScheme, context: KeyS
       opens = false;
       return out;
     };
-    const groups = schemePointGroups(entry.scheme, entry.schemeAt);
+    // Shown as a paragraph (`MarkScheme.display`): a row per route, its total in Marks.
+    const paragraphs =
+      schemeDisplay(entry.scheme) === 'paragraph'
+        ? schemeParagraphs(entry.scheme, entry.schemeAt ? { at: entry.schemeAt } : {})
+        : [];
+    const groups = paragraphs.length > 0 ? [] : schemePointGroups(entry.scheme, entry.schemeAt);
     const pointMarks = (each: number | undefined, marks: number | undefined) => each ?? marks;
-    const claimed = groups.some((route) =>
-      route.some((group) => group.points.some(({ point }) => pointMarks(group.each, point.marks) !== undefined)),
-    );
+    const claimed =
+      paragraphs.some((paragraph) => paragraph.marks !== undefined) ||
+      groups.some((route) =>
+        route.some((group) => group.points.some(({ point }) => pointMarks(group.each, point.marks) !== undefined)),
+      );
     let ownMarks = claimed ? undefined : entry.marks;
     const marks = () => {
       const out = ownMarks;
       ownMarks = undefined;
       return out;
     };
-    const hasPoints = groups.length > 0;
+    const hasPoints = groups.length > 0 || paragraphs.length > 0;
     const answered = entry.answer !== undefined && !isBiTextEmpty(entry.answer);
 
     const prompts = layout.showStems && entry.label !== undefined ? (entry.prompt ?? []) : [];
@@ -942,18 +1176,52 @@ function renderSchemeTable(nodes: RenderNode[], scheme: KeyScheme, context: KeyS
         keepNext: hasPoints,
       });
     }
-    // A label no row has carried yet gets its own, when no point will carry it first —
-    // unless it only heads its sub-parts ("3(b)" before "3(b)(i)"), which carry it.
-    const diagram = answerDiagramNode(entry);
+    // The answer's blocks, in order (u-0c5q): a paragraph is one more Answer row; anything
+    // else (a model diagram, a table, a picture) ends the table and prints full width under
+    // it, the table going on below. A label no row has carried yet rides on the row before
+    // such a figure, or on its own row when no point will carry it first — unless it only
+    // heads its sub-parts ("3(b)" before "3(b)(i)"), which carry it.
+    const answerBlocks = entry.blocks ?? [];
     const headsSubParts = entry.marks === undefined && scheme.rows[index + 1]?.depth === 2;
-    if (pending !== '' && (!hasPoints || diagram) && (diagram || !headsSubParts)) {
+    if (answerBlocks.length === 0 && pending !== '' && !hasPoints && !headsSubParts) {
       const head = take();
       row(head.question, { text: empty }, marks(), empty, { opensPart: head.opensPart, keepNext: hasPoints });
     }
-    if (diagram) {
+    for (const block of answerBlocks) {
+      if (block.kind === 'paragraph') {
+        const head = take();
+        row(head.question, { text: block.text, edit: { kind: 'blockText', blockId: block.id } }, marks(), empty, {
+          opensPart: head.opensPart,
+          keepNext: hasPoints,
+        });
+        continue;
+      }
+      if (pending !== '') {
+        const head = take();
+        row(head.question, { text: empty }, marks(), empty, { opensPart: head.opensPart, keepNext: hasPoints });
+      }
       flush(true);
-      nodes.push(diagram);
+      nodes.push(...answerBlockNodes({ blocks: [block], questionFigure: entry.questionFigure }, 0, 'Marking Scheme', language));
     }
+    paragraphs.forEach((paragraph, routeIndex) => {
+      const head = take();
+      rows.push({
+        cells: [
+          keyCell({ text: neutral(head.question, language) }),
+          keyCell({ text: paragraph.text, ...(paragraph.segments ? { segments: paragraph.segments } : {}) }),
+          marksCell(paragraph.marks ?? marks()),
+          keyCell({ text: routeIndex > 0 ? KEY_LAYOUT_WORDING.orRoute : empty }),
+        ],
+        keepNext: false,
+        opensPart: head.opensPart || routeIndex > 0,
+      });
+      // The route's points' figures (k-0595) end the table and print under the row, as an
+      // answer's figure does, the row kept with them.
+      if (paragraph.blocks) {
+        flush(true);
+        nodes.push(...answerBlockNodes(paragraph, 0, 'Marking Scheme', language));
+      }
+    });
     groups.forEach((route, routeIndex) => {
       route.forEach((group, groupIndex) => {
         const rules: BiText[] = [
@@ -965,6 +1233,19 @@ function renderSchemeTable(nodes: RenderNode[], scheme: KeyScheme, context: KeyS
         ];
         // A rule a row, beside the points from the first: one tall cell would hold a
         // whole page's rows together. A part has no rules inside, so they read as one.
+        if (group.heading) {
+          const head = take();
+          rows.push({
+            cells: [
+              keyCell({ text: neutral(head.question, language) }),
+              keyCell({ text: group.heading, ...(group.headingEdit ? { edit: group.headingEdit } : {}) }, { underline: true }),
+              marksCell(undefined),
+              keyCell({ text: empty }),
+            ],
+            keepNext: group.points.length > 0,
+            opensPart: head.opensPart || (routeIndex > 0 && groupIndex === 0),
+          });
+        }
         const count = Math.max(group.points.length, rules.length);
         for (let line = 0; line < count; line += 1) {
           const point = group.points[line];
@@ -983,8 +1264,14 @@ function renderSchemeTable(nodes: RenderNode[], scheme: KeyScheme, context: KeyS
             ],
             // A rule that outruns its points stays beside them.
             keepNext: line + 1 < count && line + 1 >= group.points.length,
-            opensPart: head.opensPart || (routeIndex > 0 && groupIndex === 0 && line === 0),
+            opensPart: head.opensPart || (routeIndex > 0 && groupIndex === 0 && line === 0 && !group.heading),
           });
+          // A point's own figures (k-0595) end the table under the point's row, kept with
+          // it, as an answer's figure does; the table goes on below.
+          if (point?.blocks) {
+            flush(true);
+            nodes.push(...answerBlockNodes(point, 0, 'Marking Scheme', language));
+          }
         }
       });
     });

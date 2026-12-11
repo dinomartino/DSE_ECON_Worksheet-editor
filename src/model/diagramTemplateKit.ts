@@ -17,7 +17,7 @@ import type {
   DiagramSpanStyle,
 } from './diagram';
 import { curveCrossing, curveYAt, revenueArea } from './diagramAreas';
-import { resolveAnchor, resolveDiagram } from './diagramAnchors';
+import { resolveAnchor, resolveDiagram, shiftArrowEnds } from './diagramAnchors';
 import { planPreset, shadePreset, type PresetRoles, type ShadePresetId } from './diagramPresets';
 import { bi } from './text';
 
@@ -67,6 +67,11 @@ export function lab(...parts: Array<string | [string]>): BiText {
   return same(parts.map((part) => (typeof part === 'string' ? { text: part } : { text: part[0], vertAlign: 'subscript' as const })));
 }
 
+/** `lab` with its own Chinese: a note with words around the symbols, "at Q₁" / "在 Q₁". */
+export function labBi(en: Array<string | [string]>, zh: Array<string | [string]>): BiText {
+  return { en: lab(...en).en, zh: lab(...zh).zh };
+}
+
 /** A bilingual word with a subscript: "shortage₀" / "短缺₀". */
 export function subBi(en: string, zh: string, suffix: string): BiText {
   const tail: InlineRun = { text: suffix, vertAlign: 'subscript' };
@@ -106,6 +111,30 @@ export function label(x: number, y: number, text: BiText, extra: Partial<Diagram
 
 export function arrow(from: Pair, to: Pair, extra: Partial<DiagramArrow> = {}): DiagramArrow {
   return { id: newId(), from: { x: from[0], y: from[1] }, to: { x: to[0], y: to[1] }, ...extra };
+}
+
+/**
+ * The arrow from `source` to its `shiftOf` copy, centred on `from`–`to`. It follows the
+ * copy as Shift a copy's does (`shiftArrowEnds` plus `followOffset`), so dragging either
+ * curve carries it; its length is the shift's.
+ */
+export function shiftArrow(
+  source: DiagramCurve,
+  copy: DiagramCurve,
+  from: Pair,
+  to: Pair,
+  extra: Partial<DiagramArrow> = {},
+): DiagramArrow {
+  const derive = copy.derive;
+  const ends = derive?.kind === 'shift' && derive.of === source.id ? shiftArrowEnds(source.points, derive.by) : null;
+  if (!ends) throw new Error('template shift arrow needs a shifted copy');
+  const tidy = (v: number) => Math.round(v * 1e6) / 1e6;
+  const followOffset = {
+    x: tidy((from[0] + to[0] - ends[0].x - ends[1].x) / 2),
+    y: tidy((from[1] + to[1] - ends[0].y - ends[1].y) / 2),
+  };
+  const [tail, head] = ends.map((p): Pair => [p.x + followOffset.x, p.y + followOffset.y]);
+  return { ...arrow(tail, head, extra), follows: copy.id, followOffset };
 }
 
 /** A straight line moved by (dx, dy): the parallel shift every template draws. */
@@ -313,6 +342,14 @@ export const AXIS = {
 /** x on a straight two-point line at height y. */
 export function xOn([[x0, y0], [x1, y1]]: Pair[], y: number): number {
   return x0 + ((y - y0) * (x1 - x0)) / (y1 - y0);
+}
+
+/** A concave frontier: a quarter-ellipse through (0, b) and (a, 0), meeting both axes. */
+export function frontier(a: number, b: number): Pair[] {
+  return [90, 75, 60, 45, 30, 15, 0].map((deg) => {
+    const t = (deg * Math.PI) / 180;
+    return [a * Math.cos(t), b * Math.sin(t)];
+  });
 }
 
 /** A horizontal price line whose name sits on the y-axis, as a tick would; drags by its number. */

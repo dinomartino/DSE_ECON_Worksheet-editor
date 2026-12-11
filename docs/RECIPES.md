@@ -54,7 +54,7 @@ Guard: `src/model/textWalk.census.test.ts` (every stored `{en, zh}` is a slot),
 
 All three backends or none: a node the exporter cannot draw is a silent data loss.
 
-Guard: `src/export/docx/docx.test.ts`, `src/render/gaps.test.ts`.
+Guard: `src/export/docx/docx.test.ts`, `src/render/questionGap.test.ts`.
 
 ## Add a layout element
 
@@ -69,7 +69,7 @@ Guard: `src/export/docx/docx.test.ts`, `src/render/gaps.test.ts`.
 
 An insert writes both `layout` and `flow`, always through `applyOrder`.
 
-Guard: `src/model/flow.test.ts`, `src/render/gaps.test.ts`.
+Guard: `src/model/flow.test.ts`, `src/render/questionGap.test.ts`.
 
 ## Add an optional Worksheet field
 
@@ -163,8 +163,8 @@ Guard: `src/render/diagram.test.ts`, `src/model/diagramDraw.test.ts`.
    `…Trade.ts`) in relations, never free coordinates, so a drag keeps the scheme's marks
    (kit: `src/model/diagramTemplateKit.ts`):
    - equilibria and readings as anchors — `eq(a, b)`, `reading(curve, line)`, `pin(ref)`;
-   - shifted copies `shiftOf`, prices `priceLine` (level), verticals `upright`, MR /
-     tangent / parallel via `derived`;
+   - shifted copies `shiftOf` with their arrow `shiftArrow` (it follows), prices
+     `priceLine` (level), verticals `upright`, MR / tangent / parallel via `derived`;
    - change arrows, gaps, brackets and wedges as spans — `axisArrows`, `span`;
    - welfare areas through the Shade presets — `shade(resolved, id, roles)` inside `finish`.
    Return `finish(…)`: it resolves every relation into `at`/`points` for older builds.
@@ -229,6 +229,26 @@ denied at runtime, not at build. JS calls it with `invoke` from `@tauri-apps/api
 scratch crate that `#[path]`-includes the module (`cargo check --target
 x86_64-pc-windows-msvc` on the whole app fails in `ring`'s C build on macOS).
 
+## Add an interface theme
+
+A theme restyles the chrome only (bars, panels, dialogs, the desk); the paper, print, PDF and
+`.docx` never change.
+
+1. `src/app/themes/<id>.css`: copy `light.css` (the contract) and change values only. One block,
+   selector `:root[data-theme="<id>"],\n:root [data-theme="<id>"]`, exactly Classic's variables,
+   no `url(` / `@import` / `.paper`; system font stacks only. Its `--sheet-shadow` may reach at
+   most 20px above the sheet (sheets sit 24px apart).
+2. `@import "./themes/<id>.css" screen;` in `src/app/globals.css` (screen only: print stays Classic).
+3. `{ id, scheme }` in `src/settings/appearance.ts:THEMES` (append; ids are stored, never reuse
+   one), name + note in `src/components/settings/sections/appearanceSection/messages.ts`.
+4. `node scripts/theme-contrast.mjs --theme=<id>` must pass (text 4.5:1, edges 3:1, both zones);
+   `npx vitest run src/app/themes`; look at it: `node scripts/shot.mjs /tmp/t.png --seed --theme=<id>`.
+5. `node scripts/theme-verify.mjs --themes=light,<id> --part=paper,gallery`: sheets, `.docx` and
+   print equal Classic's; no label falls under AA that Classic draws legibly.
+
+A new chrome colour is a token in every theme file (light first), mapped in `globals.css`'s
+`@theme inline`; never a literal in a component.
+
 ## Add a Settings section
 
 App Settings (this browser or computer) — never the document, which is **Setup**.
@@ -243,6 +263,13 @@ App Settings (this browser or computer) — never the document, which is **Setup
    Label, hint and description are entries of `src/components/settings/sections/messages.ts`.
 3. One line in `src/components/settings/sections/index.ts`: `import './<id>';`.
 4. The pane reads and writes with `useSettings(SCHEMA)`; changes apply live.
+
+**A part of an existing tab instead of a new tab** (k-0765: Your AI app sits in AI, the term
+list in Language & terms): add `within: '<tab id>'`. The dialog draws it under its own
+sub-heading (`label`, then `description`) after the tab's pane, or the tab's pane places it
+(`placesParts`, read `SettingsSectionProps.parts`). Its id still deep-links: `openSettings({ section:
+'<part id>' })` opens the tab scrolled to it. A tab shows when its own pane or any part is
+available. Prefer a part over a new tab: six tabs is the most the iPhone strip holds well.
 
 Changing a field's meaning: bump `version` and add `migrate`. A write keeps keys this build
 does not know, so an older build never erases a newer one's settings.
@@ -327,12 +354,40 @@ page size is the paper's — and open it. WebKit's print can differ from Chrome'
 Export with a wide window (1800 px or more): text must be at true size (a 20 mm margin
 sits at 56.7 pt in `pdftotext -bbox`), and every footer must sit at its page's bottom.
 
+## Check where an exported file came from
+
+Every `.docx`, `.xlsx` and desktop PDF carries hidden origin metadata (k-0558,
+`src/export/origin/index.ts:exportOrigin`): app, version, export time and the worksheet's
+random `originId`. To read it back:
+
+    node scripts/origin.mjs <file.docx|file.pdf|file.xlsx> [more…]    # --json for machine output
+
+Exit 0 when every file has it, 1 when one does not. Without the repo: Word, File → Info →
+Properties → Advanced Properties → Custom (`DSEconDocId`…); macOS `mdls -name
+kMDItemCreator <file.pdf>` or Preview → Tools → Show Inspector (Producer); `exiftool`
+shows both. A PDF from the print dialog (web, or the desktop's fallback) has none — the
+browser writes that file. Proof harness: `scripts/origin-proof.mjs` then
+`npx vitest run scripts/origin-proof.test.ts`.
+
+## Read a troubleshooting export
+
+The user's "Export for troubleshooting (Dev)…" (File menu, or ⌘K "troubleshoot"; develop
+builds only, u-tu9w) saves `editor-troubleshoot-<date>.zip`. Unzip it into its own empty
+folder and read `HOW-TO-READ.md`, then `index.md`: the note first, then build (`build` is
+the commit, `git show <sha>`), view, selection, the answer colour as stored / expected /
+computed on the page, errors and the last 40 log lines (`log.md` has all 300). To
+reproduce, `worksheet.json` is the open document with pictures as `[picture <id>, N KB]`:
+replace or remove those strings, then open it as a worksheet file (`.json`). In a browser the tool
+shows only with `localStorage['econgen.studioReview.web'] = '1'`; proof harness
+`scripts/dev-report-verify.mjs`. Adding a line to the log from new code:
+`src/devReport/log.ts:recordDev` (a no-op until installed; never throws).
+
 ## Verify UI
 
 ```bash
 npm run dev &                                   # the harness drives the real app
-node scripts/shot.mjs /tmp/shot.png --seed      # add --dark for the dark scheme
-npm run samples                                 # real .docx into /tmp/econ-samples
+node scripts/shot.mjs /tmp/shot.png --seed      # --theme=<id> for a theme, --dark for the OS scheme, --zh for 中文
+npm run samples                                 # real .docx into /tmp/econ-samples (Chrome, Export dialog)
 node scripts/cover-verify.mjs                   # cover: preview vs .docx vs print PDF
 node scripts/lq-verify.mjs                      # the QAB booklet, same three ways
 ```
@@ -348,6 +403,65 @@ After any UI work, open an exported `.docx` in Word: it is the load-bearing outp
 
 Guard: `npm test`, `npm run typecheck`, `npm run lint` (41 pre-existing problems).
 
+## Add or grow a test file
+
+Two lanes (k-0611): `npm test` is the fast lane, `npm run test:full` the full one (CI,
+nightly, release gate). Rules: `AGENTS.md` § Growing the tests.
+
+1. **Find the module's test file** (`<module>.test.ts` beside it) and add there. A new file
+   only for a new source module. A second file for one module needs a reason (a different
+   harness that cannot share the file, e.g. a `vi.mock` that would change the other tests).
+2. **A table of more than ~60 generated cases** samples itself in the fast lane:
+   ```ts
+   import { FULL, seedCount, slopeSizeTriples } from '@/test/sample';
+   for (const { demand, supply, size } of slopeSizeTriples(SLOPES, SLOPES, SIZES)) { … } // 5 of 27 fast, 27 full
+   const SEEDS = seedCount(process.env.MY_SEEDS, 30, 120);
+   const cases = FULL ? all : chosen;  // a fixed, named sample: extremes plus the plain case
+   ```
+   Pick the sample so it still kills what the whole table kills (try a planted bug).
+3. **Run both lanes once before merging** when you add a table or touch globals:
+   `npm test`, then `npm run test:full`. A file that passes alone but not in `npm test`
+   leaks state; `src/test/freshModules.ts` puts back globals, env and timers between files,
+   so look for module state kept outside the module registry.
+4. **Check the budget:** `time npm test`; user + sys should stay under 100 CPU-seconds on Zo.
+
+## Measure the importer on real papers
+
+A folder of real papers (the Inbox's mock-paper zip, k-0655) never enters the repo: unzip it
+outside (`<mock-corpus>/raw`), read it only with `python3 -I`, keep every output outside.
+
+1. Scans: `python3 -I scripts/ocr-pages.py <pdf> <dir>` per file (the desktop OCR, ported; models
+   from `src-tauri/build.rs`'s URLs, checked by SHA-256), and a `path.txt` (the PDF's path under
+   the corpus) and a `done` file in each `<dir>`.
+2. Baseline on a worktree at `origin/develop` (copy the harness in), then your branch:
+   `MOCK_CORPUS=<raw> MOCK_CORPUS_OUT=<out> MOCK_CORPUS_OCR=<ocr dirs> MOCK_CORPUS_DUMP=1 nice -n 10 npx vitest run scripts/mock-corpus.test.ts`.
+   `MOCK_CORPUS_FILTER=<regex>` narrows it; `MOCK_CORPUS_BASELINE=<out>` lists files that read worse.
+   `MOCK_CORPUS_BUNDLES=<list>` (paths of the files holding Paper 1 and Paper 2, kept with the corpus:
+   `<mock-corpus>/analysis/bundles-truth.txt`) checks which files split in two (u-wcy1);
+   `MOCK_CORPUS_STRICT=1` makes both checks fail the run.
+3. `python3 -I scripts/mock-corpus-score.py <raw> <after-out> <base-out> --truth <hand counts>`.
+   Tables (k-0661): `python3 -I scripts/mock-corpus-tables.py <mock-corpus>/analysis/tables-truth.json <after-out> <base-out> [--list]`
+   scores each hand-checked table (rows × columns, one block, the text before and after it, the
+   options, the next question) and each look-alike that must not become a table.
+4. A new shape: re-type it with invented wording into `src/import/schoolShapes.test.ts` (or the
+   reader's own test), never real question text.
+
+## Write a property test
+
+A property states a rule from the spec that must hold for every generated input
+(fast-check, k-0607). Three suites so far: `src/model/markScheme.property.test.ts` (totals),
+`src/components/preview/pagination.property.test.ts` (sheets, answer-key keep chains) and
+`src/storage/saveLoad.property.test.ts` (round trip, older and newer files).
+
+- Name the file `*.property.test.ts` and assert with `holds` from `src/test/property.ts`:
+  a fixed seed, so `npm test` and CI run the same cases, and a bounded case count (100 by
+  default; fewer for whole documents). Give the `describe` a long `timeout`.
+- Write the rule from what the feature promises, not from reading the function. A property
+  that looks wrong is argued, never loosened to pass.
+- Explore beyond the fixed cases before merging: `FC_SEED=<n> FC_RUNS=10 npx vitest run <file>`.
+  A failure prints the seed and the shrunk counterexample; replay with that `FC_SEED`.
+- Plant a bug in the code under test once and see the property go red, then put it back.
+
 ## Record the demo video and screenshots
 
 ```bash
@@ -356,13 +470,16 @@ npm run demo                                            # or: node scripts/demo.
 ```
 
 Output lands in `demo-media/` (gitignored): `demo.mp4`, `demo-poster.jpg`, `demo.gif`,
-`screenshots/*.webp` and a generated `README.md` with sizes and the timed storyboard.
+`screenshots/*.webp` (1920 wide, for the website; the raw 2× captures in
+`screenshots/png/`) and a generated `README.md` with sizes and the timed storyboard.
 Needs system Chrome and `ffmpeg`; `cwebp` if present, else screenshots are JPEG.
 
 To show a new feature, add one step to `scripts/demo/record.mjs:STORYBOARD` (`name`,
 `caption`, `run(d)`, optional `speed` to fast-forward it) or one entry to
 `scripts/demo/screenshots.mjs:SHOTS`. What gets typed lives in `scripts/demo/content.mjs`,
-and must stay original text, never past-paper questions. Keep the video under 60 s.
+and must stay original text, never past-paper questions. Keep the video under 60 s. The
+screenshots also seed a library (`scripts/demo/content.mjs:SITE`, written by
+`scripts/demo/site-seed.test.ts`), which fails on any term the EDB glossary flags.
 
 ### The diagram film
 
@@ -407,6 +524,23 @@ text, re-capture, scenes, timing, the score, a new cut, and multi-agent work. In
 Follow `DESKTOP-PREVIEW.md`: dev window, a local `.dmg`, or the CI preview workflow.
 None of them needs a tag or touches `main`.
 
+## Point a develop build at another Mentor
+
+For a test against a Vercel Preview of DSEcon Mentor (Stripe test mode) or its local dev server.
+Set the origin when building; it is fixed in the bundle (`src/ai/mentorOrigin.ts`):
+
+```sh
+NEXT_PUBLIC_MENTOR_ORIGIN=https://<preview>.vercel.app npm run dev            # web, http://localhost:3000
+NEXT_PUBLIC_MENTOR_ORIGIN=https://<preview>.vercel.app npm run desktop:dev    # desktop shell
+```
+
+Only a bare origin (no path); `http://` only for localhost. The account card shows "Test build:
+uses the DSEcon Mentor at …". Restart without the variable to go back to production. A Preview
+with Vercel Deployment Protection on answers every call (and the CORS preflight) with a 302 to
+Vercel's sign-in, so sign-in fails with a network error until protection is off for Preview.
+Browser check against a stand-in on that host: `node scripts/hosted-ai-verify.mjs --mentor=<host>`
+after building with the variable. Never set it in a workflow; a release refuses it.
+
 ## Adding a changelog line
 
 1. `CHANGELOG.md` — one bullet under `## Unreleased` → `### Added`, `### Changed` or
@@ -442,13 +576,16 @@ Guard: `scripts/release-notes.test.ts` (run by hand).
 
 Only when the user asks. Work lives on `develop`; `main` is what teachers get.
 
-0. On `develop`, all green → `git switch main && git pull && git merge --ff-only develop`
-   (or merge a `develop` → `main` pull request). `git push` deploys the web app.
+0. `develop` all green → in your own worktree (never the main checkout): `git fetch &&
+   git worktree add --detach .claude/worktrees/release-vX.Y.Z origin/main`, then `git merge
+   --ff-only origin/develop` (or merge a `develop` → `main` pull request). A release is
+   the desktop builds on GitHub Releases; nothing deploys the web app (never to Vercel,
+   AGENTS.md).
 1. Close the changelog (above). `npm run typecheck && npm test` — green before tagging.
 2. `npm version patch|minor|major` — runs `scripts/sync-version.mjs`, which writes the
    version into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and stages them.
-3. `git push --follow-tags` — the `v*` tag runs `.github/workflows/release.yml`, three
-   builds into one **draft** release.
+3. `git push --follow-tags origin HEAD:main` — the `v*` tag runs
+   `.github/workflows/release.yml`, three builds into one **draft** release.
 4. Check the draft has both `.dmg`s, the `.app.tar.gz` + `.sig` pair per arch, the
    `-setup.exe` + `.sig`, and `latest.json`. A missing `.sig` means the signing secrets
    were absent and installed apps will not update — fix and re-run, do not publish.
@@ -456,5 +593,6 @@ Only when the user asks. Work lives on `develop`; `main` is what teachers get.
    /tmp/notes.md && gh release edit vX.Y.Z --draft=false --latest --notes-file /tmp/notes.md`.
    A `-beta.N` tag publishes as a prerelease and never reaches a stable install.
 
-Rollback is a new, higher version containing the revert. Afterwards `git switch develop &&
-git merge main` so the version bump reaches `develop`. Full detail: `RELEASING.md`.
+Rollback is a new, higher version containing the revert. Afterwards `git switch --detach
+origin/develop && git merge origin/main && git push origin HEAD:develop` (after a `git
+fetch`) so the version bump reaches `develop`. Full detail: `RELEASING.md`.

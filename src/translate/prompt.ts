@@ -13,7 +13,7 @@ import { encodeRuns, type WireCodec } from './wire';
  */
 
 /** Stamped into eval reports; bump with any rendered-prompt change (a test pins the sha). */
-export const PROMPT_VERSION = 'e2.3';
+export const PROMPT_VERSION = 'e2.5';
 
 export function systemPrompt(direction: Direction, repair = false): string {
   const base =
@@ -99,6 +99,7 @@ export function buildRequest(
     turns: [...fewShotTurns(chunk.direction), { role: 'user', content: JSON.stringify(payload) }],
     schema: ITEMS_SCHEMA,
     maxOutputTokens: maxOutputTokens(chars, chunk.direction, preset),
+    feature: 'translate',
     signal,
   };
 }

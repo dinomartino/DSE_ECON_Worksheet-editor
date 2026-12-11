@@ -1,0 +1,662 @@
+import { create } from 'zustand';
+import { aiErrorInfo } from '@/ai/errors';
+import { groundingTally } from '@/ai/grounding';
+import { isAiError, type AiErrorInfo } from '@/ai/types';
+import { PAPER_NAME } from '@/generate/prompt';
+import { recipeFor } from '@/generate/recipe';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
+import type { LqExample } from '@/lqDraft/types';
+import { questionMarks } from '@/model/marks';
+import type { Question, Worksheet } from '@/model/types';
+import { keyPointOfTags } from '@/components/studio/studioView';
+import { isLongRef, type BriefRef } from '@/components/studio/longReference';
+import { notesClient } from '@/settings/grounding';
+import { lookupCode } from '@/syllabus';
+import type { RewriteMode } from '@/rewrite/types';
+import {
+  applyDraft,
+  applyModify,
+  baselineOf,
+  chatGrounding,
+  draftOnce,
+  modifyOnce,
+  quickOnce,
+  readChatQuestion,
+  readQuickQuestion,
+  type ChatAsk,
+  type ChatDeps,
+  type ChatExchange,
+  type ChatMode,
+  type ChatProposal,
+  type ChatQuestion,
+  type ChatResult,
+  type DraftBrief,
+  type DraftSetting,
+  referenceOfExample,
+  referenceOfSource,
+} from '@/questionChat';
+import { readAiStatus } from '@/settings/aiSettings';
+import { useAppDialogs } from '@/store/appDialogs';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { QUESTION_CHAT_MESSAGES } from './messages';
+
+/**
+ * The one question chat at a time (u-x2xl), shared by its doors (the ✦ AI menu's Draft this
+ * question / Modify this question rows, from a question's ✦ AI chip, the toolbar, ⌘J, ⌘K).
+ * Both live in the editor's ✦ Write tab (Draft u-cq0j, Modify k-0808). Every reply is a
+ * proposal for the same question; only the newest can be accepted, and a new message refines
+ * it. Accept is one commit with Undo; nothing is written without it. After an accept the chat
+ * goes on as Modify, on the question as it now stands. Modify's quick actions (Change the focus,
+ * Reword: Rewrite question's modes, k-0808) go through the same `ask`, notes grounding and all.
+ */
+
+export type Outcome = 'open' | 'accepted' | 'discarded' | 'stale' | 'replaced';
+
+export interface TeacherTurn {
+  id: string;
+  who: 'teacher';
+  /** '' = Draft pressed with an empty box: written from the ✦ Write tab's settings alone (u-cq0j), or Reword. */
+  text: string;
+  /** Sent by a quick action (k-0808): the bubble names it. */
+  quick?: RewriteMode;
+}
+
+export interface AiTurn {
+  id: string;
+  who: 'ai';
+  /** Which request answered: Draft writes it whole, Modify edits it. */
+  mode: ChatMode;
+  /** The teacher's message it answers (Try again sends it again). */
+  ask: ChatAsk;
+  status: 'working' | 'done' | 'stopped' | 'error';
+  result?: ChatResult;
+  error?: AiErrorInfo;
+  /** The question is no longer on the paper (deleted, or another paper opened). */
+  gone?: true;
+  /** A proposal's fate; absent until it is one. */
+  outcome?: Outcome;
+  /** The question as stored when it was sent: Accept writes only while it still reads so. */
+  baseline?: string;
+  /** The question as Modify read it then: the card shows its texts beside the changes. */
+  question?: ChatQuestion;
+  undo?: { run(): void; live(): boolean };
+  /** The questions it was asked to follow: the teacher's references, then real long questions found for them. */
+  followed?: string[];
+  /** Notes grounding (k-0806): how many of Mentor's note passages the reply was written with; absent = none. */
+  grounded?: number;
+}
+
+export type ChatTurn = TeacherTurn | AiTurn;
+
+/**
+ * Draft this question's settings in the ✦ Write tab (u-cq0j): prefilled from the question and
+ * the paper (`briefFor`), every one editable, none required; sent with each draft request.
+ */
+export interface PanelBrief {
+  /** The EDB key point (a code like 'C3') from the question's tags or kept by the teacher; absent = the AI reads it. No picker (u-lm1c). */
+  keyPoint?: string;
+  level: DraftBrief['level'];
+  /** MC only. */
+  form: DraftBrief['form'];
+  /** LQ: the total, exactly; absent = the paper's usual. */
+  marks?: number;
+  /** LQ: how many parts; absent = the AI's choice. */
+  parts?: number;
+  /** The teacher's references (Past papers · My questions · This paper), MC or LQ (k-0827, u-nv71), in the order picked. */
+  refs: BriefRef[];
+  /** LQ with a key point: real long questions on it (the bank's and the teacher's own, k-0797) are sent as examples. */
+  examples: boolean;
+}
+
+/** References a draft request takes (each is a whole question of words). */
+export const MAX_REFS = 3;
+
+export interface ChatSession {
+  questionId: string;
+  worksheetId: string;
+  /** The row it was opened from. */
+  opened: ChatMode;
+  turns: ChatTurn[];
+  /** Draft this question's settings (u-cq0j). Absent = Modify (k-0808: in the same tab, with its quick actions). */
+  brief?: PanelBrief;
+  /**
+   * Where it sits in the ✦ Write chat's one timeline (k-0827 step 3): the paper chat shown when it
+   * opened, after that many of its turns. Absent = at the end (no paper chat, a test).
+   */
+  anchor?: { chatId: string; after: number };
+  /** When it opened, against the rewrite threads at the same place (`nextStamp`). */
+  stamp?: number;
+}
+
+/** Order of the ✦ Write chat's question and rewrite threads that open at the same place in the timeline (k-0827). */
+let stampSeq = 0;
+export const nextStamp = (): number => (stampSeq += 1);
+
+/** A question chat that was closed (k-0827 step 3): kept on screen in the timeline, never acted on again. In memory only. */
+export interface PastSession extends ChatSession {
+  key: string;
+}
+
+/** How many closed question chats the timeline keeps on screen. */
+export const MAX_PAST = 12;
+
+/** Where a new question or rewrite thread sits in the ✦ Write chat (registered by `studio/panel/paperChat.ts`). */
+let anchorOf: (worksheetId: string) => ChatSession['anchor'] = () => undefined;
+export function setSessionAnchor(next: ((worksheetId: string) => ChatSession['anchor']) | null): void {
+  anchorOf = next ?? (() => undefined);
+}
+/** The place in the ✦ Write chat's timeline a thread opened now takes (k-0827). */
+export const timelineAnchor = (worksheetId: string): ChatSession['anchor'] => anchorOf(worksheetId);
+
+/**
+ * A closed chat as the timeline keeps it: nothing in it can be accepted or run again (its
+ * proposal waiting is set aside as discarded, a reply still writing as stopped, Undo dropped).
+ */
+export function pastOf(session: ChatSession, key: string): PastSession {
+  const turns = session.turns.map((t): ChatTurn => {
+    if (t.who !== 'ai') return t;
+    const rest: AiTurn = { ...t };
+    delete rest.undo;
+    if (rest.status === 'working') return { ...rest, status: 'stopped' };
+    return rest.outcome === 'open' || rest.outcome === 'stale' ? { ...rest, outcome: 'discarded' } : rest;
+  });
+  return { ...session, turns, key };
+}
+
+/** What the store needs from the app: the AI client and the glossary, and real long questions to follow. Swapped in tests. */
+export interface QuestionChatEnv {
+  resolve(): Promise<{ ok: true; deps: ChatDeps } | { ok: false; error: AiErrorInfo }>;
+  /** Real long questions on these key points (k-0797's finder: the Past paper bank's and the teacher's own), never `exclude`. */
+  examples?(keyPoints: string[], marks: number | undefined, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
+}
+
+export const liveQuestionChatEnv: QuestionChatEnv = {
+  async resolve() {
+    const provider = readAiStatus().provider;
+    try {
+      const { createRunDeps } = await import('@/translate/deps');
+      const resolved = await createRunDeps();
+      if (!resolved.ok) return { ok: false, error: aiErrorInfo('notConfigured', resolved.provider) };
+      const { client, preset, glossary } = resolved.deps;
+      return { ok: true, deps: { client, preset, glossary } };
+    } catch {
+      return { ok: false, error: aiErrorInfo('notConfigured', provider) };
+    }
+  },
+  async examples(keyPoints, marks, opts) {
+    const [{ findExamples }, { liveLongEnv }] = await Promise.all([import('@/lqDraft'), import('@/components/studio/chat/longEngine')]);
+    return findExamples({ bank: liveLongEnv.bank, own: liveLongEnv.own }, keyPoints, marks, opts);
+  },
+};
+
+let env: QuestionChatEnv = liveQuestionChatEnv;
+/** Test seam. */
+export function setQuestionChatEnv(next: QuestionChatEnv | null): void {
+  env = next ?? liveQuestionChatEnv;
+}
+
+const words = () => resolveMessages(QUESTION_CHAT_MESSAGES, uiLanguage());
+
+/** The selected question as the paper holds it now, labelled in the interface language. */
+export function chatQuestionNow(questionId: string): ChatQuestion | null {
+  const { worksheet, mode } = useWorksheetStore.getState();
+  return readChatQuestion(worksheet, questionId, mode.language, words().questionN);
+}
+
+/** The paper's kind, for a draft's register and a long question's usual marks. */
+export function draftSetting(ws: Worksheet): DraftSetting & { answerSpace: boolean } {
+  const recipe = recipeFor(ws);
+  return { paper: PAPER_NAME[recipe.paper], ...(recipe.structured ? { marks: recipe.marks } : {}), answerSpace: recipe.answerSpace };
+}
+
+/** The key point a question's tags name: the question's own, else its parts' (a long question tags per part). */
+function keyPointOf(question: Question): string | undefined {
+  const own = keyPointOfTags(question.tags);
+  if (own || question.type !== 'structured') return own;
+  for (const part of question.parts) {
+    const code = keyPointOfTags(part.tags);
+    if (code) return code;
+  }
+  return undefined;
+}
+
+const hasWords = (blocks: Question['blocks'] | undefined) => (blocks ?? []).some((b) => b.kind !== 'paragraph' || b.text.en.length > 0 || b.text.zh.length > 0);
+
+/**
+ * Draft this question's settings as the question and paper already say them (u-cq0j): its key
+ * point from its tags; MC: combination when it has statements; LQ: its marks and the parts it
+ * has once they hold something. The rest is left to the teacher or the AI.
+ */
+export function briefFor(question: Question): PanelBrief {
+  const brief: PanelBrief = { level: 'same', form: 'any', refs: [], examples: true };
+  const keyPoint = keyPointOf(question);
+  if (keyPoint) brief.keyPoint = keyPoint;
+  if (question.type === 'mcq') {
+    if (question.statements?.length) brief.form = 'combination';
+  } else if (question.type === 'structured') {
+    const marks = questionMarks(question);
+    if (marks > 0) brief.marks = marks;
+    const used = question.parts.filter((p) => (p.marks ?? 0) > 0 || hasWords(p.blocks)).length;
+    if (used > 0) brief.parts = used;
+  }
+  return brief;
+}
+
+/** "C3 · Price elasticity of demand" in the paper's first language, for the request. */
+export function keyPointLine(code: string, side: 'en' | 'zh'): string {
+  const hit = lookupCode(code);
+  const name = hit ? (hit.point ?? hit.keyPoint) : undefined;
+  const words = name ? name[side] || name.en : '';
+  return words ? `${code} · ${words}` : code;
+}
+
+const proposalOf = (turn: ChatTurn | undefined): ChatProposal | undefined =>
+  turn?.who === 'ai' && turn.result?.kind === 'proposal' ? turn.result.proposal : undefined;
+
+/**
+ * Whether a waiting proposal can still be written as it is (k-0808 after k-0809): the same test
+ * Accept makes, on the paper as it stands. Draft: the question is exactly as when it was sent.
+ * Modify: every text, mark and key it changes still reads as it did (edits elsewhere are fine).
+ * False once another tool or an edit changed what it would write over, so the card can say so
+ * and offer Re-run / Discard instead of an Accept that would be refused.
+ */
+export function proposalFits(turn: AiTurn): boolean {
+  const proposal = proposalOf(turn);
+  if (!proposal) return false;
+  const { worksheet } = useWorksheetStore.getState();
+  if (proposal.kind === 'draft') {
+    const live = worksheet.questions.find((q) => q.id === proposal.questionId);
+    return live !== undefined && baselineOf(live) === (turn.baseline ?? '');
+  }
+  return applyModify(worksheet, proposal).applied;
+}
+
+/** The newest proposal still waiting for Accept or Discard, if any. */
+export function pendingTurn(session: ChatSession): AiTurn | undefined {
+  for (let i = session.turns.length - 1; i >= 0; i -= 1) {
+    const turn = session.turns[i];
+    if (turn.who === 'ai' && turn.outcome === 'open' && proposalOf(turn)) return turn;
+  }
+  return undefined;
+}
+
+/** What the next message asks for: refine the waiting proposal, or edit what is there now. */
+export function nextMode(session: ChatSession, question: ChatQuestion | null): ChatMode {
+  const pending = proposalOf(pendingTurn(session));
+  if (pending) return pending.kind;
+  const accepted = session.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted');
+  const mode = accepted ? 'modify' : session.opened;
+  // Nothing to modify yet (an empty question, or one emptied since): write it.
+  return mode === 'modify' && !question?.rewrite ? 'draft' : mode;
+}
+
+/** The exchanges so far, for the next message's context: the teacher's words and the AI's account. */
+export function historyOf(turns: readonly ChatTurn[]): ChatExchange[] {
+  const zh = uiLanguage() !== 'en';
+  const out: ChatExchange[] = [];
+  for (let i = 0; i < turns.length; i += 1) {
+    const turn = turns[i];
+    const next = turns[i + 1];
+    if (turn.who !== 'teacher' || next?.who !== 'ai' || next.status !== 'done' || !next.result || next.result.kind === 'failed') continue;
+    const summary = next.result.kind === 'proposal' ? next.result.proposal.summary : next.result.summary;
+    const said = zh ? summary.zh || summary.en : summary.en || summary.zh;
+    // A quick action's bubble has no words of its own (Reword) or only the new focus: say which it was.
+    const teacher = turn.quick === 'reword' ? 'Reword it: same meaning, numbers and answer.' : turn.quick === 'focus' ? `Change the focus: ${turn.text}` : turn.text;
+    out.push({ teacher, ai: said });
+  }
+  return out;
+}
+
+/**
+ * Whether Modify's quick actions are on offer (k-0808): the question has words and the next
+ * message would edit them (not while a Draft proposal waits: that one is refined or accepted first).
+ */
+export function quickReady(session: ChatSession, question: ChatQuestion | null): boolean {
+  return question?.rewrite != null && nextMode(session, question) === 'modify';
+}
+
+/** Whether an empty box may be sent: Draft in the ✦ Write tab writes from its settings alone. */
+export function sendsEmpty(session: ChatSession, question: ChatQuestion | null): boolean {
+  return session.brief !== undefined && nextMode(session, question) === 'draft';
+}
+
+interface Store {
+  session: ChatSession | null;
+  /** Closed question chats with turns, oldest first (k-0827 step 3): the timeline still shows them. */
+  past: PastSession[];
+  /** The composer's text, kept while the chat is open. */
+  text: string;
+  /** Bumped each time the chat opens: the sidebar turns to its ✦ Write tab (u-cq0j, k-0808). */
+  paneOpens: number;
+  /** Change the focus is waiting for what to test instead (k-0808): the box asks for it, Send runs it. */
+  quick: 'focus' | null;
+  open(questionId: string, mode: ChatMode, brief?: PanelBrief): void;
+  /** Changes Draft's settings (u-cq0j); the next request takes them. */
+  setBrief(patch: Partial<PanelBrief>): void;
+  /** Adds a reference (none twice, at most `MAX_REFS`); false when it is full. */
+  addRef(source: BriefRef): boolean;
+  removeRef(id: string): void;
+  setText(text: string): void;
+  /** Sends the composer's text (Change the focus's words, while it waits for them); `words`: a quick button's (Harder, Easier), the box left as it is. */
+  send(words?: string): void;
+  /** Change the focus (k-0808): the box asks what to test instead; null leaves it. */
+  setQuick(quick: 'focus' | null): void;
+  /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
+  reword(): void;
+  /** Sends that turn's message again (a failed or stopped reply; a stale proposal, or one the question moved on from: Re-run on the current question). */
+  retry(turnId: string): void;
+  stop(): void;
+  accept(turnId: string): void;
+  discard(turnId: string): void;
+  undo(turnId: string): void;
+  close(): void;
+}
+
+/**
+ * The settings as the request takes them: the key point named, the references as words, and
+ * for a long question with a key point, real long questions on it (k-0797's finder; none when
+ * the bank cannot be read). Never this question itself.
+ */
+async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksheet, signal: AbortSignal): Promise<{ brief: DraftBrief; followed: string[] }> {
+  const sides = question.paperSides;
+  const picked = panel.refs.slice(0, MAX_REFS);
+  const references = picked.map((ref) => (isLongRef(ref) ? referenceOfExample(ref, sides) : referenceOfSource(ref, sides)));
+  const followed = picked.map((ref) => ref.label);
+  if (!question.mc && panel.examples && panel.keyPoint && env.examples) {
+    try {
+      // A long question the teacher picked is not found again.
+      const exclude = new Set([`mine:${ws.id}/${question.questionId}`, ...picked.filter(isLongRef).map((ref) => ref.id)]);
+      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude });
+      for (const example of found) {
+        references.push(referenceOfExample(example, sides));
+        followed.push(example.label);
+      }
+    } catch {
+      // The bank or the library could not be read: the draft goes without them.
+    }
+  }
+  const brief: DraftBrief = {
+    level: panel.level,
+    form: question.mc ? panel.form : 'any',
+    references: references.filter((r) => Object.keys(r.text).length > 0),
+    ...(panel.keyPoint ? { keyPoint: keyPointLine(panel.keyPoint, sides[0] ?? 'en') } : {}),
+    ...(!question.mc && panel.marks ? { marks: panel.marks } : {}),
+    ...(!question.mc && panel.parts ? { parts: panel.parts } : {}),
+  };
+  return { brief, followed };
+}
+
+let controller: AbortController | null = null;
+let seq = 0;
+const nextId = () => `t${(seq += 1)}`;
+
+export const useQuestionChat = create<Store>((set, get) => {
+  const paper = () => useWorksheetStore.getState();
+
+  const patchTurn = (id: string, next: Partial<AiTurn>) =>
+    set((s) => (s.session ? { session: { ...s.session, turns: s.session.turns.map((t) => (t.id === id && t.who === 'ai' ? { ...t, ...next } : t)) } } : s));
+
+  /**
+   * Undoes the commit just made, only while it is still the latest: judged by the history (as
+   * Rewrite question does), so any later edit, Undo or Redo retires it.
+   */
+  const undoOfLatest = () => {
+    const after = paper();
+    const depth = after.past.length;
+    const id = after.worksheet.id;
+    const live = () => {
+      const now = useWorksheetStore.getState();
+      return now.worksheet.id === id && now.past.length === depth && now.future.length === 0;
+    };
+    return { live, run: () => void (live() && useWorksheetStore.getState().undo()) };
+  };
+
+  async function ask(ask: ChatAsk): Promise<void> {
+    let s = get().session;
+    if (!s) return;
+    // A waiting proposal the question has moved on from is not refined: the new reply starts from the question as it is.
+    const waiting = pendingTurn(s);
+    if (waiting && !proposalFits(waiting)) {
+      patchTurn(waiting.id, { outcome: 'replaced' });
+      s = get().session;
+      if (!s) return;
+    }
+    const question = chatQuestionNow(s.questionId);
+    const turnId = nextId();
+    const live = paper().worksheet.questions.find((q) => q.id === s.questionId);
+    if (!question || !live) {
+      set({ session: { ...s, turns: [...s.turns, { id: turnId, who: 'ai', mode: s.opened, ask, status: 'error', gone: true }] } });
+      return;
+    }
+    const pending = pendingTurn(s);
+    // A quick action edits what is there (k-0808); it is offered only while the next message would.
+    const mode = ask.quick ? 'modify' : nextMode(s, question);
+    const previous = proposalOf(pending);
+    const turn: AiTurn = { id: turnId, who: 'ai', mode, ask, status: 'working', baseline: baselineOf(live), question };
+    set({ session: { ...s, turns: [...s.turns, turn] } });
+    controller?.abort();
+    const own = new AbortController();
+    controller = own;
+    const resolved = await env.resolve();
+    if (own.signal.aborted || controller !== own) return;
+    if (!resolved.ok) {
+      controller = null;
+      return patchTurn(turnId, { status: 'error', error: resolved.error });
+    }
+    let result: ChatResult;
+    // Notes grounding (k-0806): only where the account may and "Use my notes" is on (k-0812); else the client is unchanged.
+    const tally = groundingTally();
+    const grounded = (keyPoint?: string) => {
+      const line = keyPoint ? keyPointLine(keyPoint, question.paperSides[0] ?? 'en') : undefined;
+      const search = chatGrounding(mode === 'modify' && question.rewrite ? 'modify' : 'draft', ask, question, keyPoint ? { code: keyPoint, line } : undefined);
+      return { ...resolved.deps, client: notesClient(resolved.deps.client, search, tally.seen) };
+    };
+    try {
+      if (ask.quick) {
+        // Rewrite question's engine on this one question, through the same grounded client.
+        const quick = readQuickQuestion(paper().worksheet, s.questionId, words().questionN);
+        result = quick ? await quickOnce(quick, ask.quick, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined) : { kind: 'failed' };
+      } else if (mode === 'modify' && question.rewrite) {
+        result = await modifyOnce(question.rewrite, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined);
+      } else {
+        const ws = paper().worksheet;
+        const brief = s.brief ? await briefToSend(s.brief, question, ws, own.signal) : undefined;
+        if (brief?.followed.length) patchTurn(turnId, { followed: brief.followed });
+        const setting = { ...draftSetting(ws), ...(brief ? { brief: brief.brief } : {}) };
+        result = await draftOnce(question, ask, setting, grounded(s.brief ? s.brief.keyPoint : keyPointOf(live)), own.signal, previous?.kind === 'draft' ? previous.draft : undefined);
+      }
+    } catch (error) {
+      if (controller !== own) return;
+      controller = null;
+      if (own.signal.aborted || (isAiError(error) && error.info.kind === 'cancelled')) return patchTurn(turnId, { status: 'stopped' });
+      return patchTurn(turnId, { status: 'error', error: isAiError(error) ? error.info : aiErrorInfo('badOutput', resolved.deps.preset.id) });
+    }
+    if (controller !== own) return;
+    controller = null;
+    if (own.signal.aborted) return patchTurn(turnId, { status: 'stopped' });
+    // A new proposal takes the waiting one's place: only the newest is ever accepted.
+    if (result.kind === 'proposal' && pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
+    const passages = tally.passages();
+    patchTurn(turnId, { status: 'done', result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) });
+  }
+
+  const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;
+
+  /** The open chat into the timeline's past, when anything was said in it. */
+  let pastSeq = 0;
+  const archived = (): PastSession[] => {
+    const { session, past } = get();
+    if (!session || session.turns.length === 0) return past;
+    pastSeq += 1;
+    return [...past, pastOf(session, `p${pastSeq}`)].slice(-MAX_PAST);
+  };
+
+  return {
+    session: null,
+    past: [],
+    text: '',
+    paneOpens: 0,
+    quick: null,
+
+    open(questionId, mode, brief) {
+      const store = paper();
+      if (store.readOnly || !store.worksheet.questions.some((q) => q.id === questionId)) return;
+      controller?.abort();
+      controller = null;
+      const anchor = anchorOf(store.worksheet.id);
+      const past = archived();
+      set((st) => ({
+        past,
+        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], stamp: nextStamp(), ...(brief ? { brief } : {}), ...(anchor ? { anchor } : {}) },
+        text: '',
+        quick: null,
+        paneOpens: st.paneOpens + 1,
+      }));
+    },
+
+    setText: (text) => set({ text }),
+
+    setBrief(patch) {
+      set((st) => (st.session?.brief ? { session: { ...st.session, brief: { ...st.session.brief, ...patch } } } : st));
+    },
+
+    addRef(source) {
+      const brief = get().session?.brief;
+      if (!brief) return false;
+      if (brief.refs.some((r) => r.id === source.id)) return true;
+      if (brief.refs.length >= MAX_REFS) return false;
+      get().setBrief({ refs: [...brief.refs, source] });
+      return true;
+    },
+
+    removeRef(id) {
+      const brief = get().session?.brief;
+      if (brief) get().setBrief({ refs: brief.refs.filter((r) => r.id !== id) });
+    },
+
+    send(words) {
+      const s = get().session;
+      if (!s || busy()) return;
+      if (words !== undefined) {
+        // A quick button's words (Harder, Easier): a message like any other, what is in the box stays.
+        if (!words.trim() || !quickReady(s, chatQuestionNow(s.questionId))) return;
+        set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text: words.trim() }] }, quick: null });
+        void ask({ message: words.trim(), history: historyOf(s.turns) });
+        return;
+      }
+      const text = get().text.trim();
+      if (get().quick === 'focus') {
+        // Change the focus needs to know what to test instead.
+        if (!text || !quickReady(s, chatQuestionNow(s.questionId))) return;
+        set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text, quick: 'focus' }] }, text: '', quick: null });
+        void ask({ message: text, history: historyOf(s.turns), quick: 'focus' });
+        return;
+      }
+      if (!text && !sendsEmpty(s, chatQuestionNow(s.questionId))) return;
+      const history = historyOf(s.turns);
+      set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text }] }, text: '' });
+      void ask({ message: text, history });
+    },
+
+    setQuick(quick) {
+      set({ quick });
+    },
+
+    reword() {
+      const s = get().session;
+      if (!s || busy() || !quickReady(s, chatQuestionNow(s.questionId))) return;
+      set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text: '', quick: 'reword' }] }, quick: null });
+      void ask({ message: '', history: historyOf(s.turns), quick: 'reword' });
+    },
+
+    retry(turnId) {
+      const s = get().session;
+      if (!s || busy()) return;
+      const turn = s.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
+      if (!turn) return;
+      // Re-run on the current question: a stale proposal, or one the question has moved on from, gives way to the new reply.
+      if (turn.outcome === 'stale' || (turn.outcome === 'open' && proposalOf(turn) && !proposalFits(turn))) patchTurn(turnId, { outcome: 'replaced' });
+      void ask(turn.ask);
+    },
+
+    stop() {
+      controller?.abort();
+      const s = get().session;
+      const working = s?.turns.find((t): t is AiTurn => t.who === 'ai' && t.status === 'working');
+      if (working) patchTurn(working.id, { status: 'stopped' });
+      controller = null;
+    },
+
+    accept(turnId) {
+      const s = get().session;
+      if (!s) return;
+      const turn = s.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
+      const proposal = proposalOf(turn);
+      if (!turn || !proposal || turn.outcome !== 'open') return;
+      const store = paper();
+      if (store.readOnly || store.worksheet.id !== s.worksheetId) return patchTurn(turnId, { outcome: 'stale' });
+      const result =
+        proposal.kind === 'draft'
+          ? applyDraft(store.worksheet, proposal, turn.baseline ?? '', { answerSpace: draftSetting(store.worksheet).answerSpace })
+          : applyModify(store.worksheet, proposal);
+      if (!result.applied) return patchTurn(turnId, { outcome: 'stale' });
+      store.commit(() => result.worksheet);
+      const undo = undoOfLatest();
+      patchTurn(turnId, { outcome: 'accepted', undo });
+      const where = turn.question?.where ?? '';
+      useAppDialogs.getState().notify(words().acceptedNotice(where), { label: words().undo, ...undo });
+    },
+
+    discard(turnId) {
+      const turn = get().session?.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
+      if (turn?.outcome === 'open' || turn?.outcome === 'stale') patchTurn(turnId, { outcome: 'discarded' });
+    },
+
+    undo(turnId) {
+      const turn = get().session?.turns.find((t): t is AiTurn => t.id === turnId && t.who === 'ai');
+      if (!turn || turn.outcome !== 'accepted' || !turn.undo?.live()) return;
+      turn.undo.run();
+      // The question reads as it did when this was proposed: it can be accepted again, and a
+      // later proposal (made on the accepted version) no longer fits.
+      set((st) => {
+        if (!st.session) return st;
+        const at = st.session.turns.findIndex((t) => t.id === turnId);
+        const turns = st.session.turns.map((t, i): ChatTurn => {
+          if (t.who !== 'ai') return t;
+          if (t.id === turnId) return { ...t, outcome: 'open', undo: undefined };
+          return i > at && t.outcome === 'open' ? { ...t, outcome: 'stale' } : t;
+        });
+        return { session: { ...st.session, turns } };
+      });
+    },
+
+    close() {
+      controller?.abort();
+      controller = null;
+      set({ past: archived(), session: null, text: '', quick: null });
+    },
+  };
+});
+
+/**
+ * What every door calls: the chat for this question (the store reads the paper itself), in the
+ * editor's ✦ Write tab. Draft comes with its settings filled in from the question (u-cq0j);
+ * Modify with its quick actions (k-0808).
+ */
+export function openQuestionChat(questionId: string, mode: ChatMode): void {
+  if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
+  const question = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === questionId);
+  if (!question) return;
+  useQuestionChat.getState().open(questionId, 'draft', briefFor(question));
+}
+
+/** The question chat in the ✦ Write tab, Draft or Modify, for the paper open now (k-0808). */
+export function paneSessionFor(session: ChatSession | null, worksheetId: string): ChatSession | null {
+  return session && session.worksheetId === worksheetId ? session : null;
+}
+
+/** The closed question chats of this paper, for the ✦ Write chat's timeline (k-0827 step 3). */
+export function pastFor(past: readonly PastSession[], worksheetId: string): PastSession[] {
+  return past.filter((p) => p.worksheetId === worksheetId);
+}

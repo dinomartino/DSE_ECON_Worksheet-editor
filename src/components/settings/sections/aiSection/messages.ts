@@ -3,20 +3,162 @@ import { defineMessages, type Messages, type TextKey } from '@/i18n/catalogue';
 import { GLOSSARY_ATTRIBUTION } from '@/glossary/attribution';
 import type { SecretStore } from '@/platform/secrets';
 
-/** Settings → AI & translation, and the provider badges the menu's SetupCard shares. */
+/** Settings → AI, and the provider badges the menu's SetupCard shares. */
 export const AI_SECTION_MESSAGES = defineMessages({
+  // Chat history (k-0817, u-wx1z)
+  chatHistoryHeading: { en: 'Chat history', zh: '對話紀錄' },
+  chatHistoryBody: {
+    en: 'Your ✦ Write and Econ Studio chats are kept only on this computer, with the pictures in them.',
+    zh: '你在 ✦ 擬題和 Econ Studio 的對話，連同其中的圖片，只儲存在這部電腦。',
+  },
+  chatHistoryDelete: { en: 'Delete all chat history on this computer', zh: '刪除這部電腦上的所有對話紀錄' },
+  chatHistoryAsk: {
+    en: (n: number) => `Delete ${n === 1 ? 'the 1 saved chat' : `all ${n} saved chats`} on this computer, in ✦ Write and Econ Studio, with their pictures? This can't be undone. Questions you already added to a paper stay in the paper.`,
+    zh: (n: number) => `刪除這部電腦上 ✦ 擬題和 Econ Studio 的${n === 1 ? ' 1 個' : `全部 ${n} 個`}已儲存對話及其圖片？此操作無法復原。已加入試卷的題目會保留在試卷中。`,
+  },
+  chatHistoryGo: { en: (n: number) => `Delete ${n === 1 ? '1 chat' : `${n} chats`}`, zh: (n: number) => `刪除 ${n} 個對話` },
+  chatHistoryCancel: { en: 'Cancel', zh: '取消' },
+  chatHistoryBusy: { en: 'The AI is writing. Delete the history when it has finished.', zh: 'AI 正在撰寫。完成後才可刪除對話紀錄。' },
+  chatHistoryNone: { en: 'No saved chats.', zh: '沒有已儲存的對話。' },
+  chatHistoryDone: { en: 'All chat history on this computer was deleted.', zh: '這部電腦上的所有對話紀錄已刪除。' },
   unsavedKey: { en: "You haven't saved this key.", zh: '你還未儲存這個 API key。' },
   saveAndTest: { en: 'Save & test', zh: '儲存並測試' },
   moreProviders: { en: 'More providers', zh: '更多供應商' },
+  // The names after More providers: product names stay English, Custom is translated, a 中文 list takes 、.
+  customShort: { en: 'Custom', zh: '自訂' },
+  listSeparator: { en: ', ', zh: '、' },
   providerGroup: { en: 'AI provider', zh: 'AI 供應商' },
   moreProviderGroup: { en: 'More AI providers', zh: '更多 AI 供應商' },
   includeTeacher: {
-    en: 'Include answers and mark schemes when translating',
-    zh: '翻譯時包括答案和評卷參考',
+    en: 'Include answers, explanations and mark schemes when translating',
+    zh: '翻譯時包括答案、解說和評卷參考',
   },
-  privacyAndTerms: { en: 'Privacy and terminology', zh: '私隱與用詞' },
+  geminiLight: {
+    en: 'Use the cheaper Gemini Flash-Lite for simple jobs (translation, topic tagging, test)',
+    zh: '簡單工作（翻譯、標記課題、測試連線）改用較便宜的 Gemini Flash-Lite',
+  },
+  geminiLightNote: {
+    en: 'Uses your own Google quota. Answers may differ slightly from your chosen model.',
+    zh: '會用你自己的 Google 配額。答案可能與你所選的模型略有不同。',
+  },
+  trialTitle: { en: 'Question studio trial', zh: '擬題工作室試用' },
+  trialBody: {
+    en: 'The trial for the Question studio: 30 invented briefs written with your AI key, your marks on each draft, the bar it has to reach, and a report to copy.',
+    zh: '擬題工作室的試用：用你的 AI key 寫 30 個虛構題目要求，你為每份草稿評分，對照要達到的標準，並可複製報告。',
+  },
+  trialOpen: { en: 'Open the trial kit', zh: '開啟試用工具' },
+  trialOff: { en: 'Turn the trial off', zh: '關閉試用' },
+  privacyAndTerms: { en: 'What is sent, and where terms come from', zh: '會傳送甚麼及用詞來源' },
+  // The tab's sub-headings and its "On this page" links (k-0765).
+  onThisPage: { en: 'On this page:', zh: '在此頁：' },
+  creditsHeading: { en: 'AI credits (DSEcon Mentor)', zh: 'AI 點數（DSEcon Mentor）' },
+  creditsLink: { en: 'AI credits', zh: 'AI 點數' },
+  ownKeyHeading: { en: 'Your own API key', zh: '自己的 API key' },
+  translationHeading: { en: 'Translation', zh: '翻譯' },
+  devTools: { en: 'Development tools', zh: '開發工具' },
 
-  yourKeys: { en: 'Your keys', zh: '你的 API key' },
+  // The DSEcon Mentor account (k-0519): AI without a key, paid by credits.
+  mentorTitle: { en: 'DSEcon Mentor account', zh: 'DSEcon Mentor 帳戶' },
+  mentorBlurb: {
+    en: 'Use AI without an API key. Sign in, then pay only for what you use. New accounts get free trial credits.',
+    zh: '毋須 API key 即可使用 AI。登入後按用量付費。新帳戶可獲免費試用點數。',
+  },
+  mentorSignIn: { en: 'Sign in with DSEcon Mentor', zh: '以 DSEcon Mentor 登入' },
+  mentorPrices: { en: 'Prices', zh: '收費' },
+  mentorStarting: { en: 'Opening DSEcon Mentor…', zh: '正在開啟 DSEcon Mentor…' },
+  mentorWaiting: {
+    en: (code: string) => `In your browser, check that the code is ${code}, then press Allow. This updates by itself.`,
+    zh: (code: string) => `請在瀏覽器確認代碼是 ${code}，然後按「允許」。這裏會自動更新。`,
+  },
+  mentorOpenAgain: { en: 'Open the page again', zh: '再次開啟頁面' },
+  mentorDenied: { en: 'Sign-in was not allowed.', zh: '登入未獲允許。' },
+  mentorExpired: { en: 'The sign-in code expired. Sign in again.', zh: '登入代碼已過期，請重新登入。' },
+  mentorKeychain: {
+    en: "Couldn't keep the sign-in on this computer. Sign in again.",
+    zh: '未能在這部電腦保存登入資料，請重新登入。',
+  },
+  mentorSignedIn: { en: 'Signed in', zh: '已登入' },
+  mentorCredits: {
+    en: (n: string) => `${n} credits left`,
+    zh: (n: string) => `尚餘 ${n} 點`,
+  },
+  mentorPaused: {
+    en: "DSEcon Mentor's AI is paused for today (a safety stop). It is back after midnight; until then, use your own key.",
+    zh: 'DSEcon Mentor 的 AI 今日已暫停（安全上限），午夜後恢復；在此之前，請改用你自己的 API key。',
+  },
+  mentorOff: {
+    en: "DSEcon Mentor's AI is switched off at the moment. Use your own key.",
+    zh: 'DSEcon Mentor 的 AI 現已關閉。請改用你自己的 API key。',
+  },
+  mentorChecking: { en: 'Checking your credits…', zh: '正在查詢點數…' },
+  mentorRefresh: { en: 'Refresh', zh: '重新整理' },
+  mentorBuy: { en: 'Buy credits', zh: '購買點數' },
+  mentorPacks: { en: 'Credit packs:', zh: '點數套裝：' },
+  buyQuickPicks: { en: 'Amounts', zh: '金額' },
+  buyAmount: { en: 'Amount', zh: '金額' },
+  buyPreview: {
+    en: (credits: string, questions: string) => `≈ ${credits} credits · ≈ ${questions} questions`,
+    zh: (credits: string, questions: string) => `≈ ${credits} 點 · ≈ ${questions} 條題目`,
+  },
+  buyCredits: { en: (credits: string) => `≈ ${credits} credits`, zh: (credits: string) => `≈ ${credits} 點` },
+  buyRange: {
+    en: (min: string, max: string) => `Enter a whole amount from HK$${min} to HK$${max}.`,
+    zh: (min: string, max: string) => `請輸入 HK$${min} 至 HK$${max} 的整數金額。`,
+  },
+  mentorPack: {
+    en: (price: string, credits: string) => `HK$${price} · ${credits} credits`,
+    zh: (price: string, credits: string) => `HK$${price} · ${credits} 點`,
+  },
+  mentorSignOut: { en: 'Sign out', zh: '登出' },
+  mentorInUse: {
+    en: 'AI uses your DSEcon Mentor account (Gemini 4 Hydrogen). No VPN needed.',
+    zh: 'AI 正使用你的 DSEcon Mentor 帳戶（Gemini 4 Hydrogen），毋須 VPN。',
+  },
+  mentorNotInUse: { en: 'AI uses your own key now.', zh: '現時 AI 使用你自己的 API key。' },
+  mentorUse: { en: 'Use my DSEcon Mentor account', zh: '改用 DSEcon Mentor 帳戶' },
+  /** One line in the account card; the whole paragraph is under "What is sent" (k-0765). */
+  mentorPrivacyShort: {
+    en: 'Your text goes through DSEcon Mentor to Google Gemini and is never used for training. Mentor keeps only a usage record, never your text.',
+    zh: '你的文字會經 DSEcon Mentor 傳送到 Google Gemini，不會用作訓練模型。Mentor 只保留使用紀錄，不會保留你的文字。',
+  },
+  mentorPrivacyHeading: { en: 'DSEcon Mentor credits', zh: 'DSEcon Mentor 點數' },
+  mentorPrivacy: {
+    en: "Your text goes to DSEcon Mentor's server and on to Google Gemini; questions you ask it to tag by topic, and your studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the US) to choose the topics and tell what you're asking for. Neither uses them for training. Mentor keeps only a usage record (when, which feature, cost), never your text.",
+    zh: '你的文字會傳送到 DSEcon Mentor 的伺服器，再轉交 Google Gemini；你要求標記課題的題目，以及你在題目工作室輸入的訊息和畫面上草稿的簡短摘要，亦會傳送到 TypeSafe（位於美國），以選出課題和理解你的要求。兩者都不會用這些內容訓練模型。Mentor 只保留使用紀錄（時間、功能、費用），不會保留你的文字。',
+  },
+  mentorNegative: {
+    en: 'Your credit balance is below zero after a refund or dispute. Buy credits to continue.',
+    zh: '因退款或爭議，你的點數結餘已低於零。請購買點數以繼續。',
+  },
+  mentorNoTrial: { en: 'No free trial on this account.', zh: '這個帳戶沒有免費試用。' },
+  /** An admin account (CONTRACT v1.9, k-0769): shown instead of the credits left. */
+  mentorUnlimited: { en: 'Admin account: unlimited credits', zh: '管理員帳戶：不限點數' },
+  mentorGroundingOn: {
+    en: 'Your teaching notes on DSEcon Mentor guide drafts, explanations, syllabus checks and topic tagging. The notes stay on Mentor. To work without them, turn off Use my notes beside the Draft or Send button in the ✦ Write tab.',
+    zh: '你在 DSEcon Mentor 上的教學筆記會用於擬題、解釋、課程覆蓋檢查和課題標記。筆記只留在 Mentor。如不想使用，可在 ✦ 擬題分頁的「擬寫」或「傳送」按鈕旁關上「使用我的筆記」。',
+  },
+  mentorGroundingDesktop: {
+    en: 'Using your teaching notes on DSEcon Mentor works in the desktop app only.',
+    zh: '使用你在 DSEcon Mentor 上的教學筆記只限桌面版。',
+  },
+  mentorRevokeFailed: {
+    en: 'Signed out on this computer, but DSEcon Mentor couldn’t be reached, so the sign-in still works there. To end it, open your account and press Sign out under “Econ Studio sign-ins”.',
+    zh: '已在這部電腦登出，但未能連上 DSEcon Mentor，所以這次登入在 Mentor 仍然有效。如要結束，請打開你的帳戶，在「Econ Studio 登入」下按「登出」。',
+  },
+  mentorOpenAccount: { en: 'Open my account', zh: '打開我的帳戶' },
+  mentorTabOnly: { en: 'Shared computer: keep me signed in only in this tab', zh: '共用電腦：只在這個分頁保持登入' },
+  mentorKeptBrowser: {
+    en: 'This browser keeps you signed in until you sign out, or for 14 days of no use. On a shared computer, sign out when you finish.',
+    zh: '這個瀏覽器會保持登入，直至你登出，或 14 天沒有使用為止。在共用電腦上，用完請登出。',
+  },
+  mentorTestServer: {
+    en: (host: string) => `Test build: uses the DSEcon Mentor at ${host}, not dseconmentor.com.`,
+    zh: (host: string) => `測試版本：使用 ${host} 的 DSEcon Mentor，而不是 dseconmentor.com。`,
+  },
+  mentorKeptTab: { en: 'Signed in only in this tab: closing it signs you out.', zh: '只在這個分頁登入：關閉分頁即會登出。' },
+  ownKeyAdvanced: { en: 'Your own API key (advanced)', zh: '自己的 API key（進階）' },
+
+  yourKeys: { en: 'Saved keys', zh: '已儲存的 API key' },
   savedCount: { en: (n: number) => `${n} saved`, zh: (n: number) => `已儲存 ${n} 個` },
   forgetAllAsk: { en: 'Forget every AI key saved here?', zh: '要移除這裏儲存的所有 AI key 嗎？' },
   forgetAll: { en: 'Forget all', zh: '全部移除' },
@@ -81,7 +223,7 @@ export const AI_SECTION_MESSAGES = defineMessages({
 
   rememberBrowser: { en: 'Remember this key in this browser', zh: '在這個瀏覽器記住這個 API key' },
   rememberWindows: { en: 'Remember in Windows Credential Manager', zh: '記住在 Windows 認證管理員' },
-  rememberMac: { en: "Remember in your Mac's Keychain", zh: '記住在你 Mac 的鑰匙圈' },
+  rememberMac: { en: 'Remember on this Mac (Keychain)', zh: '在這部 Mac 記住（鑰匙圈）' },
   rememberOffTitle: {
     en: 'Left off, the key is forgotten when you close the tab.',
     zh: '不剔選的話，關閉分頁後便會忘記這個 API key。',
@@ -119,7 +261,7 @@ export const AI_SECTION_MESSAGES = defineMessages({
     zh: '請使用 https:// 位址；http:// 只限這部電腦。',
   },
 
-  whatIsSent: { en: 'What is sent', zh: '會傳送甚麼' },
+  whatIsSent: { en: 'With your own key', zh: '用自己的 API key 時' },
   sentBody: {
     en: (desktop: boolean, provider: string, privacy: string) =>
       `When you translate, the texts you choose (and nearby translated lines from the same question, for context) go straight from this ${desktop ? 'computer' : 'browser'} to ${provider} with your key. Nothing is sent until you press Translate, Fill, Test, Save & test or List my models. ${privacy}`,

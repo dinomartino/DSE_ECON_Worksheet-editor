@@ -1,5 +1,7 @@
 'use client';
 
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { topicScopeOf } from '@/model/topicScope';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { pickFill } from '@/library/fill';
 import { slotsMatching } from '@/library/slotMatch';
@@ -18,6 +20,7 @@ import {
   paperClasses,
   paperRoots,
   rowKey,
+  tabPatternChoices,
   versionRows,
   visibleGroups,
   type FilterKey,
@@ -31,7 +34,9 @@ import { useBank } from '@/library/useBank';
 import { escapeClears } from './escapeClears';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
-import { TOPICS, topicHeading } from '@/model/topics';
+import { topicNamesFor, type TopicNames } from '@/model/topics';
+import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, viewSectionsForType } from '@/model/mcqView';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import { useAppDialogs } from '@/store/appDialogs';
 import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/worksheetStore';
@@ -40,7 +45,7 @@ import { insertFromBank, type InsertReport } from './bankSession';
 import { useBankDrag, useBankRowDrag } from './bankDrag';
 import { BANK_TAB_MESSAGES } from './messages';
 import { emptySentence, markBandLabel, typePlural } from './tabText';
-import { versionDiff } from './bankText';
+import { rowExcerpt, versionDiff } from './bankText';
 
 /**
  * The editor's 題庫 tab: find questions in the other saved documents and drag copies onto
@@ -52,24 +57,33 @@ import { versionDiff } from './bankText';
 const PAGE = 60;
 const FILL_COUNTS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
 
-/** Each topic an optgroup: the whole topic first, then its sub-topics. */
-function topicGroups(names: 'en' | 'zh', allOf: (code: string, name: string) => string) {
-  return TOPICS.map((topic) => ({
-    label: `${topic.code} · ${topic[names]}`,
+/**
+ * Each section an optgroup: the whole section first, then its topics in the list the Type
+ * filter reads (k-0569 the teacher's MCQ topics; k-0841 long questions the LQ topics; any
+ * type both, an LQ topic with an MCQ namesake listed once).
+ */
+function topicGroups(names: TopicNames, allOf: (code: string, name: string) => string, typeId = '') {
+  return viewSectionsForType(typeId).map((topic) => ({
+    label: `${topic.code} · ${topicDisplay(topic.code, names)}`,
     options: [
-      { value: topic.code, label: allOf(topic.code, topic[names]) },
-      ...topic.children.map((child) => ({ value: child.code, label: child[names] })),
+      { value: topic.code, label: allOf(topic.code, topicDisplay(topic.code, names)) },
+      ...topic.children.map((child) => ({ value: child.code, label: topicDisplay(child.code, names) })),
     ],
   }));
 }
 
-function TopicOptions() {
+/** The Topic select's value for "This paper's topics" (k-0689): never a topic code (`@` is reserved). */
+const SCOPE_VALUE = '@scope';
+
+function TopicOptions({ scope = false, typeId = '' }: { scope?: boolean; typeId?: string }) {
   const m = useMessages(BANK_TAB_MESSAGES);
-  const zh = useUiLanguage() === 'zh-HK';
-  const groups = useMemo(() => topicGroups(zh ? 'zh' : 'en', m.allOfTopic), [zh, m]);
+  const sm = useMessages(TOPIC_SCOPE_MESSAGES);
+  const names = topicNamesFor(useViewLanguage());
+  const groups = useMemo(() => topicGroups(names, m.allOfTopic, typeId), [names, m, typeId]);
   return (
     <>
       <option value="">{m.anyTopic}</option>
+      {scope && <option value={SCOPE_VALUE}>{sm.bankFilter}</option>}
       {groups.map((group) => (
         <optgroup key={group.label} label={group.label}>
           {group.options.map((option) => (
@@ -120,16 +134,19 @@ function MiniSelect({
 export function BankTab() {
   const m = useMessages(BANK_TAB_MESSAGES);
   const ui = useUiLanguage();
-  const topicNames = ui === 'zh-HK' ? 'zh' : 'en';
   const { status, rows, refresh } = useBank();
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const anchorId = useWorksheetStore((s) => s.insertAnchorId);
   const language = useWorksheetStore((s) => s.mode.language);
+  const topicNames = topicNamesFor(language);
+  const scopeWords = useMessages(TOPIC_SCOPE_MESSAGES);
   const readOnly = useWorksheetStore((s) => s.readOnly);
   const printPreview = useWorksheetStore((s) => s.printPreview);
 
   // The type filter starts on what this paper takes (Paper 1: MCQs); a classroom sheet takes any.
-  const [filters, setFilters] = useState<TabFilters>(() => ({ ...NO_FILTERS, typeId: paperTypeFilter(worksheet) }));
+  // A paper with a topic scope (k-0689) starts on its own topics.
+  const scope = topicScopeOf(worksheet);
+  const [filters, setFilters] = useState<TabFilters>(() => ({ ...NO_FILTERS, typeId: paperTypeFilter(worksheet), inScope: !!scope }));
   const [expanded, setExpanded] = useState<string | undefined>();
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
@@ -140,7 +157,7 @@ export function BankTab() {
   const [filtersFor, setFiltersFor] = useState(worksheet.id);
   if (filtersFor !== worksheet.id) {
     setFiltersFor(worksheet.id);
-    setFilters((current) => ({ ...current, typeId: paperTypeFilter(worksheet) }));
+    setFilters((current) => ({ ...current, typeId: paperTypeFilter(worksheet), inScope: !!topicScopeOf(worksheet) }));
     setFillType(undefined);
   }
 
@@ -151,13 +168,35 @@ export function BankTab() {
   const { classes, satOn, createdAt } = worksheet;
   const paperRefs = useMemo(() => paperClasses({ classes, satOn, createdAt }), [classes, satOn, createdAt]);
   const classLabel = paperRefs.length > 0 ? classesLabel(paperRefs) : undefined;
-  const ctx: TabContext = useMemo(() => ({ openDocId: worksheet.id, classes: paperRefs }), [worksheet.id, paperRefs]);
+  const scopeKey = scope?.join(',') ?? '';
+  const ctx: TabContext = useMemo(
+    () => ({ openDocId: worksheet.id, classes: paperRefs, ...(scopeKey ? { scope: scopeKey.split(',') } : {}) }),
+    [worksheet.id, paperRefs, scopeKey],
+  );
   const types = useMemo(() => listQuestionTypes(), []);
   const base = useMemo(() => bankRowsBesides(rows, ctx.openDocId), [rows, ctx.openDocId]);
   const baseGroups = useMemo(() => groupRows(base), [base]);
   const visible = useMemo(() => visibleGroups(rows, filters, ctx), [rows, filters, ctx]);
   const roots = useMemo(() => paperRoots(worksheet), [worksheet]);
   const documents = useMemo(() => fromDocuments(rows, ctx.openDocId), [rows, ctx.openDocId]);
+  // The 題型 select: only under a sub-topic some question outside this paper has 題型 in.
+  const patternChoices = useMemo(
+    () => tabPatternChoices(rows, filters.topic, filters.typeId, ctx.openDocId),
+    [rows, filters.topic, filters.typeId, ctx.openDocId],
+  );
+  const showPatterns = patternChoices.length > 0 || Boolean(filters.pattern);
+  // A 題型 is for one kind (k-0651): showing one narrows the Type filter to it too.
+  const showPattern = (topic: string, name: string, typeId: string) => update({ topic, typeId, pattern: name });
+  const patternValue = filters.pattern ? `${filters.typeId}\n${filters.pattern}` : '';
+  const pickPattern = (value: string) => {
+    if (!value) return update({ pattern: '' });
+    const at = value.indexOf('\n');
+    update({ typeId: value.slice(0, at), pattern: value.slice(at + 1) });
+  };
+  // Without a Type filter the choices fall into one group per kind, MCQ first.
+  const patternGroups = types
+    .map((type) => ({ typeId: type.id, choices: patternChoices.filter((choice) => choice.typeId === type.id) }))
+    .filter((group) => group.choices.length > 0);
   const hasBanks = documents.some((doc) => doc.kind === 'bank');
   // Rows name their paper as the From list does: two called "Quiz" read apart.
   const docLabels = useMemo(() => new Map(documents.map((doc) => [doc.docId, doc.title])), [documents]);
@@ -203,7 +242,7 @@ export function BankTab() {
   const drag = useBankRowDrag({ enabled: !readOnly && !printPreview && !busy, onReport: reportMissing });
   const draggingKey = useBankDrag((s) => s.active?.key);
   const dragFor = (row: BankRowData) =>
-    drag.sourceProps(row, rowKey(row), (language === 'zh' ? row.excerpt.zh || row.excerpt.en : row.excerpt.en || row.excerpt.zh) || m.fallbackLabel);
+    drag.sourceProps(row, rowKey(row), rowExcerpt(row, language) || m.fallbackLabel);
   // No visible button: a focused row takes Enter or Space, and copies after the anchor.
   const where = splitDestinations
     ? m.whereSplit
@@ -261,10 +300,14 @@ export function BankTab() {
         return topicHeading(filters.topic, topicNames);
       case 'typeId':
         return typeLabel(filters.typeId);
+      case 'pattern':
+        return m.filterPattern(filters.pattern);
       case 'marks':
         return MARK_BANDS.some((band) => band.value === filters.marks) ? markBandLabel(filters.marks, ui) : m.filterMarks;
       case 'notUsedWithClass':
         return m.filterNotUsed(classLabel ?? '');
+      case 'inScope':
+        return scopeWords.bankFilter;
       case 'from':
         return filters.from === 'banks'
           ? m.filterBanksOnly
@@ -300,7 +343,7 @@ export function BankTab() {
     const blocking = blockingFilter(rows, filters, ctx);
     body = (
       <StateNote>
-        {emptySentence(filters, classLabel, ui)}{' '}
+        {emptySentence(filters, classLabel, ui, language)}{' '}
         {blocking ? (
           <LinkButton onClick={() => update(clearFilter(filters, blocking))}>{m.clearFilterBtn(filterLabel(blocking))}</LinkButton>
         ) : (
@@ -324,6 +367,7 @@ export function BankTab() {
                 usedWithClass={usedWith(group, paperRefs)}
                 versions={group.versions}
                 partsFor={partsFor(row)}
+                onPattern={showPattern}
                 onVersions={() => setExpanded((open) => (open === group.rootId ? undefined : group.rootId))}
                 onSelect={inPaper ? () => useWorksheetStore.getState().select(inPaper.questionId) : undefined}
                 drag={inPaper ? undefined : dragFor(row)}
@@ -340,6 +384,7 @@ export function BankTab() {
                       docLabel={docLabels.get(version.docId)}
                       differs={versionDiff(version, row, language, ui)}
                       partsFor={partsFor(version)}
+                      onPattern={showPattern}
                       drag={dragFor(version)}
                       dragging={draggingKey === rowKey(version)}
                       {...keyboardFor(version)}
@@ -406,10 +451,21 @@ export function BankTab() {
             </svg>
           </label>
           <div className="flex gap-1.5">
-            <MiniSelect label={m.topic} value={filters.topic} onChange={(topic) => update({ topic })} className="flex-[1.6]">
-              <TopicOptions />
+            <MiniSelect
+              label={m.topic}
+              value={filters.inScope && ctx.scope ? SCOPE_VALUE : filters.topic}
+              onChange={(topic) => update(topic === SCOPE_VALUE ? { topic: '', inScope: true, pattern: '' } : { topic, inScope: false, pattern: '' })}
+              className="flex-[1.6]"
+            >
+              <TopicOptions scope={!!ctx.scope} typeId={filters.typeId} />
             </MiniSelect>
-            <MiniSelect label={m.type} value={filters.typeId} onChange={(typeId) => update({ typeId })} className="flex-1">
+            <MiniSelect
+              label={m.type}
+              value={filters.typeId}
+              // A 題型 is for one kind: another kind's question type leaves no 題型 chosen.
+              onChange={(typeId) => update({ typeId, ...(filters.pattern && typeId !== filters.typeId ? { pattern: '' } : {}) })}
+              className="flex-1"
+            >
               <option value="">{m.anyType}</option>
               {types.map((type) => (
                 <option key={type.id} value={type.id}>
@@ -425,6 +481,29 @@ export function BankTab() {
               ))}
             </MiniSelect>
           </div>
+          {showPatterns && (
+            <MiniSelect label={m.pattern} value={patternValue} onChange={pickPattern} className="w-full">
+              <option value="">{m.anyPattern}</option>
+              {filters.pattern && !patternChoices.some((choice) => `${choice.typeId}\n${choice.name}` === patternValue) && (
+                <option value={patternValue}>{filters.pattern}</option>
+              )}
+              {filters.typeId
+                ? patternChoices.map((choice) => (
+                    <option key={`${choice.typeId}\n${choice.name}`} value={`${choice.typeId}\n${choice.name}`}>
+                      {choice.name}
+                    </option>
+                  ))
+                : patternGroups.map((group) => (
+                    <optgroup key={group.typeId} label={typeLabel(group.typeId)}>
+                      {group.choices.map((choice) => (
+                        <option key={`${choice.typeId}\n${choice.name}`} value={`${choice.typeId}\n${choice.name}`}>
+                          {m.patternWithTypes(choice.name, typeLabel(choice.typeId))}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+            </MiniSelect>
+          )}
           <div className="flex gap-1.5">
             {classLabel && (
               <MiniSelect
@@ -492,7 +571,7 @@ export function BankTab() {
             </MiniSelect>
             <span className="shrink-0">{m.fillFrom}</span>
             <MiniSelect label={m.fillTopic} value={effectiveFillTopic} onChange={setFillTopic} className="flex-1">
-              <TopicOptions />
+              <TopicOptions typeId={effectiveFillType} />
             </MiniSelect>
           </div>
           <div className="flex items-center gap-2.5">

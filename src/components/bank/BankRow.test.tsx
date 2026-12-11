@@ -1,6 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { LANGUAGE_SETTINGS } from '@/settings/language';
+import { appSettings } from '@/settings/store';
 import { row } from '@/library/testKit';
 import { createMcqQuestion, createStructuredQuestion } from '@/model/factories';
 import { BankRow, missingLanguageLabel, typeLabel, sittingLabel, usedLabel, type BankRowProps } from './BankRow';
@@ -23,7 +25,7 @@ describe('BankRow', () => {
     expect(out).toContain('Along a straight-line demand curve…');
     expect(out).toContain('MCQ');
     expect(out).toContain('1 mark<');
-    expect(out).toContain('Price elasticity of demand · Demand, supply and price');
+    expect(out).toContain('Elasticity · Demand, supply and price');
     expect(out).not.toContain('C.ped');
     expect(out).toContain('Mock 2025');
     expect(out).toContain(' · Q14');
@@ -60,9 +62,9 @@ describe('BankRow', () => {
     expect(html({ row: base, language: 'zh' })).toContain('沿直線需求曲線…');
   });
 
-  it('names topics in the paper’s language, and a code this build does not list as stored', () => {
-    expect(html({ row: base, language: 'zh' })).toContain('需求價格彈性 · 需求、供應和價格的相互作用');
-    expect(html({ row: { ...base, tags: ['C.new', 'K', 'mock 2025'] } })).toContain('C.new · K · mock 2025');
+  it('names MCQ topics in the paper’s language, and a later sub-topic as its section with the free tags as stored', () => {
+    expect(html({ row: base, language: 'zh' })).toContain('彈性 · 需求、供應和價格的相互作用');
+    expect(html({ row: { ...base, tags: ['C.new', 'mock 2025'] } })).toContain('Market and Price · mock 2025');
   });
 
   it('keeps the question number when a long title is cut, and tells same-titled papers apart', () => {
@@ -116,5 +118,27 @@ describe('BankRow', () => {
     expect(usedLabel({ docId: 'd', docTitle: 'x', classes: ['5A', '5B'], usedOn: '2025-11-03' })).toBe('Used with 5A, 5B · Nov 2025');
     expect(sittingLabel({ docId: 'd', docTitle: 'x', classes: ['5A'], usedOn: '2025-11-03' })).toBe('5A · Nov 2025');
     expect(sittingLabel({ docId: 'd', docTitle: 'x', usedOn: '2025-11-03T09:00:00.000Z' })).toBe('No class · Nov 2025');
+  });
+});
+
+describe('an edited past-paper copy (k-0559)', () => {
+  afterEach(() => appSettings.reset(LANGUAGE_SETTINGS));
+
+  it('says what it was adapted from, in English and 中文', () => {
+    const adapted = { ...base, adaptedFrom: 'DSE2024/P1/Q38' };
+    const en = html({ row: adapted });
+    expect(en).toContain('Adapted from DSE2024/P1/Q38');
+    expect(en).toContain('data-row-adapted-from="DSE2024/P1/Q38"');
+    expect(en).toContain('it never prints');
+    appSettings.write(LANGUAGE_SETTINGS, { ui: 'zh-HK' });
+    const zh = html({ row: adapted });
+    expect(zh).toContain('改編自 DSE2024/P1/Q38');
+    expect(zh).toContain('不會印出');
+  });
+
+  it('says nothing on any other row', () => {
+    const out = html({ row: base });
+    expect(out).not.toContain('Adapted from');
+    expect(out).not.toContain('data-row-adapted-from');
   });
 });

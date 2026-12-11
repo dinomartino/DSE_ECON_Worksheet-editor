@@ -1,4 +1,5 @@
 import type { ProviderId, ProviderPreset } from './types';
+import { MENTOR } from './mentorOrigin';
 
 /**
  * Provider presets: data only. Model ids are hypotheses until the eval gate confirms
@@ -36,6 +37,12 @@ const gemini: ProviderPreset = {
       id: 'gemini-3.8-flash',
       label: 'Gemini 3.8 Flash',
       note: 'Higher quality; smaller free quota',
+      extra: { thinkingLevel: 'low' },
+    },
+    {
+      id: 'gemini-4-hydrogen',
+      label: 'Gemini 4 Hydrogen',
+      note: 'Newest Gemini 4; fast and low cost',
       extra: { thinkingLevel: 'low' },
     },
   ],
@@ -107,7 +114,8 @@ const qwen: ProviderPreset = {
   keyPrefix: /^sk-/,
   models: [
     { id: 'qwen3.8-flash', label: 'Qwen 3.8 Flash' }, // †
-    { id: 'qwen3.8-max', label: 'Qwen 3.8 Max' }, // †
+    { id: 'qwen3.7-plus', label: 'Qwen 3.7 Plus' }, // †
+    { id: 'qwen4-max', label: 'Qwen 4 Max' }, // †
   ],
   structured: 'json_schema',
   maxTokensParam: 'max_tokens',
@@ -135,6 +143,11 @@ const openrouter: ProviderPreset = {
     { id: 'qwen/qwen3.8-flash', label: 'Qwen 3.8 Flash' },
     { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
     { id: 'google/gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+    { id: 'google/gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+    { id: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+    { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' },
+    { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5' },
+    { id: 'openai/gpt-6-luna', label: 'GPT-6 Luna' },
   ],
   structured: 'json_schema',
   maxTokensParam: 'max_tokens',
@@ -167,7 +180,8 @@ const openai: ProviderPreset = {
   keyPrefix: /^sk-/,
   models: [
     { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
-    { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
   ],
   structured: 'json_schema',
   maxTokensParam: 'max_completion_tokens',
@@ -190,7 +204,11 @@ const anthropic: ProviderPreset = {
   keyUrl: 'https://console.anthropic.com/settings/keys',
   billingUrl: 'https://console.anthropic.com/settings/billing',
   keyPrefix: /^sk-ant-/,
-  models: [{ id: 'claude-sonnet-5', label: 'Claude Sonnet 5' }],
+  models: [
+    { id: 'claude-sonnet-5', label: 'Claude Sonnet 5' },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+  ],
   structured: 'anthropic',
   maxTokensParam: 'max_tokens',
   outputCap: 32000,
@@ -242,6 +260,42 @@ const ollama: ProviderPreset = {
   denyHintsInPrompt: true,
 };
 
+/**
+ * Mentor's app API root; the relay is `${MENTOR_API}/ai` (k-0519, the k-0518 notes (outside the repo)).
+ * Production, or a develop build's `NEXT_PUBLIC_MENTOR_ORIGIN` (`mentorOrigin.ts`).
+ */
+export const MENTOR_API = MENTOR.api;
+/** The only model the hosted relay runs (the user, u-x8td). */
+export const MENTOR_MODEL = 'gemini-4-hydrogen';
+
+/**
+ * The DSEcon Mentor account (k-0519): no key. The teacher signs in (link code), and the editor
+ * sends Gemini's own request, wrapped, to Mentor's relay with the sign-in token as a bearer;
+ * Mentor holds the Gemini key and the model (Gemini 4 Hydrogen), holds the credits a call may
+ * cost and keeps its real cost. `family: 'gemini'` keeps every Gemini budget (thinking) as it
+ * is. Never a provider card: Settings → AI shows it as the account at the top.
+ */
+const mentor: ProviderPreset = {
+  id: 'mentor',
+  label: 'DSEcon Mentor',
+  group: 'hosted',
+  hk: { status: 'available', note: 'Works in Hong Kong without a VPN.' },
+  blurb: 'No key needed: sign in and pay for what you use.',
+  privacy:
+    "Sent to DSEcon Mentor's server, which passes them to Google Gemini (paid service: not used to improve Google's products). Questions you ask it to tag by topic, and your studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost), never the text.",
+  family: 'gemini',
+  baseUrl: `${MENTOR_API}/ai`,
+  baseUrlEditable: false,
+  keyRequired: true,
+  billingUrl: MENTOR.buyUrl,
+  models: [{ id: MENTOR_MODEL, label: 'Gemini 4 Hydrogen', extra: { thinkingLevel: 'low' } }],
+  structured: 'gemini',
+  outputCap: 65536,
+  concurrency: 3,
+  denyHintsInPrompt: true,
+  relay: 'mentor',
+};
+
 export const PRESETS: Readonly<Record<ProviderId, ProviderPreset>> = {
   gemini,
   deepseek,
@@ -251,9 +305,30 @@ export const PRESETS: Readonly<Record<ProviderId, ProviderPreset>> = {
   anthropic,
   custom,
   ollama,
+  mentor,
 };
 
 /** The preset for `id`; an unknown id (a newer build's provider) reads as Gemini. */
 export function presetFor(id: ProviderId): ProviderPreset {
   return PRESETS[id] ?? PRESETS.gemini;
+}
+
+/**
+ * Whether the provider reads pictures sent with a request (k-0514). Gemini, Claude and the
+ * two big OpenAI-style gateways do; DeepSeek's chat models, Qwen's text models, a custom
+ * server and Ollama (whatever model the teacher pulled) are not assumed to.
+ */
+export function supportsImages(preset: Pick<ProviderPreset, 'id' | 'family'>): boolean {
+  return preset.family === 'gemini' || preset.family === 'anthropic' || preset.id === 'openai' || preset.id === 'openrouter';
+}
+
+/**
+ * Whether the question studio asks the provider for a server-sent-event stream (k-0514) so the
+ * draft can be shown as it is written. Gemini, Claude and the OpenAI-style hosted gateways
+ * stream structured output; a custom server or Ollama (unknown servers, an unknown model) is
+ * asked for the whole reply, and any stream that fails before its first text falls back to
+ * the whole reply too.
+ */
+export function supportsStreaming(preset: Pick<ProviderPreset, 'id' | 'family'>): boolean {
+  return preset.id !== 'custom' && preset.id !== 'ollama';
 }

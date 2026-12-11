@@ -1,17 +1,29 @@
 'use client';
 
+import type { Worksheet } from '@/model/types';
 import { useEffect, useRef, useState } from 'react';
 import { computeNumbering } from '@/model/numbering';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { BankTab } from '@/components/bank/BankTab';
+import { BankTabSwitch } from '@/components/pastpapers/BankTabSwitch';
 import { useBankSession } from '@/components/bank/bankSession';
+import { WritePanel } from '@/components/studio/panel/WritePanel';
+import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
+import { useWritePanel } from '@/components/studio/panel/writePanelState';
+import { useStudioTrial } from '@/questionStudio/trial';
+import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
+import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
+import { useQuickRun } from '@/components/studio/panel/quickVerbs';
 import { Inspector } from './Inspector';
+import { usePressedClick } from './pressedClick';
 import { AnswerKeyLayoutPanel } from './AnswerKeyLayoutPanel';
 import { ANSWER_KEY_LAYOUT_MESSAGES } from './AnswerKeyLayoutPanel.messages';
 import type { PageComposition } from '@/components/preview/pagination';
 import { Outline } from './Outline';
 import { useMessages } from '@/i18n/language';
-import { SIDEBAR_MESSAGES } from './shell.messages';
+import { ViewLanguageProvider } from '@/settings/paperLanguage';
+import { SIDE_PANEL_MESSAGES, SIDEBAR_MESSAGES } from './shell.messages';
+import { ChevronRightIcon } from '@/components/ui/icons';
 import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
 
 /**
@@ -29,11 +41,15 @@ import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
  * opens it; leaving returns to Content.
  */
 
-type Tab = 'content' | 'edit' | 'bank' | 'layout';
+type Tab = 'content' | 'edit' | 'bank' | 'layout' | 'write';
 
 export function Sidebar({
   pages,
   onOpenSettings,
+  onOpenDocument,
+  onHide,
+  onReveal,
+  onStepAside,
 }: {
   /**
    * How the flow landed on sheets, from the paginator. Passed through rather than read
@@ -42,18 +58,56 @@ export function Sidebar({
    */
   pages: PageComposition[];
   onOpenSettings: () => void;
+  /** Open another worksheet in the editor (the 題庫 tab's Arrange → New worksheet, u-jwar). */
+  onOpenDocument?: (worksheet: Worksheet) => void;
+  /** Hide the panel (u-tctp): its column collapses to a strip, or it closes over the page. */
+  onHide?: () => void;
+  /**
+   * Show the panel: called when a request opens one of its tabs (From 題庫…, ✦ Write,
+   * Draft / Modify this question), so a closed panel does not take the request out of sight.
+   * Not called when the tab merely follows the page's selection.
+   */
+  onReveal?: () => void;
+  /**
+   * Close the panel only where it floats over the page (Split View, iPhone): a ✦ Write quick
+   * button that runs a whole ✦ AI tool (New explanation, Improve wording; k-0827 step 5) puts
+   * its cards by the page's text, which the floating panel would cover.
+   */
+  onStepAside?: () => void;
 }) {
+  const revealRef = useRef(onReveal);
+  const stepAsideRef = useRef(onStepAside);
+  useEffect(() => {
+    revealRef.current = onReveal;
+    stepAsideRef.current = onStepAside;
+  }, [onReveal, onStepAside]);
+  const reveal = () => revealRef.current?.();
+  // A press on a panel control clicks it even if the panel moved under the pointer (k-0478).
+  const asideRef = useRef<HTMLElement>(null);
+  usePressedClick(asideRef);
   const worksheet = useWorksheetStore((s) => s.worksheet);
+  const language = useWorksheetStore((s) => s.mode.language);
   const selectedQuestionId = useWorksheetStore((s) => s.selectedQuestionId);
   const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
   const numbering = computeNumbering(worksheet);
   const m = useMessages(SIDEBAR_MESSAGES);
+  const pm = useMessages(SIDE_PANEL_MESSAGES);
   const kinds = useMessages(LAYOUT_KIND_MESSAGES);
 
   const keyView = useWorksheetStore((s) => s.documentView === 'answerKey');
   const lm = useMessages(ANSWER_KEY_LAYOUT_MESSAGES);
+  const wm = useMessages(WRITE_PANEL_MESSAGES);
+  // ✦ Write (k-0516 B): the Question studio's chat for this paper, where the studio is shown
+  // (a develop build; `trial.ts`). Not in the Marking scheme view: drafts go into the paper.
+  // Draft / Modify this question (u-cq0j, k-0808) live there too, wherever they were opened from.
+  const questionHere = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id) !== null);
+  // Rewrite selected questions runs in the ✦ Write chat too (k-0827 step 4).
+  const rewriting = useRewrite((s) => rewriteHere(s, worksheet.id));
+  const chatHere = questionHere || rewriting;
+  const writeOn = (useStudioTrial() && !keyView) || chatHere;
   const [tab, setTab] = useState<Tab>(keyView ? 'layout' : 'content');
-  const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank'];
+  const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank', ...(writeOn ? (['write'] as const) : [])];
+  const shown: Tab = tab === 'write' && !writeOn ? 'content' : tab;
 
   // The view's own tab follows the view: opened on entering it, closed on leaving.
   const lastKeyView = useRef(keyView);
@@ -80,15 +134,58 @@ export function Sidebar({
     // The bank tab stays put: a click on the page is where the next insert lands. In the
     // Marking scheme view a cleared selection returns to Layout, the view's resting place.
     setTab((current) =>
-      current === 'bank' ? current : selectionKey ? 'edit' : lastKeyView.current ? 'layout' : 'content',
+      current === 'bank' || current === 'write' ? current : selectionKey ? 'edit' : lastKeyView.current ? 'layout' : 'content',
     );
   }, [selectionKey]);
+
+  // ✦ AI → Write new questions… (k-0687): the same kind of event, for the ✦ Write tab.
+  useEffect(
+    () =>
+      useWritePanel.subscribe((state, previous) => {
+        if (state.openRequest !== previous.openRequest && !lastKeyView.current) {
+          setTab('write');
+          reveal();
+        }
+      }),
+    [],
+  );
+
+  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808) and Rewrite selected questions… (k-0827
+  // step 4): the ✦ Write chat opens on them, in any view. The chip's ✕ gives it back to ＋ New in
+  // the same chat, so the tab stays.
+  useEffect(() => {
+    const open = () => {
+      setTab('write');
+      reveal();
+    };
+    const offs = [
+      useQuestionChat.subscribe((state, previous) => {
+        if (state.paneOpens !== previous.paneOpens && state.session) open();
+      }),
+      useRewrite.subscribe((state, previous) => {
+        if (state.opens !== previous.opens && state.state.phase !== 'idle') open();
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  // A quick button's ✦ AI tool started: its cards are on the page (`quickVerbs.ts`).
+  useEffect(
+    () =>
+      useQuickRun.subscribe((state, previous) => {
+        if (state.runs !== previous.runs) stepAsideRef.current?.();
+      }),
+    [],
+  );
 
   // "From 題庫…" (the add rail, the empty page): an event, subscribed rather than rendered.
   useEffect(
     () =>
       useBankSession.subscribe((state, previous) => {
-        if (state.openRequest !== previous.openRequest && !lastKeyView.current) setTab('bank');
+        if (state.openRequest !== previous.openRequest && !lastKeyView.current) {
+          setTab('bank');
+          reveal();
+        }
       }),
     [],
   );
@@ -103,21 +200,26 @@ export function Sidebar({
       ? kinds[panelElement.kind]
       : m.edit;
 
-  const tabs: Array<{ id: Tab; label: string; count?: number }> = [
+  const tabs: Array<{ id: Tab; label: string; count?: number; title?: string }> = [
     { id: 'content', label: m.content, count: totalQuestions },
     { id: 'edit', label: editLabel },
     keyView ? { id: 'layout', label: lm.tab } : { id: 'bank', label: m.bank },
+    ...(writeOn ? [{ id: 'write' as const, label: `✦ ${wm.tab}`, title: wm.tabTitle }] : []),
   ];
 
   return (
-    <aside className="flex h-full min-h-0 w-[400px] shrink-0 flex-col overflow-hidden border-l border-line bg-surface">
+    <aside
+      ref={asideRef}
+      // The width is its holder's (`EditorApp`): 400 px as a column, less over a phone (u-tctp).
+      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border-l border-line bg-surface">
       {/* Two tabs in the toolbar's own dialect: words with a short accent underline
           naming the active one — no icons, no count chip, one control language. The
           underline is one bar that slides between the halves, so the selection travels
           rather than blinking from tab to tab. */}
-      <div role="tablist" aria-label={m.sidebar} className="relative flex shrink-0 border-b border-line px-2">
+      <div className="flex shrink-0 items-stretch border-b border-line">
+      <div role="tablist" aria-label={m.sidebar} className="relative flex min-w-0 flex-1 px-2">
         {tabs.map((entry) => {
-          const active = tab === entry.id;
+          const active = shown === entry.id;
           const dim = entry.id === 'edit' && !selected && !panelElementId;
           return (
             <button
@@ -125,10 +227,12 @@ export function Sidebar({
               type="button"
               role="tab"
               aria-selected={active}
+              title={entry.title}
+              data-sidebar-tab={entry.id}
               onClick={() => setTab(entry.id)}
               className={`relative flex flex-1 cursor-pointer items-center justify-center gap-1 px-3 py-2.5 text-[13px] font-medium transition-[color,opacity] duration-150 ease-out-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                 active ? 'text-ink' : 'text-ink-muted hover:text-ink'
-              } ${dim && !active ? 'opacity-60' : ''}`}
+              } ${dim && !active ? 'opacity-(--dim-opacity)' : ''}`}
             >
               <span className="truncate">{entry.label}</span>
               {entry.count !== undefined && (
@@ -141,11 +245,25 @@ export function Sidebar({
             the old per-tab bar; each 100% of translation moves it exactly one tab over. */}
         <span
           aria-hidden
-          style={{ transform: `translateX(${Math.max(0, tabOrder.indexOf(tab)) * 100}%)` }}
-          className="pointer-events-none absolute bottom-0 left-2 w-[calc((100%-1rem)/3)] px-4 transition-transform duration-200 ease-out-soft"
+          style={{ transform: `translateX(${Math.max(0, tabOrder.indexOf(shown)) * 100}%)`, width: `calc((100% - 1rem) / ${tabOrder.length})` }}
+          className="pointer-events-none absolute bottom-0 left-2 px-4 transition-transform duration-200 ease-out-soft"
         >
           <span className="block h-0.5 rounded-full bg-accent" />
         </span>
+      </div>
+      {/* Hide the panel (u-tctp): the page gets its width; the strip it leaves shows it again. */}
+      {onHide && (
+        <button
+          type="button"
+          aria-label={pm.hide}
+          title={pm.hide}
+          data-side-panel-hide
+          onClick={onHide}
+          className="flex w-8 shrink-0 cursor-pointer items-center justify-center text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:scale-[0.97] pointer-coarse:w-11"
+        >
+          <ChevronRightIcon size={14} />
+        </button>
+      )}
       </div>
 
       {/* One region, full height. Both panels are mounted-on-demand rather than hidden,
@@ -153,17 +271,22 @@ export function Sidebar({
           that changed underneath it while the editor was showing. Keyed by tab so the
           incoming panel fades in. Opacity only: a lingering transform here would become
           the containing block for the fixed popovers and canvases the panels open. */}
-      <div key={tab} className="flex min-h-0 flex-1 animate-fade-in flex-col">
-        {tab === 'content' ? (
-          <Outline numbering={numbering} pages={pages} onOpenSettings={onOpenSettings} />
-        ) : tab === 'layout' ? (
-          <AnswerKeyLayoutPanel />
-        ) : tab === 'bank' ? (
-          <BankTab />
-        ) : (
-          <Inspector numbering={numbering} onShowContent={() => setTab('content')} />
-        )}
-      </div>
+      {/* Topic names in the panels follow the document's language (`useViewLanguage`). */}
+      <ViewLanguageProvider value={language}>
+        <div key={shown} className="flex min-h-0 flex-1 animate-fade-in flex-col">
+          {shown === 'content' ? (
+            <Outline numbering={numbering} pages={pages} onOpenSettings={onOpenSettings} />
+          ) : shown === 'layout' ? (
+            <AnswerKeyLayoutPanel />
+          ) : shown === 'bank' ? (
+            <BankTabSwitch mine={<BankTab />} onNewWorksheet={onOpenDocument} />
+          ) : shown === 'write' ? (
+            <WritePanel />
+          ) : (
+            <Inspector numbering={numbering} onShowContent={() => setTab('content')} />
+          )}
+        </div>
+      </ViewLanguageProvider>
     </aside>
   );
 }

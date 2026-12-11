@@ -8,7 +8,7 @@ export const INSPECTOR_MESSAGES = defineMessages({
   nameText: { en: 'Text', zh: '文字' },
   nameSpacer: { en: 'Blank space', zh: '留白' },
   nameDivider: { en: 'Divider', zh: '分隔線' },
-  namePageBreak: { en: 'New page', zh: '新頁' },
+  namePageBreak: { en: 'Page break', zh: '分頁' },
   nameAnswerLines: { en: 'Answer lines', zh: '答題線' },
   nameAnswerSpace: { en: 'Answer space', zh: '答題空間' },
   namePartHeader: { en: 'Part header', zh: '分部標題' },

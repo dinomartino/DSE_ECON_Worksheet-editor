@@ -2,19 +2,30 @@
 
 import { useEffect, useState } from 'react';
 import {
+  CELL_SHADES,
   cellsInRange,
+  distributeColumns,
+  distributeRows,
   isMerged,
   locateCell,
   mergeDown,
+  mergeRange,
   mergeRight,
   patchCell,
+  cellAlignOf,
+  cellAlignPatch,
   patchCells,
+  rangeGridSpan,
   resolveTableAlign,
   setTableAlign,
+  styleCells,
   unmerge,
 } from '@/model/table';
 import { findFigureBlock, findTableBlock } from '@/model/edits';
 import type {
+  CellAlign,
+  CellShade,
+  CellVAlign,
   DiagramBlock,
   ImageBlock,
   TableAlign,
@@ -23,9 +34,24 @@ import type {
   Worksheet,
 } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { TOOLBAR_ACTIVE, TOOLBAR_BTN, TOOLBAR_ENTER, TOOLBAR_IDLE } from './FormatToolbar';
+import { refitTable, tableFitPlace } from '@/model/tableFit';
+import { pageMetricsOf } from '@/render/ir';
+import { ptToTwips } from '@/model/page';
+import {
+  DOCK_GAP_PX,
+  DOCK_INSET_PX,
+  DockShield,
+  TOOLBAR_ACTIVE,
+  TOOLBAR_BTN,
+  TOOLBAR_ENTER,
+  TOOLBAR_IDLE,
+  useFormatBarStep,
+} from './FormatToolbar';
 import { useMessages } from '@/i18n/language';
+import type { TextKey } from '@/i18n/catalogue';
 import { CONTEXT_BAR_MESSAGES } from './ContextBar.messages';
+import { isPanelOnlyDiagram } from '@/model/diagram';
+import { RecreateBarButtons } from '@/components/diagramRecreate/RecreateButtons';
 
 /**
  * The contextual second toolbar row — Word's "Table Layout appears when you're in a
@@ -42,8 +68,10 @@ import { CONTEXT_BAR_MESSAGES } from './ContextBar.messages';
  * source body's) for free.
  */
 
-const LABEL = 'mr-1 pl-1 text-[10px] font-semibold uppercase tracking-wide text-[#a39d94]';
-const DIVIDER = 'mx-0.5 h-5 w-px bg-[#3d3a35]';
+const LABEL = 'mr-1 pl-1 text-[10px] font-semibold uppercase tracking-wide text-hud-ink-muted';
+const DIVIDER = 'mx-0.5 h-5 w-px bg-hud-divider';
+/** A group's name, before its buttons: quieter than the bar's own label. */
+const GROUP = 'ml-1 mr-0.5 text-[10px] font-medium text-hud-ink-subtle';
 
 function BarButton({
   label,
@@ -70,7 +98,128 @@ function BarButton({
   );
 }
 
-function TableRow({ block }: { block: TableBlock }) {
+/**
+ * A small ruled table, drawn rather than typed: `▦` renders as a dense filled block in
+ * the toolbar font and reads as noise at 12 px.
+ */
+function TableGlyph() {
+  return (
+    <svg
+      aria-hidden
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      className="mr-px shrink-0"
+    >
+      <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
+      <path d="M1.5 4.5h9M1.5 7.5h9M6 1.5v9" />
+    </svg>
+  );
+}
+
+/**
+ * A cell with its text lines at the top, middle or bottom — Word's own pictures for
+ * vertical alignment, drawn because no character reads as one at 12 px.
+ */
+function VAlignGlyph({ at }: { at: 'top' | 'center' | 'bottom' }) {
+  const y = at === 'top' ? 3.5 : at === 'center' ? 5.5 : 7.5;
+  return (
+    <svg
+      aria-hidden
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1"
+      className="shrink-0"
+    >
+      <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
+      <path d={`M3.5 ${y}h5M3.5 ${y + 1.5}h5`} />
+    </svg>
+  );
+}
+
+/** A grey swatch, or a crossed empty one for "none". */
+function ShadeSwatch({ shade }: { shade?: CellShade }) {
+  return (
+    <span
+      aria-hidden
+      className="relative inline-block h-3 w-3 shrink-0 rounded-[2px] border border-hud-ink-subtle"
+      style={{ backgroundColor: shade ? `#${shade}` : 'transparent' }}
+    >
+      {!shade && (
+        <svg width="10" height="10" viewBox="0 0 10 10" className="absolute inset-0">
+          <path d="M1 9L9 1" stroke="#c0574b" strokeWidth="1" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** A cell's text alignments, in the bar's order. The "T" is the text in the cell; a table glyph marks the buttons that move the table. */
+const CELL_ALIGNS: readonly CellAlign[] = ['left', 'center', 'right', 'justify'];
+const CELL_ALIGN_GLYPH: Record<CellAlign, string> = { left: 'T⇤', center: 'T↔', right: 'T⇥', justify: 'T≡' };
+const CELL_ALIGN_LABEL = {
+  left: 'alignCellLeft',
+  center: 'alignCellCenter',
+  right: 'alignCellRight',
+  justify: 'alignCellJustify',
+} as const satisfies Record<CellAlign, TextKey<typeof CONTEXT_BAR_MESSAGES>>;
+
+/** How dark each shade is, as Word names its greys ("White, Background 1, Darker 5%"…). */
+const SHADE_PERCENT: Record<CellShade, number> = { F2F2F2: 5, D9D9D9: 15, BFBFBF: 25 };
+
+/**
+ * Each row's **rendered** height in twips, read from the page — what Distribute Rows
+ * evens out, since content can make a row taller than its stored floor. Scoped to
+ * `#print-root` (the paginator's probe holds a second copy); the scale is the table's
+ * on-screen width over its layout width, the same page-pixel conversion the row drag
+ * uses. A row the page does not show measures NaN and the verb falls back to its floor.
+ */
+function measureRowTwips(blockId: string, rowIndices: number[]): number[] {
+  // A long table prints in pieces, one per sheet, each knowing its first row's index
+  // (`data-row-offset`); a continuation's repeated heading is a copy and is skipped.
+  const tables = Array.from(
+    document.querySelectorAll<HTMLTableElement>(
+      `#print-root table[data-table-block="${CSS.escape(blockId)}"]:not([data-heading-copy])`,
+    ),
+  );
+  return rowIndices.map((index) => {
+    for (const table of tables) {
+      const row = table.rows[index - Number(table.dataset.rowOffset ?? 0)];
+      if (!row) continue;
+      const scale =
+        table.offsetWidth > 0 ? table.getBoundingClientRect().width / table.offsetWidth : 1;
+      const px = row.getBoundingClientRect().height / (scale || 1);
+      return ptToTwips((px * 72) / 96);
+    }
+    return Number.NaN;
+  });
+}
+
+/**
+ * Merge a swept range and leave the caret's cell on the merged cell — the sweep's
+ * other cells are covered now, so a selection still naming them would highlight
+ * nothing. Shared by the bar and the page's right-click menu.
+ */
+export function mergeSweep(block: TableBlock, range: Parameters<typeof mergeRange>[1]) {
+  const next = mergeRange(block, range);
+  if (next === block) return;
+  const top = range.reduce((best, rect) =>
+    rect.r0 < best.r0 || (rect.r0 === best.r0 && rect.c0 < best.c0) ? rect : best,
+  );
+  const store = useWorksheetStore.getState();
+  store.replaceBlock(block.id, next);
+  const cellId = next.rows[top.rowIndex]?.cells[top.cellIndex]?.id;
+  store.setActiveCell(cellId ? { blockId: block.id, cellId } : undefined);
+}
+
+/** The table's row of the bar; exported so a test can draw it. */
+export function TableRow({ block }: { block: TableBlock }) {
   const m = useMessages(CONTEXT_BAR_MESSAGES);
   const activeCell = useWorksheetStore((s) => s.activeCell);
   const cellSelection = useWorksheetStore((s) => s.cellSelection);
@@ -94,10 +243,15 @@ function TableRow({ block }: { block: TableBlock }) {
     (position) => block.rows[position.rowIndex].cells[position.cellIndex],
   );
   const multi = range.length > 1;
+  // The grid rows and columns the sweep covers — Distribute acts on exactly these.
+  const covered = rangeGridSpan(range);
 
   // A structural edit can delete the very cell the bar is aimed at (§ the panel's
   // `apply`); pointing at nothing beats pointing at a ghost.
   const apply = (next: TableBlock) => {
+    // A verb with nothing to change hands the block back; committing it would still
+    // cost the teacher an undo press.
+    if (next === block) return;
     const store = useWorksheetStore.getState();
     store.replaceBlock(block.id, next);
     if (activeCell && !locateCell(next, activeCell.cellId)) store.setActiveCell(undefined);
@@ -116,58 +270,136 @@ function TableRow({ block }: { block: TableBlock }) {
 
       {cell && at && (
         <>
-          {(['left', 'center', 'right'] as const).map((align) => {
+          <span className={DIVIDER} aria-hidden />
+          <span className={GROUP}>{m.groupCellText}</span>
+          {CELL_ALIGNS.map((align) => {
             // Over a sweep the buttons act on every caught cell in one commit, and
             // read pressed only when the whole range agrees — Word's mixed-selection
             // rule, the same one the panel followed.
             const subject = multi ? rangeCells : [cell];
-            const pressed = subject.every((c) => (c.align ?? 'left') === align);
+            const pressed = subject.every((c) => cellAlignOf(c) === align);
             return (
               <BarButton
                 key={align}
-                label={align === 'left' ? m.alignCellLeft : align === 'center' ? m.alignCellCenter : m.alignCellRight}
+                label={m[CELL_ALIGN_LABEL[align]]}
                 pressed={pressed}
                 onClick={() =>
                   apply(
                     multi
-                      ? patchCells(block, range, { align })
-                      : patchCell(block, at.rowIndex, at.cellIndex, { align }),
+                      ? patchCells(block, range, cellAlignPatch(align))
+                      : patchCell(block, at.rowIndex, at.cellIndex, cellAlignPatch(align)),
                   )
                 }
               >
-                {align === 'left' ? '⇤' : align === 'center' ? '↔' : '⇥'}
+                {CELL_ALIGN_GLYPH[align]}
               </BarButton>
             );
           })}
 
-          {/* Merge keeps a single subject; over a sweep it would silently act on the
-              anchor alone, which is not what the highlight says — so it steps aside. */}
-          {!multi && (
+          {/* Vertical placement, Word's Align Top / Center / Bottom. Centred is the
+              unstored default, so choosing it clears the field. */}
+          {(['top', 'center', 'bottom'] as const).map((vAlign) => {
+            const subject = multi ? rangeCells : [cell];
+            const pressed = subject.every((c) => (c.vAlign ?? 'center') === vAlign);
+            const stored: CellVAlign | undefined = vAlign === 'center' ? undefined : vAlign;
+            const label =
+              vAlign === 'top'
+                ? m.vAlignCellTop
+                : vAlign === 'center'
+                  ? m.vAlignCellCenter
+                  : m.vAlignCellBottom;
+            return (
+              <BarButton
+                key={vAlign}
+                label={label}
+                pressed={pressed}
+                onClick={() =>
+                  apply(styleCells(block, multi ? range : [at], { vAlign: stored }))
+                }
+              >
+                <VAlignGlyph at={vAlign} />
+              </BarButton>
+            );
+          })}
+
+          <span className={DIVIDER} aria-hidden />
+          <span className={GROUP}>{m.groupShading}</span>
+          {([undefined, ...CELL_SHADES] as Array<CellShade | undefined>).map((shade) => {
+            const subject = multi ? rangeCells : [cell];
+            return (
+              <BarButton
+                key={shade ?? 'none'}
+                label={shade ? m.shadeGrey(SHADE_PERCENT[shade]) : m.shadeNone}
+                pressed={subject.every((c) => c.shading === shade)}
+                onClick={() =>
+                  apply(styleCells(block, multi ? range : [at], { shading: shade }))
+                }
+              >
+                <ShadeSwatch shade={shade} />
+              </BarButton>
+            );
+          })}
+
+          {/* Word's Distribute Rows / Columns, over the swept range only. Each shows
+              when the range covers two or more of its rows or grid columns. */}
+          {multi && (covered.rows.length > 1 || covered.columns.length > 1) && (
             <>
               <span className={DIVIDER} aria-hidden />
-              {isMerged(cell) ? (
+              {covered.rows.length > 1 && (
                 <BarButton
-                  label={m.splitCell}
-                  onClick={() => apply(unmerge(block, at.rowIndex, at.cellIndex))}
+                  label={m.distributeRowsTitle}
+                  onClick={() =>
+                    apply(
+                      distributeRows(
+                        block,
+                        covered.rows,
+                        measureRowTwips(block.id, covered.rows),
+                      ),
+                    )
+                  }
                 >
-                  {m.split}
+                  {m.distributeRows}
                 </BarButton>
-              ) : (
-                <>
-                  <BarButton
-                    label={m.mergeRightTitle}
-                    onClick={() => apply(mergeRight(block, at.rowIndex, at.cellIndex))}
-                  >
-                    {m.mergeRight}
-                  </BarButton>
-                  <BarButton
-                    label={m.mergeDownTitle}
-                    onClick={() => apply(mergeDown(block, at.rowIndex, at.cellIndex))}
-                  >
-                    {m.mergeDown}
-                  </BarButton>
-                </>
               )}
+              {covered.columns.length > 1 && (
+                <BarButton
+                  label={m.distributeColumnsTitle}
+                  onClick={() => apply(distributeColumns(block, covered.columns))}
+                >
+                  {m.distributeColumns}
+                </BarButton>
+              )}
+            </>
+          )}
+
+          {/* Over a sweep, Word's Merge Cells: the whole rectangle into its top-left
+              cell, every text kept. On one cell, the neighbour merges or Split. */}
+          <span className={DIVIDER} aria-hidden />
+          {multi ? (
+            <BarButton label={m.mergeCellsTitle} onClick={() => mergeSweep(block, range)}>
+              {m.mergeCells}
+            </BarButton>
+          ) : isMerged(cell) ? (
+            <BarButton
+              label={m.splitCell}
+              onClick={() => apply(unmerge(block, at.rowIndex, at.cellIndex))}
+            >
+              {m.split}
+            </BarButton>
+          ) : (
+            <>
+              <BarButton
+                label={m.mergeRightTitle}
+                onClick={() => apply(mergeRight(block, at.rowIndex, at.cellIndex))}
+              >
+                {m.mergeRight}
+              </BarButton>
+              <BarButton
+                label={m.mergeDownTitle}
+                onClick={() => apply(mergeDown(block, at.rowIndex, at.cellIndex))}
+              >
+                {m.mergeDown}
+              </BarButton>
             </>
           )}
 
@@ -175,6 +407,7 @@ function TableRow({ block }: { block: TableBlock }) {
         </>
       )}
 
+      <span className={GROUP}>{m.groupTablePosition}</span>
       {(['left', 'center', 'right'] as TableAlign[]).map((align) => (
         <BarButton
           key={align}
@@ -182,17 +415,43 @@ function TableRow({ block }: { block: TableBlock }) {
           pressed={resolveTableAlign(block) === align}
           onClick={() => apply(setTableAlign(block, align))}
         >
-          {align === 'left' ? 'T⇤' : align === 'center' ? 'T↔' : 'T⇥'}
+          {/* The table glyph: these move the whole table, the T buttons its text. */}
+          <TableGlyph />
+          {align === 'left' ? '⇤' : align === 'center' ? '↔' : '⇥'}
         </BarButton>
       ))}
 
       <span className={DIVIDER} aria-hidden />
+      <span className={GROUP}>{m.groupTableWidth}</span>
+      {/* Sized to its words (`model/tableFit.ts`), or back across the column; a picture grid has no words to size by. */}
+      {!block.rows.some((row) => row.cells.some((c) => c.image)) && (
+        <BarButton
+          label={m.fitTableTitle}
+          onClick={() => {
+            const worksheet = useWorksheetStore.getState().worksheet;
+            apply(refitTable(block, tableFitPlace(worksheet.questions, block.id, pageMetricsOf(worksheet))));
+          }}
+        >
+          {m.fitTable}
+        </BarButton>
+      )}
+      <BarButton
+        label={m.fullWidthTableTitle}
+        pressed={block.width === undefined}
+        onClick={() => apply(block.width === undefined && !block.align && !block.indent ? block : { ...block, width: undefined, align: undefined, indent: undefined })}
+      >
+        {m.fullWidthTable}
+      </BarButton>
+
+      <span className={DIVIDER} aria-hidden />
+      <span className={GROUP}>{m.groupLines}</span>
 
       {(
         [
           ['all', m.grid, m.gridTitle],
           ['box', m.box, m.boxTitle],
           ['headerRule', m.tAccount, m.tAccountTitle],
+          ['none', m.noLines, m.noLinesTitle],
         ] as Array<[TableBorders, string, string]>
       ).map(([value, word, title]) => (
         <BarButton
@@ -246,6 +505,8 @@ function FigureRow({
           </BarButton>
         </>
       )}
+      {/* ✦ Recreate as diagram / Restore picture (k-0670): develop builds only, it says itself. */}
+      <RecreateBarButtons block={block} />
     </>
   );
 }
@@ -282,6 +543,8 @@ export function ContextDock({
     !table && figureBlockId ? findFigureBlock(worksheet, figureBlockId) : undefined;
 
   const [dock, setDock] = useState<{ left: number; width: number; top: number }>();
+  // The format bar's measured height plus the seam: it wraps to two rows when narrow.
+  const formatBarStep = useFormatBarStep();
 
   const live = Boolean(table || figure);
   useEffect(() => {
@@ -293,7 +556,7 @@ export function ContextDock({
     const measure = () => {
       const paper = sheet.getBoundingClientRect();
       const view = scroller.getBoundingClientRect();
-      setDock({ left: paper.left, width: paper.width, top: view.top + 8 });
+      setDock({ left: paper.left, width: paper.width, top: view.top + DOCK_INSET_PX });
     };
     const frame = requestAnimationFrame(measure);
     window.addEventListener('scroll', measure, true);
@@ -311,27 +574,27 @@ export function ContextDock({
 
   if (!dock || !live) return null;
 
-  // A pie chart opens no canvas — its slices are data, edited in the sidebar — so it
+  // A pie chart or stakeholder diagram opens no canvas — its slices are data, edited in the sidebar — so it
   // gets no Draw button rather than a dead one.
   const openable =
-    figure?.kind === 'diagram' && !figure.diagram.pie ? onOpenBlock : undefined;
+    figure?.kind === 'diagram' && !isPanelOnlyDiagram(figure.diagram) ? onOpenBlock : undefined;
 
   return (
     <div
       role="toolbar"
       aria-label={table ? m.tableTools : m.figureTools}
-      className={`fixed z-50 flex flex-wrap items-center gap-0.5 rounded-xl border border-[#454138] bg-[#211f1d]/95 px-1.5 py-1 shadow-xl backdrop-blur ${TOOLBAR_ENTER}`}
+      className={`fixed z-50 flex flex-wrap items-center gap-0.5 rounded-xl border border-hud-line bg-hud/95 px-1.5 py-1 shadow-xl backdrop-blur ${TOOLBAR_ENTER}`}
       style={{
         left: dock.left,
         width: dock.width,
-        // Under the format bar when both dock (the bars are one row tall each), where
-        // the format bar would be otherwise.
-        top: dock.top + (belowFormatBar ? 40 : 0),
+        // Under the format bar when both dock, where the format bar would be otherwise.
+        top: dock.top + (belowFormatBar ? formatBarStep : 0),
       }}
       // The same focus rule as the format bar: the page keeps the selection the bar
       // is acting on; form controls (none today) would keep their own behaviour.
       onMouseDown={(event) => event.preventDefault()}
     >
+      <DockShield gapPx={belowFormatBar ? DOCK_GAP_PX : DOCK_INSET_PX} />
       {table ? (
         <TableRow block={table} />
       ) : figure ? (

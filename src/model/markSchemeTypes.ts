@@ -1,4 +1,4 @@
-import type { BiText } from './types';
+import type { BiText, ContentBlock } from './types';
 
 /**
  * A structured leaf's marking scheme in HKEAA notation (§ A marking scheme is notation,
@@ -22,6 +22,21 @@ export interface MarkScheme {
   levels?: MarkLevel[];
   /** Effective Communication, awarded on top of the content mark (Paper 2 essays). */
   ec?: MarkEc;
+  /**
+   * How the points print (k-0470). Absent: a line per point with its mark, as every
+   * build before printed it. `paragraph`: HKEAA's other style, each route's points run
+   * together as one paragraph with the route's total beside it; the group rules (`n@`,
+   * any N, first only, `max`) stay stored and count, but do not print. A value a build
+   * does not know reads as absent and is kept (`model/markScheme.ts:schemeDisplay`).
+   */
+  display?: 'paragraph';
+  /**
+   * The content mark, stated (k-0475): "The maximum mark for content is 12 marks." For an
+   * essay part whose points are indicative content with no mark each, as HKEAA marks a
+   * DRQ's last part. Set, it is the content total (`model/markScheme.ts:contentMax`),
+   * whatever the points add up to; absent, the points' rules derive it as before.
+   */
+  contentMax?: number;
 }
 
 export interface MarkRoute {
@@ -32,6 +47,11 @@ export interface MarkRoute {
 /** Points marked together under one allocation rule. */
 export interface MarkGroup {
   id: string;
+  /**
+   * The underlined line HKEAA prints above a group (k-0475): "Possible reasons:",
+   * "Verbal elaboration:", "How Objective 1 may be achieved:". Absent prints nothing.
+   */
+  heading?: BiText;
   points: MarkPoint[];
   /** `n@`: every point here earns n marks, overriding each point's own. */
   each?: number;
@@ -50,6 +70,17 @@ export interface MarkPoint {
   marks?: number;
   /** `/` — other wordings that earn the same mark; accept any one. */
   alternatives?: BiText[];
+  /**
+   * The point's own figures (k-0595, u-m9g9): diagrams and tables (and pictures) that
+   * belong to this point — "(1) Correct diagram: D shifts right…" with the diagram under
+   * its line. They print straight under the point's wording, carry its mark, and move,
+   * split, join and delete with it. The same blocks a stem holds, so every block walk
+   * (edit, resize, delete, copy, translate) reaches them (`model/edits.ts:questionBlockLists`).
+   * Absent or empty = none; written only through `model/markScheme.ts:withPointBlocks`.
+   * A point with any is schema v4 (`model/migrations.ts`: older builds open the paper
+   * read-only, the point's words still showing).
+   */
+  blocks?: ContentBlock[];
 }
 
 export interface MarkLevel {

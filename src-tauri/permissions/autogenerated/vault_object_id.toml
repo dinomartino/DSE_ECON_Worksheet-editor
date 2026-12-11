@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-object-id"
+description = "Enables the vault_object_id command without any pre-configured scope."
+commands.allow = ["vault_object_id"]
+
+[[permission]]
+identifier = "deny-vault-object-id"
+description = "Denies the vault_object_id command without any pre-configured scope."
+commands.deny = ["vault_object_id"]

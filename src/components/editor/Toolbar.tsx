@@ -1,27 +1,25 @@
 'use client';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  answerKeyClipboardHtml,
-  answerKeyPlainText,
-  copyForWord,
-  worksheetClipboardHtml,
-  worksheetPlainText,
-} from '@/export/clipboard';
-import { renderDiagramImages, renderNodeDiagramImages } from '@/export/diagramImage';
-import { renderAnswerKey } from '@/render/answerKey';
 import type { LanguageMode, OutputMode, VersionMode } from '@/model/types';
 import { useWorksheetStore, type DocumentView } from '@/store/worksheetStore';
 import { downloadWorksheetFile } from '@/storage';
 import { isDesktop, revealFile, revealLabel } from '@/platform';
 import { Button, IconButton, Segmented } from '@/components/ui';
-import { ChevronRightIcon, DownloadIcon, PageSetupIcon, RedoIcon, SettingsIcon, UndoIcon } from '@/components/ui/icons';
+import { WatermarkButton } from '@/components/watermark/WatermarkButton';
+import { ChevronRightIcon, DownloadIcon, PageSetupIcon, RedoIcon, SearchIcon, SettingsIcon, UndoIcon } from '@/components/ui/icons';
 import { Menu } from '@/components/ui/Menu';
 import { Dialog } from '@/components/ui/Dialog';
 import { AppMark } from '@/components/ui/AppMark';
 import { DocumentName } from './DocumentName';
 import { ExportDialog } from './ExportDialog';
+import { withOpenOrigin } from './exportOrigin';
 import { browserPrintDeps, printWorksheetPdf } from './printPdf';
+import { browserJobDeps, printJobPdf, usePrintJob, type PrintJob } from './printJob';
+import { EXPORT_MESSAGES } from './ExportDialog.messages';
+import { isWholeSet, useSetMembers, useSetPapers } from './setMembers';
+import type { FolderTarget } from '@/platform';
 import { useUpdateStore } from '@/desktop/updateStore';
 import { ExportPaperCheck } from './ExportPaperCheck';
 import { PaperSummaryBar } from './PaperSummaryBar';
@@ -29,9 +27,15 @@ import { SaveStatus } from './SaveStatus';
 import { hasCoverSheet } from './sheets';
 import { FeedbackDialog } from '@/components/feedback/FeedbackDialog';
 import { WhatsNewDialog } from '@/components/whatsNew/WhatsNewDialog';
+import { DevReportDialog, useDevReportAvailable } from '@/devReport/DevReportDialog';
+import { DEV_REPORT_MESSAGES } from '@/devReport/devReport.messages';
 import { describeDocument } from '@/feedback/feedback';
-import { useAppDialogs, type NoticeAction } from '@/store/appDialogs';
+import { useAppDialogs } from '@/store/appDialogs';
+import { useSyncFolderChosen } from '@/sync/syncView';
+import { holdHistoryNotices, type NoticeAction, type NoticeTone } from '@/store/notices';
+import { useNotices } from '@/components/ui/NoticeLayer';
 import { useSettingsSections } from '@/settings/sections';
+import { McpChip } from '@/components/mcp/McpChip';
 import { fillVerbFor, toolbarSettingsEntries } from '@/components/translate/translateMenu';
 import { openAi } from '@/assist/menuStore';
 import { collectTexts } from '@/model/textWalk';
@@ -39,24 +43,17 @@ import { AiButton } from '@/components/ai/AiButton';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages } from '@/i18n/language';
 import { TOOLBAR_MESSAGES } from './Toolbar.messages';
-
-/** A transient status line, optionally with one follow-up action. */
-type Notice = { message: string; action?: NoticeAction };
-
-/** An action (desktop "Show in Finder", Undo) stays long enough to be reached. */
-function showNotice(
-  set: (update: (current: Notice | undefined) => Notice | undefined) => void,
-  message: string,
-  action?: Notice['action'],
-) {
-  const next: Notice = { message, action };
-  set(() => next);
-  setTimeout(() => set((current) => (current === next ? undefined : current)), action ? 8000 : 2400);
-}
+import { useShortcutLabel } from '@/components/ui/useShortcutLabel';
+import { requestSetup, useEditorRequests } from './editorRequests';
+import { hideGhostsForPrint } from '@/components/studio/panel/writePanelState';
+import { openCommandPalette } from './CommandPalette';
+import { COMMAND_PALETTE_MESSAGES } from './CommandPalette.messages';
+import type { ExportFormat, ExportWhat } from './exportSession';
 
 /**
  * `[mark] Econ Studio › name`: one button home to the start screen, the editor's only route
- * there. Below 1440px the word and chevron fold away; the mark keeps the label.
+ * there. Below 1680px the word and chevron fold away, the mark keeps the label: the room
+ * goes to the document's name, which a teacher does need (k-0762).
  */
 export function HomeCrumb({ onOpenFiles }: { onOpenFiles: () => void }) {
   // Not a hook: tests call this as a plain function. The Toolbar that renders it subscribes.
@@ -68,16 +65,16 @@ export function HomeCrumb({ onOpenFiles }: { onOpenFiles: () => void }) {
         aria-label={m.home}
         title={m.home}
         onClick={onOpenFiles}
-        className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md p-1 text-[13px] font-medium text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] min-[1440px]:pr-2"
+        className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md p-1 text-[13px] font-medium text-ink-muted transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] min-[1680px]:pr-2"
       >
         {/* The app's own face, shared with the browser tab (`src/app/icon.svg`). */}
         <span className="flex text-ink">
           <AppMark size={22} />
         </span>
         {/* i18n-ignore: brand */}
-        <span className="hidden min-[1440px]:inline">Econ Studio</span>
+        <span className="hidden min-[1680px]:inline">Econ Studio</span>
       </button>
-      <ChevronRightIcon size={13} className="hidden shrink-0 text-ink-subtle min-[1440px]:block" />
+      <ChevronRightIcon size={13} className="hidden shrink-0 text-ink-subtle min-[1680px]:block" />
       <DocumentName />
     </nav>
   );
@@ -119,49 +116,76 @@ export function Toolbar({
   const past = useWorksheetStore((s) => s.past);
   const future = useWorksheetStore((s) => s.future);
   const save = useWorksheetStore((s) => s.save);
+  const saveKey = useShortcutLabel('S');
+  const paletteKey = useShortcutLabel('K');
+  const pm = useMessages(COMMAND_PALETTE_MESSAGES);
   const select = useWorksheetStore((s) => s.select);
   const printPreview = useWorksheetStore((s) => s.printPreview);
   const setPrintPreview = useWorksheetStore((s) => s.setPrintPreview);
   const readOnly = useWorksheetStore((s) => s.readOnly);
+  // The open paper's set, for Export → Whole set (k-0299 step C).
+  const setPapers = useSetPapers();
+  const em = useMessages(EXPORT_MESSAGES);
 
-  const [busy, setBusy] = useState<string | undefined>();
-  const [error, setError] = useState<string | undefined>();
-  const [notice, setNotice] = useState<Notice | undefined>();
+  const notices = useNotices();
   const [confirmingClear, setConfirmingClear] = useState(false);
+  // Clear detaches a storage folder (`clearSavedLibrary`); the confirm says so.
+  const syncFolder = useSyncFolderChosen();
   const [exporting, setExporting] = useState(false);
+  // Where ⌘K's Export entries open the dialog (`requestExport`); the toolbar's own button
+  // opens on .docx.
+  const [exportAt, setExportAt] = useState<{ format: ExportFormat; what?: ExportWhat } | undefined>();
   // Stable, so the dialog does not re-focus its panel on every store update.
-  const closeExport = useCallback(() => setExporting(false), []);
+  const closeExport = useCallback(() => {
+    setExporting(false);
+    setExportAt(undefined);
+  }, []);
   const [feedback, setFeedback] = useState(false);
   const closeFeedback = useCallback(() => setFeedback(false), []);
   const [whatsNew, setWhatsNew] = useState(false);
   const closeWhatsNew = useCallback(() => setWhatsNew(false), []);
+  // Export for troubleshooting (u-tu9w): develop builds only.
+  const devReportShown = useDevReportAvailable();
+  const devReportWords = useMessages(DEV_REPORT_MESSAGES);
+  const [devReport, setDevReport] = useState(false);
+  const closeDevReport = useCallback(() => setDevReport(false), []);
+  // ⌘K asks for these dialogs (`editorRequests`); subscribed, so a request is an event.
+  useEffect(
+    () =>
+      useEditorRequests.subscribe((state, previous) => {
+        if (state.export && state.export !== previous.export) {
+          setExportAt({ format: state.export.format, what: state.export.what });
+          setExporting(true);
+        }
+        if (state.whatsNew !== previous.whatsNew) setWhatsNew(true);
+        if (state.feedback !== previous.feedback) setFeedback(true);
+        if (state.devReport !== previous.devReport) setDevReport(true);
+      }),
+    [],
+  );
 
-  const flash = (message: string, action?: Notice['action']) => showNotice(setNotice, message, action);
+  /** A result, in the app's notice stack; one with a reveal (a convenience) fades later. */
+  const flash = (message: string, action?: NoticeAction, tone: NoticeTone = 'success') =>
+    notices.notify({ id: 'toolbar-result', tone, body: message, actions: action ? [action] : undefined, autoHide: true });
+  // Failures stay until closed or until the next attempt clears them.
+  const setError = (message: string | undefined) => {
+    if (message === undefined) notices.dismiss('toolbar-error');
+    else notices.notify({ id: 'toolbar-error', tone: 'error', body: message });
+  };
 
   const appVersion = useUpdateStore((s) => s.current);
 
-  // Settings opens through the one app-dialog store (never stacked); it and BiTextField
-  // report back through it, so every status line shares this flash.
+  // An action tied to one commit (Undo) goes as soon as history moves past it, and with
+  // the editor: on Home it would undo a document no longer on screen, which never saves.
   useEffect(
     () =>
-      useAppDialogs.subscribe((state, prev) => {
-        if (state.notice && state.notice !== prev.notice) showNotice(setNotice, state.notice.message, state.notice.action);
-      }),
+      holdHistoryNotices((onMove) =>
+        useWorksheetStore.subscribe((state, prev) => {
+          if (state.worksheet !== prev.worksheet) onMove();
+        }),
+      ),
     [],
   );
-  // An action tied to one commit (Undo) goes as soon as history moves past it.
-  useEffect(
-    () =>
-      useWorksheetStore.subscribe((state, prev) => {
-        if (state.worksheet === prev.worksheet) return;
-        setNotice((current) => (current?.action?.live && !current.action.live() ? undefined : current));
-      }),
-    [],
-  );
-  const runNotice = (action: NoticeAction) => {
-    setNotice(undefined);
-    action.run();
-  };
   /** Export is a component-owned dialog: it closes before the AI menu opens. */
   const aiFromExport = (finding: 'untranslated' | 'terminology') => {
     setExporting(false);
@@ -183,13 +207,13 @@ export function Toolbar({
   const handleCheckUpdates = async () => {
     const status = await useUpdateStore.getState().check();
     const found = useUpdateStore.getState().available;
-    if (status === 'current') flash(m.latest(appVersion ?? ''));
-    else if (status === 'failed') flash(m.checkFailed);
-    else if (status === 'downloading') flash(m.downloading(String(found)));
+    if (status === 'current') flash(m.latest(appVersion ?? ''), undefined, 'info');
+    else if (status === 'failed') flash(m.checkFailed, undefined, 'warning');
+    else if (status === 'downloading') flash(m.downloading(String(found)), undefined, 'info');
   };
 
   /** Desktop only: a saved file's path becomes a one-click reveal. */
-  const revealAction = (path: string | undefined): Notice['action'] =>
+  const revealAction = (path: string | undefined): NoticeAction | undefined =>
     path === undefined
       ? undefined
       : { label: revealLabel(), run: () => void revealFile(path).catch(() => undefined) };
@@ -212,38 +236,6 @@ export function Toolbar({
     flash(message, revealAction(path));
   };
 
-  const handleCopy = async () => {
-    setBusy('copy');
-    setError(undefined);
-    try {
-      // What is on the page is what is copied: the paper, or in the Marking scheme view
-      // its key. Diagrams are rasterized first so each pastes into Word as one image.
-      if (documentView === 'answerKey') {
-        const images = await renderNodeDiagramImages(
-          renderAnswerKey(worksheet, mode.language),
-          worksheet.fonts,
-          mode.language,
-        );
-        await copyForWord(
-          answerKeyClipboardHtml(worksheet, mode.language, images),
-          answerKeyPlainText(worksheet, mode.language),
-        );
-        flash(m.copied);
-        return;
-      }
-      const diagramImages = await renderDiagramImages(worksheet, mode);
-      await copyForWord(
-        worksheetClipboardHtml(worksheet, mode, diagramImages),
-        worksheetPlainText(worksheet, mode),
-      );
-      flash(m.copied);
-    } catch {
-      setError(m.copyFailed);
-    } finally {
-      setBusy(undefined);
-    }
-  };
-
   /**
    * PDF, from the Export dialog once it has closed.
    *
@@ -262,8 +254,14 @@ export function Toolbar({
     // PDF prints what the page shows, so the page first shows what was asked for: the
     // paper, or its key. It stays, like the language and version a print switches to.
     setDocumentView(view);
+    // The key asked for is this paper's, not the Whole set's (k-0299 step C).
+    if (view === 'answerKey') useSetMembers.getState().setKeyScope('paper');
+    // The ✦ Write panel's drafts are not in the paper: off the page while it prints (k-0516).
+    const ghostsBack = hideGhostsForPrint();
     const deps = browserPrintDeps(setMode, () => select(undefined));
-    printWorksheetPdf(worksheet, printMode, deps, file)
+    // The PDF carries the document's origin id in its hidden metadata (k-0558).
+    printWorksheetPdf(withOpenOrigin(worksheet), printMode, deps, file)
+      .finally(ghostsBack)
       .then((outcome) => {
         if ('saved' in outcome) flash(m.exportedPdf, revealAction(outcome.saved));
         else if (outcome.fallback !== undefined) {
@@ -274,6 +272,34 @@ export function Toolbar({
       .catch((cause: unknown) =>
         setError(m.printFailed(cause instanceof Error ? cause.message : String(cause))),
       );
+  };
+
+  /**
+   * Export → Whole set as PDF, desktop (k-0299 step C): each paper, then the set's marking
+   * scheme, printed straight into the folder the dialog asked for, one after another. The
+   * page shows each in turn and is given back at the end; a failure stops the run and says
+   * how far it got.
+   */
+  const handlePrintSet = (jobs: Array<{ job: PrintJob; fileName: string }>, folder: FolderTarget) => {
+    setError(undefined);
+    select(undefined);
+    void (async () => {
+      let done = 0;
+      let last: string | undefined;
+      try {
+        for (const { job, fileName } of jobs) {
+          const path = await folder.pathFor!(fileName);
+          const outcome = await printJobPdf(job, browserJobDeps(), path);
+          if (!('saved' in outcome)) throw new Error(outcome.fallback ?? m.printFailed(''));
+          last = outcome.saved;
+          done += 1;
+        }
+        flash(em.savedSetPdfs(done), last ? revealAction(last) : undefined);
+      } catch (cause) {
+        usePrintJob.getState().setJob(undefined);
+        setError(em.setPdfStopped(done, jobs.length, cause instanceof Error ? cause.message : String(cause)));
+      }
+    })();
   };
 
   /**
@@ -306,8 +332,9 @@ export function Toolbar({
   return (
     <div className="zone-dark relative border-b border-line bg-surface px-4 py-2.5">
       {/* One row from `lg` up: nothing wraps, so the document name is the one thing that
-          gives — it truncates (full name in its tooltip). Below `lg` the row may wrap. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 whitespace-nowrap lg:flex-nowrap xl:gap-x-3">
+          gives — it shortens in the middle (full name in its tooltip, and in the field a
+          click or tap opens). Below `lg` the row may wrap. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 whitespace-nowrap lg:flex-nowrap min-[1680px]:gap-x-3">
         {/* The mark carries the app and the way home; the name beside it is the
             *document's* — what the `.docx` downloads as. */}
         <HomeCrumb onOpenFiles={onOpenFiles} />
@@ -402,7 +429,8 @@ export function Toolbar({
 
         {/* Page setup, title, header and footer. On the bar rather than in the sidebar
             because they are decisions about the document as a whole, made once — the
-            sidebar is for the content being worked on now. Icon-only below `xl`. */}
+            sidebar is for the content being worked on now. Icon-only below 1680px, where
+            the document's name needs the room more (k-0762). */}
         <Button
           variant="subtle"
           onClick={onOpenSettings}
@@ -411,8 +439,11 @@ export function Toolbar({
           title={m.setupTitle}
         >
           <PageSetupIcon size={15} />
-          <span className="hidden xl:inline">{m.setup}</span>
+          <span className="hidden min-[1680px]:inline">{m.setup}</span>
         </Button>
+
+        {/* The watermark: one click on or off, the arrow picks another saved one (k-0242). */}
+        <WatermarkButton disabled={readOnly} />
 
         {/* Status sits with the document, not with the actions. */}
         <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px] text-ink-muted">
@@ -422,12 +453,19 @@ export function Toolbar({
             worksheet={worksheet}
             language={mode.language}
             pages={bodySheets ? bodySheets + (hasCoverSheet(worksheet, mode) ? 1 : 0) : undefined}
-            onOpen={readOnly ? undefined : onOpenSettings}
+            // The target lives on Setup's Paper plan tab (k-0760).
+            onOpen={readOnly ? undefined : () => requestSetup('plan')}
           />
           <SaveStatus />
+          <McpChip />
         </span>
 
         {/* Every AI tool behind one door (⌘J); the untranslated count rides on it. */}
+        {/* ⌘K's command search, for a touch screen with no keyboard (k-0201). */}
+        <IconButton label={`${pm.open} (${paletteKey})`} size="md" onClick={openCommandPalette}>
+          <SearchIcon size={16} />
+        </IconButton>
+
         <AiButton />
 
         {/* One Export action, the bar's only filled button: .docx to keep editing, PDF to
@@ -441,23 +479,20 @@ export function Toolbar({
         <Menu
           label={m.menu}
           items={[
-            { label: busy === 'copy' ? m.copying : m.copyForWord, onSelect: () => void handleCopy() },
-            // The group after Copy for Word opens on a rule, whichever item leads it.
-            ...[
-              ...(readOnly ? [] : [{ label: m.saveNow, onSelect: () => void save() }]),
-              ...(isDesktop()
-                ? [
-                    {
-                      label: m.checkUpdates,
-                      hint: appVersion ? `v${appVersion}` : undefined,
-                      onSelect: () => void handleCheckUpdates(),
-                    },
-                  ]
-                : []),
-              ...settingsItems,
-              { label: m.whatsNew, onSelect: () => setWhatsNew(true) },
-              { label: m.sendFeedback, onSelect: () => setFeedback(true) },
-            ].map((item, i) => (i === 0 ? { ...item, separated: true } : item)),
+            ...(readOnly ? [] : [{ label: m.saveNow, hint: saveKey, onSelect: () => void save().catch(() => {}) }]),
+            ...(isDesktop()
+              ? [
+                  {
+                    label: m.checkUpdates,
+                    hint: appVersion ? `v${appVersion}` : undefined,
+                    onSelect: () => void handleCheckUpdates(),
+                  },
+                ]
+              : []),
+            ...settingsItems,
+            { label: m.whatsNew, onSelect: () => setWhatsNew(true) },
+            { label: m.sendFeedback, onSelect: () => setFeedback(true) },
+            ...(devReportShown ? [{ label: devReportWords.menuItem, onSelect: () => setDevReport(true) }] : []),
             {
               label: m.clearSaved,
               onSelect: () => setConfirmingClear(true),
@@ -469,60 +504,39 @@ export function Toolbar({
 
       </div>
 
-      {/* Floats under the bar, over the canvas's top margin: inline, it wrapped the row and
-          moved the page; at the right edge it covered the sidebar's tabs. */}
-      {notice && (
-        <div
-          key={notice.message}
-          role="status"
-          data-print-hide
-          className="absolute left-1/2 top-full z-30 mt-1.5 flex -translate-x-1/2 animate-fade-in items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1 text-[11px] shadow-sm"
-        >
-          <span className="font-medium text-ok">{notice.message}</span>
-          {notice.action && (
-            <Button variant="ghostAccent" size="sm" onClick={() => notice.action && runNotice(notice.action)}>
-              {notice.action.label}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-2 animate-slide-down-in rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs text-danger-ink"
-        >
-          {error}
-        </p>
-      )}
-
       {exporting && (
         <ExportDialog
           worksheet={worksheet}
           mode={mode}
+          initialFormat={exportAt?.format}
           // Export follows the view: from the Marking scheme it opens on the answer key.
-          initialWhat={documentView === 'answerKey' ? 'answerKey' : 'paper'}
+          initialWhat={exportAt?.what ?? (documentView === 'answerKey' ? 'answerKey' : 'paper')}
           onClose={closeExport}
           onExported={handleExported}
           onPrint={handlePrint}
+          wholeSet={isWholeSet(setPapers) ? setPapers : undefined}
+          onPrintSet={handlePrintSet}
           checks={(choice) => (
             <ExportPaperCheck
               worksheet={worksheet}
               shown={mode}
               bodySheets={bodySheets}
               choice={choice}
-              onOpenAi={readOnly ? undefined : aiFromExport}
+              // No ✦ AI in this build (a release or main build): no link to a menu that will not open.
+              onOpenAi={readOnly || !OWN_KEY_AI_ENABLED ? undefined : aiFromExport}
             />
           )}
         />
       )}
 
       {whatsNew && <WhatsNewDialog onClose={closeWhatsNew} />}
+      {devReport && <DevReportDialog onClose={closeDevReport} />}
       {feedback && (
         <FeedbackDialog
           onClose={closeFeedback}
           language={mode.language}
           document={describeDocument(worksheet)}
+          worksheet={worksheet}
         />
       )}
 
@@ -554,7 +568,7 @@ export function Toolbar({
               <button
                 type="button"
                 onClick={() => void handleClearAll()}
-                className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-white shadow-sm transition-[background-color,border-color,color,opacity,transform,scale,filter] duration-150 ease-out-soft hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:scale-[0.97]"
+                className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-on-danger shadow-sm transition-[background-color,border-color,color,opacity,transform,scale,filter] duration-150 ease-out-soft hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:scale-[0.97]"
               >
                 {m.clearEverything}
               </button>
@@ -564,6 +578,11 @@ export function Toolbar({
           <p className="text-[13px] leading-relaxed text-ink-subtle">
             {m.clearBody(isDesktop())}
           </p>
+          {syncFolder && (
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-subtle">
+              {m.clearDetaches}
+            </p>
+          )}
           <p className="mt-2 text-[13px] leading-relaxed text-ink-subtle">
             {m.clearKept}
           </p>

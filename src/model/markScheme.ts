@@ -1,6 +1,7 @@
 import { newId } from './factories';
-import { bi, emptyBiText, isBiTextEmpty } from './text';
-import type { BiText } from './types';
+import { joinApart } from './paragraphs';
+import { bi, emptyBiText, isBiTextEmpty, normalizeRuns, richTextLength, sliceRichText } from './text';
+import type { BiText, ContentBlock } from './types';
 import type {
   MarkEc,
   MarkGroup,
@@ -42,36 +43,119 @@ export function createMarkLevel(previous?: MarkLevel): MarkLevel {
 }
 
 /**
- * EC with the three rows every Paper 2 essay prints. The wording is a starting point to
- * edit, not HKEAA's text.
+ * HKEAA's effective-communication statements, as its DSE Economics marking schemes print
+ * them under "Marks for effective communication (EC: max 2 marks)" (Sample Paper 2025,
+ * Paper 2 Q12(d), written for the 2028 framework; English and Chinese versions). One
+ * row per mark, its four statements one per line. The standard every new EC block starts
+ * from, so the table reads the same in every question (k-0470, issue #7).
+ */
+export const HKEAA_EC_MAX = 2;
+
+const statements = (lines: string[]) => lines.map((line) => `\u2022 ${line}`).join('\n');
+
+export const HKEAA_EC_STANDARD: ReadonlyArray<{ marks: number; text: BiText }> = [
+  {
+    marks: 2,
+    text: bi(
+      statements([
+        'Support arguments with the source/data and appropriate economic theories.',
+        'Present relevant material.',
+        'Present well-organised and coherent answers without repetition of ideas.',
+        'Use language that expresses ideas clearly and fluently with appropriate use of words/terms/symbols.',
+      ]),
+      statements([
+        '運用資料／數據及適當的經濟理論支持論點。',
+        '答案切合題旨。',
+        '答案組織良好，並且前後連貫一致，概念沒有重複。',
+        '能以清晰流暢的語文表達意思，並恰當地使用術語或符號。',
+      ]),
+    ),
+  },
+  {
+    marks: 1,
+    text: bi(
+      statements([
+        'Present arguments with some support of the source/data and economic theories.',
+        'Present some irrelevant material.',
+        'Present answers in a less organised way with some repetition.',
+        'Use language that conveys a clear message with some inappropriate use of words/terms/symbols.',
+      ]),
+      statements([
+        '從一些資料／數據和經濟理論支持論點。',
+        '部分答案並不切題。',
+        '答案組織一般，有些概念重複。',
+        '能運用語文清晰地傳遞訊息，但間中用詞不當／誤用術語或符號。',
+      ]),
+    ),
+  },
+  {
+    marks: 0,
+    text: bi(
+      statements([
+        'Present arguments with no support of the source/data and economic theories.',
+        'Present material unrelated to the gist of the question.',
+        'Present inconsistent arguments.',
+        'Express limited ideas with inappropriate use of words/terms/symbols.',
+      ]),
+      statements([
+        '沒有以資料／數據和經濟理論支持論點。',
+        '答案無關題旨。',
+        '答案組織鬆散欠連貫。',
+        '表達有限的意思，有用詞不當／誤用術語或符號的情況。',
+      ]),
+    ),
+  },
+];
+
+/**
+ * EC as HKEAA prints it: max 2, the 2 / 1 / 0 rows in its words (`HKEAA_EC_STANDARD`),
+ * each row still the teacher's to edit. Fresh ids, so two questions never share a row.
  */
 export function createMarkEc(): MarkEc {
   return {
-    max: 2,
-    descriptors: [
-      {
-        id: newId(),
-        marks: 2,
-        text: bi(
-          'Clear and logical presentation; economic terms used accurately.',
-          '表達清晰、有條理；準確運用經濟學術語。',
-        ),
-      },
-      {
-        id: newId(),
-        marks: 1,
-        text: bi(
-          'Some lapses in organisation or terminology, but the answer can be followed.',
-          '組織或術語運用有欠妥善，但答案仍可理解。',
-        ),
-      },
-      {
-        id: newId(),
-        marks: 0,
-        text: bi('Disorganised, or largely irrelevant.', '組織混亂或大部分內容不相關。'),
-      },
-    ],
+    max: HKEAA_EC_MAX,
+    descriptors: HKEAA_EC_STANDARD.map((row) => ({ id: newId(), marks: row.marks, text: row.text })),
   };
+}
+
+/**
+ * Whether `ec` already is the standard table: max 2 and the same rows, marks and words
+ * (ids aside), so "Use HKEAA standard" has nothing to do.
+ */
+export function isStandardEc(ec: MarkEc | undefined): boolean {
+  if (!ec || ec.max !== HKEAA_EC_MAX) return false;
+  const rows = Array.isArray(ec.descriptors) ? ec.descriptors : [];
+  return (
+    rows.length === HKEAA_EC_STANDARD.length &&
+    rows.every((row, index) => {
+      const standard = HKEAA_EC_STANDARD[index];
+      return (
+        row.marks === standard.marks &&
+        plainText(row.text?.en) === plainText(standard.text.en) &&
+        plainText(row.text?.zh) === plainText(standard.text.zh)
+      );
+    })
+  );
+}
+
+const plainText = (runs: BiText['en'] | undefined) => (runs ?? []).map((run) => run.text).join('');
+
+/**
+ * How a scheme's points print (`MarkScheme.display`): `points` (one line per point, its
+ * mark beside it; absent, and anything this build does not know) or `paragraph` (HKEAA's
+ * other style: each route's points as one paragraph, its total marks beside it).
+ */
+export type SchemeDisplay = 'points' | 'paragraph';
+
+export function schemeDisplay(scheme: MarkScheme | undefined): SchemeDisplay {
+  return scheme?.display === 'paragraph' ? 'paragraph' : 'points';
+}
+
+/** `scheme` shown as `display`; points removes the field, so a scheme set back stores nothing. */
+export function withSchemeDisplay(scheme: MarkScheme, display: SchemeDisplay): MarkScheme {
+  const { display: _previous, ...rest } = scheme;
+  void _previous;
+  return display === 'paragraph' ? { ...rest, display } : rest;
 }
 
 export function schemeRoutes(scheme: MarkScheme | undefined): MarkRoute[] {
@@ -84,6 +168,80 @@ export function groupPoints(group: MarkGroup | undefined): MarkPoint[] {
 
 export function routeGroups(route: MarkRoute | undefined): MarkGroup[] {
   return Array.isArray(route?.groups) ? route.groups : [];
+}
+
+const NO_BLOCKS: readonly ContentBlock[] = Object.freeze([]);
+
+/**
+ * A point's own figures (`MarkPoint.blocks`, k-0595): diagrams, tables, pictures printed
+ * under its wording. None when absent or unreadable (a hand-edited file).
+ */
+export function pointBlocksOf(point: MarkPoint | undefined): ContentBlock[] {
+  return Array.isArray(point?.blocks) && point.blocks.length > 0 ? point.blocks : (NO_BLOCKS as ContentBlock[]);
+}
+
+/** `point` holding `blocks` as its figures; an empty list removes the field, so none is stored. */
+export function withPointBlocks(point: MarkPoint, blocks: readonly ContentBlock[]): MarkPoint {
+  const { blocks: _previous, ...rest } = point;
+  void _previous;
+  return blocks.length > 0 ? { ...rest, blocks: [...blocks] } : rest;
+}
+
+/** Whether a point has anything to print: a wording on either side, a `/` wording, or a figure. */
+export function pointHasContent(point: MarkPoint): boolean {
+  return (
+    !isBiTextEmpty(point.text) ||
+    (point.alternatives ?? []).some((alt) => !isBiTextEmpty(alt)) ||
+    pointBlocksOf(point).length > 0
+  );
+}
+
+/** Every point's figure list in the scheme, in print order (only points that have any). */
+export function schemePointBlockLists(scheme: MarkScheme | undefined): ContentBlock[][] {
+  const lists: ContentBlock[][] = [];
+  for (const route of schemeRoutes(scheme)) {
+    for (const group of routeGroups(route)) {
+      for (const point of groupPoints(group)) {
+        const blocks = pointBlocksOf(point);
+        if (blocks.length > 0) lists.push(blocks);
+      }
+    }
+  }
+  return lists;
+}
+
+/**
+ * The scheme with every point's figure list passed through `map` (a block walk's patch,
+ * insert or delete). The same object when no list changes, so an untouched scheme stays
+ * shared; a list emptied removes the point's field (`withPointBlocks`).
+ */
+export function mapSchemePointBlocks<S extends MarkScheme | undefined>(
+  scheme: S,
+  map: (blocks: ContentBlock[]) => ContentBlock[],
+): S {
+  if (!scheme) return scheme;
+  let changed = false;
+  const routes = schemeRoutes(scheme).map((route) => {
+    let routeChanged = false;
+    const groups = routeGroups(route).map((group) => {
+      let groupChanged = false;
+      const points = groupPoints(group).map((point) => {
+        const blocks = pointBlocksOf(point);
+        if (blocks.length === 0) return point;
+        const next = map(blocks);
+        if (next === blocks) return point;
+        groupChanged = true;
+        return withPointBlocks(point, next);
+      });
+      if (!groupChanged) return group;
+      routeChanged = true;
+      return { ...group, points };
+    });
+    if (!routeChanged) return route;
+    changed = true;
+    return { ...route, groups };
+  });
+  return changed ? ({ ...scheme, routes } as S) : scheme;
 }
 
 export function schemeLevels(scheme: MarkScheme | undefined): MarkLevel[] {
@@ -120,10 +278,34 @@ export function routeMax(route: MarkRoute): number {
  * indicative), otherwise the best route — a candidate is marked on one approach.
  */
 export function contentMax(scheme: MarkScheme): number {
+  const stated = statedContentMax(scheme);
+  if (stated !== undefined) return stated;
   const levels = schemeLevels(scheme);
   if (levels.length > 0) return Math.max(0, ...levels.map((level) => count(level.max)));
   const routes = schemeRoutes(scheme);
   return routes.length > 0 ? Math.max(...routes.map(routeMax)) : 0;
+}
+
+/**
+ * The content mark as the teacher stated it (`MarkScheme.contentMax`, k-0475), when it is
+ * a usable number; anything else reads as absent, so the points derive it.
+ */
+export function statedContentMax(scheme: MarkScheme | undefined): number | undefined {
+  const value = scheme?.contentMax;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/** `scheme` with the content mark stated as `value`; undefined removes the field. */
+export function withContentMax(scheme: MarkScheme, value: number | undefined): MarkScheme {
+  const { contentMax: _previous, ...rest } = scheme;
+  void _previous;
+  return value === undefined ? rest : { ...rest, contentMax: value };
+}
+
+/** A group's heading, when it has words (`MarkGroup.heading`). */
+export function groupHeading(group: MarkGroup | undefined): BiText | undefined {
+  const heading = group?.heading;
+  return heading && typeof heading === 'object' && !isBiTextEmpty(heading) ? heading : undefined;
 }
 
 /** Content plus EC: what the scheme awards in total. */
@@ -133,22 +315,19 @@ export function schemeMax(scheme: MarkScheme): number {
 
 /** OR routes that award different totals — almost always an authoring slip. */
 export function routesDisagree(scheme: MarkScheme): boolean {
-  if (schemeLevels(scheme).length > 0) return false;
+  if (schemeLevels(scheme).length > 0 || statedContentMax(scheme) !== undefined) return false;
   const totals = new Set(schemeRoutes(scheme).map(routeMax));
   return totals.size > 1;
 }
 
-/** Nothing a co-marker could read: no point text, no level, no EC. */
+/** Nothing a co-marker could read: no point text or figure, no level, no EC. */
 export function isSchemeEmpty(scheme: MarkScheme | undefined): boolean {
   if (!scheme) return true;
   if (schemeLevels(scheme).length > 0 || scheme.ec) return false;
   return !schemeRoutes(scheme).some((route) =>
     routeGroups(route).some((group) =>
-      groupPoints(group).some(
-        (point) =>
-          !isBiTextEmpty(point.text) ||
-          (point.alternatives ?? []).some((alt) => !isBiTextEmpty(alt)),
-      ),
+      groupHeading(group) !== undefined ||
+      groupPoints(group).some(pointHasContent),
     ),
   );
 }
@@ -182,6 +361,7 @@ export function anchorSchemeMismatch(anchor: {
  */
 export type SchemeTextSlot =
   | { point: string; alternative?: number }
+  | { heading: string }
   | { level: string }
   | { ec: string };
 
@@ -190,6 +370,13 @@ export function schemeTextAt(scheme: MarkScheme | undefined, slot: SchemeTextSlo
   if (!scheme) return undefined;
   if ('level' in slot) return schemeLevels(scheme).find((level) => level.id === slot.level)?.descriptor;
   if ('ec' in slot) return scheme.ec?.descriptors?.find((row) => row.id === slot.ec)?.text;
+  if ('heading' in slot) {
+    for (const route of schemeRoutes(scheme)) {
+      const group = routeGroups(route).find((entry) => entry.id === slot.heading);
+      if (group) return group.heading ?? emptyBiText();
+    }
+    return undefined;
+  }
   for (const route of schemeRoutes(scheme)) {
     for (const group of routeGroups(route)) {
       const point = groupPoints(group).find((entry) => entry.id === slot.point);
@@ -221,6 +408,18 @@ export function withSchemeText(scheme: MarkScheme, slot: SchemeTextSlot, text: B
       ec: { ...scheme.ec, descriptors: rows.map((row) => (row.id === slot.ec ? { ...row, text } : row)) },
     };
   }
+  if ('heading' in slot) {
+    let hit = false;
+    const routes = schemeRoutes(scheme).map((route) => ({
+      ...route,
+      groups: routeGroups(route).map((group) => {
+        if (group.id !== slot.heading) return group;
+        hit = true;
+        return { ...group, heading: text };
+      }),
+    }));
+    return hit ? { ...scheme, routes } : scheme;
+  }
   let found = false;
   const write = (point: MarkPoint): MarkPoint => {
     if (point.id !== slot.point) return point;
@@ -238,4 +437,163 @@ export function withSchemeText(scheme: MarkScheme, slot: SchemeTextSlot, text: B
     groups: routeGroups(route).map((group) => ({ ...group, points: groupPoints(group).map(write) })),
   }));
   return found ? { ...scheme, routes } : scheme;
+}
+
+/**
+ * Word's Enter in a mark point (k-0200): the point splits at `[start, end)` of `side`, as a
+ * paragraph does (`model/paragraphs.ts`). The selected characters go and the words after
+ * them become a new point `newId` straight after it, in the same group, so it is marked by
+ * the same rule (`n@`, "any N", `max`).
+ *
+ * The new point carries the old one's own mark, as Word carries a line's format into the
+ * next — a teacher typing a scheme line by line gets "(1)" on each — so the derived total
+ * can rise, which the panel's mismatch note reports. The `/` alternatives stay with the
+ * first point; the side not being typed stays with it too, and the new point asks for its
+ * own. The point's figures (`blocks`) go with the words after the caret, and stay when
+ * there are none. The same object when the point is not found.
+ */
+export function splitMarkPoint(
+  scheme: MarkScheme,
+  pointId: string,
+  side: 'en' | 'zh',
+  start: number,
+  end: number,
+  newId: string,
+): MarkScheme {
+  let found = false;
+  const routes = schemeRoutes(scheme).map((route) => ({
+    ...route,
+    groups: routeGroups(route).map((group) => {
+      const points = groupPoints(group);
+      const index = points.findIndex((point) => point.id === pointId);
+      if (index === -1) return group;
+      found = true;
+      const point = points[index];
+      const runs = point.text[side] ?? [];
+      const length = richTextLength(runs);
+      const from = Math.max(0, Math.min(start, end, length));
+      const to = Math.min(length, Math.max(start, end));
+      const after = sliceRichText(runs, to, length);
+      // The point's figures print after its words, so they go with the words that end it:
+      // the new point, unless the split leaves it no words (Enter at the end, the usual way
+      // to start the next point), when they stay where they were (k-0595).
+      const figuresMove = pointBlocksOf(point).length > 0 && richTextLength(after) > 0;
+      const head: MarkPoint = { ...point, text: { ...point.text, [side]: sliceRichText(runs, 0, from) } };
+      const first = figuresMove ? withPointBlocks(head, []) : head;
+      const second: MarkPoint = {
+        id: newId,
+        text: side === 'en' ? { en: after, zh: [] } : { en: [], zh: after },
+        ...(point.marks !== undefined ? { marks: point.marks } : {}),
+        ...(figuresMove ? { blocks: pointBlocksOf(point) } : {}),
+      };
+      return { ...group, points: [...points.slice(0, index), first, second, ...points.slice(index + 1)] };
+    }),
+  }));
+  return found ? { ...scheme, routes } : scheme;
+}
+
+/** The point a join lands in, and where in its `side` the caret goes. */
+export interface MarkPointJoin {
+  scheme: MarkScheme;
+  pointId: string;
+  caret: number;
+}
+
+/**
+ * Word's Backspace at a point's start (`backward`, into the point before) and Delete at its
+ * end (`forward`, pulling the next one in): two points of one group become one. The joined
+ * point keeps the first point's mark — so a split joined straight back is the scheme it
+ * was — and both points' `/` alternatives and figures; the side not being typed keeps both texts, a
+ * line break apart, as a paragraph join does. `undefined` at a group's edge: points marked
+ * by different rules are never merged by a keystroke.
+ */
+export function joinMarkPoint(
+  scheme: MarkScheme,
+  pointId: string,
+  side: 'en' | 'zh',
+  direction: 'backward' | 'forward',
+): MarkPointJoin | undefined {
+  let result: MarkPointJoin | undefined;
+  const routes = schemeRoutes(scheme).map((route) => ({
+    ...route,
+    groups: routeGroups(route).map((group) => {
+      const points = groupPoints(group);
+      const index = points.findIndex((point) => point.id === pointId);
+      if (index === -1) return group;
+      const at = direction === 'backward' ? index - 1 : index;
+      const head = points[at];
+      const tail = points[at + 1];
+      if (!head || !tail) return group;
+      const other = side === 'en' ? 'zh' : 'en';
+      const alternatives = [...(head.alternatives ?? []), ...(tail.alternatives ?? [])];
+      const blocks = [...pointBlocksOf(head), ...pointBlocksOf(tail)];
+      const joined: MarkPoint = {
+        ...head,
+        ...(blocks.length > 0 ? { blocks } : {}),
+        text: {
+          ...head.text,
+          [side]: normalizeRuns([...(head.text[side] ?? []), ...(tail.text[side] ?? [])]),
+          [other]: joinApart(head.text[other], tail.text[other]),
+        },
+        ...(alternatives.length > 0 ? { alternatives } : {}),
+      };
+      result = { scheme, pointId: head.id, caret: richTextLength(head.text[side]) };
+      return { ...group, points: [...points.slice(0, at), joined, ...points.slice(at + 2)] };
+    }),
+  }));
+  return result ? { ...result, scheme: { ...scheme, routes } } : undefined;
+}
+
+/**
+ * Word's Enter on an empty list item ends the list: Enter on an empty mark point removes it,
+ * so a second Enter leaves no stray "(1)" adding to the total. Only a point with no words on
+ * either side, no `/` alternatives and no figure goes, and never a group's last point (the group would
+ * go with it); otherwise the same object.
+ */
+export function withoutEmptyMarkPoint(scheme: MarkScheme, pointId: string): MarkScheme {
+  let found = false;
+  const routes = schemeRoutes(scheme).map((route) => ({
+    ...route,
+    groups: routeGroups(route).map((group) => {
+      const points = groupPoints(group);
+      const point = points.find((entry) => entry.id === pointId);
+      if (
+        !point ||
+        points.length < 2 ||
+        !isBiTextEmpty(point.text) ||
+        (point.alternatives ?? []).length > 0 ||
+        pointBlocksOf(point).length > 0
+      ) {
+        return group;
+      }
+      found = true;
+      return { ...group, points: points.filter((entry) => entry !== point) };
+    }),
+  }));
+  return found ? { ...scheme, routes } : scheme;
+}
+
+/**
+ * `splitMarkPoint` on one group: the side panel's point box makes Word's Enter exactly as
+ * the page does (k-0482). The group is run through the scheme-level function, so the two
+ * places cannot drift apart. The same object when the point is not in the group.
+ */
+export function splitGroupPoint(
+  group: MarkGroup,
+  pointId: string,
+  side: 'en' | 'zh',
+  start: number,
+  end: number,
+  newId: string,
+): MarkGroup {
+  const scheme: MarkScheme = { routes: [{ id: 'group', groups: [group] }] };
+  const next = splitMarkPoint(scheme, pointId, side, start, end, newId);
+  return next === scheme ? group : next.routes[0].groups[0];
+}
+
+/** `withoutEmptyMarkPoint` on one group (k-0482): Enter on an empty point ends the list. */
+export function withoutEmptyGroupPoint(group: MarkGroup, pointId: string): MarkGroup {
+  const scheme: MarkScheme = { routes: [{ id: 'group', groups: [group] }] };
+  const next = withoutEmptyMarkPoint(scheme, pointId);
+  return next === scheme ? group : next.routes[0].groups[0];
 }

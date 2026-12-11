@@ -3,37 +3,63 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Preview, type PageComposition } from '@/components/preview/Preview';
 import { AnswerKeyPreview } from '@/components/preview/AnswerKeyPreview';
+import { PaperSheetsProbe } from '@/components/preview/PageCountProbe';
+import { docxWatermarkPlan } from '@/model/watermark';
 import { dropRunAnchor } from '@/components/preview/pagination';
 import { AddRail } from '@/components/editor/AddRail';
 import { PageRail } from '@/components/editor/PageRail';
 import { hasCoverSheet, showsPageRail } from '@/components/editor/sheets';
+import { editorColumns, PAGE_RAIL_WIDTH, SIDE_PANEL_WIDTH, STRIP_WIDTH } from '@/components/editor/columns';
+import { useWindowWidth } from '@/components/editor/useWindowWidth';
 import { Sidebar } from '@/components/editor/Sidebar';
 import { DocumentSettings } from '@/components/editor/DocumentSettings';
 import { Toolbar } from '@/components/editor/Toolbar';
 import { NewerVersionNotice } from '@/components/editor/NewerVersionNotice';
+import { PaperSetStrip } from '@/components/editor/PaperSetStrip';
+import { KeyScopeSwitch, useWholeSetKey } from '@/components/editor/KeyScopeSwitch';
+import { PrintJobView, usePrintJob } from '@/components/editor/printJob';
+import { SetKeyPreview } from '@/components/preview/SetKeyPreview';
 import { AiHost } from '@/components/ai/AiHost';
-import { IconButton } from '@/components/ui';
-import { ChevronRightIcon, CloseIcon } from '@/components/ui/icons';
+import { BalanceKeyHost } from '@/components/balanceKey/BalanceKeyDialog';
+import { ChevronRightIcon } from '@/components/ui/icons';
 import { createTextField, type ZoneName } from '@/model/bands';
 import { DiagramCanvas } from '@/components/editor/DiagramCanvas';
 import { FlowCanvas } from '@/components/editor/FlowCanvas';
 import { ForumCanvas } from '@/components/editor/ForumCanvas';
 import { findDiagramBlock, formatOfTarget, targetQuestionId, textOfTarget } from '@/model/edits';
 import { toRunPatch } from '@/model/text';
-import type { BandFieldSide, BiText, TextFormat, Worksheet } from '@/model/types';
+import type { BandFieldSide, BiText, OutputMode, TextFormat, Worksheet } from '@/model/types';
 import type { EditTarget } from '@/render/ir';
 import { useWorksheetStore, type BandScope } from '@/store/worksheetStore';
 import { onDocumentSavedElsewhere, worksheetStore } from '@/storage';
-import { adoptNewerTags } from '@/library/tagWrites';
+import { SAVED_ELSEWHERE_NOTICE, takeSavedElsewhere } from '@/components/editor/savedElsewhere';
+import { attachSaveOnLeave } from '@/components/editor/saveOnLeave';
+import { isDesktop } from '@/platform';
+import { dismiss as dismissNotice } from '@/store/notices';
 import { holdBankDocument } from '@/library/useBank';
 import { BankReviewBar } from '@/components/bank/BankReviewBar';
 import { useBankSession } from '@/components/bank/bankSession';
 import { BankDragLayer, isBankDragActive, useBankDrag } from '@/components/bank/bankDrag';
-import { undoChord } from '@/components/ui/undoChord';
+import { holdsTextUndo, isSaveChord, isUndoRedoKey, undoChord } from '@/components/ui/undoChord';
 import { provisionalWorksheet } from '@/components/bank/dropSlot';
-import { useMessages, useUiLanguage } from '@/i18n/language';
-import { PAGE_RAIL_MESSAGES } from '@/components/editor/shell.messages';
-import { EDITOR_APP_MESSAGES } from './EditorApp.messages';
+import { uiLanguage, useMessages } from '@/i18n/language';
+import { PAGE_RAIL_MESSAGES, SIDE_PANEL_MESSAGES } from '@/components/editor/shell.messages';
+import { EditHint } from './EditHint';
+import { PasteOfferBar } from '@/components/editor/PasteOfferBar';
+import { CommandPalette } from '@/components/editor/CommandPalette';
+import { createSamplePaper } from '@/model/samplePaper';
+import { sideOf } from '@/i18n/catalogue';
+import { useEditorRequests, type SetupTab } from '@/components/editor/editorRequests';
+import { devReportAvailable } from '@/devReport/available';
+import { installDevLog } from '@/devReport/install';
+import { isPanelOnlyDiagram } from '@/model/diagram';
+import { usePageDrafts } from '@/components/studio/panel/PageDrafts';
+import { DrawAnswerDialog } from '@/components/diagramAnswer/DrawAnswerDialog';
+import { RecreateDialog } from '@/components/diagramRecreate/RecreateDialog';
+import { useRecreate } from '@/components/diagramRecreate/recreateStore';
+import { useDrawAnswer } from '@/components/diagramAnswer/drawAnswerStore';
+import { MakeDialog } from '@/components/diagramMake/MakeDialog';
+import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 
 /** The empty page's "From 題庫…": stable, so the memoised page never re-renders for it. */
 const openBank = () => useBankSession.getState().openBank();
@@ -54,12 +80,17 @@ export function EditorApp({
   onOpenDocument: (worksheet: Worksheet) => void;
 }) {
   const rail = useMessages(PAGE_RAIL_MESSAGES);
+  const sidePanelText = useMessages(SIDE_PANEL_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const readOnly = useWorksheetStore((s) => s.readOnly);
   const mode = useWorksheetStore((s) => s.mode);
   const printPreview = useWorksheetStore((s) => s.printPreview);
   // The Marking scheme view: the page shows the answer key (`AnswerKeyPreview`).
   const keyView = useWorksheetStore((s) => s.documentView === 'answerKey');
+  // The Marking scheme view's Whole set (k-0299 step C), and a document printed for
+  // Export → Whole set, shown in the page's place for one print (`printJob.tsx`).
+  const wholeSetKey = useWholeSetKey();
+  const printJob = usePrintJob((s) => s.job);
   const setPrintPreview = useWorksheetStore((s) => s.setPrintPreview);
   // The 題庫 review bar floats over the page's foot; room below the last sheet lets its
   // last lines scroll clear of it.
@@ -71,6 +102,7 @@ export function EditorApp({
   const undo = useWorksheetStore((s) => s.undo);
   const redo = useWorksheetStore((s) => s.redo);
   const markSaved = useWorksheetStore((s) => s.markSaved);
+  const save = useWorksheetStore((s) => s.save);
   const applyEdit = useWorksheetStore((s) => s.applyEdit);
   const deleteTarget = useWorksheetStore((s) => s.deleteTarget);
   const clearCells = useWorksheetStore((s) => s.clearCells);
@@ -78,8 +110,14 @@ export function EditorApp({
   const formatTarget = useWorksheetStore((s) => s.formatTarget);
   const formatRuns = useWorksheetStore((s) => s.formatRuns);
   const insertBlank = useWorksheetStore((s) => s.insertBlank);
+  const insertRuns = useWorksheetStore((s) => s.insertRuns);
+  const emphasisWhole = useWorksheetStore((s) => s.emphasisWhole);
+  const insertTab = useWorksheetStore((s) => s.insertTab);
+  const applyTabPreset = useWorksheetStore((s) => s.applyTabPreset);
   const resizeBlock = useWorksheetStore((s) => s.resizeBlock);
   const resizeLayoutElement = useWorksheetStore((s) => s.resizeLayoutElement);
+  const resizeAnswerGraph = useWorksheetStore((s) => s.resizeAnswerGraph);
+  const removeAnswerGraph = useWorksheetStore((s) => s.removeAnswerGraph);
   const resizeTableColumn = useWorksheetStore((s) => s.resizeTableColumn);
   const resizeTableEdge = useWorksheetStore((s) => s.resizeTableEdge);
   const setTableRowHeight = useWorksheetStore((s) => s.setTableRowHeight);
@@ -123,10 +161,51 @@ export function EditorApp({
   // How the flow landed on sheets, as reported by the paginator. Pages exist nowhere
   // in the model — they are measured — so the rail can only be told, never derive it.
   const [pages, setPages] = useState<PageComposition[]>([]);
+  // The marking scheme's watermark reads the paper's sheets (student copy, the key's
+  // language) only when the paper's pages differ (§ `keySheetWatermarks`).
+  const keyPaperProbe = keyView && docxWatermarkPlan(worksheet) === 'some';
+  const keyPaperMode = useMemo<OutputMode>(() => ({ language: mode.language, version: 'student' }), [mode.language]);
+  const [keyPaperSheets, setKeyPaperSheets] = useState<PageComposition[] | undefined>();
   // The cover is a sheet of its own, outside `pages` — the rail counts it all the same.
   const coverSheet = hasCoverSheet(worksheet, mode);
-  /** Whether the page rail (left-side page thumbnails) is expanded. */
+  /** Whether the page rail (left-side page thumbnails) is expanded where it fits as a column. */
   const [pageRailOpen, setPageRailOpen] = useState(true);
+  /** The side panel (Content, Edit, 題庫, ✦ Write) where it fits as a column: open by default. */
+  const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  /**
+   * Where the window is too narrow for a panel to be a column (iPad Split View, iPhone), it
+   * floats over the page instead, closed until the teacher opens it (u-tctp, `columns.ts`).
+   */
+  const [pageRailPeek, setPageRailPeek] = useState(false);
+  const [sidePanelPeek, setSidePanelPeek] = useState(false);
+  const windowWidth = useWindowWidth();
+  const pageRailShown = !keyView && showsPageRail(pages.length, coverSheet);
+  const columns = editorColumns({
+    window: windowWidth,
+    addRail: !readOnly && !keyView,
+    pageRail: pageRailShown,
+    pageRailOpen,
+    pageRailPeek,
+    sidePanel: !readOnly,
+    sidePanelOpen,
+    sidePanelPeek,
+  });
+  const showPageRail = () => (columns.pageRailFloats ? setPageRailPeek(true) : setPageRailOpen(true));
+  const hidePageRail = () => (columns.pageRailFloats ? setPageRailPeek(false) : setPageRailOpen(false));
+  const showSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(true) : setSidePanelOpen(true));
+  const hideSidePanel = () => (columns.sidePanelFloats ? setSidePanelPeek(false) : setSidePanelOpen(false));
+  // A floating page rail is a quick jump, not a place to stay: a press anywhere else closes it.
+  const pageRailRef = useRef<HTMLDivElement>(null);
+  const pageRailFloating = columns.pageRail === 'floating';
+  useEffect(() => {
+    if (!pageRailFloating) return;
+    const onDown = (event: PointerEvent) => {
+      if (pageRailRef.current?.contains(event.target as Node)) return;
+      setPageRailPeek(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [pageRailFloating]);
   /**
    * The diagram opened by double-clicking it on the page, held by **id**.
    *
@@ -135,14 +214,56 @@ export function EditorApp({
    * edit would then be applied on top of a stale base.
    */
   const [drawingBlockId, setDrawingBlockId] = useState<string | undefined>();
+  // ✦ Draw the answer (k-0654): its dialog owns the keys while open; "Accept and edit" opens the drawn diagram.
+  const drawAnswerOpen = useDrawAnswer((st) => st.state.phase !== 'idle');
+  useEffect(
+    () =>
+      useDrawAnswer.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        // After every listener: a canvas already showing that diagram takes the request itself.
+        queueMicrotask(() => {
+          const request = useDrawAnswer.getState().openCanvas;
+          if (request) setDrawingBlockId(request.blockId);
+        });
+      }),
+    [],
+  );
+  // ✦ Make diagrams (k-0764): "Accept and edit" opens the written diagram; the dialog waits behind it.
+  const makeOpen = useMakeDiagrams((st) => st.view !== null);
+  useEffect(
+    () =>
+      useMakeDiagrams.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        const request = st.openCanvas;
+        queueMicrotask(() => {
+          setDrawingBlockId(request.blockId);
+          useMakeDiagrams.getState().canvasOpened();
+        });
+      }),
+    [],
+  );
+  // ✦ Recreate as diagram (k-0670): "Replace and edit" opens the new diagram.
+  const recreateOpen = useRecreate((st) => st.state.phase !== 'idle');
+  useEffect(
+    () =>
+      useRecreate.subscribe((st, prev) => {
+        if (!st.openCanvas || st.openCanvas === prev.openCanvas) return;
+        const request = st.openCanvas;
+        queueMicrotask(() => {
+          setDrawingBlockId(request.blockId);
+          useRecreate.getState().canvasOpened();
+        });
+      }),
+    [],
+  );
   const foundDrawingBlock = drawingBlockId
     ? findDiagramBlock(worksheet, drawingBlockId)
     : undefined;
-  // A pie chart never opens a canvas: its slices are data, edited in the sidebar
-  // panel. A flow chart opens its own editor (`FlowCanvas`) rather than the axes
+  // A pie chart or stakeholder diagram never opens a canvas: its data is edited in the
+  // sidebar panel. A flow chart opens its own editor (`FlowCanvas`) rather than the axes
   // one, whose whole gesture vocabulary is about curves — and a forum figure opens
   // its own too (`ForumCanvas`), where bubble widths are dragged.
-  const drawingBlock = foundDrawingBlock?.diagram.pie ? undefined : foundDrawingBlock;
+  const drawingBlock = foundDrawingBlock && isPanelOnlyDiagram(foundDrawingBlock.diagram) ? undefined : foundDrawingBlock;
   const [activePage, setActivePage] = useState(0);
   /**
    * Whether the document-settings dialog is open.
@@ -153,6 +274,32 @@ export function EditorApp({
    * the other.
    */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The empty page's "Open a sample paper" (k-0201): stable, like `openBank`, so the memoised
+  // page does not re-render for it; the latest `onOpenDocument` is read when it is clicked.
+  const openDocumentRef = useRef(onOpenDocument);
+  // The dev action log for Export for troubleshooting (u-tu9w): develop builds only, started
+  // once and kept for the rest of the session (closing a document does not end it).
+  useEffect(() => {
+    if (devReportAvailable()) installDevLog();
+  }, []);
+  useEffect(() => {
+    openDocumentRef.current = onOpenDocument;
+  }, [onOpenDocument]);
+  const openSample = useCallback(
+    () => openDocumentRef.current(createSamplePaper(sideOf(uiLanguage()))),
+    [],
+  );
+  // ⌘K's Setup entries open it at a tab and a setting (`requestSetup`).
+  const [settingsAt, setSettingsAt] = useState<{ tab: SetupTab; field?: string } | undefined>();
+  useEffect(
+    () =>
+      useEditorRequests.subscribe((state, previous) => {
+        if (!state.setup || state.setup === previous.setup) return;
+        setSettingsAt({ tab: state.setup.tab, field: state.setup.field });
+        setSettingsOpen(true);
+      }),
+    [],
+  );
   // The items being dragged on the page, mirrored here so the rail can receive them.
   // A run, because a drag begun inside a multi-selection carries all of it.
   const [draggingItemIds, setDraggingItemIds] = useState<string[] | undefined>();
@@ -376,29 +523,44 @@ export function EditorApp({
     const timer = setTimeout(() => {
       // Cleaned since it was armed (Clear saved documents): nothing to write back.
       if (!useWorksheetStore.getState().dirty) return;
-      void worksheetStore.save(worksheet).then(markSaved);
+      // Clean only if nothing changed during the write: an edit made meanwhile stays
+      // unsaved (and sync keeps holding the document) until its own save lands.
+      // The first save gives the document its origin id (k-0558); the editor then holds that value.
+      const written = useWorksheetStore.getState().forSave(worksheet);
+      void worksheetStore.save(written).then(() => {
+        if (useWorksheetStore.getState().worksheet === written) markSaved();
+      });
     }, 1200);
     return () => clearTimeout(timer);
   }, [worksheet, dirty, markSaved]);
 
+  // Hidden or closed: unsaved edits are written at once; the web warns only if that write failed (k-0831).
+  useEffect(() => attachSaveOnLeave(window, document, { prompt: !isDesktop() }), []);
+
   // The bank indexes this paper's autosaves late (the editor never shows its own rows):
   // let go on leaving or switching papers, so the start screen and 題庫 see the last save.
   const openId = worksheet.id;
+  // ✦ Make diagrams (k-0764): the proposals this paper's runs left undecided come back (7 days, this computer).
+  useEffect(() => {
+    if (makeOn()) useMakeDiagrams.getState().load(openId);
+  }, [openId]);
   useEffect(() => {
     holdBankDocument(openId);
     return () => holdBankDocument(undefined);
   }, [openId]);
 
-  // Another tab tagged this paper (its 題庫 screen, or a synced Topic row edit): take the
-  // newer tags in, so this tab's next autosave keeps them rather than saving over them.
-  useEffect(
-    () =>
-      onDocumentSavedElsewhere((saved) => {
-        const { worksheet: open, adoptSavedElsewhere } = useWorksheetStore.getState();
-        if (saved.id === open.id) adoptSavedElsewhere((doc) => adoptNewerTags(doc, saved));
-      }),
-    [],
-  );
+  // Another tab saved this paper (its 題庫 screen: tags, a ✦ Fill): take the newer copy
+  // in whole when nothing here is unsaved, else its tags plus a Reload warning
+  // (`takeSavedElsewhere`), so this tab's next autosave cannot quietly put the older back.
+  useEffect(() => {
+    const stop = onDocumentSavedElsewhere((saved) => {
+      takeSavedElsewhere(saved, (id) => worksheetStore.load(id));
+    });
+    return () => {
+      stop();
+      dismissNotice(SAVED_ELSEWHERE_NOTICE);
+    };
+  }, []);
 
   /*
    * Print preview is a class on `<body>`, not a prop threaded through the preview.
@@ -426,6 +588,24 @@ export function EditorApp({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [printPreview, setPrintPreview]);
 
+  /*
+   * ⌘S / Ctrl+S is Save now, as in Word: the save status says "Saved". Never the browser's
+   * "Save page as…", read-only or not. Capture phase, because an open field on the page
+   * stops its keys from bubbling; the field commits every keystroke, so what is in it is
+   * already in the store.
+   */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || !isSaveChord(event)) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      // A failed write leaves the paper dirty, and the status says "Not saved yet".
+      save().catch(() => {});
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [save]);
+
   // Undo/redo shortcuts (§11.13).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -435,25 +615,50 @@ export function EditorApp({
       if (isBankDragActive()) return;
       // While typing, ⌘Z belongs to the text field — it should take back a character,
       // not roll the whole document to its previous commit. Document-level undo
-      // applies only when focus is outside an input.
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLTextAreaElement ||
-        active instanceof HTMLInputElement ||
-        (active instanceof HTMLElement && active.isContentEditable)
-      ) {
-        return;
-      }
+      // applies only when focus is outside a text field (a field on the page aside — below);
+      // a focused checkbox or radio has no text to take back, so the document's undo runs.
+      if (holdsTextUndo(document.activeElement)) return;
       event.preventDefault();
       if (action === 'redo') redo();
       else undo();
     };
+    /*
+     * A field open on the page is the exception: there ⌘Z is the document's undo too.
+     *
+     * The field commits every keystroke and repaints from the store, so the browser's
+     * own text undo had nothing reliable to take back (in the desktop shell it often did
+     * nothing at all), and a teacher had to click away before ⌘Z would work. Typing is
+     * grouped into one step per run (`TYPING_PAUSE_MS` in the store), so this takes back
+     * what was typed, and the field stays open. Capture phase, because the open field
+     * stops its keys from bubbling to the page.
+     */
+    const onFieldKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || !isUndoRedoKey(event)) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement && active.isContentEditable)) return;
+      if (!active.closest('#print-root')) return;
+      if (isBankDragActive()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (undoChord(event) === 'undo') undo();
+      else redo();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onFieldKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onFieldKeyDown, true);
+    };
   }, [undo, redo]);
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div
+      className="flex h-full flex-col bg-surface"
+      // What the side panel takes from the window's right, for the fixed chrome that keeps
+      // clear of it (zoom, selection bar, AI bar): 400 as a column, a 28 px strip when it is
+      // closed or floats over the page (u-tctp).
+      style={{ '--side-panel-w': `${columns.rightInset}px` } as React.CSSProperties}
+    >
       <Toolbar
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFiles={onOpenFiles}
@@ -461,6 +666,7 @@ export function EditorApp({
         onClearAll={onClearAll}
         bodySheets={pages.length}
       />
+      <PaperSetStrip onOpenDocument={onOpenDocument} />
       {readOnly && <NewerVersionNotice onOpenDocument={onOpenDocument} />}
       {/* Three columns: the add rail (how content gets on the page), the page itself
           (where it is edited), and the sidebar (structure and off-page fields). The
@@ -475,21 +681,31 @@ export function EditorApp({
         {/* The page rail sits beside the add rail rather than under it: both are
             full-height columns, and stacking them would give each half a screen —
             enough for neither a long insert menu nor a long document. */}
-        {!keyView && showsPageRail(pages.length, coverSheet) && (
+        {pageRailShown && (
           <div
+            ref={pageRailRef}
+            data-page-rail-place={columns.pageRail}
             // The width snaps; only the contents fade. Animating `width` resized the
             // page's scroller every frame, and the preview's ResizeObservers on it
             // re-measured each time — the rail stuttered and the sheet crawled sideways.
-            className="zone-dark relative flex shrink-0 overflow-hidden border-r border-line bg-surface"
-            style={{ width: pageRailOpen ? 152 : 28 }}
+            // Where the window is too narrow for it (u-tctp) it stays a strip and opens
+            // over the page, so opening it never squeezes the sheet.
+            className={`zone-dark relative flex shrink-0 border-r border-line bg-surface ${
+              columns.pageRail === 'floating' ? 'z-40' : 'overflow-hidden'
+            }`}
+            style={{ width: columns.pageRail === 'column' ? PAGE_RAIL_WIDTH : STRIP_WIDTH }}
           >
             <div
-              className="flex shrink-0 transition-opacity duration-200 ease-out-soft"
+              className={`flex shrink-0 transition-opacity duration-200 ease-out-soft ${
+                columns.pageRail === 'floating'
+                  ? 'absolute inset-y-0 left-0 border-r border-line bg-surface shadow-xl'
+                  : ''
+              }`}
               style={{
-                width: 152,
-                minWidth: 152,
-                opacity: pageRailOpen ? 1 : 0,
-                pointerEvents: pageRailOpen ? 'auto' : 'none',
+                width: PAGE_RAIL_WIDTH,
+                minWidth: PAGE_RAIL_WIDTH,
+                opacity: columns.pageRail === 'strip' ? 0 : 1,
+                pointerEvents: columns.pageRail === 'strip' ? 'none' : 'auto',
               }}
             >
               <PageRail
@@ -498,22 +714,22 @@ export function EditorApp({
                 activeIndex={activePage}
                 draggingItemIds={draggingItemIds}
                 onDropItemsOnPage={handleDropItemsOnPage}
-                onToggle={() => setPageRailOpen(false)}
+                onToggle={hidePageRail}
               />
             </div>
             <div
               className="absolute inset-0 flex items-start justify-center pt-3 transition-opacity duration-200 ease-out-soft"
               style={{
-                opacity: pageRailOpen ? 0 : 1,
-                pointerEvents: pageRailOpen ? 'none' : 'auto',
+                opacity: columns.pageRail === 'strip' ? 1 : 0,
+                pointerEvents: columns.pageRail === 'strip' ? 'auto' : 'none',
               }}
             >
               <button
                 type="button"
                 aria-label={rail.showRail}
                 title={rail.showRail}
-                onClick={() => setPageRailOpen(true)}
-                className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97]"
+                onClick={showPageRail}
+                className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] pointer-coarse:min-h-11"
               >
                 <ChevronRightIcon size={14} />
               </button>
@@ -531,14 +747,55 @@ export function EditorApp({
             className="zone-dark scroll-slim min-h-0 flex-1 overflow-auto bg-desk px-6 pt-14"
             style={{ paddingBottom: bankReviewing ? 144 : 64 }}
           >
-            {keyView ? (
+            {printJob ? (
+              <PrintJobView job={printJob} />
+            ) : keyView && wholeSetKey ? (
+              <>
+                <KeyScopeSwitch />
+                <SetKeyPreview worksheets={wholeSetKey.papers} language={mode.language} />
+              </>
+            ) : keyView ? (
+              <>
+              <KeyScopeSwitch />
+              {/* The key's watermark follows the paper's pages when they differ (k-0242). */}
+              {keyPaperProbe && (
+                <PaperSheetsProbe
+                  worksheet={worksheet}
+                  mode={keyPaperMode}
+                  onSheets={setKeyPaperSheets}
+                />
+              )}
               <AnswerKeyPreview
                 worksheet={worksheet}
                 language={mode.language}
+                paperSheets={keyPaperProbe ? keyPaperSheets : undefined}
                 selectedQuestionId={selectedQuestionId}
                 onSelectQuestion={select}
                 onEdit={readOnly || printPreview ? undefined : handleEdit}
+                // The paper's own tools (k-0638): an answer is edited here as on the paper.
+                tools={{
+                  onFormat: formatTarget,
+                  onFormatRuns: handleFormatRuns,
+                  onInsertBlank: insertBlank,
+                  onInsertRuns: insertRuns,
+                  onEmphasisWhole: emphasisWhole,
+                  onInsertTab: insertTab,
+                  onTabPreset: applyTabPreset,
+                  formatOf,
+                  textOf,
+                  onDelete: deleteTarget,
+                  onOpenBlock: setDrawingBlockId,
+                  onResizeBlock: resizeBlock,
+                  onResizeTableColumn: resizeTableColumn,
+                  onResizeTableEdge: resizeTableEdge,
+                  onResizeTableRow: setTableRowHeight,
+                  onInsertTableRow: insertTableRow,
+                  onRemoveTableRow: removeTableRow,
+                  onInsertTableColumn: insertTableColumn,
+                  onRemoveTableColumn: removeTableColumn,
+                }}
               />
+              </>
             ) : (
               <PreviewWithBankDrop
                 worksheet={worksheet}
@@ -556,10 +813,16 @@ export function EditorApp({
                 onFormat={formatTarget}
                 onFormatRuns={handleFormatRuns}
                 onInsertBlank={insertBlank}
+                onInsertRuns={insertRuns}
+                onEmphasisWhole={emphasisWhole}
+                onInsertTab={insertTab}
+                onTabPreset={applyTabPreset}
                 formatOf={formatOf}
                 textOf={textOf}
                 onResizeBlock={resizeBlock}
                 onResizeRows={resizeLayoutElement}
+                onResizeAnswerGraph={resizeAnswerGraph}
+                onRemoveAnswerGraph={removeAnswerGraph}
                 onResizeTableColumn={resizeTableColumn}
                 onResizeTableEdge={resizeTableEdge}
                 onResizeTableRow={setTableRowHeight}
@@ -580,6 +843,7 @@ export function EditorApp({
                 footerEditing={footerEditing}
                 onAddQuestion={handleAddFirstQuestion}
                 onOpenBank={openBank}
+                onOpenSample={openSample}
                 // `setPages` is referentially stable, which the preview's publish effect
                 // depends on — a fresh closure each render would re-notify forever.
                 onPagesChange={setPages}
@@ -588,12 +852,74 @@ export function EditorApp({
             )}
           </main>
           {hint.shown && <EditHint onDismiss={hint.dismiss} />}
+          {!readOnly && <PasteOfferBar />}
         </div>
         {/* The sidebar is an inspector for editing; read-only has nothing to inspect with. */}
-        {!readOnly && <Sidebar pages={pages} onOpenSettings={() => setSettingsOpen(true)} />}
+        {/* A column where the window has room (u-tctp, `columns.ts`); else a strip whose
+            Show button opens it over the page. Always mounted, so its tab and the requests
+            that open it (題庫, ✦ Write) live on while it is closed. */}
+        {!readOnly && (
+          <div
+            data-side-panel-place={columns.sidePanel}
+            className="relative flex shrink-0"
+            style={{ width: columns.sidePanel === 'column' ? SIDE_PANEL_WIDTH : STRIP_WIDTH }}
+          >
+            {columns.sidePanel !== 'column' && (
+              <div className="zone-dark flex w-full items-start justify-center border-l border-line bg-surface pt-3">
+                <button
+                  type="button"
+                  aria-label={sidePanelText.show}
+                  title={sidePanelText.show}
+                  aria-expanded={columns.sidePanel === 'floating'}
+                  onClick={columns.sidePanel === 'floating' ? hideSidePanel : showSidePanel}
+                  className="flex cursor-pointer items-center justify-center rounded-lg p-1 text-ink-muted transition-[background-color,color,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] pointer-coarse:min-h-11"
+                >
+                  <ChevronRightIcon size={14} className="rotate-180" />
+                </button>
+              </div>
+            )}
+            <div
+              className={
+                columns.sidePanel === 'column'
+                  ? 'flex h-full w-full'
+                  : columns.sidePanel === 'floating'
+                    ? 'absolute inset-y-0 right-0 z-40 flex shadow-xl'
+                    : 'hidden'
+              }
+              // Floating: the panel's own width, or the window less the add rail's edge on a phone.
+              style={columns.sidePanel === 'floating' ? { width: `min(${SIDE_PANEL_WIDTH}px, 100vw - 24px)` } : undefined}
+            >
+              <Sidebar
+                pages={pages}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenDocument={onOpenDocument}
+                onHide={hideSidePanel}
+                onReveal={showSidePanel}
+                onStepAside={() => columns.sidePanelFloats && setSidePanelPeek(false)}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
-      {settingsOpen && <DocumentSettings onClose={() => setSettingsOpen(false)} />}
+      {/* ⌘K, and the top bar's 🔍: find any command by name (k-0201). */}
+      <CommandPalette />
+
+      {settingsOpen && (
+        <DocumentSettings
+          // Keyed, so a second ⌘K request for another tab opens there.
+          key={settingsAt ? `${settingsAt.tab}:${settingsAt.field ?? ''}` : 'setup'}
+          initialTab={settingsAt?.tab}
+          focusField={settingsAt?.field}
+          onClose={() => {
+            setSettingsOpen(false);
+            setSettingsAt(undefined);
+          }}
+        />
+      )}
+
+      {/* Balance answer key (k-0802): Setup → Worksheet and ⌘K. */}
+      <BalanceKeyHost />
 
       {/* The AI door: menu, run bar and ⌘J / Ctrl+J. */}
       <AiHost />
@@ -625,8 +951,14 @@ export function EditorApp({
             block={drawingBlock}
             onChange={(next) => replaceBlock(next.id, next)}
             onClose={() => setDrawingBlockId(undefined)}
+            keysSuspended={drawAnswerOpen || recreateOpen || (makeOpen && drawingBlockId === undefined)}
           />
         ))}
+      {/* ✦ Draw the answer's proposal (k-0654), over the canvas when it was opened from there. */}
+      <DrawAnswerDialog />
+      <RecreateDialog />
+      {/* Hidden, not closed, while "Accept and edit" has the diagram editor open: its other proposals wait. */}
+      <MakeDialog hidden={drawingBlockId !== undefined} />
     </div>
   );
 }
@@ -640,10 +972,17 @@ function PreviewWithBankDrop(props: React.ComponentProps<typeof Preview>) {
   const ghost = useBankDrag((s) => s.ghost);
   const slot = useBankDrag((s) => s.slot);
   const { worksheet } = props;
+  const dragging = Boolean(ghost && slot !== null);
+  // The ✦ Write panel's AI drafts, where Accept would put them (k-0516 B). Not while a 題庫
+  // drag shows its own (its slot is a gap of the paper without them), nor in print preview.
+  const printPreview = useWorksheetStore((s) => s.printPreview);
+  const readOnly = useWorksheetStore((s) => s.readOnly);
+  const drafts = usePageDrafts(worksheet, dragging || printPreview || readOnly || Boolean(props.measureOnly));
   const shown = useMemo(
     () => (ghost && slot !== null ? provisionalWorksheet(worksheet, ghost, slot) : worksheet),
     [worksheet, ghost, slot],
   );
+  if (drafts.layer) return <Preview {...props} worksheet={drafts.shown} ghosts={drafts.layer} />;
   return <Preview {...props} worksheet={shown} provisionalId={shown !== worksheet ? ghost?.id : undefined} />;
 }
 
@@ -665,33 +1004,3 @@ function useEditHint(hidden: boolean) {
   return { shown: !dismissed && !hidden, dismiss: () => setDismissed(true) };
 }
 
-/**
- * Width kept clear at the overlay's right for the zoom control (`Preview`), which floats
- * there; `bottom-[13px]` puts the pill on its centre line. The pill centres while it
- * fits, else sits left of the zoom.
- */
-const ZOOM_LANE = 'minmax(136px,1fr)';
-
-function EditHint({ onDismiss }: { onDismiss: () => void }) {
-  const m = useMessages(EDITOR_APP_MESSAGES);
-  const bilingual = useUiLanguage() === 'en';
-  return (
-    <div
-      data-print-hide
-      className="pointer-events-none absolute inset-x-0 bottom-[13px] z-30 grid items-center px-4"
-      style={{ gridTemplateColumns: `minmax(0,1fr) auto ${ZOOM_LANE}` }}
-    >
-      <div className="pointer-events-auto col-start-2 flex min-w-0 animate-slide-up-in items-center gap-2 rounded-lg border border-line bg-surface-raised py-1.5 pl-3.5 pr-1.5 text-[12px] text-ink-muted shadow-md">
-        {/* One phrase per language, each unbreakable: at most two lines even beside an
-            open page rail at 1024 wide (a 228px pill), one line where there is room. */}
-        <span className="flex flex-wrap gap-x-2">
-          <span className="whitespace-nowrap">{m.hint}</span>
-          {bilingual && <span className="whitespace-nowrap text-ink-subtle">按頁面文字即可編輯</span>}
-        </span>
-        <IconButton label={m.dismissHint} onClick={onDismiss}>
-          <CloseIcon size={14} />
-        </IconButton>
-      </div>
-    </div>
-  );
-}

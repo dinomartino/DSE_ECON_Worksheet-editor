@@ -1,0 +1,249 @@
+import { aiErrorInfo } from '@/ai/errors';
+import type { AiClient, AiErrorInfo } from '@/ai/types';
+import { MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, type LqDraft, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { sidesOf } from '@/questionStudio/session';
+import { MAX_EXAMPLES } from '@/questionStudio/types';
+import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
+import { referenceOfSource } from '@/questionChat/references';
+import type { KeyPick } from './engine';
+import type { LongEngine } from './longEngine';
+
+/**
+ * Long questions in the ✦ Write chat (k-0827: k-0797's Draft an LQ moved out of its dialog).
+ * With ⚙ set to LQ a message writes one whole long question: the AI picks the key point (or it
+ * comes from the teacher's LQ reference, when they typed nothing), real long questions on it
+ * are found (the teacher's picks first), and one request writes it with its scheme. It shows as
+ * a card in the reply and as a dashed draft on the page; Accept puts it in, one ⌘Z. Try again
+ * keeps the card and makes a new version (the last one sent, so it differs); a changed key point
+ * finds real long questions on it again. Each message is a new request: the engine writes, it
+ * does not edit (that is step 3's Modify).
+ */
+
+/** What the long-question actions use of the chat store (its closure's helpers). */
+export interface LongContext {
+  engine: LongEngine;
+  active(): Chat;
+  chat(chatId: string): Chat | undefined;
+  edit(chatId: string, fn: (chat: Chat) => Chat): void;
+  editTurn(chatId: string, turnId: string, fn: (turn: AiTurn) => AiTurn): void;
+  setStep(chatId: string, turnId: string, step: Step): void;
+  addNote(chatId: string, turnId: string, note: Note): void;
+  pushTurns(chatId: string, ...turns: Turn[]): void;
+  aiTurn(): AiTurn;
+  newId(): string;
+  running(): boolean;
+  exclusive(chatId: string, turnId: string, count: number, body: (signal: AbortSignal) => Promise<void>): Promise<void>;
+  failTurn(chatId: string, turnId: string, error: AiErrorInfo): void;
+  settle(chatId: string, turnId: string): void;
+  noteGrounded(chatId: string, turnId: string, passages: number): void;
+  /** The client as the review record wraps it (k-0598), or itself. */
+  traced(chatId: string, turnId: string, client: AiClient, provider: string): AiClient;
+  /** Retry for a reply: what to run again. */
+  remember(turnId: string, again: () => Promise<void>): void;
+}
+
+export interface LongActions {
+  /** False when already there or the chat holds `MAX_EXAMPLES` references. */
+  addLongReference(example: LqExample, keyPoint?: string): boolean;
+  /** A new LQ request in the open chat. Empty words write one like the LQ reference (none: nothing). */
+  sendLong(text: string): Promise<void>;
+  /** Another try at an LQ draft: a new version of its card. */
+  tryAgainLong(draftId: string): Promise<void>;
+  /** The teacher's key point for the newest LQ (never required): asks before writing again. */
+  changeLongPick(draftId: string, code: string): void;
+}
+
+/** The most examples one LQ request carries: the teacher's picks first, then the finder's. */
+export const MAX_LONG_EXAMPLES = MAX_BANK_EXAMPLES + MAX_MINE_EXAMPLES;
+
+/** The next draft number, counting MC and LQ drafts alike ("Draft 4"), never reused. */
+export const nextDraftNo = (chat: Chat): number => Math.max(0, ...chat.drafts.map((d) => d.no), ...(chat.longDrafts ?? []).map((d) => d.no)) + 1;
+
+/** An LQ draft still on offer (open, or accepted and not yet in the paper). */
+export const longAcceptable = (d: LongChatDraft): boolean => d.state === 'open' || d.state === 'accepted';
+
+/** The words the AI picks a key point from when the teacher typed none: their reference's question. */
+const refWords = (refs: readonly LongRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => questionText(r.example.question, sides[0] ?? 'en')).join('\n\n');
+
+/** The same for MC references (u-hojd: an LQ may be drafted from MC references alone). */
+const mcWords = (refs: readonly ChatRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => Object.values(referenceOfSource(r.source, sides.slice(0, 1)).text).join('\n')).join('\n\n');
+
+/** The teacher's MC references (u-hojd: mixed references): they go with an LQ request too. */
+const mcRefsOf = (chat: Chat): ChatRef[] => chat.refs.filter((r) => r.who === 'you');
+
+export function longActions(ctx: LongContext): LongActions {
+  /** The real long questions each draft was last written with (this session only: Try again reuses them). */
+  const examplesOf = new Map<string, LqExample[]>();
+  /** The MC references each draft was written with (this session only: Try again sends them again). */
+  const mcOf = new Map<string, ChatRef[]>();
+
+  async function resolve(chatId: string, turnId: string, signal: AbortSignal): Promise<LqDraftDeps | undefined> {
+    const resolved = await ctx.engine.resolve();
+    if (signal.aborted) return undefined;
+    if (!resolved.ok) {
+      ctx.editTurn(chatId, turnId, (t) => ({ ...t, error: resolved.error }));
+      return undefined;
+    }
+    const client = ctx.traced(chatId, turnId, resolved.deps.client, resolved.deps.preset.id);
+    return client === resolved.deps.client ? resolved.deps : { ...resolved.deps, client };
+  }
+
+  const stopped = (chatId: string, turnId: string) => {
+    ctx.editTurn(chatId, turnId, (t) => ({ ...t, steps: t.steps.map((s) => (s.state === 'run' ? { ...s, state: 'fail' } : s)) }));
+    ctx.addNote(chatId, turnId, { kind: 'stopped' });
+  };
+
+  /**
+   * Pick (unless known), find, write. `target`: Try again on that draft (a new version, the
+   * last one sent); else a new draft from the chat's request and LQ references.
+   */
+  async function write(chatId: string, turnId: string, text: string, signal: AbortSignal, target?: LongChatDraft) {
+    const chat = ctx.chat(chatId);
+    if (!chat) return;
+    const refs = target ? [] : (chat.longRefs ?? []);
+    const mcRefs = target ? (mcOf.get(target.id) ?? []) : mcRefsOf(chat);
+    const marks = target ? target.marks : chat.settings.marks;
+    const sides = target ? target.sides : sidesOf(chat.settings.language);
+    // What the AI reads: the teacher's words, else (one like my reference) the references themselves.
+    const asked = target ? (target.text ?? text) : text.trim() || refWords(refs, sides) || mcWords(mcRefs, sides);
+    const deps = await resolve(chatId, turnId, signal);
+    if (!deps) return;
+
+    let keyPoints = target?.keyPoints ?? [];
+    let picks: KeyPick[] = keyPoints.map((code) => ({ code, reason: '' }));
+    const refKeyPoint = refs.find((r) => r.keyPoint)?.keyPoint ?? mcRefs.find((r) => r.keyPoint)?.keyPoint;
+    if (target) {
+      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: target.pickChanged ? 'you' : 'draft' });
+    } else if (!text.trim() && refKeyPoint) {
+      // "One like my reference": its own key point, no request for it.
+      picks = [{ code: refKeyPoint, reason: '' }];
+      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: 'computer' });
+    } else {
+      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'run', picks: [], by: 'ai' });
+      const picked = await ctx.engine.pick(asked, deps, signal);
+      if (signal.aborted) return stopped(chatId, turnId);
+      if (!picked.ok) return ctx.failTurn(chatId, turnId, picked.error);
+      picks = picked.picks;
+      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: 'ai' });
+    }
+    keyPoints = picks.map((p) => p.code);
+    if (!keyPoints.length) {
+      ctx.settle(chatId, turnId);
+      ctx.addNote(chatId, turnId, { kind: 'noPick' });
+      return;
+    }
+
+    let examples = target && !target.pickChanged ? examplesOf.get(target.id) : undefined;
+    if (!examples) {
+      ctx.setStep(chatId, turnId, { kind: 'refs', state: 'run', labels: [], long: true });
+      const mine = refs.map((r) => r.example);
+      const found = await ctx.engine.examples(keyPoints, marks, { signal, exclude: new Set(mine.map((e) => e.id)) });
+      if (signal.aborted) return stopped(chatId, turnId);
+      const chosen = found.slice(0, Math.max(0, MAX_LONG_EXAMPLES - mine.length));
+      examples = [...mine, ...chosen];
+      ctx.setStep(chatId, turnId, { kind: 'refs', state: 'done', labels: chosen.map((e) => e.label), long: true });
+    }
+
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
+    const previous: LqDraft | undefined = target?.draft;
+    const mcReferences = mcRefs.map((r) => ({ text: referenceOfSource(r.source, sides).text }));
+    const { out, grounded } = await ctx.engine.write({ text: asked, marks, keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(previous ? { previous } : {}) }, deps, signal);
+    if (signal.aborted || (!out.ok && 'error' in out && out.error.kind === 'cancelled')) return stopped(chatId, turnId);
+    if (!out.ok) {
+      if ('fails' in out) {
+        ctx.addNote(chatId, turnId, { kind: 'longFailed', fails: out.fails });
+        return ctx.failTurn(chatId, turnId, aiErrorInfo('badOutput', deps.preset.id));
+      }
+      return ctx.failTurn(chatId, turnId, out.error);
+    }
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
+    ctx.noteGrounded(chatId, turnId, grounded);
+    ctx.settle(chatId, turnId);
+    const labels = [...examples.map((e) => e.label), ...mcRefs.map((r) => r.source.label)];
+    if (target) {
+      examplesOf.set(target.id, examples);
+      mcOf.set(target.id, mcRefs);
+      let version = 1;
+      ctx.edit(chatId, (c) => ({
+        ...c,
+        longDrafts: (c.longDrafts ?? []).map((d) => {
+          if (d.id !== target.id) return d;
+          const { pickChanged: _was, ...rest } = d;
+          void _was;
+          const older = [...d.older, d.draft];
+          version = older.length + 1;
+          return { ...rest, draft: out.draft, older, notes: out.notes, keyPoints, examples: labels, state: 'open' };
+        }),
+      }));
+      ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [target.id] }));
+      ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: target.no, version });
+      return;
+    }
+    const id = ctx.newId();
+    examplesOf.set(id, examples);
+    mcOf.set(id, mcRefs);
+    let no = 0;
+    ctx.edit(chatId, (c) => {
+      no = nextDraftNo(c);
+      const made: LongChatDraft = { id, no, text: asked, draft: out.draft, older: [], notes: out.notes, keyPoints, ...(marks ? { marks } : {}), sides, examples: labels, state: 'open', turnId };
+      return { ...c, lastText: text, longDrafts: [...(c.longDrafts ?? []), made] };
+    });
+    ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [id] }));
+    ctx.addNote(chatId, turnId, { kind: 'longReady', draftNo: no, notes: out.notes.length });
+  }
+
+  const actions: LongActions = {
+    addLongReference(example, keyPoint) {
+      const chat = ctx.active();
+      const long = chat.longRefs ?? [];
+      const mc = chat.refs.filter((r) => r.who === 'you').length;
+      if (long.some((r) => r.example.id === example.id) || long.length + mc >= MAX_EXAMPLES) return false;
+      ctx.edit(chat.id, (c) => ({ ...c, longRefs: [...(c.longRefs ?? []), { example, who: 'you', ...(keyPoint ? { keyPoint } : {}) }] }));
+      return true;
+    },
+
+    async sendLong(text) {
+      if (ctx.running()) return;
+      const chat = ctx.active();
+      // References of either kind (u-hojd): an LQ may follow MC references too.
+      const labels = [...(chat.longRefs ?? []).map((r) => r.example.label), ...mcRefsOf(chat).map((r) => r.source.label)];
+      const words = text.trim();
+      if (!words && labels.length === 0) return;
+      const chatId = chat.id;
+      const user: Turn = { id: ctx.newId(), role: 'user', text: words, refs: labels };
+      const ai = ctx.aiTurn();
+      ctx.pushTurns(chatId, user, ai);
+      ctx.remember(ai.id, () => actions.sendLong(text));
+      await ctx.exclusive(chatId, ai.id, 0, async (signal) => {
+        if (labels.length) ctx.setStep(chatId, ai.id, { kind: 'read', state: 'done', labels });
+        await write(chatId, ai.id, words, signal);
+      });
+    },
+
+    async tryAgainLong(draftId) {
+      if (ctx.running()) return;
+      const chat = ctx.active();
+      const target = chat.longDrafts?.find((d) => d.id === draftId);
+      if (!target || target.state === 'added') return;
+      const ai = ctx.aiTurn();
+      ctx.pushTurns(chat.id, ai);
+      ctx.remember(ai.id, () => actions.tryAgainLong(draftId));
+      await ctx.exclusive(chat.id, ai.id, 0, async (signal) => {
+        // The draft as it is now (a key point changed since the button was pressed, too).
+        const now = ctx.chat(chat.id)?.longDrafts?.find((d) => d.id === draftId) ?? target;
+        await write(chat.id, ai.id, '', signal, now);
+      });
+    },
+
+    changeLongPick(draftId, code) {
+      const chat = ctx.active();
+      const target = chat.longDrafts?.find((d) => d.id === draftId);
+      if (!target || target.keyPoints[0] === code) return;
+      ctx.edit(chat.id, (c) => ({ ...c, longDrafts: (c.longDrafts ?? []).map((d) => (d.id === draftId ? { ...d, keyPoints: [code], pickChanged: true } : d)) }));
+      const open = target.state !== 'added' && target.state !== 'rejected';
+      const turn: AiTurn = { ...ctx.aiTurn(), notes: [{ kind: 'pickChanged', code }], ...(open ? { ask: { kind: 'rewrite', code, long: draftId } } : {}) };
+      ctx.pushTurns(chat.id, turn);
+    },
+  };
+  return actions;
+}

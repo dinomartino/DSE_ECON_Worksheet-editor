@@ -7,34 +7,47 @@ import {
   DEFAULT_STIMULUS_WORDING,
   resolveFlow,
 } from '@/model/flow';
-import { sectionMarksById, worksheetMarks } from '@/model/marks';
+import { questionMarks, sectionMarksById, worksheetMarks } from '@/model/marks';
 import { computeNumbering, listIndentScheme } from '@/model/numbering';
 import { bi, isBiTextEmpty, plain } from '@/model/text';
+import { lineSpacingOf } from '@/model/lineSpacing';
 import { activeVersion, versionLetter, versionSeed } from '@/model/versions';
 import { versionInPageOneHeader } from '@/model/headerMarks';
 import type {
   Band,
   BandField,
   BiText,
+  FontPair,
+  InlineRun,
   LanguageMode,
   LayoutElement,
   OutputMode,
   Question,
+  QuestionSourceFormat,
   RichText,
   Worksheet,
 } from '@/model/types';
 import { requireQuestionType } from '@/registry';
+import { isKeptWhole, sheetOpeners, startsEveryQuestion } from './pageFlow';
+import { boundaryGapLines, gapNumberApplies, paperGapLines, stimulusGapLines } from './questionGap';
 import {
   blankLine,
   endsInBlankLine,
   includeNode,
   withAnswerLayers,
+  withJustifiedBody,
+  withSpacedLines,
   isWritingRoom,
   pushGap,
   renderContentBlocks,
   withLeadingGap,
+  type CoverGridRender,
   type CoverRenderNode,
+  type EditSegment,
+  type EditTarget,
   type NodeStyle,
+  type TextNode,
+  pageMetricsOf,
   type RenderNode,
 } from './ir';
 import {
@@ -44,9 +57,15 @@ import {
   coverLinePrintsOnce,
   coverLines,
   coverPanelWidth,
+  COVER_GRID,
+  COVER_PANEL,
+  EXAMINER_GRID_WORDING,
+  examinerGridBands,
+  examinerGridWidth,
   fitCoverColumns,
 } from '@/model/cover';
 import { contentWidth, pageSetupOf } from '@/model/page';
+import { printsQuestionSources, questionSourceFormat, withSourceLine } from './questionSource';
 import type { CoverLine, CoverPage } from '@/model/coverTypes';
 
 /** Twips: the gutter a "(1)" sits in, and where the instruction text column starts. */
@@ -65,17 +84,34 @@ export interface RenderedQuestion {
   nodes: RenderNode[];
   /**
    * The width this question's leading boundary is aiming at, in blank lines — present
-   * only where the boundary is the exam paper's adjustable one (§ `boundaryGapLines`:
-   * Paper 1, after a same-type question). The preview offers its drag handle on it;
-   * both exports ignore it (the first node already carries the gap as `spaceBefore`).
+   * only where a stored number can set it (§ `gapNumberApplies`: straight under a
+   * question of the same type, on any paper shape). The preview offers its drag handle
+   * on it; both exports ignore it (the first node already carries the gap as `spaceBefore`).
    */
   adjustableGap?: number;
+  /**
+   * The question asked to be kept on one page (`keepOnOnePage`) and nothing else already
+   * keeps it whole (§ `isKeptWhole`): the paginator offers no break inside it, so it moves to
+   * the next sheet whole when it does not fit the room left, and is cut only where it is
+   * taller than a sheet. Absent for every other question, which is every question of a paper
+   * nobody set it on.
+   */
+  keptTogether?: boolean;
+  /** This item opens a new sheet unless one already begins here (§ `startsPage` on the layout). */
+  startsPage?: boolean;
 }
 
 /** A non-question design element in the document flow. */
 export interface RenderedLayout {
   elementId: string;
   nodes: RenderNode[];
+  /**
+   * A sheet opens here because a question below asked to start a new page and this heading or
+   * source lead-in travels with it (§ `sheetOpeners`). The paginator opens the sheet, so the
+   * `.docx` takes its page break from the preview's measured sheets; Copy for Word writes the
+   * break itself. Absent on every item of a paper nobody set it on.
+   */
+  startsPage?: boolean;
 }
 
 /**
@@ -130,11 +166,9 @@ export interface RenderedWorksheet {
 }
 
 /**
- * Render one band as a row of columns.
- *
- * Zone positions are fixed thirds so the centre zone is genuinely centred on the page,
- * which is what a masthead needs; an occupied-zones-only layout would centre the middle
- * of the *content* instead and drift as fields are added.
+ * Render one band as a row: one cell per field, positioned by its zone's tab stop
+ * (left 0, centre 0.5, right 1), so the centre zone is centred on the page rather than
+ * on the content. `band: true` tells backends to lay it out as a tab-stop paragraph.
  */
 function renderBand(
   band: Band,
@@ -170,7 +204,7 @@ function renderBand(
     }
   }
 
-  return { kind: 'columns', style: 'Body', cells, rule: band.rule };
+  return { kind: 'columns', style: 'Body', cells, rule: band.rule, band: true };
 }
 
 /**
@@ -207,8 +241,18 @@ const questionRenderCache = new WeakMap<
     stream: string;
     gap: number;
     keepWhole: boolean;
+    /** Picks the list indent scheme; `keepWhole` no longer implies it (an MC keeps whole on any shape). */
+    shape: DocumentShape;
     /** `seed:version` of the paper version this was rendered as; '' when off. */
     variant: string;
+    /** `Worksheet.justifyText`, which stamps the body paragraphs. */
+    justify: boolean;
+    /** `Worksheet.lineSpacing` as read (`lineSpacingOf`), which stamps every line of text. */
+    spacing: number;
+    /** `Worksheet.showQuestionSources` and its format, which put the source on the numbered line; '' when off. */
+    sources: '' | QuestionSourceFormat;
+    /** The page metrics, as one string: a question type may lay out by them. */
+    page: string;
     nodes: RenderNode[];
   }
 >();
@@ -225,6 +269,8 @@ function renderCover(
   /** The page's text width in twips; the columns never exceed it. */
   textWidth: number,
   baseFontSize?: number,
+  /** The derived marks the examiner's grid prints; only read when the cover asks for it. */
+  marks?: CoverMarks,
 ): CoverRenderNode {
   // The cover's own font reaches every line, merged *under* the line's own format.
   const withFonts = (format: CoverLine['format']) =>
@@ -313,10 +359,11 @@ function renderCover(
   });
 
   const panelPresent = coverHasPanel(cover);
+  const columns = fitCoverColumns(coverColumns(cover), textWidth, coverPanelWidth(cover));
 
   return {
     kind: 'cover',
-    columns: fitCoverColumns(coverColumns(cover), textWidth, coverPanelWidth(cover)),
+    columns,
     corner: withGaps(coverLines(cover, 'corner')),
     cornerRule: cover.cornerRule ?? false,
     head: withGaps(coverLines(cover, 'head')),
@@ -355,10 +402,161 @@ function renderCover(
             edit: { kind: 'coverField', field: 'footNote' },
           } satisfies RenderNode,
         }),
+    ...(cover.examinerGrid && marks
+      ? {
+          examinerGrid: renderExaminerGrid(
+            marks,
+            language,
+            examinerGridWidth(columns, textWidth, panelPresent),
+            panelPresent,
+            cover.fonts,
+          ),
+        }
+      : {}),
+  };
+}
+
+/** What the examiner's grid totals: each question's derived number and marks, and the paper's. */
+interface CoverMarks {
+  questions: Array<{ number: number; marks: number }>;
+  total: number;
+}
+
+/**
+ * The "For examiner's use" grid (§ `CoverPage.examinerGrid`): one bordered band per
+ * `examinerGridBands` chunk, three rows each — numbers, full marks, empty boxes — with
+ * the Total closing the last band. Every number is derived; nothing here is editable.
+ */
+function renderExaminerGrid(
+  marks: CoverMarks,
+  language: LanguageMode,
+  available: number,
+  inPanel: boolean,
+  fonts: FontPair | undefined,
+): CoverGridRender {
+  const format = { ...(fonts ? { fonts } : {}), fontSize: COVER_GRID.fontSize };
+  const cell = (text: BiText, align: 'left' | 'center' = 'center', bold = false): TextNode => ({
+    kind: 'text',
+    style: 'Body',
+    text,
+    format: { ...format, align, ...(bold ? { bold: true } : {}) },
+  });
+  // A number reads the same in both languages, so bilingual prints it once (as the
+  // instruction numbers do); a label stacks both sides like every other cover line.
+  const number = (value: number) =>
+    cell(
+      language === 'bilingual'
+        ? { en: [{ text: String(value) }], zh: [] }
+        : bi(String(value), String(value)),
+    );
+  const box = () => cell({ en: [], zh: [] });
+  const labelRow = COVER_GRID.lineRowHeight * (language === 'bilingual' ? 2 : 1);
+
+  const bands: CoverGridRender['bands'] = [];
+  let at = 0;
+  const sizes = examinerGridBands(marks.questions.length, available);
+  sizes.forEach((size, index) => {
+    const chunk = marks.questions.slice(at, at + size);
+    at += size;
+    const last = index === sizes.length - 1;
+    bands.push({
+      columns: [
+        COVER_GRID.labelWidth,
+        ...chunk.map(() => COVER_GRID.cellWidth),
+        ...(last ? [COVER_GRID.totalWidth] : []),
+      ],
+      rows: [
+        {
+          height: labelRow,
+          cells: [
+            cell(EXAMINER_GRID_WORDING.question, 'left'),
+            ...chunk.map((entry) => number(entry.number)),
+            ...(last ? [cell(EXAMINER_GRID_WORDING.total, 'center', true)] : []),
+          ],
+        },
+        {
+          height: labelRow,
+          cells: [
+            cell(EXAMINER_GRID_WORDING.full, 'left'),
+            ...chunk.map((entry) => number(entry.marks)),
+            ...(last ? [number(marks.total)] : []),
+          ],
+        },
+        {
+          height: Math.max(COVER_GRID.boxHeight, labelRow),
+          cells: [
+            cell(EXAMINER_GRID_WORDING.score, 'left'),
+            ...chunk.map(box),
+            ...(last ? [box()] : []),
+          ],
+        },
+      ],
+    });
+  });
+
+  return {
+    placement: inPanel ? 'panel' : 'main',
+    // In the panel the candidate boxes already end on a blank line; after the
+    // instructions the grid needs its own.
+    heading: [
+      ...(inPanel ? [] : [blankLine()]),
+      {
+        ...cell(EXAMINER_GRID_WORDING.heading, 'left', true),
+        keepNext: true,
+        // Lined up with the bands under it, as the panel's tables are indented.
+        ...(inPanel ? { indent: COVER_PANEL.indent } : {}),
+      },
+    ],
+    indent: inPanel ? COVER_PANEL.indent : 0,
+    trailingBlank: inPanel,
+    bands,
   };
 }
 
 export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): RenderedWorksheet {
+  // The one place the picture for the language is decided: preview, `.docx` and
+  // clipboard all render from this, so they cannot pick different pictures.
+  return renderResolved(withChinesePictures(worksheet, mode.language), mode);
+}
+
+/**
+ * Chinese output prints an image block's (or a table cell picture's) `srcZh` in place of its `src`; English and
+ * bilingual keep `src`. Structure-sharing: a document with no `srcZh` (or any other
+ * language) is returned as the same object, so nothing changes for it.
+ */
+export function withChinesePictures(worksheet: Worksheet, language: LanguageMode): Worksheet {
+  if (language !== 'zh') return worksheet;
+  const swap = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      let out: unknown[] | undefined;
+      value.forEach((item, i) => {
+        const next = swap(item);
+        if (next !== item) (out ??= value.slice())[i] = next;
+      });
+      return out ?? value;
+    }
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      let out: Record<string, unknown> | undefined;
+      for (const [key, item] of Object.entries(record)) {
+        const next = swap(item);
+        if (next !== item) (out ??= { ...record })[key] = next;
+      }
+      const base = out ?? record;
+      // An image block, or a picture in a table cell (`CellImage`, which has no `kind`).
+      const picture = base.kind === 'image' || (base.kind === undefined && typeof base.src === 'string');
+      if (picture && typeof base.srcZh === 'string' && base.srcZh !== '') {
+        const { srcZh, ...rest } = base;
+        return { ...rest, src: srcZh };
+      }
+      return base;
+    }
+    return value;
+  };
+  return swap(worksheet) as Worksheet;
+}
+
+function renderResolved(worksheet: Worksheet, mode: OutputMode): RenderedWorksheet {
   const numbering = computeNumbering(worksheet);
 
   // Derived once and passed down, so a band's "Full marks" can never disagree with the
@@ -378,6 +576,17 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
         mode.language,
         contentWidth(pageSetupOf(worksheet)),
         worksheet.baseFontSize,
+        worksheet.cover.examinerGrid
+          ? {
+              // The numbers a candidate sees, from the one numbering plan; the total is
+              // the paper's own, so an "answer any ONE" section counts once.
+              questions: numbering.questions.map((entry) => ({
+                number: entry.number,
+                marks: questionMarks(entry.question),
+              })),
+              total,
+            }
+          : undefined,
       )
     : undefined;
 
@@ -409,6 +618,18 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
     version === undefined ? undefined : renderVersionLabel(versionLetter(version), mode);
   const labelInHeader = anyVersionLabel !== undefined && versionInPageOneHeader(worksheet, mode);
   const versionLabel = labelInHeader ? undefined : anyVersionLabel;
+
+  // The document's "Justify text": body paragraphs of every flow item, never the cover,
+  // masthead, title or instructions (§ `withJustifiedBody`).
+  const justify = worksheet.justifyText === true;
+  // The document's line spacing, on the same flow items (§ `withSpacedLines`).
+  const spacing = lineSpacingOf(worksheet);
+  // Each question's source on its numbered line (`render/questionSource.ts`).
+  const sources = printsQuestionSources(worksheet) ? questionSourceFormat(worksheet) : '';
+
+  // The text column and body size, for a question type that lays out by width.
+  const page = pageMetricsOf(worksheet);
+  const pageKey = `${page.textWidth}:${page.fontSize}:${page.latinFont}`;
 
   // A restarting section opens a new Word list stream (native `w:num`), keyed on the
   // section element's id — a dragged marker keeps its identity.
@@ -444,6 +665,11 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
     (item) => !(mode.omitAnswerSpace && item.type === 'layout' && isWritingRoom(item.element)),
   );
 
+  // The items a question's "Start on a new page" opens a sheet at: itself, or the heading or
+  // source lead-in that travels with it. Read off the flow that prints, so a writing room
+  // omitted from a student copy does not stand between a break and its question.
+  const openers = sheetOpeners(resolved, startsEveryQuestion(worksheet));
+
   // Each stimulus's derived question range ("Questions 8 and 9"), from the numbering
   // plan — never stored, so inserting or reordering questions renumbers the sentence.
   // The look-ahead stops at the next stimulus: the questions past it are that one's.
@@ -477,15 +703,21 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
       let stimulus: StimulusRender | undefined;
       if (item.element.kind === 'stimulus') {
         const atTrueTop = index === 0 && !somethingAboveFlow;
-        const wanted = stimulusGapLines(shape, previous, worksheet.examGapLines);
+        const wanted = stimulusGapLines(
+          shape,
+          previous,
+          previous?.question ? paperGapLines(worksheet, previous.question) : undefined,
+        );
         stimulus = {
           range: questionRangeText(stimulusRanges.get(item.element.id) ?? []),
-          gapLines: atTrueTop
+          // Nothing is spaced above what opens a sheet: the air would only die at its top.
+          gapLines: atTrueTop || openers.has(index)
             ? 0
             : Math.max(0, wanted - (endsInBlankLine(previousNodes) ? 1 : 0)),
           // Kept whole as an exam question is, in Word and so in the preview, which
           // reads the same chain (§ keepQuestionWhole).
           keepWhole: shape === 'paper1',
+          language: mode.language,
         };
       }
       const laid = renderLayoutElement(
@@ -495,15 +727,18 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
           : 0,
         // A heading's leading gap is skipped at the true top of the page, and also when
         // the previous item already spent a line — otherwise a note ending in a trailing
-        // hard break would sit two lines above the next heading.
-        (index === 0 && !somethingAboveFlow) || endsInBlankLine(previousNodes),
+        // hard break would sit two lines above the next heading. And when it opens a sheet
+        // a question below asked for (`startOnNewPage`): the air above it would die there.
+        (index === 0 && !somethingAboveFlow) || endsInBlankLine(previousNodes) || openers.has(index),
         // Taken from the numbering plan, not `worksheet.questions.length`: the plan is
         // what the printed numbers come from, so the lead-in's "There are 45 questions"
         // counts exactly the questions a candidate can see and number through.
         numbering.questions.length,
         stimulus,
+        worksheet.sectionHeadingSize,
       );
-      const nodes = withAnswerLayers(laid, mode);
+      const shown = withAnswerLayers(laid, mode);
+      const nodes = withSpacedLines(justify ? withJustifiedBody(shown) : shown, spacing);
       previousNodes = nodes;
       previous = { layout: item.element };
       return {
@@ -513,6 +748,7 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
           // Derived, so a part header's "(19 marks)" tracks the questions inside its
           // own section (§3.5).
           nodes,
+          ...(openers.has(index) ? { startsPage: true } : {}),
         },
       };
     }
@@ -526,12 +762,20 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
     // of the page, and reduced by a line the previous item already spent
     // (§ a gap counts what is already there).
     const atTrueTop = index === 0 && !somethingAboveFlow;
-    const wanted = boundaryGapLines(shape, previous, question, worksheet.examGapLines);
-    const gap = atTrueTop ? 0 : Math.max(0, wanted - (endsInBlankLine(previousNodes) ? 1 : 0));
+    const wanted = boundaryGapLines(shape, previous, question, paperGapLines(worksheet, question));
+    // A question that opens a sheet because it asked to (`startOnNewPage`) has no air above
+    // it: it leads the page in every backend, so the gap is not stamped at all rather than
+    // dropped later by each (the page sheds it, the `.docx` sheds it given measured starts,
+    // and Copy for Word, which has no pages, would keep it).
+    const opensSheet = openers.has(index);
+    const gap = atTrueTop || opensSheet ? 0 : Math.max(0, wanted - (endsInBlankLine(previousNodes) ? 1 : 0));
 
-    // On the exam paper a question is kept whole, in Word and so in the preview, which
-    // reads the same keep chain (§ keepQuestionWhole).
-    const keepWhole = shape === 'paper1';
+    // On the exam paper a question is kept whole, and on any paper one whose type asks
+    // for it (an MC), in Word and so in the preview, which reads the same keep chain
+    // (§ keepQuestionWhole). A teacher can ask it of the rest (`keepOnOnePage`), which is
+    // not spelled in the nodes but told to the paginator (`keptTogether`, below).
+    const definition = requireQuestionType(question);
+    const keepWhole = isKeptWhole(shape, definition);
 
     // The leading gap is part of the cached array, so an unchanged question hands back
     // one stable identity for the preview to memoise on (see `questionRenderCache`).
@@ -544,11 +788,15 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
       cached.stream === questionStream &&
       cached.gap === gap &&
       cached.keepWhole === keepWhole &&
-      cached.variant === variantKey
+      cached.shape === shape &&
+      cached.variant === variantKey &&
+      cached.justify === justify &&
+      cached.spacing === spacing &&
+      cached.sources === sources &&
+      cached.page === pageKey
     ) {
       separated = cached.nodes;
     } else {
-      const definition = requireQuestionType(question);
       const printed =
         version === undefined
           ? question
@@ -559,14 +807,16 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
           questionNumber: number,
           questionId: question.id,
           questionStream,
-          // Follows the shape exactly as `keepWhole` does, so the existing cache key
-          // already tells a scheme change apart.
+          // `shape` is in the cache key, so a scheme change re-renders.
           indents: listIndentScheme(shape),
+          page,
         })
         // Student output must contain no teacher content anywhere (§11.8).
         .filter((node) => includeNode(node, mode));
-      const shown = withAnswerLayers(rendered, mode);
-      const nodes = keepWhole ? keepQuestionWhole(shown) : shown;
+      const sourced = sources ? withSourceLine(rendered, printed, { language: mode.language, indents: listIndentScheme(shape), format: sources }) : rendered;
+      const shown = withAnswerLayers(sourced, mode);
+      const kept = keepWhole ? keepQuestionWhole(shown) : shown;
+      const nodes = withSpacedLines(justify ? withJustifiedBody(kept) : kept, spacing);
       // The boundary rides on the first paragraph, not on spacers above it, so it dies
       // at a page top in both backends (§ `withLeadingGap`).
       separated = withLeadingGap(nodes, gap);
@@ -576,21 +826,32 @@ export function renderWorksheet(worksheet: Worksheet, mode: OutputMode): Rendere
         stream: questionStream,
         gap,
         keepWhole,
+        shape,
         variant: variantKey,
+        justify,
+        spacing,
+        sources,
+        page: pageKey,
         nodes: separated,
       });
     }
-    // Whether this boundary is the adjustable exam-paper one: same test
-    // `boundaryGapLines` applies before it reads any stored number.
-    const adjustableGap =
-      shape === 'paper1' && previous?.question?.type === question.type ? wanted : undefined;
+    // Whether a stored number sets this boundary: the same test `boundaryGapLines`
+    // applies before it reads one, on every paper shape.
+    const adjustableGap = gapNumberApplies(previous, question) && !opensSheet ? wanted : undefined;
 
     previousNodes = separated;
     previous = { question };
 
     return {
       type: 'question',
-      question: { questionId: question.id, number, nodes: separated, adjustableGap },
+      question: {
+        questionId: question.id,
+        number,
+        nodes: separated,
+        adjustableGap,
+        ...(question.keepOnOnePage === true && !keepWhole ? { keptTogether: true } : {}),
+        ...(opensSheet ? { startsPage: true } : {}),
+      },
     };
   });
 
@@ -627,64 +888,6 @@ function renderVersionLabel(letter: string, mode: OutputMode): RenderNode {
  */
 const ITEM_GAP_LINES = 1;
 
-/** The ordinary boundary: one line of air, the same gap a question's own parts get. */
-const DEFAULT_GAP_LINES = 1;
-
-/**
- * Blank lines under the MCQ paper's lead-in, before question 1. Measured off the
- * reference: rubric stands off by more than a neighbour, less than a whole question.
- */
-const QUESTION_COUNT_GAP_LINES = 2;
-
-/**
- * The width of the boundary between two consecutive flow items, in blank lines.
- * Wider only on an exam paper (§ documentShape), only between two questions of the
- * same type (`examGapLines` on the type definition states the number; this function
- * only decides when to honour it — the walker may not name a concrete type id), and
- * never on the first item of the page.
- */
-function boundaryGapLines(
-  shape: DocumentShape,
-  previous: { question?: Question; layout?: LayoutElement } | undefined,
-  next: Question,
-  /** The document's own choice (§ `Worksheet.examGapLines`); absent = the type's. */
-  override?: number,
-): number {
-  if (shape !== 'paper1' || !previous) return DEFAULT_GAP_LINES;
-
-  if (previous.layout) {
-    // A stimulus stands off from the questions it introduces the way the lead-in
-    // stands off from question 1: nearer than a stranger, further than a line of text.
-    return previous.layout.kind === 'questionCount' || previous.layout.kind === 'stimulus'
-      ? QUESTION_COUNT_GAP_LINES
-      : DEFAULT_GAP_LINES;
-  }
-
-  if (previous.question?.type !== next.type) return DEFAULT_GAP_LINES;
-  // Nearest statement wins: this question's own gap, then the document's, then the
-  // type's measured default.
-  const wide = next.gapBefore ?? override ?? requireQuestionType(next).examGapLines;
-  return wide !== undefined && wide > DEFAULT_GAP_LINES ? wide : DEFAULT_GAP_LINES;
-}
-
-/**
- * The blank lines above a stimulus, mirroring `boundaryGapLines` for an element that
- * is not a question: on the exam paper, after a question, it takes the same wide
- * boundary the next question would — the stimulus opens a new question group, and on
- * the one-line default it read as a caption of the question above it. The width comes
- * from the previous question's own type (the walker may not name a concrete type),
- * overridden by the document's `examGapLines` exactly as a question boundary is.
- */
-function stimulusGapLines(
-  shape: DocumentShape,
-  previous: { question?: Question; layout?: LayoutElement } | undefined,
-  override?: number,
-): number {
-  if (shape !== 'paper1' || !previous?.question) return DEFAULT_GAP_LINES;
-  const wide = override ?? requireQuestionType(previous.question).examGapLines;
-  return wide !== undefined && wide > DEFAULT_GAP_LINES ? wide : DEFAULT_GAP_LINES;
-}
-
 /**
  * The printed form of a stimulus's derived question range. With no questions after
  * the element yet, the sentence stays honest ("the questions below") rather than
@@ -707,13 +910,16 @@ interface StimulusRender {
   gapLines: number;
   /** Chain the nodes with keep-next, as an exam question is (§ keepQuestionWhole). */
   keepWhole: boolean;
+  /** The paper's language, for the picture gap inside the stimulus (§ `renderContentBlocks`). */
+  language: LanguageMode;
 }
 
 /**
  * Word's keep-together, spelled over one question's nodes: every node but the last
  * keeps with the next, and a text or columns row keeps its own lines. The exam paper
- * keeps each question on one sheet; the preview's paginator reads the same chain, so
- * both move it whole (§ An item breaks where Word breaks it). The last node stays free,
+ * keeps each question on one sheet, and every paper keeps a type that asks for it
+ * (`keepWhole` on its definition: an MC); the preview's paginator reads the same chain,
+ * so both move it whole (§ An item breaks where its keep chain allows). The last node stays free,
  * or the chain would run through the boundary gap and glue every question to the next.
  */
 function keepQuestionWhole(nodes: RenderNode[]): RenderNode[] {
@@ -741,6 +947,49 @@ function keepQuestionWhole(nodes: RenderNode[]): RenderNode[] {
 }
 
 /**
+ * A heading's text with the derived "(22 marks)" / 「（22分）」 appended, for a section
+ * that shows its marks and a part header (u-d4n6).
+ *
+ * The suffix is dressed like the text right before it — the last run with something
+ * visible in it — so a heading the teacher resized or recoloured by selecting its words
+ * takes its marks along, instead of leaving them at the style's size (Section Heading's
+ * 14pt, the QAB's 10pt). Copying one run whole covers both "the label has one size" and
+ * "the runs differ, follow the last one". `vertAlign` and `fraction` stay behind: they
+ * describe that run's characters, not the line's. A heading sized as a whole
+ * (`format.fontSize`) needs nothing here — every backend applies the element's format to
+ * the suffix run too. An unformatted heading gets a bare run, exactly as before.
+ *
+ * `segments` keep the suffix out of the editable field: the page types into the authored
+ * text alone and prints the total beside it. Without them the field held the printed
+ * line, so one keystroke stored "(22 marks)" into the heading and it printed twice, the
+ * stored copy going stale on the next re-mark. Never stored, like the total itself.
+ */
+function markedHeading(
+  authored: BiText,
+  total: number,
+  edit: EditTarget,
+): { text: BiText; segments: { en: EditSegment[]; zh: EditSegment[] } } {
+  const suffix = (side: 'en' | 'zh'): InlineRun => {
+    const text = side === 'en' ? ` (${total} ${total === 1 ? 'mark' : 'marks'})` : `（${total}分）`;
+    const last = [...authored[side]].reverse().find((run) => run.text.trim() !== '');
+    if (!last) return { text };
+    const run: InlineRun = { ...last, text };
+    delete run.vertAlign;
+    delete run.fraction;
+    return run;
+  };
+  const en = suffix('en');
+  const zh = suffix('zh');
+  return {
+    text: { en: [...authored.en, en], zh: [...authored.zh, zh] },
+    segments: {
+      en: [{ edit, value: authored }, { runs: [en] }],
+      zh: [{ edit, value: authored }, { runs: [zh] }],
+    },
+  };
+}
+
+/**
  * Expand a layout element into IR nodes.
  *
  * `first` suppresses a heading's leading blank line when nothing precedes it — a gap
@@ -760,6 +1009,8 @@ function renderLayoutElement(
   questionTotal = 0,
   /** A stimulus's derived range and spacing, computed by the walker. */
   stimulus?: StimulusRender,
+  /** `Worksheet.sectionHeadingSize`: a section's size when it sets none (absent = the style's). */
+  sectionHeadingSize?: number,
 ): RenderNode[] {
   switch (element.kind) {
     // A section heading and a free heading render identically; they differ only in
@@ -772,19 +1023,19 @@ function renderLayoutElement(
       // restart-bearing element. Opt-in and appended at render, never stored, for the
       // reason partHeader's is: a stored total goes stale on the next re-mark.
       const showMarks = element.kind === 'section' && element.showMarks;
-      const withMarks = (side: 'en' | 'zh') => {
-        const suffix = side === 'en' ? ` (${sectionTotal} marks)` : `（${sectionTotal}分）`;
-        return [...element.text[side], { text: suffix }];
-      };
+      const edit: EditTarget = { kind: 'layoutText', elementId: element.id };
       return withLeadingGap(
         [
           {
             kind: 'text',
             style: 'Section Heading',
-            text: showMarks ? { en: withMarks('en'), zh: withMarks('zh') } : element.text,
+            ...(showMarks ? markedHeading(element.text, sectionTotal, edit) : { text: element.text }),
             keepNext: true,
-            format: element.format,
-            edit: { kind: 'layoutText', elementId: element.id },
+            format:
+              element.kind === 'section' && sectionHeadingSize !== undefined
+                ? { fontSize: sectionHeadingSize, ...element.format }
+                : element.format,
+            edit,
           },
         ],
         first ? 0 : ITEM_GAP_LINES,
@@ -847,7 +1098,7 @@ function renderLayoutElement(
         },
       ];
       pushGap(nodes);
-      renderContentBlocks(nodes, element.blocks, 'Body');
+      renderContentBlocks(nodes, element.blocks, 'Body', { language: stimulus?.language });
       const kept = stimulus?.keepWhole ? keepQuestionWhole(nodes) : nodes;
       return withLeadingGap(kept, stimulus?.gapLines ?? (first ? 0 : ITEM_GAP_LINES));
     }
@@ -873,23 +1124,18 @@ function renderLayoutElement(
     case 'partHeader': {
       // The "(19 marks)" suffix is appended to the authored text rather than stored
       // with it, so editing the header never captures a stale total.
-      const withMarks = (side: 'en' | 'zh') => {
-        const authored = element.text[side];
-        if (element.showMarks === false) return authored;
-        const suffix = side === 'en' ? ` (${sectionTotal} marks)` : `（${sectionTotal}分）`;
-        return [...authored, { text: suffix }];
-      };
+      const edit: EditTarget = { kind: 'layoutText', elementId: element.id };
       return withLeadingGap(
         [
           {
             kind: 'text',
             style: 'Section Heading',
-            text: element.showMarks === false
-              ? element.text
-              : { en: withMarks('en'), zh: withMarks('zh') },
+            ...(element.showMarks === false
+              ? { text: element.text }
+              : markedHeading(element.text, sectionTotal, edit)),
             keepNext: true,
             format: element.format,
-            edit: { kind: 'layoutText', elementId: element.id },
+            edit,
           },
         ],
         first ? 0 : ITEM_GAP_LINES,

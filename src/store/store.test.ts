@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { questionMarks } from '@/model/marks';
 import {
   createAnswerLinesElement,
@@ -9,6 +9,8 @@ import {
   resolveFlow,
   MIN_ANSWER_LINES,
   MIN_SPACER_PT,
+  createSectionElement,
+  flowOf,
 } from '@/model/flow';
 import { computeNumbering } from '@/model/numbering';
 import { createWorksheetFrom } from '@/model/newWorksheet';
@@ -25,7 +27,15 @@ import type { TranslationWrite } from '@/model/textSlots';
 import { mapWorksheetTexts } from '@/model/textWalk';
 import { createWorksheet } from '@/model/factories';
 import { questionIdOwners } from '@/model/lineage';
-import type { DiagramBlock, McqQuestion, Question, StructuredQuestion, TableBlock, Worksheet } from '@/model/types';
+import type {
+  DiagramBlock,
+  McqQuestion,
+  Question,
+  StructuredQuestion,
+  TableBlock,
+  Worksheet,
+  LayoutElement,
+} from '@/model/types';
 import { buildAcceptanceWorksheet, withFlow } from '@/test/fixtures';
 import { richMcq, richStructured } from '@/test/idFixture';
 import { buildTranslateFixture } from '@/test/translateFixture';
@@ -39,6 +49,8 @@ import {
   unanchoredQuestionSectionLabel,
   useWorksheetStore,
 } from './worksheetStore';
+import { choiceQuestion, partsQuestion } from '@/library/testKit';
+import { sectionSpans } from '@/model/sectionFit';
 
 const store = () => useWorksheetStore.getState();
 
@@ -51,6 +63,8 @@ beforeEach(() => {
     selectedQuestionId: undefined,
     insertAnchorId: undefined,
     insertMenuRequest: 0,
+    selectedElementId: undefined,
+    elementSelectRequest: undefined,
     dirty: false,
   });
 });
@@ -107,6 +121,54 @@ describe('undo/redo (§10, §11.13)', () => {
     expect(store().worksheet).toBe(snapshot);
     store().redo();
     expect(store().worksheet).toBe(snapshot);
+  });
+
+  describe('typing on one field', () => {
+    afterEach(() => vi.useRealTimers());
+    const stemOf = () => {
+      const question = store().worksheet.questions.find((q) => q.type === 'structured') as StructuredQuestion;
+      return { kind: 'blockText', blockId: question.blocks[0].id } as const;
+    };
+    const typed = (target: ReturnType<typeof stemOf>) => plain(textOfTarget(store().worksheet, target)?.en);
+    const type = (target: ReturnType<typeof stemOf>, text: string) =>
+      store().applyEdit(target, bi(text, '題幹'));
+
+    it('is one undo step per run of keystrokes, not one per character', () => {
+      vi.useFakeTimers();
+      const target = stemOf();
+      const before = typed(target);
+      type(target, 'a');
+      vi.advanceTimersByTime(200);
+      type(target, 'ab');
+      vi.advanceTimersByTime(200);
+      type(target, 'abc');
+      store().undo();
+      expect(typed(target)).toBe(before);
+      store().redo();
+      expect(typed(target)).toBe('abc');
+    });
+
+    it('starts a new step after a pause, another field or another edit', () => {
+      vi.useFakeTimers();
+      const target = stemOf();
+      const before = typed(target);
+      type(target, 'one');
+      vi.advanceTimersByTime(1500);
+      type(target, 'one two');
+      store().undo();
+      expect(typed(target)).toBe('one');
+
+      type(target, 'one 3');
+      store().updateWorksheet({ title: bi('T', '題') });
+      type(target, 'one 34');
+      store().undo();
+      expect(typed(target)).toBe('one 3');
+      store().undo();
+      store().undo();
+      expect(typed(target)).toBe('one');
+      store().undo();
+      expect(typed(target)).toBe(before);
+    });
   });
 
   it('treats loading a document as a fresh history, not an undoable edit', () => {
@@ -786,6 +848,25 @@ describe('page 1 can be built first (§ page 1 can differ)', () => {
  * other than where the rail said costs a teacher an undo and a hunt through the
  * document, and nothing on screen explains it.
  */
+describe('asking the page to select an element (k-0818, u-2169)', () => {
+  it('is a new event every time, even for the same id, and never touches the document', () => {
+    const before = store().worksheet;
+    store().requestElementSelect('b1');
+    const first = store().elementSelectRequest;
+    store().requestElementSelect('b1');
+    const second = store().elementSelectRequest;
+    expect(first?.id).toBe('b1');
+    expect(second?.id).toBe('b1');
+    expect(second).not.toBe(first);
+    expect(second!.n).toBeGreaterThan(first!.n);
+    // A request, not a selection: the page owns that, and mirrors it back.
+    expect(store().selectedElementId).toBeUndefined();
+    expect(store().worksheet).toBe(before);
+    expect(store().dirty).toBe(false);
+    expect(store().past).toHaveLength(0);
+  });
+});
+
 describe('insertion anchor (§where things land)', () => {
   const flowIds = () => resolveFlow(store().worksheet).map((item) => item.id);
 
@@ -1386,5 +1467,56 @@ describe('adoptSavedElsewhere (a second tab saved this paper)', () => {
     const state = useWorksheetStore.getState();
     store().adoptSavedElsewhere((doc) => doc);
     expect(useWorksheetStore.getState()).toBe(state);
+  });
+});
+
+/** A document of section markers and questions, in the order given. */
+function doc(items: Array<LayoutElement | Question>): Worksheet {
+  const base = createWorksheetFrom({ documentType: 'classroom', sections: false, seedSample: false });
+  const layout = items.filter((item): item is LayoutElement => 'kind' in item);
+  const questions = items.filter((item): item is Question => !('kind' in item));
+  return {
+    ...base,
+    layout,
+    questions,
+    flow: items.map((item) => ('kind' in item ? { type: 'layout' as const, id: item.id } : { type: 'question' as const, id: item.id })),
+  };
+}
+const fits = (worksheet: Worksheet) => sectionSpans(worksheet, flowOf(worksheet)).map((span) => span.fits);
+
+describe('sectionSpans', () => {
+  it('reads the new classroom worksheet’s headings, in either language', () => {
+    const worksheet = createWorksheetFrom({ documentType: 'classroom', seedSample: false });
+    const [mcq, structured] = [choiceQuestion('x'), partsQuestion('y')].map((q) => q.type);
+    expect(fits(worksheet)).toEqual([mcq, structured]);
+    const zhOnly = doc([
+      createSectionElement(bi('', '甲部：多項選擇題')),
+      createSectionElement(bi('', '乙部：結構性問題')),
+    ]);
+    expect(fits(zhOnly)).toEqual([mcq, structured]);
+  });
+
+  it('spans each marker to the next', () => {
+    const q = choiceQuestion('x');
+    const worksheet = doc([createSectionElement(bi('One', '')), q, createSectionElement(bi('Two', ''))]);
+    expect(sectionSpans(worksheet, flowOf(worksheet)).map(({ start, end }) => [start, end])).toEqual([[0, 2], [2, 3]]);
+  });
+
+  it('lets what a section holds outrank its heading, and a mix fit nothing', () => {
+    const mcqHeading = createSectionElement(bi('Section A: Multiple Choice', ''));
+    const structuredHeading = createSectionElement(bi('Section B: Structured Questions', ''));
+    const worksheet = doc([mcqHeading, structuredHeading, choiceQuestion('a'), choiceQuestion('b')]);
+    const mcq = choiceQuestion('x').type;
+    expect(fits(worksheet)).toEqual([mcq, mcq]);
+    const mixed = doc([structuredHeading, choiceQuestion('a'), partsQuestion('b')]);
+    expect(fits(mixed)).toEqual([undefined]);
+  });
+
+  it('fits nothing to a heading that names no type, or two', () => {
+    const worksheet = doc([
+      createSectionElement(bi('Section A', '')),
+      createSectionElement(bi('Multiple choice and structured questions', '')),
+    ]);
+    expect(fits(worksheet)).toEqual([undefined, undefined]);
   });
 });

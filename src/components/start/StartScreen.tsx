@@ -6,54 +6,85 @@ import {
   chooseSaveTarget,
   exportsFolder,
   isDesktop,
+  openExternal,
   openFolder,
   pickFile,
-  readDroppedFile,
+  pickFiles,
   revealFile,
   revealLabel,
-  subscribeToFileDrops,
   ZIP_FILTERS,
 } from '@/platform';
+import { SUPPORT_URL } from '@/platform/links';
 import { Dialog } from '@/components/ui/Dialog';
+import { useNotices } from '@/components/ui/NoticeLayer';
+import { useNoticeStore } from '@/store/notices';
 import { AppMark } from '@/components/ui/AppMark';
 import { ScrollEdgeHints } from '@/components/ui/ScrollEdgeHints';
 import { useScrollEdges } from '@/components/ui/scrollEdges';
-import { ArchiveIcon, BankIcon, DiagramIcon, FolderIcon, FolderOpenIcon, PlusIcon, SheetIcon } from '@/components/ui/icons';
+import { ArchiveIcon, BankIcon, DiagramIcon, FolderIcon, FolderOpenIcon, ImportIcon, PastPaperIcon, PlusIcon, SheetIcon, SparkleIcon } from '@/components/ui/icons';
+import { createSamplePaper } from '@/model/samplePaper';
+import { paperLanguage } from '@/settings/paperLanguage';
+import { sideOf } from '@/i18n/catalogue';
 import type { MenuItem } from '@/components/ui/Menu';
 import { VersionLine } from '@/components/editor/UpdateBanner';
 import { FeedbackDialog } from '@/components/feedback/FeedbackDialog';
 import { WhatsNewDialog, WhatsNewOnLaunch } from '@/components/whatsNew/WhatsNewDialog';
 import { describeDocument } from '@/feedback/feedback';
 import { uiLanguage, useMessages } from '@/i18n/language';
-import { FileDashboard, type DocumentActions, type FolderActions } from './FileDashboard';
+import { FileDashboard, type DocumentActions, type FolderActions, type SetActions } from './FileDashboard';
+import { AddPapersDialog, AddToSetDialog, DuplicateSetDialog, MakeSetDialog } from './SetDialogs';
+import { SetDetailsDialog } from './SetDetailsDialog';
+import { SET_DETAILS_MESSAGES } from './SetDetailsDialog.messages';
+import { withSetName } from '@/model/paperSet';
+import { duplicateSetPapers } from '@/model/duplicateSet';
+import { isNewerThanBuild } from '@/model/migrations';
+import { withDetails } from '@/model/setDetails';
+import { SET_MESSAGES } from './sets.messages';
 import { readDashboardFolder, writeDashboardFolder } from './dashboard';
 import { START_PANEL_MESSAGES } from './messages';
-import { START_SCREEN_MESSAGES } from './screen.messages';
+import { NEW_FORM_MESSAGES, START_SCREEN_MESSAGES } from './screen.messages';
 import { restoreNotice } from './restoreNotice';
 import {
   DROP_REJECTED_MS,
   droppedKind,
-  fileNameOf,
   importSummary,
-  overlayFor,
+  PAPER_ACCEPT,
+  PICTURE_EXTENSIONS,
   planDrop,
   type DropOverlay,
   type ImportCounts,
 } from './fileDrop';
 import { NEW_WORKSHEET_FORM_ID, NewWorksheetForm } from './NewWorksheetForm';
 import { useBankReturn } from '@/components/bank/page/bankReturn';
+import { DEFAULT_FILTERS } from '@/components/bank/page/bankPage';
+import { LazyImportDialog } from '@/components/import/ImportHost';
+import type { ImportFile } from '@/components/import/ImportDialog';
 import { QuestionBankScreen } from '@/components/bank/page/QuestionBankScreen';
+import { PastPaperScreen } from '@/components/pastpapers/PastPaperScreen';
+import { PAST_PAPER_MESSAGES } from '@/components/pastpapers/messages';
+import { PAST_PAPER_SETTINGS, sourceUrl } from '@/pastpapers/config';
+import { QuestionStudioScreen } from '@/components/studio/QuestionStudioScreen';
+import { QUESTION_STUDIO_MESSAGES } from '@/components/studio/messages';
+import { writeLikeThis } from '@/components/studio/openStudio';
+import type { PastPaperItem } from '@/pastpapers/pack';
+import type { SourceQuestion } from '@/questionStudio/types';
+import { applyTrialRequest, useStudioTrial } from '@/questionStudio/trial';
+import { notify } from '@/store/notices';
+import { usePastPaperBank } from '@/pastpapers/bank';
+import { useSettings } from '@/settings/store';
 import { GraphsScreen, useGraphCount } from '@/components/graphs/GraphsScreen';
 import { placeGraphInOpenDocument } from '@/components/graphs/placeGraph';
 import { useBank } from '@/library/useBank';
 import { reloadPatterns } from '@/library/usePatterns';
 import { RenameDialog, renameWorksheet } from './RenameDialog';
 import { TrashList } from './TrashList';
+import { KeepFailedError, TrashDialog, trashKeeping, type KeepChoice } from './TrashDialog';
+import { questionsLeavingBank } from '@/library/leavingBank';
 import { readLastKind } from './startKinds';
 import { WelcomeDesk } from './WelcomeDesk';
 import { newId } from '@/model/factories';
 import type { DocumentType } from '@/model/newWorksheet';
-import type { LanguageMode, Worksheet } from '@/model/types';
+import type { LanguageMode, Question, Worksheet } from '@/model/types';
 import {
   downloadWorksheetFile,
   duplicateWorksheet,
@@ -72,12 +103,22 @@ import {
   folderOf,
   sortedFolders,
   updateFolders,
+  addToSet,
+  leaveSet,
+  makeSet,
+  changeSetMembers,
+  setGroups,
+  summarySet,
   type Folder,
   type FolderState,
+  compareMembers,
+  type SetChangeResult,
+  type SetGroup,
   type TrashedSummary,
   type WorksheetSummary,
 } from '@/storage';
 import { backupFileName } from '@/storage/backupName';
+import { whileSyncPaused } from '@/sync/syncPause';
 import {
   copyAssignment,
   createFolder,
@@ -86,6 +127,8 @@ import {
   renameFolder,
 } from '@/storage/folders';
 import { SettingsButton } from '@/components/settings/SettingsButton';
+import { useAppDialogs } from '@/store/appDialogs';
+import { useSyncNoFolder } from '@/sync/syncView';
 
 /** A dropped file from either source: a browser `File`, or a desktop path. */
 type Dropped = { name: string; type?: string; read: () => Promise<Uint8Array | Blob> };
@@ -96,9 +139,15 @@ async function textOf(data: Uint8Array | Blob): Promise<string> {
 
 /** The folder-name dialog: a new folder (optionally filing one document into it), or a rename. */
 type Naming = { folder?: Folder; fileDoc?: WorksheetSummary };
+/** The start screen's views beside its documents; the studio only while its trial is on. */
+type StartView = 'home' | 'bank' | 'pastpapers' | 'graphs' | 'studio';
+
+/** The start screen's one result notice and one failure notice: each new one replaces its own. */
+const START_RESULT = 'start-result';
+const START_ERROR = 'start-error';
 
 /** A result worth reading: backup written, backup restored, document restored. */
-type Notice = {
+type Result = {
   message: string;
   /** Per-file lines — what was unreadable or did not fit. */
   details?: string[];
@@ -130,15 +179,48 @@ export function StartScreen({
   const [summaries, setSummaries] = useState<WorksheetSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [creating, setCreating] = useState<DocumentType | undefined>();
-  const [error, setError] = useState<string | undefined>();
   const [renaming, setRenaming] = useState<WorksheetSummary | undefined>();
   const [renameError, setRenameError] = useState<string | undefined>();
   const [confirmingDelete, setConfirmingDelete] = useState<WorksheetSummary | undefined>();
+  // Its questions saved nowhere else (undefined while worked out), and what to do with them.
+  const [leaving, setLeaving] = useState<{ id: string; questions: Question[] }>();
+  const [keepChoice, setKeepChoice] = useState<KeepChoice>('keep');
   const [trashRows, setTrashRows] = useState<TrashedSummary[]>([]);
   const [showingTrash, setShowingTrash] = useState(false);
   const [confirmingPurge, setConfirmingPurge] = useState<TrashedSummary | undefined>();
   const [confirmingEmpty, setConfirmingEmpty] = useState(false);
-  const [notice, setNotice] = useState<Notice | undefined>();
+  // Results and failures go to the app's notice stack, never into the screen's flow.
+  const notices = useNotices();
+  // "Open a sample paper": a fresh, filled copy each time, opened as a new document (k-0201).
+  const openSample = () => onOpen(createSamplePaper(sideOf(uiLanguage())), paperLanguage());
+  // The graph count re-reads after each result (a restore may have brought graphs).
+  const [lastResult, setLastResult] = useState('');
+  const setNotice = useCallback(
+    (result?: Result) => {
+      if (!result) {
+        notices.dismiss(START_RESULT);
+        return;
+      }
+      const details = result.details ?? [];
+      setLastResult(result.message);
+      notices.notify({
+        id: START_RESULT,
+        // A list of what was skipped stays until closed: it may be the only record of it.
+        tone: details.length > 0 ? 'warning' : 'success',
+        body: result.message,
+        details: details.length > 8 ? [...details.slice(0, 8), t.andMore(details.length - 8)] : details,
+        actions: result.action ? [result.action] : undefined,
+      });
+    },
+    [notices, t],
+  );
+  const setError = useCallback(
+    (message?: string) => {
+      if (message === undefined) notices.dismiss(START_ERROR);
+      else notices.notify({ id: START_ERROR, tone: 'error', body: message });
+    },
+    [notices],
+  );
   const [busy, setBusy] = useState<'backup' | 'restore' | undefined>();
   const [dropOverlay, setDropOverlay] = useState<DropOverlay>();
   const [feedback, setFeedback] = useState(false);
@@ -147,51 +229,70 @@ export function StartScreen({
   const [folderId, setFolderId] = useState<string | undefined>(readDashboardFolder);
   const [naming, setNaming] = useState<Naming | undefined>();
   const [moving, setMoving] = useState<WorksheetSummary | undefined>();
+  // The open paper-set dialog (k-0299), if any.
+  const [setDialog, setSetDialog] = useState<
+    | { kind: 'make' | 'add'; summary: WorksheetSummary }
+    | { kind: 'addPapers'; group: SetGroup }
+    | { kind: 'details' | 'duplicate'; group: SetGroup; papers: Worksheet[] }
+    | undefined
+  >();
+  const dm = useMessages(SET_DETAILS_MESSAGES);
+  const sm = useMessages(SET_MESSAGES);
+  const nf = useMessages(NEW_FORM_MESSAGES);
+  // The New worksheet form will make a mock set (k-0311): its button says so.
+  const [creatingSet, setCreatingSet] = useState(false);
   const [deletingFolder, setDeletingFolder] = useState<Folder | undefined>();
   // The Question bank replaces this screen's view the way opening a document replaces
   // it; ← Home comes back. Session state: the app always opens on the documents.
   // Back from a worksheet opened from a bank question: straight into the bank.
-  const [view, setView] = useState<'home' | 'bank' | 'graphs'>(() => (useBankReturn.getState().saved ? 'bank' : 'home'));
-  const { groups: bankGroups } = useBank();
-  const graphTotal = useGraphCount(`${view}:${notice?.message ?? ''}`);
+  const [view, setView] = useState<StartView>(() => (useBankReturn.getState().saved ? 'bank' : 'home'));
+  const { groups: bankGroups, rows: bankRows, status: bankStatus } = useBank();
+  const graphTotal = useGraphCount(`${view}:${lastResult}`);
+  const pm = useMessages(PAST_PAPER_MESSAGES);
+  const [pastPaperSettings] = useSettings(PAST_PAPER_SETTINGS);
+  const pastPapersOn = sourceUrl(pastPaperSettings) !== undefined;
+  const pastPaperTotal = usePastPaperBank((state) => state.manifest?.questions);
+  // The Question studio is a trial (k-0499): shown in a develop build, hidden in a release build (`?studio=trial` / `?studio=off` set it here).
+  const qs = useMessages(QUESTION_STUDIO_MESSAGES);
+  const studioOn = useStudioTrial();
+  useEffect(() => {
+    applyTrialRequest();
+  }, []);
+  // "✦ Write like this" on a bank question: it becomes the studio's example, and the studio opens.
+  const writeLike = studioOn
+    ? (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => {
+        if (writeLikeThis(source, keyPoint, item) === 'full') notify({ id: 'studio-full', tone: 'info', body: qs.writeLikeFull });
+        showView('studio');
+      }
+    : undefined;
   const closeFeedback = useCallback(() => setFeedback(false), []);
   // First launch, or everything deleted: the desk welcomes instead of listing. Never
   // while storage is still being read, so a returning teacher sees no flash of it.
   const empty = loaded && summaries.length === 0;
+  // Only ever true on desktop: the sync controller is what reads the location.
+  const noFolder = useSyncNoFolder();
   // A plain result ("Topics saved.") is done once the teacher moves on. One listing files
   // stays until dismissed, like an error: it may be the only record of what was skipped.
-  const clearPassingNotice = useCallback(
-    () => setNotice((current) => (current && !current.details?.length ? undefined : current)),
-    [],
-  );
-  const showView = (next: 'home' | 'bank' | 'graphs') => {
+  const clearPassingNotice = useCallback(() => {
+    const current = useNoticeStore.getState().notices.find((n) => n.id === START_RESULT);
+    if (current && !current.details?.length) notices.dismiss(START_RESULT);
+  }, [notices]);
+  const showView = (next: StartView) => {
     clearPassingNotice();
     setView(next);
   };
   const [whatsNew, setWhatsNew] = useState(false);
   const closeWhatsNew = useCallback(() => setWhatsNew(false), []);
   const fileInput = useRef<HTMLInputElement>(null);
+  const paperInput = useRef<HTMLInputElement>(null);
+  // Import from Word or PDF: the files being read and reviewed; new ones replace the dialog.
+  const [importing, setImporting] = useState<{ files: ImportFile[]; key: number }>();
+  const startImport = (files: ImportFile[]) => {
+    if (files.length > 0) setImporting({ files, key: Date.now() });
+  };
   const backupInput = useRef<HTMLInputElement>(null);
   const { ref: asideRef, edges: asideEdges } = useScrollEdges<HTMLElement>();
   const rejectTimer = useRef<number | undefined>(undefined);
-  const handleDropRef = useRef<(files: Dropped[]) => Promise<void>>(async () => undefined);
-
-  // Desktop: files from Finder/Explorer arrive as the shell's native drag event, never as
-  // HTML5 `drop` (§Desktop shell, `dragDropEnabled`). Only while this screen is up — the
-  // editor ignores a dropped file, as it does on the web.
-  useEffect(() => {
-    if (!isDesktop()) return;
-    return subscribeToFileDrops((event) => {
-      if (event.type === 'drop') {
-        void handleDropRef.current(
-          event.paths.map((path) => ({ name: fileNameOf(path), read: () => readDroppedFile(path) })),
-        );
-        return;
-      }
-      if (event.type === 'enter') window.clearTimeout(rejectTimer.current);
-      setDropOverlay((current) => overlayFor(event, current));
-    });
-  }, []);
 
   // One after the other, not in parallel: `listTrash` purges expired documents and
   // may write, and the two lists must describe the same moment.
@@ -229,7 +330,12 @@ export function StartScreen({
   const openSaved = async (id: string, then?: () => void) => {
     setError(undefined);
     try {
-      const worksheet = await worksheetStore.load(id);
+      // Read and opened with sync held: a download between the two would be saved over.
+      const worksheet = await whileSyncPaused(async () => {
+        const loaded = await worksheetStore.load(id);
+        if (loaded) onOpen(loaded);
+        return loaded;
+      });
       if (!worksheet) {
         // The index and the documents are separate keys, so an entry can outlive what it
         // names — a half-finished `clear`, or storage evicted under quota pressure.
@@ -239,7 +345,6 @@ export function StartScreen({
         await refresh();
         return;
       }
-      onOpen(worksheet);
       then?.();
     } catch {
       setError(t.couldNotOpen);
@@ -261,11 +366,92 @@ export function StartScreen({
     // Saved, not opened. Duplicating is a filing action — the teacher is looking at a
     // list and making a copy to work on *later*; opening it would take the screen away
     // from the list they are still using.
-    const copy = duplicateWorksheet(worksheet, newId());
+    const copy = duplicateWorksheet(worksheet, newId(), uiLanguage());
     await worksheetStore.save(copy);
     // The copy sits beside its original, folder included.
     await refile((state) => copyAssignment(state, summary.id, copy.id));
     await refresh();
+    // It does not join the original's set (k-0299): said, since the copy lands outside the frame.
+    const set = summarySet(summary);
+    if (set) setNotice({ message: sm.copyLeftSet(set.name.trim() || sm.untitledSet) });
+  };
+
+  /**
+   * Duplicate set (step C): every paper copied into a new set, saved (not opened), each copy
+   * filed beside its original. A paper a newer version saved is not copied (this build would
+   * downgrade it); it is counted with the ones that could not be written.
+   */
+  const duplicateSet = async (papers: Worksheet[], name: string, bumpYear: boolean) => {
+    setError(undefined);
+    const copyable = papers.filter((paper) => !isNewerThanBuild(paper));
+    const copies = duplicateSetPapers(copyable, {
+      set: { id: newId(), name },
+      bumpYear,
+      lang: uiLanguage(),
+      newId,
+    });
+    let failed = papers.length - copyable.length;
+    const saved: Array<{ from: string; to: string }> = [];
+    await whileSyncPaused(async () => {
+      for (const [index, copy] of copies.entries()) {
+        try {
+          await worksheetStore.save(copy);
+          saved.push({ from: copyable[index].id, to: copy.id });
+        } catch {
+          failed += 1;
+        }
+      }
+    });
+    if (saved.length > 0) {
+      await refile((state) => saved.reduce((next, { from, to }) => copyAssignment(next, from, to), state));
+    }
+    await refresh();
+    if (failed > 0) setError(sm.duplicateFailed(failed));
+    if (saved.length > 0) setNotice({ message: sm.duplicated(name, saved.length) });
+  };
+
+  /** Write a set change to every paper it names, then say what could not be written. */
+  const changeSets = async (change: Promise<SetChangeResult>): Promise<number> => {
+    setError(undefined);
+    let failed = 0;
+    try {
+      failed = (await whileSyncPaused(() => change)).failed.length;
+    } catch {
+      failed = 1;
+    }
+    await refresh();
+    if (failed > 0) setError(sm.changeFailed(failed));
+    return failed;
+  };
+
+  const setActions: SetActions = {
+    details: (group) =>
+      void (async () => {
+        // Every member read first: the dialog compares them (where they disagree).
+        const papers = await Promise.all(group.members.map((row) => worksheetStore.load(row.id).catch(() => undefined)));
+        const loaded = papers.filter((paper): paper is Worksheet => !!paper);
+        if (loaded.length === 0) {
+          setError(sm.detailsRead);
+          return;
+        }
+        if (loaded.length < papers.length) setError(sm.detailsRead);
+        setSetDialog({ kind: 'details', group, papers: loaded });
+      })(),
+    addPapers: (group) => setSetDialog({ kind: 'addPapers', group }),
+    duplicate: (group) =>
+      void (async () => {
+        // In set order, so the copies list as the originals do.
+        const rows = [...group.members].sort(compareMembers);
+        const papers = await Promise.all(rows.map((row) => worksheetStore.load(row.id).catch(() => undefined)));
+        const loaded = papers.filter((paper): paper is Worksheet => !!paper);
+        if (loaded.length === 0) {
+          setError(sm.detailsRead);
+          return;
+        }
+        if (loaded.length < papers.length) setError(sm.detailsRead);
+        setSetDialog({ kind: 'duplicate', group, papers: loaded });
+      })(),
+    ungroup: (group) => void changeSets(leaveSet(worksheetStore, group.members.map((row) => row.id))),
   };
 
   /** Every folder change reads what is stored now, changes it, writes it back. */
@@ -337,12 +523,53 @@ export function StartScreen({
     }
   };
 
-  const moveToTrash = async (summary: WorksheetSummary) => {
+  /** Import from Word or PDF…: the native open sheet on desktop, the file input on the web. */
+  const choosePaper = async () => {
+    if (!isDesktop()) {
+      paperInput.current?.click();
+      return;
+    }
+    try {
+      const picked = await pickFiles([{ name: t.paperFilterName, extensions: ['docx', 'pdf', 'doc', ...PICTURE_EXTENSIONS] }]);
+      startImport(picked.map((file) => ({ name: file.name, read: async () => toBuffer(await file.read()) })));
+    } catch {
+      setError(t.couldNotOpenFile);
+    }
+  };
+
+  /**
+   * 題庫 only: the bank opens on its Untagged questions (tag as you go), at the first one
+   * added, with the ones added listed first in the file's order (`roots`, never empty).
+   */
+  const showAdded = (roots: string[]) => {
+    useBankReturn.getState().set({
+      level: { kind: 'untagged' },
+      filters: DEFAULT_FILTERS,
+      ...(roots[0] ? { tagRoot: roots[0], tagFirst: roots } : {}),
+    });
+    void refresh();
+    showView('bank');
+  };
+
+  /** Move to Trash?: opens at once, then works out which of its questions only it holds. */
+  const askToTrash = (summary: WorksheetSummary) => {
+    setConfirmingDelete(summary);
+    setLeaving(undefined);
+    setKeepChoice('keep');
+    // Once ready, the index narrows which documents are read; until then, every one is.
+    const rows = bankStatus.state === 'ready' ? bankRows : undefined;
+    const found = questionsLeavingBank(summary.id, worksheetStore, rows).catch(() => []);
+    void found.then((questions) => setLeaving({ id: summary.id, questions }));
+  };
+
+  /** `keep`: questions the 題庫 keeps first; a failed keep leaves the worksheet where it is. */
+  const moveToTrash = async (summary: WorksheetSummary, keep: readonly Question[]) => {
     setError(undefined);
     try {
-      await worksheetStore.trash(summary.id);
-    } catch {
-      setError(t.trashFailed);
+      const kept = await trashKeeping(worksheetStore, summary.id, keep);
+      if (kept > 0) setNotice({ message: t.trashedKept(kept) });
+    } catch (cause) {
+      setError(cause instanceof KeepFailedError ? t.keepFailed : t.trashFailed);
     }
     await refresh();
   };
@@ -456,8 +683,9 @@ export function StartScreen({
   };
 
   /**
-   * One drop, from the page (web) or the shell (desktop): a single `.json` opens, a single
-   * `.zip` restores, several are imported into saved documents without opening any.
+   * One drop: a single `.json` opens, a single `.zip` restores, several are imported into
+   * saved documents without opening any. The page's own `drop` event, in the browser and in
+   * the desktop shell alike (its native drag handler is off, `dragDropEnabled`).
    */
   const handleDrop = async (files: Dropped[]) => {
     const plan = planDrop(files, (file) => droppedKind(file.name, file.type));
@@ -466,6 +694,10 @@ export function StartScreen({
       return;
     }
     setDropOverlay(undefined);
+    if (plan.kind === 'papers') {
+      startImport(plan.files.map((file) => ({ name: file.name, read: async () => toBuffer(await file.read()) })));
+      return;
+    }
     if (plan.kind === 'import') {
       await importDropped(plan.worksheets, plan.backups, plan.ignored);
       return;
@@ -558,11 +790,6 @@ export function StartScreen({
     }
   };
 
-  // The effect below subscribes once; it reaches this render's handler through the ref.
-  useEffect(() => {
-    handleDropRef.current = handleDrop;
-  });
-
   const showFolder = (failure: string, locate: () => Promise<string | undefined>) => () =>
     void (async () => {
       try {
@@ -626,7 +853,10 @@ export function StartScreen({
           })()
       : undefined,
     move: setMoving,
-    remove: setConfirmingDelete,
+    remove: askToTrash,
+    makeSet: (summary) => setSetDialog({ kind: 'make', summary }),
+    addToSet: (summary) => setSetDialog({ kind: 'add', summary }),
+    leaveSet: (summary) => void changeSets(leaveSet(worksheetStore, [summary.id])),
   };
 
   return (
@@ -635,9 +865,9 @@ export function StartScreen({
       onDragOver={(event) => {
         // A .json worksheet dropped anywhere on this screen opens it. The whole surface
         // is the target rather than a marked-out zone: this screen has nothing else a
-        // drop could mean, and a small rectangle is a thing to aim at for no reason.
-        // Web only: the desktop webview delivers no HTML5 file drags (the effect above).
-        if (!event.dataTransfer.types.includes('Files')) return;
+        // drop could mean, and a small rectangle is a thing to aim at for no reason. Not
+        // while Send feedback is open: it takes a dropped screenshot itself.
+        if (feedback || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         if (dropOverlay !== 'hint') {
           window.clearTimeout(rejectTimer.current);
@@ -651,7 +881,7 @@ export function StartScreen({
         setDropOverlay(undefined);
       }}
       onDrop={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (feedback || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setDropOverlay(undefined);
         void handleDrop(
@@ -669,7 +899,21 @@ export function StartScreen({
         documents already on it. The panel runs the full height like the editor's own
         rail, so the screen reads as the same room as the tool it opens.
       */}
-      {view === 'graphs' ? (
+      {view === 'studio' && studioOn ? (
+        <div className="min-h-0 min-w-0 flex-1">
+          <QuestionStudioScreen
+            summaries={summaries}
+            settings={<SettingsButton separated />}
+            onHome={() => showView('home')}
+            onOpenWorksheet={(worksheet, language) => onOpen(worksheet, language)}
+            onOpenDocument={(id, then) => void openSaved(id, then)}
+            onError={(message) => {
+              setNotice(undefined);
+              setError(message);
+            }}
+          />
+        </div>
+      ) : view === 'graphs' ? (
         <div className="min-h-0 min-w-0 flex-1">
           <GraphsScreen
             onHome={() => showView('home')}
@@ -680,31 +924,39 @@ export function StartScreen({
             }
           />
         </div>
+      ) : view === 'pastpapers' && pastPapersOn ? (
+        <div className="min-h-0 min-w-0 flex-1">
+          <PastPaperScreen
+            summaries={summaries}
+            settings={<SettingsButton separated />}
+            onHome={() => showView('home')}
+            onOpenDocument={(id, then) => void openSaved(id, then)}
+            onOpenWorksheet={(worksheet, language) => onOpen(worksheet, language)}
+            onWriteLike={writeLike}
+            onNotice={(message) => {
+              setError(undefined);
+              setNotice({ message });
+            }}
+            onError={(message) => {
+              setNotice(undefined);
+              setError(message);
+            }}
+          />
+        </div>
       ) : view === 'bank' ? (
         <div className="min-h-0 min-w-0 flex-1">
           <QuestionBankScreen
             summaries={summaries}
             loaded={loaded}
-            banner={
-              error ? (
-                <div role="alert" className="flex animate-slide-down-in items-start gap-3 rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs text-danger-ink">
-                  <p className="min-w-0 flex-1 py-0.5">{error}</p>
-                  <Button variant="subtle" size="sm" onClick={() => setError(undefined)}>
-                    {t.dismiss}
-                  </Button>
-                </div>
-              ) : notice ? (
-                <NoticeBox notice={notice} onDismiss={() => setNotice(undefined)} flush />
-              ) : undefined
-            }
             settings={<SettingsButton separated />}
             onHome={() => {
               useBankReturn.getState().clear();
               showView('home');
             }}
             onOpenDocument={(id, then) => void openSaved(id, then)}
-            onOpenWorksheet={(worksheet) => onOpen(worksheet)}
+            onOpenWorksheet={(worksheet, language) => onOpen(worksheet, language)}
             onDocumentsChanged={() => void refresh()}
+            onWriteLike={writeLike}
             onNotice={(message) => {
               setError(undefined);
               setNotice({ message });
@@ -755,7 +1007,9 @@ export function StartScreen({
         <StartNewSection
           empty={empty}
           onCreate={() => setCreating(readLastKind())}
+          onImport={() => void choosePaper()}
           onOpenFile={() => void importFile()}
+          onOpenSample={openSample}
         />
 
         {/* What is already written, as ways *in*: each its own screen, like a document,
@@ -775,6 +1029,20 @@ export function StartScreen({
               }
               onClick={() => showView('bank')}
             />
+            {/* The Past paper bank (k-0443): a bank of its own, read-only, never mixed into
+                the teacher's 題庫. Hidden when switched off here or absent from this build. */}
+            {pastPapersOn && (
+              <StartRow
+                icon={<PastPaperIcon />}
+                title={pm.title}
+                trailing={pastPaperTotal ? pm.count(pastPaperTotal) : undefined}
+                hint={pm.hint}
+                onClick={() => showView('pastpapers')}
+              />
+            )}
+            {studioOn && (
+              <StartRow icon={<SparkleIcon size={16} />} title={qs.title} hint={qs.rowHint} onClick={() => showView('studio')} />
+            )}
             <StartRow
               icon={<DiagramIcon size={16} />}
               title={m.graphs}
@@ -809,22 +1077,15 @@ export function StartScreen({
           )}
           <TextLink onClick={() => setWhatsNew(true)}>{m.whatsNew}</TextLink>
           <TextLink onClick={() => setFeedback(true)}>{m.sendFeedback}</TextLink>
+          <TextLink onClick={() => void openExternal(SUPPORT_URL).catch(() => undefined)}>
+            {m.buyMeCoffee}
+          </TextLink>
         </div>
       </footer>
       </div>
 
       {/* The desk side: every document already on the desk, as its first page. */}
       <main className="min-h-0 flex-1 overflow-y-auto px-9 py-9 lg:py-12 xl:px-14">
-        {/* Results sit above the list: below it, a long archive scrolls them out of view. */}
-        {error && (
-          <p
-            role="alert"
-            className="mx-auto mb-5 max-w-5xl animate-slide-down-in rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs text-danger-ink"
-          >
-            {error}
-          </p>
-        )}
-        {notice && <NoticeBox notice={notice} onDismiss={() => setNotice(undefined)} />}
         {showingTrash ? (
           <TrashList
             rows={trashRows}
@@ -851,13 +1112,19 @@ export function StartScreen({
             folderId={folderId}
             onFolderChange={enterFolder}
             folderActions={folderActions}
+            setActions={setActions}
             settings={<SettingsButton separated className="hidden lg:flex" />}
+            questionRows={bankRows}
             welcome={
               <WelcomeDesk
                 onCreate={setCreating}
+                onOpenSample={openSample}
                 onOpenFile={() => void importFile()}
                 onRestore={() => void pickBackup()}
                 restoring={busy === 'restore'}
+                onOtherComputer={
+                  noFolder ? () => useAppDialogs.getState().openSettings({ section: 'storage' }) : undefined
+                }
               />
             }
           />
@@ -891,6 +1158,35 @@ export function StartScreen({
         }}
       />
 
+      <input
+        ref={paperInput}
+        type="file"
+        accept={PAPER_ACCEPT}
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          startImport([...(event.target.files ?? [])].map((file) => ({ name: file.name, read: () => file.arrayBuffer() })));
+          event.target.value = '';
+        }}
+      />
+
+      {importing && (
+        <LazyImportDialog
+          key={importing.key}
+          files={importing.files}
+          onClose={() => setImporting(undefined)}
+          onChooseAnother={() => void choosePaper()}
+          onCreated={(ids) => {
+            // Filed in the open folder, as the New worksheet form files.
+            if (folderId && folders.folders.some((f) => f.id === folderId)) {
+              void updateFolders(worksheetStore, (state) => moveToFolder(state, ids, folderId)).catch(() => undefined);
+            }
+          }}
+          onOpenDocument={onOpen}
+          onAddedToBank={(_bankId, ids) => showAdded(ids)}
+        />
+      )}
+
       {dropOverlay && (
         <div className="pointer-events-none fixed inset-0 z-40 flex animate-scrim-in items-center justify-center bg-accent/10 backdrop-blur-[1px]">
           <span
@@ -913,19 +1209,28 @@ export function StartScreen({
           title={t.newTitle}
           description={t.newDescription}
           width={640}
-          onClose={() => setCreating(undefined)}
+          onClose={() => {
+            setCreating(undefined);
+            setCreatingSet(false);
+          }}
           // Pinned outside the scrolling body, so Create stays reachable at any window
           // height. In the body it scrolled with the fields and was sliced by the panel
           // edge on a laptop screen.
           footer={
             <>
-              <Button variant="subtle" onClick={() => setCreating(undefined)}>
+              <Button
+                variant="subtle"
+                onClick={() => {
+                  setCreating(undefined);
+                  setCreatingSet(false);
+                }}
+              >
                 {t.cancel}
               </Button>
               {/* `form=` submits the form in the dialog's body across the DOM boundary,
                   so this button and Enter in any field take the identical path. */}
               <Button variant="primary" type="submit" form={NEW_WORKSHEET_FORM_ID}>
-                {t.createWorksheet}
+                {creatingSet ? nf.createSet : t.createWorksheet}
               </Button>
             </>
           }
@@ -936,18 +1241,31 @@ export function StartScreen({
           <div className="px-5 py-5">
             <NewWorksheetForm
               initialType={creating}
-              onCreate={(worksheet, language) => {
+              onMakeChange={(choice) => setCreatingSet(choice === 'set')}
+              onCreate={(worksheet, language, blank) => {
                 setCreating(undefined);
-                // Started inside a folder, it is filed there. Written before the document
-                // itself: an assignment naming nothing yet is harmless, and it is in
-                // place by the time the host saves the document.
+                setCreatingSet(false);
+                // Started inside a folder, it is filed there (a mock set's blank paper too).
+                // Written before the document itself: an assignment naming nothing yet is
+                // harmless, and it is in place by the time the host saves the document.
                 const target = folderId && folders.folders.some((f) => f.id === folderId);
+                const ids = blank ? [worksheet.id, blank.id] : [worksheet.id];
                 if (target) {
-                  void updateFolders(worksheetStore, (state) =>
-                    moveToFolder(state, [worksheet.id], folderId),
-                  ).catch(() => undefined);
+                  void updateFolders(worksheetStore, (state) => moveToFolder(state, ids, folderId)).catch(
+                    () => undefined,
+                  );
                 }
-                onOpen(worksheet, language);
+                if (!blank) {
+                  onOpen(worksheet, language);
+                  return;
+                }
+                // A mock set (k-0311): the blank paper is saved first, so the editor's set
+                // strip lists it the moment the chosen paper opens. Opened even if that save
+                // fails: the teacher's own paper must not wait on its placeholder.
+                void worksheetStore
+                  .save(blank)
+                  .catch(() => setError(sm.blankNotSaved))
+                  .finally(() => onOpen(worksheet, language));
               }}
             />
           </div>
@@ -982,6 +1300,74 @@ export function StartScreen({
             const request = naming;
             setNaming(undefined);
             void nameFolder(request, name);
+          }}
+        />
+      )}
+
+      {setDialog?.kind === 'make' && (
+        <MakeSetDialog
+          summary={setDialog.summary}
+          summaries={summaries}
+          onClose={() => setSetDialog(undefined)}
+          onDone={(name, ids) => {
+            setSetDialog(undefined);
+            void changeSets(makeSet(worksheetStore, ids, name));
+          }}
+        />
+      )}
+      {setDialog?.kind === 'add' && (
+        <AddToSetDialog
+          summary={setDialog.summary}
+          groups={[...setGroups(summaries).values()]}
+          onClose={() => setSetDialog(undefined)}
+          onDone={(group) => {
+            const docId = setDialog.summary.id;
+            setSetDialog(undefined);
+            void changeSets(addToSet(worksheetStore, docId, group));
+          }}
+        />
+      )}
+      {setDialog?.kind === 'addPapers' && (
+        <AddPapersDialog
+          group={setDialog.group}
+          summaries={summaries}
+          onClose={() => setSetDialog(undefined)}
+          onDone={(ids) => {
+            const group = setDialog.group;
+            setSetDialog(undefined);
+            void changeSets(makeSet(worksheetStore, ids, group.name, group.id));
+          }}
+        />
+      )}
+      {setDialog?.kind === 'duplicate' && (
+        <DuplicateSetDialog
+          name={setDialog.group.name}
+          papers={setDialog.papers}
+          onClose={() => setSetDialog(undefined)}
+          onDone={(name, bumpYear) => {
+            const { papers } = setDialog;
+            setSetDialog(undefined);
+            void duplicateSet(papers, name, bumpYear);
+          }}
+        />
+      )}
+      {setDialog?.kind === 'details' && (
+        <SetDetailsDialog
+          name={setDialog.group.name}
+          papers={setDialog.papers}
+          onClose={() => setSetDialog(undefined)}
+          onApply={(name, patch) => {
+            const { group, papers } = setDialog;
+            setSetDialog(undefined);
+            void changeSets(
+              changeSetMembers(
+                worksheetStore,
+                papers.map((paper) => paper.id),
+                (paper) => withSetName(withDetails(paper, patch), group.id, name),
+              ),
+            ).then((failed) => {
+              if (failed === 0) setNotice({ message: dm.applied(papers.length) });
+            });
           }}
         />
       )}
@@ -1038,32 +1424,21 @@ export function StartScreen({
       )}
 
       {confirmingDelete && (
-        <Dialog
-          title={t.trashTitle(confirmingDelete.title)}
-          width={420}
+        <TrashDialog
+          summary={confirmingDelete}
+          days={TRASH_RETENTION_DAYS}
+          leaving={leaving?.id === confirmingDelete.id ? leaving.questions.length : undefined}
+          choice={keepChoice}
+          onChoice={setKeepChoice}
           onClose={() => setConfirmingDelete(undefined)}
-          footer={
-            <>
-              <Button variant="subtle" onClick={() => setConfirmingDelete(undefined)}>
-                {t.cancel}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const summary = confirmingDelete;
-                  setConfirmingDelete(undefined);
-                  void moveToTrash(summary);
-                }}
-              >
-                {t.moveToTrash}
-              </Button>
-            </>
-          }
-        >
-          <p className="px-5 py-5 text-[13px] leading-relaxed text-ink-subtle">
-            {t.trashBody(TRASH_RETENTION_DAYS)}
-          </p>
-        </Dialog>
+          onConfirm={() => {
+            const summary = confirmingDelete;
+            // A bank's questions are only warned about, never kept elsewhere.
+            const keep = summary.kind !== 'bank' && keepChoice === 'keep' && leaving?.id === summary.id ? leaving.questions : [];
+            setConfirmingDelete(undefined);
+            void moveToTrash(summary, keep);
+          }}
+        />
       )}
 
       {confirmingPurge && (
@@ -1130,17 +1505,22 @@ export function StartScreen({
 
 /**
  * The panel's ways to start: one New worksheet button (the dialog's gallery picks the
- * type), then "Open a file…". The button stays on an empty desk; the file row does not,
+ * type), Import from Word or PDF…, then "Open a file…". The button stays on an empty desk; the file row does not,
  * since the welcome carries its own file routes.
  */
 export function StartNewSection({
   empty,
   onCreate,
+  onImport,
   onOpenFile,
+  onOpenSample,
 }: {
   empty: boolean;
   onCreate: () => void;
+  onImport: () => void;
   onOpenFile: () => void;
+  /** A filled sample paper, opened as a new document (k-0201). */
+  onOpenSample?: () => void;
 }) {
   const m = useMessages(START_PANEL_MESSAGES);
   return (
@@ -1148,6 +1528,10 @@ export function StartNewSection({
       <Button variant="primary" size="lg" className="w-full" onClick={onCreate}>
         <PlusIcon size={16} />
         {m.newWorksheet}
+      </Button>
+      <Button variant="default" size="lg" className="mt-2 w-full" onClick={onImport}>
+        <ImportIcon size={16} />
+        {m.importPaper}
       </Button>
       {!empty && (
         // Quieter than the button: one line, colour-only hover.
@@ -1163,6 +1547,23 @@ export function StartNewSection({
             {m.openFile}
           </span>
           <span className="ml-auto truncate text-[11px] text-ink-subtle">{m.openFileHint}</span>
+        </button>
+      )}
+      {onOpenSample && (
+        // As quiet as Open a file…: a way to look before writing, not a third way to start.
+        <button
+          type="button"
+          data-open-sample
+          onClick={onOpenSample}
+          className="group mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors duration-150 ease-out-soft hover:bg-surface-sunken active:bg-surface-hover active:duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        >
+          <span className="text-ink-subtle transition-colors duration-150 ease-out-soft group-hover:text-accent-ink">
+            <SparkleIcon size={15} />
+          </span>
+          <span className="text-[13px] font-medium text-ink transition-colors duration-150 ease-out-soft group-hover:text-accent-ink">
+            {m.openSample}
+          </span>
+          <span className="ml-auto truncate text-[11px] text-ink-subtle">{m.openSampleHint}</span>
         </button>
       )}
     </section>
@@ -1343,7 +1744,7 @@ function DangerButton({ onClick, children }: { onClick: () => void; children: Re
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-white shadow-sm transition-[background-color,border-color,color,opacity,transform,scale,filter] duration-150 ease-out-soft hover:brightness-95 active:scale-[0.97]"
+      className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-on-danger shadow-sm transition-[background-color,border-color,color,opacity,transform,scale,filter] duration-150 ease-out-soft hover:brightness-95 active:scale-[0.97]"
     >
       {children}
     </button>
@@ -1371,37 +1772,8 @@ function TextLink({
   );
 }
 
-function NoticeBox({ notice, onDismiss, flush }: { notice: Notice; onDismiss: () => void; flush?: boolean }) {
-  const t = useMessages(START_SCREEN_MESSAGES);
-  const details = notice.details ?? [];
-  return (
-    <div
-      role="status"
-      className={`zone-light animate-slide-down-in rounded-xl border border-line bg-surface px-4 py-3 ${flush ? '' : 'mx-auto mb-5 max-w-5xl'}`}
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 text-[12.5px] font-medium text-ink">{notice.message}</p>
-        {notice.action && (
-          <Button variant="ghostAccent" size="sm" onClick={notice.action.run}>
-            {notice.action.label}
-          </Button>
-        )}
-        <Button variant="subtle" size="sm" onClick={onDismiss}>
-          {t.dismiss}
-        </Button>
-      </div>
-      {details.length > 0 && (
-        <ul className="mt-2 space-y-0.5 text-[11px] leading-snug text-ink-muted">
-          {details.slice(0, 8).map((line) => (
-            <li key={line} className="truncate">
-              {line}
-            </li>
-          ))}
-          {details.length > 8 && <li>{t.andMore(details.length - 8)}</li>}
-        </ul>
-      )}
-    </div>
-  );
+async function toBuffer(data: Uint8Array | Blob): Promise<ArrayBuffer> {
+  return data instanceof Blob ? data.arrayBuffer() : (data.slice().buffer as ArrayBuffer);
 }
 
 function isZip(file: File): boolean {
@@ -1417,3 +1789,4 @@ async function restoreTerms(csv: string): Promise<number> {
   const { restoreTermsCsv } = await import('@/components/settings/sections/termsSection/termsBackup');
   return restoreTermsCsv(csv);
 }
+

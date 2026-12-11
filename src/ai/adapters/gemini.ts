@@ -1,5 +1,5 @@
-import type { CompletionResult, OutputDialect } from '../types';
-import { isRecord, modelExtra, systemFor, trimBase, type Adapter } from './adapter';
+import type { CompletionRequest, CompletionResult, OutputDialect, TokenUsage } from '../types';
+import { isRecord, modelExtra, parseImage, systemFor, trimBase, type Adapter, type StreamPiece } from './adapter';
 
 /**
  * Gemini native `generateContent` (stateless; not the Interactions API, which stores by
@@ -31,6 +31,24 @@ function outputConfig(dialect: OutputDialect, schema: unknown): Record<string, u
   }
 }
 
+function imageParts(images: CompletionRequest['images']) {
+  return (images ?? []).flatMap((image) => {
+    const parsed = parseImage(image.dataUrl);
+    return parsed ? [{ inlineData: { mimeType: parsed.mime, data: parsed.data } }] : [];
+  });
+}
+
+/**
+ * Gemini's `usageMetadata`: `promptTokenCount` includes `cachedContentTokenCount`, the part its
+ * implicit cache served at the cached rate (k-0537); thinking (`thoughtsTokenCount`) bills as output.
+ */
+export function geminiUsage(meta: Record<string, unknown>): TokenUsage {
+  const n = (x: unknown) => (typeof x === 'number' ? x : undefined);
+  const usage: TokenUsage = { input: n(meta.promptTokenCount), output: n(meta.candidatesTokenCount), thinking: n(meta.thoughtsTokenCount) };
+  const cached = n(meta.cachedContentTokenCount);
+  return cached === undefined ? usage : { ...usage, cached };
+}
+
 export const geminiAdapter: Adapter = {
   rungs: () => ['gemini-jsonSchema', 'gemini-responseFormat', 'gemini-mime', 'prompt'],
 
@@ -47,7 +65,10 @@ export const geminiAdapter: Adapter = {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': config.apiKey ?? '', ...preset.extraHeaders },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemFor(req.system, enforced, req.shapeHint) }] },
-        contents: req.turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+        contents: req.turns.map((t, i) => ({
+          role: t.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: t.content }, ...(i === req.turns.length - 1 && t.role === 'user' ? imageParts(req.images) : [])],
+        })),
         generationConfig,
       }),
     };
@@ -55,12 +76,7 @@ export const geminiAdapter: Adapter = {
 
   extract(body) {
     if (!isRecord(body)) return null;
-    const usage = isRecord(body.usageMetadata) ? body.usageMetadata : {};
-    const usageOut = {
-      input: typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : undefined,
-      output: typeof usage.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : undefined,
-      thinking: typeof usage.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : undefined,
-    };
+    const usageOut = geminiUsage(isRecord(body.usageMetadata) ? body.usageMetadata : {});
     const candidate = Array.isArray(body.candidates) && isRecord(body.candidates[0]) ? body.candidates[0] : null;
     if (!candidate) {
       const blocked = isRecord(body.promptFeedback) && typeof body.promptFeedback.blockReason === 'string';
@@ -73,6 +89,28 @@ export const geminiAdapter: Adapter = {
       .map((p) => p.text as string)
       .join('');
     return { text, finish: finishOf(candidate.finishReason), usage: usageOut };
+  },
+
+  buildStream(preset, config, req, dialect) {
+    const wire = geminiAdapter.build(preset, config, req, dialect);
+    return { ...wire, url: wire.url.replace(':generateContent', ':streamGenerateContent?alt=sse') };
+  },
+
+  streamPiece(event) {
+    if (!isRecord(event)) return null;
+    const usage = isRecord(event.usageMetadata) ? event.usageMetadata : null;
+    const candidate = Array.isArray(event.candidates) && isRecord(event.candidates[0]) ? event.candidates[0] : null;
+    const piece: StreamPiece = {};
+    if (usage) piece.usage = geminiUsage(usage);
+    if (!candidate) {
+      if (isRecord(event.promptFeedback) && typeof event.promptFeedback.blockReason === 'string') piece.finish = 'safety';
+      return piece.finish || piece.usage ? piece : null;
+    }
+    const parts = isRecord(candidate.content) && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+    const text = parts.filter((p): p is Record<string, unknown> => isRecord(p) && p.thought !== true && typeof p.text === 'string').map((p) => p.text as string).join('');
+    if (text) piece.text = text;
+    if (typeof candidate.finishReason === 'string') piece.finish = finishOf(candidate.finishReason);
+    return piece;
   },
 
   models(preset, config) {

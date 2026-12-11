@@ -1,5 +1,6 @@
 import {
   BAND_ROW_TWIPS,
+  bandFontSize,
   bandsAreEmpty,
   bandsHeight,
   contentWidth,
@@ -21,6 +22,10 @@ import { worksheetMarks } from '@/model/marks';
 import { versionHeaderText } from '@/model/versions';
 import { bandPrints, TEACHER_HEADER_JOIN, TEACHER_HEADER_MARK, teacherMarkPlacement } from '@/model/headerMarks';
 import { furnitureHeaderXml } from './furniture';
+import { watermarkHeaderXml, watermarkRunXml, withLeadingRun } from './watermark';
+import { bakeWatermarkImage } from '@/export/watermarkImage';
+import { coverWatermark, docxWatermarkPlan, watermarkOf } from '@/model/watermark';
+import { bodyMargins } from '@/model/pageFurniture';
 import { plain } from '@/model/text';
 import type { Band, BandField, FontPair, HeaderFooter, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import type { DiagramNode, RenderNode } from '@/render/ir';
@@ -36,12 +41,16 @@ import {
   collectAnswerGraphNodes,
   collectDiagramNodes,
   collectDiagramNodesIn,
+  exportGround,
   renderDiagramImages,
   renderNodeDiagramImages,
   type DiagramImageMap,
 } from '../diagramImage';
 import { coverFooterBodyXml, coverXml, renderNodeXml, type BodyContext } from './body';
 import { assignNumIds, buildNumberingXml } from './numbering';
+import { exportOrigin } from '@/export/origin';
+import type { KeyPageStart, PageStart } from '@/components/preview/pagination';
+import { itemUnits, joinWithPageBreaks, keyBodyXml, pageStartId, type BodyUnit } from './pageBreaks';
 import {
   buildCorePropsXml,
   buildCoverFooterXml,
@@ -64,7 +73,8 @@ import {
   type SectionOptions,
 } from './package';
 import { formatRunOptions, lineBreak, rFonts, richTextRuns, run, runProperties } from './runs';
-import { buildStylesXml, DEFAULT_BASE_FONT_SIZE_PT, STYLE_IDS, withBodyStyleVariant } from './styles';
+import { buildStylesXml, DEFAULT_BASE_FONT_SIZE_PT, exactLineFor, FIXED_LINE_TWIPS, justifiedStyleIds, STYLE_IDS, withBodyStyleVariant } from './styles';
+import { answerColourCss, answerColourOf } from '@/model/answerColour';
 
 /**
  * .docx export orchestration (§7). Consumes the neutral render IR, so it does not
@@ -114,6 +124,8 @@ function collectImages(
   worksheet: Worksheet,
   mode: OutputMode,
   diagramImages: DiagramImageMap,
+  /** Pictures outside the items: the watermark's, when a page prints it. */
+  extra: string[] = [],
 ): {
   assets: ImageAsset[];
   bySrc: Map<string, string>;
@@ -134,6 +146,7 @@ function collectImages(
       item.type === 'question' ? item.question.nodes : item.layout.nodes,
     ),
     diagramImages,
+    extra,
   );
 }
 
@@ -144,6 +157,8 @@ function collectImages(
 function collectNodeImages(
   nodes: RenderNode[],
   diagramImages: DiagramImageMap,
+  /** Added after the nodes' own, so a document without them numbers its pictures as before. */
+  extra: string[] = [],
 ): {
   assets: ImageAsset[];
   bySrc: Map<string, string>;
@@ -206,6 +221,7 @@ function collectNodeImages(
   };
 
   nodes.forEach(visit);
+  extra.forEach(add);
 
   return { assets, bySrc };
 }
@@ -283,7 +299,10 @@ function zoneRuns(
         )
         .join(lineBreak());
     })
-    .join('');
+    // Fields sharing a zone print one space apart, as on the page (§ Bands and zones);
+    // run together, "…2025-2026" and "P.5" read as one word.
+    .filter(Boolean)
+    .join(run(' ', fonts));
 }
 
 /**
@@ -311,10 +330,12 @@ function headerFooterLayout(
       .filter((band) => band.id === keepBandId || bandPrints(band, { totalMarks }, language))
       .map((band) => {
         const zones = zonesOf(band);
+        const line = exactLineFor(bandFontSize(band));
         return {
           left: zoneRuns(zones.left, fonts, language, totalMarks),
           center: zoneRuns(zones.center, fonts, language, totalMarks),
           right: zoneRuns(zones.right, fonts, language, totalMarks),
+          ...(line !== FIXED_LINE_TWIPS ? { line } : {}),
         };
       }),
     contentWidth: width,
@@ -327,11 +348,28 @@ function buildParts(
   worksheet: Worksheet,
   mode: OutputMode,
   diagramImages: DiagramImageMap = new Map(),
+  /** Where the preview's sheets begin (§ `joinWithPageBreaks`); absent, Word paginates alone. */
+  pageStarts: PageStart[] = [],
+  /** Where each sheet carrying the watermark begins, when the sheets differ (§ `docxWatermarkPlan`). */
+  watermarkHeads: PageStart[] = [],
+  /** The watermark's picture with its strength drawn in (`bakeWatermarkImage`); absent, the original. */
+  bakedWatermark?: string,
 ): PackageParts {
   const rendered = renderWorksheet(worksheet, mode);
   const streams = collectListStreams(rendered);
   const numIds = assignNumIds(streams);
-  const { assets, bySrc } = collectImages(worksheet, mode, diagramImages);
+  // The watermark (k-0242): in the running header when every body sheet has it, else at
+  // the measured heads of those that do; the cover carries its own.
+  const watermark = watermarkOf(worksheet);
+  const watermarkPlan = docxWatermarkPlan(worksheet);
+  const coverMarked = Boolean(rendered.cover) && coverWatermark(watermark);
+  const watermarkUsed = Boolean(watermark) && (watermarkPlan !== 'none' || coverMarked);
+  const { assets, bySrc } = collectImages(
+    worksheet,
+    mode,
+    diagramImages,
+    watermark && watermarkUsed ? [bakedWatermark ?? watermark.src] : [],
+  );
   const fonts = worksheet.fonts;
 
   const setup = pageSetupOf(worksheet);
@@ -339,6 +377,11 @@ function buildParts(
   const textWidth = contentWidth(setup);
 
   let drawingId = 1;
+  const watermarkRelId = watermark && watermarkUsed ? bySrc.get(bakedWatermark ?? watermark.src) : undefined;
+  const watermarkRun = () =>
+    watermark && watermarkRelId
+      ? watermarkRunXml(watermarkRelId, watermark, setup, (drawingId += 1), Boolean(bakedWatermark))
+      : '';
   const context: BodyContext = {
     fonts,
     language: mode.language,
@@ -347,6 +390,9 @@ function buildParts(
     imageRelId: (src) => bySrc.get(src),
     diagramSrc: (blockId) => diagramImages.get(blockId),
     nextDrawingId: () => (drawingId += 1),
+    answerColour: answerColourOf(worksheet),
+    // Justified through the named styles, so Word's own paragraphs in them follow.
+    ...(worksheet.justifyText ? { justifiedStyles: justifiedStyleIds() } : {}),
   };
 
   const chunks: string[] = [];
@@ -360,21 +406,20 @@ function buildParts(
    * *is* one, and emitting both left a blank sheet between the cover and question 1.
    */
   if (rendered.cover) {
-    chunks.push(
-      coverXml(
-        rendered.cover,
-        context,
-        pageGeometryXml({
-          pageWidth,
-          pageHeight,
-          margins: setup.margins,
-          landscape: setup.orientation === 'landscape',
-        }),
-        rendered.cover.foot.length > 0 || rendered.cover.footNote
-          ? `<w:footerReference w:type="default" r:id="${REL_FOOTER_COVER}"/>`
-          : '',
-      ),
+    const cover = coverXml(
+      rendered.cover,
+      context,
+      pageGeometryXml({
+        pageWidth,
+        pageHeight,
+        margins: setup.margins,
+        landscape: setup.orientation === 'landscape',
+      }),
+      rendered.cover.foot.length > 0 || rendered.cover.footNote
+        ? `<w:footerReference w:type="default" r:id="${REL_FOOTER_COVER}"/>`
+        : '',
     );
+    chunks.push((coverMarked && withLeadingRun(cover, watermarkRun())) || cover);
   }
 
   // Routed through the shared node renderer rather than hand-built here, so
@@ -383,33 +428,52 @@ function buildParts(
   //
   // A worksheet with a masthead prints its bands instead of the bare title: the title is
   // one of the fields inside them, so emitting both would print it twice.
+  //
+  // The body is a list of units named as the preview's paginator names what it packs
+  // (`PackItem.key`, node index), so each sheet's start can be found and broken at.
+  const units: BodyUnit[] = [];
+  const whole = (key: string, xml: () => string) =>
+    units.push({ id: pageStartId(key, 0), render: xml, breakable: true });
   if (rendered.bands.length > 0) {
-    for (const band of rendered.bands) chunks.push(renderNodeXml(band, context));
+    whole('masthead', () => rendered.bands.map((band) => renderNodeXml(band, context)).join(''));
   } else if (rendered.title) {
-    chunks.push(renderNodeXml(rendered.title, context));
+    const title = rendered.title;
+    whole('masthead', () => renderNodeXml(title, context));
   }
-  if (rendered.versionLabel) chunks.push(renderNodeXml(rendered.versionLabel, context));
+  const { versionLabel, instructions } = rendered;
+  if (versionLabel) whole('version-label', () => renderNodeXml(versionLabel, context));
 
   if (mode.version === 'teacher') {
-    chunks.push(
-      `<w:p><w:pPr><w:pStyle w:val="${STYLE_IDS.Answer}"/><w:jc w:val="center"/></w:pPr>` +
+    whole(
+      'teacher-banner',
+      () =>
+        `<w:p><w:pPr><w:pStyle w:val="${STYLE_IDS.Answer}"/><w:jc w:val="center"/></w:pPr>` +
         run('Teacher Version / 教師版', fonts, {}) +
         '</w:p>',
     );
   }
 
-  if (rendered.instructions) {
-    chunks.push(renderNodeXml(rendered.instructions, context));
-  }
+  if (instructions) whole('instructions', () => renderNodeXml(instructions, context));
 
   // Walk the interleaved flow so layout elements — section headings among them — land
   // where the teacher put them.
   for (const item of rendered.items) {
+    const key = item.type === 'question' ? item.question.questionId : item.layout.elementId;
     const nodes = item.type === 'question' ? item.question.nodes : item.layout.nodes;
-    for (const node of nodes) {
-      chunks.push(renderNodeXml(node, context));
-    }
+    units.push(...itemUnits(key, nodes, context));
   }
+  chunks.push(
+    joinWithPageBreaks(
+      units,
+      new Set(pageStarts.map((start) => pageStartId(start.key, start.node))),
+      watermarkPlan === 'some' && watermarkRelId
+        ? {
+            at: new Set(watermarkHeads.map((head) => pageStartId(head.key, head.node))),
+            apply: (xml) => withLeadingRun(xml, watermarkRun()) ?? xml,
+          }
+        : undefined,
+    ),
+  );
 
   const titleText = plain(mode.language === 'zh' ? worksheet.title.zh : worksheet.title.en) ||
     plain(worksheet.title.en) ||
@@ -470,14 +534,11 @@ function buildParts(
 
   // The page furniture rides in the running header (§ `furnitureHeaderXml`), so its
   // presence alone forces a header part even when no band would print.
-  const furnitureXml = furnitureHeaderXml(
-    worksheet.pageFurniture,
-    pageWidth,
-    pageHeight,
-    setup.margins,
-    fonts,
-    mode.language,
-  );
+  // The watermark of a paper whose every page has it joins the furniture there, as Word's
+  // own watermark rides in the header: on every page however Word paginates.
+  const furnitureXml =
+    furnitureHeaderXml(worksheet.pageFurniture, pageWidth, pageHeight, setup.margins, fonts, mode.language) +
+    (watermarkPlan === 'every' && watermarkRelId ? watermarkHeaderXml(watermarkRun()) : '');
 
   const hasHeader =
     isHeaderFooterActive(header) ||
@@ -585,7 +646,7 @@ function buildParts(
     documentXml: buildDocumentXml(chunks.join(''), {
       pageWidth,
       pageHeight,
-      margins: setup.margins,
+      margins: bodyMargins(setup.margins, worksheet.pageFurniture),
       landscape: setup.orientation === 'landscape',
       hasHeader,
       hasFooter,
@@ -606,6 +667,8 @@ function buildParts(
       // The document's own body size (the QAB is 10pt); absent keeps the 11pt default
       // and a byte-identical styles.xml (§ `Worksheet.baseFontSize`).
       baseFontSize: worksheet.baseFontSize,
+      justifyText: worksheet.justifyText,
+      answerColour: answerColourOf(worksheet),
     }),
     numberingXml: buildNumberingXml(streams, fonts, listIndentScheme(documentShape(worksheet))),
     headerFooter,
@@ -617,15 +680,31 @@ function buildParts(
       timestamp,
     ),
     assets,
+    origin: exportOrigin(worksheet, timestamp),
   };
 }
 
-export async function exportDocx(worksheet: Worksheet, mode: OutputMode): Promise<Blob> {
+/** What the export dialog measured on the preview for this file (§ `joinWithPageBreaks`). */
+export interface DocxPagination {
+  pageStarts?: PageStart[];
+  /** Where each sheet carrying the watermark begins (§ `measurePaperPagination`). */
+  watermarkHeads?: PageStart[];
+}
+
+export async function exportDocx(
+  worksheet: Worksheet,
+  mode: OutputMode,
+  pagination: DocxPagination = {},
+): Promise<Blob> {
   // Diagrams are rasterized first so the rest of the pipeline stays synchronous and
   // sees a diagram as just another embedded picture.
-  const diagramImages = await renderDiagramImages(worksheet, mode);
+  // Clear diagrams over a watermark (k-0820), so it shows through as on the page.
+  const diagramImages = await renderDiagramImages(worksheet, mode, mode.language, exportGround(worksheet));
   assertEveryDiagramRasterized(worksheet, mode, diagramImages);
-  return zipPackage(buildParts(worksheet, mode, diagramImages));
+  const bakedWatermark = await bakeWatermarkImage(worksheet);
+  return zipPackage(
+    buildParts(worksheet, mode, diagramImages, pagination.pageStarts, pagination.watermarkHeads, bakedWatermark),
+  );
 }
 
 /**
@@ -672,8 +751,9 @@ export async function exportDocxBuffer(
   worksheet: Worksheet,
   mode: OutputMode,
   diagramImages?: DiagramImageMap,
+  pagination: DocxPagination = {},
 ): Promise<Uint8Array> {
-  return zipPackageBuffer(buildParts(worksheet, mode, diagramImages));
+  return zipPackageBuffer(buildParts(worksheet, mode, diagramImages, pagination.pageStarts, pagination.watermarkHeads));
 }
 
 /** Exposed for tests that assert on the raw XML parts. */
@@ -692,17 +772,42 @@ function buildAnswerKeyParts(
   language: LanguageMode,
   others: Worksheet[] = [],
   diagramImages: DiagramImageMap = new Map(),
+  /** Per document, where the key's sheets begin (§ `joinWithPageBreaks`). */
+  pageStarts: KeyPageStart[][] = [],
+  /** Per document, where each key sheet carrying the watermark begins (§ `keySheetWatermarks`). */
+  watermarkHeads: KeyPageStart[][] = [],
+  /** Per document, its watermark with the strength drawn in (`bakeWatermarkImage`). */
+  bakedWatermarks: (string | undefined)[] = [],
 ): PackageParts {
-  if (others.length > 0) return buildCombinedAnswerKeyParts([worksheet, ...others], language, diagramImages);
+  if (others.length > 0) {
+    return buildCombinedAnswerKeyParts(
+      [worksheet, ...others],
+      language,
+      diagramImages,
+      pageStarts,
+      watermarkHeads,
+      bakedWatermarks,
+    );
+  }
   const fonts = worksheet.fonts;
   const setup = pageSetupOf(worksheet);
   const { width: pageWidth, height: pageHeight } = pageDimensions(setup);
   const textWidth = contentWidth(setup);
 
   const nodes = renderAnswerKey(worksheet, language);
-  const { assets, bySrc } = collectNodeImages(nodes, diagramImages);
+  // The paper's watermark follows onto the key (k-0242): in the running header when every
+  // page of the paper has it, else at each measured key sheet that does.
+  const watermark = watermarkOf(worksheet);
+  const watermarkPlan = docxWatermarkPlan(worksheet);
+  const watermarkSrc = watermark && watermarkPlan !== 'none' ? (bakedWatermarks[0] ?? watermark.src) : undefined;
+  const { assets, bySrc } = collectNodeImages(nodes, diagramImages, watermarkSrc ? [watermarkSrc] : []);
 
   let drawingId = 1;
+  const watermarkRelId = watermarkSrc ? bySrc.get(watermarkSrc) : undefined;
+  const watermarkRun = () =>
+    watermark && watermarkRelId
+      ? watermarkRunXml(watermarkRelId, watermark, setup, (drawingId += 1), Boolean(bakedWatermarks[0]))
+      : '';
   const context: BodyContext = {
     fonts,
     language,
@@ -711,8 +816,17 @@ function buildAnswerKeyParts(
     imageRelId: (src) => bySrc.get(src),
     diagramSrc: (blockId) => diagramImages.get(blockId),
     nextDrawingId: () => (drawingId += 1),
+    answerColour: answerColourOf(worksheet),
   };
-  const body = nodes.map((node) => renderNodeXml(node, context)).join('');
+  const body = keyBodyXml(
+    nodes,
+    context,
+    pageStarts[0],
+    watermarkPlan === 'some' && watermarkRelId
+      ? { heads: watermarkHeads[0] ?? [], apply: (xml) => withLeadingRun(xml, watermarkRun()) ?? xml }
+      : undefined,
+  );
+  const watermarkHeader = watermarkPlan === 'every' && watermarkRelId ? watermarkHeaderXml(watermarkRun()) : '';
 
   const pageNumber: HeaderFooterLayout = {
     rows: [{ left: '', center: fieldRuns('PAGE', runProperties(fonts, {}), '1'), right: '' }],
@@ -737,20 +851,25 @@ function buildAnswerKeyParts(
       pageHeight,
       margins: setup.margins,
       landscape: setup.orientation === 'landscape',
-      hasHeader: marksHead !== undefined,
+      hasHeader: marksHead !== undefined || Boolean(watermarkHeader),
       hasFooter: true,
       differentFirstPage: false,
       edgeOffsets: headerFooterOffsets(setup.margins, marksHead ? BAND_ROW_TWIPS : 0, BAND_ROW_TWIPS),
     }),
-    stylesXml: buildStylesXml(fonts, { baseFontSize: worksheet.baseFontSize }),
+    stylesXml: buildStylesXml(fonts, { baseFontSize: worksheet.baseFontSize, answerColour: answerColourOf(worksheet) }),
     numberingXml: buildNumberingXml([], fonts, listIndentScheme(documentShape(worksheet))),
     headerFooter: {
-      ...(marksHead ? { header: buildHeaderXml(marksHead) } : {}),
+      ...(marksHead
+        ? { header: buildHeaderXml(marksHead, watermarkHeader) }
+        : watermarkHeader
+          ? { header: buildEmptyHeaderXml('hdr', watermarkHeader) }
+          : {}),
       footer: buildFooterXml(pageNumber),
     },
     fontTableXml: buildFontTableXml(fonts),
     coreXml: buildCorePropsXml(plain(language === 'zh' ? title.zh : title.en), timestamp),
     assets,
+    origin: exportOrigin(worksheet, timestamp),
   };
 }
 
@@ -765,12 +884,27 @@ function buildCombinedAnswerKeyParts(
   worksheets: Worksheet[],
   language: LanguageMode,
   diagramImages: DiagramImageMap,
+  pageStarts: KeyPageStart[][],
+  watermarkHeads: KeyPageStart[][] = [],
+  bakedWatermarks: (string | undefined)[] = [],
 ): PackageParts {
   const [first] = worksheets;
   const fonts = first.fonts;
   const baseSize = first.baseFontSize ?? DEFAULT_BASE_FONT_SIZE_PT;
   const parts = answerKeyParts(worksheets, language);
-  const { assets, bySrc } = collectNodeImages(parts.flat(), diagramImages);
+  // Each part carries its own paper's watermark, anchored at its measured sheets (one header
+  // serves every section, so it cannot hold one paper's picture); unmeasured, its first.
+  const marks = worksheets.map((worksheet, index) => {
+    const mark = watermarkOf(worksheet);
+    return mark && docxWatermarkPlan(worksheet) !== 'none'
+      ? { mark, src: bakedWatermarks[index] ?? mark.src, baked: Boolean(bakedWatermarks[index]) }
+      : undefined;
+  });
+  const { assets, bySrc } = collectNodeImages(
+    parts.flat(),
+    diagramImages,
+    marks.flatMap((entry) => (entry ? [entry.src] : [])),
+  );
   const head = answerKeyRunningHead(parts.flat(), language);
 
   let drawingId = 1;
@@ -787,8 +921,23 @@ function buildCombinedAnswerKeyParts(
         imageRelId: (src) => bySrc.get(src),
         diagramSrc: (blockId) => diagramImages.get(blockId),
         nextDrawingId: () => (drawingId += 1),
+        // Each paper's tables in its own answer colour, as its own sheets show them.
+        answerColour: answerColourOf(worksheet),
       };
-      let xml = nodes.map((node) => renderNodeXml(node, context)).join('');
+      const part = marks[index];
+      const relId = part && bySrc.get(part.src);
+      let xml = keyBodyXml(
+        nodes,
+        context,
+        pageStarts[index],
+        part && relId
+          ? {
+              heads: watermarkHeads[index] ?? [{ node: 0 }],
+              apply: (body) =>
+                withLeadingRun(body, watermarkRunXml(relId, part.mark, setup, (drawingId += 1), part.baked)) ?? body,
+            }
+          : undefined,
+      );
       const size = worksheet.baseFontSize ?? DEFAULT_BASE_FONT_SIZE_PT;
       if (size !== baseSize) {
         variants.add(size);
@@ -809,7 +958,12 @@ function buildCombinedAnswerKeyParts(
   const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   return {
     documentXml: buildDocumentXml(body, answerKeySection(worksheets[worksheets.length - 1], head !== undefined)),
-    stylesXml: buildStylesXml(fonts, { baseFontSize: first.baseFontSize, variantBaseSizes: [...variants] }),
+    // One styles.xml for the whole key: the first paper's answer colour colours every part.
+    stylesXml: buildStylesXml(fonts, {
+      baseFontSize: first.baseFontSize,
+      variantBaseSizes: [...variants],
+      answerColour: answerColourOf(first),
+    }),
     numberingXml: buildNumberingXml([], fonts, listIndentScheme(documentShape(first))),
     headerFooter: {
       ...(head
@@ -825,6 +979,8 @@ function buildCombinedAnswerKeyParts(
     fontTableXml: buildFontTableXml(fonts),
     coreXml: buildCorePropsXml(plain(language === 'zh' ? title.zh : title.en), timestamp),
     assets,
+    // A combined key is the first paper's file, as its name and title are.
+    origin: exportOrigin(first, timestamp),
   };
 }
 
@@ -852,6 +1008,10 @@ export async function exportAnswerKeyDocx(
   worksheet: Worksheet,
   language: LanguageMode,
   others: Worksheet[] = [],
+  /** Per document, the sheets its key's preview starts (§ `joinWithPageBreaks`). */
+  pageStarts: KeyPageStart[][] = [],
+  /** Per document, the key sheets carrying the watermark (`measureAnswerKeyPagination`). */
+  watermarkHeads: KeyPageStart[][] = [],
 ): Promise<Blob> {
   // Model answer diagrams rasterise first, as the paper's diagrams do; a missing one
   // stops the export rather than dropping the figure.
@@ -860,10 +1020,14 @@ export async function exportAnswerKeyDocx(
   const parts = answerKeyParts(all, language);
   const diagramImages: DiagramImageMap = new Map();
   for (const [index, nodes] of parts.entries()) {
-    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language)) diagramImages.set(key, src);
+    // In the key's one answer colour, as its words and tables are (the `Marking Scheme` style).
+    for (const [key, src] of await renderNodeDiagramImages(nodes, all[index].fonts, language, answerColourCss(worksheet), exportGround(all[index]))) {
+      diagramImages.set(key, src);
+    }
   }
   assertDiagramsRasterized(collectDiagramNodesIn(parts.flat()), diagramImages);
-  return zipPackage(buildAnswerKeyParts(worksheet, language, others, diagramImages));
+  const baked = await Promise.all(all.map((document) => bakeWatermarkImage(document)));
+  return zipPackage(buildAnswerKeyParts(worksheet, language, others, diagramImages, pageStarts, watermarkHeads, baked));
 }
 
 /** Node-friendly variant used by the export tests; takes its diagram map as an argument. */
@@ -872,8 +1036,10 @@ export async function exportAnswerKeyDocxBuffer(
   language: LanguageMode,
   others: Worksheet[] = [],
   diagramImages?: DiagramImageMap,
+  pageStarts: KeyPageStart[][] = [],
+  watermarkHeads: KeyPageStart[][] = [],
 ): Promise<Uint8Array> {
-  return zipPackageBuffer(buildAnswerKeyParts(worksheet, language, others, diagramImages));
+  return zipPackageBuffer(buildAnswerKeyParts(worksheet, language, others, diagramImages, pageStarts, watermarkHeads));
 }
 
 export { buildAnswerKeyParts as buildAnswerKeyDocxParts };

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { defaultFramed, editTargetKey } from '@/model/edits';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { defaultFramed, editTargetKey, flattenBlocks } from '@/model/edits';
 import { imageBlockFromFile, prepareImageForStorage } from '@/export/imageImport';
 import {
   createDiagramBlock,
@@ -9,11 +9,12 @@ import {
   createParagraphBlock,
   createSourceBlock,
   createTableBlock,
-  nextSourceLetter,
 } from '@/model/factories';
 import {
+  cellRects,
   cellsInRange,
   columnCountOf,
+  columnWidthsTwips,
   defaultTableIndent,
   isDegenerate,
   locateCell,
@@ -21,11 +22,22 @@ import {
   paddingAt,
   patchCell,
   resolveCellPadding,
+  rangeGridSpan,
   restoreColumn,
+  setColumnWidthTwips,
   setPadding,
+  setRowHeight,
+  withHeaderRows,
   type PaddingScope,
 } from '@/model/table';
-import { contentWidth, pageSetupOf, ptToTwips, twipsToPt } from '@/model/page';
+import {
+  cmToTwips,
+  contentWidth,
+  pageSetupOf,
+  ptToTwips,
+  twipsToCm,
+  twipsToPt,
+} from '@/model/page';
 import { graphBlockCopy } from '@/model/graph';
 import { TABLE_TEMPLATES, buildTableFromTemplate } from '@/model/tableTemplates';
 import { bi, emptyBiText, isBiTextEmpty, plain } from '@/model/text';
@@ -48,6 +60,11 @@ import { DiagramEditor } from './DiagramEditor';
 import { DiagramTemplatePopover } from './DiagramTemplatePicker';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { BLOCK_EDITOR_MESSAGES } from './BlockEditor.messages';
+import { Menu } from '@/components/ui/Menu';
+import { createSourceOf, nextLetterIn, sourceLetter } from '@/model/drq';
+import { DRQ_PANEL_MESSAGES } from './drqPanel.messages';
+import { PanelKindCard } from './panelKinds';
+import { sourceCaption, sourceHolds, sourceKindOptions } from './sourceKinds';
 
 /**
  * Content-block editing (§5.3): insert paragraph / table / image in any order,
@@ -79,6 +96,26 @@ interface Props {
    * the "+ Source" affordance — a source may not contain another (§`SourceBlock`).
    */
   nested?: boolean;
+  /**
+   * A model answer's blocks (u-0c5q): teacher-only. Edited exactly as a question's content
+   * (k-0638) — a paragraph is an address of text typed on the page, which a click shows,
+   * turning the Student view to Teacher first (`revealTeacherField`). Only "+ Source" is
+   * withheld: a DRQ source belongs to the question, and its letter counts among the stem's.
+   */
+  answer?: boolean;
+  /**
+   * What comes first in the list, before the blocks (u-7vm4): a model answer's opening text
+   * (`answer`), so the answer reads as one list — its text, then whatever follows — like a
+   * question's content, under one heading and one Add row. It always prints first, so it
+   * has no move or delete of its own.
+   */
+  lead?: ReactNode;
+  /**
+   * A mark point's figures (`MarkPoint.blocks`, k-0595): the Add row offers only what a
+   * point's words cannot hold — a table, a picture, a diagram — no Text (the point has its
+   * own words) and no Source (a source belongs to the question).
+   */
+  figuresOnly?: boolean;
 }
 
 export function BlockEditor({
@@ -88,9 +125,47 @@ export function BlockEditor({
   labelHint,
   figureWidth,
   nested,
+  answer,
+  figuresOnly,
+  lead,
 }: Props) {
   const m = useMessages(BLOCK_EDITOR_MESSAGES);
+  const dm = useMessages(DRQ_PANEL_MESSAGES);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Add → Source → Picture: the same chooser, but the picture lands inside a new source.
+  const sourcePictureInput = useRef<HTMLInputElement>(null);
+  const setSelectedTargetKey = useWorksheetStore((s) => s.setSelectedTargetKey);
+  const selectedTargetKey = useWorksheetStore((s) => s.selectedTargetKey);
+
+  /*
+   * Source cards fold (k-0474): a DRQ stem holds four to six sources, and open they run to
+   * screens of table and diagram controls. A lone source starts open; a new one opens as it
+   * is added; and — as a part row does — a source opens when the page's selection lands
+   * inside it, so clicking Source C's table on the paper shows Source C here. Only a *change*
+   * of selection opens, so a teacher can still fold the one they are in.
+   */
+  const sourceIds = blocks.filter((block) => block.kind === 'source').map((block) => block.id);
+  const [openSources, setOpenSources] = useState<Set<string>>(() => new Set(sourceIds.length === 1 ? sourceIds : []));
+  const sourceOwning = (key: string | undefined) => {
+    const id = key?.split(':')[1];
+    if (!id) return undefined;
+    return blocks.find(
+      (block) => block.kind === 'source' && flattenBlocks([block]).some((inner) => inner.id === id),
+    )?.id;
+  };
+  const [seenTargetKey, setSeenTargetKey] = useState(selectedTargetKey);
+  if (selectedTargetKey !== seenTargetKey) {
+    setSeenTargetKey(selectedTargetKey);
+    const owning = sourceOwning(selectedTargetKey);
+    if (owning && !openSources.has(owning)) setOpenSources(new Set(openSources).add(owning));
+  }
+  const toggleSource = (id: string) =>
+    setOpenSources((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   /*
    * The content width a new table's default indent is a fraction of.
    *
@@ -118,6 +193,24 @@ export function BlockEditor({
   };
 
   const remove = (index: number) => onChange(blocks.filter((_, i) => i !== index));
+
+  /*
+   * A new source is where the teacher works next, so the panel goes to it: selecting its
+   * key marks the card and scrolls it into view (§ Inspector), and the page shows the same
+   * source selected. A frame later, once the card exists to be found.
+   */
+  const addSource = (source: Extract<ContentBlock, { kind: 'source' }>) => {
+    setOpenSources((prev) => new Set(prev).add(source.id));
+    onChange([...blocks, source]);
+    requestAnimationFrame(() =>
+      setSelectedTargetKey(editTargetKey({ kind: 'blockText', blockId: source.id })),
+    );
+  };
+
+  const handleSourcePicture = async (file: File) => {
+    const picture = await imageBlockFromFile(file, figureWidth ?? 420);
+    addSource({ ...createSourceOf('text', nextLetterIn(blocks)), blocks: [{ ...picture, align: 'center' }] });
+  };
 
   const handleImageFile = async (file: File) => {
     // Reduced, sized and re-measured by the one shared route (§ `imageBlockFromFile`);
@@ -151,10 +244,11 @@ export function BlockEditor({
     diagram: m.kindDiagram,
     source: m.kindSource,
     figureRow: m.kindFigureRow,
+    figureGrid: m.kindFigureGrid,
   };
 
   const controls = (index: number) => (
-    <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/block:opacity-100">
+    <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/block:opacity-100 pointer-coarse:opacity-100">
       {controlButtons(index)}
     </span>
   );
@@ -163,6 +257,8 @@ export function BlockEditor({
     <div className="space-y-2">
       {label && <GroupHeader title={label} hint={labelHint} />}
 
+      {lead}
+
       {blocks.map((block, index) => {
         if (block.kind === 'paragraph') {
           // An address, not a field: the paragraph is typed on the page (§ panelRows).
@@ -170,10 +266,33 @@ export function BlockEditor({
             <ExcerptRow
               key={block.id}
               marker="¶"
-              text={biExcerpt(block.text)}
+              text={biExcerpt(block.text, language)}
               targetKey={editTargetKey({ kind: 'blockText', blockId: block.id })}
               actions={controlButtons(index)}
+              teacherOnly={answer}
             />
+          );
+        }
+
+        if (block.kind === 'source') {
+          // A source is a card of its own kind (§ panelKinds): "Source B" in green, what it
+          // holds beside it, so a stem of four sources reads as A, B, C, D at a glance.
+          const ordinal = blocks.slice(0, index).filter((b) => b.kind === 'source').length;
+          return (
+            <PanelKindCard
+              key={block.id}
+              kind="source"
+              anchor={block.id}
+              editTarget={editTargetKey({ kind: 'blockText', blockId: block.id })}
+              chip={dm.sourceLabel(sourceLetter(block, ordinal))}
+              title={[sourceHolds(block, dm), sourceCaption(block, language)].filter(Boolean).join(' · ')}
+              actions={controls(index)}
+              open={openSources.has(block.id)}
+              onToggle={() => toggleSource(block.id)}
+              toggleLabel={dm.sourceLabel(sourceLetter(block, ordinal))}
+            >
+              <SourceBlockEditor block={block} onChange={(next) => replace(index, next)} />
+            </PanelKindCard>
           );
         }
 
@@ -205,14 +324,14 @@ export function BlockEditor({
                 <TableBlockEditor block={block} onChange={(next) => replace(index, next)} />
               ) : block.kind === 'diagram' ? (
                 <DiagramEditor block={block} onChange={(next) => replace(index, next)} />
+              ) : block.kind === 'figureGrid' ? (
+                <FigureGridEditor block={block} onChange={(next) => replace(index, next)} />
               ) : block.kind === 'figureRow' ? (
                 <FigureRowEditor
                   block={block}
                   onChange={(next) => replace(index, next)}
                   onUnwrap={(survivor) => replace(index, survivor)}
                 />
-              ) : block.kind === 'source' ? (
-                <SourceBlockEditor block={block} onChange={(next) => replace(index, next)} />
               ) : (
                 <ImageBlockEditor block={block} onChange={(next) => replace(index, next)} />
               )}
@@ -234,15 +353,17 @@ export function BlockEditor({
         <span aria-hidden className="pr-1 text-[11px] text-ink-subtle">
           {m.add}
         </span>
-        <Button
-          size="sm"
-          variant="subtle"
-          aria-label={m.addText}
-          title={m.addParagraph}
-          onClick={() => onChange([...blocks, createParagraphBlock(emptyBiText())])}
-        >
-          {m.text}
-        </Button>
+        {!figuresOnly && (
+          <Button
+            size="sm"
+            variant="subtle"
+            aria-label={m.addText}
+            title={m.addParagraph}
+            onClick={() => onChange([...blocks, createParagraphBlock(emptyBiText())])}
+          >
+            {m.text}
+          </Button>
+        )}
         <TableInsertButton
           onPick={(rows, columns) =>
             onChange([
@@ -287,25 +408,45 @@ export function BlockEditor({
         {/* Withheld inside a source: a source may not contain another (§`SourceBlock`),
             and nesting one framed panel in another would put a third level of `w:tbl`
             in the file, past the one level the export is bounded to. */}
-        {!nested && (
-          <Button
-            size="sm"
-            variant="subtle"
-            aria-label={m.addSource}
-            onClick={() =>
-              onChange([
-                ...blocks,
-                // Seeded with the next free letter as a convenience only — nothing
-                // stores an index, and reordering relabels nothing (§`SourceBlock`).
-                createSourceBlock(
-                  nextSourceLetter(blocks.filter((block) => block.kind === 'source').length),
-                ),
-              ])
+        {/* Source ▾: pick what the source holds first (k-0474) — the kinds DSE data-response
+            questions print — so it arrives as "Source C" with a table, chart, extract or
+            views already in it, rather than an empty frame and a second Add row. Seeded with
+            the next free letter as a convenience only — nothing stores an index, and
+            reordering relabels nothing (§`SourceBlock`). */}
+        {!nested && !answer && !figuresOnly && (
+          <Menu
+            align="left"
+            label={dm.addSourceOf}
+            trigger={
+              <span className="inline-flex items-center gap-0.5">
+                {dm.sourceMenu}
+                <span aria-hidden className="text-[9px] text-ink-subtle">▾</span>
+              </span>
             }
-          >
-            {m.source}
-          </Button>
+            items={sourceKindOptions(dm).map((option) => ({
+              label: option.label,
+              hint: option.hint,
+              icon: option.icon,
+              separated: option.kind === 'picture',
+              onSelect: () => {
+                if (option.kind === 'picture') sourcePictureInput.current?.click();
+                else if (option.kind === 'empty') addSource(createSourceBlock(nextLetterIn(blocks)));
+                else addSource(createSourceOf(option.kind, nextLetterIn(blocks)));
+              },
+            }))}
+          />
         )}
+        <input
+          ref={sourcePictureInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void handleSourcePicture(file);
+            event.target.value = '';
+          }}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -353,6 +494,46 @@ function TableInsertButton({
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
 
+  /*
+   * Kept inside the panel that holds it. `right-0` alone ran a flyout opened from a
+   * button near the panel's left edge out past that edge, where the scroller clipped
+   * its first columns and the caption (docs/Tables vs Word.md). Measured against the
+   * nearest clipping ancestor and nudged back in, again whenever the grid grows.
+   */
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const [nudge, setNudge] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const flyout = flyoutRef.current;
+    if (!flyout) return;
+    const clipOf = (node: HTMLElement | null): HTMLElement | null => {
+      for (let at = node?.parentElement ?? null; at; at = at.parentElement) {
+        const { overflowX } = getComputedStyle(at);
+        if (overflowX !== 'visible') return at;
+      }
+      return null;
+    };
+    const measure = () => {
+      const clip = clipOf(flyout)?.getBoundingClientRect() ?? {
+        left: 0,
+        right: window.innerWidth,
+      };
+      setNudge((current) => {
+        // The box as placed without a nudge: the style shifts it right by `current`.
+        const box = flyout.getBoundingClientRect();
+        const left = box.left - current;
+        const right = box.right - current;
+        if (left < clip.left + 4) return clip.left + 4 - left;
+        if (right > clip.right - 4) return Math.max(clip.left + 4 - left, clip.right - 4 - right);
+        return 0;
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(flyout);
+    return () => observer.disconnect();
+  }, [open]);
+
   return (
     <div ref={rootRef} className="relative">
       <Button
@@ -361,7 +542,10 @@ function TableInsertButton({
         aria-label={m.addTable}
         aria-expanded={open}
         aria-haspopup="grid"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          setNudge(0);
+          setOpen((current) => !current);
+        }}
       >
         {m.table}
       </Button>
@@ -376,7 +560,11 @@ function TableInsertButton({
          * panel below, and `right-0` keeps the wider sizes from running off the 380px
          * column into the page.
          */
-        <div className="absolute right-0 top-full z-40 mt-1 min-w-[9.5rem] origin-top-right animate-pop-in rounded-xl border border-line bg-surface-raised p-1.5 shadow-2xl">
+        <div
+          ref={flyoutRef}
+          className="absolute right-0 top-full z-40 mt-1 min-w-[9.5rem] origin-top-right animate-pop-in rounded-xl border border-line bg-surface-raised p-1.5 shadow-2xl"
+          style={nudge ? { right: -nudge } : undefined}
+        >
           {/*
             The named shapes come **first**, above the size grid.
 
@@ -532,7 +720,26 @@ function TableBlockEditor({
         </div>
       )}
 
+      {at && <TableSizeSection block={block} at={at} range={range} onChange={apply} />}
+
       <TablePaddingSection block={block} at={at} onChange={apply} />
+
+      {/* Word's "Repeat as header row": the heading prints again on each page a long
+          table runs onto. More rows than the top one are set from the page's right-click. */}
+      <label
+        className="flex cursor-pointer items-start gap-2 border-t border-line pt-2 text-xs text-ink"
+        title={m.repeatHeadingHint}
+      >
+        <input
+          type="checkbox"
+          checked={(block.headerRows ?? 0) > 0}
+          onChange={(event) => apply(withHeaderRows(block, event.target.checked ? 1 : 0))}
+          className="mt-px h-4 w-4 shrink-0 cursor-pointer rounded border-line accent-[var(--accent)]"
+        />
+        <span>
+          {(block.headerRows ?? 0) > 1 ? m.repeatHeadingRows(block.headerRows!) : m.repeatHeading}
+        </span>
+      </label>
 
       {cell && at ? (
         /* Merge, align and rules moved to the contextual toolbar over the page
@@ -629,6 +836,123 @@ function PtField({
         }}
       />
       <span className="text-ink-subtle">pt</span>
+    </label>
+  );
+}
+
+/**
+ * Exact column width and row height, in centimetres — Word's Table Properties numbers,
+ * for when a drag cannot hit "3 cm" (Tables vs Word, phase 2).
+ *
+ * They act on the grid columns and rows the selection covers: the active cell's, or a
+ * swept range's. A column width keeps the other columns as they are and resizes the
+ * table (`setColumnWidthTwips`); a row height is a floor, as a dragged one is, and an
+ * empty box returns the row to its natural height. Values that disagree across the
+ * selection show an empty box.
+ */
+function TableSizeSection({
+  block,
+  at,
+  range,
+  onChange,
+}: {
+  block: TableBlock;
+  at: { rowIndex: number; cellIndex: number };
+  range: ReturnType<typeof cellsInRange>;
+  onChange: (block: TableBlock) => void;
+}) {
+  const m = useMessages(BLOCK_EDITOR_MESSAGES);
+  const content = useWorksheetStore((s) => contentWidth(pageSetupOf(s.worksheet)));
+  const rects =
+    range.length > 1
+      ? range
+      : cellRects(block.rows.map((row) => row.cells)).filter(
+          (rect) => rect.rowIndex === at.rowIndex && rect.cellIndex === at.cellIndex,
+        );
+  const span = rangeGridSpan(rects);
+  if (span.columns.length === 0) return null;
+
+  const widths = columnWidthsTwips(block, content);
+  const shownWidths = span.columns.map((c) => widths[c]);
+  const width = shownWidths.every((w) => Math.abs(w - shownWidths[0]) < cmToTwips(0.01))
+    ? shownWidths[0]
+    : undefined;
+  const heights = span.rows.map((r) => block.rows[r]?.minHeight);
+  const height = heights.every((h) => h === heights[0]) ? heights[0] : undefined;
+  const mixedHeights = !heights.every((h) => h === heights[0]);
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-2">
+      <CmSizeField
+        label={m.columnWidth}
+        twips={width}
+        placeholder={width === undefined ? '—' : ''}
+        onChange={(twips) => {
+          if (twips === undefined) return;
+          onChange(setColumnWidthTwips(block, span.columns, twips, content));
+        }}
+      />
+      <CmSizeField
+        label={m.rowHeight}
+        twips={height}
+        placeholder={mixedHeights ? '—' : m.auto}
+        onChange={(twips) =>
+          onChange(span.rows.reduce((next, r) => setRowHeight(next, r, twips), block))
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * A length typed in centimetres, stored in twips; empty means "none". A local draft
+ * committed on blur or Enter, as `PtField` is and for the same reasons.
+ */
+function CmSizeField({
+  label,
+  twips,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  twips: number | undefined;
+  placeholder: string;
+  onChange: (twips: number | undefined) => void;
+}) {
+  const asText = (value: number | undefined) =>
+    value === undefined ? '' : twipsToCm(value).toFixed(2).replace(/\.?0+$/, '');
+  const [draft, setDraft] = useState<string | undefined>();
+
+  const commit = (raw: string) => {
+    setDraft(undefined);
+    if (raw.trim() === '') {
+      if (twips !== undefined) onChange(undefined);
+      return;
+    }
+    const parsed = Number.parseFloat(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    if (asText(twips) === asText(cmToTwips(parsed))) return;
+    onChange(cmToTwips(Math.min(30, parsed)));
+  };
+
+  return (
+    <label className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-muted">
+      {label}
+      <input
+        type="number"
+        inputMode="decimal"
+        step={0.1}
+        min={0}
+        value={draft ?? asText(twips)}
+        placeholder={placeholder}
+        className="h-8 w-16 rounded-lg border border-line bg-surface px-2 text-xs tabular-nums text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => commit(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit((event.target as HTMLInputElement).value);
+        }}
+      />
+      <span className="text-ink-subtle">cm</span>
     </label>
   );
 }
@@ -853,6 +1177,12 @@ function ImageBlockEditor({
     block.naturalWidthPx && block.naturalHeightPx
       ? block.naturalHeightPx / block.naturalWidthPx
       : block.heightPx / block.widthPx;
+  const zhInput = useRef<HTMLInputElement>(null);
+  const readZh = async (file: File) => {
+    // The same reduction every other picture takes (§ `prepareImageForStorage`).
+    const prepared = await prepareImageForStorage(file);
+    onChange({ ...block, srcZh: prepared.src });
+  };
 
   return (
     <div className="space-y-2">
@@ -877,6 +1207,46 @@ function ImageBlockEditor({
           />
           <div className="text-[10px] text-ink-subtle">{m.height(block.heightPx)}</div>
         </div>
+      </div>
+      <div className="space-y-1" title={m.chinesePictureHint}>
+        <div className="flex items-center gap-1">
+          <span className="shrink-0 text-[11px] text-ink-subtle">{m.chinesePicture}</span>
+          {block.srcZh ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={block.srcZh} alt="" className="max-h-10 rounded border border-line object-contain" />
+              <Button size="sm" variant="subtle" onClick={() => zhInput.current?.click()}>
+                {m.replaceChinesePicture}
+              </Button>
+              <IconButton
+                label={m.removeChinesePicture}
+                variant="danger"
+                onClick={() => {
+                  const rest: ImageBlock = { ...block };
+                  delete rest.srcZh;
+                  onChange(rest);
+                }}
+              >
+                <span aria-hidden>✕</span>
+              </IconButton>
+            </>
+          ) : (
+            <Button size="sm" variant="subtle" onClick={() => zhInput.current?.click()}>
+              {m.addChinesePicture}
+            </Button>
+          )}
+        </div>
+        <input
+          ref={zhInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void readZh(file);
+            event.target.value = '';
+          }}
+        />
       </div>
       <FigureAlignField
         value={block.align}
@@ -925,6 +1295,7 @@ function SourceBlockEditor({
   block: Extract<ContentBlock, { kind: 'source' }>;
   onChange: (block: ContentBlock) => void;
 }) {
+  const language = useWorksheetStore((s) => s.mode.language);
   // An emptied label or footnote emits no node at all on the page (§ renderSource:
   // nothing renders an unmeasurable box) — so absent text needs a seed button here,
   // or a cleared line would be unrecoverable. Present text is typed on the page.
@@ -938,7 +1309,7 @@ function SourceBlockEditor({
         <GroupHeader title={m.label} hint={m.labelHint} />
         {hasLabel ? (
           <ExcerptRow
-            text={biExcerpt(block.label)}
+            text={biExcerpt(block.label, language)}
             targetKey={editTargetKey({ kind: 'sourceLabel', blockId: block.id })}
             actions={
               <IconButton
@@ -961,37 +1332,6 @@ function SourceBlockEditor({
         )}
       </div>
 
-      <div className="flex items-center gap-2 border-t border-line pt-2">
-        <Eyebrow>{m.frame}</Eyebrow>
-        <Segmented<'auto' | 'framed' | 'bare'>
-          label={m.frameLabel}
-          // Unstored means "follow the body", which is the resting state — a source
-          // whose body is one table needs no frame of its own, because the table
-          // already draws one (§`defaultFramed`).
-          value={block.framed === undefined ? 'auto' : block.framed ? 'framed' : 'bare'}
-          onChange={(choice) =>
-            onChange({
-              ...block,
-              framed: choice === 'auto' ? undefined : choice === 'framed',
-            })
-          }
-          options={[
-            { value: 'auto', label: m.frameAuto },
-            { value: 'framed', label: m.frameFramed },
-            { value: 'bare', label: m.frameNone },
-          ]}
-        />
-      </div>
-      <p className="text-xs text-muted">
-        {block.framed === undefined
-          ? !defaultFramed(block.blocks)
-            ? m.noFrameOwnBox
-            : m.framedOneSource
-          : block.framed
-            ? m.alwaysFramed
-            : m.neverFramed}
-      </p>
-
       <BlockEditor
         blocks={block.blocks}
         onChange={(blocks) => onChange({ ...block, blocks })}
@@ -1006,7 +1346,7 @@ function SourceBlockEditor({
         />
         {hasFootnote ? (
           <ExcerptRow
-            text={biExcerpt(block.footnote)}
+            text={biExcerpt(block.footnote, language)}
             targetKey={editTargetKey({ kind: 'sourceFootnote', blockId: block.id })}
             actions={
               <IconButton
@@ -1028,6 +1368,100 @@ function SourceBlockEditor({
           </Button>
         )}
       </div>
+
+      {/* The frame, last and on one line (k-0474): it is set once if at all, and the
+          resting "Auto" is right for nearly every source. The explanation that used to
+          take a paragraph is the row's tooltip. */}
+      <div
+        className="flex flex-wrap items-center gap-2 border-t border-line pt-2"
+        title={
+          block.framed === undefined
+            ? !defaultFramed(block.blocks)
+              ? m.noFrameOwnBox
+              : m.framedOneSource
+            : block.framed
+              ? m.alwaysFramed
+              : m.neverFramed
+        }
+      >
+        <Eyebrow>{m.frame}</Eyebrow>
+        <Segmented<'auto' | 'framed' | 'bare'>
+          label={m.frameLabel}
+          // Unstored means "follow the body", which is the resting state — a source
+          // whose body is one table needs no frame of its own, because the table
+          // already draws one (§`defaultFramed`).
+          value={block.framed === undefined ? 'auto' : block.framed ? 'framed' : 'bare'}
+          onChange={(choice) =>
+            onChange({
+              ...block,
+              framed: choice === 'auto' ? undefined : choice === 'framed',
+            })
+          }
+          options={[
+            { value: 'auto', label: m.frameAuto },
+            { value: 'framed', label: m.frameFramed },
+            { value: 'bare', label: m.frameNone },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A stem's figure grid (§ `FigureGridBlock`, k-0545): how many to a row, then each cell's
+ * label and its figure in the ordinary diagram (or picture) editor, keyed by the figure's
+ * own id so a click on the page opens the one it hit.
+ */
+function FigureGridEditor({
+  block,
+  onChange,
+}: {
+  block: Extract<ContentBlock, { kind: 'figureGrid' }>;
+  onChange: (block: ContentBlock) => void;
+}) {
+  const m = useMessages(BLOCK_EDITOR_MESSAGES);
+  const setCell = (index: number, cell: (typeof block.cells)[number]) =>
+    onChange({ ...block, cells: block.cells.map((c, i) => (i === index ? cell : c)) });
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Eyebrow>{m.gridColumns}</Eyebrow>
+        <Segmented<string>
+          label={m.gridColumns}
+          value={String(block.columns ?? 2)}
+          onChange={(value) => onChange({ ...block, columns: Number(value) === 2 ? undefined : Number(value) })}
+          options={['1', '2', '3', '4'].map((value) => ({ value, label: value }))}
+        />
+      </div>
+      {block.cells.map((cell, index) => (
+        <div
+          key={cell.figure.id}
+          className="-mx-1.5 space-y-1.5 rounded-md border-t border-line px-1.5 pt-2"
+          data-edit-target={editTargetKey({ kind: 'blockText', blockId: cell.figure.id })}
+        >
+          <label className="flex items-center gap-2 text-[12px] text-ink-subtle">
+            {m.gridLabel}
+            <input
+              className="w-20 rounded border border-line bg-surface px-1.5 py-0.5 text-[13px] text-ink"
+              value={plain(cell.label?.en ?? []) || plain(cell.label?.zh ?? [])}
+              aria-label={m.gridLabelOf(index + 1)}
+              onChange={(e) => setCell(index, { ...cell, label: bi(e.target.value, e.target.value) })}
+            />
+          </label>
+          {cell.figure.kind === 'diagram' ? (
+            <DiagramEditor
+              block={cell.figure}
+              onChange={(figure) => figure.kind === 'diagram' && setCell(index, { ...cell, figure })}
+            />
+          ) : (
+            <ImageBlockEditor
+              block={cell.figure}
+              onChange={(figure) => figure.kind === 'image' && setCell(index, { ...cell, figure })}
+            />
+          )}
+        </div>
+      ))}
     </div>
   );
 }

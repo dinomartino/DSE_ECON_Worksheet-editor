@@ -1,13 +1,13 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { editTargetKey } from '@/model/edits';
 import { MIN_ANSWER_LINES, MIN_SPACER_PT } from '@/model/flow';
 import { newId } from '@/model/factories';
 import { questionMarks, sectionRuns } from '@/model/marks';
 import type { NumberingPlan } from '@/model/numbering';
 import { emptyBiText, plain } from '@/model/text';
-import type { LayoutElement } from '@/model/types';
+import type { LanguageMode, LayoutElement } from '@/model/types';
 import { requireQuestionType } from '@/registry';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { Button, CheckField, GroupHeader, IconButton, NumberField, Pill, SelectField } from '@/components/ui';
@@ -19,10 +19,14 @@ import { PartTopics } from './PartTopics';
 import { useShownTags, useShownTagState } from './sharedTopics';
 import { setQuestionTags, setQuestionTopics, topicSyncDeps } from './topicSync';
 import { StimulusEditorPanel } from './StimulusEditorPanel';
+import { AiMadeNote } from './AiMadeNote';
 import { markPanelTarget } from './panelTarget';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages, TextKey } from '@/i18n/catalogue';
 import { INSPECTOR_MESSAGES } from './Inspector.messages';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
+import { OutsideScopeNote } from '@/components/topicScope/OutsideScopeNote';
+import { QuestionAiChip } from '@/components/rewrite/QuestionAiChip';
 
 type M = Messages<typeof INSPECTOR_MESSAGES>;
 type Key = TextKey<typeof INSPECTOR_MESSAGES>;
@@ -69,7 +73,7 @@ const LAYOUT_NAME_KEY: Record<LayoutElement['kind'], Key> = {
 };
 
 /** The kinds whose printed words live on the page, shown here as an address row. */
-function textRowFor(element: LayoutElement, m: M) {
+function textRowFor(element: LayoutElement, m: M, language: LanguageMode) {
   if (
     element.kind !== 'section' &&
     element.kind !== 'heading' &&
@@ -79,8 +83,7 @@ function textRowFor(element: LayoutElement, m: M) {
   ) {
     return null;
   }
-  const text =
-    'text' in element ? biExcerpt(element.text) : '';
+  const text = 'text' in element ? biExcerpt(element.text, language) : '';
   return (
     <ExcerptRow
       text={text}
@@ -135,6 +138,7 @@ function SectionChoiceFields({ element }: { element: Extract<LayoutElement, { ki
 function LayoutElementPanel({ element }: { element: LayoutElement }) {
   const m = useMessages(INSPECTOR_MESSAGES);
   const showZhNotes = useUiLanguage() !== 'zh-HK';
+  const language = useWorksheetStore((s) => s.mode.language);
   const updateLayoutElement = useWorksheetStore((s) => s.updateLayoutElement);
   const resizeLayoutElement = useWorksheetStore((s) => s.resizeLayoutElement);
   const removeLayoutElement = useWorksheetStore((s) => s.removeLayoutElement);
@@ -142,7 +146,7 @@ function LayoutElementPanel({ element }: { element: LayoutElement }) {
 
   return (
     <div className="space-y-4">
-      {textRowFor(element, m)}
+      {textRowFor(element, m, language)}
 
       {element.kind === 'section' && (
         <div className="space-y-2">
@@ -234,7 +238,7 @@ function LayoutElementPanel({ element }: { element: LayoutElement }) {
           {element.rows.map((row) => (
             <ExcerptRow
               key={row.id}
-              text={[biExcerpt(row.label), biExcerpt(row.value)]
+              text={[biExcerpt(row.label, language), biExcerpt(row.value, language)]
                 .filter(Boolean)
                 .join(': ')}
               targetKey={editTargetKey({
@@ -297,13 +301,12 @@ export function Inspector({
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const selectedQuestionId = useWorksheetStore((s) => s.selectedQuestionId);
   const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
+  const readOnly = useWorksheetStore((s) => s.readOnly);
   const select = useWorksheetStore((s) => s.select);
   const selectElement = useWorksheetStore((s) => s.selectElement);
   const updateQuestion = useWorksheetStore((s) => s.updateQuestion);
   const updateLayoutElement = useWorksheetStore((s) => s.updateLayoutElement);
   // "Also updated in 2 other worksheets": shown in the Topic row of the question it is about.
-  const [topicNote, setTopicNote] = useState<{ questionId: string; text: string }>();
-
   const selected = worksheet.questions.find((question) => question.id === selectedQuestionId);
   // The question's one topic set across copies (newest change wins); display only.
   const shownTags = useShownTags(selected);
@@ -318,7 +321,7 @@ export function Inspector({
    * field can be well below the fold, so the panel appeared to respond by showing
    * something else. The page publishes an `editTargetKey`; each control carries the
    * same key as `data-edit-target`; this finds it, scrolls, and marks it
-   * (`markPanelTarget`: a tint, the selection bar, one pulse as it arrives).
+   * (`markPanelTarget`: a tint, an outline all round, one pulse as it arrives).
    *
    * `block: 'nearest'` and nothing else: a control already on screen must not be
    * yanked to the middle, because the common case is a teacher clicking around one
@@ -432,12 +435,15 @@ export function Inspector({
             {plain(lang === 'zh-HK' ? definition.displayName.zh : definition.displayName.en)} · {m.marksCount(marks)}
           </span>
         </span>
+        {/* ✦ AI for this question (k-0687): the same menu as the page chip, at full size here. */}
+        {OWN_KEY_AI_ENABLED && !readOnly && <QuestionAiChip questionId={selected.id} variant="panel" />}
         <IconButton label={m.closeEditor} onClick={() => select(undefined)}>
           <CloseIcon size={14} />
         </IconButton>
       </header>
 
       <div ref={panelRef} className="scroll-slim min-h-0 flex-1 overflow-y-auto p-3.5">
+        <AiMadeNote question={selected} onChange={(patch) => updateQuestion(selected.id, patch)} />
         <definition.EditorPanel
           key={selected.id}
           question={selected}
@@ -449,36 +455,18 @@ export function Inspector({
               key={selected.id}
               question={selected}
               shown={shownState}
-              note={topicNote?.questionId === selected.id ? topicNote.text : undefined}
-              onEdit={(edit) => {
-                const questionId = selected.id;
-                setTopicNote(undefined);
-                void setQuestionTags(
-                  questionId,
-                  edit,
-                  { ...topicSyncDeps(), notify: (text) => setTopicNote({ questionId, text }) },
-                  shownState,
-                );
-              }}
+              // What reached the other copies is said in the app's notice stack.
+              onEdit={(edit) => void setQuestionTags(selected.id, edit, topicSyncDeps(), shownState)}
             />
           ) : (
             <TopicRow
               key={selected.id}
               tags={shownTags}
               typeId={selected.type}
-              note={topicNote?.questionId === selected.id ? topicNote.text : undefined}
-              onChange={(tags) => {
-                const questionId = selected.id;
-                setTopicNote(undefined);
-                void setQuestionTopics(
-                  questionId,
-                  tags,
-                  { ...topicSyncDeps(), notify: (text) => setTopicNote({ questionId, text }) },
-                  shownTags,
-                );
-              }}
+              onChange={(tags) => void setQuestionTopics(selected.id, tags, topicSyncDeps(), shownTags)}
             />
           )}
+          <OutsideScopeNote question={selected} />
         </div>
       </div>
     </div>

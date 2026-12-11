@@ -1,14 +1,17 @@
 import { roundMinutes, MINUTES_PER_MARK } from '@/model/paperSummary';
-import { rollupTopic, topicOf, TOPICS } from '@/model/topics';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
+import { codeInScheme, hasViewTopic, VIEW_SECTIONS, viewCodesOf, viewOrder, viewSections, viewTagList, viewTopicOf } from '@/model/mcqView';
 import { uiLanguage } from '@/i18n/language';
 import { resolveMessages, type TextKey } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
+import type { LanguageMode } from '@/model/types';
+import { paperLanguage } from '@/settings/paperLanguage';
 import { getQuestionType, listQuestionTypes } from '@/registry';
 import { cohortLabel, schoolYearEnd, schoolYearLabel, type ClassTarget } from '@/library/cohort';
 import { refsOf, rowUsedWith } from '@/library/history';
 import { rowHasPattern, type PatternId } from '@/library/patterns';
 import { searchRows } from '@/library/search';
-import { isPatternTag, parsePatternTag } from '@/model/patterns';
+import { parsePatternTag } from '@/model/patterns';
 import type { BankGroup, BankLang, BankRow } from '@/library/types';
 import type { WorksheetSummary } from '@/storage/types';
 import { BANK_PAGE_MESSAGES as M } from './bankPage.messages';
@@ -24,25 +27,24 @@ const words = (lang: UiLanguage) => resolveMessages(M, lang);
  * papers counts once, as the list shows it once.
  */
 
-/** A review's scope: every question, one topic code, or those with no topic. */
+/**
+ * A review's scope: every question, one topic (a view code of the teacher's MCQ topics,
+ * `model/mcqView.ts`: a section, `@mcq:<key>`, or an EDB code still to be sorted), or those
+ * with no topic.
+ */
 export type TopicPick = 'all' | 'untagged' | string;
 
 /**
- * A row has a topic when any of its tags falls under a known code (`rollupTopic`: a later
+ * A row has a topic when any of its tags falls under a known code or MCQ topic (a later
  * build's 'C.new' counts under C); free tags do not count.
  */
-export function hasTopic(row: Pick<BankRow, 'tags'>): boolean {
-  return row.tags.some((tag) => rollupTopic(tag) !== undefined);
+export function hasTopic(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): boolean {
+  return hasViewTopic(row.tags, schemeFor(row.typeId));
 }
 
-/** The coarse codes a row falls under ('C.ped' → 'C', and a later build's 'C.new' → 'C'), each once. */
-export function coarseCodes(row: Pick<BankRow, 'tags'>): string[] {
-  const codes = new Set<string>();
-  for (const tag of row.tags) {
-    const topic = rollupTopic(tag);
-    if (topic) codes.add(topic.parent ?? topic.code);
-  }
-  return [...codes];
+/** The sections a row falls under in the MCQ view ('C.ped' → 'C', 'A.circular-flow' → 'F'), each once. */
+export function coarseCodes(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): string[] {
+  return viewSections(row.tags, schemeFor(row.typeId));
 }
 
 export interface CoverageBar {
@@ -60,6 +62,8 @@ export interface Coverage {
   max: number;
   /** Distinct questions with no topic code. */
   untagged: number;
+  /** Distinct questions under an EDB topic several MCQ topics share, none picked (k-0569). */
+  toPick: number;
   /** Distinct questions in the bank. */
   total: number;
   /** Type ids present anywhere, in registry order (the legend). */
@@ -87,11 +91,12 @@ export function barPercent(count: number, max: number): number {
   return count > 0 && max > 0 ? Math.max(2, (count / max) * 100) : 0;
 }
 
-/** One bar per coarse topic (A–J, EL1, EL2), each question counted once per topic it touches. */
+/** One bar per section (Mentor's A–J, then EL1, EL2), each question counted once per section it touches. */
 export function coverage(rows: readonly BankRow[]): Coverage {
   const typeOrder = listQuestionTypes().map((type) => type.id);
   const byTopic = new Map<string, Map<string, Set<string>>>();
   const untagged = new Set<string>();
+  const toPick = new Set<string>();
   const all = new Set<string>();
   const seenTypes = new Set<string>();
   const docs = new Map<string, BankRow['docKind']>();
@@ -101,6 +106,8 @@ export function coverage(rows: readonly BankRow[]): Coverage {
     seenTypes.add(row.typeId);
     const codes = coarseCodes(row);
     if (codes.length === 0) untagged.add(row.rootId);
+    const scheme = schemeFor(row.typeId);
+    if (viewCodesOf(row.tags, scheme).some((code) => viewTopicOf(code, scheme)?.kind === 'pick')) toPick.add(row.rootId);
     for (const code of codes) {
       const types = byTopic.get(code) ?? new Map<string, Set<string>>();
       byTopic.set(code, types);
@@ -113,7 +120,7 @@ export function coverage(rows: readonly BankRow[]): Coverage {
   for (const types of byTopic.values()) for (const roots of types.values()) for (const root of roots) untagged.delete(root);
 
   const ordered = [...typeOrder.filter((id) => seenTypes.has(id)), ...[...seenTypes].filter((id) => !typeOrder.includes(id)).sort()];
-  const bars = TOPICS.map((topic) => {
+  const bars = VIEW_SECTIONS.map((topic) => {
     const types = byTopic.get(topic.code);
     const byType = ordered.map((typeId) => ({ typeId, count: types?.get(typeId)?.size ?? 0 }));
     const roots = new Set<string>();
@@ -127,6 +134,7 @@ export function coverage(rows: readonly BankRow[]): Coverage {
     bars,
     max,
     untagged: untagged.size,
+    toPick: toPick.size,
     total: all.size,
     typeIds: ordered,
     papers: kinds.filter((kind) => kind === 'paper').length,
@@ -156,9 +164,83 @@ export interface BankFilters {
   pattern?: PatternId;
   /** Only questions some printed text of which lacks this language ("Missing 中文"). */
   missing?: BankLang;
+  /** Only questions with a diagram or picture anywhere (`BankRow.hasDiagram`), or only those without. */
+  diagram?: DiagramFilter;
+  /**
+   * The list's order within each heading; absent = newest first. Not a narrowing filter:
+   * never counted on the Filter button, and Clear filters keeps it.
+   */
+  sort?: BankSort;
 }
 
+export type DiagramFilter = 'with' | 'without';
+
+/** How the review list is ordered: newest use first (the default), fewest uses, oldest, most marks. */
+export type BankSort = 'newest' | 'leastUsed' | 'oldest' | 'marks';
+
 export const DEFAULT_FILTERS: BankFilters = { text: '', topic: 'all', marks: 'any', since: 'ever', source: 'all' };
+
+export const SORT_CHOICES: { value: BankSort; label: TextKey<typeof M> }[] = [
+  { value: 'newest', label: 'sortNewest' }, // i18n-ignore: catalogue key
+  { value: 'leastUsed', label: 'sortLeastUsed' }, // i18n-ignore: catalogue key
+  { value: 'oldest', label: 'sortOldest' }, // i18n-ignore: catalogue key
+  { value: 'marks', label: 'sortMarks' }, // i18n-ignore: catalogue key
+];
+
+/** A sort's words in the interface language ("Least used first"). */
+export function sortLabel(sort: BankSort, lang: UiLanguage = uiLanguage()): string {
+  const choice = SORT_CHOICES.find((entry) => entry.value === sort) ?? SORT_CHOICES[0];
+  return words(lang)[choice.label];
+}
+
+/** "Has a diagram" / "No diagram": the filter's words. */
+export const diagramLabel = (diagram: DiagramFilter, lang: UiLanguage = uiLanguage()): string =>
+  diagram === 'with' ? words(lang).withDiagram : words(lang).withoutDiagram;
+
+/** Real uses of a question: papers holding a copy that name the classes that sat them. Drafts never count. */
+export function useCount(group: Pick<BankGroup, 'usedIn'>): number {
+  return group.usedIn.filter((use) => (use.classes?.length ?? 0) > 0).length;
+}
+
+/** The earliest use date of any copy (`usedOn`: sat, else made): when the question first appeared. */
+function firstSeen(group: Pick<BankGroup, 'rows'>): string {
+  let first = '';
+  for (const row of group.rows) if (first === '' || row.usedOn < first) first = row.usedOn;
+  return first;
+}
+
+/** The latest real use's date, '' when never used. */
+function lastUsedOn(group: Pick<BankGroup, 'usedIn'>): string {
+  return group.usedIn.find((use) => (use.classes?.length ?? 0) > 0)?.usedOn ?? '';
+}
+
+/**
+ * Groups in the chosen order, ties kept in their incoming order (`groupRows`: newest
+ * first), so every sort is deterministic. Uses and dates are read from `full` (each
+ * question's every copy, unfiltered) when given: a filter that hides a paper's copy
+ * must not make the question look unused or newer.
+ *
+ * - `leastUsed`: fewest real uses first; among equals, the one used longest ago first.
+ * - `oldest`: the question's first appearance (any copy's use date), oldest first.
+ * - `marks`: most marks first (the shown copy's total).
+ */
+export function sortGroups<G extends BankGroup>(
+  groups: readonly G[],
+  sort: BankSort | undefined,
+  full?: ReadonlyMap<string, BankGroup>,
+): G[] {
+  if (!sort || sort === 'newest') return [...groups];
+  const whole = (group: G): BankGroup => full?.get(group.rootId) ?? group;
+  const keyed = groups.map((group, at) => ({ group, at, all: whole(group) }));
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const compare: (a: (typeof keyed)[number], b: (typeof keyed)[number]) => number =
+    sort === 'leastUsed'
+      ? (a, b) => useCount(a.all) - useCount(b.all) || byText(lastUsedOn(a.all), lastUsedOn(b.all))
+      : sort === 'oldest'
+        ? (a, b) => byText(firstSeen(a.all), firstSeen(b.all))
+        : (a, b) => (b.group.rows[0]?.marks ?? 0) - (a.group.rows[0]?.marks ?? 0);
+  return keyed.sort((a, b) => compare(a, b) || a.at - b.at).map((entry) => entry.group);
+}
 
 export const MARKS_BANDS: { value: MarksBand; label: TextKey<typeof M>; min?: number; max?: number }[] = [
   { value: 'any', label: 'marksAny' }, // i18n-ignore: catalogue key
@@ -271,7 +353,7 @@ export function missingSides(row: Pick<BankRow, 'missing' | 'missingTeacher'>, t
 
 /**
  * The rows the page's filters admit. Text, topic, type and marks go through `searchRows`;
- * untagged, source, missing language and "not used with <class> since…" are this page's own.
+ * untagged, source, missing language, diagram and "not used with <class> since…" are this page's own.
  */
 export function filterRows(
   rows: readonly BankRow[],
@@ -303,6 +385,7 @@ export function filterRows(
       (filters.source === 'all' || row.docKind === filters.source) &&
       (!filters.pattern || rowHasPattern(row, filters.pattern)) &&
       (!filters.missing || missingSides(row, opts.teacherText ?? false).includes(filters.missing)) &&
+      (!filters.diagram || row.hasDiagram === (filters.diagram === 'with')) &&
       (!used || !used.has(row.rootId)),
   );
 }
@@ -313,12 +396,12 @@ export interface ActiveFilter {
   label: string;
 }
 
-export function activeFilters(filters: BankFilters, lang: UiLanguage = uiLanguage()): ActiveFilter[] {
+export function activeFilters(filters: BankFilters, lang: UiLanguage = uiLanguage(), view: LanguageMode = paperLanguage()): ActiveFilter[] {
   const m = words(lang);
   const active: ActiveFilter[] = [];
   if (filters.text.trim()) active.push({ key: 'text', label: m.quoted(filters.text.trim()) });
   if (filters.topic === 'untagged') active.push({ key: 'topic', label: m.filterUntagged });
-  else if (filters.topic !== 'all') active.push({ key: 'topic', label: topicTitle(filters.topic, 'en', lang) });
+  else if (filters.topic !== 'all') active.push({ key: 'topic', label: topicTitle(filters.topic, view) });
   if (filters.typeId) active.push({ key: 'typeId', label: typeName(filters.typeId) });
   if (filters.marks !== 'any') {
     const band = MARKS_BANDS.find((b) => b.value === filters.marks);
@@ -331,6 +414,7 @@ export function activeFilters(filters: BankFilters, lang: UiLanguage = uiLanguag
   if (filters.source !== 'all') active.push({ key: 'source', label: filters.source === 'bank' ? m.fromBanks : m.fromWorksheets });
   if (filters.pattern) active.push({ key: 'pattern', label: m.filterPattern(filters.pattern.name) });
   if (filters.missing) active.push({ key: 'missing', label: missingLabel(filters.missing, lang) });
+  if (filters.diagram) active.push({ key: 'diagram', label: diagramLabel(filters.diagram, lang) });
   return active;
 }
 
@@ -340,6 +424,8 @@ export function clearFilter(filters: BankFilters, key: keyof BankFilters): BankF
   if (key === 'typeId') return { ...filters, typeId: undefined };
   if (key === 'pattern') return { ...filters, pattern: undefined };
   if (key === 'missing') return { ...filters, missing: undefined };
+  if (key === 'diagram') return { ...filters, diagram: undefined };
+  if (key === 'sort') return { ...filters, sort: undefined };
   return { ...filters, [key]: DEFAULT_FILTERS[key] };
 }
 
@@ -369,7 +455,7 @@ export interface TraySummary {
   marks: number;
   /** Estimated working minutes at the classroom pace (`paperSummary.ts`). */
   minutes: number;
-  /** Topic codes by how many picked questions carry them, most first; ties by guide order. */
+  /** View codes (MCQ topics, sections, codes to sort) by how many picked questions carry them, most first; ties by list order. */
   mix: { code: string; count: number }[];
 }
 
@@ -378,14 +464,12 @@ export function rowMinutes(row: Pick<BankRow, 'typeId' | 'marks'>): number {
   return getQuestionType(row.typeId)?.summary?.minutesPerItem ?? row.marks * MINUTES_PER_MARK.classroom;
 }
 
-const GUIDE_ORDER = new Map(
-  TOPICS.flatMap((topic) => [topic, ...topic.children]).map((topic, index) => [topic.code, index] as const),
-);
-
-export function traySummary(rows: readonly BankRow[]): TraySummary {
+export function traySummary(rows: readonly Pick<BankRow, 'tags' | 'typeId' | 'marks'>[]): TraySummary {
   const mix = new Map<string, number>();
   for (const row of rows) {
-    for (const tag of new Set(row.tags)) if (topicOf(tag)) mix.set(tag, (mix.get(tag) ?? 0) + 1);
+    // A topic of both lists counts as one (`@lq:tax` with `@mcq:tax`); an LQ-only one keeps its own.
+    const scheme = schemeFor(row.typeId);
+    for (const code of new Set(viewCodesOf(row.tags, scheme).map((found) => codeInScheme(found, 'mcq')))) mix.set(code, (mix.get(code) ?? 0) + 1);
   }
   return {
     count: rows.length,
@@ -393,14 +477,14 @@ export function traySummary(rows: readonly BankRow[]): TraySummary {
     minutes: roundMinutes(rows.reduce((sum, row) => sum + rowMinutes(row), 0)),
     mix: [...mix]
       .map(([code, count]) => ({ code, count }))
-      .sort((a, b) => b.count - a.count || (GUIDE_ORDER.get(a.code) ?? 0) - (GUIDE_ORDER.get(b.code) ?? 0)),
+      .sort((a, b) => b.count - a.count || viewOrder(a.code) - viewOrder(b.code)),
   };
 }
 
 /** "Price elasticity of demand ×3, Market intervention ×1"; the first three, then "+N more". */
-export function mixLabel(mix: TraySummary['mix'], shown = 3, lang: UiLanguage = uiLanguage()): string {
+export function mixLabel(mix: TraySummary['mix'], shown = 3, lang: UiLanguage = uiLanguage(), view: LanguageMode = paperLanguage()): string {
   const m = words(lang);
-  const head = mix.slice(0, shown).map(({ code, count }) => `${topicName(code, 'en', lang)} ×${count}`).join(m.sep);
+  const head = mix.slice(0, shown).map(({ code, count }) => `${topicName(code, view)} ×${count}`).join(m.sep);
   const rest = mix.length - shown;
   return rest > 0 ? m.mixMore(head, rest) : head;
 }
@@ -509,9 +593,18 @@ export function bankCountLabel(coverage: Pick<Coverage, 'total' | 'papers' | 'ba
   return [m.countQuestions(coverage.total), m.countWorksheets(coverage.papers), ...(coverage.banks ? [m.countBanks(coverage.banks)] : [])].join(' · ');
 }
 
-/** "C.ped Price elasticity of demand" lines for the preview's Topics; 題型 are listed apart (`patternLines`). */
-export function tagLines(tags: readonly string[], lang: UiLanguage = uiLanguage()): { code: string; name?: string }[] {
-  return tags.filter((tag) => !isPatternTag(tag)).map((tag) => (topicOf(tag) ? { code: tag, name: tagName(tag, lang) } : { code: tag }));
+/**
+ * The preview's Topics lines: each MCQ topic (or section, or code still to sort) the tags
+ * fall under, with its name, then the free tags as stored; 題型 are listed apart
+ * (`patternLines`). EDB codes and `@mcq:` tags are read through the view, never listed raw.
+ */
+export function tagLines(
+  tags: readonly string[],
+  view: LanguageMode = paperLanguage(),
+  scheme: TopicSchemeId = 'mcq',
+): { code: string; name?: string }[] {
+  const codes = new Set(viewCodesOf(tags, scheme));
+  return viewTagList(tags, scheme).map((code) => (codes.has(code) ? { code, name: tagName(code, view) } : { code }));
 }
 
 /** A row's 題型 as the preview lists them: sub-topic code and name. */

@@ -30,6 +30,12 @@ export interface InlineRun {
   color?: string;
   /** Override the element's font pair for this run only. */
   fonts?: FontPair;
+  /**
+   * Part of a stacked fraction (k-0479, GitHub #8): the numerator's runs, then the
+   * denominator's, the first of which starts with U+2044. Optional and tolerant, so no
+   * schema bump: an older build prints "ΔQ⁄Q" inline. Rules: `model/fraction.ts`.
+   */
+  fraction?: 'num' | 'den';
 }
 
 /**
@@ -50,7 +56,28 @@ export interface BiText {
   zh: RichText;
 }
 
-export type CellAlign = 'left' | 'center' | 'right';
+/**
+ * Where a cell's text sits across the cell, as the page, the `.docx` and the T⇤ T↔ T⇥ T≡
+ * buttons read it. A cell *stores* only the first three in `align`; justify is its own flag
+ * (`TableCell.justify`), so a build from before it (≤ 0.8.5) reads a justified cell as flush
+ * left and never writes `justify` into a `w:jc` (`cellAlignOf`, `cellAlignPatch`).
+ */
+export type CellAlign = 'left' | 'center' | 'right' | 'justify';
+
+/** The alignments a cell stores in `align`: every `CellAlign` an older build can print. */
+export type StoredCellAlign = Exclude<CellAlign, 'justify'>;
+
+/**
+ * Where a cell's text sits vertically — `w:vAlign`. Centred is the unstored default (what
+ * every table printed before this existed), so only the other two are written.
+ */
+export type CellVAlign = 'top' | 'bottom';
+
+/**
+ * The fills a cell may take, as `w:shd w:fill` hex. Greys only: a paper prints in black
+ * and white, and a grey a photocopier keeps is the one shading a past paper ever shows.
+ */
+export type CellShade = 'F2F2F2' | 'D9D9D9' | 'BFBFBF';
 
 /**
  * Where a whole table sits in the content column — `w:jc` on `w:tblPr`.
@@ -79,6 +106,25 @@ export interface TextFormat {
   spaceAfter?: number;
   /** Override the worksheet font pair for this element only. */
   fonts?: FontPair;
+  /**
+   * Word's custom tab stops (`w:tabs`), left to right. A typed tab (`\t` in a run) goes
+   * to the first stop past it, then to the 0.5 in default grid (`model/tabStops.ts`).
+   * Nested and additive: an older build keeps the stops and prints every word, only
+   * on the default grid, so this does not raise `writtenSchemaVersion`.
+   */
+  tabStops?: TabStop[];
+}
+
+export type TabStopAlign = 'left' | 'center' | 'right' | 'decimal';
+
+/** What fills the gap before the stop: Word's `dot`, `hyphen` and `underscore` leaders. */
+export type TabLeader = 'dot' | 'hyphen' | 'underscore';
+
+export interface TabStop {
+  /** Twips from the text column's left edge (the page margin, or a cell's text edge). */
+  pos: number;
+  align: TabStopAlign;
+  leader?: TabLeader;
 }
 
 export interface ParagraphBlock {
@@ -111,7 +157,21 @@ export interface TableCell {
   image?: CellImage;
   colSpan?: number;
   rowSpan?: number;
-  align?: CellAlign;
+  /** Absent reads as left. Never `justify`: that is `justify` below. */
+  align?: StoredCellAlign;
+  /**
+   * The cell's text is justified (`w:jc both`); `align` is then absent. Its own flag, not an
+   * `align` value, so 0.8.5 and older, which write `align` straight into `w:jc`, ignore it,
+   * print the cell flush left and keep their `.docx` valid. `true` or absent.
+   */
+  justify?: true;
+  /** Vertical placement of the text; undefined means centred, as before it existed. */
+  vAlign?: CellVAlign;
+  /**
+   * A grey fill behind the cell (`w:shd`). Optional by design: an HKDSE table is uniform,
+   * and this is for the worksheet that wants one row picked out, not a styling system.
+   */
+  shading?: CellShade;
   /** True when this cell is covered by a merge from above/left and must not render. */
   covered?: boolean;
   /**
@@ -161,9 +221,12 @@ export type CaptionPlacement = 'above' | 'below';
  *  - `box` — one frame, nothing ruled inside (a boxed stimulus).
  *  - `headerRule` — the T-account: frame, one rule under the top row, one down the
  *    middle (a bank's balance sheet). Neither `all` nor `box` can reach it.
+ *  - `none` — no rules at all: a grid that only places things, as a paper sets four
+ *    numbered diagrams (1) to (4) two by two, each label above its picture (k-0444).
+ *    Additive: a build before it draws such a table fully ruled, and keeps the value.
  * A mode earns its place by being a shape the syllabus draws the same way every year.
  */
-export type TableBorders = 'all' | 'box' | 'headerRule';
+export type TableBorders = 'all' | 'box' | 'headerRule' | 'none';
 
 /**
  * A picture inside a table cell. Its own type rather than `ImageBlock`: no caption,
@@ -172,6 +235,11 @@ export type TableBorders = 'all' | 'box' | 'headerRule';
 export interface CellImage {
   /** data: URL or app-managed asset id. Never a remote URL. */
   src: string;
+  /**
+   * Optional picture for Chinese output, as `ImageBlock.srcZh` (k-0444): printed in place
+   * of `src` in Chinese only. Nested in a block, so no `KNOWN_KEYS` entry; additive.
+   */
+  srcZh?: string;
   widthPx: number;
   heightPx: number;
   altText: BiText;
@@ -212,6 +280,12 @@ export interface TableBlock {
    * `indent`; dragging the left edge returns `align` to `left`.
    */
   align?: TableAlign;
+  /**
+   * The first this-many rows are a heading that repeats at the top of every page the
+   * table runs onto (`w:tblHeader`, Word's "Repeat as header row"). Undefined means none.
+   * Repeating only — the rows print exactly as typed, with no styling of their own.
+   */
+  headerRows?: number;
 }
 
 export interface ImageBlock {
@@ -219,6 +293,13 @@ export interface ImageBlock {
   id: string;
   /** data: URL or app-managed asset id. Never a remote URL. */
   src: string;
+  /**
+   * Optional second picture for Chinese output: the same diagram with Chinese labels.
+   * Printed in place of `src` when the output language is Chinese (never in English or
+   * bilingual output); it takes the block's size and alt text. Absent = `src` serves both.
+   * Nested in a block, so it needs no `KNOWN_KEYS` entry; no schema bump (additive).
+   */
+  srcZh?: string;
   widthPx: number;
   heightPx: number;
   /** Intrinsic size, used to keep the aspect ratio locked while resizing. */
@@ -233,6 +314,43 @@ export interface ImageBlock {
    */
   align?: TableAlign;
   altText: BiText;
+  /**
+   * The words a PDF printed inside the picture's box (axis titles, curve names, ticks), as
+   * the importer read them from the file (k-0670). Never printed: the picture already shows
+   * them. ✦ Recreate as diagram checks its copy against them. Absent for a picture that was
+   * not cut from a PDF's text layer. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureWords?: string[];
+  /**
+   * The lines the PDF drew inside the picture's box (k-0670b): axes, curves, guides, as the
+   * importer read them from the file, so ✦ Recreate as diagram can check its copy draws each
+   * one. Empty: cut from a PDF's text layer but nothing drawn as lines (a picture inside the
+   * PDF). Absent: not from a PDF's text layer (a scan, a pasted picture, an older import).
+   * Never printed. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureLines?: PictureLine[];
+  /**
+   * The whole page the picture was cut from (k-0670b), as a key into the page-picture store
+   * (`src/components/diagramRecreate/pagePictures.ts`), never the picture itself: ✦ Recreate as diagram sends it as
+   * context. Absent, or gone from the store, the picture is sent alone.
+   */
+  pagePicture?: string;
+  /**
+   * The figure's size on the PDF page, in points (k-0670c), so ✦ Recreate can tell a mark or a
+   * banner from a figure before any AI call (the crop's pixels no longer say: small figures are
+   * cropped finer). Never printed. Nested in a block: no `KNOWN_KEYS` entry, no schema bump.
+   */
+  pictureSizePt?: { w: number; h: number };
+}
+
+/**
+ * One stroked line inside an imported picture (k-0670b): flat `x, y, x, y…` points, scaled so
+ * the picture box's longer side runs 0–1000, y down from its top edge (as the picture).
+ */
+export interface PictureLine {
+  d: number[];
+  /** Drawn with a dash pattern: a guide. */
+  dashed?: true;
 }
 
 /**
@@ -254,6 +372,13 @@ export interface DiagramBlock {
   altText: BiText;
   /** How the picture sits in the content column. Undefined means `left`; see `ImageBlock`. */
   align?: TableAlign;
+  /**
+   * The picture this diagram was recreated from (k-0670, ✦ Recreate as diagram), kept whole
+   * so the figure bar's "Restore picture" can put it back. Never printed. Nested in a block:
+   * no `KNOWN_KEYS` entry, no schema bump; an older build keeps or drops it and the diagram
+   * prints either way.
+   */
+  fromPicture?: ImageBlock;
 }
 
 /**
@@ -275,6 +400,41 @@ export interface FigureRowBlock {
   table: TableBlock;
   /** Which side the table sits. Undefined means `right`, the reference's shape. */
   tableSide?: 'left' | 'right';
+}
+
+/**
+ * A grid of small labelled figures in a stem, "(1) (2) (3) (4)", the reference's
+ * "Which of the following diagrams…" (HKDSE 2023 Paper 1 Q36, k-0545). Each cell is its
+ * own label above its own figure, an editable diagram (or a picture), so a teacher
+ * re-draws one graph in the diagram editor like any other.
+ *
+ * A block, not table cells: a cell is one `w:p` and cannot hold a diagram
+ * (§ `TableCell.image`). It prints as the MC options' figure grid does (`OptionRowNode`,
+ * one borderless row of `columns` cells per row), so every backend reuses that frame.
+ *
+ * **Schema v4** (`migrations.ts` § V4_FIGURE_GRID_VERSION): a build before it has no such
+ * kind, so a document holding one is written at 4 and opens read-only there.
+ */
+export interface FigureGridBlock {
+  kind: 'figureGrid';
+  id: string;
+  /** Figures per row, 1–4. Undefined means 2, the reference's 2 × 2. */
+  columns?: number;
+  cells: FigureGridCell[];
+  /**
+   * Only for builds before v4, which draw a block kind they do not know as a picture: a small
+   * notice to update (`figureGridFallback.ts`). Set when stored; this build never reads them.
+   */
+  src?: string;
+  widthPx?: number;
+  heightPx?: number;
+  altText?: BiText;
+}
+
+export interface FigureGridCell {
+  /** "(1)", printed above the figure. Authored, like a source's letter: the stem names it. */
+  label: BiText;
+  figure: DiagramBlock | ImageBlock;
 }
 
 /**
@@ -311,7 +471,7 @@ export interface SourceBlock {
    */
   framed?: boolean;
   /**
-   * The body. May not contain another `source` — nor a `figureRow`, which is itself a
+   * The body. May not contain another `source` — nor a `figureRow` or `figureGrid`, each itself a
    * layout table: nesting one inside a framed source would put three levels of `w:tbl`
    * in the file, past the one level `FigureRowBlock` proved safe.
    */
@@ -327,6 +487,7 @@ export type ContentBlock =
   | ImageBlock
   | DiagramBlock
   | FigureRowBlock
+  | FigureGridBlock
   | SourceBlock;
 
 export interface QuestionBase {
@@ -337,12 +498,42 @@ export interface QuestionBase {
   /** Flat marks for question types that carry their own (e.g. MCQ). */
   marks?: number;
   /**
-   * Blank lines above this question, overriding the exam paper's between-question
-   * gap for this one boundary. Absent = the paper's number (§ `Worksheet.examGapLines`,
-   * then the type's own). Read only where the wide gap applies (§ `boundaryGapLines`):
-   * never on the first item of a page, an unlike neighbour, or a classroom worksheet.
+   * Blank lines above this question, overriding the paper's between-question gap for
+   * this one boundary. Absent = the paper's number (§ `Worksheet.examGapLines`, then the
+   * shape's default: the type's own measured number on a Paper 1, one line elsewhere).
+   * Read on every paper shape, but only straight under a question of the same type
+   * (§ `boundaryGapLines`): never on the first item, under a heading, note or page break,
+   * or under an unlike neighbour.
    */
   gapBefore?: number;
+  /**
+   * Keep this question on one page: when it does not fit what is left of a page it moves
+   * to the next one whole, instead of starting where it is and running over. Stored as
+   * `true` or absent, never `false`. Only a question that is not already kept whole needs
+   * it — an MC always is, and so is every question of a Paper 1 — so the editor offers it
+   * on the rest (§ `render/pageFlow.ts`). One taller than a page is still split where the
+   * page ends. Placement, not content: `contentKey` ignores it.
+   */
+  keepOnOnePage?: boolean;
+  /**
+   * Start this question on a new page. The page that holds the question above ends there,
+   * and the heading, lead-in or source above it travels with it (with any rubric under the
+   * heading), so a page never begins under a stranded heading. Stored as `true` or absent.
+   * Nothing happens where a page already begins (the first question, or straight under a
+   * page break). Placement, not content: `contentKey` ignores it, and a copy taken into
+   * another document leaves it behind (`copyQuestion`).
+   */
+  startOnNewPage?: boolean;
+  /**
+   * Written by the Question studio and not yet read by a teacher (k-0499, decision 5): the
+   * editor says so beside it (a chip on the page, a note in the Edit panel, a mark in the
+   * outline) until the teacher presses Checked, which clears it. Stored as `true` or
+   * absent, never `false`. Review state, not content: `contentKey` ignores it, so pressing
+   * Checked never makes a new version; a copy keeps it (`copyQuestion`), so an unchecked
+   * question stays marked wherever it travels. Screen only: no backend reads it, so the
+   * printed page, `.docx`, PDF and clipboard are the same with or without it.
+   */
+  aiMade?: boolean;
   /** Machine identity across copies (`model/lineage.ts`); never printed. Absent = an original. */
   lineage?: QuestionLineage;
   /**
@@ -368,6 +559,23 @@ export interface QuestionLineage {
   fromDocId?: string;
   /** ISO timestamp of the copy. */
   copiedAt?: string;
+  /**
+   * Set on a copy taken from the Past paper bank into a paper (k-0559): its source tag and
+   * the `contentKey` it had as it went in. While the copy still says exactly that, it is the
+   * past paper's question, not the teacher's, and the 題庫 leaves it out
+   * (`library/pastPaperCopies.ts`); once edited it is the teacher's own, adapted from `tag`.
+   * Travels with every copy (`copyQuestion` keeps unknown lineage fields). Absent on
+   * everything else, and on copies made before k-0559.
+   */
+  pastPaper?: PastPaperOrigin;
+}
+
+/** Where a past-paper copy came from, and what it said then (`QuestionLineage.pastPaper`). */
+export interface PastPaperOrigin {
+  /** The bank's source tag, `DSE2024/P1/Q38`. */
+  tag: string;
+  /** `contentKey` of the question as it was copied in. */
+  key: string;
 }
 
 export interface McqOption {
@@ -390,8 +598,11 @@ export interface McqOption {
 }
 
 /**
- * How the four options are arranged. `undefined` means "decide from the option text"
- * — real papers mix short inline runs and stacked sentences.
+ * How the four options are arranged. `undefined` means stacked, the layout every document
+ * was authored against; nothing decides it from the option text at render time. Real papers
+ * mix short inline runs and stacked sentences, so the MC panel's Fit to content button and
+ * Setup's Fit each question write the layout that suits the text
+ * (`registry/mcq.ts:suggestOptionLayout`).
  */
 export type McqOptionLayout = 'stacked' | 'inline' | 'columns2';
 
@@ -402,8 +613,22 @@ export interface McqQuestion extends QuestionBase {
   options: McqOption[];
   answerIndex: number;
   explanation?: BiText;
-  /** Omitted means auto: chosen from how long the options are. */
+  /**
+   * Omitted means stacked. Set per question in its panel, or for every MC question at once in
+   * Setup (`registry/mcqLayouts.ts`, which stores stacked as absence).
+   */
   optionLayout?: McqOptionLayout;
+  /**
+   * Alignment of every option line, set from the format bar on any option. On the
+   * question so a version's shuffle cannot split it. Applies only when the options
+   * stack: a tab-stop row ignores it (and keeps it). Absent = the style's own.
+   */
+  optionAlign?: TextAlign;
+  /**
+   * The same for the (1)(2)(3) statements: one alignment for all of them, set from the
+   * format bar on any statement. Absent = the style's own (or the document's Justify text).
+   */
+  statementAlign?: TextAlign;
   /** Teacher-only source / adaptation note, e.g. "Modelled on DSE 2023 Q1". Absent = none. */
   provenance?: BiText;
 }
@@ -430,9 +655,12 @@ export interface QuestionSubPart {
   answerGraph?: AnswerGraph;
   /**
    * The model answer to a "draw a diagram" leaf: a teacher-only figure, printed after
-   * the answer text and before the marking scheme, and in the answer key.
+   * the answer text and before the marking scheme, and in the answer key. Read through
+   * `answerBlocksOf` (`model/answerBlocks.ts`): it is the answer's first block.
    */
   answerDiagram?: DiagramBlock;
+  /** The rest of the answer (§ `QuestionPart.answerBlocks`). */
+  answerBlocks?: ContentBlock[];
   /**
    * Its own topic codes and 題型 (`model/tagSlots.ts`); absent = the same as its part's.
    * Replaces the part's list, never adds to it. Never printed, never content.
@@ -491,8 +719,19 @@ export interface QuestionPart {
   /**
    * The model answer to a "draw a diagram" part: a teacher-only figure, printed after
    * the answer text and before the marking scheme (with sub-parts, after the group).
+   * Read through `answerBlocksOf`: it is the answer's first block.
    */
   answerDiagram?: DiagramBlock;
+  /**
+   * The rest of the model answer after its text (u-0c5q): paragraphs, tables, pictures,
+   * diagrams, in any order, teacher-only like `answer`, printed between the answer text
+   * and the marking scheme. `answer` stays the answer's opening text, so the AI writer,
+   * the answer-sheet import and every older build keep reading it. Never stored empty, and
+   * never as a lone diagram (that is `answerDiagram`, which every build since 0.4.0
+   * reads): `withAnswerBlocks` keeps the oldest shape. A document holding one is written
+   * at schema v4 (`model/migrations.ts`). Read through `answerBlocksOf`.
+   */
+  answerBlocks?: ContentBlock[];
   /**
    * Topic codes and 題型 this part tests (`model/tagSlots.ts`). Never printed, never
    * content (`contentKey` ignores it). Absent = none of its own: the part takes the
@@ -520,6 +759,8 @@ export interface StructuredQuestion extends QuestionBase {
   answerGraph?: AnswerGraph;
   /** The model answer diagram (§ `QuestionPart.answerDiagram`); only when there are no parts. */
   answerDiagram?: DiagramBlock;
+  /** The rest of the essay's answer (§ `QuestionPart.answerBlocks`); only when there are no parts. */
+  answerBlocks?: ContentBlock[];
   /** The essay's model answer, teacher-only, as `QuestionPart.answer`; only when there are no parts. */
   answer?: BiText;
   /** The essay's HKEAA marking scheme, as `QuestionPart.scheme`; only when there are no parts. */
@@ -820,6 +1061,75 @@ export interface PageFurniture {
   marginNote?: BiText;
 }
 
+/**
+ * A paper's membership of a set (`Worksheet.paperSet`, k-0299). Every member holds its own
+ * copy; the newest member's name wins on display (`model/paperSet.ts`). Keys a later build
+ * adds here are kept by every writer (`{ ...set, name }`), as `__unknown` keeps top-level ones.
+ */
+export interface PaperSet {
+  /** Shared by every paper in the set. */
+  id: string;
+  /** "S6 Mock 2026-27": what the dashboard frame and the editor strip call the set. */
+  name: string;
+}
+
+/**
+ * A faint picture behind the paper's pages: a school logo, or a line of text drawn as a
+ * picture (k-0242). Rules and geometry in `model/watermark.ts`.
+ *
+ * The paper keeps its **own copy** of the picture, not a pointer into the app's library
+ * (`settings/watermarks.ts`): the file prints the same on another computer, after a sync,
+ * and after the library entry is renamed or deleted. `libraryId` only says which entry it
+ * came from, so the menu can tick it.
+ */
+export interface Watermark {
+  /** The paper's own switch: every page carries it unless the page says otherwise. */
+  on: boolean;
+  /** The picture, a PNG or JPEG `data:` URL (a text watermark is rasterised to PNG). */
+  src: string;
+  /** The picture's pixel size, for its shape. */
+  widthPx: number;
+  heightPx: number;
+  /** What the teacher called it in the library ("St Mary's logo"). Never printed. */
+  name?: string;
+  /** The library entry this copy came from. */
+  libraryId?: string;
+  /** 0.05–1; absent = `WATERMARK_DEFAULT_OPACITY`. */
+  opacity?: number;
+  /**
+   * `'margins'` (k-0557): placed by the margin-box rule. An absent `size` fills the margin
+   * box (shape kept), an absent centre is the margin box's centre, and it is never taller
+   * than the box. Absent (placed before k-0557): an absent `size` is
+   * `WATERMARK_DEFAULT_SIZE`, an absent centre the page's, and never taller than 80% of
+   * the text height. Kept when the teacher resizes or moves it.
+   */
+  fit?: 'margins';
+  /**
+   * Width as a share of the text column, 0.2–1.4; absent: see `fit`. Set by Setup's Size
+   * slider or by dragging a corner on the page.
+   */
+  size?: number;
+  /**
+   * Where the teacher dragged it: its centre as a share of the page's width and height
+   * (0–1), so it stays put across a paper size or orientation change. Absent: see `fit`;
+   * `watermarkBox` keeps the whole picture on the page.
+   */
+  centerX?: number;
+  centerY?: number;
+  /**
+   * A page's own choice, overriding `on`, keyed by a flow id on that page (or
+   * `WATERMARK_FIRST_PAGE` for a first page with no flow item). Pages are derived, so the
+   * choice rides on the content and follows it to whatever sheet it lands on
+   * (§ `sheetWatermarks`).
+   */
+  pages?: Record<string, boolean>;
+  /** The cover sheet's own choice; absent follows `on`. */
+  cover?: boolean;
+}
+
+/** How a question's source prints (`Worksheet.questionSourceFormat`); `full` is never stored. */
+export type QuestionSourceFormat = 'full' | 'short' | 'shortRoman';
+
 export interface Worksheet {
   schemaVersion: number;
   id: string;
@@ -858,19 +1168,89 @@ export interface Worksheet {
   flow: FlowItem[];
   fonts: FontPair;
   /**
-   * The document's body text size, in points; absent means 11. A *document*
+   * The document's body text size, in points; absent means 11 (Document setup offers
+   * 10, 11 or 12, storing 11 as absence: `withBodyTextSize`). A *document*
    * property, not a style override — the QAB's whole body is 10pt, and per-element
    * seeding would revert on the first typed question. The fixed 12pt line is
    * untouched.
    */
   baseFontSize?: number;
   /**
-   * Blank lines between two same-type questions on an exam paper, overriding the
-   * question type's own `examGapLines` (the MCQ paper's measured 3). Absent means the
-   * type's default; floored at 1. Read only where the wide gap applies (§
-   * `boundaryGapLines`), so a classroom worksheet ignores it.
+   * The size, in points, a *section* heading ("Section A: Multiple Choice") prints at
+   * when the section sets none of its own (u-wlo0). Absent means the Section Heading
+   * style's 14pt, so every document saved before this field keeps its headings; a
+   * worksheet made from New worksheet carries 12. A document property rather than a
+   * format on each section, so a default section still stores no direct formatting.
+   */
+  sectionHeadingSize?: number;
+  /**
+   * Print the body text justified (Document setup): stems, paragraphs, statements, part
+   * text and stacked options. An element's own `align` (or `optionAlign`) wins. Absent =
+   * off, stored only as `true` (`withJustifyText`). Applied at render (`withJustifiedBody`).
+   */
+  justifyText?: boolean;
+  /**
+   * The colour answers print in (u-7vm4): model answers and marking schemes on the teacher
+   * copy, the Marking scheme view and the `.docx` (its `Marking Scheme` style). Six hex
+   * digits, no `#`. Absent = `DEFAULT_ANSWER_COLOUR`; stored only when it differs
+   * (`withAnswerColour`). Read through `answerColourOf` (`model/answerColour.ts`), which
+   * reads anything unreadable as the default.
+   */
+  answerColor?: string;
+  /**
+   * Line spacing (Document setup, k-0468): every line of the questions and the elements
+   * between them is this many times its single 12pt line, as Word's "Multiple" (1.15, 1.5,
+   * 2). Tables, dotted answer lines, blank axes, the gaps between questions, the cover,
+   * masthead, title and header/footer keep their own heights. Absent = single, stored only
+   * above 1 (`withLineSpacing`); read through `lineSpacingOf`, which prints a value outside
+   * (1, 3] single. Applied at render (`withSpacedLines`).
+   */
+  lineSpacing?: number;
+  /**
+   * Start every question on a new page (Document setup → Page), for the papers whose questions
+   * each want a page of their own (a long-question paper). Stored as `true` or absent, never
+   * `false`; off by default, so a saved paper does not move. It asks of each question what its
+   * own "Start on a new page" does (§ `render/pageFlow.ts`: the heading, lead-in or source above
+   * travels with it; the first question and one under a Page break element open nothing), and a
+   * question's own boxes still work beside it. Ignored on a Paper 1, where forty-five MC
+   * questions on forty-five pages is never what the switch means.
+   */
+  startEveryQuestionOnNewPage?: boolean;
+  /**
+   * Print each question's source (its `provenance`, "HKDSE 2019 Paper 1 Q12") on the paper,
+   * in brackets at the right of its numbered first line, where a structured question's marks
+   * go (`render/questionSource.ts`). Stored as `true` or absent; off by default, so a saved
+   * paper prints as before. Set by the past paper bank's "Show source" when questions go in,
+   * and by Setup → Page. The answer key is untouched (its own `showSources`).
+   */
+  showQuestionSources?: boolean;
+  /**
+   * How `showQuestionSources` writes each source (user u-z6ft): absent is the full form,
+   * "(HKDSE 2019 Paper 1 Q12)"; `short` is "(DSE2019/P1/Q12)" and `shortRoman`
+   * "(DSE2019/I/Q12)", the same on every language (`render/questionSource.ts`). Stored only
+   * when not full, so a saved paper prints as before.
+   */
+  questionSourceFormat?: QuestionSourceFormat;
+  /**
+   * Blank lines between two MC questions (Setup → Between MC questions), on every paper
+   * shape, overriding the shape's default: the question type's own `examGapLines` on a
+   * Paper 1 (the MCQ paper's measured 3), one line elsewhere. Absent means that default;
+   * floored at 1. Read only straight under a question of the same type
+   * (§ `boundaryGapLines`), and only for a type that is not a long question
+   * (§ `paperGapLines`): long questions read `longGapLines`.
+   *
+   * Before k-0835 this one number spaced long questions too. A file from such a build that
+   * holds it and no `longGapLines` keeps that spacing: loading copies it across
+   * (`migrate`), and saving writes the pair so it reloads the same (`serializeWorksheet`).
    */
   examGapLines?: number;
+  /**
+   * Blank lines between two long (structured) questions in a row (Setup → Between long
+   * questions, k-0835, u-sgko). Absent means one line on every paper shape, so the next
+   * question starts a line under the answer lines of the one before; floored at 1. Read
+   * only straight under a question of the same type (§ `boundaryGapLines`).
+   */
+  longGapLines?: number;
   /** The masthead: bands printed above the instructions. Absent renders `title`. */
   bands?: Band[];
   /**
@@ -883,6 +1263,8 @@ export interface Worksheet {
    * Absent draws nothing.
    */
   pageFurniture?: PageFurniture;
+  /** A watermark behind the pages (k-0242). Absent draws nothing. */
+  watermark?: Watermark;
   /** Paper, orientation and margins. Optional for documents saved before v3. */
   pageSetup?: PageSetup;
   header?: HeaderFooter;
@@ -909,11 +1291,47 @@ export interface Worksheet {
   /** Keep this document's questions out of the question bank. Absent = indexed. */
   bankHidden?: boolean;
   /**
+   * The set this exam paper sits in (k-0299): the papers of one mock, test or quiz, e.g.
+   * Paper 1 and Paper 2. No set file exists: a set is the papers carrying the same `id`, so
+   * the link travels with the paper (sync, `.json`, backups, older builds keep it). Absent =
+   * in no set. Read it through `paperSetOf` (`model/paperSet.ts`); never printed.
+   */
+  paperSet?: PaperSet;
+  /**
+   * The syllabus topics this paper is meant to cover (k-0689): topic codes, `C` = the whole
+   * topic, `C.ped` = one sub-topic. Absent = all topics. The checks and the coverage report
+   * measure the paper against it; never printed. Read it through `topicScopeOf`
+   * (`model/topicScope.ts`), which drops anything malformed.
+   */
+  topicScope?: string[];
+  /**
    * How the answer key (the Marking scheme view, `render/answerKey.ts`) is laid out:
    * a preset plus the teacher's changes to it (`model/answerKeyLayout.ts`). Presentation
    * of the key only; the paper never reads it. Absent = the Classic key, unchanged.
    */
   answerKeyLayout?: AnswerKeyLayout;
+  /**
+   * How the candidates did, entered after the exam (k-0471): each MC question's % correct
+   * and comments on the MC and structured questions, printed in the answer key only
+   * (`model/examResults.ts`). Absent = nothing entered; the key prints as before.
+   */
+  examResults?: ExamResults;
+  /**
+   * Saved syllabus coverage checks (k-0489 v2): this paper's latest check, the one record
+   * (`MAX_COVERAGE_REPORTS`) this build can read, a new check replacing it: what each check read and what the AI said,
+   * so a report reopens exactly as it was run. Never printed. Typed loosely on purpose:
+   * read only through `savedCoverageReports` (`model/coverageReports.ts`), which skips a
+   * newer build's records and keeps them untouched. Absent = never checked.
+   */
+  coverageReports?: unknown[];
+  /**
+   * A random id (UUID v4) written into every exported file's hidden metadata, so a teacher
+   * can later tell a `.docx` or PDF came from this document (k-0558, `model/origin.ts`).
+   * Minted once, at the document's first save from the editor or first export, and kept by
+   * every save after; a duplicate gets its own. Anonymous: random, nothing about the teacher or
+   * the machine. Never printed. Absent = never opened or exported since k-0558.
+   */
+  originId?: string;
   createdAt: string;
   updatedAt: string;
   /**
@@ -938,6 +1356,11 @@ export interface OutputMode {
   omitAnswerSpace?: boolean;
   /** The paper version letter ("A", "B"…) when `Worksheet.versions` is on; absent = A. */
   variant?: string;
+  /**
+   * Page-only, never stored or exported: the page being typed on, which also draws the
+   * lines that exist only to be typed in (`TextNode.editOnly`, an empty mark point).
+   */
+  editing?: boolean;
 }
 
 /** `count` 1–4 (`MAX_VERSIONS`); `seed` picks every version's option order. */
@@ -949,7 +1372,7 @@ export interface PaperVersions {
 /** A whole-key style: its section layouts and switches (`model/answerKeyLayout.ts`). */
 export type AnswerKeyPreset = 'classic' | 'hkeaa' | 'suggested' | 'detailed';
 /**
- * The MC answers: a grid of number/letter pairs, the HKEAA two-pair table, a list, or a
+ * The MC answers: a grid of "number. letter" cells, the HKEAA two-pair table, a list, or a
  * table with each question's explanation and why the other options are wrong.
  */
 export type McKeyLayout = 'grid' | 'hkeaaTable' | 'list' | 'rationaleTable';
@@ -997,6 +1420,23 @@ export interface AnswerKeyLayout {
   sectionTotals?: boolean;
   /** "Total: n marks" at the end of the key. */
   paperTotal?: boolean;
+  /** Each MC answer's % correct, when entered ("A (65%)", `Worksheet.examResults`). */
+  showMcPercent?: boolean;
+  /** The candidates' performance comments at the end of the key, when entered. */
+  showPerformance?: boolean;
+}
+
+/**
+ * After the exam (`Worksheet.examResults`, `model/examResults.ts`). Every field optional;
+ * empty ones are never stored.
+ */
+export interface ExamResults {
+  /** By MC question id: the % of candidates who chose the key, 0–100 ("A (65%)"). */
+  mcPercent?: Record<string, number>;
+  /** Candidates' performance on the MC questions (as an HKEAA examination report). */
+  mcComments?: BiText;
+  /** Candidates' performance on the structured (short and long) questions. */
+  sqComments?: BiText;
 }
 
 /** Every field optional; a missing or non-positive one is no target for that measure. */
@@ -1005,4 +1445,61 @@ export interface PaperTarget {
   minutes?: number;
   /** Items wanted per question type id (`mcq`: 45). */
   counts?: Record<string, number>;
+}
+
+/**
+ * One saved syllabus coverage check (k-0489 v2, `model/coverageReports.ts`): enough to
+ * build the report again exactly as it was run, in the language it was written in, even
+ * after the paper changes. `v` is the record's own format: a build reads the versions it
+ * knows and keeps the others as they are.
+ */
+export interface SavedCoverageReport {
+  v: 1;
+  id: string;
+  /** ISO time the check finished: the report's date. */
+  at: string;
+  scope: 'paper' | 'part' | 'set';
+  language: 'en' | 'zh';
+  /** The paper's title, or the set's name, as the report prints it. */
+  title: string;
+  /** The printed report's sheet size. */
+  pageSize: PaperSize;
+  /** The syllabus the codes belong to (`SYLLABUS.id`). */
+  syllabus: string;
+  /** A whole set's check: the set it checked. */
+  setId?: string;
+  /**
+   * The topic scope the check counted within (k-0689, topic codes as `Worksheet.topicScope`);
+   * absent = all topics, the usual rule. Kept with the check so it reopens as it was run.
+   * Older builds keep the field and read the report by the usual rule.
+   */
+  topics?: string[];
+  /** What was checked: one paper's run, or each paper of the set in set order. */
+  runs: SavedCoverageRun[];
+}
+
+export interface SavedCoverageRun {
+  worksheetId: string;
+  /** Paper 1, Paper 2: a whole set's check only. */
+  paper?: number;
+  title: string;
+  /** Questions with words sent. */
+  sent: number;
+  /** What the check read of the whole paper (`coverage/fingerprint.ts`): tells "changed since". */
+  fingerprint: string;
+  results: SavedQuestionResult[];
+}
+
+export interface SavedQuestionResult {
+  number: string;
+  ok: boolean;
+  units: Array<{ label: string; marks: number; picks: SavedPick[] }>;
+}
+
+export interface SavedPick {
+  code: string;
+  w: 1 | 2;
+  band: 'know' | 'apply' | 'evaluate';
+  conf: 'high' | 'medium' | 'low';
+  why: string;
 }

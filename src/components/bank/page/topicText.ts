@@ -1,24 +1,35 @@
-import { topicDisplay, topicHeading, topicLabel } from '@/model/topics';
-import { uiLanguage } from '@/i18n/language';
-import type { UiLanguage } from '@/settings/language';
+import { viewDisplay, viewHeading, viewTopicOf } from '@/model/mcqView';
+import { topicDisplay, topicHeading, topicNamesFor } from '@/model/topics';
+import type { LanguageMode } from '@/model/types';
+import { paperLanguage } from '@/settings/paperLanguage';
 
 /**
- * Topic names in the interface language: English mode reads as it always did (`names`),
- * 繁體中文 mode shows the Chinese name alone.
+ * Topic names in the language the questions are shown in (`topicNamesFor`), never the
+ * interface's: on every page of the 題庫, the 題型 map and its sort board too, where the
+ * screen's view language decides (k-0500, which ended the 2026-10-19 exception). `wide`: both names when the view is bilingual; `tight`: one.
  */
-const zh = (lang: UiLanguage) => lang === 'zh-HK';
+type Room = 'tight' | 'wide';
 
-/** The name; `names: 'both'` is English then 中文 in English mode. */
-export function topicName(code: string, names: 'en' | 'both' = 'en', lang: UiLanguage = uiLanguage()): string {
-  return topicDisplay(code, zh(lang) ? 'zh' : names);
+/** A code either list's view names (an LQ-only `@lq:` topic too, k-0841). */
+const isViewCode = (code: string): boolean => Boolean(viewTopicOf(code) ?? viewTopicOf(code, 'lq'));
+
+/**
+ * The name. The bank groups by the teacher's MCQ topics (k-0569): a view code (a section,
+ * `@mcq:<key>`, or an EDB code the view keeps) reads by the view (`model/mcqView.ts`); any
+ * other EDB code ('C.ped', a 題型's sub-topic) by `model/topics.ts`.
+ */
+export function topicName(code: string, language: LanguageMode = paperLanguage(), room: Room = 'tight'): string {
+  const names = topicNamesFor(language, room);
+  return isViewCode(code) ? viewDisplay(code, names) : topicDisplay(code, names);
 }
 
-/** The name with its coarse letter first (`topicHeading`). */
-export function topicTitle(code: string, names: 'en' | 'both' = 'en', lang: UiLanguage = uiLanguage()): string {
-  return topicHeading(code, zh(lang) ? 'zh' : names);
+/** The name with its section letter first (`viewHeading`, else `topicHeading`). */
+export function topicTitle(code: string, language: LanguageMode = paperLanguage(), room: Room = 'tight'): string {
+  const names = topicNamesFor(language, room);
+  return isViewCode(code) ? viewHeading(code, names) : topicHeading(code, names);
 }
 
-/** `topicLabel`: the name of a tag. */
-export function tagName(tag: string, lang: UiLanguage = uiLanguage()): string {
-  return topicLabel(tag, zh(lang) ? 'zh' : 'en');
+/** The name of a tag; a free tag as stored. */
+export function tagName(tag: string, language: LanguageMode = paperLanguage()): string {
+  return topicName(tag, language);
 }

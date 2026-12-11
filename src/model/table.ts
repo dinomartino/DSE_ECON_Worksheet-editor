@@ -1,10 +1,23 @@
 import { createTableCell, createTableRow } from './factories';
 import { QUESTION_LIST_INDENTS } from './numbering';
-import type { CellPadding, TableAlign, TableBlock, TableCell } from './types';
+import { emptyBiText, isRichTextEmpty, normalizeRuns } from './text';
+import type {
+  BiText,
+  CellAlign,
+  CellPadding,
+  CellShade,
+  CellVAlign,
+  RichText,
+  TableAlign,
+  TableBlock,
+  TableCell,
+  TextFormat,
+} from './types';
 
 /**
  * Table structure verbs, as pure functions — two surfaces (sidebar panel, on-page
- * controls) perform the same edits. No "header row" concept (no HKDSE table has one;
+ * controls) perform the same edits. A heading row only *repeats* on each page
+ * (`headerRows`); it has no styling of its own (no HKDSE table has a styled header row;
  * emphasis is per-cell formatting). **Ragged rows are real**: merges leave rows with
  * different cell counts, so nothing may assume `rows[0].cells.length` is the width —
  * functions that add cells pad to the widest row.
@@ -88,7 +101,10 @@ export function insertRow(block: TableBlock, index: number): TableBlock {
   const at = Math.max(0, Math.min(index, base.rows.length));
   const rows = [...base.rows];
   rows.splice(at, 0, createTableRow(columnCountOf(base)));
-  return { ...base, rows };
+  // A row added inside the heading joins it, as in Word: the heading is "the first n
+  // rows", and the rows that were the heading stay the heading.
+  const heading = base.headerRows ?? 0;
+  return at < heading ? { ...base, rows, headerRows: heading + 1 } : { ...base, rows };
 }
 
 /**
@@ -132,7 +148,74 @@ export function insertColumn(block: TableBlock, index: number): TableBlock {
  */
 export function removeRow(block: TableBlock, index: number): TableBlock {
   if (block.rows.length <= 1) return block;
-  return { ...block, rows: block.rows.filter((_, i) => i !== index) };
+  const rows = block.rows.filter((_, i) => i !== index);
+  const heading = block.headerRows ?? 0;
+  return index < heading ? withHeaderRows({ ...block, rows }, heading - 1) : { ...block, rows };
+}
+
+/**
+ * Set how many top rows repeat as the heading on each page (`TableBlock.headerRows`).
+ * Clamped to the table; zero is written as nothing, so turning it off leaves the file
+ * as it was.
+ */
+export function withHeaderRows(block: TableBlock, count: number): TableBlock {
+  const clamped = Math.max(0, Math.min(Math.floor(count), block.rows.length));
+  if (clamped === (block.headerRows ?? 0)) return block;
+  if (clamped > 0) return { ...block, headerRows: clamped };
+  const bare: TableBlock = { ...block };
+  delete bare.headerRows;
+  return bare;
+}
+
+/** The grey fills a cell may take, lightest first (`CellShade`). */
+export const CELL_SHADES: readonly CellShade[] = ['F2F2F2', 'D9D9D9', 'BFBFBF'];
+
+/** A cell's alignment as the page and the `.docx` read it (`TableCell.justify`). */
+export function cellAlignOf(cell: Pick<TableCell, 'align' | 'justify'>): CellAlign {
+  return cell.justify ? 'justify' : (cell.align ?? 'left');
+}
+
+/**
+ * The patch that gives a cell `align`. Justify is stored as its own flag with `align` absent,
+ * so an older build prints the cell flush left (`TableCell.justify`); any other choice clears
+ * the flag. Both keys are always named, so it overwrites whichever the cell held.
+ */
+export function cellAlignPatch(align: CellAlign): Pick<TableCell, 'align' | 'justify'> {
+  return align === 'justify' ? { align: undefined, justify: true } : { align, justify: undefined };
+}
+
+/**
+ * Set a cell's vertical placement or shading over several cells in one commit. A key set
+ * to `undefined` is removed rather than stored, so centring a cell again or clearing its
+ * fill leaves the file as it was.
+ */
+export function styleCells(
+  block: TableBlock,
+  positions: ReadonlyArray<{ rowIndex: number; cellIndex: number }>,
+  patch: { vAlign?: CellVAlign | undefined; shading?: CellShade | undefined },
+): TableBlock {
+  const keys = Object.keys(patch) as Array<keyof typeof patch>;
+  const unchanged = positions.every(({ rowIndex, cellIndex }) => {
+    const cell = block.rows[rowIndex]?.cells[cellIndex];
+    return !cell || keys.every((key) => cell[key] === patch[key]);
+  });
+  // Nothing to change hands the block back, so the caller commits no empty undo step.
+  if (unchanged) return block;
+  const caught = new Set(positions.map((p) => `${p.rowIndex}:${p.cellIndex}`));
+  return {
+    ...block,
+    rows: block.rows.map((row, r) => ({
+      ...row,
+      cells: row.cells.map((cell, c) => {
+        if (!caught.has(`${r}:${c}`)) return cell;
+        const next: TableCell = { ...cell, ...patch };
+        for (const key of keys) {
+          if (next[key] === undefined) delete next[key];
+        }
+        return next;
+      }),
+    })),
+  };
 }
 
 /** Remove a column, keeping at least one. */
@@ -173,67 +256,127 @@ export function patchCell(
 }
 
 /**
- * Merge a cell with its right-hand neighbour by growing `colSpan`.
+ * The texts of several cells, one under the other — what Word keeps when cells merge.
  *
- * The absorbed neighbour is flagged `covered` rather than deleted, which is what the
- * exporter's `gridSpan`/`vMerge` logic expects: Word needs the grid to stay rectangular,
- * so a covered cell still occupies a slot even when it emits nothing.
+ * Per language, the non-empty sides joined by a hard break (`\n`, the cell's own line
+ * break), so the merged cell stays one paragraph like every cell. An empty cell adds no
+ * blank line: merging a heading over two blank cells gives the heading, not the heading
+ * and two empty lines.
+ */
+export function stackCellTexts(texts: ReadonlyArray<BiText>): BiText {
+  const side = (pick: (text: BiText) => RichText): RichText => {
+    const parts = texts.map(pick).filter((runs) => !isRichTextEmpty(runs));
+    return normalizeRuns(
+      parts.flatMap((runs, index) => (index === 0 ? runs : [{ text: '\n' }, ...runs])),
+    );
+  };
+  return { en: side((text) => text.en), zh: side((text) => text.zh) };
+}
+
+/**
+ * Merge every cell of a swept range into its top-left cell — Word's Merge Cells.
+ *
+ * The range is `cellsInRange`'s, so it is already a rectangle grown over any merge it
+ * touched. The top-left cell spans the whole rectangle; every other cell is flagged
+ * `covered` (kept in its slot, which the exporter's `gridSpan`/`vMerge` logic needs)
+ * and **hands its text to the merged cell**, one under the other — the old one-neighbour
+ * merge hid it instead, so "2024" and "2025" merged showed "2024" and the rest was gone
+ * from the page while still sitting in the file. A covered cell is emptied as it gives
+ * its text up, so splitting the merge again cannot print a line twice.
+ *
+ * A cell holds one picture; the merged cell keeps its own, else the first one the range
+ * holds. Returns the block unchanged for fewer than two cells, or a range whose top-left
+ * slot no printing cell starts in (a ragged row with nothing there).
+ */
+export function mergeRange(block: TableBlock, range: ReadonlyArray<CellRect>): TableBlock {
+  if (range.length < 2) return block;
+  const r0 = Math.min(...range.map((rect) => rect.r0));
+  const c0 = Math.min(...range.map((rect) => rect.c0));
+  const r1 = Math.max(...range.map((rect) => rect.r1));
+  const c1 = Math.max(...range.map((rect) => rect.c1));
+  const source = range.find((rect) => rect.r0 === r0 && rect.c0 === c0);
+  if (!source) return block;
+
+  // Reading order — row by row, left to right — is the order the texts stack in.
+  const ordered = [...range].sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0);
+  const cellAt = (rect: CellRect) => block.rows[rect.rowIndex]?.cells[rect.cellIndex];
+  const cells = ordered.map(cellAt).filter((cell): cell is TableCell => Boolean(cell));
+  const text = stackCellTexts(cells.map((cell) => cell.text));
+  const image = cellAt(source)?.image ?? cells.find((cell) => cell.image)?.image;
+  const absorbed = new Set(
+    range
+      .filter((rect) => rect !== source)
+      .map((rect) => `${rect.rowIndex}:${rect.cellIndex}`),
+  );
+
+  return {
+    ...block,
+    rows: block.rows.map((row, r) => ({
+      ...row,
+      cells: row.cells.map((cell, c) => {
+        if (r === source.rowIndex && c === source.cellIndex) {
+          const merged: TableCell = {
+            ...cell,
+            text,
+            colSpan: c1 - c0 + 1,
+            rowSpan: r1 - r0 + 1,
+          };
+          if (image) merged.image = image;
+          return merged;
+        }
+        if (!absorbed.has(`${r}:${c}`)) return cell;
+        const emptied: TableCell = { ...cell, text: emptyBiText(), covered: true };
+        delete emptied.colSpan;
+        delete emptied.rowSpan;
+        delete emptied.image;
+        return emptied;
+      }),
+    })),
+  };
+}
+
+/** The range one cell and a neighbour make, grown over merges like a sweep. */
+function pairRange(
+  block: TableBlock,
+  rowIndex: number,
+  cellIndex: number,
+  neighbour: TableCell | undefined,
+): CellRect[] {
+  const source = block.rows[rowIndex]?.cells[cellIndex];
+  if (!source || source.covered || !neighbour || neighbour.covered) return [];
+  return cellsInRange(
+    block.rows.map((row) => row.cells),
+    source.id,
+    neighbour.id,
+    (_, r, c) => block.rows[r]?.cells[c]?.id,
+  );
+}
+
+/**
+ * Merge a cell with its right-hand neighbour — `mergeRange` over the two, so the
+ * neighbour's text joins the cell's and a cell already spanning rows takes the whole
+ * neighbouring column with it rather than leaving a stair-step.
  */
 export function mergeRight(block: TableBlock, rowIndex: number, cellIndex: number): TableBlock {
-  const source = block.rows[rowIndex]?.cells[cellIndex];
-  const neighbour = block.rows[rowIndex]?.cells[cellIndex + 1];
   // A covered cell is not a merge *source* either: it prints nothing, so growing its
   // span would silently consume the cell beyond it into something invisible.
-  if (!source || source.covered || !neighbour || neighbour.covered) return block;
-  return {
-    ...block,
-    rows: block.rows.map((row, r) =>
-      r !== rowIndex
-        ? row
-        : {
-            ...row,
-            cells: row.cells.map((cell, c) => {
-              if (c === cellIndex) {
-                return { ...cell, colSpan: (cell.colSpan ?? 1) + (neighbour.colSpan ?? 1) };
-              }
-              if (c === cellIndex + 1) return { ...cell, covered: true };
-              return cell;
-            }),
-          },
-    ),
-  };
+  const source = block.rows[rowIndex]?.cells[cellIndex];
+  const neighbour = block.rows[rowIndex]?.cells[cellIndex + (source?.colSpan ?? 1)];
+  return mergeRange(block, pairRange(block, rowIndex, cellIndex, neighbour));
 }
 
-/** Merge a cell with the one below it by growing `rowSpan`. */
+/** Merge a cell with the one below it — `mergeRange` over the two. */
 export function mergeDown(block: TableBlock, rowIndex: number, cellIndex: number): TableBlock {
   const source = block.rows[rowIndex]?.cells[cellIndex];
-  const below = block.rows[rowIndex + 1]?.cells[cellIndex];
-  if (!source || source.covered || !below || below.covered) return block;
-  return {
-    ...block,
-    rows: block.rows.map((row, r) => {
-      if (r === rowIndex) {
-        return {
-          ...row,
-          cells: row.cells.map((cell, c) =>
-            c === cellIndex
-              ? { ...cell, rowSpan: (cell.rowSpan ?? 1) + (below.rowSpan ?? 1) }
-              : cell,
-          ),
-        };
-      }
-      if (r === rowIndex + 1) {
-        return {
-          ...row,
-          cells: row.cells.map((cell, c) => (c === cellIndex ? { ...cell, covered: true } : cell)),
-        };
-      }
-      return row;
-    }),
-  };
+  const below = block.rows[rowIndex + (source?.rowSpan ?? 1)]?.cells[cellIndex];
+  return mergeRange(block, pairRange(block, rowIndex, cellIndex, below));
 }
 
-/** Undo a merge: reset the spans and reveal whatever the cell was covering. */
+/**
+ * Undo a merge: reset the spans and reveal every cell the merge covered — the whole
+ * rectangle, so a 2×2 merge splits back into four. The text stays in the first cell,
+ * as Word leaves it.
+ */
 export function unmerge(block: TableBlock, rowIndex: number, cellIndex: number): TableBlock {
   const cell = block.rows[rowIndex]?.cells[cellIndex];
   if (!cell) return block;
@@ -245,9 +388,12 @@ export function unmerge(block: TableBlock, rowIndex: number, cellIndex: number):
       ...row,
       cells: row.cells.map((c, ci) => {
         if (r === rowIndex && ci === cellIndex) return { ...c, colSpan: 1, rowSpan: 1 };
-        const withinCols = r === rowIndex && ci > cellIndex && ci < cellIndex + colSpan;
-        const withinRows = ci === cellIndex && r > rowIndex && r < rowIndex + rowSpan;
-        if (withinCols || withinRows) return { ...c, covered: false };
+        const within =
+          r >= rowIndex &&
+          r < rowIndex + rowSpan &&
+          ci >= cellIndex &&
+          ci < cellIndex + colSpan;
+        if (within) return { ...c, covered: false };
         return c;
       }),
     })),
@@ -398,6 +544,25 @@ export function cellsInRange(
   );
 }
 
+/**
+ * The grid rows and columns a range covers, each ascending. A range is a rectangle
+ * (`cellsInRange` grows it over merges), so these are contiguous; a merged cell
+ * counts once per row and column it spans.
+ */
+export function rangeGridSpan(rects: ReadonlyArray<CellRect>): {
+  rows: number[];
+  columns: number[];
+} {
+  if (rects.length === 0) return { rows: [], columns: [] };
+  const r0 = Math.min(...rects.map((rect) => rect.r0));
+  const r1 = Math.max(...rects.map((rect) => rect.r1));
+  const c0 = Math.min(...rects.map((rect) => rect.c0));
+  const c1 = Math.max(...rects.map((rect) => rect.c1));
+  const span = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return { rows: span(r0, r1), columns: span(c0, c1) };
+}
+
 /** Patch every cell in a list of positions — the range's bulk edit, one commit. */
 export function patchCells(
   block: TableBlock,
@@ -408,6 +573,55 @@ export function patchCells(
     (current, position) => patchCell(current, position.rowIndex, position.cellIndex, patch),
     block,
   );
+}
+
+/**
+ * Format every cell in a range at once — Word's "select the row, ⌘B". The patch layers
+ * onto each cell's own `format` the way the format bar's element patch does: a key set
+ * to `undefined` clears back to inherited, and a cell left with no override drops the
+ * object, so bolding and un-bolding a row leaves the file as it was.
+ */
+export function formatCells(
+  block: TableBlock,
+  positions: ReadonlyArray<{ rowIndex: number; cellIndex: number }>,
+  patch: TextFormat,
+): TableBlock {
+  const caught = new Set(positions.map((p) => `${p.rowIndex}:${p.cellIndex}`));
+  return {
+    ...block,
+    rows: block.rows.map((row, r) => ({
+      ...row,
+      cells: row.cells.map((cell, c) => {
+        if (!caught.has(`${r}:${c}`)) return cell;
+        const next: TextFormat = { ...cell.format, ...patch };
+        for (const key of Object.keys(next) as Array<keyof TextFormat>) {
+          if (next[key] === undefined) delete next[key];
+        }
+        if (Object.keys(next).length > 0) return { ...cell, format: next };
+        const bare: TableCell = { ...cell };
+        delete bare.format;
+        return bare;
+      }),
+    })),
+  };
+}
+
+/**
+ * The format a range of cells shares: a key appears only when every cell agrees on it,
+ * so the bar shows B pressed only when the whole range is bold — Word's mixed-selection
+ * rule, the same one the cell-align buttons follow.
+ */
+export function commonCellFormat(cells: ReadonlyArray<TableCell>): TextFormat {
+  if (cells.length === 0) return {};
+  const [first, ...rest] = cells;
+  const common: TextFormat = {};
+  for (const key of Object.keys(first.format ?? {}) as Array<keyof TextFormat>) {
+    const value = first.format?.[key];
+    if (rest.every((cell) => JSON.stringify(cell.format?.[key]) === JSON.stringify(value))) {
+      (common as Record<string, unknown>)[key] = value;
+    }
+  }
+  return common;
 }
 
 /* ------------------------------------------------------------------ padding */
@@ -635,6 +849,39 @@ export function resizeColumn(
   return { ...block, columnWidths: next };
 }
 
+/**
+ * Word's Distribute Columns over a selection: the named **grid** columns share their
+ * current combined width equally, and every other column keeps its width exactly, so
+ * the rest of the table does not move. Fewer than two valid columns, or no change,
+ * returns the block itself (the caller skips the commit). Distributing every column
+ * stores nothing, since absent widths already mean equal.
+ */
+export function distributeColumns(
+  block: TableBlock,
+  gridColumns: ReadonlyArray<number>,
+  count = spannedColumnCount(block),
+): TableBlock {
+  const chosen = [...new Set(gridColumns)].filter(
+    (index) => Number.isInteger(index) && index >= 0 && index < count,
+  );
+  if (chosen.length < 2) return block;
+
+  // The stored values when they are usable, so an untouched column keeps its number
+  // bit-for-bit (the selection's total is preserved, so the render's normalising
+  // divides by the same sum); the resolved fallback otherwise.
+  const stored = block.columnWidths;
+  const usable =
+    stored?.length === count &&
+    stored.every((value) => typeof value === 'number' && Number.isFinite(value) && value > 0);
+  const widths = usable ? [...stored] : resolveColumnWidths(block, count);
+  const share = chosen.reduce((sum, index) => sum + widths[index], 0) / chosen.length;
+  const next = [...widths];
+  for (const index of chosen) next[index] = share;
+
+  if (next.every((value, i) => Math.abs(value - widths[i]) < 1e-9)) return block;
+  return { ...block, columnWidths: chosen.length === count ? undefined : next };
+}
+
 /* ------------------------------------------------- the table's own box */
 
 /** A table may not be dragged narrower than this fraction of the content width. */
@@ -762,6 +1009,55 @@ export function resizeTableEdge(
   };
 }
 
+/**
+ * Each grid column's printed width in twips, for a table in a column `contentWidthTwips`
+ * wide — what the sidebar's Column width box shows.
+ */
+export function columnWidthsTwips(block: TableBlock, contentWidthTwips: number): number[] {
+  const { width } = resolveTableBox(block);
+  return resolveColumnWidths(block, spannedColumnCount(block)).map(
+    (fraction) => fraction * width * contentWidthTwips,
+  );
+}
+
+/**
+ * Give grid columns an exact width — Word's Table Properties ▸ Column ▸ Preferred width.
+ *
+ * As in Word, **the other columns keep their widths and the table grows or shrinks**,
+ * rather than the neighbour giving way as a border drag does: typing 3 cm into a column
+ * should not quietly change the one beside it. The table cannot grow past the page, so a
+ * width that will not fit is cut to the room left (never below the drag's minimum).
+ * Returns the block itself when nothing changes.
+ */
+export function setColumnWidthTwips(
+  block: TableBlock,
+  gridColumns: ReadonlyArray<number>,
+  twips: number,
+  contentWidthTwips: number,
+): TableBlock {
+  if (!(contentWidthTwips > 0) || !Number.isFinite(twips)) return block;
+  const widths = columnWidthsTwips(block, contentWidthTwips);
+  const columns = [...new Set(gridColumns)].filter((c) => c >= 0 && c < widths.length);
+  if (columns.length === 0) return block;
+
+  const min = MIN_COLUMN_FRACTION * contentWidthTwips;
+  const { indent, align } = resolveTableBox(block);
+  const room = (align === 'left' ? 1 - indent : 1) * contentWidthTwips;
+  const others = widths.reduce((sum, w, c) => (columns.includes(c) ? sum : sum + w), 0);
+  const fit = Math.max(min, Math.min(twips, (room - others) / columns.length));
+  const next = widths.map((w, c) => (columns.includes(c) ? fit : w));
+  if (next.every((w, c) => Math.abs(w - widths[c]) < 1)) return block;
+
+  const total = next.reduce((sum, w) => sum + w, 0);
+  const width = Math.min(1, total / contentWidthTwips);
+  return {
+    ...block,
+    columnWidths: next.map((w) => w / total),
+    // Full width (from the indent on) stays unstored, as an untouched table's is.
+    width: width >= (align === 'left' ? 1 - indent : 1) - 1e-6 ? undefined : width,
+  };
+}
+
 /* --------------------------------------------------------- row heights */
 
 /** Rows have a floor of one 12pt line; below that a row cannot be clicked back open. */
@@ -794,6 +1090,47 @@ export function setRowHeight(
         minHeight: Math.min(MAX_ROW_HEIGHT_TWIPS, Math.max(MIN_ROW_HEIGHT_TWIPS, Math.round(twips))),
       };
     }),
+  };
+}
+
+/**
+ * Word's Distribute Rows over a selection: every named row takes the tallest one's
+ * height as its floor. `measuredTwips[i]` is row `rowIndices[i]`'s **rendered** height
+ * (the page measures it; content can make a row taller than its stored floor). A missing
+ * measurement falls back to the stored floor. Clamped like a drag, so a row taller than
+ * `MAX_ROW_HEIGHT_TWIPS` stays taller than the rest. Rows outside the list are untouched;
+ * fewer than two rows, or no change, returns the block itself.
+ */
+export function distributeRows(
+  block: TableBlock,
+  rowIndices: ReadonlyArray<number>,
+  measuredTwips: ReadonlyArray<number>,
+): TableBlock {
+  const heightOf = new Map<number, number>();
+  rowIndices.forEach((index, i) => {
+    if (!Number.isInteger(index) || index < 0 || index >= block.rows.length) return;
+    const measured = measuredTwips[i];
+    const height =
+      typeof measured === 'number' && Number.isFinite(measured) && measured > 0
+        ? measured
+        : block.rows[index].minHeight ?? 0;
+    heightOf.set(index, Math.max(heightOf.get(index) ?? 0, height));
+  });
+  if (heightOf.size < 2) return block;
+
+  const tallest = Math.max(...heightOf.values());
+  if (tallest <= 0) return block;
+  const target = Math.min(
+    MAX_ROW_HEIGHT_TWIPS,
+    Math.max(MIN_ROW_HEIGHT_TWIPS, Math.round(tallest)),
+  );
+
+  if ([...heightOf.keys()].every((index) => block.rows[index].minHeight === target)) {
+    return block;
+  }
+  return {
+    ...block,
+    rows: block.rows.map((row, r) => (heightOf.has(r) ? { ...row, minHeight: target } : row)),
   };
 }
 

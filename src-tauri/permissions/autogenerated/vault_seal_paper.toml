@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-seal-paper"
+description = "Enables the vault_seal_paper command without any pre-configured scope."
+commands.allow = ["vault_seal_paper"]
+
+[[permission]]
+identifier = "deny-vault-seal-paper"
+description = "Denies the vault_seal_paper command without any pre-configured scope."
+commands.deny = ["vault_seal_paper"]

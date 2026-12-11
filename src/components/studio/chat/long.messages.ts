@@ -1,0 +1,84 @@
+import { defineMessages } from '@/i18n/catalogue';
+
+/**
+ * Long questions in the ✦ Write chat (k-0827; k-0797's Draft an LQ, out of its dialog): the
+ * ⚙ type and marks, the reply's steps, the LQ card, the notes the engine (`src/lqDraft/`)
+ * reports by code, and ⌘K's Draft an LQ… that opens the chat on LQ (a ✦ AI menu row until
+ * k-0827 step 5). Terms as
+ * `docs/design/ui-language.md`: LQ stays English, 分題, 評卷參考, 教師版.
+ */
+export const LONG_CHAT_MESSAGES = defineMessages({
+  command: { en: '✦ Draft an LQ…', zh: '✦ 草擬 LQ…' },
+
+  type: { en: 'Type', zh: '題目類型' },
+  typeMc: { en: 'MC', zh: 'MC' },
+  typeLq: { en: 'LQ', zh: 'LQ' },
+  marks: { en: 'Marks', zh: '總分' },
+  marksAny: { en: 'Any', zh: '不限' },
+  marksAnyTitle: { en: 'The AI chooses, 8 to 12 marks', zh: '由 AI 決定，8 至 12 分' },
+  summary: {
+    en: (marks: string, language: string) => `LQ · ${marks} · ${language}`,
+    zh: (marks: string, language: string) => `LQ · ${marks} · ${language}`,
+  },
+  summaryMarks: { en: (n: number) => `${n} marks`, zh: (n: number) => `${n} 分` },
+  summaryAny: { en: 'any marks', zh: '不限分數' },
+  lqNote: {
+    en: 'One whole LQ: parts, marks and a marking scheme. Point-marked parts only.',
+    zh: '一整條 LQ：分題、分數及評卷參考。只有按要點給分的分題。',
+  },
+  placeholder: { en: 'What should the LQ test? For example: unit tax on cigarettes, with a diagram part', zh: 'LQ 要考核甚麼？例如：香煙從量稅，包括繪圖分題' },
+  placeholderRef: { en: 'Send to write one LQ like your reference, or say what to change', zh: '按傳送仿照參考題擬一條 LQ，或說明要改甚麼' },
+  likeThis: { en: 'Write an LQ like this.', zh: '仿照這題擬一條 LQ。' },
+
+  stepFindRun: { en: 'Finding real LQ on it…', zh: '正在搜尋該課題的真實 LQ…' },
+  stepFindDone: {
+    en: (n: number, labels: string) => (n === 0 ? 'No other real LQ on it found' : `Written like ${n} real LQ: ${labels}`),
+    zh: (n: number, labels: string) => (n === 0 ? '找不到該課題的其他真實 LQ' : `參考了 ${n} 條真實 LQ：${labels}`),
+  },
+  stepWriteRun: { en: 'Writing the LQ and its marking scheme…', zh: '正在撰寫 LQ 及評卷參考…' },
+  stepWriteDone: { en: 'Wrote the LQ and its marking scheme', zh: '已撰寫 LQ 及評卷參考' },
+  ready: {
+    en: (n: number, notes: number) => `Draft ${n} (LQ) is ready.${notes ? ` Read the ${notes === 1 ? 'note' : `${notes} notes`} on it before you accept it.` : ''}`,
+    zh: (n: number, notes: number) => `草稿 ${n}（LQ）已完成。${notes ? `接受前請先看其中 ${notes} 項提示。` : ''}`,
+  },
+  failedHead: { en: 'The AI\'s reply could not be made into a question:', zh: 'AI 的回覆未能變成題目：' },
+  failedHelp: { en: 'Try again, or say more about what you want.', zh: '請再試一次，或更詳細說明你想要的題目。' },
+
+  cardHead: { en: (n: number) => `LQ · draft ${n}`, zh: (n: number) => `LQ · 草稿 ${n}` },
+  wouldBe: { en: (n: string) => `would be Q${n}`, zh: (n: string) => `將成為第 ${n} 題` },
+  inPaper: { en: (n: string) => `Q${n} in the paper`, zh: (n: string) => `試卷第 ${n} 題` },
+  marksTotal: { en: (n: number) => `${n} marks`, zh: (n: number) => `${n} 分` },
+  version: { en: (v: number, of: number) => `v${v} of ${of}`, zh: (v: number, of: number) => `第 ${v} 版（共 ${of} 版）` },
+  showScheme: { en: 'Marking scheme', zh: '評卷參考' },
+  hideScheme: { en: 'Hide marking scheme', zh: '隱藏評卷參考' },
+  examplesNone: {
+    en: 'No real LQ on this topic was found, in the Past paper bank or your papers: written from the syllabus alone.',
+    zh: '在試題庫及你的試卷中找不到這個課題的真實 LQ：只按課程綱要撰寫。',
+  },
+  examplesHead: {
+    en: (n: number, labels: string) => `Written like ${n} real LQ: ${labels}`,
+    zh: (n: number, labels: string) => `參考了 ${n} 條真實 LQ：${labels}`,
+  },
+  changedPick: { en: 'Press Try again to write it on this key point.', zh: '按「再試一次」以這個學習要點重新撰寫。' },
+  notesHead: { en: 'Look at these before you accept it', zh: '接受前請先檢查' },
+  noteTotal: { en: 'The total is not what you asked for', zh: '總分與你要求的不同' },
+  noteScheme: { en: (where: string) => `${where}: the marking scheme and the marks disagree`, zh: (where: string) => `${where}：評卷參考與分數不符` },
+  noteNoScheme: { en: (where: string) => `${where} has no marking scheme`, zh: (where: string) => `${where} 沒有評卷參考` },
+  noteEmpty: { en: (where: string) => `${where} has no lead-in`, zh: (where: string) => `${where} 沒有引導句` },
+  noteTerm: { en: 'EDB term', zh: 'EDB 用詞' },
+  noteNearCopy: { en: 'Very close to a real question', zh: '與一條真實題目非常相似' },
+  aiMade: {
+    en: 'Marked AI-made in your paper until you press Checked. Its marking scheme is the AI\'s, not HKEAA\'s: read it before you use it.',
+    zh: '在你的試卷中會標示為 AI 製作，直至你按「已檢查」。評卷參考由 AI 撰寫，並非考評局的：使用前請細閱。',
+  },
+  accept: { en: 'Accept', zh: '接受' },
+  acceptTitle: { en: 'Put it in the paper here (⌘Z takes it out)', zh: '放入試卷此處（⌘Z 可取消）' },
+  reject: { en: 'Reject', zh: '不要' },
+  tryAgain: { en: 'Try again', zh: '再試一次' },
+  tryAgainTitle: { en: 'Another LQ on the same key point; this one is kept as an older version', zh: '按同一學習要點另擬一條 LQ；這一版會保留為舊版本' },
+  bringBack: { en: 'Bring back', zh: '取回' },
+  show: { en: 'Show on the page', zh: '在試卷上顯示' },
+  rejected: { en: 'Rejected', zh: '已拒絕' },
+  readOnly: { en: 'This paper is read-only', zh: '這份試卷是唯讀的' },
+  notAdded: { en: 'Could not add it: open the paper again and retry', zh: '未能加入：請重新開啟試卷再試' },
+});

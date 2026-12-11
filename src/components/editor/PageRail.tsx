@@ -7,6 +7,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { ChevronRightIcon, TrashIcon } from '@/components/ui/icons';
 import { useModalLayer } from '@/components/ui/modalLayer';
 import { PageThumb } from './PageThumb';
+import { watchPreview } from './railWatch';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { PAGE_RAIL_MESSAGES } from './shell.messages';
 
@@ -127,19 +128,8 @@ export function PageRail({
   useEffect(() => {
     const root = document.getElementById('print-root');
     if (!root) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setRevision((r) => r + 1), THUMB_SETTLE_MS);
-    });
-    observer.observe(root, { subtree: true, childList: true, characterData: true });
-    // Clone once on mount too — the preview may already be settled when the rail
-    // appears, in which case no mutation is coming to trigger the first paint.
-    timer = setTimeout(() => setRevision((r) => r + 1), THUMB_SETTLE_MS);
-    return () => {
-      observer.disconnect();
-      clearTimeout(timer);
-    };
+    // Attributes too (`RAIL_WATCH`, k-0845): a restyle in place adds no node.
+    return watchPreview(root, THUMB_SETTLE_MS, () => setRevision((r) => r + 1));
   }, []);
 
   // Scroll the real sheet into view. The preview owns the scroll container, so this
@@ -196,7 +186,7 @@ export function PageRail({
             aria-label={m.collapseAria}
             title={m.collapse}
             onClick={onToggle}
-            className="flex cursor-pointer items-center justify-center rounded-md p-0.5 text-ink-muted opacity-0 transition-[background-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] group-hover/page-rail:opacity-100"
+            className="flex cursor-pointer items-center justify-center rounded-md p-0.5 text-ink-muted opacity-0 transition-[background-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] group-hover/page-rail:opacity-100 pointer-coarse:opacity-100"
           >
             <ChevronRightIcon size={12} className="rotate-180" />
           </button>
@@ -359,7 +349,7 @@ export function PageRail({
                           event.stopPropagation();
                           setConfirming(index);
                         }}
-                        className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-md bg-surface-raised/90 text-ink-subtle opacity-0 shadow-sm transition-[background-color,color,opacity] duration-150 ease-out-soft hover:bg-danger-soft hover:text-danger group-hover/page:opacity-100"
+                        className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-md bg-surface-raised/90 text-ink-subtle opacity-0 shadow-sm transition-[background-color,color,opacity] duration-150 ease-out-soft hover:bg-danger-soft hover:text-danger group-hover/page:opacity-100 pointer-coarse:opacity-100"
                       >
                         <TrashIcon size={11} />
                       </span>
@@ -445,7 +435,7 @@ function ConfirmDelete({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-scrim-in items-center justify-center bg-black/30 p-6"
+      className="fixed inset-0 z-50 flex animate-scrim-in items-center justify-center bg-scrim-strong p-6"
       onClick={onCancel}
     >
       <div
@@ -480,7 +470,7 @@ function ConfirmDelete({
             ref={confirmRef}
             type="button"
             onClick={onConfirm}
-            className="cursor-pointer rounded-lg bg-danger px-3 py-1.5 text-[13px] font-semibold text-white transition-[background-color,border-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger active:scale-[0.97]"
+            className="cursor-pointer rounded-lg bg-danger px-3 py-1.5 text-[13px] font-semibold text-on-danger transition-[background-color,border-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger active:scale-[0.97]"
           >
             {m.deleteButton}
           </button>

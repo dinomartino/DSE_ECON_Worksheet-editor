@@ -3,11 +3,18 @@ import { defineMessages } from '@/i18n/catalogue';
 export const STRUCTURED_PANEL_MESSAGES = defineMessages({
   removeGraph: { en: 'Remove graph space', zh: '移除作圖空間' },
   addGraph: { en: 'Add graph space', zh: '加入作圖空間' },
-  removeDiagram: { en: 'Remove model diagram', zh: '移除參考圖表' },
   addDiagram: { en: 'Add model diagram', zh: '加入參考圖表' },
+  /** The whole model answer, its text then its blocks, as one list (u-0c5q, u-7vm4). */
+  answerBlocks: { en: 'Answer', zh: '答案' },
+  answerBlocksHint: {
+    en: 'write it as you like: text, tables, pictures, diagrams',
+    zh: '自由編寫：文字、表格、圖片、圖表',
+  },
+  /** The answer's opening text row when nothing is typed yet: it is typed on the page (k-0638). */
+  answerEmpty: { en: 'No answer yet · type it on the page', zh: '未有答案 · 在頁面上輸入' },
   showOnPage: { en: 'Show on the page', zh: '在頁面上顯示' },
   typeOnPage: { en: 'type on the page', zh: '直接在頁面上輸入' },
-  stem: { en: 'Stem', zh: '題幹' },
+  stem: { en: 'Question text', zh: '題幹' },
   typedOnPage: { en: 'typed on the page', zh: '直接在頁面上輸入' },
   marks: { en: 'Marks', zh: '分' },
   answerLines: { en: 'Answer lines', zh: '答題線' },
@@ -59,11 +66,6 @@ export const STRUCTURED_PANEL_MESSAGES = defineMessages({
   subActions: {
     en: (label: string) => `Actions for sub-part ${label}`,
     zh: (label: string) => `小分題 ${label} 的操作`,
-  },
-  answerTeacher: { en: 'Answer (teacher version)', zh: '答案（教師版）' },
-  answerMarking: {
-    en: 'Answer / marking scheme (teacher version)',
-    zh: '答案／評卷參考（教師版）',
   },
   addPart: { en: '+ Part', zh: '+ 分題' },
   total: {

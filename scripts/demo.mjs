@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { takeScreenshots, SHOTS } from './demo/screenshots.mjs';
+import { takeScreenshots, SHOTS, SITE_WIDTH } from './demo/screenshots.mjs';
 import { recordStoryboard } from './demo/record.mjs';
 import { recordDiagrams } from './demo/diagrams.mjs';
 import { recordAi } from './demo/ai.mjs';
+import { recordImport } from './demo/import.mjs';
 import { sidecars } from './demo/subtitles.mjs';
 
 /**
@@ -30,8 +31,16 @@ import { sidecars } from './demo/subtitles.mjs';
  *   node scripts/demo.mjs --story=ai                         # npm run demo:ai
  *
  * The ✦ AI film: scripts/demo/ai.mjs:aiStoryboard (Fill missing 中文, then Check terms),
- * into `demo-media/ai/`. `--out=<dir>` writes to another demo-media folder (from a
- * worktree, the main checkout's).
+ * into `demo-media/ai/`.
+ *
+ *   node scripts/demo.mjs --story=import                     # npm run demo:import
+ *
+ * The import film: scripts/demo/import.mjs:importStoryboard, a paper and its answers file
+ * imported from Word, reviewed, saved and exported, with numbered stills and the .docx,
+ * into `demo-media/import/`. The paper is invented: scripts/demo/mockPaper.mjs writes it
+ * and its answers file as Word files at the start of each run.
+ *
+ * `--out=<dir>` writes to another demo-media folder (from a worktree, the main checkout's).
  */
 
 const args = process.argv.slice(2);
@@ -39,8 +48,8 @@ const urlArg = args.find((a) => a.startsWith('--url='));
 const URL = (urlArg ? urlArg.slice(6) : 'http://localhost:3931').replace(/\/?$/, '/');
 const storyAt = args.findIndex((a) => a === '--story' || a.startsWith('--story='));
 const STORY = storyAt < 0 ? 'site' : args[storyAt].startsWith('--story=') ? args[storyAt].slice(8) : args[storyAt + 1];
-if (!['site', 'diagrams', 'ai'].includes(STORY)) {
-  console.error(`demo: unknown story "${STORY}" (site | diagrams | ai)`);
+if (!['site', 'diagrams', 'ai', 'import'].includes(STORY)) {
+  console.error(`demo: unknown story "${STORY}" (site | diagrams | ai | import)`);
   process.exit(1);
 }
 const wantVideo = args.includes('--video') || !args.includes('--shots');
@@ -69,13 +78,13 @@ const probe = (file, entries) =>
   execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', entries, '-of', 'csv=p=0:s=x', file])
     .toString().trim().split('\n')[0];
 
-/** A 2× PNG → 1440-wide WebP (cwebp) or JPEG q≈85 (ffmpeg). Returns the written path. */
-function encodeImage(png, outBase) {
+/** A 2× PNG → `width`-wide WebP (cwebp) or JPEG q≈85 (ffmpeg). Returns the written path. */
+function encodeImage(png, outBase, { width = 1440 } = {}) {
   if (has('cwebp')) {
-    execFileSync('cwebp', ['-quiet', '-q', '92', '-m', '6', '-resize', '1440', '0', png, '-o', `${outBase}.webp`]);
+    execFileSync('cwebp', ['-quiet', '-q', '92', '-m', '6', '-resize', String(width), '0', png, '-o', `${outBase}.webp`]);
     return `${outBase}.webp`;
   }
-  ff('-i', png, '-vf', 'scale=1440:-1:flags=lanczos', '-q:v', '3', `${outBase}.jpg`);
+  ff('-i', png, '-vf', `scale=${width}:-1:flags=lanczos`, '-q:v', '3', `${outBase}.jpg`);
   return `${outBase}.jpg`;
 }
 
@@ -111,6 +120,7 @@ function encodeFilm(rec, base, { gif: wantGif }) {
 
 const DIAGRAMS_OUT = path.join(OUT, 'diagrams');
 const AI_OUT = path.join(OUT, 'ai');
+const IMPORT_OUT = path.join(OUT, 'import');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'econ-demo-'));
 fs.mkdirSync(OUT, { recursive: true });
 // Without the flag, Chrome's screencast delivers CSS-pixel frames even at 2×, and the
@@ -120,9 +130,10 @@ let timeline = null;
 let cues = [];
 let shots = [];
 let diagrams = null;
+let imported = null;
 const notes = [];
 try {
-  if (wantShots && STORY === 'site') await takeScreenshots({ browser, url: URL, outDir: OUT, tmpDir, encode: encodeImage, log });
+  if (wantShots && STORY === 'site') await takeScreenshots({ browser, url: URL, root: ROOT, outDir: OUT, tmpDir, encode: encodeImage, log });
 
   if (STORY === 'diagrams') {
     fs.rmSync(DIAGRAMS_OUT, { recursive: true, force: true });
@@ -144,6 +155,17 @@ try {
     shots = film.rec.shots;
     encodeFilm(film.rec, path.join(AI_OUT, 'ai'), { gif: false });
     notes.push(...film.notes);
+  } else if (STORY === 'import') {
+    fs.rmSync(IMPORT_OUT, { recursive: true, force: true });
+    fs.mkdirSync(path.join(IMPORT_OUT, 'stills'), { recursive: true });
+    const film = await recordImport({ browser, url: URL, root: ROOT, tmpDir, outDir: IMPORT_OUT, log });
+    timeline = film.rec.timeline;
+    cues = film.rec.cues;
+    shots = film.rec.shots;
+    imported = film;
+    encodeFilm(film.rec, path.join(IMPORT_OUT, 'import'), { gif: false });
+    for (const still of film.stills) still.path = encodeImage(still.png, path.join(IMPORT_OUT, 'stills', still.file));
+    notes.push(...film.notes);
   } else if (wantVideo) {
     const rec = await recordStoryboard({ browser, url: URL, tmpDir, log });
     timeline = rec.timeline;
@@ -156,9 +178,10 @@ try {
   await browser.close();
 }
 
-const DIR = STORY === 'diagrams' ? DIAGRAMS_OUT : STORY === 'ai' ? AI_OUT : OUT;
+const DIR = { diagrams: DIAGRAMS_OUT, ai: AI_OUT, import: IMPORT_OUT }[STORY] ?? OUT;
 if (STORY === 'diagrams') writeDiagramsReadme();
 else if (STORY === 'ai') writeAiReadme();
+else if (STORY === 'import') writeImportReadme();
 else writeReadme();
 log(`done → ${path.relative(ROOT, DIR)}/`);
 for (const f of listFiles(DIR)) log(`  ${f.rel}  ${f.dims}  ${kb(f.size)}`);
@@ -170,15 +193,19 @@ function kb(n) {
   return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.round(n / 1000)} KB`;
 }
 
-/** Every file under `root` but the README; each story film's folder is its own. */
+/**
+ * Every file under `root` but the README and dotfiles. Under `OUT` only the site's own
+ * (the film and `screenshots/`): other folders there (the story films, film work) are not
+ * this README's.
+ */
 function listFiles(root = OUT) {
   const files = [];
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir).sort()) {
       const p = path.join(dir, name);
       if (fs.statSync(p).isDirectory()) {
-        if (p !== DIAGRAMS_OUT && p !== AI_OUT) walk(p);
-      } else if (name !== 'README.md') {
+        if (root !== OUT || path.relative(OUT, p).split(path.sep)[0] === 'screenshots') walk(p);
+      } else if (name !== 'README.md' && !name.startsWith('.')) {
         const rel = path.relative(root, p);
         const media = /\.(mp4|gif|jpe?g|png|webp)$/i.test(name);
         files.push({ rel, size: fs.statSync(p).size, dims: media ? probe(p, 'stream=width,height') : '—' });
@@ -197,8 +224,10 @@ function describe(f) {
   if (f.rel === 'demo-poster.jpg') return [f.dims, 'First frame, for `<video poster>`'];
   if (f.rel === 'demo.vtt' || f.rel === 'demo.srt') return ['—', 'The subtitles burned into the film, as a sidecar'];
   if (f.rel === 'demo.gif') return [`${f.dims}, 12 fps`, 'The same walkthrough as an animated GIF'];
-  const shot = SHOTS.find((s) => f.rel.startsWith(`screenshots/${s.file}.`));
-  return [f.dims, shot ? shot.caption : ''];
+  const raw = f.rel.startsWith('screenshots/png/');
+  const shot = SHOTS.find((s) => f.rel.startsWith(`screenshots/${raw ? 'png/' : ''}${s.file}.`));
+  if (!shot) return [f.dims, ''];
+  return [f.dims, raw ? `The raw 2× capture of \`${shot.file}\`` : shot.caption];
 }
 
 /**
@@ -303,6 +332,48 @@ function writeAiReadme() {
   fs.writeFileSync(path.join(AI_OUT, 'README.md'), text);
 }
 
+function writeImportReadme() {
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const secs = Number(probe(path.join(IMPORT_OUT, 'import.mp4'), 'format=duration')).toFixed(1);
+  const rows = listFiles(IMPORT_OUT).map((f) => {
+    const still = imported.stills.find((s) => f.rel.startsWith(`stills/${s.file}.`));
+    const what =
+      f.rel === 'import.mp4' ? `H.264, 30 fps, ${secs} s, no audio: the whole walkthrough`
+        : f.rel === 'import-poster.jpg' ? 'First frame, for `<video poster>`'
+          : still ? still.caption
+            : /^import\.(vtt|srt)$/.test(f.rel) ? 'The subtitles burned into the film, as a sidecar'
+              : f.rel.endsWith('.docx') ? 'Exported by the film'
+                : f.rel.endsWith('.png') ? 'A page of that .docx, rendered by LibreOffice' : '';
+    return `| \`${f.rel}\` | ${f.dims} | ${kb(f.size)} | ${what} |`;
+  });
+  const text = [
+    '# Demo media: import',
+    '',
+    'A teacher brings in a paper they already have: the Word paper and its answers file',
+    'picked together, linked, reviewed (questions, MC answers, marking schemes, header,',
+    'footer and title block), saved as the suggested paper type, opened in the editor and',
+    'exported back to Word.',
+    '',
+    'Generated by `npm run demo:import` (`scripts/demo/import.mjs`) from the built web app in',
+    'Chrome, from an empty library. The paper and its answers file are invented, written as',
+    'Word files by `scripts/demo/mockPaper.mjs` at the start of each run. The film is recorded',
+    'at 2× and framed afterwards by a virtual camera (the Camera column); the subtitles are',
+    'drawn over it, unzoomed, and are also in `import.vtt` / `.srt`. Stills are 2× page',
+    'screenshots, framed as the camera was, scaled to 1440 wide.',
+    '',
+    '| File | Dimensions | Size | What it shows |',
+    '|---|---|---|---|',
+    ...rows,
+    ...(notes.length ? ['', '## Notes on this build', '', ...notes.map((n) => `- ${n}`)] : []),
+    '',
+    '## Video storyboard',
+    '',
+    storyboardTable(fmt),
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(IMPORT_OUT, 'README.md'), text);
+}
+
 function writeReadme() {
   const readme = path.join(OUT, 'README.md');
   const old = fs.existsSync(readme) ? fs.readFileSync(readme, 'utf8') : '';
@@ -328,7 +399,9 @@ function writeReadme() {
     '# Demo media: Econ Studio',
     '',
     'Generated by `npm run demo` (`scripts/demo.mjs`) from the built web app in Chrome.',
-    'Screenshots are captured at 2× and scaled to 1440 wide. The film is recorded at 2× and',
+    `Screenshots are captured at 2× (2880×1800) and scaled to ${SITE_WIDTH} wide; the raw`,
+    'captures are kept in `screenshots/png/`. They start from a seeded library',
+    '(`scripts/demo/site-seed.test.ts`) and a quiz typed in. The film is recorded at 2× and',
     'framed afterwards by a virtual camera; its subtitles are drawn over that, unzoomed, and',
     'are also in `demo.vtt` / `.srt`. All example questions are original text written for',
     'the demo, not HKEAA past-paper items.',

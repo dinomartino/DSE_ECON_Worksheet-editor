@@ -1,11 +1,15 @@
 import type { Diagram } from '@/model/diagram';
 import { hasAnswerLayer } from '@/model/diagramAnswers';
 import type { ListIndentScheme } from '@/model/numbering';
+import { contentWidth, DEFAULT_PAGE_SETUP, pageSetupOf } from '@/model/page';
+import { bodyTextSizeOf, DEFAULT_BODY_TEXT_SIZE } from '@/model/fonts';
 import type {
   BandFieldSide,
   BiText,
   CaptionPlacement,
   CellAlign,
+  CellShade,
+  CellVAlign,
   CellImage,
   CellPadding,
   ContentBlock,
@@ -18,10 +22,15 @@ import type {
   TableBlock,
   TableBorders,
   TextFormat,
+  Worksheet,
+  FigureGridBlock,
 } from '@/model/types';
-import { isBiTextEmpty, plain, trailingBlankLines } from '@/model/text';
+import { isBiTextEmpty, plain, runLines, trailingBlankLines } from '@/model/text';
 import { defaultFramed } from '@/model/edits';
+import { cellWidthPx, fitToCell } from './cellFit';
+import { isFigureNumberLabel } from './figureLabel';
 import {
+  cellAlignOf,
   resolveCellEdges,
   resolveCellPadding,
   resolveColumnWidths,
@@ -91,6 +100,7 @@ export type EditTarget =
   | (SchemeAddress & { kind: 'schemeAlternative'; pointId: string; index: number })
   | (SchemeAddress & { kind: 'schemeLevel'; levelId: string })
   | (SchemeAddress & { kind: 'schemeEc'; descriptorId: string })
+  | (SchemeAddress & { kind: 'schemeHeading'; groupId: string })
   /** A text-bearing layout element — heading, note, part header, section heading. */
   | { kind: 'layoutText'; elementId: string }
   /**
@@ -158,18 +168,38 @@ export interface TextNode {
    */
   trail?: BiText;
   /**
+   * The `trail` goes on a line of its own, still at the right, decided once in the IR: the
+   * `.docx` writes a break before its tab, the preview the same extra line it draws for a
+   * label that cannot fit. For a label too long to trust to each backend's own wrap (a
+   * question's source rode here until it got a line of its own above the question, u-tchj).
+   */
+  trailOwnLine?: true;
+  /**
    * A right-hand Marks column this many twips wide (the HKEAA scheme layout): the text
    * stops short of it (`w:ind w:right`), and the marks or `trail` label sits in it, on
    * the same right tab at the content edge. Absent = the text runs the full width.
    */
   marksColumn?: number;
-  /** Keep with the following paragraph so a question is not split (§7.6). */
+  /**
+   * Keep with the following node so a question is not split: the preview's paginator
+   * offers no break after it (`breakAfterNodes`). The `.docx` writes no `w:keepNext` —
+   * it breaks its pages where the preview does (§ `joinWithPageBreaks`).
+   */
   keepNext?: boolean;
-  /** Keep this paragraph's own lines on one page (`w:keepLines`) — the docx half of
-   *  keeping an exam question whole; the preview's paginator never splits an item. */
+  /**
+   * Keep this paragraph's own lines on one page. Read by no backend since the `.docx`
+   * stopped writing `w:keepLines` (2026-10-19); the preview never breaks inside a node.
+   */
   keepLines?: boolean;
   /** Teacher-version-only content; stripped entirely from student output (§11.8). */
   teacherOnly?: boolean;
+  /**
+   * A line that exists only to be typed in: an empty mark point, so the point Enter just
+   * made has a place for the caret (k-0200). Emitted only for an editing page
+   * (`OutputMode.editing`, `answerKeyView`'s `editing`), which draws it `data-print-hide`;
+   * no export ever receives one, so nothing prints it.
+   */
+  editOnly?: true;
   /** Extra left indent in twips beyond the style default (used for non-list nesting). */
   indent?: number;
   /** Where this text lives in the model, so the preview can edit it in place. */
@@ -194,6 +224,12 @@ export interface TextNode {
    * direct formatting, so the named style keeps supplying every value not set here.
    */
   format?: TextFormat;
+  /**
+   * The document's line spacing (`Worksheet.lineSpacing`, k-0468): each line of this
+   * paragraph is this many times its single height. Stamped by `withSpacedLines`; absent
+   * is single, as every paragraph was before.
+   */
+  lineSpacing?: number;
 }
 
 /**
@@ -230,8 +266,16 @@ export interface TableNodeCell {
   format?: TextFormat;
   /** A picture printed under the cell's text; see `TableCell.image`. */
   image?: CellImage;
-  /** `top` sets the text at the cell's top (`w:vAlign top`); absent = centred, as ever. */
-  vAlign?: 'top';
+  /**
+   * The cell's text is a diagram's number ("(1)") over its `image`: it prints left-aligned at
+   * the picture's upper-left corner whatever `align` says, as on the papers (k-0555,
+   * `render/figureLabel.ts`). The past paper bank's (1)–(4) tables arrive centred.
+   */
+  labelAtImage?: true;
+  /** Where the text sits vertically (`w:vAlign`); absent = centred, as ever. */
+  vAlign?: CellVAlign;
+  /** A grey fill behind the cell (`w:shd w:fill`), as hex without `#`; absent = none. */
+  shading?: CellShade;
   edit?: EditTarget;
   /**
    * A cell joining several authored fields with derived wording, as `TextNode.segments`
@@ -272,6 +316,12 @@ export interface TableNode {
   rowHeights: (number | undefined)[];
   /** Which block this came from, so the preview can resize its columns. */
   blockId: string;
+  /**
+   * Part of a model answer or a marking point (k-0638): its text and its rules print in the
+   * document's answer colour (`model/answerColour.ts`), as the answer's words do. A cell's
+   * or a run's own colour still wins. Every backend resolves the colour from the document.
+   */
+  inAnswer?: true;
   /** Edit target for the caption. */
   captionEdit?: EditTarget;
   /** Which side the caption prints on. Always resolved. */
@@ -288,6 +338,22 @@ export interface TableNode {
    * where these allow, as Word does; absent = the preview keeps the table whole.
    */
   rowKeepNext?: boolean[];
+  /**
+   * Preview only: this node is one run of rows cut from a longer table (`pageNodes`), so
+   * the paginator can break between rows where Word does. Never built for export — the
+   * `.docx` and clipboard always see whole tables.
+   */
+  piece?: TablePiece;
+}
+
+/** Where a preview table piece sits in the table it was cut from (`TableNode.piece`). */
+export interface TablePiece {
+  /** The whole table; every piece of one table shares this identity. */
+  source: TableNode;
+  /** Index in `source.rows` of the piece's first row. */
+  rowOffset: number;
+  first: boolean;
+  last: boolean;
 }
 
 export interface ImageNode {
@@ -334,6 +400,13 @@ export interface DiagramNode {
    * every backend leaves the layer out (`diagramSvg`'s `answers`).
    */
   answers?: true;
+  /**
+   * Part of a model answer or a marking point (u-bs1l, after k-0638's tables): its black
+   * ink (lines, curves, letters) prints in the document's answer colour, as the answer's
+   * words do. Other colours keep theirs: shading, coloured areas, the red answer layer.
+   * Every backend resolves the colour from the document (`diagramSvg`'s `ink`).
+   */
+  inAnswer?: true;
 }
 
 /**
@@ -369,6 +442,20 @@ export interface OptionRowNode {
   kind: 'optionRow';
   /** One entry per option in the row. An empty cell squares off an odd last row. */
   cells: RenderNode[][];
+  /**
+   * Present on a text grid: options too long for their tab-stop row (§ `printedOptionLayout`).
+   * The cells flow `perRow` to a row, all rows in one table indented `indent` twips, `gap`
+   * twips kept clear after every column but the last. Its trailing blank is a spent line
+   * (`endsInBlankLine`). Absent on a figure grid, which is one row and spends nothing.
+   */
+  textGrid?: { perRow: number; indent: number; gap: number };
+  /**
+   * A stem's figure grid (§ `FigureGridBlock`): each cell is its label line, then its figure.
+   * The label sits at the figure's upper-left corner, as "(1)" does on the papers (k-0555,
+   * `render/figureLabel.ts`); each backend measures that against its own cell, so the
+   * figure stays where it was. Absent on option grids: their letters keep the cell's edge.
+   */
+  figureLabels?: true;
   keepNext?: boolean;
   teacherOnly?: boolean;
 }
@@ -454,6 +541,12 @@ export interface ColumnsNode {
   /** Hairline rule under the row, used by masthead bands. */
   rule?: boolean;
   /**
+   * A band row (§ Bands and zones): each cell is a field placed by its zone (`at` 0, 0.5
+   * or 1), fields sharing a zone print one space apart, and every backend lays the row
+   * out as Word lays out the tab-stop paragraph, not as columns between the `at`s.
+   */
+  band?: boolean;
+  /**
    * Air above the row in points (`w:before`), when this row leads an item and carries
    * its boundary gap (§ `withLeadingGap`). A row-level property because a `ColumnsNode`
    * has no `format` of its own — its formatting is per cell, and the gap belongs to the
@@ -462,8 +555,10 @@ export interface ColumnsNode {
   spaceBefore?: number;
   /** `spaceBefore` here is a boundary gap, not authored spacing. See `TextNode`. */
   boundaryGap?: boolean;
+  /** As `TextNode.lineSpacing`: a row of MC options is a line of the question. */
+  lineSpacing?: number;
   keepNext?: boolean;
-  /** Keep the row's wrapped lines on one page (`w:keepLines`). See `TextNode`. */
+  /** Keep the row's wrapped lines on one page. Read by no backend; see `TextNode`. */
   keepLines?: boolean;
   teacherOnly?: boolean;
 }
@@ -528,6 +623,11 @@ export interface AnswerGraphNode {
   showOrigin: boolean;
   xTitle?: BiText;
   yTitle?: BiText;
+  /**
+   * The leaf that owns the box, so the page can select it and drag its height
+   * (`answerGraph.lines`). Inert in export: never part of `key`.
+   */
+  owner?: SchemeAddress;
 }
 
 /**
@@ -553,6 +653,42 @@ export interface CoverRenderNode {
   foot: RenderNode[];
   /** Boxed note at the bottom-right (the reference's P1 carries one). */
   footNote?: RenderNode;
+  /** The "For examiner's use" marks grid, when the cover asks for it. */
+  examinerGrid?: CoverGridRender;
+}
+
+/**
+ * The "For examiner's use" grid (§ `CoverPage.examinerGrid`), resolved to twips so the
+ * backends only draw it: a bordered table per band, a blank line after each (the
+ * paragraph Word requires after a table) but where `trailingBlank` says otherwise. Its numbers are derived, so no
+ * cell carries an edit target.
+ */
+export interface CoverGridRender {
+  /**
+   * `panel`: under the candidate boxes in the right column. `main`: after the
+   * instructions, on a cover with no panel. Decided here so the backends agree.
+   */
+  placement: 'panel' | 'main';
+  /** What prints above the bands: a blank line where the region needs one, then the heading. */
+  heading: RenderNode[];
+  /** The table's indent into its column, in twips. */
+  indent: number;
+  /**
+   * Whether the last band is followed by a blank line too. After the instructions it is
+   * not: the cover's section-break paragraph follows the table there, and the extra
+   * line tipped a bilingual Paper 1 cover onto a second sheet. In the panel it is:
+   * without it LibreOffice pushed a table that ends a two-column section onto the
+   * next page, though the column had room.
+   */
+  trailingBlank: boolean;
+  bands: CoverGridBand[];
+}
+
+export interface CoverGridBand {
+  /** Column widths in twips, the label column first. */
+  columns: number[];
+  /** Question numbers, full marks, the marker's boxes — each cell a text node (empty for a box). */
+  rows: Array<{ height: number; cells: TextNode[] }>;
 }
 
 export interface CoverPanelRender {
@@ -601,7 +737,39 @@ export interface RenderContext {
    * constants directly, so one document renders on one scheme throughout.
    */
   indents: ListIndentScheme;
+  /** The text column a question prints in; absent reads as `DEFAULT_PAGE_METRICS`. */
+  page?: PageMetrics;
 }
+
+/**
+ * What a question type may know of the page: enough to tell whether a line of text fits
+ * its slot, so every backend inherits one decision from the IR.
+ */
+export interface PageMetrics {
+  /** Text column width, twips (`contentWidth`). */
+  textWidth: number;
+  /** Body text size, points (`bodyTextSizeOf`). */
+  fontSize: number;
+  /** The document's Latin face (`Worksheet.fonts.latin`). */
+  latinFont: string;
+}
+
+/** The page a document's questions print on. */
+export function pageMetricsOf(worksheet: Worksheet): PageMetrics {
+  return {
+    textWidth: contentWidth(pageSetupOf(worksheet)),
+    fontSize: bodyTextSizeOf(worksheet),
+    latinFont: worksheet.fonts.latin,
+  };
+}
+
+/** A4 portrait at the default margins, 11pt Times New Roman. */
+export const DEFAULT_PAGE_METRICS: PageMetrics = {
+  textWidth: contentWidth(DEFAULT_PAGE_SETUP),
+  fontSize: DEFAULT_BODY_TEXT_SIZE,
+  // `DEFAULT_FONTS.latin`, restated: `model/factories` pulls in the diagram renderer.
+  latinFont: 'Times New Roman',
+};
 
 /**
  * A `trail` as one line of text, for all three backends. Bilingual mode joins the two
@@ -615,6 +783,73 @@ export function trailLabel(trail: BiText, language: LanguageMode): string {
   if (language === 'zh') return zh || en;
   if (!en || !zh || en === zh) return en || zh;
   return `${en}\u00a0${zh}`;
+}
+
+type BandCell = ColumnsNode['cells'][number];
+
+/**
+ * A band row's cells grouped by zone, left · centre · right, empty zones dropped. Both
+ * exporters lay a row out from this: one tab stop per occupied centre or right zone, a
+ * tab before every zone but a left one, fields in a zone one space apart.
+ */
+export function bandZones(node: ColumnsNode): BandCell[][] {
+  return (['left', 'center', 'right'] as const)
+    .map((align) => node.cells.filter((cell) => (cell.align ?? 'left') === align))
+    .filter((cells) => cells.length > 0);
+}
+
+/**
+ * A page number placed in a band cell: its `parts` carry the `#`/`N` placeholders that
+ * an exporter turns into `PAGE`/`NUMPAGES` fields, where `text` would print them raw.
+ */
+export function bandCellHasPageNumber(cell: BandCell): boolean {
+  return Boolean(cell.parts?.some((part) => part.token === 'page' || part.token === 'pageCount'));
+}
+
+/** The language lines a band cell prints, as `biTextRuns` decides them from its `text`. */
+export function bandCellSides(cell: BandCell, language: LanguageMode): Array<'en' | 'zh'> {
+  if (language !== 'bilingual') return [language];
+  return (['en', 'zh'] as const).filter((side) => plain(cell.text[side]).trim().length > 0);
+}
+
+/** One piece of a band cell's line: a live page field, or text to print as written. */
+export type BandCellPiece =
+  | { field: 'PAGE' | 'NUMPAGES' }
+  | { text: RichText };
+
+/**
+ * A page-number cell's line for `side`, split where a native field belongs. Only a real
+ * placeholder is a field: a pattern's literal ("P.", "Page ") rides as a `page` part too.
+ */
+export function bandCellPieces(cell: BandCell, side: 'en' | 'zh'): BandCellPiece[] {
+  return (cell.parts ?? []).map((part) => {
+    if (part.token === 'pageCount') return { field: 'NUMPAGES' };
+    if (part.token === 'page' && plain(part.text[side]) === '#') return { field: 'PAGE' };
+    return { text: part.text[side] };
+  });
+}
+
+/**
+ * A band cell's printed text for a sheet that knows its page: the `.docx` pieces with
+ * each field replaced by its number, so the page prints what Word computes. Without a
+ * page, or for a cell with no page number, the cell's own `text`.
+ */
+export function bandCellPageText(
+  cell: BandCell,
+  language: LanguageMode,
+  page?: { number: number; count: number },
+): BiText {
+  if (!page || !bandCellHasPageNumber(cell)) return cell.text;
+  const sides = bandCellSides(cell, language);
+  const line = (side: 'en' | 'zh'): RichText =>
+    sides.includes(side)
+      ? bandCellPieces(cell, side).flatMap((piece) =>
+          'field' in piece
+            ? [{ text: String(piece.field === 'PAGE' ? page.number : page.count) }]
+            : piece.text,
+        )
+      : [];
+  return { en: line('en'), zh: line('zh') };
 }
 
 /** Writing room: the primitives `OutputMode.omitAnswerSpace` leaves out. */
@@ -656,6 +891,80 @@ export function withAnswerLayers(nodes: RenderNode[], mode: OutputMode): RenderN
   };
   const marked = nodes.map(mark);
   return changed ? marked : nodes;
+}
+
+/**
+ * The body text a document's "Justify text" setting justifies (`Worksheet.justifyText`):
+ * stems, statements, stacked options, parts, sub-parts and free prose. Titles, headings,
+ * captions, marks, answers and schemes keep their own alignment.
+ */
+export const JUSTIFIED_BODY_STYLES: ReadonlySet<NodeStyle> = new Set<NodeStyle>([
+  'Question Stem',
+  'Statement',
+  'MCQ Option',
+  'Sub-question',
+  'Sub-sub-question',
+  'Body',
+]);
+
+/**
+ * A flow item's nodes with its body paragraphs justified: every `TextNode` in a
+ * `JUSTIFIED_BODY_STYLES` style without an `align` of its own, inside source panels
+ * too. Tab-stop rows, grids, tables and figures are left alone. Stamped on the IR so
+ * every backend agrees; the .docx moves it back onto the named styles (`justifiedStyleIds`).
+ * The same array back when nothing changes.
+ */
+export function withJustifiedBody(nodes: RenderNode[]): RenderNode[] {
+  let changed = false;
+  const justified = nodes.map((node): RenderNode => {
+    if (node.kind === 'text') {
+      if (!JUSTIFIED_BODY_STYLES.has(node.style) || node.format?.align) return node;
+      changed = true;
+      return { ...node, format: { ...node.format, align: 'justify' } };
+    }
+    if (node.kind === 'source') {
+      const inner = withJustifiedBody(node.nodes);
+      if (inner === node.nodes) return node;
+      changed = true;
+      return { ...node, nodes: inner };
+    }
+    return node;
+  });
+  return changed ? justified : nodes;
+}
+
+/**
+ * A flow item's nodes with the document's line spacing (`Worksheet.lineSpacing`, k-0468)
+ * on every line of text: each `TextNode` and tab-stop row, inside source panels and MC
+ * option grids too. What is not a line of text keeps its height: tables (their rows are
+ * the table's), pictures, dotted answer lines and blank axes (writing room, on their own
+ * pitch), and the blank lines and gaps between items (separators, set in lines of their
+ * own). Stamped on the IR so every backend agrees. `spacing` 1 (or less) changes nothing,
+ * and the same array comes back when nothing changes.
+ */
+export function withSpacedLines(nodes: RenderNode[], spacing: number): RenderNode[] {
+  if (!(spacing > 1)) return nodes;
+  let changed = false;
+  const spaced = nodes.map((node): RenderNode => {
+    if (node.kind === 'text' || (node.kind === 'columns' && !node.band)) {
+      changed = true;
+      return { ...node, lineSpacing: spacing };
+    }
+    if (node.kind === 'source') {
+      const inner = withSpacedLines(node.nodes, spacing);
+      if (inner === node.nodes) return node;
+      changed = true;
+      return { ...node, nodes: inner };
+    }
+    if (node.kind === 'optionRow') {
+      const cells = node.cells.map((cell) => withSpacedLines(cell, spacing));
+      if (cells.every((cell, index) => cell === node.cells[index])) return node;
+      changed = true;
+      return { ...node, cells };
+    }
+    return node;
+  });
+  return changed ? spaced : nodes;
 }
 
 /**
@@ -727,6 +1036,8 @@ export function endsInBlankLine(nodes: RenderNode[]): boolean {
   const last = nodes[nodes.length - 1];
   if (!last) return false;
   if (last.kind === 'spacer') return true;
+  // A text grid's trailing paragraph is a blank line like any spacer (§ `OptionRowNode`).
+  if (last.kind === 'optionRow') return last.textGrid !== undefined;
   // A text node ending in a hard break leaves an empty final line, which is the same
   // spent line a spacer would have contributed.
   if (last.kind === 'text') {
@@ -736,75 +1047,231 @@ export function endsInBlankLine(nodes: RenderNode[]): boolean {
 }
 
 /**
+ * A picture or graph: what the question-text gap sits around (§ `renderContentBlocks`).
+ * A figure row and a figure grid are pictures too; they already take the table's line above.
+ */
+function isFigureBlock(block: ContentBlock): boolean {
+  return block.kind === 'image' || block.kind === 'diagram' || block.kind === 'figureRow' || block.kind === 'figureGrid';
+}
+
+/**
+ * The sides of a text the paper prints that have words, in reading order. Without a
+ * language (a caller that does not say) both sides count, as `endsInBlankLine` counts them.
+ */
+function printedSides(text: BiText, language: LanguageMode | undefined): RichText[] {
+  const sides = language === 'en' ? [text.en] : language === 'zh' ? [text.zh] : [text.en, text.zh];
+  return sides.filter((side) => plain(side).trim().length > 0);
+}
+
+/** Does this text print any words in the paper's language? */
+export function hasPrintedText(text: BiText, language: LanguageMode | undefined): boolean {
+  return printedSides(text, language).length > 0;
+}
+
+const opensWithBreak = (runs: RichText): boolean => {
+  const lines = runLines(runs.map((run) => run.text).join(''));
+  return lines.length > 1 && lines[0].trim() === '';
+};
+
+/** Does this block print as, or open with, a blank line: an empty paragraph, or text after a leading break? */
+function opensWithBlankLine(block: ContentBlock, language: LanguageMode | undefined): boolean {
+  if (block.kind !== 'paragraph') return false;
+  const sides = printedSides(block.text, language);
+  if (sides.length === 0) return true;
+  return language === undefined ? sides.some(opensWithBreak) : opensWithBreak(sides[0]);
+}
+
+/**
+ * `endsInBlankLine`, plus an empty paragraph (it prints as one blank line), read in the
+ * paper's language when the caller gives it: a break only the English side ends in is no
+ * blank line on the Chinese paper. A numbered empty line is the question's number, not a gap.
+ */
+function endsInSpentLine(nodes: RenderNode[], language: LanguageMode | undefined): boolean {
+  const last = nodes[nodes.length - 1];
+  if (last?.kind === 'text') {
+    const sides = printedSides(last.text, language);
+    if (sides.length === 0) return !last.listRef;
+    if (language !== undefined) return trailingBlankLines(sides[sides.length - 1]) > 0;
+  }
+  return endsInBlankLine(nodes);
+}
+
+export interface ContentBlockOptions {
+  keepNext?: boolean;
+  teacherOnly?: boolean;
+  indent?: number;
+  /** The paper's language, so the picture gap reads the blank lines that side prints. */
+  language?: LanguageMode;
+  /**
+   * The caller's stream already holds this text's opening words (the stem's numbered first
+   * paragraph, an option's letter line with words on it), so a picture at the head of
+   * `blocks` sits *between* parts of the text and takes its line above. Absent = it opens the text.
+   */
+  afterText?: boolean;
+}
+
+/**
  * Expand content blocks into IR nodes, appending to the caller's stream — appends
  * rather than returns so the table-gap rule can see what the stream already ends in.
+ *
+ * **A picture inside question text takes one blank line above and below it** (k-0576,
+ * the Mentor site's rule from k-0575): a spent line, like every gap on the fixed-line page,
+ * so all backends space it alike. Only *between* parts of the text: nothing above a picture
+ * that opens it (`afterText`), nothing below one that ends it, one line between two
+ * pictures in a row, and none where the text already prints a blank line there (a
+ * trailing or leading break, an empty paragraph). A picture-only option opens and ends
+ * its text, so it gets nothing. Rendering only; the stored blocks never change.
  */
 export function renderContentBlocks(
   nodes: RenderNode[],
   blocks: ContentBlock[],
   style: NodeStyle,
-  options: { keepNext?: boolean; teacherOnly?: boolean; indent?: number } = {},
+  options: ContentBlockOptions = {},
 ): void {
+  let textBefore = options.afterText ?? false;
+  let afterFigure = false;
   for (const block of blocks) {
-    if (block.kind === 'paragraph') {
-      nodes.push({
-        kind: 'text',
-        style,
-        text: block.text,
-        keepNext: options.keepNext,
-        teacherOnly: options.teacherOnly,
-        indent: options.indent,
-        edit: { kind: 'blockText', blockId: block.id },
-        format: block.format,
-      });
-    } else if (block.kind === 'table') {
-      const table = tableNodeFor(block, options);
-      // A table with rows but no cells emits no node at all — an empty <table>
-      // measures zero in the probe but occupies a line on the sheet, so pagination
-      // oscillated forever. Skipped here so *nothing* renders it; the block stays in
-      // the document and the sidebar offers a column back.
-      if (!table) continue;
-      // One blank line before every table, via the gap-counting rule; skipped at the
-      // head of the stream. Carries the caller's keepNext (a plain blank is exactly
-      // where Word would break the stem → gap → table chain).
-      if (nodes.length > 0 && !endsInBlankLine(nodes)) {
-        nodes.push({ ...blankLine(), keepNext: options.keepNext });
-      }
-      nodes.push(table);
-    } else if (block.kind === 'diagram') {
-      nodes.push(diagramNodeFor(block, options));
-    } else if (block.kind === 'figureRow') {
-      // The figure and its companion table, side by side. The row takes the table's
-      // own separating blank line — it contains one, and flush under a paragraph the
-      // frame reads as part of the text above.
-      const table = tableNodeFor(block.table, options);
-      const figure =
-        block.figure.kind === 'diagram'
-          ? diagramNodeFor(block.figure, options)
-          : imageNodeFor(block.figure, options);
-      if (nodes.length > 0 && !endsInBlankLine(nodes)) {
-        nodes.push({ ...blankLine(), keepNext: options.keepNext });
-      }
-      // A row whose table has lost every cell renders as the bare figure — same rule
-      // as a standalone empty table: nothing may render an unmeasurable box.
-      if (!table) {
-        nodes.push(figure);
-        continue;
-      }
-      nodes.push({
-        kind: 'figureRow',
-        figure,
-        table,
-        tableSide: block.tableSide ?? 'right',
-        keepNext: options.keepNext,
-        teacherOnly: options.teacherOnly,
-        blockId: block.id,
-      });
-    } else if (block.kind === 'source') {
-      renderSource(nodes, block, style, options);
-    } else {
-      nodes.push(imageNodeFor(block, options));
+    const start = nodes.length;
+    const figure = isFigureBlock(block);
+    const wantsGap =
+      (afterFigure || (figure && textBefore)) &&
+      !opensWithBlankLine(block, options.language) &&
+      !endsInSpentLine(nodes, options.language);
+    renderContentBlock(nodes, block, style, options);
+    // A table with no cells renders nothing, and is no part of the text either side.
+    if (nodes.length === start) continue;
+    // A table, figure row or grid has already opened with its own line.
+    if (wantsGap && nodes[start].kind !== 'spacer') {
+      nodes.splice(start, 0, { ...blankLine(), keepNext: options.keepNext });
     }
+    textBefore = true;
+    afterFigure = figure;
+  }
+}
+
+/**
+ * Mark the tables and diagrams among `nodes` (a figure row's and a figure grid's too) as
+ * part of an answer, so their words, rules and ink print in the answer colour
+ * (`TableNode.inAnswer` k-0638, `DiagramNode.inAnswer` u-bs1l), as the answer's own text
+ * does. In place, on nodes the caller has just built.
+ *
+ * Pictures keep their own colours: a photo or a scan cannot be recoloured faithfully. The
+ * students' handout never calls this, so its diagrams stay black (`suggestedAnswers.test`).
+ */
+export function markInAnswer(nodes: RenderNode[]): void {
+  for (const node of nodes) {
+    if (node.kind === 'table' || node.kind === 'diagram') node.inAnswer = true;
+    else if (node.kind === 'figureRow') {
+      node.table.inAnswer = true;
+      if (node.figure.kind === 'diagram') node.figure.inAnswer = true;
+    } else if (node.kind === 'optionRow') {
+      for (const cell of node.cells) markInAnswer(cell);
+    }
+  }
+}
+
+function renderContentBlock(
+  nodes: RenderNode[],
+  block: ContentBlock,
+  style: NodeStyle,
+  options: ContentBlockOptions,
+): void {
+  if (block.kind === 'paragraph') {
+    nodes.push({
+      kind: 'text',
+      style,
+      text: block.text,
+      keepNext: options.keepNext,
+      teacherOnly: options.teacherOnly,
+      indent: options.indent,
+      edit: { kind: 'blockText', blockId: block.id },
+      format: block.format,
+    });
+  } else if (block.kind === 'table') {
+    const table = tableNodeFor(block, options);
+    // A table with rows but no cells emits no node at all — an empty <table>
+    // measures zero in the probe but occupies a line on the sheet, so pagination
+    // oscillated forever. Skipped here so *nothing* renders it; the block stays in
+    // the document and the sidebar offers a column back.
+    if (!table) return;
+    // One blank line before every table, via the gap-counting rule; skipped at the
+    // head of the stream. Carries the caller's keepNext (a plain blank is exactly
+    // where Word would break the stem → gap → table chain).
+    if (nodes.length > 0 && !endsInBlankLine(nodes)) {
+      nodes.push({ ...blankLine(), keepNext: options.keepNext });
+    }
+    nodes.push(table);
+  } else if (block.kind === 'diagram') {
+    nodes.push(diagramNodeFor(block, options));
+  } else if (block.kind === 'figureRow') {
+    // The figure and its companion table, side by side. The row takes the table's
+    // own separating blank line — it contains one, and flush under a paragraph the
+    // frame reads as part of the text above.
+    const table = tableNodeFor(block.table, options);
+    const figure =
+      block.figure.kind === 'diagram'
+        ? diagramNodeFor(block.figure, options)
+        : imageNodeFor(block.figure, options);
+    if (nodes.length > 0 && !endsInBlankLine(nodes)) {
+      nodes.push({ ...blankLine(), keepNext: options.keepNext });
+    }
+    // A row whose table has lost every cell renders as the bare figure — same rule
+    // as a standalone empty table: nothing may render an unmeasurable box.
+    if (!table) {
+      nodes.push(figure);
+      return;
+    }
+    nodes.push({
+      kind: 'figureRow',
+      figure,
+      table,
+      tableSide: block.tableSide ?? 'right',
+      keepNext: options.keepNext,
+      teacherOnly: options.teacherOnly,
+      blockId: block.id,
+    });
+  } else if (block.kind === 'figureGrid') {
+    renderFigureGrid(nodes, block, options);
+  } else if (block.kind === 'source') {
+    renderSource(nodes, block, style, options);
+  } else {
+    nodes.push(imageNodeFor(block, options));
+  }
+}
+
+/**
+ * A stem's figure grid (§ `FigureGridBlock`, k-0545): `columns` cells to a row, each its
+ * label line at its own figure's upper-left corner (k-0555, `figureLabels`), printed by the MC options' figure-grid frame
+ * (§ `OptionRowNode`), so every backend draws it with the emitters it already has. Each row
+ * is one borderless layout table; a row keeps with the next so the grid never parts.
+ * Figures wider than their cell are fitted to it as printed (`fitToCell`).
+ */
+function renderFigureGrid(nodes: RenderNode[], block: FigureGridBlock, options: BlockNodeOptions): void {
+  const cells = Array.isArray(block.cells) ? block.cells.filter((cell) => cell?.figure) : [];
+  if (cells.length === 0) return;
+  const perRow = Math.min(4, Math.max(1, Math.round(block.columns ?? 2)));
+  const cellPx = cellWidthPx(DEFAULT_PAGE_METRICS.textWidth, perRow);
+  if (nodes.length > 0 && !endsInBlankLine(nodes)) {
+    nodes.push({ ...blankLine(), keepNext: options.keepNext });
+  }
+  for (let start = 0; start < cells.length; start += perRow) {
+    const row = cells.slice(start, start + perRow).map((cell) => {
+      const out: RenderNode[] = [];
+      if (cell.label && !isBiTextEmpty(cell.label)) {
+        out.push({ kind: 'columns', style: 'MCQ Option', keepNext: true, cells: [{ text: cell.label, at: 0 }] });
+      }
+      renderContentBlocks(out, fitToCell([cell.figure], cellPx), 'MCQ Option', { teacherOnly: options.teacherOnly });
+      return out;
+    });
+    // A short last row keeps its cells the width of the rows above.
+    while (row.length < perRow) row.push([]);
+    nodes.push({
+      kind: 'optionRow',
+      cells: row,
+      figureLabels: true,
+      keepNext: start + perRow < cells.length || options.keepNext,
+      teacherOnly: options.teacherOnly,
+    });
   }
 }
 
@@ -825,11 +1292,13 @@ function renderSource(
   nodes: RenderNode[],
   block: Extract<ContentBlock, { kind: 'source' }>,
   style: NodeStyle,
-  options: { keepNext?: boolean; teacherOnly?: boolean; indent?: number },
+  options: ContentBlockOptions,
 ): void {
   const body: RenderNode[] = [];
   renderContentBlocks(body, block.blocks, style, {
     ...options,
+    // The frame opens its own text: what precedes the panel is not this text's words.
+    afterText: undefined,
     // The frame is the boundary: nothing inside it needs to keep with what follows,
     // and the panel as a whole carries the caller's chain.
     keepNext: undefined,
@@ -931,12 +1400,17 @@ function tableNodeFor(block: TableBlock, options: BlockNodeOptions): TableNode |
     keepNext: options.keepNext,
     teacherOnly: options.teacherOnly,
     captionEdit: { kind: 'blockCaption', blockId: block.id },
+    // Clamped, so a heading count left over from deleted rows never names rows that
+    // are not there.
+    ...(Math.min(block.headerRows ?? 0, block.rows.length) > 0
+      ? { headerRows: Math.min(block.headerRows ?? 0, block.rows.length) }
+      : {}),
     rows: block.rows.map((row, rowIndex) =>
       row.cells.map((cell, cellIndex) => ({
         text: cell.text,
         colSpan: cell.colSpan ?? 1,
         rowSpan: cell.rowSpan ?? 1,
-        align: cell.align ?? 'left',
+        align: cellAlignOf(cell),
         covered: Boolean(cell.covered),
         padding: resolveCellPadding(block, rowIndex, cellIndex),
         // Only the T-account rules by position; `all` and `box` are uniform and say
@@ -947,15 +1421,23 @@ function tableNodeFor(block: TableBlock, options: BlockNodeOptions): TableNode |
             : undefined,
         // Unstored unless ruled, so a table without one stays byte-identical.
         ...(cell.diagonal ? { diagonal: true } : {}),
+        // Each unstored unless set, so an untouched table stays byte-identical.
+        ...(cell.vAlign ? { vAlign: cell.vAlign } : {}),
+        ...(cell.shading ? { shading: cell.shading } : {}),
         format: cell.format,
         image: cell.image,
+        // A diagram's number over its picture sits at the picture's corner (k-0555); a
+        // right-aligned label is the teacher's own choice and stays.
+        ...(cell.image && cellAlignOf(cell) !== 'right' && isFigureNumberLabel(cell.text)
+          ? { labelAtImage: true as const }
+          : {}),
         edit: { kind: 'tableCell', blockId: block.id, cellId: cell.id },
       })),
     ),
   };
 }
 
-/** A diagram block's IR node — also a leaf's model answer diagram (§ `QuestionPart.answerDiagram`). */
+/** A diagram block's IR node — also a model answer's diagrams (§ `QuestionPart.answerBlocks`). */
 export function diagramNodeFor(block: DiagramBlock, options: BlockNodeOptions): DiagramNode {
   return {
     kind: 'diagram',

@@ -1,6 +1,6 @@
 # Write a question from the bank — design proposal
 
-Status: proposal (not scheduled), 2026-09-30, written against `develop` at `ba349fa`. Not built. Extends
+Status: proposal (not scheduled), 2026-09-30; questions decided 2026-10-11 (end of file), written against `develop` at `ba349fa`. Not built. Extends
 `docs/design/question-library.md` (read it first: a bank is a `Worksheet` with
 `kind: 'bank'`, the identity contract, the tag grammar, newest-wins tags).
 
@@ -27,12 +27,10 @@ bank page too." Today a question can only be written inside a paper, then copied
 **In a bank document** — the only kind of document that holds questions without being a
 paper. No new storage, no new format.
 
-- **Which bank:** the one the teacher chose last (a per-viewer `localStorage` key, outside
-  the `econ-worksheet:` prefix, like the dashboard's grid/list key); else the most recently
-  saved bank; else a new one. A stale or trashed id falls back silently.
-- **No bank yet:** the entry asks for its name, prefilled from
-  `src/library/bankDocs.ts:nextBankName`, required (as a new worksheet and Copy to bank do),
-  then `createBank`.
+- **Which bank:** the one bank, `src/library/bankDocs.ts:oneBank` (the most recently saved
+  writable bank; else a new one). Import and Copy to bank use it too; nothing asks.
+- **No bank yet:** quietly `createBank` with the default name, no prompt (the user,
+  2026-10-11: the 題庫 already shows every bank as one, so the teacher never picks a bank).
 - **Never a hidden bank** (`bankHidden`: not indexed, so the question would vanish) and
   **never a newer-build bank** (opens read-only; say so and offer another).
 - **Appended at the end of the bank's flow.** Order in a bank means nothing to the teacher;
@@ -153,12 +151,12 @@ pre-fill; the plain New question in the bar still works there with none).
 New question 新題目
   Type     (•) Multiple choice   ( ) Structured      <- listQuestionTypes(), displayName
   Topic    C · Price elasticity of supply 供給價格彈性 <- read-only here; edited in the sheet
-  Save in  [ Question bank            v ]            <- banks by name (bankChoices), + New bank…
+  (saved in the one bank, `oneBank`: never asked, never named)
                                   [Cancel] [Write it]
 ```
 
 - **Type comes from the registry**, never a literal. Default: the Filter's type, then the
-  type chosen last (per viewer), then the first registered. `src/library/noTypeBranching.test.ts`
+  type chosen last (per viewer), then the first registered. `src/test/noTypeBranching.test.ts`
   guards any pure module placed in `src/library/`.
 - **Enter writes it**; Esc cancels (the popover claims the modal layer, like every overlay).
 
@@ -336,7 +334,10 @@ is built before load), the registry, the IR, the exporters, storage, migrations.
 
 ## Risks and open questions
 
-**For the user (phrased for a teacher):**
+**Decided by the user, 2026-10-11:** 1 separate question; 2 no prompt, one quiet bank
+("why can't we just have one single huge question bank?"); 3 not in the first version.
+
+**As asked (phrased for a teacher):**
 
 1. **New question from this:** a separate question, or another version of the same one? A
    separate question gets its own topics and history. A version shares topics, and a class

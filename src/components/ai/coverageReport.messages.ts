@@ -1,0 +1,171 @@
+import { defineMessages } from '@/i18n/catalogue';
+
+/** The syllabus coverage report (k-0317): its dialog and the run bar's button. */
+export const COVERAGE_MESSAGES = defineMessages({
+  openReport: { en: 'Open report', zh: '開啟報告' },
+  title: { en: 'Syllabus coverage', zh: '課程覆蓋' },
+  description: {
+    en: (n: number) =>
+      `HKDSE Economics, 2025 curriculum guide. AI estimates from ${n} ${n === 1 ? 'question' : 'questions'}; the questions were not changed.`,
+    zh: (n: number) => `HKDSE 經濟科，2025 年課程及評估指引。由 AI 按 ${n} 條題目估算；題目沒有被更改。`,
+  },
+  keyPoints: { en: 'Key points tested', zh: '已考核的學習要點' },
+  byCount: { en: 'by count', zh: '按數目' },
+  hours: { en: 'Lesson hours touched', zh: '涉及的課時' },
+  byHours: { en: 'by lesson hours', zh: '按課時' },
+  points: { en: 'Points tested', zh: '已考核的細項' },
+  detail: { en: 'detail, less certain', zh: '細節，較不確定' },
+  marksTile: { en: 'Marks analysed', zh: '已分析的分數' },
+  ofN: { en: (hit: string, of: string) => `${hit} of ${of}`, zh: (hit: string, of: string) => `${hit} / ${of}` },
+  hoursOf: { en: (hit: string, of: string) => `${hit} of ${of} h`, zh: (hit: string, of: string) => `${hit} / ${of} 小時` },
+  confidenceLine: {
+    en: (high: string, medium: string, low: string) => `AI confidence by marks: high ${high}, medium ${medium}, low ${low}`,
+    zh: (high: string, medium: string, low: string) => `按分數計的 AI 把握：高 ${high}、中 ${medium}、低 ${low}`,
+  },
+  untaggedMarks: {
+    en: (marks: string) => `${marks} marks not matched to the syllabus`,
+    zh: (marks: string) => `${marks} 分未能對照課程`,
+  },
+  notAnalysed: {
+    en: (n: number) => `${n} ${n === 1 ? 'question' : 'questions'} not analysed`,
+    zh: (n: number) => `${n} 條題目未能分析`,
+  },
+  // The paper's topic scope (k-0689).
+  scopeCounted: {
+    en: (codes: string) => `Counted within this paper’s topics: ${codes}`,
+    zh: (codes: string) => `只計算這份試卷的課題範圍：${codes}`,
+  },
+  outsideScope: {
+    en: (places: string) => `Outside this paper’s topics: ${places}`,
+    zh: (places: string) => `在這份試卷的課題範圍以外：${places}`,
+  },
+  electiveNone: { en: 'No Elective Part questions found: Compulsory Part only.', zh: '沒有找到選修部分的題目：只計必修部分。' },
+  electiveOne: {
+    en: (name: string) => `Counted with the Compulsory Part: ${name}.`,
+    zh: (name: string) => `與必修部分一併計算：${name}。`,
+  },
+  electivePick: { en: 'Elective Part counted', zh: '計算的選修部分' },
+  electivePart1: { en: 'Elective Part 1', zh: '選修單元(一)' },
+  electivePart2: { en: 'Elective Part 2', zh: '選修單元(二)' },
+  notCounted: { en: 'not counted', zh: '不計算' },
+  colTopic: { en: 'Topic and key point', zh: '課題及學習要點' },
+  colKnow: { en: 'Know', zh: '知識' },
+  colApply: { en: 'Apply / analyse', zh: '應用及分析' },
+  colEvaluate: { en: 'Evaluate', zh: '評鑑' },
+  colMarks: { en: 'Marks', zh: '分數' },
+  colShare: { en: '% of marks', zh: '佔分數' },
+  colHours: { en: '% of hours', zh: '佔課時' },
+  colWhere: { en: 'Questions', zh: '題目' },
+  notTested: { en: 'not tested', zh: '未考核' },
+  keyPointsOf: { en: (hit: number, of: number) => `${hit} of ${of}`, zh: (hit: number, of: number) => `${hit} / ${of}` },
+  pointsLine: { en: (names: string) => `Points: ${names}`, zh: (names: string) => `細項：${names}` },
+  byQuestion: { en: 'By question', zh: '按題目' },
+  byQuestionHint: {
+    en: 'What the AI said each part tests, main point first.',
+    zh: 'AI 認為每部分考核甚麼，主要學習要點排先。',
+  },
+  questionWhere: { en: (where: string) => `Q${where}`, zh: (where: string) => `第 ${where} 題` },
+  unitMarks: { en: (marks: string) => `${marks} ${marks === '1' ? 'mark' : 'marks'}`, zh: (marks: string) => `${marks} 分` },
+  unitFailed: { en: 'Not analysed', zh: '未能分析' },
+  unitNone: { en: 'No syllabus match', zh: '沒有對照到課程' },
+  main: { en: 'main', zh: '主要' },
+  also: { en: 'also', zh: '其次' },
+  bandKnow: { en: 'Know', zh: '知識' },
+  bandApply: { en: 'Apply', zh: '應用' },
+  bandEvaluate: { en: 'Evaluate', zh: '評鑑' },
+  confHigh: { en: 'high', zh: '高' },
+  confMedium: { en: 'medium', zh: '中' },
+  confLow: { en: 'low', zh: '低' },
+  denominators: {
+    en: 'Key points and points count each item once. Hours spread each topic’s suggested lesson time (guide p. 23) over its key points by their points. A part tagged with more than one point splits its marks, main 2 : also 1.',
+    zh: '學習要點及細項每項計一次。課時把每個課題的建議課時（指引第 23 頁）按細項數目分給其學習要點。一部分有多於一個學習要點時，分數按主要 2 : 其次 1 分配。',
+  },
+  close: { en: 'Close', zh: '關閉' },
+  // k-0489: the paper's language, the PDF, the whole set
+  languageNote: {
+    en: (zh: boolean) => `Syllabus names and the AI’s notes are in ${zh ? 'Chinese' : 'English'}, the paper’s language.`,
+    zh: (zh: boolean) => `課程名稱及 AI 的說明使用試卷的語言（${zh ? '中文' : '英文'}）。`,
+  },
+  download: { en: 'Download report (PDF)', zh: '下載報告（PDF）' },
+  // k-0503: the language of the downloaded report's own words; syllabus names stay the paper's.
+  reportLanguage: { en: 'Report in', zh: '報告語言' },
+  reportLanguageHint: {
+    en: 'Headings and text of the PDF. Topic names stay in the paper’s language.',
+    zh: 'PDF 的標題及文字。課題名稱仍按試卷的語言。',
+  },
+  reportEnglish: { en: 'English', zh: 'English' },
+  reportChinese: { en: '中文', zh: '中文' },
+  downloading: { en: 'Preparing the PDF…', zh: '正在準備 PDF…' },
+  downloadWebHint: { en: 'Opens the print window: choose Save as PDF.', zh: '會開啟列印視窗：請選擇「另存為 PDF」。' },
+  saved: { en: (name: string) => `Saved ${name}`, zh: (name: string) => `已儲存 ${name}` },
+  savedFallback: {
+    en: (why: string) => `Could not write the file directly (${why}); the print window opened instead.`,
+    zh: (why: string) => `未能直接寫入檔案（${why}），已改為開啟列印視窗。`,
+  },
+  downloadFailed: { en: (why: string) => `Could not make the PDF: ${why}`, zh: (why: string) => `未能製作 PDF：${why}` },
+  viewPick: { en: 'Show', zh: '顯示' },
+  viewSet: { en: 'Whole set', zh: '整套試卷' },
+  viewPaper: { en: (n: number) => `Paper ${n}`, zh: (n: number) => `Paper ${n}` },
+  byPaper: { en: 'By paper', zh: '按試卷' },
+  colPaper: { en: 'Paper', zh: '試卷' },
+  colQuestions: { en: 'Questions', zh: '題目' },
+  paperWhere: {
+    en: (paper: number, where: string) => `P${paper} Q${where}`,
+    zh: (paper: number, where: string) => `Paper ${paper} 第 ${where} 題`,
+  },
+  listJoin: { en: ', ', zh: '、' },
+  pointsJoin: { en: '; ', zh: '；' },
+  // k-0489 v2: saved reports, the redesign
+  when: {
+    en: (day: number, month: number, year: number, hours: number, minutes: number) =>
+      `${day} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1] ?? month} ${year}, ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+    zh: (day: number, month: number, year: number, hours: number, minutes: number) =>
+      `${year}年${month}月${day}日 ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`,
+  },
+  scopePaper: { en: 'Whole paper', zh: '全份試卷' },
+  scopePart: { en: 'Part of the paper', zh: '部分試卷' },
+  scopeSet: { en: 'Whole set', zh: '整套試卷' },
+  checkedLine: {
+    en: (when: string, scope: string, pct: string) => `Checked ${when} · ${scope} · ${pct}`,
+    zh: (when: string, scope: string, pct: string) => `檢查時間：${when} · ${scope} · ${pct}`,
+  },
+  savingReport: { en: 'Saving with the paper…', zh: '正在與試卷一併儲存…' },
+  savedPaper: { en: 'Saved with this paper', zh: '已與這份試卷一併儲存' },
+  savedSet: { en: 'Saved with each paper of the set', zh: '已與整套試卷的每份試卷一併儲存' },
+  saveFailed: {
+    en: 'Could not save this report with every paper. Download the PDF to keep it.',
+    zh: '未能把報告與每份試卷一併儲存。請下載 PDF 保留。',
+  },
+  keptHint: {
+    en: 'Only the latest check is kept with the paper (a new check replaces it), and it travels with the paper.',
+    zh: '試卷只會保留最近一次檢查（新的檢查會取代它），並隨試卷一併保存及同步。',
+  },
+  deleteReport: { en: 'Delete', zh: '刪除' },
+  deleteAsk: { en: 'Delete this saved report? This cannot be undone.', zh: '刪除這份已儲存的報告？此操作無法復原。' },
+  deleteAskSet: {
+    en: 'Delete this saved report from every paper of the set? This cannot be undone.',
+    zh: '從整套試卷的每份試卷刪除這份已儲存的報告？此操作無法復原。',
+  },
+  cancel: { en: 'Cancel', zh: '取消' },
+  deleteFailed: { en: 'Could not delete it from every paper.', zh: '未能從每份試卷刪除。' },
+  changedPaper: {
+    en: (when: string) => `This paper has changed since this check (${when}). The report shows the paper as it was checked; run the check again to see it as it is now.`,
+    zh: (when: string) => `這份試卷在這次檢查（${when}）後有改動。報告顯示的是檢查時的試卷；如要看現在的試卷，請再檢查一次。`,
+  },
+  changedSet: {
+    en: (papers: string) => `Changed since this check: ${papers}. The report shows the set as it was checked; run the check again to see it as it is now.`,
+    zh: (papers: string) => `這次檢查後有改動：${papers}。報告顯示的是檢查時的整套試卷；如要看現在的試卷，請再檢查一次。`,
+  },
+  bySection: { en: 'Coverage by section', zh: '各課題的覆蓋' },
+  skills: { en: 'Skills tested, by marks', zh: '考核的能力（按分數）' },
+  gapsTitle: { en: 'Gaps and suggestions', zh: '缺口及建議' },
+  gapsLead: {
+    en: (n: number) => `${n} ${n === 1 ? 'key point' : 'key points'} in scope ${n === 1 ? 'is' : 'are'} not tested.`,
+    zh: (n: number) => `範圍內有 ${n} 個學習要點未有考核。`,
+  },
+  gapsNone: { en: 'Every key point in scope is tested.', zh: '範圍內每個學習要點都有考核。' },
+  untestedSections: { en: 'Sections not tested at all', zh: '完全未有考核的課題' },
+  biggestGaps: { en: 'Largest gaps by lesson time: worth a question next time', zh: '課時最多的缺口：下次可考慮出題' },
+  aboutHours: { en: (h: string) => `about ${h} h`, zh: (h: string) => `約 ${h} 小時` },
+  topicTable: { en: 'Topic by topic', zh: '逐個課題' },
+});

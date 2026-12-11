@@ -1,0 +1,328 @@
+{
+  "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+  "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+  "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+  "description": "The amended chain walk (spec § 8.5 rule 4, amended 2026-12-10 with the user's OK, u-u9f9). Objects are named from index.json's 'objects', or from 'derived' here: an index.json object with the listed byte XORed (check the result's SHA-256). Scenarios read exactly as index.json's (see README.md: state, steps, readerGeneration, previousGeneration, intermediates, expect), and every state with a 'revision' also gives 'lastGeneration', the generation of that last accepted index. Under the amended rules index.json's own scenarios still pass, read with lastGeneration = 1.",
+  "objectsFrom": "index.json",
+  "derived": {
+    "r3-gen0": {
+      "base": "r3",
+      "flip": [
+        {
+          "offset": 59,
+          "xor": "01"
+        }
+      ],
+      "sha256Hex": "c782875ede227a28db3036de94fd37c8c034049f5587f87ce31d9565ec6603a4",
+      "why": "r3 (generation 1) with its generation byte set to 0"
+    },
+    "r3-gen3": {
+      "base": "r3",
+      "flip": [
+        {
+          "offset": 59,
+          "xor": "02"
+        }
+      ],
+      "sha256Hex": "3b7b0d91fc1e881ecebb5d99d397ad87c8ece6163a64da48c3517f3deeb26401",
+      "why": "r3 (generation 1) claiming generation 3"
+    },
+    "r4-gen0": {
+      "base": "r4",
+      "flip": [
+        {
+          "offset": 59,
+          "xor": "01"
+        }
+      ],
+      "sha256Hex": "84f3605e553500e5e608718407edc57f3100814f450d64442e9999f08fab3acf",
+      "why": "r4 (generation 1) with its generation byte set to 0"
+    },
+    "k5-gen1": {
+      "base": "k5",
+      "flip": [
+        {
+          "offset": 59,
+          "xor": "03"
+        }
+      ],
+      "sha256Hex": "feea3428d2c2bb5a855aaf04b18c74518e51e15fd8476cfc8d8235fd559ef632",
+      "why": "k5 (generation 2) relabelled generation 1"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "honest-walk-control",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+      },
+      "steps": [
+        {
+          "object": "r1",
+          "serverRevision": 1,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r2",
+          "serverRevision": 2,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r4",
+          "serverRevision": 4,
+          "intermediates": [
+            "r3"
+          ],
+          "expect": "ok"
+        }
+      ]
+    },
+    {
+      "name": "forced-gap-generation-zero-hides-a-broken-chain",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+      },
+      "steps": [
+        {
+          "object": "r1",
+          "serverRevision": 1,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r2",
+          "serverRevision": 2,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r4-badprev",
+          "serverRevision": 4,
+          "intermediates": [
+            "r3-gen0"
+          ],
+          "expect": "index_chain_break",
+          "note": "the attack the amendment closes: before it, r3's generation byte set to 0 made the walk stop with chain_gap and r4-badprev (prev is not r3) was accepted"
+        }
+      ]
+    },
+    {
+      "name": "forced-gap-generation-zero-on-an-honest-index",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+      },
+      "steps": [
+        {
+          "object": "r1",
+          "serverRevision": 1,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r2",
+          "serverRevision": 2,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r4",
+          "serverRevision": 4,
+          "intermediates": [
+            "r3-gen0"
+          ],
+          "expect": "index_chain_break",
+          "note": "x = 0 < lastGeneration = 1: refused before any key is picked"
+        }
+      ]
+    },
+    {
+      "name": "intermediate-claims-a-newer-generation",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb"
+      },
+      "steps": [
+        {
+          "object": "r1",
+          "serverRevision": 1,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r2",
+          "serverRevision": 2,
+          "intermediates": [],
+          "expect": "ok"
+        },
+        {
+          "object": "r4",
+          "serverRevision": 4,
+          "intermediates": [
+            "r3-gen3"
+          ],
+          "expect": "index_chain_break"
+        }
+      ]
+    },
+    {
+      "name": "key-change-with-the-old-key-honest",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "previousGeneration": 1,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4",
+            "k5"
+          ],
+          "expect": "ok"
+        }
+      ]
+    },
+    {
+      "name": "key-change-with-the-old-key-forged-generation-zero",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "previousGeneration": 1,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4-gen0",
+            "k5"
+          ],
+          "expect": "index_chain_break"
+        }
+      ]
+    },
+    {
+      "name": "key-change-with-the-old-key-new-object-relabelled-old",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "previousGeneration": 1,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4",
+            "k5-gen1"
+          ],
+          "expect": "index_chain_break",
+          "note": "x = 1 is the kept previous generation, so k5-gen1 is opened with the old VK and fails"
+        }
+      ]
+    },
+    {
+      "name": "key-change-without-the-old-key-honest-gap",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4",
+            "k5"
+          ],
+          "expect": "ok:chain_gap",
+          "note": "the gap the spec keeps: lastGeneration 1 <= x = 1 < 2 and no key for generation 1"
+        }
+      ]
+    },
+    {
+      "name": "key-change-without-the-old-key-forged-generation-zero",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4-gen0",
+            "k5"
+          ],
+          "expect": "index_chain_break"
+        }
+      ]
+    },
+    {
+      "name": "key-change-without-the-old-key-later-objects-unchecked",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "steps": [
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [
+            "r4",
+            "k5-gen1"
+          ],
+          "expect": "ok:chain_gap",
+          "note": "what is left (spec § 8.5 rule 4 step 4): the walk stops at r4, the first object it has no key for, so k5-gen1 is never looked at"
+        }
+      ]
+    },
+    {
+      "name": "last-generation-moves-with-each-accept",
+      "state": {
+        "deviceIdHex": "27cf88d93adfefb273aa487ebba7a1eb",
+        "revision": 3,
+        "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+        "lastGeneration": 1
+      },
+      "readerGeneration": 2,
+      "previousGeneration": 1,
+      "steps": [
+        {
+          "object": "k5",
+          "serverRevision": 5,
+          "intermediates": [
+            "r4"
+          ],
+          "expect": "ok"
+        },
+        {
+          "object": "k6",
+          "serverRevision": 6,
+          "intermediates": [],
+          "expect": "ok"
+        }
+      ]
+    }
+  ]
+}

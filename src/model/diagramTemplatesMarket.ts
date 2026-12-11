@@ -14,12 +14,15 @@ import {
   eq,
   finish,
   lab,
+  labBi,
   label,
   newId,
+  placeLabel,
   pin,
   priceLine,
   reading,
   shade,
+  shiftArrow,
   shiftOf,
   span,
   sub,
@@ -60,7 +63,7 @@ export function oneShift(which: 'demand' | 'supply'): Diagram {
     axes(AXIS.quantity, AXIS.price, {
       curves: [c0, c1, k],
       points: [e0, e1],
-      arrows: [arrow([x0 + 0.03, y], [x0 + 0.15, y])],
+      arrows: [shiftArrow(c0, c1, [x0 + 0.03, y], [x0 + 0.15, y])],
       spans: axisArrows(e0, e1),
     }),
   );
@@ -78,7 +81,7 @@ function simultaneous(): Diagram {
       curves: [d0, d1, s0, s1],
       points: [e0, e1],
       // The dominant shift is drawn visibly larger — the mark the schemes award for it.
-      arrows: [arrow([0.15, 0.72], [0.38, 0.72]), arrow([0.165, 0.2], [0.25, 0.2])],
+      arrows: [shiftArrow(d0, d1, [0.15, 0.72], [0.38, 0.72]), shiftArrow(s0, s1, [0.165, 0.2], [0.25, 0.2])],
       spans: axisArrows(e0, e1),
       labels: [label(0.28, 0.9, bi('shift of D > shift of S', 'D 的移動 > S 的移動'))],
     }),
@@ -125,7 +128,7 @@ function fixedSupply(): Diagram {
     axes(AXIS.quantity, AXIS.price, {
       curves: [s, d0, d1],
       points: [e0, e1],
-      arrows: [arrow([0.13, 0.7], [0.29, 0.7])],
+      arrows: [shiftArrow(d0, d1, [0.13, 0.7], [0.29, 0.7])],
       spans: axisArrows(e0, e1, ['y']),
     }),
   );
@@ -133,6 +136,8 @@ function fixedSupply(): Diagram {
 
 const MB_D = () => curve([[0.08, 0.9], [0.84, 0.14]], bi('D = MB', 'D = MB'));
 const MC_S = () => curve([[0.06, 0.1], [0.7, 0.86]], bi('S = MC', 'S = MC'));
+/** MB_D starting lower on the same line: the efficiency note's bilingual second line clears it. */
+const noteD = () => curve([[0.13, 0.85], [0.84, 0.14]], bi('D = MB', 'D = MB'));
 const plainD = () => curve([[0.08, 0.9], [0.84, 0.14]], sym('D'));
 const plainS = () => curve([[0.06, 0.1], [0.7, 0.86]], sym('S'));
 
@@ -162,6 +167,30 @@ function ceiling(withDwl: boolean): Diagram {
   );
 }
 
+/**
+ * A price floor above Pe (skill 25; DSE2019 Q11(b), DSE2014 Q3): the quantity sold is
+ * read off D, the surplus between D and S at Pf, and the DWL from Qt to Qe.
+ */
+function floorDwl(): Diagram {
+  const d = MB_D();
+  const s = MC_S();
+  const pf = priceLine(0.72, sub('P', 'f'));
+  const qt = reading(d, pf, sub('Q', 't'));
+  const qs = reading(s, pf, sub('Q', 's'));
+  return finish(
+    axes(AXIS.quantity, AXIS.price, {
+      curves: [d, s, pf],
+      points: [eq(d, s, 'e', { p: 'P', q: 'Q' }), qt, qs],
+      spans: [span(at(qt), at(qs), 'bracket', { offset: 0.04, label: bi('surplus', '過剩') })],
+    }),
+    (r) =>
+      shade(r, 'controlDwl', { demand: d.id, supply: s.id, control: { curve: pf.id } }, {
+        label: sym('DWL'),
+        labelPlacement: 'leader',
+      }),
+  );
+}
+
 /** A demand rise under a ceiling: the shortage before and after, bracketed and compared. */
 function shortageChange(): Diagram {
   const d0 = curve([[0.08, 0.8], [0.6, 0.21]], sub('D', '0'));
@@ -181,11 +210,13 @@ function shortageChange(): Diagram {
         qd0,
         qd1,
       ],
-      arrows: [arrow([0.2, 0.74], [0.34, 0.74])],
+      // Centred between D₀ and D₁, so it touches neither.
+      arrows: [shiftArrow(d0, d1, [0.15, 0.74], [0.28, 0.74])],
+      // Both under the quantity axis, shortage₁ outside shortage₀: under Pc, left of S,
+      // there is no room for the word "shortage₀" without touching S or the y-axis.
       spans: [
-        // shortage₀'s name sits left of S, clear of shortage₁ below it.
-        span(at(qs), at(qd0), 'bracket', { offset: -0.05, label: subBi('shortage', '短缺', '0'), labelOffset: { x: -0.23, y: 0.02 } }),
-        span(at(qs), at(qd1), 'bracket', { along: 'x', label: subBi('shortage', '短缺', '1') }),
+        span(at(qs), at(qd0), 'bracket', { along: 'x', label: subBi('shortage', '短缺', '0') }),
+        span(at(qs), at(qd1), 'bracket', { along: 'x', offset: 0.12, label: subBi('shortage', '短缺', '1') }),
       ],
     }),
   );
@@ -209,7 +240,8 @@ function ceilingLowered(): Diagram {
           fill: 'hatch',
           pattern: 'horizontal',
           label: bi('increase\nin DWL', '效率損失\n增加'),
-          labelOffset: { x: -0.14, y: 0.24 },
+          // Above D, right of the band: left of it the words met D or the y-axis.
+          labelOffset: { x: 0.09, y: 0.33 },
           labelPlacement: 'leader',
         }),
       ],
@@ -242,7 +274,7 @@ function ceilingDemandFalls(): Diagram {
         qt,
       ],
       // Between D₁ and D₀, right of DWL₀.
-      arrows: [arrow([0.64, 0.32], [0.48, 0.32])],
+      arrows: [shiftArrow(d0, d1, [0.64, 0.32], [0.48, 0.32])],
     }),
     (r) => {
       const roles = (d: DiagramCurve) => ({ demand: d.id, supply: s.id, control: { curve: pc.id } });
@@ -264,7 +296,12 @@ function ineffectiveCeiling(): Diagram {
     axes(AXIS.quantity, AXIS.price, {
       curves: [d, s, pc],
       points: [eq(d, s, 'e')],
-      labels: [label(0.72, 0.82, lab('ineffective:\nP', ['c'], ' above P', ['e']), { align: 'left' })],
+      // Just below Pc, right of S: bilingual, its four lines still end above D.
+      labels: [
+        label(0.63, 0.64, labBi(['ineffective:\nP', ['c'], ' above P', ['e']], ['無效：\nP', ['c'], ' 高於 P', ['e']]), {
+          align: 'left',
+        }),
+      ],
     }),
   );
 }
@@ -300,7 +337,13 @@ function fixedPriceRevenue(): Diagram {
       points: [eq(d, s, 'e'), qs, qd],
       spans: [span(at(qs), at(qd), 'bracket', { offset: -0.05, label: bi('shortage', '短缺'), labelOffset: { x: 0.13, y: 0 } })],
     }),
-    (r) => shade(r, 'controlRevenue', { demand: d.id, supply: s.id, control: { curve: pc.id } }, { labelOffset: { x: 0.04, y: -0.08 } }),
+    // On a leader, between Qs's and Qe's drops under the bracket: above S inside the
+    // rectangle there is no room for 總收入, nor for TR stacked over it.
+    (r) =>
+      shade(r, 'controlRevenue', { demand: d.id, supply: s.id, control: { curve: pc.id } }, {
+        labelPlacement: 'leader',
+        labelOffset: { x: 0.22, y: -0.03 },
+      }),
   );
 }
 
@@ -315,8 +358,15 @@ function minimumWage(): Diagram {
     axes(AXIS.labour, AXIS.wage, {
       curves: [d, s, w],
       points: [e, qd, qs],
-      // Above W, between D and S: the surplus of labour.
-      spans: [span(at(qd), at(qs), 'bracket', { offset: 0.04, label: bi('surplus\n(unemployment)', '過剩（失業）') })],
+      // Above W, between D and S: the surplus of labour. The two-line label is lifted
+      // to where D and S have spread apart, or "(unemployment)" touches S.
+      spans: [
+        span(at(qd), at(qs), 'bracket', {
+          offset: 0.04,
+          label: bi('surplus\n(unemployment)', '過剩（失業）'),
+          labelOffset: { x: -0.03, y: 0.14 },
+        }),
+      ],
     }),
   );
 }
@@ -346,7 +396,9 @@ function labourImport(): Diagram {
   const localPts: Pair[] = [[0.06, 0.12], [0.06 + (0.62 * 0.44) / 0.72, 0.74]];
   const d = curve([[0.1, 0.92], [0.64, 0.16]], sym('D'));
   const local = curve(localPts, bi('S (local)', 'S（本地）'));
-  const both = shiftOf(local, 0.24, 0, bi('S′ (local\n+ imported)', 'S′（本地\n＋輸入）'));
+  // 0.35 apart: bilingual, S (local)'s name stacks a second line that a closer S′ crosses.
+  // S′ named right of its line, below its end: beside S (local)'s name the Chinese touches.
+  const both = placeLabel(shiftOf(local, 0.35, 0, bi('S′ (local\n+ imported)', 'S′（本地\n＋輸入）')), 0.75, 0.6);
   const e0 = eq(d, local, '0', { p: 'W' });
   const e1 = eq(d, both, '1', { p: 'W' });
   // Local employment after importation is read off S (local) at the new wage.
@@ -359,7 +411,10 @@ function labourImport(): Diagram {
     axes(AXIS.labour, AXIS.wage, {
       curves: [d, local, both],
       points: [e0, e1, localJobs],
-      arrows: [arrow([xOn(localPts, y) + 0.03, y], [xOn(localPts, y) + 0.21, y])],
+      arrows: [shiftArrow(local, both, [xOn(localPts, y) + 0.03, y], [xOn(localPts, y) + 0.32, y])],
+      // Local employment falls, Q₀ → Q₂ read off S (local). No W arrow: the clearance
+      // is sized from an estimate that runs short for a wide "W", so its head met W₁.
+      spans: axisArrows(e0, localJobs, ['x']),
     }),
   );
 }
@@ -390,7 +445,7 @@ function mcRiseTss(): Diagram {
     axes(AXIS.quantity, AXIS.price, {
       curves: [d, s0, s1],
       points: [e0, e1],
-      arrows: [arrow([0.56, 0.66], [0.56, 0.84])],
+      arrows: [shiftArrow(s0, s1, [0.56, 0.66], [0.56, 0.84])],
       spans: axisArrows(e0, e1),
     }),
     // Right of D: left to the placer, the long 總社會盈餘損失 lands on D in EN+中.
@@ -468,10 +523,13 @@ function quotaEnlarged(): Diagram {
 
 /** A demand rise under a fixed quota: Q stays at the quota, the efficient Q rises, DWL grows. */
 function quotaDemandIncrease(): Diagram {
-  const d0 = curve([[0.06, 0.78], [0.64, 0.14]], sub('D', '0'));
-  const d1 = shiftOf(d0, 0.16, 0, sub('D', '1'));
+  // From near the axis, so D₁ (shifted 0.2) still reaches the quota at 0.24.
+  const d0 = curve([[0.02, 0.824], [0.64, 0.14]], sub('D', '0'));
+  // Shifted far enough that the Qe₀ and Qe₁ ticks stand apart.
+  const d1 = shiftOf(d0, 0.2, 0, sub('D', '1'));
   const s = curve(S, bi('S = MC', 'S = MC'));
-  const sq = quotaCurve(S, 0.24, bi('S (quota)', 'S（配額）'));
+  // Named beside its top, right of the line: above it, a bilingual second line sat on it.
+  const sq = { ...quotaCurve(S, 0.24, bi('S (quota)', 'S（配額）')), labelOffset: { x: 0.02, y: -0.02 } };
   const e0 = eq(d0, sq, '0', { q: 'Q' });
   const e1 = eq(d1, sq, '1', { q: '' });
   const f0 = pin(cross(d0, s), [d0, s], undefined, { dot: false, dropTo: ['x'], xTickLabel: sub('Q', 'e0') });
@@ -480,7 +538,7 @@ function quotaDemandIncrease(): Diagram {
     axes(AXIS.quantity, AXIS.price, {
       curves: [d0, d1, s, sq],
       points: [e0, e1, f0, f1],
-      arrows: [arrow([0.6, 0.2], [0.73, 0.2])],
+      arrows: [shiftArrow(d0, d1, [0.62, 0.2], [0.75, 0.2])],
       spans: axisArrows(e0, e1, ['y']),
       areas: [
         band([{ curve: d0.id }, { curve: s.id }], at(e0), at(f0), {
@@ -497,7 +555,8 @@ function quotaDemandIncrease(): Diagram {
           fill: 'hatch',
           pattern: 'horizontal',
           label: bi('increase\nin DWL', '效率損失\n增加'),
-          labelOffset: { x: 0.29, y: 0.02 },
+          // Right of S = MC, where D₁ falls away: bilingual, four lines clear it.
+          labelOffset: { x: 0.46, y: 0.03 },
           labelPlacement: 'leader',
         },
       ],
@@ -535,7 +594,7 @@ function perUnit(kind: 'tax' | 'subsidy'): Diagram {
       points: [e0, e1, kept],
       spans: [wedge, ...axisArrows(e0, e1)],
       labels: tax
-        ? [label(0.68, 0.53, bi("a: buyers' burden\nb: sellers' burden", 'a：買方稅負\nb：賣方稅負'), { align: 'left' })]
+        ? [label(0.68, 0.57, bi("a: buyers' burden\nb: sellers' burden", 'a：買方稅負\nb：賣方稅負'), { align: 'left' })]
         : [],
     }),
     (r) =>
@@ -553,46 +612,80 @@ function perUnit(kind: 'tax' | 'subsidy'): Diagram {
 
 /** A subsidy overproduces: at Q₁, MC (on S₀) is above MB (on D); the DWL between. */
 function subsidyEfficiency(): Diagram {
-  const d = MB_D();
+  const d = noteD();
   const s0 = curve([[0.06, 0.34], [0.58, 0.9]], lab('S', ['0'], ' = MC'));
   const s1 = shiftOf(s0, 0, -0.26, sub('S', 's'));
   const e0 = eq(d, s0, '0');
   const e1 = eq(d, s1, '1', { p: '' }, { label: sym('MB'), labelSide: 'right' });
-  const mc = pin({ on: s0.id, x: at(e1) }, [s0, e1], sym('MC'), { labelSide: 'right' });
+  // Left of the point, so DWL can take the space right of it, under S₀.
+  const mc = pin({ on: s0.id, x: at(e1) }, [s0, e1], sym('MC'), { labelSide: 'left' });
   return finish(
     axes(AXIS.quantity, AXIS.price, {
       curves: [d, s0, s1],
       points: [e0, e1, mc],
       // The subsidy wedge S₀ → Sₛ, so it follows a drag of either.
-      spans: [span({ on: s0.id, x: { x: 0.2, y: 0 } }, { on: s1.id, x: { x: 0.2, y: 0 } }, 'arrow')],
-      labels: [label(0.1, 0.97, lab('at Q', ['1'], ': MC > MB'), { align: 'left' })],
+      spans: [span({ on: s0.id, x: { x: 0.2, y: 0 } }, { on: s1.id, x: { x: 0.2, y: 0 } }, 'arrow', { label: sym('s') })],
+      labels: [label(0.1, 0.97, labBi(['at Q', ['1'], ': MC > MB'], ['在 Q', ['1'], '：MC > MB']), { align: 'left' })],
     }),
-    (r) => shade(r, 'subsidyDwl', { demand: d.id, supply: s0.id, shifted: s1.id }),
+    // Right of MC, under S₀ and above Sₛ's name, in every language alike.
+    (r) =>
+      shade(r, 'subsidyDwl', { demand: d.id, supply: s0.id, shifted: s1.id }, {
+        labelPlacement: 'leader',
+        labelOffset: { x: 0.23, y: 0.13 },
+      }),
   );
 }
 
 /** A tax underproduces: at Q₁, MB (on D) is above MC (on S₀); the DWL between. */
 function taxEfficiency(): Diagram {
-  const d = MB_D();
+  const d = noteD();
   const s0 = curve([[0.06, 0.08], [0.6, 0.62]], lab('S', ['0'], ' = MC'));
   const s1 = shiftOf(s0, 0, 0.24, sub('S', '1'));
   const e0 = eq(d, s0, '0');
   const e1 = eq(d, s1, '1', { p: '' }, { label: sym('MB'), labelSide: 'right' });
-  const mc = pin({ on: s0.id, x: at(e1) }, [s0, e1], sym('MC'), { labelSide: 'right' });
+  // Left of the point: on the right it would meet Q₀'s drop-line.
+  const mc = pin({ on: s0.id, x: at(e1) }, [s0, e1], sym('MC'), { labelSide: 'left' });
   const x = { x: 0.2, y: 0 };
   return finish(
     axes(AXIS.quantity, AXIS.price, {
       curves: [d, s0, s1],
       points: [e0, e1, mc],
       spans: [span({ on: s0.id, x }, { on: s1.id, x }, 'arrow', { label: sym('t') })],
-      labels: [label(0.1, 0.97, lab('at Q', ['1'], ': MB > MC'), { align: 'left' })],
+      labels: [label(0.1, 0.97, labBi(['at Q', ['1'], ': MB > MC'], ['在 Q', ['1'], '：MB > MC']), { align: 'left' })],
     }),
     // Below D, right of the triangle: clear of the S₀ = MC name above it.
     (r) =>
       shade(r, 'deadweightLoss', { demand: d.id, supply: s0.id, shifted: s1.id }, {
         labelPlacement: 'leader',
-        labelOffset: { x: 0.2, y: -0.3 },
+        labelOffset: { x: 0.23, y: -0.34 },
       }),
+  );
+}
+
+/**
+ * Negative externality in production (skill 09): MSC above MPC, D = MPB = MSB. The
+ * market produces Qm (D = MPC), more than the efficient Q* (D = MSC); the DWL is the
+ * triangle between MSC and D from Q* to Qm.
+ */
+function externalityOverproduction(): Diagram {
+  const d = curve([[0.06, 0.86], [0.8, 0.2]], bi('D = MPB = MSB', 'D = MPB = MSB'));
+  const mpc = curve([[0.06, 0.06], [0.8, 0.6]], sym('MPC'));
+  const msc = shiftOf(mpc, 0, 0.28, sym('MSC'));
+  const em = eq(d, mpc, 'm');
+  const es = eq(d, msc, '', {}, { xTickLabel: sym('Q*'), yTickLabel: sym('P*') });
+  return finish(
+    axes(AXIS.quantity, bi('Price / cost', '價格／成本'), {
+      curves: [d, mpc, msc],
+      points: [em, es],
+      areas: [
+        band([{ curve: msc.id }, { curve: d.id }], at(es), at(em), {
+          fill: 'hatch',
+          pattern: 'cross',
+          label: bi('DWL', '效率損失'),
+          labelPlacement: 'leader',
+        }),
+      ],
+    }),
   );
 }
 
@@ -627,7 +720,12 @@ function taxNetRevenue(): Diagram {
         },
       ],
     }),
-    (r) => shade(r, 'taxRevenue', { demand: d.id, supply: s0.id, shifted: s1.id }, { labelPlacement: 'leader' }),
+    // Above the strip, left of D: placed, so a bilingual pair cannot drift onto E₀.
+    (r) =>
+      shade(r, 'taxRevenue', { demand: d.id, supply: s0.id, shifted: s1.id }, {
+        labelPlacement: 'leader',
+        labelOffset: { x: -0.085, y: 0.24 },
+      }),
   );
 }
 
@@ -773,6 +871,13 @@ export const MARKET_TEMPLATES: DiagramTemplate[] = [
     build: minimumWageBill,
   },
   {
+    id: 'price-floor-dwl',
+    group: 'controls',
+    name: bi('Price floor: deadweight loss', '價格下限：效率損失'),
+    hint: bi('Pf above Pe: Qt read off D, the surplus, and the DWL from Qt to Qe.', '高於均衡價格的下限：成交量 Qt 由需求決定，過剩，及由 Qt 至 Qe 的效率損失。'),
+    build: floorDwl,
+  },
+  {
     id: 'domestic-quota',
     group: 'controls',
     name: bi('Quota', '配額'),
@@ -783,7 +888,7 @@ export const MARKET_TEMPLATES: DiagramTemplate[] = [
     id: 'quota-revenue',
     group: 'controls',
     name: bi('Quota: total expenditure', '配額：總開支'),
-    hint: bi('G (higher P on the quota) against L (units cut): L > G if D is elastic.', 'G（配額內的較高價格）對 L（減少的單位）：需求富彈性則 L > G。'),
+    hint: bi('G (higher P on the quota) against L (units cut): L > G if D is elastic.', 'G（配額內的較高價格）對 L（減少的單位）：若屬彈性需求，L > G。'),
     build: quotaRevenue,
   },
   {
@@ -834,5 +939,12 @@ export const MARKET_TEMPLATES: DiagramTemplate[] = [
     name: bi('Tax: revenue net of tax', '稅項：扣除稅款後的收入'),
     hint: bi('Sellers keep (P₁ − t) × Q₁; the tax revenue above it.', '賣方收入為 (P₁ − t) × Q₁；其上為稅收。'),
     build: taxNetRevenue,
+  },
+  {
+    id: 'externality-overproduction',
+    group: 'taxSubsidy',
+    name: bi('Negative externality: overproduction', '負面界外效應：生產過剩'),
+    hint: bi('MSC above MPC: market Qm > efficient Q*, the DWL between.', 'MSC 高於 MPC：市場產量 Qm > 有效率產量 Q*，其間為效率損失。'),
+    build: externalityOverproduction,
   },
 ];

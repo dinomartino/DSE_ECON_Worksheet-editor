@@ -7,10 +7,18 @@ import {
   marqueeBounds,
   marqueeCatches,
   packPages,
+  pageStarts,
   placementKey,
   resolveFillCounts,
   type PackItem,
 } from './pagination';
+import { pageNodes } from './pageNodes';
+import { breakAfterNodes } from './Preview';
+import { createWorksheet } from '@/model/factories';
+import { rt } from '@/model/text';
+import type { McqQuestion, Worksheet } from '@/model/types';
+import type { RenderNode } from '@/render/ir';
+import { renderWorksheet } from '@/render/worksheet';
 
 /**
  * The page-break rules, tested without a DOM.
@@ -58,7 +66,7 @@ describe('packing the flow onto sheets', () => {
 
   it('keeps a trailing page that a manual break opened', () => {
     /*
-     * The reported bug: adding "New page" with nothing after it changed nothing on
+     * The reported bug: adding "Page break" with nothing after it changed nothing on
      * screen, so the page looked like it had not been added — and the natural next
      * move is to add it again.
      */
@@ -82,7 +90,7 @@ describe('packing the flow onto sheets', () => {
   });
 
   it('gives each of two trailing breaks its own page', () => {
-    // Two "New page" clicks mean two pages. Absorbing the second into the first would
+    // Two "Page break" clicks mean two pages. Absorbing the second into the first would
     // both hide a page the teacher asked for and leave its break with no sheet to
     // name it, so the rail could neither move nor delete it.
     const { pages, openedBy } = pack([item('q1'), brk('b1'), brk('b2')]);
@@ -255,6 +263,62 @@ describe('breaking an item that no sheet can hold', () => {
     expect(composed[0].flowIds).toEqual(['q1']);
     expect(composed[1].flowIds).toEqual([]);
     expect(composed[1].structuralOnly).toBe(true);
+  });
+});
+
+describe('a classroom MC never parts from its options (GitHub issue #1)', () => {
+  const mcq: McqQuestion = {
+    id: 'mc',
+    type: 'mcq',
+    blocks: [{ id: 'mc-b', kind: 'paragraph', text: { en: rt('Which is a public good?'), zh: [] } }],
+    options: ['A lighthouse', 'A sandwich', 'A taxi ride', 'A cinema seat'].map((text, index) => ({
+      id: `mc-o${index}`,
+      text: { en: rt(text), zh: [] },
+    })),
+    answerIndex: 0,
+    marks: 1,
+  };
+  const classroom = {
+    ...createWorksheet(),
+    questions: [mcq],
+    layout: [],
+    flow: [{ type: 'question' as const, id: 'mc' }],
+  } as Worksheet;
+  const nodes = pageNodes(
+    renderWorksheet(classroom, { language: 'en', version: 'student' }).questions[0].nodes,
+  );
+
+  /** The item as Preview joins it to the probe: each node `each` px tall. */
+  const measured = (key: string, of: RenderNode[], each: number) => {
+    const tops = of.map((_, index) => (index + 1) * each);
+    const breakPoints = breakAfterNodes(of).map((index) => ({ index, height: tops[index] }));
+    const looseBreakPoints = tops.slice(0, -1).map((height, index) => ({ index, height }));
+    return { block: item(key, { breakPoints, looseBreakPoints }), height: tops[tops.length - 1] };
+  };
+
+  it('offers no break between the stem and the options on a classroom worksheet', () => {
+    expect(nodes.length).toBeGreaterThan(1);
+    expect(breakAfterNodes(nodes)).toEqual([]);
+  });
+
+  it('moves the whole question to the next sheet when it would straddle the page', () => {
+    // 60px in all; the sheet has room for the stem and its blank line, not every option.
+    const each = 60 / nodes.length;
+    const q = measured('mc', nodes, each);
+    const heights = new Map([
+      ['above', PAGE - each * 2.5],
+      ['mc', q.height],
+    ]);
+    const { pages, fragments } = packPages([item('above'), q.block], heights, PAGE);
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['above'], ['mc']]);
+    expect(fragments.size).toBe(0);
+  });
+
+  it('is still cut where the sheet ends when it is taller than a sheet', () => {
+    const q = measured('mc', nodes, PAGE / 2 + 10);
+    const heights = new Map([['mc', q.height]]);
+    const { pages } = packPages([q.block], heights, PAGE);
+    expect(pages.length).toBeGreaterThan(1);
   });
 });
 
@@ -615,5 +679,180 @@ describe('the measurement probe', () => {
     expect(offscreen).toBeGreaterThan(-1);
     const probe = source.slice(offscreen - 600, offscreen);
     expect(probe).toMatch(/className="paper[\s"]/);
+  });
+});
+
+describe('a table piece that opens a sheet', () => {
+  /** Ten 15px rows; every row boundary is a legal break (`pageNodes`). */
+  const rowsTall = (leadAt?: Map<number, number>) => {
+    const tops = Array.from({ length: 10 }, (_, index) => (index + 1) * 15);
+    const points = tops.slice(0, -1).map((height, index) => ({ index, height }));
+    return item('q', { breakPoints: points, looseBreakPoints: points, ...(leadAt ? { leadAt } : {}) });
+  };
+  const sheets = (block: PackItem) => {
+    const { pages, fragments } = packPages([block], new Map([['q', 150]]), PAGE);
+    // A tail's `to` runs "to the end"; read it as the last row.
+    return pages.map((_, page) => {
+      const piece = fragments.get(`${page}:0`);
+      return piece && [piece.from, Math.min(piece.to, 9)];
+    });
+  };
+
+  it('fits as many rows as the sheet holds', () => {
+    expect(sheets(rowsTall())).toEqual([
+      [0, 5],
+      [6, 9],
+    ]);
+  });
+
+  it('pays for the heading rows it repeats there', () => {
+    // A 50px heading on any continuation: rows 6–9 (60px) + 50 overflow, so one moves on.
+    const heading = new Map(Array.from({ length: 10 }, (_, index) => [index, 50] as const));
+    expect(sheets(rowsTall(heading))).toEqual([
+      [0, 5],
+      [6, 8],
+      [9, 9],
+    ]);
+  });
+});
+
+describe('a question that starts a new page (startOnNewPage)', () => {
+  const at = (key: string, height: number, extra: Partial<PackItem> = {}) => ({ item: item(key, extra), height });
+  const run = (entries: { item: PackItem; height: number }[]) =>
+    packPages(
+      entries.map((e) => e.item),
+      new Map(entries.map((e) => [e.item.key, e.height])),
+      PAGE,
+    );
+  const keys = (entries: { item: PackItem; height: number }[]) =>
+    run(entries).pages.map((page) => page.map((b) => b.key));
+
+  it('closes the sheet it finds half full and opens the next with itself on it', () => {
+    expect(keys([at('q1', 20), at('q2', 20, { startsSheet: true }), at('q3', 20)])).toEqual([['q1'], ['q2', 'q3']]);
+  });
+
+  it('is content, unlike a manual break: it takes its room on the sheet it opens', () => {
+    const { pages } = run([at('q1', 20), at('q2', 70, { startsSheet: true }), at('q3', 40)]);
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['q1'], ['q2'], ['q3']]);
+  });
+
+  it('owns no break: the sheet it opens is nobody’s, so the .docx writes its page start', () => {
+    const packed = run([at('q1', 20), at('q2', 20, { startsSheet: true })]);
+    expect(packed.openedBy).toEqual([undefined, undefined]);
+    expect(composePages(packed).map((page) => page.flowIds)).toEqual([['q1'], ['q2']]);
+    expect(pageStarts(packed)).toEqual([{ key: 'q2', node: 0 }]);
+  });
+
+  it('opens nothing at the very top: the first sheet is already the one it asks for', () => {
+    expect(keys([at('q1', 20, { startsSheet: true }), at('q2', 20)])).toEqual([['q1', 'q2']]);
+  });
+
+  it('opens nothing on a sheet a manual break has just opened: no blank page between', () => {
+    const packed = run([at('q1', 20), { item: brk('b1'), height: 0 }, at('q2', 20, { startsSheet: true })]);
+    expect(packed.pages.map((page) => page.map((b) => b.key))).toEqual([['q1'], ['q2']]);
+    expect(packed.openedBy).toEqual([undefined, 'b1']);
+  });
+
+  it('opens one sheet, not two, where the page was full anyway', () => {
+    expect(keys([at('q1', 100), at('q2', 20, { startsSheet: true })])).toEqual([['q1'], ['q2']]);
+    expect(keys([at('q1', 60), at('q2', 60, { startsSheet: true })])).toEqual([['q1'], ['q2']]);
+  });
+
+  it('gives each of two in a row its own sheet', () => {
+    expect(keys([at('q1', 20), at('q2', 20, { startsSheet: true }), at('q3', 20, { startsSheet: true })])).toEqual([
+      ['q1'],
+      ['q2'],
+      ['q3'],
+    ]);
+  });
+
+  it('opens at the heading that travels with a question, and brings the question with it', () => {
+    expect(
+      keys([at('q1', 20), at('h', 10, { startsSheet: true, keepsWithNext: true }), at('q2', 20)]),
+    ).toEqual([['q1'], ['h', 'q2']]);
+  });
+
+  it('does not pull the question above along, though its last part is held against the next stem', () => {
+    // A request for a new page is a break, not a squeeze: q1's tail stays with q1.
+    const q1 = at('q1', 70, { keepsWithNext: true, breakPoints: [{ index: 1, height: 50 }] });
+    const { pages, fragments } = run([q1, at('q2', 20, { startsSheet: true })]);
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['q1'], ['q2']]);
+    expect(fragments.size).toBe(0);
+  });
+
+  it('does not split the sheet above to fill it: the item above is as it would be on its own', () => {
+    const tall = at('q1', 140, { breakPoints: [{ index: 0, height: 100 }] });
+    const { pages } = run([tall, at('q2', 20, { startsSheet: true })]);
+    // q1 is cut where its sheet ends, as ever; q2 then starts its own sheet after the tail.
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['q1'], ['q1'], ['q2']]);
+  });
+
+  it('never opens a continuation: a tall item that asked is opened once, at its head', () => {
+    const tall = at('q1', 140, { startsSheet: true, breakPoints: [{ index: 0, height: 100 }] });
+    const { pages } = run([at('q0', 20), tall, at('q2', 20)]);
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['q0'], ['q1'], ['q1', 'q2']]);
+  });
+
+  it('changes nothing for items that did not ask', () => {
+    const entries = [at('q1', 20), at('h', 10, { keepsWithNext: true }), at('q2', 50), at('q3', 60)];
+    expect(run(entries).pages).toEqual(
+      packPages(
+        entries.map((e) => ({ ...e.item, startsSheet: undefined })),
+        new Map(entries.map((e) => [e.item.key, e.height])),
+        PAGE,
+      ).pages,
+    );
+  });
+
+  it('sheds its boundary gap on the sheet it opens, as any item leading a sheet does', () => {
+    // 100px sheet: q2 is 70 with a 10px gap that dies at a sheet top. Leading the sheet it asked
+    // for it is charged 60, so q3 (40) fits beside it; charged the gap it would not.
+    const entries = [at('q1', 40), at('q2', 70, { startsSheet: true }), at('q3', 40)];
+    const sized = new Map(entries.map((e) => [e.item.key, e.height]));
+    const keysWith = (gaps?: Map<string, number>) =>
+      packPages(entries.map((e) => e.item), sized, PAGE, gaps).pages.map((page) => page.map((b) => b.key));
+    expect(keysWith(new Map([['q2', 10]]))).toEqual([['q1'], ['q2', 'q3']]);
+    expect(keysWith()).toEqual([['q1'], ['q2'], ['q3']]);
+  });
+});
+
+describe('a question kept on one page (keepOnOnePage)', () => {
+  // The preview hands the packer no legal boundary inside the question (`breakAfter: []`) but
+  // still measures every node boundary, for the case of one taller than a sheet.
+  const nodesEach = (count: number, each: number) =>
+    Array.from({ length: count }, (_, index) => ({ index, height: (index + 1) * each })).slice(0, -1);
+  const split = (key: string, count: number, each: number) =>
+    item(key, { breakPoints: nodesEach(count, each), looseBreakPoints: nodesEach(count, each) });
+  const kept = (key: string, count: number, each: number) =>
+    item(key, { looseBreakPoints: nodesEach(count, each) });
+  const sheets = (items: PackItem[], heights: Record<string, number>) =>
+    packPages(items, new Map(Object.entries(heights)), PAGE).pages.map((page) => page.map((b) => b.key));
+
+  it('splits at the last boundary that fits when nothing asks (the control)', () => {
+    expect(sheets([item('q1'), split('q2', 4, 20)], { q1: 50, q2: 80 })).toEqual([['q1', 'q2'], ['q2']]);
+  });
+
+  it('moves whole to the next sheet instead when it asks and does not fit', () => {
+    expect(sheets([item('q1'), kept('q2', 4, 20)], { q1: 50, q2: 80 })).toEqual([['q1'], ['q2']]);
+  });
+
+  it('stays where it is when it fits', () => {
+    expect(sheets([item('q1'), kept('q2', 4, 20)], { q1: 20, q2: 80 })).toEqual([['q1', 'q2']]);
+  });
+
+  it('is still cut where the sheet ends when it is taller than a sheet', () => {
+    const { pages, fragments } = packPages([kept('q2', 6, 25)], new Map([['q2', 150]]), PAGE);
+    expect(pages.map((page) => page.map((b) => b.key))).toEqual([['q2'], ['q2']]);
+    expect(fragments.get(placementKey(0, 0))).toMatchObject({ from: 0, continued: false });
+    expect(fragments.get(placementKey(1, 0))).toMatchObject({ continued: true });
+  });
+
+  it('starts a long one on a fresh sheet before cutting it', () => {
+    expect(sheets([item('q1'), kept('q2', 6, 25)], { q1: 50, q2: 150 })).toEqual([['q1'], ['q2'], ['q2']]);
+  });
+
+  it('takes a heading above it along, as for any item that moves', () => {
+    const h = item('h', { keepsWithNext: true });
+    expect(sheets([item('q1'), h, kept('q2', 4, 20)], { q1: 40, h: 10, q2: 80 })).toEqual([['q1'], ['h', 'q2']]);
   });
 });

@@ -43,6 +43,15 @@ export interface CoverLine {
    * costs a line (§ one fixed line, no paragraph spacing).
    */
   gapAfter?: number;
+  /**
+   * This line holds one of a paper set's shared details (k-0299 step B): the school's name or
+   * the examination line, kept in step across the set's papers by the Set details dialog
+   * (`model/setDetails.ts`). A tag on the line, not a token: the text is still the line's own,
+   * so every backend and every older build prints exactly what was last written. A new cover
+   * tags its school (head and foot) and examination lines; an older one is found by
+   * `sharedLines` and tagged when a detail is first applied. Never printed.
+   */
+  sharedAs?: 'school' | 'exam';
 }
 
 /** A named region of the cover; what the editor addresses and what a click reports. */
@@ -102,6 +111,20 @@ export interface CoverPage {
    * beside the foot block, framed; empty or absent draws nothing.
    */
   footNote?: BiText;
+
+  /**
+   * Print the "For examiner's use" marks grid: each question's number and full marks
+   * over an empty box for the marker's score, then a Total — the box on HKEAA and OCR
+   * covers. Opt-in; absent or false prints nothing.
+   *
+   * **Only the switch is stored.** The numbers and marks are derived from the
+   * questions on every render (§ numbering and marks are derived), so the grid can
+   * never disagree with the paper behind it, and the printed labels are this
+   * project's own fixed wording in the document's language (`EXAMINER_GRID_WORDING`).
+   * It sits under the candidate boxes in the panel, or after the instructions on a
+   * cover with no panel (§ `examinerGridBands`).
+   */
+  examinerGrid?: boolean;
 
   /**
    * The face the cover's *unstyled* lines take.

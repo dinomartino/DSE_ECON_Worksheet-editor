@@ -10,15 +10,20 @@ import { Button } from '@/components/ui';
 import { Dialog, DialogTabs } from '@/components/ui/Dialog';
 import { localize, resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
-import type {
-  CloseGuard,
-  SettingsSectionDef,
-  SettingsSectionProps,
+import {
+  ownPaneAvailable,
+  settingsParts,
+  settingsTarget,
+  type CloseGuard,
+  type SettingsPartSlot,
+  type SettingsSectionDef,
+  type SettingsSectionProps,
 } from '@/settings/sections';
 import { appSettings } from '@/settings/store';
 import type { SettingsEnv } from '@/settings/types';
 import type { SettingsRequest } from '@/store/appDialogs';
 import { SETTINGS_MESSAGES } from './messages';
+import { partAnchor, scrollToGroup, SettingsGroup } from './SettingsGroup';
 
 /**
  * App Settings: this browser or computer, every worksheet — never the document (that is
@@ -29,12 +34,13 @@ import { SETTINGS_MESSAGES } from './messages';
 export const settingsDescription = (env: SettingsEnv, lang = uiLanguage()): string =>
   resolveMessages(SETTINGS_MESSAGES, lang).description(env.desktop);
 
-/** A deep link to an unknown or unavailable section opens the first one. */
+/** A deep link to an unknown or unavailable section opens the first one; a part's id opens its tab. */
 export function initialSection(
   sections: readonly SettingsSectionDef[],
   requested?: string,
 ): string {
-  return sections.find((s) => s.id === requested)?.id ?? sections[0]?.id ?? '';
+  const { tab } = settingsTarget(requested);
+  return sections.find((s) => s.id === tab)?.id ?? sections[0]?.id ?? '';
 }
 
 export type CloseInput = 'done' | 'dismiss' | { answered: boolean };
@@ -73,8 +79,9 @@ export async function answerGuard(
 /** Loads the shown section's pane (only that one) and renders it. */
 function SectionPane({
   def,
+  onLoaded,
   ...props
-}: { def: SettingsSectionDef } & SettingsSectionProps) {
+}: { def: SettingsSectionDef; onLoaded?: () => void } & SettingsSectionProps) {
   const m = useMessages(SETTINGS_MESSAGES);
   const [loaded, setLoaded] = useState<{
     def: SettingsSectionDef;
@@ -90,6 +97,10 @@ function SectionPane({
       live = false;
     };
   }, [def]);
+  const ready = loaded?.def === def;
+  useEffect(() => {
+    if (ready) onLoaded?.();
+  }, [ready, onLoaded]);
   if (!loaded || loaded.def !== def)
     return <p className="text-xs text-ink-subtle">{m.loading}</p>;
   if (!loaded.Pane)
@@ -98,6 +109,31 @@ function SectionPane({
     );
   const Pane = loaded.Pane;
   return <Pane {...props} />;
+}
+
+/**
+ * A part shown inside a tab (Your AI app in AI, the term list in Language & terms): its
+ * sub-heading and line, then its own lazily loaded pane. A deep link to the part scrolls
+ * here once the pane is in.
+ */
+function PartBlock({
+  def,
+  focused,
+  first,
+  ...props
+}: { def: SettingsSectionDef; focused: boolean; first: boolean } & SettingsSectionProps) {
+  const lang = useUiLanguage();
+  const anchor = partAnchor(def.id);
+  const onLoaded = useCallback(() => {
+    if (focused) scrollToGroup(anchor);
+  }, [focused, anchor]);
+  return (
+    <SettingsGroup id={anchor} first={first} title={localize(def.label, lang)} description={localize(def.description, lang)}>
+      <div className={def.wide ? undefined : 'max-w-[720px]'}>
+        <SectionPane def={def} onLoaded={onLoaded} {...props} />
+      </div>
+    </SettingsGroup>
+  );
 }
 
 export function AppSettingsDialog({
@@ -124,7 +160,8 @@ export function AppSettingsDialog({
   const persistent = appSettings.persistent();
 
   const def = sections.find((s) => s.id === active) ?? sections[0];
-  const deepLinked = def?.id === request.section;
+  const target = settingsTarget(request.section);
+  const deepLinked = def !== undefined && def.id === target.tab;
 
   const setCloseGuard = useCallback((next: CloseGuard | null) => {
     setGuard(next);
@@ -180,11 +217,68 @@ export function AppSettingsDialog({
           </p>
         )}
         {def && (
+          <SectionBody
+            def={def}
+            env={env}
+            lang={lang}
+            request={request}
+            deepLinked={deepLinked}
+            focusPart={deepLinked ? target.part : undefined}
+            setCloseGuard={setCloseGuard}
+          />
+        )}
+      </DialogTabs>
+    </Dialog>
+  );
+}
+
+/** The shown tab: its heading and line, its own pane (when available here), and its parts. */
+function SectionBody({
+  def,
+  env,
+  lang,
+  request,
+  deepLinked,
+  focusPart,
+  setCloseGuard,
+}: {
+  def: SettingsSectionDef;
+  env: SettingsEnv;
+  lang: ReturnType<typeof useUiLanguage>;
+  request: SettingsRequest;
+  deepLinked: boolean;
+  focusPart?: string;
+  setCloseGuard: (guard: CloseGuard | null) => void;
+}) {
+  const own = ownPaneAvailable(def, env);
+  const parts = settingsParts(def.id, env);
+  const slots: SettingsPartSlot[] = parts.map((part, index) => {
+    const linked = part.id === focusPart;
+    return {
+      id: part.id,
+      label: localize(part.label, lang),
+      node: (
+        <PartBlock
+          key={part.id}
+          def={part}
+          focused={linked}
+          first={!own && index === 0}
+          env={env}
+          focus={linked ? request.focus : undefined}
+          params={linked ? request.params : undefined}
+          setCloseGuard={setCloseGuard}
+        />
+      ),
+    };
+  });
+  const wide = def.wide || parts.some((part) => part.wide);
+  const placed = own && def.placesParts;
+  return (
           // The large dialog is for long lists: a form pane keeps a form's width, so its
           // fields and option cards do not stretch across the panel.
           <section
             aria-labelledby={`settings-${def.id}`}
-            className={def.wide ? undefined : 'max-w-[720px]'}
+            className={wide ? undefined : 'max-w-[720px]'}
           >
             <h3
               id={`settings-${def.id}`}
@@ -195,17 +289,24 @@ export function AppSettingsDialog({
             <p className="mb-4 mt-0.5 max-w-[640px] text-xs text-ink-muted">
               {localize(def.description, lang)}
             </p>
-            <SectionPane
-              def={def}
-              env={env}
-              focus={deepLinked ? request.focus : undefined}
-              params={deepLinked ? request.params : undefined}
-              setCloseGuard={setCloseGuard}
-            />
+            {own && (
+              <div className={def.wide || !wide ? undefined : 'max-w-[720px]'}>
+                <SectionPane
+                  def={def}
+                  env={env}
+                  focus={deepLinked && !focusPart ? request.focus : undefined}
+                  params={deepLinked && !focusPart ? request.params : undefined}
+                  setCloseGuard={setCloseGuard}
+                  parts={placed ? slots : undefined}
+                />
+              </div>
+            )}
+            {!placed && slots.length > 0 && (
+              <div className={own ? 'mt-6 space-y-6' : 'space-y-6'}>
+                {slots.map((slot) => slot.node)}
+              </div>
+            )}
           </section>
-        )}
-      </DialogTabs>
-    </Dialog>
   );
 }
 

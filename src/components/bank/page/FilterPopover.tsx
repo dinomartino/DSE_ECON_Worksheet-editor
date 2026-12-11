@@ -8,17 +8,23 @@ import { holdsPatterns } from '@/model/patterns';
 import { useMessages, useUiLanguage, uiLanguage } from '@/i18n/language';
 import { resolveMessages } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
+import type { LanguageMode } from '@/model/types';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import {
   activeFilters,
   classChoiceText,
   DEFAULT_FILTERS,
+  diagramLabel,
   MARKS_BANDS,
   marksBandLabel,
   missingLabel,
   SINCE_CHOICES,
   sinceLabel,
+  SORT_CHOICES,
+  sortLabel,
   typeName,
   type BankFilters,
+  type BankSort,
   type ClassChoice,
   type MarksBand,
   type Since,
@@ -30,7 +36,8 @@ import { topicName } from './topicText';
 
 /**
  * Every narrowing filter behind one "Filter" button: type, 題型, marks, not used with a
- * class (and since when), a missing language, source. The button names what is on. While open the popover owns the
+ * class (and since when), a missing language, a diagram, source; then the list's sort,
+ * below a rule, which the button never counts. The button names what is on. While open the popover owns the
  * keyboard (`useModalLayer`), so Esc closes it rather than leaving the level.
  */
 export function FilterPopover({
@@ -119,6 +126,7 @@ function Panel({
   useModalLayer();
   const m = useMessages(FILTER_MESSAGES);
   const lang = useUiLanguage();
+  const view = useViewLanguage();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -138,6 +146,11 @@ function Panel({
   }, [onClose]);
 
   const set = <K extends keyof BankFilters>(key: K, value: BankFilters[K]) => onChange({ ...filters, [key]: value });
+  // A 題型 is for one kind (k-0651): a Type narrows the 題型 offered, and a 題型 of another
+  // kind does not outlive a change of Type.
+  const offered = filters.typeId ? patterns.filter((item) => item.typeId === filters.typeId) : patterns;
+  const setType = (typeId: string | undefined) =>
+    onChange({ ...filters, typeId, ...(typeId && filters.pattern && filters.pattern.typeId !== typeId ? { pattern: undefined } : {}) });
   const narrowed = activeFilters({ ...filters, text: '', topic: 'all' }).length > 0;
   const chosenClass = classes.find((entry) => entry.id === filters.notUsedWith?.id) ?? filters.notUsedWith;
   return (
@@ -150,20 +163,20 @@ function Panel({
       <Field label={m.type}>
         <Select
           value={filters.typeId ?? ''}
-          onChange={(value) => set('typeId', value || undefined)}
+          onChange={(value) => setType(value || undefined)}
           options={[{ value: '', label: m.anyType }, ...listQuestionTypes().map((type) => ({ value: type.id, label: typeName(type.id) }))]}
         />
       </Field>
       <Field label={m.pattern}>
         <Select
-          value={patternValue(patterns, filters)}
-          disabled={patterns.length === 0 && !filters.pattern}
-          title={patterns.length === 0 ? m.noPatternTitle : undefined}
-          onChange={(value) => set('pattern', patterns[Number(value)] ? toId(patterns[Number(value)]) : undefined)}
+          value={patternValue(offered, filters)}
+          disabled={offered.length === 0 && !filters.pattern}
+          title={offered.length === 0 ? m.noPatternTitle : undefined}
+          onChange={(value) => set('pattern', offered[Number(value)] ? toId(offered[Number(value)]) : undefined)}
           options={[
-            { value: '', label: patterns.length === 0 ? m.noPatternYet : m.anyPattern },
+            { value: '', label: offered.length === 0 ? m.noPatternYet : m.anyPattern },
             // Closed, the chosen 題型 reads by its name: the sub-topic would push it out of view.
-            ...patterns.map((item, index) => ({ value: String(index), label: patternOption(item, scope, lang), closedLabel: patternOption(item, item.topic, lang) })),
+            ...offered.map((item, index) => ({ value: String(index), label: patternOption(item, scope, view), closedLabel: patternOption(item, item.topic, view) })),
           ]}
         />
       </Field>
@@ -213,6 +226,17 @@ function Panel({
           ]}
         />
       </Field>
+      <Field label={m.diagram}>
+        <Select
+          value={filters.diagram ?? ''}
+          onChange={(value) => set('diagram', value === 'with' || value === 'without' ? value : undefined)}
+          options={[
+            { value: '', label: m.anyDiagram },
+            { value: 'with', label: diagramLabel('with', lang) },
+            { value: 'without', label: diagramLabel('without', lang) },
+          ]}
+        />
+      </Field>
       <Field label={m.source}>
         <Select
           value={filters.source}
@@ -224,11 +248,21 @@ function Panel({
           ]}
         />
       </Field>
+      <div className="border-t border-line pt-3">
+        <Field label={m.sort}>
+          <Select
+            value={filters.sort ?? 'newest'}
+            onChange={(value) => set('sort', value === 'newest' ? undefined : (value as BankSort))}
+            options={SORT_CHOICES.map((choice) => ({ value: choice.value, label: sortLabel(choice.value, lang) }))}
+          />
+        </Field>
+      </div>
       <div className="flex items-center justify-between border-t border-line pt-2.5">
         <button
           type="button"
           disabled={!narrowed}
-          onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, topic: filters.topic })}
+          // The sort is not a filter: clearing keeps it.
+          onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, topic: filters.topic, sort: filters.sort })}
           className="cursor-pointer text-[12px] font-medium text-accent-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:text-ink-subtle disabled:no-underline"
         >
           {m.clear}
@@ -256,8 +290,8 @@ function patternValue(patterns: PatternItem[], filters: BankFilters): string {
 }
 
 /** "Calculate PED from TR · MCQ ×3"; the sub-topic's name first unless the page is that sub-topic. */
-function patternOption(item: PatternItem, scope: string, lang: UiLanguage): string {
-  const where = holdsPatterns(scope) ? '' : `${topicName(item.topic, 'en', lang)} · `;
+function patternOption(item: PatternItem, scope: string, view: LanguageMode): string {
+  const where = holdsPatterns(scope) ? '' : `${topicName(item.topic, view)} · `;
   return `${where}${item.name} · ${typeName(item.typeId)} ×${item.count}`;
 }
 

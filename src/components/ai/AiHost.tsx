@@ -1,7 +1,8 @@
 'use client';
 
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useEffect } from 'react';
-import { openAi } from '@/assist/menuStore';
+import { openAi, openChecks } from '@/assist/menuStore';
 import { isModalLayerOpen } from '@/components/ui/modalLayer';
 import { isEditableFocused, isMacPlatform } from '@/components/settings/shortcut';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -11,7 +12,9 @@ import { shouldOpenAi } from './shortcut';
 // Every verb registers itself on import.
 import '@/assist/verbs';
 
-/** Mounted once in `EditorApp`: the AI menu, the run bar, and the one ⌘J / Ctrl+J listener. */
+/** Mounted once in `EditorApp`: the AI menu, the run bar (✦ Rewrite selected questions and Draft an LQ run in the ✦ Write chat since k-0827), and the one ⌘J / Ctrl+J listener.
+ *  The question chat (Draft / Modify this question) lives in the sidebar's ✦ Write tab (u-cq0j, k-0808).
+ *  A release build mounts them too, for the rules-only checks (k-0693): ⌘J opens `openChecks`. */
 export function AiHost() {
   useEffect(() => {
     const mac = isMacPlatform();
@@ -24,7 +27,8 @@ export function AiHost() {
       };
       if (!shouldOpenAi(event, ctx)) return;
       event.preventDefault();
-      openAi();
+      if (OWN_KEY_AI_ENABLED) openAi();
+      else openChecks();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

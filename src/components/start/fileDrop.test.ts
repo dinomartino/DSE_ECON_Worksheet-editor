@@ -1,17 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  droppedKind,
-  fileNameOf,
-  importSummary,
-  overlayFor,
-  planDrop,
-  type ImportCounts,
-} from './fileDrop';
+import { droppedKind, importSummary, planDrop, type ImportCounts } from './fileDrop';
 import { entryFailure, worksheetEntry } from '@/storage/backup';
 
-const byPath = (p: string) => droppedKind(fileNameOf(p));
+/** `planDrop` is generic over what a drop holds; these tests hand it path strings. */
+const byPath = (p: string) => droppedKind(p.split(/[\\/]/).pop() ?? p);
 
 describe('droppedKind', () => {
   it('takes .json and .worksheet.json as worksheets, .zip as a backup', () => {
@@ -21,8 +15,24 @@ describe('droppedKind', () => {
     expect(droppedKind('econ-backup-2026-09-25.zip')).toBe('backup');
   });
 
+  it('takes a Word or PDF file as a paper to import (a .doc too, to explain it)', () => {
+    expect(droppedKind('Mock 2025.docx')).toBe('paper');
+    expect(droppedKind('PAPER.PDF')).toBe('paper');
+    expect(droppedKind('old.doc')).toBe('paper');
+    expect(droppedKind('download', 'application/pdf')).toBe('paper');
+  });
+
+  it('takes pictures of a paper as papers too (read by text recognition)', () => {
+    expect(droppedKind('page 1.png')).toBe('paper');
+    expect(droppedKind('IMG_2041.JPG')).toBe('paper');
+    expect(droppedKind('scan.jpeg')).toBe('paper');
+    expect(droppedKind('IMG_2042.HEIC')).toBe('paper');
+    expect(droppedKind('download', 'image/jpeg')).toBe('paper');
+  });
+
   it('refuses everything else', () => {
-    expect(droppedKind('paper.docx')).toBeUndefined();
+    expect(droppedKind('graph.gif')).toBeUndefined();
+    expect(droppedKind('marks.xlsx')).toBeUndefined();
     expect(droppedKind('notes.json.txt')).toBeUndefined();
     expect(droppedKind('json')).toBeUndefined();
   });
@@ -33,18 +43,15 @@ describe('droppedKind', () => {
   });
 });
 
-describe('fileNameOf', () => {
-  it('reads both separators', () => {
-    expect(fileNameOf('/Users/t/Documents/Econ Worksheets/Unit 3.json')).toBe('Unit 3.json');
-    expect(fileNameOf('C:\\Users\\t\\Desktop\\Unit 3.worksheet.json')).toBe('Unit 3.worksheet.json');
-    expect(fileNameOf('bare.json')).toBe('bare.json');
-  });
-});
-
 describe('planDrop', () => {
   it('opens one worksheet and restores one backup — what a drop has always meant', () => {
     expect(planDrop(['/a/one.json'], byPath)).toEqual({ kind: 'open', file: '/a/one.json' });
     expect(planDrop(['/a/b.zip'], byPath)).toEqual({ kind: 'restore', file: '/a/b.zip' });
+  });
+
+  it('imports from one or several Word or PDF files; among worksheets, a paper is left out', () => {
+    expect(planDrop(['/a/mock.pdf'], byPath)).toEqual({ kind: 'papers', files: ['/a/mock.pdf'] });
+    expect(planDrop(['/a/mock.docx', '/a/b.pdf'], byPath)).toEqual({ kind: 'papers', files: ['/a/mock.docx', '/a/b.pdf'] });
   });
 
   it('imports several, opening none, and counts what it ignored', () => {
@@ -57,7 +64,7 @@ describe('planDrop', () => {
   });
 
   it('does not open a lone worksheet dragged in with other files', () => {
-    expect(planDrop(['/a/1.json', '/a/pic.png'], byPath)).toMatchObject({
+    expect(planDrop(['/a/1.json', '/a/pic.gif'], byPath)).toMatchObject({
       kind: 'import',
       worksheets: ['/a/1.json'],
       ignored: 1,
@@ -65,7 +72,8 @@ describe('planDrop', () => {
   });
 
   it('rejects a drop with nothing usable, or nothing at all', () => {
-    expect(planDrop(['/a/paper.docx', '/a/pic.png'], byPath)).toEqual({ kind: 'reject' });
+    expect(planDrop(['/a/notes.txt', '/a/pic.gif'], byPath)).toEqual({ kind: 'reject' });
+    expect(planDrop(['/a/paper.docx', '/a/page 1.png'], byPath)).toEqual({ kind: 'papers', files: ['/a/paper.docx', '/a/page 1.png'] });
     expect(planDrop([], byPath)).toEqual({ kind: 'reject' });
   });
 });
@@ -91,20 +99,6 @@ describe('importSummary', () => {
   it('capitalises whatever comes first', () => {
     expect(importSummary({ ...none, skipped: 2 })).toBe('Skipped 2 already here');
     expect(importSummary(none)).toBe('Nothing to import.');
-  });
-});
-
-describe('overlayFor (desktop native drag)', () => {
-  it('shows the hint for usable files and the rejection for anything else, from enter', () => {
-    expect(overlayFor({ type: 'enter', paths: ['/a/1.json'] }, undefined)).toBe('hint');
-    expect(overlayFor({ type: 'enter', paths: ['/a/p.docx'] }, undefined)).toBe('rejected');
-  });
-
-  it('keeps the decision while hovering and clears on leave or drop', () => {
-    expect(overlayFor({ type: 'over' }, 'rejected')).toBe('rejected');
-    expect(overlayFor({ type: 'over' }, undefined)).toBe('hint');
-    expect(overlayFor({ type: 'leave' }, 'hint')).toBeUndefined();
-    expect(overlayFor({ type: 'drop', paths: ['/a/1.json'] }, 'hint')).toBeUndefined();
   });
 });
 

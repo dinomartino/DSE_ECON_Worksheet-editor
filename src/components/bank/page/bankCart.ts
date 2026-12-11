@@ -1,10 +1,13 @@
 import { create } from 'zustand';
+import type { NoticeInput } from '@/store/notices';
 import { roundMinutes } from '@/model/paperSummary';
-import { isPatternTag } from '@/model/patterns';
-import { topicOf } from '@/model/topics';
+import { viewCodesOf } from '@/model/mcqView';
+import type { TopicSchemeId } from '@/model/topicSchemes';
 import { uiLanguage } from '@/i18n/language';
 import { resolveMessages } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
+import type { LanguageMode } from '@/model/types';
+import { paperLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import type { BankRow } from '@/library/types';
 import { rowKey, rowMinutes, typeName } from './bankPage';
@@ -213,10 +216,10 @@ export function typeSplitLabel(totals: Pick<CartTotals, 'byType'>, lang: UiLangu
 }
 
 /** The row's first topic by name ("C · Law of demand"), "+1" for each more; free tags and 題型 are left out. */
-export function cartTopicLabel(tags: readonly string[], lang: UiLanguage = uiLanguage()): string | undefined {
-  const topics = tags.filter((tag) => !isPatternTag(tag) && topicOf(tag));
+export function cartTopicLabel(tags: readonly string[], view: LanguageMode = paperLanguage(), scheme: TopicSchemeId = 'mcq'): string | undefined {
+  const topics = viewCodesOf(tags, scheme);
   if (topics.length === 0) return undefined;
-  const name = topicTitle(topics[0], 'en', lang);
+  const name = topicTitle(topics[0], view);
   return topics.length > 1 ? `${name} +${topics.length - 1}` : name;
 }
 
@@ -241,6 +244,23 @@ export interface BankCart {
   reset: () => void;
   /** Drop picks whose question is gone; returns how many. */
   prune: (exists: (key: string) => boolean) => number;
+}
+
+/** The one "List cleared · Undo" notice (`notify`): the tray has closed; Undo brings it back. */
+export const LIST_CLEARED_NOTICE = 'bank-list-cleared';
+
+export function listClearedNotice(
+  text: { listCleared: string; undo: string },
+  cart: Pick<BankCart, 'undoClear' | 'dismissUndo'>,
+): NoticeInput {
+  return {
+    id: LIST_CLEARED_NOTICE,
+    tone: 'info',
+    body: text.listCleared,
+    actions: [{ label: text.undo, run: cart.undoClear }],
+    // Closed without Undo: the emptied list is forgotten.
+    onDismiss: cart.dismissUndo,
+  };
 }
 
 /** A cart over the given storage; the app's one is `useBankCart`. */

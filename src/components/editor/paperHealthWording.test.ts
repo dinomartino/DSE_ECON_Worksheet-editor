@@ -21,20 +21,22 @@ describe('the Paper check wording', () => {
   essay.blocks = [createParagraphBlock(bi('Explain.', '解釋。'))];
   essay.parts[0].marks = 2;
   essay.parts[0].scheme = { routes: [{ id: newId(), groups: [{ id: newId(), points: [{ id: newId(), text: bi('P', 'P'), marks: 1 }] }] }] };
-  const questions = [...Array.from({ length: 10 }, (_, i) => mcq(0, `q${i}`)), mcq(undefined, 'x'), createStructuredQuestion(), essay];
+  // One the Question studio wrote and nobody has checked.
+  const made = mcq(1, 'ai');
+  made.aiMade = true;
+  const questions = [...Array.from({ length: 10 }, (_, i) => mcq(0, `q${i}`)), mcq(undefined, 'x'), createStructuredQuestion(), essay, made];
   const worksheet = withFlow(createWorksheet(), questions, { replaceLayout: true });
   worksheet.target = { marks: 3, counts: { mcq: 40 } };
   const report = checkPaper(worksheet);
   const en = resolveMessages(PAPER_CHECK_MESSAGES, 'en');
   const zh = resolveMessages(PAPER_CHECK_MESSAGES, 'zh-HK');
 
-  it('says in English exactly what the model says', () => {
+  it('says in English exactly what the model says, the scheme/marks mismatch and an unchecked studio question included', () => {
     expect(report.findings.length).toBeGreaterThan(4);
-    for (const finding of report.findings) expect(wording(finding, report.summary, en, false)).toBe(finding.message);
-  });
-
-  it('includes the scheme/marks mismatch', () => {
+    // The paper above must raise these two, or the wording below is not checked for them.
     expect(report.findings.map((f) => f.id)).toContain('schemeMarks');
+    expect(report.findings.map((f) => f.id)).toContain('aiMade');
+    for (const finding of report.findings) expect(wording(finding, report.summary, en, false)).toBe(finding.message);
   });
 
   it('says every finding in Chinese', () => {

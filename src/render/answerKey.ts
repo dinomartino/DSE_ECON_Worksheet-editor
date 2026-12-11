@@ -3,12 +3,15 @@ import { hasOptionalSection, questionMarks, sectionMarksById, worksheetMarks } f
 import { computeNumbering } from '@/model/numbering';
 import { bi, documentName, isBiTextEmpty, plain } from '@/model/text';
 import type { MarkScheme } from '@/model/markSchemeTypes';
-import type { AnswerKeyPreset, BiText, DiagramBlock, LanguageMode, Worksheet } from '@/model/types';
+import type { AnswerKeyPreset, BiText, ContentBlock, LanguageMode, Worksheet } from '@/model/types';
 import { versionLetters, versionSeed } from '@/model/versions';
 import { resolveAnswerKeyLayout, type ResolvedAnswerKeyLayout } from '@/model/answerKeyLayout';
+import { mcPercentOf } from '@/model/examResults';
+import { lineSpacingOf } from '@/model/lineSpacing';
 import { requireQuestionType } from '@/registry';
-import { pushGap, type EditTarget, type RenderNode, type SchemeAddress } from './ir';
+import { pushGap, withSpacedLines, type EditTarget, type RenderNode, type SchemeAddress } from './ir';
 import { ANSWER_KEY_WORDING, KEY_LAYOUT_WORDING } from './answerKeyWording';
+import { renderPerformance } from './examResultsKey';
 import {
   answerGrid,
   hasNotes,
@@ -83,8 +86,17 @@ export interface AnswerKeyRow {
   /** Absent prints nothing; 0 prints "(0 marks)" — the paper's own rule. */
   marks?: number;
   answer?: BiText;
-  /** The model answer diagram, printed under the answer text (§ `QuestionPart.answerDiagram`). */
-  diagram?: DiagramBlock;
+  /**
+   * The model answer's blocks, printed under the answer text in order (`answerBlocksOf`: the
+   * old model diagram first, then tables, pictures, diagrams and text, u-0c5q).
+   */
+  blocks?: ContentBlock[];
+  /**
+   * `blocks` is a question's own diagram reprinted for the answer drawn on it (its answer
+   * layer), not a model answer: it keeps its black ink, as on the teacher page, and only the
+   * layer is the answer (u-bs1l).
+   */
+  questionFigure?: true;
   /** HKEAA marking points, levels and EC, printed under the answer (`render/markScheme.ts`). */
   scheme?: MarkScheme;
   /**
@@ -124,6 +136,8 @@ export interface KeyChoice {
   provenanceEdit?: EditTarget;
   stem?: KeyLine[];
   versions: ChoiceVersion[];
+  /** The % of candidates who chose the key, entered after the exam (`Worksheet.examResults`). */
+  percent?: number;
 }
 
 export interface KeyScheme {
@@ -152,6 +166,10 @@ export interface AnswerKeyData {
   letters: string[];
   /** The paper's marks. */
   total: number;
+  /** Candidates' performance, entered after the exam (`Worksheet.examResults`). */
+  performance?: { mc?: BiText; sq?: BiText };
+  /** `Worksheet.sectionHeadingSize`: the group headings' size; absent = the style's 14pt. */
+  sectionHeadingSize?: number;
 }
 
 /**
@@ -186,6 +204,7 @@ export function collectAnswerKey(worksheet: Worksheet): AnswerKeyData {
     const entry = definition.answerKey?.(item.question, context);
     if (!entry) continue;
     if (entry.kind === 'choice') {
+      const percent = mcPercentOf(worksheet.examResults, item.question.id);
       // Each version's key comes from the same hook, asked of the reordered question.
       const versions = letters.map((_, version): ChoiceVersion => {
         const shown = definition.variant?.(item.question, { seed, version });
@@ -208,6 +227,7 @@ export function collectAnswerKey(worksheet: Worksheet): AnswerKeyData {
         provenanceEdit: entry.provenanceEdit,
         stem: entry.stem,
         versions,
+        ...(percent !== undefined ? { percent } : {}),
       });
     } else {
       group.schemes.push({
@@ -228,7 +248,15 @@ export function collectAnswerKey(worksheet: Worksheet): AnswerKeyData {
     });
     total = worksheetMarks(worksheet);
   }
-  return { groups, letters, total };
+  const { mcComments: mc, sqComments: sq } = worksheet.examResults ?? {};
+  const performance = mc || sq ? { ...(mc ? { mc } : {}), ...(sq ? { sq } : {}) } : undefined;
+  return {
+    groups,
+    letters,
+    total,
+    ...(performance ? { performance } : {}),
+    ...(worksheet.sectionHeadingSize !== undefined ? { sectionHeadingSize: worksheet.sectionHeadingSize } : {}),
+  };
 }
 
 // --- Styles --------------------------------------------------------------------------
@@ -252,6 +280,8 @@ export interface KeyStyleContext {
   layout: ResolvedAnswerKeyLayout;
   /** The printed title, already resolved (override, part title or derived). */
   title: BiText;
+  /** The Marking scheme view being typed on (§ `MarkSchemeRenderOptions.editing`); never for an export. */
+  editing?: boolean;
 }
 
 /**
@@ -282,7 +312,7 @@ export interface StandardKeyOptions {
  */
 export function renderStandardKey(
   data: AnswerKeyData,
-  { language, layout, title }: KeyStyleContext,
+  { language, layout, title, editing }: KeyStyleContext,
   options: StandardKeyOptions = {},
 ): AnswerKeyView {
   const nodes: RenderNode[] = [{ kind: 'text', style: 'Worksheet Title', text: title, keepNext: true }];
@@ -293,7 +323,13 @@ export function renderStandardKey(
     for (let index = from; index < nodes.length; index += 1) owners[index] = questionId;
   };
   let figures = 0;
-  const context: KeySectionContext = { language, layout, own, nextFigure: () => (figures += 1) };
+  const context: KeySectionContext = {
+    language,
+    layout,
+    own,
+    nextFigure: () => (figures += 1),
+    ...(editing ? { editing } : {}),
+  };
   // The MC sections may read their own settings (Suggested answers' MC wording switch).
   const mc: KeySectionContext = options.mcLayout ? { ...context, layout: options.mcLayout } : context;
   renderFrontMatter(nodes, context);
@@ -308,6 +344,8 @@ export function renderStandardKey(
     text: group.heading!,
     ...(layout.sectionTotals ? { marks: group.total } : {}),
     keepNext: true,
+    // Follows the paper's section headings (new worksheets 12pt, saved ones the style's 14pt).
+    ...(data.sectionHeadingSize !== undefined ? { format: { fontSize: data.sectionHeadingSize } } : {}),
   });
 
   if (data.letters.length > 0) {
@@ -328,6 +366,8 @@ export function renderStandardKey(
     }
     if (layout.paperTotal) renderPaperTotal(nodes, data.total);
   }
+  // Candidates' performance closes the key, after the version map (k-0471).
+  if (layout.showPerformance && data.performance) renderPerformance(nodes, data.performance, language);
 
   return {
     nodes,
@@ -518,18 +558,41 @@ export function answerKeyPartTitle(worksheet: Worksheet): BiText {
 
 // --- Entry points ----------------------------------------------------------------------
 
+/**
+ * The key with the paper's line spacing (`Worksheet.lineSpacing`, k-0483; k-0468 gave the
+ * paper its own): every line of text and every hung or bulleted row is `spacing` times its
+ * single box, by the paper's own rule (`withSpacedLines`), so tables (the MC grid, a
+ * ruled scheme, the EC table), model diagrams and gaps keep their height. The key's own
+ * title lines (`fields`: title, subtitle) keep theirs, as the paper's title does.
+ * Single (1) hands the same nodes back, so a key at the default prints as it always did.
+ *
+ * Applied once, in `answerKeyView`, the one view the Marking scheme view, the print and
+ * every `.docx` key read: a style (`ANSWER_KEY_STYLES`) that lays the key out its own way
+ * gets the setting without having to know about it.
+ */
+export function withSpacedKey(view: AnswerKeyView, spacing: number): AnswerKeyView {
+  if (!(spacing > 1)) return view;
+  const titles = new Set(view.fields.map((field) => field.index));
+  const spaced = withSpacedLines(view.nodes, spacing);
+  if (spaced === view.nodes) return view;
+  return { ...view, nodes: spaced.map((node, index) => (titles.has(index) ? view.nodes[index] : node)) };
+}
+
 /** `renderAnswerKey`, with each node's question and the key's own fields (§ `AnswerKeyView`). */
 export function answerKeyView(
   worksheet: Worksheet,
   language: LanguageMode,
-  options: { title?: BiText } = {},
+  /** `editing`: the Marking scheme view being typed on, never an export (§ `TextNode.editOnly`). */
+  options: { title?: BiText; editing?: boolean } = {},
 ): AnswerKeyView {
   const layout = resolveAnswerKeyLayout(worksheet.answerKeyLayout);
-  return ANSWER_KEY_STYLES[layout.preset].render(collectAnswerKey(worksheet), {
+  const view = ANSWER_KEY_STYLES[layout.preset].render(collectAnswerKey(worksheet), {
     language,
     layout,
     title: options.title ?? answerKeyTitle(worksheet),
+    ...(options.editing ? { editing: true } : {}),
   });
+  return withSpacedKey(view, lineSpacingOf(worksheet));
 }
 
 /** The answer key of one document, laid out as its `answerKeyLayout` says. */

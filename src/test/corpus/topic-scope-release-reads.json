@@ -1,0 +1,51 @@
+{
+ "note": "Written by scripts/topic-scope-release.test.ts inside each release tag’s own checkout (k-0689). Never edit by hand.",
+ "releases": [
+  {
+   "tag": "v0.10.1",
+   "opens": true,
+   "readOnly": false,
+   "questions": 2,
+   "tags": [
+    [
+     "C.ped"
+    ],
+    [
+     "J.trade"
+    ]
+   ],
+   "scopeAfterSave": [
+    "C",
+    "J.trade"
+   ],
+   "scopeAfterReopen": [
+    "C",
+    "J.trade"
+   ],
+   "schemaVersion": 1
+  },
+  {
+   "tag": "v0.11.1",
+   "opens": true,
+   "readOnly": false,
+   "questions": 2,
+   "tags": [
+    [
+     "C.ped"
+    ],
+    [
+     "J.trade"
+    ]
+   ],
+   "scopeAfterSave": [
+    "C",
+    "J.trade"
+   ],
+   "scopeAfterReopen": [
+    "C",
+    "J.trade"
+   ],
+   "schemaVersion": 1
+  }
+ ]
+}

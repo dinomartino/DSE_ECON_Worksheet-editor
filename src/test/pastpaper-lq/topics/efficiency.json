@@ -1,0 +1,120 @@
+{
+ "schemaVersion": 1,
+ "id": "pp-bank-efficiency",
+ "kind": "bank",
+ "name": "efficiency",
+ "questions": [
+  {
+   "id": "pp-DSE2091_P1_Q5",
+   "type": "mcq",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2091_P1_Q5-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Output is efficient when, at the last unit produced,"
+       }
+      ],
+      "zh": [
+       {
+        "text": "當生產最後一個單位時，若以下情況出現，產量便有效率："
+       }
+      ]
+     }
+    }
+   ],
+   "marks": 1,
+   "options": [
+    {
+     "id": "pp-DSE2091_P1_Q5-o1",
+     "text": {
+      "en": [
+       {
+        "text": "marginal benefit equals marginal cost."
+       }
+      ],
+      "zh": [
+       {
+        "text": "邊際利益等於邊際成本。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2091_P1_Q5-o2",
+     "text": {
+      "en": [
+       {
+        "text": "total benefit equals total cost."
+       }
+      ],
+      "zh": [
+       {
+        "text": "總利益等於總成本。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2091_P1_Q5-o3",
+     "text": {
+      "en": [
+       {
+        "text": "price equals average cost."
+       }
+      ],
+      "zh": [
+       {
+        "text": "價格等於平均成本。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2091_P1_Q5-o4",
+     "text": {
+      "en": [
+       {
+        "text": "marginal cost is lowest."
+       }
+      ],
+      "zh": [
+       {
+        "text": "邊際成本最低。"
+       }
+      ]
+     }
+    }
+   ],
+   "answerIndex": 0,
+   "tags": [
+    "DSE2091/P1/Q5",
+    "E.efficiency"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2091 Paper 1 Q5"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2091 卷一 第 5 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2091/P1/Q5"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2091_P1_Q5"
+  }
+ ]
+}

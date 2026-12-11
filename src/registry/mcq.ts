@@ -1,4 +1,4 @@
-import { fillRationale, type AnswerVisitor } from '@/model/answerLeaves';
+import { fillExplanation, fillRationale, type AnswerVisitor } from '@/model/answerLeaves';
 import { createMcqQuestion } from '@/model/factories';
 import { optionLabel, statementLabel, toUpperLetter } from '@/model/numbering';
 import { areBlocksEmpty, bi, isBiTextEmpty, plain, provenanceLabel } from '@/model/text';
@@ -6,9 +6,12 @@ import { mapSame, patch, type TextWalker } from '@/model/textSlots';
 import type { BiText, LanguageMode, McqOption, McqOptionLayout, McqQuestion } from '@/model/types';
 import { shuffledOrder } from '@/model/versions';
 import {
+  DEFAULT_PAGE_METRICS,
   pushGap,
   renderContentBlocks,
+  hasPrintedText,
   type ColumnsNode,
+  type PageMetrics,
   type RenderContext,
   type RenderNode,
   type TextNode,
@@ -24,7 +27,9 @@ import type {
   VariantContext,
 } from './types';
 import type { AnswerKeyEntry } from '@/render/answerKey';
+import { cellWidthPx, fitToCell } from '@/render/cellFit';
 import { paragraphLines } from '@/render/answerKeySections';
+import { lineWidthTwips, splitRunLines } from '@/render/textWidth';
 
 /**
  * MCQ rendering (§8): stem blocks -> statements (if any) -> options A-D,
@@ -69,13 +74,13 @@ function displayWidth(text: string): number {
 }
 
 /**
- * The layout an MCQ renders with.
+ * The layout an MCQ is set to: what the panel shows.
  *
  * An explicit `optionLayout` always wins. With none, options **stack** — the layout
  * every existing document was authored against, and the one §7.2 numbering applies to.
- * `suggestOptionLayout` is the auto part: the editor calls it when a question is created
- * or edited and writes the result, so a document's appearance is always something it
- * states rather than something re-derived (and re-derivable differently) at render time.
+ * `suggestOptionLayout` only suggests: the MC panel's Fit to content button and Setup's Fit
+ * each question (`mcqLayouts.ts`) write its answer, so a question stays stacked until a
+ * teacher asks. What prints can still differ when the text cannot fit (`printedOptionLayout`).
  */
 export function resolveOptionLayout(question: McqQuestion): McqOptionLayout {
   // Options carrying blocks can stack or sit two per row — never inline.
@@ -98,7 +103,8 @@ export function resolveOptionLayout(question: McqQuestion): McqOptionLayout {
  *
  * Short options ("(1) and (2) only") read well side by side and save the vertical space
  * a 19-question paper needs; full sentences do not. Returned as a suggestion for the
- * editor to store, never applied implicitly at render time.
+ * editor to store, never applied at render time. (A row that cannot hold its text is a
+ * different matter, decided from the page: `printedOptionLayout`.)
  */
 export function suggestOptionLayout(
   question: McqQuestion,
@@ -125,6 +131,80 @@ export function suggestOptionLayout(
   if (longest <= INLINE_MAX) return 'inline';
   if (longest <= COLUMNS2_MAX) return 'columns2';
   return 'stacked';
+}
+
+/** What prints: the set layout, or `grid` (`OptionRowNode.textGrid`) once a row can't hold its text. */
+export type PrintedOptionLayout = McqOptionLayout | 'grid';
+
+/** Room kept clear before the next tab stop, twips; also the grid's column gap. */
+const OPTION_COLUMN_GAP = 240;
+
+/** Estimates are inflated by this, so a borderline row falls back rather than breaking. */
+const FIT_SAFETY = 1.03;
+
+/** The lines one option prints in `language`: one per side shown, split at hard breaks. */
+function printedLines(text: BiText, language: LanguageMode) {
+  const shown = (runs: BiText['en']) => runs.some((run) => run.text.trim().length > 0);
+  const sides =
+    language === 'bilingual'
+      ? [text.en, text.zh].filter(shown)
+      : [language === 'en' ? text.en : text.zh];
+  return (sides.length > 0 ? sides : [[]]).flatMap(splitRunLines);
+}
+
+/**
+ * Whether every option sits on one line in its tab-stop slot, as `columnsNodeXml` places
+ * it: a cell must end `OPTION_COLUMN_GAP` short of the next stop, the last in a row at the
+ * margin. A second line (bilingual, or a hard break) breaks any row with a neighbour:
+ * Word starts it back at the indent, ahead of the next option's tab.
+ */
+function optionRowsFit(
+  question: McqQuestion,
+  perRow: number,
+  language: LanguageMode,
+  page: PageMetrics,
+): boolean {
+  const width = Math.max(720, page.textWidth - OPTION_INDENT);
+  const count = question.options.length;
+  return question.options.every((option, index) => {
+    const slot = index % perRow;
+    const inRow = Math.min(perRow, count - (index - slot));
+    const lines = printedLines(option.text, language);
+    if (inRow > 1 && lines.length > 1) return false;
+    const start = OPTION_INDENT + (slot / perRow) * width;
+    const end =
+      slot < inRow - 1
+        ? OPTION_INDENT + ((slot + 1) / perRow) * width - OPTION_COLUMN_GAP
+        : page.textWidth;
+    const marker = lineWidthTwips([{ text: `${optionLabel(index)} ` }], page.fontSize, page.latinFont);
+    return lines.every(
+      (line) =>
+        start + (marker + lineWidthTwips(line, page.fontSize, page.latinFont)) * FIT_SAFETY <= end,
+    );
+  });
+}
+
+/**
+ * The layout an MCQ prints with, on this page in this language.
+ *
+ * The set layout, unless its rows cannot hold the text: inline falls back to 2 columns,
+ * and 2 columns to `grid`, a table where each option wraps in its own cell under its own
+ * text. Decided here, so the IR carries it to every backend; the stored layout is never
+ * rewritten (shorten the text and the row comes back). Figure options are left alone.
+ */
+export function printedOptionLayout(
+  question: McqQuestion,
+  language: LanguageMode,
+  page: PageMetrics = DEFAULT_PAGE_METRICS,
+): PrintedOptionLayout {
+  const layout = resolveOptionLayout(question);
+  if (layout === 'stacked' || question.options.some((option) => (option.blocks?.length ?? 0) > 0)) {
+    return layout;
+  }
+  if (layout === 'inline' && optionRowsFit(question, Math.max(1, question.options.length), language, page)) {
+    return 'inline';
+  }
+  return optionRowsFit(question, 2, language, page) ? 'columns2' : 'grid';
 }
 
 function render(question: McqQuestion, context: RenderContext): RenderNode[] {
@@ -160,6 +240,8 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
     renderContentBlocks(nodes, restBlocks, 'Question Stem', {
       keepNext: true,
       indent: context.indents.stemText,
+      language: context.mode.language,
+      afterText: hasPrintedText(firstBlock.text, context.mode.language),
     });
   } else {
     nodes.push({
@@ -177,6 +259,7 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
     renderContentBlocks(nodes, question.blocks, 'Question Stem', {
       keepNext: true,
       indent: context.indents.stemText,
+      language: context.mode.language,
     });
   }
 
@@ -200,6 +283,7 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
       style: 'Statement',
       text: statement,
       keepNext: true,
+      ...(question.statementAlign ? { format: { align: question.statementAlign } } : {}),
       edit: { kind: 'mcqStatement', questionId: question.id, index },
       listRef: {
         stream: `statement:${context.questionId}`,
@@ -214,14 +298,47 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
   // separates the question from its options, and a second would double the gap.
   if (statements.length > 0) pushGap(nodes);
 
-  const layout = resolveOptionLayout(question);
+  const layout = printedOptionLayout(question, context.mode.language, context.page);
   const anyOptionBlocks = question.options.some((option) => (option.blocks?.length ?? 0) > 0);
 
-  if (layout === 'columns2' && anyOptionBlocks) {
+  if (layout === 'grid') {
+    // Options too long for their row: two per row in one borderless table, each option
+    // wrapping inside its own cell. The letter hangs in the stacked option's gutter, so
+    // a wrapped line returns under the option's text (§ ColumnsNode.hanging).
+    const hang = context.indents.option.hanging;
+    const cells: RenderNode[][] = question.options.map((option, index) => [
+      {
+        kind: 'columns',
+        style: 'MCQ Option',
+        // A grid row keeps with the next: the rows are one table and must not part.
+        keepNext: true,
+        cells: [
+          { text: { en: [], zh: [] }, at: 0, marker: optionLabel(index) },
+          {
+            text: option.text,
+            at: 0,
+            edit: { kind: 'mcqOption', questionId: question.id, optionId: option.id },
+          },
+        ],
+        indent: hang,
+        hanging: hang,
+      },
+    ]);
+    // An odd last row squares off, so a lone option keeps its half-column.
+    if (cells.length % 2 === 1) cells.push([]);
+    nodes.push({
+      kind: 'optionRow',
+      cells,
+      textGrid: { perRow: 2, indent: OPTION_INDENT, gap: OPTION_COLUMN_GAP },
+      keepNext: context.mode.version === 'teacher',
+    });
+  } else if (layout === 'columns2' && anyOptionBlocks) {
     // Figure options two per row — the reference's 2×2 grid, each letter above its own
     // graph. Tab stops cannot hold a picture per cell, so this is a real grid
     // (§ `OptionRowNode`): each cell is the option's own nodes, the lettered line then
     // its blocks. Like every side-by-side layout, the markers are literal text.
+    // Half the text column, less a gutter, so two figures never touch or run past it.
+    const cellPx = cellWidthPx((context.page ?? DEFAULT_PAGE_METRICS).textWidth, 2);
     for (let start = 0; start < question.options.length; start += 2) {
       const row = question.options.slice(start, start + 2);
       const lastRow = start + 2 >= question.options.length;
@@ -245,7 +362,12 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
             ],
           },
         ];
-        renderContentBlocks(cell, blocks, 'MCQ Option', {});
+        // Under the letter line: a caption on it is the option's words, so its figure
+        // takes the picture gap; a picture-only option takes none (k-0576).
+        renderContentBlocks(cell, fitToCell(blocks, cellPx), 'MCQ Option', {
+          language: context.mode.language,
+          afterText: hasPrintedText(option.text, context.mode.language),
+        });
         return cell;
       });
       // An odd last row squares off with an empty cell, so a lone option keeps the
@@ -271,6 +393,9 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
         keepNext:
           blocks.length > 0 || !last || context.mode.version === 'teacher',
         text: option.text,
+        // The question's one alignment, on every option line; only stacked options
+        // carry it (a tab-stop row has no line of its own to align).
+        ...(question.optionAlign ? { format: { align: question.optionAlign } } : {}),
         edit: { kind: 'mcqOption', questionId: question.id, optionId: option.id },
         listRef: {
           stream: `option:${context.questionId}`,
@@ -293,6 +418,8 @@ function render(question: McqQuestion, context: RenderContext): RenderNode[] {
           // one definition the exporter's `w:ind` and the preview's padding both read —
           // a second copy is how the page and the paper end up disagreeing.
           indent: context.indents.option.left,
+          language: context.mode.language,
+          afterText: hasPrintedText(option.text, context.mode.language),
         });
       }
     });
@@ -436,13 +563,16 @@ function mapAnswers(question: McqQuestion, visit: AnswerVisitor): McqQuestion {
   const questionId = question.id;
   const fill = visit({
     shape: 'choice', key: 'options', label: '', stamp: question, answerIndex: question.answerIndex,
+    ...(question.explanation ? { explanation: question.explanation } : {}),
+    explanationTarget: { kind: 'mcqExplanation', questionId },
     options: question.options.map((option, index) => ({
       id: option.id, letter: toUpperLetter(index), rationale: option.rationale,
       blank: isBiTextEmpty(option.text) && areBlocksEmpty(option.blocks),
       target: { kind: 'mcqRationale', questionId, optionId: option.id },
     })),
   });
-  return fill ? patch(question, { options: mapSame(question.options, (option) => fillRationale(option, fill)) }) : question;
+  if (!fill) return question;
+  return fillExplanation(patch(question, { options: mapSame(question.options, (option) => fillRationale(option, fill)) }), fill);
 }
 
 /** The key as a letter (null when it points at no option), blank and duplicate options. */
@@ -595,9 +725,10 @@ function variant(question: McqQuestion, context: VariantContext): QuestionVarian
  * stronger break than the boundary inside one. At one line the two read alike and the
  * options of Q7 crowd the stem of Q8.
  *
- * Applies **only on a Paper 1**, and only between two MCQs: `renderWorksheet` asks for it
- * on no other shape, so a classroom worksheet holding MCQs keeps the one-line rhythm it
- * has always printed.
+ * As the *default* it applies **only on a Paper 1**, and only between two MCQs:
+ * `renderWorksheet` asks for it on no other shape, so a classroom worksheet holding MCQs
+ * keeps the one-line rhythm it has always printed. A teacher's own number is the
+ * exception, and is read on every shape (`render/questionGap.ts`).
  */
 const MCQ_EXAM_GAP_LINES = 3;
 
@@ -607,6 +738,8 @@ export const mcqType: QuestionTypeDefinition<McqQuestion> = {
   create: createMcqQuestion,
   render,
   examGapLines: MCQ_EXAM_GAP_LINES,
+  // A stem without its options cannot be answered: every MC stays on one sheet, on any paper.
+  keepWhole: true,
   EditorPanel: McqEditorPanel,
   mapTexts,
   mapAnswers,

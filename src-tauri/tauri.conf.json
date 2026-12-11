@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Econ Studio",
   "mainBinaryName": "econ-worksheet",
-  "version": "0.5.0",
+  "version": "0.11.2",
   "identifier": "hk.econworksheet.desktop",
   "build": {
     "frontendDist": "../out",
@@ -20,11 +20,26 @@
         "minHeight": 700,
         "resizable": true,
         "center": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: https: http://localhost:* http://127.0.0.1:*",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost https: http://localhost:* http://127.0.0.1:*",
+        "worker-src": "'self' blob:",
+        "media-src": "'self' data: blob:",
+        "object-src": "'none'",
+        "frame-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'none'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {
@@ -37,6 +52,12 @@
     "longDescription": "Build bilingual (English / 繁體中文) HKDSE Economics worksheets and export native Microsoft Word documents.",
     "copyright": "© Tino Ho",
     "license": "MIT",
+    "resources": {
+      "resources/ocr/det.onnx": "ocr/det.onnx",
+      "resources/ocr/rec.onnx": "ocr/rec.onnx",
+      "resources/ocr/rec_dict.txt": "ocr/rec_dict.txt",
+      "resources/ocr/NOTICE.txt": "ocr/NOTICE.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -26,6 +26,14 @@ describe('errorActions', () => {
     expect(labels(error({ kind: 'region', provider: 'deepseek', actions: [] }))).toEqual(['Use Qwen', 'Open Settings']);
   });
 
+  it('Gemini that cannot be reached says it needs a VPN in Hong Kong (k-0499); other errors and providers say nothing', () => {
+    const vpn = 'In Hong Kong, Gemini needs a VPN. Turn it on, then try again. DeepSeek and Qwen work in Hong Kong without a VPN.';
+    for (const kind of ['network', 'networkOrKey', 'timeout'] as const) expect(errorNote(error({ kind }))).toBe(vpn);
+    for (const kind of ['quota', 'badKey', 'server', 'badRequest', 'model'] as const) expect(errorNote(error({ kind }))).toBeUndefined();
+    expect(errorNote(error({ kind: 'network', provider: 'deepseek' }))).toBeUndefined();
+    expect(errorNote(error({ kind: 'timeout', provider: 'qwen' }))).toBeUndefined();
+  });
+
   it('shows only the actions the error names', () => {
     expect(labels(error({ actions: ['useFallbackModel', 'retry'] }))).toEqual(['Switch to Gemini 3.5 Flash-Lite', 'Try again']);
     expect(labels(error({ kind: 'badKey', actions: ['openKeyPage', 'openSettings'] }))).toEqual(['Get a new key', 'Open Settings']);
@@ -73,5 +81,53 @@ describe('markTones', () => {
   it('a resolved finding marks as changed text', () => {
     const fixed: ReviewItem = { id: 'a', tone: 'finding', where: '', notes: [], targetKey: 'k1', resolved: true };
     expect([...markTones([fixed])]).toEqual([['k1', 'inserted']]);
+  });
+
+  it('a faded one (its question changed since, k-0809) marks nothing; an open item on the same text still marks', () => {
+    const faded: ReviewItem = { id: 'a', tone: 'finding', where: '', notes: [], targetKey: 'k1', resolved: true, faded: true };
+    const open: ReviewItem = { id: 'b', tone: 'look', where: '', notes: [], targetKey: 'k2' };
+    expect([...markTones([faded, open])]).toEqual([['k2', 'look']]);
+  });
+});
+
+describe('Not enough credits → Use my own key (k-0527)', () => {
+  const noCredits = error({ kind: 'noCredits', provider: 'mentor', actions: ['buyCredits', 'useOwnKey'] });
+
+  it('with an own key saved: names it, switches the choice to it and runs the job again', async () => {
+    const { appSettings } = await import('@/settings/store');
+    const { AI_SETTINGS } = await import('@/settings/aiSettings');
+    const { writeSecret, deleteSecret } = await import('@/platform/secrets');
+    appSettings.write(AI_SETTINGS, { provider: 'mentor' });
+    await writeSecret('ai:gemini', 'AIzaSyTESTKEY000000000000007Qx4', { remember: false });
+    try {
+      expect(labels(noCredits)).toEqual(['Buy credits', 'Use my own key (Gemini)']);
+      const retry = vi.fn();
+      const dismiss = vi.fn();
+      runErrorAction(errorActions(noCredits).find((a) => a.kind === 'useOwnKey')!, noCredits, { retry, dismiss });
+      expect(appSettings.read(AI_SETTINGS).provider).toBe('gemini');
+      expect(retry).toHaveBeenCalledTimes(1);
+    } finally {
+      await deleteSecret('ai:gemini');
+      appSettings.write(AI_SETTINGS, { provider: 'gemini' });
+    }
+  });
+
+  it('with no own key: opens Settings → AI to add one, the choice stays on Mentor', async () => {
+    const { appSettings } = await import('@/settings/store');
+    const { AI_SETTINGS } = await import('@/settings/aiSettings');
+    const { useAppDialogs } = await import('@/store/appDialogs');
+    appSettings.write(AI_SETTINGS, { provider: 'mentor' });
+    const openSettings = vi.spyOn(useAppDialogs.getState(), 'openSettings').mockImplementation(() => {});
+    try {
+      expect(labels(noCredits)).toEqual(['Buy credits', 'Use my own key…']);
+      const retry = vi.fn();
+      runErrorAction(errorActions(noCredits).find((a) => a.kind === 'useOwnKey')!, noCredits, { retry, dismiss: () => {} });
+      expect(appSettings.read(AI_SETTINGS).provider).toBe('mentor');
+      expect(retry).not.toHaveBeenCalled();
+      expect(openSettings).toHaveBeenCalledWith(expect.objectContaining({ section: 'ai', focus: 'ownKey' }));
+    } finally {
+      openSettings.mockRestore();
+      appSettings.write(AI_SETTINGS, { provider: 'gemini' });
+    }
   });
 });

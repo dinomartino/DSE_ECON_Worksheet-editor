@@ -1,7 +1,8 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { withRowTags } from '@/library/sharedTags';
+import { planStimulusCopies, stimuliServing, type Stimulus } from '@/library/stimuli';
 import type { BankRow } from '@/library/types';
-import type { Question } from '@/model/types';
+import type { LayoutElement, Question, Worksheet } from '@/model/types';
 import { worksheetStore, type WorksheetStore } from '@/storage';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { resolveMessages } from '@/i18n/catalogue';
@@ -81,8 +82,11 @@ export interface InsertReport {
 export interface LoadedCopies {
   /** The open document when the read began; a commit into another is refused. */
   openId: string;
-  /** Each found question with the topic tags its row shows, the newest copy's (`withRowTags`). */
-  found: Array<{ question: Question; docId: string }>;
+  /**
+   * Each found question with the topic tags its row shows, the newest copy's (`withRowTags`),
+   * and the shared stimulus serving it in its document, which goes in with it.
+   */
+  found: Array<{ question: Question; docId: string; stimulus?: Stimulus; order?: number }>;
   /** Rows whose question was not found in its document (edited or deleted since the scan). */
   missing: BankRow[];
 }
@@ -93,13 +97,26 @@ export async function loadBankCopies(
   source: Pick<WorksheetStore, 'load'> = worksheetStore,
 ): Promise<LoadedCopies> {
   const openId = useWorksheetStore.getState().worksheet.id;
-  const docs = new Map<string, Promise<Map<string, Question> | undefined>>();
+  interface Read {
+    questions: Map<string, Question>;
+    stimuli: Map<string, Stimulus>;
+    order: Map<string, number>;
+  }
+  const docs = new Map<string, Promise<Read | undefined>>();
   const questionsOf = (docId: string) => {
     let pending = docs.get(docId);
     if (!pending) {
       pending = source
         .load(docId)
-        .then((doc) => (doc ? new Map(doc.questions.map((q) => [q.id, q])) : undefined))
+        .then((doc): Read | undefined =>
+          doc
+            ? {
+                questions: new Map(doc.questions.map((q) => [q.id, q])),
+                stimuli: stimuliServing(doc),
+                order: new Map(doc.flow.map((item, index) => [item.id, index])),
+              }
+            : undefined,
+        )
         .catch(() => undefined);
       docs.set(docId, pending);
     }
@@ -109,9 +126,16 @@ export async function loadBankCopies(
   const found: LoadedCopies['found'] = [];
   const missing: BankRow[] = [];
   for (const row of rows) {
-    const question = (await questionsOf(row.docId))?.get(row.questionId);
+    const read = await questionsOf(row.docId);
+    const question = read?.questions.get(row.questionId);
+    const stimulus = read?.stimuli.get(row.questionId);
     // The copy starts with every topic the bank shows for the question (`withRowTags`).
-    if (question) found.push({ question: withRowTags(question, row), docId: row.docId });
+    if (question)
+      found.push({
+        question: withRowTags(question, row),
+        docId: row.docId,
+        ...(stimulus ? { stimulus, order: read?.order.get(row.questionId) } : {}),
+      });
     else missing.push(row);
   }
   return { openId, found, missing };
@@ -138,13 +162,33 @@ export async function insertFromBank(
 
 /** The synchronous half of `insertFromBank`: one commit of what `loadBankCopies` read. */
 export function commitBankCopies(
-  { openId, found, missing }: LoadedCopies,
-  { summary = reviewSummary, at }: { summary?: (count: number) => string; at?: number } = {},
+  { openId, found: given, missing }: LoadedCopies,
+  {
+    summary = reviewSummary,
+    at,
+    leads,
+    patch,
+  }: {
+    summary?: (count: number) => string;
+    at?: number;
+    /** Per found question, layout elements to print before its copy (the Past paper bank's stimuli, Arrange's topic headings). */
+    leads?: readonly (LayoutElement | readonly LayoutElement[] | undefined)[];
+    /** Paper-level fields written in the same commit as the copies (`insertQuestionCopies`). */
+    patch?: Partial<Worksheet>;
+  } = {},
 ): InsertReport {
+  let found = given;
   const store = useWorksheetStore.getState();
   if (store.worksheet.id !== openId) return { inserted: [], missing, refused: 'otherDocument' };
   if (store.readOnly) return { inserted: [], missing, refused: 'readOnly' };
   if (!found.length) return { inserted: [], missing };
+  // A question that shares a passage in its document brings the passage, once per group
+  // (`library/stimuli.ts`); callers that planned their own (`leads`) are taken as they are.
+  if (!leads && found.some((entry) => entry.stimulus)) {
+    const plan = planStimulusCopies(found, new Set(), { keepRepeats: true });
+    found = plan.entries;
+    leads = plan.leads;
+  }
 
   // Read before the commit: `live()` compares against the document as it is right now.
   const previous = useBankSession.getState().review;
@@ -154,7 +198,7 @@ export function commitBankCopies(
   const note = outsidePaperNote(store.worksheet, found.map((entry) => entry.question.type)) ?? (extend ? previous.note : undefined);
   const inserted = store.insertQuestionCopies(
     found.map((entry) => entry.question),
-    { fromDocId: found.map((entry) => entry.docId), ...(at !== undefined ? { at } : {}) },
+    { fromDocId: found.map((entry) => entry.docId), ...(at !== undefined ? { at } : {}), ...(leads ? { leads } : {}), ...(patch ? { patch } : {}) },
   );
   if (!inserted.length) return { inserted, missing };
   const committed = useWorksheetStore.getState().worksheet;

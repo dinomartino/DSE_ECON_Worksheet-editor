@@ -1,47 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  createAnswerLinesElement,
-  createAnswerSpaceElement,
-  createDividerElement,
-  createHeadingElement,
-  createLabelListElement,
-  createPageBreakElement,
-  createPartHeaderElement,
-  createQuestionCountElement,
-  createSectionElement,
-  createSpacerElement,
-  createStimulusElement,
-  createTextElement,
-  flowItemLabel,
-} from '@/model/flow';
-import { documentShape, offersLayoutKind } from '@/model/documentShape';
+import { flowItemLabel } from '@/model/flow';
 import { computeNumbering } from '@/model/numbering';
-import { bi, plain } from '@/model/text';
-import type { LayoutElement } from '@/model/types';
 import { listQuestionTypes } from '@/registry';
 import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/worksheetStore';
-import { useBankSession } from '@/components/bank/bankSession';
-import {
-  AnswerLinesIcon,
-  AnswerSpaceIcon,
-  DividerIcon,
-  HeadingIcon,
-  LabelListIcon,
-  ListIcon,
-  McqIcon,
-  PageBreakIcon,
-  PartHeaderIcon,
-  PlusIcon,
-  QuestionCountIcon,
-  SectionIcon,
-  SpacerIcon,
-  StimulusIcon,
-  StructuredIcon,
-  TextIcon,
-} from '@/components/ui/icons';
+import { imageBlockFromFile } from '@/export/imageImport';
+import { TableSizePicker } from '@/components/ui/TableSizePicker';
+import { PlusIcon, TextIcon } from '@/components/ui/icons';
 import { useMessages, useUiLanguage } from '@/i18n/language';
+import { buildInsertEntries, PICTURE_INPUT, type InsertEntry } from './insertEntries';
+import { useRailRequest } from './railRequest';
 import { ADD_RAIL_MESSAGES } from './AddRail.messages';
 
 /**
@@ -52,16 +21,7 @@ import { ADD_RAIL_MESSAGES } from './AddRail.messages';
  */
 
 type Group = 'questions' | 'layout';
-
-/** One insertable thing. `build` is deferred so nothing is constructed until clicked. */
-interface Entry {
-  id: string;
-  label: string;
-  hint: string;
-  icon: React.ReactNode;
-  /** `afterId` is the item to land behind, or undefined to append. */
-  run: (afterId?: string) => void;
-}
+type Entry = InsertEntry;
 
 export function AddRail() {
   const m = useMessages(ADD_RAIL_MESSAGES);
@@ -70,8 +30,17 @@ export function AddRail() {
   const insertAnchorId = useWorksheetStore((s) => s.insertAnchorId);
   const addQuestion = useWorksheetStore((s) => s.addQuestion);
   const addLayoutElement = useWorksheetStore((s) => s.addLayoutElement);
+  const insertBlockAtAnchor = useWorksheetStore((s) => s.insertBlockAtAnchor);
 
-  const [open, setOpen] = useState<Group | undefined>();
+  const [open, setOpenState] = useState<Group | undefined>();
+  // Inside the Insert flyout: the entry whose choices are showing, and the table grid.
+  const [expanded, setExpanded] = useState<string | undefined>();
+  const [pickingTable, setPickingTable] = useState(false);
+  const setOpen = (group: Group | undefined) => {
+    setOpenState(group);
+    setExpanded(undefined);
+    setPickingTable(false);
+  };
   const rootRef = useRef<HTMLDivElement>(null);
 
   /*
@@ -95,6 +64,18 @@ export function AddRail() {
     () =>
       useWorksheetStore.subscribe((state, previous) => {
         if (state.insertMenuRequest !== previous.insertMenuRequest) setOpen('questions');
+      }),
+    [],
+  );
+
+  // ⌘K's Table… (`requestTableGrid`): the Insert menu, open at the size grid.
+  useEffect(
+    () =>
+      useRailRequest.subscribe((state, previous) => {
+        if (state.tableGrid === previous.tableGrid) return;
+        setOpenState('layout');
+        setExpanded(undefined);
+        setPickingTable(true);
       }),
     [],
   );
@@ -132,7 +113,11 @@ export function AddRail() {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(undefined);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(undefined);
+      if (event.key === 'Escape') {
+        setOpenState(undefined);
+        setExpanded(undefined);
+        setPickingTable(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -142,166 +127,19 @@ export function AddRail() {
     };
   }, [open]);
 
-  const layoutIcons: Record<LayoutElement['kind'], React.ReactNode> = {
-    section: <SectionIcon size={18} />,
-    partHeader: <PartHeaderIcon size={18} />,
-    questionCount: <QuestionCountIcon size={18} />,
-    heading: <HeadingIcon size={18} />,
-    text: <TextIcon size={18} />,
-    labelList: <LabelListIcon size={18} />,
-    stimulus: <StimulusIcon size={18} />,
-    answerLines: <AnswerLinesIcon size={18} />,
-    answerSpace: <AnswerSpaceIcon size={18} />,
-    spacer: <SpacerIcon size={18} />,
-    divider: <DividerIcon size={18} />,
-    pageBreak: <PageBreakIcon size={18} />,
-  };
-
-  // Question types come from the registry, never a hard-coded list — a new type shows
-  // up in the rail with no change here (§9).
-  const questionEntries: Entry[] = listQuestionTypes().map((definition) => {
-    const zh = plain(definition.displayName.zh);
-    const destination = typeDestinations?.get(definition.id);
-    const where = destination ? m.inSection(destination) : m.atEnd;
-    const english = lang === 'en';
-    return {
-      id: definition.id,
-      label: english ? plain(definition.displayName.en) : zh,
-      hint: splitDestinations ? (english ? `${zh} · ${where}` : where) : english ? zh : '',
-      icon: definition.id === 'mcq' ? <McqIcon size={18} /> : <StructuredIcon size={18} />,
-      run: (afterId) => addQuestion(definition.id, afterId),
-    };
-  });
-  // Copies from the other saved documents: opens the sidebar's 題庫 tab, where the
-  // anchor line names the same destination this flyout does.
-  questionEntries.push({
-    id: 'fromBank',
-    label: m.fromBank,
-    hint: m.fromBankHint,
-    icon: <ListIcon size={18} />,
-    run: () => useBankSession.getState().openBank(),
+  const { questions: questionEntries, layout: offeredLayout } = buildInsertEntries({
+    m,
+    english: lang === 'en',
+    worksheet,
+    afterId,
+    labelFor,
+    typeDestinations,
+    addQuestion,
+    addLayoutElement,
+    insertBlockAtAnchor,
   });
 
-  const layoutEntries: Entry[] = [
-    {
-      id: 'section',
-      label: m.section,
-      hint: m.sectionHint,
-      icon: layoutIcons.section,
-      run: (afterId) => addLayoutElement(createSectionElement(), afterId),
-    },
-    {
-      id: 'partHeader',
-      label: m.partHeader,
-      hint: m.partHeaderHint,
-      icon: layoutIcons.partHeader,
-      run: (afterId) =>
-        addLayoutElement(
-          createPartHeaderElement(bi('Part A: Multiple-choice questions', '甲部：多項選擇題')),
-          afterId,
-        ),
-    },
-    {
-      id: 'questionCount',
-      label: m.questionCount,
-      // The number is the point: it says what the element does that a text line cannot.
-      hint: m.questionCountHint,
-      icon: layoutIcons.questionCount,
-      run: (afterId) => addLayoutElement(createQuestionCountElement(), afterId),
-    },
-    {
-      id: 'stimulus',
-      label: m.stimulus,
-      // The derived range is the point: the sentence renumbers itself.
-      hint: m.stimulusHint,
-      icon: layoutIcons.stimulus,
-      run: (afterId) => addLayoutElement(createStimulusElement(), afterId),
-    },
-    {
-      id: 'heading',
-      label: m.heading,
-      hint: m.headingHint,
-      icon: layoutIcons.heading,
-      run: (afterId) => addLayoutElement(createHeadingElement(), afterId),
-    },
-    {
-      id: 'text',
-      label: m.text,
-      hint: m.textHint,
-      icon: layoutIcons.text,
-      run: (afterId) => addLayoutElement(createTextElement(), afterId),
-    },
-    {
-      id: 'labelList',
-      label: m.labelList,
-      hint: m.labelListHint,
-      icon: layoutIcons.labelList,
-      run: (afterId) => addLayoutElement(createLabelListElement(), afterId),
-    },
-    {
-      id: 'answerLines',
-      label: m.answerLines,
-      hint: m.answerLinesHint,
-      icon: layoutIcons.answerLines,
-      run: (afterId) => addLayoutElement(createAnswerLinesElement(), afterId),
-    },
-    {
-      id: 'answerSpace',
-      label: m.answerSpace,
-      hint: m.answerSpaceHint,
-      icon: layoutIcons.answerSpace,
-      run: (afterId) => addLayoutElement(createAnswerSpaceElement(), afterId),
-    },
-    {
-      id: 'answerSpaceFill',
-      label: m.answerSpaceFill,
-      hint: m.answerSpaceFillHint,
-      icon: layoutIcons.answerSpace,
-      run: (afterId) => addLayoutElement(createAnswerSpaceElement(8, true), afterId),
-    },
-    {
-      id: 'spacer',
-      label: m.spacer,
-      hint: m.spacerHint,
-      icon: layoutIcons.spacer,
-      run: (afterId) => addLayoutElement(createSpacerElement(), afterId),
-    },
-    {
-      id: 'divider',
-      label: m.divider,
-      hint: m.dividerHint,
-      icon: layoutIcons.divider,
-      run: (afterId) => addLayoutElement(createDividerElement(), afterId),
-    },
-    {
-      id: 'pageBreak',
-      label: m.pageBreak,
-      hint: m.pageBreakHint,
-      icon: layoutIcons.pageBreak,
-      run: (afterId) => addLayoutElement(createPageBreakElement(), afterId),
-    },
-  ];
-
-  /*
-   * Withhold what this paper cannot contain.
-   *
-   * An MCQ paper's candidate answers on a separate machine-read sheet, so ruled lines,
-   * dotted answer space and fill-to-page all describe a page it does not have; it also
-   * runs as one unbroken sequence, so a section marker would restart numbering it never
-   * restarts. A Question-Answer Book has its own dotted answer space at the reference's
-   * pitch, so the worksheet's 24pt ruled lines are a second, disagreeing rhythm.
-   *
-   * Withheld rather than disabled: a dead row in a menu reads as a bug, while a menu
-   * that simply does not offer the thing reads as a tool that knows what it is making
-   * (§ `documentShape`). The elements every paper does carry — heading, note, divider,
-   * page break, blank space — are untouched.
-   */
-  const shape = documentShape(worksheet);
-  const offeredLayout = layoutEntries.filter((entry) => {
-    // The two fill variants are the same element kind under different starting values.
-    const kind = (entry.id === 'answerSpaceFill' ? 'answerSpace' : entry.id) as LayoutElement['kind'];
-    return offersLayoutKind(shape, kind);
-  });
+  const tableEntry = offeredLayout.find((entry) => entry.pickTable);
 
   const groups: Array<{
     id: Group;
@@ -373,7 +211,7 @@ export function AddRail() {
           key={active.id}
           role="menu"
           aria-label={active.title}
-          className="absolute left-[76px] top-2 w-[260px] origin-top-left animate-pop-in rounded-2xl border border-line bg-surface-raised p-2 shadow-2xl"
+          className="absolute left-[76px] top-2 max-h-[calc(100%-1rem)] w-[260px] origin-top-left animate-pop-in overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface-raised p-2 shadow-2xl"
         >
           {/* The destination, stated before the click rather than discovered after it.
               Two lines: what is being added, then where it goes — the second is the one
@@ -397,28 +235,91 @@ export function AddRail() {
               m.insertsAtEnd
             )}
           </p>
-          {active.entries.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                entry.run(afterId);
-                setOpen(undefined);
-              }}
-              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 ease-out-soft hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-            >
-              <span className="shrink-0 text-ink-subtle">{entry.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-ink">
-                  {entry.label}
-                </span>
-                {entry.hint && <span className="block truncate text-[11px] text-ink-subtle">{entry.hint}</span>}
-              </span>
-            </button>
-          ))}
+          {pickingTable && active.id === 'layout' ? (
+            <div className="px-1 pb-1">
+              <button
+                type="button"
+                onClick={() => setPickingTable(false)}
+                className="mb-1 cursor-pointer rounded-md px-1.5 py-1 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                ‹ {m.back}
+              </button>
+              <TableSizePicker
+                onDismiss={() => setOpen(undefined)}
+                onPick={(rows, columns) => {
+                  tableEntry?.pickTable?.(rows, columns, afterId);
+                  setOpen(undefined);
+                }}
+              />
+            </div>
+          ) : (
+            active.entries.map((entry) => (
+              <div key={entry.id}>
+                <EntryButton
+                  entry={entry}
+                  expanded={entry.choices ? expanded === entry.id : undefined}
+                  onClick={() => {
+                    if (entry.choices) setExpanded(expanded === entry.id ? undefined : entry.id);
+                    else if (entry.pickTable) setPickingTable(true);
+                    else {
+                      entry.run?.(afterId);
+                      setOpen(undefined);
+                    }
+                  }}
+                />
+                {entry.choices && expanded === entry.id && (
+                  <div className="ml-5 border-l border-line pl-1">
+                    {entry.choices.map((choice) => (
+                      <EntryButton
+                        key={choice.id}
+                        entry={choice}
+                        onClick={() => {
+                          choice.run?.(afterId);
+                          setOpen(undefined);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
         </div>
       )}
+      <input
+        id={PICTURE_INPUT}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        className="hidden"
+        data-print-hide
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Cleared straight away so the same file can be picked again.
+          event.target.value = '';
+          if (!file) return;
+          const at = event.target.dataset.insertAfter;
+          void imageBlockFromFile(file).then((block) => insertBlockAtAnchor(block, at));
+        }}
+      />
     </div>
+  );
+}
+
+function EntryButton({ entry, expanded, onClick }: { entry: Entry; expanded?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      aria-expanded={expanded}
+      aria-haspopup={entry.pickTable ? 'dialog' : entry.choices ? 'menu' : undefined}
+      onClick={onClick}
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 ease-out-soft hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+    >
+      <span className="shrink-0 text-ink-subtle">{entry.icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium text-ink">{entry.label}</span>
+        {entry.hint && <span className="block truncate text-[11px] text-ink-subtle">{entry.hint}</span>}
+      </span>
+    </button>
   );
 }

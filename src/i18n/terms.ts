@@ -49,6 +49,9 @@ export const STANDARD_TRANSLATIONS: Readonly<Record<string, string>> = {
   Worksheet: '工作紙',
   'New worksheet': '新增工作紙',
   'Question bank': '題庫',
+  // 題型 is the teacher's pattern within a sub-topic, never MCQ / LQ (docs/design/question-types-ux.md).
+  '題型 (question pattern)': '題型',
+  'Question type': '題目類型',
   Graphs: '圖表庫',
   'Library (start screen)': '資源庫',
   Template: '範本',
@@ -90,7 +93,7 @@ export const STANDARD_TRANSLATIONS: Readonly<Record<string, string>> = {
   Page: '頁',
   Question: '題目',
   'Part (of a question)': '分題',
-  Stem: '題幹',
+  'Question text': '題幹',
   Marks: '分',
   Answer: '答案',
   'Answer key': '評卷參考',
@@ -144,6 +147,8 @@ export const STANDARD_TRANSLATIONS: Readonly<Record<string, string>> = {
   'Answer space': '答題空間',
   'Double-click': '按兩下',
   'Tick (a checkbox)': '剔選',
+  Screenshot: '截圖',
+  Clipboard: '剪貼簿',
 };
 
 /**

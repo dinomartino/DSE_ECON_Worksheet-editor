@@ -2,10 +2,10 @@
 
 Just want to try a build without releasing? See [`docs/DESKTOP-PREVIEW.md`](./docs/DESKTOP-PREVIEW.md).
 
-The web app deploys from `main` on Vercel and needs nothing here — which is why work
-happens on `develop` and reaches `main` only at release time (see CLAUDE.md). This file is about the
-macOS and Windows builds, which ship from a git tag through GitHub Releases and update
-themselves from the same release.
+A release is the macOS and Windows builds, which ship from a git tag through GitHub
+Releases and update themselves from the same release. Work happens on `develop` and reaches
+`main` only at release time (see AGENTS.md). Nothing here deploys the web app, and agents
+never deploy the editor to Vercel or check a Vercel deploy (AGENTS.md).
 
 ## One-time setup
 
@@ -52,16 +52,20 @@ maintainer.
 
 ## Cutting a release
 
-Day-to-day work lives on `develop`; `main` is what teachers get, and every push to it
-deploys the web app. A release starts by bringing `develop` into `main`:
+Day-to-day work lives on `develop`; `main` is what teachers get, and releases are
+tagged on it. Never switch branches in the shared main checkout (`AGENTS.md`):
+release from your own worktree on `main`, and start by bringing `develop` into it:
 
 ```bash
-git switch main && git pull
-git merge --ff-only develop          # or merge a develop → main pull request
+git fetch && git worktree add --detach .claude/worktrees/release-vX.Y.Z origin/main
+cd .claude/worktrees/release-vX.Y.Z && ln -s ../../../node_modules
+git merge --ff-only origin/develop   # or merge a develop → main pull request
 ```
 
-Then tag on `main` as below, and afterwards `git switch develop && git merge main` so
-the version bump reaches `develop`.
+Then tag as below; `HEAD` is detached, so every push names its target
+(`git push --follow-tags origin HEAD:main`). Afterwards bring the version bump into
+`develop`: `git fetch && git switch --detach origin/develop && git merge origin/main &&
+git push origin HEAD:develop`.
 
 `package.json` is the single source of truth for the version. `npm version` runs
 `scripts/sync-version.mjs`, which writes the same version into
@@ -76,9 +80,9 @@ the release body is copied from it. `scripts/release-notes.mjs` refuses (exit 1)
 that version has no section or **Unreleased** still has entries.
 
 ```bash
-npm run typecheck && npm test        # green before tagging
+npm run typecheck && npm run test:full   # the full lane (isolated, every table whole) is the release gate
 npm version patch                    # or: minor | major
-git push --follow-tags
+git push --follow-tags origin HEAD:main
 ```
 
 The tag triggers `.github/workflows/release.yml`: three builds (macOS arm64, macOS x64,
@@ -93,11 +97,19 @@ gh release edit vX.Y.Z --draft=false --latest --notes-file /tmp/notes.md
 "Release" means the whole sequence including this step; a release instruction is
 already the sign-off on the version.
 
+**What a release hides.** (A plain build made from `main` hides the own-key ✦ AI too: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, read as `buildChannel.ts:MAIN_BUILD`, k-0666.) The rules-only checks stay (k-0693): the toolbar's door reads **Check** and lists only `assist/paused.ts:RELEASE_VERBS` (the EDB term check), and the import review keeps Check import without its ✦ AI row. The Release workflow builds with `NEXT_PUBLIC_RELEASE_BUILD=1`
+(`src/platform/buildChannel.ts`), and nothing else sets it: a feature that is built and on
+`develop` but not shipped hides itself in that build and shows in every other one (`npm run
+dev`, CI, a desktop preview). Today that is the Question studio (k-0499): the release has no
+Library row for it, and its CHANGELOG line is held back (`docs/design/question-studio.md` §
+The trial switch). Nothing to flip at release time; to ship the studio, follow that section
+before tagging.
+
 ### Beta
 
 ```bash
 npm version prerelease --preid beta  # → v1.3.0-beta.1
-git push --follow-tags
+git push --follow-tags origin HEAD:main
 ```
 
 A hyphenated tag is published as a *prerelease*. The updater endpoint is
@@ -137,6 +149,14 @@ the app, press Restart now, and expect `/Applications/Econ Studio.app` and no
 `Econ Worksheet.app`. A Dock icon usually follows the rename; if it shows a question
 mark, drag Econ Studio back into the Dock.
 
+`latest.json` must list six platforms (`darwin-x86_64`, `darwin-aarch64`, `windows-x86_64`, each
+also as `-app` / `-nsis`). The three jobs each merge their entry into the draft's copy, so jobs
+that finish together can overwrite one another: v0.9.1's draft listed only `darwin-aarch64`. Then
+rebuild it from the draft's own `.sig` files (each platform's `signature` is its `.sig` file's text,
+`url` its asset under `releases/download/vX.Y.Z/`), check each against the updater `pubkey` in
+`src-tauri/tauri.conf.json` (minisign: Ed25519 over the file's BLAKE2b-512), and
+`gh release upload vX.Y.Z latest.json --clobber` before publishing.
+
 No `latest.json`, or a missing `.sig`, means the signing secrets were absent — installed
 apps will not update. Fix the secrets and re-run the workflow rather than publishing.
 
@@ -161,7 +181,7 @@ So a rollback is a **new, higher version** containing the revert:
 
 ```bash
 git revert <bad commit>
-npm version patch && git push --follow-tags
+npm version patch && git push --follow-tags origin HEAD:main   # in the release worktree
 ```
 
 Also unpublish (or delete) the bad release so `latest.json` stops pointing at it, and

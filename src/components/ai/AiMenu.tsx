@@ -14,10 +14,14 @@ import { useMessages } from '@/i18n/language';
 import { useAiStatus } from '@/settings/aiSettings';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { isWholeSet, useSetPapers } from '@/components/editor/setMembers';
+import { CreditEstimate } from './CreditEstimate';
 import { countLabel, highlighted, menuGroups, stepFor, stepHighlight, type MenuGroup, type MenuStep } from './aiMenuModel';
 import { AI_UI_MESSAGES } from './messages';
 import { ProviderFooter } from './ProviderFooter';
 import { SetupCard } from './SetupCard';
+import { isImeKeydown } from '@/components/ui/ime';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 
 export const AI_MENU_WIDTH = 360;
 /** Opened by ⌘J (no anchor): centred, just under the toolbar. */
@@ -64,9 +68,12 @@ export function AiMenuPopover({ open }: { open: AiMenuOpen }) {
     inList.current = step.kind === 'list';
   }, [step]);
 
+  // The set's papers, for Check coverage for the whole set (k-0489).
+  const set = useSetPapers();
+  const paperSet = useMemo(() => (set && isWholeSet(set) ? { name: set.name, papers: set.papers } : undefined), [set]);
   const ctx: VerbContext = useMemo(
-    () => ({ worksheet, mode, scope: open.scope, scopeLabel: open.scopeLabel }),
-    [worksheet, mode, open.scope, open.scopeLabel],
+    () => ({ worksheet, mode, scope: open.scope, scopeLabel: open.scopeLabel, ...(paperSet ? { paperSet } : {}) }),
+    [worksheet, mode, open.scope, open.scopeLabel, paperSet],
   );
   const groups = useMemo(() => menuGroups(ctx, query), [ctx, query]);
   const current = highlighted(groups, active, open.preselect);
@@ -139,13 +146,14 @@ export function AiMenuPopover({ open }: { open: AiMenuOpen }) {
             autoFocus
             type="text"
             value={query}
-            placeholder={m.searchPlaceholder}
-            aria-label={m.searchLabel}
+            placeholder={OWN_KEY_AI_ENABLED ? m.searchPlaceholder : m.checksSearch}
+            aria-label={OWN_KEY_AI_ENABLED ? m.searchLabel : m.checksSearchLabel}
             onChange={(event) => {
               setQuery(event.target.value);
               setActive(undefined);
             }}
             onKeyDown={(event) => {
+              if (isImeKeydown(event.nativeEvent)) return;
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 setActive(stepHighlight(groups, current, event.key === 'ArrowDown' ? 1 : -1));
@@ -167,13 +175,16 @@ export function AiMenuPopover({ open }: { open: AiMenuOpen }) {
           onHover={setActive}
           onChoose={choose}
         />
-        <ProviderFooter
-          status={status}
-          onSettings={() => {
-            close();
-            useAppDialogs.getState().openSettings({ section: 'ai' });
-          }}
-        />
+        {/* A release build's checks-only menu has no provider to show (k-0693). */}
+        {OWN_KEY_AI_ENABLED && (
+          <ProviderFooter
+            status={status}
+            onSettings={() => {
+              close();
+              useAppDialogs.getState().openSettings({ section: 'ai' });
+            }}
+          />
+        )}
       </>
     );
   }
@@ -182,7 +193,7 @@ export function AiMenuPopover({ open }: { open: AiMenuOpen }) {
     <div
       ref={ref}
       role="dialog"
-      aria-label={m.aiTools}
+      aria-label={OWN_KEY_AI_ENABLED ? m.aiTools : m.checksMenu}
       data-print-hide
       className="fixed z-[70] flex max-h-[min(34rem,calc(100vh-1rem))] animate-pop-in flex-col overflow-hidden rounded-xl border border-line bg-surface-raised text-ink shadow-2xl"
       style={{ width: AI_MENU_WIDTH, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden' }}
@@ -213,12 +224,12 @@ function VerbList({
   if (groups.length === 0) {
     return (
       <p className="px-3 py-4 text-[13px] text-ink-muted">
-        {query.trim() ? m.noMatch(query.trim()) : m.nothingToDo}
+        {query.trim() ? (OWN_KEY_AI_ENABLED ? m.noMatch : m.checksNoMatch)(query.trim()) : m.nothingToDo}
       </p>
     );
   }
   return (
-    <div role="menu" aria-label={m.aiActions} className="scroll-slim min-h-0 flex-1 overflow-y-auto p-1">
+    <div role="menu" aria-label={OWN_KEY_AI_ENABLED ? m.aiActions : m.checksMenu} className="scroll-slim min-h-0 flex-1 overflow-y-auto p-1">
       {groups.map((group, index) => (
         <div key={group.group} className={index > 0 ? 'mt-1 border-t border-line pt-1' : ''}>
           <div className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-medium text-ink-subtle">{group.heading}</div>
@@ -244,13 +255,21 @@ function VerbList({
               >
                 <span className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  {!verb.needsKey && (
+                  {/* "free" sets a check apart from the paid AI; a checks-only menu has nothing to set it apart from. */}
+                  {!verb.needsKey && OWN_KEY_AI_ENABLED && (
                     <span className="shrink-0 rounded bg-ok-soft px-1 text-[10px] font-medium text-ok">{m.free}</span>
                   )}
                   {count && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{count}</span>}
                   {verb.input && <ChevronRightIcon size={13} className="text-ink-subtle" />}
                 </span>
                 {sends && <span className="mt-0.5 block text-[11px] leading-snug text-ink-muted">{sends}</span>}
+                {/* Said on the row, not only as a tooltip: a touch screen shows no tooltips (k-0687). */}
+                {!runnable && availability.disabledReason && (
+                  <span data-reason className="mt-0.5 block text-[11px] leading-snug text-ink-muted">
+                    {availability.disabledReason}
+                  </span>
+                )}
+                {on && verb.needsKey !== false && verb.estimate && <CreditEstimate job={verb.estimate(ctx)} className="mt-0.5" />}
               </button>
             );
           })}

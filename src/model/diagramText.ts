@@ -54,6 +54,10 @@ export function mapDiagramTexts(d: Diagram, fn: TextFn): Diagram {
           labelBelow: opt(`flow/arrow:${a.id}/below`, a.labelBelow),
         }),
       ),
+      key: d.flow.key && patch(d.flow.key, {
+        dashed: opt('flow/key/dashed', d.flow.key.dashed),
+        solid: opt('flow/key/solid', d.flow.key.solid),
+      }),
     }),
     forum: d.forum && patch(d.forum, {
       bubbles: each(d.forum.bubbles, (b) =>
@@ -62,6 +66,23 @@ export function mapDiagramTexts(d: Diagram, fn: TextFn): Diagram {
           text: fn(`forum/bubble:${b.id}/text`, b.text, 'bubble'),
         }),
       ),
+    }),
+    stakeholder: d.stakeholder && patch(d.stakeholder, {
+      issue: d.stakeholder.issue && fn('stakeholder/issue', d.stakeholder.issue, 'flowNode'),
+      stakeholders: each(d.stakeholder.stakeholders, (s) =>
+        patch(s, {
+          label: fn(`stakeholder/box:${s.id}/label`, s.label, 'speaker'),
+          view: fn(`stakeholder/box:${s.id}/view`, s.view, 'bubble'),
+        }),
+      ),
+    }),
+    chart: d.chart && patch(d.chart, {
+      categories: Array.isArray(d.chart.categories)
+        ? mapSame(d.chart.categories, (c, i) => fn(`chart/category:${i}`, c, 'tickLabel'))
+        : d.chart.categories,
+      series: each(d.chart.series, (s) => patch(s, { label: fn(`chart/series:${s.id}/label`, s.label, 'diagramLabel') })),
+      yTitle: d.chart.yTitle && fn('chart/yTitle', d.chart.yTitle, 'axisTitle'),
+      xTitle: d.chart.xTitle && fn('chart/xTitle', d.chart.xTitle, 'axisTitle'),
     }),
   });
 }

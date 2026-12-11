@@ -7,9 +7,12 @@ import {
   curve,
   eq,
   finish,
+  frontier,
   newId,
+  pin,
   point,
   sub,
+  sym,
   upright,
   type DiagramTemplate,
   type DiagramTemplateGroup,
@@ -81,18 +84,14 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
     build: () => {
       const ad = curve([[0.1, 0.78], [0.82, 0.18]], bi('AD', 'AD'));
       const sras = curve([[0.1, 0.18], [0.82, 0.78]], bi('SRAS', 'SRAS'));
-      // The vertical LRAS, labelled at the top; E₀ where all three meet.
+      // The vertical LRAS, labelled at the top; E₀ where all three meet. LRAS marks
+      // full-employment output, so its tick is Yf, as in every other LRAS template.
       const lras = upright(0.46, bi('LRAS', 'LRAS'), 0.94);
       return finish(
-        axes(bi('Output level', '產出水平'), AXIS.priceLevel, {
+        axes(AXIS.realOutput, AXIS.priceLevel, {
+          x: { title: AXIS.realOutput, ticks: [{ id: newId(), at: 0.46, label: sub('Y', 'f') }] },
           curves: [ad, sras, lras],
-          points: [
-            point(0.46, 0.48, undefined, {
-              dropTo: ['x'],
-              xTickLabel: sub('Y', '1'),
-              anchor: { cross: [ad.id, sras.id] },
-            }),
-          ],
+          points: [point(0.46, 0.48, undefined, { anchor: { cross: [ad.id, sras.id] } })],
         }),
       );
     },
@@ -103,8 +102,8 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
     name: bi('Money market', '貨幣市場'),
     hint: bi('Vertical money supply against a downward money demand.', '垂直貨幣供應與向下傾斜的貨幣需求。'),
     build: () => {
-      const ms = upright(0.44, sub('MS', '0'), 0.9);
-      const md = curve([[0.06, 0.74], [0.9, 0.24]], sub('MD', '0'));
+      const ms = upright(0.44, sym('Ms'), 0.9);
+      const md = curve([[0.06, 0.74], [0.9, 0.24]], sym('Md'));
       return finish(
         axes(AXIS.money, AXIS.interest, {
           curves: [ms, md],
@@ -133,7 +132,8 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
     name: bi('Tax schedule', '稅項圖'),
     hint: bi('A single line against income, for progressive / proportional questions.', '單一線對應收入，用於累進／比例稅題目。'),
     build: () =>
-      axes(bi('Taxable income ($)', '應課稅收入 ($)'), bi('Tax rate (%)', '稅率（%）'), {
+      // Two lines: on one, the title runs into the axis arrowhead.
+      axes(bi('Taxable\nincome ($)', '應課稅收入 ($)'), bi('Tax rate (%)', '稅率（%）'), {
         curves: [curve([[0.0, 0.1], [0.86, 0.86]])],
       }),
   },
@@ -172,19 +172,20 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
     group: 'electives',
     name: bi('Production possibility curve', '生產可能曲線'),
     hint: bi('A concave PPC with a point on, inside and outside it.', '凹向原點的 PPC，附曲線上、內、外的點。'),
-    build: () =>
-      axes(bi('Good X', '物品X'), bi('Good Y', '物品Y'), {
-        curves: [
-          curve([[0.06, 0.9], [0.34, 0.82], [0.62, 0.62], [0.82, 0.12]], undefined, {
-            shape: 'curved',
-          }),
-        ],
-        points: [
-          point(0.34, 0.82, bi('A', 'A'), { labelSide: 'upRight' }),
-          point(0.3, 0.4, bi('B', 'B')),
-          point(0.78, 0.72, bi('C', 'C')),
-        ],
-      }),
+    // Meets both axes, as the marking schemes draw it; A slides along it.
+    build: () => {
+      const ppc = curve(frontier(0.8, 0.86), undefined, { shape: 'curved' });
+      return finish(
+        axes(bi('Good X', '物品X'), bi('Good Y', '物品Y'), {
+          curves: [ppc],
+          points: [
+            pin({ on: ppc.id, x: { x: 0.38, y: 0 } }, [ppc], bi('A', 'A'), { labelSide: 'upRight' }),
+            point(0.3, 0.4, bi('B', 'B')),
+            point(0.74, 0.72, bi('C', 'C')),
+          ],
+        }),
+      );
+    },
   },
   {
     id: 'flow',
@@ -225,6 +226,84 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
               to: hotels,
               labelBelow: bi('Bread ($18 000)', '麵包（$18 000）'),
             },
+          ],
+        },
+      };
+    },
+  },
+  {
+    id: 'circular-flow',
+    group: 'data',
+    name: bi('Circular flow', '經濟活動的循環流程'),
+    hint: bi(
+      'Households and firms, real flows solid and money flows dashed, with a key.',
+      '住戶與廠商：實質流程用實線，貨幣流程用虛線，附圖例。',
+    ),
+    // The two-sector loop the papers draw (HKDSE 2026 P1 Q5): two loops over the top and
+    // two underneath, inner first (`route`, k-0588), the money flows dashed, and the key.
+    // Invented wording: the paper letters its flows "Flow X", "Flow Y".
+    build: () => {
+      const households = newId();
+      const firms = newId();
+      return {
+        x: {},
+        y: {},
+        curves: [],
+        points: [],
+        labels: [],
+        arrows: [],
+        flow: {
+          nodes: [
+            { id: households, label: bi('Households', '住戶'), col: 0, row: 0 },
+            { id: firms, label: bi('Firms', '廠商'), col: 1, row: 0 },
+          ],
+          arrows: [
+            { id: newId(), from: households, to: firms, route: 'above', label: bi('factor services', '生產要素服務') },
+            { id: newId(), from: firms, to: households, route: 'above', dashed: true, label: bi('factor incomes', '生產要素收入') },
+            { id: newId(), from: firms, to: households, route: 'below', labelBelow: bi('goods and services', '物品和服務') },
+            { id: newId(), from: households, to: firms, route: 'below', dashed: true, labelBelow: bi('consumption expenditure', '消費開支') },
+          ],
+          key: { dashed: bi('Money flow', '貨幣流程'), solid: bi('Real flow', '實質流程') },
+        },
+      };
+    },
+  },
+  {
+    id: 'production-stages',
+    group: 'data',
+    name: bi('Production stages', '生產層次'),
+    hint: bi(
+      'Primary, secondary and tertiary production in a triangle, joined by pairs of arrows.',
+      '一級、二級及三級生產排成三角形，以成對箭嘴連接。',
+    ),
+    // The triangle of HKDSE 2014 P1 Q10 and 2024 P1 Q6: the grid layout puts primary
+    // production over the gap between the other two (k-0588), and each link is a pair of
+    // one-way arrows drawn side by side. The letters are the teacher's to choose.
+    build: () => {
+      const primary = newId();
+      const secondary = newId();
+      const tertiary = newId();
+      return {
+        x: {},
+        y: {},
+        curves: [],
+        points: [],
+        labels: [],
+        arrows: [],
+        flow: {
+          layout: 'grid',
+          nodes: [
+            { id: primary, label: bi('Primary\nproduction', '一級生產'), col: 1, row: 0 },
+            { id: secondary, label: bi('Secondary\nproduction', '二級生產'), col: 0, row: 1 },
+            { id: tertiary, label: bi('Tertiary\nproduction', '三級生產'), col: 2, row: 1 },
+          ],
+          arrows: [
+            { id: newId(), from: secondary, to: primary, label: bi('X', 'X') },
+            { id: newId(), from: primary, to: secondary },
+            { id: newId(), from: primary, to: tertiary, label: bi('Y', 'Y') },
+            { id: newId(), from: tertiary, to: primary },
+            { id: newId(), from: secondary, to: tertiary },
+            { id: newId(), from: tertiary, to: secondary },
           ],
         },
       };
@@ -294,6 +373,111 @@ const ORIGINAL_TEMPLATES: DiagramTemplate[] = [
             ),
           },
         ],
+      },
+    }),
+  },
+  {
+    id: 'stakeholders',
+    group: 'data',
+    name: bi('Stakeholders', '持份者'),
+    hint: bi(
+      'An issue in the middle, with the stakeholders it affects and their views around it.',
+      '議題置中，四周是受影響的持份者及其意見。',
+    ),
+    // `stakeholder` makes this a stakeholder diagram (k-0469); invented wording.
+    build: () => ({
+      x: {},
+      y: {},
+      curves: [],
+      points: [],
+      labels: [],
+      arrows: [],
+      stakeholder: {
+        issue: bi('Raising the statutory minimum wage', '調高法定最低工資'),
+        stakeholders: [
+          {
+            id: newId(),
+            label: bi('Low-paid workers', '低薪工人'),
+            view: bi('Our income will rise.', '我們的收入會增加。'),
+          },
+          {
+            id: newId(),
+            label: bi('Employers', '僱主'),
+            view: bi('Our wage costs will go up.', '我們的工資成本會上升。'),
+          },
+          {
+            id: newId(),
+            label: bi('Consumers', '消費者'),
+            view: bi('Some prices may rise.', '部分物價或會上升。'),
+          },
+          {
+            id: newId(),
+            label: bi('The government', '政府'),
+            view: bi('Fewer people may need welfare.', '需要福利援助的人或會減少。'),
+          },
+        ],
+      },
+    }),
+  },
+  {
+    id: 'bar-chart',
+    group: 'data',
+    name: bi('Bar chart', '棒形圖'),
+    hint: bi(
+      'Bars from a small table of figures, side by side for each category.',
+      '由簡單數據表繪成的棒形，每個類別並排顯示。',
+    ),
+    // `chart` makes this a data chart (k-0474); invented figures, one below zero so the
+    // baseline shows how a fall or deficit is drawn.
+    build: () => ({
+      x: {},
+      y: {},
+      curves: [],
+      points: [],
+      labels: [],
+      arrows: [],
+      chart: {
+        kind: 'bar',
+        categories: [bi('2022', '2022'), bi('2023', '2023'), bi('2024', '2024'), bi('2025', '2025')],
+        series: [
+          { id: newId(), label: bi('Country A', 'A國'), values: [2.1, -1.5, 3.2, 2.6] },
+          { id: newId(), label: bi('Country B', 'B國'), values: [1.4, 0.8, 2.0, 2.9] },
+        ],
+        yTitle: bi('Real GDP growth rate (%)', '實質本地生產總值增長率（%）'),
+        xTitle: bi('Year', '年份'),
+      },
+    }),
+  },
+  {
+    id: 'line-chart',
+    group: 'data',
+    name: bi('Line graph', '折線圖'),
+    hint: bi(
+      'Lines with markers from a small table of figures, one line per series.',
+      '由簡單數據表繪成的折線，每個數列一條線。',
+    ),
+    // `chart` makes this a data chart (k-0474); invented figures.
+    build: () => ({
+      x: {},
+      y: {},
+      curves: [],
+      points: [],
+      labels: [],
+      arrows: [],
+      chart: {
+        kind: 'line',
+        categories: [
+          bi('2024 Q1', '2024年第一季'),
+          bi('2024 Q2', '2024年第二季'),
+          bi('2024 Q3', '2024年第三季'),
+          bi('2024 Q4', '2024年第四季'),
+          bi('2025 Q1', '2025年第一季'),
+        ],
+        series: [
+          { id: newId(), label: bi('Retail industry', '零售業'), values: [4.8, 5.6, 6.3, 6.9, 7.1] },
+          { id: newId(), label: bi('All industries', '所有行業'), values: [3.1, 3.4, 3.8, 4.0, 4.1] },
+        ],
+        yTitle: bi('Unemployment rate (%)', '失業率（%）'),
       },
     }),
   },

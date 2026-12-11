@@ -6,7 +6,8 @@ import type { SlotKind } from '@/model/textSlots';
 import type { RichText } from '@/model/types';
 import { loadGlossary } from '@/glossary/load';
 import { fakeGlossary } from './fakeGlossary';
-import { announcedSleep, runTranslation, translateOne, writesFor } from './run';
+import { announcedSleep, repairNotesFor, runTranslation, translateOne, writesFor } from './run';
+import { aiErrorInfo } from '@/ai/errors';
 import { payloadOf, reply, scriptedClient } from './testKit';
 import type { Chunk, Direction, RunDeps, RunProgress, TranslationJob, TranslationPlan } from './types';
 
@@ -74,17 +75,17 @@ describe('runTranslation', () => {
   it('sends a missing multi-word term to the repair pass with the right fix note', async () => {
     const plan = planOf([{ jobs: [{ key: 't1', source: 'Explain why market failure occurs.' }, { key: 't2', source: 'Explain.' }] }]);
     const client = scriptedClient([
-      reply([['t1', '解釋為什麼會出現市場問題。'], ['t2', '解釋。']]),
-      reply([['t1', '解釋為什麼會出現市場失效。']]),
+      reply([['t1', '解釋為甚麼會出現市場問題。'], ['t2', '解釋。']]),
+      reply([['t1', '解釋為甚麼會出現市場失效。']]),
     ]);
     const outcome = await run(plan, depsFor(client));
     const repair = payloadOf(client.requests[1]);
     expect(repair.task).toBe('repair');
     expect(repair.groups[0].items).toEqual([expect.objectContaining({
-      key: 't1', previous: '解釋為什麼會出現市場問題。', fix: ['Use “市場失效” for “market failure”.'],
+      key: 't1', previous: '解釋為甚麼會出現市場問題。', fix: ['Use “市場失效” for “market failure”.'],
     })]);
     expect(client.requests[1].system).toContain('changes only what the fix notes ask');
-    expect(outcome.results.get('t1')).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '解釋為什麼會出現市場失效。' }] });
+    expect(outcome.results.get('t1')).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '解釋為甚麼會出現市場失效。' }] });
     expect(outcome.results.get('t2')).toMatchObject({ status: 'ready', passes: 1 });
   });
 
@@ -103,9 +104,9 @@ describe('runTranslation', () => {
   it('keeps the better of the two passes', async () => {
     const plan = planOf([{ jobs: [{ key: 't1', source: 'Explain why market failure occurs.' }] }]);
     // Pass 2 fixes the term but loses a full stop into a derived label: pass 1 stays.
-    const client = scriptedClient([reply([['t1', '解釋為什麼會出現市場問題。']]), reply([['t1', '(a)解釋為什麼會出現市場失效。']])]);
+    const client = scriptedClient([reply([['t1', '解釋為甚麼會出現市場問題。']]), reply([['t1', '(a)解釋為甚麼會出現市場失效。']])]);
     const result = (await run(plan, depsFor(client))).results.get('t1')!;
-    expect(result).toMatchObject({ status: 'flagged', passes: 2, runs: [{ text: '解釋為什麼會出現市場問題。' }] });
+    expect(result).toMatchObject({ status: 'flagged', passes: 2, runs: [{ text: '解釋為甚麼會出現市場問題。' }] });
     expect(result.terms.map((t) => t.state)).toEqual(['missing']);
   });
 
@@ -242,7 +243,7 @@ describe('the result', () => {
 
   it('runs without a glossary: no pins, chips or auto-fix', async () => {
     const plan = planOf([{ jobs: [{ key: 't1', source: 'Explain why market failure occurs.' }] }]);
-    const client = scriptedClient([reply([['t1', '解釋為什麼會出現市場失靈。']])]);
+    const client = scriptedClient([reply([['t1', '解釋為甚麼會出現市場失靈。']])]);
     const outcome = await run(plan, depsFor(client, false));
     expect(payloadOf(client.requests[0]).glossary).toEqual([]);
     expect(outcome.results.get('t1')).toMatchObject({ status: 'ready', terms: [], fixes: [] });
@@ -293,5 +294,24 @@ describe('translateOne', () => {
     const failing = await translateOne({ en: [{ text: 'Explain.' }], zh: [] }, 'toZh', { kind: 'part' },
       depsFor(scriptedClient([fatal])), new AbortController().signal);
     expect(failing).toMatchObject({ status: 'failed', error: { kind: 'region' } });
+  });
+});
+
+describe('no paid repeat after a hosted timeout (k-0521 F10)', () => {
+  const pass = (provider: 'mentor' | 'deepseek', kind: 'timeout' | 'server') => ({
+    output: '',
+    issues: [],
+    terms: [],
+    fixes: [],
+    error: aiErrorInfo(kind, provider),
+  });
+
+  it('a Mentor call the editor stopped waiting for is not asked again (Mentor may still charge it)', () => {
+    expect(repairNotesFor(pass('mentor', 'timeout'))).toBeNull();
+  });
+
+  it('an own key still gets its repair pass after a timeout, and Mentor after other failures', () => {
+    expect(repairNotesFor(pass('deepseek', 'timeout'))).not.toBeNull();
+    expect(repairNotesFor(pass('mentor', 'server'))).not.toBeNull();
   });
 });

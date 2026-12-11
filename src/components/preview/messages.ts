@@ -13,12 +13,24 @@ export const FORMAT_TOOLBAR_MESSAGES = defineMessages({
   subscriptTitle: { en: 'Subscript (S₁)', zh: '下標（S₁）' },
   superscript: { en: 'Superscript', zh: '上標' },
   superscriptTitle: { en: 'Superscript (m²)', zh: '上標（m²）' },
+  fraction: { en: 'Fraction', zh: '分數' },
+  fractionTitle: { en: 'Insert a fraction (numerator over denominator)', zh: '插入分數（分子在上、分母在下）' },
   insertBlank: { en: 'Insert blank', zh: '插入填充空位' },
   insertBlankTitle: { en: 'Insert a fill-in blank', zh: '插入填充空位' },
+  insertTab: { en: 'Insert tab', zh: '插入定位字元' },
+  insertTabTitle: {
+    en: 'Insert a tab (in a table, Tab moves to the next cell)',
+    zh: '插入定位字元（表格中按 Tab 會移到下一格）',
+  },
+  tabStops: { en: 'Tab stops', zh: '定位點' },
+  tabStopsTitle: { en: 'Show the ruler and tab stops', zh: '顯示尺規及定位點' },
+  tabStopsDialog: { en: 'Tab stops…', zh: '定位點…' },
   alignLeft: { en: 'Align left', zh: '靠左對齊' },
   alignCentre: { en: 'Align centre', zh: '置中對齊' },
   alignRight: { en: 'Align right', zh: '靠右對齊' },
   justify: { en: 'Justify', zh: '左右對齊' },
+  justifyOptions: { en: "Justify this question's options", zh: '此題選項左右對齊' },
+  justifyStatements: { en: "Justify this question's statements", zh: '此題陳述左右對齊' },
   textColour: { en: 'Text colour', zh: '文字顏色' },
   colourDefault: { en: 'Default colour', zh: '預設顏色' },
   red: { en: 'Red', zh: '紅色' },
@@ -55,6 +67,7 @@ export const PREVIEW_MESSAGES = defineMessages({
   targetSchemeAlternative: { en: 'Alternative answer', zh: '其他答案' },
   targetSchemeLevel: { en: 'Level descriptor', zh: '等級描述' },
   targetSchemeEc: { en: 'EC descriptor', zh: '有效溝通描述' },
+  targetSchemeHeading: { en: 'Scheme heading', zh: '評分標題' },
   targetTextElement: { en: 'Text element', zh: '文字元素' },
   targetSourceLabel: { en: 'Source label', zh: '資料標籤' },
   targetSourceFootnote: { en: 'Source footnote', zh: '資料註腳' },
@@ -62,6 +75,7 @@ export const PREVIEW_MESSAGES = defineMessages({
   targetLabelRow: { en: 'Label row', zh: '標籤列' },
   targetCoverLine: { en: 'Cover line', zh: '封面文字行' },
   targetCoverField: { en: 'Cover field', zh: '封面欄位' },
+  cellsSelected: { en: (n: number) => `Table · ${n} cells`, zh: (n: number) => `表格 · ${n} 格` },
   selectedText: { en: (target: string) => `${target} · selected text`, zh: (target: string) => `${target} · 已選文字` },
 
   // The drag chip.
@@ -69,7 +83,7 @@ export const PREVIEW_MESSAGES = defineMessages({
   layoutText: { en: 'Text', zh: '文字' },
   layoutSpacer: { en: 'Blank space', zh: '空白' },
   layoutDivider: { en: 'Divider', zh: '分隔線' },
-  layoutPageBreak: { en: 'New page', zh: '新頁' },
+  layoutPageBreak: { en: 'Page break', zh: '分頁' },
   layoutAnswerLines: { en: 'Answer lines', zh: '答題線' },
   layoutAnswerSpace: { en: 'Answer space', zh: '答題空間' },
   layoutPartHeader: { en: 'Part header', zh: '分部標題' },
@@ -82,9 +96,9 @@ export const PREVIEW_MESSAGES = defineMessages({
   item: { en: 'Item', zh: '項目' },
 
   // Empty fields (never printed).
-  addEnglishLong: { en: 'Double-click to add English', zh: '按兩下以加入英文' },
+  addEnglishLong: { en: 'Click to add English', zh: '按一下以加入英文' },
   addEnglishShort: { en: 'Add English', zh: '加入英文' },
-  addChineseLong: { en: 'Double-click to add 中文', zh: '按兩下以加入中文' },
+  addChineseLong: { en: 'Click to add 中文', zh: '按一下以加入中文' },
   addChineseShort: { en: 'Add 中文', zh: '加入中文' },
 
   // Hover chrome.
@@ -118,6 +132,7 @@ export const PREVIEW_MESSAGES = defineMessages({
     zh: '加入第一條題目，或從左邊的側欄選取。',
   },
   fromBank: { en: 'From 題庫…', zh: '從題庫…' },
+  openSample: { en: 'Open a sample paper', zh: '開啟示例試卷' },
   dropHere: { en: 'Drop here to place on this page', zh: '放到此頁' },
   newPage: { en: 'New page', zh: '新頁' },
   newPageHint: { en: 'Drag a question here, or add one below · 新頁', zh: '把題目拖到這裏，或在下方新增' },
@@ -125,6 +140,14 @@ export const PREVIEW_MESSAGES = defineMessages({
     en: 'This page is empty. It will still appear in the exported document.',
     zh: '此頁是空白的，匯出後仍會保留。',
   },
+
+  // The marker of a page break the teacher inserted (k-0818), in the gap above the sheet it opens.
+  pageBreakMarker: { en: 'Page break', zh: '分頁' },
+  pageBreakSelect: {
+    en: 'Page break. Select it, then press Delete to remove it',
+    zh: '分頁。選取後按 Delete 鍵移除',
+  },
+  pageBreakRemove: { en: 'Remove page break', zh: '移除分頁' },
 
   // Right-click menu.
   pageActions: { en: 'Page actions', zh: '頁面操作' },
@@ -137,14 +160,23 @@ export const PREVIEW_MESSAGES = defineMessages({
   deleteColumn: { en: 'Delete column', zh: '刪除欄' },
   cell: { en: 'Cell', zh: '儲存格' },
   splitCell: { en: 'Split merged cell', zh: '取消合併儲存格' },
+  mergeCells: { en: 'Merge cells', zh: '合併儲存格' },
   mergeRight: { en: 'Merge with cell to the right', zh: '與右方儲存格合併' },
   mergeBelow: { en: 'Merge with cell below', zh: '與下方儲存格合併' },
   editDrawing: { en: 'Edit drawing', zh: '編輯繪圖' },
   deleteFigure: { en: 'Delete figure', zh: '刪除圖像' },
+  tableGroup: { en: 'Table', zh: '表格' },
+  selectTable: { en: 'Select table', zh: '選取表格' },
+  deleteTable: { en: 'Delete table', zh: '刪除表格' },
+  repeatHeading: {
+    en: (n: number) => (n === 1 ? 'Repeat row 1 on each page' : `Repeat rows 1–${n} on each page`),
+    zh: (n: number) => (n === 1 ? '在每頁重複第 1 列' : `在每頁重複第 1–${n} 列`),
+  },
+  stopRepeatHeading: { en: 'Stop repeating heading rows', zh: '停止重複標題列' },
   insertBelowTable: { en: 'Insert below the table', zh: '在表格下方插入' },
   insertBelow: { en: 'Insert below', zh: '在下方插入' },
   paragraph: { en: 'Paragraph', zh: '段落' },
-  table33: { en: 'Table (3 × 3)', zh: '表格（3 × 3）' },
+  tableSized: { en: 'Table…', zh: '表格…' },
   image: { en: 'Image…', zh: '圖片…' },
   diagramBlank: { en: 'Diagram (blank axes)', zh: '圖表（空白座標軸）' },
   sourcePanel: { en: 'Source panel', zh: '資料框' },
@@ -198,6 +230,8 @@ export const PREVIEW_HANDLE_MESSAGES = defineMessages({
   unitName: { en: (unit: string) => unit, zh: (unit: string) => (unit === 'line' || unit === 'lines' ? '行' : unit) },
   dragLines: { en: 'Drag to add or remove lines', zh: '拖曳以增減答題線' },
   fillsPage: { en: ' · fills the page', zh: ' · 已填滿頁面' },
+  graphLargest: { en: ' · largest', zh: ' · 已達上限' },
+  dragGraph: { en: 'Drag to change the height', zh: '拖曳以調整高度' },
   resizeColumn: { en: (n: number) => `Drag to resize column ${n}`, zh: (n: number) => `拖曳以調整第 ${n} 欄的寬度` },
   resizeEdge: {
     en: (side: 'left' | 'right') => `Drag to resize the table's ${side} edge`,
@@ -206,7 +240,7 @@ export const PREVIEW_HANDLE_MESSAGES = defineMessages({
   resizeRow: { en: (n: number) => `Drag to resize row ${n}`, zh: (n: number) => `拖曳以調整第 ${n} 列的高度` },
   editChinese: { en: 'Edit 中文 text', zh: '編輯中文文字' },
   editEnglish: { en: 'Edit English text', zh: '編輯英文文字' },
-  addText: { en: 'Double-click to add text', zh: '按兩下以加入文字' },
+  addText: { en: 'Click to type', zh: '按一下即可輸入' },
 });
 
 /** The hover chips around a table. */
@@ -229,4 +263,65 @@ export const TABLE_CONTROLS_MESSAGES = defineMessages({
   insertRowBelow: { en: 'Insert row below', zh: '在下方插入列' },
   deleteRowN: { en: (n: number) => `Delete row ${n}`, zh: (n: number) => `刪除第 ${n} 列` },
   deleteRow: { en: 'Delete this row', zh: '刪除此列' },
+});
+
+/** The ruler and Tab stops panel under the format bar (`TabRuler`). */
+export const TAB_RULER_MESSAGES = defineMessages({
+  ruler: { en: 'Ruler', zh: '尺規' },
+  rulerHint: {
+    en: 'Click to add a tab stop. Drag one to move it, or drag it off to remove it.',
+    zh: '按一下加入定位點。拖曳可移動，拖離尺規即可移除。',
+  },
+  tabType: { en: 'Tab type: click to change', zh: '定位點類型：按一下切換' },
+  left: { en: 'Left', zh: '靠左' },
+  center: { en: 'Centre', zh: '置中' },
+  right: { en: 'Right', zh: '靠右' },
+  decimal: { en: 'Decimal', zh: '小數點' },
+  leader: { en: 'Leader', zh: '前置字元' },
+  leaderNone: { en: 'None', zh: '無' },
+  dot: { en: 'Dots ……', zh: '點線 ……' },
+  hyphen: { en: 'Dashes ----', zh: '虛線 ----' },
+  underscore: { en: 'Line ____', zh: '底線 ____' },
+  stopAt: {
+    en: (align: string, cm: string) => `${align} tab stop at ${cm} cm`,
+    zh: (align: string, cm: string) => `${align}定位點，${cm} cm`,
+  },
+  position: { en: 'Position (cm)', zh: '位置（cm）' },
+  alignment: { en: 'Alignment', zh: '對齊方式' },
+  remove: { en: 'Remove tab stop', zh: '移除定位點' },
+  set: { en: 'Set', zh: '設定' },
+  clearAll: { en: 'Clear all', zh: '全部清除' },
+  noStops: { en: 'No tab stops yet: tabs go to the default stops.', zh: '未有定位點：定位字元會移到預設定位點。' },
+  defaultStops: {
+    en: (cm: string) => `Default stops every ${cm} cm`,
+    zh: (cm: string) => `預設定位點：每 ${cm} cm`,
+  },
+  dialog: { en: 'Tab stops…', zh: '定位點…' },
+  presets: { en: 'Quick layouts', zh: '快速版面' },
+  rightText: { en: 'Text to the right margin', zh: '文字靠右邊界' },
+  rightTextHint: { en: 'Type Tab before "(3 marks)" or a source line', zh: '在「(3 marks)」或出處前按 Tab' },
+  answerLine: { en: 'Answer line to the margin', zh: '答題線至邊界' },
+  answerLineHint: { en: 'A line from the text to the right margin', zh: '由文字畫線至右邊界' },
+  nameLine: { en: 'Name / Class / No. line', zh: '姓名／班別／學號行' },
+  nameLineHint: { en: 'Three ruled fields across the line', zh: '橫跨一行的三個填寫欄' },
+});
+
+/** The fraction dialog (k-0479, GitHub #8): numerator and denominator, each rich text. */
+export const FRACTION_DIALOG_MESSAGES = defineMessages({
+  insertTitle: { en: 'Insert fraction', zh: '插入分數' },
+  editTitle: { en: 'Edit fraction', zh: '編輯分數' },
+  numerator: { en: 'Numerator (top)', zh: '分子（上）' },
+  denominator: { en: 'Denominator (bottom)', zh: '分母（下）' },
+  preview: { en: 'Preview', zh: '預覽' },
+  hint: {
+    en: (sub: string, sup: string) =>
+      `For Q₁, type Q1, select the 1 (or put the cursor just after it) and press X₂ or ${sub}. X² or ${sup} raises it.`,
+    zh: (sub: string, sup: string) =>
+      `要打 Q₁：先打 Q1，選取 1（或把游標放在它後面），再按 X₂ 或 ${sub}。按 X² 或 ${sup} 則變上標。`,
+  },
+  insert: { en: 'Insert', zh: '插入' },
+  update: { en: 'Update', zh: '更新' },
+  remove: { en: 'Remove fraction', zh: '移除分數' },
+  cancel: { en: 'Cancel', zh: '取消' },
+  empty: { en: 'Type a numerator and a denominator.', zh: '請輸入分子和分母。' },
 });

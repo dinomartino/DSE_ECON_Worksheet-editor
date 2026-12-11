@@ -25,10 +25,29 @@ export interface WorksheetSummary {
   questionCount?: number;
   hasCover?: boolean;
   /**
+   * The paper's total marks as `worksheetMarks` derives it (only the best n of an "answer
+   * any n" section), recorded at save beside `questionCount` for the same reason. A cache,
+   * never a source of truth: the document's own marks are, and every save rewrites it.
+   * Absent on a row an earlier build wrote (shown as nothing until that document is next
+   * saved) or when the derivation failed; read it through `cardMarks` (dashboard.ts).
+   */
+  totalMarks?: number;
+  /**
    * `Worksheet.kind` as stored: 'bank' for a question bank, or a later build's kind passed
    * through. Absent = a paper; read it as `=== 'bank'`.
    */
   kind?: 'bank' | (string & {});
+  /**
+   * The paper's set (`Worksheet.paperSet`, k-0299) as the document stores it: written from
+   * row revision 3. Read it through `summarySet` (`storage/paperSets.ts`): the index is
+   * validated per row, and an older build passes the field through untouched.
+   */
+  set?: { id: string; name: string };
+  /**
+   * Which exam paper this is (`setRoleOf`): only Paper 1s and Paper 2s may join a set.
+   * Absent = not an exam paper (or a row before revision 3, repaired on the next list).
+   */
+  paper?: 'paper1' | 'paper2' | (string & {});
   /**
    * The row's revision (§ INDEX_ROW_REV in summaries.ts). Absent on a row v0.5.0 or
    * earlier wrote: that row's missing `kind` is read from the document, once.
@@ -42,10 +61,32 @@ export interface TrashedSummary extends WorksheetSummary {
   deletedAt: string;
 }
 
+/**
+ * What `adopt` must find stored for the id first: `{ place, hash }` (the content hash the sync
+ * engine computes, `sha256(stringifyWorksheet(…))`, of the live or the trashed document), or
+ * `null` for nothing at all.
+ */
+export type AdoptExpect = { place: 'live' | 'trash'; hash: string } | null;
+
+/** `strict`: reject when the library cannot be read, instead of answering an empty list. */
+export interface ListOptions {
+  strict?: boolean;
+}
+
 export interface WorksheetStore {
-  list(): Promise<WorksheetSummary[]>;
+  list(options?: ListOptions): Promise<WorksheetSummary[]>;
   load(id: string): Promise<Worksheet | undefined>;
   save(worksheet: Worksheet): Promise<void>;
+  /**
+   * Write a document the sync engine downloaded: `save`, except it may replace a newer
+   * build's document — but never with an older schema (§ `adoptRefused`, which throws
+   * `NewerDocumentError`). Announced with `origin: 'sync'`. With `expect`, the stored state
+   * is checked first, with no other write of this store in between: anything else and
+   * nothing is written, resolving `'changed'`.
+   */
+  adopt(worksheet: Worksheet, expect?: AdoptExpect): Promise<void | 'changed'>;
+  /** A trashed document's content (`load` reads only live ones on desktop). */
+  loadTrashed(id: string): Promise<Worksheet | undefined>;
   /** Give a saved document a new name, without opening it. Never touches its title. */
   rename(id: string, name: string): Promise<void>;
   /** Delete for good, bypassing Trash. Also drops a row naming a document that is gone. */
@@ -56,7 +97,7 @@ export interface WorksheetStore {
    * Trashed documents, most recently deleted first. Purges anything past the retention
    * window on the way out — lazily, so no timer has to be running when it expires.
    */
-  listTrash(): Promise<TrashedSummary[]>;
+  listTrash(options?: ListOptions): Promise<TrashedSummary[]>;
   /**
    * Back into `list()`. Resolves to the id it is live under — a fresh one if that id is
    * live again already (never overwritten) — or `undefined` if nothing was there.

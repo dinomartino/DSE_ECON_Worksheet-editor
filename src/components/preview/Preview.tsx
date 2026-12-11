@@ -1,10 +1,13 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
+import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
+import { QuestionTopMarks } from "./QuestionTopMarks";
+import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
+import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BAND_ROW_TWIPS,
   bandsHeight,
-  bandsOverflow,
   bandsShouldRender,
   contentWidth,
   headerFooterOffsets,
@@ -32,15 +35,13 @@ import { TableGridControls } from "./TableGridControls";
 import { sheetStackMargin } from "./sheetStack";
 import { zonesOf, type ZoneName } from "@/model/bands";
 import { bandFieldPrintText, mirrorBilingualEdit } from "@/model/bandSegments";
-import { COVER_PANEL } from "@/model/cover";
+import { COVER_GRID, COVER_PANEL } from "@/model/cover";
 import {
   describeDelete,
   editTargetKey,
   findFigureBlock,
   findTableBlock,
   insideSourceBody,
-  isAnswerDiagram,
-  isFormattable,
   sourceCountAround,
   targetLayoutElementId,
   targetQuestionId,
@@ -55,7 +56,6 @@ import {
 import { imageBlockFromFile } from "@/export/imageImport";
 import { worksheetMarks } from "@/model/marks";
 import {
-  commonRunFormat,
   emptyBiText,
   marksAnchorRuns,
   plain,
@@ -72,9 +72,10 @@ import type {
   OutputMode,
   PageFurniture,
   PageSetup,
-  RunFormat,
+  RichText,
   TableAlign,
   TextFormat,
+  Watermark,
   Worksheet,
 } from "@/model/types";
 import {
@@ -93,22 +94,39 @@ import {
   mergeDown,
   mergeRight,
   unmerge,
+  withHeaderRows,
 } from "@/model/table";
+import {
+  fillCells,
+  gridFromClipboard,
+  rangeToClipboard,
+  type TextGrid,
+} from "@/model/tableClipboard";
 import { isModalLayerOpen } from "@/components/ui/modalLayer";
+import { offerPastedQuestions, pastePicture } from "@/components/editor/pasteActions";
+import { fitScale as fitToColumn } from "@/components/editor/columns";
 import { useWorksheetStore, type BandScope } from "@/store/worksheetStore";
+import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
 import { diagramNodeSvg } from "@/render/diagramPage";
-import { AnswerGraphView } from "./AnswerGraphView";
+import {
+  AnswerGraphOnPage,
+  answerGraphKey,
+  type AnswerGraphPageControls,
+} from "./AnswerGraphView";
 import {
   BLANK_LINE_PT,
+  type CoverGridRender,
   type CoverRenderNode,
   type EditTarget,
   type NodeStyle,
   type RenderNode,
+  type SchemeAddress,
   type TableNode,
   type TextNode,
+  bandCellPageText,
   trailLabel,
 } from "@/render/ir";
-import { renderWorksheet, type RenderedItem } from "@/render/worksheet";
+import { renderWorksheet, type RenderedItem, type RenderedQuestion } from "@/render/worksheet";
 import { listQuestionTypes, requireQuestionType } from "@/registry";
 import {
   computeNumbering,
@@ -150,7 +168,10 @@ import {
   PlusIcon,
   StructuredIcon,
 } from "@/components/ui/icons";
-import { BandEditor, BandTrailText, bandFieldStyle, withPageNumber, type BandTrail } from "./BandEditor";
+import { BandEditor, BandTrailText, SheetPageContext, bandFieldStyle, withPageNumber, type BandTrail } from "./BandEditor";
+import { hasTab, TAB_ATTR, useTabLayout } from "./tabLayout";
+import type { TabPreset } from "@/model/tabStops";
+import { BAND_FIELD_SEPARATOR, BAND_ZONE_CLASS, BandRowFrame, headerZonesPrinting } from "./bandRow";
 
 /**
  * What an editable row of zones needs from its host.
@@ -182,15 +203,23 @@ export interface BandEditingHandlers {
     onClear: () => void;
   };
 }
-import { ContextDock } from "./ContextBar";
-import { FormatToolbar } from "./FormatToolbar";
+import { mergeSweep } from "./ContextBar";
+import { PageFormatBars, useCellRange, useFractionDialog } from "./PageFormatBars";
+import { useEditorClick } from "./editorClick";
 import {
   PageContextMenu,
   type PageMenuGroup,
   type PageMenuItem,
   type PageMenuPayload,
 } from "./PageContextMenu";
-import { InlineEditable, type TextSelection } from "./InlineEditable";
+import {
+  InlineEditable,
+  OPEN_FIELD_EVENT,
+  type ArrowDirection,
+  type TextSelection,
+} from "./InlineEditable";
+import { useFieldReveal } from "./fieldReveal";
+import { spacedLineTwips } from "@/render/lineBox";
 import { ResizableBlock } from "./ResizableBlock";
 import { ResizableRows } from "./ResizableRows";
 import { MIN_ANSWER_LINES, MIN_SPACER_PT } from "@/model/flow";
@@ -205,6 +234,7 @@ import {
   marqueeBounds,
   marqueeCatches,
   packPages,
+  pageStarts as pageStartsOf,
   placementKey,
   resolveFillCounts,
   // Aliased: `Fragment` is React's own name in a .tsx file, and the paginator's piece of
@@ -212,11 +242,19 @@ import {
   type Fragment as ItemFragment,
   type PackItem,
   type PageComposition,
+  type PageStart,
 } from "./pagination";
+import { keptTogetherOf, startsSheetOf } from "./flowFlags";
+import { bodyEntries, joinedRows, pageNodes } from "./pageNodes";
 import { PAGE_AI_ITEM, pageAiScope } from "@/components/translate/translateMenu";
 import { collectTexts, slotsForTarget } from "@/model/textWalk";
 import { openAi } from "@/assist/menuStore";
 import { scopeFromSelection } from "@/assist/scope";
+import { coverWatermark, sheetWatermarks, watermarkOf, withCoverWatermark, withSheetWatermark, withCenteredPlacement, withFittedPlacement, isFitted } from "@/model/watermark";
+import { SheetWatermarkToggle, WatermarkAdjuster, WatermarkLayer } from "./WatermarkLayer";
+import { PageBreakMarker, counterScale } from "./PageBreakMarker";
+import { isPanelOnlyDiagram } from "@/model/diagram";
+import { answerColourStyle } from "@/model/answerColour";
 
 // Re-exported so the page rail keeps importing the type from the component that
 // publishes it, rather than having to know pagination is factored out.
@@ -265,19 +303,59 @@ const LQ_LINE_ADVANCE_PX = LQ_LINE_PITCH_PX + LQ_LINE_SPACE_BEFORE_PX;
 /** How much one drag step changes a spacer. Points are too fine to drag one at a time. */
 const SPACER_STEP_PT = 6;
 
-function runSpans(runs: BiText["en"], key: string) {
-  return runs.map((runItem, index) => {
+/**
+ * A line's text with each typed tab as its own `[data-tab]` span, which `layoutTabs`
+ * sizes to Word's gap. Without one the text is returned as it is, so a document with no
+ * tabs renders the very DOM it always did.
+ */
+function tabbedLine(line: string): React.ReactNode {
+  if (!line.includes("\t")) return line;
+  return line.split("\t").map((piece, index) => (
+    <Fragment key={index}>
+      {index > 0 && <span {...{ [TAB_ATTR]: "" }}>{"\t"}</span>}
+      {piece}
+    </Fragment>
+  ));
+}
+
+/** The runs of one side, with their tabs laid out (`useTabLayout`). */
+function TabScope({ children }: { children: React.ReactNode }) {
+  const ref = useTabLayout<HTMLSpanElement>();
+  return <span ref={ref}>{children}</span>;
+}
+
+function runSpans(runs: BiText["en"], key: string): React.JSX.Element[] {
+  // A stacked fraction (k-0479) draws its two parts with this same function, so Q₁ in a
+  // numerator renders exactly as Q₁ does in a stem. A field without one renders the very
+  // DOM it always did.
+  if (hasFraction(runs)) {
+    return textSegments(runs).flatMap((segment, index) =>
+      segment.kind === "runs"
+        ? plainRunSpans(segment.runs, `${key}-s${index}`)
+        : [
+            <span key={`${key}-f${index}`} className="econ-fraction" data-fraction="">
+              <span className="econ-fraction-num">{plainRunSpans(segment.num, `${key}-f${index}n`)}</span>
+              <span className="econ-fraction-den">{plainRunSpans(segment.den, `${key}-f${index}d`)}</span>
+            </span>,
+          ],
+    );
+  }
+  return plainRunSpans(runs, key);
+}
+
+function plainRunSpans(runs: BiText["en"], key: string): React.JSX.Element[] {
+  const spans = runs.map((runItem, index) => {
     // A hard line break (Shift+Enter, stored as `\n`) becomes a real <br/>. Rendered
     // as raw text it would collapse to a space, exactly as it does in Word and in the
     // clipboard HTML — the page has to agree with what exports.
     const lines = runLines(runItem.text);
     let content: React.ReactNode =
       lines.length === 1
-        ? runItem.text
+        ? tabbedLine(runItem.text)
         : lines.map((line, lineIndex) => (
             <Fragment key={lineIndex}>
               {lineIndex > 0 && <br />}
-              {line}
+              {tabbedLine(line)}
             </Fragment>
           ));
     if (runItem.bold) content = <strong>{content}</strong>;
@@ -310,6 +388,15 @@ function runSpans(runs: BiText["en"], key: string) {
       </span>
     );
   });
+  return hasTab(runs) ? [<TabScope key={`${key}-tabs`}>{spans}</TabScope>] : spans;
+}
+
+/** Whether `text` prints nothing in `language`, as `biTextRuns` trims it for the `.docx`. */
+function printsNothing(text: BiText | undefined, language: LanguageMode): boolean {
+  if (!text) return true;
+  const en = plain(text.en).trim().length === 0;
+  const zh = plain(text.zh).trim().length === 0;
+  return language === "en" ? en : language === "zh" ? zh : en && zh;
 }
 
 /**
@@ -325,8 +412,16 @@ function richNodes(
   language: LanguageMode,
   edit?: EditTarget,
   ctx?: EditContext,
-  /** Tab handler, supplied only by table cells so a table walks like Word's. */
-  onTab?: (backwards: boolean) => boolean,
+  /**
+   * Supplied only by table cells, so a table walks and types like Word's: Tab between
+   * cells, arrows out at the text's edge, one click to type, Enter a new line
+   * (`InlineEditable.cell`).
+   */
+  cellNav?: {
+    onTab: (backwards: boolean) => boolean;
+    onArrowOut: (direction: ArrowDirection) => boolean;
+    onPasteGrid?: (grid: TextGrid, side: "en" | "zh") => boolean;
+  },
   /**
    * Render empty sides with a **short** prompt (a table cell cannot absorb a
    * sentence — the long prompt wrapped and changed the measured row height). The
@@ -351,6 +446,12 @@ function richNodes(
   quietPrompt?: boolean,
   /** Single-side call whose side prints nothing: its prompt floats (§ `floating`). */
   floatSide?: boolean,
+  /**
+   * An answer field nobody is working in (u-mezw): its empty sides show nothing at all,
+   * as they print. An in-flow side keeps its line with an invisible filler, a floating
+   * side is left out; the prompt comes back once the field is engaged (§ `answerField`).
+   */
+  silent?: boolean,
 ) {
   if (!text) return null;
 
@@ -375,7 +476,25 @@ function richNodes(
         keepEditing={ctx.keepEditing}
         fillWidth={compactPlaceholder || fillWidth}
         quietPlaceholder={quietPrompt && !compactPlaceholder}
-        onTab={onTab}
+        onTab={cellNav?.onTab}
+        cell={
+          cellNav
+            ? { onArrowOut: cellNav.onArrowOut, onPasteGrid: cellNav.onPasteGrid }
+            : undefined
+        }
+        // Word's Enter and Backspace between paragraphs and options (k-0200, § `onEnter`).
+        fieldKey={editTargetKey(edit)}
+        onEnter={ctx.onFieldEnter && !cellNav ? (range) => ctx.onFieldEnter!(edit, sideKey, range) : undefined}
+        onJoin={ctx.onFieldJoin && !cellNav ? (direction) => ctx.onFieldJoin!(edit, sideKey, direction) : undefined}
+        enterBreaksLine={Boolean(ctx.onFieldEnter) && !cellNav && (ctx.enterBreaksLine ?? enterBreaksLine)(edit)}
+        // A paste that reads as questions is offered as questions; a picture is inserted (k-0201).
+        onPasted={
+          cellNav
+            ? undefined
+            : ({ html, text, before, side }) => offerPastedQuestions({ html, text }, { target: edit, side, before })
+        }
+        onPastePicture={(file) => void pastePicture(file, edit)}
+        onOpenFraction={ctx.onOpenFraction ? (range) => ctx.onOpenFraction!(edit, sideKey, range) : undefined}
       >
         {rendered}
       </InlineEditable>
@@ -386,10 +505,9 @@ function richNodes(
    * The prompt each empty side shows. A cell takes the compact form for the reason
    * `compactPlaceholder` records: the long one wraps and changes the row's height.
    *
-   * A middle dot rather than a truncated sentence — it reads as "there is a field
-   * here", fits the narrowest figure column at any font size, and cannot be mistaken
-   * for content the way an abbreviated instruction ("Add English…") could in a figure
-   * column. A quiet field's short prompt is safe: it is grey and sits beside its marker.
+   * A cell shows no text at all (u-heh2: the middle dot is gone) — it looks as it
+   * prints; the hover tint and focus ring mark it as a field. A quiet field's short
+   * prompt is safe: it is grey and sits beside its marker.
    */
   const pm = resolveMessages(PREVIEW_MESSAGES, uiLanguage());
   /** A floating prompt sits beside text, so it takes the short form (long one as its title). */
@@ -398,10 +516,14 @@ function richNodes(
       sideKey === "en"
         ? [pm.addEnglishLong, pm.addEnglishShort]
         : [pm.addChineseLong, pm.addChineseShort];
-    return compactPlaceholder ? "·" : quietPrompt || floating ? short : long;
+    if (silent) return "\u200B";
+    // A cell shows no prompt: a zero-width space holds the line so the empty cell keeps
+    // its height and stays a click target (u-heh2).
+    return compactPlaceholder ? "\u200B" : quietPrompt || floating ? short : long;
   };
 
   if (language === "en" || language === "zh") {
+    if (silent && floatSide) return null;
     return editable(language, prompt(language, floatSide), floatSide);
   }
 
@@ -435,7 +557,7 @@ function richNodes(
   return (
     <>
       {editable(shown, prompt(shown))}
-      {!widthFilled && editable(floated, prompt(floated, true), true)}
+      {!widthFilled && !silent && editable(floated, prompt(floated, true), true)}
     </>
   );
 }
@@ -450,6 +572,7 @@ function segmentNodes(
   language: LanguageMode,
   ctx: EditContext,
   quietPrompt: boolean,
+  silent = false,
 ) {
   /*
    * A side that prints nothing (no pieces, or every piece empty) opens no line: only its
@@ -469,7 +592,7 @@ function segmentNodes(
             <Fragment key={`${key}-${index}`}>
               {"runs" in segment
                 ? runSpans(segment.runs, `${key}-${index}`)
-                : richNodes(segment.value, key, segment.edit, ctx, undefined, undefined, false, quietPrompt, float)}
+                : richNodes(segment.value, key, segment.edit, ctx, undefined, undefined, false, quietPrompt, float, silent)}
             </Fragment>
           ),
         )}
@@ -505,7 +628,7 @@ function segmentNodes(
 /*
  * Only the text that stands for a whole item (a stem, heading, note, title) keeps the
  * full blue prompt. Everything that hangs under a question's stem is quiet (short, grey)
- * so an empty question still reads as its shape; table cells keep their own "·".
+ * so an empty question still reads as its shape; table cells show no prompt.
  */
 const QUIET_PROMPT_STYLES: ReadonlySet<NodeStyle> = new Set<NodeStyle>([
   "MCQ Option",
@@ -528,6 +651,12 @@ const QUIET_PROMPT_STYLES: ReadonlySet<NodeStyle> = new Set<NodeStyle>([
  * wrong place. Font size and leading come from `.paper`, which pins both to the exported
  * values; only the size *deltas* (title, headings, captions) are named here.
  */
+/** The sheet's answer colour (`answerColourStyle` sets the variable on each sheet), as CSS. */
+const ANSWER_COLOUR_VAR = "var(--answer-colour, #4a30c2)";
+/** An answer's table: the frame and every cell rule in the answer colour, over the slate default. */
+const ANSWER_TABLE_CLASS =
+  "!border-[color:var(--answer-colour,#4a30c2)] [&_td]:!border-[color:var(--answer-colour,#4a30c2)]";
+
 const STYLE_CLASS: Record<string, string> = {
   "Worksheet Title": "text-center font-bold paper-line-16",
   Instructions: "italic",
@@ -564,16 +693,15 @@ const STYLE_CLASS: Record<string, string> = {
   "Table Caption": "text-center italic paper-line-10",
   "Image Caption": "text-center italic paper-line-10",
   Answer: "font-bold text-red-700 dark:text-red-400",
-  "Marking Scheme": "text-[#4a30c2] ml-4",
+  // The document's answer colour (`model/answerColour.ts`), set on each sheet as `--answer-colour`.
+  "Marking Scheme": "text-[color:var(--answer-colour,#4a30c2)] ml-4",
   Body: "",
 };
 
+/** Shown once in bilingual mode, in English (§ `marksRuns` in the .docx exporter). */
 function marksLabel(marks: number, language: LanguageMode): string {
   const en = `(${marks} ${marks === 1 ? "mark" : "marks"})`;
-  const zh = `（${marks}分）`;
-  if (language === "en") return en;
-  if (language === "zh") return zh;
-  return `${en} ${zh}`;
+  return language === "zh" ? `（${marks}分）` : en;
 }
 
 /**
@@ -594,16 +722,29 @@ function MarksTrail({
   label,
   blankLines,
   column = false,
+  tabbed = false,
+  boldLine = false,
+  ownLine = false,
 }: {
   /** "(4 marks)", or a scheme's `trail` (§ `TextNode.trail`) — the same placement. */
   label: string;
   blankLines: number;
+  /**
+   * The line it anchors to holds a typed tab. Word sets the label behind a tab of its
+   * own, and a tab is a place the line may break: text the typed tab pushed to the
+   * margin stays there and only the label moves down (§ `layoutTabs`).
+   */
+  tabbed?: boolean;
   /**
    * The paragraph keeps a Marks column clear (`TextNode.marksColumn`, its right padding):
    * the label sits in that column on the paragraph's *first* line (HKEAA), so no line
    * reserves anything for it.
    */
   column?: boolean;
+  /** The line is bold: the label still prints at normal weight. */
+  boldLine?: boolean;
+  /** The IR put the label on a line of its own (`TextNode.trailOwnLine`): always the extra line. */
+  ownLine?: boolean;
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   /*
@@ -616,6 +757,10 @@ function MarksTrail({
   const [needsOwnLine, setNeedsOwnLine] = useState(false);
 
   useLayoutEffect(() => {
+    if (ownLine && !column) {
+      setNeedsOwnLine(true);
+      return;
+    }
     if (blankLines === 0 || column) {
       setNeedsOwnLine(false);
       return;
@@ -634,9 +779,10 @@ function MarksTrail({
      * would un-push after every push and loop.
      */
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT, {
-      // A floating prompt prints nothing, so it is not the line's last character.
+      // A floating prompt prints nothing, so it is not the line's last character; nor is
+      // an open field's caret line (`CARET_LINE_ATTR`), the blank line's zero-width space.
       acceptNode: (node) =>
-        node.parentElement?.closest('[data-marks-trail], [data-floating-prompt]')
+        node.parentElement?.closest('[data-marks-trail], [data-floating-prompt], [data-caret-line]')
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_ACCEPT,
     });
@@ -670,6 +816,7 @@ function MarksTrail({
         wrapping the (unbreakable \u2014 \u00a7 `marksText`) label at the same width.
       */}
       {needsOwnLine && <br aria-hidden />}
+      {tabbed && !column && <wbr />}
       {/*
         The reserve can only ride at the very end of the inline flow: the text is owned by
         a contenteditable (`InlineEditable`), and injecting a sibling inside it would put
@@ -693,6 +840,9 @@ function MarksTrail({
         ref={labelRef}
         className="absolute right-0 whitespace-nowrap"
         style={{
+          // A mark total is plain type whatever its line is (u-y3qh): the .docx writes
+          // it with no direct formatting, so a bold "Question 1" must not carry it bold.
+          ...(boldLine ? { fontWeight: "normal" } : undefined),
           /*
            * `bottom: 0` is the paragraph's last line \u2014 which is an *empty* one when the
            * text ends in hard breaks. Lifting by one line-height per trailing blank line
@@ -713,63 +863,6 @@ function MarksTrail({
       </span>
     </span>
   );
-}
-
-/**
- * What the docked format toolbar says it is acting on.
- *
- * The bar sits at the top of the column rather than beside its subject, so it has to
- * name it — a toolbar in a fixed place with no label leaves the user guessing which of
- * several selectable things it will change.
- */
-const TARGET_NAME: Record<EditTarget["kind"], TextKey<typeof PREVIEW_MESSAGES>> = {
-  worksheetTitle: "targetTitle",
-  worksheetInstructions: "targetInstructions",
-  answerKeyTitle: "targetKeyTitle",
-  answerKeySubtitle: "targetKeySubtitle",
-  blockText: "targetParagraph",
-  blockCaption: "targetCaption",
-  tableCell: "targetTableCell",
-  mcqOption: "targetOption",
-  mcqStatement: "targetStatement",
-  mcqExplanation: "targetExplanation",
-  mcqRationale: "targetRationale",
-  mcqProvenance: "targetSourceNote",
-  questionAnswer: "targetAnswer",
-  partAnswer: "targetAnswer",
-  subPartAnswer: "targetAnswer",
-  schemePoint: "targetSchemePoint",
-  schemeAlternative: "targetSchemeAlternative",
-  schemeLevel: "targetSchemeLevel",
-  schemeEc: "targetSchemeEc",
-  layoutText: "targetTextElement",
-  sourceLabel: "targetSourceLabel",
-  sourceFootnote: "targetSourceFootnote",
-  // One name for all five band lists — masthead, header, footer and their page-1
-  // variants — because a `bandField` target does not say which one it came from.
-  bandField: "targetField",
-  labelListCell: "targetLabelRow",
-  coverLine: "targetCoverLine",
-  coverField: "targetCoverField",
-};
-
-/**
- * A run's shared formatting, in the shape the toolbar already speaks.
- *
- * The bar reports and edits a `TextFormat` (an element's overrides); a selection carries
- * a `RunFormat`. The overlapping fields are the ones a range can actually carry — size,
- * colour, the three flags — so the adapter is a projection rather than a conversion, and
- * paragraph-level fields (alignment, spacing) simply have no run equivalent.
- */
-function runFormatToTextFormat(run: RunFormat): TextFormat {
-  return {
-    ...(run.fontSize !== undefined ? { fontSize: run.fontSize } : {}),
-    ...(run.color !== undefined ? { color: run.color } : {}),
-    ...(run.bold !== undefined ? { bold: run.bold } : {}),
-    ...(run.italic !== undefined ? { italic: run.italic } : {}),
-    ...(run.underline !== undefined ? { underline: run.underline } : {}),
-    ...(run.fonts !== undefined ? { fonts: run.fonts } : {}),
-  };
 }
 
 /**
@@ -814,8 +907,35 @@ export interface EditContext {
    */
   onEditKeepingSelection: EditHandler;
   onSelectElement: (target: EditTarget, side: "en" | "zh") => void;
+  /**
+   * Word's Enter in an open field (k-0200): the move to make once the field closes (a
+   * paragraph splits, an option hands over to the next), or `undefined` where Enter
+   * finishes the field. Absent on read-only and key-only paths.
+   */
+  onFieldEnter?: (
+    target: EditTarget,
+    side: "en" | "zh",
+    range: { start: number; end: number },
+  ) => (() => void) | undefined;
+  /**
+   * Whether Enter is a line break in `target` (`InlineEditable.enterBreaksLine`); absent
+   * reads `fieldEnter.ts:enterBreaksLine`. A view that lays a field out its own way says so.
+   */
+  enterBreaksLine?: (target: EditTarget) => boolean;
+  /** Word's Backspace at a paragraph's start / Delete at its end: join it to its neighbour. */
+  onFieldJoin?: (
+    target: EditTarget,
+    side: "en" | "zh",
+    direction: "backward" | "forward",
+  ) => (() => void) | undefined;
   onClearSelection: () => void;
   isSelected: (target: EditTarget, side: "en" | "zh") => boolean;
+  /**
+   * The field a panel row just asked the page to open (`editTargetKey`), before it is
+   * selected: an answer line that is drawn only while engaged needs to exist to be opened
+   * (§ `answerField`, `scrollPageTo`).
+   */
+  revealedTarget?: string;
   /**
    * The characters selected inside the field being edited, so the format toolbar can
    * act on a range rather than on the whole element (§ per-run formatting).
@@ -826,6 +946,8 @@ export interface EditContext {
    */
   textSelection?: TextSelection;
   onTextSelectionChange?: (selection: TextSelection | undefined) => void;
+  /** A tap on a stacked fraction in an open field: open it to edit (k-0479). */
+  onOpenFraction?: (target: EditTarget, side: "en" | "zh", range: { start: number; end: number }) => void;
   /** True while a toolbar click is in flight, so the field must not close on blur. */
   keepEditing?: boolean;
   /**
@@ -962,6 +1084,12 @@ export interface EditContext {
      */
     slackFor: (elementId: string) => number;
   };
+  /**
+   * Selecting and resizing a graph answer space (§ `AnswerGraphNode.owner`). Its own
+   * entry because it addresses a question leaf, not a layout element or a block, in
+   * whole 12pt lines. Absent on read-only paths, which keeps them free of handles.
+   */
+  answerGraph?: AnswerGraphPageControls;
 }
 
 /**
@@ -1019,6 +1147,50 @@ function formatStyle(format: TextFormat | undefined): React.CSSProperties {
   };
 }
 
+/**
+ * Answer editing shows what prints (u-mezw, "what you see is what you get"). An answer,
+ * a marking point, a scheme heading or a teacher's note that is empty prints nothing, so
+ * on the page it shows nothing either: no "Add English" prompt, and an `editOnly` line
+ * (an empty answer or point, kept only to be typed in) takes no room at all. Both come
+ * back while the field is engaged, as an empty table cell's editor does: selected on
+ * either side, or just asked for by a panel row (`EditContext.revealedTarget`).
+ */
+function answerField(node: { editOnly?: true; teacherOnly?: boolean; style: NodeStyle }): boolean {
+  return node.editOnly === true || node.teacherOnly === true || node.style === "Marking Scheme";
+}
+
+/** Whether any field of this paragraph or row cell is being worked in (§ `answerField`). */
+function engaged(
+  node: { edit?: EditTarget; segments?: TextNode["segments"] },
+  ctx: EditContext | undefined,
+): boolean {
+  if (!ctx) return false;
+  const targets = node.segments
+    ? [...node.segments.en, ...node.segments.zh].flatMap((segment) => ("edit" in segment ? [segment.edit] : []))
+    : node.edit
+      ? [node.edit]
+      : [];
+  return targets.some(
+    (target) =>
+      ctx.isSelected(target, "en") ||
+      ctx.isSelected(target, "zh") ||
+      (ctx.revealedTarget !== undefined && ctx.revealedTarget === editTargetKey(target)),
+  );
+}
+
+/**
+ * A click on a quiet answer line (§ `answerField`) that missed every field: its empty field
+ * shows no prompt to aim at, so the click opens it. Fields with words are clicked as ever.
+ */
+function openQuietField(event: React.MouseEvent<HTMLElement>): void {
+  const field = event.currentTarget.querySelector<HTMLElement>(
+    '[data-field-key][role="textbox"][data-empty-placeholder="true"]',
+  );
+  if (!field || (event.target as Element).closest?.('[data-field-key][role="textbox"]')) return;
+  event.stopPropagation();
+  field.dispatchEvent(new CustomEvent(OPEN_FIELD_EVENT, { detail: { at: "end" } }));
+}
+
 function TextNodeView({
   node,
   language,
@@ -1028,6 +1200,11 @@ function TextNodeView({
   language: LanguageMode;
   ctx?: EditContext;
 }) {
+  // An answer field shows what prints until it is engaged (§ `answerField`).
+  const active = engaged(node, ctx);
+  // A line made only to be typed in prints nothing, so until then it is not drawn.
+  if (node.editOnly && !active) return null;
+  const silent = Boolean(ctx) && answerField(node) && !active;
   // The document's own geometry when a ctx supplies it (the exam paper differs);
   // the default scheme otherwise (§ `listIndentScheme`).
   const indentMap = ctx?.listIndents ?? DEFAULT_INDENT_TWIPS;
@@ -1059,6 +1236,40 @@ function TextNodeView({
         ? trailLabel(node.trail, language)
         : "";
   const trailingBreakFiller = !trailText && trailingBlankLines(tailRuns) > 0;
+  /*
+   * The blank line a trailing hard break opens is the paragraph's, not its field's: the
+   * idle field ends with the words, and the line below is the filler's or the marks
+   * label's. A click there landed on no field, so the line could be seen but never
+   * reached to delete (k-0468). It opens the field at its end, which is that line.
+   */
+  const blankTail = trailText ? trailingBlankLines(marksAnchorRuns(node.text, language)) : trailingBlankLines(tailRuns);
+  const openAtBlankTail =
+    ctx && node.edit && blankTail > 0
+      ? (event: React.MouseEvent<HTMLParagraphElement>) => {
+          const fields = event.currentTarget.querySelectorAll<HTMLElement>('[data-field-key][role="textbox"]');
+          const field = fields[fields.length - 1];
+          if (!field || field.contains(event.target as Node)) return;
+          const rects = field.getClientRects();
+          const lastLine = rects[rects.length - 1];
+          if (!lastLine || event.clientY <= lastLine.bottom) return;
+          event.stopPropagation();
+          field.dispatchEvent(new CustomEvent(OPEN_FIELD_EVENT, { detail: { at: "end" } }));
+        }
+      : // A quiet empty answer field is a blank line, or nothing after "Level 1:", as it
+        // prints: a click anywhere on the line opens it (§ `openQuietField`).
+        silent
+        ? openQuietField
+        : undefined;
+  /*
+   * A text that prints nothing in this language still prints a paragraph in Word — the
+   * "1." or "A." line of a 中文-only stem in an English copy — and the marker is drawn
+   * out of flow, so without a filler the paragraph collapsed to nothing here. Editing, the
+   * field's "Add English" prompt holds that line; a measuring copy (the `.docx` breaks,
+   * the anonymised copy's preview) or a field-less paragraph has no prompt, and measured a
+   * line short of both the editor and the export (k-0263). A zero-width space, as an empty
+   * table cell has: it holds the line and prints nothing.
+   */
+  const emptyLineFiller = !trailText && !(ctx && node.edit) && printsNothing(node.text, language);
 
   return (
     <p
@@ -1068,10 +1279,24 @@ function TextNodeView({
       // rather than on the presence of `spaceBefore`: spacing a teacher authored is
       // theirs to keep, and must survive at the top of a page.
       data-gap-carrier={node.boundaryGap ? "" : undefined}
+      // Tab types a tab here (`RichTextEditable.tabInserts`), and its tabs go to these
+      // stops (`layoutTabs`). Only a text paragraph: an MC option or a band field is
+      // already laid out with tab stops of its own, so Tab keeps moving on there.
+      data-tab-host=""
+      data-tab-stops={node.format?.tabStops?.length ? JSON.stringify(node.format.tabStops) : undefined}
+      // The marks ride a right stop at the margin in the .docx (`textNodeXml`), and Word
+      // starts its default stops only after the last custom one: a typed tab here goes
+      // to that stop, so the page lays it out the same way.
+      data-tab-marks={
+        (node.marks !== undefined || trailText) && node.marksColumn === undefined ? "" : undefined
+      }
       // The page-side half of the panel-row link: a sidebar row naming this target
       // scrolls here (§ `scrollPageTo`). The panel's own controls carry the same key
       // as `data-edit-target`; a distinct attribute so neither query doubles.
       data-page-target={node.edit ? editTargetKey(node.edit) : undefined}
+      // A line only made to be typed in (an empty mark point) never reaches paper.
+      data-print-hide={node.editOnly ? "" : undefined}
+      onClick={openAtBlankTail}
       // The Word reflex: right-click offers this paragraph's own verbs. Only where an
       // edit target names it — derived text (marks totals, numbers) bubbles to the
       // question's box and gets the question's menu (§ `ItemBody`).
@@ -1103,6 +1328,12 @@ function TextNodeView({
           : undefined),
         // Applied last so a deliberate override beats the style default.
         ...formatStyle(node.format),
+        // The document's line spacing (k-0468): the very box the .docx states for this
+        // paragraph, from its style and size (§ `spacedLineTwips`), so the paginator
+        // measures the height Word prints.
+        ...(node.lineSpacing !== undefined
+          ? { lineHeight: `${spacedLineTwips(node.style, node.format?.fontSize, node.lineSpacing) / 20}pt` }
+          : undefined),
       }}
     >
       {listIndent && node.listRef && (
@@ -1123,7 +1354,7 @@ function TextNodeView({
         </span>
       )}
       {node.segments && ctx
-        ? segmentNodes(node.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style))
+        ? segmentNodes(node.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style), silent)
         : richNodes(
             node.text,
             language,
@@ -1141,7 +1372,10 @@ function TextNodeView({
              */
             node.edit?.kind === "sourceLabel" || node.edit?.kind === "sourceFootnote",
             QUIET_PROMPT_STYLES.has(node.style),
+            undefined,
+            silent,
           )}
+      {emptyLineFiller && <span aria-hidden>{"\u200B"}</span>}
       {trailingBreakFiller && <br aria-hidden />}
       {trailText && (
         <MarksTrail
@@ -1151,6 +1385,9 @@ function TextNodeView({
           // renders only one side counts that side's breaks.
           blankLines={trailingBlankLines(marksAnchorRuns(node.text, language))}
           column={node.marksColumn !== undefined}
+          tabbed={hasTab(marksAnchorRuns(node.text, language))}
+          boldLine={node.format?.bold === true}
+          ownLine={node.trailOwnLine === true && node.marks === undefined}
         />
       )}
     </p>
@@ -1224,6 +1461,40 @@ function figureAlignClass(align: TableAlign): string {
   return align === "center" ? "text-center" : align === "right" ? "text-right" : "text-left";
 }
 
+/**
+ * A box as wide as its figure, placed where the figure alone would sit (by the figure's own
+ * `align`), so a label inside it starts at the figure's left edge (k-0555,
+ * `render/figureLabel.ts`). The `.docx` reaches the same place with a left indent.
+ */
+function figureBoxStyle(align: TableAlign): React.CSSProperties {
+  return {
+    width: "fit-content",
+    maxWidth: "100%",
+    marginLeft: align === "left" ? 0 : "auto",
+    marginRight: align === "right" ? 0 : "auto",
+    textAlign: "left",
+  };
+}
+
+/**
+ * A table cell whose text is a diagram's number over its picture (§ `TableNodeCell.labelAtImage`):
+ * both in one box as wide as the picture, centred as the picture always is in a cell, so the
+ * number starts at the picture's left edge. Any other cell renders exactly as before.
+ */
+function LabelAtImageBox({ on, children }: { on?: true; children: React.ReactNode }) {
+  if (!on) return <>{children}</>;
+  return <div style={figureBoxStyle("center")}>{children}</div>;
+}
+
+/** A figure grid cell's box (§ `OptionRowNode.figureLabels`): placed as its figure is. */
+function figureLabelBox(cell: RenderNode[]): React.CSSProperties {
+  const figure = cell.find(
+    (child): child is Extract<RenderNode, { kind: "image" | "diagram" }> =>
+      child.kind === "image" || child.kind === "diagram",
+  );
+  return figureBoxStyle(figure?.align ?? "center");
+}
+
 function DiagramNodeView({
   node,
   language,
@@ -1248,17 +1519,20 @@ function DiagramNodeView({
     // Shared with the draw canvas's Preview (`render/diagramPage.ts`).
     () =>
       diagramNodeSvg(
-        { diagram: node.diagram, widthPx: node.widthPx, heightPx: node.heightPx, answers: node.answers },
+        { diagram: node.diagram, widthPx: node.widthPx, heightPx: node.heightPx, answers: node.answers, inAnswer: node.inAnswer },
         language,
         fonts,
+        // Inside an answer its ink follows the sheet's answer colour (u-bs1l), as the
+        // answer's tables do: `currentColor`, set just below from `--answer-colour`.
+        "currentColor",
       ),
-    [node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers],
+    [node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers, node.inAnswer],
   );
 
   const picture = (
     <div
       className="inline-block h-full w-full"
-      style={{ lineHeight: 0 }}
+      style={{ lineHeight: 0, ...(node.inAnswer ? { color: ANSWER_COLOUR_VAR } : {}) }}
       role="img"
       aria-label={
         // i18n-ignore: alt text of the printed diagram
@@ -1575,6 +1849,49 @@ function SizedRows({
 }
 
 /**
+ * The cell above or below `fromCellId` in the same grid column, for an arrow key
+ * leaving a cell (§ `TableNodeView.arrowOut`). The IR keeps covered slots in place, so
+ * a slot under a merge is resolved to the cell whose span covers it; a merged cell
+ * starts from its own first column and steps past its own rows.
+ */
+export function cellInDirection(
+  rows: TableNode["rows"],
+  fromCellId: string,
+  direction: "up" | "down",
+): { blockId: string; cellId: string } | undefined {
+  const idOf = (rowIndex: number, cellIndex: number) => {
+    const edit = rows[rowIndex]?.[cellIndex]?.edit;
+    return edit?.kind === "tableCell" ? edit : undefined;
+  };
+  let fromRow = -1;
+  let fromColumn = -1;
+  rows.forEach((row, rowIndex) =>
+    row.forEach((cell, cellIndex) => {
+      if (!cell.covered && idOf(rowIndex, cellIndex)?.cellId === fromCellId) {
+        fromRow = rowIndex;
+        fromColumn = cellIndex;
+      }
+    }),
+  );
+  if (fromRow < 0) return undefined;
+  const span = rows[fromRow][fromColumn].rowSpan;
+  const rowIndex = direction === "up" ? fromRow - 1 : fromRow + Math.max(1, span);
+  if (rowIndex < 0 || rowIndex >= rows.length) return undefined;
+  // The uncovered cell whose span reaches this slot: up the column, then left.
+  for (let r = rowIndex; r >= 0; r -= 1) {
+    for (let c = fromColumn; c >= 0; c -= 1) {
+      const cell = rows[r]?.[c];
+      if (!cell || cell.covered) continue;
+      if (r + cell.rowSpan > rowIndex && c + cell.colSpan > fromColumn) {
+        const found = idOf(r, c);
+        return found && found.cellId !== fromCellId ? found : undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
  * A table on the page. Three things must match the exporter exactly (the paginator
  * measures these boxes): `table-layout: fixed` with a `colgroup` (Word is
  * fixed-layout; browser auto-layout sizes from content); padding in points from the
@@ -1587,6 +1904,10 @@ function TableNodeView({
   ctx,
   continues,
   joinsAbove,
+  rowOffset = 0,
+  pieceRows,
+  headingCopy,
+  totalRows,
 }: {
   node: TableNode;
   language: LanguageMode;
@@ -1595,6 +1916,17 @@ function TableNodeView({
   continues?: boolean;
   /** Its first row goes on from a piece above (see `NodeView.tableJoinsAbove`). */
   joinsAbove?: boolean;
+  /**
+   * The index in the whole table of this view's first row, when it draws a run of rows
+   * (`pageNodes`). Row verbs — resize, insert, delete — address the whole table by it.
+   */
+  rowOffset?: number;
+  /** Rows per piece this view joins (see `NodeView.tablePieceRows`). */
+  pieceRows?: number[];
+  /** A repeated heading (see `NodeView.tableHeadingCopy`). */
+  headingCopy?: boolean;
+  /** The whole table's row count, when this view draws a run of it. */
+  totalRows?: number;
 }) {
   /*
    * Widths being dragged towards, or undefined when no gesture is running.
@@ -1653,28 +1985,92 @@ function TableNodeView({
     .map((cell) => cell.edit as { blockId: string; cellId: string });
 
   /**
+   * Open a cell's field with the caret at its start or end, once it is on the page.
+   *
+   * The fields are contenteditables created on demand, so there is no persistent
+   * element to `.focus()`: the idle span is asked to open (`OPEN_FIELD_EVENT`). It
+   * waits a frame for the outgoing field to unmount — without it the event lands on a
+   * node React is replacing — and keeps waiting a few more for a cell that does not
+   * exist yet (a row Tab has just added, which may paginate onto the next sheet).
+   * Scoped to `#print-root`: the pagination probe holds a second copy of every cell.
+   */
+  const openCell = (cellId: string, at: "start" | "end") => {
+    let frames = 0;
+    const attempt = () => {
+      const field = document.querySelector<HTMLElement>(
+        `#print-root [data-table-cell="${CSS.escape(cellId)}"] [role="textbox"]`,
+      );
+      if (field) {
+        field.dispatchEvent(new CustomEvent(OPEN_FIELD_EVENT, { detail: { at } }));
+        return;
+      }
+      if (++frames < 12) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
+  };
+
+  /**
    * Move to the neighbouring cell, or report that there is none.
    *
-   * Focus is moved by *asking the next cell's field to open*, which the page does by
-   * clicking it — the fields are contenteditables created on demand, so there is no
-   * persistent element to `.focus()`. `requestAnimationFrame` waits for the outgoing
-   * field to unmount first; without it the click lands on a node React is replacing.
+   * **Tab in the last cell adds a row** and moves into it, as Word does — only in the
+   * piece that holds the table's last row (`continues` is false), so a table split
+   * across sheets grows at its real end.
    */
   const moveCell = (fromCellId: string, backwards: boolean): boolean => {
     const at = tabOrder.findIndex((cell) => cell.cellId === fromCellId);
     const next = at < 0 ? undefined : tabOrder[at + (backwards ? -1 : 1)];
-    if (!next) return false;
+    if (!next) {
+      if (backwards || at < 0 || at !== tabOrder.length - 1 || continues || !grid) {
+        return false;
+      }
+      const block = findTableBlock(useWorksheetStore.getState().worksheet, node.blockId);
+      if (!block) return false;
+      grid.onInsertRow(node.blockId, block.rows.length);
+      const grown = findTableBlock(useWorksheetStore.getState().worksheet, node.blockId);
+      const first = grown?.rows[grown.rows.length - 1]?.cells[0];
+      if (!first) return false;
+      ctx?.onActivateCell?.({ blockId: node.blockId, cellId: first.id });
+      openCell(first.id, "start");
+      return true;
+    }
     ctx?.onActivateCell?.(next);
-    requestAnimationFrame(() => {
-      const cellNode = document.querySelector<HTMLElement>(
-        `[data-table-cell="${CSS.escape(next.cellId)}"] [role="textbox"]`,
-      );
-      // A double-click is what opens a field on the page, so that is what a Tab has to
-      // reproduce; focusing the idle span alone would only select it.
-      cellNode?.dispatchEvent(
-        new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
-      );
-    });
+    openCell(next.cellId, "end");
+    return true;
+  };
+
+  /**
+   * A table pasted while typing in a cell: Word's overwrite-cells paste, from this cell
+   * on, the table growing to fit (`fillCells`). Not in a key's tables, which have no grid
+   * of their own to grow.
+   */
+  const pasteGrid = (cellId: string, pasted: TextGrid, side: "en" | "zh"): boolean => {
+    if (!grid) return false;
+    const store = useWorksheetStore.getState();
+    const block = findTableBlock(store.worksheet, node.blockId);
+    const at = block ? locateCell(block, cellId) : undefined;
+    if (!block || !at) return false;
+    store.replaceBlock(block.id, fillCells(block, at.rowIndex, at.cellIndex, pasted, side));
+    return true;
+  };
+
+  /**
+   * An arrow key leaving a cell's text: the next cell left/right in reading order, or
+   * the cell above/below in the same grid column. A merged cell is entered through
+   * whichever grid slot it covers; the caret lands at the end it was approached from.
+   */
+  const arrowOut = (fromCellId: string, direction: ArrowDirection): boolean => {
+    if (direction === "left" || direction === "right") {
+      const at = tabOrder.findIndex((cell) => cell.cellId === fromCellId);
+      const next = at < 0 ? undefined : tabOrder[at + (direction === "left" ? -1 : 1)];
+      if (!next) return false;
+      ctx?.onActivateCell?.(next);
+      openCell(next.cellId, direction === "left" ? "end" : "start");
+      return true;
+    }
+    const target = cellInDirection(node.rows, fromCellId, direction);
+    if (!target) return false;
+    ctx?.onActivateCell?.(target);
+    openCell(target.cellId, direction === "up" ? "end" : "start");
     return true;
   };
 
@@ -1810,7 +2206,10 @@ function TableNodeView({
      * margins sit outside the measured box — so the page showed ~6pt where the paper
      * printed 12, unequal above and below (guarded in tableGeometry.test.ts).
      */
-    <div>
+    <div
+      data-table-pieces={pieceRows && pieceRows.length > 1 ? pieceRows.join(",") : undefined}
+      data-heading-rows={pieceRows && rowOffset === 0 ? node.headerRows : undefined}
+    >
       {/* Above the table, and outside the `relative` wrapper below: the caption is
           document text, not part of the box the column handles measure themselves
           against. */}
@@ -1862,12 +2261,23 @@ function TableNodeView({
         <table
           ref={tableRef}
           data-table-block={node.blockId}
+          data-row-offset={rowOffset}
+          data-heading-copy={headingCopy || undefined}
           onPointerDown={beginCellSweep}
           className={`w-full table-fixed border-collapse ${
             // The frame of a boxed stimulus, on the table rather than its edge cells so
             // it stays one unbroken rectangle however the rows are merged.
             node.borders === "box" ? "border border-slate-500" : ""
+          } ${
+            // Part of an answer (k-0638): its words and every rule in the sheet's answer
+            // colour, as the `.docx` writes them; a cell's or a run's own colour still wins.
+            node.inAnswer ? ANSWER_TABLE_CLASS : ""
           }`}
+          // A boxed piece under its repeated heading: the heading's frame closes above.
+          style={{
+            ...(joinsAbove && node.borders === "box" ? { borderTop: "none" } : {}),
+            ...(node.inAnswer ? { color: ANSWER_COLOUR_VAR } : {}),
+          }}
         >
           <colgroup>
             {widths.map((fraction, index) => (
@@ -1923,6 +2333,10 @@ function TableNodeView({
                     <td
                       key={cellIndex}
                       data-table-cell={address?.cellId}
+                      // A cell's tabs measure from its own text edge, to its own stops.
+                      data-tab-stops={cell.format?.tabStops?.length ? JSON.stringify(cell.format.tabStops) : undefined}
+                      // Caught by the sweep: what the range's format bar measures its size off.
+                      data-in-range={rangeEdge ? "true" : undefined}
                       // An answer key's MC cell names its question (`TableNodeCell.questionId`).
                       data-question-id={cell.questionId}
                       colSpan={cell.colSpan > 1 ? cell.colSpan : undefined}
@@ -1933,8 +2347,10 @@ function TableNodeView({
                               event.preventDefault();
                               event.stopPropagation();
                               // The menu's verbs act on the clicked cell, so it becomes
-                              // the active one — what a right-click means in Word.
-                              ctx.onActivateCell?.(address);
+                              // the active one — what a right-click means in Word. Inside
+                              // a swept range the range stays, as in Word: its menu
+                              // offers Merge cells over it.
+                              if (!rangeEdge) ctx.onActivateCell?.(address);
                               ctx.contextMenu!(
                                 {
                                   kind: "cell",
@@ -1947,8 +2363,8 @@ function TableNodeView({
                           : undefined
                       }
                       /*
-                       * Uniform, plain-ruled cells — no header shading or bold, which no
-                       * HKDSE table has (§tables). Literal hex is the token rule, since
+                       * Uniform, plain-ruled cells — no header shading or bold of the
+                       * table's own, which no HKDSE table has (§tables); a fill is per cell. Literal hex is the token rule, since
                        * this is drawn on the paper and must not follow the app theme.
                        *
                        * An inset ring marks the active cell, not a tint: the selected
@@ -1963,14 +2379,13 @@ function TableNodeView({
                         // <table>, so the cells inside carry no rule of their own. A
                         // T-account rules per cell and draws its edges below, so it
                         // takes no uniform border either.
-                        node.borders === "box" || cell.edges
+                        node.borders === "box" || node.borders === "none" || cell.edges
                           ? ""
                           : "border border-slate-500"
-                      } ${cell.vAlign === "top" ? "align-top" : "align-middle"} ${cell.questionId ? "cursor-pointer" : ""} ${isActive ? "ring-2 ring-inset ring-[#0d77c9]" : ""} ${
+                      } ${cell.vAlign === "top" ? "align-top" : cell.vAlign === "bottom" ? "align-bottom" : "align-middle"} ${cell.questionId ? "cursor-pointer" : ""} ${isActive ? "ring-2 ring-inset ring-[#0d77c9]" : ""} ${
                         rangeEdge ? "bg-[#0d77c9]/[0.12]" : ""
                       }`}
                       style={{
-                        textAlign: cell.align,
                         /*
                          * A T-account's own edges (§`TableCellEdges`), from the IR the
                          * exporter reads — the two must draw the identical table.
@@ -1991,6 +2406,9 @@ function TableNodeView({
                           : {}),
                         // The piece above already rules this edge (`joinsAbove`).
                         ...(joinsAbove && rowIndex === 0 ? { borderTop: "none" } : {}),
+                        // A teacher's grey fill (`TableCell.shading`), as `w:shd` paints it.
+                        // The range tint wins while a sweep is live, so the selection shows.
+                        ...(cell.shading && !rangeEdge ? { backgroundColor: `#${cell.shading}` } : {}),
                         /*
                          * The "does not apply" slash (§`TableCell.diagonal`). A painted
                          * gradient rather than a child element, so it reserves no space
@@ -2005,7 +2423,9 @@ function TableNodeView({
                         ...(cell.diagonal
                           ? {
                               backgroundImage:
-                                "linear-gradient(to bottom right, transparent calc(50% - 0.5px), #64748b calc(50% - 0.5px), #64748b calc(50% + 0.5px), transparent calc(50% + 0.5px))",
+                                node.inAnswer
+                                  ? "linear-gradient(to bottom right, transparent calc(50% - 0.5px), currentColor calc(50% - 0.5px), currentColor calc(50% + 0.5px), transparent calc(50% + 0.5px))"
+                                  : "linear-gradient(to bottom right, transparent calc(50% - 0.5px), #64748b calc(50% - 0.5px), #64748b calc(50% + 0.5px), transparent calc(50% + 0.5px))",
                             }
                           : {}),
                         // Points from the resolved twips, the same winner `w:tcMar` gets.
@@ -2023,6 +2443,9 @@ function TableNodeView({
                         // This cell's share of the range outline (see `rangeOutline`).
                         ...(rangeOutline ? { boxShadow: rangeOutline } : {}),
                         ...formatStyle(cell.format),
+                        // After the format: `CellAlign` wins over a stored `format.align`,
+                        // as `cellParagraph` writes it (§ A cell formats like any other text).
+                        textAlign: cell.align,
                       }}
                       /*
                        * Capture, not bubble.
@@ -2038,7 +2461,26 @@ function TableNodeView({
                       onClickCapture={() => {
                         if (address) ctx?.onActivateCell?.(address);
                       }}
+                      /*
+                       * A click on the cell's padding — beside or under short text —
+                       * opens its field too: one click in a cell types there, wherever
+                       * in the cell it landed (§ `InlineEditable.cell`). A click on the
+                       * words never reaches here (the field stops it), nor does a
+                       * sweep's tail click, which lands on the row or the table.
+                       */
+                      onClick={(event) => {
+                        if (!address || !ctx) return;
+                        const target = event.target as HTMLElement;
+                        if (target.closest('[role="textbox"]')) return;
+                        target
+                          .closest("td")
+                          ?.querySelector<HTMLElement>('[role="textbox"]:not([contenteditable])')
+                          ?.dispatchEvent(
+                            new CustomEvent(OPEN_FIELD_EVENT, { detail: { at: "end" } }),
+                          );
+                      }}
                     >
+                      <LabelAtImageBox on={cell.labelAtImage}>
                       {cell.segments && ctx
                         ? // Several fields in one cell (the answer key's tables), each
                           // typed alone, as a paragraph's segments are.
@@ -2049,12 +2491,25 @@ function TableNodeView({
                             cell.edit,
                             ctx,
                             address
-                              ? (backwards) => moveCell(address.cellId, backwards)
+                              ? {
+                                  onTab: (backwards) => moveCell(address.cellId, backwards),
+                                  onArrowOut: (direction) =>
+                                    arrowOut(address.cellId, direction),
+                                  onPasteGrid: (grid, side) =>
+                                    pasteGrid(address.cellId, grid, side),
+                                }
                               : undefined,
                             // A cell's box is as narrow as its column, so the prompt has to
                             // fit one (§`compactPlaceholder`).
                             true,
                           )}
+                      {/* An empty cell holds a line, as Word's empty paragraph in it does.
+                          Editing, the field's prompt holds it; without one (a read-only or
+                          measuring copy) the row collapsed to its padding, and the page
+                          measured the table a line a row short of the export. */}
+                      {!ctx && !cell.covered && printsNothing(cell.text, language) && (
+                        <span aria-hidden>{"\u200B"}</span>
+                      )}
                       {/* A picture inside the cell, under its words — the boxed
                           stimulus that frames an extract and a photograph together. */}
                       {cell.image && (
@@ -2073,6 +2528,7 @@ function TableNodeView({
                           />
                         </div>
                       )}
+                      </LabelAtImageBox>
                     </td>
                   );
                 })}
@@ -2097,7 +2553,17 @@ function TableNodeView({
               resize.onResizeColumn(node.blockId, index, delta, node.columnCount)
             }
             onResizeEdge={(side, delta) => resize.onResizeEdge(node.blockId, side, delta)}
-            onResizeRow={(index, twips) => resize.onResizeRow(node.blockId, index, twips)}
+            onResizeRow={(index, twips) =>
+              resize.onResizeRow(node.blockId, index + rowOffset, twips)
+            }
+            rowNumberOffset={rowOffset}
+            merges={node.rows.flatMap((row, r) =>
+              row.flatMap((cell, c) =>
+                !cell.covered && (cell.colSpan > 1 || cell.rowSpan > 1)
+                  ? [{ r0: r, c0: c, r1: r + cell.rowSpan, c1: c + cell.colSpan }]
+                  : [],
+              ),
+            )}
           />
         )}
 
@@ -2134,10 +2600,12 @@ function TableNodeView({
               columnOffsets={columnOffsets}
               columnCount={node.columnCount}
               rowCount={node.rows.length}
+              rowNumberOffset={rowOffset}
+              tableRowCount={totalRows}
               scale={grid.scale}
               tableRef={tableRef}
-              onInsertRow={(index) => grid.onInsertRow(node.blockId, index)}
-              onRemoveRow={(index) => grid.onRemoveRow(node.blockId, index)}
+              onInsertRow={(index) => grid.onInsertRow(node.blockId, index + rowOffset)}
+              onRemoveRow={(index) => grid.onRemoveRow(node.blockId, index + rowOffset)}
               onInsertColumn={(index) => grid.onInsertColumn(node.blockId, index)}
               onRemoveColumn={(index) => grid.onRemoveColumn(node.blockId, index)}
             />
@@ -2224,14 +2692,18 @@ function CoverSheet({
               {lineId && ctx?.coverLines && (
                 <span
                   data-print-hide
-                  className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instruction:opacity-100"
+                  data-instruction-remove
+                  // As a header row's ✕ (§ `BandEditor`, k-0828): the strip holds the hover
+                  // only while the line is hovered, revealed by opacity, on focus, and always
+                  // on a touch screen (no hover there); 44 px wide on screen, one line tall.
+                  className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instruction:pointer-events-auto group-hover/instruction:opacity-100 group-focus-within/instruction:opacity-100 pointer-coarse:justify-end pointer-coarse:opacity-100"
                 >
                   <button
                     type="button"
                     aria-label={m.removeInstruction}
                     title={m.removeInstruction}
                     onClick={() => ctx.coverLines?.onRemove(lineId)}
-                    className="pointer-events-auto cursor-pointer px-1 py-0.5 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] active:scale-[0.97]"
+                    className="pointer-events-auto flex cursor-pointer items-center justify-center self-stretch px-1 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97] pointer-coarse:w-[calc(44px*var(--sheet-counter,1))] pointer-coarse:shrink-0 pointer-coarse:justify-end pointer-coarse:text-[calc(11px*var(--sheet-counter,1))]"
                   >
                     ✕
                   </button>
@@ -2248,12 +2720,13 @@ function CoverSheet({
           // not leave the group on the way down to it.
           <span
             data-print-hide
-            className="pointer-events-none absolute left-0 right-0 flex items-start pt-1 opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instructions:opacity-100"
+            data-instruction-add
+            className="pointer-events-none absolute left-0 right-0 flex items-start pt-1 opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instructions:opacity-100 group-focus-within/instructions:opacity-100 pointer-coarse:opacity-100"
           >
             <button
               type="button"
               onClick={() => ctx.coverLines?.onAdd()}
-              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] active:scale-[0.97]"
+              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97]"
             >
               {m.addInstruction}
             </button>
@@ -2322,6 +2795,9 @@ function CoverSheet({
             .docx's blank paragraph. */}
         {region(cover.head, "head")}
         {instructionsRegion()}
+        {cover.examinerGrid?.placement === "main" && (
+          <ExaminerGridView grid={cover.examinerGrid} language={language} ctx={ctx} />
+        )}
       </div>
 
       {/*
@@ -2386,7 +2862,13 @@ function CoverSheet({
           {(cover.panel.fieldLabel || cover.panel.boxes > 0) && (
             <div
               className="flex items-stretch"
-              style={{ marginLeft: `${COVER_PANEL.indent / 1440}in` }}
+              style={{
+                marginLeft: `${COVER_PANEL.indent / 1440}in`,
+                // The blank line the .docx writes after the boxes' table, shown only
+                // when something follows it (the examiner's grid).
+                marginBottom:
+                  cover.examinerGrid?.placement === "panel" ? `${BLANK_LINE_PT}pt` : undefined,
+              }}
             >
               {cover.panel.fieldLabel && (
                 <div
@@ -2410,8 +2892,73 @@ function CoverSheet({
               ))}
             </div>
           )}
+          {cover.examinerGrid?.placement === "panel" && (
+            <ExaminerGridView grid={cover.examinerGrid} language={language} ctx={ctx} />
+          )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The cover's "For examiner's use" grid (§ `CoverGridRender`), drawn as the `.docx`
+ * draws it: a ruled table per band at the IR's twip widths (as inches), cells padded
+ * by `COVER_GRID.cellMargin`, rows at their floor heights, a blank line after each
+ * band but where `trailingBlank` says otherwise. Its numbers are derived, so nothing in it is editable.
+ */
+function ExaminerGridView({
+  grid,
+  language,
+  ctx,
+}: {
+  grid: CoverGridRender;
+  language: LanguageMode;
+  ctx?: EditContext;
+}) {
+  const inches = (twips: number) => `${twips / 1440}in`;
+  return (
+    <div data-cover-region="examinerGrid">
+      {grid.heading.map((node, index) => (
+        <NodeView key={index} node={node} language={language} ctx={ctx} />
+      ))}
+      {grid.bands.map((band, bandIndex) => (
+        <table
+          key={bandIndex}
+          className="border-collapse"
+          style={{
+            tableLayout: "fixed",
+            width: inches(band.columns.reduce((sum, value) => sum + value, 0)),
+            marginLeft: inches(grid.indent),
+            // The blank paragraph the .docx writes after a band (§ `trailingBlank`).
+            marginBottom:
+              grid.trailingBlank || bandIndex < grid.bands.length - 1 ? `${BLANK_LINE_PT}pt` : undefined,
+          }}
+        >
+          <colgroup>
+            {band.columns.map((width, index) => (
+              <col key={index} style={{ width: inches(width) }} />
+            ))}
+          </colgroup>
+          <tbody>
+            {band.rows.map((row, rowIndex) => (
+              <tr key={rowIndex} style={{ height: inches(row.height) }}>
+                {row.cells.map((cell, cellIndex) => (
+                  <td
+                    key={cellIndex}
+                    className="border-[0.5pt] border-solid border-[#000] align-middle"
+                    style={{
+                      padding: `0 ${inches(COVER_GRID.cellMargin)}`,
+                    }}
+                  >
+                    <NodeView node={cell} language={language} ctx={ctx} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
     </div>
   );
 }
@@ -2422,10 +2969,22 @@ export function NodeView({
   ctx,
   tableContinues,
   tableJoinsAbove,
+  tableRowOffset,
+  tablePieceRows,
+  tableHeadingCopy,
+  tableRowCount,
 }: {
   node: RenderNode;
   language: LanguageMode;
   ctx?: EditContext;
+  /** A table drawn from row pieces: the first row's index in the whole table. */
+  tableRowOffset?: number;
+  /** Rows per joined piece, for the probe to measure each (`bodyEntries`). */
+  tablePieceRows?: number[];
+  /** A continuation's repeated heading rows: a picture of rows edited elsewhere. */
+  tableHeadingCopy?: boolean;
+  /** The whole table's row count, for a view of some of its rows. */
+  tableRowCount?: number;
   /**
    * A table drawn in pieces (`TableNode.rowKeepNext`) whose rows go on below: no
    * caption or closing blank line yet, which belong to its last piece only.
@@ -2445,8 +3004,16 @@ export function NodeView({
         ctx={ctx}
         continues={tableContinues}
         joinsAbove={tableJoinsAbove}
+        rowOffset={tableRowOffset}
+        pieceRows={tablePieceRows}
+        headingCopy={tableHeadingCopy}
+        totalRows={tableRowCount}
       />
     );
+  }
+
+  if (node.kind === "columns" && node.band) {
+    return <MastheadBandRow node={node} language={language} />;
   }
 
   if (node.kind === "columns") {
@@ -2476,12 +3043,19 @@ export function NodeView({
           // The boundary gap, when this row leads its item (§ `withLeadingGap`).
           marginTop:
             node.spaceBefore !== undefined ? `${node.spaceBefore}pt` : undefined,
+          // The document's line spacing, the box the .docx states (§ `spacedLineTwips`).
+          lineHeight:
+            node.lineSpacing !== undefined
+              ? `${spacedLineTwips(node.style, undefined, node.lineSpacing) / 20}pt`
+              : undefined,
         }}
       >
         {node.cells.map((cell, index) => (
           <span
             key={index}
             className="min-w-0"
+            // An MC teacher note's empty side shows nothing, as it prints (§ `openQuietField`).
+            onClick={ctx && answerField(node) && !engaged(cell, ctx) ? openQuietField : undefined}
             // A cell's own text, as a paragraph's (see `TextNodeView`): an option in a
             // row layout is "this text", its letter included. No edit target bubbles
             // to the question's box.
@@ -2508,15 +3082,23 @@ export function NodeView({
                   : index < node.cells.length - 1
                     ? `0 0 ${span(cell.at, node.cells[index + 1].at)}`
                     : "1 1 auto",
-              textAlign: cell.align,
               ...formatStyle(cell.format),
+              // The cell's tab stop places it; Word has no per-cell `w:jc` for a stored
+              // `format.align`, so the stop's alignment wins here too.
+              textAlign: cell.align,
             }}
           >
             {cell.marker && (
               <span className="font-medium">{cell.marker}&nbsp;</span>
             )}
             {cell.segments && ctx
-              ? segmentNodes(cell.segments, language, ctx, QUIET_PROMPT_STYLES.has(node.style))
+              ? segmentNodes(
+                  cell.segments,
+                  language,
+                  ctx,
+                  QUIET_PROMPT_STYLES.has(node.style),
+                  Boolean(ctx) && answerField(node) && !engaged(cell, ctx),
+                )
               : richNodes(
                   cell.text,
                   language,
@@ -2526,6 +3108,8 @@ export function NodeView({
                   undefined,
                   undefined,
                   QUIET_PROMPT_STYLES.has(node.style),
+                  undefined,
+                  Boolean(ctx) && answerField(node) && !engaged(cell, ctx),
                 )}
           </span>
         ))}
@@ -2588,7 +3172,7 @@ export function NodeView({
   }
 
   if (node.kind === "answerGraph") {
-    return <AnswerGraphView node={node} language={language} />;
+    return <AnswerGraphOnPage node={node} language={language} controls={ctx?.answerGraph} />;
   }
 
   if (node.kind === "pageBreak") {
@@ -2612,6 +3196,8 @@ export function NodeView({
     return (
       <div
         data-block-id={node.blockId}
+        // The .docx frame is a one-cell table, so its text tabs from the cell's edge.
+        data-tab-origin=""
         style={{
           border: node.framed ? "1px solid #000" : undefined,
           // Literal hex and points: this is on the paper, not chrome.
@@ -2670,17 +3256,44 @@ export function NodeView({
     // borderless layout table, drawn as a flex row. The children are ordinary nodes
     // rendered through this same view, so the lettered line stays editable and a
     // figure keeps its resize handles; only the grid frame is new.
+    // A text grid flows its cells `perRow` to a row from its indent, a gap clear after
+    // every column but the last: the .docx's table, cell for cell.
+    const grid = node.textGrid;
+    const perRow = grid ? grid.perRow : Math.max(1, node.cells.length);
+    const rows: RenderNode[][][] = [];
+    for (let start = 0; start < node.cells.length; start += perRow) {
+      rows.push(node.cells.slice(start, start + perRow));
+    }
     return (
-      <div>
-        <div className="flex items-start">
-          {node.cells.map((cell, index) => (
-            <div key={index} className="min-w-0 flex-1">
-              {cell.map((child, childIndex) => (
-                <NodeView key={childIndex} node={child} language={language} ctx={ctx} />
-              ))}
-            </div>
-          ))}
-        </div>
+      <div style={grid ? { marginLeft: `${grid.indent / 20}pt` } : undefined}>
+        {rows.map((row, rowIndex) => (
+          <div key={rowIndex} className="flex items-start">
+            {row.map((cell, index) => (
+              <div
+                key={index}
+                className="min-w-0 flex-1"
+                style={
+                  grid && index < perRow - 1 ? { paddingRight: `${grid.gap / 20}pt` } : undefined
+                }
+              >
+                {node.figureLabels ? (
+                  // A figure grid's label sits at its figure's upper-left corner (k-0555):
+                  // label and figure share a box as wide as the figure, placed where the
+                  // figure alone was, so the label starts where the figure does.
+                  <div style={figureLabelBox(cell)}>
+                    {cell.map((child, childIndex) => (
+                      <NodeView key={childIndex} node={child} language={language} ctx={ctx} />
+                    ))}
+                  </div>
+                ) : (
+                  cell.map((child, childIndex) => (
+                    <NodeView key={childIndex} node={child} language={language} ctx={ctx} />
+                  ))
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
         {/* The structural blank line Word requires after every table — `optionRowXml`
             emits an empty 12pt paragraph after the grid. A real block, not a margin,
             because the paginator measures boxes (§ tables' own trailing spacer). */}
@@ -2710,6 +3323,11 @@ export function NodeView({
               alt={plain(node.altText.en) || plain(node.altText.zh) || ""}
               width={node.widthPx}
               height={node.heightPx}
+              // At its stored size, as the `.docx` places it: the base style's
+              // `height: auto` would take the file's own ratio instead, and a page with
+              // no editing (a read-only or measuring copy) would paginate a picture the
+              // export draws at another height. Editing, `ResizableBlock` sizes it.
+              style={{ width: node.widthPx, height: node.heightPx }}
               className="inline-block"
             />
           </SizedBlock>
@@ -2789,6 +3407,48 @@ function RegionWake({
  * become the real number, because the PDF *is* the final paginated artifact and a
  * chip on paper would be a defect. The two are swapped by the print stylesheet.
  */
+/**
+ * A masthead band read-only (the page-count probe, a preview without editing): the same
+ * frame and zones as `BandEditor` and `ReadOnlyBandRow`, so all three agree. A page
+ * number prints the sheet's (`SheetPageContext`), as Word's field does.
+ */
+function MastheadBandRow({
+  node,
+  language,
+}: {
+  node: Extract<RenderNode, { kind: "columns" }>;
+  language: LanguageMode;
+}) {
+  const page = useContext(SheetPageContext);
+  const cellsIn = (align: ZoneName) =>
+    node.cells.filter((cell) => (cell.align ?? "left") === align);
+  const zone = (align: ZoneName) => (
+    <span data-band-zone="" className={BAND_ZONE_CLASS}>
+      {cellsIn(align).map((cell, index) => (
+        <Fragment key={index}>
+          {index > 0 && BAND_FIELD_SEPARATOR}
+          <span className="whitespace-pre-wrap" style={bandFieldStyle({ format: cell.format })}>
+            {richNodes(bandCellPageText(cell, language, page), language)}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+  return (
+    <BandRowFrame
+      kind="masthead"
+      // The exporter writes a stop for every zone with a cell (`bandStops`).
+      occupied={{
+        left: cellsIn("left").length > 0,
+        center: cellsIn("center").length > 0,
+        right: cellsIn("right").length > 0,
+      }}
+      zones={{ left: zone("left"), center: zone("center"), right: zone("right") }}
+      className={`${STYLE_CLASS[node.style] ?? ""} ${node.rule ? "border-b border-[#999999] pb-0.5" : ""}`}
+    />
+  );
+}
+
 export function HeaderFooterBand({
   value,
   language,
@@ -2874,7 +3534,7 @@ export function HeaderFooterBand({
     ) : null;
   if ((versionAlone || markOnly) && !(value.enabled && (editing || editable))) {
     return (
-      <div data-band-rows className="mb-2 flex items-baseline gap-2 text-xs text-[#111111]">
+      <div data-band-rows className="mb-2 flex items-baseline gap-2 text-[#111111]">
         <div className="flex-1">
           {markLineOf([])}
           {versionLine}
@@ -2920,6 +3580,7 @@ export function HeaderFooterBand({
   const body = !drawsBands ? null : editing ? (
     <BandEditor
       bands={bands}
+      kind="header"
       language={language}
       totalMarks={totalMarks}
       onMove={editing.onMove}
@@ -2976,19 +3637,25 @@ export function HeaderFooterBand({
        * it takes a literal value (§ UI tokens vs the paper).
        *
        * The rule keeps its own grey: it is a hairline, and `#999999` is the literal the
-       * exporter puts in `w:pBdr`.
+       * exporter puts in `w:pBdr`, 1pt from the text (`w:space="1"`), as Word sets it.
+       *
+       * **No size of its own**: the exporter writes these paragraphs in `Normal`, the
+       * document's body size (`baseFontSize`) on the fixed 12pt line, so the rows take
+       * `.paper`'s. A 9pt preview wrapped long rows where Word does not.
        */
-      className={`flex items-baseline gap-2 text-xs text-[#111111] ${
+      className={`flex items-baseline gap-2 text-[#111111] ${
         edge === "header"
           ? rule
-            ? "mb-2 border-b border-[#999999] pb-1"
+            ? "mb-2 border-b border-[#999999] pb-[1pt]"
             : "mb-2"
           : rule
-            ? "mt-2 border-t border-[#999999] pt-1"
+            ? "mt-2 border-t border-[#999999] pt-[1pt]"
             : "mt-2"
       }`}
     >
-      <div className="flex-1">
+      {/* `min-w-0`: a band row in its one-line layout is as wide as its text at least,
+          and without it that width would widen the header past the margin. */}
+      <div className="min-w-0 flex-1">
         {body}
         {markLine}
         {versionLine}
@@ -3003,12 +3670,6 @@ export function HeaderFooterBand({
  * Used by the read-only preview and the print path, where `BandEditor`'s zone outlines
  * and add buttons must not appear at all — not hidden, absent (§ read-only preview).
  */
-const TRAIL_JUSTIFY: Record<ZoneName, string> = {
-  left: "justify-start",
-  center: "justify-center",
-  right: "justify-end",
-};
-
 function ReadOnlyBandRow({
   band,
   language,
@@ -3024,20 +3685,21 @@ function ReadOnlyBandRow({
   trail?: BandTrail;
 }) {
   const zones = zonesOf(band);
-  const cell = (name: ZoneName, align: string) => {
+  const cell = (name: ZoneName) => {
     const trailHere = trail?.zone === name;
-    const fields = zones[name].map((field) => (
-        // `bandFieldStyle` is shared with `BandEditor` rather than reimplemented, and it
-        // was previously missing here entirely: a field's `fontSize`, weight, colour and
-        // font were dropped, so a 14pt bold title previewed *and printed* at the
-        // container's 12pt. That also made the region focus look like a bug — entering
-        // the header seemed to enlarge its text, when the idle state was the wrong one.
-        // `whitespace-pre-wrap` for the reason `BandEditor` sets it: a field's wording
-        // carries its own spacing ("Full marks: " · 45 · " marks"), and HTML would
-        // collapse it away — here on the path that actually prints and becomes the PDF.
+    const fields = zones[name].map((field, index) => (
+      <Fragment key={field.id}>
+        {index > 0 && BAND_FIELD_SEPARATOR}
+        {/* `bandFieldStyle` is shared with `BandEditor` rather than reimplemented, and it
+            was previously missing here entirely: a field's `fontSize`, weight, colour and
+            font were dropped, so a 14pt bold title previewed *and printed* at the
+            container's 12pt. That also made the region focus look like a bug — entering
+            the header seemed to enlarge its text, when the idle state was the wrong one.
+            `whitespace-pre-wrap` for the reason `BandEditor` sets it: a field's wording
+            carries its own spacing ("Full marks: " · 45 · " marks"), and HTML would
+            collapse it away — here on the path that actually prints and becomes the PDF. */}
         <span
-          key={field.id}
-          className={`mx-0.5 ${trailHere ? "whitespace-pre" : "whitespace-pre-wrap"}`}
+          className={trailHere ? "whitespace-pre" : "whitespace-pre-wrap"}
           style={bandFieldStyle(field)}
         >
           {/* The sheet is passed to `bandFieldPrintText`, which substitutes the page
@@ -3053,25 +3715,28 @@ function ReadOnlyBandRow({
               the export both honour. */}
           {richNodes(bandFieldPrintText(field, { totalMarks, page }, language), language)}
         </span>
-      ));
-    if (!trailHere) return <div className={`flex-1 ${align}`}>{fields}</div>;
-    // Like a Word tab stop: the zone keeps its width and nothing in it wraps; the line
-    // overflows away from its alignment edge instead of growing the header.
+      </Fragment>
+    ));
     return (
-      <div className={`flex min-w-0 flex-1 ${align} ${TRAIL_JUSTIFY[name]}`}>
-        <span className="shrink-0 whitespace-pre">
-          {fields}
-          <BandTrailText text={trail.text} />
-        </span>
-      </div>
+      <span data-band-zone="" className={BAND_ZONE_CLASS}>
+        {trailHere ? (
+          // The marker runs on along its zone's line, as in Word; it never wraps.
+          <span className="whitespace-pre">
+            {fields}
+            <BandTrailText text={trail.text} />
+          </span>
+        ) : (
+          fields
+        )}
+      </span>
     );
   };
   return (
-    <div className="flex items-baseline gap-2">
-      {cell("left", "text-left")}
-      {cell("center", "text-center")}
-      {cell("right", "text-right")}
-    </div>
+    <BandRowFrame
+      kind="header"
+      occupied={headerZonesPrinting(band, { totalMarks }, language, trail)}
+      zones={{ left: cell("left"), center: cell("center"), right: cell("right") }}
+    />
   );
 }
 
@@ -3103,7 +3768,7 @@ const CHEVRON_MIN_HEIGHT_PX = 34;
 const GAP_LINE_PX = BLANK_LINE_PT * PT_TO_PX;
 
 /**
- * Drag-to-adjust for the exam paper's between-question gap (§ `Question.gapBefore`).
+ * Drag-to-adjust for the between-question gap, on any paper shape (§ `Question.gapBefore`).
  *
  * Mounted over the question's leading blank lines. The pill sits in the **right
  * margin**: the centre of the boundary belongs to the insert caret's `+`, and the left
@@ -3662,6 +4327,12 @@ export function keepsWithNext(nodes: RenderNode[]): boolean {
 const NO_HEIGHTS: Map<string, number> = new Map();
 const NO_NODE_HEIGHTS: Map<string, number[]> = new Map();
 
+/**
+ * Where the probe files an item's repeated-heading heights, one per node (0 = none),
+ * beside its node bottoms in the same map so one comparison covers both.
+ */
+const headingLeadsKey = (key: string) => `${key}\u0000heading`;
+
 export function usePagination(
   blocks: FlowBlock[],
   contentHeightPx: number,
@@ -3771,12 +4442,42 @@ export function usePagination(
           : child.querySelector('[data-question-id],[data-layout-id]');
         if (item) {
           const top = item.getBoundingClientRect().top;
-          nodeTops.set(
-            key,
-            Array.from(item.children).map((node) =>
-              Math.max(0, node.getBoundingClientRect().bottom - top),
-            ),
-          );
+          const below = (element: Element) =>
+            Math.max(0, element.getBoundingClientRect().bottom - top);
+          const tops: number[] = [];
+          const leads: number[] = [];
+          for (const node of Array.from(item.children) as HTMLElement[]) {
+            /*
+             * A table drawn from several row pieces is one element for several nodes
+             * (`bodyEntries`): each piece ends at its last row's bottom, the last at the
+             * element's own (its caption and closing blank line). A piece after the first
+             * that opens a sheet draws the heading rows again, measured here as they print.
+             */
+            const counts = node.dataset.tablePieces?.split(",").map(Number);
+            const table = counts
+              ? node.querySelector<HTMLTableElement>("table[data-table-block]")
+              : null;
+            if (!counts || !table) {
+              tops.push(below(node));
+              leads.push(0);
+              continue;
+            }
+            const heading = Number(node.dataset.headingRows ?? 0);
+            const headingPx =
+              heading > 0 && table.rows[heading - 1] && table.rows[0]
+                ? table.rows[heading - 1].getBoundingClientRect().bottom -
+                  table.rows[0].getBoundingClientRect().top
+                : 0;
+            let row = 0;
+            counts.forEach((count, index) => {
+              row += count;
+              const last = index === counts.length - 1;
+              tops.push(last || !table.rows[row - 1] ? below(node) : below(table.rows[row - 1]));
+              leads.push(index > 0 ? headingPx : 0);
+            });
+          }
+          nodeTops.set(key, tops);
+          if (leads.some((lead) => lead > 0)) nodeTops.set(headingLeadsKey(key), leads);
         }
       }
       // Bail out rather than re-render on an identical measurement.
@@ -3830,9 +4531,17 @@ export function usePagination(
           .map((index) => ({ index, height: tops[index] }));
         // Every node boundary, for a keep chain longer than a sheet (§ `looseBreakPoints`).
         const looseBreakPoints = tops.slice(0, -1).map((height, index) => ({ index, height }));
-        return breakPoints.length > 0
-          ? { ...block, breakPoints, looseBreakPoints }
-          : { ...block, looseBreakPoints };
+        // A table piece opening a sheet draws its heading again (§ `PackItem.leadAt`).
+        const leads = nodeHeights.get(headingLeadsKey(block.key));
+        const leadAt = leads
+          ? new Map(leads.flatMap((px, index) => (px > 0 ? [[index, px] as const] : [])))
+          : undefined;
+        return {
+          ...block,
+          ...(breakPoints.length > 0 ? { breakPoints } : {}),
+          looseBreakPoints,
+          ...(leadAt && leadAt.size > 0 ? { leadAt } : {}),
+        };
       }),
     [blocks, nodeHeights],
   );
@@ -3881,6 +4590,18 @@ export function sameTarget(a: EditTarget, b: EditTarget): boolean {
     }
   }
   return true;
+}
+
+/**
+ * Whether `target` prints as a paragraph of its own somewhere in the questions, rather
+ * than as one slot of a tab-stop row (`ColumnsNode`) where alignment means nothing.
+ */
+function printsAsParagraph(questions: RenderedQuestion[], target: EditTarget): boolean {
+  return questions.some((question) =>
+    question.nodes.some(
+      (node) => node.kind === "text" && node.edit !== undefined && sameTarget(node.edit, target),
+    ),
+  );
 }
 
 export function isBlankAreaClick(target: EventTarget | null): boolean {
@@ -3946,10 +4667,20 @@ interface ItemBodyProps {
   ctxStamp: string;
   /** This item is the page's single selection (question or layout element). */
   selected: boolean;
+  /**
+   * The question was written by the Question studio and not checked yet (`Question.aiMade`):
+   * the page labels it. Screen only (`AiMadeChip`), and set only on a page being typed on.
+   */
+  aiMade?: boolean;
+  /**
+   * A build with ✦ AI and a page being typed on: the selected question shows its own ✦ AI
+   * chip (`QuestionAiChip`, k-0687), the menu scoped to it. Screen only.
+   */
+  aiDoor?: boolean;
   onSelect: (event: React.MouseEvent) => void;
   /**
    * The slice of the item's nodes this copy renders, when it was split across sheets
-   * (§ *An item breaks where Word breaks it*). Absent renders all of
+   * (§ *An item breaks where its keep chain allows*). Absent renders all of
    * them, which is every item in a document with nothing too tall in it.
    */
   range?: { from: number; to: number };
@@ -3979,6 +4710,12 @@ const SELECTED_ITEM = "bg-[#0d77c9]/[0.04] shadow-[0_0_0_1px_#bcdcf2]";
  */
 const MULTI_SELECTED_ITEM = "bg-[#0d77c9]/[0.10]";
 
+/** Questions drawn in place that are not in the document (the ✦ Write panel's drafts), and their frame. */
+export interface GhostLayer {
+  ids: ReadonlySet<string>;
+  frame: (id: string, body: React.ReactNode) => React.ReactNode;
+}
+
 /**
  * The 題庫 drag's provisional question: drawn where it would land, faded under a dashed
  * outline. Outline and tag reserve no space (the paginator measures the real height);
@@ -4003,13 +4740,55 @@ function ProvisionalItem({ id, children }: { id: string; children: React.ReactNo
   );
 }
 
+// As the sheets draw and break them: a question's answer space one node per line (§ `pageNodes`).
 const itemBodyNodes = (item: RenderedItem) =>
-  item.type === "question" ? item.question.nodes : item.layout.nodes;
+  pageNodes(item.type === "question" ? item.question.nodes : item.layout.nodes);
 const itemBodyId = (item: RenderedItem) =>
   item.type === "question" ? item.question.questionId : item.layout.elementId;
 
+/**
+ * An item body's nodes as views: one per node, except a table's row pieces that land on
+ * one sheet, which draw as a single table (`bodyEntries`). A piece continued from the
+ * sheet before draws the table's heading rows again on top (Word's `w:tblHeader`) — a
+ * read-only copy, since the rows themselves are edited where they first print.
+ */
+function bodyViews(
+  nodes: Array<{ node: RenderNode; index: number }>,
+  language: LanguageMode,
+  ctx: EditContext | undefined,
+): React.ReactNode[] {
+  return bodyEntries(nodes).flatMap((entry) => {
+    if (entry.kind === "node") {
+      return [<NodeView key={entry.index} node={entry.node} language={language} ctx={ctx} />];
+    }
+    const heading = entry.continued ? Math.min(entry.source.headerRows ?? 0, entry.rowOffset) : 0;
+    return [
+      heading > 0 && (
+        <NodeView
+          key={`heading-${entry.index}`}
+          node={{ ...joinedRows(entry.source, 0, heading - 1), caption: undefined }}
+          language={language}
+          tableContinues
+          tableHeadingCopy
+        />
+      ),
+      <NodeView
+        key={entry.index}
+        node={entry.node}
+        language={language}
+        ctx={ctx}
+        tableContinues={entry.continues}
+        tableJoinsAbove={heading > 0}
+        tableRowOffset={entry.rowOffset}
+        tablePieceRows={entry.pieceRows}
+        tableRowCount={entry.source.rows.length}
+      />,
+    ];
+  });
+}
+
 const ItemBody = memo(
-  function ItemBody({ item, language, ctx: pageCtx, selected, onSelect, range }: ItemBodyProps) {
+  function ItemBody({ item, language, ctx: pageCtx, selected, aiMade, aiDoor, onSelect, range }: ItemBodyProps) {
     const questionId = item.type === "question" ? item.question.questionId : undefined;
     // A right-click inside a question names it, so the question acted on is the one
     // clicked whatever is selected. Nothing new is read at render time.
@@ -4040,13 +4819,11 @@ const ItemBody = memo(
           data-layout-id={item.layout.elementId}
           onClick={onSelect}
           aria-current={selected}
-          className={`relative cursor-pointer rounded-[3px] px-1 transition-[background-color,box-shadow] duration-150 ease-out-soft ${
+          className={`relative -mx-1 cursor-pointer rounded-[3px] px-1 transition-[background-color,box-shadow] duration-150 ease-out-soft ${
             selected ? SELECTED_ITEM : "hover:bg-black/[0.03]"
           }`}
         >
-          {nodes.map(({ node, index }) => (
-            <NodeView key={index} node={node} language={language} ctx={ctx} />
-          ))}
+          {bodyViews(nodes, language, ctx)}
         </div>
       );
     }
@@ -4071,13 +4848,20 @@ const ItemBody = memo(
             : undefined
         }
         aria-current={selected}
-        className={`relative cursor-pointer rounded-[3px] px-1 transition-[background-color,box-shadow] duration-150 ease-out-soft ${
+        className={`relative -mx-1 cursor-pointer rounded-[3px] px-1 transition-[background-color,box-shadow] duration-150 ease-out-soft ${
           selected ? SELECTED_ITEM : "hover:bg-black/[0.03]"
         }`}
       >
-        {nodes.map(({ node, index }) => (
-          <NodeView key={index} node={node} language={language} ctx={ctx} />
-        ))}
+        {/* On the sheet a split question starts on, once (an MC is never split). Above the box
+            (k-0847): AI-made, and the diagrams ✦ Make diagrams left to review (k-0764, which reads
+            its own store); the ✦ AI chip outside the upper-right corner. Screen only. */}
+        {(!range || range.from === 0) && (aiMade || (aiDoor && ctx)) && (
+          <QuestionTopMarks questionId={item.question.questionId} aiMade={Boolean(aiMade)} review={Boolean(aiDoor && ctx)} />
+        )}
+        {aiDoor && selected && ctx && (!range || range.from === 0) && (
+          <QuestionAiChip questionId={item.question.questionId} />
+        )}
+        {bodyViews(nodes, language, ctx)}
       </div>
     );
   },
@@ -4089,6 +4873,8 @@ const ItemBody = memo(
     prev.item.type === next.item.type &&
     prev.language === next.language &&
     prev.selected === next.selected &&
+    prev.aiMade === next.aiMade &&
+    prev.aiDoor === next.aiDoor &&
     prev.ctxStamp === next.ctxStamp &&
     // The rendered slice is content too: a repagination that moves the break inside a
     // split item changes nothing else about it, so comparing by value here is what keeps
@@ -4100,66 +4886,6 @@ const ItemBody = memo(
     (prev.ctx === undefined) === (next.ctx === undefined),
 );
 
-/**
- * The format toolbar plus the measurement that places it. `left`/`width` track the
- * *sheet* (follows zoom); `top` tracks the *scroll container* (stays put while the
- * document scrolls). Its own component so scroll/resize re-measures don't re-render
- * the page — the dock rect used to be `Preview` state. `inheritedPt` is measured from
- * the page (the rendered value already accounts for style + CSS + override); px→pt is
- * 0.75.
- */
-function ToolbarDock({
-  containerRef,
-  selectionKey,
-  ...toolbar
-}: Omit<React.ComponentProps<typeof FormatToolbar>, "dock" | "inheritedPt"> & {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  /** Re-measure when the selection moves; the parent only mounts this while one is live. */
-  selectionKey: unknown;
-}) {
-  const [dockRect, setDockRect] = useState<
-    { left: number; width: number; top: number } | undefined
-  >();
-  const [selectionPt, setSelectionPt] = useState<number | undefined>();
-
-  useEffect(() => {
-    const container = containerRef.current;
-    const sheet = container?.querySelector<HTMLElement>("#print-root .paper");
-    if (!container || !sheet) return;
-
-    // The nearest scrolling ancestor is the page column; its top edge is where the bar
-    // belongs. Found rather than passed so the preview stays self-contained.
-    const scroller = container.closest<HTMLElement>(".overflow-auto") ?? container;
-
-    const measure = () => {
-      const paper = sheet.getBoundingClientRect();
-      const view = scroller.getBoundingClientRect();
-      setDockRect({ left: paper.left, width: paper.width, top: view.top + 8 });
-
-      // The selected text's own paragraph carries the size; the editable span inherits it.
-      const selected = container.querySelector<HTMLElement>('[data-selected="true"]');
-      const box = selected?.closest("p, td, th, span") ?? selected;
-      const px = box ? Number.parseFloat(getComputedStyle(box).fontSize) : NaN;
-      setSelectionPt(Number.isFinite(px) ? Math.round(px * 0.75) : undefined);
-    };
-    // After the click's re-render has committed, so the sheet is laid out.
-    const frame = requestAnimationFrame(measure);
-    window.addEventListener("scroll", measure, true);
-    window.addEventListener("resize", measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(sheet);
-    observer.observe(scroller);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", measure, true);
-      window.removeEventListener("resize", measure);
-      observer.disconnect();
-    };
-  }, [selectionKey, containerRef]);
-
-  if (!dockRect) return null;
-  return <FormatToolbar dock={dockRect} inheritedPt={selectionPt} {...toolbar} />;
-}
 
 interface Props {
   worksheet: Worksheet;
@@ -4214,6 +4940,13 @@ interface Props {
    * `updateLayoutElement`. Called once per gesture, on release.
    */
   onResizeRows?: (elementId: string, value: number) => void;
+  /**
+   * Set a graph answer space's height, dragged on the page; once per gesture, on
+   * release. Omit to draw the boxes without a handle.
+   */
+  onResizeAnswerGraph?: (owner: SchemeAddress, lines: number) => void;
+  /** Remove a selected graph answer space (Delete). */
+  onRemoveAnswerGraph?: (owner: SchemeAddress) => void;
   /**
    * Move a table's column boundary, dragged on the page. Omit to render tables without
    * boundary handles, which is what keeps the print path and the thumbnails clean.
@@ -4322,6 +5055,20 @@ interface Props {
     start: number,
     end: number,
   ) => void;
+  /** Type a tab at a caret: the format bar's button, for a cell whose Tab key moves on. */
+  onInsertTab?: (target: EditTarget, side: "en" | "zh", start: number, end: number) => void;
+  /**
+   * Put runs over `[start, end)` of one side, keeping their marks: how a stacked fraction
+   * goes in or is replaced (k-0479). Omit and the bar offers no Fraction button.
+   */
+  onInsertRuns?: (target: EditTarget, side: "en" | "zh", start: number, end: number, runs: RichText) => void;
+  /**
+   * Bold / italic / underline for the whole element with no words selected; off also
+   * clears the runs' own mark, which is where pasted bold lives (k-0479, GitHub #8).
+   */
+  onEmphasisWhole?: (target: EditTarget, key: "bold" | "italic" | "underline", on: boolean) => void;
+  /** Give an element a ready-made tab layout (`model/tabStops.ts:tabPresetStops`). */
+  onTabPreset?: (target: EditTarget, preset: TabPreset, widthTwips: number) => void;
   /**
    * Move `id` to `targetId`'s position in the document flow. Omit to disable page drag.
    * `position` says which side of the target to land on.
@@ -4357,6 +5104,8 @@ interface Props {
   onAddQuestion?: (typeId: string) => void;
   /** Open the 題庫 tab from the empty page (a third button beside the question types). */
   onOpenBank?: () => void;
+  /** Open a filled sample paper from the empty page, as a new document (k-0201). */
+  onOpenSample?: () => void;
   /**
    * How the flow ended up divided across sheets, published after each repagination.
    *
@@ -4379,10 +5128,21 @@ interface Props {
    */
   provisionalId?: string;
   /**
+   * The ✦ Write panel's AI drafts drawn in place (k-0516, `studio/panel/ghosts.ts`): not in the
+   * document, inert, framed by `frame` (their Accept / Reject). While any is shown the page is
+   * a preview like the 題庫 drag's, so nothing measured off it is written back.
+   */
+  ghosts?: GhostLayer;
+  /**
    * A hidden second copy that only paginates (`PageCountProbe`): no `#print-root` id, so
    * page-scoped queries and the print still see the one real stack; no zoom control.
    */
   measureOnly?: boolean;
+  /**
+   * Where each sheet after the first begins, once every block is measured: what the
+   * `.docx` puts its page breaks at (`measurePageStarts`, § `joinWithPageBreaks`).
+   */
+  onPageStarts?: (starts: PageStart[], watermarkHeads?: PageStart[], sheets?: PageComposition[]) => void;
 }
 
 /**
@@ -4394,7 +5154,15 @@ interface Props {
  * An empty document is the best possible moment to offer the first action, so the
  * buttons are simply *here*, doing what the sentence used to describe.
  */
-function EmptyState({ onAddQuestion, onOpenBank }: { onAddQuestion: (typeId: string) => void; onOpenBank?: () => void }) {
+function EmptyState({
+  onAddQuestion,
+  onOpenBank,
+  onOpenSample,
+}: {
+  onAddQuestion: (typeId: string) => void;
+  onOpenBank?: () => void;
+  onOpenSample?: () => void;
+}) {
   const m = useMessages(PREVIEW_MESSAGES);
   const zh = useUiLanguage() === "zh-HK";
   return (
@@ -4434,6 +5202,17 @@ function EmptyState({ onAddQuestion, onOpenBank }: { onAddQuestion: (typeId: str
           </button>
         )}
       </div>
+      {/* A finished paper to look at first, opened beside this one (k-0201). */}
+      {onOpenSample && (
+        <button
+          type="button"
+          data-open-sample
+          onClick={onOpenSample}
+          className="mt-4 cursor-pointer text-[12.5px] text-[#6f6a66] underline decoration-[#ddd8d2] underline-offset-4 transition-colors duration-150 ease-out-soft hover:text-[#4a4643] hover:decoration-current"
+        >
+          {m.openSample}
+        </button>
+      )}
     </div>
   );
 }
@@ -4556,8 +5335,14 @@ export function Preview({
   textOf,
   onFormatRuns,
   onInsertBlank,
+  onInsertTab,
+  onInsertRuns,
+  onEmphasisWhole,
+  onTabPreset,
   onResizeBlock,
   onResizeRows,
+  onResizeAnswerGraph,
+  onRemoveAnswerGraph,
   onResizeTableColumn,
   onResizeTableEdge,
   onResizeTableRow,
@@ -4578,11 +5363,16 @@ export function Preview({
   footerEditing,
   onAddQuestion,
   onOpenBank,
+  onOpenSample,
   onPagesChange,
   onDragItemChange,
-  provisionalId,
+  provisionalId: dragProvisionalId,
+  ghosts,
   measureOnly,
+  onPageStarts,
 }: Props) {
+  // Either kind of drawn-in question makes the page a preview (nothing measured is written back).
+  const provisionalId = dragProvisionalId ?? (ghosts && ghosts.ids.size > 0 ? "ghost-drafts" : undefined);
   /*
    * The one document walk, memoised on its only two inputs.
    *
@@ -4593,7 +5383,17 @@ export function Preview({
    * re-rendered the entire worksheet on each pointer frame. The output depends on
    * nothing else, so it only has to be rebuilt when the document or the mode changes.
    */
-  const rendered = useMemo(() => renderWorksheet(worksheet, mode), [worksheet, mode]);
+  // The page being typed on also draws the lines only made to be typed in (an empty mark
+  // point, `TextNode.editOnly`); a measuring copy, print preview or a read-only file does not.
+  const typing = useWorksheetStore((s) => !s.printPreview && !s.readOnly) && Boolean(onEdit) && !measureOnly;
+  const renderMode = useMemo(() => (typing ? { ...mode, editing: true } : mode), [mode, typing]);
+  const rendered = useMemo(() => renderWorksheet(worksheet, renderMode), [worksheet, renderMode]);
+  // Questions the Question studio wrote that nobody has checked: the page being typed on labels
+  // them (`AiMadeChip`, screen only). Nothing here reaches `renderWorksheet`, so no backend sees it.
+  const aiMadeIds = useMemo(
+    () => (typing ? new Set(worksheet.questions.filter((question) => question.aiMade === true).map((question) => question.id)) : undefined),
+    [worksheet.questions, typing],
+  );
   const { language } = mode;
   // Which of the four papers this is (derived, § documentShape) and the list geometry
   // that follows from it — the exam paper renders on its own scheme.
@@ -4660,6 +5460,8 @@ export function Preview({
   // in. This is the ceiling on a resize: a picture wider than the column is clipped in
   // the preview and rescaled by Word, so the size the teacher dragged to would not be
   // the size that prints. Derived from the page setup, so a margin change moves it.
+  /** The same column in twips, which a ruler stop at the margin is placed at. */
+  const columnTwips = dimensions.width - setup.margins.left - setup.margins.right;
   const contentWidthPx = Math.round(
     (pageWidthMm - twipsToMm(setup.margins.left) - twipsToMm(setup.margins.right)) *
       MM_TO_PX,
@@ -4816,7 +5618,15 @@ export function Preview({
    * all this did at first — shrinks the column without moving it, so the header simply
    * printed on top of the first lines of content instead of pushing them clear.
    */
-  const overflow = bandsOverflow(setup.margins, headerRowsTwips, footerRowsTwips);
+  /*
+   * Against the offset the rows are drawn at (`edgeOffsets`, Word's `w:header`, from the
+   * estimate), not one re-derived from the measured height: a wrapped row the estimate
+   * cannot see still starts there in Word, so the body moves by what it really overruns.
+   */
+  const overflow = {
+    header: Math.max(0, edgeOffsets.header + headerRowsTwips - setup.margins.top),
+    footer: Math.max(0, edgeOffsets.footer + footerRowsTwips - setup.margins.bottom),
+  };
   // The paginator works in CSS pixels at 96dpi; twips are 1/1440".
   const bandsOverflowPx = ((overflow.header + overflow.footer) / 1440) * 96;
 
@@ -4866,6 +5676,8 @@ export function Preview({
   const [selectedElement, setSelectedElement] = useState<
     { target: EditTarget; side: "en" | "zh" } | undefined
   >();
+  // A panel row's address to an answer line drawn only while engaged (u-mezw).
+  const revealedTarget = useFieldReveal(Boolean(onEdit) && !measureOnly, containerRef, selectedElement);
 
   /*
    * The characters selected inside the field being edited.
@@ -4879,12 +5691,22 @@ export function Preview({
    */
   const [textSelection, setTextSelection] = useState<TextSelection | undefined>();
   const [formatting, setFormatting] = useState(false);
+  /** The fraction dialog (k-0479): where it writes, and the fraction it edits if any. */
+  const fraction = useFractionDialog();
 
   // The picture selected for resizing. Its own state rather than a variant of
   // `selectedElement`, because a block has no language side and nothing to format —
   // see `EditContext.resize`. The two are mutually exclusive: selecting one clears the
   // other, so Delete and the format toolbar always have an unambiguous subject.
-  const [selectedBlockId, setSelectedBlockId] = useState<string | undefined>();
+  const [selectedBlockId, setSelectedBlockIdOnly] = useState<string | undefined>();
+  // The graph answer space selected on the page. Every path that sets or drops the
+  // picture selection drops this too (`setSelectedBlockId`), so it can never linger
+  // armed for Delete beside whatever was clicked next.
+  const [selectedGraph, setSelectedGraph] = useState<SchemeAddress | undefined>();
+  const setSelectedBlockId = useCallback((blockId: string | undefined) => {
+    setSelectedBlockIdOnly(blockId);
+    setSelectedGraph(undefined);
+  }, []);
 
   // The item being dragged on the page. Local rather than in the store, because it is
   // transient interaction state that must never reach an undo entry or a save.
@@ -5003,11 +5825,15 @@ export function Preview({
         : undefined;
 
   useEffect(() => {
+    // A hidden measuring copy has no selection of its own to publish.
+    if (measureOnly) return;
     useWorksheetStore.getState().setSelectedTargetKey(selectedTargetKey);
-  }, [selectedTargetKey]);
+  }, [selectedTargetKey, measureOnly]);
 
   // A block selection asked for from outside the page (`blockSelectRequest`), taken once.
   useEffect(() => {
+    // A request is for the page the teacher sees, never a hidden measuring copy.
+    if (measureOnly) return;
     const take = (blockId: string | undefined) => {
       if (!blockId) return;
       useWorksheetStore.getState().requestBlockSelection(undefined);
@@ -5018,7 +5844,7 @@ export function Preview({
     return useWorksheetStore.subscribe((state, previous) => {
       if (state.blockSelectRequest !== previous.blockSelectRequest) take(state.blockSelectRequest);
     });
-  }, []);
+  }, [setSelectedBlockId, measureOnly]);
 
   /*
    * How much taller this element could get before running past its page. Measured off
@@ -5073,6 +5899,8 @@ export function Preview({
    * re-render, and this must be readable synchronously inside that handler.
    */
   const sweptRef = useRef(false);
+  /** A click that is the open text editor's own: caret, double-click, drag-select (k-0484). */
+  const editorClick = useEditorClick();
 
   /**
    * The document fields a sweep caught, held apart from `multiIds`.
@@ -5159,6 +5987,43 @@ export function Preview({
     // Word: a click on blank paper means "I am done with that region".
     setFocusRegion("body");
   };
+
+  /**
+   * Select a teacher's page break from its marker (k-0818). Everything else drops first, so
+   * the whole-item Delete handler is the one armed and acts on the break alone; the rail
+   * then inserts after it, as it does after any selected layout element.
+   */
+  const selectPageBreak = (breakId: string) => {
+    clearPageSelection();
+    setSelectedLayoutId(breakId);
+    setInsertAnchor(breakId);
+  };
+
+  /*
+   * The Content list's page break row asks for the same selection (k-0818, u-2169): the break
+   * is selected as its marker would select it, then its marker is brought into view. Only while
+   * the page is editable, which is when markers are drawn. **Subscribed, not rendered**: the
+   * request is an event, and the latest `selectPageBreak` is read through a ref so the
+   * subscription is made once.
+   */
+  const pageBreakRequest = useRef({ select: selectPageBreak, on: false });
+  useEffect(() => {
+    pageBreakRequest.current = { select: selectPageBreak, on: typing && Boolean(onDeleteLayout) };
+  });
+  useEffect(
+    () =>
+      useWorksheetStore.subscribe((state, previous) => {
+        const request = state.elementSelectRequest;
+        if (!request || request === previous.elementSelectRequest) return;
+        if (!pageBreakRequest.current.on) return;
+        if (!state.worksheet.layout.some((element) => element.id === request.id && element.kind === "pageBreak")) return;
+        pageBreakRequest.current.select(request.id);
+        containerRef.current
+          ?.querySelector(`[data-page-break-marker="${CSS.escape(request.id)}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }),
+    [],
+  );
 
   const beginSweep = useCallback(
     (
@@ -5302,56 +6167,11 @@ export function Preview({
   // diagram canvas's own clip.
   const [clip, setClip] = useState<string[]>([]);
 
-  /*
-   * The live text range the toolbar should format, with the formatting those characters
-   * already share.
-   *
-   * Present only when a range is genuinely selected inside the element the page is
-   * acting on — a caret publishes no selection, and a range left over from a *different*
-   * element is discarded by the side check, so the bar can never apply a size to text
-   * the teacher is no longer looking at.
-   *
-   * When this is undefined the toolbar formats the whole element, which stays the right
-   * behaviour for "make this entire heading bigger".
-   */
-  const runRange = useMemo(() => {
-    if (!textSelection || !selectedElement) return undefined;
-    if (textSelection.side !== selectedElement.side) return undefined;
-    if (textSelection.start >= textSelection.end) return undefined;
-
-    const text = textOf?.(selectedElement.target);
-    if (!text) return undefined;
-    const common = commonRunFormat(text[textSelection.side], textSelection.start, textSelection.end);
-    return {
-      side: textSelection.side,
-      start: textSelection.start,
-      end: textSelection.end,
-      common: runFormatToTextFormat(common),
-      // Carried beside `common` rather than folded into it: `vertAlign` is a run-only
-      // attribute and `TextFormat` describes what an *element* overrides, where a
-      // wholly-subscript paragraph is meaningless.
-      vertAlign: common.vertAlign,
-    };
-  }, [textSelection, selectedElement, textOf]);
-
-  /**
-   * Where an *insertion* would land — a caret, not a range.
-   *
-   * Deliberately separate from `runRange`, which requires `start < end` because
-   * formatting nothing is meaningless. Inserting into nothing is the ordinary case: a
-   * fill-in blank goes *between* two words, so gating it on a selection would make the
-   * teacher select the very characters they do not want to lose. A range still works and
-   * replaces what it covers, matching how typing behaves.
-   */
-  const runCaret = useMemo(() => {
-    if (!textSelection || !selectedElement) return undefined;
-    if (textSelection.side !== selectedElement.side) return undefined;
-    return {
-      side: textSelection.side,
-      start: textSelection.start,
-      end: textSelection.end,
-    };
-  }, [textSelection, selectedElement]);
+  /** Whether an MC option or statement prints as its own paragraph, so the bar can align it. */
+  const alignOnlyAlignable = useCallback(
+    (target: EditTarget) => printsAsParagraph(rendered.questions, target),
+    [rendered],
+  );
 
   const isEmpty = rendered.questions.length === 0;
 
@@ -5493,9 +6313,25 @@ export function Preview({
             ],
           });
         }
+        // Right-clicked inside a swept range: Merge cells acts on the whole range.
+        const sweep = store.cellSelection;
+        const range =
+          sweep?.blockId === table.id
+            ? cellsInRange(
+                table.rows.map((row) => row.cells),
+                sweep.anchorId,
+                sweep.focusId,
+                (_, r, c) => table.rows[r]?.cells[c]?.id,
+              )
+            : [];
+        const inRange =
+          range.length > 1 &&
+          range.some((rect) => table.rows[rect.rowIndex]?.cells[rect.cellIndex]?.id === cell.id);
         groups.push({
           label: m.cell,
-          items: isMerged(cell)
+          items: inRange
+            ? [{ label: m.mergeCells, onSelect: () => mergeSweep(table, range) }]
+            : isMerged(cell)
             ? [
                 {
                   label: m.splitCell,
@@ -5516,6 +6352,53 @@ export function Preview({
                 },
               ],
         });
+        /*
+         * The whole table: Word's Select ▸ Table and Delete ▸ Table. Select sweeps
+         * first cell to last (the range the bar's bulk verbs act on); Delete is the
+         * figure's block delete, one undo.
+         */
+        const cells = table.rows.flatMap((row) => row.cells);
+        const first = cells[0];
+        const last = table.rows[table.rows.length - 1]?.cells.at(-1);
+        // Word's "Repeat as header row": the heading is the top rows down to the one
+        // clicked; clicking inside the heading shortens it to the rows above.
+        const heading = table.headerRows ?? 0;
+        const tableItems: PageMenuItem[] = [
+            at.rowIndex < heading
+              ? {
+                  label: m.stopRepeatHeading,
+                  onSelect: () =>
+                    store.replaceBlock(table.id, withHeaderRows(table, at.rowIndex)),
+                }
+              : {
+                  label: m.repeatHeading(at.rowIndex + 1),
+                  onSelect: () =>
+                    store.replaceBlock(table.id, withHeaderRows(table, at.rowIndex + 1)),
+                },
+            ...(first && last && first !== last
+              ? [
+                  {
+                    label: m.selectTable,
+                    onSelect: () =>
+                      store.setCellSelection({
+                        blockId: table.id,
+                        anchorId: first.id,
+                        focusId: last.id,
+                      }),
+                  },
+                ]
+              : []),
+            ...(onDelete
+              ? [
+                  {
+                    label: m.deleteTable,
+                    danger: true,
+                    onSelect: () => onDelete({ kind: "blockText", blockId: table.id }),
+                  },
+                ]
+              : []),
+        ];
+        if (tableItems.length > 0) groups.push({ label: m.tableGroup, items: tableItems });
       }
     }
 
@@ -5523,7 +6406,7 @@ export function Preview({
     if (payload.kind === "block") {
       const figure = findFigureBlock(worksheet, payload.blockId);
       const items: PageMenuItem[] = [];
-      if (figure?.kind === "diagram" && !figure.diagram.pie && onOpenBlock) {
+      if (figure?.kind === "diagram" && !isPanelOnlyDiagram(figure.diagram) && onOpenBlock) {
         items.push({
           label: m.editDrawing,
           onSelect: () => onOpenBlock(payload.blockId),
@@ -5544,7 +6427,7 @@ export function Preview({
      * a source or figure row still inserts — `insertBlockAfter` resolves a child to
      * its row's own position — and a cell inserts below its whole table.
      */
-    // A model answer diagram is a field, not a list entry: nothing lands after it.
+    // A model answer's blocks are a list too (u-0c5q): what lands after one is part of the answer.
     const insertAfterId =
       payload.kind === "question"
         ? undefined
@@ -5552,9 +6435,7 @@ export function Preview({
           ? "blockId" in payload.target
             ? payload.target.blockId
             : undefined
-          : isAnswerDiagram(worksheet, payload.blockId)
-            ? undefined
-            : payload.blockId;
+          : payload.blockId;
     if (insertAfterId) {
       groups.push({
         label: payload.kind === "cell" ? m.insertBelowTable : m.insertBelow,
@@ -5565,12 +6446,14 @@ export function Preview({
               store.insertBlockAfter(insertAfterId, createParagraphBlock(emptyBiText())),
           },
           {
-            // A quick 3 × 3 at the stem's own indent; the sidebar strip keeps the
-            // size grid and the named templates for everything this does not fit.
-            label: m.table33,
-            onSelect: () =>
+            // Word's size grid, in the menu's place, then a table of that size at the
+            // stem's own indent, where the menu was opened. The sidebar strip keeps
+            // the named templates.
+            label: m.tableSized,
+            onSelect: () => {},
+            pickTableSize: (rows, columns) =>
               store.insertBlockAfter(insertAfterId, {
-                ...createTableBlock(3, 3),
+                ...createTableBlock(rows, columns),
                 indent: defaultTableIndent(contentWidth(pageSetupOf(worksheet))),
               }),
           },
@@ -5613,7 +6496,7 @@ export function Preview({
      * an older closure), keyed by the emitting question so a duplicate's copy is the one
      * acted on. Read-only documents get nothing (the menu is absent there anyway).
      */
-    if (!store.readOnly) {
+    if (!store.readOnly && OWN_KEY_AI_ENABLED) {
       const live = store.worksheet;
       const scope = pageAiScope(payload, {
         slotsForTarget: (target) => slotsForTarget(live, target),
@@ -5676,12 +6559,22 @@ export function Preview({
           setSelectedBlockId(undefined);
           selectOwnerOf(target);
         },
+        onFieldEnter: (target, side, range) => fieldEnter(target, side, range),
+        onFieldJoin: (target, side, direction) => fieldJoin(target, side, direction),
         onClearSelection: () => setSelectedElement(undefined),
         isSelected: (target, side) =>
           selectedElement?.side === side && sameTarget(selectedElement.target, target),
+        revealedTarget,
         textSelection,
         onTextSelectionChange: setTextSelection,
-        keepEditing: formatting,
+        onOpenFraction: onInsertRuns
+          ? (target, side, range) => {
+              const found = fractionAt(textOf?.(target)?.[side], range.start);
+              if (!found) return;
+              fraction.open({ target, side, start: found.start, end: found.end, initial: { num: found.num, den: found.den } });
+            }
+          : undefined,
+        keepEditing: formatting || fraction.edit !== undefined,
         listIndents,
         activeCell,
         // A cell selects the item holding its table, like every other component
@@ -5769,6 +6662,24 @@ export function Preview({
               slackFor: (elementId) => measureSlack(elementId),
             }
           : undefined,
+        answerGraph: onResizeAnswerGraph
+          ? {
+              scale,
+              selectedKey: selectedGraph ? answerGraphKey(selectedGraph) : undefined,
+              onSelect: (owner) => {
+                setSelectedElement(undefined);
+                setSelectedBlockId(undefined);
+                setSelectedLayoutId(undefined);
+                // Selected from the page: the question is already where the teacher is
+                // looking, so the sidebar-driven scroll stands down.
+                selfSelected.current ||= selectedQuestionId !== owner.questionId;
+                // Points the sidebar at the question holding the box (§ `selectOwnerOf`).
+                selectOwnerOf({ kind: "questionAnswer", questionId: owner.questionId });
+                setSelectedGraph(owner);
+              },
+              onResize: onResizeAnswerGraph,
+            }
+          : undefined,
       }
     : undefined;
 
@@ -5789,7 +6700,10 @@ export function Preview({
     scale,
     contentWidthPx,
     selectedBlockId ?? "",
+    // An answer line asked for by a panel row is drawn while it waits (u-mezw).
+    revealedTarget ?? "",
     selectedLayoutId ?? "",
+    selectedGraph ? answerGraphKey(selectedGraph) : "",
     // The indent map is derived from the shape, so the shape stands in for it.
     shape,
     // Empty-field prompts are chrome text read at render time.
@@ -5868,7 +6782,37 @@ export function Preview({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedBlockId, onDelete]);
+  }, [selectedBlockId, onDelete, setSelectedBlockId]);
+
+  /*
+   * Keys that act on a selected graph answer space: Escape deselects, Delete removes the
+   * box (not the question holding it). The more specific selection, so the whole-item
+   * handler below stands down while it is set.
+   */
+  useEffect(() => {
+    if (!selectedGraph) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedGraph(undefined);
+        return;
+      }
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      if (isModalLayerOpen()) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLInputElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onRemoveAnswerGraph?.(selectedGraph);
+      setSelectedGraph(undefined);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedGraph, onRemoveAnswerGraph]);
 
   /*
    * Delete / Backspace on a whole selected item (question or layout element). Never
@@ -5885,6 +6829,7 @@ export function Preview({
   useEffect(() => {
     if (selectedElement) return; // The text-target handler above owns this key.
     if (selectedBlockId) return; // The picture handler above owns it.
+    if (selectedGraph) return; // The graph handler above owns it.
     if (activeCell) return; // The cell handler below owns it.
     if (!selectedQuestionId && !selectedLayoutId) return;
 
@@ -5914,6 +6859,7 @@ export function Preview({
   }, [
     selectedElement,
     selectedBlockId,
+    selectedGraph,
     activeCell,
     selectedQuestionId,
     selectedLayoutId,
@@ -5944,6 +6890,85 @@ export function Preview({
     );
     return ids.length > 0 ? ids : [activeCell.cellId];
   }, [worksheet, activeCell, cellSelection]);
+
+  const { cellRange, formatCellRange } = useCellRange(worksheet);
+
+  // ⌘B ⌘I ⌘U over a swept range: on for all unless the whole range already has it.
+  useEffect(() => {
+    if (!cellRange || !onFormat) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const key = ({ b: "bold", i: "italic", u: "underline" } as const)[
+        event.key.toLowerCase() as "b" | "i" | "u"
+      ];
+      if (!key) return;
+      if (isModalLayerOpen()) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLInputElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      formatCellRange({ [key]: cellRange.format[key] ? undefined : true });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cellRange, formatCellRange, onFormat]);
+
+  /*
+   * The clipboard over selected cells that are not being typed in: ⌘C copies a swept
+   * range as a table (HTML for Word, tabbed text for Excel), and a table pasted lands in
+   * the cells from the range's top-left — or the active cell's — on, growing the table
+   * as needed. Typing in a cell pastes through its own field (`onPasteGrid`).
+   */
+  useEffect(() => {
+    if (!onFormat || !activeCell) return;
+    const typing = () => {
+      const active = document.activeElement;
+      return (
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLInputElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      );
+    };
+    const onCopy = (event: ClipboardEvent) => {
+      if (!cellRange || typing() || isModalLayerOpen() || !event.clipboardData) return;
+      const { html, text } = rangeToClipboard(cellRange.block, cellRange.range, language);
+      event.preventDefault();
+      event.clipboardData.setData("text/html", html);
+      event.clipboardData.setData("text/plain", text);
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      if (typing() || isModalLayerOpen() || !event.clipboardData) return;
+      const block = findTableBlock(useWorksheetStore.getState().worksheet, activeCell.blockId);
+      if (!block) return;
+      const html = event.clipboardData.getData("text/html");
+      const text = event.clipboardData.getData("text/plain");
+      const grid = gridFromClipboard({ html, text }) ?? (text ? [[text]] : undefined);
+      if (!grid) return;
+      const top = cellRange?.range.reduce((best, rect) =>
+        rect.r0 < best.r0 || (rect.r0 === best.r0 && rect.c0 < best.c0) ? rect : best,
+      );
+      const at = top ?? locateCell(block, activeCell.cellId);
+      if (!at) return;
+      event.preventDefault();
+      useWorksheetStore
+        .getState()
+        .replaceBlock(
+          block.id,
+          fillCells(block, at.rowIndex, at.cellIndex, grid, language === "zh" ? "zh" : "en"),
+        );
+    };
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [onFormat, activeCell, cellRange, language]);
 
   /*
    * Delete / Backspace on a table cell clears *that cell's contents* — the unit
@@ -6057,7 +7082,8 @@ export function Preview({
       }
 
       if (meta && event.key.toLowerCase() === "v") {
-        if (clip.length === 0) return;
+        // A selected table cell takes the system clipboard's paste (§ cell paste).
+        if (clip.length === 0 || useWorksheetStore.getState().activeCell) return;
         event.preventDefault();
         onBulkDuplicate?.(clip);
         return;
@@ -6111,9 +7137,7 @@ export function Preview({
     const fit = () => {
       const available = element.clientWidth;
       const pageWidth = pageWidthMm * MM_TO_PX;
-      setFitScale(
-        available > 0 && available < pageWidth ? available / pageWidth : 1,
-      );
+      setFitScale(fitToColumn(available, pageWidth));
     };
 
     fit();
@@ -6142,6 +7166,7 @@ export function Preview({
         bandEditing ? (
           <BandEditor
             bands={mastheadBands}
+            kind="masthead"
             language={language}
             totalMarks={worksheetMarks(worksheet)}
             onMove={bandEditing.onMove}
@@ -6271,13 +7296,15 @@ export function Preview({
           range={range}
           language={language}
           // The provisional question is a picture of the drop, not something to edit.
-          ctx={id === provisionalId ? undefined : ctx}
+          ctx={id === provisionalId || ghosts?.ids.has(id) ? undefined : ctx}
           ctxStamp={ctxStamp}
           selected={
             item.type === "layout"
               ? selectedLayoutId === id
               : selectedQuestionId === id
           }
+          aiMade={item.type === "question" && aiMadeIds?.has(id) === true}
+          aiDoor={typing && OWN_KEY_AI_ENABLED && item.type === "question"}
           onSelect={
             item.type === "layout"
               ? (event) => {
@@ -6287,6 +7314,8 @@ export function Preview({
                   // click handler owns resetting the flag.
                   if (sweptRef.current) return;
                   event.stopPropagation();
+                  // A click inside its open text (a source's words) is the editor's (k-0484).
+                  if (editorClick(event)) return;
                   setSelectedLayoutId(id);
                   setSelectedElement(undefined);
                   setSelectedBlockId(undefined);
@@ -6305,6 +7334,13 @@ export function Preview({
                   // ancestor — not a click on the question's body. Read, not
                   // consumed: the paper's click handler owns resetting the flag.
                   if (sweptRef.current) return;
+                  /*
+                   * A click inside the open text box — the caret moved to a word, a word
+                   * double-clicked, a drag-select released past the box — is the editor's,
+                   * not a click on the question (k-0484): handled here, it dropped the text
+                   * selection and the format bar with it while the caret was still in the box.
+                   */
+                  if (editorClick(event)) return;
                   selfSelected.current = true;
                   onSelectQuestion?.(id);
                   setSelectedLayoutId(undefined);
@@ -6316,7 +7352,8 @@ export function Preview({
                    * This handler cannot be reached by a click on a child: every finer
                    * selection path (`InlineEditable`, `ResizableBlock`, the cell's own
                    * text) calls `stopPropagation` precisely because selecting the
-                   * question is this wrapper's job. So a click that arrives here landed
+                   * question is this wrapper's job. The open editor is the exception, and
+                   * `editorClick` above turns it away. So a click that arrives here landed
                    * on the question and nothing else — the gap between two parts, the
                    * padding beside a stem — and leaving the old selection set meant a
                    * teacher could only deselect a component by clicking another one or
@@ -6340,8 +7377,10 @@ export function Preview({
       // The chrome around the body is the same whichever slice is inside it, so it is
       // built from the body rather than around one fixed copy of it.
       const wrap = (body: React.ReactNode) =>
-        id === provisionalId ? (
+        id === dragProvisionalId ? (
           <ProvisionalItem id={id}>{body}</ProvisionalItem>
+        ) : ghosts?.ids.has(id) ? (
+          ghosts.frame(id, body)
         ) : !onReorder ? (
           body
         ) : (
@@ -6396,7 +7435,7 @@ export function Preview({
             }}
           >
             {/*
-             * The exam paper's between-question gap drags where it is (§ GapAdjuster).
+             * The between-question gap drags where it is, on any paper shape (§ GapAdjuster).
              * Offered only in edit mode, like the insert affordance — print preview
              * must show exactly what prints.
              */}
@@ -6417,10 +7456,20 @@ export function Preview({
           </DraggableItem>
         );
 
+      // The teacher's "Start on a new page" (§ `sheetOpeners`): this item opens a sheet. It is
+      // content, so unlike a manual break it is placed on the sheet it opens and owns no
+      // `breakId`, and the `.docx` takes the page start from the measured sheets.
+      const startsSheet = startsSheetOf(item);
+      // "Keep this question on one page" (§ `keptTogether`): no legal boundary inside it, so it
+      // moves whole and is cut only where it is taller than a sheet (the empty list still
+      // measures `looseBreakPoints` for that cut).
+      const keptTogether = keptTogetherOf(item);
+
       blocks.push({
         key: id,
         forceBreak: isManualBreak,
         breakId: isManualBreak ? id : undefined,
+        ...(startsSheet ? { startsSheet: true } : {}),
         fillsPage,
         // A manual break and a fill answer space are positioning instructions, not prose:
         // neither has interior boundaries worth breaking at, and a fill is never split
@@ -6428,13 +7477,10 @@ export function Preview({
         breakAfter:
           isManualBreak || fillsPage
             ? undefined
-            : breakAfterNodes(
-                item.type === 'question' ? item.question.nodes : item.layout.nodes,
-              ),
-        keepsWithNext:
-          !isManualBreak && !fillsPage && keepsWithNext(
-            item.type === 'question' ? item.question.nodes : item.layout.nodes,
-          ),
+            : keptTogether
+              ? []
+              : breakAfterNodes(itemBodyNodes(item)),
+        keepsWithNext: !isManualBreak && !fillsPage && keepsWithNext(itemBodyNodes(item)),
         node: wrap(bodyFor()),
         slice: (range) => wrap(bodyFor(range)),
       });
@@ -6445,7 +7491,7 @@ export function Preview({
     blocks.push({
       key: "empty-state",
       structural: true,
-      node: <EmptyState onAddQuestion={onAddQuestion} onOpenBank={onOpenBank} />,
+      node: <EmptyState onAddQuestion={onAddQuestion} onOpenBank={onOpenBank} onOpenSample={onOpenSample} />,
     });
   }
 
@@ -6504,10 +7550,11 @@ export function Preview({
    * The QAB frame closes above the bottom margin, so on a framed page it — not the
    * margin — is where the writing area ends (§ `frameBottomIntrusion`). Taken off only
    * when the frame is actually drawn, so an ordinary worksheet keeps exactly the column
-   * it had and repaginates not at all.
+   * it had and repaginates not at all. Only what a footer overrunning the margin has not
+   * already taken: the `.docx` ends the column at whichever is higher (§ `bodyMargins`).
    */
   const framePx = worksheet.pageFurniture?.frame
-    ? twipsToMm(frameBottomIntrusion(setup.margins)) * MM_TO_PX
+    ? twipsToMm(frameBottomIntrusion({ ...setup.margins, bottom: setup.margins.bottom + overflow.footer })) * MM_TO_PX
     : 0;
 
   const contentHeightPx = Math.floor(
@@ -6745,6 +7792,33 @@ export function Preview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compositionKey, onPagesChange]);
 
+  // Where the sheets begin, for the `.docx`'s page breaks: only from a settled, current
+  // measurement, so a cold mount's everything-on-sheet-1 is never reported.
+  const starts = useMemo(() => pageStartsOf({ pages, openedBy, fragments }), [pages, openedBy, fragments]);
+  const startsReady = measurementsSettled && isFresh();
+
+  // Which sheets carry the watermark (§ `sheetWatermarks`), and, for a `.docx` whose sheets
+  // differ, where each one that does begins: the picture is anchored in its first paragraph.
+  const storedWatermark = watermarkOf(worksheet);
+  const sheetMarks = useMemo(() => sheetWatermarks(storedWatermark, composition), [storedWatermark, composition]);
+  const watermarkHeads = useMemo(
+    () =>
+      pages.flatMap((page, index) =>
+        sheetMarks[index] && page.length > 0
+          ? [{ key: page[0].key, node: fragments.get(placementKey(index, 0))?.from ?? 0 }]
+          : [],
+      ),
+    [pages, sheetMarks, fragments],
+  );
+  const startsKey = [...starts, { key: "#wm", node: 0 }, ...watermarkHeads]
+    .map((start) => `${start.key}:${start.node}`)
+    .join("|") + `#${compositionKey}`;
+  useEffect(() => {
+    if (startsReady) onPageStarts?.(starts, watermarkHeads, composition);
+    // Keyed on the flattened starts, as the composition is above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startsKey, startsReady, onPageStarts]);
+
   /*
    * The header and footer live in the margin, not in the text column.
    *
@@ -6774,6 +7848,43 @@ export function Preview({
    */
   const pageNumberOffset = rendered.cover ? 1 : 0;
 
+  // The watermark's per-page switches and Move or resize: editing chrome, on a page being
+  // edited only. While a drag is under way `watermarkDraft` is what every sheet draws, and
+  // the release commits it (one undo step, § `WatermarkAdjuster`).
+  const [watermarkDraft, setWatermarkDraft] = useState<Watermark | undefined>();
+  const [adjustingWatermarkState, setAdjustingWatermark] = useState(false);
+  const watermark = storedWatermark ? (watermarkDraft ?? storedWatermark) : undefined;
+  const watermarkSwitches = Boolean(watermark) && typing;
+  const adjustingWatermark = adjustingWatermarkState && watermarkSwitches && Boolean(watermark?.on || sheetMarks.some(Boolean));
+  const setWatermark = useWorksheetStore((s) => s.updateWorksheet);
+  const commitWatermark = (next: Watermark) => {
+    setWatermarkDraft(undefined);
+    setWatermark({ watermark: next });
+  };
+  const watermarkAdjuster = (on: boolean) =>
+    adjustingWatermark && on && watermark ? (
+      <WatermarkAdjuster
+        mark={watermark}
+        setup={setup}
+        onDraft={setWatermarkDraft}
+        onCommit={commitWatermark}
+        onDone={() => {
+          setWatermarkDraft(undefined);
+          setAdjustingWatermark(false);
+        }}
+      />
+    ) : null;
+  const centerWatermark = () => {
+    if (!watermark) return;
+    commitWatermark(withCenteredPlacement(watermark));
+  };
+  const fitWatermark = watermark && !isFitted(watermark) ? () => commitWatermark(withFittedPlacement(watermark)) : undefined;
+  const toggleSheetWatermark = (pageIndex: number) => {
+    if (!watermark) return;
+    const next = withSheetWatermark(watermark, composition[pageIndex] ?? { flowIds: [] }, pageIndex, !sheetMarks[pageIndex]);
+    if (next) setWatermark({ watermark: next });
+  };
+
   const pageStyleFor = (pageIndex: number): React.CSSProperties => {
     const over = pageIndex === 0 ? firstPageOverflow : overflow;
     return {
@@ -6793,6 +7904,7 @@ export function Preview({
       ...(worksheet.baseFontSize !== undefined
         ? { fontSize: `${worksheet.baseFontSize}pt` }
         : {}),
+      ...answerColourStyle(worksheet),
     };
   };
 
@@ -6843,6 +7955,9 @@ export function Preview({
         // buttons too, so this also keeps a press on them from dropping the very cell
         // they act on.
         if (target.closest("button, a, input, textarea, select")) return;
+        // The docked bars are chrome over the page: a press on the ruler's track or a
+        // bar's padding is not a sweep, and must not drop the selection the bar acts on.
+        if (target.closest('[role="toolbar"]')) return;
         // Anywhere else means the teacher has left the cell. The cell selection lives
         // in the store, so no local reset reached it: it stayed ringed, and the sidebar
         // stayed on the table panel, however far away the next click landed. Done here
@@ -6866,7 +7981,7 @@ export function Preview({
       {/* Zoom sits with the canvas, floating at its bottom-right the way every
           document tool places it, rather than in the toolbar among the export
           actions — it changes how the page is *viewed*, never what it contains. */}
-      {!measureOnly && <div className="pointer-events-none fixed bottom-4 right-[416px] z-30">
+      {!measureOnly && <div className="pointer-events-none fixed bottom-4 right-[calc(var(--side-panel-w,400px)+16px)] z-30">
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-1 shadow-md">
           <IconButton
             label={m.zoomOut}
@@ -6903,6 +8018,7 @@ export function Preview({
       */}
       <div
         id={measureOnly ? undefined : "print-root"}
+        data-sheet-stack
         ref={sheetsRef}
         className="flex flex-col items-center gap-6"
         style={{
@@ -6920,6 +8036,8 @@ export function Preview({
           // scaled down, positive when zoomed in, which is what lets a zoomed page
           // actually scroll to its own bottom. The cover is a sheet too.
           marginBottom: sheetStackMargin(scale, pageHeightMm, pages.length + (rendered.cover ? 1 : 0)),
+          // Chrome sized in CSS keeps its screen size through the scale (§ `counterScale`).
+          ["--sheet-counter" as string]: counterScale(scale),
         }}
       >
         {/*
@@ -6932,17 +8050,37 @@ export function Preview({
         */}
         {rendered.cover && (
           <div data-page-index={-1} data-cover-page className="relative">
+            {watermarkSwitches && watermark && (
+              <SheetWatermarkToggle
+                cover
+                on={coverWatermark(watermark)}
+                adjusting={adjustingWatermark}
+                onAdjust={setAdjustingWatermark}
+                onCenter={centerWatermark}
+                onFit={fitWatermark}
+                onToggle={() =>
+                  setWatermark({ watermark: withCoverWatermark(watermark, !coverWatermark(watermark)) })
+                }
+              />
+            )}
             <div
-              className="paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]"
+              className={`paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]${
+                watermark && coverWatermark(watermark) ? " isolate" : ""
+              }`}
+              // Typed tabs measure from the margin, which is this box's content edge.
+              data-tab-origin=""
+              data-tab-width={columnTwips}
               style={pageStyleFor(0)}
               lang={language === "zh" ? "zh-HK" : "en"}
               onClick={(event) => {
                 const swept = sweptRef.current;
                 sweptRef.current = false;
-                if (swept) return;
+                if (swept || editorClick(event)) return;
                 if (isBlankAreaClick(event.target)) clearPageSelection();
               }}
             >
+              {watermark && coverWatermark(watermark) && <WatermarkLayer mark={watermark} setup={setup} />}
+              {watermark && watermarkAdjuster(coverWatermark(watermark))}
               <div className="flex-1">
                 <CoverSheet
                   cover={rendered.cover}
@@ -6960,11 +8098,45 @@ export function Preview({
           // scroll target rather than its first block, so a click lands on the top of
           // the paper including its header, which is where "page 3" visually begins.
           <div key={pageIndex} data-page-index={pageIndex} className="relative">
+            {/*
+              The teacher's page break that opened this sheet, made visible and removable
+              (k-0818, § PageBreakMarker): editing only, in the gap above the sheet.
+            */}
+            {typing && onDeleteLayout && openedBy[pageIndex] && (
+              <PageBreakMarker
+                breakId={openedBy[pageIndex]!}
+                selected={selectedLayoutId === openedBy[pageIndex]}
+                scale={scale}
+                onSelect={() => selectPageBreak(openedBy[pageIndex]!)}
+                onRemove={() => {
+                  const breakId = openedBy[pageIndex]!;
+                  if (selectedLayoutId === breakId) setSelectedLayoutId(undefined);
+                  onDeleteLayout(breakId);
+                }}
+              />
+            )}
+            {watermarkSwitches && (
+              <SheetWatermarkToggle
+                on={sheetMarks[pageIndex] ?? false}
+                adjusting={adjustingWatermark}
+                onAdjust={setAdjustingWatermark}
+                onCenter={centerWatermark}
+                onFit={fitWatermark}
+                disabled={pageIndex > 0 && (composition[pageIndex]?.flowIds.length ?? 0) === 0}
+                onToggle={() => toggleSheetWatermark(pageIndex)}
+              />
+            )}
             <div
               ref={pageIndex === 0 ? bandsRef : undefined}
               // `relative` so the header and footer can be placed in the margin rather
-              // than stacked in the text column (§ `bandBoxStyle`).
-              className="paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]"
+              // than stacked in the text column (§ `bandBoxStyle`). `isolate` keeps a
+              // watermark behind the page's lines and above its white (§ `WatermarkLayer`).
+              className={`paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]${
+                watermark && sheetMarks[pageIndex] ? " isolate" : ""
+              }`}
+              // Typed tabs measure from the margin, which is this box's content edge.
+              data-tab-origin=""
+              data-tab-width={columnTwips}
               style={pageStyleFor(pageIndex)}
               lang={language === "zh" ? "zh-HK" : "en"}
               // Clicking the page background drops the selection, so Delete stops
@@ -6983,10 +8155,12 @@ export function Preview({
                 // unconditionally, or a suppressed click would leak into the next one.
                 const swept = sweptRef.current;
                 sweptRef.current = false;
-                if (swept) return;
+                if (swept || editorClick(event)) return;
                 if (isBlankAreaClick(event.target)) clearPageSelection();
               }}
             >
+              {watermark && sheetMarks[pageIndex] && <WatermarkLayer mark={watermark} setup={setup} />}
+              {watermarkAdjuster(Boolean(sheetMarks[pageIndex]))}
               {worksheet.pageFurniture && (
                 <PageFurnitureLayer
                   furniture={worksheet.pageFurniture}
@@ -7045,6 +8219,10 @@ export function Preview({
                     onWake={() => enterRegion("body")}
                   />
                 )}
+                {/* The sheet's page, for a title-block page number (`SheetPageContext`). */}
+                <SheetPageContext.Provider
+                  value={{ number: pageIndex + 1 + pageNumberOffset, count: pages.length + pageNumberOffset }}
+                >
                 {pageBlocks.length === 0 && openedBy[pageIndex] ? (
                   // A page the teacher added that nothing has landed on yet. Rendered
                   // as an affordance rather than as bare paper, because a truly blank
@@ -7111,6 +8289,7 @@ export function Preview({
                     );
                   })
                 )}
+                </SheetPageContext.Provider>
               </div>
 
               <div
@@ -7158,12 +8337,17 @@ export function Preview({
         out of flow and out of the accessibility tree — it exists to be measured. It
         must carry `.paper` (the typographic contract with the exporter); without it
         the probe inherits the shell's 16px/1.5 and measures every block taller than
-        it renders.
+        it renders. Zero-height and clipped: its containing block sits outside the
+        scrolling desk, so an unclipped probe made the whole window scroll.
       */}
       <div
         aria-hidden
         data-print-hide
-        className="paper pointer-events-none invisible absolute -z-10"
+        // The probe is the text column itself: tabs measure from its left edge.
+        data-tab-origin=""
+        data-tab-width={columnTwips}
+        data-measure-probe
+        className="paper pointer-events-none invisible absolute -z-10 h-0 overflow-hidden"
         style={{
           position: "absolute",
           top: 0,
@@ -7177,6 +8361,8 @@ export function Preview({
             : {}),
         }}
       >
+        {/* Measured as the first body sheet, where the masthead prints. */}
+        <SheetPageContext.Provider value={{ number: 1 + pageNumberOffset, count: pages.length + pageNumberOffset }}>
         <div ref={probeRef}>
           {blocks.map((block) => (
             <div key={block.key} data-block-key={block.key}>
@@ -7184,6 +8370,7 @@ export function Preview({
             </div>
           ))}
         </div>
+        </SheetPageContext.Provider>
       </div>
 
       {/* The sweep rectangle. Fixed-positioned in viewport coordinates because it is
@@ -7202,7 +8389,7 @@ export function Preview({
           invisible once the pointer is up — the rings alone do not say how many, and
           nothing on screen would mention the shortcuts. */}
       {multiIds.size + multiFields.size > 0 && (
-        <div className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-40 flex justify-center">
+        <div className="pointer-events-none fixed bottom-16 left-[76px] right-(--side-panel-w,400px) z-40 flex justify-center">
           <div className="pointer-events-auto flex animate-slide-up-in items-center gap-3 rounded-full border border-line bg-surface-raised/95 py-2 pl-4 pr-2 text-[12px] shadow-xl backdrop-blur">
             <span className="font-medium text-ink">
               {m.selectedCount(multiIds.size + multiFields.size)}
@@ -7210,7 +8397,7 @@ export function Preview({
             <span className="text-[11px] text-ink-subtle">
               {m.selectionKeys}
             </span>
-            {multiIds.size > 0 && !readOnly && (
+            {multiIds.size > 0 && !readOnly && OWN_KEY_AI_ENABLED && (
               <button
                 type="button"
                 title={m.aiTools}
@@ -7247,122 +8434,30 @@ export function Preview({
         detail={dragLabel?.detail}
       />
 
-      {/* Only formattable targets get a toolbar; a table cell or MCQ option has no
-          paragraph of its own to carry direct formatting. */}
-      {onFormat &&
-        selectedElement &&
-        isFormattable(selectedElement.target) && (
-          <ToolbarDock
-            containerRef={containerRef}
-            selectionKey={selectedElement}
-            /*
-             * The bar names what a click will change: the selected words when a range is
-             * live, the whole element otherwise. Without this the same button silently
-             * means two different things and the teacher cannot tell which they will get.
-             */
-            subject={
-              runRange
-                ? m.selectedText(m[TARGET_NAME[selectedElement.target.kind]])
-                : m[TARGET_NAME[selectedElement.target.kind]]
-            }
-            onClose={() => setSelectedElement(undefined)}
-            /*
-             * Report the *selection's* own formatting when a range is live, so the bar
-             * shows what those characters actually carry — reporting the element's
-             * format there would claim 11pt for a phrase the teacher just set to 14pt.
-             */
-            /*
-             * With a range live the bar reports **only what those characters carry**,
-             * not the element's own overrides merged underneath.
-             *
-             * Merging them was wrong in a way that silently inverted a click: the Title
-             * style is bold, so the merged format said `bold: true` for a selection that
-             * carried no bold of its own, and `toggle` therefore sent "clear bold" —
-             * un-bolding the selection instead of bolding it, while the size dropdown
-             * reported the element's size rather than the selection's.
-             */
-            format={runRange ? runRange.common : formatOf?.(selectedElement.target)}
-            vertAlign={runRange?.vertAlign}
-            /* Offered only with characters selected: raising or lowering needs a range
-               to act on, and there is no sensible element-wide meaning for it. */
-            onVertAlign={
-              runRange && onFormatRuns
-                ? (value) => {
-                    // Same hold-open dance as `onChange`: the click has already blurred
-                    // the field, and without the flag its blur handler would commit and
-                    // close, discarding the range before the format could be applied.
-                    setFormatting(true);
-                    onFormatRuns(
-                      selectedElement.target,
-                      runRange.side,
-                      runRange.start,
-                      runRange.end,
-                      { vertAlign: value },
-                    );
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            /* A caret is enough, unlike the format channels above: a blank goes
-               *between* two words, and demanding a selection would mean selecting the
-               characters you do not want to lose. A live range still works and replaces
-               what it covers, exactly as typing does. Same hold-open dance — the click
-               has already blurred the field. */
-            onInsertBlank={
-              runCaret && onInsertBlank
-                ? () => {
-                    setFormatting(true);
-                    onInsertBlank(
-                      selectedElement.target,
-                      runCaret.side,
-                      runCaret.start,
-                      runCaret.end,
-                    );
-                    window.setTimeout(() => setFormatting(false), 0);
-                  }
-                : undefined
-            }
-            onChange={(patch) => {
-              if (runRange && onFormatRuns) {
-                /*
-                 * Hold the editor open across the commit. The click already blurred the
-                 * textarea; without this flag its blur handler would commit and close,
-                 * throwing away the range before the next click could format it too.
-                 * Released on the following tick, once the store has applied the edit.
-                 */
-                setFormatting(true);
-                onFormatRuns(
-                  selectedElement.target,
-                  runRange.side,
-                  runRange.start,
-                  runRange.end,
-                  patch,
-                );
-                window.setTimeout(() => setFormatting(false), 0);
-                return;
-              }
-              onFormat(selectedElement.target, patch);
-            }}
-            onReset={() => {
-              const current = formatOf?.(selectedElement.target);
-              if (!current) return;
-              // Clear by setting every set key back to undefined, which the model's
-              // merge treats as "inherit from the named style again".
-              const cleared = Object.fromEntries(
-                Object.keys(current).map((key) => [key, undefined]),
-              ) as TextFormat;
-              onFormat(selectedElement.target, cleared);
-            }}
-            onDelete={
-              onDelete && describeDelete(selectedElement.target)
-                ? () => {
-                    onDelete(selectedElement.target);
-                    setSelectedElement(undefined);
-                  }
-                : undefined
-            }
-          />
-        )}
+      <PageFormatBars
+        containerRef={containerRef}
+        worksheet={worksheet}
+        selectedElement={selectedElement}
+        onCloseElement={() => setSelectedElement(undefined)}
+        textSelection={textSelection}
+        setFormatting={setFormatting}
+        fraction={fraction}
+        cellRange={cellRange}
+        formatCellRange={formatCellRange}
+        figureBlockId={selectedBlockId}
+        alignOnlyAlignable={alignOnlyAlignable}
+        onFormat={onFormat}
+        formatOf={formatOf}
+        textOf={textOf}
+        onFormatRuns={onFormatRuns}
+        onInsertBlank={onInsertBlank}
+        onInsertTab={onInsertTab}
+        onInsertRuns={onInsertRuns}
+        onEmphasisWhole={onEmphasisWhole}
+        onTabPreset={onTabPreset}
+        onDelete={onDelete}
+        onOpenBlock={onOpenBlock}
+      />
 
       {/* The page's right-click menu, and the hidden input its Image item opens.
           Built per open, not per render — the payload is the fresh document's. */}
@@ -7393,20 +8488,6 @@ export function Preview({
         />
       )}
 
-      {/* The structural second row — table tools for the active cell, figure tools
-          for a selected picture (§ ContextBar). Gated on `onFormat` like the format
-          bar: both are editing chrome, and a read-only host passes neither. */}
-      {onFormat && (
-        <ContextDock
-          containerRef={containerRef}
-          worksheet={worksheet}
-          figureBlockId={selectedBlockId}
-          onOpenBlock={onOpenBlock}
-          belowFormatBar={Boolean(
-            selectedElement && isFormattable(selectedElement.target),
-          )}
-        />
-      )}
     </div>
   );
 }

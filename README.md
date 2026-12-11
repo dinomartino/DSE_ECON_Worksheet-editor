@@ -2,14 +2,17 @@
 
 Worksheets, papers and notes for HKDSE Economics teachers.
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-dseconmentor-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/dseconmentor)
+
 Build printable Economics worksheets, quizzes and assessments at HKDSE level in English
 and Traditional Chinese (Hong Kong usage), and export a **native Microsoft Word `.docx`**
 that stays fully editable in Word — live numbering, real styles, real tables, per-script
 fonts.
 
-It runs entirely in the browser. No account, no server, no database. Optional AI
-translation uses **your own** key and sends the texts you choose to translate, plus nearby
-already-translated lines from the same question, straight to the provider you choose.
+It runs on your computer, in the browser or as a desktop app. No account, no server of ours
+and no database: papers are saved on the computer, and the desktop app can also keep them in
+a cloud folder you choose. The AI features are optional and run only when clicked; what they
+send, and to whom, is under [Privacy and AI](#privacy-and-ai).
 
 ```bash
 git clone https://github.com/dinomartino/DSE_ECON_Worksheet-editor
@@ -36,7 +39,7 @@ That is the whole setup. If the page loads, you have a working environment.
   - [The five invariants](#the-five-invariants)
   - [Adding a question type](#adding-a-question-type)
   - [Testing](#testing)
-  - [Privacy and AI translation](#privacy-and-ai-translation)
+  - [Privacy and AI](#privacy-and-ai)
   - [Deployment](#deployment)
   - [Desktop app](#desktop-app)
   - [Contributing](#contributing)
@@ -262,36 +265,58 @@ Two conventions worth knowing:
   `npm run samples`, unzip one, and confirm the XML parses and `word/media/` contains
   what you expect.
 
-## Privacy and AI translation
+## Privacy and AI
 
-Translation is optional and off until a teacher sets up a provider (usually their own
-key) in **Settings → AI & translation** (⋯ → Settings…).
+**Papers stay on the computer.** The web app keeps them in the browser's storage, the
+desktop app as files in its own data folder. On the desktop you can also choose a cloud
+folder (iCloud Drive, OneDrive, Google Drive or Dropbox) to have them on another computer:
+that copy goes to the cloud company you chose, never to us. No paper is encrypted at rest.
 
-- **What is sent:** only the texts the teacher chose to translate (a whole paper, a
-  question, a figure or one field), plus already-translated lines from the same question
-  for context. When a paper, a question or a larger figure is translated, the Translate
-  dialog states both counts before anything is sent; a single Fill (a field, or a page
-  item with three or fewer texts) sends when it is clicked. Nothing leaves before an
-  explicit Translate, Fill, Save & test or List my models click (List my models sends
-  only the key).
-- **To whom:** straight from the browser (or the desktop app) to the chosen provider —
-  Gemini, DeepSeek, Qwen, OpenRouter, OpenAI, Anthropic, a custom OpenAI-compatible
-  endpoint or a local Ollama. There is no server of ours in between.
-- **Free vs paid keys:** providers set their own terms. Google may use text sent with a
-  free Gemini key to improve its products, and people may read it; DeepSeek processes and
-  stores data in mainland China. The settings card for each provider says which applies.
-- **The key stays on the device:** in this browser's storage (for the session, or
-  remembered if asked) or the desktop's system keychain. It is never written into a
-  worksheet, a backup, an export or the app's saved settings, and is sent only in a request
-  header to its own provider.
+**What else goes over the network, without your paper:** the past-paper bank downloads its
+files from GitHub (`raw.githubusercontent.com`, or jsDelivr as a fallback), and the desktop
+app checks GitHub Releases for updates. Send feedback opens a GitHub issue (or an email) with
+your note filled in; nothing is sent until you submit it there, and it never carries the
+paper's content.
 
-Check terms (comparing a worksheet's Chinese with the EDB Economics glossary) needs no
-key and sends nothing.
+**AI features run only when you click them, and they do send text.** In the builds on GitHub
+Releases (built from `main`) they are hidden for now; a `develop` build, or `npm run dev` from
+source, has them. Depending on what you set up in **Settings → AI**:
+
+- **Your own key** (Gemini, DeepSeek, Qwen, OpenRouter, OpenAI, Anthropic or a custom
+  OpenAI-compatible endpoint): the text goes straight from the app to that provider, under
+  its terms. Google may use text sent with a free Gemini key to improve its products, and
+  people may read it; DeepSeek processes and stores data in mainland China. Each provider's
+  settings card says which applies.
+- **Ollama:** the text stays on your computer.
+- **Your DSEcon Mentor account** (no key): the text goes to DSEcon Mentor's server (Vercel,
+  Tokyo), which passes it to Google Gemini on Google's paid service, under which Google does
+  not use it to improve its products. Questions you ask it to tag by topic, and your question
+  studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the
+  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost),
+  never the text. This is a server of ours in between, and the text is readable there while it
+  is processed: it is not end-to-end encrypted. On dseconmentor.com it is open only to admin
+  accounts for now.
+- **Your AI app** (desktop, `develop` builds: "Let my AI app use Econ Studio"): the AI app you
+  connect (Claude Desktop, Antigravity or Codex) can read and edit your papers while the switch
+  is on, and sends what it reads to its own AI provider, under that app's terms.
+
+What is sent is the text the feature needs: for a translation, the texts you chose plus
+already-translated lines from the same question; for the question studio, your message and
+the drafts; for a check, the paper or the question. A translation of a paper, a question or
+a larger figure states its counts before anything is sent. Please leave out students' names.
+
+**Keys and sign-ins stay on the device:** in the browser's storage or the desktop's system
+keychain. A key is never written into a worksheet, a backup, an export or the saved
+settings, and is sent only in a request header to its own provider. The DSEcon Mentor sign-in
+is dropped from a browser after 14 days unused.
+
+Check terms (comparing a worksheet's Chinese with the EDB Economics glossary) needs no key
+and sends nothing.
 
 ## Deployment
 
-Deploys to Vercel (or any static host) as-is. `npm run build` produces a fully
-prerendered static route:
+`npm run build` produces a fully prerendered static route (the desktop app wraps the
+same `out/`; releases ship as desktop builds on GitHub Releases, see `RELEASING.md`):
 
 - no API routes, no database, no server runtime;
 - the `.docx` is generated in the browser (`JSZip` + `atob`), so export works on a

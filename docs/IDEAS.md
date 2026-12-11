@@ -7,36 +7,29 @@ Evidence is in [`research/2026-09-competitive/`](./research/2026-09-competitive/
 when it ships (`CHANGELOG.md` is the record of what shipped).
 
 Sizes: **S** ≈ a session, **M** ≈ a few, **L** ≈ an initiative. Every idea must respect
-the constraints in `CLAUDE.md`: static web + desktop, no server, `.docx` is the
+the constraints in `AGENTS.md`: static web + desktop, no server, `.docx` is the
 load-bearing output, saved documents always reopen.
 
 ## Where we stand
 
 No HK tool does bilingual on-page authoring of DSE-format papers with native `.docx`;
-international builders treat Word as a lossy export. Released through 0.5.0: the export
-dialog (answer keys, versions, other apps), paper checks and targets, marking schemes,
-diagram areas and templates, file management, and ✦ AI translation. The question bank is
-built on `develop`. What remains open: getting existing material in (D), what happens
-after the paper is sat (G), and AI authoring (E1/E3/E4 built but paused).
-
-## Built on `develop`, awaiting release
-
-Remove from this list once released.
-
-- **Question bank 題庫** (C1 tags, C2 bank, C4 usage history, C5 classes + sat-on date +
-  derived cohort, C6 one tag set across copies (newest change wins), C7 cart, C11 names
-  not codes + search by paper, C24 teacher-defined 題型) — CHANGELOG
-  Unreleased;
-  `docs/design/question-library.md`.
+international builders treat Word as a lossy export. Released through 0.8.0: the export
+dialog (answer keys, versions, other apps), paper checks and targets, marking schemes and
+their layouts, diagram areas, templates and Graphs, file management, ✦ AI translation, the
+中文 interface, the question bank 題庫, library-folder sync, and import from Word, PDF or
+picture with on-device OCR. What remains open: reusing the bank while writing a paper (C9,
+C10), what happens after the paper is sat (G), and AI authoring (E1/E3/E4 built but paused).
 
 ## Recommended order
 
-1. **Now** — release the question bank (polished and hardened 2026-09-30; emit the frozen
-   bank fixtures from the release commit); then C8–C10 and C11's remaining filters.
-2. **Next** — paste-to-structure (D1), the cheapest way to fill the bank; item analysis
-   (G1), which also completes C4's facility.
-3. **Later** — `.docx` import (D2), unpausing E1/E3/E4 after live evals, data charts
-   (B3b), answer frames and the examiner grid (B6, B7), dashboard extras (F).
+1. **Now (user, 2026-10-12)** — refine the UX of existing features; no new features yet.
+   **Parked until the user returns to them:** C9 Add from bank inside the editor, E7 Write one
+   like this and recipes (`docs/design/ai-pattern-questions.md`), C10. Not urgent (user,
+   2026-10-08): make classes + sat-on findable (the greyed 題庫 Class filter should open Setup).
+2. **Next** — item analysis (G1), which also completes C4's facility; bank
+   authoring (`docs/design/bank-authoring.md`, 3 questions for the user).
+3. **Later** — import layout profiles (D), unpausing E1/E3/E4 after live evals, data charts
+   (B3b), answer frames (B6), dashboard extras (F).
 
 ## A. Export and paper checks
 
@@ -49,22 +42,19 @@ None open: the loose ends listed here were fixed on `develop` 2026-10-03 (see CH
   `src/model/diagram.ts`, drawing in `src/render/diagram.ts:diagramSvg`. *Aristo e-Graph.*
 - **B6 Fill-in-blank answer frames** (S–M): blanks for students, answers for teachers.
   *Econ Excelsior "LQ答題框架", PickMyQuiz.*
-- **B7 "For examiner's use" marks grid on the cover** (S–M), from derived marks, as a
-  real table. *LaTeX `\gradetable`, OCR covers.*
-- **Loose ends** (S each): graph answer space has no on-page select/resize and no custom
-  height (four fixed sizes); a model answer diagram has no alt text or title field.
 
 ## C. Question library
 
 Design: `docs/design/question-library.md` (a bank is a Worksheet; the index is derived and
 rebuildable; copies keep `lineage.rootId`). Deep analysis, sources and traps:
-`docs/research/2026-09-question-bank.md`. C1, C2, C4's usage history, C5, C6 and C24 are built (above).
+`docs/research/2026-09-question-bank.md`. C1, C2, C4's usage history, C5–C8 and C24 shipped in 0.6.0.
 - **題型 in Fill and coverage** (S–M): spread picks across 題型, show missing 題型 of a
-  tested sub-topic (user chose group + filter only for now).
+  tested sub-topic (user chose group + filter only for now). The 題型 redesign's first
+  release (word fix, links, first-run map and one list per sub-topic, editor 題庫 tab
+  filter) is built (`docs/design/question-types-ux.md` § 8); next are Sort 題型 mode and
+  Fill "One of each 題型 first" (items 4 and 6), then the strip, coverage and drawer.
 
 **The build flow** — every mature bank starts from the paper or shows the target:
-- **C8 Choose where it goes** (S–M): a visible "Adding to: ‹paper ▾›" picker, or a new
-  Paper 1 / Paper 2 / Classroom sheet with sections; "already in this paper" badges.
 - **C9 Add from bank inside the editor** (M): the review page opens as a drawer with the
   open paper as target and running totals; one filter module instead of two.
 - **C10 Blueprint and fill to spec** (M, schema): "36 MCQ across A–J, 45 min" or "60 marks
@@ -77,8 +67,6 @@ rebuildable; copies keep `lineage.rootId`). Deep analysis, sources and traps:
   proposal: `docs/design/bank-authoring.md` (user asked 2026-09-30; for a future session).
 
 **Finding and judging**:
-- **C11 The free filters** (S): names and search by paper shipped; still to add: filter
-  has-diagram, missing 中文/English; sort by least used, oldest, marks. The data is indexed.
 - **C12 Derived item facts** (S–M): per leaf, command word → skill band (Know /
   Apply-Analyse / Evaluate, EN and 中文 lexicon); per question, stimulus kind (data,
   diagram, extract). Filter on them. Registry hook, no type branching; no schema change.
@@ -123,11 +111,8 @@ second tab holding the same paper.
 
 ## D. Getting existing material in
 
-- **D1 Paste-to-structure** (M): numbered MCQs with A–D and "(a)(i) … (3 marks)"
-  parts become real questions, with a review step before commit. Today paste is plain
-  text (`src/components/preview/RichTextEditable.tsx`). *Doc-to-Form, MS Forms Quick
-  Import, Akindi Importer.*
-- **D2 `.docx` import** (L), then PDF/photo (L). Publishers hand out banks as Word.
+- **Import** shipped in 0.8.0 (file-only; on-device OCR for scans). Open: layout profiles
+  remembered per paper series; tables split across sheets in the preview.
 
 ## E. AI — bring your own key, one ✦ AI door, results insert directly
 
@@ -141,23 +126,36 @@ without one (`src/ai/providers.ts`). Never embed a key; never send student scrip
   `src/assist/paused.ts:PAUSED_VERBS` until live evals show the output is good enough.
 - **Term lint on save** (S): Check terms runs on demand; a keyless paper-wide lint could
   run on every save.
+- **E7 Write one like this** (M, stage 1): ✦ a new question from a selected one's *pattern*
+  (topic, type, marks, command words, stimulus), read locally; no past-paper text ever reaches
+  the model; local near-copy check; MC traps. Later: recipes (the ComfyUI idea, form first).
+  Design `docs/design/ai-pattern-questions.md`, 6 questions.
 - **E5 Differentiated copy** (M), **E6 data-response builder** with diagrams from a preset
   vocabulary, never raw model coordinates (L).
+- **Enhanced diagram mode: decided, not built** (user u-a587, 2026-11-28: "dont"). No toggle for a
+  stronger model or a second picture-checking pass. The studio's diagram maker stays one path: the
+  AI only plans, code works out areas, positions and labels and checks the key (user's "code", same
+  decision; the k-0577 notes (outside the repo) §3). Still open from that plan: a spacing search
+  for plain curves (M, ~1 day: three close supply curves print cramped, HKDSE 2018 P1 Q22 as a plan).
+- **E8 Answer-key diagrams, batch** (M): ✦ reads every "with the aid of a diagram" part and
+  its marking scheme, picks a template and fills shifts, elasticity, shading and labels;
+  inserted as ordinary editable diagrams, reviewed after. One diagram alone saves little over
+  the picker; the batch is the point. Economics rules from `../dse-econ-graph-skills/SKILL.md`.
 
 ## F. File management
 
 - **F3 Tags, stars and filter chips on the dashboard** (S–M); extend
   `src/components/start/dashboard.ts:visibleSummaries`. Folders lack nesting,
   multi-select move and touch drag.
-- **F4 Total marks and page count on each card**, derived (S); the index stores only
-  question count and cover.
-- **F5 Full-text search from the dashboard** (S): the 題庫 searches question text; the
-  dashboard still matches titles only.
 - **F6 Local version snapshots** (M) — on export and before import; watch the quota.
 - **F7 Collections** (M): several documents exported as one `.docx`; today only the
   answer key can combine documents.
 - **F8 Department sharing via a shared cloud folder** on desktop (M): read-only until
   "Copy to edit", author initials, conflicted-copy detection. *OCR, Kognity.*
+- **F9 One teacher, two computers** (M–L, chosen 2026-10-05): the desktop library lives in a
+  folder the teacher picks inside their own cloud drive (K Phase A; plan
+  `docs/design/library-folder.md`). The Google Drive API route (`docs/design/drive-sync.md`) is
+  shelved for web-only teachers. F8 would build on the same folder.
 
 ## G. After the paper is sat
 
@@ -172,6 +170,14 @@ without one (`src/ai/providers.ts`). Never embed a key; never send student scrip
 
 ## Other
 
+- **Formatting settings like Justify** (approved 2026-10-23; built one at a time, each on its own branch):
+  ranked against the real papers in `docs/design/format-settings.md`. 1) option layout for all MC in one
+  click (Setup) shipped in 0.8.5; 2) between-question space on every paper shape is built (Setup → Page and
+  a question's Space above, unreleased); 3) keep a question on one page / start it on a new page is built
+  (a question's panel, unreleased). 4) the paper-wide "start every question on
+  a new page" is built (Setup → Page, unreleased, k-0189). Line spacing is closed: the user said 12 pt
+  stays, nothing to build (2026-10-23); answer-line style, indent and
+  numbering style are judged not worth a switch.
 - **Presentation mode** (M): one question at a time, reveal the scheme. *Kuta.*
 - **Large-print / dyslexia output profile** (M): `baseFontSize` scales text but the 12pt
   line is fixed, so it must be a separate profile that scales the line too. *Twinkl,

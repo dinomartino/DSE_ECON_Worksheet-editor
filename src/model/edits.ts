@@ -1,6 +1,8 @@
 import { withAnswerKeyLayout, withAnswerKeyText } from './answerKeyLayout';
+import { answerBlocksOf, withAnswerBlocks, type AnswerOwner } from './answerBlocks';
 import { findCoverLine, setCoverLineFormat, setCoverLineText } from './cover';
 import type {
+  AnswerGraph,
   Band,
   BandField,
   BandFieldSide,
@@ -11,12 +13,14 @@ import type {
   ImageBlock,
   LayoutElement,
   Question,
+  RichText,
   RunFormatPatch,
   TableBlock,
+  TextAlign,
   TextFormat,
   Worksheet,
 } from './types';
-import type { EditTarget } from '@/render/ir';
+import type { EditTarget, SchemeAddress } from '@/render/ir';
 /*
  * A *value* import from `render/`, which `model/` otherwise avoids.
  *
@@ -28,13 +32,37 @@ import type { EditTarget } from '@/render/ir';
  */
 import { diagramSize } from '@/render/diagram';
 import { applyBandFieldSide, bandFieldSideText } from './bandSegments';
-import { schemeTextAt, withSchemeText, type SchemeTextSlot } from './markScheme';
+import {
+  groupPoints,
+  joinMarkPoint,
+  mapSchemePointBlocks,
+  pointBlocksOf,
+  routeGroups,
+  schemePointBlockLists,
+  schemeRoutes,
+  schemeTextAt,
+  splitMarkPoint,
+  withSchemeText,
+  withoutEmptyMarkPoint,
+  type SchemeTextSlot,
+} from './markScheme';
 import type { MarkScheme } from './markSchemeTypes';
-import { applyRunFormat, insertBlank, isBiTextEmpty } from './text';
+import {
+  applyRunFormat,
+  commonRunFormat,
+  insertBlank,
+  isBiTextEmpty,
+  normalizeRuns,
+  replaceRichTextRange,
+  richTextLength,
+  sliceRichText,
+  toRunPatch,
+} from './text';
+import { endsWithTab, tabPresetStops, tabPresetText, type TabPreset } from './tabStops';
 
 type SchemeTarget = Extract<
   EditTarget,
-  { kind: 'schemePoint' | 'schemeAlternative' | 'schemeLevel' | 'schemeEc' }
+  { kind: 'schemePoint' | 'schemeAlternative' | 'schemeLevel' | 'schemeEc' | 'schemeHeading' }
 >;
 
 /** The piece of scheme text a scheme target names, within its leaf's scheme. */
@@ -48,6 +76,8 @@ function schemeSlot(target: SchemeTarget): SchemeTextSlot {
       return { level: target.levelId };
     case 'schemeEc':
       return { ec: target.descriptorId };
+    case 'schemeHeading':
+      return { heading: target.groupId };
   }
 }
 
@@ -55,7 +85,7 @@ function schemeSlot(target: SchemeTarget): SchemeTextSlot {
 type SchemeLeaf = { id: string; scheme?: MarkScheme; subParts?: SchemeLeaf[] };
 
 /** The scheme of the leaf a scheme target addresses. */
-function targetScheme(worksheet: Worksheet, target: SchemeTarget): MarkScheme | undefined {
+function targetScheme(worksheet: Worksheet, target: SchemeAddress): MarkScheme | undefined {
   const question = worksheet.questions.find((entry) => entry.id === target.questionId);
   if (target.partId === undefined) return (question as { scheme?: MarkScheme } | undefined)?.scheme;
   const part = (question as { parts?: SchemeLeaf[] } | undefined)?.parts?.find(
@@ -70,27 +100,126 @@ function targetScheme(worksheet: Worksheet, target: SchemeTarget): MarkScheme | 
 
 /** Write one piece of a leaf's scheme text; unchanged when the address no longer resolves. */
 function applySchemeText(worksheet: Worksheet, target: SchemeTarget, text: BiText): Worksheet {
-  const scheme = targetScheme(worksheet, target);
+  return applyScheme(worksheet, target, (scheme) => withSchemeText(scheme, schemeSlot(target), text));
+}
+
+/**
+ * Rewrite the scheme of the leaf `owner` addresses with `recipe`; unchanged when the address
+ * no longer resolves or `recipe` returns the scheme it was given.
+ */
+function applyScheme(
+  worksheet: Worksheet,
+  owner: SchemeAddress,
+  recipe: (scheme: MarkScheme) => MarkScheme,
+): Worksheet {
+  const scheme = targetScheme(worksheet, owner);
   if (!scheme) return worksheet;
-  const next = withSchemeText(scheme, schemeSlot(target), text);
+  const next = recipe(scheme);
   if (next === scheme) return worksheet;
   const write = (leaf: SchemeLeaf): SchemeLeaf => ({ ...leaf, scheme: next });
-  return mapQuestionById(worksheet, target.questionId, (question) => {
-    if (target.partId === undefined) return { ...question, scheme: next } as Question;
+  return mapQuestionById(worksheet, owner.questionId, (question) => {
+    if (owner.partId === undefined) return { ...question, scheme: next } as Question;
     const parts = (question as { parts?: SchemeLeaf[] }).parts;
     if (!parts) return question;
     return {
       ...question,
       parts: parts.map((part) => {
-        if (part.id !== target.partId) return part;
-        if (target.subPartId === undefined) return write(part);
+        if (part.id !== owner.partId) return part;
+        if (owner.subPartId === undefined) return write(part);
         return {
           ...part,
-          subParts: part.subParts?.map((sub) => (sub.id === target.subPartId ? write(sub) : sub)),
+          subParts: part.subParts?.map((sub) => (sub.id === owner.subPartId ? write(sub) : sub)),
         };
       }),
     } as Question;
   });
+}
+
+type SchemePointTarget = Extract<EditTarget, { kind: 'schemePoint' }>;
+
+/** Word's Enter in a mark point on the page (§ `splitMarkPoint`): one new point after it. */
+export function splitSchemePoint(
+  worksheet: Worksheet,
+  target: SchemePointTarget,
+  side: 'en' | 'zh',
+  start: number,
+  end: number,
+  newId: string,
+): Worksheet {
+  return applyScheme(worksheet, target, (scheme) => splitMarkPoint(scheme, target.pointId, side, start, end, newId));
+}
+
+/** Word's Enter on an empty mark point ends the list (§ `withoutEmptyMarkPoint`). */
+export function dropEmptySchemePoint(worksheet: Worksheet, target: SchemePointTarget): Worksheet {
+  return applyScheme(worksheet, target, (scheme) => withoutEmptyMarkPoint(scheme, target.pointId));
+}
+
+/**
+ * Whether the point holds figures (`MarkPoint.blocks`, k-0595): Enter on its empty line
+ * starts the next point, as on a worded one, rather than ending the list.
+ */
+export function schemePointHasFigures(worksheet: Worksheet, target: SchemePointTarget): boolean {
+  return schemeRoutes(targetScheme(worksheet, target)).some((route) =>
+    routeGroups(route).some((group) =>
+      groupPoints(group).some((point) => point.id === target.pointId && pointBlocksOf(point).length > 0),
+    ),
+  );
+}
+
+/** Word's Backspace / Delete at a mark point's edge (§ `joinMarkPoint`); `undefined` where there is none to join. */
+export function joinSchemePoint(
+  worksheet: Worksheet,
+  target: SchemePointTarget,
+  side: 'en' | 'zh',
+  direction: 'backward' | 'forward',
+): { worksheet: Worksheet; pointId: string; caret: number } | undefined {
+  const scheme = targetScheme(worksheet, target);
+  const joined = scheme && joinMarkPoint(scheme, target.pointId, side, direction);
+  if (!joined) return undefined;
+  return { worksheet: applyScheme(worksheet, target, () => joined.scheme), pointId: joined.pointId, caret: joined.caret };
+}
+
+/** A leaf that may carry a graph answer space. Read structurally (§ registry). */
+type GraphLeaf = { id: string; answerGraph?: AnswerGraph; subParts?: GraphLeaf[] };
+
+/**
+ * Rewrite the graph answer space of the leaf `owner` addresses: `recipe` gets the box and
+ * returns the next one, or undefined to remove it. Unchanged when the address no longer
+ * resolves or the leaf has no box, so a stale handle firing late is simply dropped.
+ */
+export function applyAnswerGraph(
+  worksheet: Worksheet,
+  owner: SchemeAddress,
+  recipe: (graph: AnswerGraph) => AnswerGraph | undefined,
+): Worksheet {
+  let changed = false;
+  const write = <T extends GraphLeaf>(leaf: T): T => {
+    if (!leaf.answerGraph) return leaf;
+    const next = recipe(leaf.answerGraph);
+    if (next === leaf.answerGraph) return leaf;
+    changed = true;
+    const copy: GraphLeaf = { ...leaf };
+    if (next) copy.answerGraph = next;
+    else delete copy.answerGraph;
+    return copy as T;
+  };
+  const next = mapQuestionById(worksheet, owner.questionId, (question) => {
+    if (owner.partId === undefined) return write(question as unknown as GraphLeaf) as unknown as Question;
+    const parts = (question as { parts?: GraphLeaf[] }).parts;
+    if (!parts) return question;
+    return {
+      ...question,
+      parts: parts.map((part) => {
+        if (part.id !== owner.partId) return part;
+        if (owner.subPartId === undefined) return write(part);
+        return {
+          ...part,
+          subParts: part.subParts?.map((sub) => (sub.id === owner.subPartId ? write(sub) : sub)),
+        };
+      }),
+    } as Question;
+  });
+  return changed ? next : worksheet;
 }
 
 /**
@@ -119,6 +248,18 @@ function patchBlocks(
     // edit that reaches a stem's table must reach one inside a source identically.
     if (block.kind === 'source') {
       return { ...block, blocks: patchBlocks(block.blocks, blockId, patch) };
+    }
+    if (block.kind === 'figureGrid') {
+      // A grid's figures are whole blocks (k-0545); a patch keeps each one its own kind.
+      let changed = false;
+      const cells = block.cells.map((cell) => {
+        if (cell.figure.id !== blockId) return cell;
+        const figure = patch(cell.figure);
+        if (figure.kind !== cell.figure.kind) return cell;
+        changed = true;
+        return { ...cell, figure: figure as typeof cell.figure };
+      });
+      return changed ? { ...block, cells } : block;
     }
     if (block.kind !== 'figureRow') return block;
     if (block.figure.id === blockId) {
@@ -163,6 +304,7 @@ export function defaultFramed(blocks: ContentBlock[]): boolean {
 export function flattenBlocks(blocks: ContentBlock[]): ContentBlock[] {
   return blocks.flatMap((block): ContentBlock[] => {
     if (block.kind === 'figureRow') return [block, block.figure, block.table];
+    if (block.kind === 'figureGrid') return [block, ...block.cells.map((cell) => cell.figure)];
     // A source surfaces its body beside itself, recursively — `patchBlocks` descends
     // into it, and the two walks must agree or an inner block is findable but
     // unwritable: a field a teacher can click and silently lose.
@@ -171,31 +313,64 @@ export function flattenBlocks(blocks: ContentBlock[]): ContentBlock[] {
   });
 }
 
-/** A leaf that may carry a model answer diagram (§ `QuestionPart.answerDiagram`). */
-type AnswerDiagramOwner = { id: string; answerDiagram?: DiagramBlock };
+/**
+ * A leaf that may carry a model answer (§ `model/answerBlocks.ts`) and a marking scheme
+ * whose points hold figures (`MarkPoint.blocks`, k-0595). The helpers below are the one
+ * place every block walk reaches a leaf's teacher-only blocks, so the two kinds are found,
+ * patched, inserted beside and deleted by exactly the same routes as a stem's.
+ */
+type AnswerDiagramOwner = AnswerOwner & { id: string; scheme?: MarkScheme };
 
-/** A leaf's answer diagram as a one-block list, so every read walk finds it by id. */
+/** A leaf's answer blocks as one list (none when empty), then each point's figures, so every read walk finds them by id. */
 function answerDiagramList(owner: AnswerDiagramOwner): ContentBlock[][] {
-  return owner.answerDiagram ? [[owner.answerDiagram]] : [];
+  const blocks = answerBlocksOf(owner);
+  return [...(blocks.length > 0 ? [blocks] : []), ...schemePointBlockLists(owner.scheme)];
 }
 
-/** Patch a leaf's answer diagram by id; kept only while it stays a diagram. */
+/** Whether `blockId` sits anywhere in the leaf's answer blocks. */
+function answerHolds(owner: AnswerDiagramOwner, blockId: string): boolean {
+  return flattenBlocks(answerBlocksOf(owner)).some((block) => block.id === blockId);
+}
+
+/** Whether `blockId` sits among the figures of one of the leaf's mark points. */
+function schemeHolds(owner: AnswerDiagramOwner, blockId: string): boolean {
+  return schemePointBlockLists(owner.scheme).some((blocks) => flattenBlocks(blocks).some((block) => block.id === blockId));
+}
+
+/** The leaf with its points' figure lists passed through `map`; the leaf itself when none changes. */
+function mapPointFigures<T extends AnswerDiagramOwner>(owner: T, map: (blocks: ContentBlock[]) => ContentBlock[]): T {
+  const scheme = mapSchemePointBlocks(owner.scheme, map);
+  return scheme === owner.scheme ? owner : { ...owner, scheme };
+}
+
+/** Patch a block of a leaf's answer or of a mark point by id; the leaf itself when neither holds it. */
 function patchAnswerDiagram<T extends AnswerDiagramOwner>(
   owner: T,
   blockId: string,
   patch: (block: ContentBlock) => ContentBlock,
 ): T {
-  if (owner.answerDiagram?.id !== blockId) return owner;
-  const next = patch(owner.answerDiagram);
-  return next.kind === 'diagram' ? { ...owner, answerDiagram: next } : owner;
+  if (schemeHolds(owner, blockId)) {
+    return mapPointFigures(owner, (blocks) =>
+      flattenBlocks(blocks).some((block) => block.id === blockId) ? patchBlocks(blocks, blockId, patch) : blocks,
+    );
+  }
+  if (!answerHolds(owner, blockId)) return owner;
+  return withAnswerBlocks(owner, patchBlocks(answerBlocksOf(owner), blockId, patch));
 }
 
-/** Drop a leaf's answer diagram if it is `blockId` — deleting the figure clears the field. */
-function clearAnswerDiagram<T extends AnswerDiagramOwner>(owner: T, blockId: string): T {
-  if (owner.answerDiagram?.id !== blockId) return owner;
-  const next = { ...owner };
-  delete next.answerDiagram;
-  return next;
+/** Drop `blockId` from a leaf's answer blocks or a point's figures with `strip` (the delete walk's own list rule). */
+function clearAnswerDiagram<T extends AnswerDiagramOwner>(
+  owner: T,
+  blockId: string,
+  strip: (blocks: ContentBlock[]) => ContentBlock[],
+): T {
+  if (schemeHolds(owner, blockId)) {
+    return mapPointFigures(owner, (blocks) =>
+      flattenBlocks(blocks).some((block) => block.id === blockId) ? strip(blocks) : blocks,
+    );
+  }
+  if (!answerHolds(owner, blockId)) return owner;
+  return withAnswerBlocks(owner, strip(answerBlocksOf(owner)));
 }
 
 /**
@@ -267,6 +442,19 @@ function* documentBlockLists(worksheet: Worksheet): Generator<ContentBlock[]> {
  * live rows to expand a swept cell range, and it holds ids rather than positions
  * (§ `cellSelection`), so the lookup has to run against the worksheet.
  */
+/**
+ * Every block id the document holds, at any depth: the questions' content, their answers
+ * and marking points, the layout's. What a page that prints other nodes too (the Marking
+ * scheme view's own tables) asks before offering a block's handles.
+ */
+export function documentBlockIds(worksheet: Worksheet): Set<string> {
+  const ids = new Set<string>();
+  for (const blocks of documentBlockLists(worksheet)) {
+    for (const block of flattenBlocks(blocks)) ids.add(block.id);
+  }
+  return ids;
+}
+
 export function findTableBlock(
   worksheet: Worksheet,
   blockId: string,
@@ -342,6 +530,8 @@ export function editTargetKey(target: EditTarget): string {
       return `schemeLevel:${target.levelId}`;
     case 'schemeEc':
       return `schemeEc:${target.descriptorId}`;
+    case 'schemeHeading':
+      return `schemeHeading:${target.groupId}`;
     case 'layoutText':
       return `layoutText:${target.elementId}`;
     case 'labelListCell':
@@ -396,7 +586,8 @@ function spliceAfterInList(
     (block) =>
       block.id === afterId ||
       (block.kind === 'figureRow' &&
-        (block.figure.id === afterId || block.table.id === afterId)),
+        (block.figure.id === afterId || block.table.id === afterId)) ||
+      (block.kind === 'figureGrid' && block.cells.some((cell) => cell.figure.id === afterId)),
   );
   if (index !== -1) {
     const next = [...blocks];
@@ -437,17 +628,33 @@ export function insertBlockAfter(
     return next;
   };
 
+  /** A leaf's answer blocks (§ `model/answerBlocks.ts`): inserting after the old model
+   *  diagram turns the pair into a list, stored in the shape that holds it. */
+  const tryAnswer = <T extends AnswerOwner & { scheme?: MarkScheme }>(leaf: T): T => {
+    if (done) return leaf;
+    const current = answerBlocksOf(leaf);
+    const next = tryList(current);
+    if (next !== current) return withAnswerBlocks(leaf, next);
+    // A mark point's figures (k-0595): a block inserted after one stays in that point.
+    const scheme = mapSchemePointBlocks(leaf.scheme, tryList);
+    return scheme === leaf.scheme ? leaf : { ...leaf, scheme };
+  };
+
   const questions = worksheet.questions.map((question) => {
     if (done) return question;
     const blocks = tryList(question.blocks);
     if (blocks !== question.blocks) return { ...question, blocks } as Question;
+    const answered = tryAnswer(question as AnswerOwner);
+    if (answered !== question) return answered as Question;
 
     const shaped = question as {
-      parts?: Array<{
-        blocks: ContentBlock[];
-        blocksBefore?: ContentBlock[];
-        subParts?: Array<{ blocks: ContentBlock[] }>;
-      }>;
+      parts?: Array<
+        AnswerOwner & {
+          blocks: ContentBlock[];
+          blocksBefore?: ContentBlock[];
+          subParts?: Array<AnswerOwner & { blocks: ContentBlock[] }>;
+        }
+      >;
       options?: Array<{ blocks?: ContentBlock[] }>;
     };
     if (shaped.parts) {
@@ -463,13 +670,13 @@ export function insertBlockAfter(
           const subParts = part.subParts.map((sub) => {
             if (done) return sub;
             const subBlocks = tryList(sub.blocks);
-            return subBlocks !== sub.blocks ? { ...sub, blocks: subBlocks } : sub;
+            return subBlocks !== sub.blocks ? { ...sub, blocks: subBlocks } : tryAnswer(sub);
           });
           if (subParts.some((sub, i) => sub !== part.subParts![i])) {
             return { ...part, subParts };
           }
         }
-        return part;
+        return tryAnswer(part);
       });
       if (parts.some((part, i) => part !== shaped.parts![i])) {
         return { ...question, parts } as Question;
@@ -912,6 +1119,7 @@ export function applyEditTarget(
     case 'schemeAlternative':
     case 'schemeLevel':
     case 'schemeEc':
+    case 'schemeHeading':
       return applySchemeText(worksheet, target, text);
 
     default:
@@ -949,8 +1157,108 @@ export function isFormattable(target: EditTarget): boolean {
      * anywhere else, because an HKDSE table has no header row to carry emphasis —
      * per-cell formatting is *the* mechanism a distribution table's headings use (§tables).
      */
-    target.kind === 'tableCell'
+    target.kind === 'tableCell' ||
+    // Alignment only (`isAlignOnly`): the question's `optionAlign` / `statementAlign`,
+    // shared by its options / statements.
+    target.kind === 'mcqOption' ||
+    target.kind === 'mcqStatement' ||
+    formatsThroughRuns(target)
   );
+}
+
+/**
+ * Answer and marking-scheme text (k-0638): formatted on the page with the same bar as the
+ * question's paragraphs, but with no paragraph format of its own to store — the leaf has one
+ * answer text, not a block. So the bar's size, bold, italic, underline, colour and font go
+ * onto the characters: words selected format those words, as everywhere; none selected
+ * format every character of both languages. Alignment and tab stops, which only a
+ * paragraph can carry, are not offered (`Preview` `formatBar`). Every backend already
+ * prints run formatting, so nothing new is stored and an older build prints it the same.
+ */
+export function formatsThroughRuns(target: EditTarget): boolean {
+  switch (target.kind) {
+    case 'questionAnswer':
+    case 'partAnswer':
+    case 'subPartAnswer':
+    case 'schemePoint':
+    case 'schemeAlternative':
+    case 'schemeLevel':
+    case 'schemeEc':
+    case 'schemeHeading':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** `patch` on every character of a run-formatted target (`formatsThroughRuns`). */
+function applyFormatThroughRuns(worksheet: Worksheet, target: EditTarget, patch: TextFormat): Worksheet {
+  const runPatch = toRunPatch(patch);
+  if (Object.keys(runPatch).length === 0) return worksheet;
+  const current = textOfTarget(worksheet, target);
+  if (!current) return worksheet;
+  const whole = (runs: RichText) => applyRunFormat(runs, 0, richTextLength(runs), runPatch);
+  const en = whole(current.en);
+  const zh = whole(current.zh);
+  if (en === current.en && zh === current.zh) return worksheet;
+  return applyEditTarget(worksheet, target, { ...current, en, zh });
+}
+
+/** What every character of a run-formatted target agrees on, as the bar reads a format. */
+function formatThroughRuns(worksheet: Worksheet, target: EditTarget): TextFormat | undefined {
+  const text = textOfTarget(worksheet, target);
+  if (!text) return undefined;
+  const sides = [text.en, text.zh].filter((runs) => richTextLength(runs) > 0);
+  if (sides.length === 0) return undefined;
+  const commons = sides.map((runs) => commonRunFormat(runs, 0, richTextLength(runs)));
+  const format: TextFormat = {};
+  for (const key of ['fontSize', 'color', 'bold', 'italic', 'underline', 'fonts'] as const) {
+    const values = commons.map((common) => common[key]);
+    const first = values[0];
+    if (first === undefined) continue;
+    const same = values.every((value) => JSON.stringify(value) === JSON.stringify(first));
+    if (same) (format as Record<string, unknown>)[key] = first;
+  }
+  return Object.keys(format).length > 0 ? format : undefined;
+}
+
+/**
+ * Targets whose one format is alignment, stored on their owner rather than per element:
+ * an MC option aligns with its siblings (`McqQuestion.optionAlign`), a statement with its
+ * own (`McqQuestion.statementAlign`). The bar offers them
+ * the alignment group alone, and only where they print as a paragraph of their own.
+ */
+export function isAlignOnly(target: EditTarget): boolean {
+  return target.kind === 'mcqOption' || target.kind === 'mcqStatement';
+}
+
+/**
+ * The alignments an MC option may store: Justify on a plain document, Left to opt out of
+ * a justified one. Centre and right are not offered, since Word may move a list letter
+ * that the preview keeps in its gutter.
+ */
+export type OptionAlign = Extract<TextAlign, 'justify' | 'left'>;
+
+/**
+ * Whether options storing `stored` print justified. A stored centre or right (never
+ * written any more, still rendered) prints as itself, so it is not justified.
+ */
+export function optionPrintsJustified(stored: TextAlign | undefined, documentJustifies: boolean): boolean {
+  return stored === undefined ? documentJustifies : stored === 'justify';
+}
+
+/**
+ * What one press of the option bar's Justify stores: the opposite of what prints,
+ * written as the least that makes it print so. A plain document toggles absent ↔
+ * justify; a justified one (`Worksheet.justifyText`) toggles absent ↔ left.
+ */
+export function nextOptionAlign(
+  stored: TextAlign | undefined,
+  documentJustifies: boolean,
+): OptionAlign | undefined {
+  const justify = !optionPrintsJustified(stored, documentJustifies);
+  if (justify) return documentJustifies ? undefined : 'justify';
+  return documentJustifies ? 'left' : undefined;
 }
 
 /**
@@ -974,6 +1282,8 @@ export function applyFormatTarget(
     }
     return Object.keys(next).length > 0 ? next : undefined;
   };
+
+  if (formatsThroughRuns(target)) return applyFormatThroughRuns(worksheet, target, patch);
 
   switch (target.kind) {
     case 'worksheetTitle':
@@ -1003,6 +1313,22 @@ export function applyFormatTarget(
       return mapLayoutElement(worksheet, target, (element) =>
         isTextLayoutElement(element) ? { ...element, format: merge(element.format) } : element,
       );
+
+    case 'mcqOption':
+    case 'mcqStatement': {
+      // Only `align` has a home here, and only justify or left (`OptionAlign`); every
+      // other key or value is ignored (`isAlignOnly`).
+      if (!('align' in patch)) return worksheet;
+      if (patch.align !== undefined && patch.align !== 'justify' && patch.align !== 'left') return worksheet;
+      const key = target.kind === 'mcqOption' ? 'optionAlign' : 'statementAlign';
+      const hasItems = target.kind === 'mcqOption' ? 'options' : 'statements';
+      return mapQuestionById(worksheet, target.questionId, (question) => {
+        if (!(hasItems in question)) return question;
+        const { [key]: _previous, ...rest } = question as Question & Partial<Record<typeof key, TextAlign>>;
+        void _previous;
+        return (patch.align ? { ...rest, [key]: patch.align } : rest) as Question;
+      });
+    }
 
     case 'coverLine':
       return worksheet.cover
@@ -1061,6 +1387,7 @@ export function formatOfTarget(
   worksheet: Worksheet,
   target: EditTarget,
 ): TextFormat | undefined {
+  if (formatsThroughRuns(target)) return formatThroughRuns(worksheet, target);
   switch (target.kind) {
     case 'worksheetTitle':
       return worksheet.titleFormat;
@@ -1090,6 +1417,14 @@ export function formatOfTarget(
     case 'layoutText': {
       const element = worksheet.layout.find((entry) => entry.id === target.elementId);
       return element && isTextLayoutElement(element) ? element.format : undefined;
+    }
+    case 'mcqOption':
+    case 'mcqStatement': {
+      const question = worksheet.questions.find((entry) => entry.id === target.questionId);
+      const align = (question as { optionAlign?: TextAlign; statementAlign?: TextAlign } | undefined)?.[
+        target.kind === 'mcqOption' ? 'optionAlign' : 'statementAlign'
+      ];
+      return align ? { align } : undefined;
     }
     case 'coverLine':
       return worksheet.cover
@@ -1196,6 +1531,7 @@ export function textOfTarget(worksheet: Worksheet, target: EditTarget): BiText |
     case 'schemeAlternative':
     case 'schemeLevel':
     case 'schemeEc':
+    case 'schemeHeading':
       return schemeTextAt(targetScheme(worksheet, target), schemeSlot(target));
     case 'subPartAnswer': {
       const question = worksheet.questions.find((entry) => entry.id === target.questionId);
@@ -1300,6 +1636,54 @@ export function applyRunFormatTarget(
 }
 
 /**
+ * Bold, italic or underline for a whole element, from the format bar with no words
+ * selected (GitHub #8, k-0479).
+ *
+ * On sets the element's own override, as before. Off also takes the mark off every run
+ * of both sides: bold that arrived with a paste lives on the runs, so clearing only the
+ * element's override left the words bold and the button looked dead. One commit, one
+ * undo step.
+ */
+export function applyEmphasisWhole(
+  worksheet: Worksheet,
+  target: EditTarget,
+  key: 'bold' | 'italic' | 'underline',
+  on: boolean,
+): Worksheet {
+  const formatted = applyFormatTarget(worksheet, target, { [key]: on ? true : undefined });
+  if (on) return formatted;
+  const current = textOfTarget(formatted, target);
+  if (!current) return formatted;
+  const clear = (runs: RichText) => applyRunFormat(runs, 0, richTextLength(runs), { [key]: null });
+  const en = clear(current.en);
+  const zh = clear(current.zh);
+  if (en === current.en && zh === current.zh) return formatted;
+  return applyEditTarget(formatted, target, { ...current, en, zh });
+}
+
+/**
+ * Put `inserted` runs over `[start, end)` of one side, keeping their own marks — how a
+ * stacked fraction (`model/fraction.ts:fractionRuns`) goes in or is replaced (k-0479).
+ */
+export function applyInsertRuns(
+  worksheet: Worksheet,
+  target: EditTarget,
+  side: 'en' | 'zh',
+  start: number,
+  end: number,
+  inserted: RichText,
+): Worksheet {
+  const current = textOfTarget(worksheet, target);
+  if (!current) return worksheet;
+  const runs = current[side];
+  const from = Math.max(0, Math.min(start, end, richTextLength(runs)));
+  const to = Math.min(richTextLength(runs), Math.max(start, end));
+  const before = sliceRichText(runs, 0, from);
+  const after = sliceRichText(runs, to, richTextLength(runs));
+  return applyEditTarget(worksheet, target, { ...current, [side]: normalizeRuns([...before, ...inserted, ...after]) });
+}
+
+/**
  * Insert a fill-in blank into one side of a target's text.
  *
  * Addressed exactly like `applyRunFormatTarget` — same read, same write-back — because a
@@ -1321,6 +1705,50 @@ export function applyInsertBlank(
     ...current,
     [side]: insertBlank(current[side], start, end),
   });
+}
+
+/**
+ * Type a tab at the caret, for the field where the Tab key cannot: a table cell, where
+ * Tab walks to the next cell as in Word. The tab inherits the run left of it, so an
+ * underlined blank stays underlined across it.
+ */
+export function applyInsertTab(
+  worksheet: Worksheet,
+  target: EditTarget,
+  side: 'en' | 'zh',
+  start: number,
+  end: number,
+): Worksheet {
+  const current = textOfTarget(worksheet, target);
+  if (!current) return worksheet;
+  return applyEditTarget(worksheet, target, {
+    ...current,
+    [side]: replaceRichTextRange(current[side], start, end, '\t'),
+  });
+}
+
+/**
+ * Give an element one of the preset tab layouts (`tabPresetStops`), `width` twips being
+ * its text column. An empty field also gets the preset's wording, and an answer line a
+ * closing tab on each side that has text, so the line has a tab to draw.
+ */
+export function applyTabPreset(
+  worksheet: Worksheet,
+  target: EditTarget,
+  preset: TabPreset,
+  width: number,
+): Worksheet {
+  const formatted = applyFormatTarget(worksheet, target, { tabStops: tabPresetStops(preset, width) });
+  const current = textOfTarget(formatted, target);
+  const wording = tabPresetText(preset);
+  if (!current || !wording) return formatted;
+  if (isBiTextEmpty(current)) return applyEditTarget(formatted, target, wording);
+  if (preset !== 'answerLine') return formatted;
+  const close = (side: 'en' | 'zh') =>
+    current[side].length > 0 && !endsWithTab(current, side)
+      ? replaceRichTextRange(current[side], Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, '\t')
+      : current[side];
+  return applyEditTarget(formatted, target, { en: close('en'), zh: close('zh') });
 }
 
 /**
@@ -1396,22 +1824,6 @@ export function findFigureBlock(
 }
 
 /**
- * Whether this block is a leaf's model answer diagram (§ `QuestionPart.answerDiagram`) —
- * a field, not a list entry, so nothing can be inserted after it.
- */
-export function isAnswerDiagram(worksheet: Worksheet, blockId: string): boolean {
-  type Part = AnswerDiagramOwner & { subParts?: AnswerDiagramOwner[] };
-  return worksheet.questions.some((question) => {
-    const parts = (question as { parts?: Part[] }).parts ?? [];
-    const leaves: AnswerDiagramOwner[] = [
-      question,
-      ...parts.flatMap((part) => [part, ...(part.subParts ?? [])]),
-    ];
-    return leaves.some((leaf) => leaf.answerDiagram?.id === blockId);
-  });
-}
-
-/**
  * Replace one block wherever it lives, by id.
  *
  * The sidebar edits blocks through the `onChange(blocks)` chain of the panel that owns
@@ -1427,6 +1839,22 @@ export function replaceBlockById(
   // Guarded on kind so a stale handle cannot turn a diagram into a paragraph — the id
   // is the address, but the kind is what the callers' types were written against.
   return mapAllBlocks(worksheet, blockId, (block) => (block.kind === next.kind ? next : block));
+}
+
+/**
+ * Swap a picture for a diagram, or back, by id (k-0670: ✦ Recreate as diagram and Restore
+ * picture). The one block edit that changes a block's kind, so it is its own verb: only
+ * image ↔ diagram, only a block of its own in a list (or a source); a figure inside a figure
+ * row or a grid keeps its kind there, and the document comes back unchanged.
+ */
+export function swapFigureBlock(
+  worksheet: Worksheet,
+  blockId: string,
+  next: ImageBlock | DiagramBlock,
+): Worksheet {
+  return mapAllBlocks(worksheet, blockId, (block) =>
+    (block.kind === 'image' && next.kind === 'diagram') || (block.kind === 'diagram' && next.kind === 'image') ? next : block,
+  );
 }
 
 /**
@@ -1581,11 +2009,17 @@ function removeBlock(worksheet: Worksheet, blockId: string): Worksheet {
         // deletes by the same route. Without descending, Delete aimed at a table
         // inside a panel silently did nothing.
         if (block.kind === 'source') return { ...block, blocks: strip(block.blocks) };
+        if (block.kind === 'figureGrid') {
+          // Deleting one figure of a grid removes its cell (k-0545); the last one goes with the grid.
+          const cells = block.cells.filter((cell) => cell.figure.id !== blockId);
+          return cells.length === block.cells.length ? block : { ...block, cells };
+        }
         if (block.kind !== 'figureRow') return block;
         if (block.figure.id === blockId) return block.table;
         if (block.table.id === blockId) return block.figure;
         return block;
-      });
+      })
+      .filter((block) => block.kind !== 'figureGrid' || block.cells.length > 0);
 
   return {
     ...worksheet,
@@ -1593,6 +2027,7 @@ function removeBlock(worksheet: Worksheet, blockId: string): Worksheet {
       const next = clearAnswerDiagram(
         { ...question, blocks: strip(question.blocks) } as Question,
         blockId,
+        strip,
       );
       // An option's blocks are deletable exactly like a stem's — read structurally,
       // as `questionBlockLists` and `mapAllBlocks` read them. Emptied, the key drops
@@ -1628,10 +2063,11 @@ function removeBlock(worksheet: Worksheet, blockId: string): Worksheet {
               blocksBefore: part.blocksBefore ? strip(part.blocksBefore) : part.blocksBefore,
               blocks: strip(part.blocks),
               subParts: part.subParts?.map((sub) =>
-                clearAnswerDiagram({ ...sub, blocks: strip(sub.blocks) }, blockId),
+                clearAnswerDiagram({ ...sub, blocks: strip(sub.blocks) }, blockId, strip),
               ),
             },
             blockId,
+            strip,
           ),
         );
       }

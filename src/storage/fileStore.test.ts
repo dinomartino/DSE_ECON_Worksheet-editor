@@ -10,18 +10,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
 import { CURRENT_SCHEMA_VERSION } from '@/model/migrations';
-import { NewerDocumentError, stringifyWorksheet } from './document';
-import { createFolder, folderOf, moveToFolder, updateFolders } from './folders';
+import { NewerDocumentError, parseWorksheet, stringifyWorksheet } from './document';
+import { sha256 } from '@/sync/hash';
+import { createFolder, EMPTY_FOLDERS, folderOf, moveToFolder, updateFolders } from './folders';
 
 const files = new Map<string, string>();
 const dirs = new Set<string>();
+/** Paths whose every call fails, as an IPC or disk error would. */
+const failing = new Set<string>();
+/** Paths whose writes (`writeTextFile`, `rename` to or from them) fail: a full disk, a held file. */
+const failingWrites = new Set<string>();
+/** Targets a `rename` onto is refused (Windows, a file held open); writes to them still work. */
+const refusedRenames = new Set<string>();
+/** Every write and rename, in order (k-0831: a paper's file is written whole or not at all). */
+const writeLog: string[] = [];
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
   BaseDirectory: { AppData: 13 },
-  exists: async (path: string) =>
+  exists: async (path: string) => {
+    if (failing.has(path)) throw new Error(`EIO ${path}`);
+    return (
     files.has(path) ||
     dirs.has(path) ||
-    [...files.keys()].some((key) => key.startsWith(`${path}/`)),
+    [...files.keys()].some((key) => key.startsWith(`${path}/`))
+    );
+  },
   mkdir: async (path: string) => {
     dirs.add(path);
   },
@@ -31,6 +44,8 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     return value;
   },
   writeTextFile: async (path: string, contents: string) => {
+    if (failingWrites.has(path)) throw new Error(`ENOSPC ${path}`);
+    writeLog.push(`write ${path}`);
     files.set(path, contents);
   },
   writeFile: async (path: string, bytes: Uint8Array) => {
@@ -40,6 +55,8 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     if (!files.delete(path)) throw new Error(`ENOENT ${path}`);
   },
   rename: async (from: string, to: string) => {
+    if (failingWrites.has(from) || failingWrites.has(to) || refusedRenames.has(to)) throw new Error(`EBUSY ${to}`);
+    writeLog.push(`rename ${from} ${to}`);
     const value = files.get(from);
     if (value === undefined) throw new Error(`ENOENT ${from}`);
     files.set(to, value);
@@ -75,6 +92,10 @@ function worksheet(id: string, updatedAt: string) {
 beforeEach(() => {
   files.clear();
   dirs.clear();
+  failing.clear();
+  failingWrites.clear();
+  refusedRenames.clear();
+  writeLog.length = 0;
 });
 
 describe('FileWorksheetStore', () => {
@@ -220,9 +241,9 @@ describe('FileWorksheetStore', () => {
 
     const raw = JSON.parse(files.get(INDEX)!);
     expect(raw).toEqual([
-      { ...v050('bank', bank.updatedAt), kind: 'bank', indexRev: 2 },
+      { ...v050('bank', bank.updatedAt), kind: 'bank', indexRev: 3 },
       { title: 'No id' },
-      { ...v050('a', '2024-01-01T00:00:00.000Z'), indexRev: 2 },
+      { ...v050('a', '2024-01-01T00:00:00.000Z'), indexRev: 3 },
       v050('gone', '2023-01-01T00:00:00.000Z'),
     ]);
     // Once: the row now says so itself, so the document is not asked again.
@@ -446,3 +467,112 @@ describe('FileWorksheetStore and a newer build’s document', () => {
     expect(files.get(doc('imported'))).toContain('futureTopLevel');
   });
 });
+
+describe('FileWorksheetStore under concurrent writes', () => {
+  const at = '2024-01-01T00:00:00.000Z';
+  const hashOf = (id: string) => sha256(stringifyWorksheet(parseWorksheet(files.get(doc(id))!)));
+
+  it('keeps every index row when saves, a sync adopt, a trash, a restore and a rename overlap', async () => {
+    const store = new FileWorksheetStore();
+    for (const id of ['t', 'r', 'k']) await store.save(worksheet(id, at));
+    await store.trash('r');
+    // The teacher's first save of a new paper, while sync adopts and trashes.
+    await Promise.all([
+      store.save(worksheet('new', at)),
+      store.adopt(worksheet('synced', at)),
+      store.trash('t'),
+      store.restore('r'),
+      store.rename('k', 'Renamed'),
+      store.writeFolders(moveToFolder(createFolder(EMPTY_FOLDERS, 'Unit 1', 'f1'), ['k'], 'f1')),
+    ]);
+    expect((await store.list()).map((row) => row.id).sort()).toEqual(['k', 'new', 'r', 'synced']);
+    expect((await store.listTrash()).map((row) => row.id)).toEqual(['t']);
+    expect((await store.load('k'))?.name).toBe('Renamed');
+  });
+
+  it('adopt with an expectation writes only over what was expected, else answers changed', async () => {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', at));
+    const expected = { place: 'live' as const, hash: hashOf('a') };
+    // A save lands first, though the engine read the document before it.
+    const saved = store.save({ ...worksheet('a', at), name: 'Saved meanwhile' });
+    expect(await store.adopt({ ...worksheet('a', at), name: 'Downloaded' }, expected)).toBe('changed');
+    await saved;
+    expect((await store.load('a'))?.name).toBe('Saved meanwhile');
+    expect(await store.adopt({ ...worksheet('a', at), name: 'Downloaded' }, { place: 'live', hash: hashOf('a') })).toBeUndefined();
+    expect((await store.load('a'))?.name).toBe('Downloaded');
+    // Nothing expected: a document there, live or trashed, is a change.
+    expect(await store.adopt(worksheet('a', at), null)).toBe('changed');
+    await store.trash('a');
+    expect(await store.adopt(worksheet('a', at), null)).toBe('changed');
+    expect(await store.adopt(worksheet('b', at), null)).toBeUndefined();
+  });
+
+  it('a listing that fails is an error with strict, never an empty library written back', async () => {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', at));
+    await store.save(worksheet('b', at));
+    const index = files.get(INDEX);
+    failing.add(INDEX);
+    expect(await store.list()).toEqual([]);
+    await expect(store.list({ strict: true })).rejects.toThrow('EIO');
+    // A save then fails rather than write an index holding only itself.
+    await expect(store.save(worksheet('c', at))).rejects.toThrow('EIO');
+    failing.clear();
+    expect(files.get(INDEX)).toBe(index);
+    await store.trash('a');
+    failing.add(TRASH_INDEX);
+    await expect(store.listTrash({ strict: true })).rejects.toThrow('EIO');
+    expect(await store.listTrash()).toEqual([]);
+  });
+});
+
+describe('FileWorksheetStore: a paper is written whole or not at all (k-0831)', () => {
+  const temp = (id: string) => `${doc(id)}.tmp`;
+
+  it('writes the paper beside its file, then renames it over, leaving no temp file', async () => {
+    const store = new FileWorksheetStore();
+    const paper = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(paper);
+    expect(writeLog.filter((line) => line.includes('a.worksheet'))).toEqual([
+      `write ${temp('a')}`,
+      `rename ${temp('a')} ${doc('a')}`,
+    ]);
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(paper));
+    expect(files.has(temp('a'))).toBe(false);
+  });
+
+  it('a failed write leaves the saved paper whole and the save rejected', async () => {
+    const store = new FileWorksheetStore();
+    const first = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(first);
+    failingWrites.add(temp('a'));
+    await expect(store.save({ ...first, name: 'Edited' })).rejects.toThrow();
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(first));
+    expect((await store.load('a'))?.name).toBe(first.name);
+  });
+
+  it('a refused rename writes in place, as before, and removes the temp file', async () => {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    refusedRenames.add(doc('a'));
+    const edited = { ...worksheet('a', '2024-01-01T00:00:00.000Z'), name: 'Edited' };
+    await store.save(edited);
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(edited));
+    expect(files.has(temp('a'))).toBe(false);
+    expect((await store.list())[0].id).toBe('a');
+  });
+
+  it('a temp file left by a crash is never listed, and Clear removes it', async () => {
+    const store = new FileWorksheetStore();
+    const paper = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(paper);
+    files.set(temp('b'), stringifyWorksheet(worksheet('b', '2024-01-01T00:00:00.000Z')));
+    files.delete(INDEX);
+    expect((await store.list()).map((row) => row.id)).toEqual(['a']);
+    await store.clear();
+    expect(files.has(temp('b'))).toBe(false);
+    expect(files.has(doc('a'))).toBe(false);
+  });
+});
+

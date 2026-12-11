@@ -8,7 +8,7 @@ registerSettingsSection({
   label: m.appearanceLabel,
   hint: m.appearanceHint,
   description: m.appearanceDescription,
-  order: 20,
+  order: 50,
   load: () => import('./appearanceSection/AppearanceSection'),
   Effect: AppearanceEffect,
 });

@@ -1,3 +1,5 @@
+import type { MentorState } from '@/settings/mentorAccount';
+import type { MentorCardActions } from './MentorAccountCard';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +23,7 @@ const actions: AiSectionActions = {
   selectProvider: noop, draft: noop, saveAndTest: noop, testAnyway: noop, testSaved: noop, saveWithoutTesting: noop,
   useForSession: noop, retryKeychain: noop, remember: noop, forgetAsked: noop, cancelForget: noop,
   forget: async () => {}, model: noop, baseUrl: () => true, workspace: noop, listModels: async () => {},
-  includeTeacher: noop, getKey: noop,
+  includeTeacher: noop, geminiLight: noop, getKey: noop,
 };
 function view(
   patch: Partial<AiSetupState>,
@@ -29,13 +31,15 @@ function view(
   env = web,
   platform: 'mac' | 'windows' | 'web' = 'web',
   keys: SavedKeyRow[] = [],
+  mentor: MentorState = { kind: 'signedOut' },
 ) {
   const s = { ...AI_SETTINGS.defaults(env), ...settings };
   const state = { ...initialAiSetup(s, env, undefined, () => null), ...patch };
   return renderToStaticMarkup(
-    createElement(AiSectionView, { env, state, settings: s, keys, configured: false, listed: null, platform, actions }),
+    createElement(AiSectionView, { env, state, settings: s, keys, configured: false, listed: null, platform, actions, mentor, mentorActions }),
   );
 }
+const mentorActions = new Proxy({}, { get: () => () => undefined }) as MentorCardActions;
 
 /** The markup of one "Your keys" row. */
 const keyRowOf = (html: string, id: string) => html.split(`data-key-row="${id}"`)[1]?.split('</li>')[0] ?? '';
@@ -107,7 +111,7 @@ describe('the AI section', () => {
       localStorage: { getItem: (k: string) => local.get(k) ?? null },
     });
     const html = render();
-    expect(html).toMatch(/Your keys<\/h4><span[^>]*>2 saved</);
+    expect(html).toMatch(/Saved keys<\/h4><span[^>]*>2 saved</);
     expect(keyRowOf(html, 'gemini')).toContain('••••••••7Qx4');
     expect(keyRowOf(html, 'gemini')).toContain('in this tab only');
     expect(keyRowOf(html, 'gemini')).toContain('In use');
@@ -148,7 +152,7 @@ describe('the AI section', () => {
   });
 
   it('names the desktop keychain for Remember', () => {
-    expect(render(undefined, { desktop: true })).toContain('Remember in your Mac&#x27;s Keychain');
+    expect(render(undefined, { desktop: true })).toContain('Remember on this Mac (Keychain)');
   });
 });
 
@@ -184,7 +188,7 @@ describe('the AI section states', () => {
 
   it('has no "Your keys" until a key is saved', () => {
     const html = view({});
-    expect(html).not.toContain('Your keys');
+    expect(html).not.toContain('Saved keys');
     expect(html).not.toContain('Forget all');
   });
 
@@ -261,5 +265,18 @@ describe('the AI section states', () => {
     expect(html).toMatch(/<option value="1" selected="">Hong Kong workspace/);
     expect(html).toContain('value="llm-abc"');
     expect(html).toContain('Model Studio → Workspace Management → copy the API Host');
+  });
+
+  it('offers Flash-Lite for simple jobs only on a saved own Gemini key, off by default (u-zso2)', () => {
+    const saved = { key: { kind: 'saved' as const, store: 'browser' as const, last4: 'abcd' } };
+    const off = view(saved, {}, web, 'web', [GEMINI_SAVED]);
+    expect(off).toContain('Use the cheaper Gemini Flash-Lite for simple jobs (translation, topic tagging, test)');
+    expect(off).toContain('Uses your own Google quota. Answers may differ slightly from your chosen model.');
+    expect(off).not.toMatch(/checked=""[^>]*\/>Use the cheaper Gemini/);
+    expect(view(saved, { geminiLight: true }, web, 'web', [GEMINI_SAVED])).toMatch(/checked=""[^>]*\/>Use the cheaper Gemini/);
+    // No key yet, or any other provider: no switch.
+    expect(view({}, {})).not.toContain('Gemini Flash-Lite for simple jobs');
+    expect(view({ ...saved, provider: 'deepseek' }, { provider: 'deepseek' }, web, 'web', [DEEPSEEK_SAVED])).not.toContain('Gemini Flash-Lite for simple jobs');
+    expect(view({ ...saved, provider: 'anthropic' }, { provider: 'anthropic' }, web, 'web', [])).not.toContain('Gemini Flash-Lite for simple jobs');
   });
 });

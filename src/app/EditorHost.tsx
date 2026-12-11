@@ -1,15 +1,26 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { UpdateBanner } from '@/components/editor/UpdateBanner';
 import { AppSettingsHost } from '@/components/settings/AppSettingsHost';
+import { NoticeLayer } from '@/components/ui/NoticeLayer';
+import { startLightFallbackNotice } from '@/components/ai/lightFallbackNotice';
 import { setBeforeRestart } from '@/desktop/updateStore';
+import { useCloseGuard } from '@/desktop/closeGuard';
+import { SaveBeforeClose } from '@/components/editor/SaveBeforeClose';
 import { useBankReturn, useKeptTarget } from '@/components/bank/page/bankReturn';
 import { StartScreen } from '@/components/start/StartScreen';
 import type { LanguageMode, Worksheet } from '@/model/types';
-import { NewerDocumentError, worksheetStore } from '@/storage';
+import { isDesktop } from '@/platform';
+import { guardStrayFileDrops } from '@/platform/fileDropGuard';
+import { NewerDocumentError, stringifyWorksheet, updateFolders, worksheetStore, type WorksheetStore } from '@/storage';
+import { moveToFolder } from '@/storage/folders';
+import type { LibraryAccess } from '@/mcp/types';
+import { setSyncPause, whileSyncPaused } from '@/sync/syncPause';
+import { ENCRYPTED_CLOUD_ENABLED } from '@/encryptedCloud/flag';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { MCP_ENABLED } from '@/mcp/flag';
 
 /**
  * Client-only host for the editor.
@@ -44,9 +55,18 @@ const EditorApp = dynamic(
  */
 export async function flushBeforeLeaving(save = (w: Worksheet) => worksheetStore.save(w)): Promise<void> {
   for (let state = useWorksheetStore.getState(); state.dirty; state = useWorksheetStore.getState()) {
-    await save(state.worksheet);
-    if (useWorksheetStore.getState().worksheet === state.worksheet) state.markSaved();
+    // With its origin id, as every editor save (k-0558).
+    const written = state.forSave(state.worksheet);
+    await save(written);
+    if (useWorksheetStore.getState().worksheet === written) state.markSaved();
   }
+}
+
+/** The store's `clear`; on desktop through sync, which forgets the folder's base first. */
+async function clearStore(): Promise<void> {
+  if (!isDesktop()) return worksheetStore.clear();
+  const { clearSavedLibrary } = await import('@/sync/librarySync');
+  return clearSavedLibrary(() => worksheetStore.clear());
 }
 
 /**
@@ -54,7 +74,7 @@ export async function flushBeforeLeaving(save = (w: Worksheet) => worksheetStore
  * the clear, so neither a due autosave nor a flush writes it back; the caller then
  * leaves without `flushBeforeLeaving`. A failed clear restores `dirty`.
  */
-export async function clearSavedDocuments(clear = () => worksheetStore.clear()): Promise<void> {
+export async function clearSavedDocuments(clear = clearStore): Promise<void> {
   const { dirty } = useWorksheetStore.getState();
   useWorksheetStore.setState({ dirty: false });
   try {
@@ -63,6 +83,55 @@ export async function clearSavedDocuments(clear = () => worksheetStore.clear()):
     if (dirty) useWorksheetStore.setState({ dirty: true });
     throw error;
   }
+}
+
+/**
+ * The writes an open makes, with sync held (`whileSyncPaused`): the outgoing document's unsaved
+ * edits, by value, then the incoming document, so one created and left alone is in the list.
+ * The incoming save is skipped when it is stored as it is (a saved document reopened), or when
+ * it is stored and the editor no longer shows this value of it: sync took a newer version in
+ * while a run finished, or an edit began (autosave writes that). Writing it then would put the
+ * old version back over the new, and the next run would upload it.
+ */
+export async function saveOnOpen(
+  incoming: Worksheet,
+  outgoing: Worksheet | undefined,
+  store: Pick<WorksheetStore, 'load' | 'save'> = worksheetStore,
+): Promise<void> {
+  return whileSyncPaused(async () => {
+    let failed: { error: unknown } | undefined;
+    if (outgoing) await store.save(outgoing).catch((error: unknown) => void (failed = { error }));
+    const stored = await store.load(incoming.id).catch(() => undefined);
+    const shown = useWorksheetStore.getState().worksheet;
+    const current =
+      !stored ||
+      (stringifyWorksheet(stored) !== stringifyWorksheet(incoming) && (shown.id !== incoming.id || shown === incoming));
+    if (current) {
+      await store.save(incoming).catch((error: unknown) => {
+        // A newer build's document already stored is shown read-only, never rewritten.
+        if (!(error instanceof NewerDocumentError)) throw error;
+      });
+    }
+    if (failed) throw failed.error;
+  });
+}
+
+/**
+ * Swap `worksheet` into the editor and write what the open writes (`saveOnOpen`). `markOpen`
+ * runs before the swap: from then on sync's guard treats it as the open document, so a
+ * download of it is taken in rather than saved over (`src/sync/openEditor.ts`).
+ */
+export function openDocument(
+  worksheet: Worksheet,
+  editorShown: boolean,
+  markOpen: () => void,
+  store?: Pick<WorksheetStore, 'load' | 'save'>,
+): Promise<void> {
+  const outgoing = useWorksheetStore.getState();
+  const unsaved = editorShown && outgoing.dirty ? outgoing.worksheet : undefined;
+  markOpen();
+  outgoing.replaceWorksheet(worksheet);
+  return saveOnOpen(worksheet, unsaved, store);
 }
 
 /**
@@ -86,18 +155,112 @@ export async function clearSavedDocuments(clear = () => worksheetStore.clear()):
  */
 const noSubscribe = () => () => {};
 
+/**
+ * The window's height. `100dvh` is the part a browser actually shows: in an iPhone's Safari tab
+ * `100vh` is the height with the toolbars hidden, taller than the window while they show, so the
+ * window scrolled by the difference (u-jngs). Elsewhere (the desktop app, the home-screen app,
+ * the iPad) the two are equal. `100vh` stays for engines without `dvh` (macOS 12.0–12.2).
+ */
+const APP_HEIGHT = 'h-screen supports-[height:100dvh]:h-dvh';
+
 export function EditorHost() {
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [chosen, setChosen] = useState(false);
-  const replaceWorksheet = useWorksheetStore((s) => s.replaceWorksheet);
+
+  // Sync's open-editor guard reads it outside React (`src/sync/openEditor.ts`).
+  const editorOpen = useRef(false);
+  const openRef = useRef<(worksheet: Worksheet, language?: LanguageMode) => Promise<void>>(async () => {});
+  useEffect(() => {
+    editorOpen.current = chosen;
+  }, [chosen]);
+
+  // A file dropped where nothing takes it must not navigate the window to the file; the
+  // desktop shell no longer swallows it (`platform/fileDropGuard.ts`).
+  useEffect(() => guardStrayFileDrops(), []);
+
+  // Own Gemini key: Google refused Flash-Lite for a simple job, which ran on the chosen model (u-zso2).
+  useEffect(() => startLightFallbackNotice(), []);
+
+  // Library folder sync: desktop only, and only once a folder is chosen (`librarySync.ts`).
+  useEffect(() => {
+    if (!isDesktop()) return;
+    let stop: (() => void) | undefined;
+    let left = false;
+    void import('@/sync/librarySync')
+      .then(({ startLibrarySync, librarySync }) => {
+        if (left) return;
+        stop = startLibrarySync({
+          isEditorOpen: () => editorOpen.current,
+          // Encrypted cloud kept on this computer (develop builds only, k-0857; u-y26t: not in 1.0.0).
+          // A release or main build also points the import at an empty stub (next.config.ts).
+          ...(ENCRYPTED_CLOUD_ENABLED
+            ? { cloud: () => import('@/encryptedCloud/controller').then(({ keptCloudTarget }) => keptCloudTarget()) }
+            : {}),
+        });
+        setSyncPause(librarySync);
+      })
+      // No sync this session; the library itself is untouched.
+      .catch(() => undefined);
+    return () => {
+      left = true;
+      setSyncPause(undefined);
+      stop?.();
+    };
+  }, []);
+
+  // The teacher's own AI app (k-0759): desktop, develop builds, and only while its Settings
+  // switch is on (`mcp/host.ts`). Tools act on the open paper, so they read `editorOpen`; the
+  // home page's list, open and create reach them as `library` (u-i01z: the AI opens or makes
+  // the paper itself, the way the teacher's click would, through `openRef`).
+  useEffect(() => {
+    if (!isDesktop() || !MCP_ENABLED) return;
+    let stop: (() => void) | undefined;
+    let left = false;
+    const library: LibraryAccess = {
+      list: async () => {
+        const [rows, folders] = await Promise.all([worksheetStore.list(), worksheetStore.readFolders()]);
+        return { rows, folders };
+      },
+      // Read and opened with sync held, as the home page's own open (`StartScreen.openSaved`).
+      open: (id) =>
+        whileSyncPaused(async () => {
+          const loaded = await worksheetStore.load(id);
+          if (!loaded) return 'missing' as const;
+          await openRef.current(loaded);
+          return 'opened' as const;
+        }),
+      // As New worksheet does: filed first, a set's blank partner saved before the paper opens.
+      create: async (paper, { partner, folderId, language }) => {
+        if (folderId) {
+          const ids = partner ? [paper.id, partner.id] : [paper.id];
+          await updateFolders(worksheetStore, (state) => moveToFolder(state, ids, folderId)).catch(() => undefined);
+        }
+        if (partner) await worksheetStore.save(partner);
+        await openRef.current(paper, language);
+      },
+    };
+    void import('@/mcp/desktopHost')
+      .then(({ startDesktopMcpHost }) => {
+        if (left) return;
+        stop = startDesktopMcpHost({ isEditorOpen: () => editorOpen.current, library });
+      })
+      .catch(() => undefined);
+    return () => {
+      left = true;
+      stop?.();
+    };
+  }, []);
+
+  // Desktop: closing or quitting with unsaved edits asks Save / Don't Save / Cancel (k-0831).
+  useCloseGuard();
 
   // Restarting into an update kills the autosave debounce; write pending edits first.
   useEffect(
     () =>
       setBeforeRestart(async () => {
-        const { worksheet, dirty, markSaved } = useWorksheetStore.getState();
+        const { worksheet, dirty, markSaved, forSave } = useWorksheetStore.getState();
         if (!dirty) return;
-        await worksheetStore.save(worksheet);
+        await worksheetStore.save(forSave(worksheet));
         markSaved();
       }),
     [],
@@ -123,60 +286,58 @@ export function EditorHost() {
     setChosen(false);
   };
 
-  const open = (worksheet: Worksheet, language?: LanguageMode) => {
+  const open = (worksheet: Worksheet, language?: LanguageMode): Promise<void> => {
     // Any open forgets the way back and the kept Add-to target; the bank's "open in
     // worksheet" sets both again after.
     useBankReturn.getState().clear();
     useKeptTarget.getState().forget();
     /*
      * Flush the outgoing document, for the reason above — but by **value**, not through
-     * `store.save()`.
+     * `store.save()`, which saves `getState().worksheet`: swapped by the time the write
+     * runs, so the outgoing document would be skipped and the incoming one written twice.
      *
-     * That method saves `getState().worksheet`, and the `replaceWorksheet` on the next
-     * line has already swapped it by the time the awaited write runs: the outgoing
-     * document would be skipped and the incoming one written twice. Capturing the
-     * worksheet here and handing it to the storage layer directly is what makes the
-     * order unambiguous.
+     * Then save the incoming document immediately, before a single edit:
+     * `replaceWorksheet` marks the store clean and autosave only fires on `dirty`, so a
+     * worksheet created and left alone was never written anywhere ("the app lost my
+     * work", reachable in about four seconds). The list must never miss a document the
+     * teacher has seen on screen. Both writes run with sync held (`saveOnOpen`).
      */
-    const outgoing = useWorksheetStore.getState();
-    if (chosen && outgoing.dirty) void worksheetStore.save(outgoing.worksheet);
-    replaceWorksheet(worksheet);
-
-    /*
-     * Save the incoming document immediately, before a single edit.
-     *
-     * `replaceWorksheet` marks the store **clean** — correctly, since nothing has been
-     * changed yet — and autosave only fires on `dirty`. So a worksheet created and then
-     * left alone was never written anywhere: answer the new-document form, go straight
-     * back to the file list, and the document is simply not there. That is the exact
-     * shape of "the app lost my work", and it was reachable in about four seconds.
-     *
-     * Writing it here also means the list is never missing a document the teacher has
-     * seen on screen, which is the property the file manager has to have to be trusted.
-     */
-    void worksheetStore.save(worksheet).catch((error: unknown) => {
-      // A newer build's document already stored is shown read-only, never rewritten.
-      if (!(error instanceof NewerDocumentError)) throw error;
+    // The ref, not `chosen`: an import notice's Open runs this from the editor through the
+    // start screen's (stale) closure, and the outgoing edits must still be flushed.
+    const written = openDocument(worksheet, editorOpen.current, () => {
+      editorOpen.current = true;
     });
-    // Only the new-document form reports a language; opening a saved worksheet leaves
-    // the current view mode alone, since the document does not store one.
+    // Only a new document (the form, or the 題庫's picks) reports a language; opening a
+    // saved worksheet leaves the current view mode alone, since the document stores none.
     if (language) setMode({ language });
     setChosen(true);
+    return written;
   };
+  // The AI app's open (`library` above) always reaches the latest render's `open`.
+  useEffect(() => {
+    openRef.current = open;
+  });
 
   // The start screen reads the platform and localStorage while rendering, which the
   // static prerender (a web build, no storage) cannot know — so it renders only on the
   // client. Hydrating it against the prerender made the desktop app rebuild the tree.
   // `data-app-booting` tells the launch splash the start screen is not up yet.
-  if (!hydrated) return <div data-app-booting className="h-screen bg-desk" />;
+  if (!hydrated) return <div data-app-booting className={`${APP_HEIGHT} bg-desk`} />;
 
-  // The banner takes its own row; the screen below gets what is left, so neither ever
-  // overflows the window (both used to be `h-screen` under the banner).
+  // The shell fills the window and never scrolls; its panes do. Print keeps its old overflow.
+  // `relative` makes it the containing block of every `absolute` element inside with no nearer
+  // positioned ancestor (a screen-reader label, `sr-only`, in a long chat): otherwise its
+  // `overflow: hidden` does not clip them, they keep their unscrolled place far below the window
+  // and the window itself scrolls past the app (u-jngs). It is the window's box, so nothing
+  // moves. Print keeps it static, as before.
   return (
-    <div className="flex h-screen flex-col">
+    <div data-app-shell className={`relative flex ${APP_HEIGHT} flex-col overflow-hidden print:static print:overflow-visible`}>
+      {/* Raises the desktop "update ready" notice; draws nothing itself. */}
       <UpdateBanner />
       {/* App Settings: the start screen and the editor both reach it. */}
       <AppSettingsHost />
+      {/* Desktop: Save / Don't Save / Cancel on closing with unsaved edits; draws nothing otherwise. */}
+      <SaveBeforeClose flush={flushBeforeLeaving} />
       <div className="min-h-0 flex-1">
         {!chosen ? (
           <StartScreen onOpen={open} />
@@ -184,6 +345,8 @@ export function EditorHost() {
           <EditorApp onOpenFiles={() => void leave()} onBackToBank={cameFromBank ? () => void backToBank() : undefined} onClearAll={clearAndLeave} onOpenDocument={open} />
         )}
       </div>
+      {/* The one app notice stack: start screen, 題庫, Graphs and the editor all share it. */}
+      <NoticeLayer />
     </div>
   );
 }

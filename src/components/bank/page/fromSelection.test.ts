@@ -12,7 +12,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { addPicksToOpenDocument } from './addToOpen';
 import { computeNumbering } from '@/model/numbering';
 import { oneQuestionWorksheet, questionPreviewHtml } from './questionPreview';
-import { readPicks, sharedTopic, worksheetFromPicks } from './fromSelection';
+import { paperForPicks, readPicks, sharedTopic, worksheetFromPicks } from './fromSelection';
 
 describe('worksheetFromPicks', () => {
   it('copies the picks in picked order, with fresh ids and lineage back to their source', () => {
@@ -73,6 +73,14 @@ describe('worksheetFromPicks', () => {
     expect(worksheetTitle(made)).toBe('Market and Price');
   });
 
+  it('names the topic in the language the picks were viewed in', () => {
+    const picks = [{ question: choiceQuestion('a', '', ['C.ped']), fromDocId: 'x' }];
+    expect(worksheetFromPicks(picks, 'zh').name).toBe('市場與價格');
+    expect(worksheetFromPicks(picks, 'bilingual').name).toBe('Market and Price');
+    expect(paperForPicks(picks, 'paper1', 'zh').name).toBe('市場與價格');
+    expect(paperForPicks(picks, 'lqMock', 'en').name).toBe('Market and Price');
+  });
+
   it('is named "Questions from bank" when the picks share no topic, and stays untitled', () => {
     const made = worksheetFromPicks([
       { question: choiceQuestion('a', '', ['C.ped']), fromDocId: 'x' },
@@ -100,8 +108,8 @@ describe('questionPreviewHtml', () => {
   it('keeps the number the question has in its paper, not 1', () => {
     const doc = docWith([choiceQuestion('First'), choiceQuestion('Second'), choiceQuestion('Third question here')]);
     const preview = questionPreviewHtml(doc, doc.questions[2].id, 'en')!;
-    expect(preview.html).toContain('>3.&nbsp;Third question here');
-    expect(preview.html).not.toContain('>1.&nbsp;');
+    expect(preview.html).toContain(">3.<span style='mso-tab-count:1'>&#9;</span></span>Third question here");
+    expect(preview.html).not.toContain('>1.<span');
   });
 
   it('marks the parts asked for, and only on the preview: the clipboard never carries it', () => {

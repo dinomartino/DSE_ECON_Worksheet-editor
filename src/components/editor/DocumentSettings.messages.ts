@@ -3,7 +3,7 @@ import { defineMessages } from '@/i18n/catalogue';
 type Edge = 'header' | 'footer';
 const zhEdge = (which: Edge) => (which === 'header' ? '頁首' : '頁尾');
 
-/** The Setup dialog: Worksheet, Page, Header & footer and Cover tabs. */
+/** The Setup dialog: Worksheet, Paper plan, Page, Header & footer and Cover tabs. */
 export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   // Dialog and tabs
   dialogTitle: { en: 'Document setup', zh: '頁面設定' },
@@ -13,6 +13,8 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   },
   tabWorksheet: { en: 'Worksheet', zh: '工作紙' },
   tabWorksheetHint: { en: 'Title, fonts, sections', zh: '標題、字型、部分' },
+  tabPlan: { en: 'Paper plan', zh: '試卷規劃' },
+  tabPlanHint: { en: 'Topics, target, classes', zh: '課題、目標、班別' },
   tabPage: { en: 'Page', zh: '頁面' },
   tabPageHint: { en: 'Paper, margins', zh: '紙張、邊界' },
   tabFurniture: { en: 'Header & footer', zh: '頁首及頁尾' },
@@ -45,8 +47,99 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
     en: 'Applied to Latin and Chinese text separately in the export.',
     zh: '匯出時，英文與中文文字分別套用。',
   },
+  textSize: { en: 'Text size', zh: '文字大小' },
+  textSizeHint: {
+    en: 'For questions, options and answers. The title, headings and cover keep their own sizes, and the line spacing stays the same (set it under Line spacing).',
+    zh: '用於題目、選項及答案。標題、分部標題及封面保留各自的大小，行距不變（可在「行距」設定）。',
+  },
+  textSizeOption: { en: (pt: number) => `${pt} pt`, zh: (pt: number) => `${pt} pt` },
+  textSizeDefault: { en: (pt: number) => `${pt} pt (standard)`, zh: (pt: number) => `${pt} pt（標準）` },
+  lineSpacing: { en: 'Line spacing', zh: '行距' },
+  lineSpacingHint: {
+    en: 'The space between the lines of questions, options, answers and marking points. Gaps between questions, tables, answer lines, the title and the cover keep their size.',
+    zh: '題目、選項、答案及評分要點每行之間的距離。題目之間的空位、表格、答題線、標題及封面維持原有大小。',
+  },
+  lineSpacingSingle: { en: 'Single', zh: '單倍' },
+  lineSpacingDouble: { en: 'Double', zh: '雙倍' },
+  lineSpacingOption: { en: (times: string) => `${times} lines`, zh: (times: string) => `${times} 倍` },
+  lineSpacingDefault: { en: 'Single (standard)', zh: '單倍（標準）' },
+  answerColour: { en: 'Answer colour', zh: '答案顏色' },
+  answerColourHint: {
+    en: 'Model answers and marking schemes, on the teacher version, the marking scheme and in Word. Text you colour yourself keeps its colour.',
+    zh: '參考答案及評分準則的顏色，見於教師版、評分準則及 Word 檔。你自行設定顏色的文字維持原色。',
+  },
+  colour_4A30C2: { en: 'Blue (standard)', zh: '藍色（標準）' },
+  colour_1F4E79: { en: 'Dark blue', zh: '深藍色' },
+  colour_C00000: { en: 'Red', zh: '紅色' },
+  colour_2E7D32: { en: 'Green', zh: '綠色' },
+  colour_6A1B9A: { en: 'Purple', zh: '紫色' },
+  colour_000000: { en: 'Black', zh: '黑色' },
+  answerColourOther: { en: 'Other colour', zh: '其他顏色' },
+  justifyText: { en: 'Justify text', zh: '文字左右對齊' },
+  justifyTextHint: {
+    en: 'Questions, options and passages line up with both margins. The title, headings, tables and cover stay as they are (justify a table’s cells with T≡ in Table tools), and text you align yourself keeps its own alignment.',
+    zh: '題目、選項及段落文字貼齊左右兩邊。標題、分部標題、表格及封面維持不變（表格儲存格可在「表格工具」按 T≡ 左右對齊），你自行設定對齊的文字會保留原有對齊。',
+  },
   custom: { en: 'Custom', zh: '自訂' },
   customEllipsis: { en: 'Custom…', zh: '自訂…' },
+
+  // Option layout for all MC questions (the four buttons act on every MC question at once)
+  optionLayoutAll: { en: 'Option layout for all MC questions', zh: '全部 MC 題的選項排列' },
+  optionLayoutAllHint: {
+    en: 'Sets every MC question at once, replacing layouts you chose one by one. Undo puts them back, and you can still change a single question in its own panel. Options too long for a row still print in 2 columns, and figure options never go in a row.',
+    zh: '一次設定全部 MC 題，會取代你逐題選擇的排列，按復原即可還原，你仍可在個別題目的面板修改。選項太長排不進一行時，仍會以兩欄列印；圖形選項不會橫列。',
+  },
+  optionLayoutFit: { en: 'Fit each question', zh: '配合各題內容' },
+  optionLayoutFitTitle: {
+    en: 'Give each question the layout that suits how long its options are',
+    zh: '按選項的長短，為每題採用合適的排列',
+  },
+  optionLayoutStacked: { en: 'All stacked', zh: '全部直列' },
+  optionLayoutStackedTitle: { en: 'One option per line in every MC question', zh: '全部 MC 題每行一個選項' },
+  optionLayoutInline: { en: 'All in a row', zh: '全部橫列' },
+  optionLayoutInlineTitle: {
+    en: 'All the options on one line in every MC question',
+    zh: '全部 MC 題的選項排在同一行',
+  },
+  optionLayoutColumns2: { en: 'All 2 columns', zh: '全部兩欄' },
+  optionLayoutColumns2Title: { en: 'Two options per line in every MC question', zh: '全部 MC 題每行兩個選項' },
+  optionLayoutNow: {
+    en: (stacked: number, inline: number, columns2: number) =>
+      `Now: ${[
+        stacked > 0 && `${stacked} stacked`,
+        inline > 0 && `${inline} in a row`,
+        columns2 > 0 && `${columns2} in two columns`,
+      ]
+        .filter(Boolean)
+        .join(' · ')}`,
+    zh: (stacked: number, inline: number, columns2: number) =>
+      `目前：${[
+        stacked > 0 && `${stacked} 題直列`,
+        inline > 0 && `${inline} 題橫列`,
+        columns2 > 0 && `${columns2} 題兩欄`,
+      ]
+        .filter(Boolean)
+        .join(' · ')}`,
+  },
+  optionLayoutChanged: {
+    en: (changes: number, total: number) =>
+      `Changed ${changes} of ${total} MC ${total === 1 ? 'question' : 'questions'}.`,
+    zh: (changes: number, total: number) => `已更改 ${changes} 題（共 ${total} 題 MC）。`,
+  },
+  optionLayoutNothing: {
+    en: 'Nothing to change: every MC question already has this layout.',
+    zh: '沒有需要更改：每題 MC 都已是這個排列。',
+  },
+  optionLayoutNothingFit: {
+    en: 'Nothing to change: every MC question already has the layout that fits its options.',
+    zh: '沒有需要更改：每題 MC 都已採用配合選項內容的排列。',
+  },
+  optionLayoutFiguresStay: {
+    en: (count: number) =>
+      `Left as they are: ${count} figure ${count === 1 ? 'question' : 'questions'}, which can’t go in a row.`,
+    zh: (count: number) => `維持不變：${count} 題圖形選項題，圖形選項不能橫列。`,
+  },
+  optionLayoutUndo: { en: 'Undo', zh: '復原' },
 
   // Versions
   versions: { en: 'Versions', zh: '版本' },
@@ -130,14 +223,42 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   marginPreset2: { en: 'Worksheet (2.54 / 1.5 cm)', zh: '工作紙（2.54 / 1.5 cm）' },
   marginPreset3: { en: 'Moderate (2.54 / 1.91 cm)', zh: '中等（2.54 / 1.91 cm）' },
   marginPreset4: { en: 'Wide (2.54 / 5.08 cm)', zh: '寬（2.54 / 5.08 cm）' },
-  betweenQuestions: { en: 'Between questions', zh: '題目之間' },
+  betweenQuestions: { en: 'Between MC questions', zh: 'MC 題目之間' },
   betweenQuestionsHint: {
-    en: 'Blank lines separating one question from the next. A single question can override this in its own panel, or by dragging its gap on the page.',
-    zh: '分隔題目的空白行數。個別題目可在其面板中，或在頁面上拖曳間距來覆寫。',
+    en: 'Blank lines between two MC questions in a row. Anything else between them keeps the usual spacing. One question can override this with Space above in its own panel, or by dragging its gap on the page.',
+    zh: '兩條相連 MC 題目之間的空白行數；中間隔了其他內容時維持一般間距。個別題目可在其面板的「上方空位」，或在頁面上拖曳間距來覆寫。',
+  },
+  // Long questions have their own number (k-0835, u-sgko): one line by default, so a question
+  // starts right under the answer lines of the one before.
+  betweenLong: { en: 'Between long questions', zh: '長題目之間' },
+  betweenLongHint: {
+    en: 'Blank lines between two long (structured) questions in a row. The default is one line, so the next question starts just under the answer lines of the one before. Changing it does not move the MC questions. One question can override this with Space above.',
+    zh: '兩條相連長題目（結構題）之間的空白行數。預設為一行，下一題緊接上一題的答題線開始。更改此項不會影響 MC 題目。個別題目可用「上方空位」覆寫。',
+  },
+  // Under Between questions while the switch below is on: no question then stands straight under
+  // another, so the number changes nothing until the switch is cleared.
+  betweenQuestionsIdle: {
+    en: 'Start every question on a new page is on, so no question sits right under another and this has no effect.',
+    zh: '已開啟「每題由新頁開始」，題目不會緊接上一題，所以此設定暫時不起作用。',
+  },
+  startEveryQuestion: { en: 'Start every question on a new page', zh: '每題由新頁開始' },
+  questionSources: { en: 'Show each question\'s source (year + question no.)', zh: '顯示每題出處（年份及題號）' },
+  questionSourcesHint: {
+    en: 'Prints a question\'s source note (its exam, year and question number) in brackets on its own line above the question, where the number starts. Past paper bank questions come with one; add or edit one in an MC question\'s panel. A bilingual paper prints the short form, such as DSE2024/P1/Q38.',
+    zh: '在題目上方獨立一行以括號印出其出處（考試、年份及題號），與題號左邊對齊。歷屆試題庫的題目已附出處；亦可在 MC 題目面板加入或修改。中英對照試卷會印簡寫，例如 DSE2024/P1/Q38。',
+  },
+  startEveryQuestionHint: {
+    en: 'Each question begins a page, with the heading, lead-in or source above it. The first question, and one right under a page break, stay where they are. A question can still be kept on one page from its own panel.',
+    zh: '每一題都由新頁開始，其上方的標題、引言或資料會一併移到新頁。第一題，以及緊接「分頁」的題目維持原位。個別題目仍可在其面板設定保持在同一頁。',
   },
   gapDefault: {
     en: (lines: number) => `Default: ${lines} lines (the reference paper)`,
     zh: (lines: number) => `預設：${lines} 行（參考試卷）`,
+  },
+  // Off the MCQ paper the default is one line, the rhythm every saved paper already has.
+  gapDefaultOrdinary: {
+    en: (lines: number) => (lines === 1 ? 'Default: 1 line' : `Default: ${lines} lines`),
+    zh: (lines: number) => `預設：${lines} 行`,
   },
   gapLines: {
     en: (lines: number) => (lines === 1 ? '1 line' : `${lines} lines`),
@@ -283,6 +404,11 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   writeInBoxesHint: {
     en: 'Boxes beside the panel label. 0 draws none; with an empty note that removes the panel and the cover prints one wide column.',
     zh: '考生欄標籤旁的方格。0 表示不畫；若備註留空，會移除考生欄，封面改為單一寬欄。',
+  },
+  examinerGrid: { en: 'Marks grid for the examiner', zh: '閱卷員評分表' },
+  examinerGridHint: {
+    en: 'Each question’s number and full marks, with a box for the score and a Total. It follows your questions and sits under the candidate boxes, or below the instructions.',
+    zh: '列出每題題號及滿分，附填分方格及總分。會跟隨題目自動更新，印在考生方格下方或作答指示之後。',
   },
 
   // Title section

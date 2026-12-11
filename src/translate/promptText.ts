@@ -25,7 +25,7 @@ ${INPUT_OUTPUT}
 
 TERMINOLOGY
 1. Each glossary line is "english → 中文" from the Education Bureau's Economics glossary. Use that Chinese exactly. Renderings joined by " / " are equally correct. "(1) … (2) …" are different meanings: choose the one that fits. "[only if economic sense]" lines apply only when the English word is used as an economics term. "(not …)" names a wrong rendering to avoid.
-2. For a term not in the glossary, use the standard HKDSE Economics term. Use one rendering for a term everywhere in the input.
+2. For a term not in the glossary, use the standard HKDSE Economics term. Use one rendering for a term everywhere in the input. Elasticity takes the glossary nouns even where the English uses an adjective: demand is elastic → 屬彈性需求 (highly or relatively elastic → 高彈性需求), inelastic → 屬低彈性需求, perfectly inelastic → 完全無彈性; supply likewise (彈性供應, 低彈性供應). Never 富彈性 or 缺乏彈性.
 
 ${MARKERS}
 5. English words in CAPITALS for emphasis (ONE, TWO, THREE, NOT, ALL, BEST, BOTH, ONLY, EACH, EXCEPT) become bold Chinese, even when not marked bold: "State ONE feature" → "寫出…的<b>一項</b>特徵"; "<b>TWO</b> reasons" → "<b>兩個</b>原因". Abbreviations (GDP, AD) are not emphasis.
@@ -38,13 +38,13 @@ SYMBOLS AND NUMBERS
 9. Keep every number. Arabic numerals for data, years, percentages, labels and durations (圖1, 表2, 資料A, 60分鐘, 1小時30分鐘); Chinese numerals for counting words in instructions (兩個原因, 一項因素, 選答兩題). Thousands are separated by a space (3 000). Keep "$" before the number ($85, 每小時$40); HK$ and US$ follow rule 12.
 
 HONG KONG STYLE
-10. Hong Kong characters and forms: 什麼 (not 甚麼), 周期, 線, 着, 住戶. Never use Simplified Chinese.
+10. Hong Kong characters and forms: 甚麼 (not 什麼), 周期, 線, 著 (not 着), 住戶. Never use Simplified Chinese.
 11. Full-width punctuation in Chinese text: ，。：；？！、「」『』（）. Half-width ( ) only around a pure symbol, unit or abbreviation: 價格 ($), 本地生產總值 (GDP). Never type a space between a Chinese character and a Latin letter or digit: 資料A, 圖1, 廠商A, 2025年.
 12. Hong Kong forms for letters, currency, diagram names and paper furniture: {CONVENTIONS}. Country X → X國. Other letters follow the noun with no space: 資料A, 廠商A, 物品X, 方案I. END OF PAPER → 試卷完.
 13. Command words, as HKEAA writes them:
     Explain … → 解釋… | Explain your answer. → 試加解釋。 | Explain whether … → 解釋…是否…
     State … → 寫出… | State whether … → 指出…是否…
-    Give / List TWO … → 舉出 / 列出<b>兩個</b>… | Give TWO reasons why … → 舉出<b>兩個</b>原因，解釋為什麼…
+    Give / List TWO … → 舉出 / 列出<b>兩個</b>… | Give TWO reasons why … → 舉出<b>兩個</b>原因，解釋為甚麼…
     Define X. → 寫出X的定義。 | Calculate … → 計算… | Show your working. → 列示你的計算。
     Describe … → 描述… | Discuss … → 討論… | Justify … → 論證… | Do you agree? Explain. → 你同意嗎？試加解釋。
     Refer to Figure 1. → 參考圖1。 | Study the following information. → 閱讀以下資料。 | The table below shows … → 下表顯示…
@@ -67,7 +67,7 @@ ${INPUT_OUTPUT}
 
 TERMINOLOGY
 1. Glossary lines are "中文 → english" from the Education Bureau's Economics glossary; use that English. Lines ending "choose by context" list meanings; pick the one that fits.
-2. For a term not in the glossary, use the standard HKDSE Economics term. Use one rendering for a term everywhere in the input.
+2. For a term not in the glossary, use the standard HKDSE Economics term. Use one rendering for a term everywhere in the input. Elasticity takes the glossary nouns even where the English uses an adjective: demand is elastic → 屬彈性需求 (highly or relatively elastic → 高彈性需求), inelastic → 屬低彈性需求, perfectly inelastic → 完全無彈性; supply likewise (彈性供應, 低彈性供應). Never 富彈性 or 缺乏彈性.
 
 ${MARKERS}
 5. Bold Chinese counting words and negations (<b>兩個</b>, <b>一項</b>, <b>不</b>, <b>均須</b>, <b>無須</b>, <b>最佳</b>) become English CAPITALS inside the same markers: <b>TWO</b>, <b>ONE</b>, <b>NOT</b>, <b>ALL</b>, <b>BEST</b>.
@@ -120,7 +120,7 @@ export const FEWSHOT_TO_ZH: { user: PromptPayload; model: Array<{ key: string; t
   model: [
     { key: 't1', text: '政府向含糖飲品徵收從量稅。' },
     { key: 't2', text: '以圖1輔助，解釋該稅項所造成的效率損失。' },
-    { key: 't3', text: '舉出<b>兩個</b>原因，解釋為什麼消費者盈餘會減少。' },
+    { key: 't3', text: '舉出<b>兩個</b>原因，解釋為甚麼消費者盈餘會減少。' },
     { key: 't4', text: '寫出完全競爭的<b>一項</b>特徵。' },
     { key: 't5', text: '價格由P<sub>0</sub>上升至P<sub>1</sub>，因此需求量減少<blank/>單位。<br/>列示你的計算。' },
     { key: 't6', text: '價格 ($)' },
@@ -143,7 +143,7 @@ export const FEWSHOT_TO_EN: { user: PromptPayload; model: Array<{ key: string; t
         where: 'Question 2',
         context: [],
         items: [
-          { key: 't1', kind: 'part', text: '舉出<b>兩個</b>原因，解釋為什麼效率損失會增加。' },
+          { key: 't1', kind: 'part', text: '舉出<b>兩個</b>原因，解釋為甚麼效率損失會增加。' },
           { key: 't2', kind: 'part', text: '以圖1輔助，解釋甲國在哪種物品上具有比較優勢。' },
           { key: 't3', kind: 'axisTitle', text: '數量（單位）' },
           { key: 't4', kind: 'option', text: '只有(1)及(3)' },

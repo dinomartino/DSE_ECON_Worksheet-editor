@@ -4,7 +4,11 @@ import { useAiRun } from '@/assist/runStore';
 import { copyMessages } from '@/components/translate/text';
 import { openExternal } from '@/platform';
 import { peekSecret } from '@/platform/secrets';
+import { ownKeyProvider } from '@/settings/aiChoice';
+import { setAiChoice } from '@/settings/aiChoiceLive';
+import { providerShortName } from './aiChip';
 import { AI_SETTINGS } from '@/settings/aiSettings';
+import { openBuyCredits } from '@/settings/mentorLive';
 import { appSettings } from '@/settings/store';
 import { useAppDialogs } from '@/store/appDialogs';
 
@@ -14,7 +18,9 @@ const SHORT_NAME: Partial<Record<ProviderId, string>> = { deepseek: 'DeepSeek', 
 
 export type ErrorAction =
   | { kind: 'useProvider'; provider: ProviderId; label: string }
-  | { kind: 'keyPage' | 'billingPage' | 'fallbackModel' | 'chooseModel' | 'settings' | 'retry'; label: string };
+  | { kind: 'keyPage' | 'billingPage' | 'fallbackModel' | 'chooseModel' | 'settings' | 'retry'; label: string }
+  /** The DSEcon Mentor account (k-0519). */
+  | { kind: 'signIn' | 'buyCredits' | 'useOwnKey'; label: string };
 
 /** The buttons an error earns, in order: only the actions it names (the old ErrorPanel's rules). */
 export function errorActions(error: AiErrorInfo): ErrorAction[] {
@@ -30,6 +36,8 @@ export function errorActions(error: AiErrorInfo): ErrorAction[] {
       out.push({ kind: 'useProvider', provider, label: copy.useProvider(SHORT_NAME[provider] ?? presetFor(provider).label) });
     }
   }
+  if (has('signIn')) out.push({ kind: 'signIn', label: copy.signInAgain });
+  if (has('buyCredits')) out.push({ kind: 'buyCredits', label: copy.buyCredits });
   if (has('openKeyPage') && preset.keyUrl) out.push({ kind: 'keyPage', label: copy.getNewKey });
   if (has('openBilling') && billingPage(preset)) out.push({ kind: 'billingPage', label: copy.openProvider(preset.label) });
   const fallback = preset.quotaFallbackModel;
@@ -40,15 +48,31 @@ export function errorActions(error: AiErrorInfo): ErrorAction[] {
   if (!region && has('switchProvider')) out.push({ kind: 'settings', label: copy.switchProvider });
   if (region || has('openSettings')) out.push({ kind: 'settings', label: copy.openSettings });
   if (!region && has('retry')) out.push({ kind: 'retry', label: copy.tryAgain });
+  if (has('useOwnKey')) {
+    const own = ownKeyProvider(aiSettings(), keySaved);
+    out.push({ kind: 'useOwnKey', label: own ? copy.useOwnKeyNamed(providerShortName(own)) : copy.useOwnKey });
+  }
   return out;
 }
 
 /** Where a billing error sends the teacher: the provider's billing page, else its key page. */
 export const billingPage = (preset: ProviderPreset): string | undefined => preset.billingUrl ?? preset.keyUrl;
 
-/** Only Gemini's region error carries a note: keep the VPN on, or use DeepSeek or Qwen. */
-export const errorNote = (error: AiErrorInfo): string | undefined =>
-  error.kind === 'region' && error.provider === 'gemini' ? `${copyMessages().regionGeminiNote} ${copyMessages().hkProvidersNote}` : undefined;
+/** What Gemini failing to answer at all can mean in Hong Kong: no VPN (k-0499). */
+const GEMINI_UNREACHED: ReadonlySet<AiErrorInfo['kind']> = new Set(['network', 'networkOrKey', 'timeout']);
+
+/**
+ * Only Gemini's errors about location carry a note: its region refusal (keep the VPN on)
+ * and not being reached at all (Gemini needs a VPN in Hong Kong); either way DeepSeek and
+ * Qwen work without one.
+ */
+export function errorNote(error: AiErrorInfo): string | undefined {
+  if (error.provider !== 'gemini') return undefined;
+  const copy = copyMessages();
+  if (error.kind === 'region') return `${copy.regionGeminiNote} ${copy.hkProvidersNote}`;
+  if (GEMINI_UNREACHED.has(error.kind)) return `${copy.unreachedGeminiNote} ${copy.hkProvidersNote}`;
+  return undefined;
+}
 
 const aiSettings = () => appSettings.read(AI_SETTINGS);
 const keySaved = (provider: ProviderId) => peekSecret(`ai:${provider}`) !== null || aiSettings().keychainSaved[provider] === true;
@@ -64,7 +88,7 @@ const editorRun: RunControl = {
   dismiss: () => useAiRun.getState().dismiss(),
 };
 
-function openSettings(run: RunControl, focus: 'key' | 'model', params?: Record<string, string>) {
+function openSettings(run: RunControl, focus: 'key' | 'model' | 'account' | 'ownKey', params?: Record<string, string>) {
   run.dismiss();
   useAppDialogs.getState().openSettings({ section: 'ai', focus, ...(params ? { params } : {}) });
 }
@@ -94,6 +118,15 @@ export function runErrorAction(action: ErrorAction, error: AiErrorInfo, run: Run
     case 'settings':
       return openSettings(run, 'key');
     case 'retry':
+      return run.retry();
+    case 'signIn':
+      return openSettings(run, 'account');
+    case 'buyCredits':
+      return openBuyCredits();
+    case 'useOwnKey':
+      // A saved own key: the choice switches to it and the job runs again on it (k-0527);
+      // none saved yet: set one up in Settings.
+      if (!setAiChoice('own')) return openSettings(run, 'ownKey');
       return run.retry();
   }
 }

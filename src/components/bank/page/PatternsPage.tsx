@@ -3,38 +3,93 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
-import type { PatternId, PatternItem } from '@/library/patterns';
+import {
+  likelyType,
+  subTopicList,
+  topicsToSort,
+  type PatternId,
+  type PatternItem,
+  type SortProgress,
+  type SubTopicTally,
+} from '@/library/patterns';
+import type { BankRow } from '@/library/types';
 import { cleanPatternName, matchPatternName, PATTERN_NAME_MAX, samePatternName } from '@/model/patterns';
 import { TOPICS, type Topic } from '@/model/topics';
+import type { LanguageMode } from '@/model/types';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { listQuestionTypes } from '@/registry';
 import { escapeClears } from '../escapeClears';
 import { typeName } from './bankPage';
+import { FirstPattern } from './FirstPattern';
+import { FIRST_PATTERN_MESSAGES } from './FirstPattern.messages';
+import { KindChoice, kindLabel } from './KindChoice';
+import type { SortRequest, UnsortRequest } from './PatternSortBoard';
 import { PATTERNS_PAGE_MESSAGES } from './PatternsPage.messages';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import { topicName } from './topicText';
 
 type Confirm = { kind: 'merge'; item: PatternItem; into: PatternItem } | { kind: 'delete'; item: PatternItem };
 
+const SELECT =
+  'h-8 cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25';
+const LINK =
+  'cursor-pointer text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
+/** A sub-topic's coarse letter: "C" for C.ped. */
+const letterOf = (code: string) => (code.includes('.') ? code.slice(0, code.indexOf('.')) : code);
+
+/** Topic names are paper words: the 題庫's view language, not the interface's (k-0500). */
+function useTopicName(): (code: string) => string {
+  const view = useViewLanguage();
+  return (code) => topicName(code, view);
+}
+
 /**
- * The 題型 (Pattern) manage page: every 題型 per sub-topic, MCQ and LQ side by side, with
- * how many questions use each. New, rename, merge and delete. Rename, merge and delete
- * rewrite every copy of every question that uses the 題型 (the caller does the writing).
- * We ship no list: each teacher defines their own.
+ * The 題型 map (question patterns). One layout whatever is sorted, so naming the first
+ * 題型 never turns the page into another (`docs/design/question-types-empty-state.md`):
+ * a heading with where the library stands, then, with nothing named yet, the first 題型
+ * made in place (`FirstPattern`: pick a topic, click questions alike, name them, beside a
+ * live preview; we ship no list), and a line saying it worked; once some 題型 exist, the topics to keep going on, a box per sub-topic with
+ * 題型 (grouped by kind, MCQ then LQ, each with its badge), and every other topic on one line.
+ * A 題型 is for MCQ or for LQ (k-0651): the map can show one kind, a new one is made for the
+ * kind chosen, and an empty one can change kind. Sorting happens on the
+ * sort board (`onSort`, a coarse topic), or for the first one, here. Rename, merge and delete rewrite every copy of
+ * every question that uses the 題型 (the caller does the writing).
  */
 export function PatternsPage({
+  rows,
+  language,
   items,
+  tallies,
+  progress,
+  hasQuestions,
   scope,
   busy,
   readOnly = false,
   onScope,
   onCreate,
   onRename,
+  onRetype,
   onMerge,
   onDelete,
   onShow,
+  onSort,
+  onSortInto,
+  onUnsort,
+  onStartNew,
 }: {
+  /** The bank's rows: the first-run steps show the questions to sort. */
+  rows: readonly BankRow[];
+  /** The language questions are shown in. */
+  language: LanguageMode;
   /** Every 題型 (`listPatterns`), unscoped. */
   items: PatternItem[];
+  /** Each sub-topic's questions and how many lack a 題型 (`subTopicTallies`). */
+  tallies: ReadonlyMap<string, SubTopicTally>;
+  /** Where the sorting stands, per coarse topic (`sortProgress`). */
+  progress: SortProgress;
+  /** The library holds any question at all. */
+  hasQuestions: boolean;
   /** A coarse or fine topic code; undefined = all. */
   scope: string | undefined;
   busy: boolean;
@@ -43,14 +98,27 @@ export function PatternsPage({
   onScope: (topic: string | undefined) => void;
   onCreate: (pattern: PatternId) => void;
   onRename: (item: PatternItem, to: string) => void;
+  /** Make an empty 題型 one for another question type; absent = not offered. */
+  onRetype?: (item: PatternItem, typeId: string) => void;
   onMerge: (item: PatternItem, into: PatternItem) => void;
   onDelete: (item: PatternItem) => void;
   /** Review the questions filed under it. */
   onShow: (item: PatternItem) => void;
+  /** Open the sort board for a coarse topic. */
+  onSort: (topic: string) => void;
+  /** File questions under a 題型, as the sort board does (the first one is made here). */
+  onSortInto: (request: SortRequest) => void;
+  onUnsort: (request: UnsortRequest) => void;
+  onStartNew: () => void;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
-  const lang = useUiLanguage();
   const [confirm, setConfirm] = useState<Confirm>();
+  // The 題型 just made from the first-run steps, until undone or dismissed.
+  const [made, setMade] = useState<UnsortRequest & { name: string }>();
+  const [runs, setRuns] = useState(0);
+  const [showEmpty, setShowEmpty] = useState(false);
+  // Which kind the map shows: '' every kind, else one question type (k-0651).
+  const [kind, setKind] = useState('');
   const types = listQuestionTypes().map((type) => type.id);
   const subTopics = useMemo(
     () =>
@@ -59,7 +127,25 @@ export function PatternsPage({
       ),
     [scope],
   );
-  const shown = subTopics.filter((child) => items.some((item) => item.topic === child.code));
+  const inTopics = items.filter((item) => subTopics.some((child) => child.code === item.topic));
+  const scoped = kind ? inTopics.filter((item) => item.typeId === kind) : inTopics;
+  // A 題型 is (sub-topic, kind, name): an MCQ and an LQ one of the same name are two.
+  const named = items.length;
+  const box = {
+    items: kind ? items.filter((item) => item.typeId === kind) : items,
+    everyItem: items,
+    tallies,
+    types,
+    kind,
+    busy,
+    onCreate,
+    onRename,
+    onRetype,
+    onShow,
+    onSort,
+    onMerge: (item: PatternItem, into: PatternItem) => setConfirm({ kind: 'merge', item, into }),
+    onDelete: (item: PatternItem) => setConfirm({ kind: 'delete', item }),
+  };
 
   return (
     <div className="scroll-slim min-h-0 flex-1 overflow-y-auto px-7 py-[22px]">
@@ -69,91 +155,92 @@ export function PatternsPage({
             {m.readOnly}
           </p>
         )}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-muted">
+        <header className="grid max-w-[760px] gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h2 className="font-display text-[22px] font-normal leading-tight text-ink">{m.heading}</h2>
+            {progress.questions > 0 && (
+              <p className="text-[12.5px] tabular-nums text-ink-subtle" data-patterns-summary>
+                {m.status(progress.questions, progress.sorted, named)}
+              </p>
+            )}
+          </div>
+          <p className="text-[13px] leading-relaxed text-ink-muted" data-patterns-intro>
             {m.intro}
           </p>
-          <label className="flex items-center gap-2 text-[12px] text-ink-subtle">
-            {m.show}
-            <select
-              value={scope ?? ''}
-              onChange={(event) => onScope(event.target.value || undefined)}
-              className="h-8 max-w-[280px] cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
-            >
-              <option value="">{m.allTopics}</option>
-              {TOPICS.map((topic) => (
-                <optgroup key={topic.code} label={`${topic.code} · ${topicName(topic.code, 'en', lang)}`}>
-                  <option value={topic.code}>
-                    {m.allSubTopics(topic.code)}
-                  </option>
-                  {topic.children.map((child) => (
-                    <option key={child.code} value={child.code}>
-                      {topicName(child.code, 'en', lang)}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-        </div>
+        </header>
 
-        <NewPattern subTopics={subTopics} types={types} items={items} busy={busy} onCreate={onCreate} />
-
-        {shown.length === 0 ? (
-          <p className="text-[13px] text-ink-muted">
-            {m.noneIn(scope ? topicName(scope, 'en', lang) : '')}
-          </p>
+        {!hasQuestions ? (
+          <div className="grid gap-5" data-patterns-empty-library>
+            <div>
+              <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-muted">{m.emptyLibrary}</p>
+              <Button className="mt-2.5" variant="primary" onClick={onStartNew}>
+                {m.startClassroom}
+              </Button>
+            </div>
+            <Example />
+          </div>
+        ) : progress.questions === 0 ? (
+          <div className="grid gap-5">
+            <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-muted">{m.noSubTopic}</p>
+            <Example />
+          </div>
+        ) : items.length === 0 && !made ? (
+          <FirstPattern
+            key={runs}
+            rows={rows}
+            progress={progress}
+            tallies={tallies}
+            language={language}
+            busy={busy}
+            onSort={onSort}
+            onSortInto={(request) => {
+              onSortInto(request);
+              setMade({
+                topic: request.topic,
+                roots: request.roots,
+                name: request.name,
+                created: request.typeIds.map((typeId) => ({ topic: request.topic, typeId, name: request.name })),
+              });
+            }}
+          />
         ) : (
-          shown.map((child) => (
-            <section
-              key={child.code}
-              aria-label={topicName(child.code, 'en', lang)}
-              className="rounded-[10px] border border-line bg-surface-raised px-4 pb-3 pt-3.5"
-              data-pattern-topic={child.code}
-            >
-              <h2 className="flex flex-wrap items-baseline gap-x-2 text-[13.5px] text-ink">
-                <span className="tabular-nums text-ink-subtle">{child.parent}</span>
-                {lang === 'zh-HK' ? (
-                  <span className="font-semibold">{child.zh}</span>
-                ) : (
-                  <>
-                    <span className="font-semibold">{child.en}</span>
-                    <span className="text-ink-subtle">{child.zh}</span>
-                  </>
-                )}
-              </h2>
-              <div className="mt-2.5 grid gap-x-6 gap-y-3 md:grid-cols-2">
-                {types.map((typeId) => {
-                  const list = items.filter((item) => item.topic === child.code && item.typeId === typeId);
-                  return (
-                    <div key={typeId} className="min-w-0">
-                      <h3 className="border-b border-line pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle">
-                        {m.typeHeading(typeName(typeId), list.length)}
-                      </h3>
-                      {list.length === 0 ? (
-                        <p className="py-1.5 text-[12px] text-ink-subtle">{m.noneYet}</p>
-                      ) : (
-                        <ul>
-                          {list.map((item) => (
-                            <PatternLine
-                              key={item.name}
-                              item={item}
-                              siblings={list.filter((other) => other !== item)}
-                              busy={busy}
-                              onRename={(to) => onRename(item, to)}
-                              onMerge={(into) => setConfirm({ kind: 'merge', item, into })}
-                              onDelete={() => setConfirm({ kind: 'delete', item })}
-                              onShow={() => onShow(item)}
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))
+          <>
+          {made && (
+            <Made
+              made={made}
+              busy={busy}
+              onUndo={() => {
+                onUnsort(made);
+                setMade(undefined);
+                setRuns((n) => n + 1);
+              }}
+              onSort={() => onSort(letterOf(made.topic))}
+            />
+          )}
+          <InUse
+            scoped={scoped}
+            subTopics={subTopics}
+            scope={scope}
+            progress={progress}
+            showEmpty={showEmpty}
+            onShowEmpty={setShowEmpty}
+            onScope={onScope}
+            kindFilter={
+              <KindChoice
+                value={kind}
+                size="sm"
+                label={m.questionType}
+                options={[
+                  { value: '', count: inTopics.length },
+                  ...types.map((typeId) => ({ value: typeId, count: inTopics.filter((item) => item.typeId === typeId).length })),
+                ]}
+                onChange={setKind}
+                testId="map"
+              />
+            }
+            box={box}
+          />
+          </>
         )}
       </div>
 
@@ -215,26 +302,371 @@ export function PatternsPage({
   );
 }
 
+/** What every sub-topic box needs. */
+interface BoxProps {
+  /** The 題型 shown: every one, or the chosen kind's. */
+  items: PatternItem[];
+  /** Every 題型, whatever is shown: what a new name is checked against. */
+  everyItem: PatternItem[];
+  tallies: ReadonlyMap<string, SubTopicTally>;
+  types: string[];
+  /** The kind the map shows; '' = every kind. */
+  kind: string;
+  busy: boolean;
+  onCreate: (pattern: PatternId) => void;
+  onRename: (item: PatternItem, to: string) => void;
+  onRetype?: (item: PatternItem, typeId: string) => void;
+  onMerge: (item: PatternItem, into: PatternItem) => void;
+  onDelete: (item: PatternItem) => void;
+  onShow: (item: PatternItem) => void;
+  onSort: (topic: string) => void;
+}
+
+/**
+ * The first 題型 made: what it holds, where to go on, and a way to take it back. A status
+ * line as the sort board's, not a banner (SYSTEM_ARCHITECTURE.md § Notices); it lasts
+ * while the map is open.
+ */
+function Made({ made, busy, onUndo, onSort }: { made: UnsortRequest & { name: string }; busy: boolean; onUndo: () => void; onSort: () => void }) {
+  const m = useMessages(FIRST_PATTERN_MESSAGES);
+  return (
+    <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink" data-patterns-made>
+      <span aria-hidden className="text-accent-ink">✓</span>
+      <span>{m.made(made.name, made.roots.length)}</span>
+      <button type="button" disabled={busy} onClick={onUndo} className={LINK}>
+        {m.undo}
+      </button>
+      <button type="button" onClick={onSort} className={`font-medium ${LINK}`}>
+        {m.keepSorting(letterOf(made.topic))}
+      </button>
+    </p>
+  );
+}
+
+/** Topics on one line, each a link to its sort board: "Other topics: A 2 · B 3". */
+function OtherTopics({ topics, onSort }: { topics: [string, number][]; onSort: (topic: string) => void }) {
+  const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  const name = useTopicName();
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] text-ink-subtle" data-patterns-other>
+      <span>{m.otherTopics}</span>
+      {topics.map(([topic, n]) => (
+        <button key={topic} type="button" onClick={() => onSort(topic)} title={m.sortTopicLabel(name(topic))} className={LINK}>
+          <span className="font-medium">{topic}</span> <span className="tabular-nums">{n}</span>
+        </button>
+      ))}
+    </p>
+  );
+}
+
+/** The sub-topic the example shows: price elasticity of demand, the one every teacher sets. */
+const EXAMPLE_TOPIC = 'C.ped';
+
+/**
+ * A sorted sub-topic, as an illustration: chrome, never data, and drawn as a card rather
+ * than greyed (a greyed card reads as disabled). Its names show how teachers shape them.
+ */
+function Example() {
+  const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  const name = useTopicName();
+  // The registry's first two types (MCQ, LQ), named as every badge names them.
+  const [first, second = first] = listQuestionTypes().map((type) => typeName(type.id));
+  // A 題型 is for one kind (k-0651): MCQ ones first, then LQ, as the map groups them.
+  const lines: [string, string[], string][] = [
+    [m.example1, [first], '4'],
+    [m.example2, [first], '3'],
+    [m.example3, [second], '2'],
+  ];
+  return (
+    <figure
+      aria-label={m.example}
+      data-patterns-example
+      className="max-w-[560px] select-none rounded-[12px] border border-line bg-surface-raised px-4 pb-3 pt-2.5"
+    >
+      <figcaption className="mb-1.5 flex items-baseline justify-between gap-2 text-[11.5px] font-semibold text-ink-muted">
+        <span>{m.example}</span>
+        <span className="rounded bg-surface-sunken px-1.5 py-px text-[10.5px] font-medium text-ink-subtle">{m.exampleNote}</span>
+      </figcaption>
+      <p className="text-[12.5px] text-ink">
+        <span className="tabular-nums text-ink-subtle">{letterOf(EXAMPLE_TOPIC)}</span> ·{' '}
+        <span className="font-medium">{name(EXAMPLE_TOPIC)}</span>
+      </p>
+      <ul className="mt-1 text-[12.5px] text-ink">
+        {lines.map(([label, badges, count]) => (
+          <li key={label} className="flex items-center gap-2 border-b border-line/60 py-1.5 last:border-b-0">
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {badges.map((badge) => (
+              <TypeBadge key={badge}>{badge}</TypeBadge>
+            ))}
+            <span className="w-[48px] shrink-0 text-right tabular-nums text-ink-muted">{count}</span>
+          </li>
+        ))}
+        <li className="flex items-center gap-2 py-1.5 text-ink-subtle">
+          <span className="min-w-0 flex-1">{m.noPatternLine}</span>
+          <span className="w-[48px] shrink-0 text-right tabular-nums">5</span>
+        </li>
+      </ul>
+    </figure>
+  );
+}
+
+/**
+ * Some 題型 named: the topics to keep going on, then per topic with 題型 a box per
+ * sub-topic that has some, and that topic's other sub-topics on one line. Topics with
+ * none share one line at the end: never a row per sub-topic.
+ */
+function InUse({
+  scoped,
+  subTopics,
+  scope,
+  progress,
+  showEmpty,
+  onShowEmpty,
+  onScope,
+  kindFilter,
+  box,
+}: {
+  scoped: PatternItem[];
+  subTopics: Topic[];
+  scope: string | undefined;
+  progress: SortProgress;
+  showEmpty: boolean;
+  onShowEmpty: (show: boolean) => void;
+  onScope: (topic: string | undefined) => void;
+  /** The map's MCQ / LQ choice, beside the topic select. */
+  kindFilter: ReactNode;
+  box: BoxProps;
+}) {
+  const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  const name = useTopicName();
+  const withPatterns = (code: string) => scoped.some((item) => item.topic === code);
+  const hasQuestions = (code: string) => (box.tallies.get(code)?.questions ?? 0) > 0;
+  const withoutOf = (code: string) => unsortedOf(box.tallies.get(code), box.kind);
+  const parents = TOPICS.filter((parent) =>
+    subTopics.some((child) => child.parent === parent.code && (withPatterns(child.code) || (showEmpty && !hasQuestions(child.code)))),
+  );
+  const keepGoing = topicsToSort(progress);
+  const others = progress.topics.filter(
+    (entry) =>
+      entry.notSorted > 0 &&
+      !parents.some((parent) => parent.code === entry.topic) &&
+      !keepGoing.includes(entry) &&
+      (!scope || letterOf(scope) === entry.topic),
+  );
+  return (
+    <>
+      {keepGoing.length > 0 && (
+        <section aria-label={m.keepGoing} className="grid gap-2" data-patterns-keep-going>
+          <h3 className="text-[13.5px] font-semibold text-ink">{m.keepGoing}</h3>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {keepGoing.map((entry, i) => (
+              <li key={entry.topic} className="flex items-center gap-3 rounded-[10px] border border-line bg-surface-raised px-3.5 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] text-ink">
+                    <span className="font-medium">{entry.topic}</span> {name(entry.topic)}
+                  </span>
+                  <span className="block text-[11.5px] tabular-nums text-ink-subtle">{m.notSortedIn(entry.notSorted)}</span>
+                </span>
+                <Button size="sm" variant={i === 0 ? 'primary' : 'default'} aria-label={m.sortTopicLabel(name(entry.topic))} onClick={() => box.onSort(entry.topic)}>
+                  {m.sortTopic(entry.topic)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-b border-line pb-3">
+        <span className="mr-auto">{kindFilter}</span>
+        <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-subtle">
+          <input
+            type="checkbox"
+            checked={showEmpty}
+            onChange={(event) => onShowEmpty(event.target.checked)}
+            className="h-3.5 w-3.5 cursor-pointer accent-[var(--accent)]"
+          />
+          {m.showEmpty}
+        </label>
+        <label className="flex items-center gap-2 text-[12px] text-ink-subtle">
+          {m.show}
+          <select value={scope ?? ''} onChange={(event) => onScope(event.target.value || undefined)} className={`${SELECT} max-w-[280px]`}>
+            <option value="">{m.allTopics}</option>
+            {TOPICS.map((topic) => (
+              <optgroup key={topic.code} label={`${topic.code} · ${name(topic.code)}`}>
+                <option value={topic.code}>{m.allSubTopics(topic.code)}</option>
+                {topic.children.map((child) => (
+                  <option key={child.code} value={child.code}>
+                    {name(child.code)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      </div>
+      {parents.length === 0 && others.length === 0 && (
+        <p className="text-[13px] text-ink-muted">{m.noneIn(scope ? name(scope) : '')}</p>
+      )}
+      {parents.map((parent) => {
+        const children = subTopics.filter((child) => child.parent === parent.code);
+        const boxes = children.filter((child) => withPatterns(child.code) || (showEmpty && !hasQuestions(child.code)));
+        const toSort = children.filter((child) => !withPatterns(child.code) && withoutOf(child.code) > 0);
+        return (
+          <section key={parent.code} aria-label={`${parent.code} ${name(parent.code)}`} className="grid gap-2.5">
+            <h3 className="flex items-baseline gap-2 text-[14px] text-ink">
+              <span className="font-display text-[18px] leading-none">{parent.code}</span>
+              <span className="font-semibold">{name(parent.code)}</span>
+            </h3>
+            {boxes.length > 0 && (
+              <div className="grid items-start gap-3 lg:grid-cols-2">
+                {boxes.map((child) => (
+                  <SubTopicBox key={child.code} topic={child.code} {...box} />
+                ))}
+              </div>
+            )}
+            {toSort.length > 0 && (
+              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] text-ink-subtle" data-patterns-to-sort={parent.code}>
+                <span>{m.stillToSort}</span>
+                {toSort.map((child) => (
+                  <span key={child.code} className="text-ink-muted" data-pattern-topic={child.code}>
+                    {name(child.code)} <span className="tabular-nums text-ink-subtle">{withoutOf(child.code)}</span>
+                  </span>
+                ))}
+                <button type="button" onClick={() => box.onSort(parent.code)} aria-label={m.sortTopicLabel(name(parent.code))} className={`font-medium ${LINK}`}>
+                  {m.sortTopic(parent.code)}
+                </button>
+              </p>
+            )}
+          </section>
+        );
+      })}
+      {others.length > 0 && <OtherTopics topics={others.map((entry) => [entry.topic, entry.notSorted])} onSort={box.onSort} />}
+    </>
+  );
+}
+
+/** Questions under a sub-topic with no 題型 there, of one kind or ('') every kind. */
+const unsortedOf = (tally: SubTopicTally | undefined, kind: string) =>
+  (kind ? tally?.withoutByType[kind] : tally?.without) ?? 0;
+
+/**
+ * One sub-topic: its 題型 grouped by kind (MCQ, then LQ; a small heading per kind when both
+ * are there), the questions not sorted, and "+ New 題型 here".
+ */
+function SubTopicBox({ topic, items, everyItem, tallies, types, kind, busy, onCreate, onRename, onRetype, onMerge, onDelete, onShow, onSort }: BoxProps & { topic: string }) {
+  const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  const name = useTopicName();
+  const [adding, setAdding] = useState(false);
+  const list = subTopicList(items, topic);
+  const tally = tallies.get(topic);
+  const without = unsortedOf(tally, kind);
+  const kindsHere = types.filter((typeId) => list.some((item) => item.typeId === typeId));
+  return (
+    <section
+      aria-label={name(topic)}
+      className="rounded-[10px] border border-line bg-surface-raised px-4 pb-2.5 pt-3"
+      data-pattern-topic={topic}
+    >
+      <h4 className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink">
+        <span className="flex min-w-0 items-baseline gap-x-2">
+          <span className="tabular-nums text-ink-subtle">{letterOf(topic)}</span>
+          <span className="min-w-0 font-semibold">{name(topic)}</span>
+        </span>
+        {tally && <span className="text-[11.5px] tabular-nums text-ink-subtle">{m.boxCounts(tally.questions, without)}</span>}
+      </h4>
+      <ul className="mt-1.5">
+        {list.map((item, i) => (
+          <PatternLine
+            key={`${item.typeId}:${item.name}`}
+            item={item}
+            heading={kindsHere.length > 1 && list[i - 1]?.typeId !== item.typeId ? item.typeId : undefined}
+            siblings={list.filter((other) => other !== item && other.typeId === item.typeId)}
+            otherKinds={types.filter((typeId) => typeId !== item.typeId)}
+            busy={busy}
+            onRename={(to) => onRename(item, to)}
+            onRetype={onRetype && ((typeId) => onRetype(item, typeId))}
+            onMerge={(into) => onMerge(item, into)}
+            onDelete={() => onDelete(item)}
+            onShow={() => onShow(item)}
+            onSort={(tally?.questions ?? 0) > 0 ? () => onSort(letterOf(topic)) : undefined}
+          />
+        ))}
+        {without > 0 && (
+          <li className="flex items-center gap-2 py-1.5 text-[12.5px]">
+            <span className="min-w-0 flex-1 text-ink-subtle">{m.noPatternLine}</span>
+            <span className="shrink-0 tabular-nums text-ink-subtle">{without}</span>
+            <button type="button" onClick={() => onSort(letterOf(topic))} className={`w-[118px] shrink-0 text-right text-[12px] ${LINK}`} data-pattern-none>
+              {m.sortThese}
+            </button>
+          </li>
+        )}
+      </ul>
+      {adding ? (
+        <NewHere
+          topic={topic}
+          types={types}
+          defaultType={kind || (likelyType(tally, types) ?? types[0])}
+          siblings={subTopicList(everyItem, topic)}
+          busy={busy}
+          onCreate={(pattern) => {
+            onCreate(pattern);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          aria-label={m.newIn(name(topic))}
+          className={`mt-1 rounded px-0.5 text-[12px] ${LINK}`}
+        >
+          {m.newHere}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function TypeBadge({ children }: { children: ReactNode }) {
+  return (
+    <span className="shrink-0 rounded border border-line px-1 py-px text-[10px] font-semibold leading-none tracking-[0.04em] text-ink-subtle">
+      {children}
+    </span>
+  );
+}
+
 function PatternLine({
   item,
+  heading,
   siblings,
+  otherKinds,
   busy,
   onRename,
+  onRetype,
   onMerge,
   onDelete,
   onShow,
+  onSort,
 }: {
   item: PatternItem;
+  /** The kind this line starts, when the box groups two kinds: a small heading above it. */
+  heading?: string;
   /** The other 題型 of the same sub-topic and type: what it can merge into. */
   siblings: PatternItem[];
+  /** The kinds it could be for instead: offered only while no question carries it. */
+  otherKinds: string[];
   busy: boolean;
   onRename: (to: string) => void;
+  onRetype?: (typeId: string) => void;
   onMerge: (into: PatternItem) => void;
   onDelete: () => void;
   onShow: () => void;
+  /** Open the sort board to file questions under it; absent when the sub-topic has none. */
+  onSort?: () => void;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
-  const [mode, setMode] = useState<'view' | 'rename' | 'merge'>('view');
+  const ui = useUiLanguage();
+  const [mode, setMode] = useState<'view' | 'actions' | 'rename' | 'merge'>('view');
   const [name, setName] = useState(item.name);
   const [into, setInto] = useState('');
   const clean = cleanPatternName(name);
@@ -311,37 +743,92 @@ function PatternLine({
     );
   }
 
-  return (
-    <li className="group flex items-center gap-2 border-b border-line/60 py-1.5 text-[12.5px] last:border-b-0" data-pattern-name={item.name}>
-      <span className="min-w-0 flex-1 truncate text-ink" title={item.name}>
-        {item.name}
-      </span>
+  // Its kind can change only while no question carries it: a 題型 with questions is for
+  // their kind (k-0651).
+  const retypes = onRetype && item.count === 0 ? otherKinds : [];
+  const line = (
+    <li
+      className="group flex items-center gap-2 border-b border-line/60 py-1.5 text-[12.5px]"
+      data-pattern-name={item.name}
+      data-pattern-type={item.typeId}
+    >
       {item.count > 0 ? (
-        <button
-          type="button"
-          onClick={onShow}
-          title={m.reviewTitle}
-          className="shrink-0 cursor-pointer tabular-nums text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          {m.questionsLink(item.count)}
+        <button type="button" onClick={onShow} title={m.reviewTitle} className={`min-w-0 flex-1 truncate text-left text-ink ${LINK.replace('text-accent-ink ', '')} hover:text-accent-ink`}>
+          {item.name}
         </button>
       ) : (
-        <span className="shrink-0 text-ink-subtle">{m.notUsed}</span>
+        <span className="min-w-0 flex-1 truncate text-ink" title={item.name}>
+          {item.name}
+        </span>
       )}
-      <span className="flex shrink-0 gap-0.5">
-        <LineAction disabled={busy} onClick={() => setMode('rename')}>
-          {m.rename}
-        </LineAction>
-        {siblings.length > 0 && (
-          <LineAction disabled={busy} onClick={() => setMode('merge')}>
-            {m.merge}
+      <TypeBadge>{typeName(item.typeId)}</TypeBadge>
+      {mode === 'actions' ? (
+        // The rare actions, behind ⋯ so the line stays a name, a type and a count.
+        <span role="group" aria-label={m.actionsFor(item.name)} className="flex shrink-0 gap-0.5">
+          <LineAction disabled={busy} onClick={() => setMode('rename')}>
+            {m.rename}
           </LineAction>
-        )}
-        <LineAction disabled={busy} onClick={onDelete}>
-          {m.delete}
-        </LineAction>
-      </span>
+          {retypes.map((typeId) => (
+            <LineAction
+              key={typeId}
+              disabled={busy}
+              onClick={() => {
+                setMode('view');
+                onRetype?.(typeId);
+              }}
+            >
+              {m.retype(typeName(typeId))}
+            </LineAction>
+          ))}
+          {siblings.length > 0 && (
+            <LineAction disabled={busy} onClick={() => setMode('merge')}>
+              {m.merge}
+            </LineAction>
+          )}
+          <LineAction disabled={busy} onClick={() => {
+            setMode('view');
+            onDelete();
+          }}>
+            {m.delete}
+          </LineAction>
+          <LineAction disabled={false} onClick={() => setMode('view')}>
+            {m.cancel}
+          </LineAction>
+        </span>
+      ) : (
+        <>
+          {item.count > 0 ? (
+            <button type="button" onClick={onShow} title={m.reviewTitle} className={`w-[92px] shrink-0 text-right tabular-nums ${LINK}`}>
+              {m.questionsLink(item.count)}
+            </button>
+          ) : onSort ? (
+            <button type="button" onClick={onSort} title={m.noQuestionsYet} className={`shrink-0 text-right text-[12px] ${LINK}`}>
+              {m.sortInto}
+            </button>
+          ) : (
+            <span className="w-[92px] shrink-0 text-right text-ink-subtle">{m.noQuestionsYet}</span>
+          )}
+          <button
+            type="button"
+            aria-label={m.actionsFor(item.name)}
+            title={m.actionsFor(item.name)}
+            onClick={() => setMode('actions')}
+            className="h-6 w-6 shrink-0 cursor-pointer rounded text-[13px] leading-none text-ink-subtle transition-colors duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            ⋯
+          </button>
+        </>
+      )}
     </li>
+  );
+  if (!heading) return line;
+  return (
+    <>
+      <li aria-hidden className="pb-0.5 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-subtle first:pt-0" data-pattern-kind-heading={heading}>
+        {kindLabel(heading, ui)}
+      </li>
+      {line}
+    </>
   );
 }
 
@@ -358,95 +845,80 @@ function LineAction({ disabled, onClick, children }: { disabled: boolean; onClic
   );
 }
 
-/** Define a 題型 before any question uses it. */
-function NewPattern({
-  subTopics,
+/** Same as the picker: a name differing only by case, spacing or punctuation is that one; a close one is named, softly. */
+function nameCheck(name: string, siblings: readonly PatternItem[], typeId: string) {
+  const clean = cleanPatternName(name);
+  const same = siblings.filter((item) => item.typeId === typeId);
+  const exists = clean ? same.find((item) => matchPatternName(clean, item.name) === 'same') : undefined;
+  const close = clean && !exists ? same.find((item) => matchPatternName(clean, item.name) !== undefined) : undefined;
+  return { clean, exists, close };
+}
+
+/** Why Add is grey, said under the form; then a clash or a near-match. */
+function FormNote({ why, exists, close }: { why?: string; exists?: PatternItem; close?: PatternItem }) {
+  const m = useMessages(PATTERNS_PAGE_MESSAGES);
+  if (exists) return <p className="basis-full text-[11.5px] text-warn-ink">{m.exists(exists.name)}</p>;
+  if (why) return <p className="basis-full text-[11.5px] text-ink-subtle" data-add-why>{why}</p>;
+  if (close) return <p className="basis-full text-[11.5px] text-ink-subtle">{m.close(close.name)}</p>;
+  return null;
+}
+
+/** "+ New 題型 here": the sub-topic is the box's; the name first, then its question type. */
+function NewHere({
+  topic,
   types,
-  items,
+  defaultType,
+  siblings,
   busy,
   onCreate,
+  onCancel,
 }: {
-  subTopics: Topic[];
+  topic: string;
   types: string[];
-  items: PatternItem[];
+  defaultType: string;
+  siblings: PatternItem[];
   busy: boolean;
   onCreate: (pattern: PatternId) => void;
+  onCancel: () => void;
 }) {
   const m = useMessages(PATTERNS_PAGE_MESSAGES);
-  const lang = useUiLanguage();
-  const [topic, setTopic] = useState('');
-  const [typeId, setTypeId] = useState(types[0] ?? '');
   const [name, setName] = useState('');
-  // One sub-topic in view (the page is scoped to it) is the default; among several, the
-  // teacher chooses: a guessed first one files the 題型 under the wrong topic.
-  const chosenTopic = subTopics.some((child) => child.code === topic) ? topic : subTopics.length === 1 ? subTopics[0].code : '';
-  const clean = cleanPatternName(name);
-  // Same as the picker: a name differing only by case, spacing or punctuation is that one;
-  // a close one is named, softly.
-  const siblings = items.filter((item) => item.topic === chosenTopic && item.typeId === typeId);
-  const exists = clean ? siblings.find((item) => matchPatternName(clean, item.name) === 'same') : undefined;
-  const close = clean && !exists ? siblings.find((item) => matchPatternName(clean, item.name) !== undefined) : undefined;
+  const [typeId, setTypeId] = useState(defaultType);
+  const { clean, exists, close } = nameCheck(name, siblings, typeId);
   return (
     <form
       aria-label={m.newPattern}
-      className="flex flex-wrap items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-3.5 py-2.5 text-[12px] text-ink-subtle"
+      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-dashed border-line-strong px-2.5 py-2 text-[12px] text-ink-subtle"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!clean || exists || !chosenTopic) return;
-        onCreate({ topic: chosenTopic, typeId, name: clean });
-        setName('');
+        if (!clean || exists) return;
+        onCreate({ topic, typeId, name: clean });
       }}
     >
-      <span className="font-medium text-ink">{m.newPattern}</span>
-      <select
-        value={chosenTopic}
-        aria-label={m.subTopic}
-        onChange={(event) => setTopic(event.target.value)}
-        className="h-8 w-[220px] cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
-      >
-        {!chosenTopic && (
-          <option value="" disabled>
-            {m.chooseSubTopic}
-          </option>
-        )}
-        {TOPICS.filter((parent) => subTopics.some((child) => child.parent === parent.code)).map((parent) => (
-          <optgroup key={parent.code} label={`${parent.code} · ${topicName(parent.code, 'en', lang)}`}>
-            {subTopics
-              .filter((child) => child.parent === parent.code)
-              .map((child) => (
-                <option key={child.code} value={child.code}>
-                  {topicName(child.code, 'en', lang)}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-      </select>
-      <select
-        value={typeId}
-        aria-label={m.questionType}
-        onChange={(event) => setTypeId(event.target.value)}
-        className="h-8 cursor-pointer rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25"
-      >
-        {types.map((id) => (
-          <option key={id} value={id}>
-            {typeName(id)}
-          </option>
-        ))}
-      </select>
       <input
+        autoFocus
         value={name}
         maxLength={PATTERN_NAME_MAX}
         aria-label={m.nameLabel}
         placeholder={m.namePlaceholder}
         onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => void escapeClears(event, name, () => setName(''))}
-        className="h-8 min-w-[220px] flex-1 rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          if (!escapeClears(event, name, () => setName(''))) {
+            event.stopPropagation();
+            onCancel();
+          }
+        }}
+        className="h-7 min-w-[180px] flex-1 rounded-md border border-line bg-surface px-2 text-[12.5px] text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
       />
-      <Button size="sm" type="submit" variant="primary" disabled={busy || !clean || !chosenTopic || Boolean(exists)}>
+      <KindChoice value={typeId} size="sm" options={types.map((id) => ({ value: id }))} onChange={setTypeId} testId="new" />
+      <Button size="sm" type="submit" variant="primary" disabled={busy || !clean || Boolean(exists)}>
         {m.add}
       </Button>
-      {exists && <span className="basis-full text-[11.5px] text-warn-ink">{m.exists(exists.name)}</span>}
-      {close && <span className="basis-full text-[11.5px] text-ink-subtle">{m.close(close.name)}</span>}
+      <Button size="sm" variant="subtle" onClick={onCancel}>
+        {m.cancel}
+      </Button>
+      <FormNote why={!clean ? m.typeName : undefined} exists={exists} close={close} />
     </form>
   );
 }

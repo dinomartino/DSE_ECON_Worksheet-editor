@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
+import { useNotices } from '@/components/ui/NoticeLayer';
 import { Menu } from '@/components/ui/Menu';
 import { DiagramIcon, PlusIcon } from '@/components/ui/icons';
 import { DiagramTemplateCards } from '@/components/editor/DiagramTemplatePicker';
 import { relativeTime } from '@/components/start/dashboard';
 import { createGraph, type SavedGraph } from '@/model/graph';
+import { paperLanguage } from '@/settings/paperLanguage';
 import { graphStore, NewerGraphError, type GraphListing } from '@/storage';
 import { graphCount, searchGraphs } from './graphList';
 import { GRAPH_LIBRARY_MESSAGES } from './messages';
@@ -37,7 +39,12 @@ export function GraphLibrary({
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<SavedGraph | undefined>();
   const [deleting, setDeleting] = useState<SavedGraph | undefined>();
-  const [error, setError] = useState<string | undefined>();
+  // A failed action is an error notice: it stays until closed or the next action.
+  const notices = useNotices();
+  const setError = (message: string | undefined) => {
+    if (message === undefined) notices.dismiss('graph-library-error');
+    else notices.notify({ id: 'graph-library-error', tone: 'error', body: message });
+  };
 
   const show = useCallback((listing: GraphListing) => {
     setGraphs(listing.graphs);
@@ -58,7 +65,7 @@ export function GraphLibrary({
   const create = async (templateId: string) => {
     setCreating(false);
     setError(undefined);
-    const graph = createGraph(templateId);
+    const graph = createGraph(templateId, paperLanguage());
     try {
       // Saved before it is edited, so it is on the list even if nothing is drawn.
       await graphStore.save(graph);
@@ -145,18 +152,12 @@ export function GraphLibrary({
         {settings}
       </header>
 
-      {(error || unreadable > 0) && (
-        <div className="shrink-0 space-y-2 px-4 pt-3">
-          {error && (
-            <p role="alert" className="animate-slide-down-in rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs text-danger-ink">
-              {error}
-            </p>
-          )}
-          {unreadable > 0 && (
-            <p className="rounded-lg bg-warn-soft px-2.5 py-1.5 text-xs text-warn-ink">
-              {m.unreadable(unreadable)}
-            </p>
-          )}
+      {/* A standing fact about what is stored, read on load: stays in the page. */}
+      {unreadable > 0 && (
+        <div className="shrink-0 px-4 pt-3">
+          <p className="rounded-lg bg-warn-soft px-2.5 py-1.5 text-xs text-warn-ink">
+            {m.unreadable(unreadable)}
+          </p>
         </div>
       )}
 
@@ -209,7 +210,7 @@ export function GraphLibrary({
               <button
                 type="button"
                 onClick={() => void remove(deleting)}
-                className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-white shadow-sm transition-[background-color,filter,scale] duration-150 ease-out-soft hover:brightness-95 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                className="inline-flex h-[34px] cursor-pointer items-center justify-center rounded-lg border border-transparent bg-danger px-3 text-[13px] font-medium text-on-danger shadow-sm transition-[background-color,filter,scale] duration-150 ease-out-soft hover:brightness-95 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
               >
                 {m.delete}
               </button>

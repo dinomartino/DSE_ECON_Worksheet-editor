@@ -36,7 +36,9 @@ export interface QuestionTypeDefinition<Q extends Question = Question> {
    *
    * Absent means the ordinary boundary, which is what every worksheet uses. It is asked
    * only on a paper whose shape is the reference's (§ `model/documentShape.ts`) — a
-   * classroom worksheet keeps the one-line rhythm whatever its questions are.
+   * classroom worksheet keeps the one-line rhythm whatever its questions are, until a
+   * teacher chooses a number of their own (Setup → Between questions, a question's Space
+   * above), which is read on every shape (`render/questionGap.ts`).
    *
    * It lives on the definition rather than in the walker because the walker may not
    * branch on a concrete type id (`registry.test.ts` greps it, along with numbering,
@@ -44,6 +46,21 @@ export interface QuestionTypeDefinition<Q extends Question = Question> {
    * MCQs, so the type states it and the walker only asks.
    */
   examGapLines?: number;
+  /**
+   * A long question: the paper-wide number between two of them is Setup's Between long
+   * questions (`Worksheet.longGapLines`, absent = one line on every shape), not Between MC
+   * questions (`Worksheet.examGapLines`). Asked by `render/questionGap.ts:paperGapLines`,
+   * since the walker may not name a concrete type (k-0835).
+   */
+  longQuestion?: boolean;
+  /**
+   * Keep each question of this type on one sheet in every document shape, in Word and so
+   * in the preview (`render/worksheet.ts:keepQuestionWhole`). Absent: kept whole only on a
+   * Paper 1. Set it where a question is short and reads as one piece (an MC's stem and
+   * options); a type whose answer space breaks between lines leaves it off. A chain taller
+   * than a sheet is still cut where the sheet ends.
+   */
+  keepWhole?: boolean;
   /** The type's editor panel. */
   EditorPanel: ComponentType<EditorPanelProps<Q>>;
   /**
@@ -56,7 +73,8 @@ export interface QuestionTypeDefinition<Q extends Question = Question> {
   mapTexts: (question: Q, walk: TextWalker) => Q;
   /**
    * The leaves the AI answer writer may fill (`model/answerLeaves.ts`), in print order,
-   * each visited once; a returned fill writes only into empty fields. Return the question
+   * each visited once; a returned fill writes only into empty fields (a choice fill marked
+   * `replace` overwrites, k-0801). Return the question
    * itself when nothing was written. Absent = nothing to answer.
    */
   mapAnswers?: (question: Q, visit: AnswerVisitor) => Q;

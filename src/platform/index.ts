@@ -23,6 +23,7 @@ import {
   writeHandle,
 } from './webPicker';
 import { platformMessages } from './text';
+import type { ExportOrigin } from '@/export/origin';
 
 /** File-type presets for the save dialog and the browser's Save As picker. */
 export type SaveFilter = { name: string; extensions: string[] };
@@ -43,6 +44,7 @@ export const ZIP_FILTERS = filter(() => platformMessages().worksheetBackup, 'zip
 export const CSV_FILTERS: SaveFilter[] = [{ name: 'CSV', extensions: ['csv'] }];
 export const XLSX_FILTERS = filter(() => platformMessages().excelWorkbook, 'xlsx');
 export const PDF_FILTERS = filter(() => platformMessages().pdfDocument, 'pdf');
+export const SET_ZIP_FILTERS = filter(() => platformMessages().zipArchive, 'zip');
 export const PNG_FILTERS = filter(() => platformMessages().pngImage, 'png');
 
 /**
@@ -159,6 +161,11 @@ export interface FolderTarget {
   name?: string;
   path?: string;
   write(fileName: string, data: Blob | Uint8Array | string): Promise<SavedTo>;
+  /**
+   * Desktop only: a free path in the folder for a file something else writes (a PDF the
+   * shell prints straight to disk). Like `write`, never a name already there.
+   */
+  pathFor?(fileName: string): Promise<string>;
 }
 
 /** Will a save ask where (a save sheet or Save As), so that it can be cancelled? */
@@ -296,6 +303,7 @@ export async function chooseFolderTarget(): Promise<FolderTarget | 'cancelled' |
   const { exists } = await import('@tauri-apps/plugin-fs');
   return {
     path: folder,
+    pathFor: async (fileName) => join(folder, await freeName(fileName, async (candidate) => exists(await join(folder, candidate)))),
     write: async (fileName, data) => {
       const name = await freeName(fileName, async (candidate) => exists(await join(folder, candidate)));
       const path = await join(folder, name);
@@ -339,8 +347,14 @@ export interface PdfPage {
  * Windows), which uses print media CSS like the sheet does. Resolves once the file is
  * written; rejects on the web or when the engine cannot, and the caller falls back to
  * `printPage()`.
+ *
+ * With a `stamp` (k-0558) the written file is then read back and given its hidden origin
+ * metadata (`export/origin/pdf.ts:pdfOriginUpdate`, an incremental update appended to the
+ * file; the save sheet or picked folder put the path in the fs scope). A file that cannot
+ * be stamped stays as the engine wrote it: the PDF is the teacher's, and the metadata is
+ * not worth losing it for.
  */
-export async function savePdf(path: string, page: PdfPage): Promise<void> {
+export async function savePdf(path: string, page: PdfPage, stamp?: PdfStamp): Promise<void> {
   if (!isDesktop()) throw new Error('Saving a PDF file directly needs the desktop app.');
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('print_to_pdf', {
@@ -350,6 +364,28 @@ export async function savePdf(path: string, page: PdfPage): Promise<void> {
     landscape: page.landscape,
     pages: page.pages,
   });
+  if (stamp) await stampPdfFile(path, stamp);
+}
+
+/** What `savePdf` writes into the PDF's metadata: its origin, and the document's title. */
+export interface PdfStamp {
+  origin: ExportOrigin;
+  title?: string;
+}
+
+async function stampPdfFile(path: string, { origin, title }: PdfStamp): Promise<void> {
+  try {
+    const [{ readFile, writeFile }, { pdfOriginUpdate }] = await Promise.all([
+      import('@tauri-apps/plugin-fs'),
+      import('@/export/origin/pdf'),
+    ]);
+    // Appended, never rewritten: the engine's bytes are not touched, so a failed write
+    // cannot cost the teacher the PDF itself.
+    const update = pdfOriginUpdate(await readFile(path), origin, title);
+    await writeFile(path, update, { append: true });
+  } catch (cause) {
+    console.warn('The PDF was saved without its origin metadata:', cause);
+  }
 }
 
 /**
@@ -408,72 +444,33 @@ export async function pickFile(
   return { name: await basename(path), path, bytes };
 }
 
-/** A native file drag over the window, as the start screen needs it (positions dropped). */
-export type FileDragEvent =
-  | { type: 'enter'; paths: string[] }
-  | { type: 'over' }
-  | { type: 'drop'; paths: string[] }
-  | { type: 'leave' };
-
 /**
- * Listen for files dragged onto the window from Finder/Explorer. Returns the unlisten,
- * which never rejects (`unlistenSafely`).
- *
- * Desktop only: with `dragDropEnabled` on, the webview never sees HTML5 file drops;
- * they arrive as Tauri's `DragDrop` events instead. The fs plugin adds each dropped path
- * to its runtime scope before the event reaches the page — the same route as a path
- * picked in the open sheet — so `readDroppedFile` needs no wider fs grant. A no-op on
- * the web, where the page's own `drop` handler sees the files. These are
- * `onDragDropEvent`'s four events, heard one by one: its unlisten drops their promises.
+ * The open sheet with several files allowed (Import from Word or PDF…). Each file is read
+ * when its `read` is called, so the caller can show progress. `[]` when cancelled, and
+ * always on the web.
  */
-export async function listenForFileDrops(
-  handler: (event: FileDragEvent) => void,
-): Promise<() => void> {
-  if (!isDesktop()) return () => undefined;
-  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-  const webview = getCurrentWebview();
-  const on = (event: string, toDrag: (paths: string[]) => FileDragEvent) =>
-    webview.listen<{ paths?: string[] } | null>(event, ({ payload }) =>
-      handler(toDrag(payload?.paths ?? [])),
-    );
-  const listening = await Promise.allSettled([
-    on('tauri://drag-enter', (paths) => ({ type: 'enter', paths })),
-    on('tauri://drag-over', () => ({ type: 'over' })),
-    on('tauri://drag-drop', (paths) => ({ type: 'drop', paths })),
-    on('tauri://drag-leave', () => ({ type: 'leave' })),
-  ]);
-  const unlistens = listening.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-  const stop = () => unlistens.forEach((unlisten) => unlistenSafely(unlisten));
-  const failed = listening.find((r) => r.status === 'rejected');
-  if (failed) {
-    stop();
-    throw failed.reason;
-  }
-  return stop;
-}
+export async function pickFiles(
+  filters: SaveFilter[],
+): Promise<Array<{ name: string; path: string; read: () => Promise<Uint8Array> }>> {
+  if (!isDesktop()) return [];
 
-/**
- * `listenForFileDrops` for a React effect: a synchronous cleanup that also stops a listen
- * still in flight (StrictMode unmounts before it resolves) — once, and the handler goes
- * quiet the moment it runs.
- */
-export function subscribeToFileDrops(handler: (event: FileDragEvent) => void): () => void {
-  let stopped = false;
-  let stop: (() => void) | undefined;
-  void listenForFileDrops((event) => {
-    if (!stopped) handler(event);
-  }).then(
-    (unlisten) => {
-      if (stopped) unlisten();
-      else stop = unlisten;
-    },
-    () => undefined,
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const folder = await startFolder();
+  const picked: unknown = await open({
+    multiple: true,
+    directory: false,
+    filters,
+    ...(folder ? { defaultPath: folder } : {}),
+  });
+  const paths = (Array.isArray(picked) ? picked : typeof picked === 'string' ? [picked] : []).filter(
+    (p): p is string => typeof p === 'string',
   );
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    stop?.();
-  };
+  if (paths.length === 0) return [];
+
+  await rememberFolderOf(paths[0]);
+  const { readFile } = await import('@tauri-apps/plugin-fs');
+  const { basename } = await import('@tauri-apps/api/path');
+  return Promise.all(paths.map(async (path) => ({ name: await basename(path), path, read: () => readFile(path) })));
 }
 
 const UNLISTEN_RETRY_MS = [10, 20, 40, 80, 160];
@@ -493,22 +490,6 @@ export function unlistenSafely(unlisten: () => unknown, attempt = 0): void {
   } catch {
     retry();
   }
-}
-
-/** Larger than any worksheet or backup; a drop past it is refused unread. */
-export const DROPPED_FILE_MAX_BYTES = 20 * 1024 * 1024;
-
-/**
- * Read a file the teacher dropped on the window (desktop). Throws when it is not a
- * file, is over `DROPPED_FILE_MAX_BYTES`, or cannot be read.
- */
-export async function readDroppedFile(path: string): Promise<Uint8Array> {
-  if (!isDesktop()) throw new Error('Dropped paths exist only in the desktop app.');
-  const { readFile, stat } = await import('@tauri-apps/plugin-fs');
-  const info = await stat(path);
-  if (!info.isFile) throw new Error('not a file');
-  if (info.size > DROPPED_FILE_MAX_BYTES) throw new Error('too large to be a worksheet');
-  return readFile(path);
 }
 
 /**

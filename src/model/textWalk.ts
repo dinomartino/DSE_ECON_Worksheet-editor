@@ -5,6 +5,7 @@ import type { CoverPage } from './coverTypes';
 import { isAreaOrFreeLabelPath, mapDiagramTexts } from './diagramText';
 import { resolveFlow } from './flow';
 import type { MarkScheme } from './markSchemeTypes';
+import { groupHeading } from './markScheme';
 import { computeNumbering } from './numbering';
 import { isSymbolOnly, wordedSymbol } from './symbols';
 import {
@@ -202,6 +203,19 @@ class Walk implements TextWalker {
           table: block.table && w.table('table', block.table, role),
         });
       }
+      case 'figureGrid': {
+        // k-0545: each cell's label ("(1)") then its figure, in print order.
+        const w = this.child(segment, { blockId: block.id });
+        return patch(block, {
+          cells: Array.isArray(block.cells) ? mapSame(block.cells, (cell, index) => {
+            const cw = w.child(`cell:${index}`);
+            return patch(cell, {
+              label: cw.optional('label', cell.label, { kind: 'caption', role, label: `figure ${index + 1}` }) as BiText,
+              figure: cell.figure && (cw.block('figure', cell.figure, { role }) as ImageBlock | DiagramBlock),
+            });
+          }) : block.cells,
+        });
+      }
       default: {
         // A block kind from a newer build: carried through untouched. A kind added to
         // `ContentBlock` fails to compile here until the walk reads its text.
@@ -271,6 +285,7 @@ class Walk implements TextWalker {
           groups: each(route.groups, (group) => {
             const gw = rw.child(`group:${group.id}`);
             return patch(group, {
+              heading: groupHeading(group) ? gw.text('heading', group.heading!, teacher('schemePoint', 'heading')) : group.heading,
               points: each(group.points, (point) => {
                 const pw = gw.child(`point:${point.id}`);
                 return patch(point, {
@@ -278,6 +293,8 @@ class Walk implements TextWalker {
                   alternatives: pw.list('alt', point.alternatives, (i) =>
                     teacher('schemePoint', `alternative ${i + 1}`),
                   ),
+                  // The point's own figures (k-0595): teacher-only, like the answer's blocks.
+                  blocks: pw.optionalBlocks('blocks', point.blocks, { role: 'teacher', paragraphKind: 'answer' }),
                 });
               }),
             });

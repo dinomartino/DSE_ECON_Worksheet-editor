@@ -43,8 +43,6 @@ export const TOOLBAR_MESSAGES = defineMessages({
   exportButton: { en: 'Export…', zh: '匯出…' },
   exportTitle: { en: 'Word, PDF or the worksheet file', zh: 'Word、PDF 或工作紙檔案' },
   menu: { en: 'File and export options', zh: '檔案及匯出選項' },
-  copying: { en: 'Copying…', zh: '複製中…' },
-  copyForWord: { en: 'Copy for Word', zh: '複製到 Word' },
   saveNow: { en: 'Save now', zh: '立即儲存' },
   checkUpdates: { en: 'Check for updates', zh: '檢查更新' },
   whatsNew: { en: 'What’s new…', zh: '最新功能…' },
@@ -66,11 +64,6 @@ export const TOOLBAR_MESSAGES = defineMessages({
   savedCopy: { en: 'Saved a copy', zh: '已儲存副本' },
   downloadedCopy: { en: 'Downloaded a copy', zh: '已下載副本' },
   downloadFailed: { en: 'Download failed.', zh: '下載失敗。' },
-  copied: { en: 'Copied. Paste into Word', zh: '已複製，可貼上到 Word' },
-  copyFailed: {
-    en: 'Copy failed. The browser blocked clipboard access.',
-    zh: '複製失敗：瀏覽器封鎖了剪貼簿存取。',
-  },
   exportedPdf: { en: 'Exported .pdf', zh: '已匯出 .pdf' },
   pdfFallback: {
     en: (reason: string) =>
@@ -99,8 +92,12 @@ export const TOOLBAR_MESSAGES = defineMessages({
     zh: (desktop: boolean) =>
       `開始畫面上的工作紙都儲存在${desktop ? '這部電腦' : '這個瀏覽器'}，而不是程式碼內，所以重新啟動後你的工作仍會保留。清除後會清空該列表，並返回開始畫面。`,
   },
+  clearDetaches: {
+    en: 'This computer also stops syncing with your storage folder. The folder and the files in it are left as they are.',
+    zh: '這部電腦亦會停止與儲存資料夾同步，資料夾及其中的檔案會保持原狀。',
+  },
   clearKept: {
-    en: 'Your settings and AI keys are kept. Remove a key in Settings → AI & translation.',
-    zh: '你的設定和 AI 金鑰會保留。如要移除金鑰，請前往「設定 → AI 與翻譯」。',
+    en: 'Your settings and AI keys are kept. Remove a key in Settings → AI.',
+    zh: '你的設定和 API key 會保留。如要移除 API key，請前往「設定 → AI」。',
   },
 });

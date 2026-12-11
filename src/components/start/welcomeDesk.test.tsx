@@ -27,9 +27,18 @@ describe('the welcome desk', () => {
     expect(markup).toContain('Restore a backup…');
   });
 
+  it('names the other computer only when asked to (desktop, no folder chosen)', () => {
+    expect(markup).not.toContain('another computer');
+    const desktop = renderToStaticMarkup(
+      <WelcomeDesk onCreate={() => {}} onOpenFile={() => {}} onRestore={() => {}} onOtherComputer={() => {}} />,
+    );
+    expect(desktop).toContain('Using Econ Studio on another computer? Choose the same folder here too.');
+    expect(desktop).toContain('Sync folder…');
+  });
+
   it('leaves the panel one New worksheet button, empty or not; Open a file only once something is saved', () => {
     const panel = (empty: boolean) =>
-      renderToStaticMarkup(<StartNewSection empty={empty} onCreate={() => {}} onOpenFile={() => {}} />);
+      renderToStaticMarkup(<StartNewSection empty={empty} onCreate={() => {}} onImport={() => {}} onOpenFile={() => {}} />);
     for (const empty of [true, false]) {
       expect(panel(empty)).toContain('New worksheet');
       for (const kind of START_KINDS) expect(panel(empty)).not.toContain(`>${kind.title}<`);
@@ -55,5 +64,13 @@ describe('the welcome desk', () => {
   it('says nothing with an em dash (teacher-facing copy)', () => {
     const copy = [...START_KINDS.map((kind) => kind.caption), markup.replace(/<[^>]+>/g, ' ')].join(' ');
     expect(copy).not.toContain('—');
+  });
+});
+
+describe('the start screen is always home', () => {
+  it('offers no way back to the document just left: the panel opens on its header', () => {
+    const markup = renderToStaticMarkup(<StartScreen onOpen={() => {}} />);
+    expect(markup).not.toMatch(/>Back( to|<)/);
+    expect(markup).toMatch(/<aside [^>]*><header /);
   });
 });

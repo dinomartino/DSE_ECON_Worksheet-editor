@@ -30,7 +30,7 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Marking scheme** — HKEAA notation on a part, sub-part or essay (`/` alternatives, `n@`,
   `max: N`, OR routes, levels, EC) with derived totals; teacher-only.
   `src/model/markSchemeTypes.ts:MarkScheme` · `src/model/markScheme.ts`
-- **Stem** — a question's own text, above its parts. `STEM_TEXT_INDENT` in `src/model/numbering.ts`
+- **Stem** — a question's own text, above its parts. The interface says "Question text" (題幹 in 中文) since k-0201; the code keeps `stem`. `STEM_TEXT_INDENT` in `src/model/numbering.ts`
 - **Part / sub-part** — `(a)` and `(i)`; marks may be absent, shared, or per sub-part.
   `src/model/marks.ts`
 - **QAB** — Question-Answer Book: the long-question booklet, a 10pt document with dotted
@@ -75,18 +75,41 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Graph space** — blank axes (optional grid) a student draws a diagram on; a part's
   `answerGraph`, whole 12pt lines tall, one PNG in the `.docx`. `src/render/ir.ts:AnswerGraphNode`
 - **Model answer diagram** — a teacher-only `DiagramBlock` on a leaf's `answerDiagram`: the
-  answer to "draw a diagram", printed after the answer text and in the answer key.
-  `src/components/editor/AnswerDiagramRow.tsx:AnswerDiagramRow`
+  answer to "draw a diagram", printed after the answer text and in the answer key. Since
+  u-0c5q the first of the answer's blocks.
+- **Answer blocks** — what a model answer holds after its text: paragraphs, tables, pictures,
+  diagrams, in any order, teacher-only (`answerBlocks`, schema v4 when more than one diagram).
+  `src/model/answerBlocks.ts:answerBlocksOf`
+- **Corner letters** — an area a studio question names by the points at its corners ("area
+  fgmj", "area 0abc"; 0 is the origin). Every one must be printed on the figure and each side
+  must run along a line (`src/diagramGen/sceneCheck.ts:checkCornerLettersDrawn`), or the diagram
+  fails its check.
+- **Point figures** — a marking point's own diagrams, tables and pictures, printed straight
+  under its line and kept with it (`MarkPoint.blocks`, k-0595, schema v4 when any). Not answer
+  blocks: those sit outside the scheme, after the answer's text; "Move answer … into this
+  point" turns one into the other. `src/model/markScheme.ts:pointBlocksOf` ·
+  `src/model/answerBlocks.ts:moveAnswerBlockToPoint`
 - **Answer layer** — elements of an axes diagram flagged `answer: true` (Draw answer on the
   canvas): red in the teacher version and answer key, absent with their dependents from the
   student version. `src/model/diagramAnswers.ts:answerLayer`
+- **Insert menu** — the rail's second menu, called Element / 版面 before k-0201: Table… and
+  Picture… first (into the anchored question or stimulus, else a new question:
+  `src/model/insertHost.ts:insertHostFor`), then the layout elements, with one "Answer lines…"
+  choosing ruled (`answerLines`), dotted (`answerSpace`) or to page end (fill answer space).
+  `src/components/editor/AddRail.tsx:AddRail`
 - **Answer space** — the QAB's dotted lines (dotted underline over a tab, 22.1pt pitch).
   `src/render/ir.ts:AnswerSpaceNode`
 - **Fill answer space** — an `answerSpace` whose `lines` is the paginator's *output*, not
   the author's input; it absorbs the sheet's slack and ends the sheet.
   `src/components/preview/pagination.ts:resolveFillCounts`
-- **Boundary gap** — the blank line the walker inserts between two items; `examGapLines`
-  widens it for a paper. `src/render/ir.ts:pushGap`
+- **Boundary gap** — the blank line(s) between two items; straight under a question of the
+  same type a teacher's number (`gapBefore`, `Worksheet.examGapLines` for MC,
+  `Worksheet.longGapLines` for long questions) widens it, on every paper shape. `src/render/questionGap.ts:boundaryGapLines` · `src/render/ir.ts:withLeadingGap`
+- **Keep on one page / Start on a new page** — a question's two asks of the page it prints on
+  (`QuestionBase.keepOnOnePage`, `startOnNewPage`, both `true` or absent). Not a keep chain in the IR
+  nor a break element: the walker marks the item (`startsPage`, `keptTogether`) and the paginator
+  acts on the mark, so the `.docx` follows the measured sheets. An MC and a Paper 1's questions are
+  kept whole already. `src/render/pageFlow.ts` · `src/components/preview/pagination.ts:PackItem`
 - **Cover** — a mock exam's front page: two unequal columns of regions, never seen by the
   paginator. `src/model/cover.ts`
 - **Furniture** — per-page frame and margin notes, drawn as one running header of anchored
@@ -104,6 +127,19 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Folder** — a dashboard label a document is filed under; metadata in its own key/file,
   never in the index or the document. A missing or stale one means "at root".
   `src/storage/folders.ts:FolderState`
+- **Set / 套卷 (paper set)** — the exam papers sat as one exam (Paper 1 + Paper 2 of a mock).
+  Not a file: each member stores `paperSet { id, name }`, and a set is the papers sharing the
+  id. Exam papers only, one set per paper, a duplicate leaves it. Not a folder (filing).
+  `src/model/paperSet.ts` · `src/storage/paperSets.ts:setGroups`
+- **Set details / drift** — a set's shared school, examination line, date sat and classes,
+  copied into each paper (cover lines tagged `sharedAs`); drift = two papers disagreeing,
+  never a stored set value. `src/model/setDetails.ts`
+- **Whole set** — Export → What → Whole set (each paper + one marking scheme for the set, a
+  `.zip` on the web, a folder on desktop; PDFs one print each on the web) and the Marking
+  scheme view's This paper / Whole set (`keyScope`, view state only). Blank members are left
+  out. `src/components/editor/setMembers.ts:setPapersInOrder`
+- **Print job** — a document that is not open, shown in the page's place for one print.
+  `src/components/editor/printJob.tsx:PrintJob`
 - **Platform adapter** — `src/platform/index.ts`: the only place that may reach Tauri, always
   through a dynamic import behind `isDesktop()`.
 - **`data-print-hide`** — the attribute that keeps on-page chrome out of the print PDF.
@@ -139,9 +175,21 @@ Words this repository uses in its own way. One line each, with where the thing l
   `run.text` is a real line break. `src/model/types.ts:InlineRun`
 - **BiText** — `{ en, zh }`, the bilingual pair every authored string is. `src/model/text.ts`
 - **Pattern (題型)** — a teacher-defined kind of question inside one sub-topic, for one
-  question type (MCQ and LQ lists are separate); stored on the question as the tag
-  `C.ped::<name>`, never printed. Not "question type", which is the registry's MCQ vs
-  structured. `src/model/patterns.ts:parsePatternTag` · `src/storage/patterns.ts:PatternRegistry`
+  question type (MCQ and LQ are separate 題型, shown in one list with a type badge);
+  stored on the question as the tag `C.ped::<name>`, never printed. The English UI keeps
+  the word 題型, glossed "question pattern". Not "question type" (題目類型), which is the
+  registry's MCQ vs structured: the 中文 UI never says 題型 for that. `src/model/patterns.ts:parsePatternTag` · `src/storage/patterns.ts:PatternRegistry`
+- **MCQ topic** — one of the teacher's 72 topics from DSEcon Mentor's MCQ section (k-0569), what
+  the bank groups by; stored as the EDB codes it stands for, plus a system tag `@mcq:<key>` only
+  where those codes do not say it. `src/model/mcqTopics.ts` · `src/model/mcqView.ts`
+- **View code** — a topic as the bank reads it: a section letter, `@mcq:<key>`, or an EDB code
+  still to be sorted (`pick`: several MCQ topics share it, "Pick the MCQ topic") or that no MCQ
+  topic names (`edb`). `src/model/mcqView.ts:viewCodesOf`
+- **Tag topics (AI tagging)** — the bank's ✦ verb (k-0560) that *suggests* a syllabus part,
+  topic and maybe one of the teacher's own 題型 for untagged questions; a suggestion is never a
+  tag until the teacher accepts it. Not the coverage check (`check.syllabus`, a report on one
+  paper, nothing written), and not tag as you go (the teacher's own picks, one question at a
+  time). `src/autoTag/run.ts:runTagging` · `src/components/bank/aiTag/aiTagStore.ts:createAiTag`
 - **Settings** vs **Setup** — *Settings* is the app's: this browser or computer, every
   worksheet, never saved in one (`src/settings/sections.ts`). *Setup* is the document's own
   dialog (`src/components/editor/DocumentSettings.tsx`, titled "Document setup"), opened by
@@ -159,3 +207,33 @@ Words this repository uses in its own way. One line each, with where the thing l
   failure), fixed deterministically; never itself a glossary variant.
 - **Symbol-only** — text with no words to translate (E₀, $14 000, MC = MR, AD); never sent
   to a model, copied only when that side prints alone. `src/model/symbols.ts:isSymbolOnly`
+- **Question studio** — the page (and engine) that writes new MC questions from a syllabus
+  key point and shows them as drafts to review before Add. `docs/design/question-studio.md`
+  · `src/questionStudio/run.ts:writeDrafts` · `src/components/studio/QuestionStudioScreen.tsx:QuestionStudioScreen`
+- **Strict reference** — a picked question the studio writes close to on purpose (same concept, stem and option pattern, new scenario and figures) with no near-copy limit against it; off = a style only. `src/questionStudio/brief.ts:referenceMode`
+- **Style reference** — a real HKDSE question the studio adds by itself (3–5, none picked) so drafts read like DSE; never copied (the 30% limit holds). `src/questionStudio/references.ts:findReferences`
+- **Arm** — a way of writing the trial's briefs, to compare: key point alone, with real questions, or strict. `src/questionStudio/trialLog.ts:ARMS`
+- **Trial switch** — what shows the studio at all: on in a develop build, off in a release build
+  (the studio is not shipped until the trial passes), and a setting on the computer that
+  `?studio=trial` / `?studio=off` give once. `src/questionStudio/trial.ts:studioDefaultOn`
+  · `src/platform/buildChannel.ts:RELEASE_BUILD`
+- **Write like this** (✦ 擬類似題目) — the button on a bank question that opens the studio with it
+  as the example to write like. `src/components/studio/openStudio.ts:writeLikeThis`
+- **Brief** — everything sent to the provider for one writing request, built on the computer
+  (key point, limits, EDB terms, picked examples, the Change line). Not a 題型 pattern.
+  `src/questionStudio/brief.ts:makeBrief`
+- **AI-made** (AI 擬題) — a question the studio wrote that nobody has checked yet: `Question.aiMade`,
+  set when a draft is added or kept, shown (never printed) as a chip on the page, a note in the
+  Edit panel and a ✦ in the outline, and warned about in the export Paper check, until the
+  teacher presses **Checked** (已核對). `src/components/editor/AiMadeNote.tsx:AiMadeNote`
+- **Trial kit** (試用工具) — the studio's second tab: the 30 invented **briefs** (`B01`…`B30`, a
+  different place in the syllabus each) run on the teacher's key, every draft with the two
+  marks to give it (key defensible? use as it stands / after one edit / reject), and where it
+  stands against the bar. `src/components/studio/TrialView.tsx:TrialView`
+- **Draft** — a written question that is not in any paper yet; only Add builds it.
+  `src/questionStudio/types.ts:StudioDraft`
+- **Near-copy check** — local comparison of a draft's words with every question the app holds;
+  too close is rewritten once, then shown with a red warning (never left out, k-0531); runs of
+  mostly numbers (table cells) never count. `src/questionStudio/nearCopy.ts:checkNearCopy`
+- **Blind solve** — a fresh request that answers a draft from its text alone, with no key; a
+  different answer makes the draft "Look". `src/questionStudio/prompt.ts:buildSolveRequest`

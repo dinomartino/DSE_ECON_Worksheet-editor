@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { buildAnswerKeyDocxParts } from '@/export/docx';
 import { answerKeyFileName } from '@/export/docx/fileNames';
-import { answerKeyClipboardHtml, answerKeyPlainText } from '@/export/clipboard';
 import { ANSWER_KEY_FIXED, type AnswerKeySetting } from '@/model/answerKeyLayout';
 import { bi, plain } from '@/model/text';
 import type { AnswerKeyLayout, LanguageMode, McKeyLayout, Worksheet } from '@/model/types';
@@ -13,7 +12,7 @@ import { buildAnswerLayerWorksheet } from '@/test/answerLayerFixture';
 import { createAnswerDiagram } from '@/model/factories';
 import { ANSWER_KEY_WORDING, answerKeyTitle, answerKeyView, KEY_LAYOUT_WORDING, renderAnswerKey, renderCombinedAnswerKey } from './answerKey';
 import { MARK_SCHEME_WORDING } from './markScheme';
-import type { ColumnsNode, RenderNode, TextNode } from './ir';
+import type { ColumnsNode, DiagramNode, RenderNode, TextNode } from './ir';
 
 /*
  * Suggested answers 參考答案 is handed to students. Nothing a marker alone reads may reach
@@ -143,7 +142,7 @@ describe('Suggested answers never carries marker-only text', () => {
     expect(irText(renderAnswerKey(withLayout(plainPaper, { preset: 'hkeaa' }), 'en'))).toMatch(/\d@/);
   });
 
-  it('in the IR and the clipboard, for every allowed switch combination', () => {
+  it('in the IR, for every allowed switch combination', () => {
     const layouts = combinations();
     expect(layouts.length).toBe((1 << OPEN.length) * MC_LAYOUTS.length);
     for (const worksheet of [plainPaper, versioned]) {
@@ -153,8 +152,6 @@ describe('Suggested answers never carries marker-only text', () => {
           const where = () => `${JSON.stringify(layout)} ${language}${worksheet.versions ? ' versions' : ''}`;
           const reasons = layout.showRationales === true;
           expectClean(irText(renderAnswerKey(document, language)), reasons, () => `IR ${where()}`);
-          expectClean(decode(answerKeyClipboardHtml(document, language)), reasons, () => `clipboard HTML ${where()}`);
-          expectClean(answerKeyPlainText(document, language), reasons, () => `clipboard text ${where()}`);
         }
       }
     }
@@ -280,16 +277,25 @@ describe('Suggested answers: the switches', () => {
     expect(text).not.toContain('Version map');
   });
 
-  it('model answer diagrams and answer layers print as in the marker key, layer drawn', () => {
+  it('model answer diagrams and answer layers print as in the marker key, layer drawn, in black', () => {
     const worksheet = buildAnswerLayerWorksheet();
     const question = worksheet.questions[0] as Extract<Worksheet['questions'][number], { type: 'structured' }>;
-    question.parts[0].answerDiagram = createAnswerDiagram('supply-demand');
+    const model = createAnswerDiagram('supply-demand');
+    question.parts[0].answerDiagram = model;
     const diagrams = (layout?: AnswerKeyLayout) =>
-      renderAnswerKey({ ...worksheet, answerKeyLayout: layout }, 'en').filter((node) => node.kind === 'diagram');
+      renderAnswerKey({ ...worksheet, answerKeyLayout: layout }, 'en').filter(
+        (node): node is DiagramNode => node.kind === 'diagram',
+      );
     const suggested = diagrams({ preset: 'suggested' });
+    const marker = diagrams();
     expect(suggested.length).toBe(2);
-    expect(suggested).toEqual(diagrams());
-    expect(suggested.some((node) => node.kind === 'diagram' && node.answers)).toBe(true);
+    // The marker key inks the model answer's diagram in the answer colour (u-bs1l, the user's
+    // yes); the question's own diagram, reprinted for the answer drawn on it, keeps its black.
+    expect(marker.filter((node) => node.inAnswer).map((node) => node.blockId)).toEqual([model.id]);
+    // The handout draws the very same diagrams, layer and all, but never in the answer colour.
+    expect(suggested.some((node) => node.inAnswer)).toBe(false);
+    expect(suggested).toEqual(marker.map((node) => ({ ...node, inAnswer: undefined })));
+    expect(suggested.some((node) => node.answers)).toBe(true);
   });
 
   it('a combined key keeps each document’s own preset', () => {

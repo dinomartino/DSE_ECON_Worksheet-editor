@@ -14,6 +14,13 @@ export const SAVE_STATUS_MESSAGES = defineMessages({
   },
   saving: { en: 'Saving', zh: '儲存中' },
   savingDetail: { en: 'Saving your changes', zh: '正在儲存修改' },
+  nearlyFull: { en: 'Storage nearly full', zh: '儲存空間將滿' },
+  nearlyFullDetail: {
+    en: (mb: string, pct: number) =>
+      `Saved. This browser keeps about 5 MB for all your documents and ${mb} MB is used (${pct}%). Pictures take the most room: remove ones you no longer need, empty Trash, or use the desktop app, which has no such limit`,
+    zh: (mb: string, pct: number) =>
+      `已儲存。此瀏覽器只為你所有文件保留約 5 MB，現已用了 ${mb} MB（${pct}%）。圖片最佔空間：請刪除不再需要的圖片、清空垃圾桶，或改用沒有此限制的桌面版`,
+  },
   saved: { en: 'Saved', zh: '已儲存' },
   savedDetail: {
     en: (time: string) => `All changes saved${time ? ` at ${time}` : ''}`,
@@ -36,6 +43,12 @@ export const SIDEBAR_MESSAGES = defineMessages({
     zh: (number: string) => `題目 ${number}`.trim(),
   },
   bank: { en: '題庫 Bank', zh: '題庫' },
+});
+
+/** The sidebar's Show / Hide buttons (u-tctp): a column, or over the page on a narrow window. */
+export const SIDE_PANEL_MESSAGES = defineMessages({
+  show: { en: 'Show sidebar', zh: '顯示側欄' },
+  hide: { en: 'Hide sidebar', zh: '隱藏側欄' },
 });
 
 /** The update bar, the start screen's version line and the newer-version notice. */
@@ -177,6 +190,10 @@ export const PAPER_CHECK_MESSAGES = defineMessages({
     en: (n: number) =>
       `${n} ${n === 1 ? 'question has' : 'questions have'} a marking scheme that totals differently from the marks printed.`,
     zh: (n: number) => `${n} 條題目的評分方案總分與試卷印出的分數不同。`,
+  },
+  fAiMade: {
+    en: (n: number) => `${n} ${n === 1 ? 'question is' : 'questions are'} AI-made and not checked yet.`,
+    zh: (n: number) => `${n} 條題目為 AI 擬題，尚未核對。`,
   },
   fUnmarked: {
     en: (n: number) => `${n} ${n === 1 ? 'question carries' : 'questions carry'} no marks.`,

@@ -26,6 +26,17 @@ export interface PackItem {
    */
   breakId?: string;
   /**
+   * Opens a new sheet at this item unless it already leads one (`startOnNewPage`, § `sheetOpeners`).
+   *
+   * Unlike `forceBreak` the item is content, not a positioning instruction: it is placed on the
+   * sheet it opens, and nobody's break owns that sheet (`openedBy` stays unset, `breakId` absent), so
+   * the `.docx` writes the page start itself, at the end of the paragraph before, and drops the
+   * item's boundary gap there as it does for any sheet the paginator opened. Idempotent: a sheet
+   * that is empty, or that a manual break has just opened, is not opened again, so asking never
+   * makes a blank page. Never applied to a continuation (`piece`); the head already opened it.
+   */
+  startsSheet?: boolean;
+  /**
    * True for items whose `key` is not a flow id — the masthead, the teacher banner, the
    * instructions, a section heading. Marked at construction rather than inferred from
    * the key, because a prefix test (`heading-…`) would be one id collision away from
@@ -42,7 +53,7 @@ export interface PackItem {
   fillsPage?: boolean;
   /**
    * Where this item is allowed to break, as node indices into its own IR array, and how
-   * tall it is up to each one (§ *An item breaks where Word breaks it*).
+   * tall it is up to each one (§ *An item breaks where its keep chain allows*).
    *
    * Absent means atomic — the item packs whole. Present, consulted only when the item
    * does not fit the room left on its sheet.
@@ -61,6 +72,13 @@ export interface PackItem {
    * repeats `w:tblHeader` rows. Charged only on the sheet the item leads.
    */
   leadKey?: string;
+  /**
+   * The same charge for an item whose continuation may open at several places: what a
+   * piece starting at node `from` gains when it opens a sheet — a table's row piece draws
+   * the table's heading rows again (`TableNode.headerRows`). Keyed by node index; absent
+   * entries cost nothing.
+   */
+  leadAt?: Map<number, number>;
   /**
    * The item's last node keeps with the next one (`keepNext`): a heading, or a part whose
    * line Word holds against the next question's stem. Word moves that tail along when the
@@ -195,6 +213,9 @@ export function packPages<T extends PackItem>(
      */
     const openedAlready = openedBy[openedBy.length - 1] !== undefined;
     const mustBreak = item.forceBreak && (current.length > 0 || openedAlready);
+    // Asked to start a sheet, and this one holds something: close it. An empty sheet (the very
+    // top, or one a break just opened) already is what was asked for.
+    const opensSheet = item.startsSheet === true && !piece && current.length > 0;
     // A fill item overflows only when its sheet is genuinely full — its measured
     // height is the count it resolved to *last* time, not a claim on this sheet.
     const overflows =
@@ -207,7 +228,7 @@ export function packPages<T extends PackItem>(
      * the item's first chain does not fit does it move to a fresh sheet **whole**, where
      * the rule below splits it again if it is taller than a sheet.
      */
-    if (overflows && !mustBreak && !item.forceBreak && !item.fillsPage) {
+    if (overflows && !opensSheet && !mustBreak && !item.forceBreak && !item.fillsPage) {
       // The head is not leading this sheet, so it pays its boundary gap, which the node
       // heights are measured from below (§ `leadGaps`).
       const room = contentHeightPx - used - (piece ? 0 : (leadGaps?.get(item.key) ?? 0));
@@ -229,7 +250,7 @@ export function packPages<T extends PackItem>(
      * a keep chain whole — a heading never strands at a sheet's foot, and a question's
      * last part travels with the next stem it is held against.
      */
-    if (overflows && !mustBreak && !item.forceBreak && !item.fillsPage && !glued) {
+    if (overflows && !opensSheet && !mustBreak && !item.forceBreak && !item.fillsPage && !glued) {
       const pulled = pullGluedTail(
         pages[pages.length - 1],
         pages.length - 1,
@@ -249,7 +270,7 @@ export function packPages<T extends PackItem>(
       }
     }
 
-    if (mustBreak || overflows) {
+    if (mustBreak || overflows || opensSheet) {
       pages.push([]);
       openedBy.push(mustBreak ? item.breakId : undefined);
       used = 0;
@@ -269,9 +290,12 @@ export function packPages<T extends PackItem>(
         ? Math.max(0, measured - (leadGaps?.get(item.key) ?? 0))
         : measured;
 
-    // Leading a sheet, a continued table draws its heading again (§ `leadKey`).
+    // Leading a sheet, a continued table draws its heading again (§ `leadKey`, `leadAt`).
     if (item.leadKey && pages[pages.length - 1].length === 0) {
       used += heights.get(item.leadKey) ?? 0;
+    }
+    if (piece && item.leadAt && pages[pages.length - 1].length === 0) {
+      used += item.leadAt.get(piece.from) ?? 0;
     }
 
     /*
@@ -309,7 +333,7 @@ export function packPages<T extends PackItem>(
    * end exactly at a boundary, Word emits no sheet for it, and showing one would have
    * the preview disagree with the export about how long the document is.
    *
-   * A page a teacher explicitly *added* is different. Adding "New page" and seeing the
+   * A page a teacher explicitly *added* is different. Adding "Page break" and seeing the
    * document not change is the preview reporting that the element was never inserted,
    * and the natural response is to add it again — so the flow ends up carrying several
    * breaks nobody wanted. The element exists in the model, the .docx will contain its
@@ -379,7 +403,8 @@ function pullGluedTail<T extends PackItem>(
     const boundary = inside[inside.length - 1];
     if (boundary) {
       const tail: Fragment = { from: boundary.index + 1, to, continued: true };
-      if (pieceHeight(prev, tail, heights, leadGaps) > left) return [];
+      const heading = prev.leadAt?.get(tail.from) ?? 0;
+      if (pieceHeight(prev, tail, heights, leadGaps) + heading > left) return [];
       split = { position, head: { from, to: boundary.index, continued: placed?.continued ?? false } };
       moved.unshift({ item: prev, piece: tail });
       break;
@@ -561,6 +586,42 @@ export function composePages<T extends PackItem>({
       breakId,
     };
   });
+}
+
+/**
+ * Where a sheet begins, in the IR: item `key`'s node `node` (an index into the nodes the
+ * sheets draw, `pageNodes`; 0 is the whole item). The `.docx` puts a page break there
+ * (§ `joinWithPageBreaks`), so Word's pages start where the preview's sheets do.
+ */
+export interface PageStart {
+  key: string;
+  node: number;
+}
+
+/**
+ * Where an answer key's sheet begins: node `node` of its IR, or row `row` of that node
+ * when the key breaks a table between rows (`keyUnits`).
+ */
+export interface KeyPageStart {
+  node: number;
+  row?: number;
+}
+
+/**
+ * The sheets the `.docx` must open itself: every one but the first, except those a manual
+ * page break opened (its own `w:br` is already in the file) and an empty one.
+ */
+export function pageStarts<T extends PackItem>({
+  pages,
+  openedBy,
+  fragments,
+}: PackedPages<T>): PageStart[] {
+  const starts: PageStart[] = [];
+  pages.forEach((page, index) => {
+    if (index === 0 || openedBy[index] !== undefined || page.length === 0) return;
+    starts.push({ key: page[0].key, node: fragments.get(placementKey(index, 0))?.from ?? 0 });
+  });
+  return starts;
 }
 
 /**

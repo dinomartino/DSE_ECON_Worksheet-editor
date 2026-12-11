@@ -1,4 +1,7 @@
 import { isPatternTag, patternsIn, tagText } from '@/model/patterns';
+import { bankTopicDisplay, viewTagList } from '@/model/mcqView';
+import { patternCodeOf } from '@/components/bank/page/partTopics';
+import type { TopicSchemeId } from '@/model/topicSchemes';
 import type { TopicNames } from '@/model/topics';
 import { derivedTags, effectiveSlotTags, isTopicalTag, slotAtTarget, type SlotState, type TagState } from '@/model/tagSlots';
 import type { TagSlotInfo } from '@/registry/types';
@@ -92,9 +95,15 @@ export function partsDiffer(state: TagState): boolean {
   return leaves.some((tags) => !sameSet(tags, leaves[0]));
 }
 
-/** "Law of demand · Price elasticity of demand · Price ceiling": names, a 題型 by its name. */
-export function topicNames(tags: readonly string[], names: TopicNames = 'en'): string {
-  return tags.map((tag) => tagText(tag, names)).join(' · ');
+/**
+ * "Elasticity · Price Ceiling · mock": the list topics the tags fall under (k-0569 the MCQ
+ * topics; a long question's the LQ topics, k-0841: `scheme`), free tags as stored, a 題型 by
+ * its name. EDB codes and `@mcq:` / `@lq:` tags never show raw.
+ */
+export function topicNames(tags: readonly string[], names: TopicNames = 'en', scheme: TopicSchemeId = 'mcq'): string {
+  return [...viewTagList(tags, scheme), ...tags.filter(isPatternTag)]
+    .map((tag) => (isPatternTag(tag) ? tagText(tag, names) : bankTopicDisplay(tag, names, scheme)))
+    .join(' · ');
 }
 
 /** The free and system tags the question itself holds (never a part's). */
@@ -110,6 +119,7 @@ export function outlineTagLine(
   state: TagState,
   names: TopicNames = 'en',
   words: { noTopic: string; tags: string } = { noTopic: 'No topic yet', tags: 'Tags:' },
+  scheme: TopicSchemeId = 'mcq',
 ): { text: string; title: string; byPart: boolean } | undefined {
   const lines = partTopicLines(state);
   const free = questionFreeTags(state);
@@ -117,21 +127,23 @@ export function outlineTagLine(
   const named = lines.filter((line) => line.tags.length > 0);
   if (named.length === 0 && free.length === 0) return undefined;
   const text = byPart
-    ? [...named.map((line) => `${line.fullLabel} ${topicNames(line.tags, names)}`), ...(free.length ? [topicNames(free, names)] : [])].join(' ')
-    : topicNames(derivedTags(state), names);
+    ? [...named.map((line) => `${line.fullLabel} ${topicNames(line.tags, names, scheme)}`), ...(free.length ? [topicNames(free, names, scheme)] : [])].join(' ')
+    : topicNames(derivedTags(state), names, scheme);
   const title = [
-    ...lines.map((line) => `${line.fullLabel} ${line.tags.length ? topicNames(line.tags, names) : words.noTopic}`),
+    ...lines.map((line) => `${line.fullLabel} ${line.tags.length ? topicNames(line.tags, names, scheme) : words.noTopic}`),
     ...(free.length ? [`${words.tags} ${free.join(', ')}`] : []),
   ].join('\n');
   return { text, title, byPart };
 }
 
-/** A line's topics without their 題型, each with its 題型 name (the row shows them together). */
-export function topicsWithPatterns(tags: readonly string[]): { topic: string; pattern?: string }[] {
-  return tags
-    .filter((tag) => !isPatternTag(tag))
-    .map((topic) => {
-      const pattern = patternsIn(tags, topic)[0];
-      return pattern ? { topic, pattern } : { topic };
-    });
+/**
+ * A line's topics as its list's view reads them (k-0569; a long question's LQ topics, k-0841),
+ * each with the 題型 on its EDB sub-topic (the row shows them together); free tags as stored.
+ */
+export function topicsWithPatterns(tags: readonly string[], scheme: TopicSchemeId = 'mcq'): { topic: string; pattern?: string }[] {
+  return viewTagList(tags, scheme).map((topic) => {
+    const code = patternCodeOf(topic, tags, scheme);
+    const pattern = code ? patternsIn(tags, code)[0] : undefined;
+    return pattern ? { topic, pattern } : { topic };
+  });
 }

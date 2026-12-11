@@ -2,8 +2,8 @@ import { newId } from '@/model/factories';
 import { isNewerThanBuild } from '@/model/migrations';
 import type { Worksheet } from '@/model/types';
 import { isDesktop } from '@/platform';
-import { NewerDocumentError, parseWorksheet, stringifyWorksheet, summarize } from './document';
-import type { TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
+import { adoptRefused, holdsExpected, NewerDocumentError, parseWorksheet, stringifyWorksheet, summarize } from './document';
+import type { AdoptExpect, ListOptions, TrashedSummary, WorksheetStore, WorksheetSummary } from './types';
 import { kindRepairs, usableSummaries, withKindRepairs, withSummaryFirst } from './summaries';
 import { settleTrash, untrashed, usableTrash } from './trash';
 import {
@@ -16,6 +16,7 @@ import {
 } from './folders';
 import type { PatternFile } from './patterns';
 import { GRAPH_SUFFIX, GRAPHS_DIR, type GraphFiles } from './graphs';
+import { sha256 } from '@/sync/hash';
 
 /**
  * The desktop store: real files under the app's data directory.
@@ -38,6 +39,8 @@ const DIR = WORKSHEETS_DIR;
 const SUFFIX = WORKSHEET_SUFFIX;
 const INDEX = `${DIR}/index.json`;
 const docPath = (id: string) => `${DIR}/${id}${SUFFIX}`;
+/** A paper's file while it is written (`writeDocument`). */
+const TEMP_SUFFIX = '.tmp';
 /**
  * Trash is a subdirectory with its own index. Every build's index rebuild scans only
  * `worksheets/` itself and its `clear()` only removes `*.worksheet.json` + `index.json`
@@ -86,7 +89,7 @@ const libraryDocPath = (id: string) => `${LIBRARY_DOCS_DIR}/${encodeURIComponent
  * them as "rebuild".
  */
 let libraryFsModule: Promise<Fs> | undefined;
-/** The fs plugin, imported once for the library files (dynamic: never in the web bundle). */
+/** The fs plugin, imported once for the library and sync files (dynamic: never in the web bundle). */
 const libraryFs = (): Promise<Fs> => (libraryFsModule ??= import('@tauri-apps/plugin-fs'));
 
 export const libraryDocFiles = {
@@ -196,6 +199,52 @@ function libraryTextFile(path: string) {
 export const libraryPackFile = libraryTextFile(LIBRARY_PACK);
 export const libraryJournalFile = libraryTextFile(LIBRARY_JOURNAL);
 
+/** Sync state, beside (never inside) `worksheets/`: no build's scan or `clear()` reaches it. */
+export const SYNC_DIR = 'sync';
+
+/** `sync/base-<hash of sourceId>.json`: a filename any source id maps to safely. */
+export function syncBasePath(sourceId: string): string {
+  return `${SYNC_DIR}/base-${sha256(sourceId).slice(0, 32)}.json`;
+}
+
+/**
+ * One source's sync base (§ src/sync/persistentBase.ts), as whole text. Inert on the web.
+ * A write goes to a temp file renamed over the old one, never in place: a crash leaves the
+ * old base or the new, and a refused rename loses only this write (the base lags, which is safe).
+ */
+export function syncBaseFile(sourceId: string) {
+  const path = syncBasePath(sourceId);
+  const temp = `${path}.tmp`;
+  return {
+    async read(): Promise<string | undefined> {
+      if (!isDesktop()) return undefined;
+      const fs = await libraryFs();
+      return fs.readTextFile(path, { baseDir: fs.BaseDirectory.AppData }).catch(() => undefined);
+    },
+    async write(text: string): Promise<void> {
+      if (!isDesktop()) return;
+      const fs = await libraryFs();
+      const opts = { baseDir: fs.BaseDirectory.AppData };
+      if (!(await fs.exists(SYNC_DIR, opts))) await fs.mkdir(SYNC_DIR, { ...opts, recursive: true });
+      await fs.writeTextFile(temp, text, opts);
+      try {
+        await fs.rename(temp, path, { oldPathBaseDir: opts.baseDir, newPathBaseDir: opts.baseDir });
+      } catch (error) {
+        await fs.remove(temp, opts).catch(() => undefined);
+        throw error;
+      }
+    },
+    /** Throws if the file stays: a forgotten base must really be gone. */
+    async remove(): Promise<void> {
+      if (!isDesktop()) return;
+      const fs = await libraryFs();
+      const opts = { baseDir: fs.BaseDirectory.AppData };
+      if (await fs.exists(path, opts)) await fs.remove(path, opts);
+      await fs.remove(temp, opts).catch(() => undefined);
+    },
+  };
+}
+
 /**
  * Text access to `worksheets/patterns.json` (§ patterns.ts). Inert on the web. Written
  * through a temp file and a rename; an unreadable one is set aside beside it first. Neither
@@ -292,14 +341,26 @@ export const graphDirFiles: GraphFiles = {
   },
 };
 
+/**
+ * Every mutation runs alone, in call order (`exclusive`): each rewrites `index.json` (or the
+ * Trash index) from a read of it, across many IPC awaits, so two at once would drop a row:
+ * a file intact but unreachable. Methods named `…Now` run inside the queue and never call a
+ * public mutation, which would wait for itself.
+ */
 export class FileWorksheetStore implements WorksheetStore {
   private fsModule: Promise<Fs> | undefined;
   private readonly now: () => number;
-  /** Saves still writing: `clear` waits them out, or one lands after it and relists. */
-  private readonly saving = new Set<Promise<void>>();
+  private tail: Promise<unknown> = Promise.resolve();
 
   constructor(now: () => number = Date.now) {
     this.now = now;
+  }
+
+  /** After every mutation already called; a failed one does not stop the next. */
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(work, work);
+    this.tail = run.catch(() => undefined);
+    return run;
   }
 
   private fs(): Promise<Fs> {
@@ -372,14 +433,16 @@ export class FileWorksheetStore implements WorksheetStore {
     return sorted;
   }
 
-  async list(): Promise<WorksheetSummary[]> {
-    try {
-      const index = await this.readIndex();
-      if (index) return await this.repairKinds(index);
-      return await this.rebuildIndex();
-    } catch {
-      return [];
-    }
+  /** Queued: a rebuild or a kind repair writes the index. Unreadable: `[]`, or with `strict` the error. */
+  list(options?: ListOptions): Promise<WorksheetSummary[]> {
+    return this.exclusive(() => (options?.strict ? this.listNow() : this.listNow().catch(() => [])));
+  }
+
+  /** Rejects when the index cannot be read: a rewrite from `[]` would drop every row. */
+  private async listNow(): Promise<WorksheetSummary[]> {
+    const index = await this.readIndex();
+    if (index) return this.repairKinds(index);
+    return this.rebuildIndex();
   }
 
   /**
@@ -413,48 +476,103 @@ export class FileWorksheetStore implements WorksheetStore {
     }
   }
 
-  async save(worksheet: Worksheet): Promise<void> {
-    const write = this.write(worksheet);
-    this.saving.add(write);
+  save(worksheet: Worksheet): Promise<void> {
+    return this.exclusive(() => this.writeNow(worksheet));
+  }
+
+  /** The trashed file, which `load` never reads (it is a separate file here). */
+  async loadTrashed(id: string): Promise<Worksheet | undefined> {
+    const fs = await this.fs();
+    const opts = await this.base();
     try {
-      await write;
-    } finally {
-      this.saving.delete(write);
+      if (!(await fs.exists(trashPath(id), opts))) return undefined;
+      return parseWorksheet(await fs.readTextFile(trashPath(id), opts));
+    } catch {
+      return undefined;
     }
   }
 
-  private async write(worksheet: Worksheet): Promise<void> {
+  /**
+   * Only the live file is guarded (§ adoptRefused): a trashed copy is a separate file.
+   * `expect` is checked in the queue, so no other write of this store lands between.
+   */
+  adopt(worksheet: Worksheet, expect?: AdoptExpect): Promise<void | 'changed'> {
+    return this.exclusive(async () => {
+      if (expect !== undefined && !holdsExpected(await this.storedNow(worksheet.id), expect)) return 'changed';
+      await this.writeNow(worksheet, true);
+    });
+  }
+
+  /** The files as they are: live first (a restore can leave both). */
+  private async storedNow(id: string): Promise<{ place: 'live' | 'trash'; text: string } | null> {
     const fs = await this.fs();
-    // A newer build's document is never overwritten by this one (§ NewerDocumentError).
-    if (isNewerThanBuild(worksheet) && (await fs.exists(docPath(worksheet.id), await this.base()))) {
+    const opts = await this.base();
+    if (await fs.exists(docPath(id), opts)) return { place: 'live', text: await fs.readTextFile(docPath(id), opts) };
+    if (await fs.exists(trashPath(id), opts)) return { place: 'trash', text: await fs.readTextFile(trashPath(id), opts) };
+    return null;
+  }
+
+  private async writeNow(worksheet: Worksheet, adopting = false): Promise<void> {
+    const fs = await this.fs();
+    const opts = await this.base();
+    if (adopting) {
+      const stored = (await fs.exists(docPath(worksheet.id), opts))
+        ? await fs.readTextFile(docPath(worksheet.id), opts)
+        : undefined;
+      if (stored !== undefined && adoptRefused(stored, worksheet)) throw new NewerDocumentError();
+    } else if (isNewerThanBuild(worksheet) && (await fs.exists(docPath(worksheet.id), opts))) {
+      // A newer build's document is never overwritten by this one (§ NewerDocumentError).
       throw new NewerDocumentError();
     }
     await this.ensureDir();
     // The document first: an index row naming a file that is not there yet is the one
     // ordering that can show a row which cannot open.
-    await fs.writeTextFile(
-      docPath(worksheet.id),
-      stringifyWorksheet(worksheet),
-      await this.base(),
-    );
-    await this.writeIndex(withSummaryFirst(await this.list(), summarize(worksheet)));
+    await this.writeDocument(docPath(worksheet.id), stringifyWorksheet(worksheet));
+    await this.writeIndex(withSummaryFirst(await this.listNow(), summarize(worksheet)));
+  }
+
+  /**
+   * A paper's file, whole or not at all (k-0831): written beside it as `<id>.worksheet.json.tmp`,
+   * then renamed over it. Written in place, an app quit or crash between the truncate and the
+   * last byte left a cut-off file that no longer opens: the whole paper lost, not the last edit.
+   * The temp name doesn't end in `.worksheet.json`, so no build's scan reads it as a paper.
+   * A refused rename (Windows, a file held open) writes in place as before rather than losing
+   * the save.
+   */
+  private async writeDocument(path: string, text: string): Promise<void> {
+    const fs = await this.fs();
+    const opts = await this.base();
+    const temp = `${path}${TEMP_SUFFIX}`;
+    await fs.writeTextFile(temp, text, opts);
+    try {
+      await fs.rename(temp, path, { oldPathBaseDir: opts.baseDir, newPathBaseDir: opts.baseDir });
+    } catch {
+      await fs.writeTextFile(path, text, opts);
+      await fs.remove(temp, opts).catch(() => undefined);
+    }
   }
 
   /**
    * Rename a saved document — `worksheet.name`, never the printed `title`, and through
    * the document rather than the index row, which the next autosave would overwrite.
    */
-  async rename(id: string, name: string): Promise<void> {
-    const worksheet = await this.load(id);
-    if (!worksheet) return;
-    await this.save({ ...worksheet, name, updatedAt: new Date().toISOString() });
+  rename(id: string, name: string): Promise<void> {
+    return this.exclusive(async () => {
+      const worksheet = await this.load(id);
+      if (!worksheet) return;
+      await this.writeNow({ ...worksheet, name, updatedAt: new Date().toISOString() });
+    });
   }
 
   /** Delete the live document for good. A trashed copy is a separate file, left alone. */
-  async remove(id: string): Promise<void> {
+  remove(id: string): Promise<void> {
+    return this.exclusive(() => this.removeNow(id));
+  }
+
+  private async removeNow(id: string): Promise<void> {
     const fs = await this.fs();
     const opts = await this.base();
-    const summaries = await this.list();
+    const summaries = await this.listNow();
     try {
       if (await fs.exists(docPath(id), opts)) await fs.remove(docPath(id), opts);
     } catch {
@@ -476,7 +594,11 @@ export class FileWorksheetStore implements WorksheetStore {
     }
   }
 
-  async writeFolders(state: FolderState): Promise<void> {
+  writeFolders(state: FolderState): Promise<void> {
+    return this.exclusive(() => this.writeFoldersNow(state));
+  }
+
+  private async writeFoldersNow(state: FolderState): Promise<void> {
     const fs = await this.fs();
     const opts = await this.base();
     if (isEmptyFolders(state) && !state.__unknown) {
@@ -492,7 +614,7 @@ export class FileWorksheetStore implements WorksheetStore {
     try {
       const state = await this.readFolders();
       const next = recipe(state);
-      if (next !== state) await this.writeFolders(next);
+      if (next !== state) await this.writeFoldersNow(next);
     } catch {
       // Filing only: a stale assignment names a document that no longer lists.
     }
@@ -560,14 +682,18 @@ export class FileWorksheetStore implements WorksheetStore {
    * Row, then file, then index: interrupted after the row, `listTrash` drops a row whose
    * file never arrived; after the move, the dangling index row is dropped on open.
    */
-  async trash(id: string): Promise<void> {
+  trash(id: string): Promise<void> {
+    return this.exclusive(() => this.trashNow(id));
+  }
+
+  private async trashNow(id: string): Promise<void> {
     const fs = await this.fs();
     const opts = await this.base();
     if (!(await fs.exists(docPath(id), opts))) {
-      await this.remove(id);
+      await this.removeNow(id);
       return;
     }
-    const live = await this.list();
+    const live = await this.listNow();
     const summary =
       live.find((entry) => entry.id === id) ??
       (await this.load(id).then((worksheet) => worksheet && summarize(worksheet))) ??
@@ -579,29 +705,29 @@ export class FileWorksheetStore implements WorksheetStore {
   }
 
   /** Rows whose file is gone are dropped; expired ones are deleted here — no timer. */
-  async listTrash(): Promise<TrashedSummary[]> {
-    try {
-      const fs = await this.fs();
-      const opts = await this.base();
-      const rows = await this.trashRows();
-      const present: TrashedSummary[] = [];
-      for (const row of rows) {
-        if (await fs.exists(trashPath(row.id), opts)) present.push(row);
-      }
-      const { kept, expired, changed } = settleTrash(present, this.now());
-      for (const row of expired) {
-        try {
-          await fs.remove(trashPath(row.id), opts);
-        } catch {
-          // Already gone.
-        }
-      }
-      await this.forgetUnlessLive(expired.map((row) => row.id));
-      if (changed || present.length !== rows.length) await this.writeTrashIndex(kept);
-      return kept;
-    } catch {
-      return [];
+  listTrash(options?: ListOptions): Promise<TrashedSummary[]> {
+    return this.exclusive(() => (options?.strict ? this.listTrashNow() : this.listTrashNow().catch(() => [])));
+  }
+
+  private async listTrashNow(): Promise<TrashedSummary[]> {
+    const fs = await this.fs();
+    const opts = await this.base();
+    const rows = await this.trashRows();
+    const present: TrashedSummary[] = [];
+    for (const row of rows) {
+      if (await fs.exists(trashPath(row.id), opts)) present.push(row);
     }
+    const { kept, expired, changed } = settleTrash(present, this.now());
+    for (const row of expired) {
+      try {
+        await fs.remove(trashPath(row.id), opts);
+      } catch {
+        // Already gone.
+      }
+    }
+    await this.forgetUnlessLive(expired.map((row) => row.id));
+    if (changed || present.length !== rows.length) await this.writeTrashIndex(kept);
+    return kept;
   }
 
   /**
@@ -609,7 +735,11 @@ export class FileWorksheetStore implements WorksheetStore {
    * older build re-imported it). Then it comes back beside that one under a new id —
    * a restore never overwrites.
    */
-  async restore(id: string): Promise<string | undefined> {
+  restore(id: string): Promise<string | undefined> {
+    return this.exclusive(() => this.restoreNow(id));
+  }
+
+  private async restoreNow(id: string): Promise<string | undefined> {
     const fs = await this.fs();
     const opts = await this.base();
     const rows = await this.trashRows();
@@ -619,11 +749,11 @@ export class FileWorksheetStore implements WorksheetStore {
       if (row) await this.writeTrashIndex(rest);
       return undefined;
     }
-    const live = await this.list();
+    const live = await this.listNow();
     if (live.some((entry) => entry.id === id) || (await fs.exists(docPath(id), opts))) {
       const worksheet = parseWorksheet(await fs.readTextFile(trashPath(id), opts));
       const copyId = newId();
-      await this.save({ ...worksheet, id: copyId });
+      await this.writeNow({ ...worksheet, id: copyId });
       await this.editFolders((state) => copyAssignment(state, id, copyId));
       await fs.remove(trashPath(id), opts);
       await this.writeTrashIndex(rest);
@@ -642,16 +772,18 @@ export class FileWorksheetStore implements WorksheetStore {
     return id;
   }
 
-  async purge(id: string): Promise<void> {
-    const fs = await this.fs();
-    const opts = await this.base();
-    try {
-      if (await fs.exists(trashPath(id), opts)) await fs.remove(trashPath(id), opts);
-    } catch {
-      // Already gone; the row still has to go.
-    }
-    await this.writeTrashIndex((await this.trashRows()).filter((row) => row.id !== id));
-    await this.forgetUnlessLive([id]);
+  purge(id: string): Promise<void> {
+    return this.exclusive(async () => {
+      const fs = await this.fs();
+      const opts = await this.base();
+      try {
+        if (await fs.exists(trashPath(id), opts)) await fs.remove(trashPath(id), opts);
+      } catch {
+        // Already gone; the row still has to go.
+      }
+      await this.writeTrashIndex((await this.trashRows()).filter((row) => row.id !== id));
+      await this.forgetUnlessLive([id]);
+    });
   }
 
   /** Purged from Trash: forget the folder, unless the same id is also live. */
@@ -666,12 +798,14 @@ export class FileWorksheetStore implements WorksheetStore {
     await this.forgetFolders(gone);
   }
 
-  async emptyTrash(): Promise<void> {
-    const trashed = (await this.trashRows().catch(() => [] as TrashedSummary[])).map((r) => r.id);
-    await this.clearTrashDir();
-    await this.forgetUnlessLive(trashed);
-    const fs = await this.fs();
-    if (await fs.exists(TRASH_DIR, await this.base())) await this.writeTrashIndex([]);
+  emptyTrash(): Promise<void> {
+    return this.exclusive(async () => {
+      const trashed = (await this.trashRows().catch(() => [] as TrashedSummary[])).map((r) => r.id);
+      await this.clearTrashDir();
+      await this.forgetUnlessLive(trashed);
+      const fs = await this.fs();
+      if (await fs.exists(TRASH_DIR, await this.base())) await this.writeTrashIndex([]);
+    });
   }
 
   /** Every trashed file and the Trash index; anything else in there is not ours. */
@@ -693,11 +827,14 @@ export class FileWorksheetStore implements WorksheetStore {
   /**
    * Forget every saved document — only this app's own worksheets directory, never the
    * wider app data tree, which other things (window state, settings) also live in.
-   * Trash, folders, the 題型 registry and saved graphs included.
+   * Trash, folders, the 題型 registry and saved graphs included. Queued, so a save already
+   * writing (it spans many awaits) finishes first and cannot land after it.
    */
-  async clear(): Promise<void> {
-    // Unlike `localStorage`, a file save spans many awaits and can straddle a clear.
-    await Promise.allSettled(this.saving);
+  clear(): Promise<void> {
+    return this.exclusive(() => this.clearNow());
+  }
+
+  private async clearNow(): Promise<void> {
     const fs = await this.fs();
     const opts = await this.base();
     await this.clearTrashDir();
@@ -712,7 +849,8 @@ export class FileWorksheetStore implements WorksheetStore {
     if (!(await fs.exists(DIR, opts))) return;
     for (const entry of await fs.readDir(DIR, opts)) {
       if (!entry.name) continue;
-      if (!entry.name.endsWith(SUFFIX) && entry.name !== 'index.json') continue;
+      // A paper's temp file too: a crash between its write and rename leaves one, holding the paper.
+      if (!entry.name.endsWith(SUFFIX) && !entry.name.endsWith(`${SUFFIX}${TEMP_SUFFIX}`) && entry.name !== 'index.json') continue;
       try {
         await fs.remove(`${DIR}/${entry.name}`, opts);
       } catch {

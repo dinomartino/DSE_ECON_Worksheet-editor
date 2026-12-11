@@ -15,6 +15,7 @@ import {
   label,
   newId,
   onCurve,
+  shiftArrow,
   shiftOf,
   span,
   sub,
@@ -61,7 +62,7 @@ function adShift(): Diagram {
     macro({
       curves: [ad0, ad1, sras],
       points: [e0, e1],
-      arrows: [arrow([0.2, 0.72], [0.36, 0.72])],
+      arrows: [shiftArrow(ad0, ad1, [0.19, 0.72], [0.35, 0.72])],
       spans: axisArrows(e0, e1),
     }),
   );
@@ -72,7 +73,7 @@ function srasShift(): Diagram {
   const base: Pair[] = [[0.24, 0.14], [0.86, 0.8]];
   const s0 = curve(base, sub('SRAS', '0'));
   // SRAS₁'s name sits left of its end, so the two names never meet at the top.
-  const s1 = shiftOf(s0, -0.2, 0, sub('SRAS', '1'), { labelOffset: { x: -0.19, y: -0.01 } });
+  const s1 = shiftOf(s0, -0.2, 0, sub('SRAS', '1'), { labelOffset: { x: -0.22, y: -0.01 } });
   const e0 = eq(ad, s0, '0', Y);
   const e1 = eq(ad, s1, '1', Y);
   const y = 0.6;
@@ -80,7 +81,7 @@ function srasShift(): Diagram {
     macro({
       curves: [ad, s0, s1],
       points: [e0, e1],
-      arrows: [arrow([xAt(s0, y) - 0.03, y], [xAt(s1, y) + 0.03, y])],
+      arrows: [shiftArrow(s0, s1, [xAt(s0, y) - 0.03, y], [xAt(s1, y) + 0.03, y])],
       spans: axisArrows(e0, e1),
     }),
   );
@@ -91,14 +92,15 @@ function adSrasLeft(): Diagram {
   const ad0 = curve([[0.2, 0.84], [0.9, 0.2]], sub('AD', '0'));
   const ad1 = shiftOf(ad0, -0.16, 0, sub('AD', '1'));
   const s0 = curve([[0.3, 0.14], [0.9, 0.78]], sub('SRAS', '0'));
-  const s1 = shiftOf(s0, -0.16, 0, sub('SRAS', '1'), { labelOffset: { x: -0.19, y: -0.01 } });
-  const e0 = eq(ad0, s0, '0', Y);
+  const s1 = shiftOf(s0, -0.16, 0, sub('SRAS', '1'), { labelOffset: { x: -0.22, y: -0.01 } });
+  // Y ticks only: the price level is indeterminate, so neither equilibrium names a P.
+  const e0 = eq(ad0, s0, '0', { p: '', q: 'Y' });
   const e1 = eq(ad1, s1, '1', { p: '', q: 'Y' });
   return finish(
     macro({
       curves: [ad0, ad1, s0, s1],
       points: [e0, e1],
-      arrows: [arrow([0.34, 0.72], [0.2, 0.72]), arrow([0.84, 0.66], [0.69, 0.66])],
+      arrows: [shiftArrow(ad0, ad1, [0.33, 0.72], [0.17, 0.72]), shiftArrow(s0, s1, [0.78, 0.66], [0.63, 0.66])],
       spans: axisArrows(e0, e1, ['x']),
       labels: [label(0.04, 0.95, bi('Y falls; P may rise or fall', 'Y 下降；P 可升可跌'), { align: 'left' })],
     }),
@@ -126,7 +128,7 @@ function gap(kind: 'deflationary' | 'inflationary'): Diagram {
   const full = deflation ? 0.72 : 0.3;
   const l = lras(full);
   const e0 = eq(ad, sras, '0', Y);
-  const text = deflation ? bi('deflationary\ngap', '通縮缺口') : bi('inflationary\ngap', '通脹缺口');
+  const text = deflation ? bi('deflationary\ngap', '通縮差距') : bi('inflationary\ngap', '通脹差距');
   const onLras: DiagramAnchorRef = { on: l.id, y: 0 };
   return finish(
     macro({
@@ -146,7 +148,7 @@ function gapNarrows(): Diagram {
   const full = 0.74;
   const l = lras(full);
   // AD₀ is named at its top, so its name stays clear of the gap arrows below.
-  const ad0 = curve([[0.04, 0.7], [0.6, 0.176]], sub('AD', '0'), { labelAt: 'start', labelOffset: { x: 0.07, y: 0.03 } });
+  const ad0 = curve([[0.04, 0.7], [0.6, 0.176]], sub('AD', '0'), { labelAt: 'start', labelOffset: { x: 0.13, y: 0.03 } });
   const ad1 = shiftOf(ad0, 0.18, 0, sub('AD', '1'));
   const sras = curve([[0.08, 0.2], [0.52, 0.74]], sym('SRAS'));
   const e0 = eq(ad0, sras, '0', Y);
@@ -158,10 +160,10 @@ function gapNarrows(): Diagram {
       x: { title: AXIS.realOutput, ticks: [yf(full)] },
       curves: [ad0, ad1, sras, l],
       points: [e0, e1],
-      arrows: [arrow([0.16, 0.66], [0.32, 0.66])],
+      arrows: [shiftArrow(ad0, ad1, [0.1, 0.66], [0.25, 0.66])],
       spans: [
-        span(at(e0), yf0, 'doubleArrow', { along: 'x', offset: 0.12, label: subBi('gap', '缺口', '0') }),
-        span(at(e1), yf0, 'doubleArrow', { along: 'x', label: subBi('gap', '缺口', '1') }),
+        span(at(e0), yf0, 'doubleArrow', { along: 'x', offset: 0.12, label: subBi('gap', '差距', '0') }),
+        span(at(e1), yf0, 'doubleArrow', { along: 'x', label: subBi('gap', '差距', '1') }),
       ],
     }),
   );
@@ -204,22 +206,24 @@ function shockRecovery(): Diagram {
   const target = onCurve(ad, full);
   const k = 0.9722;
   // SRAS₀ through AD ∩ LRAS, so E₀ is the long-run equilibrium; SRAS₁ is it shifted
-  // left, its name moved left of its end so the two never meet.
+  // left, named at its end as SRAS₀ is (left of its end, the name would sit on LRAS);
+  // shifted far enough that the name ends clear of SRAS₀'s line.
   const s0 = curve(through(target, k, 0.12, 0.8), sub('SRAS', '0'));
-  const s1 = shiftOf(s0, -0.2, 0, sub('SRAS', '1'), { labelOffset: { x: -0.19, y: -0.01 } });
+  const s1 = shiftOf(s0, -0.25, 0, sub('SRAS', '1'));
   const e0 = eq(ad, s0, '0', { p: 'P', q: '' });
   const e1 = eq(ad, s1, '1', Y);
-  // Both arrows below the equilibria, where the two SRAS lines run clear of labels.
-  const hi = 0.36;
-  const lo = 0.24;
+  // Arrow 1 low, where both SRAS lines are left of Y₁'s drop (higher, it crosses it);
+  // arrow 2 high, right of LRAS, where the two lines run clear of everything else.
+  const lo = 0.28;
+  const hi = 0.7;
   return finish(
     macro({
       x: { title: AXIS.realOutput, ticks: [yf(full)] },
       curves: [ad, s0, s1, l],
       points: [e0, e1],
       arrows: [
-        arrow([xAt(s0, hi) - 0.02, hi], [xAt(s1, hi) + 0.02, hi], { label: sym('1'), labelOffset: { x: 0.03, y: 0 } }),
-        arrow([xAt(s1, lo) + 0.02, lo], [xAt(s0, lo) - 0.02, lo], { label: sym('2') }),
+        shiftArrow(s0, s1, [xAt(s0, lo) - 0.02, lo], [xAt(s1, lo) + 0.02, lo], { label: sym('1'), labelOffset: { x: 0.03, y: 0 } }),
+        arrow([xAt(s1, hi) + 0.02, hi], [xAt(s0, hi) - 0.02, hi], { label: sym('2'), labelOffset: { x: 0.025, y: 0 } }),
       ],
     }),
   );
@@ -238,7 +242,7 @@ function adShiftAtCapacity(): Diagram {
       x: { title: AXIS.realOutput, ticks: [yf(full)] },
       curves: [ad0, ad1, l],
       points: [e0, e1],
-      arrows: [arrow([0.17, 0.72], [0.32, 0.72])],
+      arrows: [shiftArrow(ad0, ad1, [0.16, 0.72], [0.31, 0.72])],
       spans: axisArrows(e0, e1, ['y']),
     }),
   );
@@ -258,7 +262,7 @@ function lrasGrowth(): Diagram {
     macro({
       curves: [ad0, ad1, l0, l1],
       points: [e0, e1],
-      arrows: [arrow([0.35, 0.86], [0.59, 0.86]), arrow([0.365, y], [0.555, y])],
+      arrows: [shiftArrow(l0, l1, [0.35, 0.86], [0.59, 0.86]), shiftArrow(ad0, ad1, [0.365, y], [0.555, y])],
       spans: axisArrows(e0, e1),
     }),
   );
@@ -277,14 +281,15 @@ function moneySupplyShift(): Diagram {
     moneyAxes({
       curves: [ms0, ms1, md],
       points: [e0, e1],
-      arrows: [arrow([0.41, 0.82], [0.57, 0.82])],
+      arrows: [shiftArrow(ms0, ms1, [0.41, 0.82], [0.57, 0.82])],
       spans: axisArrows(e0, e1, ['y']),
     }),
   );
 }
 
 function moneyDemandShift(): Diagram {
-  const base: Pair[] = [[0.06, 0.68], [0.8, 0.1]];
+  // Ends above the axis, so Md₁'s name clears the axis title.
+  const base: Pair[] = [[0.06, 0.68], [0.7, 0.18]];
   const ms = upright(0.5, sym('Ms'), 0.9);
   const md0 = curve(base, sub('Md', '0'));
   const md1 = shiftOf(md0, 0.2, 0, sub('Md', '1'));
@@ -295,7 +300,7 @@ function moneyDemandShift(): Diagram {
     moneyAxes({
       curves: [ms, md0, md1],
       points: [e0, e1],
-      arrows: [arrow([xAt(md0, y) + 0.03, y], [xAt(md1, y) - 0.03, y])],
+      arrows: [shiftArrow(md0, md1, [xAt(md0, y) + 0.03, y], [xAt(md1, y) - 0.03, y])],
       spans: axisArrows(e0, e1, ['y']),
     }),
   );
@@ -315,7 +320,7 @@ function moneyRateChange(): Diagram {
     moneyAxes({
       curves: [ms0, ms1, md],
       points: [e0, e1],
-      arrows: [arrow([0.57, 0.84], [0.41, 0.84])],
+      arrows: [shiftArrow(ms0, ms1, [0.57, 0.84], [0.41, 0.84])],
       spans: [
         ...axisArrows(e0, e1, ['y']),
         // Beside Md (left of E₀ → E₁), pointing the way the point moves.
@@ -351,35 +356,35 @@ export const MACRO_TEMPLATES: DiagramTemplate[] = [
   {
     id: 'deflationary-gap',
     group: 'macro',
-    name: bi('Deflationary gap', '通縮缺口'),
-    hint: bi('Equilibrium left of LRAS at Yf; the gap marked on the axis.', '均衡點在 Yf 的 LRAS 左方，缺口標於軸上。'),
+    name: bi('Deflationary gap', '通縮差距'),
+    hint: bi('Equilibrium left of LRAS at Yf; the gap marked on the axis.', '均衡點在 Yf 的 LRAS 左方，差距標於軸上。'),
     build: () => gap('deflationary'),
   },
   {
     id: 'inflationary-gap',
     group: 'macro',
-    name: bi('Inflationary gap', '通脹缺口'),
-    hint: bi('Equilibrium right of LRAS at Yf; the gap marked on the axis.', '均衡點在 Yf 的 LRAS 右方，缺口標於軸上。'),
+    name: bi('Inflationary gap', '通脹差距'),
+    hint: bi('Equilibrium right of LRAS at Yf; the gap marked on the axis.', '均衡點在 Yf 的 LRAS 右方，差距標於軸上。'),
     build: () => gap('inflationary'),
   },
   {
     id: 'gap-narrows',
     group: 'macro',
-    name: bi('Gap narrows: gap₀ and gap₁', '缺口收窄：缺口₀ 及缺口₁'),
-    hint: bi('AD₀ → AD₁ toward Yf: the new gap is visibly narrower.', 'AD₀ → AD₁ 趨向 Yf：新缺口明顯較窄。'),
+    name: bi('Gap narrows: gap₀ and gap₁', '差距收窄：差距₀ 及差距₁'),
+    hint: bi('AD₀ → AD₁ toward Yf: the new gap is visibly narrower.', 'AD₀ → AD₁ 趨向 Yf：新差距明顯較窄。'),
     build: gapNarrows,
   },
   {
     id: 'self-adjustment',
     group: 'macro',
     name: bi('Long-run self-adjustment', '長期自我調節'),
-    hint: bi('SRAS shifts right to close the gap; AD does not move.', 'SRAS 右移收窄缺口；AD 不變。'),
+    hint: bi('SRAS shifts right to close the gap; AD does not move.', 'SRAS 右移收窄差距；AD 不變。'),
     build: () => selfAdjust('deflationary'),
   },
   {
     id: 'self-adjustment-inflationary',
     group: 'macro',
-    name: bi('Self-adjustment: inflationary gap', '自我調節：通脹缺口'),
+    name: bi('Self-adjustment: inflationary gap', '自我調節：通脹差距'),
     hint: bi('SRAS shifts left back to Yf; P rises, AD does not move.', 'SRAS 左移回到 Yf；價格上升，AD 不變。'),
     build: () => selfAdjust('inflationary'),
   },

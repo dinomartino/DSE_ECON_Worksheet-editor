@@ -1,14 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAiRun, type ReviewOutcome } from '@/assist/runStore';
+import { hasItems, useAiRun, type ReviewOutcome } from '@/assist/runStore';
 import type { ReviewItem, ReviewTone } from '@/assist/types';
 import { scrollPageTo } from '@/components/editor/panelRows';
 import { useMessages } from '@/i18n/language';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { BarButton, ErrorBody, RunningBody, Sparkle } from './barParts';
+import { COVERAGE_MESSAGES } from './coverageReport.messages';
+import { CoverageReportDialog } from './CoverageReportDialog';
 import { ItemCard } from './ItemCard';
 import { AI_UI_MESSAGES } from './messages';
+import { watchOtherAiTools } from './oneReview';
 import { markTones, pageTextFor, useMarkClicks, usePageMarks } from './pageMarks';
 
 const NOTHING_DISMISS_MS = 4000;
@@ -51,8 +55,13 @@ export function AiBar() {
     else run.dismiss();
   }, [worksheet.id]);
 
+  // One AI review at a time: Draft / Modify / Rewrite / Draft an LQ opened from any door ends it (k-0809).
+  useEffect(() => watchOtherAiTools(), []);
+
   const review = phase.kind === 'review' ? phase : null;
-  const items = review && review.outcome.kind !== 'nothing' ? review.outcome.items : NO_ITEMS;
+  // A report opens by itself when its run ends; Close keeps the bar, so it can be reopened.
+  const [reportClosedFor, setReportClosedFor] = useState<number | null>(null);
+  const items = review && hasItems(review.outcome) ? review.outcome.items : NO_ITEMS;
   const current = review ? items[review.index] : undefined;
   const cardOpen = review !== null && cardFor === review.runId;
   const setCardOpen = useCallback((on: boolean) => {
@@ -74,17 +83,31 @@ export function AiBar() {
     (index: number) => {
       const run = useAiRun.getState();
       run.goTo(index);
-      const now = run.phase.kind === 'review' && run.phase.outcome.kind !== 'nothing' ? run.phase.outcome.items : [];
+      const now = run.phase.kind === 'review' && hasItems(run.phase.outcome) ? run.phase.outcome.items : [];
       setCardOpen(true);
       reveal(now[index]);
     },
     [setCardOpen],
   );
 
+  // A comparison to read (Regenerate explanation) opens its first card as the run ends: once
+  // per run, set while rendering (React's "adjusting state on a prop change"), then shown.
+  const firstFor = review?.outcome.kind === 'findings' && review.outcome.openFirst ? review.runId : null;
+  const [openedFirst, setOpenedFirst] = useState<number | null>(null);
+  if (firstFor !== null && openedFirst !== firstFor) {
+    setOpenedFirst(firstFor);
+    setCardFor(firstFor);
+  }
+  useEffect(() => {
+    // Once per run, read from the store: a card's action replaces the items, not the run.
+    const now = useAiRun.getState().phase;
+    if (firstFor !== null && now.kind === 'review' && hasItems(now.outcome)) reveal(now.outcome.items[0]);
+  }, [firstFor]);
+
   const walk = useCallback(
     (step: 1 | -1) => {
       const now = useAiRun.getState().phase;
-      if (now.kind !== 'review' || now.outcome.kind === 'nothing' || now.outcome.items.length === 0) return;
+      if (now.kind !== 'review' || !hasItems(now.outcome) || now.outcome.items.length === 0) return;
       const count = now.outcome.items.length;
       open(cardOpen ? (now.index + step + count) % count : now.index);
     },
@@ -108,6 +131,9 @@ export function AiBar() {
 
   return (
     <>
+      {review?.outcome.kind === 'report' && reportClosedFor !== review.runId && (
+        <CoverageReportDialog key={review.runId} record={review.outcome.record} onClose={() => setReportClosedFor(review.runId)} />
+      )}
       {cardOpen && current && (
         <ItemCard
           item={current}
@@ -118,10 +144,10 @@ export function AiBar() {
           onClose={() => setCardOpen(false)}
         />
       )}
-      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-[400px] z-[45] flex justify-center px-4">
+      <div data-print-hide className="pointer-events-none fixed bottom-16 left-[76px] right-(--side-panel-w,400px) z-[45] flex justify-center px-4 max-sm:left-2 max-sm:right-2 max-sm:px-0">
         <div
           role={phase.kind === 'error' ? 'alert' : 'status'}
-          aria-label={m.ai}
+          aria-label={OWN_KEY_AI_ENABLED ? m.ai : m.checksMenu}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || phase.kind === 'running') return;
             event.stopPropagation();
@@ -139,6 +165,7 @@ export function AiBar() {
               undoLive={review.outcome.kind === 'inserted' && worksheet !== null && !!review.outcome.undo?.live()}
               onChip={(tone) => open(items.findIndex((item) => item.tone === tone))}
               onWalk={walk}
+              onReport={() => setReportClosedFor(null)}
             />
           )}
         </div>
@@ -154,6 +181,7 @@ function ReviewBody({
   undoLive,
   onChip,
   onWalk,
+  onReport,
 }: {
   outcome: ReviewOutcome;
   items: readonly ReviewItem[];
@@ -161,15 +189,19 @@ function ReviewBody({
   undoLive: boolean;
   onChip(tone: ReviewTone): void;
   onWalk(step: 1 | -1): void;
+  onReport(): void;
 }) {
   const m = useMessages(AI_UI_MESSAGES);
+  const c = useMessages(COVERAGE_MESSAGES);
   const run = useAiRun.getState();
   const tones = (['look', 'failed', 'finding'] as const).flatMap((tone) => {
     const n = items.filter((item) => item.tone === tone && !item.resolved).length;
     return n > 0 ? [{ tone, n }] : [];
   });
   let actions: ReactNode = null;
-  if (outcome.kind === 'inserted') {
+  if (outcome.kind === 'report') {
+    actions = <BarButton primary onClick={onReport}>{c.openReport}</BarButton>;
+  } else if (outcome.kind === 'inserted') {
     actions = undoLive && <BarButton onClick={run.undoAll}>{m.undoAll}</BarButton>;
   } else if (outcome.kind === 'findings' && outcome.applyAll) {
     const applyAll = outcome.applyAll;
@@ -210,8 +242,8 @@ function ReviewBody({
       )}
       {actions}
       {outcome.kind !== 'nothing' && (
-        <BarButton primary={!(outcome.kind === 'findings' && outcome.applyAll)} onClick={run.dismiss}>
-          {m.done}
+        <BarButton primary={!(outcome.kind === 'findings' && outcome.applyAll) && outcome.kind !== 'report'} onClick={run.dismiss}>
+          {outcome.kind === 'findings' && outcome.dismissLabel ? outcome.dismissLabel : m.done}
         </BarButton>
       )}
     </>

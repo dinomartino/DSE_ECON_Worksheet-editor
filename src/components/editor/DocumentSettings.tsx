@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { TopicScopeSetting } from '@/components/topicScope/TopicScopeSetting';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogTabs, Field } from '@/components/ui/Dialog';
 import { Button, CheckField, GroupHeader, NumberField, Segmented, SelectField } from '@/components/ui';
 import {
@@ -11,6 +12,9 @@ import {
   HEADER_FOOTER_PRESETS,
 } from '@/model/bands';
 import { FONT_PRESETS } from '@/model/factories';
+import { BODY_TEXT_SIZES, bodyTextSizeOf, DEFAULT_BODY_TEXT_SIZE, withBodyTextSize, withJustifyText } from '@/model/fonts';
+import { DEFAULT_LINE_SPACING, LINE_SPACINGS, lineSpacingOf, withLineSpacing } from '@/model/lineSpacing';
+import { ANSWER_COLOUR_CHOICES, answerColourOf, withAnswerColour } from '@/model/answerColour';
 import {
   bandsHeight,
   bandsOverflow,
@@ -28,7 +32,7 @@ import {
 } from '@/model/page';
 import { isQabDocument } from '@/model/pageFurniture';
 import { documentShape } from '@/model/documentShape';
-import { listQuestionTypes, requireQuestionType } from '@/registry';
+import { listQuestionTypes } from '@/registry';
 import { bi, emptyBiText, plain } from '@/model/text';
 import { academicYear, type CoverPaperStyle } from '@/model/cover';
 import {
@@ -43,6 +47,7 @@ import { cleanClasses, commitClassInput, isIsoDate } from '@/model/classes';
 import { cohortLabel } from '@/library/cohort';
 import { paperClasses } from '@/library/tabFilters';
 import type { Band, HeaderFooter, LanguageMode, PageMargins, PaperSize, PaperTarget } from '@/model/types';
+import type { SetupTab } from './editorRequests';
 import type { AnyQuestionTypeDefinition } from '@/registry/types';
 import { useWorksheetStore, type BandScope } from '@/store/worksheetStore';
 import { BandPreview, BandPresetCard } from './BandPreview';
@@ -50,8 +55,16 @@ import { BiTextField } from './BiTextField';
 import { CloseIcon } from '@/components/ui/icons';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { DOCUMENT_SETTINGS_MESSAGES, MARGIN_PRESET_KEYS } from './DocumentSettings.messages';
+import { BetweenQuestionsField } from './BetweenQuestionsField';
+import { StartEveryQuestionField } from './StartEveryQuestionField';
+import { QuestionSourcesField } from './QuestionSourcesField';
+import { WatermarkField } from '@/components/watermark/WatermarkField';
+import { CoverWatermarkField } from '@/components/watermark/CoverWatermarkField';
+import { OptionLayoutField } from './OptionLayoutField';
+import { BalanceKeyField } from '@/components/balanceKey/BalanceKeyField';
 import type { Messages as MessagesOf } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
+import { isImeKeydown } from '@/components/ui/ime';
 
 /**
  * Everything decided once per document, in one dialog.
@@ -70,8 +83,11 @@ import type { UiLanguage } from '@/settings/language';
  * all has no visual representation there and so lives in a panel.
  */
 
-/** `furniture` is the header & footer tab, which also holds page 1's title. */
-type Tab = 'document' | 'page' | 'furniture' | 'cover';
+/**
+ * `furniture` is the header & footer tab, which also holds page 1's title; `plan` is Paper
+ * plan (k-0760), what the paper is for rather than how it prints.
+ */
+type Tab = SetupTab;
 
 /** Top/bottom before left/right — the order Word and every print dialog state them in. */
 const MARGIN_EDGES: Array<{
@@ -207,17 +223,164 @@ function DocumentTab() {
         />
       </Field>
 
+      <TextSizeField />
+
+      <LineSpacingField />
+
+      <AnswerColourField />
+
+      <OptionLayoutField />
+
+      <BalanceKeyField />
+
       <VersionsField />
-
-      <TargetField />
-
-      <BankField />
 
       {/* Section headings are typed on the page, not here.
           A section is a heading in the flow now, so it has a visual representation to
           click — which is the rule for what belongs on the paper rather than in a panel
           (§"the preview is the editor"). This list edited headings by index while the
           page showed them in place, giving two ways to change one thing. */}
+    </div>
+  );
+}
+
+/**
+ * Paper plan (k-0760, u-gjrl): what the paper is meant to cover, what it aims for, and who sat
+ * it. None of it prints; it feeds the checks, the toolbar summary and the question bank. Moved
+ * out of the Worksheet tab, which is about how the paper looks.
+ */
+function PlanTab() {
+  return (
+    <div className="space-y-5">
+      <TopicScopeSetting />
+      <TargetField />
+      <BankField />
+    </div>
+  );
+}
+
+/**
+ * The document's body size (`Worksheet.baseFontSize`): 10, 11 or 12pt, one undo step.
+ * A size outside the three (none is made today) is shown as its own choice rather than
+ * leaving the control with nothing selected.
+ */
+function TextSizeField() {
+  const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const size = useWorksheetStore((s) => bodyTextSizeOf(s.worksheet));
+  const commit = useWorksheetStore((s) => s.commit);
+  const sizes: number[] = [...BODY_TEXT_SIZES];
+  if (!sizes.includes(size)) sizes.push(size);
+  sizes.sort((a, b) => a - b);
+
+  return (
+    <Field label={m.textSize} hint={m.textSizeHint}>
+      <Segmented<string>
+        label={m.textSize}
+        value={String(size)}
+        onChange={(value) => commit((draft) => withBodyTextSize(draft, Number(value)))}
+        options={sizes.map((pt) => ({
+          value: String(pt),
+          label: m.textSizeOption(pt),
+          title: pt === DEFAULT_BODY_TEXT_SIZE ? m.textSizeDefault(pt) : m.textSizeOption(pt),
+        }))}
+      />
+      <JustifyTextField />
+    </Field>
+  );
+}
+
+/**
+ * The document's line spacing (`Worksheet.lineSpacing`, k-0468): Word's Single, 1.15, 1.5
+ * and Double, one undo step. A stored value outside the four (none is made today) is
+ * shown as its own choice rather than leaving the control with nothing selected.
+ */
+function LineSpacingField() {
+  const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const spacing = useWorksheetStore((s) => lineSpacingOf(s.worksheet));
+  const commit = useWorksheetStore((s) => s.commit);
+  const choices: number[] = [...LINE_SPACINGS];
+  if (!choices.includes(spacing)) choices.push(spacing);
+  choices.sort((a, b) => a - b);
+  const label = (times: number) =>
+    times === DEFAULT_LINE_SPACING ? m.lineSpacingSingle : times === 2 ? m.lineSpacingDouble : String(times);
+
+  return (
+    <Field label={m.lineSpacing} hint={m.lineSpacingHint}>
+      <Segmented<string>
+        label={m.lineSpacing}
+        value={String(spacing)}
+        onChange={(value) => commit((draft) => withLineSpacing(draft, Number(value)))}
+        options={choices.map((times) => ({
+          value: String(times),
+          label: label(times),
+          title: times === DEFAULT_LINE_SPACING ? m.lineSpacingDefault : m.lineSpacingOption(String(times)),
+        }))}
+      />
+    </Field>
+  );
+}
+
+/**
+ * `Worksheet.answerColor` (u-7vm4): the colour model answers and marking schemes print in,
+ * on the page, in the Marking scheme view and in Word. A row of swatches plus the system
+ * colour picker for any other; one undo step each.
+ */
+function AnswerColourField() {
+  const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const colour = useWorksheetStore((s) => answerColourOf(s.worksheet));
+  const commit = useWorksheetStore((s) => s.commit);
+  // The picker sends a colour per step of a drag: they share one undo, as keystrokes do.
+  const set = (next: string, picking?: boolean) =>
+    commit((draft) => withAnswerColour(draft, next), picking ? 'answerColour' : undefined);
+  const name = (hex: (typeof ANSWER_COLOUR_CHOICES)[number]) => m[`colour_${hex}`];
+  const custom = !(ANSWER_COLOUR_CHOICES as readonly string[]).includes(colour);
+  return (
+    <Field label={m.answerColour} hint={m.answerColourHint}>
+      <div role="radiogroup" aria-label={m.answerColour} className="flex flex-wrap items-center gap-1.5" data-answer-colour={colour}>
+        {ANSWER_COLOUR_CHOICES.map((hex) => (
+          <button
+            key={hex}
+            type="button"
+            role="radio"
+            aria-checked={colour === hex}
+            aria-label={name(hex)}
+            title={name(hex)}
+            onClick={() => set(hex)}
+            className={`h-8 w-8 rounded-md border transition-[transform,box-shadow] duration-150 ease-out-soft active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              colour === hex ? 'border-ink ring-2 ring-accent ring-offset-1' : 'border-line hover:scale-105'
+            }`}
+            style={{ background: `#${hex}` }}
+          />
+        ))}
+        <label
+          title={m.answerColourOther}
+          className={`relative flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[12px] text-ink-muted focus-within:ring-2 focus-within:ring-accent ${
+            custom ? 'border-ink ring-2 ring-accent ring-offset-1' : 'border-line'
+          }`}
+        >
+          <span aria-hidden className="h-4 w-4 rounded-sm border border-line" style={{ background: `#${colour}` }} />
+          {m.answerColourOther}
+          <input
+            type="color"
+            value={`#${colour.toLowerCase()}`}
+            onChange={(event) => set(event.target.value, true)}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+    </Field>
+  );
+}
+
+/** `Worksheet.justifyText`, beside the size it shares the body text with; one undo step. */
+function JustifyTextField() {
+  const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const on = useWorksheetStore((s) => s.worksheet.justifyText === true);
+  const commit = useWorksheetStore((s) => s.commit);
+  return (
+    <div className="space-y-0.5 pt-1.5">
+      <CheckField label={m.justifyText} checked={on} onChange={(next) => commit((draft) => withJustifyText(draft, next))} />
+      <p className="pl-6 text-[11px] text-ink-muted">{m.justifyTextHint}</p>
     </div>
   );
 }
@@ -362,6 +525,7 @@ function BankField() {
               placeholder={stored.length === 0 ? m.classesExample : m.addClass}
               onChange={(event) => commit(event.target.value, false)}
               onKeyDown={(event) => {
+                if (isImeKeydown(event.nativeEvent)) return;
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   commit(draft, true);
@@ -466,7 +630,6 @@ function PageTab() {
   const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const setPageSetup = useWorksheetStore((s) => s.setPageSetup);
-  const setExamGapLines = useWorksheetStore((s) => s.setExamGapLines);
   const setup = pageSetupOf(worksheet);
   const shape = documentShape(worksheet);
 
@@ -583,38 +746,10 @@ function PageTab() {
         </>
       )}
 
-      {/* The exam paper's between-question air, in blank lines on the fixed 12pt grid.
-          The default is the question type's own measured number (§ `examGapLines`), so
-          "Default" is stored as absence and keeps tracking it; a chosen number is the
-          document's own (§ `Worksheet.examGapLines`). Offered only on the MCQ paper —
-          the wide boundary exists nowhere else (§ `boundaryGapLines`). */}
-      {shape === 'paper1' && (
-        <Field
-          label={m.betweenQuestions}
-          hint={m.betweenQuestionsHint}
-        >
-          <SelectField<number>
-            value={worksheet.examGapLines ?? 0}
-            options={[
-              {
-                value: 0,
-                label: m.gapDefault(
-                  // Read off the paper's own questions rather than naming a type:
-                  // whatever kind this paper holds states its own measured gap.
-                  (worksheet.questions[0]
-                    ? requireQuestionType(worksheet.questions[0]).examGapLines
-                    : undefined) ?? 3,
-                ),
-              },
-              ...[1, 2, 3, 4, 5, 6].map((lines) => ({
-                value: lines,
-                label: m.gapLines(lines),
-              })),
-            ]}
-            onChange={(lines) => setExamGapLines(lines === 0 ? undefined : lines)}
-          />
-        </Field>
-      )}
+      <BetweenQuestionsField />
+      {shape !== 'paper1' && <StartEveryQuestionField />}
+      <QuestionSourcesField />
+      <WatermarkField />
     </div>
   );
 }
@@ -1383,6 +1518,21 @@ function CoverOptions() {
           }}
         />
       </Field>
+
+      {/* Opt-in, and only the switch is stored: the grid's numbers come from the
+          questions on every render (§ `CoverPage.examinerGrid`). Off removes the key
+          rather than storing `false`, so a cover that never used it saves unchanged. */}
+      <div className="space-y-0.5">
+        <CheckField
+          label={m.examinerGrid}
+          checked={cover.examinerGrid === true}
+          onChange={(next) => updateCover({ examinerGrid: next ? true : undefined })}
+        />
+        <p className="pl-6 text-[11px] text-ink-muted">{m.examinerGridHint}</p>
+      </div>
+
+      {/* The cover's watermark (u-9mam): the same switch as Page → Watermark's. */}
+      <CoverWatermarkField inCoverOptions />
     </div>
   );
 }
@@ -1506,13 +1656,33 @@ function TitleSection() {
 
 export function DocumentSettings({
   initialTab = 'document',
+  focusField,
   onClose,
 }: {
   initialTab?: Tab;
+  /**
+   * A setting's label, as shown (⌘K's "Fonts", k-0201): the dialog opens with it scrolled into
+   * view and outlined for a moment, so the teacher sees where it lives.
+   */
+  focusField?: string;
   onClose: () => void;
 }) {
   const m = useMessages(DOCUMENT_SETTINGS_MESSAGES);
   const [tab, setTab] = useState<Tab>(initialTab);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!focusField || !panel) return;
+    const label = Array.from(panel.querySelectorAll<HTMLElement>('span, label, h3, legend')).find(
+      (node) => node.childElementCount === 0 && node.textContent?.trim() === focusField,
+    );
+    if (!label) return;
+    const field = label.closest<HTMLElement>('label, .space-y-1\\.5') ?? label;
+    field.scrollIntoView?.({ block: 'center' });
+    field.setAttribute('data-setting-found', '');
+    const timer = setTimeout(() => field.removeAttribute('data-setting-found'), 1800);
+    return () => clearTimeout(timer);
+  }, [focusField]);
 
   return (
     <Dialog
@@ -1532,14 +1702,16 @@ export function DocumentSettings({
         onChange={setTab}
         tabs={[
           { id: 'document', label: m.tabWorksheet, hint: m.tabWorksheetHint },
+          { id: 'plan', label: m.tabPlan, hint: m.tabPlanHint },
           { id: 'page', label: m.tabPage, hint: m.tabPageHint },
           { id: 'furniture', label: m.tabFurniture, hint: m.tabFurnitureHint },
           { id: 'cover', label: m.tabCover, hint: m.tabCoverHint },
         ]}
       >
         {/* Keyed by tab so the incoming panel fades in rather than cutting. */}
-        <div key={tab} className="animate-fade-in">
+        <div key={tab} ref={panelRef} className="animate-fade-in">
           {tab === 'document' && <DocumentTab />}
+          {tab === 'plan' && <PlanTab />}
           {tab === 'cover' && <CoverTab onClose={onClose} />}
           {tab === 'page' && <PageTab />}
           {tab === 'furniture' && <HeaderFooterTab />}

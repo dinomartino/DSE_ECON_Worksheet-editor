@@ -5,8 +5,8 @@ export const SETTINGS_MESSAGES = defineMessages({
   title: { en: 'Settings', zh: '設定' },
   description: {
     en: (desktop: boolean) =>
-      `Saved ${desktop ? 'on this computer' : 'in this browser'}. Applies to every worksheet; never saved in a worksheet.`,
-    zh: (desktop: boolean) => `儲存在${desktop ? '這部電腦' : '這個瀏覽器'}。適用於所有工作紙，不會存入工作紙。`,
+      `For every worksheet ${desktop ? 'on this computer' : 'in this browser'}. One paper's own settings are in Setup.`,
+    zh: (desktop: boolean) => `適用於${desktop ? '這部電腦上' : '這個瀏覽器中'}的所有工作紙。個別工作紙的設定在「頁面設定」。`,
   },
   storageBlocked: {
     en: "Settings can't be saved in this browser (private mode?). They last until you close the tab.",

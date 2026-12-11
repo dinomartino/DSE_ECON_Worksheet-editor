@@ -1,0 +1,139 @@
+{
+ "schemaVersion": 4,
+ "id": "pp-lq-elective-1",
+ "kind": "bank",
+ "name": "elective-1",
+ "questions": [
+  {
+   "id": "pp-DSE2090_P2_Q12_c",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P2_Q12_c-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "A theme park sells a day ticket for $300 and a two-day ticket for $450."
+       }
+      ],
+      "zh": [
+       {
+        "text": "一間主題公園的一天門票售 $300，兩天門票售 $450。"
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2090_P2_Q12_c-c",
+     "rootId": "pp:DSE2090/P2/Q12/c",
+     "tags": [
+      "EL1"
+     ],
+     "marks": 3,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2090_P2_Q12_c-c-1",
+       "text": {
+        "en": [
+         {
+          "text": "Is this an example of price discrimination? Explain."
+         }
+        ],
+        "zh": [
+         {
+          "text": "這是價格歧視的例子嗎？試加以解釋。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2090_P2_Q12_c-c-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q12_c-c-ms-r1-g1",
+          "max": 3,
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q12_c-c-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "No: every visitor faces the same prices for the same number of days."
+              }
+             ],
+             "zh": [
+              {
+               "text": "不是：每位遊客就相同日數面對相同價格。"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "pp-DSE2090_P2_Q12_c-c-ms-r2",
+        "groups": [
+         {
+          "id": "pp-DSE2090_P2_Q12_c-c-ms-r2-g1",
+          "max": 3,
+          "points": [
+           {
+            "id": "pp-DSE2090_P2_Q12_c-c-ms-r2-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "Yes: the second day is sold at a lower price than the first."
+              }
+             ],
+             "zh": [
+              {
+               "text": "是：第二天以低於第一天的價格出售。"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "tags": [
+    "DSE2090/P2/Q12"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 2 Q12(c)"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷二 第 12(c) 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P2/Q12"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P2_Q12_c"
+  }
+ ]
+}

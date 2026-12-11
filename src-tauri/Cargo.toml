@@ -1,12 +1,13 @@
 [package]
 name = "econ-worksheet"
-version = "0.5.0"
+version = "0.11.2"
 description = "Bilingual HKDSE Economics worksheet editor that exports native Microsoft Word .docx"
 authors = ["Tino Ho"]
 license = "MIT"
 repository = "https://github.com/dinomartino/DSE_ECON_Worksheet-editor"
 edition = "2021"
-rust-version = "1.77.2"
+# 1.89: `File::try_lock`, the presence lock of the local MCP bridge (`src/mcp/presence.rs`).
+rust-version = "1.89"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -16,6 +17,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
+# Verifies the OCR models build.rs downloads.
+sha2 = "0.10"
 
 [dependencies]
 serde_json = "1.0"
@@ -28,23 +31,78 @@ tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 # Awaits the native print-to-PDF completion (`src/pdf`); already in the tree via tauri.
-tokio = { version = "1", features = ["sync", "time"] }
+# The local MCP channel (`src/mcp`, k-0759) adds net/io: a Unix socket or named pipe in the
+# app, and the `--mcp` bridge's own small runtime over stdin/stdout.
+tokio = { version = "1", features = ["sync", "time", "net", "io-util", "io-std", "rt", "rt-multi-thread"] }
 # The AI provider key in the OS keychain (`src/secrets.rs`). Without these features keyring
 # silently falls back to an in-memory mock (Linux, not shipped, still does).
 keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+# The library folder (`src/library.rs`): content hashes, the watcher (the versions plugin-fs's
+# `watch` feature uses), random temp names and the device id.
+sha2 = "0.10"
+notify = "8"
+notify-debouncer-full = "0.6"
+getrandom = "0.3"
+# One-click Connect (`src/mcp/connect.rs`, k-0759): edits Codex's config.toml keeping its comments
+# and layout; the version the build tree already has.
+toml_edit = "0.25"
+# Offline OCR (`src/ocr`): PP-OCRv6 small on ONNX Runtime, linked statically (no dylib in the
+# bundle). rc.10 pins ONNX Runtime 1.22.0, the last pyke static build that includes Intel Macs.
+# CI vendors the same archives through ORT_LIB_LOCATION (`scripts/fetch-onnxruntime.mjs`);
+# `download-binaries` is the local fallback and fetches the same file and SHA-256.
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries"] }
+ort-sys = { version = "=2.0.0-rc.10", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Encrypted cloud's esv1 format (`src/vault`, k-0814; spec docs/design/encrypted-cloud.md):
+# RustCrypto only. sha2 0.11 sits beside the 0.10 above because hkdf/hmac 0.13 need it.
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize", "parallel"] }
+hkdf = "0.13.0"
+hmac = "0.13.0"
+sha2_011 = { package = "sha2", version = "0.11.0" }
+subtle = "2.6.1"
+zeroize = { version = "1.8", features = ["derive"] }
+unicode-normalization = "0.1.26"
+# Bytes cross the Tauri commands of `vault_app.rs` as standard padded base64.
+base64 = "0.22"
 
 # Export → PDF writes the file natively (`src/pdf`). The versions wry already pulls in,
 # default features off (they default to every framework class).
+[dev-dependencies]
+tempfile = "3"
+# The esv1 vectors (`src/vault/tests.rs`) and property tests (`src/vault/properties.rs`).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSObject", "NSString", "NSURL", "NSValue", "NSDictionary", "NSGeometry", "NSThread"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSObject", "NSString", "NSURL", "NSValue", "NSDictionary", "NSGeometry", "NSThread", "NSProcessInfo"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "NSWindow", "NSGraphics"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-app-kit", "WKWebView"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.38"
-windows = "0.61"
+# `cloud.rs` lists fixed drives and reads their labels with "no disk" dialogs off.
+windows = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug"] }
+# `vault_wincred.rs` (k-0857): the vault key's Credential Manager item, written with
+# CRED_PERSIST_LOCAL_MACHINE (keyring's default roams with school profiles). Version already in the lock.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
 # The updater has no mobile implementation; keep it off any non-desktop target.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+
+# `tauri dev` and `cargo test` decode and resample whole scanned pages for OCR; unoptimised,
+# the image crates take seconds a page.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+# Argon2id at 256 MiB takes about a minute unoptimised; the vault tests run it a few dozen times.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

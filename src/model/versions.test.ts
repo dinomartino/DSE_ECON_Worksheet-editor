@@ -181,7 +181,7 @@ describe('rendered versions', () => {
   });
 
   it('re-renders when the seed changes, though the question object did not', () => {
-    const question = mcq(['w', 'x', 'y', 'z']);
+    const question = { ...mcq(['w', 'x', 'y', 'z']), id: 'q1' }; // the id keys the shuffle
     const mode = { ...STUDENT, variant: 'B' };
     const seeds = new Set<string>();
     for (let seed = 1; seed < 8; seed++) {
@@ -218,9 +218,12 @@ describe('versioned answer key', () => {
     // Each version's grid letter is where that version printed the keyed option.
     ['A', 'B', 'C'].forEach((variant, index) => {
       const printed = printedOptions(worksheet, { ...STUDENT, variant });
+      // Grid boxes read "1." | "B" (u-0fte, u-94pv).
+      expect(plain(tables[index].rows[0][0].text.en)).toBe('1.');
       const letter = plain(tables[index].rows[0][1].text.en);
       expect(printed[letter.charCodeAt(0) - 65]).toBe('w');
       // Question 2's key is "All of the above", which never moves.
+      expect(plain(tables[index].rows[0][2].text.en)).toBe('2.');
       expect(plain(tables[index].rows[0][3].text.en)).toBe('D');
     });
 

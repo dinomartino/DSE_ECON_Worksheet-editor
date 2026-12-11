@@ -1,9 +1,13 @@
 'use client';
 
-import { tagText } from '@/model/patterns';
-import { stringTags } from '@/model/topics';
+import { FittedName } from '@/components/ui/FittedName';
+import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
+import { outsideScope } from '@/model/topicScope';
+import { derivedTags } from '@/model/tagSlots';
+import { stringTags, topicHeading, topicNamesFor } from '@/model/topics';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import { tagTitle, typeLabel } from '@/components/bank/BankRow';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { copyForWord, questionClipboardHtml } from '@/export/clipboard';
 import { renderDiagramImages } from '@/export/diagramImage';
 import {
@@ -22,7 +26,7 @@ import type { NumberingPlan } from '@/model/numbering';
 import { resolveFlow } from '@/model/flow';
 import { bi, documentName, plain } from '@/model/text';
 import { questionExcerpt } from '@/model/excerpt';
-import type { LayoutElement, Question, Worksheet } from '@/model/types';
+import type { LanguageMode, LayoutElement, Question, Worksheet } from '@/model/types';
 import { listQuestionTypes, requireQuestionType } from '@/registry';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import type { PageComposition } from '@/components/preview/pagination';
@@ -44,6 +48,8 @@ import {
   PlusIcon,
   SectionIcon,
   PageSetupIcon,
+  SheetIcon,
+  SparkleIcon,
   SpacerIcon,
   StructuredIcon,
   TextIcon,
@@ -52,12 +58,15 @@ import {
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { useBankActions } from './BankActions';
 import { useShownTags, useShownTagState } from './sharedTopics';
-import { outlineTagLine } from './partTopicView';
+import { outlineTagLine, topicNames } from './partTopicView';
 import type { Messages } from '@/i18n/catalogue';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { UiLanguage } from '@/settings/language';
+import { AI_MADE_MESSAGES } from './AiMade.messages';
 import { OUTLINE_MESSAGES } from './Outline.messages';
+import { schemeFor } from '@/model/topicSchemes';
 import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
+import { OutlinePageBreak } from './OutlinePageBreak';
 
 /**
  * The question navigator.
@@ -79,6 +88,24 @@ function typeBadge(question: Question): string {
 
 /* `LAYOUT_NAME` comes from `model/flow` — the rail, this outline and the add rail's
    destination label all name the same nine kinds, and separate copies would drift. */
+
+type DropEdge = 'before' | 'after';
+
+/**
+ * Which side of a row a drag lands on: the half the pointer is over, as on the page.
+ * Rows used to take every drop *before* themselves, so the slot after a page's last
+ * item — before the break that ends it — could not be reached (GitHub #4).
+ */
+export function dropEdge(event: DragEvent<HTMLElement>): DropEdge {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+}
+
+/** The accent line on the edge a drop will land on. */
+const DROP_LINE: Record<DropEdge, string> = {
+  before: 'before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:rounded before:bg-accent',
+  after: 'before:absolute before:inset-x-1 before:-bottom-px before:h-0.5 before:rounded before:bg-accent',
+};
 
 /** The row's selection bar. Always mounted so it grows in rather than popping. */
 function SelectionBar({ on }: { on: boolean }) {
@@ -112,7 +139,7 @@ function LayoutRow({ element }: { element: LayoutElement }) {
   // the question rows do, so clicking an element on the page lights its row here too.
   const isSelected = useWorksheetStore((s) => s.selectedElementId === element.id);
 
-  const [isOver, setIsOver] = useState(false);
+  const [isOver, setIsOver] = useState<DropEdge>();
   const rowRef = useRef<HTMLLIElement>(null);
 
   // Selection arrives from the preview, so keep the matching row on screen.
@@ -178,26 +205,22 @@ function LayoutRow({ element }: { element: LayoutElement }) {
       }}
       onDragEnd={() => {
         setDragId(undefined);
-        setIsOver(false);
+        setIsOver(undefined);
       }}
       onDragOver={(event) => {
         event.preventDefault();
-        if (dragId && dragId !== element.id) setIsOver(true);
+        if (dragId && dragId !== element.id) setIsOver(dropEdge(event));
       }}
-      onDragLeave={() => setIsOver(false)}
+      onDragLeave={() => setIsOver(undefined)}
       onDrop={(event) => {
         event.preventDefault();
-        if (dragId && dragId !== element.id) reorderFlowItem(dragId, element.id);
+        if (dragId && dragId !== element.id) reorderFlowItem(dragId, element.id, dropEdge(event));
         setDragId(undefined);
-        setIsOver(false);
+        setIsOver(undefined);
       }}
       className={`group relative flex items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-1.5 transition-colors duration-150 ease-out-soft ${
         isSelected ? 'bg-surface-hover' : 'hover:bg-surface-hover'
-      } ${
-        isOver
-          ? 'before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:rounded before:bg-accent'
-          : ''
-      } ${dragId === element.id ? 'opacity-40' : ''} ${
+      } ${isOver ? DROP_LINE[isOver] : ''} ${dragId === element.id ? 'opacity-40' : ''} ${
         // A section names the run beneath it, so it is weighted to read as a divider in
         // the list rather than as one more item in it.
         isSection ? 'mt-1 border-t border-line bg-surface-sunken/50 pt-2 first:mt-0 first:border-t-0' : ''
@@ -234,7 +257,7 @@ function LayoutRow({ element }: { element: LayoutElement }) {
         </span>
       )}
 
-      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100">
+      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
         <IconButton label={m.moveUp} onClick={() => nudgeFlowItem(element.id, -1)}>
           <ChevronUpIcon size={14} />
         </IconButton>
@@ -271,6 +294,7 @@ function QuestionRow({
   onSelect: () => void;
 }) {
   const m = useMessages(OUTLINE_MESSAGES);
+  const ai = useMessages(AI_MADE_MESSAGES);
   const lang = useUiLanguage();
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const mode = useWorksheetStore((s) => s.mode);
@@ -281,7 +305,7 @@ function QuestionRow({
   const dragId = useWorksheetStore((s) => s.dragQuestionId);
   const setDragId = useWorksheetStore((s) => s.setDragQuestionId);
 
-  const [isOver, setIsOver] = useState(false);
+  const [isOver, setIsOver] = useState<DropEdge>();
   const rowRef = useRef<HTMLLIElement>(null);
 
   // Selection can arrive from the preview, so keep the matching row on screen.
@@ -301,14 +325,22 @@ function QuestionRow({
       element.kind === 'section' && element.id !== currentSectionId,
   );
 
-  const topicSide = lang === 'zh-HK' ? 'zh' : 'en';
+  const view = useViewLanguage();
+  const topicSide = topicNamesFor(view);
+  const scopeWords = useMessages(TOPIC_SCOPE_MESSAGES);
   const bank = useBankActions(question);
   // The question's one topic set across copies (newest change wins), as the Topic row shows it.
   const tags = stringTags(useShownTags(question));
   // Tagged per part: each part's names after its label when the parts differ; the tooltip goes part by part.
   const shownState = useShownTagState(question);
-  const byPart = shownState && shownState.slots.length > 0 ? outlineTagLine(shownState, topicSide, { noTopic: m.noTopicYet, tags: m.tagsLabel }) : undefined;
-  const tagLine = byPart ?? (tags.length > 0 ? { text: tags.map((tag) => tagText(tag, topicSide)).join(' · '), title: tagTitle(tags) } : undefined);
+  // Topics as the bank reads them (the teacher's MCQ topics, k-0569; a long question's LQ topics, k-0841), then free tags and 題型.
+  const scheme = schemeFor(question.type);
+  const byPart =
+    shownState && shownState.slots.length > 0 ? outlineTagLine(shownState, topicSide, { noTopic: m.noTopicYet, tags: m.tagsLabel }, scheme) : undefined;
+  const tagLine = byPart ?? (tags.length > 0 ? { text: topicNames(tags, topicSide, scheme), title: tagTitle(tags, view, scheme) } : undefined);
+  // Tagged outside the paper's topic scope (k-0689): a small mark, the words in its tooltip.
+  const topicScope = useWorksheetStore((s) => s.worksheet.topicScope);
+  const outside = outsideScope(topicScope, shownState && shownState.slots.length > 0 ? derivedTags(shownState) : tags);
 
   const menuItems: MenuItem[] = [
     { label: m.duplicate, onSelect: () => duplicateQuestion(question.id) },
@@ -348,27 +380,27 @@ function QuestionRow({
       }}
       onDragEnd={() => {
         setDragId(undefined);
-        setIsOver(false);
+        setIsOver(undefined);
       }}
       onDragOver={(event) => {
         event.preventDefault();
-        if (dragId && dragId !== question.id) setIsOver(true);
+        if (dragId && dragId !== question.id) setIsOver(dropEdge(event));
       }}
-      onDragLeave={() => setIsOver(false)}
+      onDragLeave={() => setIsOver(undefined)}
       onDrop={(event) => {
         event.preventDefault();
         // One route for every case. With a single document flow there is no "across"
         // to handle: landing next to this row is the whole move, and which section the
         // item ends up in follows from which heading it lands after.
         if (dragId && dragId !== question.id) {
-          reorderFlowItem(dragId, question.id);
+          reorderFlowItem(dragId, question.id, dropEdge(event));
         }
         setDragId(undefined);
-        setIsOver(false);
+        setIsOver(undefined);
       }}
       className={`group relative flex items-center gap-1.5 rounded-md py-2 pl-1.5 pr-1.5 transition-colors duration-150 ease-out-soft ${
         isSelected ? 'bg-surface-hover' : 'hover:bg-surface-hover'
-      } ${isOver ? 'before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:rounded before:bg-accent' : ''} ${
+      } ${isOver ? DROP_LINE[isOver] : ''} ${
         dragId === question.id ? 'opacity-40' : ''
       }`}
     >
@@ -403,6 +435,12 @@ function QuestionRow({
 
       {/* Facts as quiet text, not a chip parade: the type code and the marks share
           one muted line of tabular figures. */}
+      {question.aiMade === true && (
+        // Written by the Question studio and not checked yet (cleared by Checked in the Edit panel).
+        <span className="shrink-0 text-accent-ink" role="img" title={ai.outlineMark} aria-label={ai.outlineMark}>
+          <SparkleIcon size={11} />
+        </span>
+      )}
       <span
         className="shrink-0 text-[10px] font-medium tracking-wide text-ink-subtle"
         title={plain(requireQuestionType(question).displayName[lang === 'en' ? 'en' : 'zh'])}
@@ -414,12 +452,21 @@ function QuestionRow({
           {tagLine.text}
         </span>
       )}
+      {outside.length > 0 && (
+        <span
+          data-outside-scope
+          role="img"
+          aria-label={scopeWords.outsideShort}
+          title={scopeWords.outsideNote(outside.map((code) => topicHeading(code, topicSide)).join(', '))}
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn-ink"
+        />
+      )}
       <span className="shrink-0 text-[10px] tabular-nums text-ink-subtle">
         {m.marksShort(questionMarks(question))}
       </span>
 
       {/* Row actions stay hidden until the row is hovered or focused within. */}
-      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100">
+      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
         <IconButton label={m.moveUp} onClick={() => moveQuestion(question.id, -1)}>
           <ChevronUpIcon size={14} />
         </IconButton>
@@ -438,10 +485,15 @@ function QuestionRow({
  *
  * A page break used to appear in the outline as an ordinary row — an item *between*
  * two questions — which is a faithful description of the model and a poor description
- * of what a teacher made. They added a page; the row said "New page" and sat in the
+ * of what a teacher made. They added a page; the row said "Page break" and sat in the
  * list looking like a divider, giving no clue which of the questions below it were on
- * that page. So the break is promoted out of the list and becomes the heading of the
- * run it opens, and its delete action removes the page rather than "the element".
+ * that page. So the break became the heading of the run it opens, and its delete action
+ * removes the page rather than "the element".
+ *
+ * Every sheet gets a tab, the automatic ones too, so a tab alone did not say which pages a
+ * teacher's break opened (k-0818, u-2169). The break is drawn again above the tab it opens,
+ * as `OutlinePageBreak`, the way its marker sits above the sheet; the tab itself carries a
+ * plain sheet icon, so the break's glyph means only a teacher's break.
  *
  * It is also a drop target: dropping a question on the tab moves it to the **start** of
  * that page, which is the one position the rows underneath cannot express (they can
@@ -466,7 +518,11 @@ function PageGroupHeader({
 
   const count = group.items.length;
   const label =
-    group.pageNumber === undefined ? m.notPlaced : m.page(group.pageNumber);
+    group.pageNumber === undefined
+      ? m.notPlaced
+      : group.lastPageNumber
+        ? m.pages(group.pageNumber, group.lastPageNumber)
+        : m.page(group.pageNumber);
 
   // Dropping onto the tab lands the item at the head of the page. With no items to
   // aim at, the break itself is the anchor — the same rule the blank sheet follows.
@@ -507,7 +563,7 @@ function PageGroupHeader({
           />
         </span>
         <span className="shrink-0 text-ink-subtle" aria-hidden>
-          <PageBreakIcon size={12} />
+          <SheetIcon size={12} />
         </span>
         <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink-muted transition-colors duration-150 ease-out-soft group-hover/page:text-ink">
           {label}
@@ -522,7 +578,7 @@ function PageGroupHeader({
       {/* Only a page a break actually opened can be deleted: the first page of the
           document is not something the teacher added, so there is nothing to remove. */}
       {group.breakId && (
-        <span className="shrink-0 opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/page:opacity-100">
+        <span className="shrink-0 opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/page:opacity-100 pointer-coarse:opacity-100">
           <Menu
             label={m.actionsFor(label)}
             items={[
@@ -553,13 +609,14 @@ function dragLabelFor(
   m: Messages<typeof OUTLINE_MESSAGES>,
   kinds: Messages<typeof LAYOUT_KIND_MESSAGES>,
   lang: UiLanguage,
+  view: LanguageMode,
 ) {
   if (!dragId) return undefined;
 
   const question = worksheet.questions.find((q) => q.id === dragId);
   if (question) {
     const number = numbering.byQuestionId.get(dragId)?.number;
-    const excerpt = questionExcerpt(question, 'en');
+    const excerpt = questionExcerpt(question, view);
     return {
       label: m.dragQuestion(number ? String(number) : ''),
       // The type's own name comes from the registry, so a new type labels its ghost
@@ -595,6 +652,13 @@ function dragLabelFor(
 interface PageGroup {
   /** 1-based page number, or undefined for items not yet measured onto a sheet. */
   pageNumber?: number;
+  /**
+   * The last sheet this group's content runs onto, when its last item is cut across
+   * sheets that hold nothing else (a long question's tail, before a Page break or a
+   * question that starts one). Those sheets have no item of their own to group, so
+   * without this the outline went from Page 1 to Page 3.
+   */
+  lastPageNumber?: number;
   /** The page break that opened this sheet, if one did — what makes it deletable. */
   breakId?: string;
   items: ReturnType<typeof resolveFlow>;
@@ -628,6 +692,20 @@ export function groupByPage(
     current.items.push(item);
   }
 
+  // A sheet that holds only the tail of the item before it — no content id, no break —
+  // belongs to the group that item ends, which then names the sheets it spans. Only
+  // the group holding the sheet's last item: a page number can head two groups.
+  for (const group of groups) {
+    if (group.pageNumber === undefined) continue;
+    const sheet = pages[group.pageNumber - 1];
+    const lastId = group.items[group.items.length - 1]?.id;
+    if (!sheet || !lastId || sheet.flowIds[sheet.flowIds.length - 1] !== lastId) continue;
+    let next = group.pageNumber;
+    // `flowIds` is empty only on such a sheet: one a break opened lists its break.
+    while (pages[next]?.flowIds.length === 0) next += 1;
+    if (next > group.pageNumber) group.lastPageNumber = next;
+  }
+
   // A page the teacher added but has not filled has no items at all, so nothing above
   // creates a group for it — yet it is the one page most in need of being visible and
   // droppable. Insert it at the position its break occupies in the flow.
@@ -649,6 +727,27 @@ export function groupByPage(
   return groups;
 }
 
+/**
+ * Where the Content list draws each page break (k-0818, u-2169).
+ *
+ * A break the page has measured opened a sheet (`PageComposition.breakId`), so it heads that
+ * sheet's group and is drawn above the group's tab (`aboveTab`), out of the rows. A break the
+ * page has not measured yet (added since the last measurement, or none has run) stays in the
+ * rows at its place in the flow, so it never vanishes for a frame.
+ */
+export function placeBreaks(
+  items: ReturnType<typeof resolveFlow>,
+  pages: PageComposition[],
+): { rows: ReturnType<typeof resolveFlow>; aboveTab: Set<string> } {
+  const opened = new Set(pages.flatMap((page) => (page.breakId ? [page.breakId] : [])));
+  const isBreak = (item: ReturnType<typeof resolveFlow>[number]) =>
+    item.type === 'layout' && item.element.kind === 'pageBreak';
+  return {
+    rows: items.filter((item) => !(isBreak(item) && opened.has(item.id))),
+    aboveTab: new Set(items.filter((item) => isBreak(item) && opened.has(item.id)).map((item) => item.id)),
+  };
+}
+
 export function Outline({
   numbering,
   pages,
@@ -666,7 +765,11 @@ export function Outline({
   const select = useWorksheetStore((s) => s.select);
   const addQuestion = useWorksheetStore((s) => s.addQuestion);
   const addLayoutElement = useWorksheetStore((s) => s.addLayoutElement);
+  const removeLayoutElement = useWorksheetStore((s) => s.removeLayoutElement);
+  const requestElementSelect = useWorksheetStore((s) => s.requestElementSelect);
+  const selectedElementId = useWorksheetStore((s) => s.selectedElementId);
   const dragQuestionId = useWorksheetStore((s) => s.dragQuestionId);
+  const view = useWorksheetStore((s) => s.mode.language);
 
   /*
    * Which page groups are folded away, by group key.
@@ -678,7 +781,7 @@ export function Outline({
    */
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
-  const ghost = dragLabelFor(worksheet, numbering, dragQuestionId, m, kinds, lang);
+  const ghost = dragLabelFor(worksheet, numbering, dragQuestionId, m, kinds, lang, view);
 
   // The shared chain, so the outline, the toolbar, the file list and the `.docx`
   // filename give one answer to "what is this document called". Spelling the fallback
@@ -694,9 +797,8 @@ export function Outline({
           looks for "where do I change the title?" — next to the title, rather than
           behind an accordion labelled in 10px capitals. */}
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink" title={title}>
-          {title}
-        </span>
+        {/* Shortened in the middle, as on the bar (k-0762): the end tells papers apart. */}
+        <FittedName text={title} className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink" />
         <Button size="sm" variant="subtle" onClick={onOpenSettings} title={m.setupTitle}>
           <PageSetupIcon size={14} />
           {m.setup}
@@ -715,19 +817,33 @@ export function Outline({
           }
 
           /*
-           * A page break is not listed as an item — it heads the run it opened
-           * (§`PageGroupHeader`). Filtering it here rather than inside the grouping
-           * keeps `groupByPage` a pure cut of whatever it is handed, and so testable
-           * without knowing which kinds are drawn.
+           * A measured page break is not listed as an item — it heads the run it opened
+           * (§`PageGroupHeader`) and is drawn above that run's tab (§`placeBreaks`).
+           * Taking it out here rather than inside the grouping keeps `groupByPage` a pure
+           * cut of whatever it is handed, and so testable without knowing which kinds are
+           * drawn.
            */
-          const visible = items.filter(
-            (item) => !(item.type === 'layout' && item.element.kind === 'pageBreak'),
-          );
+          const { rows: visible, aboveTab } = placeBreaks(items, pages);
           const groups = groupByPage(visible, pages);
+
+          const breakRow = (breakId: string, as: 'li' | 'div') => (
+            <OutlinePageBreak
+              key={`break-${breakId}`}
+              breakId={breakId}
+              as={as}
+              selected={selectedElementId === breakId}
+              onSelect={() => requestElementSelect(breakId)}
+              onRemove={() => removeLayoutElement(breakId)}
+            />
+          );
+          // A break heads one group; drawn once even if its page number heads two.
+          const drawn = new Set<string>();
 
           const renderItems = (group: PageGroup) =>
             group.items.map((item) =>
-              item.type === 'question' ? (
+              item.type === 'layout' && item.element.kind === 'pageBreak' ? (
+                breakRow(item.id, 'li')
+              ) : item.type === 'question' ? (
                 <QuestionRow
                   key={item.id}
                   question={item.question}
@@ -761,8 +877,11 @@ export function Outline({
           return groups.map((group, groupIndex) => {
             const key = `${group.pageNumber ?? 'unplaced'}-${groupIndex}`;
             const open = !collapsed.has(key);
+            const breakId = group.breakId && aboveTab.has(group.breakId) && !drawn.has(group.breakId) ? group.breakId : undefined;
+            if (breakId) drawn.add(breakId);
             return (
               <div key={key}>
+                {breakId && breakRow(breakId, 'div')}
                 <PageGroupHeader
                   group={group}
                   open={open}

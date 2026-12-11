@@ -4,6 +4,8 @@
  * topic never touches a document. Fine codes are frozen slugs — never renumber or remove.
  */
 
+import type { LanguageMode } from './types';
+
 export type TopicLang = 'en' | 'zh';
 
 export interface Topic {
@@ -48,7 +50,7 @@ const DATA: Row[] = [
     ['price-functions', 'Functions of prices', '價格的功能'],
     ['ped', 'Price elasticity of demand', '需求價格彈性'],
     ['pes', 'Price elasticity of supply', '供應價格彈性'],
-    ['intervention', 'Market intervention', '市場干預'],
+    ['intervention', 'Market intervention', '政府干預'],
   ]],
   ['D', 'Competition and Market Structure', '競爭與市場結構', [
     ['structure', 'Perfect and imperfect competition', '完全競爭和不完全競爭'],
@@ -194,6 +196,17 @@ export function topicLabel(code: string, lang: TopicLang): string {
 
 /** Which names a label shows: one language, or both ("Law of demand 需求定律"). */
 export type TopicNames = TopicLang | 'both';
+
+/**
+ * **Topic names are paper words**: they follow the language the questions are shown in,
+ * never the interface, on every screen (k-0500 ended the 題型 map's exception; the question
+ * studio follows its own Language). Both languages show both where there is `room`, else English, the
+ * side a bilingual paper leads with.
+ */
+export function topicNamesFor(language: LanguageMode, room: 'tight' | 'wide' = 'tight'): TopicNames {
+  if (language !== 'bilingual') return language;
+  return room === 'wide' ? 'both' : 'en';
+}
 
 /**
  * **How a topic reads on screen**, everywhere: its name, never its slug ("Law of demand",

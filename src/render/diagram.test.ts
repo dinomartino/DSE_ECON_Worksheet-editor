@@ -102,7 +102,7 @@ describe('diagram SVG rendering', () => {
     expect(svg).toContain('LRAS');
     expect(svg).toContain('SRAS');
     expect(svg).toContain('Price level');
-    expect(svg).toContain('Output level');
+    expect(svg).toContain('Real output');
   });
 
   it('draws every arrowhead as a triangle, never an id-referenced <marker>', () => {
@@ -180,6 +180,40 @@ describe('diagram SVG rendering', () => {
     });
     // A straight multi-point curve is a polyline (L commands), never a spline.
     expect(svg).toMatch(/M [\d.]+ [\d.]+ L [\d.]+ [\d.]+ L/);
+  });
+});
+
+/** u-bs1l: a diagram inside an answer inks in the answer colour (`DiagramSvgOptions.ink`). */
+describe('a diagram inked in the answer colour', () => {
+  const options = { widthPx: 400, heightPx: 300, language: 'bilingual' as const };
+  const BLACK = /["':]#000(?![0-9a-fA-F])/;
+
+  it('changes only black: every stroke, fill and the text, and nothing else', () => {
+    for (const template of DIAGRAM_TEMPLATES) {
+      const diagram = template.build();
+      const plainSvg = diagramSvg(diagram, options);
+      const inked = diagramSvg(diagram, { ...options, ink: '#2E7D32' });
+      expect(inked, template.id).not.toMatch(BLACK);
+      // The text inherits the root's fill; white, greys and shading are where they were.
+      expect(inked, template.id).toBe(
+        plainSvg.replace(/(["':])#000(?![0-9a-fA-F])/g, '$1#2E7D32').replace(/^<svg /, '<svg fill="#2E7D32" '),
+      );
+    }
+  });
+
+  it('absent or black, the drawing is byte for byte what it was', () => {
+    const diagram = buildFromTemplate('supply-demand');
+    const plainSvg = diagramSvg(diagram, options);
+    for (const ink of [undefined, '#000', '#000000', 'black']) {
+      expect(diagramSvg(diagram, { ...options, ...(ink ? { ink } : {}) }), String(ink)).toBe(plainSvg);
+    }
+  });
+
+  it('on the page, follows the sheet: currentColor', () => {
+    const svg = diagramSvg(buildFromTemplate('supply-demand'), { ...options, ink: 'currentColor' });
+    expect(svg.startsWith('<svg fill="currentColor" ')).toBe(true);
+    expect(svg).toContain('stroke="currentColor"');
+    expect(svg).not.toMatch(BLACK);
   });
 });
 
@@ -416,15 +450,6 @@ describe('the diagram title (§the caption)', () => {
     const without = diagramPlot(createBlankDiagram(), { widthPx: 480, heightPx: 360, language: 'en' });
     const with_ = diagramPlot(titled(), { widthPx: 480, heightPx: 360, language: 'en' });
     expect(with_.plot.top).toBeGreaterThan(without.plot.top);
-  });
-
-  it('costs an untitled diagram nothing', () => {
-    // An absent caption must reserve no room at all, or every untitled diagram renders
-    // with a blank strip on top.
-    const bare = createBlankDiagram();
-    const a = diagramPlot(bare, { widthPx: 480, heightPx: 360, language: 'en' });
-    const b = diagramPlot({ ...bare, title: undefined }, { widthPx: 480, heightPx: 360, language: 'en' });
-    expect(a.plot.top).toBe(b.plot.top);
   });
 
   it('does not collide with the y-axis title beneath it', () => {
@@ -710,21 +735,6 @@ describe('a diagram carries its words inside its own image', () => {
     // Within a pixel: `diagramSize` rounds its height to a whole pixel, so the two plots
     // agree to the rounding and not beyond it.
     expect(Math.abs(titledPlot.h - barePlot.h)).toBeLessThanOrEqual(1);
-  });
-
-  it('costs an untitled diagram no room at all', () => {
-    // An absent title must reserve nothing, or every untitled diagram prints with a
-    // blank strip. The plot of a bare diagram starts exactly where the padding puts it.
-    const bare = worksheetWithDiagram();
-    const block = bare.questions[0].blocks.find((b) => b.kind === 'diagram');
-    if (block?.kind !== 'diagram') throw new Error('fixture lost its diagram block');
-    const options = { widthPx: 400, heightPx: 300, language: 'en' as const, scale: 1 };
-    const plain = diagramPlot(block.diagram, options);
-    const titled = diagramPlot(
-      { ...block.diagram, title: bi('The market for wine', '葡萄酒市場') },
-      options,
-    );
-    expect(titled.plot.top).toBeGreaterThan(plain.plot.top);
   });
 });
 

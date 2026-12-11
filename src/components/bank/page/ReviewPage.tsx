@@ -1,21 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { viewTagList } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button, Segmented } from '@/components/ui';
 import { marksLabel, SourceText, sourceLabel, tagTitle, typeLabel, sittingLabel, usedLabel } from '@/components/bank/BankRow';
-import { versionDiff } from '@/components/bank/bankText';
+import { rowExcerpt, versionDiff } from '@/components/bank/bankText';
 import { refsOf, usedWith as usedWithTargets } from '@/library/history';
 import { anySameStudents } from '@/library/cohort';
 import type { BankItemTone, BankMark } from '@/assist/bankRun';
 import type { BankGroup, BankRow } from '@/library/types';
+import type { PatternId } from '@/library/patterns';
 import { isNewerThanBuild } from '@/model/migrations';
-import { isPatternTag } from '@/model/patterns';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode, VersionMode } from '@/model/types';
 import { distinctVersions, patternLines, rowKey, type ClassChoice } from './bankPage';
 import { alsoInText, partsTesting, testsThisText, testsWhatText, topicsByPart, type RailEntry, type RailPart, type RailSection } from './bankScreen';
 import { RAIL_WINDOW_FROM, railRows, rowAt, rowOffsets, scrollToShow, visibleRange } from './railWindow';
 import { PaperPreview, SHEET_MAX_WIDTH } from './PaperPreview';
+import { AI_MADE_MESSAGES } from '@/components/editor/AiMade.messages';
+import { SparkleIcon } from '@/components/ui/icons';
+import { QUESTION_STUDIO_MESSAGES } from '@/components/studio/messages';
+import { keyPointOfTags } from '@/components/studio/studioView';
+import { sourceFromQuestion } from '@/questionStudio/source';
+import type { SourceQuestion } from '@/questionStudio/types';
 import { useOwningDocument } from './useOwningDocument';
 import { BANK_PAGE_MESSAGES } from './bankPage.messages';
 import { REVIEW_PAGE_MESSAGES } from './ReviewPage.messages';
@@ -42,6 +50,8 @@ export interface ReviewState {
   aiTones?: ReadonlyMap<string, BankItemTone>;
   /** The questions the "Adding to" paper already holds, by `rootId` (`rootsInPaper`). */
   inTarget?: ReadonlyMap<string, { number?: number }>;
+  /** The Filter's sort when not the default ("Least used first"), named after the count. */
+  sortedBy?: string;
 }
 
 /** The ✦ review of the question on the stage: its note above the paper, its marks on it. */
@@ -84,7 +94,9 @@ export function ReviewPage({
   onLanguage,
   onVersion,
   onEditTopics,
+  onPattern,
   onOpen,
+  onWriteLike,
   stageAi,
   targetPicker,
 }: {
@@ -106,10 +118,15 @@ export function ReviewPage({
   onVersion: (version: VersionMode) => void;
   /** Offered only once the owning document has loaded and this build may write it. */
   onEditTopics?: (row: BankRow) => void;
+  /** A 題型 named in the rail or the facts: show only its questions. */
+  onPattern?: (pattern: PatternId) => void;
   onOpen: (row: BankRow) => void;
+  /** "✦ Write like this" (the Question studio trial, k-0499); absent = no button. */
+  onWriteLike?: (source: SourceQuestion, keyPoint?: string) => void;
 }) {
   const { order, focused, railHidden } = state;
   return (
+    <PatternLink.Provider value={onPattern}>
     <div
       className={`grid min-h-0 flex-1 ${railHidden ? 'grid-cols-[52px_minmax(0,1fr)]' : 'grid-cols-[300px_minmax(0,1fr)]'}`}
     >
@@ -134,12 +151,20 @@ export function ReviewPage({
           onEditTopics={onEditTopics}
           onOpen={onOpen}
           onPick={onPick}
+          onWriteLike={onWriteLike}
           ai={stageAi}
         />
       )}
     </div>
+    </PatternLink.Provider>
   );
 }
+
+/** Where a 題型 named on this page leads (the review filtered to it); absent: plain text. */
+const PatternLink = createContext<((pattern: PatternId) => void) | undefined>(undefined);
+
+const PATTERN_LINK =
+  'cursor-pointer text-left underline-offset-2 hover:text-accent-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 /* ------------------------------------------------------------------------------------ */
 /* The rail                                                                             */
@@ -193,6 +218,7 @@ function Rail({
             (pickedHere === picked.size
               ? `${m.listPre}${picked.size}${m.listPost}`
               : `${m.listPreOf}${pickedHere}${m.listOf}${picked.size}${m.listPost}`)}
+          {state.sortedBy && <span data-rail-sort title={state.sortedBy}>{` · ${state.sortedBy}`}</span>}
         </span>
         <button
           type="button"
@@ -238,15 +264,23 @@ function SectionHeading({ section, sticky = true }: { section: RailSection; stic
   );
 }
 
-/** A 題型's heading inside a section (or "No 題型"). */
+/** A 題型's heading inside a section (or "No 題型"): a 題型 is a link to only its questions. */
 function PartHeading({ part }: { part: RailPart }) {
+  const m = useMessages(REVIEW_PAGE_MESSAGES);
+  const onPattern = useContext(PatternLink);
+  const pattern = part.pattern;
   return (
     <h4
-      className={`flex justify-between gap-2 px-3.5 pb-0.5 pt-1.5 text-[11.5px] ${part.pattern ? 'font-medium text-ink-muted' : 'text-ink-subtle'}`}
-      title={part.pattern ? `${part.label} · ${part.kind} 題型` : undefined}
+      className={`flex justify-between gap-2 px-3.5 pb-0.5 pt-1.5 text-[11.5px] ${pattern ? 'font-medium text-ink-muted' : 'text-ink-subtle'}`}
     >
       <span className="min-w-0 truncate">
-        {part.label}
+        {pattern && onPattern ? (
+          <button type="button" onClick={() => onPattern(pattern)} title={m.patternLink(part.label)} className={PATTERN_LINK}>
+            {part.label}
+          </button>
+        ) : (
+          part.label
+        )}
         {part.kind && <span className="ml-1.5 text-[10.5px] font-normal text-ink-subtle">{part.kind}</span>}
       </span>
       <span className="shrink-0 tabular-nums text-ink-subtle">{part.entries.length}</span>
@@ -275,6 +309,7 @@ function RailItem({
   const m = useMessages(REVIEW_PAGE_MESSAGES);
   const { group } = entry;
   const lead = group.rows[0];
+  const excerpt = rowExcerpt(lead, state.language);
   const used = state.usedWith ? usedWithTargets(group, [state.usedWith.target]) : undefined;
   const where = whereText(entry);
   const held = state.inTarget?.get(group.rootId);
@@ -300,15 +335,15 @@ function RailItem({
       <input
         type="checkbox"
         tabIndex={-1}
-        aria-label={m.selectLabel(lead.excerpt.en || lead.excerpt.zh || m.questionWord)}
+        aria-label={m.selectLabel(excerpt || m.questionWord)}
         checked={state.picked.has(group.rootId)}
         onClick={(event) => event.stopPropagation()}
         onChange={() => onPick(lead)}
         className="mt-[3px] h-3.5 w-3.5 cursor-pointer accent-[var(--accent)]"
       />
       <div className="min-w-0">
-        <p className="line-clamp-2 text-[13px] leading-[1.4] text-ink" title={lead.excerpt.en || lead.excerpt.zh}>
-          {lead.excerpt.en || lead.excerpt.zh || <span className="text-ink-subtle">{m.untitled}</span>}
+        <p className="line-clamp-2 text-[13px] leading-[1.4] text-ink" title={excerpt}>
+          {excerpt || <span className="text-ink-subtle">{m.untitled}</span>}
         </p>
         {/* Look-alikes (a copy, a retyped question) read apart by where they live. */}
         <p className="flex min-w-0 text-[11px] tabular-nums text-ink-subtle">
@@ -321,6 +356,12 @@ function RailItem({
           <SourceText title={docLabel(state, lead)} number={lead.number} />
           <AiGlyph tone={state.aiTones?.get(group.rootId)} />
         </p>
+        {/* An edited past-paper copy (k-0559): named here and in the facts, never on the page or in an export. */}
+        {lead.adaptedFrom && (
+          <p className="truncate text-[11px] tabular-nums text-ink-muted" title={m.adaptedFromTitle(lead.adaptedFrom)} data-rail-adapted-from={lead.adaptedFrom}>
+            {m.adaptedFrom(lead.adaptedFrom)}
+          </p>
+        )}
         {where && (
           <p className="line-clamp-2 text-[11px] leading-snug text-ink-muted" title={where} data-rail-where>
             {where}
@@ -522,7 +563,7 @@ function NumberStrip({
               data-rail-root={group.rootId}
               data-rail-entry={entry.key}
               onClick={() => onFocus(lead, entry.key)}
-              title={lead.excerpt.en || lead.excerpt.zh}
+              title={rowExcerpt(lead, state.language)}
               className={`relative flex w-full cursor-pointer items-center justify-center gap-1 py-1.5 text-[12px] tabular-nums transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                 on ? 'bg-surface font-semibold text-ink' : 'text-ink-muted hover:bg-surface-hover hover:text-ink'
               }`}
@@ -554,6 +595,7 @@ function Stage({
   onEditTopics,
   onOpen,
   onPick,
+  onWriteLike,
   ai,
 }: {
   state: ReviewState;
@@ -567,12 +609,20 @@ function Stage({
   onEditTopics?: (row: BankRow) => void;
   onOpen: (row: BankRow) => void;
   onPick: (row: BankRow) => void;
+  onWriteLike?: (source: SourceQuestion, keyPoint?: string) => void;
 }) {
   const { order, index, language, version, usedWith, picked } = state;
   const m = useMessages(REVIEW_PAGE_MESSAGES);
+  const studio = useMessages(QUESTION_STUDIO_MESSAGES);
+  const aiMade = useMessages(AI_MADE_MESSAGES);
+  const onPattern = useContext(PatternLink);
   const inList = picked.has(row.rootId);
   const { worksheet, failed } = useOwningDocument(row);
-  const topicTags = row.tags.filter((tag) => !isPatternTag(tag));
+  const owned = worksheet?.questions.find((q) => q.id === row.questionId);
+  const mcq = owned?.type === 'mcq' ? owned : undefined;
+  // MCQ topics as the bank groups them (k-0569), then free tags; never raw EDB codes or @mcq: tags.
+  const scheme = schemeFor(row.typeId);
+  const topicTags = viewTagList(row.tags, scheme);
   const byPart = topicsByPart(row);
   const patterns = patternLines(row.tags);
   // Which part tests the heading it is listed under: said above the paper, marked on it.
@@ -581,6 +631,8 @@ function Stage({
   const testsWhat = testsWhatText(
     testing.map((slot) => slot.label),
     query,
+    undefined,
+    language,
   );
   const highlight = testing.map((slot) => slot.key);
   const shown = shownLanguage(row, language);
@@ -630,6 +682,13 @@ function Stage({
             </NavButton>
             <div className="min-w-0 flex-1" style={{ maxWidth: SHEET_MAX_WIDTH }}>
               {ai?.note}
+              {owned?.aiMade === true && (
+                // Kept in the bank unchecked: said here, read-only (Checked is pressed on the paper it is opened in).
+                <p className="mb-2 flex items-center gap-1.5 text-[12.5px] text-accent-ink" data-stage-ai-made title={aiMade.chipTitle}>
+                  <SparkleIcon size={12} />
+                  {aiMade.chip}
+                </p>
+              )}
               {testsWhat && (
                 <p className="mb-2 flex items-center gap-2 text-[12.5px] text-ink-muted" data-stage-tests>
                   {/* The paper's margin rule, as a key: literal hex like the sheet's mark. */}
@@ -669,19 +728,19 @@ function Stage({
               ) : byPart ? (
                 <span className="grid" data-fact-by-part>
                   {byPart.map((line) => {
-                    const names = line.tags.filter((tag) => !isPatternTag(tag));
+                    const names = viewTagList(line.tags, scheme);
                     return (
-                      <span key={line.label} className="flex min-w-0 gap-1.5" title={tagTitle(line.tags)}>
+                      <span key={line.label} className="flex min-w-0 gap-1.5" title={tagTitle(line.tags, language, scheme)}>
                         <span className="shrink-0 text-ink-muted">{line.label}</span>
                         <span className={`min-w-0 truncate ${names.length === 0 ? 'text-ink-subtle' : ''}`}>
-                          {names.length === 0 ? m.noTopicYet : names.map((tag) => topicName(tag, 'both')).join(' · ')}
+                          {names.length === 0 ? m.noTopicYet : names.map((tag) => topicName(tag, language, 'wide')).join(' · ')}
                         </span>
                       </span>
                     );
                   })}
                 </span>
               ) : (
-                <span title={tagTitle(topicTags)}>{topicTags.map((tag) => topicName(tag, 'both')).join(' · ')}</span>
+                <span title={tagTitle(topicTags, language, scheme)}>{topicTags.map((tag) => topicName(tag, language, 'wide')).join(' · ')}</span>
               )}
               {onEditTopics && worksheet && !isNewerThanBuild(worksheet) && (
                 <button
@@ -698,9 +757,19 @@ function Stage({
                 <dt className="text-ink-subtle">{m.pattern}</dt>
                 <dd className="min-w-0" data-fact-patterns>
                   {patterns.map((ref, i) => (
-                    <span key={`${ref.topic} ${ref.name}`} title={`${topicName(ref.topic, 'both')} · ${ref.name}`}>
+                    <span key={`${ref.topic} ${ref.name}`} title={`${topicName(ref.topic, language, 'wide')} · ${ref.name}`}>
                       {i > 0 && ' · '}
-                      {ref.name}
+                      {onPattern ? (
+                        <button
+                          type="button"
+                          onClick={() => onPattern({ topic: ref.topic, typeId: row.typeId, name: ref.name })}
+                          className={`font-medium text-accent-ink ${PATTERN_LINK}`}
+                        >
+                          {ref.name}
+                        </button>
+                      ) : (
+                        ref.name
+                      )}
                     </span>
                   ))}
                 </dd>
@@ -712,6 +781,14 @@ function Stage({
                 {row.docKind === 'bank' && <span className="shrink-0 whitespace-pre text-ink-subtle">{m.bankSuffix}</span>}
               </SourceText>
             </dd>
+            {row.adaptedFrom && (
+              <>
+                <dt className="text-ink-subtle">{m.adaptedFromFact}</dt>
+                <dd className="min-w-0 truncate" title={m.adaptedFromTitle(row.adaptedFrom)} data-fact-adapted-from={row.adaptedFrom}>
+                  {row.adaptedFrom}
+                </dd>
+              </>
+            )}
           </Facts>
           <Facts>
             <dt className="text-ink-subtle">{m.usedIn}</dt>
@@ -736,6 +813,20 @@ function Stage({
             <Button size="sm" onClick={() => onOpen(row)} title={m.openTitle}>
               {m.open}
             </Button>
+            {onWriteLike && mcq && (
+              <Button
+                size="sm"
+                title={studio.writeLikeTitle}
+                onClick={() =>
+                  onWriteLike(
+                    sourceFromQuestion(mcq, { id: `mine:${row.docId}/${row.questionId}`, label: `${docLabel(state, row)}${row.number ? ` · Q${row.number}` : ''}` }),
+                    keyPointOfTags(row.tags),
+                  )
+                }
+              >
+                {studio.writeLike}
+              </Button>
+            )}
           </div>
         </div>
       </div>

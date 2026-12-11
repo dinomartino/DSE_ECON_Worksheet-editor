@@ -1,6 +1,15 @@
 import JSZip from 'jszip';
 import type { FontPair } from '@/model/types';
 import { XML_DECL } from './xml';
+import { DEFAULT_TAB_STOP_TWIPS } from '@/model/tabStops';
+import type { ExportOrigin } from '@/export/origin';
+import {
+  CUSTOM_PROPS_CONTENT_TYPE,
+  CUSTOM_PROPS_PART,
+  CUSTOM_PROPS_REL_TYPE,
+  appPropsXml,
+  customPropsXml,
+} from '@/export/origin/docxProps';
 
 /**
  * OPC package plumbing: content types, relationships, header/footer, settings.
@@ -15,7 +24,12 @@ export interface ImageAsset {
   extension: string;
 }
 
-export function buildContentTypesXml(assets: ImageAsset[], hf: HeaderFooterParts = {}): string {
+export function buildContentTypesXml(
+  assets: ImageAsset[],
+  hf: HeaderFooterParts = {},
+  /** The origin's custom properties part is present (k-0558). */
+  customProps = false,
+): string {
   const extensions = new Set(assets.map((asset) => asset.extension));
   const defaults = ['<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
     '<Default Extension="xml" ContentType="application/xml"/>'];
@@ -41,17 +55,19 @@ export function buildContentTypesXml(assets: ImageAsset[], hf: HeaderFooterParts
       .join('') +
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
     '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
+    (customProps ? `<Override PartName="/${CUSTOM_PROPS_PART}" ContentType="${CUSTOM_PROPS_CONTENT_TYPE}"/>` : '') +
     '</Types>'
   );
 }
 
-export function buildRootRelsXml(): string {
+export function buildRootRelsXml(customProps = false): string {
   return (
     XML_DECL +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
     '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
+    (customProps ? `<Relationship Id="rId4" Type="${CUSTOM_PROPS_REL_TYPE}" Target="${CUSTOM_PROPS_PART}"/>` : '') +
     '</Relationships>'
   );
 }
@@ -149,28 +165,63 @@ export function buildDocumentRelsXml(assets: ImageAsset[], hf: HeaderFooterParts
   );
 }
 
-export function buildSettingsXml(): string {
+/**
+ * The image relationships a header or footer part refers to, under the same ids and media
+ * files as the document's own; `undefined` when it refers to none (no rels part written,
+ * so a package without a header picture is unchanged).
+ */
+export function buildPartImageRelsXml(xml: string, assets: ImageAsset[]): string | undefined {
+  const used = new Set([...xml.matchAll(/r:embed="([^"]+)"/g)].map((match) => match[1]));
+  const images = assets.filter((asset) => used.has(asset.relId));
+  if (images.length === 0) return undefined;
+  return (
+    XML_DECL +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    images
+      .map(
+        (asset) =>
+          `<Relationship Id="${asset.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${asset.fileName}"/>`,
+      )
+      .join('') +
+    '</Relationships>'
+  );
+}
+
+/** Full justification, as `formatParagraphProps` writes it. */
+const JUSTIFIED = '<w:jc w:val="both"/>';
+
+/**
+ * `justified`: some paragraph is justified. A bilingual paragraph ends its English line
+ * in a `w:br`, and Word stretches such a line across the column where the page (CSS)
+ * leaves it ragged; `w:doNotExpandShiftReturn` makes Word agree. Written only then, so
+ * a document with no justified text keeps its settings part byte for byte.
+ */
+export function buildSettingsXml(options: { justified?: boolean } = {}): string {
   return (
     XML_DECL +
     '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:zoom w:percent="100"/>' +
-    '<w:defaultTabStop w:val="720"/>' +
+    `<w:defaultTabStop w:val="${DEFAULT_TAB_STOP_TWIPS}"/>` +
     /*
      * Open in print layout.
      *
      * Whether *formatting marks* are drawn is a Word application preference, not a
-     * document one — there is no document-level flag that reliably turns them off — so
-     * the small black square beside every `w:keepNext` paragraph is controlled by the
-     * reader's own ¶ toggle. It is a formatting mark rather than content: it cannot be
-     * selected or deleted, and it never prints. `w:keepNext` therefore stays exactly
-     * where it is, because it is what stops Word splitting a question across a page
-     * break (§7.6) — removing it to hide a display-only mark would trade a cosmetic
-     * annoyance for a real layout defect.
+     * document one — there is no document-level flag that turns them off. With ¶ on,
+     * Word draws a small black square beside every paragraph that keeps with the next,
+     * keeps its lines together or breaks the page before it, and when every paragraph
+     * of a paper wore one the file read as foreign next to a hand-made one. So the file
+     * carries **none** of those three, in a style or on a paragraph (the user's call,
+     * 2026-10-19): the pages break where the preview's paginator breaks them, as the
+     * plain page break Ctrl+Enter types (`pageBreaks.ts`, § `joinWithPageBreaks`), and
+     * widow/orphan control stays Word's default. Table rows keep `w:cantSplit`, a row
+     * property Word marks with nothing.
      */
     '<w:view w:val="print"/>' +
     // Kerning/spacing rules that make mixed Latin + CJK text lay out correctly.
     '<w:characterSpacingControl w:val="compressPunctuation"/>' +
     '<w:compat>' +
+    // CT_Compat: the legacy switches precede every `w:compatSetting`.
+    (options.justified ? '<w:doNotExpandShiftReturn/>' : '') +
     '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>' +
     '</w:compat>' +
     '</w:settings>'
@@ -215,6 +266,8 @@ export interface HeaderFooterRow {
   left: string;
   center: string;
   right: string;
+  /** The row's exact line in twips, when a field over 11pt enlarges it (`exactLineFor`). */
+  line?: number;
 }
 
 /**
@@ -239,21 +292,27 @@ function headerFooterParagraph(
   /** Only the edge-most row carries the rule, so it frames the block rather than each line. */
   border: string,
 ): string {
-  const { left, center, right } = row;
-  const tabs =
-    '<w:tabs>' +
-    `<w:tab w:val="center" w:pos="${Math.round(contentWidth / 2)}"/>` +
-    `<w:tab w:val="right" w:pos="${Math.round(contentWidth)}"/>` +
-    '</w:tabs>';
+  const { left, center, right, line } = row;
+  const centreStop = `<w:tab w:val="center" w:pos="${Math.round(contentWidth / 2)}"/>`;
+  const rightStop = `<w:tab w:val="right" w:pos="${Math.round(contentWidth)}"/>`;
+  /*
+   * A left + right row has no centre stop and one tab. With the stop, the right text took
+   * two tabs, and once the left text passed the middle the first tab jumped to the right
+   * stop and the second off the line, dropping the right text onto a line of its own.
+   */
+  const leftRight = Boolean(left && right && !center);
+  const tabs = `<w:tabs>${leftRight ? '' : centreStop}${rightStop}</w:tabs>`;
 
   // Tabs are emitted only as far as the rightmost occupied slot, so a
   // centre-only header does not carry a trailing tab that shifts it off-centre.
   const tab = '<w:r><w:tab/></w:r>';
   let content = left;
   if (center) content += tab + center;
-  if (right) content += (center ? tab : tab + tab) + right;
+  if (right) content += (center || leftRight ? tab : tab + tab) + right;
 
-  return `<w:p><w:pPr>${tabs}${border}</w:pPr>${content}</w:p>`;
+  // An enlarged row's line box follows its size, as on the page; the 12pt box clipped it.
+  const spacing = line ? `<w:spacing w:line="${line}" w:lineRule="exact"/>` : '';
+  return `<w:p><w:pPr>${tabs}${border}${spacing}</w:pPr>${content}</w:p>`;
 }
 
 /**
@@ -316,14 +375,9 @@ export function buildCorePropsXml(title: string, timestamp: string): string {
   );
 }
 
-export function buildAppPropsXml(): string {
-  return (
-    XML_DECL +
-    '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" ' +
-    'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">' +
-    '<Application>Econ Studio</Application>' +
-    '</Properties>'
-  );
+/** `docProps/app.xml`: the application, with its version when the file has an origin. */
+export function buildAppPropsXml(origin?: ExportOrigin): string {
+  return appPropsXml(origin);
 }
 
 export interface SectionOptions {
@@ -422,6 +476,8 @@ export interface PackageParts {
   fontTableXml: string;
   coreXml: string;
   assets: ImageAsset[];
+  /** Where the file came from (k-0558): app properties and a custom properties part. */
+  origin?: ExportOrigin;
 }
 
 /**
@@ -432,17 +488,25 @@ function buildZip(parts: PackageParts): JSZip {
   const zip = new JSZip();
 
   // [Content_Types].xml must be the first entry, per OPC.
-  zip.file('[Content_Types].xml', buildContentTypesXml(parts.assets, parts.headerFooter));
-  zip.folder('_rels')!.file('.rels', buildRootRelsXml());
+  const origin = parts.origin;
+  zip.file('[Content_Types].xml', buildContentTypesXml(parts.assets, parts.headerFooter, Boolean(origin)));
+  zip.folder('_rels')!.file('.rels', buildRootRelsXml(Boolean(origin)));
 
   const word = zip.folder('word')!;
   word.file('document.xml', parts.documentXml);
   word.file('styles.xml', parts.stylesXml);
   word.file('numbering.xml', parts.numberingXml);
-  word.file('settings.xml', buildSettingsXml());
+  // styles.xml too: a justified document (`justifyText`) justifies through its styles.
+  const justified = [parts.documentXml, parts.stylesXml, ...headerFooterFiles(parts.headerFooter).map((file) => file.xml)]
+    .some((xml) => xml.includes(JUSTIFIED));
+  word.file('settings.xml', buildSettingsXml({ justified }));
   word.file('fontTable.xml', parts.fontTableXml);
   for (const file of headerFooterFiles(parts.headerFooter)) {
     word.file(file.name, file.xml);
+    // A header holding a picture (the watermark, k-0242) needs relationships of its own:
+    // `r:embed` resolves against the part it sits in, not the document.
+    const rels = buildPartImageRelsXml(file.xml, parts.assets);
+    if (rels) word.folder('_rels')!.file(`${file.name}.rels`, rels);
   }
   word
     .folder('_rels')!
@@ -455,7 +519,8 @@ function buildZip(parts: PackageParts): JSZip {
 
   const docProps = zip.folder('docProps')!;
   docProps.file('core.xml', parts.coreXml);
-  docProps.file('app.xml', buildAppPropsXml());
+  docProps.file('app.xml', buildAppPropsXml(origin));
+  if (origin) docProps.file('custom.xml', customPropsXml(origin));
 
   return zip;
 }

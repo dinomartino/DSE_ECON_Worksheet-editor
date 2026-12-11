@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mcp-clients"
+description = "Enables the mcp_clients command without any pre-configured scope."
+commands.allow = ["mcp_clients"]
+
+[[permission]]
+identifier = "deny-mcp-clients"
+description = "Denies the mcp_clients command without any pre-configured scope."
+commands.deny = ["mcp_clients"]

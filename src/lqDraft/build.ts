@@ -1,0 +1,95 @@
+import { answerSpaceFor } from '@/generate/recipe';
+import { toRuns } from '@/generate/validate';
+import { createParagraphBlock, createPart, createStructuredQuestion, createSubPart } from '@/model/factories';
+import { createMarkGroup, createMarkPoint, createMarkRoute } from '@/model/markScheme';
+import type { MarkGroup, MarkScheme } from '@/model/markSchemeTypes';
+import type { BiText, Question, QuestionPart, QuestionSubPart, StructuredQuestion } from '@/model/types';
+import { stemBlocks } from '@/questionStudio/stemTable';
+import type { QuestionBuild } from '@/store/worksheetStore';
+import type { BiDraft, GroupDraft, LqDraft, SchemeDraft } from './types';
+
+/**
+ * A checked draft → the editor's own `structured` question (k-0797): the stem's words and
+ * tables (`stemTable.ts`, as the studio draws a pipe-row table), each part and sub-part with
+ * its marks and its scheme as a `MarkScheme` (one route; a group's `n@`, "any N" and `max`
+ * kept as rules, so totals stay derived, never stored), dotted answer space on a booklet,
+ * the key point as its topic tag, and `aiMade` until the teacher presses Checked (as every
+ * studio question). Nothing here touches a paper: the store inserts what this returns.
+ */
+
+const biText = (draft: BiDraft): BiText => ({ en: toRuns(draft.en), zh: toRuns(draft.zh) });
+const hasWords = (draft: BiDraft) => draft.en.trim() !== '' || draft.zh.trim() !== '';
+
+function groupOf(draft: GroupDraft): MarkGroup {
+  const points = draft.points.map((p) => ({
+    ...createMarkPoint(p.marks),
+    text: biText(p.text),
+    ...(p.alternatives.some(hasWords) ? { alternatives: p.alternatives.filter(hasWords).map(biText) } : {}),
+  }));
+  return {
+    ...createMarkGroup(points),
+    ...(hasWords(draft.heading) ? { heading: biText(draft.heading) } : {}),
+    ...(draft.each > 0 ? { each: draft.each } : {}),
+    ...(draft.take > 0 ? { take: draft.take } : {}),
+    ...(draft.max > 0 ? { max: draft.max } : {}),
+  };
+}
+
+/** The draft's scheme as the editor holds one; undefined when it has no point. */
+export function schemeOf(draft: SchemeDraft): MarkScheme | undefined {
+  const groups = draft.groups.filter((g) => g.points.length > 0).map(groupOf);
+  if (!groups.length) return undefined;
+  return { routes: [{ ...createMarkRoute(), groups }] };
+}
+
+export interface BuildOptions {
+  /** The key point the question tests (its topic tag); none when absent. */
+  keyPoint?: string;
+  /** Dotted lines under each answer leaf (a Question-Answer Book or long-question worksheet). */
+  answerSpace: boolean;
+}
+
+/** The question filled into `fresh` (the store's own `create()` for `structured`). */
+export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question) => Question {
+  return (fresh) => {
+    const q = fresh as StructuredQuestion;
+    const leaf = <L extends QuestionPart | QuestionSubPart>(base: L, text: BiDraft, marks: number, scheme: SchemeDraft): L => {
+      const built = schemeOf(scheme);
+      return {
+        ...base,
+        blocks: [createParagraphBlock(biText(text))],
+        marks,
+        ...(built ? { scheme: built } : {}),
+        ...(opts.answerSpace ? { answerSpace: answerSpaceFor(marks) } : {}),
+      };
+    };
+    const parts = draft.parts.map((p): QuestionPart => {
+      if (!p.subParts.length) return leaf(createPart(), p.text, p.marks, p.scheme);
+      // A part with sub-parts carries no marks of its own: its total is derived from theirs.
+      const { marks: _own, ...base } = createPart();
+      void _own;
+      return {
+        ...base,
+        blocks: [createParagraphBlock(biText(p.text))],
+        subParts: p.subParts.map((s) => leaf(createSubPart(), s.text, s.marks, s.scheme)),
+      };
+    });
+    return {
+      ...q,
+      blocks: stemBlocks(draft.stem),
+      parts,
+      ...(opts.keyPoint ? { tags: [opts.keyPoint] } : {}),
+      aiMade: true,
+    } satisfies StructuredQuestion;
+  };
+}
+
+/** What `insertQuestionBatch` takes: one structured question. */
+export function draftBuild(draft: LqDraft, opts: BuildOptions): QuestionBuild {
+  return { typeId: 'structured', fill: fillDraft(draft, opts) };
+}
+
+/** The draft as a question in memory, for the preview (never saved; ids are throwaway). */
+export function draftQuestion(draft: LqDraft, opts: BuildOptions): StructuredQuestion {
+  return fillDraft(draft, opts)(createStructuredQuestion()) as StructuredQuestion;
+}

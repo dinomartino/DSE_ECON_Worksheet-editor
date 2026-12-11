@@ -1,7 +1,9 @@
 'use client';
 
-import { isPatternTag, tagText } from '@/model/patterns';
-import { topicDisplay, topicHeading } from '@/model/topics';
+import { isPatternTag, parsePatternTag, tagText } from '@/model/patterns';
+import { topicNamesFor } from '@/model/topics';
+import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, viewTagList } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { BankRow as BankRowData, BankUse } from '@/library/types';
 import { plain } from '@/model/text';
@@ -11,7 +13,9 @@ import { GripIcon } from '@/components/ui/icons';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { UiLanguage } from '@/settings/language';
+import { paperLanguage } from '@/settings/paperLanguage';
 import type { RowDragProps } from './bankDrag';
+import { rowExcerpt } from './bankText';
 import { BANK_ROW_MESSAGES } from './messages';
 
 /**
@@ -55,6 +59,11 @@ export interface BankRowProps {
   activateHint?: string;
   /** A list with one Tab stop passes -1 to every row but its current one. Default 0. */
   tabIndex?: 0 | -1;
+  /**
+   * A 題型 name in the meta line is a link: show the questions filed under it, the 題型 of
+   * this row's kind (k-0651). Absent: plain text.
+   */
+  onPattern?: (topic: string, name: string, typeId: string) => void;
 }
 
 export function BankRow({
@@ -76,12 +85,16 @@ export function BankRow({
   onActivate,
   activateHint,
   tabIndex = 0,
+  onPattern,
 }: BankRowProps) {
   const ui = uiLanguage();
   const m = resolveMessages(BANK_ROW_MESSAGES, ui);
-  const excerpt = language === 'zh' ? row.excerpt.zh : row.excerpt.en;
+  const excerpt = rowExcerpt(row, language);
   const missing = missingLanguageLabel(row, language, ui);
-  const tags = row.tags.map((tag) => tagText(tag, language === 'zh' ? 'zh' : 'en')).join(' · ');
+  // Topics on the tag line; each 題型 apart, named as one ("題型 PED and total revenue").
+  // MCQ topics as the bank groups them (k-0569), then free tags.
+  const tags = viewTagList(row.tags, schemeFor(row.typeId)).map((tag) => topicDisplay(tag, topicNamesFor(language), schemeFor(row.typeId))).join(' · ');
+  const patterns = row.tags.flatMap((tag) => parsePatternTag(tag) ?? []);
   const excerptText = (
     <span className="line-clamp-2 text-xs leading-snug text-ink" title={excerpt}>
       {excerpt || <span className="text-ink-subtle">{m.untitled}</span>}
@@ -144,17 +157,40 @@ export function BankRow({
           {partsFor && partsFor.labels.length > 0 && (
             <span
               className="min-w-0 max-w-full truncate text-ink-muted"
-              title={m.partsTest(partsFor.labels.join(m.partsJoin), partsFor.labels.length, topicHeading(partsFor.topic, 'both'))}
+              title={m.partsTest(partsFor.labels.join(m.partsJoin), partsFor.labels.length, topicHeading(partsFor.topic, topicNamesFor(language, 'wide')))}
             >
-              {partsFor.labels.join(' ')} {topicDisplay(partsFor.topic, language === 'zh' ? 'zh' : 'en')}
+              {partsFor.labels.join(' ')} {topicDisplay(partsFor.topic, topicNamesFor(language))}
             </span>
           )}
           {tags && (
-            <span className="min-w-0 max-w-full truncate" title={tagTitle(row.tags)}>
+            <span className="min-w-0 max-w-full truncate" title={tagTitle(row.tags, language, schemeFor(row.typeId))}>
               {tags}
             </span>
           )}
+          {patterns.map((ref) => (
+            <span key={`${ref.topic}::${ref.name}`} className="min-w-0 max-w-full truncate text-ink-muted" data-row-pattern={ref.name}>
+              {m.pattern}{' '}
+              {onPattern ? (
+                <button
+                  type="button"
+                  onClick={() => onPattern(ref.topic, ref.name, row.typeId)}
+                  title={m.patternFilter(ref.name)}
+                  className="cursor-pointer underline-offset-2 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {ref.name}
+                </button>
+              ) : (
+                ref.name
+              )}
+            </span>
+          ))}
           {row.hasDiagram && <span>{m.diagram}</span>}
+          {row.adaptedFrom && (
+            // An edited past-paper copy (k-0559): the bank row only, never the page or an export.
+            <span className="min-w-0 max-w-full truncate text-ink-muted" title={m.adaptedFromTitle(row.adaptedFrom)} data-row-adapted-from={row.adaptedFrom}>
+              {m.adaptedFrom(row.adaptedFrom)}
+            </span>
+          )}
           {differs && (
             <span className="min-w-0 max-w-full truncate text-ink-muted" title={differs}>
               {differs}
@@ -230,9 +266,14 @@ export function SourceText({
   );
 }
 
-/** A row's topics in full, for the tooltip behind a cut-off tag line: "C · Law of demand 需求定律". */
-export function tagTitle(tags: readonly string[]): string {
-  return tags.map((tag) => (isPatternTag(tag) ? `題型 ${tagText(tag)}` : topicHeading(tag, 'both'))).join('\n');
+/**
+ * A row's topics in full, for the tooltip behind a cut-off tag line: "C · Law of demand", both
+ * names in a bilingual view; in the list the question's type reads (`scheme`, k-0841).
+ */
+export function tagTitle(tags: readonly string[], view: LanguageMode = paperLanguage(), scheme: TopicSchemeId = 'mcq'): string {
+  return [...viewTagList(tags, scheme), ...tags.filter(isPatternTag)]
+    .map((tag) => (isPatternTag(tag) ? `題型 ${tagText(tag)}` : topicHeading(tag, topicNamesFor(view, 'wide'), scheme)))
+    .join('\n');
 }
 
 /** "中文 only" / "English only" when the paper prints a language the question lacks. */

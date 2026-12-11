@@ -409,7 +409,7 @@ withSlotTags?: (question: Q, owns: ReadonlyMap<string, string[] | undefined>) =>
   via the hook, question list via spread), `slotAtTarget(slots, editTargetKey)` (block and
   answer ids; finest wins, a sub-part before its part), `isTopicalTag`, `sameShape`,
   `matchSlots` (§ D). Add `src/model/tagSlots.ts` to the grep list in
-  `registry.test.ts:141-162`; `src/library` is already guarded (`noTypeBranching.test.ts`).
+  `registry.test.ts:141-162`; `src/library` is already guarded (`src/test/noTypeBranching.test.ts`).
 - **Part roots are stamped structurally, not by a hook:** `copyQuestion` (lineage.ts:99-113)
   walks `questionIdOwners` (lineage.ts:53-71) of the source and of the `freshIds` result in
   parallel (same order, same clone) and sets `copy.rootId = partRootOf(source)` for every
@@ -707,6 +707,7 @@ Never printed:
 - Opening a document whose partful question has question-level topics leaves it unchanged
   (no `withQuestionTags` call; the open-save writes it as loaded).
 
+**Done 2026-10-05:** emitted from tag v0.6.0 as `src/test/corpus/bank-v0.6.0-*.json`, guarded by `backwardCompat`, `legacyIndex` and `bankCorpus` tests.
 **M5 frozen bank fixtures (STATUS.md:87) must add**: a structured question with part `tags`,
 a sub-part own list, part and sub-part `rootId`s, question-level free tags only; a copy pair
 sharing part roots across two documents; one legacy-shaped question (question-level topics on

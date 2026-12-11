@@ -1,4 +1,5 @@
-import { createCoverPage, defaultCoverCode, type CoverPaperStyle } from './cover';
+import { normalizeTopicScope } from './topicScope';
+import { createCoverPage, defaultCoverCode, type CoverPaperStyle, type CoverText } from './cover';
 import { createQuestionCountElement, createSectionElement } from './flow';
 import { DEFAULT_FONTS, createWorksheet, newId } from './factories';
 import { DEFAULT_MARGINS } from './page';
@@ -50,13 +51,16 @@ export interface NewWorksheetOptions {
    * classroom worksheet must not opt out of exam furniture it never wanted.
    */
   cover?: CoverPaperStyle;
-  /** Values for the cover's own fields; ignored when the document has no cover. */
+  /**
+   * Values for the cover's own fields; ignored when the document has no cover. A string
+   * sets the English side; `{ en, zh }` sets either (an import fills the side it read).
+   */
   coverDetails?: {
     code?: string;
-    school?: string;
-    examName?: string;
-    paperName?: string;
-    timeAllowed?: string;
+    school?: CoverText;
+    examName?: CoverText;
+    paperName?: CoverText;
+    timeAllowed?: CoverText;
   };
   /**
    * Whether to ship section headings.
@@ -79,6 +83,11 @@ export interface NewWorksheetOptions {
    * deletable question is a cheaper first minute than that.
    */
   seedSample?: boolean;
+  /**
+   * The syllabus topics the paper is meant to cover (k-0689, `model/topicScope.ts`).
+   * Absent = all topics, the default for every kind and for a mock set.
+   */
+  topicScope?: readonly string[];
 }
 
 /**
@@ -92,11 +101,16 @@ export interface NewWorksheetOptions {
  */
 export const QAB_BASE_FONT_SIZE = 10;
 
+/** Size a new worksheet's section headings print at, in points (u-wlo0). */
+export const NEW_SECTION_HEADING_SIZE = 12;
+
 /** The section headings a new exam-shaped document starts with. */
 function defaultSections(): LayoutElement[] {
   return [
-    createSectionElement(bi('Section A: Multiple Choice', '甲部：多項選擇題')),
-    createSectionElement(bi('Section B: Structured Questions', '乙部：結構性問題')),
+    // Each says its marks, "(22 marks)", derived at render (u-xm7g). A saved worksheet's
+    // sections keep whatever they stored.
+    { ...createSectionElement(bi('Section A: Multiple Choice', '甲部：多項選擇題')), showMarks: true },
+    { ...createSectionElement(bi('Section B: Structured Questions', '乙部：結構性問題')), showMarks: true },
   ];
 }
 
@@ -324,14 +338,22 @@ function sampleMcqQuestion(): McqQuestion {
       },
     ],
     options: [
-      { id: newId(), text: bi('Demand for its bread is elastic.', '其麵包的需求富有彈性。') },
-      { id: newId(), text: bi('Demand for its bread is inelastic.', '其麵包的需求缺乏彈性。') },
-      { id: newId(), text: bi('Demand for its bread is unitary elastic.', '其麵包的需求彈性等於一。') },
+      { id: newId(), text: bi('Demand for its bread is elastic.', '其麵包屬彈性需求。') },
+      { id: newId(), text: bi('Demand for its bread is inelastic.', '其麵包屬低彈性需求。') },
+      { id: newId(), text: bi('Demand for its bread is unitary elastic.', '其麵包屬單一彈性需求。') },
       { id: newId(), text: bi('The supply of its bread has fallen.', '其麵包的供應下跌。') },
     ],
     answerIndex: 0,
     marks: 1,
   };
+}
+
+/** A cover value trimmed, its empty sides dropped; nothing left is `undefined` (the placeholder stays). */
+function coverValue(value: CoverText | undefined): CoverText | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  const en = value?.en?.trim();
+  const zh = value?.zh?.trim();
+  return en || zh ? { ...(en ? { en } : {}), ...(zh ? { zh } : {}) } : undefined;
 }
 
 export function createWorksheetFrom(options: NewWorksheetOptions = {}): Worksheet {
@@ -403,10 +425,14 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
 
   return {
     ...base,
+    // New documents print section headings at 12pt; one saved without the field keeps the
+    // style's 14pt (§ `Worksheet.sectionHeadingSize`).
+    sectionHeadingSize: NEW_SECTION_HEADING_SIZE,
     // A fresh id per document, so "New" beside an open worksheet saves as its own entry
     // rather than overwriting the one it was started from.
     id: newId(),
     ...(name ? { name } : {}),
+    ...(normalizeTopicScope(options.topicScope) ? { topicScope: normalizeTopicScope(options.topicScope) } : {}),
     // Only a typed title is stored. An empty box stays empty — a new document carries
     // no default heading (§ `createWorksheet`); it lists as "Untitled" until named.
     ...(title || titleZh ? { title: bi(title || '', titleZh || '') } : {}),
@@ -471,10 +497,10 @@ export function createWorksheetFrom(options: NewWorksheetOptions = {}): Workshee
             // the teacher then types over on the page — the cover is never a form to
             // complete before it can be looked at (§ `createCoverPage`).
             code: options.coverDetails?.code?.trim() || undefined,
-            school: options.coverDetails?.school?.trim() || undefined,
-            examName: options.coverDetails?.examName?.trim() || undefined,
-            paperName: options.coverDetails?.paperName?.trim() || undefined,
-            timeAllowed: options.coverDetails?.timeAllowed?.trim() || undefined,
+            school: coverValue(options.coverDetails?.school),
+            examName: coverValue(options.coverDetails?.examName),
+            paperName: coverValue(options.coverDetails?.paperName),
+            timeAllowed: coverValue(options.coverDetails?.timeAllowed),
           }),
         }
       : {}),

@@ -1,5 +1,6 @@
 'use client';
 
+import type { SourceQuestion } from '@/questionStudio/types';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isModalLayerOpen } from '@/components/ui/modalLayer';
 import { groupRows } from '@/library/group';
@@ -12,20 +13,28 @@ import {
   removePatternEdit,
   renamePatternEdit,
   rowPattern,
+  sortIntoEdit,
+  sortProgress,
+  subTopicTallies,
   setPatternsEdit,
+  topicsToSort,
+  unsortEdit,
   thenEdit,
   type PatternId,
   type PatternItem,
 } from '@/library/patterns';
-import { isReadOnlyRegistry, registerPatterns, renameRegisteredPattern, unregisterPattern, usePatternRegistry } from '@/library/usePatterns';
+import { isReadOnlyRegistry, registerPatterns, renameRegisteredPattern, retypeRegisteredPattern, unregisterPattern, usePatternRegistry } from '@/library/usePatterns';
 import { holdsPatterns } from '@/model/patterns';
 import type { BankGroup, BankRow } from '@/library/types';
-import { useBank } from '@/library/useBank';
+import { bankRowsNow, useBank } from '@/library/useBank';
 import { escapeClears } from '@/components/bank/escapeClears';
-import { topicOf } from '@/model/topics';
-import { useMessages, useUiLanguage } from '@/i18n/language';
+import { rowExcerpt } from '@/components/bank/bankText';
+import { TOPICS, topicOf } from '@/model/topics';
+import { derivedTags } from '@/model/tagSlots';
+import { viewTopicOf } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
+import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages } from '@/i18n/catalogue';
-import type { UiLanguage } from '@/settings/language';
 import { distinctDocLabels } from '@/library/docLabels';
 import type { LanguageMode, VersionMode, Worksheet } from '@/model/types';
 import { worksheetStore, type WorksheetSummary } from '@/storage';
@@ -39,13 +48,18 @@ import { rowText, textTopics } from '@/library/termTopics';
 import { identicalCopies, type CopySkip } from '@/library/sameCopies';
 import { isDesktop } from '@/platform';
 import { createRunDeps } from '@/translate/deps';
+import { paperLanguage, ViewLanguageProvider } from '@/settings/paperLanguage';
 import { createBankAi } from './bankAi';
+import { createAiTag, untaggedRows } from '@/components/bank/aiTag/aiTagStore';
+import { AiTagPanel } from '@/components/bank/aiTag/AiTagPanel';
 import type { BankVerbId } from './bankAiScopes';
 import { BankAiBar, BankAiNote } from './BankAiBar';
 import { BankAiMenu } from './BankAiMenu';
 import { addPicksToOpenDocument, nothingAddedText, splitAlreadyInPaper } from './addToOpen';
-import { afterOpen, revealQuestion, tagIndexOf, useBankReturn, useKeptTarget } from './bankReturn';
-import { useBankCart } from './bankCart';
+import { afterOpen, firstThese, revealQuestion, tagLanding, useBankReturn, useKeptTarget } from './bankReturn';
+import { LIST_CLEARED_NOTICE, listClearedNotice, useBankCart } from './bankCart';
+import { SELECTION_TRAY_MESSAGES } from './SelectionTray.messages';
+import { useNotices } from '@/components/ui/NoticeLayer';
 import {
   activeFilters,
   bankCountLabel,
@@ -58,6 +72,8 @@ import {
   paperTargets,
   resolveTarget,
   rootsInPaper,
+  sortGroups,
+  sortLabel,
   rowKey,
   targetChoiceOf,
   traySummary,
@@ -75,6 +91,10 @@ import {
   readLevel,
   readRailHidden,
   suggestTopics,
+  mcqTextTopics,
+  pickCandidates,
+  pickCodes,
+  SUGGESTION_COUNT,
   termsByTopic,
   TOPICS_LEVEL,
   writeLevel,
@@ -98,6 +118,7 @@ import {
   hasTopic,
   partLines,
   patternAt,
+  patternCodeOf,
   patternEditAt,
   savedByPart,
   targetName,
@@ -107,15 +128,17 @@ import {
 } from './partTopics';
 import { stateOfRow } from '@/library/sharedTags';
 import { PatternsPage } from './PatternsPage';
+import { PatternSortBoard, type SortRequest, type UnsortRequest } from './PatternSortBoard';
 import { BANK_SCREEN_MESSAGES } from './QuestionBankScreen.messages';
 import { topicName, topicTitle } from './topicText';
 import {
   bulkTopicEdit,
   copyWrites,
   everywhere,
-  removeTopics,
   replaceTopics,
+  withoutTags,
   thenState,
+  wholeQuestion,
   writeTags,
   type BulkTopicMode,
   type StateEdit,
@@ -124,6 +147,8 @@ import {
 } from '@/library/tagWrites';
 
 const NONE: ReadonlySet<string> = new Set();
+/** How long landing on a just-imported question waits for the index at most. */
+const LANDING_WAIT_MS = 5_000;
 
 type Picker = { mode: 'edit'; row: BankRow } | { mode: 'bulk'; topicMode: BulkTopicMode } | { mode: 'tag'; rows: BankRow[] };
 
@@ -158,12 +183,12 @@ const bulkText = (m: Words): Record<BulkTopicMode, { description: string; confir
 export function QuestionBankScreen({
   summaries,
   loaded,
-  banner,
   settings,
   onHome,
   onOpenDocument,
   onOpenWorksheet,
   onDocumentsChanged,
+  onWriteLike,
   onNotice,
   onError,
   onLeaveLevel,
@@ -171,17 +196,19 @@ export function QuestionBankScreen({
 }: {
   summaries: WorksheetSummary[];
   loaded: boolean;
-  /** The start screen's error or notice, shown under the bar. */
-  banner?: ReactNode;
   /** The Settings gear. */
   settings?: ReactNode;
   onHome: () => void;
   /** Open a saved document the start screen's way; `then` runs once it is in the editor's store. */
   onOpenDocument: (docId: string, then?: () => void) => void;
-  /** Open a document built here (already complete; the host saves it on open). */
-  onOpenWorksheet: (worksheet: Worksheet) => void;
+  /** Open a document built here (already complete; the host saves it on open), in the
+   *  language the bank was read in. */
+  onOpenWorksheet: (worksheet: Worksheet, language: LanguageMode) => void;
   /** Saved documents changed under the start screen: re-read the list. */
   onDocumentsChanged: () => void;
+  /** "✦ Write like this" on a question (the Question studio trial, k-0499); absent = no button. */
+  onWriteLike?: (source: SourceQuestion, keyPoint?: string) => void;
+  /** A result or failure: the host raises it as a notice (`notify`), never inline. */
   onNotice: (message: string) => void;
   onError: (message: string) => void;
   /** The level changed: a result notice from the last one is done. An error stays until dismissed. */
@@ -204,14 +231,34 @@ export function QuestionBankScreen({
   // The cart: kept per tab across Open in worksheet, Home and a reload (`bankCart.ts`).
   const cart = useBankCart();
   const picks = useMemo(() => cart.picks.map(rowKey), [cart.picks]);
+  // Emptied (Clear, or the last question taken off): the tray closes and its Undo floats in
+  // the notice stack until closed or used; any later change to the list retires it.
+  const notices = useNotices();
+  const tray = useMessages(SELECTION_TRAY_MESSAGES);
+  const listCleared = cart.cleared !== null;
+  useEffect(() => {
+    if (!listCleared) {
+      notices.dismiss(LIST_CLEARED_NOTICE);
+      return;
+    }
+    notices.notify(listClearedNotice(tray, useBankCart.getState()));
+  }, [listCleared, notices, tray]);
+  // Leaving the bank forgets the Undo, as closing the emptied tray did.
+  useEffect(() => () => useBankCart.getState().dismissUndo(), []);
   const [railHidden, setRailHiddenState] = useState(readRailHidden);
-  const [language, setLanguage] = useState<LanguageMode>('en');
+  const [language, setLanguage] = useState<LanguageMode>(paperLanguage);
   const [version, setVersion] = useState<VersionMode>('teacher');
   const [picker, setPicker] = useState<Picker>();
   const [busy, setBusy] = useState(false);
   // Tag as you go: where in the untagged list, what is ticked, and what was saved this visit
   // (gone from the list at once, before the index catches up).
   const [tagIndex, setTagIndex] = useState(0);
+  // Back from a worksheet, or in from an import: the question to land on (`tagRoot`), and
+  // the questions listed first (`tagFirst`, an import's in the file's order) for this visit.
+  const [landing, setLanding] = useState(back?.level.kind === 'untagged' ? back.tagRoot : undefined);
+  const [tagFirst] = useState(back?.level.kind === 'untagged' ? back.tagFirst : undefined);
+  // The index has taken in every save so far (`bankRowsNow`): a question still missing is gone.
+  const [caughtUp, setCaughtUp] = useState(false);
   // Each pick on the question on screen is an edit (`partTopics.ts`), replayed on every copy
   // when it is saved; `at` is where the keys tag now (the whole question, or one part).
   const [chosenFor, setChosenFor] = useState<TagPicks>(NO_PICKS);
@@ -230,12 +277,28 @@ export function QuestionBankScreen({
   const aiPhase = bankAi((s) => s.phase);
   const aiRun = useRef<{ level: BankLevel; side?: 'en' | 'zh' }>(undefined);
   useEffect(() => () => void bankAi.getState().settle(), [bankAi]);
+  // ✦ Tag topics (k-0560): suggestions reviewed in a panel; only Accept writes, through the same queue.
+  const [aiTag] = useState(() =>
+    createAiTag({
+      store: worksheetStore,
+      createRunDeps,
+      desktop: isDesktop,
+      exclusive: writes.run,
+      whyLanguage: () => (uiLanguage() === 'en' ? 'en' : 'zh'),
+    }),
+  );
+  useEffect(() => {
+    aiTag.getState().bind({ rows, patterns: (typeId) => teacherPatterns(rows, registry, typeId), onWritten: onDocumentsChanged });
+  });
+  const aiTagStatus = aiTag((s) => s.status);
+  useEffect(() => () => void aiTag.getState().close(), [aiTag]);
   /** Stop any ✦ run and let its last write land, then go. */
   const afterAi = useCallback((then: () => void) => void bankAi.getState().settle().then(then), [bankAi]);
   const goHome = useCallback(() => afterAi(onHome), [afterAi, onHome]);
 
   const setLevel = useCallback((next: BankLevel) => {
     setLevelState(next);
+    setLanding(undefined);
     writeLevel(next);
     setFocusKey(undefined);
     // A 題型 filter belongs to the topic it was set in.
@@ -278,11 +341,12 @@ export function QuestionBankScreen({
   const classes = useMemo(() => classChoices(rows), [rows]);
   const classUsage = useMemo(() => latestClassUsage(rows, lang), [rows, lang]);
   const patternItems = useMemo(() => listPatterns(rows, registry), [rows, registry]);
-  /** Each coarse topic's 題型 in use, for its card. */
+  const patternTallies = useMemo(() => subTopicTallies(rows), [rows]);
+  const sorting = useMemo(() => sortProgress(rows), [rows]);
+  /** Each coarse topic's 題型, for its card: every one the 題型 map lists there, used or not, so the two agree. */
   const patternsByTopic = useMemo(() => {
     const map = new Map<string, PatternItem[]>();
     for (const item of patternItems) {
-      if (item.count === 0) continue;
       const coarse = topicOf(item.topic)?.parent ?? item.topic;
       map.set(coarse, [...(map.get(coarse) ?? []), item]);
     }
@@ -308,45 +372,63 @@ export function QuestionBankScreen({
       filters.missing && aiTones.size > 0
         ? filterRows(rows, { ...filters, topic, missing: undefined }, undefined, { teacherText }).filter((row) => aiTones.has(row.rootId) && !admitted.includes(row))
         : [];
-    return railSections(groupRows([...admitted, ...kept]), topic, lang);
-  }, [rows, filters, topic, level.kind, teacherText, aiTones, lang]);
+    // Sorted before the headings: each heading keeps the order; uses and dates read every copy.
+    return railSections(sortGroups(groupRows([...admitted, ...kept]), filters.sort, fullGroups), topic, lang, language);
+  }, [rows, filters, topic, level.kind, teacherText, aiTones, lang, language, fullGroups]);
   const order = useMemo(() => railOrder(sections), [sections]);
   const candidate = focusKey ? byKey.get(focusKey) : undefined;
   const candidateAt = entryIndex(order, candidate?.rootId, focusEntry);
   const focused = candidate && candidateAt >= 0 ? candidate : order[0]?.group.rows[0];
   const index = candidate && candidateAt >= 0 ? candidateAt : 0;
 
+  // Picking (k-0569): the questions whose EDB topic several MCQ topics share, none chosen yet.
+  const pickMode = level.kind === 'untagged' && level.pick === true;
   const untagged = useMemo(
     () =>
-      level.kind === 'untagged'
-        ? groupRows(filterRows(rows, { ...DEFAULT_FILTERS, topic: 'untagged' })).filter((group) => !tagged.has(group.rootId))
-        : [],
-    [rows, tagged, level.kind],
+      level.kind !== 'untagged'
+        ? []
+        : pickMode
+          ? firstThese(groupRows(rows).filter((group) => pickCodes(group.rows[0]).length > 0 && !tagged.has(group.rootId)), tagFirst)
+          : firstThese(groupRows(filterRows(rows, { ...DEFAULT_FILTERS, topic: 'untagged' })).filter((group) => !tagged.has(group.rootId)), tagFirst),
+    [rows, tagged, level.kind, pickMode, tagFirst],
   );
   const tagPosition = Math.min(tagIndex, Math.max(0, untagged.length - 1));
   const restoredAt = restoring ? untagged.findIndex((group) => group.rootId === restoring.group.rootId) : -1;
-  const tagGroup = restoring ? (restoredAt >= 0 ? untagged[restoredAt] : restoring.group) : untagged[tagPosition];
+  // None while landing: the keys must not tag a question that is about to be replaced.
+  const tagGroup = landing !== undefined ? undefined : restoring ? (restoredAt >= 0 ? untagged[restoredAt] : restoring.group) : untagged[tagPosition];
   const tagRow = tagGroup?.rows[0];
   // The question's own words, through the EDB glossary (loaded once tagging starts).
   const glossary = useGlossary(level.kind === 'untagged');
-  const textHits = useMemo(() => (tagRow && glossary ? textTopics(rowText(tagRow, glossary), glossary) : []), [tagRow, glossary]);
-  const suggestions = useMemo(() => (tagRow ? suggestTopics(tagRow, rows, undefined, textHits) : []), [tagRow, rows, textHits]);
-  const fromText = useMemo(() => termsByTopic(textHits, suggestions, glossary), [textHits, suggestions, glossary]);
+  const textHits = useMemo(() => (tagRow && glossary ? mcqTextTopics(textTopics(rowText(tagRow, glossary), glossary), schemeFor(tagRow.typeId)) : []), [tagRow, glossary]);
+  const suggestions = useMemo(
+    () => (!tagRow ? [] : pickMode ? pickCandidates(tagRow).slice(0, SUGGESTION_COUNT) : suggestTopics(tagRow, rows, undefined, textHits)),
+    [tagRow, rows, textHits, pickMode],
+  );
+  const fromText = useMemo(() => (pickMode ? new Map<string, string[]>() : termsByTopic(textHits, suggestions, glossary)), [textHits, suggestions, glossary, pickMode]);
   const tagRoot = tagGroup?.rootId;
   // Picks belong to one question: the next one starts with nothing ticked, on the whole question.
   const picksHere = chosenFor.root === tagRoot ? chosenFor : NO_PICKS;
   const tagBase = useMemo(() => (tagRow ? draftOf(stateOfRow(tagRow)) : undefined), [tagRow]);
-  const tagDraft = useMemo(() => tagBase && picksHere.edits.reduce(applyDraft, tagBase), [tagBase, picksHere.edits]);
+  const tagScheme = schemeFor(tagRow?.typeId);
+  const tagDraft = useMemo(
+    () => tagBase && picksHere.edits.reduce((state, edit) => applyDraft(state, edit, tagScheme), tagBase),
+    [tagBase, picksHere.edits, tagScheme],
+  );
   const tagAt = tagDraft?.slots.some((slot) => slot.key === picksHere.at) ? picksHere.at : undefined;
-  const tagTicks = useMemo(() => (tagDraft ? ticksAt(tagDraft, tagAt) : undefined), [tagDraft, tagAt]);
+  const tagTicks = useMemo(() => (tagDraft ? ticksAt(tagDraft, tagAt, tagScheme) : undefined), [tagDraft, tagAt, tagScheme]);
   const chosen = tagTicks?.ticked ?? NONE;
   const tagTargets: PartTarget[] = tagDraft ? [undefined, ...tagDraft.slots.map((slot) => slot.key)] : [undefined];
 
+  const untaggedAll = useMemo(() => untaggedRows(rows), [rows]);
+  const aiBusy = aiPhase.kind === 'running' || (aiPhase.kind === 'review' && Boolean(aiPhase.busy)) || aiTagStatus !== 'idle';
   const pickedRows = picks.map((key) => byKey.get(key)).filter((row): row is BankRow => row !== undefined);
   // Picks are questions: two copies of one question picked are one, and share its topics.
   const pickedByRoot = [...new Map(pickedRows.map((row) => [row.rootId, row])).values()];
   const pickedRoots = new Set(pickedByRoot.map((row) => row.rootId));
   const pickedTypes = [...new Set(pickedByRoot.map((row) => row.typeId))];
+  // The list the bulk picker offers: every question long, every one not, else both (k-0841).
+  const pickedSchemes = new Set(pickedByRoot.map((row) => schemeFor(row.typeId)));
+  const pickedListType = pickedSchemes.size > 1 ? undefined : pickedSchemes.has('lq') ? 'structured' : 'mcq';
   const pickedMix = new Map(traySummary(pickedByRoot).mix.map(({ code, count }) => [code, count] as const));
   const pickedPatternMix = patternMix(pickedByRoot);
   // The editor's store still holds the document open last in this session, unless it was
@@ -436,13 +518,13 @@ export function QuestionBankScreen({
         return;
       }
       if (documentType === 'classroom') {
-        onOpenWorksheet(worksheetFromPicks(picked));
+        onOpenWorksheet(worksheetFromPicks(picked, language), language);
         useBankCart.getState().reset();
         return;
       }
       // An exam paper opens empty, then takes the picks the way Add to does: each into the
       // section for its type, ahead of the closing line, one ⌘Z, the 題庫 review on them.
-      onOpenWorksheet(paperForPicks(picked, documentType));
+      onOpenWorksheet(paperForPicks(picked, documentType, language), language);
       const { inserted } = addPicksToOpenDocument(picked);
       if (inserted.length > 0) useBankCart.getState().reset();
       if (inserted[0]) revealQuestion(inserted[0]);
@@ -488,17 +570,30 @@ export function QuestionBankScreen({
       const keep = { targetId: targetChoiceOf(target), lookedAt: row.docId };
       onOpenDocument(row.docId, () => {
         useKeptTarget.getState().keep(keep);
-        afterOpen(row.questionId, { level, filters, focusKey: level.kind === 'review' ? rowKey(row) : undefined, tagRoot: level.kind === 'untagged' ? tagRoot : undefined });
+        afterOpen(row.questionId, { level, filters, focusKey: level.kind === 'review' ? rowKey(row) : undefined, ...(level.kind === 'untagged' ? { tagRoot, tagFirst } : {}) });
       });
     });
 
-  // Back from a worksheet in tag as you go: land on the question left, once the list is read.
-  const tagRestore = useRef(back?.level.kind === 'untagged' ? back.tagRoot : undefined);
+  // Land on that question once the list holds it. One an import just saved may not be
+  // indexed yet (the stored rows come first), so wait for the index to catch up before
+  // giving up on it; a list read before then would land on some other question.
+  const landingAtStart = useRef(landing !== undefined);
   useEffect(() => {
-    if (tagRestore.current === undefined || untagged.length === 0) return;
-    setTagIndex(tagIndexOf(untagged.map((group) => group.rootId), tagRestore.current));
-    tagRestore.current = undefined;
-  }, [untagged]);
+    if (!landingAtStart.current) return;
+    let live = true;
+    const done = () => live && setCaughtUp(true);
+    const stop = setTimeout(done, LANDING_WAIT_MS);
+    void bankRowsNow().then(done, done);
+    return () => {
+      live = false;
+      clearTimeout(stop);
+    };
+  }, []);
+  const landAt = landing === undefined ? undefined : tagLanding(untagged.map((group) => group.rootId), landing, caughtUp);
+  if (landAt !== undefined) {
+    setTagIndex(landAt);
+    setLanding(undefined);
+  }
 
   /* ✦ AI: Fill missing 中文 / English and Check terms, over the shown copies. */
   const skippedReport = (skipped: CopySkip[], saved: number) => {
@@ -507,6 +602,10 @@ export function QuestionBankScreen({
     report([...byDoc].map(([docId, reason]) => ({ docId, reason })), saved);
   };
   const runAi = (verb: BankVerbId, list: BankRow[]) => {
+    if (verb === 'tag' || verb === 'tag.again') {
+      void aiTag.getState().start(list, { again: verb === 'tag.again' });
+      return;
+    }
     const snapshot = rows;
     const units = list.map((row) => unitOf(row, docLabels));
     const copiesOf = (unit: BankUnit) => identicalCopies(snapshot, unit);
@@ -524,15 +623,17 @@ export function QuestionBankScreen({
   const saveTags = (extra?: StateEdit) => {
     if (!tagGroup || !tagBase) return;
     const edits = extra ? [...picksHere.edits, extra] : picksHere.edits;
-    const saved = edits.reduce(applyDraft, tagBase);
-    if (!hasTopic(saved)) return;
+    const saved = edits.reduce((state, edit) => applyDraft(state, edit, tagScheme), tagBase);
+    if (!hasTopic(saved, tagScheme)) return;
     const root = tagGroup.rootId;
     if (restoring) {
       if (restoredAt >= 0) setTagIndex(restoredAt);
       setRestoring(undefined);
     }
     setTagged((current) => new Set(current).add(root));
-    setTagHistory((current) => [...current, { group: tagGroup, codes: everyCode(saved), parts: savedByPart(saved) }]);
+    // Exactly what this save added: a question being picked keeps the EDB codes it came with.
+    const before = new Set(everyCode(tagBase));
+    setTagHistory((current) => [...current, { group: tagGroup, codes: everyCode(saved).filter((code) => !before.has(code)), parts: savedByPart(saved, tagScheme) }]);
     void writeTopics(copyWrites(rows, [root]), thenState(...edits));
   };
 
@@ -554,7 +655,7 @@ export function QuestionBankScreen({
     });
     setChosenFor({ root, edits: [], at: undefined });
     setRestoring({ group: last.group, settled: false });
-    void writeTopics(copyWrites(rows, [root]), everywhere(removeTopics(last.codes))).then(() =>
+    void writeTopics(copyWrites(rows, [root]), everywhere(withoutTags(last.codes))).then(() =>
       setRestoring((current) => (current?.group.rootId === root ? { ...current, settled: true } : current)),
     );
   };
@@ -595,6 +696,10 @@ export function QuestionBankScreen({
     if (list.length === 0) onNotice(m.patternRenamed(to));
     else void writeTopics(list, renamePatternEdit(item.topic, item.name, to), patternDone(m.patternRenamed(to)));
   };
+  // Only an empty 題型 changes kind (the map offers no other): the registry alone changes.
+  const retypePattern = (item: PatternItem, typeId: string) => {
+    void retypeRegisteredPattern(item, typeId).then(() => onNotice(m.patternRetyped(item.name, typeName(typeId))));
+  };
   const mergePattern = (item: PatternItem, into: PatternItem) => {
     const list = patternWrites(rows, item);
     void renameRegisteredPattern(item, into.name);
@@ -607,9 +712,24 @@ export function QuestionBankScreen({
     if (list.length === 0) onNotice(m.patternDeleted(item.name));
     else void writeTopics(list, removePatternEdit(item.topic, item.name), patternDone(m.patternDeleted(item.name)));
   };
-  const showPattern = (item: PatternItem) => {
+  const showPattern = (item: PatternId) => {
     setLevel({ kind: 'review', topic: item.topic });
     setFilters((current) => ({ ...current, text: '', pattern: { topic: item.topic, typeId: item.typeId, name: item.name } }));
+  };
+  /**
+   * The sort board: the 題型 is registered under each of the questions' types, then every
+   * copy of each question takes it where it holds the sub-topic (`sortIntoEdit`). Undo
+   * clears it again (they had none: only unsorted questions are on the board) and drops
+   * the names that sort created.
+   */
+  const sortIntoPattern = (request: SortRequest) => {
+    void registerPatterns(request.typeIds.map((typeId) => ({ topic: request.topic, typeId, name: request.name })));
+    void writeTopics(copyWrites(rows, request.roots), wholeQuestion(sortIntoEdit(request.topic, request.name)));
+  };
+  const unsortPattern = (request: UnsortRequest) => {
+    void writeTopics(copyWrites(rows, request.roots), everywhere(unsortEdit(request.topic))).then(() =>
+      Promise.all(request.created.map((pattern) => unregisterPattern(pattern))),
+    );
   };
   const toggleChosen = (code: string) => {
     if (!tagDraft) return;
@@ -685,7 +805,7 @@ export function QuestionBankScreen({
       return;
     }
     if (typing) return;
-    if (event.key === '/' && level.kind !== 'untagged' && level.kind !== 'patterns') {
+    if (event.key === '/' && level.kind !== 'untagged' && level.kind !== 'patterns' && level.kind !== 'sort') {
       event.preventDefault();
       searchRef.current?.focus();
       return;
@@ -778,18 +898,21 @@ export function QuestionBankScreen({
     if (level.kind === 'untagged') {
       return (
         <h1 className="text-[13.5px] text-ink-muted">
-          <b className="font-semibold text-ink">{m.untagged}</b> · {m.leftBefore}<span className="tabular-nums">{untagged.length}</span>
+          <b className="font-semibold text-ink">{pickMode ? m.pickTitle : m.untagged}</b> · {m.leftBefore}<span className="tabular-nums">{untagged.length}</span>
           {m.leftAfter}
         </h1>
       );
     }
     if (level.kind === 'patterns') return <h1 className="text-[13.5px] font-semibold text-ink">{m.patternsTitle}</h1>;
-    const found = level.topic === 'all' ? undefined : topicOf(level.topic);
+    if (level.kind === 'sort') {
+      return <h1 className="text-[13.5px] font-semibold text-ink">{m.sortTitle(level.topic, topicName(level.topic, language))}</h1>;
+    }
+    const found = level.topic === 'all' ? undefined : (viewTopicOf(level.topic) ?? viewTopicOf(level.topic, 'lq'));
     return (
       <h1 className="min-w-0 truncate text-[13.5px] text-ink-muted">
         {found ? (
           <>
-            <b className="font-semibold text-ink">{found.code}</b> {topicName(found.code, 'both')}
+            <b className="font-semibold text-ink">{found.parent ?? found.code}</b> {topicName(found.code, language, 'wide')}
           </>
         ) : (
           <b className="font-semibold text-ink">{level.search ? m.searchResults : m.allQuestionsTitle}</b>
@@ -801,8 +924,8 @@ export function QuestionBankScreen({
 
   const emptyReview = (() => {
     if (scanning && rows.length === 0) return <p role="status">{m.reading(status.done, status.total)}</p>;
-    const active = activeFilters({ ...filters, topic: 'all' }, lang);
-    const where = level.kind === 'review' && level.topic !== 'all' ? topicName(level.topic, 'en', lang) : '';
+    const active = activeFilters({ ...filters, topic: 'all' }, lang, language);
+    const where = level.kind === 'review' && level.topic !== 'all' ? topicName(level.topic, language) : '';
     if (active.length === 0) return <p>{m.noQuestionsYet(where)}</p>;
     return (
       <>
@@ -821,6 +944,7 @@ export function QuestionBankScreen({
   })();
 
   return (
+    <ViewLanguageProvider value={language}>
     <div className="zone-light flex h-full min-h-0 flex-col bg-surface text-ink">
       <header className="flex h-12 shrink-0 items-center gap-3.5 whitespace-nowrap border-b border-line bg-surface px-4">
         <button
@@ -828,13 +952,25 @@ export function QuestionBankScreen({
           onClick={level.kind === 'topics' ? goHome : goUp}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          ← {level.kind === 'topics' ? m.home : m.topicsBack}
+          ← {level.kind === 'topics' ? m.home : level.kind === 'patterns' ? m.bankBack : level.kind === 'sort' ? m.patternsBack : m.topicsBack}
         </button>
         {crumb}
         <span className="flex-1" />
         {level.kind === 'untagged' ? (
-          <span className="text-[12px] text-ink-subtle">{m.tagHint}</span>
-        ) : level.kind === 'patterns' ? null : (
+          <>
+            <span className="text-[12px] text-ink-subtle">{m.tagHint}</span>
+            <BankAiMenu
+              question={tagRow}
+              list={[]}
+              shown={[]}
+              untagged={untaggedAll}
+              only={['tag']}
+              teacherText={teacherText}
+              disabled={aiBusy}
+              onRun={runAi}
+            />
+          </>
+        ) : level.kind === 'patterns' || level.kind === 'sort' ? null : (
           <label className="relative w-[min(340px,32vw)] min-w-[200px]">
             <span className="sr-only">{m.searchLabel}</span>
             <input
@@ -842,7 +978,7 @@ export function QuestionBankScreen({
               type="search"
               value={filters.text}
               placeholder={
-                level.kind === 'review' && level.topic !== 'all' ? m.searchIn(topicName(level.topic, 'en', lang)) : m.searchAll
+                level.kind === 'review' && level.topic !== 'all' ? m.searchIn(topicName(level.topic, language)) : m.searchAll
               }
               onChange={(event) => onSearch(event.target.value)}
               onKeyDown={(event) => {
@@ -866,19 +1002,20 @@ export function QuestionBankScreen({
             question={focused}
             list={pickedByRoot}
             shown={[...new Map(order.map((entry) => [entry.group.rootId, entry.group.rows[0]])).values()]}
+            untagged={untaggedAll}
             teacherText={teacherText}
-            disabled={aiPhase.kind === 'running' || (aiPhase.kind === 'review' && Boolean(aiPhase.busy))}
+            disabled={aiBusy}
             onRun={runAi}
           />
         )}
-        {(level.kind === 'topics' || level.kind === 'review') && (
+        {(level.kind === 'topics' || level.kind === 'review') && rows.length > 0 && (
           <button
             type="button"
-            onClick={() => setLevel({ kind: 'patterns', topic: level.kind === 'review' && topicOf(level.topic) ? level.topic : undefined })}
+            onClick={() => setLevel({ kind: 'patterns' })}
             title={m.patternsButtonTitle}
             className="shrink-0 cursor-pointer rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[12.5px] text-ink-muted transition-colors duration-150 ease-out-soft hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            {m.patternsTitle}
+            {m.patternsButton}
           </button>
         )}
         {level.kind === 'topics' && (
@@ -888,8 +1025,6 @@ export function QuestionBankScreen({
         )}
         {settings}
       </header>
-
-      {banner && <div className="shrink-0 px-4 pt-3">{banner}</div>}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
       {level.kind === 'topics' && !noDocuments && (
@@ -907,11 +1042,16 @@ export function QuestionBankScreen({
             <TopicCards
               coverage={cover}
               patterns={patternsByTopic}
+              onPatterns={(code) => setLevel({ kind: 'patterns', topic: code })}
               classUsage={classUsage}
               onTopic={(code) => setLevel({ kind: 'review', topic: code })}
               onUntagged={() => {
                 setTagIndex(0);
                 setLevel({ kind: 'untagged' });
+              }}
+              onPick={() => {
+                setTagIndex(0);
+                setLevel({ kind: 'untagged', pick: true });
               }}
               onAll={() => setLevel({ kind: 'review', topic: 'all' })}
               onClassGap={(choice) => {
@@ -938,6 +1078,7 @@ export function QuestionBankScreen({
             docLabels,
             aiTones,
             inTarget,
+            ...(filters.sort && filters.sort !== 'newest' ? { sortedBy: sortLabel(filters.sort, lang) } : {}),
           }}
           targetPicker={<TargetPicker target={target} papers={targetPapers} labels={docLabels} onChoose={chooseTarget} />}
           stageAi={stageAi}
@@ -953,29 +1094,35 @@ export function QuestionBankScreen({
           onLanguage={setLanguage}
           onVersion={setVersion}
           onEditTopics={(row) => setPicker({ mode: 'edit', row })}
+          onWriteLike={onWriteLike}
+          onPattern={showPattern}
           onOpen={openRow}
         />
       )}
 
-      {level.kind === 'untagged' && (
+      {/* Waiting to land: nothing yet, rather than a question that is about to be replaced. */}
+      {level.kind === 'untagged' && landing !== undefined && <div className="min-h-0 flex-1 bg-[var(--chrome-sunken)]" />}
+
+      {level.kind === 'untagged' && landing === undefined && (
         <TagAsYouGo
           row={tagRow}
           position={restoring && restoredAt < 0 ? 0 : restoring ? restoredAt : tagPosition}
           left={untagged.length + (restoring && restoredAt < 0 ? 1 : 0)}
-          lastSaved={tagHistory.length > 0 ? tagSaveText(tagHistory[tagHistory.length - 1], m, lang) : undefined}
+          lastSaved={tagHistory.length > 0 ? tagSaveText(tagHistory[tagHistory.length - 1], m, language) : undefined}
           onUndo={undoTagSave}
           suggestions={suggestions}
           fromText={fromText}
           chosen={chosen}
           partial={tagTicks?.partial}
-          canSave={tagDraft !== undefined && hasTopic(tagDraft)}
+          canSave={tagDraft !== undefined && hasTopic(tagDraft, tagScheme)}
           parts={
             tagDraft && tagDraft.slots.length > 0
-              ? { lines: partLines(tagDraft), at: tagAt, name: targetName(tagDraft, tagAt), onAt: setTagAt }
+              ? { lines: partLines(tagDraft, tagScheme), at: tagAt, name: targetName(tagDraft, tagAt), onAt: setTagAt }
               : undefined
           }
           language={language}
           busy={false}
+          mode={pickMode ? 'pick' : 'untagged'}
           onToggle={toggleChosen}
           onAllTopics={() => tagGroup && setPicker({ mode: 'tag', rows: tagGroup.rows })}
           onSave={() => saveTags()}
@@ -987,33 +1134,59 @@ export function QuestionBankScreen({
 
       {level.kind === 'patterns' && (
         <PatternsPage
+          rows={rows}
+          language={language}
           items={patternItems}
+          tallies={patternTallies}
+          progress={sorting}
+          hasQuestions={rows.length > 0}
           scope={level.topic}
           busy={busy}
           readOnly={isReadOnlyRegistry(registry)}
           onScope={(scope) => setLevel({ kind: 'patterns', topic: scope })}
           onCreate={createPattern}
           onRename={renamePattern}
+          onRetype={retypePattern}
           onMerge={mergePattern}
           onDelete={deletePattern}
           onShow={showPattern}
+          onSort={(code) => setLevel({ kind: 'sort', topic: code })}
+          onSortInto={sortIntoPattern}
+          onUnsort={unsortPattern}
+          onStartNew={onStartNew}
+        />
+      )}
+
+      {level.kind === 'sort' && (
+        <PatternSortBoard
+          key={level.topic}
+          topic={level.topic}
+          rows={rows}
+          items={patternItems}
+          language={language}
+          busy={busy}
+          nextTopic={topicsToSort(sorting, 9).find((entry) => entry.topic !== level.topic)?.topic}
+          onSortInto={sortIntoPattern}
+          onUnsort={unsortPattern}
+          onNext={(code) => setLevel({ kind: 'sort', topic: code })}
+          onDone={() => setLevel({ kind: 'patterns' })}
         />
       )}
       <BankAiBar run={bankAi} left={level.kind === 'review' ? (railHidden ? 52 : 300) : 0} />
+      {aiTagStatus !== 'idle' && (
+        <AiTagPanel run={aiTag} language={language} patterns={(typeId) => pickerPatterns(typeId)} onClose={() => void aiTag.getState().close()} />
+      )}
       </div>
 
-      {(pickedRows.length > 0 || cart.cleared) && level.kind !== 'untagged' && level.kind !== 'patterns' && (
+      {pickedRows.length > 0 && level.kind !== 'untagged' && level.kind !== 'patterns' && level.kind !== 'sort' && (
         <SelectionTray
           rows={pickedRows}
           target={target}
           busy={busy}
-          canUndo={cart.cleared !== null}
           onRemove={cart.remove}
           onMove={cart.move}
           onSortByType={() => cart.sortByType((key) => byKey.get(key)?.typeId)}
           onClear={cart.clear}
-          onUndo={cart.undoClear}
-          onDismiss={cart.dismissUndo}
           onSetTopic={() => setPicker({ mode: 'bulk', topicMode: 'add' })}
           onAdd={() => void (target.kind === 'paper' ? addTo(pickedRows, target.summary) : newDocument(target.documentType))}
         />
@@ -1024,6 +1197,7 @@ export function QuestionBankScreen({
           title={m.topics}
           description={m.partDescription(editDescription(picker.row, copyWrites(rows, [picker.row.rootId]).length, m))}
           state={draftOf(stateOfRow(picker.row))}
+          typeId={picker.row.typeId}
           patterns={{ typeId: picker.row.typeId, kind: typeName(picker.row.typeId), names: (code) => patternNames(rows, registry, code, picker.row.typeId) }}
           confirmLabel={m.saveTopics}
           onClose={() => setPicker(undefined)}
@@ -1039,6 +1213,7 @@ export function QuestionBankScreen({
           title={m.topics}
           description={editDescription(picker.row, copyWrites(rows, [picker.row.rootId]).length, m)}
           initial={picker.row.tags}
+          typeId={picker.row.typeId}
           patterns={pickerPatterns(picker.row.typeId, picker.row)}
           confirmLabel={m.saveTopics}
           onClose={() => setPicker(undefined)}
@@ -1058,6 +1233,7 @@ export function QuestionBankScreen({
           title={m.bulkTitle(pickedRoots.size)}
           description={m.bulkDescription(BULK_TEXT[picker.topicMode].description, pickedByRoot.some(hasParts))}
           initial={[]}
+          typeId={pickedListType}
           modes={{
             label: m.bulkModes,
             value: picker.topicMode,
@@ -1106,14 +1282,17 @@ export function QuestionBankScreen({
                 : m.tagDescPart(targetName(tagDraft, tagAt, lang))
           }
           initial={[...chosen]}
+          typeId={tagRow?.typeId}
           patterns={
             tagRow
               ? {
                   ...pickerPatterns(tagRow.typeId),
                   initial: Object.fromEntries(
-                    [...chosen].filter(holdsPatterns).flatMap((code) => {
-                      const name = patternAt(tagDraft, tagAt, code).name;
-                      return name ? [[code, name] as const] : [];
+                    [...chosen].flatMap((topic) => {
+                      // A 題型 hangs on the topic's EDB sub-topic (k-0569).
+                      const code = patternCodeOf(topic, derivedTags(tagDraft), tagScheme);
+                      const name = code ? patternAt(tagDraft, tagAt, code).name : undefined;
+                      return code && name ? [[code, name] as const] : [];
                     }),
                   ),
                 }
@@ -1134,6 +1313,7 @@ export function QuestionBankScreen({
         />
       )}
     </div>
+    </ViewLanguageProvider>
   );
 }
 
@@ -1159,11 +1339,11 @@ const NO_PICKS: TagPicks = { edits: [], at: undefined };
 const hasParts = (row: BankRow) => (row.slots?.length ?? 0) > 0;
 
 /** "“A progressive tax…” tagged C · Public Finance", or "tagged (a) C · …; (b) I · …": what Undo would take back. */
-function tagSaveText({ group, parts }: TagSave, m: Words, lang: UiLanguage): string {
+function tagSaveText({ group, parts }: TagSave, m: Words, view: LanguageMode): string {
   const lead = group.rows[0];
-  const text = lead?.excerpt.en || lead?.excerpt.zh || m.questionFallback;
+  const text = (lead && rowExcerpt(lead, view)) || m.questionFallback;
   const short = text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text;
-  const where = parts.map(({ label, codes }) => `${label ? `${label} ` : ''}${codes.map((code) => topicTitle(code, 'en', lang)).join(m.sep)}`);
+  const where = parts.map(({ label, codes }) => `${label ? `${label} ` : ''}${codes.map((code) => topicTitle(code, view)).join(m.sep)}`);
   return m.tagSaved(short, where.join(m.semi));
 }
 
@@ -1251,4 +1431,16 @@ function createWriteQueue() {
       return next;
     },
   };
+}
+
+/** The teacher's 題型 names for one question type, by sub-topic, only where there are some (k-0560's request). */
+function teacherPatterns(rows: readonly BankRow[], registry: ReturnType<typeof usePatternRegistry>, typeId: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const part of TOPICS) {
+    for (const topic of part.children) {
+      const names = patternNames(rows, registry, topic.code, typeId);
+      if (names.length > 0) out[topic.code] = names;
+    }
+  }
+  return out;
 }

@@ -58,8 +58,9 @@ describe('Toolbar entry points', () => {
     useWorksheetStore.setState({ readOnly: true });
     const markup = renderToStaticMarkup(<Toolbar onOpenSettings={() => {}} onOpenFiles={() => {}} onClearAll={async () => {}} />);
     expect(markup).toMatch(/<nav aria-label="Breadcrumb"[^>]*><button type="button" aria-label="Econ Studio home"/);
-    // Word and chevron fold away below 1440px, where the bar has no width to spare.
-    expect(markup).toContain('<span class="hidden min-[1440px]:inline">Econ Studio</span>');
+    // Word and chevron fold away below 1680px: on a MacBook the bar's room goes to the
+    // document's name instead, which is what tells papers apart (k-0762).
+    expect(markup).toContain('<span class="hidden min-[1680px]:inline">Econ Studio</span>');
   });
 
   it('stays one row from lg up: nothing wraps, the name is what gives way', () => {

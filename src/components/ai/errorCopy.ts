@@ -16,6 +16,7 @@ const CJK = /[㐀-鿿]/;
 
 const NETWORK = /^Couldn't reach (.+?)\. Check your connection\./;
 const MODEL = /“(.+)”/;
+const DEADLINE = /stopped it; (\S+) credits were used\./;
 
 /** Gemini's region refusal, the line Settings and the setup card repeat. */
 export function geminiRegionMessage(lang: UiLanguage = uiLanguage()): string {
@@ -51,6 +52,7 @@ export function localizedErrorMessage(
       return pick(en.network(host) + suffix, zh.network(host) + zhSuffix) ?? info.message;
     }
     case 'quota':
+      if (info.provider === 'mentor') return pick(en.mentorQuota, zh.mentorQuota) ?? info.message;
       return (gemini ? pick(en.geminiQuota(p), zh.geminiQuota(p)) : pick(en.quota(p), zh.quota(p))) ?? info.message;
     case 'billing':
       return pick(en.billing(p), zh.billing(p)) ?? info.message;
@@ -62,11 +64,18 @@ export function localizedErrorMessage(
     case 'policy':
       return pick(en.policy, zh.policy) ?? info.message;
     case 'badRequest':
+      if (info.provider === 'mentor') return pick(en.mentorBadRequest, zh.mentorBadRequest) ?? info.message;
       return pick(en.badRequest(p), zh.badRequest(p)) ?? info.message;
     case 'server':
+      if (info.provider === 'mentor') {
+        return pick(en.mentorServer, zh.mentorServer) ?? pick(en.mentorDuplicate, zh.mentorDuplicate) ?? pick(en.mentorTrouble, zh.mentorTrouble) ?? info.message;
+      }
       return pick(en.server(p), zh.server(p)) ?? info.message;
-    case 'timeout':
-      return pick(en.timeout(p), zh.timeout(p)) ?? info.message;
+    case 'timeout': {
+      const used = info.provider === 'mentor' ? DEADLINE.exec(info.message)?.[1] : undefined;
+      if (used) return pick(en.mentorDeadline(used), zh.mentorDeadline(used)) ?? info.message;
+      return pick(en.timeout(p), zh.timeout(p)) ?? pick(en.mentorDeadlineCharged, zh.mentorDeadlineCharged) ?? info.message;
+    }
     case 'cancelled':
       return pick(en.cancelled, zh.cancelled) ?? info.message;
     case 'safety':
@@ -75,5 +84,13 @@ export function localizedErrorMessage(
       return pick(en.truncated, zh.truncated) ?? info.message;
     case 'badOutput':
       return pick(en.badOutput, zh.badOutput) ?? info.message;
+    case 'signedOut':
+      return pick(en.signedOut, zh.signedOut) ?? info.message;
+    case 'noCredits':
+      return pick(en.noCredits, zh.noCredits) ?? pick(en.mentorNoCreditsNegative, zh.mentorNoCreditsNegative) ?? info.message;
+    case 'monthlyCap':
+      return pick(en.monthlyCap, zh.monthlyCap) ?? info.message;
+    case 'serviceDown':
+      return pick(en.serviceDown, zh.serviceDown) ?? info.message;
   }
 }

@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { choiceQuestion, partedQuestion } from '@/library/testKit';
+import { createWorksheet } from '@/model/factories';
+import type { Question, Worksheet } from '@/model/types';
+import { pickerScope } from './pickerScope';
+
+const paper = (topicScope: string[] | undefined, tags: string[][] = []): Pick<Worksheet, 'topicScope' | 'questions'> => ({
+  ...createWorksheet(),
+  ...(topicScope ? { topicScope } : {}),
+  questions: tags.map((t, i) => choiceQuestion(`Q${i}`, `題${i}`, t) as Question),
+});
+
+const PAST = [
+  { id: 'scarcity', syllabus: ['A.scarcity'] },
+  { id: 'interest', syllabus: ['A'] },
+  { id: 'elasticity', syllabus: ['C.ped', 'C.pes'] },
+  { id: 'basic-supply-demand', syllabus: ['C.equilibrium'] },
+  { id: 'price-ceiling', syllabus: ['C.intervention'] },
+];
+
+describe('pickerScope (k-0768)', () => {
+  it('is nothing for no paper or a paper on all topics: the rail keeps its order', () => {
+    expect(pickerScope(undefined, PAST)).toBeUndefined();
+    expect(pickerScope(paper(undefined), PAST)).toBeUndefined();
+  });
+
+  it('is nothing when none of the rail is in scope', () => {
+    expect(pickerScope(paper(['J']), PAST)).toBeUndefined();
+  });
+
+  it('takes a topic in when one of its key points is in the scope', () => {
+    const scope = pickerScope(paper(['C.ped']), PAST)!;
+    expect([...scope.ids]).toEqual(['elasticity']);
+  });
+
+  it('reads a gap home as its topic: Individual demand puts Basic Supply & Demand in', () => {
+    expect([...pickerScope(paper(['C.individual-demand']), PAST)!.ids]).toEqual(['basic-supply-demand']);
+  });
+
+  it('takes a topic named by its letter alone in only when the whole letter is chosen', () => {
+    expect([...pickerScope(paper(['A.scarcity']), PAST)!.ids]).toEqual(['scarcity']);
+    expect([...pickerScope(paper(['A']), PAST)!.ids]).toEqual(['scarcity', 'interest']);
+  });
+
+  it('reads My questions view codes: @mcq topics, a General section row, a pick code, never No topic', () => {
+    const mine = [{ id: '@mcq:elasticity' }, { id: 'C' }, { id: 'C.intervention' }, { id: 'D' }, { id: 'none' }];
+    expect([...pickerScope(paper(['C.ped']), mine)!.ids]).toEqual(['@mcq:elasticity', 'C']);
+    expect([...pickerScope(paper(['C.intervention']), mine)!.ids]).toEqual(['C', 'C.intervention']);
+  });
+
+  it('marks Not yet only from tagged key points, and only once some in-scope point is tagged', () => {
+    const scope = ['C.ped', 'C.equilibrium', 'C.intervention'];
+    // Nothing tagged in scope: nothing marked (every topic would be).
+    expect([...pickerScope(paper(scope, [['J.trade']]), PAST)!.gaps]).toEqual([]);
+    const some = pickerScope(paper(scope, [['C.ped']]), PAST)!;
+    expect([...some.ids]).toEqual(['elasticity', 'basic-supply-demand', 'price-ceiling']);
+    expect([...some.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
+  });
+
+  it('never calls a topic known by its letter alone a gap', () => {
+    const scope = pickerScope(paper(['A'], [['A.scarcity']]), PAST)!;
+    expect(scope.ids.has('interest')).toBe(true);
+    expect(scope.gaps.has('interest')).toBe(false);
+  });
+
+  describe('per kind (k-0849, u-7cem): the MC and LQ tabs count apart', () => {
+    const scope = ['C.ped', 'C.equilibrium', 'C.intervention'];
+    // Q1 an MC on elasticity; Q2 a long question whose part (b) is on a price ceiling.
+    const mixed = (): Pick<Worksheet, 'topicScope' | 'questions'> => ({
+      ...createWorksheet(),
+      topicScope: scope,
+      questions: [choiceQuestion('MC', '', ['C.ped']), partedQuestion([{}, { tags: ['C.intervention'] }])],
+    });
+    const LQ_PAST = PAST.map((t) => ({ ...t, id: `lq:${t.id}` }));
+
+    it('MC counts only MC questions: the LQ on price ceilings leaves it Not yet', () => {
+      const mc = pickerScope(mixed(), PAST, 'mc')!;
+      expect(mc.kind).toBe('mc');
+      expect([...mc.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
+    });
+
+    it('LQ counts only long questions, part tags included: the MC on elasticity leaves it Not yet', () => {
+      const lq = pickerScope(mixed(), LQ_PAST, 'lq')!;
+      expect(lq.kind).toBe('lq');
+      expect([...lq.ids]).toEqual(['lq:elasticity', 'lq:basic-supply-demand', 'lq:price-ceiling']);
+      expect([...lq.gaps]).toEqual(['lq:elasticity', 'lq:basic-supply-demand']);
+    });
+
+    it('no kind counts every question, as before', () => {
+      expect([...pickerScope(mixed(), PAST)!.gaps]).toEqual(['basic-supply-demand']);
+    });
+
+    it('a kind with nothing tagged in scope marks nothing, like a paper with nothing tagged', () => {
+      const onlyMc = { ...mixed(), questions: [choiceQuestion('MC', '', ['C.ped'])] };
+      expect([...pickerScope(onlyMc, LQ_PAST, 'lq')!.gaps]).toEqual([]);
+    });
+
+    it('reads a bank LQ topic through the LQ list, as My questions reads @lq:, when it carries no syllabus codes', () => {
+      const bare = [{ id: 'lq:government-intervention' }, { id: '@lq:government-intervention' }];
+      expect([...pickerScope(paper(['C.intervention']), bare, 'lq')!.ids]).toEqual(['lq:government-intervention', '@lq:government-intervention']);
+    });
+  });
+});

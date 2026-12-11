@@ -1,24 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DIAGRAM_TEMPLATES, buildFromTemplate } from '@/model/diagramTemplates';
 import { hasAnswerLayer } from '@/model/diagramAnswers';
+import { isPanelOnlyDiagram } from '@/model/diagram';
 import { graphFromBlock, rebaseOnGraph } from '@/model/graph';
 import { graphStore } from '@/storage';
-import { emptyBiText, isBiTextEmpty, plain } from '@/model/text';
-import type { CaptionPlacement, DiagramBlock } from '@/model/types';
+import { plain } from '@/model/text';
+import { altTextAfterTemplateSwap } from '@/model/factories';
+import type { DiagramBlock } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { diagramSize, diagramSvg } from '@/render/diagram';
-import { Button, FigureAlignField, NumberField, Segmented } from '@/components/ui';
+import { Button, FigureAlignField, NumberField } from '@/components/ui';
+import { useNotices } from '@/components/ui/NoticeLayer';
 import { sideOf } from '@/i18n/catalogue';
 import { useMessages, useUiLanguage } from '@/i18n/language';
-import { BiTextField } from './BiTextField';
 import { DIAGRAM_PANEL_MESSAGES } from './diagramEditing.messages';
 import { DiagramCanvas } from './DiagramCanvas';
-import { ForumFields, PieSliceFields } from './DiagramDataFields';
+import { DataChartFields, ForumFields, PieSliceFields, StakeholderFields } from './DiagramDataFields';
 import { DiagramTemplatePopover } from './DiagramTemplatePicker';
 import { FlowCanvas } from './FlowCanvas';
 import { ForumCanvas } from './ForumCanvas';
+import { DiagramWordsFields } from './DiagramWordsFields';
 
 /**
  * The diagram block's panel: **everything except the drawing** — the canvas owns the
@@ -40,24 +43,18 @@ export function DiagramEditor({ block, onChange }: Props) {
   const language = useWorksheetStore((s) => s.mode.language);
   const fonts = useWorksheetStore((s) => s.worksheet.fonts);
   const [drawing, setDrawing] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | undefined>();
-  const noticeTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  const notices = useNotices();
 
   const diagram = block.diagram;
 
   const saveToGraphs = async () => {
     const graph = graphFromBlock(block, language, fonts);
-    let next: { text: string; tone: 'ok' | 'error' };
     try {
       await graphStore.save(graph);
-      next = { tone: 'ok', text: m.savedToGraphs(graph.name) };
+      notices.notify({ id: 'diagram-to-graphs', tone: 'success', body: m.savedToGraphs(graph.name) });
     } catch {
-      next = { tone: 'error', text: m.saveFailed };
+      notices.notify({ id: 'diagram-to-graphs', tone: 'error', body: m.saveFailed });
     }
-    setNotice(next);
-    window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(undefined), next.tone === 'error' ? 8000 : 4000);
   };
 
   /*
@@ -98,9 +95,9 @@ export function DiagramEditor({ block, onChange }: Props) {
           would be cut off by the panel. The selector is `[&_svg]`, not `[&>svg]` — the
           markup is injected into a wrapping <span>, so the svg is a *grandchild*, and the
           direct-child form silently matched nothing. */}
-      {diagram.pie ? (
-        // A pie has no drawing surface — its slices are data, edited in the fields
-        // below — so the thumbnail is a plain preview, not a way into a canvas.
+      {isPanelOnlyDiagram(diagram) ? (
+        // A pie, stakeholder diagram or data chart has no drawing surface — its data is edited in
+        // the fields below — so the thumbnail is a plain preview, not a way into a canvas.
         <div
           className="overflow-hidden rounded border border-line bg-surface [&_svg]:h-auto [&_svg]:w-full"
           style={{ lineHeight: 0 }}
@@ -131,7 +128,7 @@ export function DiagramEditor({ block, onChange }: Props) {
       )}
 
       {drawing &&
-        !diagram.pie &&
+        !isPanelOnlyDiagram(diagram) &&
         (diagram.flow ? (
           <FlowCanvas block={block} onChange={onChange} onClose={() => setDrawing(false)} />
         ) : diagram.forum ? (
@@ -146,6 +143,32 @@ export function DiagramEditor({ block, onChange }: Props) {
           onChange={(slices) =>
             onChange({ ...block, diagram: { ...diagram, pie: { slices } } })
           }
+        />
+      ) : diagram.stakeholder ? (
+        <StakeholderFields
+          chart={diagram.stakeholder}
+          onChange={(stakeholder) => {
+            // Re-measured on every edit, as the forum: the boxes' text sets the height.
+            const next = { ...diagram, stakeholder };
+            onChange({
+              ...block,
+              ...diagramSize(next, block.widthPx, language),
+              diagram: next,
+            });
+          }}
+        />
+      ) : diagram.chart ? (
+        <DataChartFields
+          chart={diagram.chart}
+          onChange={(chart) => {
+            // Re-measured on every edit: labels, legend and titles set the height.
+            const next = { ...diagram, chart };
+            onChange({
+              ...block,
+              ...diagramSize(next, block.widthPx, language),
+              diagram: next,
+            });
+          }}
         />
       ) : diagram.forum ? (
         <ForumFields
@@ -206,14 +229,6 @@ export function DiagramEditor({ block, onChange }: Props) {
         <Button size="sm" variant="subtle" onClick={() => void saveToGraphs()} title={m.saveToGraphsHint}>
           {m.saveToGraphs}
         </Button>
-        {notice && (
-          <span
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={`animate-fade-in text-[11px] ${notice.tone === 'error' ? 'text-danger-ink' : 'text-ink-muted'}`}
-          >
-            {notice.text}
-          </span>
-        )}
       </div>
 
       {/* Wraps, because the controls have genuinely different needs: Width is sized by
@@ -250,6 +265,7 @@ export function DiagramEditor({ block, onChange }: Props) {
               onChange({
                 ...block,
                 ...diagramSize(next, block.widthPx, language),
+                altText: altTextAfterTemplateSwap(block.altText, diagram.templateId, templateId),
                 diagram: next,
               });
             }}
@@ -277,79 +293,7 @@ export function DiagramEditor({ block, onChange }: Props) {
         />
       </div>
 
-      {/* Alt text is document metadata, not geometry: it never appears in the drawing.
-          A diagram has no caption — its words are `diagram.title`, typed on the canvas
-          and drawn inside the image itself. */}
-      <BiTextField
-        translate={{ kind: 'altText' }}
-        label={m.altText}
-        value={block.altText}
-        onChange={(altText) => onChange({ ...block, altText })}
-        rows={1}
-      />
-      {/* The title, edited here and **only** here.
-
-          It is drawn inside the picture and rasterizes into the same PNG, so it is not a
-          caption printed beside the figure — but it is still writing, and writing belongs
-          in a field. The canvas draws it so the drawing surface shows the printed picture,
-          and deliberately does not let it be selected, dragged or retyped there: one
-          address for a diagram's words, with no second surface to disagree with. */}
-      <BiTextField
-        translate={{ kind: 'diagramTitle', fallsBack: true }}
-        label={m.title}
-        value={block.diagram.title ?? emptyBiText()}
-        onChange={(title) => {
-          /*
-           * Clearing the field deletes the title outright, rather than storing the empty
-           * husk the editing surface hands back.
-           *
-           * A contenteditable emptied with ⌘A-Backspace does not return `[]` — it returns
-           * a run holding `"\n"`. That is whitespace, so `isBiTextEmpty` correctly hides
-           * the placement control and `pickSides` draws nothing, and the deletion *looks*
-           * complete. But the husk is still in the document: it reaches the exporter, it
-           * round-trips through save/load, and it is exactly the `{"en":[{"text":"\\n"}]}`
-           * that turned up in the reference worksheets and printed a phantom blank line.
-           * A field cleared to nothing must store nothing.
-           *
-           * `titlePlacement` goes with it. It answers "which side does the title print
-           * on"; with no title the question has no subject, and leaving it behind means a
-           * later re-titling silently inherits a side the teacher never chose for it.
-           */
-          const cleared = isBiTextEmpty(title);
-          const next = cleared
-            ? (({ title: _t, titlePlacement: _p, ...rest }) => rest)(block.diagram)
-            : { ...block.diagram, title };
-
-          onChange({
-            ...block,
-            // The picture is measured, so gaining or losing a title resizes it. Doing
-            // this on every keystroke keeps the stored size honest — a title added and
-            // never re-measured would print into room nothing reserved.
-            ...diagramSize(next, block.widthPx, language),
-            diagram: next,
-          });
-        }}
-        rows={1}
-      />
-      {/* Which side of the plot it prints on. Offered only once there *is* a title:
-          most DSE diagrams carry none, and a placement control over an empty field asks
-          about something that does not exist. */}
-      {!isBiTextEmpty(block.diagram.title) && (
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] text-ink-subtle">{m.titleSits}</span>
-          <Segmented<CaptionPlacement>
-            label={m.titlePlacement}
-            value={block.diagram.titlePlacement ?? 'above'}
-            options={[
-              { value: 'above', label: m.above, title: m.aboveHint },
-              { value: 'below', label: m.below, title: m.belowHint },
-            ]}
-            onChange={(titlePlacement) =>
-              onChange({ ...block, diagram: { ...block.diagram, titlePlacement } })
-            }
-          />
-        </div>
-      )}
+      <DiagramWordsFields block={block} onChange={onChange} />
     </div>
   );
 }

@@ -5,17 +5,24 @@ import {
   addField,
   createBand,
   createTextField,
+  HEADER_TITLE_LINE_SIZE,
   moveField,
   removeField,
   updateField,
   type ZoneName,
 } from '@/model/bands';
+import { clampAnswerGraphLines } from '@/model/answerGraph';
 import {
+  applyAnswerGraph,
   applyClearCells,
   applyDeleteTarget,
   applyEditTarget,
   applyFormatTarget,
+  applyEmphasisWhole,
   applyInsertBlank,
+  applyInsertRuns,
+  applyInsertTab,
+  applyTabPreset,
   applyRunFormatTarget,
   applyResizeBlock,
   insertBlockAfter,
@@ -32,6 +39,8 @@ import {
   setRowHeight,
 } from '@/model/table';
 import { createWorksheet, newId } from '@/model/factories';
+import { isOriginId, newOriginId, withOriginId } from '@/model/origin';
+import { paperLanguage } from '@/settings/paperLanguage';
 import { copyQuestion, freshIds } from '@/model/lineage';
 import {
   applyOrder,
@@ -50,9 +59,11 @@ import {
 import { applyBandFieldSide } from '@/model/bandSegments';
 import { isNewerThanBuild } from '@/model/migrations';
 import { withAnswerKeyLayout } from '@/model/answerKeyLayout';
+import { withExamResults } from '@/model/examResults';
 import type { ApplyReport, TranslationWrite } from '@/model/textSlots';
 import { applyTranslationBatch } from '@/model/translationApply';
 import { documentShape } from '@/model/documentShape';
+import { appendBlockToHost, insertHostFor, newHostQuestionType } from '@/model/insertHost';
 import { sectionSpans } from '@/model/sectionFit';
 import {
   addCoverLine,
@@ -73,6 +84,7 @@ import {
 } from '@/model/page';
 import type {
   AnswerKeyLayout,
+  ExamResults,
   Band,
   BandField,
   BandFieldSide,
@@ -84,11 +96,13 @@ import type {
   PageSetup,
   FlowItem,
   Question,
+  RichText,
   RunFormatPatch,
   TextFormat,
   Worksheet,
 } from '@/model/types';
-import type { EditTarget } from '@/render/ir';
+import type { EditTarget, SchemeAddress } from '@/render/ir';
+import type { TabPreset } from '@/model/tabStops';
 import { listQuestionTypes } from '@/registry';
 import { worksheetStore } from '@/storage';
 import { applyAnswerWrites } from '@/answers/apply';
@@ -102,6 +116,20 @@ import type { AnswerApplyReport, AnswerWrite } from '@/answers/types';
 
 /** How many steps of history to keep. Beyond this the oldest are dropped. */
 const HISTORY_LIMIT = 100;
+
+/**
+ * Typing on one field is one undo step, not one per keystroke.
+ *
+ * A field commits on every input (§ `onFlush` in `InlineEditable`), so without this ⌘Z
+ * took back a single character. A keystroke joins the run before it when it edits the
+ * same target, nothing else has touched the document since (`after` is still the live
+ * worksheet — any other commit, an undo or a load replaces it), and the pause is short.
+ */
+const TYPING_PAUSE_MS = 1000;
+let typingRun: { key: string; at: number; after: Worksheet } | undefined;
+
+/** A read-only document without an origin id: the id its exports carry this session (k-0558). */
+let sessionOrigin: { id: string; originId: string } | undefined;
 
 interface WorksheetState {
   worksheet: Worksheet;
@@ -127,6 +155,12 @@ interface WorksheetState {
    */
   readOnly: boolean;
   lastSavedAt?: string;
+  /**
+   * When a save the teacher asked for (⌘S, ⋯ → Save now) last landed, as `Date.now()`. The
+   * save status shows the word "Saved" for a moment after it changes, the answer Word
+   * users expect from ⌘S; autosave stays a quiet dot. Editor state, never stored.
+   */
+  savedByHandAt?: number;
   selectedQuestionId?: string;
   /**
    * The layout element selected on the page, mirrored from the preview's own local
@@ -134,6 +168,14 @@ interface WorksheetState {
    * for the kinds that have one (the stimulus). Editor state, never persisted.
    */
   selectedElementId?: string;
+  /**
+   * A request from the sidebar to select a layout element **on the page** (the Content list's
+   * page break row, k-0818 u-2169). The page owns its layout selection (`selectedElementId` is
+   * only its mirror), so the sidebar asks rather than writes: the page selects the element,
+   * scrolls to it and mirrors the selection back. `n` makes a second request for the same id
+   * a new event. Editor state, never persisted.
+   */
+  elementSelectRequest?: { id: string; n: number };
   /**
    * The component selected on the page, as an `editTargetKey` — the finest of the
    * page's selections, mirrored so the sidebar can scroll its matching control into
@@ -177,11 +219,18 @@ interface WorksheetState {
    * screen, before the editor mounted). The preview takes it and clears it. Editor state.
    */
   blockSelectRequest?: string;
+  /**
+   * A text field (`editTargetKey`) the page should draw and open: a panel row's address
+   * whose answer line is drawn only while engaged (u-mezw, `scrollPageTo`). The page takes
+   * it and clears it. Editor state.
+   */
+  fieldRevealRequest?: string;
   past: Worksheet[];
   future: Worksheet[];
 
   // --- History ---------------------------------------------------------------
-  commit: (recipe: (draft: Worksheet) => Worksheet) => void;
+  /** `typing` names the field being typed in; consecutive keystrokes there share one undo. */
+  commit: (recipe: (draft: Worksheet) => Worksheet, typing?: string) => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -203,7 +252,26 @@ interface WorksheetState {
   updateAnswerKeyLayout: (
     recipe: (layout: AnswerKeyLayout | undefined) => AnswerKeyLayout | undefined,
   ) => void;
+  /**
+   * Replace the exam results (`model/examResults.ts`, k-0471) through one undoable commit;
+   * empty or undefined removes the field.
+   */
+  updateExamResults: (results: ExamResults | undefined) => void;
   markSaved: () => void;
+  /**
+   * The open document with its origin id (k-0558), for an export to carry. One without
+   * gets it now, outside history (every snapshot carries it), and is marked dirty so
+   * autosave stores it: every later export of the document carries the same id. Read-only
+   * (a newer build's file, never written): an id for this session only.
+   */
+  ensureOrigin: () => Worksheet;
+  /**
+   * What a save of `worksheet` writes (every editor save goes through it): the open
+   * document, given its origin id first if it has none (k-0558), so its first save stores
+   * one and the editor's copy is the value written. Opening a document never does this:
+   * a load is not an edit. Any other value, or read-only, is returned as it is.
+   */
+  forSave: (worksheet: Worksheet) => Worksheet;
   /** Persist to storage now, rather than waiting for the autosave debounce. */
   save: () => Promise<void>;
   setMode: (patch: Partial<OutputMode>) => void;
@@ -213,6 +281,8 @@ interface WorksheetState {
   select: (questionId?: string) => void;
   /** Mirror the page's layout-element selection; see `selectedElementId`. */
   selectElement: (elementId?: string) => void;
+  /** Ask the page to select (and show) a layout element; see `elementSelectRequest`. */
+  requestElementSelect: (elementId: string) => void;
   /** Mirror the page's component selection; see `selectedTargetKey`. */
   setSelectedTargetKey: (key?: string) => void;
   /** Mirror the page's multi-selection; see `selectedFlowIds`. */
@@ -229,14 +299,17 @@ interface WorksheetState {
   setDragQuestionId: (questionId?: string) => void;
   /** Ask the page to select this block; see `blockSelectRequest`. */
   requestBlockSelection: (blockId?: string) => void;
+  /** Ask the page to draw and open this field; see `fieldRevealRequest`. */
+  requestFieldReveal: (targetKey?: string) => void;
 
   // --- Questions --------------------------------------------------------------
   /** Add a question, after `afterId` when given and at the end otherwise. */
-  addQuestion: (typeId: string, afterId?: string) => void;
+  /** `build` makes the question instead of the type's blank one (the DRQ starter, k-0474). */
+  addQuestion: (typeId: string, afterId?: string, build?: () => Question) => void;
   updateQuestion: (questionId: string, patch: Partial<Question>) => void;
   removeQuestion: (questionId: string) => void;
   duplicateQuestion: (questionId: string) => void;
-  /** Nudge a question by `delta` places in the document order. */
+  /** Nudge a question by `delta` places in the flow (a page break or heading is a place). */
   moveQuestion: (questionId: string, delta: number) => void;
   /** Drag-reorder: put `questionId` immediately before `targetId`. */
   reorderQuestion: (questionId: string, targetId: string) => void;
@@ -279,12 +352,22 @@ interface WorksheetState {
    * changes the *text*.
    */
   insertBlank: (target: EditTarget, side: 'en' | 'zh', start: number, end: number) => void;
+  /** Bold/italic/underline for a whole element; off also clears the runs' own (k-0479). */
+  emphasisWhole: (target: EditTarget, key: 'bold' | 'italic' | 'underline', on: boolean) => void;
+  /** Put runs (a stacked fraction) over a range of one side, keeping their marks (k-0479). */
+  insertRuns: (target: EditTarget, side: 'en' | 'zh', start: number, end: number, runs: RichText) => void;
+  insertTab: (target: EditTarget, side: 'en' | 'zh', start: number, end: number) => void;
+  applyTabPreset: (target: EditTarget, preset: TabPreset, width: number) => void;
   resizeBlock: (blockId: string, widthPx: number) => void;
   /**
    * Extend a sizeable layout element — answer lines by count, a spacer by points.
    * One verb: the element's own kind decides which field holds its size.
    */
   resizeLayoutElement: (elementId: string, value: number) => void;
+  /** Set a graph answer space's height in whole lines (clamped 6–40), one undo step. */
+  resizeAnswerGraph: (owner: SchemeAddress, lines: number) => void;
+  /** Remove a leaf's graph answer space. */
+  removeAnswerGraph: (owner: SchemeAddress) => void;
   /**
    * Divide answer lines: `keep` rows stay, `overflow` becomes new element(s) after —
    * what a drag past the end of the page means. Chopped into `perPage`-sized pieces
@@ -316,10 +399,23 @@ interface WorksheetState {
    * the change is already saved, and an unsaved edit still saves with it. Inert read-only.
    */
   adoptSavedElsewhere: (recipe: (worksheet: Worksheet) => Worksheet) => void;
+  /**
+   * Take in another tab's save of this document whole (a ✦ Fill, a tag edit), when this
+   * tab has nothing unsaved. History is dropped: an undo back to the older copy would
+   * autosave over the newer one. Returns false, changing nothing, when this tab is
+   * dirty, read-only, or holds another document; the caller then adopts only the tags.
+   */
+  adoptSavedDocument: (saved: Worksheet) => boolean;
   /** Replace one block by id — the route a page-opened editor commits through. */
   replaceBlock: (blockId: string, next: ContentBlock) => void;
   /** Insert a new block directly after an existing one — the page's insert route. */
   insertBlockAfter: (afterId: string, block: ContentBlock) => void;
+  /**
+   * Insert → Table / Picture: `block` at the end of the question or shared stimulus the rail
+   * is pointed at, or in a new question placed where the rail says (`insertHostFor`). One undo
+   * step either way; the host is selected.
+   */
+  insertBlockAtAnchor: (block: ContentBlock, afterId?: string) => void;
   /**
    * Move one table column boundary. Its own action so a drag handle need not resolve
    * the block and rebuild it at the call site.
@@ -346,10 +442,17 @@ interface WorksheetState {
   // --- Page setup, masthead bands, header/footer ------------------------------
   setPageSetup: (patch: Partial<PageSetup>) => void;
   /**
-   * The exam paper's between-question gap in blank lines; `undefined` returns to the
-   * question type's own default (§ `Worksheet.examGapLines`).
+   * The gap between two MC questions (any type but a long question) in blank lines, on any
+   * paper shape; `undefined` returns to the shape's default (§ `Worksheet.examGapLines`):
+   * the type's own number on a Paper 1, one line elsewhere.
    */
   setExamGapLines: (lines: number | undefined) => void;
+  /**
+   * The gap between two long questions in a row, in blank lines; `undefined` returns to the
+   * default of one line (§ `Worksheet.longGapLines`). Separate from `setExamGapLines`, so
+   * neither moves the other (k-0835).
+   */
+  setLongGapLines: (lines: number | undefined) => void;
   /** Put a mock-exam cover at the front of the document. One commit, one undo press. */
   applyCover: (options: CoverOptions) => void;
   /** Drop the cover page entirely. */
@@ -418,18 +521,40 @@ interface WorksheetState {
    * one layout element, inserted together at the anchor as one commit — one undo.
    * Refused when read-only or when `worksheetId` is no longer the open document.
    */
-  insertQuestionBatch: (items: readonly QuestionBuild[], opts: { worksheetId: string; lead?: LayoutElement }) => QuestionBatchReport;
+  insertQuestionBatch: (
+    items: readonly QuestionBuild[],
+    opts: {
+      worksheetId: string;
+      lead?: LayoutElement;
+      /** Land after this flow item rather than the insertion anchor. */
+      afterId?: string;
+      /** Run first, in the same commit (a paste taking its text back, k-0201). */
+      prepare?: (draft: Worksheet) => Worksheet;
+      /** Run last, in the same commit (the emptied question the paste went into goes). */
+      finish?: (draft: Worksheet) => Worksheet;
+    },
+  ) => QuestionBatchReport;
   /**
    * Copies of questions from the bank (`copyQuestion`: fresh ids, lineage to `fromDocId`),
    * in order after `afterId` (default: the insertion anchor, as `addQuestion`). One commit,
    * one undo; the anchor moves to the last copy. Returns the new ids ([] when read-only).
    * `fromDocId` as a list gives each question its own source (a Fill across documents).
    * `at` (a gap of the resolved flow, as a 題庫 drag drops) places the first copy there
-   * instead, and wins over `afterId`.
+   * instead, and wins over `afterId`. `leads` (the Past paper bank, k-0443) puts a layout
+   * element (a shared stimulus, already given fresh ids), or several in order (a topic
+   * heading, then the stimulus: Arrange, k-0556), directly before a copy, in the same
+   * commit; a lead whose question is left out (unknown type) is left out too.
    */
   insertQuestionCopies: (
     questions: readonly Question[],
-    opts?: { fromDocId?: string | readonly (string | undefined)[]; afterId?: string; at?: number },
+    opts?: {
+      fromDocId?: string | readonly (string | undefined)[];
+      afterId?: string;
+      at?: number;
+      leads?: readonly (LayoutElement | readonly LayoutElement[] | undefined)[];
+      /** Paper-level fields set in the same commit (the bank's `showQuestionSources`), so one ⌘Z takes both. */
+      patch?: Partial<Worksheet>;
+    },
   ) => string[];
   /**
    * The AI answer writer's fills (`src/answers/`): one commit, one undo; a leaf edited
@@ -440,7 +565,8 @@ interface WorksheetState {
 }
 
 /** One question to build: the type id, and what to fill into its fresh `create()`. */
-export interface QuestionBuild { typeId: string; fill: (fresh: Question) => Question }
+/** `key`: what tells two builds of one outline question apart beyond the outline (an import check fix, k-0494). */
+export interface QuestionBuild { typeId: string; fill: (fresh: Question) => Question; key?: string }
 export type QuestionBatchReport =
   | { ok: true; questionIds: string[]; leadId?: string; committed: Worksheet }
   | { ok: false; refused: 'readOnly' | 'otherDocument' | 'nothing' };
@@ -531,6 +657,23 @@ function insertIntoFlow(
 
   const ordered = applyOrder(merged, flow);
   return { ...merged, questions: ordered.questions, flow: ordered.flow };
+}
+
+/**
+ * New questions placed in order after `afterId` (default: none, so each takes its type's own
+ * section, as an unanchored insert does): the placement `insertQuestionBatch` commits without
+ * a lead. Pure. The ✦ Write panel (k-0516) draws its AI drafts with it, so a draft shows
+ * exactly where Accept will put it.
+ */
+export function placeQuestions(worksheet: Worksheet, questions: readonly Question[], afterId: string | undefined): Worksheet {
+  let next = worksheet;
+  let after = afterId;
+  const routed = after === undefined;
+  for (const question of questions) {
+    next = insertIntoFlow(next, { type: 'question', id: question.id }, after, { questions: [...next.questions, question] }, { routed });
+    after = question.id;
+  }
+  return next;
 }
 
 /**
@@ -736,7 +879,8 @@ function bandHolds(band: Band, fieldId: string): boolean {
 
 export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   worksheet: createWorksheet(),
-  mode: { language: 'en', version: 'student' },
+  // A document stores no language: the editor starts in the paper language setting.
+  mode: { language: paperLanguage(), version: 'student' },
   printPreview: false,
   documentView: 'paper',
   dirty: false,
@@ -748,14 +892,25 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   // --- History ---------------------------------------------------------------
   // The single write path. A recipe returning the worksheet unchanged commits
   // nothing, so a no-op drag costs no undo entry.
-  commit: (recipe) =>
+  commit: (recipe, typing) =>
     set((state) => {
       if (state.readOnly) return state;
       const next = recipe(state.worksheet);
       if (next === state.worksheet) return state;
+      const now = Date.now();
+      const continues =
+        typing !== undefined &&
+        typingRun?.key === typing &&
+        typingRun.after === state.worksheet &&
+        now - typingRun.at < TYPING_PAUSE_MS &&
+        state.past.length > 0;
+      // A recipe that rebuilt the document whole keeps its origin id (k-0558).
+      const kept = next.originId || !state.worksheet.originId ? next : { ...next, originId: state.worksheet.originId };
+      const worksheet = { ...kept, updatedAt: new Date(now).toISOString() };
+      typingRun = typing === undefined ? undefined : { key: typing, at: now, after: worksheet };
       return {
-        worksheet: { ...next, updatedAt: new Date().toISOString() },
-        past: [...state.past, state.worksheet].slice(-HISTORY_LIMIT),
+        worksheet,
+        past: continues ? state.past : [...state.past, state.worksheet].slice(-HISTORY_LIMIT),
         // A new edit invalidates the redo branch, the way every editor behaves.
         future: [],
         dirty: true,
@@ -826,6 +981,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       selectedFlowIds: undefined,
       insertAnchorId: undefined,
       blockSelectRequest: undefined,
+      fieldRevealRequest: undefined,
     })),
 
   updateWorksheet: (patch) => get().commit((draft) => ({ ...draft, ...patch })),
@@ -838,13 +994,47 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
         : withAnswerKeyLayout(draft, next);
     }),
 
+  updateExamResults: (results) =>
+    get().commit((draft) => {
+      const next = withExamResults(draft, results);
+      // Unchanged → the same object, so commit records no history step.
+      return JSON.stringify(next.examResults) === JSON.stringify(draft.examResults) ? draft : next;
+    }),
+
   markSaved: () => set({ dirty: false, lastSavedAt: new Date().toISOString() }),
+
+  ensureOrigin: () => {
+    const state = get();
+    if (state.readOnly) {
+      if (isOriginId(state.worksheet.originId)) return state.worksheet;
+      if (sessionOrigin?.id !== state.worksheet.id) sessionOrigin = { id: state.worksheet.id, originId: newOriginId() };
+      return { ...state.worksheet, originId: sessionOrigin.originId };
+    }
+    if (isOriginId(state.worksheet.originId)) return state.worksheet;
+    const worksheet = get().forSave(state.worksheet);
+    set({ dirty: true });
+    return worksheet;
+  },
+
+  forSave: (worksheet) => {
+    const state = get();
+    if (state.readOnly || worksheet !== state.worksheet || isOriginId(worksheet.originId)) return worksheet;
+    const stamped = withOriginId(worksheet);
+    // Outside history: an undo must not take the id away again.
+    const carry = (snapshot: Worksheet) => ({ ...snapshot, originId: stamped.originId });
+    set({ worksheet: stamped, past: state.past.map(carry), future: state.future.map(carry) });
+    return stamped;
+  },
 
   // Explicit "Save now", not waiting for the autosave debounce.
   save: async () => {
     if (get().readOnly) return;
-    await worksheetStore.save(get().worksheet);
+    const worksheet = get().forSave(get().worksheet);
+    await worksheetStore.save(worksheet);
+    // An edit made during the write is not saved yet: it stays dirty.
+    if (get().worksheet !== worksheet) return;
     get().markSaved();
+    set({ savedByHandAt: Date.now() });
   },
 
   // A view change, not an edit: bypasses `commit`, so no history entry and no dirty.
@@ -869,6 +1059,9 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   // A mirror of the preview's own selection, so no anchor writes here — the preview
   // already points the rail when a layout element is clicked.
   selectElement: (selectedElementId) => set({ selectedElementId }),
+
+  requestElementSelect: (id) =>
+    set((state) => ({ elementSelectRequest: { id, n: (state.elementSelectRequest?.n ?? 0) + 1 } })),
 
   setSelectedTargetKey: (selectedTargetKey) => set({ selectedTargetKey }),
   setSelectedFlowIds: (ids) => set({ selectedFlowIds: ids && ids.length > 0 ? ids : undefined }),
@@ -897,6 +1090,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
   setDragQuestionId: (dragQuestionId) => set({ dragQuestionId }),
   requestBlockSelection: (blockSelectRequest) => set({ blockSelectRequest }),
+  requestFieldReveal: (fieldRevealRequest) => set({ fieldRevealRequest }),
 
   // --- Questions --------------------------------------------------------------
 
@@ -906,10 +1100,10 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
    * knowing the anchor exists; an explicit `afterId` wins. The anchor then advances
    * onto what was just added, or consecutive inserts enter backwards.
    */
-  addQuestion: (typeId, afterId) => {
+  addQuestion: (typeId, afterId, build) => {
     const definition = listQuestionTypes().find((type) => type.id === typeId);
     if (!definition) return;
-    const question = definition.create();
+    const question = build ? build() : definition.create();
     const anchor = afterId ?? get().insertAnchorId;
     get().commit((draft) => insertIntoFlow(draft, { type: 'question', id: question.id }, anchor, {
       questions: [...draft.questions, question],
@@ -946,16 +1140,18 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       });
     }),
 
+  // Through the resolved flow, never `questions` alone: a layout element is filed under
+  // the question before it, so reordering only the array carried a page break along
+  // with that question — nothing could follow it on its page (GitHub #4).
   moveQuestion: (questionId, delta) =>
     get().commit((draft) => {
-      const index = draft.questions.findIndex((question) => question.id === questionId);
-      if (index < 0) return draft;
+      const entries = flowOf(draft);
+      const index = entries.findIndex((entry) => entry.id === questionId);
       const to = index + delta;
-      if (to < 0 || to >= draft.questions.length) return draft;
-      const questions = [...draft.questions];
-      const [moved] = questions.splice(index, 1);
-      questions.splice(to, 0, moved);
-      return { ...draft, questions };
+      if (index < 0 || delta === 0 || to < 0 || to >= entries.length) return draft;
+      const [moved] = entries.splice(index, 1);
+      entries.splice(to, 0, moved);
+      return applyFlowMove(draft, applyOrder(draft, entries));
     }),
 
   // Drag-reorder one question: rewrites `questions` (the authority on order). A no-op
@@ -1069,7 +1265,8 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
 
   // --- In-place editing on the page ------------------------------------------
-  applyEdit: (target, next) => get().commit((draft) => applyEditTarget(draft, target, next)),
+  applyEdit: (target, next) =>
+    get().commit((draft) => applyEditTarget(draft, target, next), JSON.stringify(target)),
   deleteTarget: (target) => get().commit((draft) => applyDeleteTarget(draft, target)),
   clearCells: (blockId, cellIds) =>
     get().commit((draft) => applyClearCells(draft, blockId, cellIds)),
@@ -1079,6 +1276,14 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     get().commit((draft) => applyRunFormatTarget(draft, target, side, start, end, patch)),
   insertBlank: (target, side, start, end) =>
     get().commit((draft) => applyInsertBlank(draft, target, side, start, end)),
+  emphasisWhole: (target, key, on) =>
+    get().commit((draft) => applyEmphasisWhole(draft, target, key, on)),
+  insertRuns: (target, side, start, end, runs) =>
+    get().commit((draft) => applyInsertRuns(draft, target, side, start, end, runs)),
+  insertTab: (target, side, start, end) =>
+    get().commit((draft) => applyInsertTab(draft, target, side, start, end)),
+  applyTabPreset: (target, preset, width) =>
+    get().commit((draft) => applyTabPreset(draft, target, preset, width)),
   resizeBlock: (blockId, widthPx) =>
     get().commit((draft) => applyResizeBlock(draft, blockId, widthPx)),
   resizeLayoutElement: (elementId, value) =>
@@ -1097,6 +1302,14 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
         return element;
       }),
     })),
+  resizeAnswerGraph: (owner, lines) =>
+    get().commit((draft) =>
+      applyAnswerGraph(draft, owner, (graph) => {
+        const next = clampAnswerGraphLines(lines);
+        return next === graph.lines ? graph : { ...graph, lines: next };
+      }),
+    ),
+  removeAnswerGraph: (owner) => get().commit((draft) => applyAnswerGraph(draft, owner, () => undefined)),
   splitLayoutRows: (elementId, keep, overflow, perPage) =>
     get().commit((draft) => {
       const existing = draft.layout.find((element) => element.id === elementId);
@@ -1150,6 +1363,27 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       if (worksheet === state.worksheet && same(past, state.past) && same(future, state.future)) return state;
       return { worksheet, past, future };
     }),
+  adoptSavedDocument: (incoming) => {
+    const state = get();
+    if (state.readOnly || state.dirty || incoming.id !== state.worksheet.id) return false;
+    if (isNewerThanBuild(incoming)) return false;
+    // A copy saved without the id this tab gave it keeps that id (k-0558).
+    const saved =
+      isOriginId(incoming.originId) || !state.worksheet.originId
+        ? incoming
+        : { ...incoming, originId: state.worksheet.originId };
+    if (JSON.stringify(saved) === JSON.stringify(state.worksheet)) return true;
+    const kept = (id: string | undefined) =>
+      id !== undefined && saved.questions.some((question) => question.id === id) ? id : undefined;
+    set({
+      worksheet: saved,
+      past: [],
+      future: [],
+      // A selection naming a question the newer copy no longer holds would point at nothing.
+      selectedQuestionId: kept(state.selectedQuestionId),
+    });
+    return true;
+  },
   resolveAnswerSpaceFills: (counts) =>
     set((state) => {
       let changed = false;
@@ -1193,6 +1427,26 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     get().commit((draft) => replaceBlockById(draft, blockId, next)),
   insertBlockAfter: (afterId, block) =>
     get().commit((draft) => insertBlockAfter(draft, afterId, block)),
+  insertBlockAtAnchor: (block, afterId) => {
+    const anchor = afterId ?? get().insertAnchorId;
+    const host = insertHostFor(get().worksheet, anchor);
+    if (host) {
+      get().commit((draft) => appendBlockToHost(draft, host, block));
+      if (host.kind === 'question') set({ selectedQuestionId: host.id, insertAnchorId: host.id });
+      return;
+    }
+    const typeId = newHostQuestionType(documentShape(get().worksheet) === 'paper1');
+    const definition = listQuestionTypes().find((type) => type.id === typeId);
+    if (!definition) return;
+    const created = definition.create();
+    const question = { ...created, blocks: [...created.blocks, block] } as Question;
+    get().commit((draft) =>
+      insertIntoFlow(draft, { type: 'question', id: question.id }, anchor, {
+        questions: [...draft.questions, question],
+      }),
+    );
+    set({ selectedQuestionId: question.id, insertAnchorId: question.id });
+  },
   resizeTableColumn: (blockId, index, delta, columnCount) =>
     get().commit((draft) =>
       mapTableBlock(draft, blockId, (block) => resizeColumn(block, index, delta, columnCount)),
@@ -1235,6 +1489,16 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const next = { ...draft };
       if (lines === undefined) delete next.examGapLines;
       else next.examGapLines = Math.max(1, Math.round(lines));
+      return next;
+    }),
+
+  setLongGapLines: (lines) =>
+    get().commit((draft) => {
+      // Absent is the one-line default (§ `Worksheet.longGapLines`); the save spells it
+      // when it must (`serializeWorksheet`), so memory never stores the default.
+      const next = { ...draft };
+      if (lines === undefined || Math.round(lines) <= 1) delete next.longGapLines;
+      else next.longGapLines = Math.round(lines);
       return next;
     }),
 
@@ -1373,11 +1637,20 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
 
   addHeaderFooterField: (which, bandId, zone, field) =>
-    get().commit((draft) =>
-      patchHeaderFooterBand(draft, which, (band) => band.id === bandId, (band) =>
-        addField(band, zone, field),
-      ),
-    ),
+    get().commit((draft) => {
+      // A new centred text line on page 1's own header is a title line (school, paper,
+      // subject): bold 14pt unless the caller already formatted it (u-r5p0). Running
+      // rows and the footer keep the plain body size; saved headers are untouched.
+      const onFirstPage =
+        which === 'header' && !!draft.header?.firstPage?.bands.some((band) => band.id === bandId);
+      const added =
+        onFirstPage && zone === 'center' && field.kind === 'text' && !field.format
+          ? { ...field, format: { bold: true, fontSize: HEADER_TITLE_LINE_SIZE } }
+          : field;
+      return patchHeaderFooterBand(draft, which, (band) => band.id === bandId, (band) =>
+        addField(band, zone, added),
+      );
+    }),
 
   updateHeaderFooterField: (which, fieldId, patch) =>
     get().commit((draft) =>
@@ -1464,7 +1737,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }),
 
   // Each item after the last, starting at the anchor (or ahead of "END OF PAPER").
-  insertQuestionBatch: (items, { worksheetId, lead }) => {
+  insertQuestionBatch: (items, { worksheetId, lead, afterId, prepare, finish }) => {
     const state = get();
     if (state.readOnly) return { ok: false, refused: 'readOnly' };
     if (state.worksheet.id !== worksheetId) return { ok: false, refused: 'otherDocument' };
@@ -1477,8 +1750,8 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     });
     if (!built.length) return { ok: false, refused: 'nothing' };
     state.commit((draft) => {
-      let next = draft;
-      let after = state.insertAnchorId;
+      let next = prepare ? prepare(draft) : draft;
+      let after = afterId ?? state.insertAnchorId;
       // Unanchored, the lead goes where its first question would and the questions stay
       // with it. Without a lead, each question may take its type's own section.
       const routed = after === undefined && !lead;
@@ -1486,36 +1759,59 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
         next = insertIntoFlow(next, { type: 'layout', id: lead.id }, after, { layout: [...(next.layout ?? []), lead] }, { typeId: built[0].type });
         after = lead.id;
       }
-      for (const question of built) {
-        next = insertIntoFlow(next, { type: 'question', id: question.id }, after, { questions: [...next.questions, question] }, { routed });
-        after = question.id;
-      }
-      return next;
+      if (lead) {
+        for (const question of built) {
+          next = insertIntoFlow(next, { type: 'question', id: question.id }, after, { questions: [...next.questions, question] }, { routed });
+          after = question.id;
+        }
+      } else next = placeQuestions(next, built, after);
+      return finish ? finish(next) : next;
     });
     set({ insertAnchorId: built[built.length - 1].id });
     return { ok: true, questionIds: built.map((q) => q.id), ...(lead ? { leadId: lead.id } : {}), committed: get().worksheet };
   },
 
-  insertQuestionCopies: (questions, { fromDocId, afterId, at } = {}) => {
+  insertQuestionCopies: (questions, { fromDocId, afterId, at, leads, patch } = {}) => {
     const state = get();
     if (state.readOnly) return [];
     const known = new Set(listQuestionTypes().map((type) => type.id));
     const sourceOf = (index: number) => (typeof fromDocId === 'string' || fromDocId === undefined ? fromDocId : fromDocId[index]);
-    const copies = questions.flatMap((question, index) =>
-      known.has(question.type) ? [copyQuestion(question, sourceOf(index))] : [],
+    const leadsOf = (index: number): readonly LayoutElement[] => {
+      const lead = leads?.[index];
+      return lead === undefined ? [] : Array.isArray(lead) ? lead : [lead as LayoutElement];
+    };
+    const planned = questions.flatMap((question, index) =>
+      known.has(question.type) ? [{ copy: copyQuestion(question, sourceOf(index)), lead: leadsOf(index) }] : [],
     );
+    const copies = planned.map((entry) => entry.copy);
     if (!copies.length) return [];
     state.commit((draft) => {
-      let next = draft;
+      let next = patch ? { ...draft, ...patch } : draft;
       let after = afterId ?? state.insertAnchorId;
       // Nowhere chosen (no anchor, no drop): each copy may take its type's own section.
       const routed = after === undefined && at === undefined;
-      for (const [index, copy] of copies.entries()) {
+      for (const [index, { copy, lead }] of planned.entries()) {
+        const hasLead = lead.length > 0;
+        if (hasLead && !(index === 0 && at !== undefined)) {
+          // The lead takes the place the copy would have taken (its type's section when
+          // routed), and the copy follows it directly.
+          for (const element of lead) {
+            next = insertIntoFlow(next, { type: 'layout', id: element.id }, after, { layout: [...next.layout, element] }, { routed: routed && element === lead[0], typeId: copy.type });
+            after = element.id;
+          }
+        }
         // The same derivation the drag's provisional page used, so the drop lands where it showed.
         next =
           index === 0 && at !== undefined
             ? { ...next, ...insertQuestionAt(next, copy, at) }
-            : insertIntoFlow(next, { type: 'question', id: copy.id }, after, { questions: [...next.questions, copy] }, { routed });
+            : insertIntoFlow(next, { type: 'question', id: copy.id }, after, { questions: [...next.questions, copy] }, { routed: routed && !hasLead });
+        if (index === 0 && at !== undefined && hasLead) {
+          // Dropped at a gap: the lead goes straight in front of the copy that landed there.
+          const position = (next.flow ?? []).findIndex((item) => item.id === copy.id);
+          const flow = [...next.flow];
+          flow.splice(position, 0, ...lead.map((element) => ({ type: 'layout' as const, id: element.id })));
+          next = { ...next, layout: [...next.layout, ...lead], flow };
+        }
         after = copy.id;
       }
       return next;

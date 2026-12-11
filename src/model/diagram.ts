@@ -315,6 +315,12 @@ export interface DiagramAxis {
    */
   titleOffset?: DiagramPoint;
   /**
+   * x-axis only: where the title prints. `end` past the arrowhead; `below` under the axis,
+   * right-aligned to its end (as HKDSE sets a long title). Absent = past the arrow, or under
+   * the axis when past the arrow it would be cut off (`render/diagram.ts:xTitleBelow`).
+   */
+  titleAt?: 'end' | 'below';
+  /**
    * The value the plot's far edge stands for (unit 1 = `max`), so the inspector reads
    * and types values (a PPF's 30 and 60). Storage stays unit space.
    */
@@ -404,6 +410,16 @@ export interface FlowNode {
 }
 
 /**
+ * Where a routed arrow runs (k-0588). Absent is the straight shaft every build draws.
+ * `above` leaves the top of its `from` box, runs over the chart in a lane and comes down
+ * into the top of its `to` box; `below` does the same underneath — the right-angle loops
+ * of the circular flow (HKDSE 2026 P1 Q5: households and firms, two loops over the top
+ * and two underneath). Lanes are derived: arrows on one side nest, the narrower span
+ * inside, so no stored position can go stale.
+ */
+export type FlowRoute = 'above' | 'below';
+
+/**
  * One arrow of the flow, with the payment or goods labels riding on it.
  *
  * Endpoints are node **ids**, not positions — the layout owns where boxes sit, so an
@@ -424,6 +440,24 @@ export interface FlowArrow {
   label?: BiText;
   /** Printed below the shaft's midpoint. */
   labelBelow?: BiText;
+  /**
+   * A dashed shaft (k-0588): the circular flow draws the money flow dashed and the real
+   * flow solid. Absent is solid. Builds before it draw it solid, which is why a chart
+   * using it is written at schema 4 (`migrations.ts:V4_VERSION`).
+   */
+  dashed?: boolean;
+  /** Absent: straight. Ignored on a stub (one end open). § `FlowRoute`. */
+  route?: FlowRoute;
+}
+
+/**
+ * The key a circular flow prints in its corner (HKDSE 2026 P1 Q5: "◀- - - Money flow",
+ * "◀—— Real flow"): a dashed and a solid sample arrow, each with its words. Either line
+ * may be absent; a key with neither prints nothing.
+ */
+export interface FlowKey {
+  dashed?: BiText;
+  solid?: BiText;
 }
 
 /**
@@ -436,6 +470,16 @@ export interface FlowArrow {
 export interface FlowChart {
   nodes: FlowNode[];
   arrows: FlowArrow[];
+  /**
+   * How `col`/`row` place the boxes (k-0588). Absent: each column is its own stack, `row`
+   * only orders a column and the stack is centred — every build before it. `grid`: `row`
+   * is a row shared by every column (values compacted like columns), so a box can sit
+   * above the gap between two others — the triangle of the production-stage charts
+   * (HKDSE 2014 P1 Q10, 2024 P1 Q6), which a column layout can only draw as one row.
+   */
+  layout?: 'grid';
+  /** The money / real flow key (k-0588). § `FlowKey`. */
+  key?: FlowKey;
 }
 
 /**
@@ -501,6 +545,95 @@ export interface ForumChart {
   bubbles: ForumBubble[];
   /** Optional: a forum with no picture yet still draws its bubbles, tails inward. */
   image?: ForumImage;
+}
+
+/**
+ * One stakeholder around the issue: "Employers" over their view ("Our wage costs will
+ * rise."). Label and view are separate fields for the forum's reason: the label (the
+ * stakeholder's name) prints bold on its own line, the view does not, and a derived split
+ * would break on a name holding a colon. Either may be empty — a box with only a name is the common
+ * "who is affected" diagram a student fills in.
+ */
+export interface StakeholderBox {
+  id: string;
+  label: BiText;
+  view: BiText;
+}
+
+/**
+ * How the links between the issue and each stakeholder are drawn: arrows from the
+ * issue out to the stakeholders (the issue affects them — the default), arrows from the
+ * stakeholders in to the issue (their views on it), or plain lines.
+ */
+export type StakeholderLinks = 'fromIssue' | 'toIssue' | 'lines';
+
+/** The most boxes the layout places around the issue: the eight cells of a 3 × 3 grid. */
+export const MAX_STAKEHOLDERS = 8;
+
+/**
+ * A stakeholder diagram (持份者圖示, k-0469) — the DRQ figure of a central issue with the
+ * parties it affects in boxes around it, joined to it by arrows. A variant inside
+ * `Diagram` under the same contract as `pie`: one SVG, one rasterized PNG, resize by
+ * re-measure, and only the sidebar panel edits it (no canvas).
+ *
+ * Placement is **derived from order, never stored**: the boxes take the cells of a 3 × 3
+ * grid around the issue in a fixed pattern per count (`render/diagram.ts:stakeholderCells`),
+ * so adding or rewording a stakeholder reflows the figure and nothing can overlap.
+ *
+ * Builds before 0.9.2 do not know this field and would draw empty axes, so a document
+ * holding one is written at schema 3 and opens read-only there (`model/migrations.ts`).
+ */
+export interface StakeholderChart {
+  /** The issue in the middle: "Raising the statutory minimum wage". */
+  issue: BiText;
+  stakeholders: StakeholderBox[];
+  /** Absent = `fromIssue`. */
+  links?: StakeholderLinks;
+}
+
+/** A data chart's drawing: grouped bars, or lines with markers. */
+export type DataChartKind = 'bar' | 'line';
+
+/**
+ * One data series: its legend label and one value per category (null = no value).
+ * `label`, not `name`: a field called `name` is a template's or preset's own title, which
+ * the text census never visits.
+ */
+export interface DataChartSeries {
+  id: string;
+  label: BiText;
+  /** Index-aligned with `DataChart.categories`; `null` draws no bar / leaves a gap in the line. */
+  values: (number | null)[];
+}
+
+/** The most series a chart holds: four fills (black, white, grey, hatched) and four line styles. */
+export const MAX_CHART_SERIES = 4;
+/** The most categories along the x-axis before labels stop fitting a column-wide figure. */
+export const MAX_CHART_CATEGORIES = 12;
+
+/**
+ * A data chart (棒形圖 / 折線圖, k-0474) — the bar or line chart a DRQ source prints from
+ * a small table of figures ("Visitor arrivals by region", "Fiscal balance"). A variant
+ * inside `Diagram` under the same contract as `pie`: one SVG, one rasterized PNG, resize
+ * by re-measure, and only the sidebar panel edits it (no canvas).
+ *
+ * The y scale is **derived** from the values (nice ticks through zero, so a deficit's bar
+ * goes down) unless `yMin`/`yMax`/`yStep` pin it. Builds before 0.9.2 would draw empty
+ * axes, so a document holding one is written at schema 3 (`model/migrations.ts`).
+ */
+export interface DataChart {
+  kind: DataChartKind;
+  /** The x-axis labels, in order: "2021", "Mainland", "Q1 2024"… */
+  categories: BiText[];
+  series: DataChartSeries[];
+  /** The unit printed above the y-axis: "$ million", "%", "('000 persons)". */
+  yTitle?: BiText;
+  /** Printed centred under the category labels: "Year". */
+  xTitle?: BiText;
+  /** Pins for the derived scale; each absent one is derived. */
+  yMin?: number;
+  yMax?: number;
+  yStep?: number;
 }
 
 /**
@@ -577,6 +710,17 @@ export interface Diagram {
    * ignores the axes fields, and the sidebar panel edits the bubbles and the image.
    */
   forum?: ForumChart;
+  /**
+   * When present, the diagram **is** a stakeholder diagram, under the same contract as
+   * `pie`: the renderer draws the issue and its stakeholders and ignores the axes fields,
+   * and the sidebar panel edits them. Raises the written schema to 3 (§ `StakeholderChart`).
+   */
+  stakeholder?: StakeholderChart;
+  /**
+   * When present, the diagram **is** a bar or line chart of data, under the same contract
+   * as `pie`; the sidebar panel edits it. Raises the written schema to 3 (§ `DataChart`).
+   */
+  chart?: DataChart;
   x: DiagramAxis;
   y: DiagramAxis;
   curves: DiagramCurve[];
@@ -590,6 +734,18 @@ export interface Diagram {
   /** Printed at the origin. Papers almost always show a "0" there. */
   showOrigin?: boolean;
   /**
+   * `none`: no axes, arrows, axis titles or "0", and a thin margin all round: a figure drawn
+   * wholly from lines and labels, such as a Lorenz curve's square box (k-0584, HKDSE 2020
+   * P1 Q22: the box, its grid and its numbers are the figure's own lines and labels, so two
+   * panels fit one diagram). A build that does not know it draws the axes as usual.
+   */
+  axes?: 'none';
+  /**
+   * The plot's height over its width (absent = 3/4, `DIAGRAM_PLOT_ASPECT`). A Lorenz figure
+   * sets the shape its square boxes need. A build that does not know it draws 4:3.
+   */
+  plotAspect?: number;
+  /**
    * Which template this started from, kept only so the editor can show it and offer a
    * reset. It never affects rendering — the geometry above is the single source of truth.
    */
@@ -601,6 +757,15 @@ export interface Diagram {
  * projection holds it; the model needs it only where shape is judged as it looks.
  */
 export const DIAGRAM_PLOT_ASPECT = 3 / 4;
+
+/**
+ * A chart whose data is edited only in the sidebar panel, so it opens no canvas: the pie
+ * (slices), the stakeholder diagram (issue and boxes) and the data chart (a table of
+ * figures). The page offers no Draw for it.
+ */
+export function isPanelOnlyDiagram(diagram: Pick<Diagram, 'pie' | 'stakeholder' | 'chart'>): boolean {
+  return Boolean(diagram.pie || diagram.stakeholder || diagram.chart);
+}
 
 /** A unit coordinate as the axis's value (`max` × unit), or the unit itself unscaled. */
 export function axisValue(axis: DiagramAxis, unit: number): number {

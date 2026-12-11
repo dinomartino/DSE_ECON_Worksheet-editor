@@ -16,10 +16,13 @@ import type {
   FlowNode,
   ForumBubble,
   ForumChart,
+  StakeholderBox,
+  StakeholderChart,
+  DataChart,
   DiagramSpan,
   PieChart,
 } from '@/model/diagram';
-import { axisTickLabel, DIAGRAM_PLOT_ASPECT } from '@/model/diagram';
+import { axisTickLabel, DIAGRAM_PLOT_ASPECT, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, MAX_STAKEHOLDERS } from '@/model/diagram';
 import { cssFontFamilies } from '@/model/fonts';
 import type { BiText, FontPair, LanguageMode, RichText } from '@/model/types';
 import { areaPolygon, polygonCentroid } from '@/model/diagramAreas';
@@ -27,6 +30,7 @@ import { resolveDiagram, splineSegments } from '@/model/diagramAnchors';
 import { answerLayer, type AnswerLayerKind } from '@/model/diagramAnswers';
 import { spanGeometry, type SpanClearance, type SpanGeometry } from '@/model/diagramSpans';
 import { spanLayout, SPAN_LABEL_GAP, SPAN_TICK } from './diagramSpan';
+import { freeSpot, shiftBox, spreadAlong, type LabelBox, type Spread } from './diagramLabelFit';
 import {
   boxAround,
   boxInside,
@@ -206,6 +210,45 @@ export interface DiagramSvgOptions {
    * dependents out. The frame is measured with it either way, so both versions match.
    */
   answers?: 'show' | 'hide';
+  /**
+   * The colour the diagram's black ink prints in (u-bs1l): a diagram inside an answer takes
+   * the answer colour (`DiagramNode.inAnswer`). A CSS colour (`#4A30C2`), or `currentColor`
+   * on the page, where the sheet's `--answer-colour` sets it. Only black changes: white,
+   * greys, shading, coloured areas and the red answer layer keep theirs. Absent, or black
+   * itself, the SVG is byte for byte what it was.
+   */
+  ink?: string;
+  /**
+   * What lies under the drawing (k-0820, user u-sdqj). `white` (absent): a white ground
+   * over the whole box, byte for byte as before, for a copy that leaves the page (a pasted
+   * PNG, the graph library's, a thumbnail) where whatever is behind it is unknown. `clear`:
+   * no ground, so the paper and its watermark show through the diagram as through the text
+   * around it; the page, print and a watermarked `.docx` draw it so. Ink is the same either
+   * way, and so are the fills that hide something under them on purpose: a forum bubble
+   * over its picture, a stakeholder box over its links, the white halo behind a letter on
+   * hatching. White that only stands for the paper goes clear with the ground: a flow
+   * chart's boxes, a pie's white and patterned slices (its greys stay filled).
+   */
+  ground?: DiagramGround;
+}
+
+export type DiagramGround = 'white' | 'clear';
+
+/** The box-sized white ground, or nothing when the diagram is drawn clear. */
+function groundRect(width: number, height: number, ground: DiagramGround | undefined): string {
+  return ground === 'clear' ? '' : `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`;
+}
+
+/** The black every diagram is drawn in, as an attribute or style value. */
+const BLACK_INK = /(["':])#000(?![0-9a-fA-F])/g;
+
+/** `svg` with its black ink in `ink`: strokes and fills, and the root's fill for its text. */
+function inked(svg: string, ink: string | undefined): string {
+  if (!ink || /^#?(000|000000)$/i.test(ink.trim()) || /^black$/i.test(ink.trim())) return svg;
+  const colour = escapeXml(ink);
+  return svg
+    .replace(BLACK_INK, (_, quote: string) => `${quote}${colour}`)
+    .replace(/^<svg /, `<svg fill="${colour}" `);
 }
 
 /**
@@ -443,6 +486,9 @@ function estimateWidth(lines: RichText[], fontSize: number): number {
  * lines and are preserved. A line that already fits passes through untouched, run
  * identity intact, so a document wide enough for its title renders byte-identically.
  */
+/** Closing punctuation a line may not begin with (§ `wrapRichLines`' `noStartPunctuation`). */
+const NO_LINE_START = /^[。，、；：？！）」』〕】》〉．,.;:?!)\]]$/;
+
 function wrapRichLines(
   lines: RichText[],
   maxWidth: number,
@@ -453,6 +499,11 @@ function wrapRichLines(
    * coarse estimate there is not merely whitespace — it is a visibly wrong box.
    */
   measure: (lines: RichText[], fontSize: number) => number = estimateWidth,
+  /**
+   * Never start a line with closing punctuation (。，、」…): the glyph before it moves
+   * down with it. Off by default so the figures that wrapped before keep their lines.
+   */
+  noStartPunctuation = false,
 ): RichText[] {
   const wrapped: RichText[] = [];
   for (const line of lines) {
@@ -481,16 +532,30 @@ function wrapRichLines(
 
     let current: RichText = [];
     let currentWidth = 0;
+    let widths: number[] = [];
     const flush = () => {
       if (current.length > 0) wrapped.push(current);
       current = [];
       currentWidth = 0;
+      widths = [];
     };
     for (const unit of units) {
       const blank = unit.text.trim() === '';
-      if (!blank && current.length > 0 && currentWidth + unit.width > maxWidth) flush();
+      if (!blank && current.length > 0 && currentWidth + unit.width > maxWidth) {
+        if (noStartPunctuation && NO_LINE_START.test(unit.text) && current.length > 1) {
+          const carried = current.pop()!;
+          const carriedWidth = widths.pop()!;
+          flush();
+          current.push(carried);
+          widths.push(carriedWidth);
+          currentWidth = carriedWidth;
+        } else {
+          flush();
+        }
+      }
       if (blank && current.length === 0) continue; // the break swallows the space at it
       current.push({ ...unit.run, text: unit.text });
+      widths.push(unit.width);
       currentWidth += unit.width;
     }
     flush();
@@ -710,6 +775,8 @@ function curveSvg(
   proj: Projection,
   language: LanguageMode,
   scale: number,
+  /** Where `fitLabels` moved this name to clear another label, px. */
+  nudge?: { x: number; y: number },
 ): string {
   const pts = curve.points.map((p) => ({ x: proj.px(p.x), y: proj.py(p.y) }));
   if (pts.length < 2) return '';
@@ -732,7 +799,7 @@ function curveSvg(
   if (!placed) return path;
   return (
     path +
-    textAt(lines, placed.x, placed.y, {
+    textAt(lines, placed.x + (nudge?.x ?? 0), placed.y + (nudge?.y ?? 0), {
       anchor: placed.anchor,
       baseline: 'middle',
       fontSize: FONT_SIZE * scale,
@@ -847,6 +914,8 @@ function pointSvg(
   proj: Projection,
   language: LanguageMode,
   scale: number,
+  /** `fitLabels`' shifts of this point's tick labels along their axes, px. */
+  tickShift: { x: number; y: number } = { x: 0, y: 0 },
 ): string {
   const x = proj.px(mark.at.x);
   const y = proj.py(mark.at.y);
@@ -883,12 +952,13 @@ function pointSvg(
   // Tick labels sit on the axis where the drop-lines land, offset along it if dragged.
   const xTick = pickSides(mark.xTickLabel, language);
   if (xTick.length > 0) {
-    parts.push(xTickText(xTick, pointTickAnchor(mark, 'x', proj, scale, language), scale));
+    const at = pointTickAnchor(mark, 'x', proj, scale, language);
+    parts.push(xTickText(xTick, { x: at.x + tickShift.x, y: at.y }, scale));
   }
   const yTick = pickSides(mark.yTickLabel, language);
   if (yTick.length > 0) {
     const at = pointTickAnchor(mark, 'y', proj, scale, language);
-    parts.push(textAt(yTick, at.x, at.y, { anchor: 'end', baseline: 'middle', fontSize: FONT_SIZE * scale }));
+    parts.push(textAt(yTick, at.x, at.y + tickShift.y, { anchor: 'end', baseline: 'middle', fontSize: FONT_SIZE * scale }));
   }
 
   return parts.join('');
@@ -1173,7 +1243,7 @@ function layoutAreaLabel(
   scale: number,
   placed: Pt[][],
 ): { layout: AreaLabelLayout | null; box?: Pt[] } {
-  const polygon = areaPolygon(diagram, area);
+  const polygon = areaPolygon(diagram, area, plotAspectOf(proj));
   if (!polygon) return { layout: null };
   const pts = polygon.map(project(proj));
   const centroid = project(proj)(polygonCentroid(polygon));
@@ -1196,7 +1266,7 @@ function layoutAreaLabel(
   const obstacles = () => {
     const { lines, regions } = leaderObstacles(diagram, proj, language, scale);
     for (const other of diagram.areas ?? []) {
-      const polygon = other.id === area.id ? null : areaPolygon(diagram, other);
+      const polygon = other.id === area.id ? null : areaPolygon(diagram, other, plotAspectOf(proj));
       if (polygon) regions.push(polygon.map(project(proj)));
     }
     return { lines, regions: [...regions, ...placed] };
@@ -1251,7 +1321,7 @@ export function areaLabelSeedOffset(
   language: LanguageMode,
 ): DiagramPoint | null {
   if (area.labelOffset) return area.labelOffset;
-  const polygon = areaPolygon(diagram, area);
+  const polygon = areaPolygon(diagram, area, plotAspectOf(proj));
   const layout = areaLabelLayout(diagram, area, proj, language, 1);
   if (!polygon || !layout || layout.placement === 'inside') return null;
   const centre = polygonCentroid(polygon);
@@ -1359,7 +1429,7 @@ export function areaFillMarkup(pts: Pt[], paint: AreaPaint, scale: number): stri
 }
 
 function areaFillSvg(diagram: Diagram, area: DiagramArea, proj: Projection, scale: number): string {
-  const polygon = areaPolygon(diagram, area);
+  const polygon = areaPolygon(diagram, area, plotAspectOf(proj));
   if (!polygon) return '';
   return areaFillMarkup(polygon.map(project(proj)), area, scale);
 }
@@ -1417,10 +1487,12 @@ export function axisTitleAnchor(
   scale: number,
   /** Needed to measure the title for the clamp; defaults to the widest (bilingual) case. */
   language: LanguageMode = 'bilingual',
-): { x: number; y: number } {
+): { x: number; y: number; anchor: 'start' | 'end'; baseline: 'auto' | 'middle' | 'hanging' } {
   const offset = diagram[axis].titleOffset;
-  const base =
-    axis === 'x'
+  const below = axis === 'x' && xTitleBelow(diagram, width, scale, language);
+  const base = below
+    ? xTitleUnder(diagram, proj, scale, language)
+    : axis === 'x'
       ? // Anchored just past the arrowhead rather than at the SVG's right edge. The
         // edge is `PAD.right` away — room reserved so a long title cannot clip — so
         // right-anchoring there stranded a short title like "Quantity" in open space,
@@ -1479,7 +1551,46 @@ export function axisTitleAnchor(
   return {
     x: base.x + (offset ? offset.x * plotSpanX(proj) : 0),
     y: base.y - (offset ? offset.y * plotSpanY(proj) : 0),
+    anchor: below ? 'end' : 'start',
+    baseline: axis === 'y' ? 'auto' : below ? 'hanging' : 'middle',
   };
+}
+
+/**
+ * Whether the x-axis title is set under the axis, right-aligned to its end, as HKDSE sets a
+ * long one ("Aggregate output" under a narrow option figure, u-ewel): when the axis says so
+ * (`titleAt: 'below'`), or, unless it says `end`, when past the arrowhead it would not fit
+ * the room the cap leaves and would be cut off ("Aggregate outp"). A title that fits past
+ * the arrow stays there, so a diagram that printed whole prints as it always did.
+ */
+/** Narrower than this (px at nominal size) is a grid cell's or an option's figure, not a full-width one. */
+const NARROW_FIGURE = 340;
+
+export function xTitleBelow(diagram: Diagram, width: number, scale: number, language: LanguageMode): boolean {
+  const lines = pickSides(diagram.x.title, language);
+  if (lines.length === 0 || diagram.x.titleAt === 'end') return false;
+  if (diagram.x.titleAt === 'below') return true;
+  // A narrow figure (an option's or a grid cell's, u-ewel) is measured as the label fitting measures
+  // it, with its slack: bold words run wider than the estimate and there is no spare canvas to
+  // overhang into. A full-width figure keeps the plain estimate, so a saved one prints as it did.
+  const w = estimateWidth(lines, AXIS_TITLE_SIZE * scale) * (width / scale < NARROW_FIGURE ? LABEL_SLACK : 1);
+  const padRight = Math.min(Math.max(PAD.right * scale, estimateWidth(lines, AXIS_TITLE_SIZE * scale) + 30 * scale), width * MAX_X_TITLE_SHARE);
+  return w + (AXIS_OVERSHOOT + AXIS_TITLE_GAP) * scale > padRight + 0.5 * scale;
+}
+
+/**
+ * Under the axis, its right edge at the arrow tip, on the tick labels' row; a row lower when
+ * an x tick label sits under it.
+ */
+function xTitleUnder(diagram: Diagram, proj: Projection, scale: number, language: LanguageMode): { x: number; y: number } {
+  const tip = proj.plot.right + AXIS_OVERSHOOT * scale;
+  const w = estimateWidth(pickSides(diagram.x.title, language), AXIS_TITLE_SIZE * scale);
+  const ticks: number[] = [];
+  for (const p of diagram.points) if (p.xTickLabel && p.dropTo?.includes('x') && pickSides(p.xTickLabel, language).length) ticks.push(proj.px(p.at.x));
+  for (const t of diagram.x.ticks ?? []) ticks.push(proj.px(t.at));
+  const reach = 14 * scale;
+  const clash = ticks.some((x) => x + reach > tip - w - 4 * scale && x - reach < tip);
+  return { x: tip, y: proj.plot.bottom + X_TICK_TOP * scale + (clash ? FONT_SIZE * scale * 1.25 : 0) };
 }
 
 /**
@@ -1521,6 +1632,18 @@ function titleRoomFor(count: number, scale: number): number {
  */
 const PLOT_ASPECT = DIAGRAM_PLOT_ASPECT;
 
+/** The plot's aspect: the diagram's own (a Lorenz figure's square boxes, k-0584), else 4:3. */
+function plotAspectFor(diagram: Diagram): number {
+  const a = diagram.plotAspect;
+  return typeof a === 'number' && Number.isFinite(a) && a > 0.2 && a < 2 ? a : PLOT_ASPECT;
+}
+
+/** A figure with no axes (`axes: 'none'`, k-0584) keeps a thin margin all round, as a crop does. */
+const BARE_MARGIN = 8;
+function bareFrame(diagram: Diagram): DiagramCrop | undefined {
+  return diagram.axes === 'none' ? { left: BARE_MARGIN, top: BARE_MARGIN, right: BARE_MARGIN, bottom: BARE_MARGIN } : undefined;
+}
+
 /**
  * The size a diagram needs, measured from what it draws: the plot keeps its 4:3 and
  * each side grows by the room its text needs. The printed size follows the labels
@@ -1539,17 +1662,22 @@ export function diagramSize(
   if (diagram.flow) return flowSize(diagram, diagram.flow, widthPx, language);
   // So does the forum's: bubbles measured from their own wrapped text.
   if (diagram.forum) return forumSize(diagram, diagram.forum, widthPx, language);
+  // And the stakeholder diagram's: boxes measured from their own wrapped text.
+  if (diagram.stakeholder) return stakeholderSize(diagram, diagram.stakeholder, widthPx, language);
+  // And the data chart's: plot, labels and legend measured at the stored width.
+  if (diagram.chart) return chartSize(diagram, diagram.chart, widthPx, language);
   // A cropped diagram is sized by its frame, not by measuring: the teacher chose the
   // clearance on every side, so the plot takes what the width leaves after their pads
   // and the height follows from the plot's aspect plus their top and bottom. Language
   // deliberately stops mattering here — a chosen frame must not resize itself when the
   // paper is switched to bilingual.
-  if (diagram.crop) {
-    const { left, top, right, bottom } = diagram.crop;
+  const framed = diagram.crop ?? bareFrame(diagram);
+  if (framed) {
+    const { left, top, right, bottom } = framed;
     const croppedPlotWidth = Math.max(1, widthPx - (left + right));
     return {
       widthPx,
-      heightPx: Math.round(croppedPlotWidth * PLOT_ASPECT + top + bottom),
+      heightPx: Math.round(croppedPlotWidth * plotAspectFor(diagram) + top + bottom),
     };
   }
   const width = titleWidthFloor(diagram, widthPx, language);
@@ -1557,7 +1685,7 @@ export function diagramSize(
   const room = axisSpanRoom(diagram, language);
   const left = padFor(PAD.left, room.y, 1, width - PAD.right);
   const plotWidth = width - (left + PAD.right);
-  const plotHeight = Math.max(1, plotWidth) * PLOT_ASPECT;
+  const plotHeight = Math.max(1, plotWidth) * plotAspectFor(diagram);
   const bottom = Math.max(PAD.bottom, ...room.x.map((r) => r.fixed + r.offset * plotHeight));
 
   // Both axis titles print outside the plot, and a bilingual pair stacks two lines.
@@ -1579,8 +1707,7 @@ function titleWidthFloor(diagram: Diagram, widthPx: number, language: LanguageMo
   const lines = pickSides(diagram.title, language);
   if (lines.length === 0) return widthPx;
   const title = estimateWidth(lines, TITLE_SIZE);
-  const rightRoom =
-    estimateWidth(pickSides(diagram.x.title, language), AXIS_TITLE_SIZE) + 30;
+  const rightRoom = xTitleBelow(diagram, widthPx, 1, language) ? 0 : estimateWidth(pickSides(diagram.x.title, language), AXIS_TITLE_SIZE) + 30;
   const CUSHION = 10;
   let width = widthPx;
   for (let pass = 0; pass < 2; pass += 1) {
@@ -1742,7 +1869,10 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
     const a1 = angle + (slice.value / total) * Math.PI * 2;
     angle = a1;
     const paint = PIE_FILLS[index % PIE_FILLS.length];
-    const fill = `fill="${typeof paint === 'object' && 'tint' in paint ? paint.tint : '#fff'}"`;
+    const tint = typeof paint === 'object' && 'tint' in paint ? paint.tint : '#fff';
+    // White is the paper's own colour, so on a clear ground it is left unpainted and the
+    // watermark reads through a white or patterned slice; the greys stay filled.
+    const fill = `fill="${tint === '#fff' && options.ground === 'clear' ? 'none' : tint}"`;
     // A lone slice is the whole circle; its wedge path would collapse (the arc's two
     // endpoints coincide), so it is drawn as the circle it is.
     const whole = a1 - a0 >= Math.PI * 2 - 1e-6;
@@ -1776,7 +1906,7 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
   // rather than a blank strip.
   const empty =
     slices.length === 0
-      ? `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="#fff" ${stroke}/>`
+      ? `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${options.ground === 'clear' ? 'none' : '#fff'}" ${stroke}/>`
       : '';
 
   // Bold and not underlined, as the reference pie prints its heading — unlike the axes
@@ -1791,8 +1921,8 @@ function pieSvg(diagram: Diagram, pie: PieChart, options: DiagramSvgOptions): st
   );
 
   const body = [
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`,
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground),
     empty,
     ...wedges,
     ...labels,
@@ -1843,6 +1973,20 @@ const FLOW_PAD = 12;
 /** Clearance between an arrow shaft and the label riding on it. */
 const FLOW_LABEL_GAP = 7;
 const FLOW_LINE_HEIGHT = FONT_SIZE * 1.15;
+/** Grid layout (k-0588): vertical gap between two rows — a diagonal arrow needs room. */
+const FLOW_GRID_ROW_GAP = 64;
+/** Two arrows joining the same two boxes run side by side this far apart (k-0588). */
+const FLOW_PAIR_GAP = 12;
+/** A routed loop's first lane clears the boxes by this much; each further lane by this. */
+const FLOW_LANE_FIRST = 20;
+const FLOW_LANE_GAP = 16;
+/** Columns a loop joins are at least this far apart, so the loops read as loops. */
+const FLOW_LOOP_GAP = 120;
+/** The dash of a dashed flow arrow (the circular flow's money flow). */
+const FLOW_DASH = '5 3.5';
+/** The key's sample arrow, and the gap before its words. */
+const FLOW_KEY_ARROW = 34;
+const FLOW_KEY_GAP = 6;
 
 export interface FlowBoxLayout {
   node: FlowNode;
@@ -1870,6 +2014,24 @@ export interface FlowArrowLayout {
   y2: number;
   label?: FlowLabelLayout;
   labelBelow?: FlowLabelLayout;
+  /**
+   * A routed arrow's corners, first point (x1, y1) to last (x2, y2) (k-0588). Absent on a
+   * straight shaft, which is the segment (x1, y1)–(x2, y2).
+   */
+  points?: Array<{ x: number; y: number }>;
+}
+
+/** One line of the money / real flow key: a sample arrow and its words (k-0588). */
+export interface FlowKeyRowLayout {
+  dashed: boolean;
+  lines: RichText[];
+  /** The sample arrow runs from x2 (tail) to x1 (head, pointing left), at y. */
+  x1: number;
+  x2: number;
+  y: number;
+  /** Where the words start (left-anchored), baseline of the first line. */
+  textX: number;
+  textY: number;
 }
 
 /**
@@ -1894,9 +2056,49 @@ function flowEdgePoint(
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
+/**
+ * Where a ray from `origin` (inside the box) towards `toward` leaves the box. The
+ * centre-aimed `flowEdgePoint` is this ray from the centre; a side-by-side pair starts
+ * from a point beside it (k-0588).
+ */
+function flowExitPoint(
+  box: FlowBoxLayout,
+  origin: { x: number; y: number },
+  toward: { x: number; y: number },
+): { x: number; y: number } {
+  const dx = toward.x - origin.x;
+  const dy = toward.y - origin.y;
+  const tx = dx > 0 ? (box.x + box.w - origin.x) / dx : dx < 0 ? (box.x - origin.x) / dx : Infinity;
+  const ty = dy > 0 ? (box.y + box.h - origin.y) / dy : dy < 0 ? (box.y - origin.y) / dy : Infinity;
+  const t = Math.max(0, Math.min(tx, ty));
+  if (!Number.isFinite(t)) return origin;
+  return { x: origin.x + dx * t, y: origin.y + dy * t };
+}
+
+/** Distance from a point to a drawn arrow — its segment, or each leg of a routed one. */
+export function distToFlowArrow(p: { x: number; y: number }, seg: FlowArrowLayout): number {
+  const points = seg.points ?? [
+    { x: seg.x1, y: seg.y1 },
+    { x: seg.x2, y: seg.y2 },
+  ];
+  let best = Infinity;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
 export interface FlowLayout {
   boxes: FlowBoxLayout[];
   arrows: FlowArrowLayout[];
+  /** The money / real flow key, when the chart has one with words (k-0588). */
+  key?: FlowKeyRowLayout[];
   /** Natural canvas size, title room included. */
   width: number;
   height: number;
@@ -1987,6 +2189,14 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
     if (!from || !to) continue;
     const a = colIndex.get(from.node.col)!;
     const b = colIndex.get(to.node.col)!;
+    if (isRouted(arrow)) {
+      // A loop's words ride its lane over (or under) the boxes, not the gap; the gaps it
+      // spans only need room for the loops to read as loops.
+      for (let gap = Math.min(a, b); gap < Math.max(a, b); gap += 1) {
+        gaps[gap] = Math.max(gaps[gap], FLOW_LOOP_GAP);
+      }
+      continue;
+    }
     if (Math.abs(a - b) !== 1) continue;
     const width = arrowLabelWidth(arrow);
     if (width === 0) continue;
@@ -2003,7 +2213,45 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
   });
 
   const boxes: FlowBoxLayout[] = [];
-  columns.forEach((column, index) => {
+  const boxWidth = (box: (typeof measured)[number], index: number) =>
+    box.node.boxed !== false ? colBoxWidth[index] : box.w;
+  if (flow.layout === 'grid') {
+    // Grid (k-0588): `row` is shared by every column, compacted to its sorted order, and
+    // each box is centred in its cell — so the top stage of a triangle sits over the gap
+    // between the two below it. Two boxes given one cell stack inside it, in stored order,
+    // rather than overlap.
+    const rowValues = [...new Set(measured.map((box) => box.node.row))].sort((a, b) => a - b);
+    const rowIndex = new Map(rowValues.map((value, index) => [value, index]));
+    const cells = new Map<string, (typeof measured)[number][]>();
+    for (const box of measured) {
+      const key = `${colIndex.get(box.node.col)}:${rowIndex.get(box.node.row)}`;
+      const cell = cells.get(key) ?? [];
+      cell.push(box);
+      cells.set(key, cell);
+    }
+    const cellHeight = (cell: (typeof measured)[number][]) =>
+      cell.reduce((sum, box) => sum + box.h, 0) + (cell.length - 1) * FLOW_ROW_GAP;
+    const rowHeight = rowValues.map(() => 0);
+    for (const [key, cell] of cells) {
+      const r = Number(key.split(':')[1]);
+      rowHeight[r] = Math.max(rowHeight[r], cellHeight(cell));
+    }
+    const rowTop: number[] = [];
+    let top = 0;
+    for (const height of rowHeight) {
+      rowTop.push(top);
+      top += height + FLOW_GRID_ROW_GAP;
+    }
+    for (const [key, cell] of cells) {
+      const [c, r] = key.split(':').map(Number);
+      let y = rowTop[r] + (rowHeight[r] - cellHeight(cell)) / 2;
+      for (const box of cell) {
+        const w = boxWidth(box, c);
+        boxes.push({ ...box, w, x: colX[c] + (colWidth[c] - w) / 2, y });
+        y += box.h + FLOW_ROW_GAP;
+      }
+    }
+  } else columns.forEach((column, index) => {
     // Stack in row order, then centre the column on its **boxed** stages: an
     // annotation hangs off the stack without pulling the stages off the chart's
     // midline — the reference centres "Local supermarkets" between the two source
@@ -2034,9 +2282,32 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
   const placedById = new Map<string, FlowBoxLayout>();
   for (const box of boxes) placedById.set(box.node.id, box);
 
+  // Two or more straight arrows joining the same two boxes run side by side (k-0588): the
+  // stage charts draw each link as a pair of one-way arrows (HKDSE 2014 P1 Q10), which
+  // drawn centre to centre lay exactly on top of each other. A lone arrow is offset 0
+  // and drawn exactly as before.
+  const pairKey = (arrow: FlowArrow): string | undefined =>
+    arrow.from && arrow.to && !isRouted(arrow) && placedById.has(arrow.from) && placedById.has(arrow.to)
+      ? [arrow.from, arrow.to].sort().join('\u0000')
+      : undefined;
+  const pairs = new Map<string, FlowArrow[]>();
+  for (const arrow of flow.arrows) {
+    const key = pairKey(arrow);
+    if (key) pairs.set(key, [...(pairs.get(key) ?? []), arrow]);
+  }
+
+  // Routed loops (k-0588) are resolved apart from the straight arrows: their lanes and
+  // attachment points depend on every other loop on the same side.
+  const routedLayouts = layoutFlowLoops(flow.arrows, placedById, boxes, language);
+
   // Resolve every arrow to a segment between box edges (or a stub off one edge).
   const arrows: FlowArrowLayout[] = [];
   for (const arrow of flow.arrows) {
+    const routed = routedLayouts.get(arrow.id);
+    if (routed) {
+      arrows.push(routed);
+      continue;
+    }
     const from = arrow.from ? placedById.get(arrow.from) : undefined;
     const to = arrow.to ? placedById.get(arrow.to) : undefined;
     if (!from && !to) continue;
@@ -2045,18 +2316,42 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
     let y1: number;
     let x2: number;
     let y2: number;
+    // How far this shaft sits beside its pair's centre line, and that pair's half spread.
+    let shift = { x: 0, y: 0 };
+    let spread = 0;
     if (from && to) {
-      // Centre-aimed: each end sits where the line between the two centres crosses
-      // that box's own wall (§ `flowEdgePoint`) — two arrows into one stage enter its
-      // edge at different heights, as the reference charts draw them.
       const fromCentre = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
       const toCentre = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
-      const start = flowEdgePoint(from, toCentre);
-      const end = flowEdgePoint(to, fromCentre);
-      x1 = start.x;
-      y1 = start.y;
-      x2 = end.x;
-      y2 = end.y;
+      const group = pairs.get(pairKey(arrow)!) ?? [arrow];
+      const offset = (group.indexOf(arrow) - (group.length - 1) / 2) * FLOW_PAIR_GAP;
+      if (offset === 0) {
+        // Centre-aimed: each end sits where the line between the two centres crosses
+        // that box's own wall (§ `flowEdgePoint`) — two arrows into one stage enter its
+        // edge at different heights, as the reference charts draw them.
+        const start = flowEdgePoint(from, toCentre);
+        const end = flowEdgePoint(to, fromCentre);
+        x1 = start.x;
+        y1 = start.y;
+        x2 = end.x;
+        y2 = end.y;
+      } else {
+        // Beside the centre line, on a side fixed by the pair (not the arrow's own
+        // direction), so a pair of opposite arrows lands on opposite sides.
+        const [first] = [arrow.from!, arrow.to!].sort();
+        const a = first === arrow.from ? fromCentre : toCentre;
+        const b = first === arrow.from ? toCentre : fromCentre;
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        shift = { x: (-(b.y - a.y) / length) * offset, y: ((b.x - a.x) / length) * offset };
+        const fromOrigin = { x: fromCentre.x + shift.x, y: fromCentre.y + shift.y };
+        const toOrigin = { x: toCentre.x + shift.x, y: toCentre.y + shift.y };
+        const start = flowExitPoint(from, fromOrigin, toOrigin);
+        const end = flowExitPoint(to, toOrigin, fromOrigin);
+        x1 = start.x;
+        y1 = start.y;
+        x2 = end.x;
+        y2 = end.y;
+      }
+      spread = ((group.length - 1) / 2) * FLOW_PAIR_GAP;
     } else {
       // A stub grows to fit its own labels — a fixed length put the wording on top
       // of the box it enters.
@@ -2077,9 +2372,10 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
     }
 
     // Both label slots ride the shaft's midpoint, one per side. On a mostly-vertical
-    // shaft, `above` reads as the right side and `below` as the left.
-    const midX = (x1 + x2) / 2;
-    const midY = (y1 + y2) / 2;
+    // shaft, `above` reads as the right side and `below` as the left. A side-by-side
+    // pair's words sit outside the whole pair, measured from its centre line.
+    const midX = (x1 + x2) / 2 - shift.x;
+    const midY = (y1 + y2) / 2 - shift.y;
     const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
     const placeLabel = (
       text: BiText | undefined,
@@ -2090,7 +2386,7 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
       if (vertical) {
         return {
           lines,
-          x: midX + (below ? -FLOW_LABEL_GAP : FLOW_LABEL_GAP),
+          x: midX + (below ? -(FLOW_LABEL_GAP + spread) : FLOW_LABEL_GAP + spread),
           y: midY - ((lines.length - 1) * FLOW_LINE_HEIGHT) / 2 + FONT_SIZE * 0.35,
           anchor: below ? 'end' : 'start',
         };
@@ -2100,7 +2396,7 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
       // shaft ran through the end of every label on a branching arrow.
       const labelW = estimateWidth(lines, FONT_SIZE);
       const rise = Math.abs(y2 - y1) / Math.max(1, Math.abs(x2 - x1));
-      const gap = FLOW_LABEL_GAP + Math.min(rise * (labelW / 2), 18);
+      const gap = FLOW_LABEL_GAP + spread * Math.hypot(1, rise) + Math.min(rise * (labelW / 2), 18);
       // The last baseline clears the shaft above; the first hangs below it.
       return {
         lines,
@@ -2142,6 +2438,7 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
       Math.max(arrow.x1, arrow.x2),
       Math.max(arrow.y1, arrow.y2),
     );
+    for (const point of arrow.points ?? []) include(point.x, point.y, point.x, point.y);
     for (const label of [arrow.label, arrow.labelBelow]) {
       if (!label) continue;
       const width = estimateWidth(label.lines, FONT_SIZE);
@@ -2160,6 +2457,18 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
     }
   }
 
+  // The key sits over the chart's top-right corner, as HKDSE 2026 P1 Q5 prints it.
+  const key = flowKeyRows(flow, language, maxX, minY);
+  for (const row of key ?? []) {
+    include(row.x1, row.y - ARROWHEAD, row.x2, row.y + ARROWHEAD);
+    include(
+      row.textX,
+      row.textY - FONT_SIZE * 0.8,
+      row.textX + estimateWidth(row.lines, FONT_SIZE),
+      row.textY + (row.lines.length - 1) * FLOW_LINE_HEIGHT + FONT_SIZE * 0.25,
+    );
+  }
+
   // Shift into the canvas: padding all round, the title's room on its own side only.
   const dx = FLOW_PAD - minX;
   const dy = FLOW_PAD + (titleBelow ? 0 : room) - minY;
@@ -2172,6 +2481,7 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
     arrow.x2 += dx;
     arrow.y1 += dy;
     arrow.y2 += dy;
+    if (arrow.points) arrow.points = arrow.points.map((point) => ({ x: point.x + dx, y: point.y + dy }));
     for (const label of [arrow.label, arrow.labelBelow]) {
       if (!label) continue;
       label.x += dx;
@@ -2182,14 +2492,196 @@ function flowLayout(diagram: Diagram, flow: FlowChart, language: LanguageMode): 
   const contentW = maxX - minX + 2 * FLOW_PAD;
   const titleW =
     room > 0 ? estimateWidth(pickSides(diagram.title, language), TITLE_SIZE) + 20 : 0;
+  for (const row of key ?? []) {
+    row.x1 += dx;
+    row.x2 += dx;
+    row.textX += dx;
+    row.y += dy;
+    row.textY += dy;
+  }
   return {
     boxes,
     arrows,
+    ...(key ? { key } : {}),
     width: Math.max(contentW, titleW),
     height: maxY - minY + 2 * FLOW_PAD + room,
     titleRoom: room,
     titleBelow,
   };
+}
+
+/** A loop over or under the chart (k-0588): both ends on boxes and a known side. */
+function isRouted(arrow: FlowArrow): boolean {
+  return Boolean(arrow.from && arrow.to && (arrow.route === 'above' || arrow.route === 'below'));
+}
+
+/**
+ * The money / real flow key's rows, right-aligned at `right`, stacked upwards from just
+ * above `top` (the chart's top edge so far). Undefined when no line has words.
+ */
+function flowKeyRows(
+  flow: FlowChart,
+  language: LanguageMode,
+  right: number,
+  top: number,
+): FlowKeyRowLayout[] | undefined {
+  const entries = (
+    [
+      [true, flow.key?.dashed],
+      [false, flow.key?.solid],
+    ] as const
+  )
+    .map(([dashed, text]) => ({ dashed, lines: pickSides(text, language) }))
+    .filter((entry) => entry.lines.length > 0);
+  if (entries.length === 0) return undefined;
+  const textW = Math.max(...entries.map((entry) => estimateWidth(entry.lines, FONT_SIZE)));
+  const left = right - textW - FLOW_KEY_GAP - FLOW_KEY_ARROW;
+  const heights = entries.map((entry) => Math.max(1, entry.lines.length) * FLOW_LINE_HEIGHT + 4);
+  let y = top - 12 - heights.reduce((sum, h) => sum + h, 0);
+  return entries.map((entry, index) => {
+    const rowTop = y;
+    y += heights[index];
+    const mid = rowTop + heights[index] / 2;
+    return {
+      dashed: entry.dashed,
+      lines: entry.lines,
+      x1: left,
+      x2: left + FLOW_KEY_ARROW,
+      y: mid,
+      textX: left + FLOW_KEY_ARROW + FLOW_KEY_GAP,
+      textY: mid - ((entry.lines.length - 1) * FLOW_LINE_HEIGHT) / 2 + FONT_SIZE * 0.35,
+    };
+  });
+}
+
+/**
+ * The routed loops (k-0588): right-angle arrows that leave the top (or bottom) of one box,
+ * run along a lane over (or under) the chart and come down into the other — the circular
+ * flow's money and real flows (HKDSE 2026 P1 Q5).
+ *
+ * Nothing is stored but the side. On each side, loops nest by span: the narrower span
+ * takes the inner lane, equal spans keep their stored order (first inside). Where several
+ * loops meet one box's edge, the attachment points spread along it so loops never cross:
+ * loops heading left attach from the left, innermost first; loops heading right attach
+ * from the right, innermost first — the outer loop leaves from the box's far side, as the
+ * paper draws it. Each lane sits clear of every box under its span and of the words
+ * riding the lane inside it.
+ */
+function layoutFlowLoops(
+  arrowsIn: FlowArrow[],
+  placedById: Map<string, FlowBoxLayout>,
+  boxes: FlowBoxLayout[],
+  language: LanguageMode,
+): Map<string, FlowArrowLayout> {
+  const out = new Map<string, FlowArrowLayout>();
+  const centreX = (box: FlowBoxLayout) => box.x + box.w / 2;
+  const textHeight = (text: BiText | undefined) => {
+    const lines = pickSides(text, language);
+    return lines.length === 0 ? 0 : lines.length * FLOW_LINE_HEIGHT + FLOW_LABEL_GAP;
+  };
+  for (const side of ['above', 'below'] as const) {
+    const loops = arrowsIn
+      .filter((arrow) => isRouted(arrow) && arrow.route === side)
+      .map((arrow, order) => ({ arrow, order, from: placedById.get(arrow.from!), to: placedById.get(arrow.to!) }))
+      .filter((loop): loop is typeof loop & { from: FlowBoxLayout; to: FlowBoxLayout } => !!loop.from && !!loop.to && loop.from !== loop.to)
+      .map((loop) => {
+        const a = centreX(loop.from);
+        const b = centreX(loop.to);
+        return { ...loop, left: Math.min(a, b), right: Math.max(a, b), lane: 0 };
+      });
+    if (loops.length === 0) continue;
+
+    // Lanes: narrowest span first; each sits outside every placed loop it overlaps.
+    const placed: typeof loops = [];
+    for (const loop of [...loops].sort((p, q) => p.right - p.left - (q.right - q.left) || p.order - q.order)) {
+      const under = placed.filter((other) => other.left <= loop.right && loop.left <= other.right);
+      loop.lane = under.length === 0 ? 0 : Math.max(...under.map((other) => other.lane)) + 1;
+      placed.push(loop);
+    }
+
+    // Lane offsets from the boxes, the same for every loop in one lane: room for the words
+    // on the inner side of this lane and on the outer side of the lane inside it.
+    const outer = (arrow: FlowArrow) => (side === 'above' ? arrow.label : arrow.labelBelow);
+    const inner = (arrow: FlowArrow) => (side === 'above' ? arrow.labelBelow : arrow.label);
+    const laneCount = Math.max(...loops.map((loop) => loop.lane)) + 1;
+    const laneOffset: number[] = [];
+    for (let lane = 0; lane < laneCount; lane += 1) {
+      const inLane = loops.filter((loop) => loop.lane === lane);
+      const innerRoom = Math.max(0, ...inLane.map((loop) => textHeight(inner(loop.arrow))));
+      if (lane === 0) laneOffset.push(FLOW_LANE_FIRST + innerRoom);
+      else {
+        const below = loops.filter((loop) => loop.lane === lane - 1);
+        const outerRoom = Math.max(0, ...below.map((loop) => textHeight(outer(loop.arrow))));
+        laneOffset.push(laneOffset[lane - 1] + FLOW_LANE_GAP + innerRoom + outerRoom);
+      }
+    }
+
+    // Attachment points along each box's top (or bottom) edge.
+    const attachX = new Map<string, number>();
+    const ends = new Map<FlowBoxLayout, Array<{ key: string; leftward: boolean; lane: number }>>();
+    for (const loop of loops) {
+      for (const end of ['from', 'to'] as const) {
+        const box = loop[end];
+        const other = end === 'from' ? loop.to : loop.from;
+        const list = ends.get(box) ?? [];
+        list.push({ key: `${loop.arrow.id}:${end}`, leftward: centreX(other) < centreX(box), lane: loop.lane });
+        ends.set(box, list);
+      }
+    }
+    for (const [box, list] of ends) {
+      const ordered = [
+        ...list.filter((end) => end.leftward).sort((p, q) => p.lane - q.lane),
+        ...list.filter((end) => !end.leftward).sort((p, q) => q.lane - p.lane),
+      ];
+      ordered.forEach((end, index) => attachX.set(end.key, box.x + (box.w * (index + 1)) / (ordered.length + 1)));
+    }
+
+    for (const loop of loops) {
+      const ax = attachX.get(`${loop.arrow.id}:from`)!;
+      const bx = attachX.get(`${loop.arrow.id}:to`)!;
+      const lo = Math.min(ax, bx);
+      const hi = Math.max(ax, bx);
+      // Clear of every box the lane passes over (or under), its own two included.
+      const crossed = boxes.filter((box) => box.x <= hi && lo <= box.x + box.w);
+      const edgeOf = (box: FlowBoxLayout) => (side === 'above' ? box.y : box.y + box.h);
+      const sign = side === 'above' ? -1 : 1;
+      const base =
+        side === 'above'
+          ? Math.min(...crossed.map((box) => box.y))
+          : Math.max(...crossed.map((box) => box.y + box.h));
+      const laneY = base + sign * laneOffset[loop.lane];
+      const points = [
+        { x: ax, y: edgeOf(loop.from) },
+        { x: ax, y: laneY },
+        { x: bx, y: laneY },
+        { x: bx, y: edgeOf(loop.to) },
+      ];
+      const midX = (ax + bx) / 2;
+      const place = (text: BiText | undefined, onTop: boolean): FlowLabelLayout | undefined => {
+        const lines = pickSides(text, language);
+        if (lines.length === 0) return undefined;
+        return {
+          lines,
+          x: midX,
+          y: onTop
+            ? laneY - FLOW_LABEL_GAP - (lines.length - 1) * FLOW_LINE_HEIGHT
+            : laneY + FLOW_LABEL_GAP + FONT_SIZE * 0.8,
+          anchor: 'middle',
+        };
+      };
+      out.set(loop.arrow.id, {
+        arrow: loop.arrow,
+        x1: points[0].x,
+        y1: points[0].y,
+        x2: points[3].x,
+        y2: points[3].y,
+        points,
+        label: place(loop.arrow.label, true),
+        labelBelow: place(loop.arrow.labelBelow, false),
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -2242,7 +2734,9 @@ function flowSvg(diagram: Diagram, flow: FlowChart, options: DiagramSvgOptions):
     ? `${cssFontFamilies(options.fonts, '')}, serif`
     : 'Times New Roman, serif';
 
-  const boxStroke = `stroke="#000" stroke-width="1.2" fill="#fff"`;
+  // Clear inside on a clear ground: the boxes are drawn first, so nothing lies under
+  // them to hide, and the watermark reads through a box as through the space around it.
+  const boxStroke = `stroke="#000" stroke-width="1.2" fill="${options.ground === 'clear' ? 'none' : '#fff'}"`;
   const parts: string[] = [];
   for (const box of layout.boxes) {
     if (box.node.boxed !== false) {
@@ -2265,15 +2759,31 @@ function flowSvg(diagram: Diagram, flow: FlowChart, options: DiagramSvgOptions):
   }
 
   const shaftStroke = `stroke="#000" stroke-width="1.6" fill="none"`;
+  // A dashed shaft (k-0588) keeps a solid head; the attribute is absent on a solid one,
+  // so a chart without dashes draws byte for byte as before.
+  const dash = (dashed: boolean | undefined) => (dashed ? ` stroke-dasharray="${FLOW_DASH}"` : '');
   for (const arrow of layout.arrows) {
+    const points = arrow.points ?? [
+      { x: arrow.x1, y: arrow.y1 },
+      { x: arrow.x2, y: arrow.y2 },
+    ];
+    const d = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${n(point.x)} ${n(point.y)}`).join(' ');
     parts.push(
-      `<path d="M ${n(arrow.x1)} ${n(arrow.y1)} L ${n(arrow.x2)} ${n(arrow.y2)}" ${shaftStroke}/>` +
-        arrowheadPath({ x: arrow.x1, y: arrow.y1 }, { x: arrow.x2, y: arrow.y2 }, ARROWHEAD),
+      `<path d="${d}" ${shaftStroke}${dash(arrow.arrow.dashed)}/>` +
+        arrowheadPath(points[points.length - 2], points[points.length - 1], ARROWHEAD),
     );
     for (const label of [arrow.label, arrow.labelBelow]) {
       if (!label) continue;
       parts.push(textAt(label.lines, label.x, label.y, { anchor: label.anchor }));
     }
+  }
+
+  for (const row of layout.key ?? []) {
+    parts.push(
+      `<path d="M ${n(row.x2)} ${n(row.y)} L ${n(row.x1)} ${n(row.y)}" ${shaftStroke}${dash(row.dashed)}/>` +
+        arrowheadPath({ x: row.x2, y: row.y }, { x: row.x1, y: row.y }, ARROWHEAD),
+      textAt(row.lines, row.textX, row.textY, { anchor: 'start' }),
+    );
   }
 
   // The caption, centred on the canvas and underlined like the axes diagrams' — a flow
@@ -2291,8 +2801,8 @@ function flowSvg(diagram: Diagram, flow: FlowChart, options: DiagramSvgOptions):
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -2691,8 +3201,706 @@ function forumSvg(diagram: Diagram, forum: ForumChart, options: DiagramSvgOption
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
     `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
+    `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
+    parts.join('') +
+    title +
+    '</g>' +
+    '</svg>'
+  );
+}
+
+/*
+ * ── The stakeholder diagram variant ───────────────────────────────────────────────
+ *
+ * A `Diagram` carrying `stakeholder` draws the DRQ's 持份者圖示 (k-0469): the issue in
+ * a bold box in the middle, a box per stakeholder around it (name bold, view below),
+ * each joined to the issue by an arrow or a line.
+ *
+ * Placement is derived from the count, never stored: the figure is a 3 × 3 grid with
+ * the issue in the centre cell, and `stakeholderCells` gives each count a fixed,
+ * balanced set of the eight outer cells, filled in reading order. Rows are as tall as
+ * their tallest box; an empty row costs nothing. Laid out at the stored width, like the
+ * forum, so every glyph stays the diagram's 10pt and a narrower figure means more lines.
+ */
+
+const SH_PAD = 6;
+/** White between columns, wide enough for an arrow to read between two boxes. */
+const SH_GUTTER_X = 30;
+/** White between rows, for the arrows reaching the top and bottom boxes. */
+const SH_GUTTER_Y = 30;
+const SH_BOX_PAD_X = 8;
+const SH_BOX_PAD_Y = 6;
+const SH_MIN_BOX_PX = 70;
+/** Space left between an arrow's end and the box it points at. */
+const SH_LINK_GAP = 3;
+const SH_LINE_HEIGHT = FONT_SIZE * 1.15;
+
+/** A grid cell: row and column, 0..2, the issue at (1, 1). */
+type ShCell = readonly [row: number, col: number];
+
+/**
+ * The cells a count of stakeholders takes, in reading order. Balanced left–right, and
+ * the middle row's side cells come last: an arrow straight across is the shortest and
+ * would crowd the issue box first.
+ */
+const STAKEHOLDER_CELLS: ReadonlyArray<ReadonlyArray<ShCell>> = [
+  [],
+  [[0, 1]],
+  [[1, 0], [1, 2]],
+  [[0, 0], [0, 2], [2, 1]],
+  [[0, 0], [0, 2], [2, 0], [2, 2]],
+  [[0, 0], [0, 1], [0, 2], [2, 0], [2, 2]],
+  [[0, 0], [0, 1], [0, 2], [2, 0], [2, 1], [2, 2]],
+  [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 2]],
+  [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]],
+];
+
+/** Where `count` stakeholders sit (§ `STAKEHOLDER_CELLS`); past eight, the extras are not drawn. */
+export function stakeholderCells(count: number): ReadonlyArray<ShCell> {
+  return STAKEHOLDER_CELLS[Math.max(0, Math.min(count, STAKEHOLDER_CELLS.length - 1))];
+}
+
+export interface StakeholderBoxLayout {
+  /** Absent for the issue box. */
+  stakeholder?: StakeholderBox;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Bold lines first (the name, or the whole issue), then the view's lines. */
+  boldLines: RichText[];
+  lines: RichText[];
+}
+
+export interface StakeholderLayout {
+  issue: StakeholderBoxLayout;
+  boxes: StakeholderBoxLayout[];
+  /** One per box, in `boxes` order: `from` at the issue's edge, `to` at the box's. */
+  links: Array<{ from: { x: number; y: number }; to: { x: number; y: number } }>;
+  width: number;
+  height: number;
+  titleRoom: number;
+  titleBelow: boolean;
+}
+
+/** One box's wrapped text and the size that hugs it, no wider than `maxWidth`. */
+function stakeholderBoxText(
+  bold: BiText | undefined,
+  plainText: BiText | undefined,
+  maxWidth: number,
+  language: LanguageMode,
+): { boldLines: RichText[]; lines: RichText[]; w: number; h: number } {
+  const inner = maxWidth - 2 * SH_BOX_PAD_X;
+  const boldLines = wrapRichLines(pickSides(bold, language), inner, FONT_SIZE, forumTextWidth, true);
+  const lines = wrapRichLines(pickSides(plainText, language), inner, FONT_SIZE, forumTextWidth, true);
+  const all = [...boldLines.map((line) => line.map((run) => ({ ...run, bold: true }))), ...lines];
+  const content = forumTextWidth(all, FONT_SIZE);
+  const w = Math.min(maxWidth, Math.max(SH_MIN_BOX_PX, content + 2 * SH_BOX_PAD_X + FORUM_HUG_CUSHION));
+  const h = 2 * SH_BOX_PAD_Y + Math.max(1, all.length) * SH_LINE_HEIGHT;
+  return { boldLines, lines, w, h };
+}
+
+/** Where the ray from a box's centre toward `toward` leaves the box, pulled back by `gap`. */
+function boxExit(box: { x: number; y: number; w: number; h: number }, toward: { x: number; y: number }, gap: number) {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const dx = toward.x - cx;
+  const dy = toward.y - cy;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return { x: cx, y: cy };
+  const t = Math.min(
+    dx === 0 ? Infinity : box.w / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : box.h / 2 / Math.abs(dy),
+  );
+  return { x: cx + dx * t + (dx / length) * gap, y: cy + dy * t + (dy / length) * gap };
+}
+
+/**
+ * Lay the stakeholder diagram out at the figure's stored width. Shared by
+ * `stakeholderSize` and `stakeholderSvg`, so the measured box and the drawing agree.
+ */
+export function stakeholderChartLayout(
+  diagram: Diagram,
+  chart: StakeholderChart,
+  widthPx: number,
+  language: LanguageMode,
+): StakeholderLayout {
+  const room = titleRoom(diagram, language, 1);
+  const titleBelow = diagram.titlePlacement === 'below';
+  const width = Math.max(240, widthPx);
+  const colW = (width - 2 * SH_PAD - 2 * SH_GUTTER_X) / 3;
+  const colCentre = (col: number) => SH_PAD + col * (colW + SH_GUTTER_X) + colW / 2;
+
+  const stakeholders = (Array.isArray(chart.stakeholders) ? chart.stakeholders : []).slice(0, MAX_STAKEHOLDERS);
+  const cells = stakeholderCells(stakeholders.length);
+  // With nothing beside it, the issue may use some of the side columns' width too.
+  const sidesTaken = cells.some(([row]) => row === 1);
+  const issueMax = sidesTaken ? colW : Math.min(width - 2 * SH_PAD, colW * 1.6);
+
+  // A top or bottom row with its middle cell empty gives each side box half the row,
+  // centred in its half, so two corner boxes do not wrap into a narrow third each.
+  const halfW = (width - 2 * SH_PAD - 2 * SH_GUTTER_X) / 2;
+  const wideRow = (row: number) => row !== 1 && !cells.some(([r, c]) => r === row && c === 1);
+  const cellCentre = (row: number, col: number) =>
+    wideRow(row) && col !== 1
+      ? col === 0
+        ? SH_PAD + halfW / 2
+        : width - SH_PAD - halfW / 2
+      : colCentre(col);
+
+  const issueText = stakeholderBoxText(chart.issue, undefined, issueMax, language);
+  const measured = stakeholders.map((stakeholder, index) => ({
+    stakeholder,
+    cell: cells[index],
+    ...stakeholderBoxText(stakeholder.label, stakeholder.view, wideRow(cells[index][0]) ? halfW : colW, language),
+  }));
+
+  const rowHeights = [0, 1, 2].map((row) =>
+    Math.max(
+      0,
+      ...(row === 1 ? [issueText.h] : []),
+      ...measured.filter((box) => box.cell[0] === row).map((box) => box.h),
+    ),
+  );
+  const rowTops: number[] = [];
+  let cursor = SH_PAD + (titleBelow ? 0 : room);
+  for (const row of [0, 1, 2]) {
+    rowTops.push(cursor);
+    if (rowHeights[row] > 0) cursor += rowHeights[row] + (row < 2 ? SH_GUTTER_Y : 0);
+  }
+  // The last gutter was only owed if a row followed it.
+  const lastFilled = rowHeights[2] > 0 ? 2 : 1;
+  const contentBottom = rowTops[lastFilled] + rowHeights[lastFilled];
+
+  const place = (w: number, h: number, row: number, col: number) => ({
+    x: cellCentre(row, col) - w / 2,
+    y: rowTops[row] + (rowHeights[row] - h) / 2,
+    w,
+    h,
+  });
+
+  const issue: StakeholderBoxLayout = {
+    ...place(issueText.w, issueText.h, 1, 1),
+    boldLines: issueText.boldLines,
+    lines: issueText.lines,
+  };
+  const boxes: StakeholderBoxLayout[] = measured.map((box) => ({
+    stakeholder: box.stakeholder,
+    ...place(box.w, box.h, box.cell[0], box.cell[1]),
+    boldLines: box.boldLines,
+    lines: box.lines,
+  }));
+  const centre = (box: StakeholderBoxLayout) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+  const links = boxes.map((box) => ({
+    from: boxExit(issue, centre(box), SH_LINK_GAP),
+    to: boxExit(box, centre(issue), SH_LINK_GAP),
+  }));
+
+  return {
+    issue,
+    boxes,
+    links,
+    width,
+    height: contentBottom + SH_PAD + (titleBelow ? room : 0),
+    titleRoom: room,
+    titleBelow,
+  };
+}
+
+/** `diagramSize` for the stakeholder variant: the teacher's width, the height measured. */
+function stakeholderSize(
+  diagram: Diagram,
+  chart: StakeholderChart,
+  widthPx: number,
+  language: LanguageMode,
+): { widthPx: number; heightPx: number } {
+  const layout = stakeholderChartLayout(diagram, chart, widthPx, language);
+  return { widthPx: layout.width, heightPx: Math.max(1, Math.round(layout.height)) };
+}
+
+/** `diagramSvg` for the stakeholder variant. */
+function stakeholderSvg(diagram: Diagram, chart: StakeholderChart, options: DiagramSvgOptions): string {
+  const scale = options.scale ?? 1;
+  const width = options.widthPx * scale;
+  const height = options.heightPx * scale;
+  const language = options.language;
+  const layout = stakeholderChartLayout(diagram, chart, options.widthPx, language);
+  // As the forum: fitted and centred, so a stale stored height letterboxes, never distorts.
+  const eff = Math.min(width / layout.width, height / layout.height);
+  const tx = (width - layout.width * eff) / 2;
+  const ty = (height - layout.height * eff) / 2;
+  const fontFamily = options.fonts
+    ? `${cssFontFamilies(options.fonts, '')}, serif`
+    : 'Times New Roman, serif';
+
+  const parts: string[] = [];
+  const mode = chart.links ?? 'fromIssue';
+  for (const link of layout.links) {
+    parts.push(
+      `<line x1="${n(link.from.x)}" y1="${n(link.from.y)}" x2="${n(link.to.x)}" y2="${n(link.to.y)}" ` +
+        `stroke="#000" stroke-width="1.2"/>`,
+    );
+    if (mode === 'fromIssue') parts.push(arrowheadPath(link.from, link.to, ARROWHEAD));
+    if (mode === 'toIssue') parts.push(arrowheadPath(link.to, link.from, ARROWHEAD));
+  }
+
+  const boxText = (box: StakeholderBoxLayout) => {
+    const cx = box.x + box.w / 2;
+    const count = box.boldLines.length + box.lines.length;
+    // Centred in the box both ways; an empty box keeps its one line of room.
+    const first = box.y + (box.h - count * SH_LINE_HEIGHT) / 2 + FONT_SIZE * 0.8;
+    return (
+      textAt(box.boldLines, cx, first, { anchor: 'middle', bold: true }) +
+      textAt(box.lines, cx, first + box.boldLines.length * SH_LINE_HEIGHT, { anchor: 'middle' })
+    );
+  };
+
+  // The issue's box is the one with the heavier rule and rounded corners, so the centre
+  // reads as the centre on a black-and-white photocopy.
+  const { issue } = layout;
+  parts.push(
+    `<rect x="${n(issue.x)}" y="${n(issue.y)}" width="${n(issue.w)}" height="${n(issue.h)}" ` +
+      `rx="6" stroke="#000" stroke-width="2" fill="#fff" data-stakeholder-issue=""/>`,
+    boxText(issue),
+  );
+  for (const box of layout.boxes) {
+    parts.push(
+      `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.w)}" height="${n(box.h)}" ` +
+        `stroke="#000" stroke-width="1.2" fill="#fff" data-stakeholder=""/>`,
+      boxText(box),
+    );
+  }
+
+  const titleLines = pickSides(diagram.title, language);
+  const title = textAt(
+    titleLines,
+    layout.width / 2,
+    layout.titleBelow
+      ? layout.height - layout.titleRoom + TITLE_GAP + TITLE_SIZE
+      : TITLE_TOP + TITLE_SIZE * 1.1,
+    { anchor: 'middle', fontSize: TITLE_SIZE, underline: true },
+  );
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
+    `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
+    `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
+    parts.join('') +
+    title +
+    '</g>' +
+    '</svg>'
+  );
+}
+
+/*
+ * ── The data chart variant (k-0474) ───────────────────────────────────────────────
+ *
+ * A `Diagram` carrying `chart` draws a bar or line chart from its small table of
+ * figures, as DRQ sources print them: a y-axis of round ticks with light gridlines, the
+ * unit above it, a zero baseline (a deficit's bar goes down), category labels under the
+ * plot, and a legend under those when there is more than one series. Black and white
+ * only — fills black / white / grey / hatched, lines solid / dashed / dotted / dash-dot
+ * with distinct markers — because the papers are photocopied. Laid out at the stored
+ * width like the stakeholder diagram, so every glyph stays 10pt.
+ */
+
+const CHART_PAD = 8;
+/** Gap between the y tick labels and the axis. */
+const CHART_TICK_GAP = 6;
+const CHART_TICK_LEN = 4;
+/** White right of the plot, so the last category's label is not cut. */
+const CHART_RIGHT = 12;
+const CHART_LINE_HEIGHT = FONT_SIZE * 1.15;
+/** The plot's height against its width; flatter than an axes diagram, as the papers print. */
+const CHART_PLOT_ASPECT = 0.56;
+const CHART_MIN_PLOT_HEIGHT = 120;
+/** Space between the plot's bottom and the first category line. */
+const CHART_CATEGORY_GAP = 5;
+const CHART_LEGEND_GAP = 12;
+const CHART_LEGEND_SWATCH = { bar: 12, line: 26 };
+const CHART_LEGEND_ITEM_GAP = 18;
+/** Share of a category's slot the group of bars takes. */
+const CHART_GROUP_SHARE = 0.72;
+const CHART_MAX_BAR = 46;
+const CHART_MARKER = 3.6;
+const CHART_GRID = '#bdbdbd';
+
+/** The fills bars take, by series index (§ black-and-white printing). */
+const CHART_BAR_FILLS: ReadonlyArray<'black' | 'white' | 'grey' | 'hatch'> = ['black', 'white', 'grey', 'hatch'];
+/** Line dash patterns, by series index; `''` is solid. */
+const CHART_DASHES = ['', '6 4', '1.6 3', '9 3 2 3'];
+const CHART_MARKERS: ReadonlyArray<'square' | 'circle' | 'triangle' | 'diamond'> = ['square', 'circle', 'triangle', 'diamond'];
+
+export interface ChartTick {
+  value: number;
+  y: number;
+  label: string;
+}
+
+export interface ChartBarLayout {
+  series: number;
+  category: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ChartLayout {
+  width: number;
+  height: number;
+  plot: { left: number; right: number; top: number; bottom: number };
+  /** Where the value 0 (or the scale's floor, when it starts above 0) sits. */
+  baseline: number;
+  ticks: ChartTick[];
+  scale: { min: number; max: number; step: number };
+  categories: Array<{ x: number; lines: RichText[] }>;
+  categoryTop: number;
+  bars: ChartBarLayout[];
+  /** One list per series, `null` where the value is missing (a gap in the line). */
+  points: Array<Array<{ x: number; y: number } | null>>;
+  legend: Array<{ series: number; x: number; y: number; lines: RichText[] }>;
+  yTitle: { lines: RichText[]; x: number; y: number };
+  xTitle: { lines: RichText[]; y: number };
+  titleRoom: number;
+  titleBelow: boolean;
+}
+
+/** A finite number, or null: a stored value from an old or hand-edited file may be anything. */
+function chartValue(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** 1, 2, 2.5 or 5 times a power of ten: the steps a printed axis counts in. */
+function niceStep(raw: number): number {
+  if (!(raw > 0)) return 1;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / magnitude;
+  const nice = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  return nice * magnitude;
+}
+
+/**
+ * The y scale: round ticks through zero for bars (a bar is measured from zero), and for
+ * lines unless the data sit far from it (an index between 100 and 150). A pinned
+ * `yMin` / `yMax` / `yStep` wins over the derived one.
+ */
+export function chartScale(chart: DataChart): { min: number; max: number; step: number } {
+  const values = (Array.isArray(chart.series) ? chart.series : [])
+    .flatMap((series) => (Array.isArray(series.values) ? series.values : []))
+    .map(chartValue)
+    .filter((value): value is number => value !== null);
+  let lo = values.length ? Math.min(...values) : 0;
+  let hi = values.length ? Math.max(...values) : 10;
+  const farFromZero = lo > 0 && (hi - lo) / hi < 0.4;
+  if (chart.kind === 'bar' || !farFromZero) {
+    lo = Math.min(0, lo);
+    hi = Math.max(0, hi);
+  }
+  if (chartValue(chart.yMin) !== null) lo = chart.yMin as number;
+  if (chartValue(chart.yMax) !== null) hi = chart.yMax as number;
+  if (hi <= lo) hi = lo + (Math.abs(lo) || 10);
+  const step = chartValue(chart.yStep) !== null && (chart.yStep as number) > 0
+    ? (chart.yStep as number)
+    : niceStep((hi - lo) / 5);
+  const min = chartValue(chart.yMin) !== null ? lo : Math.floor(lo / step + 1e-9) * step;
+  const max = chartValue(chart.yMax) !== null ? hi : Math.ceil(hi / step - 1e-9) * step;
+  return { min, max: max > min ? max : min + step, step };
+}
+
+/** A tick value as the papers print it: the step's decimals, thousands spaced past 9 999. */
+export function chartTickLabel(value: number, step: number): string {
+  let decimals = 0;
+  while (decimals < 3 && Math.abs(step * 10 ** decimals - Math.round(step * 10 ** decimals)) > 1e-9) decimals += 1;
+  const fixed = (Math.abs(value) < 1e-9 ? 0 : value).toFixed(decimals);
+  const [whole, fraction] = fixed.split('.');
+  const sign = whole.startsWith('-') ? '-' : '';
+  const digits = sign ? whole.slice(1) : whole;
+  const grouped = digits.length > 4 ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : digits;
+  return `${sign}${grouped}${fraction ? `.${fraction}` : ''}`;
+}
+
+const plainLine = (text: string): RichText[] => [[{ text }]];
+
+/**
+ * Lay the data chart out at the figure's stored width. Shared by `chartSize` and
+ * `chartSvg`, so the measured box and the drawing agree.
+ */
+export function chartLayout(diagram: Diagram, chart: DataChart, widthPx: number, language: LanguageMode): ChartLayout {
+  const room = titleRoom(diagram, language, 1);
+  const titleBelow = diagram.titlePlacement === 'below';
+  const width = Math.max(220, widthPx);
+  const series = (Array.isArray(chart.series) ? chart.series : []).slice(0, MAX_CHART_SERIES);
+  const categoryTexts = (Array.isArray(chart.categories) ? chart.categories : []).slice(0, MAX_CHART_CATEGORIES);
+  const count = Math.max(1, categoryTexts.length);
+
+  const scale = chartScale(chart);
+  const tickValues: number[] = [];
+  for (let k = 0; k <= 200; k += 1) {
+    const value = scale.min + k * scale.step;
+    if (value > scale.max + scale.step * 1e-6) break;
+    tickValues.push(Math.round(value * 1e9) / 1e9);
+  }
+  const tickLabels = tickValues.map((value) => chartTickLabel(value, scale.step));
+  const tickWidth = Math.max(0, ...tickLabels.map((label) => forumTextWidth(plainLine(label), FONT_SIZE)));
+
+  const yTitleLines = pickSides(chart.yTitle, language);
+  const left = CHART_PAD + tickWidth + CHART_TICK_GAP + CHART_TICK_LEN;
+  const right = width - CHART_RIGHT;
+  const plotWidth = Math.max(40, right - left);
+  const slot = plotWidth / count;
+
+  let cursor = CHART_PAD + (titleBelow ? 0 : room);
+  const yTitleY = cursor + FONT_SIZE * 0.8;
+  if (yTitleLines.length) cursor += yTitleLines.length * CHART_LINE_HEIGHT + 4;
+  // Half a label's height above the top tick, so its text is not cut.
+  const top = cursor + FONT_SIZE * 0.5;
+  const plotHeight = Math.max(CHART_MIN_PLOT_HEIGHT, plotWidth * CHART_PLOT_ASPECT);
+  const bottom = top + plotHeight;
+  const valueY = (value: number) => bottom - ((value - scale.min) / (scale.max - scale.min)) * plotHeight;
+  const clampY = (y: number) => Math.min(bottom, Math.max(top, y));
+  const baseline = clampY(valueY(Math.min(Math.max(0, scale.min), scale.max)));
+
+  const ticks = tickValues.map((value, index) => ({ value, y: valueY(value), label: tickLabels[index] }));
+
+  const categoryTop = bottom + CHART_CATEGORY_GAP;
+  const categories = categoryTexts.map((text, index) => ({
+    x: left + slot * (index + 0.5),
+    lines: wrapRichLines(pickSides(text, language), Math.max(24, slot - 8), FONT_SIZE, forumTextWidth, true),
+  }));
+  const categoryLines = Math.max(0, ...categories.map((category) => category.lines.length));
+  cursor = categoryTop + categoryLines * CHART_LINE_HEIGHT;
+
+  const xTitleLines = pickSides(chart.xTitle, language);
+  const xTitleY = cursor + 4 + FONT_SIZE * 0.8;
+  if (xTitleLines.length) cursor += 4 + xTitleLines.length * CHART_LINE_HEIGHT;
+
+  // Bars: one group per category, the series side by side and touching, as printed.
+  const bars: ChartBarLayout[] = [];
+  if (chart.kind === 'bar' && series.length > 0) {
+    const barW = Math.min(CHART_MAX_BAR, (slot * CHART_GROUP_SHARE) / series.length);
+    series.forEach((entry, s) => {
+      categoryTexts.forEach((_, c) => {
+        const value = chartValue(entry.values?.[c]);
+        if (value === null) return;
+        const groupLeft = left + slot * (c + 0.5) - (barW * series.length) / 2;
+        const y = clampY(valueY(value));
+        bars.push({ series: s, category: c, x: groupLeft + s * barW, y: Math.min(y, baseline), w: barW, h: Math.abs(baseline - y) });
+      });
+    });
+  }
+  const points = chart.kind === 'line'
+    ? series.map((entry) =>
+        categoryTexts.map((_, c) => {
+          const value = chartValue(entry.values?.[c]);
+          return value === null ? null : { x: left + slot * (c + 0.5), y: clampY(valueY(value)) };
+        }),
+      )
+    : [];
+
+  // Legend under everything, items flowed into centred rows.
+  const legend: ChartLayout['legend'] = [];
+  if (series.length >= 2) {
+    cursor += CHART_LEGEND_GAP;
+    const swatch = chart.kind === 'line' ? CHART_LEGEND_SWATCH.line : CHART_LEGEND_SWATCH.bar;
+    const maxText = width - 2 * CHART_PAD - swatch - 6;
+    const items = series.map((entry, s) => {
+      const lines = wrapRichLines(pickSides(entry.label, language), maxText, FONT_SIZE, forumTextWidth, true);
+      return { series: s, lines, w: swatch + 6 + forumTextWidth(lines, FONT_SIZE) };
+    });
+    const rows: Array<typeof items> = [[]];
+    let rowWidth = 0;
+    for (const item of items) {
+      const extra = (rows[rows.length - 1].length ? CHART_LEGEND_ITEM_GAP : 0) + item.w;
+      if (rows[rows.length - 1].length && rowWidth + extra > width - 2 * CHART_PAD) {
+        rows.push([]);
+        rowWidth = 0;
+      }
+      rowWidth += (rows[rows.length - 1].length ? CHART_LEGEND_ITEM_GAP : 0) + item.w;
+      rows[rows.length - 1].push(item);
+    }
+    for (const row of rows) {
+      const total = row.reduce((sum, item, i) => sum + item.w + (i ? CHART_LEGEND_ITEM_GAP : 0), 0);
+      let x = (width - total) / 2;
+      const lines = Math.max(1, ...row.map((item) => item.lines.length));
+      for (const item of row) {
+        legend.push({ series: item.series, x, y: cursor, lines: item.lines });
+        x += item.w + CHART_LEGEND_ITEM_GAP;
+      }
+      cursor += lines * CHART_LINE_HEIGHT + 4;
+    }
+  }
+
+  const contentBottom = cursor;
+  return {
+    width,
+    height: contentBottom + CHART_PAD + (titleBelow ? room : 0),
+    plot: { left, right: left + plotWidth, top, bottom },
+    baseline,
+    ticks,
+    scale,
+    categories,
+    categoryTop,
+    bars,
+    points,
+    legend,
+    yTitle: { lines: yTitleLines, x: CHART_PAD, y: yTitleY },
+    xTitle: { lines: xTitleLines, y: xTitleY },
+    titleRoom: room,
+    titleBelow,
+  };
+}
+
+/** `diagramSize` for the data chart: the teacher's width, the height measured. */
+function chartSize(diagram: Diagram, chart: DataChart, widthPx: number, language: LanguageMode): { widthPx: number; heightPx: number } {
+  const layout = chartLayout(diagram, chart, widthPx, language);
+  return { widthPx: layout.width, heightPx: Math.max(1, Math.round(layout.height)) };
+}
+
+/** One bar's ink: a filled rect, or a white one with clipped diagonal hatching. */
+function chartBarMarkup(fill: (typeof CHART_BAR_FILLS)[number], x: number, y: number, w: number, h: number, data: string): string {
+  const colour = fill === 'black' ? '#262626' : fill === 'grey' ? '#a6a6a6' : '#fff';
+  let markup =
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${colour}" ` +
+    `stroke="#000" stroke-width="0.8" data-chart-bar="${data}"/>`;
+  if (fill === 'hatch' && h > 0.5 && w > 0.5) {
+    const pts = [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+    const d = PATTERN_LINES.diagonal.flatMap(([a, b, norm]) => hatchLines(pts, a, b, norm, 4)).join(' ');
+    if (d) markup += `<path d="${d}" fill="none" stroke="#000" stroke-width="0.8"/>`;
+  }
+  return markup;
+}
+
+/** A line series' marker at a point. */
+function chartMarkerMarkup(kind: (typeof CHART_MARKERS)[number], x: number, y: number): string {
+  const r = CHART_MARKER;
+  const attrs = 'fill="#000" stroke="none" data-chart-marker=""';
+  if (kind === 'circle') return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" ${attrs}/>`;
+  if (kind === 'square') return `<rect x="${n(x - r)}" y="${n(y - r)}" width="${n(2 * r)}" height="${n(2 * r)}" ${attrs}/>`;
+  const shape = kind === 'triangle'
+    ? [[x, y - r * 1.2], [x + r * 1.15, y + r * 0.85], [x - r * 1.15, y + r * 0.85]]
+    : [[x, y - r * 1.3], [x + r * 1.1, y], [x, y + r * 1.3], [x - r * 1.1, y]];
+  return `<polygon points="${shape.map(([px, py]) => `${n(px)},${n(py)}`).join(' ')}" ${attrs}/>`;
+}
+
+/** `diagramSvg` for the data chart. */
+function chartSvg(diagram: Diagram, chart: DataChart, options: DiagramSvgOptions): string {
+  const scale = options.scale ?? 1;
+  const width = options.widthPx * scale;
+  const height = options.heightPx * scale;
+  const language = options.language;
+  const layout = chartLayout(diagram, chart, options.widthPx, language);
+  // As the stakeholder diagram: fitted and centred, so a stale stored height letterboxes.
+  const eff = Math.min(width / layout.width, height / layout.height);
+  const tx = (width - layout.width * eff) / 2;
+  const ty = (height - layout.height * eff) / 2;
+  const fontFamily = options.fonts
+    ? `${cssFontFamilies(options.fonts, '')}, serif`
+    : 'Times New Roman, serif';
+  const { plot } = layout;
+  const parts: string[] = [];
+
+  // Gridlines first, under everything; the baseline and the y-axis over them.
+  for (const tick of layout.ticks) {
+    if (Math.abs(tick.y - layout.baseline) > 0.5) {
+      parts.push(
+        `<line x1="${n(plot.left)}" y1="${n(tick.y)}" x2="${n(plot.right)}" y2="${n(tick.y)}" stroke="${CHART_GRID}" stroke-width="0.6"/>`,
+      );
+    }
+    parts.push(
+      `<line x1="${n(plot.left - CHART_TICK_LEN)}" y1="${n(tick.y)}" x2="${n(plot.left)}" y2="${n(tick.y)}" stroke="#000" stroke-width="1"/>`,
+      textAt(plainLine(tick.label), plot.left - CHART_TICK_LEN - CHART_TICK_GAP, tick.y, {
+        anchor: 'end',
+        baseline: 'middle',
+      }).replace('<text ', '<text data-chart-tick="" '),
+    );
+  }
+
+  for (const bar of layout.bars) {
+    parts.push(chartBarMarkup(CHART_BAR_FILLS[bar.series % CHART_BAR_FILLS.length], bar.x, bar.y, bar.w, bar.h, `${bar.series}:${bar.category}`));
+  }
+  layout.points.forEach((points, s) => {
+    const dash = CHART_DASHES[s % CHART_DASHES.length];
+    // A missing value breaks the line: each run of present points is its own path.
+    let d = '';
+    let pen = false;
+    for (const point of points) {
+      if (!point) {
+        pen = false;
+        continue;
+      }
+      d += `${pen ? 'L' : 'M'} ${n(point.x)} ${n(point.y)} `;
+      pen = true;
+    }
+    if (d) {
+      parts.push(
+        `<path d="${d.trim()}" fill="none" stroke="#000" stroke-width="1.5" stroke-linejoin="round"` +
+          `${dash ? ` stroke-dasharray="${dash}"` : ''}${s === 2 ? ' stroke-linecap="round"' : ''} data-chart-line=""/>`,
+      );
+    }
+    for (const point of points) {
+      if (point) parts.push(chartMarkerMarkup(CHART_MARKERS[s % CHART_MARKERS.length], point.x, point.y));
+    }
+  });
+
+  parts.push(
+    `<line x1="${n(plot.left)}" y1="${n(layout.baseline)}" x2="${n(plot.right)}" y2="${n(layout.baseline)}" stroke="#000" stroke-width="1" data-chart-baseline=""/>`,
+    `<line x1="${n(plot.left)}" y1="${n(plot.top)}" x2="${n(plot.left)}" y2="${n(plot.bottom)}" stroke="#000" stroke-width="1"/>`,
+  );
+
+  for (const category of layout.categories) {
+    parts.push(textAt(category.lines, category.x, layout.categoryTop, { anchor: 'middle', baseline: 'hanging' }));
+  }
+  if (layout.yTitle.lines.length) parts.push(textAt(layout.yTitle.lines, layout.yTitle.x, layout.yTitle.y));
+  if (layout.xTitle.lines.length) {
+    parts.push(textAt(layout.xTitle.lines, (plot.left + plot.right) / 2, layout.xTitle.y, { anchor: 'middle' }));
+  }
+
+  for (const item of layout.legend) {
+    const midY = item.y + CHART_LINE_HEIGHT / 2;
+    if (chart.kind === 'line') {
+      const dash = CHART_DASHES[item.series % CHART_DASHES.length];
+      const x2 = item.x + CHART_LEGEND_SWATCH.line;
+      parts.push(
+        `<line x1="${n(item.x)}" y1="${n(midY)}" x2="${n(x2)}" y2="${n(midY)}" stroke="#000" stroke-width="1.5"` +
+          `${dash ? ` stroke-dasharray="${dash}"` : ''} data-chart-legend=""/>`,
+        chartMarkerMarkup(CHART_MARKERS[item.series % CHART_MARKERS.length], (item.x + x2) / 2, midY),
+      );
+    } else {
+      const size = CHART_LEGEND_SWATCH.bar;
+      parts.push(
+        chartBarMarkup(CHART_BAR_FILLS[item.series % CHART_BAR_FILLS.length], item.x, midY - size / 2 + 0.5, size, size - 1, `legend:${item.series}`)
+          .replace('data-chart-bar="legend:', 'data-chart-legend="'),
+      );
+    }
+    const swatch = chart.kind === 'line' ? CHART_LEGEND_SWATCH.line : CHART_LEGEND_SWATCH.bar;
+    parts.push(textAt(item.lines, item.x + swatch + 6, item.y + FONT_SIZE * 0.85));
+  }
+
+  const titleLines = pickSides(diagram.title, language);
+  const title = textAt(
+    titleLines,
+    layout.width / 2,
+    layout.titleBelow
+      ? layout.height - layout.titleRoom + TITLE_GAP + TITLE_SIZE
+      : TITLE_TOP + TITLE_SIZE * 1.1,
+    { anchor: 'middle', fontSize: TITLE_SIZE, underline: true },
+  );
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width)}" height="${n(height)}" ` +
+    `viewBox="0 0 ${n(width)} ${n(height)}" font-family="${escapeXml(fontFamily)}">` +
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground) +
     `<g transform="translate(${n(tx)} ${n(ty)}) scale(${n(eff)})">` +
     parts.join('') +
     title +
@@ -2820,7 +4028,8 @@ export function diagramPlot(diagram: Diagram, options: DiagramSvgOptions): Proje
   // words straight through "Price (Renminbi)".
   const extraTop = axisTitleStack(yTitleLines.length, scale) + (below ? 0 : room);
   const xTitleLines = pickSides(diagram.x.title, options.language);
-  const rightRoom = estimateWidth(xTitleLines, AXIS_TITLE_SIZE * scale) + 30 * scale;
+  // A title set under the axis needs no room past the arrow.
+  const rightRoom = xTitleBelow(diagram, options.widthPx * scale, scale, options.language) ? 0 : estimateWidth(xTitleLines, AXIS_TITLE_SIZE * scale) + 30 * scale;
   return projection(
     options.widthPx * scale,
     options.heightPx * scale,
@@ -2828,7 +4037,7 @@ export function diagramPlot(diagram: Diagram, options: DiagramSvgOptions): Proje
     extraTop,
     rightRoom,
     below ? room : 0,
-    diagram.crop,
+    diagram.crop ?? bareFrame(diagram),
     axisSpanRoom(diagram, options.language),
   );
 }
@@ -2843,9 +4052,15 @@ export function diagramPlot(diagram: Diagram, options: DiagramSvgOptions): Proje
  * it rides *inline* in the SVG and loads with no fetch.
  */
 export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string {
+  return inked(drawDiagramSvg(stored, options), options.ink);
+}
+
+function drawDiagramSvg(stored: Diagram, options: DiagramSvgOptions): string {
   if (stored.pie) return pieSvg(stored, stored.pie, options);
   if (stored.flow) return flowSvg(stored, stored.flow, options);
   if (stored.forum) return forumSvg(stored, stored.forum, options);
+  if (stored.stakeholder) return stakeholderSvg(stored, stored.stakeholder, options);
+  if (stored.chart) return chartSvg(stored, stored.chart, options);
   // Anchored points and derived curves are drawn where their relations put them now.
   const diagram = resolveDiagram(stored, plotAspectOf(diagramPlot(stored, options)));
   const scale = options.scale ?? 1;
@@ -2873,7 +4088,7 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
   const corner = { x: plot.left, y: plot.bottom };
   const xEnd = { x: plot.right + overshoot, y: plot.bottom };
   const yEnd = { x: plot.left, y: plot.top - overshoot };
-  const axes =
+  const axes = diagram.axes === 'none' ? '' :
     `<path d="M ${n(corner.x)} ${n(corner.y)} L ${n(xEnd.x)} ${n(xEnd.y)}" ${axisStroke}/>` +
     arrowheadPath(corner, xEnd, head) +
     `<path d="M ${n(corner.x)} ${n(corner.y)} L ${n(yEnd.x)} ${n(yEnd.y)}" ${axisStroke}/>` +
@@ -2884,8 +4099,8 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
   // so the clamp has to live there or the handle would float off the drawn text.
   const xTitleAt = axisTitleAnchor(diagram, 'x', proj, width, scale, language);
   const xTitle = textAt(xTitleLines, xTitleAt.x, xTitleAt.y, {
-    anchor: 'start',
-    baseline: 'middle',
+    anchor: xTitleAt.anchor,
+    baseline: xTitleAt.baseline,
     fontSize: AXIS_TITLE_SIZE * scale,
     bold: true,
   });
@@ -2913,7 +4128,7 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
   });
 
   const origin =
-    diagram.showOrigin === false
+    diagram.showOrigin === false || diagram.axes === 'none'
       ? ''
       : textAt([[{ text: '0' }]], plot.left - 7 * scale, plot.bottom + 7 * scale, {
           anchor: 'end',
@@ -2922,15 +4137,17 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
           bold: true,
         });
 
+  // Labels that would sit on each other at this size are moved apart (and only those).
+  const fit = fitLabels(diagram, proj, language, scale, width, height);
   const axisTicks = [
     ...(diagram.x.ticks ?? []).map((tick) => {
       const text = axisTickLabel(diagram.x, tick);
       const at = axisTickAnchor(tick, 'x', proj, scale, tickLabelWidth(text, language, scale));
-      return xTickText(pickSides(text, language), at, scale);
+      return xTickText(pickSides(text, language), { x: at.x + (fit.tickShift.get(`x:t:${tick.id}`) ?? 0), y: at.y }, scale);
     }),
     ...(diagram.y.ticks ?? []).map((tick) => {
       const at = axisTickAnchor(tick, 'y', proj, scale);
-      return textAt(pickSides(axisTickLabel(diagram.y, tick), language), at.x, at.y, {
+      return textAt(pickSides(axisTickLabel(diagram.y, tick), language), at.x, at.y + (fit.tickShift.get(`y:t:${tick.id}`) ?? 0), {
         anchor: 'end',
         baseline: 'middle',
         fontSize: FONT_SIZE * scale,
@@ -2951,8 +4168,8 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
 
   const areas = diagram.areas ?? [];
   const body = [
-    // White ground: a transparent PNG would print as whatever is behind it in Word.
-    `<rect width="${n(width)}" height="${n(height)}" fill="#fff"/>`,
+    // The ground (§ `DiagramSvgOptions.ground`).
+    groundRect(width, height, options.ground),
     // Shading under everything, so axes and curves stay crisp over it. No areas, no
     // bytes: an older diagram renders exactly as it always did.
     ...areas.map((area) => on('areas', area.id, (a) => areaFillSvg(diagram, answerPaint(area, a), proj, scale))),
@@ -2962,10 +4179,13 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
     title,
     xTitle,
     yTitle,
-    ...diagram.curves.map((curve) => on('curves', curve.id, () => curveSvg(curve, proj, language, scale))),
+    ...diagram.curves.map((curve) => on('curves', curve.id, () => curveSvg(curve, proj, language, scale, fit.curveNudge.get(curve.id)))),
     ...diagram.arrows.map((arrow) => on('arrows', arrow.id, () => arrowSvg(arrow, proj, language, scale))),
     ...(diagram.spans ?? []).map((span) => on('spans', span.id, () => spanSvg(diagram, span, proj, language, scale))),
-    ...diagram.points.map((point) => on('points', point.id, () => pointSvg(point, proj, language, scale))),
+    ...diagram.points.map((point) => on('points', point.id, () => pointSvg(point, proj, language, scale, {
+        x: fit.tickShift.get(`x:p:${point.id}`) ?? 0,
+        y: fit.tickShift.get(`y:p:${point.id}`) ?? 0,
+      }))),
     ...diagram.labels.map((label) => on('labels', label.id, () => labelSvg(label, proj, language, scale))),
     ...areas.map((area) => on('areas', area.id, () => areaLabelSvg(diagram, area, proj, language, scale))),
   ].join('');
@@ -2976,6 +4196,167 @@ export function diagramSvg(stored: Diagram, options: DiagramSvgOptions): string 
     body +
     '</svg>'
   );
+}
+
+/** Air kept between two labels' ink, px at nominal size. */
+const LABEL_GAP = 3;
+/** `estimateWidth` runs narrow for bold capitals (AD, SRAS); collisions are judged on a wider box. */
+const LABEL_SLACK = 1.15;
+
+/** The ink box of text laid out as `textAt` would, anchored at (x, y). */
+function textBox(
+  lines: RichText[],
+  x: number,
+  y: number,
+  anchor: 'start' | 'middle' | 'end',
+  baseline: 'auto' | 'middle' | 'hanging',
+  size: number,
+): LabelBox {
+  const w = estimateWidth(lines, size) * LABEL_SLACK;
+  const drop = baseline === 'hanging' ? HANGING_DROP : baseline === 'middle' ? MIDDLE_DROP : 0;
+  const y0 = y + drop * size - inkTop(lines, size);
+  const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+  return { x0, x1: x0 + w, y0, y1: y0 + inkHeight(lines, size) };
+}
+
+export interface FittedLabel {
+  kind: 'curve' | 'tick' | 'point' | 'free' | 'title' | 'origin';
+  id: string;
+  box: LabelBox;
+}
+
+interface LabelFit {
+  /** Px a tick label moved along its axis: key `<x|y>:<p|t>:<id>` (point's or the axis's own). */
+  tickShift: Map<string, number>;
+  /** Px a curve name moved, by curve id. */
+  curveNudge: Map<string, { x: number; y: number }>;
+  /** Every label's box where it is finally drawn. */
+  labels: FittedLabel[];
+}
+
+/**
+ * The label layout pass. At the size a figure is printed (a half-width grid cell shrinks the
+ * plot, not the type) tick labels such as Y₁ Y₂ or P₁ P₂ and the names of parallel curves
+ * (AD₁ AD₂, SRAS₁ SRAS₂) land on each other. Ticks that collide are spread along their axis;
+ * a curve name that collides takes the nearest free spot. Labels that already clear each
+ * other are not touched, so such a diagram renders exactly as before.
+ */
+function fitLabels(
+  diagram: Diagram,
+  proj: Projection,
+  language: LanguageMode,
+  scale: number,
+  width: number,
+  height: number,
+): LabelFit {
+  const size = FONT_SIZE * scale;
+  const gap = LABEL_GAP * scale;
+  const tickShift = new Map<string, number>();
+  const labels: FittedLabel[] = [];
+
+  for (const axis of ['x', 'y'] as const) {
+    const entries: Array<{ key: string; lines: RichText[]; at: { x: number; y: number } }> = [];
+    for (const mark of diagram.points) {
+      const lines = pickSides(axis === 'x' ? mark.xTickLabel : mark.yTickLabel, language);
+      if (lines.length > 0) {
+        entries.push({ key: `${axis}:p:${mark.id}`, lines, at: pointTickAnchor(mark, axis, proj, scale, language) });
+      }
+    }
+    for (const tick of diagram[axis].ticks ?? []) {
+      const text = axisTickLabel(diagram[axis], tick);
+      const lines = pickSides(text, language);
+      if (lines.length > 0) {
+        entries.push({
+          key: `${axis}:t:${tick.id}`,
+          lines,
+          at: axisTickAnchor(tick, axis, proj, scale, tickLabelWidth(text, language, scale)),
+        });
+      }
+    }
+    const box = (e: (typeof entries)[number]) =>
+      axis === 'x'
+        ? textBox(e.lines, e.at.x, e.at.y + inkTop(e.lines, size), 'middle', 'auto', size)
+        : textBox(e.lines, e.at.x, e.at.y, 'end', 'middle', size);
+    const items: Spread[] = entries.map((e) => {
+      const b = box(e);
+      return axis === 'x' ? { pos: e.at.x, size: b.x1 - b.x0 } : { pos: e.at.y, size: b.y1 - b.y0 };
+    });
+    const shifts = spreadAlong(items, gap);
+    entries.forEach((e, i) => {
+      if (Math.abs(shifts[i]) > 1e-6) tickShift.set(e.key, shifts[i]);
+      labels.push({
+        kind: 'tick',
+        id: e.key,
+        box: shiftBox(box(e), axis === 'x' ? shifts[i] : 0, axis === 'y' ? shifts[i] : 0),
+      });
+    });
+  }
+
+  // What a curve name must keep clear of, besides other names.
+  if (diagram.showOrigin !== false && diagram.axes !== 'none') {
+    labels.push({
+      kind: 'origin',
+      id: 'origin',
+      box: textBox([[{ text: '0' }]], proj.plot.left - 7 * scale, proj.plot.bottom + 7 * scale, 'end', 'hanging', size),
+    });
+  }
+  for (const mark of diagram.points) {
+    const lines = pickSides(mark.label, language);
+    if (lines.length === 0) continue;
+    const at = pointLabelAnchor(mark, proj, scale);
+    labels.push({ kind: 'point', id: mark.id, box: textBox(lines, at.x, at.y, at.anchor, at.baseline, size) });
+  }
+  for (const label of diagram.labels) {
+    const lines = pickSides(label.text, language);
+    if (lines.length === 0) continue;
+    const anchor = label.align === 'right' ? 'end' : label.align === 'left' ? 'start' : 'middle';
+    labels.push({ kind: 'free', id: label.id, box: textBox(lines, proj.px(label.at.x), proj.py(label.at.y), anchor, 'middle', size) });
+  }
+  const xTitle = pickSides(diagram.x.title, language);
+  if (xTitle.length > 0) {
+    const at = axisTitleAnchor(diagram, 'x', proj, width, scale, language);
+    labels.push({ kind: 'title', id: 'x', box: textBox(xTitle, at.x, at.y, at.anchor, at.baseline, AXIS_TITLE_SIZE * scale) });
+  }
+  const yTitle = pickSides(diagram.y.title, language);
+  if (yTitle.length > 0) {
+    const at = axisTitleAnchor(diagram, 'y', proj, width, scale, language);
+    labels.push({ kind: 'title', id: 'y', box: textBox(yTitle, at.x, at.y, 'start', 'auto', AXIS_TITLE_SIZE * scale) });
+  }
+
+  // Curve names, in drawing order: each keeps clear of what is already placed.
+  const curveNudge = new Map<string, { x: number; y: number }>();
+  // The axis lines are no label, but a name that has to move should not land on one.
+  const axisBoxes: LabelBox[] = [
+    { x0: proj.plot.left, x1: proj.plot.right + AXIS_OVERSHOOT * scale, y0: proj.plot.bottom - AXIS_WIDTH * scale, y1: proj.plot.bottom + AXIS_WIDTH * scale },
+    { x0: proj.plot.left - AXIS_WIDTH * scale, x1: proj.plot.left + AXIS_WIDTH * scale, y0: proj.plot.top - AXIS_OVERSHOOT * scale, y1: proj.plot.bottom },
+  ];
+  const polylines = diagram.curves.map((curve) => curve.points.map((p) => ({ x: proj.px(p.x), y: proj.py(p.y) })));
+  for (const curve of diagram.curves) {
+    const lines = pickSides(curve.label, language);
+    const placed = lines.length > 0 ? curveLabelAnchor(curve, proj, scale) : null;
+    if (!placed) continue;
+    const box = textBox(lines, placed.x, placed.y, placed.anchor, 'middle', size);
+    // A name that has to move stays beside its curve: inside the plot, above the x-axis (u-ewel: AD₁ went down among the axis's words).
+    const plotRoom: LabelBox = { x0: proj.plot.left + AXIS_WIDTH * scale, y0: 0, x1: width, y1: proj.plot.bottom - AXIS_WIDTH * scale };
+    const startsInside = placed.y < plotRoom.y1 && placed.x > plotRoom.x0;
+    const spot = freeSpot(box, labels.map((l) => l.box), polylines, { width, height }, gap, axisBoxes, startsInside ? plotRoom : undefined);
+    if (spot.x !== 0 || spot.y !== 0) curveNudge.set(curve.id, spot);
+    labels.push({ kind: 'curve', id: curve.id, box: shiftBox(box, spot.x, spot.y) });
+  }
+
+  return { tickShift, curveNudge, labels };
+}
+
+/**
+ * Every label's box as `diagramSvg` finally draws it (px, after the fitting pass).
+ * Exported for tests and for anything that must know where the text really is.
+ */
+export function diagramLabelBoxes(stored: Diagram, options: DiagramSvgOptions): FittedLabel[] {
+  if (stored.pie || stored.flow || stored.forum || stored.stakeholder || stored.chart) return [];
+  const diagram = resolveDiagram(stored, plotAspectOf(diagramPlot(stored, options)));
+  const scale = options.scale ?? 1;
+  const proj = diagramPlot(diagram, options);
+  return fitLabels(diagram, proj, options.language, scale, options.widthPx * scale, options.heightPx * scale).labels;
 }
 
 /** The SVG as a data URL, ready for an `<img>` src or a rasterization step. */

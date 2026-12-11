@@ -1,0 +1,170 @@
+{
+ "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+ "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+ "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+ "description": "Backup code text format and code wrap records (spec § 5). A code is 16 random bytes as 26 Crockford base32 digits (first digit 0-7) plus 2 check digits = n mod 1021, printed in 7 groups of 4.",
+ "encode": [
+  {
+   "secretHex": "f35ec68b20d228a3c219051258087cec",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C"
+  },
+  {
+   "secretHex": "b21b39c661271e3e6652ebe3da428bfe",
+   "code": "5J3C-WWCR-973R-Z6CM-QBWF-D452-ZYQG"
+  },
+  {
+   "secretHex": "00000000000000000000000000000000",
+   "code": "0000-0000-0000-0000-0000-0000-0000"
+  },
+  {
+   "secretHex": "ffffffffffffffffffffffffffffffff",
+   "code": "7ZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZM5"
+  },
+  {
+   "secretHex": "00000000000000000000000000000001",
+   "code": "0000-0000-0000-0000-0000-0000-0101"
+  }
+ ],
+ "decodeOk": [
+  {
+   "input": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "secretHex": "f35ec68b20d228a3c219051258087cec"
+  },
+  {
+   "input": "7kbv 38p8 6j52 hw46 8529 c0gz 7c8c",
+   "secretHex": "f35ec68b20d228a3c219051258087cec",
+   "note": "lower case and spaces"
+  },
+  {
+   "input": "7KBV38P86J52HW468529COGZ7C8C",
+   "secretHex": "f35ec68b20d228a3c219051258087cec",
+   "note": "O for 0 and L for 1, Crockford's own decoding"
+  }
+ ],
+ "decodeFail": [
+  {
+   "input": "7KBV39P86J52HW468529C0GZ7C8C",
+   "expectError": "bad_code_check",
+   "why": "one character mistyped"
+  },
+  {
+   "input": "7KBV38P865J2HW468529C0GZ7C8C",
+   "expectError": "bad_code_check",
+   "why": "two neighbouring characters swapped"
+  },
+  {
+   "input": "7KBV38P86J52HW468529C0GZ7C8",
+   "expectError": "bad_code_format",
+   "why": "27 characters"
+  },
+  {
+   "input": "7KBV38P86J52HW468529C0GZ7C8C0",
+   "expectError": "bad_code_format",
+   "why": "29 characters"
+  },
+  {
+   "input": "UKBV38P86J52HW468529C0GZ7C8C",
+   "expectError": "bad_code_format",
+   "why": "U is not in the alphabet"
+  },
+  {
+   "input": "7KB*38P86J52HW468529C0GZ7C8C",
+   "expectError": "bad_code_format",
+   "why": "Crockford's check symbols are not used"
+  },
+  {
+   "input": "FKBV38P86J52HW468529C0GZ7CWJ",
+   "expectError": "noncanonical_code",
+   "why": "first digit 8: more than 128 bits; refused rather than masked"
+  },
+  {
+   "input": "７KBV38P86J52HW468529C0GZ7C8C",
+   "expectError": "bad_code_format",
+   "why": "a full-width digit (Chinese input method): refused before any case mapping, never folded"
+  }
+ ],
+ "valid": [
+  {
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "generation": 1,
+   "vkHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "wrapKeyHex": "8ac966540568852588deda5607287225285bb5a1500e2d6a4e1d089c206df40b",
+   "unlockProofHex": "30409f37ed8c5c0be1d2bd5ea4f63aa63a5e6c8facf02ffef16e325d4e8c8094"
+  }
+ ],
+ "mustFail": [
+  {
+   "name": "wrong-code",
+   "code": "5J3C-WWCR-973R-Z6CM-QBWF-D452-ZYQG",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "wrong_code",
+   "why": "a well-formed code that is not this vault's"
+  },
+  {
+   "name": "mistyped-code",
+   "code": "7KBV39P86J52HW468529C0GZ7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "bad_code_check",
+   "why": "caught by the check digits before the record is touched"
+  },
+  {
+   "name": "noncanonical-code",
+   "code": "FKBV38P86J52HW468529C0GZ7CWJ",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "noncanonical_code",
+   "why": "never masked down to 128 bits"
+  },
+  {
+   "name": "ciphertext-flipped",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0bb8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "auth_failed",
+   "why": "right code, damaged record"
+  },
+  {
+   "name": "generation-field-changed",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000002389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "wrong_code",
+   "why": "generation is bound into the key derivation"
+  },
+  {
+   "name": "old-generation",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b7",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 2,
+   "expectError": "old_generation",
+   "why": "below this computer's minimum"
+  },
+  {
+   "name": "password-wrap-given-as-code-wrap",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455350570101000064d49038f514853396e30344a99bf51d00000001000100000000000300000004f8fee693e7c8a67ca0618712dce753ad8a01547de1691ed62c2d9274b6f7151479ec74f0acdfd6510df91f5b2e7865ba46125cab5ba85225e8d18029325ae3efeb9573ffd392305923ba8d3b463bb2095017be7b3cb5f1da6db95526c5880d7aeb2dd97519a1aa7c41083154e8016c575cd0095053f25c2e672b34cb",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "bad_magic",
+   "why": "record types never stand in for each other"
+  },
+  {
+   "name": "trailing-byte",
+   "code": "7KBV-38P8-6J52-HW46-8529-C0GZ-7C8C",
+   "recordHex": "455343570100000064d49038f514853396e30344a99bf51d00000001389ed6da5b3d6515c61a8c78e11ed27cbe18bba939f5e74e09916a21230c8dba43cd5494f8c23b9fd0ed3eac49c729e9a0589ef0ba8df9f257b599697659efb3495ae7de95e4aa0208dba511b41ff08d374322012c9fba166f0eb8b700",
+   "expectVaultIdHex": "64d49038f514853396e30344a99bf51d",
+   "minGeneration": 1,
+   "expectError": "bad_record",
+   "why": "records have one fixed length"
+  }
+ ]
+}

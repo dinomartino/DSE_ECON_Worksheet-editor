@@ -256,6 +256,28 @@ export function richTextLength(runs: RichText | undefined): number {
 }
 
 /**
+ * Where the text stopped changing, as an offset into `after`: past the last character
+ * that differs from `before`, or `undefined` when the text is the same (only formatting
+ * moved). An undo puts the caret here, after what it restored or where it removed.
+ */
+export function changeEnd(before: RichText | undefined, after: RichText | undefined): number | undefined {
+  const a = plain(before);
+  const b = plain(after);
+  if (a === b) return undefined;
+  let prefix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < a.length - prefix &&
+    suffix < b.length - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+  return b.length - suffix;
+}
+
+/**
  * Do two runs carry identical formatting? Used to merge neighbours back together.
  *
  * Compared field by field over the union of both key sets, so a run with an explicit
@@ -397,15 +419,50 @@ export function replaceRichTextRange(
     // Inherit from the run to the left of the caret, then the one to the right, then
     // the caller's fallback. Left-first is what continues a bold phrase you are typing
     // inside; falling to the right covers inserting at offset 0.
-    const attrs = before.length
+    const inherited = before.length
       ? runAttrs(before[before.length - 1])
       : after.length
         ? runAttrs(after[0])
         : (fallback ?? {});
+    // Typing beside a fraction never joins it: a fraction is built whole (`fractionRuns`),
+    // so a character typed after a denominator is ordinary text (k-0479).
+    const attrs = { ...inherited };
+    delete attrs.fraction;
     out.push({ ...attrs, text: insert });
   }
   out.push(...after);
   return normalizeRuns(out);
+}
+
+/**
+ * Paste runs over `[start, end)`, Word's "Merge Formatting" (k-0201): each pasted run takes
+ * the formatting at the caret (as typing would, `replaceRichTextRange`), and keeps its own
+ * bold, italic, underline and sub/superscript on top. A pasted font, size or colour never
+ * arrives; the caller hands in runs already stripped to those four.
+ */
+export function replaceRichTextRangeWithRuns(
+  runs: RichText | undefined,
+  start: number,
+  end: number,
+  inserted: RichText,
+  fallback?: RunFormat,
+): RichText {
+  const text = inserted.map((run) => run.text).join('');
+  // The plain insert places the text with the caret's formatting; the pasted emphasis is
+  // then laid over its span, run by run.
+  let out = replaceRichTextRange(runs, start, end, text, fallback);
+  let at = Math.max(0, Math.min(start, end, richTextLength(runs)));
+  for (const run of inserted) {
+    const patch: RunFormatPatch = {
+      ...(run.bold ? { bold: true } : {}),
+      ...(run.italic ? { italic: true } : {}),
+      ...(run.underline ? { underline: true } : {}),
+      ...(run.vertAlign ? { vertAlign: run.vertAlign } : {}),
+    };
+    if (Object.keys(patch).length > 0) out = applyRunFormat(out, at, at + run.text.length, patch);
+    at += run.text.length;
+  }
+  return out;
 }
 
 /**

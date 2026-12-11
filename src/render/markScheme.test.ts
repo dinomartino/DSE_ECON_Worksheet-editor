@@ -12,8 +12,11 @@ import v1Corpus from '@/test/corpus/v1-published.json';
 import { withFlow } from '@/test/fixtures';
 import { renderAnswerKey } from './answerKey';
 import { trailLabel, type RenderNode, type TextNode } from './ir';
-import { MARK_SCHEME_WORDING, renderMarkScheme } from './markScheme';
+import { MARK_SCHEME_WORDING, renderMarkScheme as renderSchemeNodes } from './markScheme';
 import { renderWorksheet } from './worksheet';
+
+/** These schemes hold no figures (k-0595), so every node is a line. */
+const renderMarkScheme = (...args: Parameters<typeof renderSchemeNodes>) => renderSchemeNodes(...args) as TextNode[];
 
 const TEACHER: OutputMode = { language: 'en', version: 'teacher' };
 const STUDENT: OutputMode = { language: 'en', version: 'student' };
@@ -98,8 +101,8 @@ describe('renderMarkScheme', () => {
     expect(plain(first.text.zh)).toBe('Price rises（中） / cost rises（中）');
     expect(plain(lead.text.zh)).toBe('以下任何兩項：');
     expect(trailLabel(first.trail!, 'bilingual')).toBe('(1)');
-    expect(trailLabel(MARK_SCHEME_WORDING.max(4), 'bilingual')).toBe('max: 4 最高4分');
-    expect(trailLabel(MARK_SCHEME_WORDING.max(4), 'zh')).toBe('最高4分');
+    expect(trailLabel(MARK_SCHEME_WORDING.max(4), 'bilingual')).toBe('max: 4 最高：4');
+    expect(trailLabel(MARK_SCHEME_WORDING.max(4), 'zh')).toBe('最高：4');
   });
 
   it('prints nothing for an empty or absent scheme, and skips wordless points', () => {
@@ -206,10 +209,23 @@ describe('a scheme in the answer key', () => {
     const nodes = texts(renderAnswerKey(schemeWorksheet(true), 'en'));
     const words = nodes.map((node) => plain(node.text.en));
     const answer = words.indexOf('Plain answer');
-    expect(words[answer + 1]).toBe('Price rises / cost rises');
+    // HKEAA's order: the EC table (its heading, then the content's maximum) before the points.
+    expect(words[answer + 1]).toBe('Marks for effective communication (EC: max 2 marks)');
+    expect(words[answer + 2]).toMatch(/^The maximum mark for content is \d+ marks?\.$/);
+    expect(words[answer + 3]).toBe('Price rises / cost rises');
     expect(words).toContain('Sub point');
-    // The part-level EC closes the key, in a trailing continuation row.
-    expect(words[words.length - 1]).toBe(plain(createMarkEc().descriptors[2].text.en));
+    // The part-level EC is HKEAA's: its heading, a Marks | Performance table, then the
+    // content's maximum, all before the part's points (k-0470).
+    const all = renderAnswerKey(schemeWorksheet(true), 'en');
+    const heading = all.findIndex((node) => node.kind === 'text' && plain(node.text.en) === 'Marks for effective communication (EC: max 2 marks)');
+    expect(heading).toBeGreaterThan(-1);
+    const table = all[heading + 1];
+    expect(table.kind).toBe('table');
+    if (table.kind === 'table') {
+      expect(table.rows.map((row) => row.map((cell) => plain(cell.text.en))[0])).toEqual(['Marks', '2', '1', '0']);
+      expect(plain(table.rows[3][1].text.en)).toBe(plain(createMarkEc().descriptors[2].text.en));
+    }
+    expect(words).not.toContain(plain(MARK_SCHEME_WORDING.ec.en));
     for (const node of nodes.filter((entry) => entry.trail)) expect(node.teacherOnly).toBeUndefined();
   });
 
@@ -217,7 +233,7 @@ describe('a scheme in the answer key', () => {
     const zip = await JSZip.loadAsync(await exportAnswerKeyDocxBuffer(schemeWorksheet(true), 'bilingual'));
     const xml = await zip.file('word/document.xml')!.async('string');
     expect(xml).toContain('以下任何兩項：');
-    expect(xml).toContain('max: 2 最高2分');
+    expect(xml).toContain('max: 2 最高：2');
   });
 
   it('keeps an answer key with no schemes unchanged', () => {

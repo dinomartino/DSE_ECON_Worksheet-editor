@@ -2,8 +2,9 @@
 
 import type { ReactNode } from 'react';
 import { biTextExcerpt, blocksExcerpt } from '@/model/excerpt';
-import type { BiText, ContentBlock } from '@/model/types';
+import type { BiText, ContentBlock, LanguageMode } from '@/model/types';
 import { useMessages } from '@/i18n/language';
+import { useWorksheetStore } from '@/store/worksheetStore';
 import { PANEL_ROWS_MESSAGES } from './panelRows.messages';
 
 /**
@@ -23,19 +24,40 @@ import { PANEL_ROWS_MESSAGES } from './panelRows.messages';
  * sidebar and "nearest" routinely leaves the target under the toolbar.
  */
 export function scrollPageTo(targetKey: string): void {
-  document
-    .querySelector(`#print-root [data-page-target="${CSS.escape(targetKey)}"]`)
-    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const shown = document.querySelector(`#print-root [data-page-target="${CSS.escape(targetKey)}"]`);
+  if (shown) {
+    shown.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  // Not on the page: an empty answer or marking point, drawn only while engaged (u-mezw).
+  // The page draws it, scrolls to it and opens it to type in.
+  useWorksheetStore.getState().requestFieldReveal(targetKey);
 }
 
-/** One line of a bilingual value, preferring whichever side has words. */
-export function biExcerpt(value: BiText | undefined): string {
-  return biTextExcerpt(value, 'en');
+/**
+ * Scroll the page to a teacher-only field (an answer's text, k-0638), first turning the
+ * Student view to Teacher where the answers do not print: the page is where the answer is
+ * typed, as the question's own words are. The Marking scheme view prints them already.
+ */
+export function revealTeacherField(targetKey: string): void {
+  const store = useWorksheetStore.getState();
+  if (store.documentView !== 'answerKey' && store.mode.version !== 'teacher') {
+    store.setMode({ version: 'teacher' });
+    // Once the Teacher copy has rendered and laid out.
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollPageTo(targetKey)));
+    return;
+  }
+  scrollPageTo(targetKey);
 }
 
-/** The first paragraph's text, for naming a collapsed card or a block row. */
-export function excerptOfBlocks(blocks: ContentBlock[]): string {
-  return blocksExcerpt(blocks, 'en');
+/** One line of a bilingual value in the document's language (`mode.language`), else the other side. */
+export function biExcerpt(value: BiText | undefined, language: LanguageMode = 'en'): string {
+  return biTextExcerpt(value, language);
+}
+
+/** The first paragraph's text in the document's language, for naming a collapsed card or a block row. */
+export function excerptOfBlocks(blocks: ContentBlock[], language: LanguageMode = 'en'): string {
+  return blocksExcerpt(blocks, language);
 }
 
 /**
@@ -65,7 +87,7 @@ export function MiniNumber({
       placeholder={placeholder}
       aria-label={label}
       title={label}
-      className="h-7 w-12 shrink-0 rounded-md border border-line bg-surface px-1.5 text-right text-xs tabular-nums text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
+      className="h-7 w-12 shrink-0 rounded-md border border-line bg-surface px-1.5 text-right text-xs tabular-nums text-ink outline-none transition-colors placeholder:text-[10px] placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
       onChange={(event) => {
         if (event.target.value.trim() === '') {
           onChange(undefined);
@@ -92,6 +114,7 @@ export function ExcerptRow({
   targetKey,
   actions,
   badge,
+  teacherOnly,
 }: {
   /** Short leading glyph or label: `¶`, `A.`, `(1)` … */
   marker?: ReactNode;
@@ -107,6 +130,8 @@ export function ExcerptRow({
   actions?: ReactNode;
   /** A state that must show without hover, e.g. "Pinned"; beside the text. */
   badge?: ReactNode;
+  /** Teacher-only text (an answer's): the click shows the Teacher copy first (`revealTeacherField`). */
+  teacherOnly?: boolean;
 }) {
   const m = useMessages(PANEL_ROWS_MESSAGES);
   const body = (
@@ -136,7 +161,7 @@ export function ExcerptRow({
           type="button"
           title={m.showOnPage}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          onClick={() => scrollPageTo(targetKey)}
+          onClick={() => (teacherOnly ? revealTeacherField(targetKey) : scrollPageTo(targetKey))}
         >
           {body}
         </button>
@@ -145,7 +170,7 @@ export function ExcerptRow({
       )}
       {badge}
       {actions && (
-        <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/row:opacity-100">
+        <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
           {actions}
         </span>
       )}

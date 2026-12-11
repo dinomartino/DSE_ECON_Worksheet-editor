@@ -1,10 +1,19 @@
 import { defineMessages } from '@/i18n/catalogue';
 
-/** The 題型 (Pattern) manage page. */
+const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+
+/** The 題型 map (question patterns): where to start sorting, the per-sub-topic lists, and their actions. */
 export const PATTERNS_PAGE_MESSAGES = defineMessages({
+  heading: { en: 'Sort your questions into 題型', zh: '把題目分成不同題型' },
   intro: {
-    en: '題型 (Patterns) are the kinds of question you set within a sub-topic. MCQ and LQ keep separate lists. Renaming, merging or deleting one changes every question that uses it, in every worksheet. Never printed.',
-    zh: '題型（Patterns）是你在子課題下設定的題目種類。MCQ 和 LQ 各有獨立的清單。重新命名、合併或刪除題型，會更改所有使用它的題目，涵蓋每份工作紙。題型不會被列印。',
+    en: 'Group the questions you set into kinds, like a revision book’s sections. Then find the kind you need in a click, here, in the review list and in the editor’s 題庫 tab. Never printed.',
+    zh: '像溫習書的分類一樣，把你出的題目分成不同題型。之後在這裏、題目清單或編輯器的「題庫」分頁，一按便找到所需的題目。題型不會被列印。',
+  },
+  status: {
+    en: (n: number, sorted: number, patterns: number) =>
+      sorted === 0 && patterns === 0 ? `${questions(n)} · none sorted yet` : `${questions(n)} · ${sorted} sorted · ${patterns} 題型`,
+    zh: (n: number, sorted: number, patterns: number) =>
+      sorted === 0 && patterns === 0 ? `${n} 條題目 · 尚未分類` : `${n} 條題目 · 已分類 ${sorted} 條 · ${patterns} 個題型`,
   },
   readOnly: {
     en: 'This 題型 list was saved by a newer version of Econ Studio, so changes to the list cannot be saved here. They last until you close the app. Update Econ Studio to change it.',
@@ -13,12 +22,45 @@ export const PATTERNS_PAGE_MESSAGES = defineMessages({
   show: { en: 'Show', zh: '顯示' },
   allTopics: { en: 'All topics', zh: '全部課題' },
   allSubTopics: { en: (code: string) => `${code} · all sub-topics`, zh: (code: string) => `${code} · 所有子課題` },
-  noneIn: {
-    en: (where: string) => `No 題型 ${where ? `in ${where} ` : ''}yet. Add one above, or while you set a question's topic.`,
-    zh: (where: string) => `${where ? `「${where}」` : ''}尚未有題型。可在上方新增，或在設定題目課題時新增。`,
+  showEmpty: { en: 'Show sub-topics with no questions', zh: '顯示沒有題目的子課題' },
+
+  // No 題型 yet
+  sortTopic: { en: (code: string) => `Sort ${code} →`, zh: (code: string) => `分類 ${code} →` },
+  sortTopicLabel: { en: (name: string) => `Sort ${name}`, zh: (name: string) => `分類「${name}」` },
+  otherTopics: { en: 'Other topics:', zh: '其他課題：' },
+  example: { en: 'What a sorted sub-topic looks like', zh: '分類後的樣子' },
+  exampleNote: { en: 'Example', zh: '示例' },
+  // Three ways teachers name a 題型, in the language they are often written in (user,
+  // 2026-10-19): a command and a concept, two concepts, a cause and its effect.
+  example1: { en: '計算需求價格彈性', zh: '計算需求價格彈性' },
+  example2: { en: 'Per unit tax & elasticity', zh: 'Per unit tax & elasticity' },
+  example3: { en: 'Elastic demand → a price rise cuts TR', zh: 'Elastic demand → a price rise cuts TR' },
+  emptyLibrary: {
+    en: 'Your 題型 map fills as you write questions. Once a worksheet has questions with topics, come back to sort them.',
+    zh: '你寫題目後，題型一覽便會逐步建立。當工作紙有已標記課題的題目，再回來把它們分類。',
   },
-  typeHeading: { en: (type: string, n: number) => `${type} 題型 · ${n}`, zh: (type: string, n: number) => `${type} 題型 · ${n}` },
-  noneYet: { en: 'None yet', zh: '暫時沒有' },
+  startClassroom: { en: 'Start a classroom worksheet', zh: '開始新增課堂工作紙' },
+  noSubTopic: {
+    en: 'None of your questions has a sub-topic yet. A 題型 sits under a sub-topic, so tag your questions with one first.',
+    zh: '你的題目都未有子課題。題型屬於子課題，請先為題目標記子課題。',
+  },
+
+  // In use
+  keepGoing: { en: 'Keep going', zh: '繼續分類' },
+  notSortedIn: { en: (n: number) => `${n} not sorted`, zh: (n: number) => `${n} 條未分類` },
+  stillToSort: { en: 'Not sorted yet:', zh: '尚未分類：' },
+  boxCounts: {
+    en: (n: number, without: number) => `${questions(n)}${without ? ` · ${without} not sorted` : ''}`,
+    zh: (n: number, without: number) => `${n} 條題目${without ? ` · ${without} 條未分類` : ''}`,
+  },
+  noPatternLine: { en: 'Not sorted', zh: '未分類' },
+  sortThese: { en: 'Sort these →', zh: '分類這些題目 →' },
+  noQuestionsYet: { en: 'No questions yet', zh: '尚未有題目' },
+  sortInto: { en: 'Sort into it →', zh: '把題目分類到這裏 →' },
+  noneIn: {
+    en: (where: string) => `No 題型 or questions ${where ? `in ${where} ` : ''}yet.`,
+    zh: (where: string) => `${where ? `「${where}」` : ''}尚未有題型或題目。`,
+  },
 
   mergeTitle: {
     en: (name: string, into: string) => `Merge “${name}” into “${into}”?`,
@@ -54,16 +96,19 @@ export const PATTERNS_PAGE_MESSAGES = defineMessages({
   mergeEllipsis: { en: 'Merge…', zh: '合併…' },
   reviewTitle: { en: 'Review these questions', zh: '查看這些題目' },
   questionsLink: {
-    en: (n: number) => `${n} ${n === 1 ? 'question' : 'questions'} →`,
+    en: (n: number) => `${questions(n)} →`,
     zh: (n: number) => `${n} 條題目 →`,
   },
-  notUsed: { en: 'Not used yet', zh: '尚未使用' },
+  questionCount: { en: (n: number) => questions(n), zh: (n: number) => `${n} 條題目` },
   rename: { en: 'Rename', zh: '重新命名' },
+  // An empty 題型 changes kind (k-0651); one with questions is for their kind.
+  retype: { en: (kind: string) => `Make it ${kind}`, zh: (kind: string) => `改為 ${kind}` },
   delete: { en: 'Delete', zh: '刪除' },
+  actionsFor: { en: (name: string) => `Rename, merge or delete ${name}`, zh: (name: string) => `重新命名、合併或刪除「${name}」` },
 
   newPattern: { en: 'New 題型', zh: '新增題型' },
-  subTopic: { en: 'Sub-topic', zh: '子課題' },
-  chooseSubTopic: { en: 'Choose a sub-topic', zh: '選擇子課題' },
+  newHere: { en: '+ New 題型 here', zh: '+ 在此新增題型' },
+  newIn: { en: (where: string) => `New 題型 in ${where}`, zh: (where: string) => `在「${where}」新增題型` },
   questionType: { en: 'Question type', zh: '題目類型' },
   nameLabel: { en: '題型 name', zh: '題型名稱' },
   namePlaceholder: { en: 'e.g. Calculate PED from a change in TR', zh: '例如：由 TR 的變動計算 PED' },

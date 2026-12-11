@@ -119,6 +119,11 @@ derive them at render time, which is what makes reordering and undo/redo trivial
   (unlisted ids append).
 - **An insert is a move and must write both lists.** `applyOrder()` is the one rule for
   splitting an ordered flow back into the two lists; `insertIntoFlow` goes through it.
+- **A move reorders the resolved flow, never `questions` alone.** A layout element is
+  filed under the question before it, so a move that rewrites only the array drags that
+  question's page break (or heading) along with it. `moveQuestion` did, and a page ended
+  by a break could take nothing after its last question (GitHub #4,
+  `store/reorderAcrossPageBreak.test.ts`).
 
 ### A section is a marker, not a container
 
@@ -159,9 +164,50 @@ around a derived question range** (the `questionCount` decomposition) plus a ful
 ### Bands and zones (`src/model/bands.ts`)
 
 Placement is **slot-based, never free**: a `Band` is one printed row with three drop
-zones (left/centre/right), one Word paragraph with tab stops. Zone positions are fixed
-thirds (0, 0.5, 1). `totalMarks` and the `partHeader` suffix print **computed** numbers
-— a stored total goes stale.
+zones (left/centre/right), one Word paragraph with a centre stop at 0.5 and a right stop
+at 1 (one tab per zone after the left; fields in a zone one space apart). `totalMarks`
+and the `partHeader` suffix print **computed** numbers — a stored total goes stale.
+
+**The page lays a row out as Word does** (`BandRowFrame`): one inline paragraph, each
+`w:tab` (`bandTabPlan`) a spacer `layoutBandRow` sizes as Word does: first stop past the
+text, centring or right-aligning the words that fit on the line (never over earlier text);
+the rest wraps from the margin; no stop left, or no word fitting, moves the tab down a line.
+Header and footer rows are `Normal`: the body size (`baseFontSize`), never smaller.
+A row with a field over 11pt gets that field's exact line (`exactLineFor`, `bandFontSize`)
+in every band paragraph the `.docx` writes, as `bandFieldStyle` draws it; the 12pt box
+clipped it in Word.
+
+### Typed tabs and tab stops (`src/model/tabStops.ts`)
+
+A tab a teacher types is `\t` inside a run, and `TextFormat.tabStops` (twips, `left` /
+`center` / `right` / `decimal`, optional `dot` / `hyphen` / `underscore` leader) are the
+paragraph's own stops. One rule set for every backend (docs/Tabs vs Word.md):
+
+- **Measured from the text column**, not the indent: the page margin, or a cell's text
+  edge (a source panel is a one-cell table in Word). An indented stem still tabs to
+  margin + 0.5 in. The page marks these columns `[data-tab-origin]`.
+- **First custom stop past the tab, then the 720-twip default grid** (`w:defaultTabStop`).
+  Word starts the grid only after the last custom stop, so in a paragraph carrying marks
+  (whose right stop at the margin `textNodeXml` writes) a typed tab goes to the margin;
+  the page mirrors that (`[data-tab-marks]`) rather than disagreeing.
+- **No stop left, or right/centred text whose first word no longer fits** (`carriesTab`):
+  the tab moves to the next line and resolves again (`data-wrap`, a CSS line break, so no
+  DOM text). Text that partly fits stays; the rest wraps. The text is the run up to the
+  next tab, never the marks trail; after a tab the trail opens with `<wbr>`, so the marks
+  move down alone, as behind their own tab in Word.
+- **The page column is the margin**: a question's or element's hover box is `-mx-1 px-1`,
+  so its padding reaches into the margin and the text is not inset.
+- `.docx`: `<w:tab/>` in its own run with the run's properties (an underlined tab rules
+  its gap) and one `<w:tabs>` per paragraph (`tabsElement`, a layout stop winning its
+  position). Clipboard: `mso-tab-count` spans and `tab-stops`. Page: a `[data-tab]` span
+  whose `padding-right` `layoutTabs` sets (right, so a carried tab's gap is on its new
+  line); the same span while editing, not editable, so the caret steps over it.
+- **Tab types a tab** only in a `[data-tab-host]` paragraph (`TextNodeView`). A table's
+  Tab walks its cells (the format bar's *Insert tab* types one there); an MC option or a
+  band field is already a tab-stop paragraph, so Tab still moves on. Esc then Tab leaves.
+
+`tabStops` is nested and additive: an older build keeps it and prints every word on the
+default grid, so it stays at schema 1 (§ Schema evolution).
 
 ### A field is authored wording around a derived value
 
@@ -178,7 +224,8 @@ stays derived; only the wording is `prefix`/`suffix` rich text.
 - Both band paths set `whitespace-pre-wrap`, or HTML collapses boundary spaces the
   `.docx` (`xml:space="preserve"`) prints.
 - An empty side renders a `+` affordance with `data-print-hide` (not
-  `data-empty-placeholder`, which reserves a box).
+  `data-empty-placeholder`, which reserves a box). **All** `BandEditor` chrome is
+  `data-print-hide`: a transparent glyph still lands in the PDF's text layer.
 - v5→v6 inlines its default wordings (importing `DEFAULT_FIELD_WORDING` would create an
   import cycle); a test asserts the spellings agree.
 
@@ -253,6 +300,26 @@ panel right, a rule between) — a shape no stack of full-width bands can make, 
   identity, paper name) and Times (timing, instructions). So `CoverPage.fonts` is a
   default any line's own `format.fonts` overrides.
 - Operative words in instructions are bolded **per run** ("Answer **ALL** questions").
+- **The "For examiner's use" grid stores only a switch** (`CoverPage.examinerGrid`,
+  opt-in in Setup → Cover). Numbers and full marks come from `computeNumbering` and
+  `questionMarks`, the Total from `worksheetMarks` (an "answer any n" section counts its
+  best n), on every render. Labels are fixed printed wording in both languages
+  (`EXAMINER_GRID_WORDING`), not catalogue strings, and carry no edit target.
+- **The grid is horizontal bands, packed in the IR** (`examinerGridBands`): a label
+  column, one 320tw column per question, the Total last; as many as the column holds,
+  then balanced across more bands (45 MCQs on A4: 23 + 22). `CoverGridRender` carries
+  twip widths and row floors (`COVER_GRID`), so both backends only draw: a ruled
+  `w:tbl` per band with `atLeast` rows and a blank paragraph between bands, a `<table>`
+  in inches with a 12pt margin in the preview. **The last band takes no blank**: the
+  cover's section-break paragraph follows it — one more line tipped a bilingual Paper 1
+  cover onto a second sheet. Under the candidate boxes when the cover has a panel
+  (indented like them, packed leaving the preview's 12pt gutter), after the
+  instructions otherwise. Nothing measures height: a long enough paper (or a page with
+  wide margins) can still outgrow the cover; `cover-verify.mjs --examiner-grid=long`
+  checks the sheet count.
+- **Absent, nothing changes**: a cover without the switch exports byte-identically. It is
+  a nested optional field — no `KNOWN_KEYS` entry (the cover passes through whole), no
+  bump: an older build keeps the key and prints no grid, which loses nothing typed.
 - **A booklet's cover states what to answer and the margin rule** in its instruction
   list (a candidate must not have to page to the back for them); an MCQ cover carries
   neither.
@@ -272,6 +339,54 @@ stacked options keep native `w:num`.
   where Word returns each wrapped line. The preview gives the marker cell exactly the
   gutter as a fixed width.
 - `labelList.hanging` supersedes `valueAt`.
+- **An MC row that can't hold its options falls back at render time** (`printedOptionLayout`,
+  from `PageMetrics`: text width, body size, Latin face): inline → 2 columns → a text grid
+  (`OptionRowNode.textGrid`, one indented table, each option hung in its own cell). Too long,
+  a second line (bilingual, `\n`) or a hard break in a shared row all count: Word wraps or
+  tabs them past the next option. The stored `optionLayout` is never rewritten. Measured by
+  Times/Arial advances plus 3%, 240tw clear of the next stop, so a borderline row falls back.
+- **An MC option aligns with its question** (`McqQuestion.optionAlign`, `isAlignOnly`):
+  only stacked option paragraphs carry it. A row or grid cell has no line to align, so the
+  format bar withholds it there (`printsAsParagraph`) and the stored value waits for stacking.
+  The bar offers Justify alone (`nextOptionAlign`): centre or right could move the list
+  letter in Word. It stores `justify`, or `left` to opt out of "Justify text"; anything else
+  stored still renders.
+- **Justified text sets `w:doNotExpandShiftReturn`** (`buildSettingsXml`, only then): a
+  bilingual paragraph's English line ends in `w:br`, which Word stretches and CSS does not.
+- **"Justify text" is a document setting stamped on the IR** (`Worksheet.justifyText`,
+  `withJustifiedBody`): body paragraphs with no `align` of their own get `justify`, so every
+  backend agrees. The .docx moves it onto the body styles (`justifiedStyleIds`) and states
+  only what differs (`againstStyle`): a row or grid option gets `left`. `Body` is shared
+  with cells, rows and the cover, so its prose keeps a direct `w:jc`.
+
+### Line spacing multiplies the line box, on the IR
+
+`Worksheet.lineSpacing` (k-0468; Single = absent, 1.15 / 1.5 / 2) is stamped on the IR like
+"Justify text": `withSpacedLines` puts `lineSpacing` on every `TextNode` and non-band
+`ColumnsNode` of the flow items (inside source panels and option grids too), never on the
+cover, masthead, title, instructions, tables, answer lines or spacers. Both backends read one
+box, `render/lineBox.ts:spacedLineTwips` (the single box `exactLineFor` gives, times the
+spacing, whole twips): the preview writes it as `line-height` in pt, the `.docx` as direct
+`w:line` with `exact`, Copy for Word as `line-height` + `mso-line-height-rule:exactly`. Gaps
+stay spacing in points (`w:before`), so they do not grow. A single-spaced document emits
+nothing new. `lineSpacingOf` prints a value outside (1, 3] single and keeps it in the file.
+Proof: `render/lineSpacing.test.ts`, `scripts/line-spacing-verify.mjs` (LibreOffice prints
+the spaced `.docx` on the preview's sheet count).
+
+**The answer key follows it** (k-0483). `render/answerKey.ts:answerKeyView` hands back its view
+through `withSpacedKey`, so the Marking scheme view, its print and every key `.docx`
+(`renderAnswerKey`, `answerKeyParts`: the parts of a combined key each follow their own paper's
+setting) read the same stamped nodes, by the paper's rule: text and hung or bulleted rows are
+spaced; the MC grid, the EC, level and Detailed tables, model diagrams and gaps keep their
+height; the key's own title lines (`AnswerKeyView.fields`) keep theirs. It is applied there, not
+in a style (`ANSWER_KEY_STYLES`), so a style that lays the key out its own way cannot forget it.
+Two things only the key has. The HKEAA Marks column's label is an anchored box sized to its
+paragraph's first line, so `marksColumnLabelXml` states the spaced line for the box and for its
+paragraph (an exact line puts its extra height above the text: unstated, the label rides above
+the first baseline). And a hung row (`columns`: the notes under the MC grid, Suggested answers'
+bullets) holding a stacked fraction is `atLeast`, as a paragraph is (k-0479), or Word clips the
+two storeys. Proof: `render/answerKeyLineSpacing.test.tsx`; `scripts/key-line-spacing-verify.mjs`
+(Chrome's print and LibreOffice's print of the key `.docx`, the Marks label at 0.00pt).
 
 ### An enlarged line box follows its font size
 
@@ -449,6 +564,22 @@ re-merges identical neighbours. `null` in a patch **clears**; `undefined` cannot
 `vertAlign` is offered in the page toolbar and the diagram canvas's in-place editor
 (storage marker `_{1}`). It stays **off `TextFormat`** (a paragraph wholly in subscript
 is meaningless); it rides as an explicit extra field on the `onFormatRuns` patch.
+MC options and statements (align-only targets) get it too, with B/I/U, once characters are
+selected (k-0479). Every rich-text field also takes Word's keys itself
+(`src/components/preview/runShortcuts.ts`): ⌘B ⌘I ⌘U ⌘= ⌘⇧= toggle the **runs** (off clears
+the run's own mark, so pasted bold comes off), and at a caret they set what is typed next.
+The browser's own ⌘B is never reached: `readRuns` can only add native emphasis, never remove it.
+
+### Stacked fractions are marked runs (`src/model/fraction.ts`)
+
+A fraction is ordinary runs carrying the optional `InlineRun.fraction` ('num' then 'den'),
+the denominator's text starting with U+2044. No new block, no schema bump: an older build
+keeps the key and prints "ΔQ⁄Q" inline. Reading is tolerant (`textSegments`): broken marks
+print as plain text, never lose words. Typed text never inherits the mark. Each backend draws
+it from `textSegments`: the page (`.econ-fraction`), the open field (one non-editable piece,
+a tap opens `FractionDialog`), the `.docx` (OMML `m:f`, the paragraph's line `atLeast` instead
+of `exact` so it is not clipped), the clipboard HTML, and translation (the mark rides in a
+style class).
 
 ### A field cleared to nothing stores nothing
 
@@ -491,8 +622,8 @@ RenderNode = TextNode | ColumnsNode | TableNode | ImageNode | DiagramNode
            | AnswerLinesNode | AnswerSpaceNode | AnswerGraphNode
 
 TextNode: style (one of 14) · text: BiText · listRef? {stream, definition, level, marker}
-          marks? · trail? · keepNext? · teacherOnly? · indent? · format? · edit?: EditTarget
-          boundaryGap?
+          marks? · trail? · keepNext? · teacherOnly? · editOnly? · indent? · format?
+          edit?: EditTarget · boundaryGap?
 ```
 
 `EditTarget` is a discriminated union keyed by **id**: `worksheetTitle`,
@@ -507,6 +638,12 @@ TextNode: style (one of 14) · text: BiText · listRef? {stream, definition, lev
 - **`trail` is a marks label with other wording** ("(1)", "max: 4", "2@"): same right
   tab / `MarksTrail` / float as `marks`, text from `trailLabel()` so the three backends
   agree; `marks` wins when both are set.
+- **`editOnly` is the one node no backend prints** (k-0200): an empty mark point, drawn
+  so the point Enter just made has a place for the caret. Only an editing render emits
+  it — `OutputMode.editing` (set by the paper's `Preview` while it can be typed on) and
+  `answerKeyView`'s `editing` (the Marking scheme view) — and the page draws it
+  `data-print-hide`. Exports, the measuring copy and print preview render without the
+  flag, so their IR, and the `.docx`, are what they always were.
 
 `listRef.stream` connects IR to `.docx`: each distinct stream becomes one `w:num`.
 
@@ -594,6 +731,13 @@ reference paper's model. All vertical rhythm comes from the line box. Consequenc
   line. LibreOffice sets that paragraph at exactly the picture's height, so the preview's
   picture box is exactly that too: no margin, `lineHeight: 0` (`PICTURE_BOX`), or the
   paginator breaks sheets earlier than the file (`pictureGeometry.test.ts`).
+- **A picture inside question text takes a blank line above and below** (k-0576), as
+  `renderContentBlocks` spacers, so every backend spaces it alike. Only *between* parts of
+  one text: the caller says whether its own words come first (`afterText`: the stem's
+  numbered paragraph, a part's, an option's letter line) and the paper's `language`; a
+  picture that opens or ends the text, a picture-only option, a second picture in a row
+  and a side that already prints a blank line there (trailing or leading break, empty
+  paragraph) get none. A table keeps its own rule (a line before, none after).
 - **A picture is placed by `w:jc` on that paragraph**; `align` on
   `ImageBlock`/`DiagramBlock` resolves in the IR, defaulting to **`center`** (every
   reference figure is centred). The preview expresses it as `text-align` — no `mx-auto`.
@@ -644,6 +788,14 @@ No CSS property expresses that, so the preview separates reserving and placing
   `trailingBlankLines()` counts them for both backends; the preview lifts the label by
   that many `lh`, the exporter moves trailing breaks after the marks.
   `marksAnchorRuns()` picks the side to count in bilingual mode.
+- **That blank line belongs to the paragraph, so the field must reach it too** (k-0468,
+  issue #7). The idle field ends with the words; a click below them opens the field at its
+  end (`openAtBlankTail`). Open, a contenteditable gives a final break no line and Chrome
+  puts no caret after it, so `paintRuns` adds a caret line (a zero-width space in a
+  `data-caret-line` span, never read or counted: `textOf`). The reverse holds for the
+  browser's own placeholder break at the end of a field whose last line emptied: it shows
+  no line, so `readRuns` drops it (`withoutPlaceholderBreak`); read as text, it saved a
+  blank line nobody typed. Proof in Chrome: `scripts/blank-line-verify.mjs`.
 - **A full anchor line pushes the whole label to the next line in both backends.** The
   docx label's interior space is a **no-break space** (`marksText`) so Word wraps it
   whole; the preview **measures** the last text character against the label's own width
@@ -656,12 +808,28 @@ that wraps or ends in a break.
 `BAND_ROW_TWIPS` (`model/page.ts`) duplicates the 240tw (`model/` may not depend on
 `export/`); a test asserts agreement.
 
-### Tables have no header row (`src/model/table.ts`)
+### Tables have no styled header row (`src/model/table.ts`)
 
 `headerRowCount` was removed — no HKDSE table has grey/bold header treatment, and a
 distribution table's headings run across the top *and* down the left. Emphasis is
-per-cell formatting. Regression tests assert `not.toContain('<w:tblHeader/>')` and
-`not.toContain('EFEFEF')`.
+per-cell formatting. Regression tests assert an untouched table has no `<w:tblHeader/>`
+and no `EFEFEF`.
+
+Three optional settings came back as the teacher's choice (Tables vs Word, phase 3), none
+of them styling anything by default:
+
+- **`TableBlock.headerRows`** only *repeats* the top rows on each page (`w:tblHeader`;
+  the preview redraws them on a continuation sheet). The rows print exactly as typed.
+  Kept in step by `insertRow`/`removeRow` (a row added inside the heading joins it);
+  zero is unstored (`withHeaderRows`). A different field from the removed one, so an old
+  file's stray `headerRowCount` still means nothing.
+- **`TableCell.vAlign`** `top`/`bottom` (`w:vAlign`); centred stays the unstored default.
+- **`TableCell.shading`** — greys only (`CELL_SHADES`, `w:shd w:fill`), because a paper
+  prints black and white. A vertical merge's continuation repeats its source's fill, or
+  Word paints the lower half white. `w:shd` sits between `w:tcBorders` and `w:tcMar`.
+
+All three are nested in the table, so older builds open such a file and print it plain
+(centred, unshaded, heading not repeated) — no schema bump.
 
 ### A part can carry unnumbered text above it
 
@@ -826,7 +994,22 @@ anchor; a click collapses the range.
   `elementFromPoint`, clamped to the starting table.
 - **The page marquee exempts `[data-table-cell]`**; the "inside an open editor" guard
   tests **`isContentEditable`, not `role="textbox"`** (idle spans carry the role too).
-- **Merge and the cell image step aside over a range** rather than acting on the anchor.
+- **Merge over a range is Word's Merge Cells** (`mergeRange`): the top-left cell spans
+  the rectangle, every other cell is `covered`, and **its text joins the merged cell, one
+  under the other** (`stackCellTexts`, a `\n` per cell, empty cells add nothing). A
+  covered cell is emptied as it gives its text up, so Split cannot print a line twice;
+  Split (`unmerge`) uncovers the whole rectangle. Merge →/↓ on one cell are the same verb
+  over two cells. The cell image steps aside over a range.
+- **The range formats as one** (`formatCells`, `commonCellFormat`): its own format bar
+  (`Preview.tsx:cellRange`) sets `TableCell.format` on every caught cell in one commit;
+  ⌘B ⌘I ⌘U toggle on unless the whole range already has it. No alignment there (T⇤ T↔ T⇥).
+- **Clipboard** (`model/tableClipboard.ts`, pure strings, no `DOMParser`): ⌘C over a range
+  writes an HTML table (merges kept) and tabbed text; a pasted table — Word/web HTML
+  `<table>`, else tabbed text with a tab in it — fills cells from the caret's cell (or the
+  range's top-left) and grows rows/columns at the end (`fillCells`, one language side).
+  Typing in a cell, the field takes it (`RichTextEditable.onPasteGrid`); otherwise a
+  document `paste` listener. Plain lines without a tab stay text in one cell.
+- **Right-click inside a range keeps the range** and offers Merge cells.
 - **A press off any cell drops the selection**, in the same preview-wide `onMouseDown`,
   *after* the `button` exemption — the resize grips and insert chips are buttons acting
   on the active cell. The selection lives in the store, so no local reset reaches it:
@@ -834,13 +1017,21 @@ anchor; a click collapses the range.
   clicked next. `clearPageSelection` clears it too.
 - **Delete clears the range's contents, in one commit** (`clearCells` → `applyClearCells`),
   never one `deleteTarget` per cell — that would cost one undo per cell.
+- **Distribute acts on the range only** (`rangeGridSpan` → `distributeColumns` /
+  `distributeRows`, one commit each). Columns: the covered *grid* columns share their
+  combined width; every other column keeps its stored number. Rows: each covered row's
+  `minHeight` becomes the tallest one's **rendered** height (measured in `#print-root`).
 
 ### A cell formats like any other text
 
 `tableCell` is in `isFormattable`; per-run formatting via `textOfTarget`. `CellAlign`
-wins over `TextFormat.align`. `model/table.ts` rules: **ragged rows are real**
+wins over `TextFormat.align` in every backend (absent = left, as Word prints it; `justify` is `w:jc both`,
+and "Justify text" never reaches a cell); a
+`ColumnsNode` cell's tab stop wins the same way. `model/table.ts` rules: **ragged rows are real**
 (`insertColumn` pads short rows first); **a covered cell is neither merge target nor
-source**; **one row and one column are the floor**.
+source**; **one row and one column are the floor**. A covered cell below a merge's first
+row exports as a `vMerge` continuation **spanning its merge's columns**
+(`body.ts:verticalMergeSource`), or a 2×2 merge leaves Word's row a column short.
 
 ### Editing a table: structure in the panel, content on the page
 
@@ -854,9 +1045,23 @@ Word's division: insert/delete, align, merge, padding in the panel; typing on th
   stops propagation); the active cell takes a ring, not a tint; a stale anchor falls
   back to whole-table actions; missing per-cell controls are explained, not greyed out.
 - **Tab walks the table** (`InlineEditable.onTab`): commit and close before the next
-  opens; order from the **IR, not the DOM**; covered cells skipped; false at the end
-  lets Tab fall through.
+  opens; order from the **IR, not the DOM**; covered cells skipped. **Tab in the last
+  cell adds a row** (only in the piece holding the table's last row) and opens its first
+  cell; Shift+Tab at the start falls through.
+- **Arrows leave a cell at the text's edge** (`InlineEditable.caretAtEdge`): left/right
+  in Tab order, up/down by grid column (`Preview.tsx:cellInDirection`, merges resolved).
+  Cells are opened from outside by `OPEN_FIELD_EVENT` on the idle span, which carries
+  the caret end — a synthetic double-click cannot.
+- **Delete chips show only while the pointer is on the table** (`TableGridControls`
+  `onTable`); the column ✕ straddles the top edge between its inserts. A ✕ in a lane
+  above the table sat on the stem's last line.
+- **No resize grip runs through a merged cell** (`TableColumnResizer.merges`): a
+  boundary inside one is drawn in segments around it.
 - **Inserting a table picks its size first** (`ui/TableSizePicker.tsx`, opens downward).
+- **Exact sizes in cm** (`BlockEditor.tsx:TableSizeSection`): Column width keeps the
+  other columns and resizes the table, cut to the room on the page
+  (`setColumnWidthTwips`); Row height is a floor like a dragged one, empty = natural.
+  Both act on the grid columns/rows of the active cell or the range.
 
 ### Answer lines are a style, not direct formatting
 
@@ -870,18 +1075,30 @@ Word doesn't flag direct formatting; deliberately **not** a `NodeStyle`.
 `captionPlacement` on table/image/diagram blocks; `below` default and unstored.
 
 - **Resolved once, in the IR.**
-- **A caption above must `keepNext`**; below, the picture keeps with the caption.
+- **A caption above must `keepNext`** in the IR (the preview never breaks after it);
+  below, the picture keeps with the caption. The `.docx` writes no keep flags (§ *The
+  `.docx` breaks its pages where the preview does*).
 - Optional and absent by default; the placement control appears only with a caption.
 - The table's trailing spacer paragraph stays after the table either way.
 
 ### Clipboard (`src/export/clipboard.ts`)
 
-Same IR; writes `text/html` + `text/plain` via `ClipboardItem`. Numbering becomes
-literal text. Carries **no page setup, headers, or cover** — pasting must not impose
+Same IR; writes `text/html` + `text/plain` via `ClipboardItem`. One question at a time
+(the Outline ⋯ menu); the whole paper goes to Word as `.docx`. The paste font is the
+document's text size (`baseFontSize ?? 11`). Numbering becomes literal text, hung as the `.docx` numbering hangs it (`textNodeHtml`, user u-7gdr): the scheme's `left` as `margin-left`, its `hanging` as a negative `text-indent`, the marker in a box the hang's width for a browser and a `mso-tab-count` span for Word, so the bank's cards and the 題庫 preview (both read this HTML) wrap under the first word, never the number. Every table, figure row and option grid is followed by the 12pt blank paragraph the `.docx` writes (`AFTER_TABLE`). Carries **no page setup, headers, or cover** — pasting must not impose
 this document's furniture; the cover cannot be expressed in clipboard HTML at all (the
 `.docx` is the fidelity path). A test pins the exclusion.
 
+**Every `ColumnsNode` pastes as the `.docx` writes it** (`columnsHtml`): one `<p>` with
+Word's `tab-stops` (the `.docx`'s positions; a hang as `text-indent`) and `mso-tab-count`
+spans, never a table. A band row's page number pastes as a Word field (`mso-field-code`)
+showing 1. The start screen's thumbnail renders this HTML and lays rows out by inert hooks:
+a band's `data-zone` spans, other cells' `--w`/`--x` custom properties.
+
 ### An inserted picture is reduced to what the paper can print (`src/export/imageImport.ts`)
+
+**Chinese picture (`ImageBlock.srcZh`, optional, k-0441).** A second `data:` URL printed instead of `src` when the output language is Chinese; English and bilingual keep `src`; size and alt text are shared. Decided once, at the top of `renderWorksheet` (`render/worksheet.ts:withChinesePictures`, structure-sharing, a no-op without the field), so preview, `.docx` and clipboard cannot disagree. It sits inside a block, so it needs no `KNOWN_KEYS` entry (that set is top-level only); no schema bump, no migration. Only `ImageBlock` has it (not `CellImage`). The frozen `src/test/corpus/v1-mcq.json` includes it.
+
 
 `ImageBlock.src`/`CellImage.src` are `data:` URLs, base64 in the document's own JSON —
 what makes a downloaded `.worksheet.json` self-contained, and the whole cost: base64
@@ -976,6 +1193,16 @@ Renderer rules:
   Layout always uses the whole diagram, so student and teacher frames are identical. The
   flag rides `DiagramNode.answers` (teacher walker, answer key); each export builds its own
   PNG map from its own mode, so a student file cannot reuse a red picture.
+- **The ground is white unless the copy sits on the paper** (`DiagramSvgOptions.ground`,
+  k-0820). The default draws a box-sized white rect first, byte for byte as before. `clear`
+  drops it (and the white that only stands for paper: flow boxes, a pie's white and
+  patterned slices), so the watermark shows through: the page and print always
+  (`diagramNodeSvg`, `AnswerGraphView`), the `.docx` when it prints a watermark
+  (`exportGround`, which also skips `rasterize`'s white canvas fill). White that hides
+  something stays (forum bubbles, stakeholder boxes, label halos). Copy for Word, the
+  graph library and thumbnails stay white: a transparent PNG loses its black lines on
+  Word's dark-mode page, a risk only a watermark is worth. Uploaded pictures are never
+  touched; their own white still covers the mark.
 
 ### A diagram's words live inside its own image
 
@@ -1100,6 +1327,25 @@ whole block pipeline — one PNG, re-measure sizing, the title mechanism — unc
   modal owns it.
 - The `flow` template ships invented wording — the reference charts are past-paper
   questions and must not ship. An empty chart stays visible as one empty stage box.
+- **The circular flow and the stage charts (k-0588)** add four optional fields, each
+  absent in every chart drawn before them: `FlowArrow.dashed` (the money flow),
+  `FlowArrow.route` `above`/`below` (a right-angle loop over or under the chart; ignored on
+  a stub), `FlowChart.layout` `grid` (`row` is shared by every column, compacted like
+  columns, each box centred in its cell, two boxes in one cell stack) and `FlowChart.key`
+  (dashed / solid words, drawn over the top-right corner). **Loops store only their side**
+  (`render/diagram.ts:layoutFlowLoops`): on a side, the narrower span takes the inner lane,
+  equal spans keep stored order (first inside); where loops meet one box edge, those heading
+  left attach from the left, those heading right from the right, innermost nearest the
+  other box, so loops never cross; a lane clears every box under its span plus the words
+  riding the lane inside it. **Two straight arrows between the same two boxes run side by
+  side** (`FLOW_PAIR_GAP`, on a side fixed by the pair, so opposite arrows land on
+  opposite sides; their words sit outside the pair); a lone arrow is offset 0 and drawn
+  byte for byte as before — this is the one change to how an old chart prints, and only
+  where it had arrows drawn on top of each other. A chart using any of the four fields is
+  written at schema 4 (§ Schema evolution). Edits: `flowEdits.ts:moveNodeToCell` (a grid
+  drag; onto a box swaps) and `:setFlowLayout` (into the grid, each column's boxes take
+  rows 0, 1… from the top). The editor's templates `circular-flow` and `production-stages`
+  draw HKDSE 2026 P1 Q5 and 2014 P1 Q10's figures in invented wording.
 
 ### A forum figure is a diagram variant, and its bubbles are data
 
@@ -1152,6 +1398,41 @@ the title mechanism — unchanged.
   reference figures are past-paper questions and the illustration is the teacher's
   own clipart. An empty forum stays visible as one empty bubble.
 
+### A data chart is a diagram variant, drawn from a table of figures (k-0474)
+
+`Diagram.chart` (`DataChart`): `kind` bar | line, `categories` (BiText), up to 4 `series`
+(`label`, not `name`, which the text census skips; `values` with `null` for a missing figure),
+optional `yTitle` / `xTitle` and a pinned `yMin` / `yMax` / `yStep`. It is panel only, like the
+pie (`isPanelOnlyDiagram`, `DiagramDataFields.tsx:DataChartFields`). `render/diagram.ts:chartLayout`
+picks round steps through zero, so a negative bar hangs below the baseline. Long category labels
+wrap. A legend is drawn only with 2 or more series. Fills and line dashes are black and white,
+for print. A missing figure leaves no bar, or a gap in the line. It rasterises to one PNG for the
+`.docx`, like every diagram. A document holding a chart saves at schema 3.
+
+### A stakeholder diagram is a diagram variant, laid out from its order (k-0469)
+
+`Diagram.stakeholder` (optional, like `pie`) draws the DRQ's 持份者圖示: the issue in a
+bold, rounded box in the middle, a box per stakeholder around it (name bold, view below,
+either may be empty) and a link from the issue to each, riding the whole block pipeline
+— one PNG, re-measure sizing, the title — unchanged.
+
+- **Placement is derived, never stored**: a 3 × 3 grid with the issue in the centre cell,
+  and `stakeholderCells(count)` gives each count (1–8, `MAX_STAKEHOLDERS`) a fixed,
+  balanced set of the outer cells, filled in list order. A top or bottom row whose middle
+  cell is empty gives its two boxes half the row each. Reordering is the only placement
+  control, so nothing can overlap and nothing goes stale when a box is rewritten.
+- Laid out at the stored width, as the forum (10pt, a narrower figure wraps more), with
+  the forum's per-character metric; boxes hug their text up to their column. Its wrap
+  keeps closing punctuation (。，、」) off a line's start (`wrapRichLines`'
+  `noStartPunctuation`, on for this variant only, so no older figure rewraps).
+- Links: `fromIssue` (absent, the default), `toIssue`, or `lines`; each is the segment
+  between the two boxes' edges along the line joining their centres.
+- **Panel only, no canvas** (`isPanelOnlyDiagram`, shared with the pie): `StakeholderFields`
+  edits the issue, the boxes (add, ↑ ↓, remove) and the links; every edit re-measures.
+- **It raises the written schema to 3** (§ Schema evolution): every build before it reads
+  the figure as empty axes. Insert → Source… (`insertEntries.tsx`) starts a source with a
+  table, this diagram (centred) or text (`factories.ts:createSourceWith`).
+
 ### Drawing (`model/diagramDraw.ts`, `components/editor/DiagramCanvas.tsx`)
 
 **The canvas owns the geometry; the panel owns everything else** (Template, Width, Alt
@@ -1196,6 +1477,8 @@ geometry underneath stays byte-identical to what exports.
 - **The shift arrow follows too**: "Shift a copy" stores `DiagramArrow.follows` (the copy's
   id); `resolveDiagram` redraws it between the source and copy (`shiftArrowEnds`), plus a
   `followOffset` a whole-arrow drag writes. Dragging an end, or losing the copy, detaches it.
+  Templates draw theirs with `shiftArrow` (the offset centres it where the template put it);
+  a template saved before keeps its fixed arrow (`src/render/diagramTemplatesStored.frozen.json`).
 - **`{ on, y, last }`** reads the last place a curve reaches a height: the far end of an
   import quota's flat step, which the template's Q_A span measures. Written at schema 2.
 - **A shifted copy is `shift`, not `parallel`**: D₁ or S₁ = S + t is the source's own
@@ -1276,7 +1559,8 @@ fallback. The four welfare presets (CS, PS, DWL, tax revenue) are bands built by
 - **Deleting what an area leans on freezes it** into vertices at its last shape
   (`detachAreas`, run by `deleteHandle`); copying an area without its curves does the same.
 - A `curved` curve is read as drawn: `model/diagramAnchors.ts:curvePath` samples its spline
-  (in plot-aspect space, as the renderer builds it), and heights, crossings, pins and area
+  with y scaled by the plot's real height ÷ width (`plotAspectOf` of the shared projection,
+  passed by the renderer and canvas; 3:4 when absent), and heights, crossings, pins and area
   edges all read that path, so a mark on a U-shaped MC sits on the line.
 
 **Shifting a curve** (`model/diagramShift.ts:shiftCurve`) adds a translated copy
@@ -1301,14 +1585,21 @@ Everything here is opt-in data, so a document using none of it exports byte-iden
 ### The booklet is a 10pt document
 
 `Worksheet.baseFontSize` (points, absent = 11, in `KNOWN_KEYS`); `lqMock` and `paper1`
-both seed 10 — the two papers of one mock read at one size. A
+both seed 10 — the two papers of one mock read at one size. The teacher picks 10, 11 or
+12 in Document setup (`withBodyTextSize`, one commit); 11 is stored as absence, so a
+document set back to 11 exports as if never touched. A
 **document** property, not per-element formatting (seeding `TextFormat` per element
 would revert on the first typed question). Three consumers: `buildStylesXml` scales
 docDefaults/`Normal`/body-sized styles (display styles keep their sizes); the preview
 sets the same size on `.paper` sheets *and the pagination probe*; `renderCover` prints
 "INSTRUCTIONS" at it. **The fixed 12pt line does not shrink** — `exactLineFor` clamps
-everything ≤11pt to 240, and the preview's `formatStyle` mirrors the clamp. Cover lines
-that must not follow the body size store their own 11pt.
+everything ≤11pt to 240, and the preview's `formatStyle` mirrors the clamp. A 12pt
+body stays on 240 too: the body styles state the fixed line, not `exactLineFor(base)`.
+Set solid, descenders meet the next line's CJK tops, but nothing clips (rendered in Word
+and LibreOffice); a 262-twip line would change every page count and answer-space fill.
+Only an element that stores `fontSize: 12` (the cover's "INSTRUCTIONS" label at a 12pt
+base) takes the scaled line. Cover lines that must not follow the body size store their
+own 11pt.
 
 ### The dotted answer line is a different primitive
 
@@ -1334,10 +1625,10 @@ the Word style all differ.
 dotted lines directly after the part/sub-part; the flow-level `answerSpace` element
 remains the shape for whole-sheet runs. Absent prints nothing.
 
-**A QAB question starts at a page top, by explicit break** — the preview keeps items
-whole while Word splits a too-tall question, so the reference's own convention (every
-question opens a fresh page) is what keeps the backends agreeing
-(`scripts/lq-fixtures.test.ts`).
+**The LQ fixture starts each question at a page top, by explicit break** — the
+reference's own convention (`scripts/lq-fixtures.test.ts`). Without breaks the backends
+still agree: the space breaks between lines on screen as in Word (§ An item breaks
+where Word breaks it).
 
 ### A graph answer space is blank axes, one image, whole lines
 
@@ -1362,6 +1653,14 @@ diagram) — after the owner's text and before its dotted lines.
 `section.showMarks` appends the derived "(44 marks)" suffix as `partHeader` does — the
 QAB numbers 1..14 across three sections, so the marks cannot ride on a restart-bearing
 element. The QAB's sections set `restartNumbering: false`.
+
+Both headings build that line in `src/render/worksheet.ts:markedHeading` (u-d4n6). The
+suffix run copies the formatting of the last visible authored run (not its `vertAlign` or
+`fraction`), so a heading resized by selecting its words takes its marks along; a heading
+sized as a whole needs nothing, since every backend applies `format` to every run. The
+node carries `segments` beside `edit`: the page's editable field holds the authored text
+alone and the total prints beside it. Without them the field held the printed line and the
+first keystroke stored the total into the heading.
 
 ### Fill-to-page: the count is the paginator's output
 
@@ -1408,6 +1707,9 @@ header** (the reference's 21 headers exist only to vary incidental apparatus).
   Chinese notes on.
 - The same sentence prints a third time, horizontal, below the frame's bottom edge, in
   the same running header.
+- **The frame is the writing area in both backends**: the paginator gives back the band
+  where the frame closes above the bottom margin (`frameBottomIntrusion`), and the
+  `.docx` body section raises its bottom margin by the same amount (`bodyMargins`).
 - **Wording is authorable with a neutral default** ("Do not write in this margin.") —
   the reference's own sentence is rubric. The phrase blocklist pins it.
 
@@ -1495,26 +1797,64 @@ Measured off DSE 2021 P1, spelled as blank lines on the same fixed 12pt grid:
 | everything else | 1 |
 
 - **The number lives on the question type** (`examGapLines` on
-  `QuestionTypeDefinition`); `boundaryGapLines` (`render/worksheet.ts`) only decides
+  `QuestionTypeDefinition`); `boundaryGapLines` (`render/questionGap.ts`) only decides
   when to honour it — the walker may not name a concrete type (`registry.test.ts`
-  greps).
+  greps). The walker and the panels that offer the numbers read the same module, so the
+  page and the control cannot disagree.
 - **The number can be overridden, nearest statement first**: a question's own
-  `gapBefore` beats the document's `Worksheet.examGapLines` (optional, in `KNOWN_KEYS`;
-  Setup → Page) beats the type's default. All read only where the wide gap applies,
-  floored at 1; absent keeps tracking the layer beneath.
-- **The gap drags where it is**: `RenderedQuestion.adjustableGap` marks the adjustable
-  boundary (present exactly where `boundaryGapLines` reads a stored number); the
+  `gapBefore` beats the document's number for its kind beats the type's default. Floored
+  at 1; absent keeps tracking the layer beneath.
+- **Two paper numbers, one per kind** (k-0835, u-sgko): `Worksheet.examGapLines` (Setup →
+  Page → Between MC questions) spaces every type but a long question;
+  `Worksheet.longGapLines` (Between long questions) spaces a type whose definition says
+  `longQuestion` (structured), absent = one line on every shape, so the next long
+  question starts a line under the answer lines of the one before. `paperGapLines` picks
+  the number; both are optional and in `KNOWN_KEYS`. Before k-0835 `examGapLines` spaced
+  long questions too, so `migrate` copies it into an absent `longGapLines`
+  (`foldLegacyLongGap`) and `serializeWorksheet` writes the pair back so that copy never
+  misreads a save of this build (`storeLongGap`: written only when leaving it out would
+  reload as something else). No schema bump: on disk neither field changes meaning for
+  the build that wrote it, an untouched older file saves byte for byte, and an older build
+  reads the pair as it always read `examGapLines` (its long questions take the MC number:
+  spacing only). Guard: `src/model/longGapCompat.test.ts`. **Both controls are offered on every paper shape**
+  (`BetweenQuestionsField`, `SpaceAboveField` in both question panels): a classroom
+  worksheet, an LQ worksheet, a booklet and a Paper 1, for MC and structured questions
+  alike (`docs/design/format-settings.md` § 9.2).
+- **The gap drags where it is**: `RenderedQuestion.adjustableGap` marks the boundary a
+  stored number sets (present exactly where `gapNumberApplies`, on any shape); the
   preview mounts `GapAdjuster` on it — a pill in the *right* margin (centre belongs to
   the insert `+`, left margin to the reorder grips), one commit on release writing
-  `gapBefore`. The exact value lives in the question panel's "Space above".
-- **A Paper 1 question is kept whole in Word too** (`keepQuestionWhole`): every node
-  but the last takes `keepNext`, text/columns rows take `keepLines` — the preview's
-  paginator never splits an item, so without the chain the .docx broke pages inside a
-  question the screen had pushed whole. The last node stays free (the chain must not
-  run through the boundary gap), and `keepWhole` is part of the render cache key.
-- **Only on a Paper 1**, decided by `documentShape()` — a classroom worksheet keeps
-  the one-line rhythm; widening would silently re-paginate existing documents. Derived,
-  never stored.
+  `gapBefore`. The exact value lives in the question panel's "Space above", which says
+  why when a number is set that the page cannot use (`gapAboveStatus`).
+- **A Paper 1 question is kept whole** (`keepQuestionWhole`): every node but the last
+  takes `keepNext` (text/columns rows also `keepLines`, which no backend reads now), so
+  the preview moves the question whole, and the `.docx` follows with a page break before
+  it (§ *The `.docx` breaks its pages where the preview does*; it used to chain
+  `w:keepNext` through the question). The last node stays free (the chain must not run
+  through the boundary gap), and `keepWhole` is part of the render cache key, as is
+  `shape` (the list indents follow it, and an MC's `keepWhole` no longer does).
+- **Every MC is kept whole on every paper**: the definition's `keepWhole` asks the walker
+  for the same chain outside Paper 1 (a stem without its options cannot be answered).
+  Structured questions keep it only on Paper 1: they run long, and their answer space
+  breaks between lines. Stimulus groups keep it only on Paper 1.
+- **What stays the exam paper's is the default, not the control.** The type's measured
+  number (an MC's 3) is asked on a Paper 1 only (`typeGapLines`, decided by
+  `documentShape()`); every other shape defaults to one line, so a saved paper that carries
+  no number prints exactly as it did — widening the default would silently re-paginate
+  documents teachers already have. `questionGap.test.ts` freezes the 0.8.4 rule beside the
+  new one and compares every shape against every neighbour, and the frozen corpora render
+  unchanged. Derived, never stored.
+- **A number is read straight under a question of the same type, and nowhere else**
+  (`gapNumberApplies`), on every shape: never the first item, never across a heading, note,
+  source or page break, never under a question of another kind. The two-line stand-off
+  under a lead-in or a source (`QUESTION_COUNT_GAP_LINES`) is the reference paper's own
+  measured rhythm and stays Paper 1's. A source's lead-in after a question takes the
+  document's number on every shape (`stimulusGapLines`), as on a Paper 1, since it opens a
+  new question group.
+- **A leftover number counts.** A paper that stopped being a Paper 1 (its cover removed), or
+  a question copied in from one, still carries the `examGapLines` / `gapBefore` it was
+  given. With the controls on every shape that number is now honoured, and the panel's
+  Space above shows it; the papers saved by the app that never set one are untouched.
 - **A wide gap still counts what is already there** (`endsInBlankLine` reports one
   spent line).
 - **The first item of the page is never widened** — neither the true top of page 1
@@ -1566,23 +1906,24 @@ Measuring lives in the component; the deciding half is pure in
 
 `movePage` is one `moveRunInFlow` — a page is just a run of ids.
 
-### An item breaks where Word breaks it
+### An item breaks where its keep chain allows
 
-Word knows keep chains, not questions: it breaks after any paragraph without `keepNext`,
-and moves a chain whole only when the chain does not fit the room left. The preview
-packs the same way, so a question whose stem fits under the previous one starts on that
-sheet in both backends (it used to move whole to the next sheet while Word started it on
-page 1).
+The IR knows keep chains, not questions: a sheet may end after any node without
+`keepNext`, and a chain moves whole only when it does not fit the room left — the rule
+Word applied when the `.docx` still carried the chain. A question whose stem fits under
+the previous one starts on that sheet (it used to move whole to the next sheet while Word
+started it on page 1). The `.docx` now follows the preview's sheets with page breaks of
+its own (next section).
 
 - **The break candidates come from `keepNext`**, not from the measured boxes:
-  `breakAfterNodes` (`Preview.tsx`) offers any node whose `keepNext` is falsy. That is the
-  chain Word reads, so both backends break in the same place.
+  `breakAfterNodes` (`Preview.tsx`) offers any node whose `keepNext` is falsy.
   A source panel's nodes keep to each other, so a break is never offered inside a frame.
 - **Overflowing, an item fills the sheet up to the last boundary that fits**, its head
   paying its boundary gap. With no boundary that fits it moves **whole**, and a chain
   taller than a page is then cut at the last node that fits (`looseBreakPoints`), as Word
-  cuts it. A Paper 1 question is one chain (`keepQuestionWhole`), so it moves whole and
-  is cut only when taller than a sheet; before, it hung off the paper.
+  cuts it. A Paper 1 question is one chain (`keepQuestionWhole`), and so is an MC on any
+  paper (`keepWhole` on its type definition), so it moves whole and is cut only when taller
+  than a sheet; before, it hung off the paper (Paper 1) or left its options behind (GitHub #1).
 - **What keeps with the next item moves with it** (`keepsWithNext`, `pullGluedTail`): a
   heading, or a question's last part, which `keepNext` holds against the next stem. Not
   when that would empty the sheet or the chain would not fit the next one.
@@ -1595,7 +1936,97 @@ page 1).
 - **An oversized atom is cut anyway** (a source frame taller than a page): a frame in two
   halves is visible and fixable, content off the paper is not.
 - **A fill answer space is never split** — its height is the paginator's own output.
+- **A question's answer space breaks between lines**: Word writes one paragraph per
+  dotted line, none kept with the next, so the sheets draw it one node per line
+  (`pageNodes`). A flow element's space stays one node (resize handle, own split).
+- **A table breaks between rows**, as Word does (every row `cantSplit`, no row kept with
+  the next): `tablePieces` cuts it into one node per run of rows, a run never ending
+  inside a vertical merge, the heading rows (`headerRows`) and `rowKeepNext` rows keeping
+  with the row below, and every row kept together when the table itself sits in a keep
+  chain (a classroom MC). Pieces landing on one sheet draw as **one** table
+  (`bodyEntries`), so selection, resize and the grid chips span them; row verbs address the
+  whole table through `rowOffset`. The probe is one element per joined table, so it marks
+  `data-table-pieces` and the measure reads each piece's bottom off its last `tr`. A piece
+  opening a sheet draws the heading rows again as a read-only copy, and the packer charges
+  their measured height through `PackItem.leadAt` (keyed by the piece's node index).
+  Preview only — the `.docx` and clipboard always get whole tables.
 - `pagination.test.ts` pins each rule.
+
+### A question can ask the page: be kept on one, or start a new one (`render/pageFlow.ts`)
+
+Two optional flags on the question, `keepOnOnePage` and `startOnNewPage` (`true` or absent; no schema
+change; `contentKey` metadata), are the teacher's, set in the question panel (`PageFlowFields`). Neither
+is a keep chain in the IR nor a break element in the flow: the walker marks the item and the paginator
+acts on the mark, so the backends cannot disagree and the `.docx` needs no code (it breaks where the
+measured sheets do, with the break at the end of the paragraph before).
+
+- **Start on a new page** is `PackItem.startsSheet`: a sheet opens at the item unless it already leads
+  one. Never an empty sheet, and not twice where the page was full anyway, so asking never makes a blank
+  page. The item is content, placed on the sheet it opens; unlike a manual break it owns no `breakId`, so
+  `pageStarts` lists it. The sheet opens at the *run* the question belongs to (`sheetStart`): a heading,
+  a lead-in or a source above it, and a rubric under the heading, travel with it, and a closing line such
+  as "END OF SECTION A" stays on the page it ends. It is a break, not a squeeze: nothing above is pulled
+  along (`pullGluedTail` is not used). The first question never opens a sheet (the masthead is not a
+  reason to push it to page 2; a title page is a Page break element), nor does one straight under a Page
+  break element; the panel says so (`startsPageStatus`).
+- **No air above what opens a sheet**: the walker stamps no boundary gap on it, so Copy for Word, which
+  has no pages, agrees with the sheet that drops the gap, and the drag handle is not offered.
+- **Keep on one page** is told to the paginator as `RenderedQuestion.keptTogether`: no legal boundary
+  inside the question (`breakAfter: []`), while every node boundary is still measured, so one taller than
+  a sheet is cut where the sheet ends, as before. Only for a question nothing keeps whole already
+  (`isKeptWhole`: a Paper 1's questions, an MC). The IR chain (`keepQuestionWhole`) is not used: it stops
+  at an answer space, which is one node per line (`pageNodes`) and breaks anywhere.
+- **Copy for Word** writes the break ahead of the item that opens the sheet (the whole-paper copy is the
+  start screen's card, which ends its first page there); a question copied alone carries none. A question
+  copied into another document leaves `startOnNewPage` behind (`copyQuestion`); `keepOnOnePage`, about
+  its own size, travels.
+- **Known, not fixed:** the page rail shows no card for a sheet that holds only the tail of a split
+  question (`composePages` gives a split item to the page it starts on); a manual Page break element does
+  the same, and a question kept on one page removes most such sheets.
+
+### The `.docx` breaks its pages where the preview does (`export/docx/pageBreaks.ts`)
+
+**No `w:keepNext`, `w:keepLines` or `w:pageBreakBefore` anywhere in the file**, in a style
+or on a paragraph (the user's call, 2026-10-19). With ¶ on, Word draws a black square
+beside every paragraph carrying one; every paragraph of our papers did, and the file read
+as foreign beside a hand-made paper. Instead the file breaks where the preview's sheets
+break, with the page break Ctrl+Enter types. Widow/orphan control stays Word's default.
+
+- **The starts are measured at export** (`components/preview/measurePageStarts.tsx`):
+  the Export dialog mounts a hidden, inert `Preview` in the file's own mode (language,
+  copy, version, Include) — or an `AnswerKeyPreview` per document of a key, a combined
+  key's under its part title and shared Marks head — and reads `onPageStarts` once every
+  block is measured and fresh, quiet for 400 ms, fonts and pictures in. A measurement that
+  never settles stops the export with a message: no guessed fallback. `npm run samples`
+  exports through the real dialog in Chrome (`scripts/emit-samples.mjs`) for the same
+  reason. A builder given no starts (node tests) writes no breaks: Word paginates alone.
+- **A start is an item key and a `pageNodes` index** (`pageStarts`). A sheet a manual
+  page break opened has none (its `w:br` is already in the file); one starting inside a
+  table writes none (Word breaks between the rows itself, every row `cantSplit` — a row
+  property, no square).
+- **The break ends the last paragraph of the sheet before** (`joinWithPageBreaks`), a
+  run before its `</w:p>`; after a table, a 1pt collapsed paragraph. Never a paragraph of
+  its own or the head of the next one: either costs a line, which on a full sheet spills
+  over with the break and leaves a blank page. LibreOffice opens the next page with no
+  blank line (checked on every sample); Word 2013+ keeps the ¶ on the break's line —
+  unverified in Word.
+- **The opening item loses its boundary gap** (`withoutBoundaryGap`), as the preview's
+  sheet drops it; Word keeps `w:before` after a hard break.
+- **The risk is a Word page longer than the preview's**: Word then breaks by itself and
+  the hard break after leaves a near-empty page. Measured in LibreOffice on the samples
+  (2026-10-19, EN, 中文 and bilingual): page counts and every page start equal, each
+  page's last line within +1.5pt of the print preview's, so no slack is taken. Word,
+  PMingLiU and a fill answer space exported in a mode the editor is not showing (its
+  stored count) are unverified.
+- **A measuring copy draws what prints**: a picture at its stored size (the base style's
+  `height: auto` took the file's ratio), an empty table cell one line tall (Word's empty
+  paragraph) — the editing page gets both from its edit chrome.
+- **The clipboard has no pages**: no keep flags and none of the preview's breaks. A
+  teacher's own page break element travels as Word's HTML manual break
+  (`CLIPBOARD_MANUAL_BREAK`, `<br clear=all style='page-break-before:always'>`), which Word
+  pastes as a break character, never as a paragraph's "Page break before"; an HTML comment
+  before it (`CLIPBOARD_PAGE_BREAK`) is where the start screen's card cuts its first page.
+- `export/docx/pageBreaks.test.ts` pins each rule.
 
 ### A drop target receives the run, not the grabbed id
 
@@ -1616,7 +2047,84 @@ break to the tab heading of the run it opened. **A group is a result, not a prom
 (they re-cut per measurement) and **a section can begin mid-sheet** — groups are the
 top level, a section heading is a row inside one. Tabs open by default; unplaced items
 fall into a trailing unnumbered group; dropping on a tab lands at the head of that
-page.
+page. **A row takes a drop on the half the pointer is over** (`dropEdge`), as the page
+does: the lower half of a page's last row is the only target for the end of that page.
+
+### A watermark is the paper's copy, and a page's choice rides on its content (`model/watermark.ts`)
+
+`Worksheet.watermark` (k-0242, in `KNOWN_KEYS`, no schema bump: an older build keeps it in
+`__unknown` and prints the paper without it) is a faint picture centred on every page,
+behind the text. A text watermark is drawn into a PNG when it is saved, so every backend
+handles one kind of thing.
+
+- **The paper holds its own copy of the picture**, not a pointer into the saved list
+  (`settings/watermarks.ts`, app settings, never in a document or a backup). A file prints
+  the same on another computer and after a sync; renaming or deleting a saved watermark
+  never changes a paper. `libraryId` only lets the menu tick the entry it came from.
+- **A page's choice is stored against content, not a page number**: `pages` maps a flow id
+  to on/off, and a sheet takes the first choice among the items that *start* on it
+  (`composePages`' `flowIds`, the opening break first), else the paper's `on`. Page 3 of the
+  student copy is not page 3 of the teacher copy, and the next edit moves every boundary; an
+  item's choice follows it to whatever sheet it lands on. A first page with no flow item of
+  its own uses `WATERMARK_FIRST_PAGE`; a sheet holding only the tail of a cut item has no
+  key and follows the sheet before it (its switch is disabled and says so). Clicking a
+  page's switch clears every choice on that sheet and stores one under its first key, only
+  when it differs from the paper. The cover has its own `cover`.
+- **One geometry** (`watermarkBox`, twips: `size` × the text column, never wider than the
+  page, always kept whole on the page) for the preview layer and the `.docx`. A drag stores
+  `centerX` / `centerY` (the centre as a share of the page, so it survives a paper size or
+  orientation change) and `size` (`withWatermarkPlacement`); one placement serves every
+  page that has it.
+- **Two placement rules, chosen by `fit`, so a saved paper never changes size on its own**
+  (k-0557, user u-8m22). A picture placed since k-0557 (`withWatermarkPicture`, Setup's and
+  the page's Auto, fit to margins: `withFittedPlacement`) stores `fit: 'margins'` and no size or
+  centre: unsized, it fills the margin box with its shape kept (`size` = the column, or less
+  when the box is too short for it); uncentred, it sits at the margin box's centre; and it is
+  never taller than the margin box, so a resize from the fitted size does not jump. Worked
+  out from the page each time, so it follows a paper size, orientation or margin change until
+  the teacher resizes or moves it; then `size` and the centre are stored as before and `fit`
+  stays. Without `fit` (every watermark placed before): unsized is 0.6 of the column,
+  uncentred is the page's centre, never taller than 80% of the text height, exactly as it
+  always printed. An older build ignores `fit`, so a fitted, never-resized watermark opens
+  there at its old default size; the file still opens. No schema bump: an optional key inside
+  `watermark`, which is free-form JSON read through `watermarkOf`.
+- **Move or resize** (`WatermarkAdjuster`, user u-vo9f): a dashed frame with four corner
+  handles over the picture on every watermarked sheet, `data-print-hide`, above the content
+  (`z-30`) only while adjusting, so it never competes with typing. Pointer events (mouse,
+  trackpad and touch are one path), `touch-action: none` on the frame and handles only so a
+  finger elsewhere still scrolls; pointer deltas are converted with the sheet's measured
+  width (the zoom scales the stack). Every move draws live through a draft held in
+  `Preview`; the release commits once (one undo step). A corner resizes from the opposite
+  corner, keeping the picture's shape; arrow keys move it, + / − resize it, Esc, Enter, Done
+  or a press elsewhere on the sheet finish.
+- **The preview** draws it per sheet as `WatermarkLayer`: not `data-print-hide` (it prints),
+  `-z-10` under an `isolate` sheet, so it sits above the paper's white and under every line.
+  The per-page switch is editing chrome above the sheet's corner (`data-print-hide`).
+- **The `.docx`** (`docxWatermarkPlan`): when no live page choice differs from `on`, one
+  anchored picture (`behindDoc`, `relativeFrom="page"`, `a:alphaModFix` for the strength, as
+  Word's own Picture Transparency) rides in the running header beside the furniture, so
+  every page has it however Word paginates; a header part holding a picture gets its own
+  `header*.xml.rels` (`buildPartImageRelsXml`). When pages differ, the export measures where
+  each sheet carrying it begins (`measurePaperPagination` → `watermarkHeads`) and anchors the
+  picture in that unit's first paragraph (`withLeadingRun`, `layoutInCell="0"` for a sheet
+  opening in a table cell). A sheet that begins part-way through a table (Word breaks it
+  itself) has no unit of its own, so it goes without in that case, as does a blank page
+  only a page break made. The cover's section has no header, so its picture always rides
+  in its first paragraph. Copy for Word carries no watermark.
+- **The marking scheme follows the paper** (user u-hggh; `keySheetWatermarks`): same picture,
+  strength, position and size, and no switches of its own. A key sheet takes the state its
+  first question has on the paper, i.e. that of the paper sheet the question starts on
+  (`questionWatermarks`); a sheet with no question's lines (title, version map) takes the
+  sheet before's, the first the paper's first page's. The paper's sheets come from a hidden
+  measuring copy (`PaperSheetsProbe` in the Marking scheme view, `measurePaperPagination`'s
+  `sheets` at export), mounted only when the paper's pages differ; unmeasured, a question
+  takes the choice under its own id, else the switch. The key's `.docx` follows the paper's
+  plan: one picture in its header when every page has it, else at the measured key sheet
+  heads (`measureAnswerKeyPagination`, a head inside a table has no unit and is skipped). A
+  combined key anchors each part's own paper's picture at that part's sheets (one header
+  serves every section, so none rides there).
+- An untouched paper, or one whose watermark is off with no page on, exports the same parts
+  as before the feature (`export/docx/watermark.test.ts`).
 
 ---
 
@@ -1639,12 +2147,14 @@ needed, clamped at `MIN_EDGE_TWIPS`.
 
 - **Offsets are sized from the running rows**, not the taller page-1 list; the cover
   takes its overflow as extra padding on page 1 only (`pageStyleFor`).
-- **Word gets an estimate; the preview measures.** `bandsHeight()` estimates (~264tw
-  per 11pt row, scaled by field font size); the preview measures real boxes via
-  `ResizeObserver` (`measuredFirst` for page 1).
+- **Word gets an estimate; the preview measures.** `bandsHeight()` estimates (240tw
+  per row, scaled up only for a field over 11pt; wrapping unseen); the preview measures
+  real boxes via `ResizeObserver` (`measuredFirst` for page 1).
 - **Overflow moves the text column, not merely its budget** — header overflow moves the
-  top down, footer overflow the bottom up, separately. Page 1's overflow is computed
-  against `edgeOffsets`.
+  top down, footer overflow the bottom up, separately. Every sheet's overflow is the
+  measured rows against `edgeOffsets` (where Word starts them), so a wrapped row the
+  estimate missed pushes the body exactly as far as in Word. A rule is 1pt off the text
+  (`w:space="1"`).
 - Rows taller than the whole margin are reported (`BandOverflowNotice`), not fixed.
 
 Each row exports as one paragraph with tab stops from live content width. A rule draws
@@ -1689,7 +2199,11 @@ presets.
 
 - **A page number is one field with a pattern** (`plain`, `pDot`, `longForm`), shared
   via `pageNumberPlaceholder`: the preview substitutes a chip (`withPageNumber`); the
-  exporter splits on the same placeholders so only numbers become `PAGE`/`NUMPAGES`.
+  exporter splits on the same placeholders so only numbers become `PAGE`/`NUMPAGES`,
+  in the masthead as in the header (a masthead cell's `text` holds the raw `#`). The
+  masthead is built before pagination, so each sheet (and the probe, as the first body
+  sheet) provides its page through `SheetPageContext`; the read-only row prints
+  `bandCellPageText`.
   `bandFieldText` returns the placeholder. Fill-in rules export as real ruled runs.
 - `patchHeaderFooterBand` searches both band lists; the lists never share ids
   (`setFirstPageMode` re-ids on copy).
@@ -1701,9 +2215,18 @@ presets.
   surface. All `data-print-hide`, positioned outside the flow.
 - **An empty band list still renders while editing** (`bandsShouldRender(bands,
   editable)`) — returning early on empty leaves nowhere to put the first row back.
-- **A hover-revealed control must be reachable**: the `✕` sits outside the row's box,
-  wrapped in a `pointer-events-none` strip spanning back to the row, revealed with
-  `opacity`, never `display`.
+- **A hover-revealed control must be reachable** (k-0828): a `✕` outside its row's or
+  field's box sits in a strip spanning back to it that takes the pointer only while the
+  parent is hovered (`pointer-events-none group-hover/…:pointer-events-auto`; a
+  `pointer-events-none` element never holds a hover), revealed with `opacity`, never
+  `display`. A field's ✕ also shows while it is focused or selected (`data-selected`), and
+  Delete/Backspace removes a selected chip (`BandEditor`'s field `onKeyDown`; an open field
+  stops its own keys). Tailwind's `hover` applies only under `(hover: hover)`, so on a touch
+  screen selection is the only reveal: a selected field's ✕ is a 44 px target above its
+  outer corner, sized in CSS through the sheet stack's `--sheet-counter`
+  (`PageBreakMarker.tsx:counterScale`); a row's ✕ is shown always, 44 px wide, one row
+  tall. A click on a computed field's value selects the field. Proof:
+  `scripts/band-chrome-reach-verify.mjs`; guard `src/components/preview/bandChromeReach.test.tsx`.
 
 ### One sheet, three regions to edit
 
@@ -1729,7 +2252,7 @@ exactly once. CSS alone cannot deliver two things:
 - **`#print-root` keeps its own pointer events** while descendants lose theirs.
 
 `printPreview` lives beside `mode`, deliberately **not inside** it — `OutputMode` is
-what the exporter reads. Entering clears the question selection; the edit hint (`EditorApp.tsx:EditHint`) hides.
+what the exporter reads. Entering clears the question selection; the edit hint (`src/components/EditHint.tsx:EditHint`) hides.
 
 ### PDF is a print of the sheets, chosen in Export
 
@@ -1753,14 +2276,38 @@ ancestor of `#print-root` and forces them `position: static`, so the page stays
 `#print-root`'s containing block (a positioned wrapper on screen cut the sheets to the
 editor column).
 The `.docx` answer key may take other saved documents' keys into the same file ("Also
-include", § the answer key); its PDF and the question paper are this document's alone.
+include", § the answer key, folded away since k-0299 step C); its PDF and the question
+paper are this document's alone.
+
+**A document that is not open (Export → Whole set, k-0299 step C).** The page holds one
+document, so to print another one the page shows it instead for the length of one print:
+`editor/printJob.tsx` puts a `PrintJob` (a paper in a mode, or the set's `SetKeyPreview`)
+in place of the editor's sheets, read-only, waits for *its* `#print-root` to settle, prints
+it (desktop: `savePdf` to a free path in the chosen folder, one after another; web: one
+`window.print()` per click, from the dialog's list) and gives the page back on resolve or
+`afterprint`. Nothing is edited, saved or put in the undo history, and the editor's own
+mode is untouched. There is still one `#print-root`: the job replaces the editor's sheets
+rather than sitting beside them. The whole set's key on screen is one `#print-root` holding
+a stack per paper (`AnswerKeyPreview` `part`: no id, transform or zoom of its own; pages
+numbered on), and print CSS zeroes each part's gap. A browser can write no PDF bytes, so
+the web's Whole set as a single file is Word only (`.zip`).
 
 ### Both band paths must agree
 
-`BandEditor` (active) and `ReadOnlyBandRow` (idle + print/PDF) draw the same rows.
-Formatting is one shared function (`bandFieldStyle`); chrome reserves no space
-(drop-zone outlines use `ring`; spacing belongs to `HeaderFooterBand`, applied in both
-paths). Verify by measuring the same text node in both states.
+`BandEditor` (active) and `ReadOnlyBandRow` (idle + print/PDF) draw the same rows, and
+the IR masthead (`ColumnsNode.band`, the page-count probe) too: one frame
+(`BandRowFrame`), one style function (`bandFieldStyle`). Chrome reserves no space: rings,
+not padding; an empty zone's `+`, an empty affix's `+` and a field's ✕ are positioned,
+since a zone is only as wide as its text. An affix `+` and the ✕ show on hover or focus,
+beside the field where `layoutBandRow` found room (`data-room-*`, `data-remove`; room runs
+to the next field, else into the page margin, which is empty while a band is edited; the ✕
+keeps out of the left margin's row-✕ lane). Never over text (k-0828, u-xgk9: the old
+fallback, over the field's own edge, hid a right-margin "Page 6 of 8"'s count behind its
+`+`): with no room a `+` is not shown on hover, and a ✕ sits above the field only while it
+is selected (`globals.css`). A selected field shows its empty sides as inline `+`s
+(`data-inline-plus`), which the row's tabs count (`lineEndOn`), so a right-aligned chip
+moves left rather than wrapping a `+` past the margin; that is the touch route to a side.
+Verify by measuring the same text node in both states.
 
 ---
 
@@ -1813,8 +2360,7 @@ type needs only a definition.
   nodes `renderAnswerKey` gives the `.docx` (a test pins it), plus each node's question for
   click-to-select (an MC table's cells name their own, `TableNodeCell.questionId`, inert in
   export) — cut into keep-together runs (`keepNext`) and packed by the paper's
-  paginator under the key's page rules, inside `#print-root`, so PDF and Copy for Word
-  follow the view. No paper chrome (rails, drag, bands, add buttons). Export opens on
+  paginator under the key's page rules, inside `#print-root`, so PDF follows the view. No paper chrome (rails, drag, bands, add buttons). Export opens on
   Answer key from it.
 - **The key's layout is stored with the paper, as deltas** (`Worksheet.answerKeyLayout`,
   `model/answerKeyLayout.ts`). One optional field: `preset` (absent = Classic) plus only
@@ -1852,8 +2398,9 @@ type needs only a definition.
   question (a point a row, Guidance spelling out any N / first N / n marks each / max / OR,
   per-cell edges so a part reads as one cell), levels and EC in a Level | Descriptor | Marks
   table after it, a model diagram ending the table and printing full width before it goes
-  on. `TableNode.headerRows` → `w:tblHeader` / `thead`; `rowKeepNext` → `w:keepNext` on the
-  row's paragraphs (every row `cantSplit`). The preview packs such a table row by row
+  on. `TableNode.headerRows` → `w:tblHeader` / `thead`; `rowKeepNext` holds rows together in
+  the preview only (every row `cantSplit`; the `.docx` writes the preview's breaks, never
+  `w:keepNext`). The preview packs such a table row by row
   (`keyUnits`), a piece joining the one above without a second rule, and a piece opening a
   sheet redraws the heading rows, charged by the packer through `PackItem.leadKey`.
 - **The Marks column is a right indent, not a table** (`TextNode.marksColumn`): the text
@@ -1874,11 +2421,18 @@ type needs only a definition.
 - **Answers and notes are typed on the key too**: its rows carry the paper's targets
   (`partAnswer`, `subPartAnswer`, `mcqExplanation`, `mcqRationale`, `mcqProvenance`), so
   there is one copy of every answer. Inert in export like every target.
-- **A leaf's model answer diagram is a teacher-only figure** (`answerDiagram`, a whole
-  `DiagramBlock`): after the answer text, before the scheme; found by block id like a stem
-  diagram. In the Marks column layout (HKEAA) it follows the scheme instead, captioned
-  "Figure n" / "圖n", the points under "Indicate in Figure n:"; n counts the key's answer
-  figures in print order, derived per render (`KeySectionContext.nextFigure`). So the answer key carries pictures: its IR runs the same PNG pre-pass
+- **A model answer holds blocks after its text** (u-0c5q; `src/model/answerBlocks.ts`): the
+  old single model diagram (`answerDiagram`, a whole `DiagramBlock`) first, then
+  `answerBlocks` — paragraphs, tables, pictures, diagrams in the teacher's order — all
+  teacher-only (every node, the blank lines between blocks included), after the answer text,
+  before the scheme; found by block id like a stem's, because `questionBlockLists` holds
+  them. `answer` stays the opening text, so the AI writer and the answer-sheet import write
+  text only and never touch the blocks. In the key a row carries them as `AnswerKeyRow.blocks`.
+  In the Marks column layout (HKEAA) the scheme comes first, under "Indicate in Figure n:"
+  (the first figure's n), then the blocks, each diagram captioned "Figure n" / "圖n"; n
+  counts the key's answer figures in print order, derived per render
+  (`KeySectionContext.nextFigure`). In the Detailed table a paragraph is one more Answer row
+  and anything else ends the table, printed full width under it. So the answer key carries pictures: its IR runs the same PNG pre-pass
   (`renderNodeDiagramImages`) and refuses to export if one fails; without one the key is
   byte-identical.
 - **A key can span documents, chosen at export** (`renderCombinedAnswerKey`). A mock is
@@ -1907,6 +2461,26 @@ type needs only a definition.
   descriptor) carries `TextNode.segments` instead of `edit`: per side, its pieces, each
   field editable alone; joined they are `text`. Structure (points, routes, levels, marks)
   stays in the panel's `MarkSchemeEditor`.
+  - **Two ways to show the points (k-0470).** `MarkScheme.display` absent = a line per
+    point with its mark (every build before). `'paragraph'` = HKEAA's other style: each
+    route's points run into one paragraph (`render/markScheme.ts:schemeParagraphs`), its
+    total (`routeMax`, none with levels) beside it; group rules still count but do not
+    print. Per leaf, because HKEAA mixes both in one paper. Read tolerantly
+    (`schemeDisplay`: anything else is points), so an older build prints points.
+  - **EC in the answer key is HKEAA's table.** The paper's teacher version keeps EC as
+    lines; the key's Classic and HKEAA layouts print it before the points as
+    "Marks for effective communication (EC: max n marks)", a ruled Marks | Performance
+    table and "The maximum mark for content is n marks." (`answerKeySections.ts:ecBlock`;
+    `renderMarkScheme`'s `omitEc`). New EC blocks start from HKEAA's 2 / 1 / 0 statements
+    (`model/markScheme.ts:HKEAA_EC_STANDARD`); the rows are copies, the teacher's to edit.
+  - **A DRQ's shapes (k-0475).** `MarkGroup.heading` prints underlined above its group
+    ("Possible reasons:"; target `schemeHeading`, by group id), in every key layout and the
+    teacher version. `MarkScheme.contentMax`, when a usable number, *is* the content total
+    (`contentMax`), so an essay's indicative points carry no marks under "The maximum mark
+    for content is 12 marks." (printed once: by `ecBlock` when the key draws the EC table,
+    else by `renderMarkScheme`). Both nested, read tolerantly, no KNOWN_KEYS. A part's
+    scheme starts from a pattern sized to its printed marks
+    (`model/markSchemePatterns.ts:createSchemeFromPattern`): a first draft, nothing stored.
 - **Paper versions are derived from a seed** (`model/versions.ts`). `Worksheet.versions`
   stores only `{count, seed}`; `OutputMode.variant` names the letter. The walker asks each
   type's `variant?` hook for the reordered question (inside the render cache, keyed on
@@ -2036,6 +2610,22 @@ toolbar mark. It is chrome, never IR: nothing reaches the `.docx`, clipboard or 
 
 - **A grid of first pages, or a list.** Search, kind (by `hasCover`) and order narrow the
   index in `start/dashboard.ts:visibleSummaries`; none of it is stored with a document.
+- **Search reads names and question text.** A name matches as typed (substring); question
+  text matches through the 題庫's own rows and `searchRows` (`start/dashboard.ts:questionHits`,
+  the start screen's `useBank` rows), never a second index, so the dashboard and the bank
+  cannot disagree. A card found by its questions, whose name does not explain it, names
+  the first matching question and a snippet: from the stem's excerpt as printed, else the
+  matching line of `searchText` only when it has no Latin letters (lower-casing lost
+  English case), else the stem's opening words unmarked. Before the bank index is read,
+  and for a `bankHidden` document (no rows), only names match.
+- **Each paper card shows its total marks** (`start/dashboard.ts:cardMarks`) from the
+  index row's `totalMarks`, which `summarize` derives with `worksheetMarks` at every save
+  (the cover's figure: best n of an "answer any n" section). A bank, a 0 and a row
+  without the field (written by an earlier build; filled at that document's next save,
+  never on read, so listing still rewrites nothing) show none. **No page count**: pages
+  exist only after the preview measures the DOM, differ by edition (Student/Teacher,
+  English/中文), and saves that never render (sync, bank writes, import) would leave a
+  stale figure, so there is no honest number to store.
   The grid/list choice is a per-viewer `localStorage` key outside the `econ-worksheet:`
   prefix, which `clear()` treats as documents.
 - **Each thing sits with what it acts on.** The sidebar starts work (one New worksheet
@@ -2056,14 +2646,15 @@ toolbar mark. It is chrome, never IR: nothing reaches the `.docx`, clipboard or 
   documents (out of any folder). Deleting a folder with documents asks, then returns them to root; an empty one
   goes at once. Duplicating keeps the folder; a document started while a folder is open
   is filed there. The open folder is a per-viewer `localStorage` key like the view.
-- **In-page drags use pointer events, never HTML5 drag-and-drop.** Tauri's
-  `dragDropEnabled` (on by default, and needed for file drops) makes the desktop webview
-  swallow `dragover`/`drop`, so a `draggable` source works in Chrome and does nothing in
-  the app. The document→folder drag (`start/dashboardDrag.ts`, `start/useDocumentDrag.tsx`)
-  starts after 5px of travel so a click still opens, captures the pointer only then (from
-  the press, the release would retarget the click), finds the target by
-  `elementFromPoint` → `[data-folder-drop]`, and calls `drop` once on release; Escape,
-  blur or a release elsewhere cancel. Presses on ⋯ and inputs never start one.
+- **The document→folder drag uses pointer events; the editor's drags are HTML5.** The shell's
+  native drag-drop handler is off (`dragDropEnabled`, § `dragDropEnabled` is off), so the
+  webview delivers `dragover`/`drop` to the page as a browser does. This drag
+  (`start/dashboardDrag.ts`, `start/useDocumentDrag.tsx`) was written as pointer events while
+  the handler was on and swallowed every HTML5 drag, and keeps them: it starts after 5px of
+  travel so a click still opens, captures the pointer only then (from the press, the release
+  would retarget the click), finds the target by `elementFromPoint` → `[data-folder-drop]`, and
+  calls `drop` once on release; Escape, blur or a release elsewhere cancel. Presses on ⋯ and
+  inputs never start one.
 - **A thumbnail is derived, never stored** (`start/thumbnail.ts`). It reads the IR through
   the clipboard backend plus a small cover emitter, in a shadow root, scaled from true
   page size; loaded lazily (IntersectionObserver), two at a time, cached in memory by
@@ -2109,6 +2700,34 @@ arrive knowing, and the one the table panel already followed.
 - **One editing place per number**: the Outline's rows report sizes as pills; answer
   lines and spacers are edited by dragging on the page or in the element's panel.
 
+### The structured panel shows what each card is (k-0474)
+
+The user found the question text, sources, parts and answers all one colour, told apart
+only by borders. Each is now a **panel kind** (`components/editor/panelKinds.tsx`):
+`stem` grey, `source` green (`ok`), `part` blue (`accent`), `subPart` lighter blue,
+`scheme` amber (`warn-ink`, "Teacher only"). They are made from theme tokens only, so
+every theme gets them. A card sets two variables (`--kind`, `--kind-ink`), and
+`globals.css` § Panel kinds draws the tinted body and header, the matching border all
+round, the chip and the ring. **No stripe down the left edge** (k-0477, user u-oqzx: "i
+dont really like the thin line on the left"): kinds are told apart by tint and border, and
+sub-parts are grouped by indent, not a rule. Text on every tint is held at AA (4.5:1) in
+every theme by `scripts/drq-panel-verify.mjs --theme=<id>`.
+
+- **The ring goes on the innermost card that holds the page's selection.** That is the
+  card whose control `markPanelTarget` marks; a parent card never also lights up. A card
+  that is itself the target swaps the generic tint for its own ring. That card (the one
+  you are in) also gets its border in full colour and a deeper header.
+- **"Where am I" is derived from the model** (`panelLocation`, keyed on
+  `selectedTargetKey`), the same way `targetOwner` opens rows. The DOM is never read.
+- **Source cards fold.** A source opens when the selection lands inside it, or when it is
+  added. Only a *change* of selection opens one, the rule part rows follow.
+- **Other panels reuse the kinds instead of adding colours.** The marking-scheme editor
+  sits inside `TeacherArea` (`scheme`).
+- **The DRQ helpers store nothing new** (`model/drq.ts`). The starter, the source kinds,
+  "Refer to Source …" and the essay note only set starting values or edit text, so a DRQ
+  built with them opens in every released build. A data chart is the exception: it is a
+  diagram variant and needs schema 3 (§ A data chart is a diagram variant).
+
 ### The contextual toolbar row (`preview/ContextBar.tsx`)
 
 Word's "Table Layout appears when you're in a table": a second docked row under the
@@ -2119,10 +2738,17 @@ and the way into the drawing canvas for a selected figure.
 - **One verb, one place**: rows/columns stay on the page's grid chips, padding, the
   cell picture and captions in the sidebar, and the panel's own copies of the bar's
   verbs were removed with it.
+- **Cell text alignment lives only here** (T⇤ T↔ T⇥ T≡, `CellAlign`: left, center, right, justify; justify is stored as
+  `TableCell.justify`, never `align`, so 0.8.5 and older print it flush left, `cellAlignOf`): the format bar
+  hides its align group for a cell (`alignable`); a stored `TextFormat.align` is kept but
+  aligns nothing. Table moves carry a drawn table glyph, so no arrow means two things.
+- **Docks at the format bar's measured height** (`useFormatBarStep`): a narrow column
+  wraps the format bar, and `DockShield` claims the 2 px seam either way. The format bar's
+  ✕ is pinned top-right in a reserved lane, never a wrapping item.
 - **Verbs act through `replaceBlock` by id** — the canvases' route — so the bar needs
   no owner and works on nested tables (a figure row's, a source body's) unchanged.
 - Range rules carry over: align acts on the whole sweep and reads pressed only when it
-  agrees; merge steps aside over a range. A pie gets no Draw button (no canvas opens).
+  agrees; over a range Merge cells replaces Merge →/↓. A pie gets no Draw button (no canvas opens).
 
 ### The page's right-click menu (`preview/PageContextMenu.tsx`)
 
@@ -2179,7 +2805,18 @@ decision ("DSE Mock 2026 (final)") across the top of the paper.
   `title` and must not follow the file name.
 
 The toolbar's mark carries the app; the word beside it is the document's name
-(`editor/DocumentName.tsx`), renamed in place on click.
+(`editor/DocumentName.tsx`), renamed in place on click or tap, in a wrapping field that
+shows the whole name.
+
+- **A name too long for its box is shortened in the middle, never only at the end**
+  (k-0762). A school's papers share their start, so an end-cut left them all reading
+  alike. `ui/elideName.ts` decides the text (first word + "…" + the longest end that fits,
+  or the words where it differs from the teacher's other names); `ui/FittedName.tsx`
+  measures with a hidden copy of the box. Used by the bar, the outline header and the
+  start screen's cards and rows. The bar's brand word and the Setup/Watermark labels fold
+  away below 1680px so the name has the room. On the start screen the whole name is a
+  hover tip (when shortened) or a long-press tip on each card and row (`start/NameTip.tsx`),
+  and heads the card's ⋯ menu (`Menu` `heading`), the touch way in with no long-press.
 
 - **Blank and unchanged both store nothing** — the first is a slip that would leave the
   document reading "Untitled", the second would spend an undo entry renaming nothing.
@@ -2247,11 +2884,44 @@ drop put an item in the identical position). `data-print-hide`.
 ### Direct manipulation on the page
 
 ```
-click once                 → select · Delete works · format toolbar appears
-click again / double-click → edit in place · Enter commits · Esc cancels
+click once on text         → caret where it landed · a drag selects words · format toolbar
+click a number / margin    → select the question · Delete, ⌘C, ⌘X act on it
+Enter                      → new paragraph (question text) · next option (MC) · finish (one-line field)
+Backspace at start / Delete at end → join with the paragraph before / after
+Esc or clicking away       → finish
 hover in a gap             → insert caret + "+" → adds there
 hover                      → margin drag grip → reorder
 ```
+
+**One click types, as in Word** (k-0200, the user 2026-10-25, `docs/research/word-like-ux-2026-10-24.md`
+G1/G2). Table cells did first (2026-10-17, `docs/Tables vs Word.md`); every field does now
+(`InlineEditable`), except a header or footer field (`twoStep`: its chip drags between
+zones, and the band is entered by double-click, as Word's header is).
+- **No keystroke is dropped.** A letter typed on a field that is selected but not open
+  opens it and is typed there; the letters typed while the next field opens (after
+  Enter, Tab, a join) are held on the window (`heldKeystrokes.ts`, capture phase, 1.5 s
+  at most) and typed at its caret on open (`RichTextEditable`). The split and the join
+  render with `flushSync` so the field usually opens before the next key.
+- **Enter** (`InlineEditable.onEnter`, `Preview` `fieldEnter`): a paragraph block splits at
+  the caret (`model/paragraphs.ts` `splitParagraph`: the new block takes the format; the
+  side not typed in stays with the first), an option or statement hands over to the next,
+  every other field finishes. On the **last option** Enter starts the next one (E, F) up to
+  the paper's limit (A–D on a Paper 1, A–F elsewhere), and on an empty option it added takes
+  it back and finishes (`model/mcqOptionEnter.ts`, k-0263: never one of the first four, the
+  key, or an option with words on either side, a picture or a note); the last statement
+  finishes. Shift+Enter is a line break (`\n`) everywhere; a cell's Enter is that line break.
+- **A key an input method owns is the browser's** (k-0263, `components/ui/ime.ts:isImeKeydown`):
+  `isComposing`, keyCode 229, `Process`, an open composition, or within 40 ms of
+  `compositionend`. Chrome sends the Enter that confirms a candidate composing, before
+  `compositionend`; WebKit (Safari, the macOS app) after it, with `isComposing` false and
+  229. Such a key splits, moves, joins and finishes nothing (on the page and in the sidebar's
+  Enter-to-commit inputs), a dialog's Escape ignores it, and the held keystrokes never take
+  one (holding it cancels the composition and keeps the Latin letters).
+- **Backspace at a paragraph's start / Delete at its end** joins it to an adjacent
+  paragraph block in the same list (`joinParagraph`; the other language joined with a
+  line break). Each split or join is one commit, one undo step. Nothing changes a saved
+  paper until the key is pressed: these are the blocks Add Text already makes.
+- A cell's Delete is Backspace inside it; a swept range keeps the page-level Delete.
 
 - **The format toolbar docks along the top of the page column**, `fixed` in viewport
   coordinates (inside the preview's `scale()` it would shrink), `left`/`width` from the
@@ -2280,8 +2950,8 @@ hover                      → margin drag grip → reorder
   other side alone, so its short prompt is `absolute` at its static position after the
   text, `data-print-hide`, skipped by the marks measure. Editing opens its line. Sides
   are keyed so the editor survives the move into the flow. `floatingPrompt.test.tsx`.
-- **Two-step engagement makes keyboard delete safe**: Delete acts on a deliberate
-  selection, ignored while focus is in a field; `⌘Z` scoped the same way.
+- **Keyboard delete stays safe**: Delete acts on a deliberate selection (a question, a
+  picture, a header field), ignored while focus is in a field; `⌘Z` scoped the same way.
 - **Only one layer owns the keyboard** (`ui/modalLayer.ts`): every keydown listener is
   on `window`, so all fire. Overlays call `useModalLayer()`; page handlers ask
   `isModalLayerOpen()`. A module-level counter, synchronous inside the event.
@@ -2306,8 +2976,10 @@ hover                      → margin drag grip → reorder
   working within one question whose fields are all visible. Keys are built from
   **ids, not positions**, or a reordered option would scroll to its neighbour.
   The match is also **marked** (`editor/panelTarget.ts`): `data-edit-current`, styled once
-  in `globals.css` as an accent tint, the selection bar and a one-shot ring (off under
-  reduced motion); background, shadow and a pseudo-element only, so nothing moves. A
+  in `globals.css` as an accent tint, a 1px accent outline all round (at -1px, over the
+  box's own border) and a one-shot ring (off under reduced motion); no bar down one edge
+  (the user asked for it gone, k-0477); background, outline and shadow only, so nothing
+  moves. A
   component with no control of its own marks its owner's (a cell → its table). A
   `MutationObserver` re-marks a row that remounts; `PartTopics` scrolls its row only if
   the marked control stays in view.
@@ -2339,8 +3011,11 @@ hover                      → margin drag grip → reorder
 **The page rail shows real pages** (`editor/PageThumb.tsx`): each card is a scaled
 **clone of the rendered sheet** from `#print-root` (no third render pass), inert
 (`cloneNode`, `aria-hidden`). Editing chrome is stripped; selection found by
-`aria-current`. Refresh ~200ms after the DOM settles via `MutationObserver`. 152px wide
-(at 104px a band's zones read as one clump).
+`aria-current`. Refresh ~200ms after the DOM settles via `MutationObserver`
+(`editor/railWatch.ts:RAIL_WATCH`), which must include **attributes**: a restyle in place
+(Between 2 → 3 lines rewrites a gap carrier's `margin-top`) adds no node and no text, and
+without it the cards stayed one change behind (k-0845). 152px wide (at 104px a band's
+zones read as one clump).
 
 ### Layout rules
 
@@ -2357,12 +3032,48 @@ hover                      → margin drag grip → reorder
   while the scaled sheet fits the column, else from the column's left edge. Placing the
   unscaled box (`mx-auto`) put a fitted page under the sidebar at 1024, and a zoomed one
   past the left edge where no scroll reaches.
+- **The page column is never squeezed to nothing** (`src/components/editor/columns.ts`,
+  u-tctp): the add rail, page rail and side panel are fixed widths (76 + 152 + 400), and the
+  page took the rest, so a 678 px Split View fitted the sheet to 2 px and a phone drew it
+  full size under the panel. `editorColumns` keeps the page column at least
+  `PAGE_COLUMN_MIN` (300) while a panel can give way: the page rail first, then the side
+  panel. A panel that gives way is a 28 px strip and opens *over* the page (closed until
+  asked; a request that opens a sidebar tab, 題庫 or ✦ Write, opens it), so opening it never
+  re-fits the sheet. Fixed chrome keeps clear of the panel through `--side-panel-w`, never a
+  hard-coded 400. Guard: `columns.test.ts` (every width 320–2000, and the page-break chip's
+  44 px targets against the smallest fitted page).
 - **A list is one Tab stop; arrows move within it** (the 題庫 tab's rows, the bank's
   review rail): the current row holds `tabIndex` 0, the rest -1, and the focus ring is
   the accent inset ring in both themes.
 - **A scroll pane that can hide content shows an edge hint, not a forced scrollbar**
   (macOS overlay scrollbars are invisible until scrolled): `useScrollEdges` +
   `ScrollEdgeHints` (`src/components/ui/`), as on the start screen's aside.
+
+### Notices float; they never take space (`src/store/notices.ts`, `ui/NoticeLayer.tsx`)
+
+- **A result, failure or offer that can go away is a notice, raised with `notify()`**
+  (or `useNotices()` in a component), never rendered inline. Inline, every one moved the
+  page when it came and again when it closed. The same `id` replaces; same text re-flashes.
+- **Where it shows**: the app's one stack, bottom-right (`NoticeLayer`, mounted once in
+  `EditorHost`, so the start screen, 題庫, Graphs and the editor share it), newest on top,
+  four visible then "+N more". A bar docked along the window's foot reports its height
+  (`useNoticeInset`, 題庫's selection tray) so the stack sits above it. Clear closes that
+  tray at once; its Undo is a "List cleared" notice (`bankCart.ts:listClearedNotice`).
+- **Dialogs**: a notice raised inside a `Dialog` (context, or `useDialogNotices()` +
+  `noticeScope` for the component that renders the dialog) floats over the foot of that
+  dialog's body and closes with it. The app stack sits under the scrim (z 48 < 50), so no
+  notice hides behind a backdrop and none is ever a click outside a dialog.
+- **Lifetime**: plain info/success fades after 6 s, paused while hovered, focused or the
+  window is in the background; one whose button is a convenience (`autoHide`, Show in
+  Finder) fades after 10 s; warnings, errors and any other button stay until closed.
+  Escape never closes one, and a notice never takes focus. Details wrap, never truncate.
+- **History-bound actions** (`live`, an Undo) go when history moves past them and when
+  the editor unmounts (`holdHistoryNotices` in the Toolbar): an Undo on Home would edit a
+  document no longer on screen, which never saves.
+- **Stays inline**: field validation beside its input, persistent state (the newer-build
+  read-only bar, "Not saved yet", a read-only pattern list), and the floating run/review
+  bars (AI, 題庫 review), which are tools rather than notices.
+- Guard: `src/store/notices.test.ts` fails on a live region drawn as an inline banner.
 
 ---
 
@@ -2374,6 +3085,20 @@ the chrome between English and Hong Kong Traditional Chinese. Design and wording
 
 - **Chrome only.** The paper, the IR, `.docx`, clipboard and PDF, document defaults and
   the editing language never read it; a document prints identically in either language.
+- **Paper language is a separate field** (`paper: 'en' | 'zh' | 'bilingual'`, default
+  `'en'`, no version bump; `src/settings/paperLanguage.ts`). It is read once where no
+  document decides: the editor's starting mode, the new-worksheet form, the 題庫 view (and
+  papers made from it), new graphs; paste import takes `paperSide()`. Never the chrome;
+  an open document's language is its own, and documents store none.
+- **Curriculum names are paper-side.** Topic and sub-topic names follow the view language
+  (`useViewLanguage()`: the 題庫 screen's view, the sidebar's document mode, else the paper
+  language) through `topicNamesFor(language, room)`, both names only where there is room.
+  No exception (k-0500): the 題型 map and sort board read the 題庫's view; the question
+  studio names key points in its own Language (`studioView.ts:syllabusName`); the Past paper
+  screen in its EN/中文 toggle; the coverage report in `reportLanguage`.
+  Question excerpts likewise (`rowExcerpt`, and the Edit panel's rows through `biExcerpt`:
+  the view's side, else the other). A 中文 entry that glues such a name to Chinese is a
+  `spaced` template (`src/i18n/spacing.ts`).
 - **English is today's text exactly**, so English mode changes nothing and existing tests
   hold. Chinese drops the English half of bilingual chrome.
 - **Catalogues are co-located** (`messages.ts` beside the components; `defineMessages`
@@ -2398,9 +3123,11 @@ the chrome between English and Hong Kong Traditional Chinese. Design and wording
 
 Every AI action is a **verb behind one door**, the ✦ AI menu: Fill missing 中文 / English,
 Re-translate, Check terms against the EDB Economics glossary (2020, keyless), Write
-answers & mark scheme (E1), Questions from a source (E3) and Check question quality (E4).
-A verb runs with the teacher's own key, writes its result straight into the document as
-one commit, and is reviewed afterwards on the page. App Settings holds the provider and
+answers & mark scheme (E1), Questions from a source (E3), Check question quality (E4) and
+Improve wording (k-0549). A verb runs with the teacher's own key, writes its result straight
+into the document as one commit, and is reviewed afterwards on the page. Check terms and
+Improve wording write nothing by themselves: each finding carries its own Accept, and the
+bar's Replace N / Accept all applies the rest as one commit. App Settings holds the provider and
 key. This section covers the door and the run, then the glossary, the text walk, the
 provider layer, Settings and the translation engine; E1, E3 and E4 follow as their own
 sections.
@@ -2752,6 +3479,27 @@ with a dummy key or follows a documented shape.
   `windows-native`; Linux would fall back to keyring's mock store and is not shipped). A
   refused prompt is `denied`, a missing keychain or command `unavailable`, anything else
   `failed`; each offers session-only use — never a silent plaintext fallback. Unsigned builds prompt for Keychain access; signed releases don't.
+- **The DSEcon Mentor sign-in** (`ai:mentor`, k-0519/k-0521) is a secret like a key, with three
+  differences. Web: always remembered, but written with `idleMs` (`src/settings/mentorAccount.ts:MENTOR_WEB_IDLE_MS`,
+  14 days), so it is dropped once unread that long (its last use sits beside it in
+  `econgen.secret.ai:mentor.idle`, no key material); "Shared computer" keeps it in `sessionStorage`
+  instead. **Known risk (audit F15):** browser storage is plain text to any script on the editor's
+  origin, so an XSS on the web build could copy the token and spend that account's credits (only
+  the credits: the token reaches nothing else, CONTRACT §1); desktop keeps it in the keychain, with
+  no idle limit. Sign out forgets it on this computer first and only then asks Mentor to revoke it
+  (`/auth/logout`); a revoke Mentor doesn't confirm is shown with a link to the account page's
+  "Econ Studio sign-ins" (F9). Each `/ai/generate` carries an `Idempotency-Key`
+  (`src/ai/client.ts:newRequestKey`), the same on every transport retry, new for each different
+  body; a repeat Mentor already saw answers `409 duplicate_request` (never charged). The editor
+  waits `src/ai/http.ts:RELAY_TIMEOUT_MS` (past Mentor's own ~270 s stop) and never retries a
+  timeout or Mentor's charged `deadline`, so one request is charged once (F10, CONTRACT v1.3).
+- **Which Mentor** (`src/ai/mentorOrigin.ts:MENTOR`): one origin sets the relay, the pricing and
+  Account pages and the only host whose links the app opens. Production unless a develop build sets
+  `NEXT_PUBLIC_MENTOR_ORIGIN` (a bare https origin, or http on localhost); Next writes it in at build
+  time and nothing at runtime can change it: a stored `baseUrls.mentor` is ignored
+  (`src/settings/aiSettings.ts:providerChoice`), so no setting can send the token elsewhere. A release
+  never uses it: the Release workflow empties it and `next.config.ts` refuses a release with it set.
+  A test build says so on the account card. Recipe: `docs/RECIPES.md` § Point a develop build at another Mentor.
 - **Storage namespace**: `econgen.settings.*` and `econgen.secret.*` sit outside
   `econ-worksheet:`, so documents, the index, backups and "Clear saved documents" never
   touch them (`src/test/secretsNeverLeave.test.ts`). The older per-viewer keys
@@ -2865,6 +3613,73 @@ The engine is `src/generate/`, pure over injected deps like `src/translate/run.t
 
 ---
 
+## AI question studio (k-0499)
+
+**Not shipped: shown in every develop build, hidden in a release build** — the engine
+(`src/questionStudio/`) and its page (`src/components/studio/`) are built and tested; a
+develop build (`npm run dev`, a build on develop or in CI, a desktop preview) shows the studio
+with nothing to turn on, a release build (the `v*` tag's, `NEXT_PUBLIC_RELEASE_BUILD=1` from
+`release.yml`, read once in `src/platform/buildChannel.ts`) hides it until the user ships it.
+`trial.ts` holds the switch: a setting on that computer (`?studio=trial` / `?studio=off`)
+overrides the build's default. Design: `docs/design/question-studio.md`.
+
+Writes new multiple-choice questions from a syllabus key point, in the manner of real HKDSE
+questions (the teacher's picks, written close to on purpose with no near-copy limit against them
+in strict mode; else 3–5 the studio picks from the Past paper bank, a style only, the 30% limit
+holding), and returns **drafts**. The key point list carries HKDSE counts and folds what DSE
+never asks (§ `docs/design/question-studio.md` Quality). Pure over injected deps like
+`src/generate/run.ts` (client, preset, glossary, a near-copy corpus); it never reads the
+store and never touches a paper.
+
+- **What is sent is the brief and nothing else** (`brief.ts:briefPayload`): the key point,
+  its points and NOT-required limits from `src/syllabus`, EDB term lines, the picked examples
+  whole (decision 1c: the user accepts the licence risk for bank questions they pick), the
+  Change line as `teacherNote`. Never an example's label, year, paper or number. The form's
+  "Sends this to {provider}" lines come from the same brief (`sentSummary`).
+- **Everything the model reads is data**: the system prompt says so; only `teacherNote` is
+  the teacher's request, and it cannot change the rules or the format.
+- **At most five requests per click**: write; one rewrite of hard failures (a bad shape, a
+  copy); the blind solve; one rewrite of key disagreements; its solve. A rewrite stands only
+  if it passes the hard checks. Never repaired by hand.
+- **Checks** are local and free except the solve (`validate.ts:localChecks`): shape and
+  near-copy are hard (a failed draft is never built), key, numbers, terms, syllabus and
+  lint are notes to read. The blind solve is a fresh request with the stem and options only:
+  no key, no explanation, no brief (`prompt.ts:buildSolveRequest`).
+- **Findings are codes** (`shape.keyRange`, `copy.close`, `key.differs`…) with params; the
+  interface words live in the page's catalogue (English and 中文), never in the engine.
+- **Near-copy** compares 6-word / 8-character runs (numbers read as `#`) with the bank, the
+  teacher's own questions, the open paper, the examples and the other drafts; runs found in
+  many questions are stock phrasing and do not count.
+- **Insert** is `insert.ts:studioBuilds` → the store's `insertQuestionBatch`, on the
+  teacher's Add only; a failed draft is refused there too. A question is tagged with its key
+  point, so the coverage check counts it. No `src/coverage/` word and no `src/syllabus/`
+  change: the coverage skill's golden tests pin them.
+- **The page** is the start screen's view `studio` (source | drafts | checks | tray, the Past
+  paper screen's anatomy; drafts are drawn by `PastPaperSheet`). Its state is
+  `session.ts:createStudioSession`: in memory only, one run at a time, kept while the app is
+  open. The provider, glossary and corpus come from `live.ts:liveEnv` when Write is pressed,
+  never when the screen opens (the engine and the provider layer load on the first Write).
+  The tray's ways out are `deliver.ts:insertIntoOpenPaper` (one `insertQuestionBatch`, one
+  ⌘Z) and `deliver.ts:keepInMyBank` (`addToOneBank`); a draft that landed leaves the sheet.
+  Errors are notices (§ Notices), with the VPN note for Gemini that cannot be reached
+  (`errorNote`). "✦ Write like this" (Past paper cards, the 題庫 review page) adds an
+  example and opens the page; with the trial off it is not drawn.
+- **The AI-made label** (decision 5) is one optional question field, `Question.aiMade`
+  (`true` or absent): set by `studioBuilds`, so a question is marked in a paper and in the
+  bank, kept by every copy (`copyQuestion`), ignored by `contentKey` (review state, so Checked
+  is never a new version), and read by no backend: it is a print-hidden chip on the page, a
+  note with the Checked button in the Edit panel, a mark in the outline, and a warning in the
+  export Paper check. A question field is nested, so it needs no `KNOWN_KEYS` entry and no
+  schema bump (the set is the worksheet's top level only).
+- **The trial kit** (decision 7a) is the studio's second tab. The record
+  (`trialLog.ts`, `localStorage`, this computer only) holds each run's drafts and checks and
+  the teacher's two marks; the 30 invented briefs (`trialBriefs.ts`) run one Write each on the
+  teacher's key (`trialRun.ts`, resumable, off the sheet); `trialScore.ts:tally` judges the
+  bar the proposal set (key defensible 90%, usable 60%, no near-copy shown). Taking the trial
+  out for good removes the kit with the gate.
+
+---
+
 ## AI question quality check (E4)
 
 **Paused** — built and tested, hidden from teachers by `PAUSED_VERBS` (§ The AI door).
@@ -2876,7 +3691,7 @@ The AI door's `check.quality` verb (`src/assist/verbs/quality.ts`) over the engi
   (`tone: 'finding'`) pointing at the page text it concerns, or at the whole question.
 - **Read from the model, through the registry.** A type's `qualityView?` lists its anchors
   (stem, lead-in, statements, options with the key, parts with printed marks and scheme) in
-  print order; `src/quality/` never names a type (`noTypeBranching.test.ts`).
+  print order; `src/quality/` never names a type (`src/test/noTypeBranching.test.ts`).
 - **Deterministic first, never a call**: a scheme totalling other than the printed marks
   (`schemeMismatch`), an option naming a statement that isn't there. Blank questions are
   not sent. The prompt tells the model to skip what the paper check already covers.
@@ -2946,12 +3761,65 @@ in-flight values stay local; the store is called on pointer-up.
 - `WorksheetStore` interface; localStorage implementation today.
 - **Autosave** debounced 1.2s. File download/upload as `.worksheet.json`, images
   base64.
+- **Leaving the page saves** (k-0831, `src/components/editor/saveOnLeave.ts`): a closed tab
+  never ran the 1.2 s timer, so a close lost everything since the last pause in editing.
+  `visibilitychange` → hidden and `pagehide` write an unsaved paper at once, the autosave
+  write. On the web that write must land **before the event returns** (a closing page runs
+  no later task): `LocalStorageWorksheetStore.save` does the document's `setItem` before
+  its first `await`, and neither wrapper (`withChangeFeed`, `forgetOnWrite`) awaits before
+  calling it. Keep it that way, or this save moves to a microtask that may not run.
+  **The web's `beforeunload` writes first, then shows the browser's leave prompt whenever the
+  paper is unsaved** (user u-bq08, "like Word"; it replaced a prompt only on a failed write).
+  Browsers allow only their own generic words and Leave / Cancel: no paper name, no Save
+  button. Its listener is attached only while unsaved (a `beforeunload` listener can keep a page
+  out of the back/forward cache). Desktop: no browser prompt; its own dialog, below.
+  What no page code can reach: a browser ended without page events (crash, kill; in tests
+  also Playwright's `context.close()` and SIGTERM), and the browser's own delay in writing
+  `localStorage` to disk (WebKit ≈ 1 s, Chrome up to ~60 s): audit `Outbox/k-0831`.
+- **Desktop: save before closing** (k-0831, u-bq08; `src-tauri/src/close_guard.rs`,
+  `src/desktop/closeGuard.ts`, `components/editor/SaveBeforeClose.tsx`). Closing the window or ⌘Q
+  with unsaved edits holds the close and asks **Save changes to "…" before closing?** Save /
+  Don't Save / Cancel. Save waits for the write (`flushBeforeLeaving`, capped at 10 s; failed or
+  slow = stays open and says so), Don't Save marks the paper clean first (so the hide-save doesn't
+  write it) and closes, Cancel stays. Rules the code relies on:
+  - **Rust decides alone when nothing is unsaved.** The page reports `dirty` on each change
+    (`close_guard_set`), so a stuck or unloaded page never blocks a clean close.
+  - **A held close must be acknowledged within 3 s** (`close_guard_ack`) or the app closes anyway:
+    a hung page can't trap the teacher. After the ack, Rust waits for the answer.
+  - **⌘Q needs our own menu item on macOS.** Tauri 2.11's default menu Quit is muda's predefined
+    item, which sends `terminate:` straight to NSApplication; tao implements no
+    `applicationShouldTerminate:`, so neither `CloseRequested` nor a preventable `ExitRequested`
+    fires. `close_guard::app_menu` builds `Menu::default` with that one item swapped for "Quit Econ
+    Studio" (CmdOrCtrl+Q). Quit from the Dock's menu, logging out and shutting down still end the app
+    without asking (no hook); the hide-save has usually written by then.
+  - The window's own close (red button, ⌘W via Close Window, Alt+F4 / ✕ on Windows) is
+    `WindowEvent::CloseRequested`, held with `prevent_close`; the answer ends the app with
+    `app.exit(0)` (one window).
+- **A desktop paper's file is written whole or not at all** (`FileWorksheetStore`'s
+  `writeDocument`): `<id>.worksheet.json.tmp` then a rename over it, as the library files and
+  the sync base. In place, a quit between the truncate and the last byte left a file that no
+  longer opens. The temp name doesn't end in `.worksheet.json`, so no build's rebuild scan
+  reads it; `clear()` removes one a crash left. A refused rename writes in place, as before.
 - **The index is what the file list reads**, never the documents. `WorksheetSummary`
-  carries optional `questionCount`/`hasCover`; entries are validated **per row** — one
-  malformed summary must not empty the list.
+  carries optional `questionCount`/`hasCover`/`totalMarks` (all derived at save, a cache
+  of the document); entries are validated **per row** — one malformed summary must not
+  empty the list, and one malformed field shows nothing rather than a wrong figure.
 - **A row without `indexRev` ≥ 2 does not prove "paper"**: v0.5.0 writes no `kind`, even
   for a bank. `list()` reads such a row's kind from its document once and writes it back
   (`kindRepairs` in `summaries.ts`); a document that will not load keeps its row as is.
+- **A row without `indexRev` ≥ 3 does not prove "in no set"** (paper sets, k-0299): rows
+  record `set` and `paper` (Paper 1 / Paper 2, from `setRoleOf`) from revision 3, and every
+  older build — including 0.8.7 re-saving a member — writes revision 2 without them. The same
+  repair reads such a row's document once (`rowFacts`). The set itself lives **in each
+  member** (`Worksheet.paperSet`), never in the index, a folder or a set file: the index
+  copy is a cache, and a set is "the papers carrying this id", so nothing can dangle.
+- **A set's shared details are copied, never referenced** (step B, `model/setDetails.ts`):
+  the school and examination line are each paper's own cover text, tagged
+  `CoverLine.sharedAs`; date sat and classes its own `satOn`/`classes`. Set details writes
+  them to every member (one save each; the open paper through the editor, one undo step).
+  No token is resolved at render, so an older build prints what was last written. An
+  untagged (older) cover's lines are found only when they say what they are (the head line
+  the foot repeats, an exam-worded line); otherwise nothing is written there.
 - **A rename writes `worksheet.name`** (loads and re-saves), never `title` — see § *What
   a document is called is not what it prints*. It stays a field on the document because
   the index is derived from it, so patching the entry alone is undone by the next
@@ -3000,6 +3868,12 @@ in-flight values stay local; the store is called on pointer-up.
   `econ-worksheet-patterns-corrupt-<time>`; desktop: `worksheets/patterns.corrupt-<time>.json`),
   or not replaced at all; `clear()` leaves those copies. Desktop writes go through
   `patterns.json.tmp` and a rename.
+- **Sync** (`src/sync/`, `docs/design/sync-engine.md`; not wired in yet) mirrors the store to a
+  `SyncSource` (folder, cloud API, server): the store stays primary, a pure planner compares
+  local, remote and the last-synced base per document (hashes and revisions, never clocks), and
+  changed-on-both keeps both. It writes through `adopt()`, which may replace a newer build's
+  document but never with an older schema (`adoptRefused`), announced with `origin: 'sync'` so a
+  download is not uploaded back; `loadTrashed()` reads Trash. Sync state lives outside documents.
 - **Backup** (`storage/backup.ts`) is one zip of `.worksheet.json` entries plus
   `manifest.json`; Trash is left out. Restore parses every entry through `migrate`, skips
   and names bad ones, and **never overwrites**: an identical live id is skipped, any
@@ -3123,7 +3997,35 @@ intact but unreachable.
   anywhere); `answerKeyLayout`; a section's `answerCount`; a part-less question's own
   non-blank `answer` or `scheme` (the essay); an `importQuota` derived curve (v0.5 throws
   editing around an unknown derive kind). The 1→2 step is identity. Graphs follow the
-  same rule. A section's `targetMarks` alone, and bank and organising metadata (topics,
+  same rule. v3 = v2 + a stakeholder diagram or a data chart anywhere (`Diagram.stakeholder`, k-0469;
+  `Diagram.chart`, k-0474; 0.9.1 and older would print empty axes; `hasV3Diagram`); the 2→3
+  step is identity, and its frozen corpora are `v3-stakeholder.json` and `v3-chart.json`
+  (`scripts/emit-v3-stakeholder-corpus.test.ts`, `scripts/emit-v3-chart-corpus.test.ts`). v4 = v3 +
+  a stem figure grid anywhere (`FigureGridBlock`, k-0545; `hasFigureGrid`); the 3→4 step is
+  identity, its frozen corpus `v4-figure-grid.json` (`scripts/emit-v4-figure-grid-corpus.test.ts`).
+  Also v4 (k-0588, while no release had written 4): a flow chart with a dashed arrow, a loop,
+  the grid layout or a key with words (`hasV4Flow`; 0.10.1 and older draw them solid,
+  straight, in columns and without the key). Proven both ways against the releases' own
+  code by `scripts/flow-release-corpus.test.ts`, run inside checkouts of v0.8.7, v0.9.1,
+  v0.10.0 and v0.10.1: each wrote `flow-<tag>.json` + the SVG it drew (this build opens,
+  re-saves byte for byte and draws them the same) and recorded opening this build's
+  `v4-flow-figures.json` (read-only, all 114 words kept, every word drawn but the key's):
+  `src/model/flowCompat.test.ts`.
+  Also v4 (u-0c5q, still before any release wrote 4): a model answer holding more than its
+  text and one diagram (`answerBlocks`; `hasAnswerBlocks`): every build before it reads
+  `answer` and `answerDiagram` only, so it opens such a paper read-only with the answers'
+  text still showing (proven in a real 0.10.1 by `scripts/answer-blocks-verify.mjs --old`);
+  its frozen corpus is `v4-answer-blocks.json` (`scripts/emit-v4-answer-blocks-corpus.test.ts`).
+  An answer of text and one diagram keeps the old shape (`withAnswerBlocks`, and
+  `serializeWorksheet` for one built around it), so it never raises the mark;
+  `src/test/legacyAnswer/` holds what the build before answer blocks printed for an
+  old-shape paper, and this build must print it byte for byte.
+  **A new block kind needs a picture for older builds**: 0.10.x and older draw any block kind
+  they do not know as an image (reading `src`, `altText`, `widthPx`, `heightPx`), and a block
+  without those stopped the page from loading. So a stored grid carries a small "made in a
+  newer version, update" picture (`src/model/figureGridFallback.ts`, added by
+  `serializeWorksheet`); proven in a real 0.10.0 by `scripts/figure-grid-verify.mjs --old`.
+  A section's `targetMarks` alone, a paragraph's `tabStops` (an older build prints the words on the default grid), and bank and organising metadata (topics,
   題型, `tagsAt`, lineage, part roots, `kind`, `classes`, `satOn`, `bankHidden`), stay at
   1: v0.5.0 keeps them and prints the same. v0.4–0.5 open a v2 file read-only (export stays possible there);
   v0.2–0.3 have no guard and open it editable, keeping the fields and the mark.
@@ -3154,17 +4056,43 @@ intact but unreachable.
   CSS backends spell the pair through `cssFontFamilies` (`src/model/fonts.ts`), which may
   append browser stand-ins after the East-Asian face; they never reach the `.docx`.
 
+### The anonymised copy (`src/feedback/anonymise.ts`)
+
+Send feedback can attach a copy of the open document with its content replaced (k-0180),
+so a layout bug can be reproduced without the teacher's wording ever leaving the device.
+
+- **Deny by default.** Every string is scrambled unless its key is in `KEPT_KEYS` (ids and
+  references, enums, colours, font names). A new field is never leaked, only scrambled; the
+  type census in `anonymise.test.ts` reads `types.ts` and fails until it is classified, and
+  an enum left out of `KEPT_KEYS` fails it too (it would scramble into a value no build reads).
+- **Same layout.** A character becomes a random one of its kind and width class (letters by
+  Times width, digits, a common Chinese character); spaces, punctuation and typed markers
+  stay. A text whose two sides read the same stays so (bilingual prints it once). Pictures
+  become noise PNGs of the same pixel size and about the same bytes. The copy's render IR
+  and `.docx` equal the original's with text replaced by its length.
+- **Random per copy, never in place.** The CSPRNG, and a word or number that comes out as
+  it went in is drawn again.
+- **The preview is the file.** The copy is serialised once (`makeAnonymisedCopy`); the
+  preview renders that text parsed back, and Save writes that text. The preview is the
+  measure-only `Preview` under `.paper-view [data-sheet-stack]`, which shares the print
+  preview's CSS rules, mounted after the dialog's entrance: the paginator measures in
+  screen pixels, and a panel still scaling in would pack the sheets loose for good.
+
 ---
 
 ## Deployment
 
 ```
-Vercel (or any static host): Next.js build → fully prerendered. No API routes, DB, or server runtime.
+Web:      Next.js build → fully prerendered static `out/` (never deployed to Vercel, AGENTS.md). No API routes, DB, or server runtime.
 Desktop:  the same `out/` wrapped by Tauri 2 → signed .dmg (macOS arm64 + x64) and .exe (Windows x64).
 Browser:  .docx via JSZip client-side · localStorage autosave · file up/download · PDF via window.print() · optional AI translation: `fetch` from `src/ai/http.ts` straight to the teacher's chosen provider
 ```
 
-Nothing in `src/` reads `process.env` or the filesystem at runtime. New on-page chrome
+Nothing in `src/` reads `process.env` or the filesystem at runtime. Two build-time
+constants are inlined by Next when it builds, so a build carries them and nothing reads them
+later: `NODE_ENV` (`whatsNew/notes.ts:SHOW_UNRELEASED`) and `NEXT_PUBLIC_RELEASE_BUILD`
+(`platform/buildChannel.ts:RELEASE_BUILD`, `1` only in the Release workflow, so a feature
+built but not shipped can hide itself in a release and nowhere else). New on-page chrome
 needs `data-print-hide`, or it appears in the PDF.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every PR and push to
@@ -3172,6 +4100,45 @@ CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every PR and 
 draft GitHub Release; `desktop-preview.yml` builds unsigned installers on demand (or on a
 PR labelled `desktop-preview`) so a version can be tried before it is tagged. The release
 steps and the secrets are in [`RELEASING.md`](./RELEASING.md).
+
+---
+
+## Export origin metadata
+
+Every exported file says, in its own metadata only, that it came from this app (k-0558,
+user u-kioy: "the hidden data in the file not a watermark or text that is visible"):
+app name, version, export time (UTC, to the second) and the worksheet's `originId`.
+
+- **The id** (`Worksheet.originId`, `model/origin.ts`) is a random UUID v4, optional, in
+  `KNOWN_KEYS`. It is minted at the document's first editor save (`forSave`, which every
+  editor save goes through: autosave, Save now, the flush on leaving, before a restart) or
+  first export (`ensureOrigin`, which also marks the document dirty so autosave stores it),
+  and written outside history: every undo snapshot gets it too, so ⌘Z never takes it away.
+  **Opening never mints**: a load is not an edit, and the opened value stays the stored
+  one. A duplicate (`duplicateWorksheet`, `duplicateSetPapers`) drops it and gets its own;
+  a restore keeps it. A paper not open (a set's other paper, a key's "Also include") is
+  given one and saved by `components/editor/exportOrigin.ts:withOrigins`, `updatedAt`
+  untouched. A newer build's file is never written: its exports carry an id for the session.
+  Feedback's anonymised copy drops it (it would tie a report to the teacher's files).
+- **Anonymous by construction.** Only those four values; nothing from Settings, the
+  account, a licence, the machine or a path. Nothing on the page and nothing in the page's
+  text layer (copy, search and screen readers read that).
+- **`.docx` / `.xlsx`**: `docProps/app.xml` `Application` + `AppVersion` (`XX.YYYY`, so
+  0.10.0 is `00.1000`), and `docProps/custom.xml` with `DSEconApp`, `DSEconVersion`,
+  `DSEconExported`, `DSEconDocId` (content type override and root relationship beside it).
+  `buildParts` and both key builders always stamp; a combined key carries its first paper's id.
+- **PDF (desktop)**: `print_to_pdf` writes the engine's PDF, then `savePdf` reads it back and
+  **appends** an incremental update (`export/origin/pdf.ts:pdfOriginUpdate`): a new Info
+  dictionary (Title, Creator, Producer, dates, the `DSEcon…` keys), an XMP stream
+  (`pdf:Producer`, `xmp:CreatorTool`, `xmpMM:DocumentID uuid:…`, the `dsecon:` fields) and the
+  catalog pointing at it, then a cross-reference section in the file's own form (table or
+  stream). The engine's bytes are never rewritten, so a failed write cannot cost the PDF; a
+  file that cannot be stamped (encrypted, unreadable trailer) is left as written. Covers the
+  paper, the key, Whole set and the coverage report (`printJob.tsx:jobStamp`).
+- **Not covered**: a PDF from a print dialog (the web's `window.print()`, the desktop's
+  fallback when `print_to_pdf` fails) — the browser or OS writes that file. CSV has nowhere
+  but its cells. The worksheet `.json` carries `originId` as part of the document.
+- **Reading it back**: `scripts/origin.mjs` (pdf.js for PDFs, JSZip for packages).
 
 ---
 
@@ -3266,27 +4233,29 @@ release body and English What's new read exactly as the English alone would.
 **The start screen renders only after hydration** (`EditorHost`): it reads the platform
 and `localStorage` while rendering, which the web-built prerender cannot match.
 
-**`dragDropEnabled` stays on (the default).** Wry then answers every native drag itself
-(`tauri-runtime-wry` returns `true` from its handler), so WebKit/WebView2 deliver no
-HTML5 drag events — neither in-page drags nor files from Finder/Explorer, which arrive
-only as Tauri's `DragDrop` event. In-page drags therefore use pointer events (§The file
-dashboard). Turning it off would lose the native event (real paths, the fs scope grant
-below) and put file drops back on HTML5, to be re-verified on WebKit and WebView2.
+**`dragDropEnabled` is off** (`src-tauri/tauri.conf.json`, k-0182; `src/test/desktopDragDrop.test.ts`
+keeps it off). On, which is Tauri's default, `tauri-runtime-wry` answers every native drag itself
+(its handler returns `true` for files and in-page drags alike), and wry's macOS web view then never
+passes the drag on to WebKit (`wkwebview/drag_drop.rs`: `false` means "invoke the OS default"), nor
+does WebView2 on Windows. No `dragenter`, `dragover` or `drop` reached the page, so the Content
+outline, the grip on the page and the page thumbnails did nothing in the app (seen in 0.8.4 and in
+`npm run desktop:dev`) while working in a browser. Off, wry's handler is `|_| false`, WebKit and WebView2 behave as in a
+browser, and a file from Finder or Explorer arrives as an ordinary HTML5 `drop` with `File`s. What
+it costs: the shell's native event, with real paths and the fs-scope grant it carried (nothing needed
+either), and a stray file now navigates the webview to it unless the page cancels the drop.
+`platform/fileDropGuard.ts` does, once, on `window` (`EditorHost`): a file nobody took is cancelled
+and shown as not allowed; a drag a component already took, and any drag without files, are left alone.
 
-**File drops on desktop** (`listenForFileDrops` in `platform/index.ts`) are subscribed
-only while the start screen is mounted — the editor handles no file drop on either
-platform, so the desktop editor ignores one. `enter`/`over`
-show the same overlay as the web (`enter` has the paths, so an unusable drag says so
-before it lands), `drop` builds the same `Dropped` list the web `drop` does and goes
-through one `handleDrop` → `start/fileDrop.ts:planDrop`. **No fs grant or Rust command
-was added:** `tauri-plugin-fs` adds every dropped path to its runtime scope on
-`WindowEvent::DragDrop` (as the dialog plugin does for a picked path), and the capability
-already allows `read_file`/`stat` commands, so `readDroppedFile` reads it; it refuses a
-non-file or anything over 20 MB unread.
-The screen subscribes through `subscribeToFileDrops`, whose cleanup also stops a listen
-still in flight. Every unlisten goes through `unlistenSafely`: Tauri registers a listener's
-page half by an eval that can land after `listen` resolves, and an unlisten before then
-rejects and leaves it live, so it retries briefly and never rejects.
+**File drops on desktop** are the page's own `drop` event, as on the web. The start screen takes a
+`.json`, `.zip`, Word, PDF or picture file anywhere on it (`handleDrop` →
+`start/fileDrop.ts:planDrop`, with the web's overlay), the feedback dialog takes a screenshot, and
+the import review takes its own. The editor takes none and ignores one, as on the web.
+The helpers the shell's native events fed (`listenForFileDrops`, `subscribeToFileDrops`,
+`readDroppedFile`) were removed once nothing subscribed (k-0263); the test above fails on any
+code that listens for `tauri://drag-*` again. Every Tauri unlisten still goes through
+`unlistenSafely` (also the library watchers'): a listener's page half registers by an eval that can land
+after `listen` resolves, and an unlisten before then rejects and leaves it live, so it retries briefly
+and never rejects.
 
 **Printing.** Export → PDF writes the file through the app's one command,
 `print_to_pdf(path, widthPt, heightPt, landscape, pages)` (`src-tauri/src/pdf/`, declared
@@ -3308,8 +4277,77 @@ The print sheet stays as the fallback, and needs `core:webview:allow-print`: on 
 shell replaces `window.print` with an async `plugin:webview|print` call that opens it.
 It resolves as the sheet opens; `afterprint` still fires when it closes.
 
-**`app.security.csp` stays `null`.** Next's static export inlines its bootstrap scripts;
-any CSP without `'unsafe-inline'` blanks the app. Tightening it means nonced scripts first.
+**Offline OCR** (`src-tauri/src/ocr/`) is PP-OCRv6 small (detection + recognition, chosen in
+`docs/research/2026-10-ocr-survey.md`) on ONNX Runtime 1.22.0 through `ort` 2.0.0-rc.10,
+**linked statically**: no dylib in the bundle to sign. Two commands, granted as
+`allow-ocr-status` / `allow-ocr-image`:
+- `ocr_status` → `{ available, engine, version }`; it never loads the models.
+- `ocr_image`: raw body = PNG/JPEG bytes, header `x-ocr-max-side` (default 2400) →
+  `{ width, height, lines: [{ text, score, box, angle? }], ms }`. Boxes are clockwise from
+  the top-left in the decoded image's pixels (EXIF-rotated), even when the page was read
+  scaled down; `angle` is the reading direction (−90: bottom-to-top margin text). Errors
+  start `decode:`, `model:` or `internal:`. The models load once, lazily, into managed
+  state; pages run one at a time on the blocking pool. On macOS each page holds a
+  user-initiated `NSProcessInfo` activity, so App Nap does not slow a read behind another
+  app (~4× per page).
+
+Detection runs at ≤960 px (the trial's best settings, `ocr/detect.rs`); lines are cut from
+the full page and recognised 4 at a time. Models are bundle resources (`ocr/`): `build.rs`
+downloads the two `.onnx` files, pinned by Hugging Face revision and SHA-256, into
+`src-tauri/resources/ocr/` (gitignored beside the committed `rec_dict.txt`, `NOTICE.txt`).
+ONNX Runtime is pyke's static build (1.22.0: the last with an Intel-Mac archive). CI and
+releases vendor it per target with `scripts/fetch-onnxruntime.mjs` → `ORT_LIB_LOCATION`;
+local builds fall back to `ort`'s `download-binaries` (same file and hash). The Windows
+archive carries DirectML: `build.rs` links its system libraries and delay-loads their DLLs.
+
+**Your AI app (local MCP, k-0759; develop builds only, `src/mcp/flag.ts:MCP_ENABLED`).** The
+teacher's own AI app (Claude Desktop or Code, Antigravity, Codex) launches this binary with
+`--mcp` (`src-tauri/src/main.rs`, before Tauri starts): `mcp/bridge.rs` speaks MCP over stdio and
+carries each tool call to the running window over a Unix socket in a 0700 folder under app data
+(a per-user named pipe on Windows), presenting the token the window's relay wrote when the
+Settings switch started it (`mcp/relay.rs`). **No TCP port, not even loopback**: a browser tab
+cannot reach it, and nothing listens until the teacher turns the switch on. Rust carries lines
+only; the tools run in the page against the editor store (`src/mcp/`), so the document's rules
+stay in one place: each write is one `commit` (one ⌘Z) with a notice and Undo, a read-only paper
+or a stale read is refused, no tool takes a path. A kept coverage check is the one write outside
+⌘Z (kept checks never are undo steps); its notice's Undo deletes it. **One-click Connect** writes
+the `econ-studio` entry into one of three fixed config files chosen in Rust by app name
+(`mcp/connect.rs`), text-level so nothing else in the file moves (`mcp/config.rs`), after copying
+it to `<file>.econ-studio.bak`, and never edits a file it cannot parse. **The teacher never has
+to open a paper** (u-i01z): `list_worksheets`, `open_worksheet` and `create_worksheet` use the home
+page's own list, open and create (`ToolContext.library` from `src/app/EditorHost.tsx`), so a paper
+the AI opens is opened as a click would (the one left is saved first) and edits stay ⌘Z steps;
+any paper tool's `worksheet_id` opens that paper first. A closed app is started by the bridge, with
+its window, only while the switch is on (a `launch-ok` marker the switch writes and removes; it
+is the switch's record, read back at launch by `mcp_switch`, since WKWebView's localStorage can
+lose a change made just before quitting, u-fs32) and
+only when no copy holds the presence lock (`app.lock`, held for the app's whole run), so never a
+second window (`mcp/presence.rs`); `tools/list` never starts it. Files on disk are never edited
+without the editor. The design, clients and the hand test: `docs/design/local-mcp.md`.
+
+**The desktop CSP** (`app.security.csp`, k-0807) is what keeps an injected payload from
+running: paper content reaches the page through ~20 `innerHTML` / `dangerouslySetInnerHTML`
+sites (SVG previews, page thumbnails, the bank's sheets), and the window may call
+`secret_get`. `script-src` is `'self'` only: no `'unsafe-inline'`, no `'unsafe-eval'`, no
+remote host. Next's inline bootstrap scripts still run because Tauri, at build time, adds the
+sha256 of every inline `<script>` in each HTML file and of every `.js` file in `out/` to
+`script-src` (tauri-codegen `embedded_assets.rs`, `context.rs`); adding `'unsafe-inline'` would
+gain nothing and lose the protection. `style-src` keeps `'unsafe-inline'` (React `style`
+props, the SVG markup's `style` attributes, Next's `<style>`), so
+`dangerousDisableAssetCspModification: ["style-src"]` stops Tauri from adding a style nonce:
+a nonce would make the browser ignore `'unsafe-inline'`. `connect-src` and `img-src` allow
+any `https:` plus `http://localhost:*` / `http://127.0.0.1:*`, because a teacher types their
+own AI endpoint, Ollama address, past-paper source or Mentor test origin, and the settings
+validators accept exactly https anywhere or http on localhost (`src/ai/providers.ts` custom,
+`src/pastpapers/config.ts`, `src/ai/mentorOrigin.ts`; `http://[::1]` can't be written in a
+CSP, so a bank source on `[::1]` is refused). `ipc: http://ipc.localhost` is Tauri's own IPC.
+`object-src`, `frame-src` and `form-action` are `'none'`. Tauri sends the header on HTML
+responses only and only in a built app: `npm run desktop:dev` loads `localhost:3000` without
+it, so a policy breakage shows only in a build. Check one without a Mac: `npm run build &&
+node scripts/csp-verify.mjs` (WebKit + Chromium against `scripts/csp-serve.mjs`, which
+rebuilds Tauri's header and reports what is blocked). A new kind of load (a CDN font, a
+remote script, an iframe, `eval` in a new dependency) needs the policy changed here and in
+`src-tauri/tauri.conf.json`, or it is silently blocked in the desktop app.
 
 **Version** is `package.json`, synced into `tauri.conf.json` and `Cargo.toml` by
 `scripts/sync-version.mjs` on `npm version`. **Signing**: macOS is Developer ID + notarised

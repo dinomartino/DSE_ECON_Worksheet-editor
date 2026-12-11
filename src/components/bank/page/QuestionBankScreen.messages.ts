@@ -1,4 +1,5 @@
 import { defineMessages } from '@/i18n/catalogue';
+import { spaced } from '@/i18n/spacing';
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -49,8 +50,8 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
   },
   bulkModes: { en: 'How to set topics', zh: '設定課題的方式' },
   bulkPatternNote: {
-    en: 'To set a 題型, select questions of one type (MCQ or LQ) only. You can still clear one.',
-    zh: '如要設定題型，請只選取同一類型（MCQ 或 LQ）的題目。你仍可清除題型。',
+    en: 'To set a 題型, select questions of one question type (MCQ or LQ) only. You can still clear one.',
+    zh: '如要設定題型，請只選取同一題目類型（MCQ 或 LQ）的題目。你仍可清除題型。',
   },
 
   // Edit topics and tag as you go
@@ -69,7 +70,7 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
     en: (title: string, number: string) => `Saved into “${title}”${number}.`,
     zh: (title: string, number: string) => `會儲存到「${title}」${number}。`,
   },
-  tagTitleParts: { en: (name: string) => `Topics for ${name}`, zh: (name: string) => `${name}的課題` },
+  tagTitleParts: { en: (name: string) => `Topics for ${name}`, zh: (name: string) => spaced`${name}的課題` },
   tagTitle: { en: 'Topics for this question', zh: '這條題目的課題' },
   tagDescOne: {
     en: 'Tick every topic it tests. Saving moves on to the next question.',
@@ -79,12 +80,12 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
     en: 'Tick every topic it tests. They go on every part.',
     zh: '剔選它考核的所有課題。課題會套用到每個分題。',
   },
-  tagDescPart: { en: (name: string) => `Tick every topic ${name} tests.`, zh: (name: string) => `剔選${name}考核的所有課題。` },
+  tagDescPart: { en: (name: string) => `Tick every topic ${name} tests.`, zh: (name: string) => spaced`剔選${name}考核的所有課題。` },
   done: { en: 'Done', zh: '完成' },
   saveNext: { en: 'Save and next', zh: '儲存並下一條' },
   tagSaved: {
     en: (short: string, where: string) => `“${short}” tagged ${where}`,
-    zh: (short: string, where: string) => `「${short}」已標記為${where}`,
+    zh: (short: string, where: string) => spaced`「${short}」已標記為${where}`,
   },
   questionFallback: { en: 'Question', zh: '題目' },
   semi: { en: '; ', zh: '；' },
@@ -95,16 +96,24 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
   topicsBack: { en: 'Topics', zh: '課題' },
   bankTitle: { en: 'Question bank 題庫', zh: '題庫' },
   untagged: { en: 'Untagged', zh: '未標記' },
+  pickTitle: { en: 'Pick the topic', zh: '選定課題' },
   leftBefore: { en: '', zh: '尚餘 ' },
   leftAfter: { en: ' left', zh: ' 條' },
-  patternsTitle: { en: '題型 Patterns', zh: '題型' },
+  bankBack: { en: 'Question bank', zh: '題庫' },
+  patternsTitle: { en: '題型 map', zh: '題型一覽' },
+  patternsBack: { en: '題型 map', zh: '題型一覽' },
+  sortTitle: { en: (code: string, name: string) => `Sort ${code} · ${name}`, zh: (code: string, name: string) => `分類 ${code} · ${name}` },
+  patternsButton: { en: '題型', zh: '題型' },
   searchResults: { en: 'Search results', zh: '搜尋結果' },
   allQuestionsTitle: { en: 'All questions', zh: '全部題目' },
   tagHint: { en: 'Tag a question, the next one appears', zh: '標記一條題目，下一條便會出現' },
   searchLabel: { en: 'Search questions', zh: '搜尋題目' },
-  searchIn: { en: (topic: string) => `Search in ${topic}`, zh: (topic: string) => `在${topic}中搜尋` },
+  searchIn: { en: (topic: string) => `Search in ${topic}`, zh: (topic: string) => spaced`在${topic}中搜尋` },
   searchAll: { en: 'Search every question 搜尋全部題目', zh: '搜尋全部題目' },
-  patternsButtonTitle: { en: 'Define, rename, merge or delete your 題型', zh: '定義、重新命名、合併或刪除你的題型' },
+  patternsButtonTitle: {
+    en: 'Your 題型 (question patterns): the kinds of question you set in each sub-topic',
+    zh: '你的題型：你在每個子課題下設定的題目種類',
+  },
   reading: {
     en: (done: number, total: number) => `Reading your worksheets · ${done} of ${total}`,
     zh: (done: number, total: number) => `正在讀取你的工作紙 · ${done} / ${total}`,
@@ -152,6 +161,10 @@ export const BANK_SCREEN_MESSAGES = defineMessages({
   },
   patternAdded: { en: (name: string) => `Added 題型 “${name}”.`, zh: (name: string) => `已新增題型「${name}」。` },
   patternRenamed: { en: (name: string) => `Renamed to “${name}”.`, zh: (name: string) => `已重新命名為「${name}」。` },
+  patternRetyped: {
+    en: (name: string, kind: string) => `“${name}” is now for ${kind} questions.`,
+    zh: (name: string, kind: string) => `「${name}」現只收 ${kind} 題目。`,
+  },
   patternMerged: { en: (name: string) => `Merged into “${name}”.`, zh: (name: string) => `已合併到「${name}」。` },
   patternDeleted: { en: (name: string) => `Deleted 題型 “${name}”.`, zh: (name: string) => `已刪除題型「${name}」。` },
 });

@@ -4,9 +4,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, GroupHeader, IconButton, Segmented } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
 import { addTopics, atSlot, freeTags, inheritAtSlot, matchEdit, wholeQuestion, type StateEdit } from '@/library/tagWrites';
-import { freeTagIssue, tagText } from '@/model/patterns';
+import { freeTagIssue } from '@/model/patterns';
 import { effectiveSlotTags, isTopicalTag, questionTagSlots, slotRef, type SlotState, type TagState } from '@/model/tagSlots';
-import { topicHeading, topicOf } from '@/model/topics';
+import { topicNamesFor, topicOf } from '@/model/topics';
+import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, viewCodesOf, viewTopicOf } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import type { Question } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { CURRENT_ATTR } from './panelTarget';
@@ -14,6 +17,7 @@ import { useMessages, useUiLanguage } from '@/i18n/language';
 import { PART_TOPICS_MESSAGES } from './TopicRow.messages';
 import { freeTagMessage, TopicPicker, TopicRow } from './TopicRow';
 import { partTopicLines, questionFreeTags, topicMode, topicsWithPatterns, type TopicFocus } from './partTopicView';
+import { isImeKeydown } from '@/components/ui/ime';
 
 /**
  * The Edit panel's Topic row on a question tagged per part (§ part-tags.md F1). The page's
@@ -25,13 +29,11 @@ import { partTopicLines, questionFreeTags, topicMode, topicsWithPatterns, type T
 export function PartTopics({
   question,
   shown,
-  note,
   onEdit,
 }: {
   question: Question;
   /** The question's tag state as the editor shows it (`useShownTagState`). */
   shown: TagState;
-  note?: string;
   onEdit: (edit: StateEdit) => void;
 }) {
   const m = useMessages(PART_TOPICS_MESSAGES);
@@ -71,7 +73,7 @@ export function PartTopics({
     const wholeLink = <QuietLink onClick={() => setFocus('question')}>{m.wholeQuestion}</QuietLink>;
 
     if (mode.kind === 'question') {
-      return <WholeQuestionTopics shown={shown} note={note} onEdit={onEdit} onPick={(key) => setFocus({ key })} />;
+      return <WholeQuestionTopics shown={shown} scheme={schemeFor(question.type)} onEdit={onEdit} onPick={(key) => setFocus({ key })} />;
     }
 
     const slot = slotOf(mode.key);
@@ -89,7 +91,7 @@ export function PartTopics({
           title={m.topicsFor(slot.label)}
           tags={tags}
           typeId={question.type}
-          note={note}
+         
           noFreeTag={noFreeTag}
           empty={m.noTopicDot}
           onChange={setTags}
@@ -116,7 +118,7 @@ export function PartTopics({
         tags={tags}
         parentTags={topicsOf(parent.key)}
         typeId={question.type}
-        note={note}
+       
         noFreeTag={noFreeTag}
         wholeLink={wholeLink}
         onSetTags={setTags}
@@ -176,7 +178,6 @@ function SubPartTopics({
   tags,
   parentTags,
   typeId,
-  note,
   noFreeTag,
   wholeLink,
   onSetTags,
@@ -187,7 +188,6 @@ function SubPartTopics({
   tags: string[];
   parentTags: string[];
   typeId: string;
-  note?: string;
   noFreeTag: string;
   wholeLink: ReactNode;
   onSetTags: (tags: string[] | undefined) => void;
@@ -222,7 +222,7 @@ function SubPartTopics({
         title={m.topicsFor(slot.label)}
         tags={tags}
         typeId={typeId}
-        note={note}
+       
         noFreeTag={noFreeTag}
         empty={m.noTopicDot}
         startOpen={!own}
@@ -245,38 +245,33 @@ function SubPartTopics({
       <GroupHeader title={m.topicsFor(slot.label)} hint={m.hintNeverPrinted} />
       <div className="-ml-2.5">{toggle}</div>
       {parentTags.length > 0 ? (
-        <TopicLines tags={parentTags} />
+        <TopicLines tags={parentTags} scheme={schemeFor(typeId)} />
       ) : (
         <p className="text-[11px] text-ink-subtle">{m.parentNoTopic(parent.label)}</p>
       )}
       <p className="text-[11px] text-ink-subtle">{wholeLink}</p>
-      {note && (
-        <p role="status" className="animate-fade-in text-[11px] text-ink-subtle">
-          {note}
-        </p>
-      )}
     </div>
   );
 }
 
-/** Topics as read-only lines: "C Law of demand 需求定律 · 題型 Price ceiling". */
-function TopicLines({ tags }: { tags: string[] }) {
-  const zh = useUiLanguage() === 'zh-HK';
+/** Topics as read-only lines: "C Law of demand 需求定律 · 題型 Price ceiling", in the question's list (k-0841). */
+function TopicLines({ tags, scheme }: { tags: string[]; scheme: TopicSchemeId }) {
+  const names = topicNamesFor(useViewLanguage(), 'wide');
   return (
     <ul className="space-y-0.5">
-      {topicsWithPatterns(tags).map(({ topic, pattern }) => {
-        const known = topicOf(topic);
+      {topicsWithPatterns(tags, scheme).map(({ topic, pattern }) => {
+        const known = viewTopicOf(topic, scheme);
         return (
-          <li key={topic} className="truncate text-xs text-ink-muted" title={topicHeading(topic, zh ? 'zh' : 'both')}>
+          <li key={topic} className="truncate text-xs text-ink-muted" title={topicHeading(topic, names, scheme)}>
             {known ? (
               <>
                 <span className="tabular-nums text-ink-subtle">{known.parent ?? known.code}</span>{' '}
-                {zh ? (
-                  known.zh
-                ) : (
+                {names === 'both' ? (
                   <>
                     {known.en} <span className="text-ink-subtle">{known.zh}</span>
                   </>
+                ) : (
+                  topicDisplay(topic, names, scheme)
                 )}
               </>
             ) : (
@@ -296,22 +291,25 @@ function TopicLines({ tags }: { tags: string[] }) {
  */
 function WholeQuestionTopics({
   shown,
-  note,
+  scheme,
   onEdit,
   onPick,
 }: {
   shown: TagState;
-  note?: string;
+  /** The question's list (k-0841): a long question's LQ topics. */
+  scheme: TopicSchemeId;
   onEdit: (edit: StateEdit) => void;
   onPick: (key: string) => void;
 }) {
   const m = useMessages(PART_TOPICS_MESSAGES);
-  const names = useUiLanguage() === 'zh-HK' ? 'zh' : 'en';
+  const view = useViewLanguage();
+  const names = topicNamesFor(view);
   const [open, setOpen] = useState(false);
   const lines = partTopicLines(shown);
   const effective = effectiveSlotTags(shown);
   const leaves = shown.slots.filter((slot) => slot.leaf);
-  const everyPartHas = (code: string) => leaves.length > 0 && leaves.every((slot) => (effective.get(slot.key) ?? []).includes(code));
+  const everyPartHas = (code: string) =>
+    leaves.length > 0 && leaves.every((slot) => viewCodesOf(effective.get(slot.key) ?? [], scheme).includes(code) || (effective.get(slot.key) ?? []).includes(code));
   const fromQuestion = lines.some((line) => line.from === 'question');
 
   return (
@@ -338,11 +336,11 @@ function WholeQuestionTopics({
             >
               <span className="w-8 shrink-0 font-semibold tabular-nums text-ink-muted">{line.label}</span>
               {line.tags.length > 0 ? (
-                <span className="min-w-0 flex-1 truncate text-ink-muted" title={line.tags.map((tag) => topicHeading(tag, names === 'zh' ? 'zh' : 'both')).join('\n')}>
-                  {topicsWithPatterns(line.tags).map(({ topic, pattern }, index) => (
+                <span className="min-w-0 flex-1 truncate text-ink-muted" title={topicsWithPatterns(line.tags, scheme).map(({ topic }) => topicHeading(topic, topicNamesFor(view, 'wide'), scheme)).join('\n')}>
+                  {topicsWithPatterns(line.tags, scheme).map(({ topic, pattern }, index) => (
                     <span key={topic}>
                       {index > 0 && ' · '}
-                      {tagText(topic, names)}
+                      {topicDisplay(topic, names, scheme)}
                       {pattern && <span className="text-ink-subtle"> · 題型 {pattern}</span>}
                     </span>
                   ))}
@@ -360,6 +358,7 @@ function WholeQuestionTopics({
       </p>
       {open && (
         <TopicPicker
+          scheme={scheme}
           isChosen={everyPartHas}
           onPick={(code) => onEdit(wholeQuestion(addTopics([code])))}
           noFreeTag={m.topicsOnlyEvery}
@@ -367,11 +366,6 @@ function WholeQuestionTopics({
         />
       )}
       <FreeTagsLine tags={questionFreeTags(shown)} onEdit={onEdit} />
-      {note && (
-        <p role="status" className="animate-fade-in text-[11px] text-ink-subtle">
-          {note}
-        </p>
-      )}
     </div>
   );
 }
@@ -427,6 +421,7 @@ function FreeTagsLine({ tags, onEdit }: { tags: string[]; onEdit: (edit: StateEd
             if (!text.trim()) setTyping(false);
           }}
           onKeyDown={(event) => {
+            if (isImeKeydown(event.nativeEvent)) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               add();

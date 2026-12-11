@@ -9,6 +9,7 @@ import { isAiError, type AiAction, type AiErrorInfo, type AiErrorKind, type Prov
 
 const FATAL: ReadonlySet<AiErrorKind> = new Set([
   'notConfigured', 'region', 'badKey', 'keyBlocked', 'quota', 'billing', 'model', 'policy',
+  'signedOut', 'noCredits', 'monthlyCap', 'serviceDown',
 ]);
 
 const ACTIONS: Record<AiErrorKind, AiAction[]> = {
@@ -29,6 +30,10 @@ const ACTIONS: Record<AiErrorKind, AiAction[]> = {
   safety: [],
   truncated: [],
   badOutput: [],
+  signedOut: ['signIn'],
+  noCredits: ['buyCredits', 'useOwnKey'],
+  monthlyCap: ['useOwnKey'],
+  serviceDown: ['retry', 'useOwnKey'],
 };
 
 export interface ErrorContext {
@@ -40,7 +45,29 @@ export interface ErrorContext {
   key?: string | null;
   model?: string;
   host?: string;
+  /** Mentor's own error (`CONTRACT.md` §5): its code, and the credits it charged / left when it says. */
+  relay?: RelayError;
 }
+
+export interface RelayError { code: string; charged?: number; balance?: number }
+
+/** Mentor's `{ error, charged?, balance? }`, or undefined for any other body. */
+export function relayErrorOf(body: unknown): RelayError | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const b = body as { error?: unknown; charged?: unknown; balance?: unknown };
+  if (typeof b.error !== 'string') return undefined;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  return { code: b.error, ...(n(b.charged) !== undefined ? { charged: n(b.charged) } : {}), ...(n(b.balance) !== undefined ? { balance: n(b.balance) } : {}) };
+}
+
+/** "41" · "<1": the credits a stopped call used, for the deadline message. */
+export const usedCredits = (n: number) => (n < 1 ? '<1' : String(Math.round(n)));
+
+/** Mentor stopped the call at its ~270 s limit (CONTRACT v1.3): charged for what it used. */
+export const mentorDeadlineMessage = (charged?: number) =>
+  charged === undefined
+    ? 'This took too long and DSEcon Mentor stopped it; the credits it used were charged. Try a smaller job.'
+    : `This took too long and DSEcon Mentor stopped it; ${usedCredits(charged)} credits were used. Try a smaller job.`;
 
 /** Gemini refuses Hong Kong per request, so the fix is a VPN kept on, not a new key. */
 export const GEMINI_REGION_MESSAGE = "Gemini can't be reached from your location. Turn on a VPN and try again.";
@@ -67,6 +94,7 @@ function messageFor(kind: AiErrorKind, provider: ProviderId, ctx: ErrorContext):
       return base;
     }
     case 'quota':
+      if (provider === 'mentor') return 'Too many AI requests at once. Wait a minute and try again.';
       return provider === 'gemini'
         ? `${p}'s limit was reached. Daily limits reset at midnight Pacific time (3 pm or 4 pm in Hong Kong).`
         : `${p}'s limit was reached.`;
@@ -79,10 +107,15 @@ function messageFor(kind: AiErrorKind, provider: ProviderId, ctx: ErrorContext):
     case 'policy':
       return 'No model matches the privacy setting (no data collection).';
     case 'badRequest':
+      if (provider === 'mentor') return "DSEcon Mentor couldn't use this request: it may be too big (fewer or smaller pictures), or Econ Studio needs an update.";
       return `${p} couldn't read the request.`;
     case 'server':
+      if (provider === 'mentor' && ctx.relay?.code === 'duplicate_request') return 'This job was already sent once, and its answer didn’t arrive. Try again to send it afresh.';
+      if (provider === 'mentor' && ctx.relay?.code === 'limits_unavailable') return 'DSEcon Mentor is having trouble. No credits were used. Try again in a minute.';
+      if (provider === 'mentor') return "Google's AI didn't answer through DSEcon Mentor. No credits were used. Try again.";
       return `${p} is having trouble right now.`;
     case 'timeout':
+      if (provider === 'mentor' && ctx.relay?.code === 'deadline') return mentorDeadlineMessage(ctx.relay.charged);
       return `${p} took too long to answer.`;
     case 'cancelled':
       return 'Stopped.';
@@ -92,6 +125,15 @@ function messageFor(kind: AiErrorKind, provider: ProviderId, ctx: ErrorContext):
       return "Couldn't translate this text safely (the answer was cut off).";
     case 'badOutput':
       return "Couldn't translate this text safely (the answer wasn't readable).";
+    case 'signedOut':
+      return 'You are signed out of DSEcon Mentor. Sign in again in Settings → AI.';
+    case 'noCredits':
+      if ((ctx.relay?.balance ?? 0) < 0) return 'Your credit balance is below zero after a refund or dispute. Buy credits to continue, or use your own key.';
+      return 'Not enough AI credits left. Buy credits to keep using AI, or use your own key.';
+    case 'monthlyCap':
+      return 'This account reached its monthly AI limit. It resets at the start of next month; until then, use your own key.';
+    case 'serviceDown':
+      return "DSEcon Mentor's AI is paused or switched off right now. Try again later (a pause ends at midnight), or use your own key.";
   }
 }
 
@@ -169,8 +211,20 @@ export function retryDelayMs(body: unknown, headers: Headers): number | undefine
 
 type Rule = { kind: AiErrorKind; when: (status: number, text: string, provider: ProviderId) => boolean };
 
-/** First match wins: region and a blocked key before a plain bad key, policy before model. */
+/** The relay's own error code (the k-0518 notes (outside the repo) §5: `{ "error": "<code>" }`). */
+const relayCode = (t: string, ...codes: string[]) => codes.some((code) => new RegExp(`\\b${code}\\b`).test(t));
+
+/** First match wins: the hosted relay's own errors, then region and a blocked key before a plain bad key, policy before model. */
 const RULES: Rule[] = [
+  // 401: missing, revoked, or unused for 30 days; 403 token_scope (v1.3): a token this route won't take. Both: sign in again.
+  { kind: 'signedOut', when: (s, t, p) => p === 'mentor' && (s === 401 || relayCode(t, 'unauthorized', 'token_scope')) },
+  { kind: 'noCredits', when: (s, t, p) => p === 'mentor' && (s === 402 || relayCode(t, 'insufficient_credits')) },
+  { kind: 'monthlyCap', when: (_s, t, p) => p === 'mentor' && relayCode(t, 'monthly_cap') },
+  { kind: 'serviceDown', when: (_s, t, p) => p === 'mentor' && relayCode(t, 'hosted_ai_paused', 'hosted_ai_off') },
+  // The rest of the relay's codes: too_large / invalid_request / upstream_rejected (a 422 is
+  // Gemini refusing the request as sent) are a bad request; upstream_error / upstream_busy /
+  // server_error fall to 'server' below, rate_limited to 'quota'.
+  { kind: 'badRequest', when: (s, t, p) => p === 'mentor' && (s === 413 || s === 422 || relayCode(t, 'too_large', 'invalid_request', 'upstream_rejected')) },
   {
     kind: 'region',
     when: (s, t) =>
@@ -220,9 +274,13 @@ export function describeHttpError(
   ctx: Pick<ErrorContext, 'key' | 'model'>,
 ): AiErrorInfo {
   const text = haystack(body);
-  const kind = RULES.find((rule) => rule.when(status, text, provider))?.kind ?? 'badRequest';
+  const relay = provider === 'mentor' ? relayErrorOf(body) : undefined;
+  // CONTRACT v1.3: a stopped call (charged), a repeated job key, the limits not checkable.
+  const relayKind: AiErrorKind | undefined =
+    relay?.code === 'deadline' ? 'timeout' : relay?.code === 'duplicate_request' || relay?.code === 'limits_unavailable' ? 'server' : undefined;
+  const kind = relayKind ?? RULES.find((rule) => rule.when(status, text, provider))?.kind ?? 'badRequest';
   const retryAfterMs = kind === 'quota' ? retryDelayMs(body, headers) : undefined;
-  return aiErrorInfo(kind, provider, { ...ctx, status, retryAfterMs, detail: providerMessage(body) });
+  return aiErrorInfo(kind, provider, { ...ctx, status, retryAfterMs, detail: providerMessage(body), ...(relay ? { relay } : {}) });
 }
 
 /**
@@ -230,7 +288,9 @@ export function describeHttpError(
  * Region and key failures are mapped first, so "location is not supported" never counts.
  */
 export function isSchemaRejection(provider: ProviderId, status: number, body: unknown): boolean {
-  if (status !== 400 || mapHttpError(provider, status, body, new Headers()).kind !== 'badRequest') return false;
+  // Mentor's relay hands Gemini's 400 on as `422 upstream_rejected` with Gemini's message (k-0519).
+  const relayed = provider === 'mentor' && status === 422;
+  if ((status !== 400 && !relayed) || mapHttpError(provider, status, body, new Headers()).kind !== 'badRequest') return false;
   return SCHEMA_WORDS.test(haystack(body));
 }
 

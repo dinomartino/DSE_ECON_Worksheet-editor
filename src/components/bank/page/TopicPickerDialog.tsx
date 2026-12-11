@@ -2,21 +2,25 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Segmented } from '@/components/ui';
-import { Dialog } from '@/components/ui/Dialog';
+import { Dialog, NoticeInsetSpacer } from '@/components/ui/Dialog';
 import type { StateEdit } from '@/library/tagWrites';
 import { thenState } from '@/library/tagWrites';
 import { holdsPatterns } from '@/model/patterns';
-import { sameTagState, type TagState } from '@/model/tagSlots';
-import { TOPICS, topicOf, type Topic } from '@/model/topics';
+import { effectiveSlotTags, sameTagState, type TagState } from '@/model/tagSlots';
+import { topicNamesFor } from '@/model/topics';
+import { viewSectionsForType, viewCodesOf, viewOrder, viewSectionOf, viewTopicOf, type ViewTopic } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
+import type { LanguageMode } from '@/model/types';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages } from '@/i18n/catalogue';
-import type { UiLanguage } from '@/settings/language';
 import { escapeClears } from '../escapeClears';
 import { PatternPicker } from '../PatternPicker';
 import {
   applyDraft,
   partLines,
   patternAt,
+  patternCodeOf,
   patternEditAt,
   sameAsPart,
   targetName,
@@ -62,9 +66,12 @@ export interface PickedPatterns {
 }
 
 /**
- * Tick topics from the guide's list. Edits one question's codes (its free tags are kept by
- * the caller) or, in bulk, adds, removes or replaces codes on many. The dialog pads its
- * own body and keeps its actions in the footer.
+ * Tick topics from the teacher's MCQ topics (k-0569; sections, their MCQ topics, and any
+ * EDB code the questions in hand still hold that no single MCQ topic names). Edits one
+ * question's topics (its free tags are kept by the caller) or, in bulk, adds, removes or
+ * replaces them on many; codes in and out are view codes (`model/mcqView.ts`). A 題型
+ * hangs on its topic's EDB sub-topic (`patternCodeOf`). The dialog pads its own body and
+ * keeps its actions in the footer.
  */
 export function TopicPickerDialog<M extends string = never>({
   title,
@@ -77,12 +84,18 @@ export function TopicPickerDialog<M extends string = never>({
   patterns,
   patternRemoval,
   patternNote,
+  typeId,
   onClose,
   onDone,
 }: {
   title: string;
   description: string;
-  /** Codes ticked on open; free tags are ignored here. */
+  /**
+   * The question type the topics are for (k-0841): 'structured' lists the LQ topics, another type the MCQ
+   * topics; absent (questions of both kinds in hand) lists both, an LQ topic with an MCQ namesake once.
+   */
+  typeId?: string;
+  /** Tags or view codes ticked on open, read through the MCQ view; free tags are ignored here. */
   initial: readonly string[];
   /** The confirm button's words, given how many topics are ticked. */
   confirmLabel: string | ((ticked: number) => string);
@@ -104,10 +117,11 @@ export function TopicPickerDialog<M extends string = never>({
   onDone: (codes: string[], picked: PickedPatterns) => void;
 }) {
   const m = useMessages(TOPIC_PICKER_MESSAGES);
-  const lang = useUiLanguage();
+  const view = useViewLanguage();
   const [chosenPatterns, setChosenPatterns] = useState<Record<string, string | null | undefined>>(() => ({ ...(patterns?.initial ?? {}) }));
   const [onlyPattern, setOnlyPattern] = useState<ReadonlySet<string>>(new Set());
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initial.filter((tag) => topicOf(tag))));
+  const scheme = schemeFor(typeId);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(viewCodesOf(initial, scheme)));
   const toggle = (code: string) =>
     setPicked((current) => {
       const next = new Set(current);
@@ -115,21 +129,32 @@ export function TopicPickerDialog<M extends string = never>({
       else next.add(code);
       return next;
     });
-  // Guide order, so a question's tags read A before C and a coarse code before its fine ones.
-  const ordered = () => GUIDE_CODES.filter((code) => picked.has(code));
-  const keepsTopic = (code: string) => Boolean(patternRemoval?.get(code)) && onlyPattern.has(code);
+  // List order, so a question's topics read A before C and a section before its topics.
+  const ordered = () => [...picked].sort((a, b) => viewOrder(a, scheme) - viewOrder(b, scheme));
+  /** The EDB sub-topic a ticked topic's 題型 hangs on. */
+  const patternCode = (code: string) => patternCodeOf(code, initial, scheme);
+  const keepsTopic = (code: string) => {
+    const at = patternCode(code);
+    return at !== undefined && Boolean(patternRemoval?.get(at)) && onlyPattern.has(at);
+  };
   const done = () => {
     const codes = ordered();
     const chosen: Record<string, string | null | undefined> = {};
-    if (patterns) for (const code of codes.filter(holdsPatterns)) chosen[code] = chosenPatterns[code];
-    for (const code of codes.filter(keepsTopic)) chosen[code] = null;
+    for (const code of codes) {
+      const at = patternCode(code);
+      if (!at || !holdsPatterns(at)) continue;
+      if (patterns) chosen[at] = chosenPatterns[at];
+      if (keepsTopic(code)) chosen[at] = null;
+    }
     onDone(
       codes.filter((code) => !keepsTopic(code)),
       { patterns: chosen },
     );
   };
-  const patternFor = (child: Topic) => {
-    if (!picked.has(child.code) || !holdsPatterns(child.code)) return null;
+  const patternFor = (topic: ViewTopic) => {
+    const code = patternCode(topic.code);
+    if (!picked.has(topic.code) || !code) return null;
+    const child = { code };
     const carrying = patternRemoval?.get(child.code) ?? 0;
     if (patternRemoval) {
       if (carrying === 0) return null;
@@ -148,7 +173,7 @@ export function TopicPickerDialog<M extends string = never>({
             }
             className="h-3 w-3 shrink-0 translate-y-[1px] cursor-pointer accent-[var(--accent)]"
           />
-          {m.keepOnly(lang === 'zh-HK' ? child.zh : child.en)}
+          {m.keepOnly(topicName(topic.code, view))}
           <span className="tabular-nums text-ink-subtle">{m.onCount(carrying)}</span>
         </label>
       );
@@ -161,7 +186,6 @@ export function TopicPickerDialog<M extends string = never>({
         <PatternPicker
           topic={child.code}
           kind={patterns.kind}
-          typeId={patterns.typeId}
           names={canSet ? patterns.names(child.code) : []}
           value={chosenPatterns[child.code]}
           clearable={patterns.clearable}
@@ -202,6 +226,8 @@ export function TopicPickerDialog<M extends string = never>({
         <TopicChecklist
           ticked={picked}
           openFor={[...initial, ...(present?.keys() ?? [])]}
+          sections={viewSectionsForType(typeId)}
+          scheme={scheme}
           count={(code) => present?.get(code)}
           onToggle={toggle}
           below={patternFor}
@@ -210,8 +236,6 @@ export function TopicPickerDialog<M extends string = never>({
     </Dialog>
   );
 }
-
-const GUIDE_CODES = TOPICS.flatMap((topic) => [topic, ...topic.children]).map((topic) => topic.code);
 
 /**
  * Edit topics for one question with parts: a part column ("Whole question", then each part
@@ -226,11 +250,14 @@ export function PartTopicPickerDialog({
   state,
   patterns,
   confirmLabel,
+  typeId,
   onClose,
   onDone,
 }: {
   title: string;
   description: string;
+  /** The question's type: a long question's topics are the LQ list (k-0841). */
+  typeId?: string;
   /** The question's tag state as the bank shows it, in stored form (`draftOf`). */
   state: TagState;
   /** 題型 under each ticked sub-topic; `initial` is read from the draft, not from here. */
@@ -242,21 +269,26 @@ export function PartTopicPickerDialog({
   const m = useMessages(TOPIC_PICKER_MESSAGES);
   const w = useMessages(BANK_PAGE_MESSAGES);
   const lang = useUiLanguage();
+  const view = useViewLanguage();
   const [draft, setDraft] = useState(state);
   const [edits, setEdits] = useState<StateEdit[]>([]);
   const [at, setAt] = useState<PartTarget>(undefined);
-  const lines = useMemo(() => partLines(draft), [draft]);
-  const ticks = useMemo(() => ticksAt(draft, at), [draft, at]);
+  const scheme = schemeFor(typeId);
+  const lines = useMemo(() => partLines(draft, scheme), [draft, scheme]);
+  const ticks = useMemo(() => ticksAt(draft, at, scheme), [draft, at, scheme]);
   const apply = (edit: StateEdit) => {
-    setDraft((current) => applyDraft(current, edit));
+    setDraft((current) => applyDraft(current, edit, scheme));
     setEdits((current) => [...current, edit]);
   };
   const line = lines.find((entry) => entry.key === at);
   const untagged = lines.filter((entry) => draft.slots.find((slot) => slot.key === entry.key)?.leaf && entry.codes.length === 0);
   const changed = edits.length > 0 && !sameTagState(draft, state);
 
-  const patternFor = (child: Topic) => {
-    if (!patterns || !ticks.ticked.has(child.code) || !holdsPatterns(child.code)) return null;
+  const patternFor = (topic: ViewTopic) => {
+    if (!patterns || !ticks.ticked.has(topic.code)) return null;
+    const code = patternCodeOf(topic.code, partTags(draft, at), scheme);
+    if (!code) return null;
+    const child = { code };
     const { name, mixed } = patternAt(draft, at, child.code);
     return (
       <div className="mb-1 ml-[28px] mr-2">
@@ -264,7 +296,6 @@ export function PartTopicPickerDialog({
         <PatternPicker
           topic={child.code}
           kind={patterns.kind}
-          typeId={patterns.typeId}
           names={patterns.names(child.code)}
           value={name}
           onChange={(next) => apply(patternEditAt(draft, at, child.code, next ?? undefined))}
@@ -310,7 +341,7 @@ export function PartTopicPickerDialog({
               onClick={() => setAt(entry.key)}
               label={entry.sub ? entry.short : entry.label}
               title={entry.label}
-              detail={partDetail(entry, m, w.sep, lang)}
+              detail={partDetail(entry, m, w.sep, view)}
               quiet={entry.inherits || entry.codes.length === 0}
             />
           ))}
@@ -323,23 +354,32 @@ export function PartTopicPickerDialog({
             ticked={ticks.ticked}
             openFor={[...ticks.ticked, ...ticks.partial.keys()]}
             partial={ticks.partial}
+            sections={viewSectionsForType(typeId)}
+            scheme={scheme}
             onToggle={(code) => apply(toggleAt(draft, at, code, !ticks.ticked.has(code)))}
             below={patternFor}
           />
+          <NoticeInsetSpacer />
         </div>
       </div>
     </Dialog>
   );
 }
 
+/** The tags a target holds (the whole question: every part's), for `patternCodeOf`. */
+function partTags(state: TagState, at: string | undefined): string[] {
+  if (at !== undefined) return effectiveSlotTags(state).get(at) ?? [];
+  return [state.tags, ...state.slots.map((slot) => slot.own ?? [])].flat();
+}
+
 /**
  * A part's line in the column: its topics' names (led by "Its own" on a sub-part with its
  * own list, first so the column's truncation never hides it), "Same as (a)", or "No topic yet".
  */
-export function partDetail(line: PartLine, m: Messages<typeof TOPIC_PICKER_MESSAGES>, sep: string, lang: UiLanguage): string {
+export function partDetail(line: PartLine, m: Messages<typeof TOPIC_PICKER_MESSAGES>, sep: string, view: LanguageMode): string {
   if (line.inherits) return m.sameAs(line.parentLabel ?? '');
   if (line.codes.length === 0) return m.noTopicYet;
-  return `${line.sub ? m.itsOwnPrefix : ''}${line.codes.map((code) => topicName(code, 'en', lang)).join(sep)}`;
+  return `${line.sub ? m.itsOwnPrefix : ''}${line.codes.map((code) => topicName(code, view)).join(sep)}`;
 }
 
 /** What ticking does here, in one line; a sub-part also says whose topics it has. */
@@ -409,34 +449,46 @@ function TopicChecklist({
   openFor,
   partial,
   count,
+  sections,
+  scheme,
   onToggle,
   below,
 }: {
   ticked: ReadonlySet<string>;
   openFor: readonly string[];
+  /** The list's sections with their topics (`viewSectionsForType`), and the list codes are read in. */
+  sections: readonly ViewTopic[];
+  scheme: TopicSchemeId;
   partial?: ReadonlyMap<string, string[]>;
   count?: (code: string) => number | undefined;
   onToggle: (code: string) => void;
-  /** Under a sub-topic: its 題型 picker, or nothing. */
-  below: (child: Topic) => ReactNode;
+  /** Under a topic: its 題型 picker, or nothing. */
+  below: (child: ViewTopic) => ReactNode;
 }) {
   const m = useMessages(TOPIC_PICKER_MESSAGES);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<string>>(
-    () => new Set(openFor.flatMap((tag) => (topicOf(tag)?.parent ? [topicOf(tag)!.parent!] : []))),
+    () => new Set(openFor.flatMap((code) => (viewTopicOf(code, scheme)?.parent ? [viewSectionOf(code, scheme)!] : []))),
   );
   const needle = query.trim().toLowerCase();
-  const matches = (topic: Topic) =>
+  const matches = (topic: ViewTopic) =>
     !needle || topic.code.toLowerCase().includes(needle) || topic.en.toLowerCase().includes(needle) || topic.zh.includes(needle);
+  // EDB codes in hand that no single MCQ topic names ("Market intervention", to be picked; "Policy concerns"):
+  // listed after the section's MCQ topics, so they can be seen and taken off.
+  const extras = useMemo(
+    () => [...new Set([...openFor, ...ticked])].map((code) => viewTopicOf(code, scheme)).filter((node): node is ViewTopic => node?.kind === 'pick' || node?.kind === 'edb'),
+    [openFor, ticked, scheme],
+  );
   const shown = useMemo(
     () =>
-      TOPICS.map((topic) => ({ topic, children: topic.children.filter((child) => matches(child) || matches(topic)) })).filter(
-        ({ topic, children }) => matches(topic) || children.length > 0,
-      ),
+      sections.map((topic) => {
+        const all = [...topic.children, ...extras.filter((node) => node.parent === topic.code).sort((a, b) => viewOrder(a.code, scheme) - viewOrder(b.code, scheme))];
+        return { topic, all, children: all.filter((child) => matches(child) || matches(topic)) };
+      }).filter(({ topic, children }) => matches(topic) || children.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [needle],
+    [needle, extras, sections],
   );
-  const check = (topic: Topic) => (
+  const check = (topic: ViewTopic) => (
     <TopicCheck
       topic={topic}
       checked={ticked.has(topic.code)}
@@ -457,14 +509,14 @@ function TopicChecklist({
         className="h-8 w-full rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
       />
       <ul className="mt-3 space-y-0.5">
-        {shown.map(({ topic, children }) => {
+        {shown.map(({ topic, all, children }) => {
           const expanded = Boolean(needle) || open.has(topic.code);
-          const inside = countIn(topic, ticked);
+          const inside = all.filter((child) => ticked.has(child.code)).length;
           return (
             <li key={topic.code}>
               <div className="flex items-center gap-1">
                 {check(topic)}
-                {topic.children.length > 0 && !needle && (
+                {all.length > 0 && !needle && (
                   <button
                     type="button"
                     onClick={() =>
@@ -478,7 +530,7 @@ function TopicChecklist({
                     className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[11px] tabular-nums text-ink-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     aria-expanded={expanded}
                   >
-                    {expanded ? m.hide : m.subTopics(topic.children.length)}
+                    {expanded ? m.hide : m.subTopics(all.length)}
                     {!expanded && inside > 0 && m.insideTicked(inside)}
                   </button>
                 )}
@@ -502,10 +554,6 @@ function TopicChecklist({
   );
 }
 
-function countIn(topic: Topic, picked: ReadonlySet<string>): number {
-  return topic.children.filter((child) => picked.has(child.code)).length;
-}
-
 function TopicCheck({
   topic,
   checked,
@@ -513,7 +561,7 @@ function TopicCheck({
   count,
   onToggle,
 }: {
-  topic: Topic;
+  topic: ViewTopic;
   checked: boolean;
   /** On some parts only: their labels, and the box shows half-ticked. */
   where?: readonly string[];
@@ -521,7 +569,8 @@ function TopicCheck({
   onToggle: () => void;
 }) {
   const m = useMessages(TOPIC_PICKER_MESSAGES);
-  const lang = useUiLanguage();
+  const view = useViewLanguage();
+  const names = topicNamesFor(view, 'wide');
   const partial = !checked && where !== undefined && where.length > 0;
   return (
     <label className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 rounded-md px-1.5 py-1 text-[12.5px] text-ink transition-colors hover:bg-surface-hover">
@@ -537,14 +586,16 @@ function TopicCheck({
       />
       {/* A topic's letter, which its card shows too; a sub-topic reads by its name alone. */}
       {!topic.parent && <span className="w-7 shrink-0 text-[11px] font-semibold tabular-nums text-ink-subtle">{topic.code}</span>}
-      <span className="min-w-0 flex-1" title={topicTitle(topic.code, 'both', lang)}>
-        {lang === 'zh-HK' ? (
-          topic.zh
-        ) : (
+      <span className="min-w-0 flex-1" title={topicTitle(topic.code, view, 'wide')}>
+        {names === 'both' ? (
           <>
             {topic.en} <span className="text-ink-subtle">{topic.zh}</span>
           </>
+        ) : (
+          topic[names]
         )}
+        {topic.kind === 'pick' && <span className="ml-1.5 text-[11px] text-ink-subtle">{m.pickNote}</span>}
+        {topic.kind === 'edb' && <span className="ml-1.5 text-[11px] text-ink-subtle">{m.edbNote}</span>}
       </span>
       {partial && (
         <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" title={m.partialTitle(where.join(', '))}>

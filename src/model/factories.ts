@@ -5,7 +5,8 @@ import { buildFromTemplate, defaultDiagramAltText } from './diagramTemplates';
 // `migrations` import below is commented for.
 import { createSectionElement } from './flow';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
-import { bi, emptyBiText } from './text';
+import { bi, emptyBiText, isBiTextEmpty, plain } from './text';
+import { withGridFallback } from './figureGridFallback';
 // Value import from `render/` — safe for the reason spelled out in `model/edits.ts`:
 // `render/diagram.ts` takes only types from `model/`, so the edge stays one-way.
 import { diagramSize } from '@/render/diagram';
@@ -85,6 +86,25 @@ export function createImageBlock(src: string, widthPx: number, heightPx: number)
  */
 export const DEFAULT_DIAGRAM_SIZE = { widthPx: 400, heightPx: 300 };
 
+/**
+ * A stakeholder diagram's default width: three columns of boxes with arrows between them
+ * need most of the column, where an axes diagram's 400px would wrap every name.
+ */
+export const STAKEHOLDER_DIAGRAM_WIDTH_PX = 520;
+
+/**
+ * A data chart's default width: four categories of grouped bars with their labels, a
+ * y-axis and a legend need more than an axes diagram's 400px to stay readable.
+ */
+export const DATA_CHART_WIDTH_PX = 480;
+
+/** The width a template's figure starts at when the caller names none. */
+function defaultDiagramWidth(templateId: string): number {
+  if (templateId === 'stakeholders') return STAKEHOLDER_DIAGRAM_WIDTH_PX;
+  if (templateId === 'bar-chart' || templateId === 'line-chart') return DATA_CHART_WIDTH_PX;
+  return DEFAULT_DIAGRAM_SIZE.widthPx;
+}
+
 export function createDiagramBlock(
   templateId = 'blank',
   /**
@@ -94,7 +114,7 @@ export function createDiagramBlock(
    * MCQ option, where *four* diagrams stack in one question and a stem-width default
    * would put each one a third of the way down the sheet.
    */
-  widthPx: number = DEFAULT_DIAGRAM_SIZE.widthPx,
+  widthPx: number = defaultDiagramWidth(templateId),
 ): DiagramBlock {
   const diagram = buildFromTemplate(templateId);
   return {
@@ -107,6 +127,22 @@ export function createDiagramBlock(
     ...diagramSize(diagram, widthPx, 'bilingual'),
     altText: defaultDiagramAltText(templateId),
   };
+}
+
+/**
+ * A diagram's alt text after its template is swapped: it follows the new template while
+ * it is empty or still the old template's default; words the teacher typed are kept.
+ */
+export function altTextAfterTemplateSwap(
+  altText: BiText,
+  fromTemplateId: string | undefined,
+  toTemplateId: string,
+): BiText {
+  const old = defaultDiagramAltText(fromTemplateId ?? 'blank');
+  const untouched =
+    isBiTextEmpty(altText) ||
+    (plain(altText.en) === plain(old.en) && plain(altText.zh) === plain(old.zh));
+  return untouched ? defaultDiagramAltText(toTemplateId) : altText;
 }
 
 /**
@@ -147,11 +183,43 @@ export function createSourceBlock(letter = 'A'): Extract<ContentBlock, { kind: '
   };
 }
 
+/**
+ * A source with its body already started (Insert → Source…, k-0469): a table of data, a
+ * stakeholder diagram (centred, as the papers print it), or the plain paragraph of
+ * `createSourceBlock`.
+ */
+export function createSourceWith(
+  body: 'table' | 'stakeholders' | 'text',
+  letter = 'A',
+): Extract<ContentBlock, { kind: 'source' }> {
+  const source = createSourceBlock(letter);
+  if (body === 'text') return source;
+  const inside: ContentBlock =
+    body === 'table' ? createTableBlock(3, 3) : { ...createDiagramBlock('stakeholders'), align: 'center' };
+  return { ...source, blocks: [inside] };
+}
+
 export function createFigureRowBlock(
   figure: ImageBlock | DiagramBlock,
   table: TableBlock = createTableBlock(3, 2),
 ): Extract<ContentBlock, { kind: 'figureRow' }> {
   return { kind: 'figureRow', id: newId(), figure, table };
+}
+
+/**
+ * A stem's figure grid (k-0545), its cells labelled "(1)", "(2)", … in order. Undefined
+ * `columns` prints two to a row, the reference's 2 × 2.
+ */
+export function createFigureGridBlock(
+  figures: Array<ImageBlock | DiagramBlock>,
+  columns?: number,
+): Extract<ContentBlock, { kind: 'figureGrid' }> {
+  return withGridFallback({
+    kind: 'figureGrid',
+    id: newId(),
+    ...(columns && columns !== 2 ? { columns } : {}),
+    cells: figures.map((figure, i) => ({ label: bi(`(${i + 1})`, `(${i + 1})`), figure })),
+  });
 }
 
 /**

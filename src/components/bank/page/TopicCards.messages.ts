@@ -12,6 +12,16 @@ export const TOPIC_CARDS_MESSAGES = defineMessages({
     zh: (n: number) => `${n} 條題目未有課題`,
   },
   tagIt: { en: ' · Tag it now →', zh: ' · 立即標記 →' },
+  /** k-0569: questions under an EDB topic several MCQ topics share. */
+  pickLead: {
+    en: (n: number) => (n === 1 ? '1 question needs its topic' : `${n} questions need their topic`),
+    zh: (n: number) => `${n} 條題目需要選定課題`,
+  },
+  pickThem: { en: ' · Pick →', zh: ' · 選擇 →' },
+  pickTitle: {
+    en: 'Tagged with an EDB topic that covers several of your topics (e.g. Market intervention: ceiling, floor, quota, tax, subsidy)',
+    zh: '標記了涵蓋多個課題的 EDB 課題（例如政府干預：價格上限、價格下限、配額、從量稅、從量津貼）',
+  },
   tagThem: { en: ' · Tag them now →', zh: ' · 立即標記 →' },
   classGapTitle: {
     en: (label: string, detail: string) => `Show the questions ${label} has not used${detail ? ` (${detail})` : ''}`,
@@ -29,6 +39,7 @@ export const TOPIC_CARDS_MESSAGES = defineMessages({
   cardQuestion: { en: 'question', zh: '條題目' },
   cardQuestions: { en: 'questions', zh: '條題目' },
   cardPatterns: { en: (n: number) => ` · ${n} 題型`, zh: (n: number) => ` · ${n} 個題型` },
+  cardPatternsLink: { en: (n: number) => `${n} 題型 →`, zh: (n: number) => `${n} 個題型 →` },
   noQuestions: { en: 'No questions', zh: '沒有題目' },
   thin: { en: (n: number) => `Only ${n}. Worth adding more`, zh: (n: number) => `只有 ${n} 條，建議多加一些` },
 });

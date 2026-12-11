@@ -1,8 +1,10 @@
 'use client';
 
 import type { PatternItem } from '@/library/patterns';
-import { topicOf } from '@/model/topics';
-import { useMessages, useUiLanguage } from '@/i18n/language';
+import { viewTopicOf } from '@/model/mcqView';
+import { topicNamesFor } from '@/model/topics';
+import { useMessages } from '@/i18n/language';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import { barPercent, typeName, type Coverage } from './bankPage';
 import type { ClassUsage } from './bankScreen';
 import { TOPIC_CARDS_MESSAGES } from './TopicCards.messages';
@@ -20,23 +22,30 @@ export const SPLIT_FILL = ['bg-accent', 'bg-split-2', 'bg-split-2/50'];
 export function TopicCards({
   coverage,
   patterns,
+  onPatterns,
   classUsage,
   onTopic,
   onUntagged,
+  onPick,
   onAll,
   onClassGap,
 }: {
   coverage: Coverage;
-  /** Each coarse topic's 題型 in use: counted on its card, listed in its tooltip. */
+  /** Each coarse topic's 題型 (as the 題型 map lists them): counted on its card, named in its tooltip. */
   patterns?: ReadonlyMap<string, PatternItem[]>;
+  /** The card's "N 題型" link: the 題型 map, scoped to the topic. */
+  onPatterns?: (code: string) => void;
   classUsage?: ClassUsage;
   onTopic: (code: string) => void;
   onUntagged: () => void;
+  /** Open "Pick the MCQ topic" (k-0569); absent hides its strip. */
+  onPick?: () => void;
   onAll: () => void;
   onClassGap: (choice: ClassUsage['choice']) => void;
 }) {
-  const { bars, max, untagged, total } = coverage;
-  const lang = useUiLanguage();
+  const { bars, max, untagged, toPick, total } = coverage;
+  const view = useViewLanguage();
+  const names = topicNamesFor(view, 'wide');
   const m = useMessages(TOPIC_CARDS_MESSAGES);
   const w = useMessages(BANK_PAGE_MESSAGES);
   return (
@@ -50,6 +59,18 @@ export function TopicCards({
           >
             {m.untaggedLead(untagged)}
             <span className="font-normal">{untagged === 1 ? m.tagIt : m.tagThem}</span>
+          </button>
+        )}
+        {toPick > 0 && onPick && (
+          <button
+            type="button"
+            onClick={onPick}
+            title={m.pickTitle}
+            data-bank-pick
+            className="cursor-pointer rounded-lg bg-accent-soft px-3.5 py-2.5 text-left text-[13px] font-semibold tabular-nums text-accent-ink transition-[filter] duration-150 ease-out-soft hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {m.pickLead(toPick)}
+            <span className="font-normal">{m.pickThem}</span>
           </button>
         )}
         {classUsage && (
@@ -73,34 +94,35 @@ export function TopicCards({
 
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" aria-label={m.topics}>
         {bars.map((bar) => {
-          const topic = topicOf(bar.code);
+          const topic = viewTopicOf(bar.code);
           const split = bar.byType.filter((part) => part.count > 0);
           const splitTitle = split.map((part) => `${part.count} ${typeName(part.typeId)}`).join(w.sep);
           const own = patterns?.get(bar.code) ?? [];
-          const patternTitle = own.map((item) => `${topicName(item.topic, 'en', lang)} · ${item.name} · ${typeName(item.typeId)} ×${item.count}`).join('\n');
+          const patternTitle = own.map((item) => `${topicName(item.topic, view)} · ${item.name} · ${typeName(item.typeId)} ×${item.count}`).join('\n');
+          const patternLink = own.length > 0 && onPatterns;
           return (
-            <li key={bar.code} className="flex">
+            <li key={bar.code} className="relative flex">
               <button
                 type="button"
                 onClick={() => onTopic(bar.code)}
-                className="group flex w-full cursor-pointer flex-col gap-2 rounded-[10px] border border-line bg-surface-raised px-4 pb-3 pt-3.5 text-left shadow-[0_1px_0_var(--line)] transition-colors duration-150 ease-out-soft hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className={`group flex w-full cursor-pointer flex-col gap-2 rounded-[10px] border border-line bg-surface-raised px-4 pt-3.5 text-left ${patternLink ? 'pb-9' : 'pb-3'} shadow-[0_1px_0_var(--line)] transition-colors duration-150 ease-out-soft hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
               >
                 <span className="flex items-baseline gap-2.5">
                   <span className="font-display min-w-[34px] shrink-0 text-[26px] leading-none text-ink">{bar.code}</span>
                   <span className="grid min-w-0 text-[13px] leading-[1.25] text-ink">
-                    {lang === 'zh-HK' ? (
-                      <span className="group-hover:text-accent-ink">{topic?.zh}</span>
-                    ) : (
+                    {names === 'both' ? (
                       <>
                         <span className="group-hover:text-accent-ink">{topic?.en}</span>
                         <small className="text-[12px] text-ink-subtle">{topic?.zh}</small>
                       </>
+                    ) : (
+                      <span className="group-hover:text-accent-ink">{topic?.[names]}</span>
                     )}
                   </span>
                 </span>
                 <span className="mt-auto text-[13px] font-semibold tabular-nums text-ink">
                   {bar.total} <span className="font-normal text-ink-subtle">{bar.total === 1 ? m.cardQuestion : m.cardQuestions}</span>
-                  {own.length > 0 && (
+                  {own.length > 0 && !onPatterns && (
                     <span className="font-normal text-ink-subtle" title={patternTitle} data-card-patterns>
                       {m.cardPatterns(own.length)}
                     </span>
@@ -135,6 +157,18 @@ export function TopicCards({
                   <span className="text-[12px] tabular-nums text-warn-ink">{m.thin(bar.total)}</span>
                 )}
               </button>
+              {/* Beside the card's button, never inside it: a link of its own to the 題型 map. */}
+              {patternLink && (
+                <button
+                  type="button"
+                  onClick={() => onPatterns(bar.code)}
+                  title={patternTitle}
+                  data-card-patterns
+                  className="absolute bottom-2.5 left-4 cursor-pointer rounded text-[12px] tabular-nums text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {m.cardPatternsLink(own.length)}
+                </button>
+              )}
             </li>
           );
         })}

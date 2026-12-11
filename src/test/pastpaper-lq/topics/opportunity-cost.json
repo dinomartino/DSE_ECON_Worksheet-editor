@@ -1,0 +1,229 @@
+{
+ "schemaVersion": 1,
+ "id": "pp-bank-opportunity-cost",
+ "kind": "bank",
+ "name": "opportunity-cost",
+ "questions": [
+  {
+   "id": "pp-DSE2090_P1_Q1",
+   "type": "mcq",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P1_Q1-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Mei has one free evening. Which of the following is the cost of her going to the cinema?"
+       }
+      ],
+      "zh": [
+       {
+        "text": "阿美有一個空閒的晚上。下列哪項是她去看電影的成本？"
+       }
+      ]
+     }
+    }
+   ],
+   "marks": 1,
+   "options": [
+    {
+     "id": "pp-DSE2090_P1_Q1-o1",
+     "text": {
+      "en": [
+       {
+        "text": "The ticket price only"
+       }
+      ],
+      "zh": [
+       {
+        "text": "只有戲票價錢"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q1-o2",
+     "text": {
+      "en": [
+       {
+        "text": "The most valued other use of that evening"
+       }
+      ],
+      "zh": [
+       {
+        "text": "那個晚上價值最高的其他用途"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q1-o3",
+     "text": {
+      "en": [
+       {
+        "text": "Every other use of that evening"
+       }
+      ],
+      "zh": [
+       {
+        "text": "那個晚上所有其他用途"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q1-o4",
+     "text": {
+      "en": [
+       {
+        "text": "Nothing, as the evening is free"
+       }
+      ],
+      "zh": [
+       {
+        "text": "沒有，因為那個晚上是空閒的"
+       }
+      ]
+     }
+    }
+   ],
+   "answerIndex": 1,
+   "tags": [
+    "DSE2090/P1/Q1",
+    "A.scarcity"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 1 Q1"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷一 第 1 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P1/Q1"
+   }
+  },
+  {
+   "id": "pp-DSE2090_P1_Q2",
+   "type": "mcq",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2090_P1_Q2-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "A good is scarce when"
+       }
+      ],
+      "zh": [
+       {
+        "text": "當以下情況出現時，物品是稀少的："
+       }
+      ]
+     }
+    }
+   ],
+   "marks": 1,
+   "options": [
+    {
+     "id": "pp-DSE2090_P1_Q2-o1",
+     "text": {
+      "en": [
+       {
+        "text": "its price is high."
+       }
+      ],
+      "zh": [
+       {
+        "text": "它的價格高昂。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q2-o2",
+     "text": {
+      "en": [
+       {
+        "text": "people want more of it than is available at zero price."
+       }
+      ],
+      "zh": [
+       {
+        "text": "在零價格時，人們想要的數量多於可得到的數量。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q2-o3",
+     "text": {
+      "en": [
+       {
+        "text": "the government rations it."
+       }
+      ],
+      "zh": [
+       {
+        "text": "政府對它實行配給。"
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2090_P1_Q2-o4",
+     "text": {
+      "en": [
+       {
+        "text": "few people buy it."
+       }
+      ],
+      "zh": [
+       {
+        "text": "很少人購買它。"
+       }
+      ]
+     }
+    }
+   ],
+   "answerIndex": 1,
+   "tags": [
+    "DSE2090/P1/Q2",
+    "A.scarcity"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2090 Paper 1 Q2"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2090 卷一 第 2 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2090/P1/Q2"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P1_Q1"
+  },
+  {
+   "type": "question",
+   "id": "pp-DSE2090_P1_Q2"
+  }
+ ]
+}

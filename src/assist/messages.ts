@@ -6,6 +6,12 @@ import { defineMessages } from '@/i18n/catalogue';
  * (`./text.ts`). Where a function's first argument is `.trim()`med, that is only to keep the
  * guard test's numeric samples from reading "2 in" as inches.
  */
+/** The DSEcon Mentor account's label (k-0519): its requests go through the account, not a key. */
+const MENTOR_LABEL = 'DSEcon Mentor';
+const toWithKey = (provider: string) => (provider === MENTOR_LABEL ? 'through your DSEcon Mentor account' : `to ${provider} with your key`);
+const zhSend = (provider: string, what: string) =>
+  provider === MENTOR_LABEL ? `會透過你的 DSEcon Mentor 帳戶傳送${what}` : `會連同你的 API key 把${what}傳送到 ${provider}`;
+
 export const ASSIST_MESSAGES = defineMessages({
   sideZh: { en: '中文', zh: '中文' },
   sideEn: { en: 'English', zh: '英文' },
@@ -28,8 +34,8 @@ export const ASSIST_MESSAGES = defineMessages({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the same signature as en
   unitTexts: { en: (n: number) => (n === 1 ? 'text' : 'texts'), zh: (_n: number) => '段文字' },
   sendsTexts: {
-    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'text' : 'texts'} to ${provider} with your key`,
-    zh: (n: number, provider: string) => `會連同你的 API key 把 ${n} 段文字傳送到 ${provider}`,
+    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'text' : 'texts'} ${toWithKey(provider)}`,
+    zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 段文字`)}`,
   },
   translatingInto: { en: (name: string) => `Translating into ${name}`, zh: (name: string) => `正在翻譯成${name}` },
   remove: { en: 'Remove', zh: '移除' },
@@ -127,14 +133,75 @@ export const ASSIST_MESSAGES = defineMessages({
     zh: (to: string) => `這是教科書的寫法；EDB 以 ${to} 為首選。`,
   },
 
+  // Check syllabus coverage (k-0317)
+  coverageLabel: { en: 'Check syllabus coverage', zh: '檢查課程覆蓋' },
+  sendsCoverage: {
+    en: (n: number, provider: string) =>
+      `Sends ${n} ${n === 1 ? 'question' : 'questions'} ${toWithKey(provider)}, then shows a report, saved with the paper. The questions are not changed.`,
+    zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 條題目`)}，然後顯示報告，並與試卷一併儲存。不會更改題目。`,
+  },
+  // The paper's topic scope (k-0689), after the line above.
+  coverageWithinScope: {
+    en: (codes: string) => `Counts within this paper’s topics (${codes}).`,
+    zh: (codes: string) => `只計算這份試卷的課題範圍（${codes}）。`,
+  },
+  analysingQuestions: {
+    en: (n: number) => `Matching ${n} ${n === 1 ? 'question' : 'questions'} to the syllabus`,
+    zh: (n: number) => `正在把 ${n} 條題目對照課程`,
+  },
+  coverageHead: {
+    en: (hit: number, of: number, pct: string) => `Syllabus coverage: ${hit} of ${of} key points (${pct})`,
+    zh: (hit: number, of: number, pct: string) => `課程覆蓋：${of} 個重點中的 ${hit} 個（${pct}）`,
+  },
+  coverageNotAnalysed: {
+    en: (n: number) => `${n} ${n === 1 ? 'question' : 'questions'} not analysed`,
+    zh: (n: number) => `${n} 條題目未能分析`,
+  },
+  coverageNothing: { en: 'No question could be matched to the syllabus', zh: '沒有題目能對照課程' },
+  // The whole set (k-0489)
+  coverageSetLabel: { en: 'Check coverage for the whole set', zh: '檢查整套試卷的課程覆蓋' },
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the same signature as en
+  unitPapers: { en: (n: number): string => (n === 1 ? 'paper' : 'papers'), zh: (_n: number) => '份試卷' },
+  setBlank: { en: 'Fewer than two papers of the set have questions', zh: '這套試卷少於兩份有題目' },
+  sendsCoverageSet: {
+    en: (n: number, papers: number, provider: string) =>
+      `Sends ${n} ${n === 1 ? 'question' : 'questions'} from ${papers} papers ${toWithKey(provider)}, then shows one report for the set, saved with each paper. The questions are not changed.`,
+    zh: (n: number, papers: number, provider: string) =>
+      `${zhSend(provider, ` ${papers} 份試卷共 ${n} 條題目`)}，然後顯示整套試卷的報告，並與每份試卷一併儲存。不會更改題目。`,
+  },
+  analysingPaper: {
+    en: (paper: number, papers: number, n: number) => `Paper ${paper} of ${papers}: matching ${n} ${n === 1 ? 'question' : 'questions'} to the syllabus`,
+    zh: (paper: number, papers: number, n: number) => `Paper ${paper}（共 ${papers} 份）：正在把 ${n} 條題目對照課程`,
+  },
+  coverageSetHead: {
+    en: (hit: number, of: number, pct: string) => `Whole set: ${hit} of ${of} key points (${pct})`,
+    zh: (hit: number, of: number, pct: string) => `整套試卷：${of} 個重點中的 ${hit} 個（${pct}）`,
+  },
+
+  // Saved checks (k-0489 v2)
+  coverageSavedLabel: { en: 'Last coverage report', zh: '上次的課程覆蓋報告' },
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the same signature as en
+  unitReports: { en: (n: number): string => (n === 1 ? 'report' : 'reports'), zh: (_n: number) => '份報告' },
+  coverageSavedLine: {
+    en: 'Opens the latest check, saved with this paper. Sends nothing.',
+    zh: '打開與這份試卷一併儲存的最近一次檢查。不會傳送任何內容。',
+  },
+  coverageSavedNone: { en: 'No coverage report is saved with this paper', zh: '這份試卷沒有儲存課程覆蓋報告' },
+  coverageSavedHead: {
+    en: (day: number, month: number, year: number, hit: number, of: number, pct: string) =>
+      `Saved report, ${day} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1] ?? month} ${year}: ${hit} of ${of} key points (${pct})`,
+    zh: (day: number, month: number, year: number, hit: number, of: number, pct: string) =>
+      `已儲存的報告（${year}年${month}月${day}日）：${of} 個重點中的 ${hit} 個（${pct}）`,
+  },
+
   // Check question quality
   qualityLabel: { en: 'Check question quality', zh: '檢查題目質素' },
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the same signature as en
   unitQuestions: { en: (n: number) => (n === 1 ? 'question' : 'questions'), zh: (_n: number) => '條題目' },
   questionsBlank: { en: 'These questions are blank', zh: '這些題目是空白的' },
   sendsQuestions: {
-    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'question' : 'questions'} to ${provider} with your key. Changes nothing.`,
-    zh: (n: number, provider: string) => `會連同你的 API key 把 ${n} 條題目傳送到 ${provider}。不會更改任何內容。`,
+    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'question' : 'questions'} ${toWithKey(provider)}. Changes nothing.`,
+    zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 條題目`)}。不會更改任何內容。`,
   },
   checkingQuestions: {
     en: (n: number) => `Checking ${n} ${n === 1 ? 'question' : 'questions'}`,
@@ -164,12 +231,101 @@ export const ASSIST_MESSAGES = defineMessages({
   },
   tailJoin: { en: '; ', zh: '；' },
 
+  // Improve wording (k-0549): an MC question reworded to the HKDSE house style
+  polishLabel: { en: 'Improve wording (HKDSE style)', zh: '改善題目字眼（HKDSE 風格）' },
+  sendsPolish: {
+    en: (n: number, provider: string) =>
+      `Sends ${n} MC ${n === 1 ? 'question' : 'questions'} ${toWithKey(provider)}. Nothing changes until you accept.`,
+    zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 條 MC 題目`)}。接受前不會更改任何內容。`,
+  },
+  polishing: {
+    en: (n: number) => `Improving the wording of ${n} ${n === 1 ? 'question' : 'questions'}`,
+    zh: (n: number) => `正在改善 ${n} 條題目的字眼`,
+  },
+  polishKicker: { en: 'Suggested wording', zh: '建議字眼' },
+  polishBlockedKicker: { en: 'Not offered', zh: '不會套用' },
+  polishBlockedNumbers: {
+    en: (detail: string) => `A number changed (${detail}), so this change is not offered.`,
+    zh: (detail: string) => `數字有改動（${detail}），因此不會套用這項修改。`,
+  },
+  polishBlockedOrder: {
+    en: 'The options or statements read as reordered, so this change is not offered.',
+    zh: '選項或陳述的次序似乎有改動，因此不會套用這項修改。',
+  },
+  polishBlockedKey: {
+    en: (detail: string) => `The AI read a different answer (${detail}), so nothing in this question is offered.`,
+    zh: (detail: string) => `AI 讀出的答案不同（${detail}），因此這題的修改都不會套用。`,
+  },
+  polishAccept: { en: 'Accept', zh: '接受' },
+  polishAcceptAll: { en: (n: number) => `Accept all (${n})`, zh: (n: number) => `全部接受（${n}）` },
+  polishDiscard: { en: 'Discard', zh: '捨棄' },
+  polishDiscardRest: { en: 'Discard the rest', zh: '捨棄其餘' },
+  polishHead: {
+    en: (changes: number, questions: number) =>
+      `${changes} suggested ${changes === 1 ? 'change' : 'changes'} in ${questions} ${questions === 1 ? 'question' : 'questions'}`,
+    zh: (changes: number, questions: number) => `${questions} 條題目共 ${changes} 項建議修改`,
+  },
+  polishLeft: {
+    en: (n: number) => `${n} ${n === 1 ? 'suggestion' : 'suggestions'} left`,
+    zh: (n: number) => `尚餘 ${n} 項建議`,
+  },
+  polishAllDone: { en: 'All suggestions dealt with', zh: '所有建議已處理' },
+  polishStyle: {
+    en: (before: number, after: number) => `HKDSE style notes ${before} → ${after}`,
+    zh: (before: number, after: number) => `HKDSE 風格提示 ${before} → ${after}`,
+  },
+  polishNothing: {
+    en: (n: number) => `No wording changes suggested for ${n} ${n === 1 ? 'question' : 'questions'}`,
+    zh: (n: number) => `${n} 條題目沒有建議修改的字眼`,
+  },
+  polishAccepted: {
+    en: (n: number) => `Accepted ${n} ${n === 1 ? 'change' : 'changes'}`,
+    zh: (n: number) => `已接受 ${n} 項修改`,
+  },
+  polishChangedSince: {
+    en: 'This text changed since the AI read it. Left as it is.',
+    zh: '這段文字在 AI 讀取後已有更改，保持原樣。',
+  },
+
+  // Regenerate explanation (k-0801): an edited MC question's explanation written again
+  regenLabel: { en: 'Regenerate explanation', zh: '重寫解釋' },
+  regenCommand: { en: '✦ Regenerate explanation', zh: '✦ 重寫解釋' },
+  regenPickOne: { en: 'Select one MC question', zh: '請只選取一條 MC 題目' },
+  regenNoKey: { en: 'Set the answer first', zh: '請先設定答案' },
+  regenNoneModify: {
+    en: 'No explanation yet: use Modify this question to write one',
+    zh: '還沒有解釋：請用「修改這條題目」撰寫',
+  },
+  regenNoneAnswers: {
+    en: 'No explanation yet: use Write answers & mark scheme',
+    zh: '還沒有解釋：請用「撰寫答案及評卷參考」',
+  },
+  sendsRegen: {
+    en: (provider: string) => `Sends this question ${toWithKey(provider)}. Nothing changes until you accept.`,
+    zh: (provider: string) => `${zhSend(provider, '這條題目')}。接受前不會更改任何內容。`,
+  },
+  regenRunning: { en: 'Writing the explanation again', zh: '正在重寫解釋' },
+  regenKicker: { en: 'New explanation', zh: '新的解釋' },
+  regenWhereExplanation: { en: (where: string) => `${where} · Explanation`, zh: (where: string) => `${where} · 解釋` },
+  regenWhereRationale: {
+    en: (where: string, letter: string) => `${where} · Option ${letter}`,
+    zh: (where: string, letter: string) => `${where} · 選項 ${letter}`,
+  },
+  regenHead: {
+    en: (n: number) => (n === 1 ? 'New explanation: compare it with the old one, then Accept' : `${n} new explanations: compare each with the old one, then Accept`),
+    zh: (n: number) => (n === 1 ? '新的解釋：與舊的比較後按「接受」' : `${n} 段新的解釋：逐段與舊的比較後按「接受」`),
+  },
+  groundedInNotes: { en: (n: number) => `grounded in your notes (${n})`, zh: (n: number) => `已參考你的筆記（${n}）` },
+  regenSame: { en: 'The AI wrote the same explanation you have', zh: 'AI 寫出的解釋與現有的相同' },
+  regenNothing: { en: (why: string) => `No new explanation: ${why}`, zh: (why: string) => `沒有新的解釋：${why}` },
+  regenStopped: { en: 'Stopped. Nothing changed', zh: '已停止，沒有更改任何內容' },
+
   // Write answers & mark scheme
   writeAnswersLabel: { en: 'Write answers & mark scheme', zh: '撰寫答案及評卷參考' },
   unitParts: { en: 'parts', zh: '個分題' },
   sendsParts: {
-    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'part' : 'parts'} to ${provider} with your key`,
-    zh: (n: number, provider: string) => `會連同你的 API key 把 ${n} 個分題傳送到 ${provider}`,
+    en: (n: number, provider: string) => `Sends ${n} ${n === 1 ? 'part' : 'parts'} ${toWithKey(provider)}`,
+    zh: (n: number, provider: string) => `${zhSend(provider, ` ${n} 個分題`)}`,
   },
   changedWhileWriting: { en: 'Changed while writing. Not inserted', zh: '寫入期間已有更改，未有插入' },
   nothingInserted: { en: (tail: string) => `Nothing inserted${tail}`, zh: (tail: string) => `沒有插入任何內容${tail}` },
@@ -183,8 +339,8 @@ export const ASSIST_MESSAGES = defineMessages({
   // Questions from a source
   fromSourceLabel: { en: 'Questions from a source…', zh: '根據資料撰寫題目…' },
   sendsSource: {
-    en: (provider: string, makes: string) => `Sends your source to ${provider} with your key; adds ${makes}`,
-    zh: (provider: string, makes: string) => `會連同你的 API key 把資料傳送到 ${provider}；將加入 ${makes}`,
+    en: (provider: string, makes: string) => `Sends your source ${toWithKey(provider)}; adds ${makes}`,
+    zh: (provider: string, makes: string) => `${zhSend(provider, `資料`)}；將加入 ${makes}`,
   },
   makesMcq: { en: (n: number) => `${n} MCQs`, zh: (n: number) => `${n} 條 MCQ` },
   makesStructured: {

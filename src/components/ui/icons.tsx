@@ -127,6 +127,43 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
+/** A notice's tone marks (`NoticeLayer`): info, done, look, failed. */
+export function InfoIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </Svg>
+  );
+}
+
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    </Svg>
+  );
+}
+
+export function WarningIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 10v4M12 17h.01" />
+    </Svg>
+  );
+}
+
+export function ErrorIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5h.01" />
+    </Svg>
+  );
+}
+
 export function DownloadIcon(props: IconProps) {
   return (
     <Svg {...props}>
@@ -171,6 +208,17 @@ export function FolderIcon(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    </Svg>
+  );
+}
+
+/** A paper set (k-0299): two papers side by side, bracketed as one. */
+export function SetIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5.5" width="7" height="9.5" rx="1" />
+      <rect x="13" y="5.5" width="7" height="9.5" rx="1" />
+      <path d="M4 18.5h16" />
     </Svg>
   );
 }
@@ -406,6 +454,17 @@ export function ListIcon(props: IconProps) {
   );
 }
 
+/** A page with an arrow coming in: Import from Word or PDF. */
+export function ImportIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M2 13h10M9 10l3 3-3 3" />
+    </Svg>
+  );
+}
+
 /** A pencil — the sidebar's "Edit" tab, and the on-page edit affordance. */
 export function PencilIcon(props: IconProps) {
   return (
@@ -466,3 +525,108 @@ export const LAYOUT_ICON = {
   questionCount: QuestionCountIcon,
   stimulus: StimulusIcon,
 } as const;
+
+/** ⌘K's command search (k-0201). */
+export function SearchIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.4-4.4" />
+    </Svg>
+  );
+}
+
+/** A page with a stamp behind its lines: the watermark (k-0242). */
+export function WatermarkIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 2.5h8.5L19 7v14.5H6z" />
+      <path d="M14.5 2.5V7H19" />
+      <circle cx="12.5" cy="13.5" r="3.6" strokeDasharray="2 1.6" />
+    </Svg>
+  );
+}
+
+/* DRQ source kinds (k-0474): the Add → Source menu is scanned by shape. */
+export function BarChartIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 20h16" />
+      <path d="M7 20v-7M11 20V7M15 20v-10M19 20v-4" />
+    </Svg>
+  );
+}
+
+export function LineChartIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 4v16h16" />
+      <path d="M7 15l4-5 3 3 5-6" />
+    </Svg>
+  );
+}
+
+export function ViewsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="1.5" />
+      <path d="M9 4v16M3 12h18" />
+      <circle cx="6" cy="8" r="1.2" />
+      <circle cx="6" cy="16" r="1.2" />
+    </Svg>
+  );
+}
+
+export function ForumIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 5h9v6H8l-2.5 2.5V11H4z" />
+      <path d="M20 10h-4v6h1.5v2.5L20 16h0z" />
+      <circle cx="12" cy="18" r="1.5" />
+    </Svg>
+  );
+}
+
+/** The Past paper bank's mark: a stack of exam papers, the top one dated. */
+export function PastPaperIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6.75 3.75h9l3 3V19.5h-12z" />
+      <path d="M4.5 6.75v15h11.25" />
+      <path d="M9.75 9.75h6M9.75 12.75h6M9.75 15.75h3.75" />
+    </Svg>
+  );
+}
+
+/** Options to tune (how many, level, language): three sliders. The gear means app Settings only. */
+export function SlidersIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+      <circle cx="15" cy="6" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="17" cy="18" r="2" />
+    </Svg>
+  );
+}
+
+/** A speech bubble: talk about something in the chat (the studio's Ask about this, k-0528). */
+export function ChatIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" />
+    </Svg>
+  );
+}
+
+export function StakeholderIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="8.5" y="9.5" width="7" height="5" rx="1" />
+      <rect x="2.5" y="3" width="5" height="3.5" rx="0.8" />
+      <rect x="16.5" y="3" width="5" height="3.5" rx="0.8" />
+      <rect x="9.5" y="18" width="5" height="3.5" rx="0.8" />
+      <path d="M7 6.5l2 3M17 6.5l-2 3M12 14.5V18" />
+    </Svg>
+  );
+}

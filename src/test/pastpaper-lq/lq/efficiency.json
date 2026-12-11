@@ -1,0 +1,300 @@
+{
+ "schemaVersion": 4,
+ "id": "pp-lq-efficiency",
+ "kind": "bank",
+ "name": "efficiency",
+ "questions": [
+  {
+   "id": "pp-DSE2091_P2_Q3",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2091_P2_Q3-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Figure 1 shows the market for Good Y. Suppose the government sets a quota below the free-market quantity."
+       }
+      ],
+      "zh": [
+       {
+        "text": "圖一顯示物品 Y 的市場。假設政府設定的配額低於自由市場數量。"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "image",
+     "id": "pp-DSE2091_P2_Q3-s-2",
+     "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+     "srcZh": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+     "widthPx": 320,
+     "heightPx": 220,
+     "caption": {
+      "en": [
+       {
+        "text": "Figure 1"
+       }
+      ],
+      "zh": [
+       {
+        "text": "圖一"
+       }
+      ]
+     },
+     "altText": {
+      "en": [
+       {
+        "text": "Figure 1"
+       }
+      ],
+      "zh": [
+       {
+        "text": "圖一"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2091_P2_Q3-s-3",
+     "text": {
+      "en": [
+       {
+        "text": "With the aid of Figure 1, explain whether the quota is efficient."
+       }
+      ],
+      "zh": [
+       {
+        "text": "以圖一輔助，解釋該配額是否有效率。"
+       }
+      ]
+     }
+    }
+   ],
+   "parts": [],
+   "marks": 6,
+   "scheme": {
+    "routes": [
+     {
+      "id": "pp-DSE2091_P2_Q3-ms-r1",
+      "groups": [
+       {
+        "id": "pp-DSE2091_P2_Q3-ms-r1-g1",
+        "points": [
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g1-p1",
+          "text": {
+           "en": [
+            {
+             "text": "No."
+            }
+           ],
+           "zh": [
+            {
+             "text": "否。"
+            }
+           ]
+          },
+          "marks": 1
+         }
+        ]
+       },
+       {
+        "id": "pp-DSE2091_P2_Q3-ms-r1-g2",
+        "heading": {
+         "en": [
+          {
+           "text": "Verbal elaboration:"
+          }
+         ],
+         "zh": [
+          {
+           "text": "文字解說："
+          }
+         ]
+        },
+        "points": [
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g2-p1",
+          "text": {
+           "en": [
+            {
+             "text": "At the quota quantity, marginal benefit is higher than marginal cost"
+            }
+           ],
+           "zh": [
+            {
+             "text": "在配額數量下，邊際利益高於邊際成本"
+            }
+           ]
+          },
+          "marks": 1
+         },
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g2-p2",
+          "text": {
+           "en": [
+            {
+             "text": "so there is a deadweight loss."
+            }
+           ],
+           "zh": [
+            {
+             "text": "所以出現效率損失。"
+            }
+           ]
+          },
+          "marks": 1
+         }
+        ]
+       },
+       {
+        "id": "pp-DSE2091_P2_Q3-ms-r1-g3",
+        "heading": {
+         "en": [
+          {
+           "text": "Indicate on the diagram:"
+          }
+         ],
+         "zh": [
+          {
+           "text": "在圖中顯示："
+          }
+         ]
+        },
+        "points": [
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g3-p1",
+          "text": {
+           "en": [
+            {
+             "text": "Correct quota line"
+            }
+           ],
+           "zh": [
+            {
+             "text": "正確的配額線"
+            }
+           ]
+          },
+          "marks": 1,
+          "blocks": [
+           {
+            "kind": "image",
+            "id": "pp-DSE2091_P2_Q3-ms-fig",
+            "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+            "srcZh": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+            "widthPx": 320,
+            "heightPx": 220,
+            "caption": {
+             "en": [
+              {
+               "text": "Marking scheme diagram"
+              }
+             ],
+             "zh": [
+              {
+               "text": "評卷參考圖"
+              }
+             ]
+            },
+            "altText": {
+             "en": [
+              {
+               "text": "Marking scheme diagram"
+              }
+             ],
+             "zh": [
+              {
+               "text": "評卷參考圖"
+              }
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g3-p2",
+          "text": {
+           "en": [
+            {
+             "text": "Correct new price"
+            }
+           ],
+           "zh": [
+            {
+             "text": "正確的新價格"
+            }
+           ]
+          },
+          "marks": 1
+         },
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g3-p3",
+          "text": {
+           "en": [
+            {
+             "text": "Correct deadweight loss"
+            }
+           ],
+           "zh": [
+            {
+             "text": "正確的效率損失"
+            }
+           ]
+          },
+          "marks": 1
+         },
+         {
+          "id": "pp-DSE2091_P2_Q3-ms-r1-g3-p4",
+          "text": {
+           "en": [
+            {
+             "text": "Correct labels"
+            }
+           ],
+           "zh": [
+            {
+             "text": "正確的標示"
+            }
+           ]
+          },
+          "marks": 1
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "tags": [
+    "DSE2091/P2/Q3",
+    "E.efficiency"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2091 Paper 2 Q3"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2091 卷二 第 3 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2091/P2/Q3"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2091_P2_Q3"
+  }
+ ]
+}

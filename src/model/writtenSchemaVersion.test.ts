@@ -129,6 +129,16 @@ describe('the version a document is written at', () => {
     for (const template of DIAGRAM_TEMPLATES) {
       const diagram = buildFromTemplate(template.id);
       if (diagram.curves.some((c) => c.derive?.kind === 'importQuota')) continue;
+      // A stakeholder diagram or data chart is v3 on its own (§ V3_DIAGRAM_VERSION) and draws no answer layer.
+      if (diagram.stakeholder || diagram.chart) {
+        expect(writtenSchemaVersion(1, { kind: 'diagram', diagram })).toBe(3);
+        continue;
+      }
+      // The circular flow and the stage triangle use the v4 flow fields (k-0588) and draw no answer layer.
+      if (template.id === 'circular-flow' || template.id === 'production-stages') {
+        expect(writtenSchemaVersion(1, { kind: 'diagram', diagram })).toBe(4);
+        continue;
+      }
       expect(writtenSchemaVersion(1, { kind: 'diagram', diagram })).toBe(1);
       for (const id of elementIds(diagram)) {
         const flagged = setAnswer(diagram, [id], true);

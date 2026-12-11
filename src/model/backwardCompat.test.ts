@@ -22,6 +22,17 @@ import v1Corpus from '@/test/corpus/v1-published.json';
 import v2Corpus from '@/test/corpus/v2-published.json';
 import graphV2 from '@/test/corpus/graph-v2.json';
 import optionalCorpus from '@/test/corpus/v2-optional-sections.json';
+import v3Corpus from '@/test/corpus/v3-stakeholder.json';
+import v3ChartCorpus from '@/test/corpus/v3-chart.json';
+import v4GridCorpus from '@/test/corpus/v4-figure-grid.json';
+import v4AnswerCorpus from '@/test/corpus/v4-answer-blocks.json';
+import { answerBlocksOf } from '@/model/answerBlocks';
+import bankPaperCorpus from '@/test/corpus/bank-v0.6.0-paper.json';
+import bankBankCorpus from '@/test/corpus/bank-v0.6.0-bank.json';
+import lqTopicsCorpus from '@/test/corpus/lq-topics.json';
+import lqTopicsReleaseReads from '@/test/corpus/lq-topics-release-reads.json';
+import { viewCodesOf } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import { migrate, serializeWorksheet, CURRENT_SCHEMA_VERSION, isNewerThanBuild } from '@/model/migrations';
 import { parseWorksheet, stringifyWorksheet } from '@/storage/document';
 import { isGraphNewerThanBuild, migrateGraph, parseGraph, stringifyGraph } from '@/model/graph';
@@ -29,12 +40,16 @@ import { answerLayer } from '@/model/diagramAnswers';
 import { computeNumbering } from '@/model/numbering';
 import { sectionMarksById, worksheetMarks } from '@/model/marks';
 import { renderWorksheet } from '@/render/worksheet';
+import { diagramSvg } from '@/render/diagram';
+import type { Diagram } from '@/model/diagram';
 import { resolveFlow } from '@/model/flow';
 import { createMcqQuestion, createStructuredQuestion, createSubPart } from '@/model/factories';
 import { copyQuestion } from '@/model/lineage';
 import { parsePatternTag } from '@/model/patterns';
+import { derivedTags, effectiveSlotTags, tagStateOf } from '@/model/tagSlots';
 import { bi } from '@/model/text';
-import type { McqQuestion, OutputMode, StructuredQuestion } from '@/model/types';
+import { lineSpacingOf, withLineSpacing } from '@/model/lineSpacing';
+import type { McqQuestion, OutputMode, StructuredQuestion, Worksheet } from '@/model/types';
 
 const MODE: OutputMode = { language: 'bilingual', version: 'student' };
 
@@ -287,6 +302,69 @@ describe('a document saved by the published build still opens', () => {
     expect({ kind: reloaded.kind, classes: reloaded.classes, satOn: reloaded.satOn, bankHidden: reloaded.bankHidden }).toEqual(fields);
     expect({ ...reloaded, kind: undefined, classes: undefined, satOn: undefined, bankHidden: undefined }).toEqual(loaded);
   });
+  it('carries exam results (k-0471) through load → save → load, still written at 1', () => {
+    const loaded = migrate(structuredClone(v1Corpus));
+    expect(loaded.examResults).toBeUndefined();
+
+    const mcq = loaded.questions[0];
+    const examResults = {
+      mcPercent: { [mcq.id]: 65 },
+      mcComments: bi('Q1 was well answered.', '第1題表現良好。'),
+      sqComments: bi('', '圖表欠佳。'),
+    };
+    const saved = serializeWorksheet({ ...loaded, examResults });
+    // Optional and additive: a released build (≤ 0.9.1) keeps it as an unknown field and
+    // still opens the paper editable, so the written version does not move.
+    expect(saved.schemaVersion).toBe(1);
+    const reloaded = migrate(JSON.parse(JSON.stringify(saved)));
+    expect(reloaded.__unknown).toBeUndefined();
+    expect(reloaded.examResults).toEqual(examResults);
+    expect({ ...reloaded, examResults: undefined }).toEqual({ ...loaded, examResults: undefined });
+  });
+
+  it('opens a document whose exam results are malformed, losing only the malformed parts', () => {
+    const raw = {
+      ...structuredClone(v1Corpus),
+      examResults: { mcPercent: { a: 50, b: 'lots', c: 900 }, mcComments: 'not text', futureKey: [1] },
+    };
+    const loaded = migrate(raw);
+    expect(loaded.examResults).toEqual({ mcPercent: { a: 50 }, futureKey: [1] });
+    expect(countText(loaded.questions)).toBe(countText(migrate(structuredClone(v1Corpus)).questions));
+    for (const junk of [null, 'x', 3, []]) {
+      expect(migrate({ ...structuredClone(v1Corpus), examResults: junk }).examResults).toBeUndefined();
+    }
+  });
+});
+
+describe('line spacing (k-0468) on a document saved by the published build', () => {
+  it('opens single-spaced, as it always printed, with no field written', () => {
+    const loaded = migrate(structuredClone(v1Corpus));
+    expect(loaded.lineSpacing).toBeUndefined();
+    expect(lineSpacingOf(loaded)).toBe(1);
+    // Nothing on its pages is spaced, so it prints and exports as before.
+    const spaced = (nodes: unknown): boolean => JSON.stringify(nodes).includes('"lineSpacing"');
+    expect(spaced(renderWorksheet(loaded, MODE))).toBe(false);
+    // Set back to Single, the field goes: the file is the one the published build wrote.
+    expect(withLineSpacing(withLineSpacing(loaded, 1.5), 1)).toEqual(loaded);
+    expect(serializeWorksheet(withLineSpacing(withLineSpacing(loaded, 2), 1))).toEqual(serializeWorksheet(loaded));
+  });
+
+  it('carries a line spacing through load → save → load, and keeps the rest untouched', () => {
+    const loaded = migrate(structuredClone(v1Corpus));
+    const reloaded = migrate(JSON.parse(JSON.stringify(serializeWorksheet(withLineSpacing(loaded, 1.5)))));
+    expect(reloaded.__unknown).toBeUndefined();
+    expect(reloaded.lineSpacing).toBe(1.5);
+    expect(lineSpacingOf(reloaded)).toBe(1.5);
+    expect({ ...reloaded, lineSpacing: undefined }).toEqual({ ...loaded, lineSpacing: undefined });
+  });
+
+  it('keeps a value this build cannot print in the file, and prints it single', () => {
+    const loaded = migrate({ ...structuredClone(v1Corpus), lineSpacing: 9 });
+    expect(loaded.__unknown).toBeUndefined();
+    expect(loaded.lineSpacing).toBe(9);
+    expect(lineSpacingOf(loaded)).toBe(1);
+    expect(migrate(JSON.parse(JSON.stringify(serializeWorksheet(loaded)))).lineSpacing).toBe(9);
+  });
 });
 
 /** Every `answer: true` in a stored value, so "keeps the answer layer" cannot mean "keeps some". */
@@ -411,5 +489,562 @@ describe('the v2 optional-sections corpus: answer any ONE, section targets, essa
     const saved = stringifyWorksheet(parseWorksheet(raw));
     expect(saved).toBe(raw.trimEnd());
     expect(JSON.parse(saved).schemaVersion).toBe(2);
+  });
+});
+
+describe('a scheme shown as a paragraph (k-0470, `MarkScheme.display`)', () => {
+  // Nested in a question, so no KNOWN_KEYS entry: `migrate` reads top-level keys only.
+  // The frozen corpus has none, and must print exactly as before (points).
+  const TEACHER: OutputMode = { language: 'en', version: 'teacher' };
+  const essays = (worksheet: ReturnType<typeof migrate>) =>
+    worksheet.questions.filter((q) => (q as StructuredQuestion).parts.length === 0) as StructuredQuestion[];
+  const withDisplay = (worksheet: ReturnType<typeof migrate>, display: unknown) => {
+    const [first] = essays(worksheet);
+    const edited = { ...first, scheme: { ...first.scheme!, display } } as StructuredQuestion;
+    return { ...worksheet, questions: worksheet.questions.map((q) => (q.id === first.id ? edited : q)) };
+  };
+
+  it('a published scheme has no display and prints as points, unchanged', () => {
+    const worksheet = migrate(structuredClone(optionalCorpus));
+    expect(JSON.stringify(worksheet.questions)).not.toMatch(/"display"/);
+    const explicitPoints = withDisplay(worksheet, undefined);
+    expect(JSON.stringify(renderWorksheet(explicitPoints, TEACHER))).toBe(
+      JSON.stringify(renderWorksheet(worksheet, TEACHER)),
+    );
+  });
+
+  it('carries display through load → save → load, changing nothing else', () => {
+    const loaded = migrate(structuredClone(optionalCorpus));
+    const edited = withDisplay(loaded, 'paragraph');
+    const reloaded = migrate(JSON.parse(JSON.stringify(serializeWorksheet(edited))));
+    expect(reloaded.__unknown).toBeUndefined();
+    expect(essays(reloaded)[0].scheme?.display).toBe('paragraph');
+    expect(withDisplay(reloaded, undefined)).toEqual(withDisplay(loaded, undefined));
+    expect(countText(reloaded)).toBe(countText(loaded));
+  });
+
+  it('a display a newer build might write opens, prints as points, and is kept on save', () => {
+    const loaded = migrate(structuredClone(optionalCorpus));
+    const future = withDisplay(loaded, 'table-of-the-future');
+    expect(JSON.stringify(renderWorksheet(future, TEACHER))).toBe(JSON.stringify(renderWorksheet(loaded, TEACHER)));
+    const reloaded = migrate(JSON.parse(JSON.stringify(serializeWorksheet(future))));
+    expect(essays(reloaded)[0].scheme?.display).toBe('table-of-the-future');
+  });
+});
+
+describe('scheme headings and a stated content mark (k-0475, `MarkGroup.heading`, `MarkScheme.contentMax`)', () => {
+  // Both nested in a question's scheme, so no KNOWN_KEYS entry. The published corpus has
+  // neither and must print exactly as before; a document with them must round-trip; a
+  // malformed value from a hand-edited file must open and print as if absent.
+  const TEACHER: OutputMode = { language: 'en', version: 'teacher' };
+  const essays = (worksheet: ReturnType<typeof migrate>) =>
+    worksheet.questions.filter((q) => (q as StructuredQuestion).parts.length === 0) as StructuredQuestion[];
+  const editScheme = (
+    worksheet: ReturnType<typeof migrate>,
+    edit: (scheme: NonNullable<StructuredQuestion['scheme']>) => unknown,
+  ) => {
+    const [first] = essays(worksheet);
+    const edited = { ...first, scheme: edit(first.scheme!) } as StructuredQuestion;
+    return { ...worksheet, questions: worksheet.questions.map((q) => (q.id === first.id ? edited : q)) };
+  };
+  const withHeadingAndMax = (heading: unknown, contentMax: unknown) =>
+    (scheme: NonNullable<StructuredQuestion['scheme']>) => ({
+      ...scheme,
+      contentMax,
+      routes: scheme.routes.map((route, index) =>
+        index === 0 ? { ...route, groups: route.groups.map((group, g) => (g === 0 ? { ...group, heading } : group)) } : route,
+      ),
+    });
+
+  it('a published scheme has neither, and prints unchanged', () => {
+    const worksheet = migrate(structuredClone(optionalCorpus));
+    const json = JSON.stringify(worksheet.questions);
+    expect(json).not.toMatch(/"heading"|"contentMax"/);
+    const absent = editScheme(worksheet, withHeadingAndMax(undefined, undefined));
+    expect(JSON.stringify(renderWorksheet(absent, TEACHER))).toBe(JSON.stringify(renderWorksheet(worksheet, TEACHER)));
+  });
+
+  it('carries both through load → save → load, and prints them', () => {
+    const loaded = migrate(structuredClone(optionalCorpus));
+    const heading = { en: [{ text: 'Possible reasons:' }], zh: [{ text: '可能理由：' }] };
+    const edited = editScheme(loaded, withHeadingAndMax(heading, 9));
+    const reloaded = migrate(JSON.parse(JSON.stringify(serializeWorksheet(edited))));
+    expect(reloaded.__unknown).toBeUndefined();
+    const scheme = essays(reloaded)[0].scheme!;
+    expect(scheme.contentMax).toBe(9);
+    expect(scheme.routes[0].groups[0].heading).toEqual(heading);
+    const printed = JSON.stringify(renderWorksheet(reloaded, TEACHER));
+    expect(printed).toContain('Possible reasons:');
+    expect(printed).toContain('The maximum mark for content is 9 marks.');
+  });
+
+  it('malformed values (a hand-edited file) open, print as if absent, and are kept on save', () => {
+    const loaded = migrate(structuredClone(optionalCorpus));
+    const odd = editScheme(loaded, withHeadingAndMax('not text', 'twelve'));
+    expect(JSON.stringify(renderWorksheet(odd, TEACHER))).toBe(JSON.stringify(renderWorksheet(loaded, TEACHER)));
+    const reloaded = migrate(JSON.parse(JSON.stringify(serializeWorksheet(odd))));
+    expect(essays(reloaded)[0].scheme?.contentMax).toBe('twelve');
+  });
+});
+
+describe('the v3 corpus: a stakeholder diagram beside a table, in a DRQ', () => {
+  // `v3-stakeholder.json`: frozen, written once by `scripts/emit-v3-stakeholder-corpus.test.ts`.
+  // v3 is written only when a document holds a stakeholder diagram (k-0469).
+  const diagramsOf = (value: unknown): Diagram[] => {
+    const out: Diagram[] = [];
+    const walk = (entry: unknown): void => {
+      if (Array.isArray(entry)) return entry.forEach(walk);
+      if (entry && typeof entry === 'object') {
+        const record = entry as Record<string, unknown>;
+        if (record.kind === 'diagram') out.push(record.diagram as Diagram);
+        Object.values(record).forEach(walk);
+      }
+    };
+    walk(value);
+    return out;
+  };
+
+  it('opens editable here, with nothing unrecognised', () => {
+    const worksheet = migrate(structuredClone(v3Corpus));
+    expect(v3Corpus.schemaVersion).toBe(3);
+    expect(worksheet.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(isNewerThanBuild(worksheet)).toBe(false);
+    expect(worksheet.__unknown).toBeUndefined();
+  });
+
+  it('is newer than every build before it (they read schema 2 at most), so they open it read-only', () => {
+    // 0.9.1's `isNewerThanBuild` is `schemaVersion > 2`; it would draw the figure as empty axes.
+    expect(v3Corpus.schemaVersion).toBeGreaterThan(2);
+  });
+
+  it('keeps the issue, every stakeholder, the links, the table and all authored text', () => {
+    const worksheet = migrate(structuredClone(v3Corpus));
+    const [diagram] = diagramsOf(worksheet.questions);
+    const chart = diagram.stakeholder!;
+    expect(chart.issue.en[0].text).toBe('Raising the statutory minimum wage');
+    expect(chart.links).toBe('toIssue');
+    expect(chart.stakeholders.map((box) => box.label.en[0]?.text)).toEqual([
+      'Low-paid workers',
+      'Employers',
+      'Consumers',
+      'The government',
+      'Labour unions',
+    ]);
+    expect(chart.stakeholders[4].view).toEqual({ en: [], zh: [] });
+    expect(JSON.stringify(worksheet.questions)).toContain('Median hourly wage ($)');
+    expect(countText(worksheet)).toBe(countText(v3Corpus));
+  });
+
+  it('draws every box, in English and in Chinese', () => {
+    const worksheet = migrate(structuredClone(v3Corpus));
+    const block = JSON.parse(JSON.stringify(worksheet.questions)).flatMap(
+      (q: { blocks: Array<{ kind: string; blocks?: unknown[] }> }) => q.blocks,
+    ).flatMap((b: { kind: string; blocks?: unknown[] }) => (b.kind === 'source' ? b.blocks : [])).find(
+      (b: { kind: string }) => b.kind === 'diagram',
+    );
+    const en = diagramSvg(block.diagram, { widthPx: block.widthPx, heightPx: block.heightPx, language: 'en' });
+    const zh = diagramSvg(block.diagram, { widthPx: block.widthPx, heightPx: block.heightPx, language: 'zh' });
+    expect(en.match(/data-stakeholder=""/g)).toHaveLength(5);
+    expect(en).toContain('Labour unions');
+    expect(zh).toContain('工會');
+    expect(renderWorksheet(worksheet, MODE).items.length).toBeGreaterThan(0);
+  });
+
+  it('round-trips byte for byte, still written at 3', () => {
+    const raw = readFileSync('src/test/corpus/v3-stakeholder.json', 'utf8');
+    const saved = stringifyWorksheet(parseWorksheet(raw));
+    expect(saved).toBe(raw.trimEnd());
+    expect(JSON.parse(saved).schemaVersion).toBe(3);
+  });
+
+  it('drops back to the old version once the stakeholder diagram is gone', () => {
+    const worksheet = migrate(structuredClone(v3Corpus));
+    const without = {
+      ...worksheet,
+      questions: worksheet.questions.map((question) => ({
+        ...question,
+        blocks: question.blocks.filter(
+          (block) => !(block.kind === 'source' && block.blocks.some((inner) => inner.kind === 'diagram')),
+        ),
+      })),
+    } as typeof worksheet;
+    expect(serializeWorksheet(without).schemaVersion).toBe(1);
+  });
+});
+
+describe('the v3 chart corpus: a bar chart and a line graph, in a DRQ', () => {
+  // `v3-chart.json`: frozen, written once by `scripts/emit-v3-chart-corpus.test.ts`.
+  // v3 is also written when a document holds a data chart (k-0474).
+  const chartBlocks = (value: unknown): Array<{ diagram: Diagram; widthPx: number; heightPx: number }> => {
+    const out: Array<{ diagram: Diagram; widthPx: number; heightPx: number }> = [];
+    const walk = (entry: unknown): void => {
+      if (Array.isArray(entry)) return entry.forEach(walk);
+      if (entry && typeof entry === 'object') {
+        const record = entry as Record<string, unknown>;
+        if (record.kind === 'diagram' && (record.diagram as Diagram).chart) {
+          out.push(record as unknown as { diagram: Diagram; widthPx: number; heightPx: number });
+        }
+        Object.values(record).forEach(walk);
+      }
+    };
+    walk(value);
+    return out;
+  };
+
+  it('opens editable here, with nothing unrecognised, and read-only in builds before v3', () => {
+    const worksheet = migrate(structuredClone(v3ChartCorpus));
+    expect(v3ChartCorpus.schemaVersion).toBe(3);
+    expect(worksheet.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(isNewerThanBuild(worksheet)).toBe(false);
+    expect(worksheet.__unknown).toBeUndefined();
+  });
+
+  it('keeps every series, figure (negative and missing ones too), pin and title', () => {
+    const worksheet = migrate(structuredClone(v3ChartCorpus));
+    const [bar, line] = chartBlocks(worksheet.questions).map((block) => block.diagram.chart!);
+    expect(bar.kind).toBe('bar');
+    expect(bar.series[0].values).toEqual([12000, -85000, null]);
+    expect([bar.yMin, bar.yMax, bar.yStep]).toEqual([-100000, 50000, 25000]);
+    expect(bar.yTitle?.en[0].text).toBe('$ million');
+    expect(bar.xTitle?.zh[0].text).toBe('財政年度');
+    expect(line.kind).toBe('line');
+    expect(line.series.map((s) => s.label.en[0].text)).toEqual(['Retail', 'Finance', 'All industries']);
+    expect(line.series[1].values).toEqual([2.1, 2.3, null, 2.6]);
+    expect(line.categories.map((c) => c.zh[0].text)).toEqual(['第一季', '第二季', '第三季', '第四季']);
+    expect(countText(worksheet)).toBe(countText(v3ChartCorpus));
+  });
+
+  it('draws the bars below zero and the line with its gap, in English and in Chinese', () => {
+    const worksheet = migrate(structuredClone(v3ChartCorpus));
+    const [bar, line] = chartBlocks(worksheet.questions);
+    const svg = (block: (typeof bar), language: 'en' | 'zh') =>
+      diagramSvg(block.diagram, { widthPx: block.widthPx, heightPx: block.heightPx, language });
+    expect(svg(bar, 'en').match(/data-chart-bar="/g)).toHaveLength(2);
+    expect(svg(bar, 'zh')).toContain('財政年度');
+    // Finance's missing Q3 splits its line in two: one "M" per run of points.
+    const finance = svg(line, 'en').match(/<path d="[^"]*" [^>]*data-chart-line=""/g)![1];
+    expect(finance.match(/M /g)).toHaveLength(2);
+    expect(renderWorksheet(worksheet, MODE).items.length).toBeGreaterThan(0);
+  });
+
+  it('round-trips byte for byte, still written at 3', () => {
+    const raw = readFileSync('src/test/corpus/v3-chart.json', 'utf8');
+    const saved = stringifyWorksheet(parseWorksheet(raw));
+    expect(saved).toBe(raw.trimEnd());
+    expect(JSON.parse(saved).schemaVersion).toBe(3);
+  });
+
+  it('drops back to the old version once the charts are gone', () => {
+    const worksheet = migrate(structuredClone(v3ChartCorpus));
+    const without = {
+      ...worksheet,
+      questions: worksheet.questions.map((question) => ({
+        ...question,
+        blocks: question.blocks.filter((block) => block.kind !== 'source'),
+      })),
+    } as typeof worksheet;
+    expect(serializeWorksheet(without).schemaVersion).toBe(1);
+  });
+});
+
+describe('the v4 figure grid corpus: diagrams (1)-(4) in a stem, a picture cell, option diagrams', () => {
+  // `v4-figure-grid.json`: frozen, written once by `scripts/emit-v4-figure-grid-corpus.test.ts`.
+  // v4 is written when a document holds a stem figure grid (k-0545); 0.10.x and older open it read-only.
+  const grids = (worksheet: ReturnType<typeof migrate>) =>
+    worksheet.questions.flatMap((q) => q.blocks.filter((b): b is Extract<typeof b, { kind: 'figureGrid' }> => b.kind === 'figureGrid'));
+
+  it('opens editable here, with nothing unrecognised, and is marked newer than 0.10.x', () => {
+    const worksheet = migrate(structuredClone(v4GridCorpus));
+    expect(v4GridCorpus.schemaVersion).toBe(4);
+    expect(worksheet.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(isNewerThanBuild(worksheet)).toBe(false);
+    // A v3 build reads `schemaVersion > 3` as newer (its own `isNewerThanBuild`): read-only.
+    expect(isNewerThanBuild({ schemaVersion: v4GridCorpus.schemaVersion + 1 })).toBe(true);
+    expect(worksheet.__unknown).toBeUndefined();
+  });
+
+  it('keeps every cell, label, figure, column count and option diagram', () => {
+    const worksheet = migrate(structuredClone(v4GridCorpus));
+    const [four, three] = grids(worksheet);
+    expect(four.columns).toBeUndefined();
+    expect(four.cells.map((c) => c.label.en[0].text)).toEqual(['(1)', '(2)', '(3)', '(4)']);
+    expect(four.cells.map((c) => c.figure.kind)).toEqual(['diagram', 'diagram', 'diagram', 'diagram']);
+    expect(four.cells[1].figure.kind === 'diagram' && four.cells[1].figure.diagram.title?.zh[0].text).toBe('平均稅率與收入');
+    expect(three.columns).toBe(3);
+    expect(three.cells.map((c) => c.figure.kind)).toEqual(['diagram', 'diagram', 'image']);
+    const options = worksheet.questions[worksheet.questions.length - 1] as McqQuestion;
+    expect(options.optionLayout).toBe('columns2');
+    expect(options.options.map((o) => o.blocks?.[0]?.kind)).toEqual(['diagram', 'diagram', 'diagram', 'diagram']);
+    expect(countText(worksheet)).toBe(countText(v4GridCorpus));
+  });
+
+  it('prints each grid as rows of labelled figures, in English and in Chinese', () => {
+    const worksheet = migrate(structuredClone(v4GridCorpus));
+    for (const language of ['en', 'zh', 'bilingual'] as const) {
+      const rendered = renderWorksheet(worksheet, { language, version: 'student' });
+      const rows = JSON.stringify(rendered.items).match(/"kind":"optionRow"/g) ?? [];
+      // Grid of four: 2 rows; grid of three, three to a row: 1; four option diagrams: 2.
+      expect(rows).toHaveLength(5);
+    }
+  });
+
+  it('stores with every grid the picture builds before v4 show in its place', () => {
+    // 0.10.x and older draw an unknown block kind as a picture (their `imageNodeFor`): without
+    // these the page failed to load. Checked in a real 0.10.0 by `scripts/figure-grid-verify.mjs --old`.
+    const stored = JSON.parse(stringifyWorksheet(migrate(structuredClone(v4GridCorpus))));
+    const found: Array<Record<string, unknown>> = [];
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) return v.forEach(walk);
+      if (v && typeof v === 'object') {
+        if ((v as Record<string, unknown>).kind === 'figureGrid') found.push(v as Record<string, unknown>);
+        Object.values(v).forEach(walk);
+      }
+    };
+    walk(stored);
+    expect(found).toHaveLength(2);
+    for (const grid of found) {
+      expect(String(grid.src)).toMatch(/^data:image\/png;base64,/);
+      expect(typeof grid.widthPx).toBe('number');
+      expect(typeof grid.heightPx).toBe('number');
+      const alt = grid.altText as { en: Array<{ text: string }>; zh: Array<{ text: string }> };
+      expect(alt.en[0].text).toContain('newer Econ Studio');
+      expect(alt.zh[0].text).toContain('較新版本');
+    }
+  });
+
+  it('round-trips byte for byte, still written at 4', () => {
+    const raw = readFileSync('src/test/corpus/v4-figure-grid.json', 'utf8');
+    const saved = stringifyWorksheet(parseWorksheet(raw));
+    expect(saved).toBe(raw.trimEnd());
+    expect(JSON.parse(saved).schemaVersion).toBe(4);
+  });
+
+  it('drops back to the old version once the grids are gone (option diagrams are not v4)', () => {
+    const worksheet = migrate(structuredClone(v4GridCorpus));
+    const without = {
+      ...worksheet,
+      questions: worksheet.questions.map((question) => ({
+        ...question,
+        blocks: question.blocks.filter((block) => block.kind !== 'figureGrid'),
+      })),
+    } as typeof worksheet;
+    // 2, not 1: the import-quota option diagram is a v2 derived curve (§ ANSWER_LAYER_VERSION).
+    expect(serializeWorksheet(without).schemaVersion).toBe(2);
+  });
+});
+
+describe('the v4 answer blocks corpus: tables, pictures, diagrams and text inside model answers', () => {
+  // `v4-answer-blocks.json`: frozen, written once by `scripts/emit-v4-answer-blocks-corpus.test.ts`.
+  // v4 is written when a model answer holds more than its text and one diagram (u-0c5q); every
+  // release (0.10.x and older) opens it read-only, the answers' text still showing.
+  const open = () => migrate(structuredClone(v4AnswerCorpus));
+  const questions = () => open().questions as StructuredQuestion[];
+
+  it('opens editable here, with nothing unrecognised, and is marked newer than every build before it', () => {
+    const worksheet = open();
+    expect(v4AnswerCorpus.schemaVersion).toBe(4);
+    expect(worksheet.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(isNewerThanBuild(worksheet)).toBe(false);
+    // A release reads `schemaVersion > 3` as newer: read-only.
+    expect(v4AnswerCorpus.schemaVersion).toBeGreaterThan(3);
+    expect(worksheet.__unknown).toBeUndefined();
+    expect(countText(worksheet)).toBe(countText(v4AnswerCorpus));
+  });
+
+  it('keeps every answer block, in order, and every answer text where older builds read it', () => {
+    const [essay, parted] = questions();
+    expect(answerBlocksOf(essay).map((b) => b.kind)).toEqual(['table', 'image']);
+    expect(essay.answer?.en[0].text).toBe('Firm A earns more:');
+    const [a, b, c] = parted.parts;
+    expect(answerBlocksOf(a).map((x) => x.kind)).toEqual(['paragraph', 'table', 'diagram', 'diagram']);
+    expect(a.answer?.zh[0].text).toBe('供應下降。');
+    expect(answerBlocksOf(b.subParts![0]).map((x) => x.kind)).toEqual(['figureGrid']);
+    // The old shape stays the old shape: text and one model diagram.
+    expect(c.answerDiagram?.kind).toBe('diagram');
+    expect(c.answerBlocks).toBeUndefined();
+  });
+
+  it('prints the answers on the teacher copy and nothing of them on the student copy', () => {
+    const worksheet = open();
+    for (const language of ['en', 'zh', 'bilingual'] as const) {
+      const teacher = JSON.stringify(renderWorksheet(worksheet, { language, version: 'teacher' }).items);
+      const student = JSON.stringify(renderWorksheet(worksheet, { language, version: 'student' }).items);
+      const word = language === 'zh' ? '總收入（元）' : 'Total revenue ($)';
+      expect(teacher).toContain(word);
+      expect(student).not.toContain(word);
+      expect(student).not.toContain('"teacherOnly":true');
+    }
+  });
+
+  it('stores the figure grid inside an answer with the picture builds before v4 show', () => {
+    const stored = JSON.parse(stringifyWorksheet(open()));
+    const grid = stored.questions[1].parts[1].subParts[0].answerBlocks[0];
+    expect(grid.kind).toBe('figureGrid');
+    expect(String(grid.src)).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it('round-trips byte for byte, still written at 4', () => {
+    const raw = readFileSync('src/test/corpus/v4-answer-blocks.json', 'utf8');
+    const saved = stringifyWorksheet(parseWorksheet(raw));
+    expect(saved).toBe(raw.trimEnd());
+    expect(JSON.parse(saved).schemaVersion).toBe(4);
+  });
+
+  it('drops back to the old version once every answer is text and one diagram again', () => {
+    const worksheet = open();
+    const plainAnswers = {
+      ...worksheet,
+      questions: (worksheet.questions as StructuredQuestion[]).map((question) => ({
+        ...question,
+        answerBlocks: undefined,
+        parts: question.parts.map((part) => ({
+          ...part,
+          answerBlocks: undefined,
+          subParts: part.subParts?.map((sub) => ({ ...sub, answerBlocks: undefined })),
+        })),
+      })),
+    } as typeof worksheet;
+    // 2: the essay's own answer text is v2 (§ ANSWER_LAYER_VERSION).
+    expect(serializeWorksheet(plainAnswers).schemaVersion).toBe(2);
+  });
+});
+
+describe('the v0.6.0 bank corpus: part tags, part roots, a copy pair and the legacy shape', () => {
+  // `bank-v0.6.0-paper.json` / `bank-v0.6.0-bank.json`: frozen, written once by the v0.6.0
+  // release itself (`scripts/emit-bank-v0.6.0-corpus.test.ts` refuses any other commit).
+  // The storage index and bank index rows beside them: `legacyIndex` and `bankCorpus` tests.
+  const FILES = [
+    ['src/test/corpus/bank-v0.6.0-paper.json', bankPaperCorpus],
+    ['src/test/corpus/bank-v0.6.0-bank.json', bankBankCorpus],
+  ] as const;
+  const paper = () => migrate(structuredClone(bankPaperCorpus));
+  const bank = () => migrate(structuredClone(bankBankCorpus));
+  const parted = (worksheet: ReturnType<typeof migrate>, id: string) =>
+    worksheet.questions.find((q) => q.id === id) as StructuredQuestion;
+  const roots = (q: StructuredQuestion) => [
+    q.lineage?.rootId,
+    ...q.parts.flatMap((part) => [part.rootId, ...(part.subParts ?? []).map((sub) => sub.rootId)]),
+  ];
+
+  it('both documents open editable here, with nothing unrecognised and all text', () => {
+    for (const [, corpus] of FILES) {
+      const worksheet = migrate(structuredClone(corpus));
+      expect(corpus.schemaVersion).toBe(1);
+      expect(isNewerThanBuild(worksheet)).toBe(false);
+      expect(worksheet.__unknown).toBeUndefined();
+      expect(countText(worksheet)).toBe(countText(corpus));
+      expect(worksheet.questions.length).toBe(corpus.questions.length);
+    }
+    expect(bank().kind).toBe('bank');
+    expect(paper().kind).toBeUndefined();
+    expect([paper().classes, paper().satOn]).toEqual([['5A', '5B'], '2026-10-02']);
+  });
+
+  it('keeps part lists, a sub-part’s own list, every part root and free tags on the question', () => {
+    const question = parted(paper(), 'v060-030');
+    expect(question.tags).toEqual(['mock 2026']);
+    expect(question.tagsAt).toBe('2026-10-04T08:00:00.000Z');
+    expect(question.lineage).toEqual({ rootId: 'v060-013', fromDocId: 'bank-v060-earlier-paper', copiedAt: '2026-10-04T08:00:00.000Z' });
+    const [a, b] = question.parts;
+    expect([a.rootId, a.tags]).toEqual(['v060-018', ['C.ped', 'C.ped::Explain PED']]);
+    expect([b.rootId, b.tags]).toEqual(['v060-021', ['C.intervention']]);
+    expect(b.subParts?.map((sub) => [sub.rootId, sub.tags])).toEqual([
+      ['v060-024', undefined],
+      ['v060-027', ['E.efficiency']],
+    ]);
+    // What they mean is unchanged too: (b)(i) inherits (b), (b)(ii) replaces it.
+    expect(Object.fromEntries(effectiveSlotTags(tagStateOf(question)))).toEqual({
+      'v060-018': ['C.ped', 'C.ped::Explain PED'],
+      'v060-021': ['C.intervention'],
+      'v060-024': ['C.intervention'],
+      'v060-027': ['E.efficiency'],
+    });
+  });
+
+  it('keeps the copy pair: one root, and the same part and sub-part roots in both documents', () => {
+    const inPaper = parted(paper(), 'v060-030');
+    const inBank = parted(bank(), 'v060-062');
+    expect(roots(inPaper)).toEqual(['v060-013', 'v060-018', 'v060-021', 'v060-024', 'v060-027']);
+    expect(roots(inBank)).toEqual(roots(inPaper));
+    expect(tagStateOf(inBank)).toEqual(tagStateOf(inPaper));
+    expect(inBank.lineage).toEqual({ rootId: 'v060-013', fromDocId: 'bank-v060-paper', copiedAt: '2026-10-04T09:30:00.000Z' });
+    const mcq = bank().questions.find((q) => q.type === 'mcq')!;
+    expect([mcq.lineage?.rootId, mcq.tags]).toEqual(['v060-006', ['C.intervention', 'mock 2026']]);
+  });
+
+  it('keeps the legacy shape: topics on the whole of a question with parts, as loaded', () => {
+    const legacy = parted(paper(), 'v060-040');
+    expect(legacy.tags).toEqual(['C.equilibrium', 'mock 2026']);
+    expect(legacy.parts.map((part) => [part.rootId, part.tags])).toEqual([[undefined, undefined]]);
+    // Still every untagged part's default; opening never moves it onto the part.
+    expect(Object.fromEntries(effectiveSlotTags(tagStateOf(legacy)))).toEqual({ 'v060-042': ['C.equilibrium'] });
+    expect(derivedTags(legacy)).toEqual(['C.equilibrium', 'mock 2026']);
+  });
+
+  it('round-trips byte for byte, still written at 1', () => {
+    for (const [path] of FILES) {
+      const raw = readFileSync(path, 'utf8');
+      const saved = stringifyWorksheet(parseWorksheet(raw));
+      expect(saved).toBe(raw.trimEnd());
+      expect(JSON.parse(saved).schemaVersion).toBe(1);
+    }
+  });
+});
+
+/**
+ * k-0841: long questions read in the LQ topics, and `@lq:` tags travel with saved papers.
+ * `lq-topics.json` is a paper this build saved (`scripts/lq-topics-release.test.ts`); the record
+ * is what released builds did with it, written in their own checkouts.
+ */
+describe('LQ topics and saved papers (k-0841)', () => {
+  it('released builds open the paper, save it and keep every part’s tags as written', () => {
+    expect(lqTopicsReleaseReads.releases.map((r) => r.tag)).toEqual(['v0.10.1', 'v0.11.2']);
+    for (const release of lqTopicsReleaseReads.releases) {
+      expect(release.opens, release.tag).toBe(true);
+      expect(release.readOnly, release.tag).toBe(false);
+      expect(release.afterSave, release.tag).toEqual(release.opened);
+      expect(release.afterReopen, release.tag).toEqual(release.opened);
+      expect(release.opened[0].parts[0].tags, release.tag).toEqual(['I.fiscal', '@lq:tax']);
+    }
+  });
+
+  it('this build reads the saved paper’s long question in the LQ topics, part by part', () => {
+    const ws = migrate(lqTopicsCorpus);
+    const [lq, mc] = ws.questions;
+    expect(schemeFor(lq.type)).toBe('lq');
+    const byPart = [...effectiveSlotTags(tagStateOf(lq)).values()].map((tags) => viewCodesOf(tags, 'lq'));
+    // (a) Tax by its tag, (b) Government Intervention by its code, (c)(i) Opportunity cost by the
+    // older @mcq: tag, (c)(ii) inherits (c)'s shared code: still to pick.
+    expect(byPart).toEqual([['@lq:tax'], ['@lq:government-intervention'], ['A.scarcity'], ['@lq:opportunity-cost'], ['A.scarcity']]);
+    // The MC question is read in the MCQ topics, as before.
+    expect(viewCodesOf(derivedTags(tagStateOf(mc)), schemeFor(mc.type))).toEqual(['@mcq:elasticity']);
+  });
+
+  it('round-trips the @lq: tags through this build’s save, byte for byte', () => {
+    const ws = migrate(lqTopicsCorpus);
+    expect(JSON.parse(JSON.stringify(serializeWorksheet(ws)))).toEqual(JSON.parse(JSON.stringify(serializeWorksheet(migrate(serializeWorksheet(ws))))));
+    expect(JSON.stringify(serializeWorksheet(ws))).toContain('"@lq:tax"');
+  });
+
+  it('a long question a v0.6.0 build tagged by key point opens filed under our LQ topics, its file untouched', () => {
+    const before = JSON.stringify(bankBankCorpus);
+    const ws = migrate(bankBankCorpus);
+    const lq = ws.questions.find((q) => q.type === 'structured')!;
+    const byPart = [...effectiveSlotTags(tagStateOf(lq)).values()].map((tags) => viewCodesOf(tags, 'lq'));
+    // (a) PED → Elasticity; (b) and its first sub-part, market intervention → Government Intervention;
+    // a sub-part on 'E.efficiency' alone: shared by Efficiency and Externalities, still to pick.
+    expect(byPart).toEqual([['@lq:elasticity'], ['@lq:government-intervention'], ['@lq:government-intervention'], ['E.efficiency']]);
+    // Read only: nothing about the document changes until the teacher edits its topics.
+    expect(JSON.stringify(bankBankCorpus)).toBe(before);
+    expect(lq.type === 'structured' && lq.parts.map((part) => part.tags)).toEqual([['C.ped', 'C.ped::Explain PED'], ['C.intervention']]);
+  });
+
+  it('older published papers open and read every long question', () => {
+    for (const raw of [v1Corpus, v4AnswerCorpus] as unknown[]) {
+      const ws: Worksheet = migrate(raw);
+      for (const question of ws.questions.filter((q) => schemeFor(q.type) === 'lq')) {
+        expect(viewCodesOf(derivedTags(tagStateOf(question)), 'lq')).toEqual([]);
+      }
+    }
   });
 });

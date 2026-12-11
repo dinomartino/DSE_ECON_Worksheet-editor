@@ -1,7 +1,6 @@
 // Shared driving for the demo: a mouse that travels visibly, and the app actions both
 // the recording and the screenshots are built from. Selectors are the app's own roles
 // and aria-labels, so a renamed control fails here loudly rather than silently.
-import { selectors } from 'playwright-core';
 import { MCQS, STRUCTURED, QUIZ_NAME, LIBRARY } from './content.mjs';
 
 export const VIEWPORT = { width: 1440, height: 900 };
@@ -130,31 +129,22 @@ export function makeDriver(page, { smooth = false, url } = {}) {
 
 // ---- locators --------------------------------------------------------------
 
-// A question that breaks across sheets renders one [data-question-id] fragment per sheet,
-// and the measuring probe holds copies outside #print-root. This engine counts questions,
-// not fragments: `econ-question=3` is every fragment of the 4th question on the page.
-const ENGINE = 'econ-question';
-try {
-  await selectors.register(ENGINE, () => ({
-    queryAll(_root, body) {
-      const all = [...document.querySelectorAll('#print-root [data-question-id]')];
-      const id = [...new Set(all.map((e) => e.getAttribute('data-question-id')))][Number(body)];
-      return id == null ? [] : all.filter((e) => e.getAttribute('data-question-id') === id);
-    },
-    query(root, body) {
-      return this.queryAll(root, body)[0] ?? null;
-    },
-  }));
-} catch (e) {
-  if (!/already registered/.test(String(e?.message))) throw e;
-}
-/** The i-th question on the page (0-based, page order): its first fragment. */
-export const question = (page, i) => page.locator(`${ENGINE}=${i}`).first();
 /**
- * The j-th editable field of question i, across all its fragments. Bilingual mode
- * alternates EN, 中文: MCQ = stem, then A..D; structured = stem, then (a), (b), ...
+ * Every fragment of the i-th question (0-based, page order). A question that straddles a
+ * page break renders one `[data-question-id]` per sheet, so counting elements is wrong:
+ * this counts distinct ids, then matches all the elements carrying the i-th one.
  */
-export const field = (page, i, j) => page.locator(`${ENGINE}=${i}`).locator('[role=textbox]').nth(j);
+const ON_PAGE = "//*[@id='print-root']//*[@data-question-id]";
+const FIRST_FRAGMENTS = `${ON_PAGE}[not(@data-question-id = preceding::*[@data-question-id][ancestor::*[@id='print-root']]/@data-question-id)]`;
+export const questionParts = (page, i) =>
+  page.locator(`xpath=${ON_PAGE}[@data-question-id = (${FIRST_FRAGMENTS})[${i + 1}]/@data-question-id]`);
+/** The i-th question's first fragment (all of it, unless it crosses a page break). */
+export const question = (page, i) => questionParts(page, i).first();
+/**
+ * The j-th editable field of question i, across its fragments. Bilingual mode alternates
+ * EN, 中文: MCQ = stem, then A..D; structured = stem, then (a), (b), ...
+ */
+export const field = (page, i, j) => questionParts(page, i).locator('[role=textbox]').nth(j);
 export const flowRow = (page, text) =>
   page.locator('#print-root [data-flow-id]').filter({ hasText: text }).first();
 
@@ -240,15 +230,22 @@ export async function fillStructured(d, i, s) {
       await input.press('Tab');
     }
     await d.wait(300);
-    const scheme = (lang) =>
-      page.locator(`[aria-label="Answer / marking scheme (teacher version) (${lang})"]`).nth(p);
-    for (const [lang, text] of [['English', part.scheme[0]], ['中文', part.scheme[1]]]) {
-      await scheme(lang).click();
+  }
+  // k-0638: answers are typed on the page, as the question is — in the Teacher view, where
+  // each part has its answer line. Back to the Student view after, as the flow found it.
+  await page.getByText('Teacher', { exact: true }).first().click();
+  await d.wait(600);
+  for (let p = 0; p < s.parts.length; p++) {
+    const line = questionParts(page, i).locator('[data-page-target^="partAnswer:"]').nth(p);
+    for (const [side, text] of [['en', s.parts[p].scheme[0]], ['zh', s.parts[p].scheme[1]]]) {
+      await line.locator(`[data-field-side="${side}"]`).first().click();
       await page.keyboard.insertText(text);
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
       await d.wait(200);
     }
   }
+  await page.getByText('Student', { exact: true }).first().click();
+  await d.wait(400);
 }
 
 /** The full quiz: MCQs under Section A, the structured question under Section B. */

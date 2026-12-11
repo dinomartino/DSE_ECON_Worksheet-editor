@@ -1,7 +1,7 @@
 import { defineMessages } from '@/i18n/catalogue';
 
 export const MCQ_PANEL_MESSAGES = defineMessages({
-  stem: { en: 'Stem', zh: '題幹' },
+  stem: { en: 'Question text', zh: '題幹' },
   typedOnPage: { en: 'typed on the page', zh: '直接在頁面上輸入' },
   correctAnswer: { en: 'Correct answer', zh: '正確答案' },
   answer: { en: 'Answer', zh: '答案' },
@@ -12,15 +12,6 @@ export const MCQ_PANEL_MESSAGES = defineMessages({
   isCorrect: { en: 'This is the correct answer', zh: '這是正確答案' },
   markCorrect: { en: 'Mark as the correct answer', zh: '標示為正確答案' },
   marks: { en: 'Marks', zh: '分' },
-  spaceAbove: { en: 'Space above', zh: '上方空位' },
-  paperDefault: {
-    en: (lines: number) => `Paper default (${lines} lines)`,
-    zh: (lines: number) => `試卷預設（${lines} 行）`,
-  },
-  lines: {
-    en: (n: number) => (n === 1 ? '1 line' : `${n} lines`),
-    zh: (n: number) => `${n} 行`,
-  },
   options: { en: 'Options', zh: '選項' },
   optionLayout: { en: 'Option layout', zh: '選項排列' },
   stacked: { en: 'Stacked', zh: '直列' },
@@ -39,6 +30,14 @@ export const MCQ_PANEL_MESSAGES = defineMessages({
       `這些選項較適合${suggested === 'stacked' ? '直列' : suggested === 'inline' ? '橫列' : '兩欄'}排列`,
   },
   fit: { en: 'Fit to content', zh: '配合內容' },
+  printsAsColumns2: {
+    en: 'Too long for one line, so these options print in 2 columns.',
+    zh: '選項太長，排不進同一行，所以改為兩欄列印。',
+  },
+  printsAsGrid: {
+    en: 'Too long for their columns, so each option wraps in its own cell.',
+    zh: '選項太長，排不進欄內，所以每個選項在自己的格內換行。',
+  },
   fixedOrder: {
     en: 'A combination question keeps its option order in every version.',
     zh: '組合題在每個版本都保持選項次序。',

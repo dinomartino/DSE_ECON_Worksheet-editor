@@ -45,6 +45,7 @@ export const START_SCREEN_MESSAGES = defineMessages({
   couldNotOpenExportsFolder: { en: 'Could not open the exports folder.', zh: '無法開啟匯出資料夾。' },
   couldNotShowFile: { en: 'Could not show that file.', zh: '無法顯示該檔案。' },
   openFilterName: { en: 'Worksheet or backup', zh: '工作紙或備份' },
+  paperFilterName: { en: 'Word, PDF or picture', zh: 'Word、PDF 或圖片' },
   // The ⋯ menu beside the document count.
   backingUp: { en: 'Backing up…', zh: '備份中…' },
   backUpAll: { en: 'Back up all…', zh: '全部備份…' },
@@ -97,6 +98,34 @@ export const START_SCREEN_MESSAGES = defineMessages({
     zh: (days: number) => `你可在 ${days} 日內從垃圾桶還原。之後會被永久刪除。`,
   },
   moveToTrash: { en: 'Move to Trash', zh: '移至垃圾桶' },
+  // A worksheet whose questions are nowhere else: keep them in the 題庫, or let them go.
+  onlyHere: {
+    en: (n: number) => (n === 1 ? '1 question in this worksheet is not saved anywhere else.' : `${n} questions in this worksheet are not saved anywhere else.`),
+    zh: (n: number) => `這份工作紙有 ${n} 條題目沒有儲存在其他地方。`,
+  },
+  keepChoice: { en: 'Its questions', zh: '題目' },
+  // A bank's questions saved nowhere else: a warning only, nothing to choose.
+  bankOnlyHere: {
+    en: (n: number) =>
+      n === 1
+        ? '1 question in this bank is not saved anywhere else. It will leave the 題庫 until you restore it.'
+        : `${n} questions in this bank are not saved anywhere else. They will leave the 題庫 until you restore it.`,
+    zh: (n: number) => `這個題庫有 ${n} 條題目沒有儲存在其他地方。還原之前，${n === 1 ? '這條題目' : '這些題目'}不會在題庫出現。`,
+  },
+  keepInBank: {
+    en: (n: number) => (n === 1 ? 'Keep the question in the 題庫' : `Keep its ${n} questions in the 題庫`),
+    zh: (n: number) => `把 ${n} 條題目保留在題庫`,
+  },
+  trashWithIt: { en: 'Move it to Trash with the worksheet', zh: '連同工作紙移至垃圾桶' },
+  trashWithThem: { en: 'Move them to Trash with the worksheet', zh: '連同工作紙移至垃圾桶' },
+  trashedKept: {
+    en: (n: number) => `Moved to Trash. ${n === 1 ? '1 question' : `${n} questions`} kept in the 題庫.`,
+    zh: (n: number) => `已移至垃圾桶。${n} 條題目已保留在題庫。`,
+  },
+  keepFailed: {
+    en: 'Could not keep its questions in the 題庫, so the worksheet is still here.',
+    zh: '無法把題目保留在題庫，所以工作紙仍在這裏。',
+  },
   purgeTitle: { en: (title: string) => `Delete “${title}” forever?`, zh: (title: string) => `永久刪除「${title}」？` },
   purgeBody: {
     en: (desktop: boolean) => `It is stored ${desktop ? 'on this computer' : 'in this browser'} only, so this cannot be undone.`,
@@ -111,12 +140,12 @@ export const START_SCREEN_MESSAGES = defineMessages({
   emptyTrash: { en: 'Empty Trash', zh: '清空垃圾桶' },
   // Dropping files on the screen.
   dropHint: {
-    en: 'Drop a .json to open it, or a backup .zip to restore it',
-    zh: '放開 .json 即可開啟，放開備份 .zip 即可還原',
+    en: 'Drop a .json to open it, a backup .zip to restore it, or Word, PDF or picture files to import their questions',
+    zh: '放開 .json 即可開啟，放開備份 .zip 即可還原，放開 Word、PDF 或圖片檔案即可匯入題目',
   },
   dropRejected: {
-    en: 'Only .json worksheets or a backup .zip can be dropped',
-    zh: '只能放入 .json 工作紙或備份 .zip',
+    en: 'Only .json worksheets, a backup .zip, or Word, PDF or picture files can be dropped',
+    zh: '只能放入 .json 工作紙、備份 .zip，或 Word、PDF 或圖片檔案',
   },
   importNothing: { en: 'Nothing to import.', zh: '沒有可匯入的內容。' },
   importImported: {
@@ -140,7 +169,7 @@ export const DASHBOARD_MESSAGES = defineMessages({
   trashN: { en: (n: number) => `Trash (${n})`, zh: (n: number) => `垃圾桶（${n}）` },
   backupMenu: { en: 'Back up, restore and folders', zh: '備份、還原及資料夾' },
   searchDocs: { en: 'Search saved documents', zh: '搜尋已儲存的工作紙' },
-  searchByName: { en: 'Search by name', zh: '按名稱搜尋' },
+  searchPlaceholder: { en: 'Search names and text', zh: '搜尋名稱及題目' },
   kindOfDocument: { en: 'Kind of document', zh: '工作紙類別' },
   all: { en: 'All', zh: '全部' },
   worksheets: { en: 'Worksheets', zh: '工作紙' },
@@ -188,6 +217,10 @@ export const DASHBOARD_MESSAGES = defineMessages({
   mockPaper: { en: 'Mock exam paper', zh: 'Mock 試卷' },
   worksheet: { en: 'Worksheet', zh: '工作紙' },
   questions: { en: (n: number) => (n === 1 ? '1 question' : `${n} questions`), zh: (n: number) => `${n} 條題目` },
+  marks: { en: (n: number) => `${n} ${n === 1 ? 'mark' : 'marks'}`, zh: (n: number) => `${n} 分` },
+  // Why a card matched a search: the question it was found in, then a few of its words.
+  foundIn: { en: (n: number) => `Q${n}`, zh: (n: number) => `第 ${n} 題` },
+  foundInQuestion: { en: 'In a question', zh: '題目內' },
   openTitle: { en: (title: string) => `Open ${title}`, zh: (title: string) => `開啟「${title}」` },
   actionsFor: { en: (title: string) => `Actions for ${title}`, zh: (title: string) => `「${title}」的操作` },
   // dashboard.ts
@@ -225,10 +258,18 @@ export const WELCOME_MESSAGES = defineMessages({
     zh: '選擇你想列印的試卷類型。下一步為它命名，其餘設定都會使用預設值。',
   },
   haveWorksheets: { en: 'Already have worksheets?', zh: '已有工作紙？' },
+  newHere: { en: 'New here? See a finished one first.', zh: '初次使用？先看看完成的例子。' },
+  openSample: { en: 'Open a sample paper', zh: '開啟示例試卷' },
   openFile: { en: 'Open a file…', zh: '開啟檔案…' },
   restoring: { en: 'Restoring…', zh: '還原中…' },
   restoreBackup: { en: 'Restore a backup…', zh: '還原備份…' },
-  orDrop: { en: 'Or drop a .json or .zip anywhere here.', zh: '或將 .json 或 .zip 放到這裏。' },
+  orDrop: { en: 'Or drop a .json, a .zip, or a Word, PDF or picture file anywhere here.', zh: '或將 .json、.zip，或 Word、PDF 或圖片檔案放到這裏。' },
+  /** Desktop, no folder chosen: the Settings setup step's other-computer tip, from this side. */
+  otherComputer: {
+    en: 'Using Econ Studio on another computer? Choose the same folder here too.',
+    zh: '已在另一部電腦使用 Econ Studio？請在這裏也選擇同一個資料夾。',
+  },
+  openStorage: { en: 'Sync folder…', zh: '同步資料夾…' },
 });
 
 export const RENAME_MESSAGES = defineMessages({
@@ -248,6 +289,31 @@ export const RENAME_MESSAGES = defineMessages({
 });
 
 export const NEW_FORM_MESSAGES = defineMessages({
+  // A mock set from the form (k-0311): the chosen paper plus a blank one of the other kind.
+  make: { en: 'Make', zh: '建立' },
+  makeHint: {
+    en: 'A mock set links Paper 1 and Paper 2 of one exam. You can also link two papers you already have, from a paper’s ⋯ menu on the start screen.',
+    zh: 'Mock 套卷把同一次考試的 Paper 1 和 Paper 2 連在一起。已有的兩份試卷，也可在開始畫面試卷的 ⋯ 選單連結。',
+  },
+  justThisPaper: { en: 'Just this paper', zh: '只建立這份試卷' },
+  justThisPaperHint: {
+    en: (paper: string) => `Only the ${paper}.`,
+    zh: (paper: string) => `只建立 ${paper}。`,
+  },
+  mockSet: { en: 'Mock set (Paper 1 + Paper 2)', zh: 'Mock 套卷（Paper 1 + Paper 2）' },
+  mockSetHint: {
+    en: (other: string) => `Also makes a blank ${other}, linked to this one as a set.`,
+    zh: (other: string) => `同時建立一份空白的 ${other}，與這份連成套卷。`,
+  },
+  mockSetMakes: {
+    en: (chosen: string, blank: string, set: string) =>
+      `Makes “${chosen}” (opens now) and a blank “${blank}”, in the set “${set}”.`,
+    zh: (chosen: string, blank: string, set: string) =>
+      `會建立「${chosen}」（立即開啟）及空白的「${blank}」，屬於套卷「${set}」。`,
+  },
+  paper1: { en: 'Paper 1', zh: 'Paper 1' },
+  paper2: { en: 'Paper 2', zh: 'Paper 2' },
+  createSet: { en: 'Create mock set', zh: '建立 Mock 套卷' },
   nameRequired: { en: 'Give it a name first.', zh: '請先為它命名。' },
   name: { en: 'Name', zh: '名稱' },
   nameHint: {

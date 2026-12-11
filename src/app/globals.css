@@ -1,7 +1,20 @@
 @import "tailwindcss";
+/* The theme layer (Settings → Appearance): the semantic names, then one file of
+   primitives per theme. Classic (`light.css`) is also `:root`, the default. Every other
+   theme loads for `screen` only, so print always resolves Classic's tokens: whatever the
+   theme, a printed page is the same down to the sliver of body at its edge. A new theme is
+   one file here (`screen`), one import, and one entry in `src/settings/appearance.ts`. */
+@import "./themes/tokens.css";
+@import "./themes/light.css";
+@import "./themes/dark.css" screen;
+@import "./themes/midnight.css" screen;
+@import "./themes/contrast.css" screen;
+@import "./themes/sepia.css" screen;
+@import "./themes/bright.css" screen;
+@import "./themes/poster.css" screen;
 
-/* `dark:` follows the chosen scheme, not the OS. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* `dark:` follows the chosen theme's scheme (`<html data-scheme>`), not the OS. */
+@custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
 
 /*
  * Design tokens.
@@ -16,9 +29,24 @@
  *     blue-grey `slate` default so the white page reads as the brightest, coolest
  *     thing on screen — the same trick Canva and Figma use to make the artboard pop.
  *
- * Semantic names, not raw hex, so a component never hard-codes a colour and dark mode
- * is one override rather than a `dark:` twin on every element.
+ * Semantic names, not raw hex, so a component never hard-codes a colour and a theme
+ * is one set of primitives (`themes/`) rather than a `dark:` twin on every element.
  */
+
+/* Shape and depth as variables, so a theme can reshape them (`themes/light.css` holds the
+   values). Not inline: utilities read `var(--radius-*)` / `var(--elev-*)` at the element,
+   which is what lets `.paper` put the sheet back on Classic's scales. */
+@theme {
+  --radius: 0.25rem;
+  --shadow: var(--elev);
+  --shadow-2xs: var(--elev-2xs);
+  --shadow-xs: var(--elev-xs);
+  --shadow-sm: var(--elev-sm);
+  --shadow-md: var(--elev-md);
+  --shadow-lg: var(--elev-lg);
+  --shadow-xl: var(--elev-xl);
+  --shadow-2xl: var(--elev-2xl);
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -63,12 +91,51 @@
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-ok-line: var(--ok-line);
+  --color-on-danger: var(--on-danger);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Behind dialogs (`scrim`), ⌘K (`scrim-soft`), a confirm over the page rail (`scrim-strong`). */
+  --color-scrim: var(--scrim);
+  --color-scrim-soft: var(--scrim-soft);
+  --color-scrim-strong: var(--scrim-strong);
+
+  /* The HUD: bars floating over the page, and the tab ruler under the format bar. */
+  --color-hud: var(--hud);
+  --color-hud-raised: var(--hud-raised);
+  --color-hud-hover: var(--hud-hover);
+  --color-hud-divider: var(--hud-divider);
+  --color-hud-line: var(--hud-line);
+  --color-hud-swatch: var(--hud-swatch);
+  --color-hud-swatch-strong: var(--hud-swatch-strong);
+  --color-hud-ink: var(--hud-ink);
+  --color-hud-ink-strong: var(--hud-ink-strong);
+  --color-hud-ink-soft: var(--hud-ink-soft);
+  --color-hud-ink-muted: var(--hud-ink-muted);
+  --color-hud-ink-subtle: var(--hud-ink-subtle);
+  --color-hud-active: var(--hud-active);
+  --color-hud-active-hover: var(--hud-active-hover);
+  --color-on-hud-active: var(--on-hud-active);
+  --color-hud-focus: var(--hud-focus);
+  --color-hud-danger: var(--hud-danger);
+  --color-on-hud-danger: var(--on-hud-danger);
+  --color-ruler: var(--ruler);
+  --color-ruler-ink: var(--ruler-ink);
+  --color-ruler-tick: var(--ruler-tick);
+  --color-ruler-tick-soft: var(--ruler-tick-soft);
+  --color-ruler-mark: var(--ruler-mark);
+
+  /* `font-sans` is the interface font, the theme's `--ui-font` (k-0568). It pointed at a
+     Geist variable that was never defined: an undefined var makes `font-family` invalid,
+     so the element inherited instead, and chrome drawn on the page (the AI draft's header
+     and buttons, the AI-made chip) took the paper's Times New Roman / PMingLiU. Chrome
+     inside `.paper` must say `font-sans`; the paper's own text keeps its inline fonts.
+     `font-mono` had the same fault (`--font-geist-mono`, never defined, so codes and key
+     fields inherited the UI font); it is now the system monospace stack, nothing to load
+     (k-0570). */
+  --font-sans: var(--ui-font);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
   /* The chrome's single display voice: a light editorial serif (Newsreader, mounted
      in layout.tsx), used for at most one screen-level heading. Never on the paper. */
-  --font-display: var(--font-display-serif), ui-serif, Georgia, serif;
+  --font-display: var(--display-font);
 
   /* Motion, 120-220ms. Keyframes state only a `from` frame, so the element's own style
      is the end state. Fill is `backwards`, not `both`: a held transform computes to a
@@ -123,234 +190,17 @@
   }
 }
 
-/*
- * Hallmark · genre: modern-minimal · macrostructure: Workbench · design-system: design/icons/design.md · designed-as-app
- * theme: studied-DNA (source: url https://arena.ai/) · studied: yes
- * paper oklch(98.8% 0.006 85) warm cream · accent oklch(55% 0.17 245) cyan-blue ≤5%
- * display: light editorial serif (Newsreader, for Martina Plantijn's role) · body: system grotesque · mono: system
- * axes: paper-band light / display roman-serif / accent cool blue 245°
- * pre-emit critique: P4 H5 E4 S5 R5 V4
- *
- * One tone, two depths. The first cut framed light panels in dark graphite, and the
- * eye paid for every glance between them; the user asked for a single colour tone.
- * The tone itself is warm cream (studied from arena.ai) rather than the earlier cool
- * grey — a warm chrome makes the white sheet read cooler and brighter by contrast.
- * So both primitive sets live in the same light warm-cream ramp: `--panel-*` (the
- * working surfaces) and `--chrome-*` (the frame: toolbar, rails, desk — the same
- * tone, one step deeper). `.zone-dark` maps a subtree onto the frame set,
- * `.zone-light` back onto the panels; components keep saying `bg-surface` /
- * `text-ink` and never name a zone's colours. In the dark scheme both sets drop
- * into one dark ramp together — never dark frame against light panel.
- */
-:root {
-  /* Panel set — the lit working surfaces. Cream, not white: the paper keeps pure
-     white to itself, so even the lightest panel sits visibly behind the sheet. */
-  --panel-surface: oklch(98.8% 0.006 85);
-  --panel-raised: oklch(99.3% 0.004 85);
-  --panel-sunken: oklch(96% 0.012 85);
-  --panel-hover: oklch(93.5% 0.014 85);
-  --panel-ink: oklch(27% 0.012 75);
-  --panel-ink-muted: oklch(47% 0.014 75);
-  --panel-ink-subtle: oklch(60% 0.012 75);
-  --panel-line: oklch(90% 0.012 85);
-  --panel-line-strong: oklch(81% 0.014 85);
-  --panel-accent-soft: oklch(94% 0.035 245);
-  --panel-accent-ink: oklch(44% 0.15 245);
-  --panel-danger-soft: #fef2f2;
-  --panel-danger-ink: #b91c1c;
-  --panel-warn-soft: #fdf5e6;
-  --panel-warn-ink: #91610b;
-  --panel-ok: #047857;
-  --panel-ok-soft: #ecfdf5;
-  --panel-ok-line: #a7f3d0;
-
-  /* Chrome set — the frame around the paper: the same grey family one step deeper,
-     so bars and rails read as structure without ever fighting the panels. Text on
-     it is the same dark ink; `ink-muted` stays ≥ 4.5:1 on `--chrome-surface`. */
-  --chrome-surface: oklch(94.5% 0.014 85);
-  --chrome-raised: oklch(97.5% 0.01 85);
-  --chrome-sunken: oklch(91.5% 0.014 85);
-  --chrome-hover: oklch(91% 0.015 85);
-  --chrome-ink: oklch(27% 0.012 75);
-  --chrome-ink-muted: oklch(45% 0.014 75);
-  --chrome-ink-subtle: oklch(58% 0.012 75);
-  --chrome-line: oklch(87% 0.013 85);
-  --chrome-line-strong: oklch(78% 0.014 85);
-  --chrome-accent-soft: oklch(92% 0.045 245);
-  --chrome-accent-ink: oklch(44% 0.15 245);
-  --chrome-danger-soft: #fdeeee;
-  --chrome-danger-ink: #b91c1c;
-  --chrome-warn-soft: #fbf2e0;
-  --chrome-warn-ink: #91610b;
-  --chrome-ok: #047857;
-  --chrome-ok-soft: #e6f9f1;
-  --chrome-ok-line: #a7f3d0;
-
-  --background: var(--panel-surface);
-  --foreground: var(--panel-ink);
-
-  /* The desk is the deepest step of the same grey — clearly under the sheet, never
-     a different world. The white paper stays the brightest object on screen. */
-  --desk: oklch(85% 0.016 85);
-
-  --surface: var(--panel-surface);
-  --surface-raised: var(--panel-raised);
-  --surface-sunken: var(--panel-sunken);
-  --surface-hover: var(--panel-hover);
-
-  --ink: var(--panel-ink);
-  --ink-muted: var(--panel-ink-muted);
-  --ink-subtle: var(--panel-ink-subtle);
-
-  --line: var(--panel-line);
-  --line-strong: var(--panel-line-strong);
-
-  /* One accent, cyan-leaning blue (studied from arena.ai's link colour): legible on
-     cream panels and unmistakably different from the paper's own black ink. */
-  --accent: oklch(55% 0.17 245);
-  --accent-hover: oklch(50% 0.17 245);
-  --accent-soft: var(--panel-accent-soft);
-  --accent-ink: var(--panel-accent-ink);
-  --on-accent: #ffffff;
-  /* The second question type in split bars (bank cards, coverage bar). */
-  --split-2: color-mix(in oklab, var(--accent) 40%, transparent);
-
-  --cta: oklch(27% 0.012 75);
-  --cta-hover: oklch(35% 0.014 75);
-  --on-cta: oklch(98.8% 0.006 85);
-
-  --danger: #dc2626;
-  --danger-soft: var(--panel-danger-soft);
-  --danger-ink: var(--panel-danger-ink);
-  --warn-soft: var(--panel-warn-soft);
-  --warn-ink: var(--panel-warn-ink);
-  --ok: var(--panel-ok);
-  --ok-soft: var(--panel-ok-soft);
-  --ok-line: var(--panel-ok-line);
-}
-
-/* The frame: toolbar, rails, desk, start screen — one step deeper, same tone. */
-.zone-dark {
-  --surface: var(--chrome-surface);
-  --surface-raised: var(--chrome-raised);
-  --surface-sunken: var(--chrome-sunken);
-  --surface-hover: var(--chrome-hover);
-
-  --ink: var(--chrome-ink);
-  --ink-muted: var(--chrome-ink-muted);
-  --ink-subtle: var(--chrome-ink-subtle);
-
-  --line: var(--chrome-line);
-  --line-strong: var(--chrome-line-strong);
-
-  --accent-soft: var(--chrome-accent-soft);
-  --accent-ink: var(--chrome-accent-ink);
-
-  --danger-soft: var(--chrome-danger-soft);
-  --danger-ink: var(--chrome-danger-ink);
-  --warn-soft: var(--chrome-warn-soft);
-  --warn-ink: var(--chrome-warn-ink);
-  --ok: var(--chrome-ok);
-  --ok-soft: var(--chrome-ok-soft);
-  --ok-line: var(--chrome-ok-line);
-}
-
-/* A lit panel inside a frame zone (dialogs, cards on the start screen's desk). */
-.zone-light {
-  --surface: var(--panel-surface);
-  --surface-raised: var(--panel-raised);
-  --surface-sunken: var(--panel-sunken);
-  --surface-hover: var(--panel-hover);
-
-  --ink: var(--panel-ink);
-  --ink-muted: var(--panel-ink-muted);
-  --ink-subtle: var(--panel-ink-subtle);
-
-  --line: var(--panel-line);
-  --line-strong: var(--panel-line-strong);
-
-  --accent-soft: var(--panel-accent-soft);
-  --accent-ink: var(--panel-accent-ink);
-
-  --danger-soft: var(--panel-danger-soft);
-  --danger-ink: var(--panel-danger-ink);
-  --warn-soft: var(--panel-warn-soft);
-  --warn-ink: var(--panel-warn-ink);
-  --ok: var(--panel-ok);
-  --ok-soft: var(--panel-ok-soft);
-  --ok-line: var(--panel-ok-line);
-}
-
-/* The dark scheme. Keyed on the resolved `data-theme` (Settings → Appearance; the boot
-   script in layout.tsx sets it before first paint), never on the OS query directly. */
-:root[data-theme="dark"] {
-  /* Panels go deep warm grey (the reference's olive-warm dark, not blue-black);
-     the frame drops nearly to black beneath them. */
-  --panel-surface: oklch(23% 0.008 100);
-  --panel-raised: oklch(27% 0.009 100);
-  --panel-sunken: oklch(20% 0.007 100);
-  --panel-hover: oklch(30% 0.01 100);
-  --panel-ink: oklch(93% 0.006 95);
-  --panel-ink-muted: oklch(74% 0.01 95);
-  --panel-ink-subtle: oklch(60% 0.01 95);
-  --panel-line: oklch(31% 0.008 100);
-  --panel-line-strong: oklch(40% 0.008 100);
-  --panel-accent-soft: oklch(30% 0.07 245);
-  --panel-accent-ink: oklch(80% 0.09 245);
-  --panel-danger-soft: oklch(28% 0.06 20);
-  --panel-danger-ink: oklch(80% 0.11 20);
-  --panel-warn-soft: oklch(29% 0.05 85);
-  --panel-warn-ink: oklch(84% 0.11 90);
-  --panel-ok: oklch(76% 0.11 165);
-  --panel-ok-soft: oklch(27% 0.05 165);
-  --panel-ok-line: oklch(38% 0.07 165);
-
-  --chrome-surface: oklch(19% 0.008 100);
-  --chrome-raised: oklch(24% 0.009 100);
-  --chrome-sunken: oklch(16% 0.006 100);
-  --chrome-hover: oklch(26% 0.009 100);
-  /* The chrome ink and status tints must drop with their surfaces — left at their
-     light-scheme values they are dark-on-dark, and every zone-dark label vanishes. */
-  --chrome-ink: oklch(93% 0.006 95);
-  --chrome-ink-muted: oklch(74% 0.01 95);
-  --chrome-ink-subtle: oklch(60% 0.01 95);
-  --chrome-line: oklch(28% 0.008 100);
-  --chrome-line-strong: oklch(37% 0.008 100);
-  --chrome-accent-soft: oklch(30% 0.07 245);
-  --chrome-accent-ink: oklch(80% 0.09 245);
-  --chrome-danger-soft: oklch(28% 0.06 20);
-  --chrome-danger-ink: oklch(80% 0.11 20);
-  --chrome-warn-soft: oklch(29% 0.05 85);
-  --chrome-warn-ink: oklch(84% 0.11 90);
-  --chrome-ok: oklch(76% 0.11 165);
-  --chrome-ok-soft: oklch(27% 0.05 165);
-  --chrome-ok-line: oklch(38% 0.07 165);
-
-  --desk: oklch(15% 0.006 100);
-
-  --accent: oklch(65% 0.15 245);
-  --accent-hover: oklch(70% 0.13 245);
-  --on-accent: oklch(15% 0.01 100);
-  --split-2: oklch(72% 0.06 245);
-
-  /* The CTA inverts with the scheme: light fill, dark label. */
-  --cta: oklch(92% 0.008 95);
-  --cta-hover: oklch(96% 0.008 95);
-  --on-cta: oklch(20% 0.008 100);
-
-  --danger: #f87171;
-}
 
 /* Native ticks and radios draw in the scheme's colours (left light, they glare on the dark
    panels); the accent fills a ticked one. Never on the paper, which stays light. */
-:root[data-theme="dark"] input:is([type="checkbox"], [type="radio"]):not(.paper *) {
+:root[data-scheme="dark"] input:is([type="checkbox"], [type="radio"]):not(.paper *) {
   color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: var(--ui-font);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -379,6 +229,35 @@ body {
      where the print clips. */
   font-size: 11pt;
   line-height: 12pt;
+
+  /* A long unbroken string (a URL, a run of letters) wraps at the text column, as Word
+     breaks it, instead of running past the page edge. Ordinary text still breaks only at
+     spaces, so justified lines look the same. Inherited by the preview, the page
+     thumbnails and the measuring probe alike. */
+  overflow-wrap: break-word;
+}
+
+/* The printed coverage report (k-0489, `CoverageReportSheets`) is a report, not a page Word
+   will print: no exporter contract to keep, so its leading is a ratio that grows with each
+   line's own size (a heading, a small note) instead of the sheet's fixed 12pt. */
+.paper.coverage-sheet {
+  font-size: 9pt;
+  line-height: 1.45;
+  /* One sans face for the report (k-0489 v2): Latin first, then each platform's Traditional
+     Chinese face (PingFang on a Mac, JhengHei on Windows, Noto elsewhere), so 中文 never
+     falls back to a missing glyph and both languages share one weight and colour. */
+  font-family: "Helvetica Neue", Helvetica, Arial, "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Microsoft JhengHei UI",
+    "Noto Sans CJK HK", "Noto Sans HK", "Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans HK", sans-serif;
+  /* The bars and tinted panels are the report: print them as shown. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.paper.coverage-sheet h1,
+.paper.coverage-sheet h2,
+.paper.coverage-sheet h3,
+.paper.coverage-sheet p,
+.paper.coverage-sheet ol {
+  margin: 0;
 }
 
 /* Paragraph margins are the exporter's `w:before`/`w:after`, and those are zero. Any
@@ -458,6 +337,38 @@ body {
 }
 .rich-text-editable:empty::after {
   content: '\200b';
+}
+
+/*
+ * A header or footer field's ✕ with no room beside the field sits above it, where it may
+ * cover the row above, so it shows only while that field is selected; hovering shows
+ * nothing there (k-0828, u-xgk9; `bandRow.tsx:markFieldRoom`). Delete removes it too.
+ */
+[data-field-id][data-remove='above']:not([data-selected]) > [data-field-remove] {
+  visibility: hidden;
+}
+
+/* A typed tab (`tabLayout.ts`). The character itself takes no width; the layout pass
+   sets `padding-right` to Word's gap. `pre-wrap` keeps the character and lets the line
+   break after it. A leader, or an underlined tab (Word rules an underlined tab's gap),
+   draws along the gap's bottom edge. Printed: this is the paper, not chrome. */
+[data-tab] {
+  white-space: pre-wrap;
+  tab-size: 0;
+  -moz-tab-size: 0;
+}
+[data-tab][data-wrap]::before {
+  content: '\A';
+}
+[data-tab][data-leader='dot'] {
+  border-bottom: 1.5px dotted currentColor;
+}
+[data-tab][data-leader='hyphen'] {
+  border-bottom: 1px dashed currentColor;
+}
+[data-tab][data-leader='underscore'],
+u [data-tab] {
+  border-bottom: 1px solid currentColor;
 }
 
 /* One sheet, three regions to edit — body, header, footer — following Word.
@@ -549,16 +460,7 @@ body {
 /* A soft, layered shadow reads as a sheet lifted off a desk. A single flat shadow
    reads as a card in a form, which is the impression we're trying to lose. */
 .paper-shadow {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.07),
-    0 8px 24px -6px rgb(0 0 0 / 0.13),
-    0 24px 48px -12px rgb(0 0 0 / 0.11);
-}
-
-:root[data-theme="dark"] .paper-shadow {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.5),
-    0 8px 32px -6px rgb(0 0 0 / 0.6);
+  box-shadow: var(--sheet-shadow);
 }
 
 /* Custom scrollbars — the default macOS/Windows bars are the loudest thing in a
@@ -600,17 +502,20 @@ body {
  * `@media print` and `body.print-preview`, and the only thing the button does is add
  * the class.
  *
+ * `.paper-view [data-sheet-stack]` takes the same rules: a read-only page in a dialog (the
+ * anonymised copy's preview, `AnonymisedCopyPreview.tsx`), printed as it will print.
+ *
  * Consequently a control added later needs `data-print-hide` exactly once and it is
  * correct in both — which is the same reason the print path uses a hide-everything
  * default rather than a blocklist.
  */
-.print-preview #print-root [data-print-hide],
-.print-preview #print-root .paper-page-number,
-.print-preview #print-root [data-screen-only] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-print-hide],
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) .paper-page-number,
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-screen-only] {
   display: none !important;
 }
 
-.print-preview #print-root [data-print-only] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-print-only] {
   display: inline !important;
 }
 
@@ -623,41 +528,41 @@ body {
  * a double-click on the page was landing in the sidebar and selecting its text. The
  * root absorbs the gesture instead, which is what "the page is a picture" should mean.
  */
-.print-preview #print-root {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) {
   cursor: default !important;
   user-select: none !important;
 }
 
-.print-preview #print-root * {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) * {
   cursor: default !important;
   user-select: none !important;
   pointer-events: none !important;
 }
 
-.print-preview #print-root [data-question-id],
-.print-preview #print-root [role="textbox"] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-question-id],
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [role="textbox"] {
   background: none !important;
   box-shadow: none !important;
   outline: none !important;
   text-decoration: none !important;
 }
 
-.print-preview #print-root [data-question-id]::before {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-question-id]::before {
   display: none !important;
 }
 
 /* Dimming is region-focus chrome; on paper every region prints alike. */
-.print-preview .paper-region-idle {
+:is(.print-preview, .paper-view) .paper-region-idle {
   opacity: 1 !important;
   filter: none !important;
 }
 
-.print-preview .paper-region-wake {
+:is(.print-preview, .paper-view) .paper-region-wake {
   display: none !important;
 }
 
 /* An author's prompt is not the question. Keeps its box so nothing reflows. */
-.print-preview #print-root [data-empty-placeholder] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-empty-placeholder] {
   visibility: hidden !important;
 }
 
@@ -714,6 +619,12 @@ body {
     break-after: auto;
   }
 
+  /* The whole set's marking scheme (`SetKeyPreview`): each paper's key is a stack of its
+     own inside `#print-root`, and its on-screen gap must not push the sheets off the page. */
+  #print-root [data-key-part] {
+    gap: 0 !important;
+  }
+
   /* Editing affordances are not part of the document. */
   #print-root [data-print-hide],
   #print-root .paper-page-number,
@@ -737,7 +648,7 @@ body {
   }
 
   /* Empty fields print as blank, not as their prompt.
-     "Double-click to add English" is an instruction to the author; on paper it would read as
+     "Click to add English" is an instruction to the author; on paper it would read as
      the question text itself. The element keeps its box so the layout does not shift
      between preview and print — only the prompt and its dashed rule go. */
   #print-root [data-empty-placeholder] {
@@ -783,23 +694,15 @@ body {
 
 /*
  * The sidebar control matching the page's selection (`editor/panelTarget.ts`): an accent
- * tint and the selection bar, then one soft ring that fades as it arrives. Chrome, so
- * tokens; background, shadow and a pseudo-element only, so nothing moves.
+ * tint and an accent outline all round, then one soft ring that fades as it arrives. No
+ * bar down one edge (the user asked for it gone, k-0477). Chrome, so tokens; background,
+ * outline and shadow only, so nothing moves. The outline sits at -1px, over the box's own
+ * 1px border (or its transparent one), so it adds no second line.
  */
 [data-edit-current] {
-  position: relative;
   background-color: var(--accent-soft);
-}
-[data-edit-current]::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  width: 2px;
-  border-radius: 9999px;
-  background-color: var(--accent);
-  pointer-events: none;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-edit-current] {
@@ -812,6 +715,61 @@ body {
   35% {
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 35%, transparent);
   }
+}
+
+/*
+ * Panel kinds (k-0474, `components/editor/panelKinds.tsx`): the right panel's cards say
+ * what they are by colour — question text, source, part, sub-part, teacher-only answer.
+ * Each card sets `--kind` (its colour) and `--kind-ink` (text in that colour, at a
+ * readable contrast); these rules are the only place that turns them into pixels.
+ */
+.panel-kind {
+  position: relative;
+  /* Told apart by colour all round — a tinted body, a matching border, a deeper tinted
+     header — not by a stripe down one edge (the user disliked the thin left line, k-0477). */
+  border: 1px solid color-mix(in oklab, var(--kind) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  background-color: color-mix(in oklab, var(--kind) 5%, var(--surface));
+}
+.panel-kind-head {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background-color: color-mix(in oklab, var(--kind) 13%, var(--surface));
+}
+.panel-kind-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  padding: 0.0625rem 0.5rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  /* Mixed a fifth of the way to the body ink: AA (4.5:1) on the tint in every theme. */
+  color: color-mix(in oklab, var(--kind-ink) 80%, var(--ink));
+  /* Deeper than any header, the selected card's too, so the pill keeps its shape. */
+  background-color: color-mix(in oklab, var(--kind) 23%, var(--surface));
+}
+/* A card the page selected keeps its own tint and border instead of the generic accent
+   ones; the rule below marks it in its own colour. */
+.panel-kind[data-edit-current] {
+  background-color: color-mix(in oklab, var(--kind) 5%, var(--surface));
+  outline: none;
+}
+/* The card you are in — the innermost card holding the page's selection, never its
+   ancestors: its border in full colour, a deeper header and a ring in the same colour. */
+.panel-kind:is([data-edit-current], :has([data-edit-current])):not(
+    :has(.panel-kind[data-edit-current], .panel-kind [data-edit-current])
+  ) {
+  border-color: var(--kind);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--kind) 70%, transparent);
+}
+.panel-kind:is([data-edit-current], :has([data-edit-current])):not(
+    :has(.panel-kind[data-edit-current], .panel-kind [data-edit-current])
+  )
+  > .panel-kind-head {
+  background-color: color-mix(in oklab, var(--kind) 18%, var(--surface));
 }
 
 /*
@@ -857,4 +815,49 @@ body {
     outline: 1.5px dashed #0d77c9;
     outline-offset: 3px;
   }
+}
+
+/* ⌘K opened Setup at this setting (k-0201, `DocumentSettings.focusField`): outlined a moment. */
+[data-setting-found] {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* A stacked fraction (k-0479, `model/fraction.ts`): numerator over a rule over the
+   denominator, centred on the line's middle, as Word's equation draws `m:f`. Printed:
+   paper, not chrome. The line holding one grows, as the .docx's `atLeast` line does. */
+.econ-fraction {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 0.12em;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-indent: 0;
+}
+.econ-fraction-num {
+  display: block;
+  padding: 0 0.15em 0.05em;
+  border-bottom: 0.06em solid currentColor;
+}
+.econ-fraction-den {
+  display: block;
+  padding: 0.05em 0.15em 0;
+}
+/* The slash that separates the parts in run text: real characters for offsets, never shown. */
+.econ-fraction-slash {
+  display: none;
+}
+/* In a field being typed in, a fraction is one piece: a tap opens it to edit. */
+.rich-text-editable [data-fraction-chip] {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.rich-text-editable [data-fraction-chip]:hover,
+.rich-text-editable [data-fraction-chip]:focus-visible {
+  outline: 1px dashed var(--color-hud-focus, #6b8afd);
+  outline-offset: 1px;
 }

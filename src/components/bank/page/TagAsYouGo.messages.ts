@@ -1,4 +1,5 @@
 import { defineMessages } from '@/i18n/catalogue';
+import { spaced } from '@/i18n/spacing';
 
 /** Level 3 of the bank: the untagged questions, one at a time. */
 export const TAG_AS_YOU_GO_MESSAGES = defineMessages({
@@ -8,12 +9,21 @@ export const TAG_AS_YOU_GO_MESSAGES = defineMessages({
     zh: '你新寫的題目會顯示在這裏，直至標記課題為止。',
   },
   backToTopics: { en: 'Back to topics', zh: '返回課題' },
+  allPicked: { en: 'Every question has its topic.', zh: '所有題目都已有課題。' },
+  allPickedHint: {
+    en: 'A question tagged with an EDB topic that covers several topics of your list appears here until one is picked.',
+    zh: '標記了涵蓋多個課題的 EDB 課題的題目會顯示在這裏，直至選定其中一個。',
+  },
+  hintPick: {
+    en: (n: number) => `Its EDB topic covers several topics: pick the one it tests. Press 1 to ${n} or click; Enter saves and moves on.`,
+    zh: (n: number) => `它的 EDB 課題涵蓋多個課題：請選出它考核的一個。按 1 至 ${n} 或點擊選擇；按 Enter 儲存並前往下一條。`,
+  },
   previous: { en: 'Previous question (skip back)', zh: '上一條題目（返回）' },
   next: { en: 'Next question (skip)', zh: '下一條題目（略過）' },
   livesIn: { en: 'Lives in ', zh: '所在位置：' },
   open: { en: 'Open in worksheet', zh: '在工作紙中開啟' },
   openTitle: { en: 'Open this question in its worksheet (O)', zh: '在所屬工作紙中開啟這條題目（O）' },
-  topicsFor: { en: (name: string) => `Topics for ${name}`, zh: (name: string) => `${name}的課題` },
+  topicsFor: { en: (name: string) => `Topics for ${name}`, zh: (name: string) => spaced`${name}的課題` },
   topicsForQuestion: { en: 'Topics for this question', zh: '這條題目的課題' },
   partialTitle: {
     en: (heading: string, where: string) => `${heading}: on ${where} only. Press to put it on every part.`,

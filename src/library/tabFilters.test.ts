@@ -9,7 +9,9 @@ import {
   blockingFilter,
   fromDocuments,
   paperClasses,
+  activeFilters,
   paperRoots,
+  rowInScope,
   tabQuery,
   versionRows,
   visibleGroups,
@@ -167,5 +169,26 @@ describe('anchorLabel — "Inserts after …"', () => {
     expect(anchorLabel(doc, section.id)).toMatch(/section/i);
     // A section restarts numbering: the label follows the printed number, not the index.
     expect(anchorLabel(doc, q3.id)).toBe('Q1');
+  });
+});
+
+describe('This paper\'s topics (k-0689)', () => {
+  const scoped = { ...ctx, scope: ['C'] };
+  const ped = row({ tags: ['C.ped'] });
+  const trade = row({ tags: ['J.trade'] });
+  const untagged = row({ tags: [] });
+  const rows = [ped, trade, untagged];
+
+  it('keeps only rows tagged inside the paper\'s scope', () => {
+    expect(visibleGroups(rows, f({ inScope: true }), scoped).map((g) => g.row)).toEqual([ped]);
+    expect(rowInScope(['C.ped::Calculate'], ['C'])).toBe(true);
+    expect(rowInScope(['S5'], ['C'])).toBe(false);
+  });
+
+  it('does nothing on a paper without a scope, and counts as a filter only when it bites', () => {
+    expect(visibleGroups(rows, f({ inScope: true }), ctx)).toHaveLength(3);
+    expect(activeFilters(f({ inScope: true }), ctx)).toEqual([]);
+    expect(activeFilters(f({ inScope: true }), scoped)).toEqual(['inScope']);
+    expect(blockingFilter([trade], f({ inScope: true }), scoped)).toBe('inScope');
   });
 });

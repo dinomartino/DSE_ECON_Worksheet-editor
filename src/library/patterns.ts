@@ -1,4 +1,5 @@
 import { cleanPatternName, holdsPatterns, parsePatternTag, patternTag, samePatternName, withPattern } from '@/model/patterns';
+import { matchesBankTopic } from '@/model/mcqView';
 import { TOPICS, topicOf } from '@/model/topics';
 import { listQuestionTypes } from '@/registry';
 import type { PatternRegistry } from '@/storage/patterns';
@@ -207,3 +208,228 @@ export const thenEdit =
   (first: TagEdit, second: TagEdit): TagEdit =>
   (tags) =>
     second(first(tags));
+
+/** Whether the row carries the named 題型 under the sub-topic, whatever its type. */
+export function rowHasPatternName(row: Pick<BankRow, 'tags'>, topic: string, name: string): boolean {
+  return rowPatterns(row, topic).some((own) => samePatternName(own, name));
+}
+
+/**
+ * Whether a pattern's sub-topic falls under the tab's Topic filter: any topic when none is
+ * set, the sub-topic itself, else a view code (k-0569: a section or an MCQ topic; k-0841: an LQ topic) reading it.
+ */
+export function patternUnder(patternTopic: string, filterTopic: string): boolean {
+  if (!filterTopic) return true;
+  if (holdsPatterns(filterTopic)) return patternTopic === filterTopic;
+  // A long question's 題型 sit under the same EDB codes: an LQ topic filter (k-0841) reads them in its own list.
+  return matchesBankTopic([patternTopic], filterTopic) || matchesBankTopic([patternTopic], filterTopic, 'lq');
+}
+
+/** Whether the row carries the named 題型 under any sub-topic the Topic filter ('' = any) covers. */
+export function rowHasPatternNameUnder(row: Pick<BankRow, 'tags'>, filterTopic: string, name: string): boolean {
+  return row.tags.some((tag) => {
+    const ref = parsePatternTag(tag);
+    return ref !== undefined && samePatternName(ref.name, name) && patternUnder(ref.topic, filterTopic);
+  });
+}
+
+/**
+ * One sub-topic's questions (distinct `rootId` tagged with it) and how many of them carry
+ * no 題型 under it, per type too: what the 題型 map lists as still to sort.
+ */
+export interface SubTopicTally {
+  topic: string;
+  questions: number;
+  without: number;
+  /** Questions without a 題型 here, by type id. */
+  withoutByType: Record<string, number>;
+}
+
+/** Every known sub-topic some question is tagged with → its tally. */
+export function subTopicTallies(rows: readonly Pick<BankRow, 'rootId' | 'typeId' | 'tags'>[]): Map<string, SubTopicTally> {
+  const seen = new Map<string, Set<string>>();
+  const out = new Map<string, SubTopicTally>();
+  for (const row of rows) {
+    for (const code of new Set(row.tags)) {
+      if (!holdsPatterns(code)) continue;
+      const roots = seen.get(code) ?? new Set<string>();
+      if (roots.has(row.rootId)) continue;
+      roots.add(row.rootId);
+      seen.set(code, roots);
+      const tally = out.get(code) ?? { topic: code, questions: 0, without: 0, withoutByType: {} };
+      tally.questions += 1;
+      if (rowPatterns(row, code).length === 0) {
+        tally.without += 1;
+        tally.withoutByType[row.typeId] = (tally.withoutByType[row.typeId] ?? 0) + 1;
+      }
+      out.set(code, tally);
+    }
+  }
+  return out;
+}
+
+/** Where to start sorting: the sub-topics with the most questions without a 題型, then guide order. */
+export function startingSubTopics(tallies: ReadonlyMap<string, SubTopicTally>, count = 3): SubTopicTally[] {
+  return [...tallies.values()]
+    .filter((tally) => tally.without > 0)
+    .sort((a, b) => b.without - a.without || (GUIDE_ORDER.get(a.topic) ?? 0) - (GUIDE_ORDER.get(b.topic) ?? 0))
+    .slice(0, count);
+}
+
+/** The type most of a sub-topic's unsorted questions are: what a new 題型 there starts as. */
+export function likelyType(tally: SubTopicTally | undefined, types: readonly string[]): string | undefined {
+  if (!tally) return types[0];
+  return [...types].sort((a, b) => (tally.withoutByType[b] ?? 0) - (tally.withoutByType[a] ?? 0))[0];
+}
+
+/**
+ * One sub-topic's 題型 as the map lists them: grouped by kind (registry order, MCQ before
+ * LQ), then by name. A 題型 is for one kind (k-0651), so a name set in both is two lines,
+ * one in each group.
+ */
+export function subTopicList(items: readonly PatternItem[], topic: string): PatternItem[] {
+  const types = listQuestionTypes().map((type) => type.id);
+  const typeRank = (id: string) => (types.includes(id) ? types.indexOf(id) : types.length);
+  return items
+    .filter((item) => item.topic === topic)
+    .sort(
+      (a, b) =>
+        typeRank(a.typeId) - typeRank(b.typeId) ||
+        a.typeId.localeCompare(b.typeId) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }),
+    );
+}
+
+/**
+ * Sort into a 題型: the sub-topic's 題型 becomes `name` on every list that holds the
+ * sub-topic, and only there, so a part about another sub-topic gets no stray 題型 tag.
+ * Given to a write as a whole-question edit (`wholeQuestion`), it reaches each part.
+ */
+export const sortIntoEdit =
+  (topic: string, name: string): TagEdit =>
+  (tags) =>
+    tags.includes(topic) ? withPattern(tags, topic, name) : [...tags];
+
+/** Take a sort back: the sub-topic's 題型 cleared wherever it sits. */
+export const unsortEdit = (topic: string): TagEdit => (tags) => withPattern(tags, topic, undefined);
+
+/**
+ * One coarse topic's place in the sorting: its distinct questions under any of its
+ * sub-topics, and how many of them still lack a 題型 under one of those.
+ */
+export interface TopicProgress {
+  /** A coarse topic code. */
+  topic: string;
+  questions: number;
+  notSorted: number;
+}
+
+/** The whole map's progress: questions with a sub-topic, those with a 題型 in every one. */
+export interface SortProgress {
+  questions: number;
+  sorted: number;
+  /** Per coarse topic with questions, guide order. */
+  topics: TopicProgress[];
+}
+
+/** Where every question with a sub-topic stands; a question counts once (`rootId`). */
+export function sortProgress(rows: readonly Pick<BankRow, 'rootId' | 'tags'>[]): SortProgress {
+  const seen = new Set<string>();
+  const perTopic = new Map<string, { questions: Set<string>; notSorted: Set<string> }>();
+  let sorted = 0;
+  for (const row of rows) {
+    if (seen.has(row.rootId)) continue;
+    const subs = [...new Set(row.tags.filter(holdsPatterns))];
+    if (subs.length === 0) continue;
+    seen.add(row.rootId);
+    let all = true;
+    for (const code of subs) {
+      const parent = topicOf(code)?.parent;
+      if (!parent) continue;
+      const entry = perTopic.get(parent) ?? { questions: new Set<string>(), notSorted: new Set<string>() };
+      entry.questions.add(row.rootId);
+      if (rowPatterns(row, code).length === 0) {
+        entry.notSorted.add(row.rootId);
+        all = false;
+      }
+      perTopic.set(parent, entry);
+    }
+    if (all) sorted += 1;
+  }
+  const topics = TOPICS.filter((topic) => perTopic.has(topic.code)).map((topic) => {
+    const entry = perTopic.get(topic.code)!;
+    return { topic: topic.code, questions: entry.questions.size, notSorted: entry.notSorted.size };
+  });
+  return { questions: seen.size, sorted, topics };
+}
+
+/** Where to start: the coarse topics with the most questions to sort, then guide order. */
+export function topicsToSort(progress: SortProgress, count = 3): TopicProgress[] {
+  return progress.topics
+    .filter((entry) => entry.notSorted > 0)
+    .sort((a, b) => b.notSorted - a.notSorted || (GUIDE_ORDER.get(a.topic) ?? 0) - (GUIDE_ORDER.get(b.topic) ?? 0))
+    .slice(0, count);
+}
+
+/** One sub-topic on the sort board: its questions still to sort, one row per question. */
+export interface SortSection {
+  topic: string;
+  /** One row per question (its first copy), by type, then marks, then text. */
+  notSorted: BankRow[];
+  /** Questions with a 題型 here. */
+  sorted: number;
+}
+
+/** The sort board for a coarse topic: each sub-topic with questions, guide order. */
+export function sortSections(rows: readonly BankRow[], topic: string): SortSection[] {
+  const parent = TOPICS.find((entry) => entry.code === topic);
+  if (!parent) return [];
+  const types = listQuestionTypes().map((type) => type.id);
+  const typeRank = (id: string) => (types.includes(id) ? types.indexOf(id) : types.length);
+  const out: SortSection[] = [];
+  for (const child of parent.children) {
+    const seen = new Set<string>();
+    const notSorted: BankRow[] = [];
+    let sorted = 0;
+    for (const row of rows) {
+      if (!row.tags.includes(child.code) || seen.has(row.rootId)) continue;
+      seen.add(row.rootId);
+      if (rowPatterns(row, child.code).length > 0) sorted += 1;
+      else notSorted.push(row);
+    }
+    if (seen.size === 0) continue;
+    notSorted.sort(
+      (a, b) =>
+        typeRank(a.typeId) - typeRank(b.typeId) ||
+        a.marks - b.marks ||
+        (a.excerpt.en || a.excerpt.zh).localeCompare(b.excerpt.en || b.excerpt.zh),
+    );
+    out.push({ topic: child.code, notSorted, sorted });
+  }
+  return out;
+}
+
+/**
+ * A sub-topic's 題型 as the board's buckets: one per 題型, so one per kind (k-0651: an MCQ
+ * and an LQ 題型 of the same name are two buckets, each taking only its own kind), in list
+ * order, with their counts.
+ */
+export interface SortBucket {
+  name: string;
+  /** The question type it is for: only questions of this type go in. */
+  typeId: string;
+  count: number;
+}
+
+export function sortBuckets(items: readonly PatternItem[], topic: string): SortBucket[] {
+  return subTopicList(items, topic).map((item) => ({ name: item.name, typeId: item.typeId, count: item.count }));
+}
+
+/**
+ * The one kind a set of questions shares, or undefined when it holds none or more than one:
+ * a 題型 is made from, and takes, questions of one kind only.
+ */
+export function oneKind(rows: readonly Pick<BankRow, 'typeId'>[]): string | undefined {
+  const kinds = new Set(rows.map((row) => row.typeId));
+  return kinds.size === 1 ? [...kinds][0] : undefined;
+}

@@ -1,8 +1,12 @@
 "use client";
 
+import { keySheetWatermarks, watermarkOf, type SheetItems } from "@/model/watermark";
+import { WatermarkLayer } from "./WatermarkLayer";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { resolveAnswerKeyLayout } from "@/model/answerKeyLayout";
 import { cssFontFamilies } from "@/model/fonts";
-import { targetQuestionId } from "@/model/edits";
+import { documentBlockIds, targetQuestionId } from "@/model/edits";
+import { fractionAt } from "@/model/fraction";
 import {
   BAND_ROW_TWIPS,
   bandsOverflow,
@@ -18,7 +22,7 @@ import type { EditTarget, RenderNode, TableNode } from "@/render/ir";
 import { IconButton } from "@/components/ui";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { useMessages } from "@/i18n/language";
-import { placementKey } from "./pagination";
+import { placementKey, type KeyPageStart } from "./pagination";
 import { sheetStackMargin } from "./sheetStack";
 import {
   HeaderFooterBand,
@@ -31,7 +35,15 @@ import {
   type FlowBlock,
 } from "./Preview";
 import { PREVIEW_MESSAGES } from "./messages";
+import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
+import { useEditorClick } from "./editorClick";
 import { ANSWER_KEY_PREVIEW_MESSAGES } from "./AnswerKeyPreview.messages";
+import { answerColourStyle } from "@/model/answerColour";
+import { useWorksheetStore } from "@/store/worksheetStore";
+import { PageFormatBars, useCellRange, useFractionDialog, usePageSelectionKeys, type PageFormatHandlers } from "./PageFormatBars";
+import type { TextSelection } from "./InlineEditable";
+import { useFieldReveal } from "./fieldReveal";
+import { fitScale as fitToColumn } from "@/components/editor/columns";
 
 /**
  * The Marking scheme view: the answer key (`render/answerKey.ts`) on real sheets.
@@ -189,6 +201,28 @@ const editable = (node: RenderNode) =>
   node.kind === "columns" ||
   (node.kind === "table" && node.rows.some((row) => row.some((cell) => cell.edit || cell.segments)));
 
+/**
+ * A node that *is* one of the document's blocks — an answer's table or picture, a mark
+ * point's diagram — takes the page's block handles here as on the paper (k-0638): resize,
+ * the table's rows, columns and edges, its tool row. The key's own layout tables (a Marks
+ * column, the Detailed table) are no block, so they keep their typing alone.
+ */
+const documentBlockOf = (node: RenderNode, ids: ReadonlySet<string>) =>
+  (node.kind === "table" || node.kind === "image" || node.kind === "diagram" || node.kind === "figureRow") &&
+  ids.has(node.blockId);
+
+/** The page tools a key typed on takes from `EditorApp`, the paper's own (k-0638). */
+export interface KeyEditingTools extends PageFormatHandlers {
+  onResizeBlock?: (blockId: string, widthPx: number) => void;
+  onResizeTableColumn?: (blockId: string, index: number, delta: number, columnCount: number) => void;
+  onResizeTableEdge?: (blockId: string, side: "left" | "right", delta: number) => void;
+  onResizeTableRow?: (blockId: string, index: number, twips: number) => void;
+  onInsertTableRow?: (blockId: string, index: number) => void;
+  onRemoveTableRow?: (blockId: string, index: number) => void;
+  onInsertTableColumn?: (blockId: string, index: number) => void;
+  onRemoveTableColumn?: (blockId: string, index: number) => void;
+}
+
 const KeyRun = memo(
   function KeyRun({
     nodes,
@@ -197,6 +231,8 @@ const KeyRun = memo(
     owner,
     language,
     ctx,
+    blockCtx,
+    blockIds,
     selected,
     onSelect,
   }: {
@@ -208,6 +244,9 @@ const KeyRun = memo(
     owner?: string;
     language: LanguageMode;
     ctx?: EditContext;
+    /** `ctx` with the block handles, for the nodes that are document blocks (`documentBlockOf`). */
+    blockCtx?: EditContext;
+    blockIds: ReadonlySet<string>;
     /** Flattened selection state the ctx reads at render time (see `ItemBody`). */
     ctxStamp: string;
     selected: boolean;
@@ -218,7 +257,7 @@ const KeyRun = memo(
         key={index}
         node={node}
         language={language}
-        ctx={editable(node) ? ctx : undefined}
+        ctx={documentBlockOf(node, blockIds) ? blockCtx : editable(node) ? ctx : undefined}
         tableContinues={continues?.[index]}
         tableJoinsAbove={index === 0 && joins}
       />
@@ -260,7 +299,9 @@ const KeyRun = memo(
     prev.language === next.language &&
     prev.selected === next.selected &&
     prev.ctxStamp === next.ctxStamp &&
-    (prev.ctx === undefined) === (next.ctx === undefined),
+    prev.blockIds === next.blockIds &&
+    (prev.ctx === undefined) === (next.ctx === undefined) &&
+    (prev.blockCtx === undefined) === (next.blockCtx === undefined),
 );
 
 export function AnswerKeyPreview({
@@ -269,24 +310,63 @@ export function AnswerKeyPreview({
   selectedQuestionId,
   onSelectQuestion,
   onEdit,
+  title,
+  runningHead: sharedHead,
+  measureOnly,
+  onPageStarts,
+  paperSheets,
+  part,
+  tools,
 }: {
   worksheet: Worksheet;
   language: LanguageMode;
+  /** The key's title, when it is one part of a combined key (`answerKeyPartTitle`). */
+  title?: BiText;
+  /** The Marks head every sheet carries, when a combined key's part shares it. */
+  runningHead?: string;
+  /** A hidden copy that only paginates (`measurePageStarts`): no `#print-root`, no zoom. */
+  measureOnly?: boolean;
+  /**
+   * One part of the whole set's key on screen (`SetKeyPreview`, k-0299 step C): no
+   * `#print-root`, zoom or fit of its own (the set's stack has them), its pages numbered on
+   * from the parts before it, as the combined `.docx` numbers them; `onSheets` says how many.
+   */
+  part?: { firstPage: number; pageCount?: number; onSheets: (count: number) => void };
+  /**
+   * Where each sheet after the first begins, once measured (§ `joinWithPageBreaks`), and
+   * where each sheet carrying the watermark begins (§ `keySheetWatermarks`).
+   */
+  onPageStarts?: (starts: KeyPageStart[], watermarkHeads?: KeyPageStart[]) => void;
+  /**
+   * The paper's sheets, as its preview packs them: the key's pages take the watermark state
+   * each question has on the paper (§ `keySheetWatermarks`). Absent, each question takes the
+   * choice stored under its own id, else the paper's switch.
+   */
+  paperSheets?: readonly SheetItems[];
   selectedQuestionId?: string;
   /** Select a question for the sidebar, or clear the selection. */
   onSelectQuestion?: (questionId?: string) => void;
   /** Commit an in-place edit. Omit to render read-only (print preview, a newer file). */
   onEdit?: (target: EditTarget, next: BiText) => void;
+  /**
+   * The paper's page tools (k-0638): its format bar, fraction, table tools and block
+   * handles, so an answer is edited here exactly as on the paper. Read with `onEdit`.
+   */
+  tools?: KeyEditingTools;
 }) {
-  const m = useMessages(PREVIEW_MESSAGES);
   const km = useMessages(ANSWER_KEY_PREVIEW_MESSAGES);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // The key and its keep-together runs, rebuilt only when the document or language does.
   // The key's own lines (title, subtitle) take their edit targets here, on the page's
   // copy only: the export's nodes stay exactly as `renderAnswerKey` gives them.
+  // Typed on, the key also draws an empty mark point, so the one Enter made takes the caret:
+  // in the layouts that print a scheme a line per point (`renderMarkScheme`).
+  const typing = Boolean(onEdit) && !measureOnly;
+  const lqLayout = resolveAnswerKeyLayout(worksheet.answerKeyLayout).lqLayout;
+  const pointsAreLines = lqLayout === "compact" || lqLayout === "marksColumn";
   const { nodes, runs, empty, runningHead } = useMemo(() => {
-    const view = answerKeyView(worksheet, language);
+    const view = answerKeyView(worksheet, language, { ...(title ? { title } : {}), ...(typing ? { editing: true } : {}) });
     const shown = view.nodes.map((node, index) => {
       const field = view.fields.find((entry) => entry.index === index);
       return field && node.kind === "text" ? { ...node, edit: field.edit } : node;
@@ -296,12 +376,13 @@ export function AnswerKeyPreview({
     return {
       nodes: shown,
       empty: view.owners.every((owner) => owner === undefined),
-      runningHead: answerKeyRunningHead(view.nodes, language),
+      runningHead: sharedHead ?? answerKeyRunningHead(view.nodes, language),
       runs: runsOf(units.map((unit) => unit.keepNext)).map(({ from, to }) => {
         const held = units.slice(from, to + 1);
         const first = held[0];
         return {
           key: `key-${first.index}${first.row !== undefined ? `r${first.row}` : ""}`,
+          start: { node: first.index, ...(first.row !== undefined ? { row: first.row } : {}) } as KeyPageStart,
           // One measured heading per table, however many runs repeat it.
           headKey: `head-${first.index}`,
           ...runNodes(shown, held),
@@ -309,11 +390,26 @@ export function AnswerKeyPreview({
         };
       }),
     };
-  }, [worksheet, language]);
+  }, [worksheet, language, title, sharedHead, typing]);
 
   const [selectedElement, setSelectedElement] = useState<
     { target: EditTarget; side: "en" | "zh" } | undefined
   >();
+  // A panel row's address to an answer line drawn only while engaged (u-mezw).
+  const revealedTarget = useFieldReveal(Boolean(onEdit) && !measureOnly, containerRef, selectedElement);
+  // The page's selection state, as the paper keeps it (§ `Preview`): the characters selected
+  // in the open field, a bar click in flight, the fraction dialog, the selected figure.
+  const [textSelection, setTextSelection] = useState<TextSelection | undefined>();
+  const [formatting, setFormatting] = useState(false);
+  const fraction = useFractionDialog();
+  const [selectedBlockId, setSelectedBlockId] = useState<string | undefined>();
+  const activeCell = useWorksheetStore((s) => s.activeCell);
+  const setActiveCell = useWorksheetStore((s) => s.setActiveCell);
+  const cellSelection = useWorksheetStore((s) => s.cellSelection);
+  const setCellSelection = useWorksheetStore((s) => s.setCellSelection);
+  const { cellRange, formatCellRange } = useCellRange(worksheet);
+  const blockIds = useMemo(() => documentBlockIds(worksheet), [worksheet]);
+  const editingTools = onEdit && !measureOnly && !part ? tools : undefined;
 
   const selectOwner = (target: EditTarget) => {
     const owner = targetQuestionId(worksheet, target);
@@ -332,16 +428,45 @@ export function AnswerKeyPreview({
         onEditKeepingSelection: write,
         onSelectElement: (target, side) => {
           setSelectedElement({ target, side });
+          setSelectedBlockId(undefined);
           selectOwner(target);
         },
+        // Enter and Backspace as on the paper (k-0200, § `fieldEnter`). Where the layout
+        // draws the points its own way (Suggested answers' bullets, the Detailed table) an
+        // empty point has no line to type in, so Enter in a point is a new line in it there.
+        onFieldEnter: fieldEnter,
+        onFieldJoin: (target, side, direction) =>
+          target.kind === "schemePoint" && !pointsAreLines ? undefined : fieldJoin(target, side, direction),
+        enterBreaksLine: (target) => (target.kind === "schemePoint" ? !pointsAreLines : enterBreaksLine(target)),
         onClearSelection: () => setSelectedElement(undefined),
         isSelected: (target, side) =>
           selectedElement?.side === side && sameTarget(selectedElement.target, target),
+        revealedTarget,
+        ...(editingTools
+          ? {
+              textSelection,
+              onTextSelectionChange: setTextSelection,
+              onOpenFraction: editingTools.onInsertRuns
+                ? (target: EditTarget, side: "en" | "zh", range: { start: number; end: number }) => {
+                    const found = fractionAt(editingTools.textOf?.(target)?.[side], range.start);
+                    if (!found) return;
+                    fraction.open({ target, side, start: found.start, end: found.end, initial: { num: found.num, den: found.den } });
+                  }
+                : undefined,
+              keepEditing: formatting || fraction.edit !== undefined,
+            }
+          : {}),
       }
     : undefined;
-  const ctxStamp = selectedElement
-    ? `${JSON.stringify(selectedElement.target)}|${selectedElement.side}`
-    : "";
+  const ctxStamp = [
+    selectedElement ? `${JSON.stringify(selectedElement.target)}|${selectedElement.side}` : "",
+    formatting ? "1" : "0",
+    activeCell ? JSON.stringify(activeCell) : "",
+    cellSelection ? JSON.stringify(cellSelection) : "",
+    selectedBlockId ?? "",
+    // An answer line asked for by a panel row is drawn while it waits (u-mezw).
+    revealedTarget ?? "",
+  ].join("·");
   const select = (questionId: string) => onSelectQuestion?.(questionId);
 
   // Page geometry from the model the exporter reads; the footer is one page-number row.
@@ -363,6 +488,82 @@ export function AnswerKeyPreview({
   const fontFamily = `${cssFontFamilies(worksheet.fonts)}, serif`;
   const fontSize = worksheet.baseFontSize !== undefined ? { fontSize: `${worksheet.baseFontSize}pt` } : {};
 
+  // Fit the true-size sheet to the column, times the reader's zoom (as the paper does).
+  const [fitScale, setFitScale] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const scale = fitScale * zoom;
+
+  // The printable text column in page pixels: the widest a figure may be dragged.
+  const contentWidthPx = Math.round(
+    (pageWidthMm - twipsToMm(setup.margins.left) - twipsToMm(setup.margins.right)) * MM_TO_PX,
+  );
+  /*
+   * The block handles, as the paper hands them out (§ `Preview` ctx): a cell selects the
+   * question holding its table, a figure is selected to resize, open or delete it.
+   */
+  const blockCtx: EditContext | undefined =
+    ctx && editingTools
+      ? {
+          ...ctx,
+          activeCell,
+          onActivateCell: (cell) => {
+            setActiveCell(cell);
+            if (cell) {
+              setSelectedBlockId(undefined);
+              selectOwner({ kind: "blockText", blockId: cell.blockId });
+            }
+          },
+          cellSelection,
+          onSelectCells: setCellSelection,
+          tableColumns:
+            editingTools.onResizeTableColumn && editingTools.onResizeTableEdge && editingTools.onResizeTableRow
+              ? {
+                  scale,
+                  onResizeColumn: editingTools.onResizeTableColumn,
+                  onResizeEdge: editingTools.onResizeTableEdge,
+                  onResizeRow: editingTools.onResizeTableRow,
+                }
+              : undefined,
+          tableGrid:
+            editingTools.onInsertTableRow &&
+            editingTools.onRemoveTableRow &&
+            editingTools.onInsertTableColumn &&
+            editingTools.onRemoveTableColumn
+              ? {
+                  scale,
+                  onInsertRow: editingTools.onInsertTableRow,
+                  onRemoveRow: editingTools.onRemoveTableRow,
+                  onInsertColumn: editingTools.onInsertTableColumn,
+                  onRemoveColumn: editingTools.onRemoveTableColumn,
+                }
+              : undefined,
+          resize: editingTools.onResizeBlock
+            ? {
+                scale,
+                maxWidthPx: contentWidthPx,
+                selectedBlockId,
+                onSelectBlock: (blockId) => {
+                  setSelectedBlockId(blockId);
+                  setSelectedElement(undefined);
+                  setActiveCell(undefined);
+                  selectOwner({ kind: "blockText", blockId });
+                },
+                onOpenBlock: editingTools.onOpenBlock,
+                onResizeBlock: editingTools.onResizeBlock,
+              }
+            : undefined,
+        }
+      : undefined;
+
+  // Delete / Backspace and Escape on the selected text or figure, as on the paper.
+  usePageSelectionKeys({
+    selectedElement: editingTools ? selectedElement : undefined,
+    clearElement: () => setSelectedElement(undefined),
+    selectedBlockId: editingTools ? selectedBlockId : undefined,
+    clearBlock: () => setSelectedBlockId(undefined),
+    onDelete: editingTools?.onDelete,
+  });
+
   const keyRun = (run: (typeof runs)[number], nodes: RenderNode[], joins?: boolean) => (
     <KeyRun
       nodes={nodes}
@@ -371,6 +572,8 @@ export function AnswerKeyPreview({
       owner={run.owner}
       language={language}
       ctx={ctx}
+      blockCtx={blockCtx}
+      blockIds={blockIds}
       ctxStamp={ctxStamp}
       selected={run.owner !== undefined && run.owner === selectedQuestionId}
       onSelect={select}
@@ -394,23 +597,54 @@ export function AnswerKeyPreview({
     ).values(),
   ];
 
-  const { pages, fragments, probeRef } = usePagination(blocks, contentHeightPx, [
+  const { pages, fragments, probeRef, heights, isFresh } = usePagination(blocks, contentHeightPx, [
     nodes,
     language,
     contentHeightPx,
   ]);
 
-  // Fit the true-size sheet to the column, times the reader's zoom (as the paper does).
-  const [fitScale, setFitScale] = useState(1);
-  const [zoom, setZoom] = useState(1);
-  const scale = fitScale * zoom;
+  // Where the sheets begin, for the `.docx`'s page breaks, from a settled measurement only.
+  const startOf = new Map(runs.map((run) => [run.key, run.start]));
+  const starts = pages.slice(1).flatMap((page) => {
+    const start = page[0] && startOf.get(page[0].key);
+    return start ? [start] : [];
+  });
+  const startsReady = blocks.every((block) => heights.has(block.key)) && isFresh();
+
+  // The paper's watermark, on the key's sheets as on the paper's (k-0242, user u-hggh).
+  const watermark = watermarkOf(worksheet);
+  const ownerOf = new Map(runs.map((run) => [run.key, run.owner]));
+  const keyMarks = keySheetWatermarks(
+    watermark,
+    pages.map((page) => page.map((block) => ownerOf.get(block.key))),
+    paperSheets,
+  );
+  // A sheet that opens part-way through a table is Word's to break: no unit to anchor in.
+  const watermarkHeads = pages.flatMap((page, index) => {
+    const start = keyMarks[index] && page[0] ? startOf.get(page[0].key) : undefined;
+    return start && !start.row ? [start] : [];
+  });
+  const startsKey = [...starts, { node: -1 }, ...watermarkHeads]
+    .map((start) => `${start.node}r${start.row ?? ""}`)
+    .join("|");
+  useEffect(() => {
+    if (startsReady) onPageStarts?.(starts, watermarkHeads);
+    // Keyed on the flattened starts: `starts` is a fresh array every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startsKey, startsReady, onPageStarts]);
+
+  const onSheets = part?.onSheets;
+  useEffect(() => {
+    onSheets?.(pages.length);
+  }, [onSheets, pages.length]);
+
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
     const fit = () => {
       const available = element.clientWidth;
       const pageWidth = pageWidthMm * MM_TO_PX;
-      setFitScale(available > 0 && available < pageWidth ? available / pageWidth : 1);
+      setFitScale(fitToColumn(available, pageWidth));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -418,6 +652,8 @@ export function AnswerKeyPreview({
     return () => observer.disconnect();
   }, [pageWidthMm]);
 
+  /** A click that is the open text editor's own, e.g. a drag-select released past it (k-0484). */
+  const editorClick = useEditorClick();
   // A question chosen in the sidebar scrolls its entry into view; a click here does not.
   const selfSelected = useRef(false);
   useEffect(() => {
@@ -440,6 +676,7 @@ export function AnswerKeyPreview({
     paddingLeft: `${twipsToMm(setup.margins.left)}mm`,
     fontFamily,
     ...fontSize,
+    ...answerColourStyle(worksheet),
   };
 
   return (
@@ -450,59 +687,46 @@ export function AnswerKeyPreview({
         if ((event.target as Element).closest?.("[data-question-id]")) selfSelected.current = true;
       }}
     >
-      <div className="pointer-events-none fixed bottom-4 right-[416px] z-30">
-        <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-1 shadow-md">
-          <IconButton
-            label={m.zoomOut}
-            onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-            disabled={zoom <= 0.5}
-          >
-            <MinusIcon size={14} />
-          </IconButton>
-          <button
-            type="button"
-            onClick={() => setZoom(1)}
-            title={m.zoomReset}
-            className="min-w-[3.25rem] cursor-pointer rounded-md px-1 text-center text-[11px] font-semibold tabular-nums text-ink-muted transition-[color,scale] duration-150 ease-out-soft hover:text-ink active:scale-[0.97]"
-          >
-            {Math.round(scale * 100)}%
-          </button>
-          <IconButton
-            label={m.zoomIn}
-            onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-            disabled={zoom >= 2}
-          >
-            <PlusIcon size={14} />
-          </IconButton>
-        </div>
-      </div>
+      {!measureOnly && !part && <SheetZoom zoom={zoom} scale={scale} onZoom={setZoom} />}
 
       {selectedQuestionId && <style>{selectedCellRule(selectedQuestionId)}</style>}
       <div
-        id="print-root"
-        data-answer-key
-        aria-label={km.sheets}
+        id={measureOnly || part ? undefined : "print-root"}
+        data-answer-key={part ? undefined : ""}
+        data-key-part={part ? worksheet.id : undefined}
+        aria-label={part ? undefined : km.sheets}
         className="flex flex-col items-center gap-6"
-        style={{
-          width: `${pageWidthMm}mm`,
-          marginLeft: `calc(max(0px, (100% - ${scale * pageWidthMm}mm) / 2) - ${((1 - scale) * pageWidthMm) / 2}mm)`,
-          transform: scale === 1 ? undefined : `scale(${scale})`,
-          transformOrigin: "top center",
-          marginBottom: sheetStackMargin(scale, pageHeightMm, pages.length),
-        }}
+        style={
+          part
+            ? { width: `${pageWidthMm}mm` }
+            : {
+                width: `${pageWidthMm}mm`,
+                marginLeft: `calc(max(0px, (100% - ${scale * pageWidthMm}mm) / 2) - ${((1 - scale) * pageWidthMm) / 2}mm)`,
+                transform: scale === 1 ? undefined : `scale(${scale})`,
+                transformOrigin: "top center",
+                marginBottom: sheetStackMargin(scale, pageHeightMm, pages.length),
+              }
+        }
       >
         {pages.map((pageBlocks, pageIndex) => (
           <div key={pageIndex} data-page-index={pageIndex} className="relative">
             <div
-              className="paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]"
+              className={`paper paper-shadow relative flex flex-col overflow-hidden rounded-[2px]${
+                watermark && keyMarks[pageIndex] ? " isolate" : ""
+              }`}
+              data-tab-origin=""
               style={pageStyle}
               lang={language === "zh" ? "zh-HK" : "en"}
               onClick={(event) => {
-                if (!isBlankAreaClick(event.target)) return;
+                // A drag-select in an open point released on blank paper is the editor's (k-0484).
+                if (editorClick(event) || !isBlankAreaClick(event.target)) return;
                 setSelectedElement(undefined);
+                setSelectedBlockId(undefined);
+                if (editingTools) setActiveCell(undefined);
                 onSelectQuestion?.(undefined);
               }}
             >
+              {watermark && keyMarks[pageIndex] && <WatermarkLayer mark={watermark} setup={setup} />}
               <div className="min-h-0 flex-1">
                 {pageBlocks.map((block, blockIndex) => {
                   const piece = fragments.get(placementKey(pageIndex, blockIndex));
@@ -556,8 +780,8 @@ export function AnswerKeyPreview({
                   value={KEY_FOOTER}
                   language={language}
                   edge="footer"
-                  pageNumber={pageIndex + 1}
-                  pageCount={pages.length}
+                  pageNumber={pageIndex + (part?.firstPage ?? 1)}
+                  pageCount={part?.pageCount ?? pages.length}
                   totalMarks={0}
                 />
               </div>
@@ -566,17 +790,39 @@ export function AnswerKeyPreview({
               data-print-hide
               className="paper-page-number pointer-events-none absolute -bottom-5 right-0 text-[10px] font-medium tabular-nums text-ink-subtle"
             >
-              {pageIndex + 1} / {pages.length}
+              {pageIndex + (part?.firstPage ?? 1)} / {part?.pageCount ?? pages.length}
             </span>
           </div>
         ))}
       </div>
 
-      {/* The measurement probe: the same runs at true content width, as the paper's. */}
+      {editingTools && (
+        <PageFormatBars
+          containerRef={containerRef}
+          worksheet={worksheet}
+          selectedElement={selectedElement}
+          onCloseElement={() => setSelectedElement(undefined)}
+          textSelection={textSelection}
+          setFormatting={setFormatting}
+          fraction={fraction}
+          cellRange={cellRange}
+          formatCellRange={formatCellRange}
+          figureBlockId={selectedBlockId}
+          // The key edits no MC option or statement as a paragraph of its own.
+          alignOnlyAlignable={() => false}
+          {...editingTools}
+        />
+      )}
+
+      {/* The measurement probe: the same runs at true content width, as the paper's.
+          Zero-height and clipped, or it scrolls the window (and prints blank pages). */}
       <div
         aria-hidden
         data-print-hide
-        className="paper pointer-events-none invisible absolute -z-10 print:max-h-0 print:overflow-hidden"
+        // Typed tabs measure from the text column's edge (`tabLayout.ts`).
+        data-tab-origin=""
+        data-measure-probe
+        className="paper pointer-events-none invisible absolute -z-10 h-0 overflow-hidden"
         style={{
           position: "absolute",
           top: 0,
@@ -593,6 +839,48 @@ export function AnswerKeyPreview({
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The key's zoom, bottom right: −, the scale (a click resets it), +. Shared with `SetKeyPreview`. */
+export function SheetZoom({
+  zoom,
+  scale,
+  onZoom,
+}: {
+  zoom: number;
+  scale: number;
+  onZoom: (update: (zoom: number) => number) => void;
+}) {
+  const m = useMessages(PREVIEW_MESSAGES);
+  const setZoom = onZoom;
+  return (
+    <div className="pointer-events-none fixed bottom-4 right-[calc(var(--side-panel-w,400px)+16px)] z-30">
+      <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-surface-raised p-1 shadow-md">
+        <IconButton
+          label={m.zoomOut}
+          onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
+          disabled={zoom <= 0.5}
+        >
+          <MinusIcon size={14} />
+        </IconButton>
+        <button
+          type="button"
+          onClick={() => setZoom(() => 1)}
+          title={m.zoomReset}
+          className="min-w-[3.25rem] cursor-pointer rounded-md px-1 text-center text-[11px] font-semibold tabular-nums text-ink-muted transition-[color,scale] duration-150 ease-out-soft hover:text-ink active:scale-[0.97]"
+        >
+          {Math.round(scale * 100)}%
+        </button>
+        <IconButton
+          label={m.zoomIn}
+          onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+          disabled={zoom >= 2}
+        >
+          <PlusIcon size={14} />
+        </IconButton>
       </div>
     </div>
   );

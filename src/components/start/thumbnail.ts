@@ -1,12 +1,14 @@
-import { COVER_PANEL } from '@/model/cover';
+import { answerColourCss } from '@/model/answerColour';
+import { COVER_GRID, COVER_PANEL } from '@/model/cover';
 import { cssFontFamilies } from '@/model/fonts';
 import { contentWidth, pageDimensions, pageSetupOf } from '@/model/page';
 import { answerGraphBox, answerGraphSvgDataUrl } from '@/render/answerGraph';
 import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import { diagramSvgDataUrl } from '@/render/diagram';
-import type { CoverRenderNode, RenderNode } from '@/render/ir';
+import type { CoverGridRender, CoverRenderNode, RenderNode } from '@/render/ir';
 import { renderWorksheet } from '@/render/worksheet';
 import {
+  CLIPBOARD_PAGE_BREAK,
   escapeHtml,
   formatCss,
   questionClipboardHtml,
@@ -99,12 +101,27 @@ const THUMBNAIL_CSS =
   '.page *{line-height:max(12pt,calc(12em / 11))}' +
   '.page p,.page h1,.page h2,.page h3,.page ul,.page ol,.page li{margin-block:0}' +
   '.page hr{margin:6px 0}' +
+  // A band row pastes as one tab-stop paragraph, which a browser cannot lay out; its
+  // `data-zone` spans are placed here the way the page places the zones instead.
+  '.page p[data-band]{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}' +
+  '.page p[data-band]>span[style*="mso-tab-count"]{display:none}' +
+  '.page p[data-band]>[data-zone]{grid-row:1}' +
+  '.page p[data-band]>[data-zone=left]{grid-column:1}' +
+  '.page p[data-band]:not(:has(>[data-zone=center]))>[data-zone=left]{grid-column:1/3}' +
+  '.page p[data-band]>[data-zone=center]{grid-column:2;text-align:center}' +
+  '.page p[data-band]>[data-zone=right]{grid-column:3;justify-self:end;text-align:right}' +
+  // Any other tab row (MC options, a label list): each cell spans to the next stop by
+  // its `--w`, a hung first cell pulled back into the hang by its `--x`.
+  '.page p[style*="tab-stops"]:not([data-band]){display:flex;align-items:baseline}' +
+  '.page p[style*="tab-stops"]:not([data-band])>span[style*="mso-tab-count"]{display:none}' +
+  '.page p[style*="tab-stops"]:not([data-band])>span:not([style*="mso-tab-count"])' +
+  '{flex:0 0 var(--w,auto);min-width:0;margin-left:var(--x,0);text-indent:0}' +
+  '.page p[style*="tab-stops"]:not([data-band])>span:last-child{flex:1 1 0}' +
   '.page img{max-width:100%}' +
   // A 1px dotted rule shrunk to a card's width aliases into dashes; a pale solid line
   // reads as the dotted answer line it stands for.
   '.page p[style*="dotted"]{border-bottom:1px solid #a6a6a6 !important}';
 
-const PAGE_BREAK = '<p style="page-break-before:always"></p>';
 
 function fontFamily(fonts: FontPair): string {
   return `font-family:${cssFontFamilies(fonts, "'", ',')},serif;`;
@@ -127,6 +144,7 @@ export function diagramImages(worksheet: Worksheet, mode: OutputMode): DiagramIm
           language: mode.language,
           fonts: worksheet.fonts,
           ...(node.answers ? { answers: 'show' as const } : {}),
+          ...(node.inAnswer ? { ink: answerColourCss(worksheet) } : {}),
         }),
       );
     } catch {
@@ -171,17 +189,9 @@ function bodyHtml(worksheet: Worksheet, mode: OutputMode): string {
     cursor = at + fragment.length;
   }
   pieces.push(whole.slice(cursor));
-  let body = pieces.join('');
-  const cut = body.indexOf(PAGE_BREAK);
-  if (cut >= 0) body = body.slice(0, cut);
-  /*
-   * The clipboard prefixes every paragraph with its paste font at 12pt; the page prints
-   * at the document's body size (11pt, the QAB's 10pt). The prefix is rebuilt here from
-   * the same fonts, so a change to its spelling fails `thumbnail.test.ts`, not silently.
-   */
-  const pasted = `${fontFamily(worksheet.fonts)}font-size:12pt;`;
-  const printed = `${fontFamily(worksheet.fonts)}font-size:${worksheet.baseFontSize ?? 11}pt;`;
-  return body.split(pasted).join(printed);
+  const body = pieces.join('');
+  const cut = body.indexOf(CLIPBOARD_PAGE_BREAK);
+  return cut >= 0 ? body.slice(0, cut) : body;
 }
 
 /* The cover's regions are text, instruction rows and blank lines — a small emitter over
@@ -212,7 +222,7 @@ function coverNodeHtml(node: RenderNode, language: LanguageMode): string {
         const marker = cell.marker ? `${escapeHtml(cell.marker)}&nbsp;` : '';
         return (
           `<span style="min-width:0;flex:${flex};text-align:${cell.align ?? 'left'};` +
-          `${formatCss(cell.format)}">${marker}${richHtml(cell.text, language)}</span>`
+          `${formatCss(cell.format && { ...cell.format, align: undefined })}">${marker}${richHtml(cell.text, language)}</span>`
         );
       })
       .join('');
@@ -223,6 +233,38 @@ function coverNodeHtml(node: RenderNode, language: LanguageMode): string {
 }
 
 const inches = (twips: number) => `${twips / 1440}in`;
+
+/** The examiner's grid, mirroring `ExaminerGridView` in `Preview.tsx`. */
+function examinerGridHtml(grid: CoverGridRender, language: LanguageMode): string {
+  const heading = grid.heading.map((node) => coverNodeHtml(node, language)).join('');
+  const bands = grid.bands
+    .map((band, bandIndex) => {
+      const width = band.columns.reduce((sum, value) => sum + value, 0);
+      const cols = band.columns.map((value) => `<col style="width:${inches(value)}">`).join('');
+      const rows = band.rows
+        .map(
+          (row) =>
+            `<tr style="height:${inches(row.height)}">` +
+            row.cells
+              .map(
+                (cell) =>
+                  `<td style="border:0.5pt solid #000;vertical-align:middle;` +
+                  `padding:0 ${inches(COVER_GRID.cellMargin)}">${coverNodeHtml(cell, language)}</td>`,
+              )
+              .join('') +
+            '</tr>',
+        )
+        .join('');
+      return (
+        `<table style="border-collapse:collapse;table-layout:fixed;width:${inches(width)};` +
+        `margin-left:${inches(grid.indent)}` +
+        `${grid.trailingBlank || bandIndex < grid.bands.length - 1 ? ';margin-bottom:12pt' : ''}"><colgroup>${cols}</colgroup>` +
+        `<tbody>${rows}</tbody></table>`
+      );
+    })
+    .join('');
+  return heading + bands;
+}
 
 /** The cover sheet, mirroring `CoverSheet` in `Preview.tsx` without its edit chrome. */
 function coverHtml(cover: CoverRenderNode, language: LanguageMode, page: ThumbnailPage): string {
@@ -247,7 +289,8 @@ function coverHtml(cover: CoverRenderNode, language: LanguageMode, page: Thumbna
   const leftColumn =
     `<div style="position:relative;min-width:0;width:${cover.panel.present ? pct(left) : '100%'};` +
     `${cover.corner.length > 0 ? 'padding-top:1.5in;' : ''}">` +
-    `${corner}${region(cover.head)}${region(cover.instructions)}</div>`;
+    `${corner}${region(cover.head)}${region(cover.instructions)}` +
+    `${cover.examinerGrid?.placement === 'main' ? examinerGridHtml(cover.examinerGrid, language) : ''}</div>`;
 
   const foot =
     cover.foot.length > 0 || cover.footNote
@@ -278,14 +321,17 @@ function coverHtml(cover: CoverRenderNode, language: LanguageMode, page: Thumbna
         `<span style="border:1px solid #000;width:${inches(COVER_PANEL.boxWidth)};` +
         `height:${inches(COVER_PANEL.boxHeight)};margin-left:${index ? '-1px' : '0'}"></span>`,
     ).join('');
+    const examiner =
+      cover.examinerGrid?.placement === 'panel' ? examinerGridHtml(cover.examinerGrid, language) : '';
     const grid =
       label || boxes
-        ? `<div style="display:flex;align-items:stretch;margin-left:${inches(COVER_PANEL.indent)}">` +
+        ? `<div style="display:flex;align-items:stretch;margin-left:${inches(COVER_PANEL.indent)}` +
+          `${examiner ? ';margin-bottom:12pt' : ''}">` +
           `${label}${boxes}</div>`
         : '';
     panel =
       `<div style="min-width:0;padding-left:16px;width:${pct(right)};border-left:1.5pt solid #000">` +
-      `${note}${grid}</div>`;
+      `${note}${grid}${examiner}</div>`;
   }
 
   return `<div style="display:flex;gap:${pct(gap)}">${leftColumn}${foot}${panel}</div>`;

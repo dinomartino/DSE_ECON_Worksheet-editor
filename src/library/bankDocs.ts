@@ -1,11 +1,13 @@
 import { createWorksheet } from '@/model/factories';
+import { isNewerThanBuild } from '@/model/migrations';
 import { copyQuestion, freshIdsKeepingParts, rootIdOf } from '@/model/lineage';
 import { stateFor, tagStateOf, withTagState } from '@/model/tagSlots';
 import { bi } from '@/model/text';
 import type { Question, Worksheet } from '@/model/types';
-import { worksheetStore, type WorksheetStore, type WorksheetSummary } from '@/storage';
+import { worksheetStore, type WorksheetStore } from '@/storage';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { contentKey } from './contentKey';
+import type { Stimulus } from './stimuli';
 import { tagTime } from './sharedTags';
 
 /**
@@ -68,43 +70,248 @@ export interface CopyToBankResult {
  * edited one is brought up to date by `updateBankCopy`, never by a second copy. Nothing
  * to copy saves nothing.
  */
+/** How `copyToBank` tells a question the bank already holds. */
+export interface CopyIdentity {
+  /** Two questions with one key are one question. */
+  key(question: Question): string;
+  /** Whether a bank holding `questions` holds a question already. */
+  heldBy(questions: readonly Question[]): (question: Question) => boolean;
+}
+
+/** One question per root id: the teacher's own bank, as always. */
+export const ROOT_IDENTITY: CopyIdentity = {
+  key: rootIdOf,
+  heldBy: (questions) => {
+    const roots = new Set(questions.map(rootIdOf));
+    return (question) => roots.has(rootIdOf(question));
+  },
+};
+
 export async function copyToBank(
   questions: Question[],
   fromDocId: string,
   to: BankTarget = {},
   io: BankIO = {},
+  /**
+   * Per question, a shared stimulus (fresh ids, its span set) to keep in the bank right
+   * before its copy, so the passage comes along when the question is inserted from the
+   * bank (`library/stimuli.ts`; the Past paper bank's Copy to my question bank). A lead
+   * whose question the bank already holds is not written.
+   */
+  leads?: readonly (Stimulus | undefined)[],
+  /**
+   * What the bank already holds a question as (default: its root id). The Past paper bank
+   * passes its own, so the excerpts of one long question are each copied
+   * (`pastpapers/identity.ts`).
+   */
+  identity: CopyIdentity = ROOT_IDENTITY,
 ): Promise<CopyToBankResult> {
   const store = io.store ?? worksheetStore;
-  if (typeof to === 'string' && to === openId(io)) throw new Error('That bank is open; close it first.');
-  let bank: Worksheet;
-  if (typeof to !== 'string') {
-    bank = createBank(to.name);
-  } else {
-    const loaded = await store.load(to);
-    if (!loaded || loaded.kind !== 'bank') throw new Error('That is not a question bank.');
-    bank = loaded;
-  }
-  const held = new Set(bank.questions.map(rootIdOf));
+  const bank = await bankFor(to, io);
+  const heldBefore = identity.heldBy(bank.questions);
+  const taken = new Set<string>();
+  const fresh: Question[] = [];
+  const freshLeads: (Stimulus | undefined)[] = [];
+  const already: Question[] = [];
+  questions.forEach((question, index) => {
+    const key = identity.key(question);
+    if (heldBefore(question) || taken.has(key)) already.push(question);
+    else {
+      taken.add(key);
+      fresh.push(question);
+      freshLeads.push(leads?.[index]);
+    }
+  });
+  return appendToBank(bank, fresh.map((q) => copyQuestion(q, fromDocId)), already, store, freshLeads);
+}
+
+/** `questions` split by whether the bank (or an earlier one of them) already says what each says (`contentKey`). */
+function newByContent(questions: readonly Question[], bank: Worksheet): { fresh: Question[]; already: Question[] } {
+  const held = new Set(bank.questions.map(contentKey));
   const fresh: Question[] = [];
   const already: Question[] = [];
   for (const question of questions) {
-    const root = rootIdOf(question);
-    if (held.has(root)) already.push(question);
+    const key = contentKey(question);
+    if (held.has(key)) already.push(question);
     else {
-      held.add(root);
+      held.add(key);
       fresh.push(question);
     }
   }
-  if (fresh.length === 0) return { bank, copied: 0, already };
-  const copies = fresh.map((q) => copyQuestion(q, fromDocId));
+  return { fresh, already };
+}
+
+/** `added` at the end of the bank, in one save; nothing added saves nothing. */
+async function appendToBank(
+  bank: Worksheet,
+  added: Question[],
+  already: Question[],
+  store: WorksheetStore,
+  leads: readonly (Stimulus | undefined)[] = [],
+): Promise<CopyToBankResult> {
+  if (added.length === 0) return { bank, copied: 0, already };
+  const stimuli = leads.filter((lead): lead is Stimulus => lead !== undefined);
   const next: Worksheet = {
     ...bank,
-    questions: [...bank.questions, ...copies],
-    flow: [...bank.flow, ...copies.map((q) => ({ type: 'question' as const, id: q.id }))],
+    questions: [...bank.questions, ...added],
+    ...(stimuli.length > 0 ? { layout: [...(bank.layout ?? []), ...stimuli] } : {}),
+    flow: [
+      ...bank.flow,
+      ...added.flatMap((q, index) => {
+        const lead = leads[index];
+        const item = { type: 'question' as const, id: q.id };
+        return lead ? [{ type: 'layout' as const, id: lead.id }, item] : [item];
+      }),
+    ],
     updatedAt: new Date().toISOString(),
   };
   await store.save(next);
-  return { bank: next, copied: copies.length, already };
+  return { bank: next, copied: added.length, already };
+}
+
+/**
+ * A paper's questions kept in the bank before the paper goes to Trash (the start screen's
+ * delete). Each is copied as `copyToBank` copies (`copyQuestion`: fresh ids, its `rootId`,
+ * a lineage naming `fromDocId`; tags, pictures and diagrams travel inside the question),
+ * unless the bank already says what it says (`contentKey`, any root): returned in
+ * `already`. Unlike `copyToBank`, a question whose root the bank holds in another version
+ * is still copied: the bank's version is never replaced, and the two group as one question
+ * with two versions, as they did while the paper was live. One save.
+ */
+export async function keepInBank(questions: Question[], fromDocId: string, to: BankTarget = {}, io: BankIO = {}): Promise<CopyToBankResult> {
+  const store = io.store ?? worksheetStore;
+  const bank = await bankFor(to, io);
+  const { fresh, already } = newByContent(questions, bank);
+  return appendToBank(bank, fresh.map((q) => copyQuestion(q, fromDocId)), already, store);
+}
+
+/** A bank this build may write into without asking: a bank, not hidden from the 題庫, not a newer build's. */
+export function writableBank(doc: Worksheet): boolean {
+  return doc.kind === 'bank' && !doc.bankHidden && !isNewerThanBuild(doc);
+}
+
+/**
+ * The one bank (the teacher never picks or names one): of `banks`, the most recently saved
+ * that `writableBank` allows, or none. Ties go to the first given.
+ */
+export function oneBankOf(banks: readonly Worksheet[]): Worksheet | undefined {
+  let best: Worksheet | undefined;
+  let bestAt = -Infinity;
+  for (const bank of banks) {
+    if (!writableBank(bank)) continue;
+    const at = Date.parse(bank.updatedAt);
+    const when = Number.isNaN(at) ? -Infinity : at;
+    if (!best || when > bestAt) {
+      best = bank;
+      bestAt = when;
+    }
+  }
+  return best;
+}
+
+/** The saved banks (never the open document; one that cannot be read is passed over), and every bank's name. */
+async function savedBanks(io: BankIO): Promise<{ banks: Worksheet[]; names: string[] }> {
+  const store = io.store ?? worksheetStore;
+  const open = openId(io);
+  const summaries = (await store.list()).filter((summary) => summary.kind === 'bank');
+  const banks: Worksheet[] = [];
+  for (const summary of summaries) {
+    if (summary.id === open) continue;
+    const doc = await store.load(summary.id).catch(() => undefined);
+    if (doc) banks.push(doc);
+  }
+  return { banks, names: summaries.map((summary) => summary.title) };
+}
+
+/**
+ * Where a write goes when the teacher is not asked which bank: `oneBankOf` the saved banks
+ * (never the open document), else a new bank named by `nextBankName`, made quietly by the
+ * first write that adds something.
+ */
+export async function oneBank(io: BankIO = {}): Promise<BankTarget> {
+  const { banks, names } = await savedBanks(io);
+  const bank = oneBankOf(banks);
+  return bank ? bank.id : { name: nextBankName(names) };
+}
+
+/** New questions (an import) added to the one bank: `addToBank` at `oneBank`. */
+export async function addToOneBank(questions: Question[], io: BankIO = {}): Promise<CopyToBankResult> {
+  return addToBank(questions, await oneBank(io), io);
+}
+
+/**
+ * Copy to bank's bank for a question whose root is `rootId`: of `banks`, a writable one
+ * already holding a version of that root (the most recent of them), so one root never
+ * gets a copy in a second bank; else the one bank (`oneBankOf`), or none.
+ */
+export function copyBankOf(rootId: string, banks: readonly Worksheet[]): Worksheet | undefined {
+  const holding = banks.filter((bank) => bank.questions.some((q) => rootIdOf(q) === rootId));
+  return oneBankOf(holding) ?? oneBankOf(banks);
+}
+
+/**
+ * Where Copy to bank sends `question`: `copyBankOf` the saved banks (`bank`, loaded), else
+ * a new bank's name. `openBank`, a bank the editor has open, is weighed too: it holds the
+ * question, so when chosen it reads as already there (it is never written here).
+ */
+export async function copyBankFor(
+  question: Question,
+  io: BankIO = {},
+  openBank?: Worksheet,
+): Promise<{ to: BankTarget; bank?: Worksheet }> {
+  const { banks, names } = await savedBanks(io);
+  const bank = copyBankOf(rootIdOf(question), openBank?.kind === 'bank' ? [...banks, openBank] : banks);
+  return bank ? { to: bank.id, bank } : { to: { name: nextBankName(names) } };
+}
+
+/** What Copy to bank did: `differs` wrote nothing (the teacher picks Update bank copy or Treat as a new question). */
+export type CopyOutcome = { kind: 'copied' | 'already' | 'differs'; bank: Worksheet };
+
+/**
+ * Copy to bank, never asking which bank: to `copyBankFor`'s. A bank holding this exact
+ * content has it `already`; one holding only another version `differs`; else a copy is
+ * added (`copyToBank`), making the bank when there is none. At most one save.
+ */
+export async function copyToOneBank(
+  question: Question,
+  fromDocId: string,
+  io: BankIO = {},
+  openBank?: Worksheet,
+): Promise<CopyOutcome> {
+  const { to, bank } = await copyBankFor(question, io, openBank);
+  const holds = bank ? bankHolds(question, bank) : 'none';
+  if (bank && holds !== 'none') return { kind: holds === 'same' ? 'already' : 'differs', bank };
+  const done = await copyToBank([question], fromDocId, to, io);
+  return { kind: done.copied > 0 ? 'copied' : 'already', bank: done.bank };
+}
+
+/** The bank `to` names, loaded, or a new one. Never the open document. */
+async function bankFor(to: BankTarget, io: BankIO): Promise<Worksheet> {
+  const store = io.store ?? worksheetStore;
+  if (typeof to === 'string' && to === openId(io)) throw new Error('That bank is open; close it first.');
+  if (typeof to !== 'string') return createBank(to.name);
+  const loaded = await store.load(to);
+  if (!loaded || loaded.kind !== 'bank') throw new Error('That is not a question bank.');
+  return loaded;
+}
+
+/**
+ * New questions (a paste, `src/import/`) appended to a bank as originals: they come from
+ * no document, so they carry no lineage. One that says what a question in the bank (or
+ * an earlier one of `questions`) already says, by `contentKey`, is not added: it is
+ * returned in `already`. Nothing to add saves nothing. One save.
+ */
+export async function addToBank(questions: Question[], to: BankTarget = {}, io: BankIO = {}): Promise<CopyToBankResult> {
+  const store = io.store ?? worksheetStore;
+  const bank = await bankFor(to, io);
+  const { fresh, already } = newByContent(questions, bank);
+  return appendToBank(bank, fresh, already, store);
+}
+
+/** The roots of the questions `addToBank` added (all of `questions` but `already`), in their order. */
+export function addedRoots(questions: readonly Question[], already: readonly Question[]): string[] {
+  const skipped = new Set(already.map((q) => q.id));
+  return questions.filter((q) => !skipped.has(q.id)).map(rootIdOf);
 }
 
 
@@ -140,33 +347,6 @@ export function nextBankName(existing: readonly string[]): string {
     const name = `${BANK_NAME.en} ${n}`;
     if (!taken.has(name.toLowerCase())) return name;
   }
-}
-
-export interface BankChoice {
-  id: string;
-  name: string;
-  /** "12 questions"; a name two banks share also gets the date it was last saved. */
-  detail: string;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "29 Sep 2026", the same in every browser (ICU's en-GB says "Sept" in some). */
-const day = (when: number) => {
-  const date = new Date(when);
-  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-};
-
-/** The banks a picker lists, by name, with enough beside each to tell two alike apart. */
-export function bankChoices(banks: readonly Pick<WorksheetSummary, 'id' | 'title' | 'updatedAt' | 'questionCount'>[]): BankChoice[] {
-  const named = new Map<string, number>();
-  for (const bank of banks) named.set(bank.title.trim().toLowerCase(), (named.get(bank.title.trim().toLowerCase()) ?? 0) + 1);
-  return banks.map((bank) => {
-    const count = bank.questionCount;
-    const parts = count === undefined ? [] : [`${count} ${count === 1 ? 'question' : 'questions'}`];
-    const when = Date.parse(bank.updatedAt);
-    if ((named.get(bank.title.trim().toLowerCase()) ?? 0) > 1 && !Number.isNaN(when)) parts.push(`saved ${day(when)}`);
-    return { id: bank.id, name: bank.title, detail: parts.join(' · ') };
-  });
 }
 
 /**

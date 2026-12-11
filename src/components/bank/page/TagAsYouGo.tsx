@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui';
 import { SourceText } from '@/components/bank/BankRow';
 import type { BankRow } from '@/library/types';
-import { useMessages, useUiLanguage } from '@/i18n/language';
+import { useMessages } from '@/i18n/language';
+import { useViewLanguage } from '@/settings/paperLanguage';
 import type { LanguageMode } from '@/model/types';
 import { suggestionLabel } from './bankScreen';
 import type { PartLine, PartTarget } from './partTopics';
@@ -45,6 +46,7 @@ export function TagAsYouGo({
   onOpen,
   lastSaved,
   onUndo,
+  mode = 'untagged',
 }: {
   /** The question on screen; absent when none are left. */
   row: BankRow | undefined;
@@ -75,9 +77,13 @@ export function TagAsYouGo({
   lastSaved?: string;
   /** Take the last save back (also ⌫ or ⌘Z). */
   onUndo?: () => void;
+  /**
+   * `pick` (k-0569): questions under an EDB topic several MCQ topics share; the keys are
+   * those MCQ topics, and choosing one says which. Else the untagged questions.
+   */
+  mode?: 'untagged' | 'pick';
 }) {
   const m = useMessages(TAG_AS_YOU_GO_MESSAGES);
-  const lang = useUiLanguage();
   const undoLine = lastSaved && onUndo && <UndoLine text={lastSaved} onUndo={onUndo} />;
   const { worksheet, failed } = useOwningDocument(row);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -90,8 +96,8 @@ export function TagAsYouGo({
     return (
       <div className="flex min-h-0 flex-1 items-start justify-center bg-surface px-8 py-20">
         <div className="max-w-md text-center">
-          <p className="font-display text-[26px] font-normal leading-tight text-ink">{m.allTagged}</p>
-          <p className="mt-2 text-[13px] text-ink-muted">{m.allTaggedHint}</p>
+          <p className="font-display text-[26px] font-normal leading-tight text-ink">{mode === 'pick' ? m.allPicked : m.allTagged}</p>
+          <p className="mt-2 text-[13px] text-ink-muted">{mode === 'pick' ? m.allPickedHint : m.allTaggedHint}</p>
           {undoLine && <div className="mt-4 flex justify-center">{undoLine}</div>}
           <Button className="mt-5" onClick={onDone}>
             {m.backToTopics}
@@ -134,15 +140,19 @@ export function TagAsYouGo({
             {m.open}
           </Button>
         </div>
-        {undoLine}
+        {/* Its row is held from the start, so the first save (and the next question) never
+            moves the topic buttons under the pointer. */}
+        <div data-undo-slot className="grid h-6 min-w-0 items-center">
+          {undoLine}
+        </div>
         {parts && <PartStrip {...parts} />}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6" role="group" aria-label={parts ? m.topicsFor(parts.name) : m.topicsForQuestion}>
           {suggestions.map((code, index) => {
-            const { code: coarse, name, zh } = suggestionLabel(code, lang);
+            const { code: coarse, name, zh } = suggestionLabel(code, language);
             const on = chosen.has(code);
             const some = on ? undefined : partial?.get(code);
             const terms = fromText?.get(code);
-            const heading = topicTitle(code, 'both', lang);
+            const heading = topicTitle(code, language, 'wide');
             const title = some ? m.partialTitle(heading, some.join(', ')) : heading;
             return (
               <button
@@ -187,7 +197,13 @@ export function TagAsYouGo({
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="min-w-0 flex-1 text-[12.5px] text-ink-muted">
-            {suggestions.length > 0 ? (fromText?.size ? m.hintText(suggestions.length + 1) : m.hint(suggestions.length + 1)) : m.hintNone}
+            {mode === 'pick'
+              ? m.hintPick(suggestions.length + 1)
+              : suggestions.length > 0
+                ? fromText?.size
+                  ? m.hintText(suggestions.length + 1)
+                  : m.hint(suggestions.length + 1)
+                : m.hintNone}
             {parts && m.hintParts}
           </p>
           <Button variant="primary" size="sm" disabled={busy || !canSave} onClick={onSave} data-tag-save>
@@ -206,7 +222,7 @@ export function TagAsYouGo({
 function PartStrip({ lines, at, onAt }: { lines: PartLine[]; at: PartTarget; onAt: (at: PartTarget) => void }) {
   const m = useMessages(TAG_AS_YOU_GO_MESSAGES);
   const w = useMessages(BANK_PAGE_MESSAGES);
-  const lang = useUiLanguage();
+  const view = useViewLanguage();
   return (
     <div role="group" aria-label={m.partsLabel} className="flex min-w-0 flex-wrap items-stretch gap-1.5">
       <PartChip selected={at === undefined} label={m.whole} detail={m.everyPart} onClick={() => onAt(undefined)} />
@@ -221,7 +237,7 @@ function PartStrip({ lines, at, onAt }: { lines: PartLine[]; at: PartTarget; onA
               ? m.sameAs(line.parentLabel ?? '')
               : line.codes.length === 0
                 ? m.noTopicYet
-                : line.codes.map((code) => topicName(code, 'en', lang)).join(w.sep)
+                : line.codes.map((code) => topicName(code, view)).join(w.sep)
           }
           quiet={line.inherits || line.codes.length === 0}
           onClick={() => onAt(line.key)}
