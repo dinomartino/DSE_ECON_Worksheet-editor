@@ -249,9 +249,11 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
         tabIndex={-1}
         className="zone-light relative flex h-[min(760px,calc(100vh-60px))] w-[min(1120px,calc(100vw-60px))] animate-dialog-in flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl outline-none max-sm:h-[calc(100dvh-16px)] max-sm:w-[calc(100vw-16px)]"
       >
-        {/* A phone (k-0771): title and close on one line, then the switch, then the search, each full width. */}
-        <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5 max-sm:flex-wrap max-sm:gap-2 max-sm:px-3 max-sm:py-2">
-          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-sm:order-1 max-sm:flex-1 max-sm:pl-1">{m.title}</h2>
+        {/* A phone (k-0771): title and close on one line, then the switch, then the search, each full width.
+            Below 1024 px (iPad portrait, Split View, k-0833) the switches no longer leave the search its
+            200 px beside them: title, switches and close on one line, the search on its own below. */}
+        <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5 max-lg:flex-wrap max-lg:gap-x-3 max-lg:gap-y-2.5 max-sm:gap-2 max-sm:px-3 max-sm:py-2">
+          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-lg:flex-1 max-lg:basis-0 max-sm:order-1 max-sm:pl-1">{m.title}</h2>
           {/* A phone: the type switch and the sources share their own full-width row (k-0827). */}
           <div className="flex shrink-0 items-center gap-2 max-sm:order-3 max-sm:w-full">
           {onPickLong && (
@@ -291,9 +293,9 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
             ))}
           </div>
           </div>
-          <span className="flex-1 max-sm:hidden" />
+          <span className="flex-1 max-lg:hidden" />
           {mine && (
-            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-sm:order-4 max-sm:w-full max-sm:min-w-0">
+            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-lg:order-last max-lg:w-full max-lg:min-w-0 max-sm:order-4">
               <span className="sr-only">{m.mineSearch}</span>
               <input
                 type="search"
@@ -307,7 +309,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
             </label>
           )}
           {side === 'past' && browse.bank.status === 'ready' && !lqMissing && (
-            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-sm:order-4 max-sm:w-full max-sm:min-w-0">
+            <label className="relative w-[min(340px,30vw)] min-w-[200px] max-lg:order-last max-lg:w-full max-lg:min-w-0 max-sm:order-4">
               <span className="sr-only">{m.search}</span>
               <input
                 type="search"

@@ -27,7 +27,7 @@ import { startBank } from './ref-scope-fixture.mjs';
  * made-up one of `ref-scope-fixture.mjs`, every provider host is blocked, and a check fails if a
  * request escaped.
  *
- *   node scripts/question-chat-verify.mjs [--out=/home/workspace/Outbox/u-x2xl/shots] [--port=3796] [--bank-port=8873] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/question-chat-verify.mjs [--out=/home/workspace/Outbox/u-x2xl/shots] [--port=3796] [--bank-port=8873] [--only=mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh]
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
  */
@@ -37,7 +37,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/u-x2xl/shots');
 const PORT = opt('port', '3796');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
 const BANK_PORT = Number(opt('bank-port', '8873'));
 const BANK = `http://localhost:${BANK_PORT}/`;
 mkdirSync(OUT, { recursive: true });
@@ -205,8 +205,11 @@ const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
   ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
+  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
   split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
+  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
 };
 
 async function open(device) {
@@ -298,21 +301,25 @@ async function run(name) {
   const shot = (step, opts = {}) => page.screenshot({ path: join(OUT, `${name}-${step}.png`), ...opts });
   const narrow = device.viewport.width < 800;
 
-  // The iPhone's editor has no room for the sheet beside its panels (an open layout problem,
-  // STATUS): there the question is picked from the Content tab's list.
+  // A narrow window (Split View, iPhone) draws the sheet far zoomed out and folds the sidebar into
+  // a strip (u-tctp): a person opens the sidebar from the strip's Show arrow and picks the question
+  // from the Content tab's list, where its ✦ AI is the panel's full-size button.
   const pick = async (id) => {
-    // The third question sits low on a sheet drawn at 19% in Split View, where a tap can land on
-    // the add rail beside it: narrow widths pick it from the Content list too.
-    if (device.mobile || (narrow && id === 'fq')) {
+    if (narrow) {
       await page.keyboard.press('Escape').catch(() => {});
-      await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-      await page.waitForTimeout(400);
-      const row = page.locator('aside').getByText(id === 'eq' ? /Untitled question/ : id === 'fq' ? /free good/ : /rent ceil/).first();
-      if (!(await row.isVisible().catch(() => false))) {
-        await press(page.locator('[data-sidebar-tab="content"]').first(), true).catch(() => {});
+      const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+      if (await strip.isVisible().catch(() => false)) {
+        await press(strip, device.touch);
         await page.waitForTimeout(400);
       }
-      await press(row, true);
+      await press(page.locator('[data-sidebar-tab="content"]').first(), device.touch);
+      await page.waitForTimeout(400);
+      const row = page.locator('aside').getByText(id === 'eq' ? /Untitled question|未命名題目/ : id === 'fq' ? /free good|免費物品/ : /rent ceil|租金上限/).first();
+      await press(row, device.touch);
+      await page.waitForTimeout(400);
+      // The question already selected: the list stays on Content, so its own tab is tapped for its panel.
+      const edit = page.locator('[data-sidebar-tab="edit"]').first();
+      if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, device.touch);
     } else await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
     await page.waitForTimeout(700);
   };
@@ -364,9 +371,8 @@ async function run(name) {
   check(`${L} 2 the settings are there: key point, level, MC form, references`, (await pane.locator('[data-draft-keypoint]').count()) === 1 && (await pane.locator('[data-draft-setting="level"]').count()) === 1 && (await pane.locator('[data-draft-setting="form"]').count()) === 1 && (await pane.locator('[data-draft-add-ref]').count()) === 1);
   const fits = async (what) => {
     const box = await pane.boundingBox();
-    // The iPhone's sidebar is a 400 px column in a 390 px window, the paper drawn over its left
-    // edge (the editor's open phone layout problem, STATUS; every tab has it): noted, not judged.
-    if (device.mobile) return console.log(`note  ${L} ${what}: the sidebar is ${Math.round(box?.width ?? 0)} px in a ${device.viewport.width} px window (known phone layout problem)`);
+    // Judged on the iPhone too: since u-tctp its sidebar opens over the page at the window's width
+    // less 24 px (it was a 400 px column in a 390 px window, only noted then).
     check(`${L} ${what} fits the window`, Boolean(box) && box.x >= -1 && box.x + box.width <= device.viewport.width + 1 && box.y + box.height <= device.viewport.height + 1, JSON.stringify(box));
   };
   await fits('2 the Draft pane');
@@ -466,7 +472,8 @@ async function run(name) {
   await waitSaved(page);
   await press(lqPane.locator('[data-draft-close]'), device.touch);
   await page.waitForTimeout(400);
-  if (device.mobile) await pick('lq');
+  // The chat's ✕ leaves the sidebar on ✦ Write (k-0827 step 3): narrow widths pick the question again for its panel's ✦ AI.
+  if (narrow) await pick('lq');
   await press(chipFor('lq'), device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.modify"]'), device.touch);
@@ -484,7 +491,6 @@ async function run(name) {
   }
   const fitsPane = async (what, el) => {
     const box = await el.boundingBox();
-    if (device.mobile) return console.log(`note  ${L} ${what}: the sidebar is ${Math.round(box?.width ?? 0)} px in a ${device.viewport.width} px window (known phone layout problem)`);
     check(`${L} ${what} fits the window`, Boolean(box) && box.x >= -1 && box.x + box.width <= device.viewport.width + 1 && box.y + box.height <= device.viewport.height + 1, JSON.stringify(box));
   };
   await fitsPane('8 the Modify pane', modPane);

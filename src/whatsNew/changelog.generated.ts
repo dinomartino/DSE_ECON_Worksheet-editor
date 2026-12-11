@@ -595,6 +595,10 @@ a version heading is edited afterwards.
   see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
   for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
   <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
+- **The question picker fits iPad Split View.** When you choose a reference in the **✦ Write** tab, the search box
+  and the close button used to run past the picker's right edge in Split View (and the title was squeezed out on an
+  upright iPad). The search now has its own line under the switches, and the title and ✕ stay in view.
+  <!-- zh: **選題視窗在 iPad 分割畫面中完整顯示。** 在 **✦ 擬題** 分頁選擇參考題時，以往在分割畫面中搜尋框及關閉按鈕會超出視窗右邊（直放 iPad 時標題亦會被擠走）。現在搜尋框移到切換按鈕下方自成一行，標題及 ✕ 都會顯示。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each

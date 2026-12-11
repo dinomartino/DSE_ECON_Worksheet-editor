@@ -14,9 +14,9 @@ import { chromium } from 'playwright-core';
  * sidebar column), the MC key the AI now reads and the long question's answer that no longer fits
  * flagged; nothing changes until Accept; Accept is one undo step, Accept all writes both; ✕ stays
  * in the tab and the run stays in the timeline without buttons; the toolbar's ✦ AI on the whole paper shows Rewrite greyed
- * with its reason on the row. Mac (1440), iPad portrait (touch, a hardware keyboard's ⌘A),
- * iPad Split View (678, touch), iPhone (390, touch: the several-questions steps are skipped, its
- * editor layout is an open problem); English, plus 中文 on the Mac.
+ * with its reason on the row. Mac (1440), iPad portrait (touch, a hardware keyboard's ⌘A), iPad
+ * 1180 and 820, iPad Split View (678, touch), iPhone (393, touch, ⌘A from a hardware keyboard);
+ * English, plus 中文 on the Mac and the iPhone.
  *
  * Nothing leaves the machine: Mentor's host is answered by a stand-in, every provider host is
  * blocked, and a check fails if a request escaped.
@@ -31,7 +31,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/k-0687/shots');
 const PORT = opt('port', '3687');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -149,8 +149,11 @@ const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
   ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
+  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
   split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
+  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
 };
 
 async function open(device) {
@@ -233,16 +236,28 @@ async function run(name) {
   const shot = (step, opts = {}) => page.screenshot({ path: join(OUT, `${name}-${step}.png`), ...opts });
 
   // 1. Select the MC question: its ✦ AI chip appears at its corner.
-  // The iPhone's editor has no room for the sheet beside its panels (an open layout problem,
-  // STATUS): there the question is picked from the Content tab's list.
+  // A narrow window folds the sidebar into a strip (u-tctp), its Show arrow opening it over the page.
+  const showSidebar = async () => {
+    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+    if (await strip.isVisible().catch(() => false)) {
+      await press(strip, device.touch);
+      await page.waitForTimeout(400);
+    }
+  };
+  // The iPhone draws the sheet at about a third of its size: there the question is picked from the
+  // Content tab's list. In Split View it is tapped on the page, then the sidebar opened to its panel.
   const pick = async (id, words) => {
     if (device.mobile) {
-      await press(page.getByRole('button', { name: /^Content/ }).first(), true).catch(() => {});
+      await showSidebar();
+      await press(page.locator('[data-sidebar-tab="content"]').first(), true);
       await page.waitForTimeout(400);
       await press(page.locator('aside').getByText(words).first(), true);
-    } else await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
+    } else {
+      await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
+      if (device.viewport.width < 800) await showSidebar();
+    }
   };
-  await pick('mq', /Which of the following will increase/);
+  await pick('mq', /Which of the following will increase|下列哪項會令香港的白米需求增加/);
   await page.waitForTimeout(700);
   // On a narrow screen the sheet draws far zoomed out; the question's panel carries the same door at full size.
   const narrow = device.viewport.width < 800;
@@ -272,8 +287,9 @@ async function run(name) {
 
   // 3-6. Several questions: ⌘A selects both (the page's multi-select); the toolbar's ✦ AI offers Rewrite selected questions….
   const door = page.locator('[data-ai-door]');
-  if (device.mobile) console.log(`skip  ${L} 3-6 several questions (the iPhone editor layout is an open problem)`);
-  else {
+  // On the iPhone too (a hardware keyboard's ⌘A): skipped while its editor had no room for the
+  // sheet beside the panels, run since u-tctp floats the sidebar over the page.
+  {
     // ⌘A belongs to a field while one has focus (a tap leaves it in the panel): the page's own ⌘A needs it free.
     await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
     await page.keyboard.press('ControlOrMeta+a');
@@ -319,8 +335,7 @@ async function run(name) {
     {
       const card = await review.locator('[data-rewrite-entry="mq"]').boundingBox();
       const aside = await page.locator('aside').first().boundingBox();
-      if (device.mobile) console.log(`note  ${L} 5 the card is ${Math.round(card?.width ?? 0)} px in a ${device.viewport.width} px window (known phone layout problem)`);
-      else check(`${L} 5 the cards fit the sidebar`, Boolean(card && aside) && card.x >= aside.x - 1 && card.x + card.width <= aside.x + aside.width + 1, `${JSON.stringify(card)} in ${JSON.stringify(aside)}`);
+      check(`${L} 5 the cards fit the sidebar`, Boolean(card && aside) && card.x >= aside.x - 1 && card.x + card.width <= aside.x + aside.width + 1, `${JSON.stringify(card)} in ${JSON.stringify(aside)}`);
     }
     check(`${L} 5 Accept all is offered for the two`, (await review.locator('[data-rewrite-accept-all]').count()) === 1);
     check(`${L} 5 nothing changed before Accept`, (await stored(page)) === before);
