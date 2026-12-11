@@ -24,7 +24,7 @@ import { chromium, webkit } from 'playwright-core';
  * Nothing leaves the machine: Mentor's host is answered by a stand-in and every provider host is
  * blocked.
  *
- *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh]
  *
  * Starts `next dev` itself when the URL is not serving.
  */
@@ -35,7 +35,7 @@ const OUT = opt('out', '/home/workspace/Outbox/u-jngs/shots');
 const PORT = opt('port', '3817');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ENGINE = opt('engine', 'webkit');
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -128,9 +128,12 @@ const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
   ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
+  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
   split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
   // WebKit takes no isMobile; the iPhone is its size and touch there.
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
+  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
 };
 
 async function open(device) {
@@ -248,14 +251,18 @@ async function run(name) {
 
   // 3. Modify the second question in the ✦ Write tab, its chat grown well past the window.
   if (narrow) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(400);
-    const row = page.locator('aside').getByText(/Saturday/).first();
-    if (!(await row.isVisible().catch(() => false))) {
-      await press(page.locator('[data-sidebar-tab="content"]').first(), true).catch(() => {});
+    // A narrow window folds the sidebar to a strip (k-0824): open it, then pick from the Content list.
+    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+    if (await strip.isVisible().catch(() => false)) {
+      await press(strip, true);
       await page.waitForTimeout(400);
     }
-    await press(row, true);
+    await press(page.locator('[data-sidebar-tab="content"]').first(), true);
+    await page.waitForTimeout(400);
+    await press(page.locator('aside').getByText(/Saturday/).filter({ visible: true }).first(), true);
+    await page.waitForTimeout(400);
+    const edit = page.locator('[data-sidebar-tab="edit"]').first();
+    if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, true);
   } else await press(page.locator('#print-root [data-question-id="q2"]').first(), device.touch);
   await page.waitForTimeout(700);
   await press(page.locator(narrow ? 'aside [data-question-ai="q2"]' : '#print-root [data-question-ai="q2"]').first(), device.touch);

@@ -42,8 +42,8 @@ async function openPicker(page, name) {
   await page.waitForTimeout(800);
   const tab = page.locator('[data-sidebar-tab="write"]');
   if (!(await tab.isVisible())) {
-    // Narrow windows fold the sidebar behind a button.
-    const toggle = page.locator('[data-sidebar-toggle], [data-inspector-toggle], button[aria-controls="inspector"]').first();
+    // Narrow windows fold the sidebar into a strip (u-tctp): its Show arrow opens it over the page.
+    const toggle = page.locator('[data-side-panel-place="strip"] > div > button').first();
     if (await toggle.count()) await toggle.click();
   }
   await tab.click();
@@ -62,8 +62,9 @@ async function railOpen(page, scope) {
 const VIEWS = [
   { key: 'mac', viewport: { width: 1440, height: 900 } },
   { key: 'ipad', viewport: { width: 1180, height: 820 } },
+  { key: 'ipad-820', viewport: { width: 820, height: 1180 } },
   { key: 'ipad-split', viewport: { width: 678, height: 820 } },
-  { key: 'iphone', viewport: { width: 390, height: 844 } },
+  { key: 'iphone', viewport: { width: 393, height: 852 } },
 ];
 
 const bank = await startBank(BANK_PORT, BANK);
