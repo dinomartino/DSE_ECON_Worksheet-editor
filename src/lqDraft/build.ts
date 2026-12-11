@@ -6,7 +6,7 @@ import type { MarkGroup, MarkScheme } from '@/model/markSchemeTypes';
 import type { BiText, Question, QuestionPart, QuestionSubPart, StructuredQuestion } from '@/model/types';
 import { stemBlocks } from '@/questionStudio/stemTable';
 import type { QuestionBuild } from '@/store/worksheetStore';
-import type { BiDraft, GroupDraft, LqDraft, SchemeDraft } from './types';
+import type { BiDraft, GroupDraft, LqDraft, PartDraft, SchemeDraft } from './types';
 
 /**
  * A checked draft → the editor's own `structured` question (k-0797): the stem's words and
@@ -49,20 +49,38 @@ export interface BuildOptions {
   answerSpace: boolean;
 }
 
+/**
+ * The draft's parts as the editor's parts, each one kept as a part (a lone part stays "(a)").
+ * `fillDraft` folds a lone part into the stem; DRQ's point-marked part lists use this as is.
+ */
+export function draftParts(parts: readonly PartDraft[], opts: Pick<BuildOptions, 'answerSpace'>): QuestionPart[] {
+  const leaf = <L extends QuestionPart | QuestionSubPart>(base: L, text: BiDraft, marks: number, scheme: SchemeDraft): L => {
+    const built = schemeOf(scheme);
+    return {
+      ...base,
+      blocks: [createParagraphBlock(biText(text))],
+      marks,
+      ...(built ? { scheme: built } : {}),
+      ...(opts.answerSpace ? { answerSpace: answerSpaceFor(marks) } : {}),
+    };
+  };
+  return parts.map((p): QuestionPart => {
+    if (!p.subParts.length) return leaf(createPart(), p.text, p.marks, p.scheme);
+    // A part with sub-parts carries no marks of its own: its total is derived from theirs.
+    const { marks: _own, ...base } = createPart();
+    void _own;
+    return {
+      ...base,
+      blocks: [createParagraphBlock(biText(p.text))],
+      subParts: p.subParts.map((s) => leaf(createSubPart(), s.text, s.marks, s.scheme)),
+    };
+  });
+}
+
 /** The question filled into `fresh` (the store's own `create()` for `structured`). */
 export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question) => Question {
   return (fresh) => {
     const q = fresh as StructuredQuestion;
-    const leaf = <L extends QuestionPart | QuestionSubPart>(base: L, text: BiDraft, marks: number, scheme: SchemeDraft): L => {
-      const built = schemeOf(scheme);
-      return {
-        ...base,
-        blocks: [createParagraphBlock(biText(text))],
-        marks,
-        ...(built ? { scheme: built } : {}),
-        ...(opts.answerSpace ? { answerSpace: answerSpaceFor(marks) } : {}),
-      };
-    };
     // u-28of: one part without sub-parts is the whole task, as on a real paper: written under
     // the stem with its marks and scheme on the question, never a lone "(a)".
     const only = draft.parts.length === 1 && !draft.parts[0].subParts.length ? draft.parts[0] : undefined;
@@ -79,17 +97,7 @@ export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question)
         aiMade: true,
       } satisfies StructuredQuestion;
     }
-    const parts = draft.parts.map((p): QuestionPart => {
-      if (!p.subParts.length) return leaf(createPart(), p.text, p.marks, p.scheme);
-      // A part with sub-parts carries no marks of its own: its total is derived from theirs.
-      const { marks: _own, ...base } = createPart();
-      void _own;
-      return {
-        ...base,
-        blocks: [createParagraphBlock(biText(p.text))],
-        subParts: p.subParts.map((s) => leaf(createSubPart(), s.text, s.marks, s.scheme)),
-      };
-    });
+    const parts = draftParts(draft.parts, opts);
     return {
       ...q,
       blocks: stemBlocks(draft.stem),

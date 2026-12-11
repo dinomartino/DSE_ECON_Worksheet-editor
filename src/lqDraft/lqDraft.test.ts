@@ -12,7 +12,7 @@ import { buildCorpusIndex } from '@/questionStudio/nearCopy';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
-import { draftQuestion, draftBuild } from './build';
+import { draftBuild, draftParts, draftQuestion } from './build';
 import { lqDraftJob } from './estimate';
 import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, rowScore, topicFit, type LqBank, type OwnPapers } from './examples';
 import { questionText, schemeText } from './exampleText';
@@ -535,5 +535,13 @@ describe('LQ size (u-28of)', () => {
     expect(q).toMatchObject({ tags: ['C.ped'], aiMade: true });
     // Two parts or one with sub-parts keep their letters.
     expect(draftQuestion(goodReply(), { answerSpace: false }).parts).toHaveLength(3);
+  });
+
+  it('a part list built on its own keeps a lone part as a part (DRQ\'s parts after the essay)', () => {
+    const parts = draftParts([{ ...goodReply().parts[2], subParts: [] }], { answerSpace: true });
+    expect(parts).toHaveLength(1);
+    expect(parts[0].marks).toBe(4);
+    expect(parts[0].scheme).toBeDefined();
+    expect(parts[0].answerSpace).toBeGreaterThan(0);
   });
 });
