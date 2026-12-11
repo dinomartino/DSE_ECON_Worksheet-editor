@@ -1,5 +1,17 @@
-import { GAP_HOMES, mcqCandidates, viewCodesOf, viewOrder, viewSectionOf, viewSections, viewTopicOf } from '@/model/mcqView';
-import { mcqTag, mcqTopic } from '@/model/topicSchemes';
+import {
+  codeInScheme,
+  GAP_HOMES,
+  isListTopic,
+  LQ_GAP_HOMES,
+  mcqCandidates,
+  viewCodesOf,
+  viewOrder,
+  viewSectionOf,
+  viewSections,
+  viewTopicOf,
+  type ViewTopic,
+} from '@/model/mcqView';
+import { lqTag, lqTopic, mcqTag, mcqTopic, schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import { topicNamesFor, topicOf } from '@/model/topics';
 import type { LanguageMode } from '@/model/types';
 import { paperLanguage } from '@/settings/paperLanguage';
@@ -82,7 +94,7 @@ export function parseLevel(raw: string | null | undefined): BankLevel {
     }
     if (value.kind === 'review' && typeof value.topic === 'string') {
       // A topic of the MCQ view (k-0569); an EDB code stored by an older build reads as the topics page.
-      if (value.topic === 'all' || viewTopicOf(value.topic)) return { kind: 'review', topic: value.topic };
+      if (value.topic === 'all' || headingNode(value.topic)) return { kind: 'review', topic: value.topic };
     }
   } catch {
     // Not JSON: fall through.
@@ -171,6 +183,15 @@ export interface RailPart {
 
 const unique = <T>(list: readonly T[]) => [...new Set(list)];
 
+/** The list a row reads its topics in: long (structured) questions the LQ list, the rest the MCQ list (k-0841). */
+const rowScheme = (row: Partial<Pick<BankRow, 'typeId'>> | undefined): TopicSchemeId => schemeFor(row?.typeId);
+
+/** A tagged code's tag prefix for a list. */
+const listTag = (scheme: TopicSchemeId, key: string) => (scheme === 'lq' ? lqTag(key) : mcqTag(key));
+
+/** The node a heading key names, from either list (an `@lq:` heading of an LQ-only topic too). */
+const headingNode = (code: string): ViewTopic | undefined => viewTopicOf(code) ?? viewTopicOf(code, 'lq');
+
 /**
  * The review rail's headings, in the teacher's MCQ topics (k-0569). Inside a section: its
  * MCQ topics in list order, then each EDB code still to be sorted ("Market intervention ·
@@ -187,19 +208,26 @@ export function railSections(
   view: LanguageMode = paperLanguage(),
 ): RailSection[] {
   const m = words(lang);
-  const picked = topic === 'all' || topic === 'untagged' ? undefined : viewTopicOf(topic);
+  const picked = topic === 'all' || topic === 'untagged' ? undefined : headingNode(topic);
+  const home = (code: string) => codeInScheme(code, 'mcq');
   const buckets = new Map<string, BankGroup[]>();
   const put = (key: string, group: BankGroup) => buckets.set(key, [...(buckets.get(key) ?? []), group]);
 
   for (const group of groups) {
     const tags = group.rows[0]?.tags ?? [];
+    const scheme = rowScheme(group.rows[0]);
+    // A topic of both lists is one heading (`@lq:tax` files under `@mcq:tax`); an LQ-only one has its own.
     if (picked && picked.kind !== 'section') {
-      put(picked.code, group);
+      put(home(picked.code), group);
     } else if (picked) {
-      const fine = viewCodesOf(tags).filter((code) => code !== picked.code && viewSectionOf(code) === picked.code);
+      const fine = unique(
+        viewCodesOf(tags, scheme)
+          .filter((code) => code !== picked.code && viewSectionOf(code, scheme) === picked.code)
+          .map(home),
+      );
       for (const code of fine.length > 0 ? fine : ['general']) put(code, group);
     } else {
-      const sections = viewSections(tags);
+      const sections = viewSections(tags, scheme);
       for (const code of sections.length > 0 ? sections : ['none']) put(code, group);
     }
   }
@@ -207,13 +235,13 @@ export function railSections(
   const label = (key: string) => {
     if (key === 'general') return m.general;
     if (key === 'none') return m.noTopic;
-    const found = viewTopicOf(key);
+    const found = headingNode(key);
     if (!found) return key;
     if (found.kind === 'section') return `${found.code} · ${topicName(key, view)}`;
     return found.kind === 'pick' ? m.pickHeading(topicName(key, view)) : topicName(key, view);
   };
   const query = (key: string): SlotQuery | undefined =>
-    key === 'none' ? undefined : { topic: key === 'general' && picked ? picked.code : key };
+    key === 'none' ? undefined : { topic: key === 'general' && picked ? home(picked.code) : key };
   const rank = (key: string) => (key === 'general' || key === 'none' ? Number.MAX_SAFE_INTEGER : viewOrder(key));
   const sections = [...buckets]
     .sort(([a], [b]) => rank(a) - rank(b))
@@ -233,8 +261,13 @@ export function railSections(
  * section or "General".
  */
 export function patternTopicsOf(key: string): string[] {
-  const node = viewTopicOf(key);
+  const node = headingNode(key);
   if (!node || node.kind === 'section') return holdsPatterns(key) ? [key] : [];
+  if (node.kind === 'lq') {
+    const topic = lqTopic(node.key!)!;
+    const homed = Object.keys(LQ_GAP_HOMES).filter((code) => LQ_GAP_HOMES[code] === topic.key);
+    return [...topic.edb.filter(holdsPatterns), ...homed];
+  }
   if (node.kind !== 'mcq') return [key];
   const topic = mcqTopic(node.key!)!;
   const own = topic.edb.filter(holdsPatterns);
@@ -413,8 +446,8 @@ export const SUGGESTION_COUNT = 5;
 /** At most this many keys go to topics the question's own words point to, so neighbours still show. */
 export const TEXT_SUGGESTION_COUNT = 3;
 
-/** Whether a view code is an MCQ topic: what the tagging keys offer (k-0569). */
-const isMcqCode = (code: string) => viewTopicOf(code)?.kind === 'mcq';
+/** Whether a view code is a topic of the row's list (MCQ or LQ): what the tagging keys offer (k-0569, k-0841). */
+const isListCode = (code: string, scheme: TopicSchemeId) => isListTopic(viewTopicOf(code, scheme));
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -424,24 +457,25 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').t
  * term names ("price ceiling" → Price Ceiling), else all of them. Hits on the same topic
  * merge; most mentioned first, as before.
  */
-export function mcqTextTopics(hits: readonly TextTopic[]): TextTopic[] {
+export function mcqTextTopics(hits: readonly TextTopic[], scheme: TopicSchemeId = 'mcq'): TextTopic[] {
   const out = new Map<string, TextTopic>();
+  const topicOfKey = scheme === 'lq' ? lqTopic : mcqTopic;
   for (const hit of hits) {
-    const candidates = mcqCandidates(hit.code);
+    const candidates = mcqCandidates(hit.code, scheme);
     const terms = hit.terms.map(plain);
     const named = candidates.filter((key) => {
-      const name = plain(mcqTopic(key)!.en);
+      const name = plain(topicOfKey(key)!.en);
       return terms.some((term) => term.length > 0 && (name.includes(term) || term.includes(name)));
     });
     for (const key of named.length > 0 ? named : candidates) {
-      const code = mcqTag(key);
+      const code = listTag(scheme, key);
       const entry = out.get(code) ?? { code, hits: 0, terms: [] };
       entry.hits += hit.hits;
       entry.terms = [...new Set([...entry.terms, ...hit.terms])];
       out.set(code, entry);
     }
   }
-  return [...out.values()].sort((a, b) => b.hits - a.hits || viewOrder(a.code) - viewOrder(b.code));
+  return [...out.values()].sort((a, b) => b.hits - a.hits || viewOrder(a.code, scheme) - viewOrder(b.code, scheme));
 }
 
 /**
@@ -452,15 +486,23 @@ export function mcqTextTopics(hits: readonly TextTopic[]): TextTopic[] {
  * (distinct questions). Free tags, sections and codes still to be sorted are never offered.
  */
 export function suggestTopics(
-  target: Pick<BankRow, 'docId' | 'rootId' | 'number'>,
+  target: Pick<BankRow, 'docId' | 'rootId' | 'number'> & Partial<Pick<BankRow, 'typeId'>>,
   rows: readonly BankRow[],
   limit = SUGGESTION_COUNT,
   fromText: readonly Pick<TextTopic, 'code'>[] = [],
 ): string[] {
+  const scheme = rowScheme(target);
   const local = new Map<string, { roots: Set<string>; distance: number }>();
   const overall = new Map<string, Set<string>>();
   for (const row of rows) {
-    const codes = viewCodesOf(row.tags).filter(isMcqCode);
+    // Each row counts in its own list; a namesake of the target's list counts, the rest are not offered.
+    const own = rowScheme(row);
+    const codes = unique(
+      viewCodesOf(row.tags, own)
+        .filter((code) => isListCode(code, own))
+        .map((code) => codeInScheme(code, scheme))
+        .filter((code) => isListCode(code, scheme)),
+    );
     for (const code of codes) {
       overall.set(code, (overall.get(code) ?? new Set()).add(row.rootId));
       if (row.docId !== target.docId || row.rootId === target.rootId) continue;
@@ -472,7 +514,7 @@ export function suggestTopics(
       local.set(code, entry);
     }
   }
-  const guide = (code: string) => viewOrder(code);
+  const guide = (code: string) => viewOrder(code, scheme);
   const size = (code: string) => overall.get(code)?.size ?? 0;
   const first = [...local]
     .sort(
@@ -481,7 +523,7 @@ export function suggestTopics(
     )
     .map(([code]) => code);
   const rest = [...overall.keys()].filter((code) => !local.has(code)).sort((a, b) => size(b) - size(a) || guide(a) - guide(b));
-  const text = fromText.map((topic) => topic.code).filter(isMcqCode).slice(0, TEXT_SUGGESTION_COUNT);
+  const text = fromText.map((topic) => topic.code).filter((code) => isListCode(code, scheme)).slice(0, TEXT_SUGGESTION_COUNT);
   return [...new Set([...text, ...first, ...rest])].slice(0, limit);
 }
 
@@ -489,14 +531,16 @@ export function suggestTopics(
  * The MCQ topics a question still to be sorted can take: its `pick` codes' candidates, in
  * list order, each once (k-0569). Empty for a question with nothing to pick.
  */
-export function pickCandidates(row: Pick<BankRow, 'tags'>): string[] {
-  const codes = viewCodesOf(row.tags).filter((code) => viewTopicOf(code)?.kind === 'pick');
-  return [...new Set(codes.flatMap((code) => viewTopicOf(code)!.candidates!.map(mcqTag)))];
+export function pickCandidates(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): string[] {
+  const scheme = rowScheme(row);
+  const codes = viewCodesOf(row.tags, scheme).filter((code) => viewTopicOf(code, scheme)?.kind === 'pick');
+  return [...new Set(codes.flatMap((code) => viewTopicOf(code, scheme)!.candidates!.map((key) => listTag(scheme, key))))];
 }
 
 /** The `pick` codes a question holds ('C.intervention'): what "Pick the MCQ topic" resolves. */
-export function pickCodes(row: Pick<BankRow, 'tags'>): string[] {
-  return viewCodesOf(row.tags).filter((code) => viewTopicOf(code)?.kind === 'pick');
+export function pickCodes(row: Pick<BankRow, 'tags'> & Partial<Pick<BankRow, 'typeId'>>): string[] {
+  const scheme = rowScheme(row);
+  return viewCodesOf(row.tags, scheme).filter((code) => viewTopicOf(code, scheme)?.kind === 'pick');
 }
 
 /**
@@ -560,7 +604,7 @@ export function latestClassUsage(rows: readonly BankRow[], lang: UiLanguage = ui
 
 /** The key's lines: the section letter, then the topic's own name; a bilingual view adds the 中文 under it. */
 export function suggestionLabel(code: string, view: LanguageMode = paperLanguage()): { code: string; name: string; zh?: string } {
-  const topic = viewTopicOf(code) ?? topicOf(code);
+  const topic = headingNode(code) ?? topicOf(code);
   if (!topic) return { code, name: code };
   const names = topicNamesFor(view, 'wide');
   if (names === 'both') return { code: topic.parent ?? topic.code, name: topic.en, zh: topic.zh };

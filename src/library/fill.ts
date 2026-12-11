@@ -1,4 +1,5 @@
 import { matchesBankTopic } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import type { ClassTarget } from './cohort';
 import { lastUse, usedWith } from './history';
 import type { BankGroup } from './types';
@@ -30,7 +31,7 @@ export function pickFill(groups: readonly BankGroup[], options: FillOptions): Ba
       ({ group }) =>
         !excluded.has(group.rootId) &&
         (!typeId || group.rows[0]?.typeId === typeId) &&
-        (!topic || group.rows.some((row) => matchesBankTopic(row.tags, topic))),
+        (!topic || group.rows.some((row) => matchesBankTopic(row.tags, topic, schemeFor(row.typeId)))),
     )
     .map(({ group, order }) => ({
       group,

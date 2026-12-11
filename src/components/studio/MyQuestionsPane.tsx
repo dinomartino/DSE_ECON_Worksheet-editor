@@ -144,7 +144,7 @@ export function MyQuestionsPane({
   const status = bank.status.state;
   const shown = list.entries.slice(0, limit);
   const topicLine = (e: MyEntry) => {
-    const code = viewCodesOf(e.row.tags)[0];
+    const code = viewCodesOf(e.row.tags, long ? 'lq' : 'mcq')[0];
     return code ? topicName(code, language) : m.untagged;
   };
   const excerpt = (e: MyEntry) => (language === 'zh' ? e.row.excerpt.zh || e.row.excerpt.en : e.row.excerpt.en || e.row.excerpt.zh);

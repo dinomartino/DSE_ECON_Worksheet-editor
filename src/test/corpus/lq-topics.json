@@ -1,0 +1,274 @@
+{
+ "schemaVersion": 1,
+ "id": "lq-topics-paper",
+ "title": {
+  "en": [],
+  "zh": []
+ },
+ "instructions": {
+  "en": [
+   {
+    "text": "Answer ALL questions."
+   }
+  ],
+  "zh": [
+   {
+    "text": "回答全部問題。"
+   }
+  ]
+ },
+ "fonts": {
+  "latin": "Times New Roman",
+  "eastAsia": "PMingLiU"
+ },
+ "pageSetup": {
+  "paper": "A4",
+  "orientation": "portrait",
+  "margins": {
+   "top": 1440,
+   "right": 1440,
+   "bottom": 1440,
+   "left": 1440
+  }
+ },
+ "header": {
+  "enabled": true,
+  "rule": false,
+  "showOnFirstPage": true,
+  "bands": []
+ },
+ "footer": {
+  "enabled": true,
+  "rule": false,
+  "showOnFirstPage": true,
+  "bands": [
+   {
+    "id": "U3khrePlh-",
+    "zones": {
+     "left": [],
+     "center": [
+      {
+       "kind": "pageNumber",
+       "id": "XlMzBBd8zb"
+      }
+     ],
+     "right": []
+    }
+   }
+  ]
+ },
+ "questions": [
+  {
+   "id": "lq-topics-q1",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "aR2UHaIQMr",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    }
+   ],
+   "parts": [
+    {
+     "id": "u3tvwJiqfl",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "Uav4Upv1Ws",
+       "text": {
+        "en": [],
+        "zh": []
+       }
+      }
+     ],
+     "marks": 4,
+     "tags": [
+      "I.fiscal",
+      "@lq:tax"
+     ]
+    },
+    {
+     "id": "IrpE5naLGL",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "12hMiWDSK0",
+       "text": {
+        "en": [],
+        "zh": []
+       }
+      }
+     ],
+     "marks": 4,
+     "tags": [
+      "C.intervention"
+     ]
+    },
+    {
+     "id": "Ue1vo5qcCg",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "06jS1f9PAL",
+       "text": {
+        "en": [],
+        "zh": []
+       }
+      }
+     ],
+     "marks": 4,
+     "tags": [
+      "A.scarcity"
+     ],
+     "subParts": [
+      {
+       "id": "XHWKZtLHm4",
+       "blocks": [
+        {
+         "kind": "paragraph",
+         "id": "HKkGYmiqde",
+         "text": {
+          "en": [],
+          "zh": []
+         }
+        }
+       ],
+       "marks": 2,
+       "tags": [
+        "A.scarcity",
+        "@mcq:opportunity-cost"
+       ]
+      },
+      {
+       "id": "dZlItvpNGq",
+       "blocks": [
+        {
+         "kind": "paragraph",
+         "id": "QV1p61Ut9t",
+         "text": {
+          "en": [],
+          "zh": []
+         }
+        }
+       ],
+       "marks": 2
+      }
+     ]
+    }
+   ],
+   "tags": [
+    "DSE2090/P2/Q4",
+    "mock"
+   ]
+  },
+  {
+   "id": "lq-topics-q2",
+   "type": "mcq",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "Kam17DV4_p",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    }
+   ],
+   "marks": 1,
+   "options": [
+    {
+     "id": "JklwbSEBNd",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    },
+    {
+     "id": "Ep5zTEKO0A",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    },
+    {
+     "id": "zJXoPZnMy-",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    },
+    {
+     "id": "DQhbaL5eiy",
+     "text": {
+      "en": [],
+      "zh": []
+     }
+    }
+   ],
+   "answerIndex": 0,
+   "tags": [
+    "C.ped"
+   ]
+  }
+ ],
+ "layout": [
+  {
+   "kind": "section",
+   "id": "3htV8ZCLHt",
+   "text": {
+    "en": [
+     {
+      "text": "Section A: Multiple Choice"
+     }
+    ],
+    "zh": [
+     {
+      "text": "甲部：多項選擇題"
+     }
+    ]
+   },
+   "restartNumbering": true
+  },
+  {
+   "kind": "section",
+   "id": "YQ-zCS9MBJ",
+   "text": {
+    "en": [
+     {
+      "text": "Section B: Structured Questions"
+     }
+    ],
+    "zh": [
+     {
+      "text": "乙部：結構性問題"
+     }
+    ]
+   },
+   "restartNumbering": true
+  }
+ ],
+ "flow": [
+  {
+   "type": "layout",
+   "id": "3htV8ZCLHt"
+  },
+  {
+   "type": "layout",
+   "id": "YQ-zCS9MBJ"
+  },
+  {
+   "type": "question",
+   "id": "lq-topics-q1"
+  },
+  {
+   "type": "question",
+   "id": "lq-topics-q2"
+  }
+ ],
+ "createdAt": "2026-12-11T10:03:33.420Z",
+ "updatedAt": "2026-12-11T10:03:33.420Z",
+ "name": "LQ topics"
+}

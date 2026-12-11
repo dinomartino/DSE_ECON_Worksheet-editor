@@ -647,6 +647,21 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
   comes from the topic's `syllabus` codes. MC topics keep the editor's names (k-0569), so an MC
   and an LQ topic of one id can read differently if the export words it differently.
 
+- **Our LQ topics beyond the bank** (k-0841, u-y58u): the teacher's own long questions are filed
+  under the same ~50 topics as `manifest.lq`, not the 72 MCQ topics. `src/model/lqTopics.ts:LQ_TOPIC_ROWS`
+  holds them with their `syllabus` codes, **generated** from the built-in pack's manifest by
+  `scripts/sync-lq-topics.mjs` (`--check` says whether it drifted). `src/model/topicSchemes.ts:schemeFor`
+  answers `'lq'` for a structured question, and every reader of `src/model/mcqView.ts` takes the list:
+  My questions (MC | LQ), the 題庫 screen and tab, the editor's Topics row and Outline, the topic
+  pickers, and AI tagging. A part's tags keep the EDB codes and add `@lq:<id>` only where those
+  codes alone don't say the topic (as `@mcq:` does, k-0569); an older part with EDB codes only
+  reads by its codes, and an older `@mcq:` tag counts as a hint where an LQ topic takes it in
+  (`topicSchemes.ts:LQ_FROM_MCQ`). Nothing is rewritten until the teacher saves new topics.
+  A bank excerpt gets `@lq:<id>` in memory when its codes are shared (`pack.ts:withLqTopicTag`),
+  so a copy keeps its topic. AI tagging asks long questions in their own requests over the LQ
+  list (`src/autoTag/prompt.ts:systemTag` with `'lq'`): one main topic and at most one more.
+  Proof that released builds keep `@lq:` tags: `scripts/lq-topics-release.test.ts`.
+
 ### Worked examples: the made-up pack
 
 `src/test/pastpaper-lq/` (built by `src/test/pastpaperLqFixture.ts`) is a complete pack in this

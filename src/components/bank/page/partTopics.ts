@@ -1,7 +1,7 @@
 import { addTopics, atSlot, inheritAtSlot, removeTopics, stateEdit, wholeQuestion, type StateEdit, type TagEdit } from '@/library/tagWrites';
 import { holdsPatterns, parsePatternTag, samePatternName, withPattern } from '@/model/patterns';
-import { mcqCovers, viewCodesOf, viewOrder, viewTopicOf } from '@/model/mcqView';
-import { mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { isListTopic, mcqCovers, viewCodesOf, viewOrder, viewTopicOf } from '@/model/mcqView';
+import { lqTagKey, lqTopic, mcqTagKey, mcqTopic, type TopicSchemeId } from '@/model/topicSchemes';
 import { collapseTagState, effectiveSlotTags, normalizeTagState, slotRef, type SlotState, type TagState } from '@/model/tagSlots';
 import { topicOf } from '@/model/topics';
 import { uiLanguage } from '@/i18n/language';
@@ -12,8 +12,9 @@ import { BANK_PAGE_MESSAGES as M } from './bankPage.messages';
 /**
  * Tagging a question part by part in the bank (Edit topics, tag as you go): a draft of the
  * question's tag state, and each pick as the `StateEdit` a save replays on every copy.
- * Topics are the MCQ view's codes (k-0569, `model/mcqView.ts`): what the lists fall under,
- * never the raw EDB codes and `@mcq:` tags behind them. The
+ * Topics are the view codes of the question's list (k-0569, `model/mcqView.ts`; a long
+ * question's the LQ topics, k-0841: every function takes the `scheme`, MCQ when left out):
+ * what the lists fall under, never the raw EDB codes and `@mcq:` / `@lq:` tags behind them. The
  * target is the whole question (`undefined`: every part) or one part or sub-part by its
  * slot key. Pure; the screens hold the draft and the edits.
  */
@@ -25,7 +26,7 @@ export type PartTarget = string | undefined;
 export const draftOf = (state: TagState): TagState => collapseTagState(normalizeTagState(state));
 
 /** The draft after an edit, in stored form. */
-export const applyDraft = (state: TagState, edit: StateEdit): TagState => collapseTagState(edit(state));
+export const applyDraft = (state: TagState, edit: StateEdit, scheme: TopicSchemeId = 'mcq'): TagState => collapseTagState(edit(state, scheme));
 
 const leaves = (state: TagState) => state.slots.filter((slot) => slot.leaf);
 
@@ -44,22 +45,22 @@ export interface Ticks {
   partial: ReadonlyMap<string, string[]>;
 }
 
-export function ticksAt(state: TagState, at: PartTarget): Ticks {
-  const lists = listsAt(state, at).map(viewCodesOf);
-  const codes = [...new Set(lists.flat())].sort((a, b) => viewOrder(a) - viewOrder(b));
+export function ticksAt(state: TagState, at: PartTarget, scheme: TopicSchemeId = 'mcq'): Ticks {
+  const lists = listsAt(state, at).map((list) => viewCodesOf(list, scheme));
+  const codes = [...new Set(lists.flat())].sort((a, b) => viewOrder(a, scheme) - viewOrder(b, scheme));
   const ticked = new Set<string>();
   const partial = new Map<string, string[]>();
   for (const code of codes) {
     if (lists.every((list) => list.includes(code))) ticked.add(code);
-    else partial.set(code, whereTested(state, code));
+    else partial.set(code, whereTested(state, code, scheme));
   }
   return { ticked, partial };
 }
 
 /** The parts testing `code`, by label: a part whose every sub-part tests it reads as the part. */
-export function whereTested(state: TagState, code: string): string[] {
+export function whereTested(state: TagState, code: string, scheme: TopicSchemeId = 'mcq'): string[] {
   const effective = effectiveSlotTags(state);
-  const has = (slot: SlotState) => viewCodesOf(effective.get(slot.key) ?? []).includes(code);
+  const has = (slot: SlotState) => viewCodesOf(effective.get(slot.key) ?? [], scheme).includes(code);
   const out: string[] = [];
   for (const slot of state.slots.filter((entry) => entry.parent === undefined)) {
     if (slot.leaf) {
@@ -101,11 +102,11 @@ export const changeAt = (state: TagState, at: PartTarget, before: readonly strin
  * that holds 題型; an EDB code itself when it holds them; else none (a section, or a topic
  * named only by its section letter: Interest, ADAS).
  */
-export function patternCodeOf(code: string, tags: readonly string[] = []): string | undefined {
-  const node = viewTopicOf(code);
-  if (node?.kind !== 'mcq') return holdsPatterns(code) ? code : undefined;
-  const topic = mcqTopic(node.key!)!;
-  const held = tags.find((tag) => holdsPatterns(tag) && mcqCovers(topic, tag));
+export function patternCodeOf(code: string, tags: readonly string[] = [], scheme: TopicSchemeId = 'mcq'): string | undefined {
+  const node = viewTopicOf(code, scheme);
+  if (!isListTopic(node)) return holdsPatterns(code) ? code : undefined;
+  const topic = (node!.kind === 'lq' ? lqTopic(node!.key!) : mcqTopic(node!.key!))!;
+  const held = tags.find((tag) => holdsPatterns(tag) && mcqCovers(topic, tag, scheme));
   return held ?? topic.edb.find(holdsPatterns);
 }
 
@@ -141,14 +142,15 @@ export function sameAsPart(state: TagState, key: string): StateEdit {
 }
 
 /** Whether any part (or, without parts, the question) has a topic. */
-export const hasTopic = (state: TagState): boolean => listsAt(state, undefined).some((list) => viewCodesOf(list).length > 0);
+export const hasTopic = (state: TagState, scheme: TopicSchemeId = 'mcq'): boolean =>
+  listsAt(state, undefined).some((list) => viewCodesOf(list, scheme).length > 0);
 
-/** Every topic code and known `@mcq:` tag in any list of the state: what a tag-as-you-go Undo takes off again. */
+/** Every topic code and known `@mcq:` / `@lq:` tag in any list of the state: what a tag-as-you-go Undo takes off again. */
 export const everyCode = (state: TagState): string[] => [
   ...new Set(
     [state.tags, ...state.slots.map((slot) => slot.own ?? [])]
       .flat()
-      .filter((tag) => topicOf(tag) || mcqTopic(mcqTagKey(tag) ?? '')),
+      .filter((tag) => topicOf(tag) || mcqTopic(mcqTagKey(tag) ?? '') || lqTopic(lqTagKey(tag) ?? '')),
   ),
 ];
 
@@ -166,7 +168,7 @@ export interface PartLine {
   codes: string[];
 }
 
-export function partLines(state: TagState): PartLine[] {
+export function partLines(state: TagState, scheme: TopicSchemeId = 'mcq'): PartLine[] {
   const effective = effectiveSlotTags(state);
   const byKey = new Map(state.slots.map((slot) => [slot.key, slot]));
   return state.slots.map((slot) => {
@@ -179,7 +181,7 @@ export function partLines(state: TagState): PartLine[] {
       sub: parent !== undefined,
       inherits: parent !== undefined && !slot.own,
       ...(parent ? { parentLabel: parent.label } : {}),
-      codes: viewCodesOf(effective.get(slot.key) ?? []),
+      codes: viewCodesOf(effective.get(slot.key) ?? [], scheme),
     };
   });
 }
@@ -188,13 +190,13 @@ export function partLines(state: TagState): PartLine[] {
  * What a save put where, for the Undo line: the topics on every part first (no label),
  * then each part's others (a part whose sub-parts agree reads as the part).
  */
-export function savedByPart(state: TagState): { label?: string; codes: string[] }[] {
-  const lists = listsAt(state, undefined).map(viewCodesOf);
+export function savedByPart(state: TagState, scheme: TopicSchemeId = 'mcq'): { label?: string; codes: string[] }[] {
+  const lists = listsAt(state, undefined).map((list) => viewCodesOf(list, scheme));
   const common = (lists[0] ?? []).filter((code) => lists.every((list) => list.includes(code)));
   const out: { label?: string; codes: string[] }[] = common.length > 0 ? [{ codes: common }] : [];
   if (state.slots.length === 0 || lists.every((list) => sameList(list, common))) return out;
   const effective = effectiveSlotTags(state);
-  const codes = (slot: SlotState) => viewCodesOf(effective.get(slot.key) ?? []).filter((code) => !common.includes(code));
+  const codes = (slot: SlotState) => viewCodesOf(effective.get(slot.key) ?? [], scheme).filter((code) => !common.includes(code));
   for (const slot of state.slots.filter((entry) => entry.parent === undefined)) {
     const subs = state.slots.filter((entry) => entry.parent === slot.key);
     if (subs.length === 0 || subs.every((sub) => sameList(codes(sub), codes(subs[0])))) {
