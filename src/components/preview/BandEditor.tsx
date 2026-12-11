@@ -6,6 +6,7 @@ import { bandFieldSegments, mirrorBilingualEdit } from '@/model/bandSegments';
 import { plain } from '@/model/text';
 import type { Band, BandField, BandFieldSide, BiText, LanguageMode } from '@/model/types';
 import { InlineEditable } from './InlineEditable';
+import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
 import { BAND_EDITOR_MESSAGES, BAND_LABEL_KEYS } from './BandEditor.messages';
 import { BAND_FIELD_SEPARATOR, BAND_ZONE_CLASS, BandRowFrame, headerZonesPrinting, type BandRowKind } from './bandRow';
@@ -175,12 +176,50 @@ const PREFIX_PLUS_SPOT =
   'group-data-[room-before=out]/field:right-full group-data-[room-before=in]/field:left-0 group-data-[room-before=in]/field:bg-[#ffffff]';
 const SUFFIX_PLUS_SPOT =
   'group-data-[room-after=out]/field:left-full group-data-[room-after=in]/field:right-0 group-data-[room-after=in]/field:bg-[#ffffff]';
-const REMOVE_FIELD_SPOT = [
-  'group-data-[remove=after]/field:left-full group-data-[remove=after]/field:ml-0.5',
-  'group-data-[remove=after-plus]/field:left-full group-data-[remove=after-plus]/field:ml-[12px]',
-  'group-data-[remove=before]/field:right-full group-data-[remove=before]/field:mr-0.5',
-  'group-data-[remove=before-plus]/field:right-full group-data-[remove=before-plus]/field:mr-[12px]',
-  'group-data-[remove=in]/field:left-1/2 group-data-[remove=in]/field:bg-[#ffffff]',
+/*
+ * The field's ✕ (k-0828, u-e36v). It sits beyond the field (past the side's `+` when
+ * there is one), so it must never be revealed by `display`: the pointer crossing the gap
+ * left the field, the ✕ went `display: none`, and there was nothing left to land on.
+ *
+ * - `REMOVE_FIELD_REACH` is a strip from the field's edge to beyond the ✕, the ✕ inside
+ *   it. It takes the pointer only while the field is hovered, focused or selected, so the
+ *   gap is part of the field on the way to the ✕ and never steals a click from the page
+ *   otherwise. Rendered before the segments, so a side's `+` painted over the strip keeps
+ *   its clicks.
+ * - Revealed by opacity on hover, on focus (Tab reaches the ✕) and while the field is
+ *   selected (`data-selected`), which is the only reveal a touch screen has: Tailwind's
+ *   `hover` applies only under `(hover: hover)`.
+ * - With a mouse it is the old small ✕ on the side `layoutBandRow` found room for
+ *   (`data-remove`). On a touch screen a selected field shows a round ✕ above its outer
+ *   corner, a 44 px target (counter-scaled by the sheet's `--sheet-counter`, as the
+ *   page-break chip is) that stops at the field's top edge, so it never covers the text
+ *   a second tap opens.
+ */
+const REMOVE_FIELD_REACH = [
+  'pointer-events-none absolute flex',
+  'group-hover/field:pointer-events-auto group-focus-within/field:pointer-events-auto group-data-[selected]/field:pointer-events-auto',
+  'pointer-fine:inset-y-0 pointer-fine:items-center',
+  'pointer-fine:group-data-[remove=after]/field:left-full pointer-fine:group-data-[remove=after]/field:pl-0.5',
+  'pointer-fine:group-data-[remove=after-plus]/field:left-full pointer-fine:group-data-[remove=after-plus]/field:pl-[12px]',
+  'pointer-fine:group-data-[remove=before]/field:right-full pointer-fine:group-data-[remove=before]/field:pr-0.5',
+  'pointer-fine:group-data-[remove=before-plus]/field:right-full pointer-fine:group-data-[remove=before-plus]/field:pr-[12px]',
+  'pointer-fine:group-data-[remove=in]/field:left-1/2',
+  'pointer-coarse:z-30 pointer-coarse:bottom-full',
+  'pointer-coarse:left-full pointer-coarse:-translate-x-1/2',
+  'pointer-coarse:group-data-[remove=before]/field:left-auto pointer-coarse:group-data-[remove=before]/field:right-full pointer-coarse:group-data-[remove=before]/field:translate-x-1/2',
+  'pointer-coarse:group-data-[remove=before-plus]/field:left-auto pointer-coarse:group-data-[remove=before-plus]/field:right-full pointer-coarse:group-data-[remove=before-plus]/field:translate-x-1/2',
+].join(' ');
+const REMOVE_FIELD_BUTTON = [
+  'flex cursor-pointer justify-center leading-none text-[#8f8a86] opacity-0 transition-[opacity,color] duration-150 ease-out-soft hover:text-[#dc2626] focus-visible:outline-none',
+  'group-hover/field:opacity-100 group-focus-within/field:opacity-100 group-data-[selected]/field:opacity-100',
+  'pointer-fine:h-full pointer-fine:w-[12px] pointer-fine:items-center pointer-fine:rounded-sm pointer-fine:text-[10px] pointer-fine:focus-visible:ring-1 pointer-fine:focus-visible:ring-[#0d77c9]',
+  'pointer-fine:group-data-[remove=in]/field:bg-[#ffffff]',
+  'pointer-coarse:size-[calc(44px*var(--sheet-counter,1))] pointer-coarse:items-end',
+].join(' ');
+/** The visible disc of the touch ✕, inside its 44 px target. */
+const REMOVE_FIELD_DISC = [
+  'pointer-coarse:flex pointer-coarse:size-[calc(20px*var(--sheet-counter,1))] pointer-coarse:items-center pointer-coarse:justify-center pointer-coarse:rounded-full',
+  'pointer-coarse:border pointer-coarse:border-[#cfc9c2] pointer-coarse:bg-[#ffffff] pointer-coarse:font-sans pointer-coarse:text-[calc(11px*var(--sheet-counter,1))] pointer-coarse:shadow-sm',
 ].join(' ');
 
 /** Where an empty zone's `+` and drop target sit, in the row: on its own tab stop. */
@@ -219,6 +258,13 @@ export function BandEditor({
     plain(segment.text.en).length === 0 &&
     plain(segment.text.zh).length === 0 &&
     !(selection?.isSelected(field.id, segment.side) ?? false);
+  // Either side of a computed field selected is the field selected (its ✕ shows, Delete removes it).
+  const fieldSelected = (fieldId: string) =>
+    Boolean(selection?.isSelected(fieldId, 'prefix') || selection?.isSelected(fieldId, 'suffix'));
+  const removeField = (fieldId: string) => {
+    if (fieldSelected(fieldId)) selection?.onClear();
+    onRemoveField(fieldId);
+  };
 
   return (
     // No margin of its own: the read-only row this replaces has none, so a `mb-3` here
@@ -239,7 +285,7 @@ export function BandEditor({
           // `-top-[18px]` with a matching `pb` rather than a bare offset: the strip has to
           // reach back down to the first row, or the gap between them belongs to neither
           // and the pointer loses the hover on the way up (see the per-row ✕ below).
-          className="pointer-events-none absolute -top-[18px] left-0 right-0 flex items-end gap-1.5 pb-[18px] opacity-0 transition-opacity duration-150 ease-out-soft group-hover/bands:opacity-100"
+          className="pointer-events-none absolute -top-[18px] left-0 right-0 flex items-end gap-1.5 pb-[18px] opacity-0 transition-opacity duration-150 ease-out-soft group-hover/bands:opacity-100 group-focus-within/bands:opacity-100 pointer-coarse:opacity-100"
         >
           {label && (
             <span className="pointer-events-auto rounded bg-[#efece7] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-[#8f8a86]">
@@ -250,7 +296,7 @@ export function BandEditor({
             <button
               type="button"
               onClick={onAddRow}
-              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] active:scale-[0.97]"
+              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97]"
             >
               {m.addRow}
             </button>
@@ -323,7 +369,21 @@ export function BandEditor({
                 {fieldIndex > 0 && BAND_FIELD_SEPARATOR}
                 <span
                   data-field-id={field.id}
+                  data-selected={fieldSelected(field.id) ? '' : undefined}
                   draggable
+                  onKeyDown={(event) => {
+                    // A selected chip is a selected element: Delete or Backspace removes
+                    // it, as it removes a selected page break or picture. An open field
+                    // stops its own keys (it is typing), so this only hears a chip that
+                    // is selected and not open.
+                    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+                    if (!fieldSelected(field.id) || isImeKeydown(event.nativeEvent)) return;
+                    const target = event.target as HTMLElement;
+                    if (target.isContentEditable || target.closest('[contenteditable="true"]')) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    removeField(field.id);
+                  }}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = 'move';
                     setDragging({ bandId: band.id, fieldId: field.id });
@@ -369,6 +429,26 @@ export function BandEditor({
                   }`}
                   style={bandFieldStyle(field)}
                 >
+                  {/* First, so a side's `+` paints over the strip's reach (§ `REMOVE_FIELD_REACH`).
+                      Positioned, so revealing it never widens the zone being edited. */}
+                  <span data-print-hide data-field-remove className={REMOVE_FIELD_REACH}>
+                    <button
+                      type="button"
+                      aria-label={m.removeField}
+                      title={m.removeField}
+                      draggable={false}
+                      // Keep the open field's focus: its blur would deselect the field and
+                      // take the touch ✕ away between the press and the click.
+                      onPointerDown={(event) => event.preventDefault()}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => removeField(field.id)}
+                      className={REMOVE_FIELD_BUTTON}
+                    >
+                      <span aria-hidden className={REMOVE_FIELD_DISC}>
+                        ✕
+                      </span>
+                    </button>
+                  </span>
                   {/*
                     Every kind is editable, segment by segment.
 
@@ -466,24 +546,25 @@ export function BandEditor({
                               ? m.ruleTitle
                               : m.pageNumberTitle
                         }
+                        // A click (or tap) on the value selects the field, its wording before
+                        // the value: the number is most of a "Page 6 of 8" chip, and without
+                        // this only its unseen `+` sides could select it, so a touch screen
+                        // had no way to its ✕ (k-0828). Stopped, as a field's own click is,
+                        // so the sheet does not take it as a click on bare paper.
+                        onClick={
+                          selection
+                            ? (event) => {
+                                event.stopPropagation();
+                                selection.onSelect(field.id, 'prefix');
+                              }
+                            : undefined
+                        }
                         className="cursor-default"
                       >
                         {plain(language === 'zh' ? segment.text.zh : segment.text.en)}
                       </span>
                     ),
                   )}
-                  <button
-                    type="button"
-                    data-print-hide
-                    aria-label={m.removeField}
-                    title={m.removeField}
-                    onClick={() => onRemoveField(field.id)}
-                    // Positioned past the field's end (or over it, at the margin), so
-                    // revealing it never widens the zone and moves the row being edited.
-                    className={`absolute top-0 hidden rounded-sm text-[10px] leading-none text-[#8f8a86] transition-[color] duration-150 ease-out-soft hover:text-[#dc2626] group-hover/field:inline ${REMOVE_FIELD_SPOT}`}
-                  >
-                    ✕
-                  </button>
                 </span>
                 </Fragment>
               ))}
@@ -502,7 +583,7 @@ export function BandEditor({
                   data-print-hide
                   onClick={() => onAddField(band.id, zone)}
                   aria-label={m.addField(zone)}
-                  className={`absolute bottom-0 z-20 text-[10px] text-transparent transition-[color] duration-150 ease-out-soft group-hover/band:text-[#a5a09b] hover:!text-[#0a5c9e] ${EMPTY_ZONE_SPOT[zone]}`}
+                  className={`absolute bottom-0 z-20 text-[10px] text-transparent transition-[color] duration-150 ease-out-soft group-hover/band:text-[#a5a09b] group-focus-within/band:text-[#a5a09b] hover:!text-[#0a5c9e] focus-visible:!text-[#0a5c9e] pointer-coarse:text-[#a5a09b] ${EMPTY_ZONE_SPOT[zone]}`}
                 >
                   +
                 </button>
@@ -539,20 +620,27 @@ export function BandEditor({
                 The button sits *outside* the row's own box, so it cannot be the thing that
                 keeps `group-hover/band` true: reaching for it left the row, hid the button
                 mid-approach, and the click landed on bare paper. The wrapper therefore
-                spans from the button's edge back to the row, making the pointer's path part
-                of the group's hover area — it is `pointer-events-none` so only the button
-                itself is clickable and the gap never steals a click from the page. */}
+                spans from the button's edge back to the row. It takes the pointer only while
+                the row is hovered (`group-hover/band:pointer-events-auto`; a
+                `pointer-events-none` element never holds a hover), so the pointer's path is
+                part of the row on the way to the ✕ and the strip never steals a click from
+                the page otherwise (k-0828). Revealed with opacity, never display; also on
+                focus, and always on a touch screen, which has no hover (Tailwind's `hover`
+                applies only under `(hover: hover)`). */}
             {onRemoveRow && (
               <span
                 data-print-hide
-                className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/band:opacity-100"
+                data-row-remove
+                className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/band:pointer-events-auto group-hover/band:opacity-100 group-focus-within/band:opacity-100 pointer-coarse:justify-end pointer-coarse:opacity-100"
               >
                 <button
                   type="button"
                   aria-label={m.removeRow}
                   title={m.removeRow}
                   onClick={() => onRemoveRow(band.id)}
-                  className="pointer-events-auto cursor-pointer px-1 py-0.5 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] active:scale-[0.97]"
+                  // On a touch screen 44 px wide on screen, out into the margin, but only the
+                  // row's height: a taller target would cover the next row's ✕.
+                  className="pointer-events-auto flex cursor-pointer items-center justify-center self-stretch px-1 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97] pointer-coarse:w-[calc(44px*var(--sheet-counter,1))] pointer-coarse:shrink-0 pointer-coarse:justify-end pointer-coarse:text-[calc(11px*var(--sheet-counter,1))]"
                 >
                   ✕
                 </button>

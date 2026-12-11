@@ -2203,9 +2203,18 @@ presets.
   surface. All `data-print-hide`, positioned outside the flow.
 - **An empty band list still renders while editing** (`bandsShouldRender(bands,
   editable)`) — returning early on empty leaves nowhere to put the first row back.
-- **A hover-revealed control must be reachable**: the `✕` sits outside the row's box,
-  wrapped in a `pointer-events-none` strip spanning back to the row, revealed with
-  `opacity`, never `display`.
+- **A hover-revealed control must be reachable** (k-0828): a `✕` outside its row's or
+  field's box sits in a strip spanning back to it that takes the pointer only while the
+  parent is hovered (`pointer-events-none group-hover/…:pointer-events-auto`; a
+  `pointer-events-none` element never holds a hover), revealed with `opacity`, never
+  `display`. A field's ✕ also shows while it is focused or selected (`data-selected`), and
+  Delete/Backspace removes a selected chip (`BandEditor`'s field `onKeyDown`; an open field
+  stops its own keys). Tailwind's `hover` applies only under `(hover: hover)`, so on a touch
+  screen selection is the only reveal: a selected field's ✕ is a 44 px target above its
+  outer corner, sized in CSS through the sheet stack's `--sheet-counter`
+  (`PageBreakMarker.tsx:counterScale`); a row's ✕ is shown always, 44 px wide, one row
+  tall. A click on a computed field's value selects the field. Proof:
+  `scripts/band-chrome-reach-verify.mjs`; guard `src/components/preview/bandChromeReach.test.tsx`.
 
 ### One sheet, three regions to edit
 

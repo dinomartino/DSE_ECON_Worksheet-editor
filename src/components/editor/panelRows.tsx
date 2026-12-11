@@ -170,7 +170,7 @@ export function ExcerptRow({
       )}
       {badge}
       {actions && (
-        <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/row:opacity-100">
+        <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
           {actions}
         </span>
       )}

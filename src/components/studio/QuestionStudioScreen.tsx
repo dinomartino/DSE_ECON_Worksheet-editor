@@ -318,7 +318,7 @@ function ChatsMenu({ chats, activeId, onOpen, onDelete }: { chats: readonly Chat
                       {m.deleteChat}
                     </button>
                   ) : (
-                    <button type="button" aria-label={m.deleteChat} title={m.deleteChat} onClick={() => setAsking(c.id)} className="shrink-0 cursor-pointer rounded-md px-1 text-ink-subtle opacity-0 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100">
+                    <button type="button" aria-label={m.deleteChat} title={m.deleteChat} onClick={() => setAsking(c.id)} className="shrink-0 cursor-pointer rounded-md px-1 text-ink-subtle opacity-0 hover:text-ink group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100">
                       ✕
                     </button>
                   )}

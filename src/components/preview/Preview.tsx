@@ -253,7 +253,7 @@ import { openAi } from "@/assist/menuStore";
 import { scopeFromSelection } from "@/assist/scope";
 import { coverWatermark, sheetWatermarks, watermarkOf, withCoverWatermark, withSheetWatermark, withCenteredPlacement, withFittedPlacement, isFitted } from "@/model/watermark";
 import { SheetWatermarkToggle, WatermarkAdjuster, WatermarkLayer } from "./WatermarkLayer";
-import { PageBreakMarker } from "./PageBreakMarker";
+import { PageBreakMarker, counterScale } from "./PageBreakMarker";
 import { isPanelOnlyDiagram } from "@/model/diagram";
 import { answerColourStyle } from "@/model/answerColour";
 
@@ -2686,14 +2686,18 @@ function CoverSheet({
               {lineId && ctx?.coverLines && (
                 <span
                   data-print-hide
-                  className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instruction:opacity-100"
+                  data-instruction-remove
+                  // As a header row's ✕ (§ `BandEditor`, k-0828): the strip holds the hover
+                  // only while the line is hovered, revealed by opacity, on focus, and always
+                  // on a touch screen (no hover there); 44 px wide on screen, one line tall.
+                  className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-start opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instruction:pointer-events-auto group-hover/instruction:opacity-100 group-focus-within/instruction:opacity-100 pointer-coarse:justify-end pointer-coarse:opacity-100"
                 >
                   <button
                     type="button"
                     aria-label={m.removeInstruction}
                     title={m.removeInstruction}
                     onClick={() => ctx.coverLines?.onRemove(lineId)}
-                    className="pointer-events-auto cursor-pointer px-1 py-0.5 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] active:scale-[0.97]"
+                    className="pointer-events-auto flex cursor-pointer items-center justify-center self-stretch px-1 text-[10px] leading-none text-[#a5a09b] transition-[color,scale] duration-150 ease-out-soft hover:text-[#dc2626] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97] pointer-coarse:w-[calc(44px*var(--sheet-counter,1))] pointer-coarse:shrink-0 pointer-coarse:justify-end pointer-coarse:text-[calc(11px*var(--sheet-counter,1))]"
                   >
                     ✕
                   </button>
@@ -2710,12 +2714,13 @@ function CoverSheet({
           // not leave the group on the way down to it.
           <span
             data-print-hide
-            className="pointer-events-none absolute left-0 right-0 flex items-start pt-1 opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instructions:opacity-100"
+            data-instruction-add
+            className="pointer-events-none absolute left-0 right-0 flex items-start pt-1 opacity-0 transition-opacity duration-150 ease-out-soft group-hover/instructions:opacity-100 group-focus-within/instructions:opacity-100 pointer-coarse:opacity-100"
           >
             <button
               type="button"
               onClick={() => ctx.coverLines?.onAdd()}
-              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] active:scale-[0.97]"
+              className="pointer-events-auto cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-[#8f8a86] transition-[background-color,color,scale] duration-150 ease-out-soft hover:bg-[#d9ebf8] hover:text-[#0a5c9e] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0d77c9] active:scale-[0.97]"
             >
               {m.addInstruction}
             </button>
@@ -8023,6 +8028,8 @@ export function Preview({
           // scaled down, positive when zoomed in, which is what lets a zoomed page
           // actually scroll to its own bottom. The cover is a sheet too.
           marginBottom: sheetStackMargin(scale, pageHeightMm, pages.length + (rendered.cover ? 1 : 0)),
+          // Chrome sized in CSS keeps its screen size through the scale (§ `counterScale`).
+          ["--sheet-counter" as string]: counterScale(scale),
         }}
       >
         {/*

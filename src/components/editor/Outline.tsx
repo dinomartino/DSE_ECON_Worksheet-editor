@@ -256,7 +256,7 @@ function LayoutRow({ element }: { element: LayoutElement }) {
         </span>
       )}
 
-      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100">
+      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
         <IconButton label={m.moveUp} onClick={() => nudgeFlowItem(element.id, -1)}>
           <ChevronUpIcon size={14} />
         </IconButton>
@@ -463,7 +463,7 @@ function QuestionRow({
       </span>
 
       {/* Row actions stay hidden until the row is hovered or focused within. */}
-      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100">
+      <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
         <IconButton label={m.moveUp} onClick={() => moveQuestion(question.id, -1)}>
           <ChevronUpIcon size={14} />
         </IconButton>
@@ -575,7 +575,7 @@ function PageGroupHeader({
       {/* Only a page a break actually opened can be deleted: the first page of the
           document is not something the teacher added, so there is nothing to remove. */}
       {group.breakId && (
-        <span className="shrink-0 opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/page:opacity-100">
+        <span className="shrink-0 opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/page:opacity-100 pointer-coarse:opacity-100">
           <Menu
             label={m.actionsFor(label)}
             items={[

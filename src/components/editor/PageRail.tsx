@@ -196,7 +196,7 @@ export function PageRail({
             aria-label={m.collapseAria}
             title={m.collapse}
             onClick={onToggle}
-            className="flex cursor-pointer items-center justify-center rounded-md p-0.5 text-ink-muted opacity-0 transition-[background-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] group-hover/page-rail:opacity-100"
+            className="flex cursor-pointer items-center justify-center rounded-md p-0.5 text-ink-muted opacity-0 transition-[background-color,color,opacity,transform,scale] duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] group-hover/page-rail:opacity-100 pointer-coarse:opacity-100"
           >
             <ChevronRightIcon size={12} className="rotate-180" />
           </button>
@@ -359,7 +359,7 @@ export function PageRail({
                           event.stopPropagation();
                           setConfirming(index);
                         }}
-                        className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-md bg-surface-raised/90 text-ink-subtle opacity-0 shadow-sm transition-[background-color,color,opacity] duration-150 ease-out-soft hover:bg-danger-soft hover:text-danger group-hover/page:opacity-100"
+                        className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-md bg-surface-raised/90 text-ink-subtle opacity-0 shadow-sm transition-[background-color,color,opacity] duration-150 ease-out-soft hover:bg-danger-soft hover:text-danger group-hover/page:opacity-100 pointer-coarse:opacity-100"
                       >
                         <TrashIcon size={11} />
                       </span>

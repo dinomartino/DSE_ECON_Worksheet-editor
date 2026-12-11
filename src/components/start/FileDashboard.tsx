@@ -523,7 +523,7 @@ function FolderRow({
       </button>
       {menu && (
         <span
-          className={`transition-opacity duration-150 ease-out-soft group-hover:opacity-100 group-focus-within:opacity-100 ${
+          className={`transition-opacity duration-150 ease-out-soft group-hover:opacity-100 pointer-coarse:opacity-100 group-focus-within:opacity-100 ${
             active ? 'opacity-100' : 'opacity-0'
           }`}
         >

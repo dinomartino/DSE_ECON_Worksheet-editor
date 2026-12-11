@@ -542,6 +542,13 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The × on header and footer items can be clicked.** The × that removes an item from a header or footer (such as
+  "Page 6 of 8") disappeared as soon as you moved the pointer towards it, so it could not be clicked. It now stays
+  while you move to it, and stays shown while the item is selected. Click an item (or its page number) and press
+  Delete to remove it. On an iPad or iPhone, tap the item and a large × appears above it. The × for a whole row, the
+  cover's instruction lines, and the buttons on Content list rows, sidebar cards and page thumbnails now also show on
+  a touch screen, where there is no hover.
+  <!-- zh: **頁首及頁尾項目的 × 可以按到。** 以往把指標移向頁首或頁尾項目（例如「第 6 頁，共 8 頁」）旁用來移除的 ×，它就會消失，因此按不到。現在移向它時 × 會一直顯示，選取項目後亦會保持顯示。按一下項目（或其頁碼）再按 Delete 鍵即可移除。在 iPad 或 iPhone 上，點一下項目，上方便會出現一個較大的 ×。整行的 ×、封面指示行，以及「內容」列表、側欄卡片和頁面縮圖上的按鈕，現在在 iPad 及 iPhone 等沒有懸停的觸控裝置上亦會顯示。 -->
 - **The page fits narrow windows (iPad Split View, iPhone).** In Split View the page used to shrink to a sliver, and on
   an iPhone it ran under the sidebar. Now the page always fits the space it has. When the window is too narrow for the
   sidebar and the page rail beside the page, they fold to a thin strip; tap its arrow to open them over the page, and

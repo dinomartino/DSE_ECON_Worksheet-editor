@@ -248,7 +248,7 @@ export function BlockEditor({
   };
 
   const controls = (index: number) => (
-    <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/block:opacity-100">
+    <span className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 ease-out-soft focus-within:opacity-100 group-hover/block:opacity-100 pointer-coarse:opacity-100">
       {controlButtons(index)}
     </span>
   );

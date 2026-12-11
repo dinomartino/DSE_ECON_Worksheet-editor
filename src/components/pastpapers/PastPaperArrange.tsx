@@ -1171,7 +1171,7 @@ const QuestionRow = memo(function QuestionRow({
           <button type="button" tabIndex={-1} onClick={() => onOpen(entry.key)} title={m.showQuestionTitle} aria-expanded={opened} className="cursor-pointer rounded px-1.5 py-0.5 text-[11.5px] text-ink-muted hover:bg-surface-sunken hover:text-ink">
             {opened ? m.hideQuestion : m.showQuestion}
           </button>
-          <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+          <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
             <button type="button" tabIndex={-1} aria-label={m.moveUp} title={m.moveUp} onClick={() => onStep(entry.key, -1)} className={iconButton}>
               <ChevronUpIcon size={14} />
             </button>

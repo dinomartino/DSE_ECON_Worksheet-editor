@@ -23,6 +23,15 @@ export const MARKER_TAP_PX = 44;
 export const MAX_COUNTER_SCALE = 4.5;
 
 /**
+ * How much on-page editing chrome is scaled back up so it keeps its screen size at the
+ * stack's zoom `scale` (capped by `MAX_COUNTER_SCALE`). The sheet stack also publishes it as
+ * the CSS variable `--sheet-counter`, for chrome sized in CSS (a header field's touch ✕).
+ */
+export function counterScale(scale: number): number {
+  return scale > 0 && scale !== 1 ? Math.min(1 / scale, MAX_COUNTER_SCALE) : 1;
+}
+
+/**
  * The visible mark of a page break the teacher inserted (k-0818, u-1vqe).
  *
  * A manual page break is a `pageBreak` layout element. It takes no room on the page: the
@@ -63,7 +72,7 @@ export function PageBreakMarker({
   onRemove: () => void;
 }) {
   const m = useMessages(PREVIEW_MESSAGES);
-  const counter = scale > 0 && scale !== 1 ? Math.min(1 / scale, MAX_COUNTER_SCALE) : 1;
+  const counter = counterScale(scale);
   return (
     <div
       data-print-hide
