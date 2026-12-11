@@ -572,7 +572,7 @@ a version heading is edited afterwards.
 - **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
   long questions side by side, which made them hard to read; each now takes the full width of the list. MC
   questions still sit in two columns.
-  <!-- zh: 選擇參考題目時，長題目分頁每行只顯示一條，容易閱讀得多；選擇題仍然分兩欄顯示。 -->
+  <!-- zh: **參考題目選擇器的 LQ 每行只顯示一條。** 在較闊的視窗，LQ 分頁原本並排顯示兩條題目，不易閱讀；現在每條佔滿整行。MC 仍然分兩欄。 -->
 - **Closing without saving asks first, as in Word.** In the desktop app, closing the window or quitting (⌘Q)
   with changes not yet saved now asks **Save changes to "…" before closing?** with **Save**, **Don't Save** and
   **Cancel**; with everything saved it closes at once. In the browser, closing the tab with unsaved changes shows
