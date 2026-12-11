@@ -213,4 +213,268 @@ export const CLOUD_MESSAGES = defineMessages({
     en: 'Turn off Encrypted cloud on this computer first.',
     zh: '請先在這部電腦關閉「加密雲端」。',
   },
+
+  // Phase 5 (k-0858): computers
+  computersTitle: { en: 'Computers', zh: '電腦' },
+  computersLoading: { en: 'Loading the computers…', zh: '正在載入電腦列表…' },
+  computersFailed: { en: "Couldn't load the list of computers.", zh: '未能載入電腦列表。' },
+  computerUnnamed: { en: "A computer whose name can't be read", zh: '一部無法讀取名稱的電腦' },
+  thisComputer: { en: 'This computer', zh: '這部電腦' },
+  lastSeen: { en: (date: string) => `Last seen ${date}`, zh: (date: string) => `最後上線：${date}` },
+  computerRemoved: { en: 'Removed', zh: '已移除' },
+  computerMoved: { en: 'Moved to the new key', zh: '已轉用新金鑰' },
+  computerNotMoved: { en: "Hasn't moved to the new key yet", zh: '尚未轉用新金鑰' },
+  removeComputer: { en: 'Remove this computer', zh: '移除這部電腦' },
+  removeComputerTitle: { en: 'Remove this computer from Encrypted cloud?', zh: '從「加密雲端」移除這部電腦？' },
+  removeComputerBody: {
+    en: 'It can no longer sign in to your Encrypted cloud. It still holds the papers it already had and the old key, so a full key change is offered next.',
+    zh: '它將無法再登入你的「加密雲端」。它仍保存著原有的試卷和舊金鑰，所以接著會建議你進行完整的金鑰更換。',
+  },
+  removeComputerConfirm: { en: 'Remove', zh: '移除' },
+  removeComputerFailed: { en: "Couldn't remove it. Try again.", zh: '未能移除，請再試。' },
+  removedLine: {
+    en: 'That computer was removed. It still has the old key, so we suggest changing the key now.',
+    zh: '該電腦已移除。它仍有舊金鑰，所以建議你現在更換金鑰。',
+  },
+  changeKeyNow: { en: 'Change the key now', zh: '立即更換金鑰' },
+
+  // Password buttons (§ 3.6, word for word) and their screens
+  changePassword: { en: 'Change cloud storage password', zh: '更改雲端儲存密碼' },
+  forgotPassword: { en: 'Forgot your cloud storage password?', zh: '忘記雲端儲存密碼？' },
+  leakedPassword: { en: 'My cloud storage password may have leaked', zh: '我的雲端儲存密碼可能已外洩' },
+  changeCurrentTitle: { en: 'Type your current cloud storage password', zh: '輸入目前的雲端儲存密碼' },
+  passwordChanged: {
+    en: 'Your cloud storage password was changed. Your other computers keep working without asking.',
+    zh: '雲端儲存密碼已更改。你的其他電腦無需重新輸入，可繼續使用。',
+  },
+  samePassword: {
+    en: 'That is your current cloud storage password. Choose a new one.',
+    zh: '這是你目前的雲端儲存密碼，請設定一個新的。',
+  },
+  wrongCurrent: { en: "That isn't your current cloud storage password.", zh: '這不是你目前的雲端儲存密碼。' },
+  forgotBody: {
+    en: "Your cloud storage password can't be reset by anyone, including DSEcon Mentor support, because we never have it. This computer still holds the key, so you can choose a new one here. On a computer that isn't set up, a forgotten cloud storage password can only be replaced with your backup code, if you printed one.",
+    zh: '雲端儲存密碼任何人都無法重設，包括 DSEcon Mentor 客服，因為我們從來沒有這個密碼。這部電腦仍保存著金鑰，所以你可以在這裡設定新密碼。在未設定的電腦上，忘記雲端儲存密碼便只能用你列印的備用復原碼（如有）來重設。',
+  },
+  forgotConfirmTitle: { en: 'Confirm on the DSEcon Mentor website', zh: '在 DSEcon Mentor 網站確認' },
+  forgotConfirmBody: {
+    en: 'To set a new cloud storage password without the old one, allow it on the page that opened in your browser. Check it shows this code.',
+    zh: '如要在沒有舊密碼的情況下設定新的雲端儲存密碼，請在瀏覽器開啟的網頁上允許。請確認網頁顯示這個代碼。',
+  },
+  forgotDone: {
+    en: 'Your new cloud storage password is set. Use it on any computer you add.',
+    zh: '新的雲端儲存密碼已設定。日後新增電腦時，請使用這個密碼。',
+  },
+  forgotByCodeBody: {
+    en: 'Your backup code worked. A backup code always leads to a new cloud storage password, so choose one now.',
+    zh: '備用復原碼正確。使用備用復原碼後必須設定新的雲端儲存密碼，請現在設定。',
+  },
+  notConfirmed: { en: "It wasn't confirmed on the website. Nothing changed.", zh: '網站上未獲確認，沒有任何改動。' },
+  working: { en: 'Working…', zh: '處理中…' },
+
+  // Full key change
+  keyChangeTitle: { en: 'Change the key', zh: '更換金鑰' },
+  keyChangeLeaked: {
+    en: "An old copy of your password's record may survive in backups, so a new password alone is not enough. A full key change locks everything again with a new key.",
+    zh: '舊的密碼記錄可能仍保留在備份中，所以只更改密碼並不足夠。完整更換金鑰會用新金鑰重新鎖上所有內容。',
+  },
+  keyChangeCodeSeen: {
+    en: 'Anyone who has seen your backup code could unlock the cloud copy. A full key change makes that code useless.',
+    zh: '任何看過你備用復原碼的人都可能解鎖雲端副本。完整更換金鑰後，那組復原碼便會失效。',
+  },
+  keyChangeRemoved: {
+    en: 'A computer you removed knew the old keys. A full key change makes them useless.',
+    zh: '你移除的電腦知道舊金鑰。完整更換金鑰後，舊金鑰便會失效。',
+  },
+  keyChangeAll: {
+    en: 'Every paper in the cloud is locked again with a new key and uploaded again.',
+    zh: '雲端上的每份試卷都會用新金鑰重新上鎖並重新上載。',
+  },
+  keyChangePassword: {
+    en: 'You choose a new cloud storage password. The old one stops working.',
+    zh: '你需要設定新的雲端儲存密碼，舊密碼將不能再使用。',
+  },
+  keyChangeCode: {
+    en: 'Your backup code is replaced by a new one, which you print.',
+    zh: '你的備用復原碼會換成新的一組，並需要列印。',
+  },
+  keyChangeOthers: {
+    en: 'Your other computers ask for the new cloud storage password once.',
+    zh: '你的其他電腦會要求輸入一次新的雲端儲存密碼。',
+  },
+  keyChangeTime: {
+    en: 'It can take a few minutes. Keep the app open.',
+    zh: '可能需要數分鐘，請保持程式開啟。',
+  },
+  keyChangeStart: { en: 'Choose a new password', zh: '設定新密碼' },
+  relocking: {
+    en: (done: number, total: number) => `Re-locking papers: ${done} of ${total}`,
+    zh: (done: number, total: number) => `正在重新上鎖試卷：${done} / ${total}`,
+  },
+  relockingStart: { en: 'Starting the key change…', zh: '正在開始更換金鑰…' },
+  keyChangeDone: {
+    en: 'Done. Your papers in the cloud are locked with a new key.',
+    zh: '完成。雲端上的試卷已用新金鑰上鎖。',
+  },
+  keyChangeDoneCode: {
+    en: 'Print your new backup code. The old one no longer works.',
+    zh: '請列印新的備用復原碼，舊的復原碼已不能使用。',
+  },
+  keyChangeBusy: {
+    en: 'Other computers kept saving; nothing changed. Try again in a few minutes.',
+    zh: '其他電腦一直在儲存，沒有任何改動。請數分鐘後再試。',
+  },
+  keyChangeUnreadable: {
+    en: "One paper in the cloud couldn't be read, so nothing was changed. Try again later.",
+    zh: '雲端上有一份試卷無法讀取，所以沒有任何改動。請稍後再試。',
+  },
+
+  // Backup code
+  backupTitle: { en: 'Backup code', zh: '備用復原碼' },
+  backupSuggested: { en: 'Backup code (suggested, can be skipped)', zh: '備用復原碼（建議設定，可略過）' },
+  backupOffer: {
+    en: 'If you ever forget your cloud storage password and have no computer still set up, this code is the only other way in.',
+    zh: '如果你忘記了雲端儲存密碼，而且沒有任何電腦仍然設定好，這組復原碼便是唯一的另一個途徑。',
+  },
+  backupPrint: { en: 'Print a backup code', zh: '列印備用復原碼' },
+  backupHave: { en: 'A backup code is kept for this Encrypted cloud.', zh: '這個「加密雲端」已有備用復原碼。' },
+  backupNew: { en: 'Print a new backup code', zh: '列印新的備用復原碼' },
+  backupNewNote: { en: 'The old code stops working.', zh: '舊的復原碼會失效。' },
+  backupSeen: { en: 'My backup code may have been seen', zh: '我的備用復原碼可能已被看到' },
+  backupRemove: { en: 'Remove the backup code', zh: '移除備用復原碼' },
+  backupRemoveTitle: { en: 'Remove the backup code?', zh: '移除備用復原碼？' },
+  backupRemoveBody: {
+    en: "Without it, if you forget your cloud storage password and no computer is still set up, the cloud copy can't be recovered.",
+    zh: '移除後，如果你忘記雲端儲存密碼，而且沒有任何電腦仍然設定好，雲端副本便無法救回。',
+  },
+  backupRemoveConfirm: { en: 'Remove', zh: '移除' },
+  backupRemoved: {
+    en: 'The backup code was removed. If someone may have seen it, change the key too.',
+    zh: '備用復原碼已移除。如果它可能已被看到，請同時更換金鑰。',
+  },
+  backupFailed: { en: "Couldn't do that. Nothing was changed. Try again.", zh: '未能完成，沒有任何改動。請再試。' },
+  sheetTitle: { en: 'Your backup code', zh: '你的備用復原碼' },
+  sheetWhat: {
+    en: 'If you ever forget your cloud storage password and have no computer still set up, this code is the only other way in.',
+    zh: '如果你忘記了雲端儲存密碼，而且沒有任何電腦仍然設定好，這組復原碼便是唯一的另一個途徑。',
+  },
+  sheetKeep: {
+    en: 'Print it and keep the paper somewhere safe. Anyone who has it and your DSEcon Mentor sign-in can open your Encrypted cloud.',
+    zh: '請列印出來，把紙張放在安全的地方。任何人只要有這組復原碼和你的 DSEcon Mentor 登入，便能開啟你的「加密雲端」。',
+  },
+  sheetWarning: {
+    en: 'A file on this computer or in a synced folder can be stolen with it. A printed sheet is safer.',
+    zh: '存放在這部電腦或同步資料夾內的檔案，可能會連同電腦或帳戶一併被盜。列印的紙張更安全。',
+  },
+  sheetPrint: { en: 'Print', zh: '列印' },
+  sheetPdf: { en: 'Save as PDF', zh: '儲存為 PDF' },
+  sheetPdfHint: { en: 'In the print window, choose Save as PDF.', zh: '在列印視窗中選擇「儲存為 PDF」。' },
+  sheetCopy: { en: 'Copy', zh: '複製' },
+  sheetCopied: { en: 'Copied.', zh: '已複製。' },
+  sheetCopyFailed: { en: "Couldn't copy it.", zh: '未能複製。' },
+  sheetPrintFailed: { en: "Couldn't open the print window.", zh: '未能開啟列印視窗。' },
+  sheetGroup: { en: (n: number) => `group ${n}`, zh: (n: number) => `第 ${n} 組` },
+  sheetTypeBack: {
+    en: 'Check you have it right: type these two groups from the sheet.',
+    zh: '請核對你抄寫無誤：從紙張輸入這兩組。',
+  },
+  sheetGroupLabel: { en: (n: number) => `Group ${n}`, zh: (n: number) => `第 ${n} 組` },
+  sheetSave: { en: 'Check and save', zh: '核對並儲存' },
+  sheetCheck: { en: 'Check', zh: '核對' },
+  sheetMismatch: {
+    en: (a: number, b: number) => `That doesn't match. Look at group ${a} and group ${b} on the sheet again.`,
+    zh: (a: number, b: number) => `不相符。請再看看紙張上的第 ${a} 組和第 ${b} 組。`,
+  },
+  sheetSaved: {
+    en: 'Your backup code is saved. An older one, if there was one, no longer works.',
+    zh: '備用復原碼已儲存。舊的復原碼（如有）已不能使用。',
+  },
+  sheetChecked: { en: 'That matches. Keep the sheet safe.', zh: '相符。請妥善保管這張紙。' },
+  sheetSkip: { en: 'Skip for now', zh: '暫時略過' },
+  sheetClose: { en: 'Done', zh: '完成' },
+  sheetPageTitle: { en: 'Encrypted cloud · backup code', zh: '加密雲端 · 備用復原碼' },
+
+  // Start over
+  startOver: { en: 'Start over', zh: '重新開始' },
+  startOverTitle: { en: 'Start over with a new Encrypted cloud?', zh: '以新的「加密雲端」重新開始？' },
+  startOverBody: {
+    en: "This deletes the cloud copy for every computer. DSEcon Mentor keeps it for 30 days, and it can only be brought back by email. The papers on this computer stay, and your other computers will stop syncing.",
+    zh: '這會為所有電腦刪除雲端副本。DSEcon Mentor 會保留 30 天，只可透過電郵要求還原。這部電腦上的試卷會保留，你的其他電腦會停止同步。',
+  },
+  startOverUnlockBody: {
+    en: 'Only if nobody remembers the cloud storage password and there is no backup code. This deletes the cloud copy for every computer, and it can only be brought back by email within 30 days. The papers on your computers stay.',
+    zh: '只適用於沒有人記得雲端儲存密碼、也沒有備用復原碼的情況。這會為所有電腦刪除雲端副本，30 天內只可透過電郵要求還原。你電腦上的試卷會保留。',
+  },
+  startOverConfirm: { en: 'Delete the cloud copy', zh: '刪除雲端副本' },
+  startOverConfirmTitle: { en: 'Confirm on the DSEcon Mentor website', zh: '在 DSEcon Mentor 網站確認' },
+  startOverConfirmBody: {
+    en: 'To delete the cloud copy, allow it on the page that opened in your browser. Check it shows this code.',
+    zh: '如要刪除雲端副本，請在瀏覽器開啟的網頁上允許。請確認網頁顯示這個代碼。',
+  },
+  startOverDone: {
+    en: 'The cloud copy was deleted. You can set up Encrypted cloud again.',
+    zh: '雲端副本已刪除。你可以重新設定「加密雲端」。',
+  },
+  dangerTitle: { en: 'Danger area', zh: '危險區域' },
+
+  // Records check and the 30-day reminder
+  recordsPassword: {
+    en: 'Your cloud storage password may not work on a new computer any more.',
+    zh: '你的雲端儲存密碼在新電腦上可能已不能使用。',
+  },
+  recordsCode: { en: 'Your backup code may not work any more.', zh: '你的備用復原碼可能已不能使用。' },
+  chooseNew: { en: 'Choose a new one', zh: '設定新的' },
+  rememberTitle: { en: 'Check you still remember your cloud storage password', zh: '確認你仍記得雲端儲存密碼' },
+  rememberBody: {
+    en: 'Type it here. It is checked on this computer and nothing is sent anywhere.',
+    zh: '請在這裡輸入。只會在這部電腦上核對，不會傳送到任何地方。',
+  },
+  rememberCheck: { en: 'Check', zh: '核對' },
+  rememberLater: { en: 'Not now', zh: '稍後' },
+  rememberNever: { en: "Don't ask again", zh: '不再詢問' },
+  rememberOk: { en: "Thanks, that's right.", zh: '正確，謝謝。' },
+  rememberWrong: { en: "That doesn't match.", zh: '不相符。' },
+  rememberWrongHelp: { en: 'Choose a new one while this computer still can.', zh: '趁這部電腦仍可以，請設定一個新的。' },
+
+  // Another computer changed the key
+  relockTitle: { en: 'Sync stopped', zh: '同步已停止' },
+  relockBody: {
+    en: 'Your cloud storage password was changed on another computer. Type the new one to keep syncing.',
+    zh: '你的雲端儲存密碼已在另一部電腦上更改。請輸入新密碼以繼續同步。',
+  },
+  relockRemoved: {
+    en: 'This computer was removed from Encrypted cloud on another computer.',
+    zh: '這部電腦已在另一部電腦上被移出「加密雲端」。',
+  },
+
+  // Backup code instead of the password
+  useCode: { en: 'Use your backup code instead', zh: '改用備用復原碼' },
+  usePassword: { en: 'Use the cloud storage password instead', zh: '改用雲端儲存密碼' },
+  codeLabel: { en: 'Backup code', zh: '備用復原碼' },
+  codeHint: {
+    en: 'The 28 characters on your printed sheet. Dashes are optional.',
+    zh: '列印紙張上的 28 個字元，連字號可有可無。',
+  },
+  codeMistyped: {
+    en: 'That backup code has a typo. Check it against the sheet. Nothing was sent.',
+    zh: '備用復原碼有輸入錯誤，請對照紙張檢查。沒有傳送任何內容。',
+  },
+  codeWrong: {
+    en: (n: number) => `That isn't your backup code. ${n} ${n === 1 ? 'try' : 'tries'} left this hour.`,
+    zh: (n: number) => `備用復原碼不正確。本小時尚餘 ${n} 次機會。`,
+  },
+  codeWrongNoCount: { en: "That isn't your backup code.", zh: '備用復原碼不正確。' },
+  noCode: { en: 'This account has no backup code.', zh: '這個帳戶沒有備用復原碼。' },
+  codeNeedsNewPassword: {
+    en: 'A backup code always leads to a new cloud storage password.',
+    zh: '使用備用復原碼後必須設定新的雲端儲存密碼。',
+  },
+  keyChangeConfirmBody: {
+    en: 'To change the key, allow it on the page that opened in your browser. Check it shows this code.',
+    zh: '如要更換金鑰，請在瀏覽器開啟的網頁上允許。請確認網頁顯示這個代碼。',
+  },
+  keyChangeSame: {
+    en: 'That is your current cloud storage password. A key change needs a new one.',
+    zh: '這是你目前的雲端儲存密碼。更換金鑰必須使用新密碼。',
+  },
 });

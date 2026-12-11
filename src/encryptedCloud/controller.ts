@@ -10,7 +10,7 @@ import { subscribeSyncView } from '@/sync/syncView';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { useAppDialogs } from '@/store/appDialogs';
-import { notify } from '@/store/notices';
+import { dismiss, notify } from '@/store/notices';
 import pkg from '../../package.json';
 import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmAction, type ConfirmStart, type VaultApi } from './api';
 import { setCloudView } from './cloudView';
@@ -356,11 +356,14 @@ export async function cloudRememberDue(deps: CloudDeps = liveDeps()): Promise<bo
 }
 
 export async function checkCloudRemember(password: string, deps: CloudDeps = liveDeps()) {
-  return manage.checkRemember({ core: deps.core, remember }, password);
+  const out = await manage.checkRemember({ core: deps.core, remember }, password);
+  if (out !== 'wrong') dismiss(CLOUD_NOTICE_IDS.remember);
+  return out;
 }
 
 export async function skipCloudRemember(forever: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
-  return manage.skipRemember({ core: deps.core, remember }, forever);
+  await manage.skipRemember({ core: deps.core, remember }, forever);
+  dismiss(CLOUD_NOTICE_IDS.remember);
 }
 
 export async function setCloudRememberOn(on: boolean, deps: CloudDeps = liveDeps()): Promise<void> {

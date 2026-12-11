@@ -7,7 +7,8 @@ import { openExternal } from '@/platform';
 import { syncNow } from '@/sync/librarySync';
 import type { SyncView } from '@/sync/syncView';
 import { CLOUD_MESSAGES } from './cloud.messages';
-import { EncryptedCloudPanel, type CloudActions, type CloudStep } from './EncryptedCloudPanel';
+import type { CloudActions } from './cloudActions';
+import { EncryptedCloudPanel, type CloudStep } from './EncryptedCloudPanel';
 
 /**
  * Settings → Storage with Encrypted cloud (k-0857, develop builds only; PLAN § 1): where the papers
@@ -32,6 +33,20 @@ export const LIVE_CLOUD_ACTIONS: CloudActions = {
   open: (url) => openExternal(url),
   meter: () => import('@/encryptedCloud/strength').then((s) => s.loadMeter()),
   suggest: () => import('@/encryptedCloud/passphrase').then((p) => p.suggestPassphrase()),
+  overview: () => controller().then((c) => c.cloudOverview()),
+  changePassword: (input) => controller().then((c) => c.changeCloudPassword(input)),
+  forgotPassword: (next, show, signal) => controller().then((c) => c.forgotCloudPassword({ next }, show, signal)),
+  makeBackupCode: () => controller().then((c) => c.makeBackupCode()),
+  removeBackupCode: () => controller().then((c) => c.removeBackupCode()),
+  removeComputer: (deviceId) => controller().then((c) => c.removeCloudComputer(deviceId)),
+  changeKey: (input, show, signal) => controller().then((c) => c.changeCloudKey(input, show, signal)),
+  unlockAgain: (input) => controller().then((c) => c.unlockCloudAgain(input)),
+  unlockByCode: (code) => controller().then((c) => c.unlockByCodeAndTurnOn({ code })),
+  startOver: (withProof, show, signal) => controller().then((c) => c.startOverCloud({ withProof }, show, signal)),
+  checkRecords: () => controller().then((c) => c.checkCloudRecords()),
+  rememberDue: () => controller().then((c) => c.cloudRememberDue()),
+  checkRemember: (password) => controller().then((c) => c.checkCloudRemember(password)),
+  skipRemember: (forever) => controller().then((c) => c.skipCloudRemember(forever)),
 };
 
 function current(view: SyncView, cloud: CloudView): StorageChoice {

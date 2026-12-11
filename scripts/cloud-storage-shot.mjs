@@ -10,6 +10,12 @@
  * choices: the three choices · explain: Encrypted cloud picked · signin: the link code · choose: the
  * password step · strong: a suggested passphrase, ticked · confirm: the website code · unlock: a
  * second computer after one wrong password · on: up to date, 2 computers · paused: signed out.
+ *
+ * Phase 5 (k-0858), with fake cloud actions on `window.__econCloudActionsOverride` (a dev hook in
+ * `StorageWithCloud.tsx`): manage: on, with computers, password and backup sections · sheet: the
+ * recovery sheet · keychange: the key change's progress · relock: sync stopped by a key change
+ * elsewhere · remember: the 30-day check · records: the records warning · removeconfirm: Remove this
+ * computer's confirm.
  */
 import { chromium } from 'playwright-core';
 
@@ -22,12 +28,15 @@ const height = Number(args.find((a) => a.startsWith('--height='))?.slice(9) ?? 8
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const hasVault = state === 'unlock';
+const phase5 = ['manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm'].includes(state);
 const approved = !['signin'].includes(state);
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width, height } });
+page.on('console', (m) => process.env.SHOT_DEBUG && console.log('C:', m.text().slice(0, 200)));
+page.on('pageerror', (e) => console.log('PAGEERR', String(e).slice(0, 200)));
 await page.addInitScript(
-  ({ zh }) => {
+  ({ zh, phase5, state }) => {
     if (zh) localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: 'zh-HK', paper: 'en' }));
     const secrets = new Map();
     let next = 1;
@@ -50,8 +59,35 @@ await page.addInitScript(
       },
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    if (phase5) {
+      const never = () => new Promise(() => {});
+      window.__econCloudActionsOverride = {
+        overview: async () => ({
+          generation: 2,
+          hasCode: true,
+          computers: [
+            { deviceId: 'd1', name: 'Ms Chan MacBook Air', lastSeenAt: new Date().toISOString(), removed: false, thisComputer: true, moved: true },
+            { deviceId: 'd2', name: 'School PC, Room 3B', lastSeenAt: '2026-11-28T08:00:00Z', removed: false, thisComputer: false, moved: false },
+            { deviceId: 'd3', name: null, lastSeenAt: '2026-09-02T08:00:00Z', removed: true, thisComputer: false, moved: null },
+          ],
+        }),
+        checkRecords: async () => (state === 'records' ? { password: false, code: false } : { password: true, code: true }),
+        rememberDue: async () => state === 'remember',
+        checkRemember: async () => 'wrong',
+        skipRemember: async () => undefined,
+        makeBackupCode: async () => ({ code: 'K7Q2-M9XD-4TRH-WNV8-5BCF-3GJP-2YZA', askGroups: [1, 5], save: async () => 'saved' }),
+        removeComputer: never,
+        unlockAgain: async () => ({ status: 'wrong', triesLeft: { hour: 4, day: 19 } }),
+        changeKey: async (input, show) => {
+          show({ code: 'R4TN-8WQK', url: 'https://dseconmentor.com/vault/confirm?code=R4TN-8WQK' });
+          await new Promise((r) => setTimeout(r, 600));
+          input.progress?.(7, 18);
+          return never();
+        },
+      };
+    }
   },
-  { zh },
+  { zh, phase5, state },
 );
 
 const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body), headers: { 'access-control-allow-origin': '*' } });
@@ -84,14 +120,32 @@ await dialog.waitFor();
 await dialog.getByRole('tab', { name: zh ? /^儲存位置/ : /^Storage/ }).first().click();
 await page.waitForTimeout(500);
 
-if (state === 'on' || state === 'paused') {
-  await page.evaluate((paused) => {
-    window.__econCloudView.set({ on: true, papers: 14, computers: 2, refusal: null });
-    window.__econSyncView.set({
-      status: paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
-      attention: paused ? [] : [{ kind: 'conflict', id: 'x', name: 'Unit 4 quiz (Windows PC)' }],
-    });
-  }, state === 'paused');
+if (state === 'on' || state === 'paused' || phase5) {
+  // The app's own startup resets these views (nothing is set up in this fake), so they are held.
+  await page.evaluate(({ paused, relock, bare }) => {
+    const hold = () => {
+      window.__econCloudView.set({ on: true, papers: 14, computers: 2, refusal: relock ? 'unknown_generation' : null });
+      window.__econSyncView.set({
+        status: relock ? { state: 'unavailable', reason: 'relock' } : paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
+        attention: paused || bare ? [] : [{ kind: 'conflict', id: 'x', name: 'Unit 4 quiz (Windows PC)' }],
+      });
+    };
+    hold();
+    setInterval(hold, 150);
+  }, { paused: state === 'paused', relock: state === 'relock', bare: phase5 });
+  const click = (name) => dialog.getByRole('button', { name, exact: true }).click();
+  if (state === 'sheet') await click(zh ? '列印新的備用復原碼' : 'Print a new backup code');
+  if (state === 'removeconfirm') await dialog.getByRole('button', { name: zh ? '移除這部電腦' : 'Remove this computer' }).first().click();
+  if (state === 'keychange') {
+    await click(zh ? '我的雲端儲存密碼可能已外洩' : 'My cloud storage password may have leaked');
+    await click(zh ? '設定新密碼' : 'Choose a new password');
+    await dialog.getByRole('button', { name: zh ? '建議一組密碼短語' : 'Suggest a passphrase' }).click();
+    await page.waitForTimeout(500);
+    await dialog.getByRole('checkbox').check();
+    await click(zh ? '繼續' : 'Continue');
+    await page.waitForTimeout(1500);
+  }
+  if (state === 'remember') await dialog.getByRole('button', { name: zh ? '稍後' : 'Not now' }).waitFor();
 } else if (state !== 'choices') {
   await dialog.getByRole('radio', { name: zh ? /^加密雲端/ : /^Encrypted cloud/ }).check();
   if (state !== 'explain') {
@@ -125,6 +179,8 @@ await page.evaluate(() => {
   const target = document.querySelector('[role="dialog"] [role="alert"], [role="dialog"] fieldset ~ *:last-child');
   target?.scrollIntoView({ block: 'center' });
 });
+const anchors = { sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', remember: zh ? '確認你仍記得' : 'Check you still remember' };
+if (anchors[state]) await dialog.getByText(anchors[state]).first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });
 await browser.close();

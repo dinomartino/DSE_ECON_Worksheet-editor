@@ -21,6 +21,18 @@ a version heading is edited afterwards.
   Mentor, so only your own computers can read it. Setup explains what nobody can recover, checks the
   password is strong (or suggests five random words), and a second computer joins with the same password.
   <!-- zh: **加密雲端（只限測試版本，1.0.0 不包括）。** 桌面版「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: computers, password and backup code (test builds only).** Settings → Storage now lists
+  the computers using your Encrypted cloud and can remove one. You can change your cloud storage password,
+  set a new one if you forgot it (on a computer that is still set up), or, if it may have leaked, change
+  every key: all papers are locked again under a new password and your other computers ask for it once.
+  A **backup code** you print (and type back to check) lets a new computer in when nobody remembers the
+  password. Every 30 days the app can check you still remember the password, on this computer only.
+  **Start over** deletes the cloud copy when it can't be opened any more.
+  <!-- zh: **加密雲端：電腦、密碼與備用復原碼（只限測試版本）。** 「設定 → 儲存位置」現在列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Check that a download is ours.** Each new desktop release comes with a GitHub build attestation and
+  SHA-256 sums, so anyone can confirm an installer was built from this project's public source
+  (\`gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor\`).
+  <!-- zh: **核實下載的檔案出自我們。** 每個新的桌面版本都附有 GitHub 建置證明（build attestation）及 SHA-256 檢查碼，任何人都可確認安裝檔是由本專案的公開原始碼建置（\`gh attestation verify <檔案> -R dinomartino/DSE_ECON_Worksheet-editor\`）。 -->
 - **Long questions sorted by the Past paper bank's LQ topics everywhere.** My questions (on its **LQ** side) and
   the **題庫** now group, filter and name your own long questions by the same topics as the Past paper bank's long
   questions (Tax, Government Intervention, Balance sheet…), not the MC topics. **✦ Tag topics** fits each long
