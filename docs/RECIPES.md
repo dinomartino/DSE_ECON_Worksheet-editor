@@ -399,6 +399,12 @@ from it is not real. Never hide `[data-print-hide]` page-wide in a harness: the
 measurement probe carries it, and hiding it repacks the sheets (scope to `#print-root`).
 
 Seed the shot — an empty document hides exactly the crowding this is meant to catch.
+
+Narrow screens: `node scripts/narrow-fit-verify.mjs --url=http://localhost:<port>` measures
+the editor's sidebar tabs and the AI Studio at iPhone 393 and Split View 678 in both
+languages (anything past its panel or the window fails). A script that drives the sidebar
+at those widths opens it as a teacher does: the strip's Show arrow
+(`[data-side-panel-place="strip"] > div > button`), then the Content tab (k-0833).
 After any UI work, open an exported `.docx` in Word: it is the load-bearing output.
 
 Guard: `npm test`, `npm run typecheck`, `npm run lint` (41 pre-existing problems).
