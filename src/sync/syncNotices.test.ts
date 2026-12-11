@@ -113,4 +113,14 @@ describe('syncNotices', () => {
     syncNotices(opened).onStatus({ state: 'unavailable', reason: 'offline' });
     expect(notices()[0].actions).toBeUndefined();
   });
+
+  it('Mentor lost the key that seals its records (k-0858, Mentor docs/VAULT.md § 13): its own words, and Open Storage', () => {
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    expect(isCloudReason('reseal')).toBe(true);
+    expect(reasonText(m, 'reseal')).toBe(m.cloudReseal);
+    expect(reasonText(m, 'reseal')).not.toBe(reasonText(m, 'relock'));
+    syncNotices(vi.fn()).onStatus({ state: 'unavailable', reason: 'reseal' });
+    expect(notices()[0].details).toEqual([m.cloudReseal]);
+    expect(notices()[0].actions?.[0].label).toBe(m.openCloudStorage);
+  });
 });

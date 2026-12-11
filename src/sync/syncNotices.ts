@@ -49,13 +49,15 @@ export function reasonText(m: SyncMessages, reason: string | undefined): string 
       return m.cloudUntrusted;
     case 'relock':
       return m.cloudRelock;
+    case 'reseal':
+      return m.cloudReseal;
     default:
       return m.reasonError;
   }
 }
 
 /** Encrypted cloud's reasons (`encryptedCloud/source.ts`); a folder's never use these words. */
-const CLOUD_REASONS: ReadonlySet<string> = new Set(['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock']);
+const CLOUD_REASONS: ReadonlySet<string> = new Set(['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock', 'reseal']);
 export const isCloudReason = (reason: string | undefined): boolean => reason !== undefined && CLOUD_REASONS.has(reason);
 
 export interface SyncNotices {
@@ -82,7 +84,7 @@ export function syncNotices(openReview: () => void = () => useAppDialogs.getStat
           body,
           details: [reasonText(text, status.reason)],
           // A key changed elsewhere (k-0858) is fixed in Settings → Storage: take the teacher there.
-          ...(status.reason === 'relock' ? { actions: [{ label: text.openCloudStorage, run: openReview, primary: true }] } : {}),
+          ...(status.reason === 'relock' || status.reason === 'reseal' ? { actions: [{ label: text.openCloudStorage, run: openReview, primary: true }] } : {}),
         });
       } else if (status.state === 'idle' && status.lastReport?.status === 'ok' && outage) {
         outage = false;

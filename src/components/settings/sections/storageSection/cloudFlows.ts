@@ -202,3 +202,20 @@ export function checkOnly(code: string, pick: () => [number, number] = randomGro
     },
   };
 }
+
+export type ResealResult = { kind: 'done'; notice: Notice } | { kind: 'problem'; notice: Notice } | { kind: 'aborted' };
+
+/** Mentor lost the key that seals its records (Mentor docs/VAULT.md § 13): this computer gives them back. */
+export async function resealFlow(actions: CloudActions, m: M, password: string, show: Show, signal: AbortSignal): Promise<ResealResult> {
+  try {
+    const out = await actions.reseal(password, show, signal);
+    if (signal.aborted) return { kind: 'aborted' };
+    if (out.status === 'done') return { kind: 'done', notice: ok(out.hadCode ? m.resealDone : m.resealDoneNoCode) };
+    if (out.status === 'not_needed') return { kind: 'done', notice: ok(m.resealNotNeeded) };
+    if (out.status === 'no_record') return { kind: 'problem', notice: problem(m.resealNoRecord) };
+    if (out.status === 'cancelled') return { kind: 'problem', notice: problem(m.notConfirmed) };
+    return { kind: 'problem', notice: problem(triedText(m, out, false)) };
+  } catch {
+    return signal.aborted ? { kind: 'aborted' } : { kind: 'problem', notice: problem(m.failed) };
+  }
+}

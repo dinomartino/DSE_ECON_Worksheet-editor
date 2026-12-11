@@ -52,6 +52,7 @@
     "allow-vault-open-device-names",
     "allow-vault-adopt-records",
     "allow-vault-check-password",
+    "allow-vault-reseal-records",
     "allow-vault-new-password-wrap",
     "allow-vault-adopt-password-wrap",
     "allow-vault-new-backup-code",

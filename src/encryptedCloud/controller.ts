@@ -347,6 +347,13 @@ export async function startOverCloud(input: { withProof: boolean }, show: ShowCo
   return manage.startOver({ api: deps.api, confirm }, { withProof: input.withProof, forgetHere: () => turnOffHere(deps) });
 }
 
+/** Mentor lost VAULT_SEAL_KEY (its docs/VAULT.md § 13): give it back the records it held. */
+export async function resealCloud(input: { password: string }, show: ShowConfirm, signal: AbortSignal): Promise<manage.ResealOutcome> {
+  const out = await manage.resealVault(await manageDeps(show, signal), input);
+  if (out.status === 'done') librarySync()?.trigger();
+  return out;
+}
+
 export async function checkCloudRecords(): Promise<manage.RecordsCheck> {
   return manage.checkRecords(await manageDeps(noConfirm, undefined));
 }

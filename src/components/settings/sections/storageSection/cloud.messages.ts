@@ -364,7 +364,7 @@ export const CLOUD_MESSAGES = defineMessages({
   },
   sheetWarning: {
     en: 'A file on this computer or in a synced folder can be stolen with it. A printed sheet is safer.',
-    zh: '存放在這部電腦或同步資料夾內的檔案，可能會連同電腦或帳戶一併被盜。列印的紙張更安全。',
+    zh: '存放在這部電腦或同步資料夾內的檔案，可能會連同電腦或資料夾一併被盜。列印的紙張更安全。',
   },
   sheetPrint: { en: 'Print', zh: '列印' },
   sheetPdf: { en: 'Save as PDF', zh: '儲存為 PDF' },
@@ -376,7 +376,7 @@ export const CLOUD_MESSAGES = defineMessages({
   sheetGroup: { en: (n: number) => `group ${n}`, zh: (n: number) => `第 ${n} 組` },
   sheetTypeBack: {
     en: 'Check you have it right: type these two groups from the sheet.',
-    zh: '請核對你抄寫無誤：從紙張輸入這兩組。',
+    zh: '請確認你已正確抄寫：從紙張輸入這兩組。',
   },
   sheetGroupLabel: { en: (n: number) => `Group ${n}`, zh: (n: number) => `第 ${n} 組` },
   sheetSave: { en: 'Check and save', zh: '核對並儲存' },
@@ -477,4 +477,26 @@ export const CLOUD_MESSAGES = defineMessages({
     en: 'That is your current cloud storage password. A key change needs a new one.',
     zh: '這是你目前的雲端儲存密碼。更換金鑰必須使用新密碼。',
   },
+  // k-0858, u-ks0v: DSEcon Mentor lost the key that seals the records (Mentor docs/VAULT.md § 13).
+  resealTitle: { en: "DSEcon Mentor can't open your Encrypted cloud's keys", zh: 'DSEcon Mentor 無法開啟你的「加密雲端」金鑰' },
+  resealBody: {
+    en: "DSEcon Mentor can no longer open the records it keeps for your Encrypted cloud, so new computers can't join and this computer can't save to the cloud. Your papers are safe. This computer still holds the key and can give them back: type your cloud storage password, then allow it on the website.",
+    zh: 'DSEcon Mentor 再無法開啟它為你的「加密雲端」保存的記錄，所以新電腦無法加入，這部電腦也無法把內容儲存到雲端。你的試卷安全無恙。這部電腦仍保存著金鑰，可以把記錄交回：請輸入雲端儲存密碼，然後在網站上允許。',
+  },
+  resealButton: { en: 'Restore the keys', zh: '還原金鑰' },
+  resealConfirmBody: {
+    en: 'To restore the keys, allow it on the page that opened in your browser. Check it shows this code.',
+    zh: '如要還原金鑰，請在瀏覽器開啟的網頁上允許。請確認網頁顯示這個代碼。',
+  },
+  resealWorking: { en: 'Restoring the keys…', zh: '正在還原金鑰…' },
+  resealDone: {
+    en: 'Restored. Encrypted cloud works again. Your backup code stopped working: print a new one.',
+    zh: '已還原，「加密雲端」回復正常。你的備用復原碼已失效，請列印新的備用復原碼。',
+  },
+  resealDoneNoCode: { en: 'Restored. Encrypted cloud works again.', zh: '已還原，「加密雲端」回復正常。' },
+  resealNoRecord: {
+    en: "This computer doesn't keep the record needed to restore the keys. Use another computer that is set up, or Start over.",
+    zh: '這部電腦沒有保存還原金鑰所需的記錄。請使用另一部已設定的電腦，或重新開始。',
+  },
+  resealNotNeeded: { en: 'DSEcon Mentor can open the keys again. Nothing needed restoring.', zh: 'DSEcon Mentor 已能再次開啟金鑰，毋須還原。' },
 });
