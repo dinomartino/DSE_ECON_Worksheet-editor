@@ -81,6 +81,8 @@ export interface FakeVaultServer {
   } | null;
   /** Mentor's current records, for a test to swap one (a hostile or restored server). */
   setRecords(records: { passwordWrap?: string; codeWrap?: string | null }): void;
+  /** Mentor lost VAULT_SEAL_KEY (its docs/VAULT.md § 13): the stored records and proof key no longer open. */
+  loseSealKey(): void;
   /** Every request seen: method + route (no query), for asserting what left the computer. */
   log: string[];
 }
@@ -129,6 +131,7 @@ export function fakeVaultServer(): FakeVaultServer {
     kdf: kdfOf(v.passwordWrap),
     hasCode: v.codeWrap !== null,
     locked: false,
+    recordsReadable: sealed,
     createdAt: new Date(0).toISOString(),
     usage: { bytes: 0, quotaBytes: 1 << 30, objects: objects.size },
     devices: [...v.devices].map(([deviceId, d]) => ({
@@ -146,6 +149,9 @@ export function fakeVaultServer(): FakeVaultServer {
     return { memoryKib: readU32(r, 28), passes: readU32(r, 32), lanes: readU32(r, 36), salt: toHex(r.subarray(40, 72)) };
   }
 
+  /** False once the seal key is lost: the records are kept here only to model what the editor sends back. */
+  let sealed = true;
+
   async function checkProof(req: NetRequest, method: string, pathAndQuery: string): Promise<NetResponse | null> {
     if (!vault) return err(404, 'no_vault');
     const header = req.headers['x-vault-proof'];
@@ -153,6 +159,7 @@ export function fakeVaultServer(): FakeVaultServer {
     if (!m) return err(403, 'proof_required');
     if (!nonces.has(m[1])) return err(403, 'proof_nonce');
     nonces.delete(m[1]); // spent before the MAC is compared, as Mentor does
+    if (!sealed) return err(403, 'records_unreadable');
     const body = typeof req.body === 'string' ? encoder.encode(req.body) : (req.body ?? new Uint8Array());
     const mac = await hmacSha256(
       vault.proofKey,
@@ -253,6 +260,7 @@ export function fakeVaultServer(): FakeVaultServer {
         return err(403, 'wrong_proof', { triesLeft: { hour: 5 - vault.wrongTries, day: 20 - vault.wrongTries } });
       }
       vault.wrongTries = 0;
+      if (!sealed) return err(503, 'records_unreadable');
       return response(200, { wrap: vault.passwordWrap, generation: vault.generation });
     }
     if (method === 'POST' && path === '/vault/unlock/code') {
@@ -263,6 +271,7 @@ export function fakeVaultServer(): FakeVaultServer {
         return err(403, 'wrong_proof', { triesLeft: { hour: 5 - vault.wrongTries, day: 20 - vault.wrongTries } });
       }
       vault.wrongTries = 0;
+      if (!sealed) return err(503, 'records_unreadable');
       return response(200, { wrap: vault.codeWrap, generation: vault.generation });
     }
     if (method === 'POST' && path === '/vault/devices') {
@@ -326,6 +335,44 @@ export function fakeVaultServer(): FakeVaultServer {
       deletedVault = true;
       objects.clear();
       return response(200, { ok: true, purgeAfter: '' });
+    }
+    if (method === 'POST' && path === '/vault/reseal') {
+      // Mentor docs/VAULT.md § 13: no proof key (it is what was lost), a `reseal` confirmation and the password's proof.
+      if (Number(body.generation) !== vault.generation) return err(409, 'generation_mismatch', { generation: vault.generation });
+      if (sealed) return err(409, 'records_readable');
+      const wrap = String(body.passwordWrap ?? '');
+      let record: Uint8Array;
+      try {
+        record = fromBase64(wrap);
+      } catch {
+        return err(422, 'record_mismatch');
+      }
+      const same = (a: ReturnType<typeof kdfOf>, b: ReturnType<typeof kdfOf>) =>
+        a.memoryKib === b.memoryKib && a.passes === b.passes && a.lanes === b.lanes && a.salt === b.salt;
+      if (
+        record.length !== 164 ||
+        toHex(record.subarray(8, 24)) !== vault.vaultId ||
+        readU32(record, 24) !== vault.generation ||
+        !same(kdfOf(wrap), kdfOf(vault.passwordWrap)) ||
+        !/^[0-9a-f]{64}$/.test(String(body.proofKey))
+      ) {
+        return err(422, 'record_mismatch');
+      }
+      if (vault.wrongTries >= 5) return err(429, 'rate_limited', { triesLeft: { hour: 0, day: 15 } });
+      if (body.currentProof !== vault.passwordProof) {
+        vault.wrongTries += 1;
+        return err(403, 'wrong_proof', { triesLeft: { hour: 5 - vault.wrongTries, day: 20 - vault.wrongTries } });
+      }
+      const no = spendConfirm(req, 'reseal');
+      if (no) return no;
+      vault.passwordWrap = wrap;
+      vault.proofKey = fromHex(String(body.proofKey));
+      vault.codeWrap = null;
+      vault.codeProof = null;
+      vault.wrongTries = 0;
+      sealed = true;
+      nonces.clear();
+      return response(200, { ok: true, nextNonce: newNonce() });
     }
     if (method === 'POST' && path === '/vault/rekey') {
       const refused = await checkProof(req, method, pathAndQuery);
@@ -514,6 +561,9 @@ export function fakeVaultServer(): FakeVaultServer {
       for (const l of [...vault.history.keys()]) if (l > label) vault.history.delete(l);
       const at = vault.history.get(label)!;
       objects.get(at.objectId)!.current = at.upload;
+    },
+    loseSealKey() {
+      sealed = false;
     },
     setRecords(records) {
       if (!vault) return;

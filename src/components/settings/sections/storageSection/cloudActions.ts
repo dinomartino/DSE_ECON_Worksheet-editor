@@ -1,6 +1,6 @@
 import type { ConfirmStart } from '@/encryptedCloud/api';
 import type { SignInOutcome, VaultCheck } from '@/encryptedCloud/controller';
-import type { CloudOverview, PasswordOutcome, PendingCode, RecordsCheck, UnlockAgainOutcome } from '@/encryptedCloud/manage';
+import type { CloudOverview, PasswordOutcome, PendingCode, RecordsCheck, ResealOutcome, UnlockAgainOutcome } from '@/encryptedCloud/manage';
 import type { CreateOutcome, CodeUnlockOutcome, UnlockOutcome } from '@/encryptedCloud/setup';
 import type { RekeyOutcome } from '@/encryptedCloud/source';
 import type { Meter } from '@/encryptedCloud/strength';
@@ -48,4 +48,6 @@ export interface CloudActions {
   rememberDue(): Promise<boolean>;
   checkRemember(password: string): Promise<'ok' | 'wrong' | 'no_record'>;
   skipRemember(forever: boolean): Promise<void>;
+  /** Mentor lost VAULT_SEAL_KEY (Mentor docs/VAULT.md § 13): give it back the records, after a website confirmation. */
+  reseal(password: string, show: Show, signal: AbortSignal): Promise<ResealOutcome>;
 }

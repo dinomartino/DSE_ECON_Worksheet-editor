@@ -67,6 +67,7 @@ pub fn run() {
       vault_app::vault_open_device_names,
       vault_app::vault_adopt_records,
       vault_app::vault_check_password,
+      vault_app::vault_reseal_records,
       vault_app::vault_new_password_wrap,
       vault_app::vault_adopt_password_wrap,
       vault_app::vault_new_backup_code,

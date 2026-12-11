@@ -158,6 +158,11 @@ export interface RekeyStart {
   code: string | null;
 }
 
+export type ResealRecords =
+  | { status: 'ok'; generation: number; passwordWrap: string; currentProof: string; proofKey: string }
+  | { status: 'wrong' }
+  | { status: 'no_record' };
+
 /** A computer's name record as Mentor lists it (ESDN, base64). */
 export interface DeviceRecord {
   deviceId: string;
@@ -211,6 +216,12 @@ export interface VaultCore {
   adoptRecords(input: { passwordWrap: string; codeWrap: string | null }): Promise<{ password: boolean; code: boolean }>;
   /** The 30-day "Check you still remember it" (PLAN § 3.6): one Argon2id against this computer's copy; nothing sent. */
   checkPassword(password: string): Promise<'ok' | 'wrong' | 'no_record'>;
+  /**
+   * Mentor docs/VAULT.md § 13 (k-0858, u-ks0v): Mentor lost `VAULT_SEAL_KEY`. This computer's copy of the
+   * current password record, its unlock proof (hex) and the proof key (hex), only when the record opens with
+   * `password` to the VK held at the held generation. Never a new record: Mentor gets back only what it had.
+   */
+  resealRecords(password: string): Promise<ResealRecords>;
   /**
    * esv1 § 11.1: a new ESPW of the current VK (a new salt; the current settings or the stronger
    * default). `current`: the current password (Change), checked first against this computer's copy

@@ -987,6 +987,14 @@ For "My cloud storage password may have leaked", "My backup code may have been s
    moved yet, because a server colluding with the thief can keep a computer on `g` simply by not showing it
    the new index (§ 13).
 
+   *Note (2026-12-11, k-0858; agreed by the user, u-ks0v; no change to any byte, rule or vector):* the § 6.5 read
+   order checks the object id (step 8) before the generation (step 9), and a `g + 1` index has a new object id, so
+   opening it with VK `g` fails as `wrong_object`, not `unknown_generation`. An implementation gets the behaviour
+   this step describes by reading the header's generation byte before opening the head index: a value above the
+   generation it holds means "ask for the new password" (the editor's sync source reports `unknown_generation` and
+   stops with `relock`). That byte is unauthenticated, so it may only decide to ask for the password; it never makes
+   anything readable or accepted, the same trust as Mentor's own `generation` field.
+
 ---
 
 ## 12. Details pinned in this spec, and why

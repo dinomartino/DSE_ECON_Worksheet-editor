@@ -47,6 +47,7 @@ export const LIVE_CLOUD_ACTIONS: CloudActions = {
   rememberDue: () => controller().then((c) => c.cloudRememberDue()),
   checkRemember: (password) => controller().then((c) => c.checkCloudRemember(password)),
   skipRemember: (forever) => controller().then((c) => c.skipCloudRemember(forever)),
+  reseal: (password, show, signal) => controller().then((c) => c.resealCloud({ password }, show, signal)),
 };
 
 function current(view: SyncView, cloud: CloudView): StorageChoice {
