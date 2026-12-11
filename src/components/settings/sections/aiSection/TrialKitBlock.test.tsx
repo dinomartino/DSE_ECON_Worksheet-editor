@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SettingsSectionProps } from "@/settings/sections";
 import AiSection from "./AiSection";
 import { TrialKitBlock, TrialKitBlockView } from "./TrialKitBlock";
@@ -34,6 +34,25 @@ describe("Settings → AI: the Question studio trial", () => {
   it("is absent when the studio trial is off", () => {
     expect(renderToStaticMarkup(createElement(TrialKitBlock, { on: false }))).toBe("");
     expect(renderToStaticMarkup(createElement(TrialKitBlock, { on: true }))).toContain("data-studio-trial-block");
+  });
+
+  // Added with the flip (k-0859, u-87hs "hide the trial kit block from teachers"): the studio is on in a
+  // release build, so the switch reads on, and the kit (a maker's tool) must still not be drawn.
+  it("is not drawn in a release build, nor the Development tools row that holds it, though the section is", async () => {
+    vi.stubEnv("NEXT_PUBLIC_RELEASE_BUILD", "1");
+    vi.resetModules();
+    try {
+      const release = await import("./AiSection");
+      const html = renderToStaticMarkup(createElement(release.default, { env: { desktop: false }, setCloseGuard: () => {} }));
+      expect(html).toContain("Sign in with DSEcon Mentor");
+      expect(html).not.toContain("data-studio-trial-block");
+      expect(html).not.toContain("Development tools");
+      const block = await import("./TrialKitBlock");
+      expect(renderToStaticMarkup(createElement(block.TrialKitBlock, { on: true }))).toBe("");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("opens the trial kit in a dialog", () => {

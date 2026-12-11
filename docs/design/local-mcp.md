@@ -33,7 +33,7 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
   (`ECON_STUDIO_MCP_DIR` overrides it for tests and the harness).
 - `src/mcp/host.ts:startMcpHost` — the page half: starts and stops the relay with the switch
   (in order), answers calls one at a time, keeps `src/mcp/status.ts:useMcpStatus` current.
-  Mounted by `src/app/EditorHost.tsx` (desktop, develop builds); tools see `editorOpen`.
+  Mounted by `src/app/EditorHost.tsx` (desktop, `MCP_ENABLED`); tools see `editorOpen`.
 - `src/mcp/server.ts:handleMcpMessage` — JSON-RPC: `tools/list`, `tools/call` (a throwing tool
   is an `isError` result), `ping`; notifications get no reply.
 - Tools: `src/mcp/tools/index.ts:MCP_TOOLS`. Errors the AI may pass on carry English / 中文.
@@ -63,7 +63,7 @@ AI app (Claude Desktop / Claude Code / Antigravity / Codex)
   bank's search list; a past-paper question always carries its source tag, words clipped at
   1,200 characters). Coverage and the bank reach the tools through `ToolContext.coverage` /
   `.bank` (`src/mcp/desktopHost.ts`), so tests pass fakes.
-- ✦ Make diagrams (k-0764 step 4, develop builds only like the button: `RECREATE_AVAILABLE`):
+- ✦ Make diagrams (k-0764 step 4, on or off with the button: `RECREATE_AVAILABLE`):
   `diagram_inputs` (`src/mcp/tools/diagrams.ts:diagramInputs`) gives the free reading's jobs and,
   per job, the request its engine would send, captured by running the real engines with a client
   that only records (`src/diagramMake/fromApp.ts:runFromApp`); the pictures go as MCP `image`
@@ -207,13 +207,14 @@ paper to `paper.json` after each change, to look at what was drawn.
   ⌘Z (kept checks never are undo steps); its notice's Undo deletes it.
 - One-click Connect touches only the `econ-studio` entry of three fixed files, after a backup,
   and never a file it cannot parse.
-- Hidden outside develop builds: `src/mcp/flag.ts:MCP_ENABLED` (Settings section, host).
+- One switch: `src/mcp/flag.ts:MCP_ENABLED` (Settings section, host). Develop builds only until 1.0.0; **on in every
+  build for 1.0.0 only if the Mac check of the signed beta passes** (k-0859). If it fails, set it back to
+  `!RELEASE_BUILD && !MAIN_BUILD` and take the CHANGELOG bullet "Use your own AI app with Econ Studio" and the
+  README's Your AI app line out with it, and reword the Settings → AI rail hint and description, which name the AI
+  app (`src/components/settings/sections/messages.ts:aiHint`, `:aiDescription`; they do not follow the switch).
 
-## Draft CHANGELOG line
+## CHANGELOG line
 
-Added when it ships (it stays out of `CHANGELOG.md` until then, as the studio's does):
-
-```
-- **Use your own AI app with Econ Studio** (desktop): turn on Settings → Your AI app and connect Claude Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can open, make and edit your papers (you never need to open one first, and it starts Econ Studio if it is closed), draw their diagrams, check their syllabus coverage and search your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
-<!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）：開啟「設定 → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可開啟、建立及修改你的試卷（你不必先自行開啟，如 Econ Studio 已關閉亦會自動啟動）、繪製試卷的圖表、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
-```
+Held out of `CHANGELOG.md` until it shipped (as the studio's). **It is in `CHANGELOG.md` now** (k-0859, "Use your own
+AI app with Econ Studio", with its 繁體中文), under Unreleased → Added: remove it if `MCP_ENABLED` goes back to
+develop builds only.

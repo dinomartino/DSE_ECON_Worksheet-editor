@@ -85,12 +85,12 @@ afterEach(() => {
 });
 
 describe('hidden outside develop builds (k-0666 rule)', () => {
-  it('is off in a release build and in a build made from main', async () => {
+  it('is on in a release build and in a build made from main', async () => {
     for (const [name, value] of [['NEXT_PUBLIC_RELEASE_BUILD', '1'], ['NEXT_PUBLIC_BUILD_BRANCH', 'main']] as const) {
       vi.stubEnv(name, value);
       vi.resetModules();
       const { RECREATE_AVAILABLE } = await import('@/diagramRecreate/available');
-      expect(RECREATE_AVAILABLE).toBe(false);
+      expect(RECREATE_AVAILABLE).toBe(true);
       vi.unstubAllEnvs();
     }
     vi.resetModules();

@@ -13,20 +13,39 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
-- **Encrypted cloud, in test builds only (not in 1.0.0).** In the desktop app, Settings → **Storage** now
-  offers a third place for a copy of your papers: **Encrypted cloud (we can't read it)**. Your papers are
-  locked on your computer with a **cloud storage password** you choose before a copy goes to DSEcon
-  Mentor, so only your own computers can read it. Setup explains what nobody can recover, checks the
-  password is strong (or suggests five random words), and a second computer joins with the same password.
-  <!-- zh: **加密雲端（只限測試版本，1.0.0 不包括）。** 桌面版「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
-- **Encrypted cloud: computers, password and backup code (test builds only).** Settings → Storage now lists
-  the computers using your Encrypted cloud and can remove one. You can change your cloud storage password,
-  set a new one if you forgot it (on a computer that is still set up), or, if it may have leaked, change
-  every key: all papers are locked again under a new password and your other computers ask for it once.
-  A **backup code** you print (and type back to check) lets a new computer in when nobody remembers the
-  password. Every 30 days the app can check you still remember the password, on this computer only.
-  **Start over** deletes the cloud copy when it can't be opened any more.
-  <!-- zh: **加密雲端：電腦、密碼與備用復原碼（只限測試版本）。** 「設定 → 儲存位置」現在列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **AI in Econ Studio: sign in and go, or use your own key.** The **✦ AI** button on the toolbar (⌘J, Ctrl+J on
+  Windows) opens one menu of AI tools for what you have selected: translate and fill in the other language,
+  write new questions or change the ones you have, check a paper's syllabus coverage and wording, suggest
+  topics for your questions, and turn a picture into a diagram you can edit. **Sign in with DSEcon Mentor** in
+  Settings → AI and there is no API key to find: new accounts get free trial credits, then you pay only for what
+  you use, and **Buy credits** is in the same place. Or use your own API key (Google Gemini, DeepSeek, Qwen,
+  OpenAI, Anthropic and more, or Ollama on your own computer) and choose which one each job uses. AI runs only
+  when you press a button, and Settings → AI says what is sent and where.
+  <!-- zh: **Econ Studio 的 AI：登入即用，或使用你自己的 API key。** 工具列的 **✦ AI** 按鈕（⌘J，Windows 用 Ctrl+J）會按你選取的內容列出 AI 工具：翻譯及補上另一語言、擬寫新題目或修改現有題目、檢查試卷的課程覆蓋和用詞、為題目建議課題，以及把圖片重繪為可編輯的圖表。在「設定 → AI」**以 DSEcon Mentor 登入**，毋須自行尋找 API key：新帳戶可獲免費試用點數，之後按用量付費，同一處亦可**購買點數**。你也可以使用自己的 API key（Google Gemini、DeepSeek、Qwen、OpenAI、Anthropic 等，或你電腦上的 Ollama），並選擇每項工作使用哪一個。AI 只會在你按下按鈕時運行，「設定 → AI」會說明傳送了甚麼內容及傳送到哪裏。 -->
+- **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
+  own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
+  diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the
+  page, long questions too: the drafts appear where they would go, and Accept puts each one in.
+  <!-- zh: **用 AI 擬寫新題目。** 在「資源庫 → 擬題工作室」，選一條歷屆試題或你自己的題目作範例，或直接說明你需要甚麼：AI 會選出課程重點，邊寫邊讓你看到 MC 初稿（連圖表），你接受的就會加入。在試卷旁開啟 **✦ 擬題** 分頁亦可在頁面上進行，長題目也適用：初稿會出現在它們該放的位置，按「接受」即加入。 -->
+- **✦ Make diagrams for a question or the whole paper.** From the ✦ AI menu or ⌘K, one click reads the question
+  with its answers and marking points and makes the diagrams it needs: editable copies of its pictures, a figure
+  the words name but the paper lacks, the answer drawn in red on the figure, and model answer diagrams for "with
+  the aid of a diagram". For the whole paper you first see the list and the cost, and can leave questions out.
+  Each diagram is a proposal you accept, edit or discard; nothing changes before you accept, and the ones you
+  haven't decided on stay on your computer for 7 days.
+  <!-- zh: **✦ 為一題或整份試卷製作圖表。** 在 ✦ AI 選單或 ⌘K，一按即可按題目、答案及評分要點製作所需圖表，包括把圖片轉為可編輯圖表、補回文字提及而試卷欠缺的圖、在圖上以紅色繪製答案，以及為「試以圖解釋」繪製參考答案圖表。為整份試卷製作時，會先顯示清單及所需點數，你可略過個別題目。每個圖表都只是建議，你可接受、編輯或捨棄；接受之前不會有任何改動，未決定的圖表會在你的電腦上保留 7 天。 -->
+- **✦ Draw from the answer: the AI draws the answer on a diagram.** In the diagram editor, beside **Draw answer**,
+  press **✦ Draw from the answer**, or press **✦ Draw on the diagram** at a part's answer. From the part's answer
+  and marking points, the AI proposes the answer drawing (shifts, the new equilibrium, price lines, shaded areas,
+  brackets) in red on the question's diagram. You tick the steps you want and accept; the Student version never
+  shows it.
+  <!-- zh: **✦ 按答案繪圖：AI 在圖表上繪出答案。** 在圖表編輯器中，「繪製答案」旁按「✦ 按答案繪圖」，或在小題的答案處按「✦ 在圖表上繪製」。AI 按小題的答案及評分要點，在題目的圖表上以紅色建議答案繪圖（曲線移動、新均衡點、價格線、陰影面積、括號）。你勾選需要的步驟後接受即可；學生版不會顯示。 -->
+- **Use your own AI app with Econ Studio** (desktop). Turn on **Settings → AI → Your AI app** and connect Claude
+  Desktop, Antigravity or Codex with one click (Claude Code with one command). The AI plan you already pay for
+  (Claude Pro or Max, Google AI Pro, ChatGPT Plus) can open, make and edit your papers (you never need to open one
+  first, and it starts Econ Studio if it is closed), draw their diagrams, check their syllabus coverage and search
+  your questions and past papers; every change shows at once and can be undone. Nothing is sent to us.
+  <!-- zh: **在 Econ Studio 使用你自己的 AI 應用程式**（桌面版）。開啟「設定 → AI → 你的 AI 應用程式」，一按即可連接 Claude Desktop、Antigravity 或 Codex（Claude Code 只需一個指令）。你已付費的 AI 計劃（Claude Pro 或 Max、Google AI Pro、ChatGPT Plus）可開啟、建立及修改你的試卷（你不必先自行開啟，如 Econ Studio 已關閉亦會自動啟動）、繪製試卷的圖表、檢查課程覆蓋，以及搜尋你的題目和歷屆試題；每項修改即時顯示，並可復原。不會傳送任何資料給我們。 -->
 - **Check that a download is ours.** Each new desktop release comes with a GitHub build attestation and
   SHA-256 sums, so anyone can confirm an installer was built from this project's public source
   (`gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor`).
@@ -661,6 +680,10 @@ a version heading is edited afterwards.
   see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
   for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
   <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
+- **The question picker fits iPad Split View.** When you choose a reference in the **✦ Write** tab, the search box
+  and the close button used to run past the picker's right edge in Split View (and the title was squeezed out on an
+  upright iPad). The search now has its own line under the switches, and the title and ✕ stay in view.
+  <!-- zh: **選題視窗在 iPad 分割畫面中完整顯示。** 在 **✦ 擬題** 分頁選擇參考題時，以往在分割畫面中搜尋框及關閉按鈕會超出視窗右邊（直放 iPad 時標題亦會被擠走）。現在搜尋框移到切換按鈕下方自成一行，標題及 ✕ 都會顯示。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each

@@ -115,7 +115,7 @@ describe('release build: rules-only checks (k-0693)', () => {
     expect(html).not.toMatch(/✦|\bAI\b|Settings|free/);
   });
 
-  it('⌘K offers Checks with ⌘J / Ctrl+J, and no AI tools', async () => {
+  it('⌘K offers Checks with ⌘J / Ctrl+J, and no own-key AI tools (only the studio’s diagram tools, which have their own switch)', async () => {
     off();
     await import('@/registry');
     const { useWorksheetStore } = await import('@/store/worksheetStore');
@@ -127,7 +127,7 @@ describe('release build: rules-only checks (k-0693)', () => {
     expect(checks?.label).toEqual({ en: 'Checks: EDB terms', zh: '檢查：EDB 用詞' });
     expect(checks?.shortcut).toMatch(/J$/);
     expect(list.some((c) => c.id === 'more:ai')).toBe(false);
-    expect(list.filter((c) => /✦|\bAI\b/.test(`${c.label.en} ${c.label.zh}`)).map((c) => c.id)).toEqual([]);
+    expect(list.filter((c) => /✦|\bAI\b/.test(`${c.label.en} ${c.label.zh}`)).map((c) => c.id)).toEqual(['more:recreate', 'more:makeDiagramsPaper']);
   });
 
   it('a develop build keeps ✦ AI tools in ⌘K and no Checks entry', async () => {

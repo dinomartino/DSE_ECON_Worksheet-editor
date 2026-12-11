@@ -24,7 +24,7 @@ import { chromium, webkit } from 'playwright-core';
  * Nothing leaves the machine: Mentor's host is answered by a stand-in and every provider host is
  * blocked.
  *
- *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh]
  *
  * Starts `next dev` itself when the URL is not serving.
  */
@@ -35,7 +35,7 @@ const OUT = opt('out', '/home/workspace/Outbox/u-jngs/shots');
 const PORT = opt('port', '3817');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ENGINE = opt('engine', 'webkit');
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -128,9 +128,12 @@ const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
   ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
+  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
   split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
   // WebKit takes no isMobile; the iPhone is its size and touch there.
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
+  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
 };
 
 async function open(device) {

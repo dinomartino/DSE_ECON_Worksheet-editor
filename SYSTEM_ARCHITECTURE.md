@@ -3615,13 +3615,14 @@ The engine is `src/generate/`, pure over injected deps like `src/translate/run.t
 
 ## AI question studio (k-0499)
 
-**Not shipped: shown in every develop build, hidden in a release build** — the engine
-(`src/questionStudio/`) and its page (`src/components/studio/`) are built and tested; a
-develop build (`npm run dev`, a build on develop or in CI, a desktop preview) shows the studio
-with nothing to turn on, a release build (the `v*` tag's, `NEXT_PUBLIC_RELEASE_BUILD=1` from
-`release.yml`, read once in `src/platform/buildChannel.ts`) hides it until the user ships it.
-`trial.ts` holds the switch: a setting on that computer (`?studio=trial` / `?studio=off`)
-overrides the build's default. Design: `docs/design/question-studio.md`.
+**Shipped with 1.0.0 (k-0859): shown in every build** — the engine
+(`src/questionStudio/`) and its page (`src/components/studio/`) are built and tested; before
+1.0.0 a release build (the `v*` tag's, `NEXT_PUBLIC_RELEASE_BUILD=1` from `release.yml`, read
+once in `src/platform/buildChannel.ts`) hid it and a develop build showed it. The user shipped it
+without finishing the trial (u-87hs), so `trial.ts:studioDefaultOn` is `true` everywhere; a
+setting on that computer (`?studio=trial` / `?studio=off`) still overrides it. The trial kit (the
+settings block that logs the trial's arms) is the part that stays out of a release:
+`trial.ts:trialKitAvailable`, develop builds only. Design: `docs/design/question-studio.md`.
 
 Writes new multiple-choice questions from a syllabus key point, in the manner of real HKDSE
 questions (the teacher's picks, written close to on purpose with no near-copy limit against them
@@ -4092,8 +4093,9 @@ Nothing in `src/` reads `process.env` or the filesystem at runtime. Two build-ti
 constants are inlined by Next when it builds, so a build carries them and nothing reads them
 later: `NODE_ENV` (`whatsNew/notes.ts:SHOW_UNRELEASED`) and `NEXT_PUBLIC_RELEASE_BUILD`
 (`platform/buildChannel.ts:RELEASE_BUILD`, `1` only in the Release workflow, so a feature
-built but not shipped can hide itself in a release and nowhere else). New on-page chrome
-needs `data-print-hide`, or it appears in the PDF.
+built but not shipped can hide itself in a release and nowhere else: Encrypted cloud, the
+studio review, the troubleshooting export and the trial kit do; the AI doors stopped doing so
+at 1.0.0, k-0859). New on-page chrome needs `data-print-hide`, or it appears in the PDF.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every PR and push to
 `main`. A `v*` tag runs `release.yml`, which builds the three desktop targets into one
@@ -4300,7 +4302,7 @@ releases vendor it per target with `scripts/fetch-onnxruntime.mjs` → `ORT_LIB_
 local builds fall back to `ort`'s `download-binaries` (same file and hash). The Windows
 archive carries DirectML: `build.rs` links its system libraries and delay-loads their DLLs.
 
-**Your AI app (local MCP, k-0759; develop builds only, `src/mcp/flag.ts:MCP_ENABLED`).** The
+**Your AI app (local MCP, k-0759; on in every build at 1.0.0 if the Mac beta check passes, k-0859; one switch, `src/mcp/flag.ts:MCP_ENABLED`).** The
 teacher's own AI app (Claude Desktop or Code, Antigravity, Codex) launches this binary with
 `--mcp` (`src-tauri/src/main.rs`, before Tauri starts): `mcp/bridge.rs` speaks MCP over stdio and
 carries each tool call to the running window over a Unix socket in a 0700 folder under app data

@@ -28,7 +28,7 @@ import { chromium } from 'playwright-core';
  * editor follows `/ai/credits`. Mac (1440) in English and 中文, iPad (1024), Split View (678) and
  * iPhone (390), touch. Shots to --out.
  *
- *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0812/shots] [--port=3806] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0812/shots] [--port=3806] [--only=mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh]
  */
 
 const args = process.argv.slice(2);
@@ -36,7 +36,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/k-0812/shots');
 const PORT = opt('port', '3806');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -136,8 +136,11 @@ const DEVICES = {
   mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
   zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
   ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
+  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
+  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
   split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
+  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
 };
 const WORDS = {
   en: { draft: 'Draft this question…', grounded: 'Grounded in your notes (3)', on: 'Your teaching notes on DSEcon Mentor guide', desk: 'works in the desktop app only', toggle: 'Use my notes', send: 'Draft' },

@@ -37,9 +37,10 @@ configure({ mock: `http://localhost:${MOCK_PORT}`, bank: BANK });
 
 const VIEWS = [
   { key: 'mac', viewport: { width: 1440, height: 900 } },
+  { key: 'ipad-1180', viewport: { width: 1180, height: 820 } },
   { key: 'ipad', viewport: { width: 820, height: 1180 } },
   { key: 'ipad-split', viewport: { width: 678, height: 820 } },
-  { key: 'iphone', viewport: { width: 390, height: 844 }, phone: true },
+  { key: 'iphone', viewport: { width: 393, height: 852 }, phone: true },
 ];
 const TOUCH = 44;
 
@@ -54,7 +55,7 @@ async function openPicker(page) {
   await page.waitForTimeout(800);
   const tab = page.locator('[data-sidebar-tab="write"]');
   if (!(await tab.isVisible())) {
-    const toggle = page.locator('[data-sidebar-toggle], [data-inspector-toggle], button[aria-controls="inspector"]').first();
+    const toggle = page.locator('[data-side-panel-place="strip"] > div > button').first();
     if (await toggle.count()) await toggle.click();
   }
   await tab.click();

@@ -81,6 +81,8 @@ that version has no section or **Unreleased** still has entries.
 
 ```bash
 npm run typecheck && npm run test:full   # the full lane (isolated, every table whole) is the release gate
+npm run build                            # the web build, with its bundle check
+node scripts/release-leak-check.mjs --build --browser   # the release-flag build: no cloud code, the AI showing (below)
 npm version patch                    # or: minor | major
 git push --follow-tags origin HEAD:main
 ```
@@ -97,13 +99,37 @@ gh release edit vX.Y.Z --draft=false --latest --notes-file /tmp/notes.md
 "Release" means the whole sequence including this step; a release instruction is
 already the sign-off on the version.
 
-**What a release hides.** (A plain build made from `main` hides the own-key ✦ AI too: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, read as `buildChannel.ts:MAIN_BUILD`, k-0666.) The rules-only checks stay (k-0693): the toolbar's door reads **Check** and lists only `assist/paused.ts:RELEASE_VERBS` (the EDB term check), and the import review keeps Check import without its ✦ AI row. The Release workflow builds with `NEXT_PUBLIC_RELEASE_BUILD=1`
-(`src/platform/buildChannel.ts`), and nothing else sets it: a feature that is built and on
-`develop` but not shipped hides itself in that build and shows in every other one (`npm run
-dev`, CI, a desktop preview). Today that is the Question studio (k-0499): the release has no
-Library row for it, and its CHANGELOG line is held back (`docs/design/question-studio.md` §
-The trial switch). Nothing to flip at release time; to ship the studio, follow that section
-before tagging.
+**What a release hides.** Since 1.0.0 (k-0859) the AI ships in every build: the own-key ✦ AI
+(`platform/ownKeyAi.ts:OWN_KEY_AI_ENABLED`), Recreate / Make diagrams / Draw from the answer
+(`diagramRecreate/available.ts:RECREATE_AVAILABLE`), the Question studio
+(`questionStudio/trial.ts:studioDefaultOn`) and Your AI app (`mcp/flag.ts:MCP_ENABLED`) are `true`, and with
+them Settings → AI (the DSEcon Mentor sign-in and credits, your own key), which a release did not have before.
+What still hides itself is built and on `develop` but not shipped, and only the Release workflow's
+`NEXT_PUBLIC_RELEASE_BUILD=1` (`src/platform/buildChannel.ts:RELEASE_BUILD`) or a plain build made from `main`
+(`MAIN_BUILD`: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, k-0666) turns it off:
+
+- **Encrypted cloud** (`encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`): off, and `next.config.ts` also
+  swaps its two entry points for an empty stub, so none of its code is in the bundle (u-y26t: not in 1.0.0).
+- **The studio's review tools and Export for review** (`components/studio/review/available.ts`) and
+  **Export for troubleshooting** (`devReport/available.ts`): develop builds on the desktop only.
+- **The Question studio trial kit** and its Trial label (`questionStudio/trial.ts:trialKitAvailable`): the
+  maker's tool, never in front of teachers.
+- **Three verbs stay paused in every build** (`assist/paused.ts:PAUSED_VERBS`: Write answers, Create from
+  source, Check quality) until their AI is good enough; remove an id to bring one back.
+
+To hide the AI again, set the four constants back to `!RELEASE_BUILD && !MAIN_BUILD` (the tests that pin
+them are named in `docs/STATUS.md`).
+
+**The leak check** (`scripts/release-leak-check.mjs`). A release is checked on the build teachers get, not on
+`develop`'s: `--build` builds with the Release workflow's flags (`NEXT_PUBLIC_RELEASE_BUILD=1`, no
+`NEXT_PUBLIC_MENTOR_ORIGIN`), and the check fails if any Encrypted cloud *code* (its error codes, server
+paths, key-function and format names) is in `out/`. It looks for code, not words: every catalogue, the cloud's
+and the trial kit's included, stays in every bundle, and a runtime switch hides the screens. So `--browser`
+opens the built app in Chrome with every outside request refused and looks at what a teacher sees: the
+Library lists the Question studio, Settings → AI offers the sign-in, no Settings tab says Encrypted cloud,
+trial kit or Development tools, and a worksheet's toolbar has the AI door. `--expect-leaks` is the check's own
+proof: run on a plain `npm run build` it must *find* the cloud code and the develop-only screens, or the check
+cannot see them. Exit 0 = clean.
 
 ### Beta
 

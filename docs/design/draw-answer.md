@@ -25,19 +25,15 @@ schema change.
 | 6a | Blank axes later | Not built (studio scene maker, `placement: 'answer'`) |
 | 7a | Mentor credits, where the studio is shown, one switch | The app's AI door (`createRunDeps`, as the studio), feature `diagram.answer`; doors and dialog read `useStudioTrial()` |
 
-## Hidden before launch (u-myrs)
+## Hidden before launch (u-myrs), shipped with 1.0.0 (k-0859)
 
-Develop builds only: `useStudioTrial()` is off by default in a release build
-(`platform/buildChannel.ts:RELEASE_BUILD`). In a release build there is no door, no dialog, no
-⌘K entry and no ✦ menu verb. Test: `src/components/diagramAnswer/drawAnswer.test.tsx`.
+Until 1.0.0 it was develop builds only: `useStudioTrial()` was off by default in a release build
+(`platform/buildChannel.ts:RELEASE_BUILD`). It follows the Question studio's switch, which is now on in every
+build, so a release has the doors. With the switch off there is no door, no dialog, no ⌘K entry and no ✦ menu
+verb. Test: `src/components/diagramAnswer/drawAnswer.test.tsx`.
 
-Draft CHANGELOG line, to add when it ships (it stays out of `CHANGELOG.md` until then, as the
-studio's does):
-
-```
-- **✦ Draw the answer on the diagram**: from a part's answer and marking points, the AI proposes the answer drawing (shifts, the new equilibrium, price lines, shaded areas, brackets) in red on the question's diagram. You tick the steps you want and accept; the Student version never shows it.
-<!-- zh: **✦ 按答案繪圖**：AI 按小題的答案及評分要點，在題目的圖表上以紅色建議答案繪圖（曲線移動、新均衡點、價格線、陰影面積、括號）。你勾選需要的步驟後接受即可；學生版不會顯示。 -->
-```
+The CHANGELOG line was held out of `CHANGELOG.md` until it shipped (as the studio's). **It is in `CHANGELOG.md`
+now** (k-0859, "✦ Draw from the answer", with its 繁體中文), under Unreleased → Added.
 
 ## Checks (all code, before the teacher sees anything)
 
