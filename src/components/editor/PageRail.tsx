@@ -7,6 +7,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { ChevronRightIcon, TrashIcon } from '@/components/ui/icons';
 import { useModalLayer } from '@/components/ui/modalLayer';
 import { PageThumb } from './PageThumb';
+import { watchPreview } from './railWatch';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { PAGE_RAIL_MESSAGES } from './shell.messages';
 
@@ -127,19 +128,8 @@ export function PageRail({
   useEffect(() => {
     const root = document.getElementById('print-root');
     if (!root) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setRevision((r) => r + 1), THUMB_SETTLE_MS);
-    });
-    observer.observe(root, { subtree: true, childList: true, characterData: true });
-    // Clone once on mount too — the preview may already be settled when the rail
-    // appears, in which case no mutation is coming to trigger the first paint.
-    timer = setTimeout(() => setRevision((r) => r + 1), THUMB_SETTLE_MS);
-    return () => {
-      observer.disconnect();
-      clearTimeout(timer);
-    };
+    // Attributes too (`RAIL_WATCH`, k-0845): a restyle in place adds no node.
+    return watchPreview(root, THUMB_SETTLE_MS, () => setRevision((r) => r + 1));
   }, []);
 
   // Scroll the real sheet into view. The preview owns the scroll container, so this

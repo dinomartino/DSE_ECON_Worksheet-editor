@@ -231,9 +231,8 @@ try {
       same(await asked([...MC.slice(1), S2]), [...MC.slice(1).map(() => '36pt'), '12pt']),
       JSON.stringify(await asked([...MC.slice(1), S2])),
     );
-    // Counted after this first change: a sheet's thumbnail in the page rail does not refresh on a
-    // second change in one session (seen on develop before k-0835 too, Between 2 then 3: none of
-    // the new gaps reach the rail), so a count after the long number would measure that, not this.
+    // Counted after this first change and again after the second: before k-0845 a sheet's
+    // thumbnail did not refresh on a restyle in place, so the second change never reached the rail.
     const askedCount = IDS.filter((id) => g[id]?.asked === '36pt').length;
     check(`[${tag}] … and the page rail’s thumbnails carry the same ${askedCount} gaps`, (await railCarriers('36pt')) === askedCount, String(await railCarriers('36pt')));
     await longSelect(dialog).selectOption({ label: w.lines(3) });
@@ -243,6 +242,8 @@ try {
     await settle();
 
     g = await gaps();
+    const longCount = IDS.filter((id) => g[id]?.asked === '36pt').length;
+    check(`[${tag}] … and after the second change the rail carries all ${longCount} gaps (k-0845)`, (await railCarriers('36pt')) === longCount, String(await railCarriers('36pt')));
     check(
       `[${tag}] … and long 3 lines too: MC under MC and structured under structured widen to 36pt`,
       same(await asked([...MC.slice(1), S2]), [...MC.slice(1), S2].map(() => '36pt')),

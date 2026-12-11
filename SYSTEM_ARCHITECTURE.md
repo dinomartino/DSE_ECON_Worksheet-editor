@@ -3011,8 +3011,11 @@ zones, and the band is entered by double-click, as Word's header is).
 **The page rail shows real pages** (`editor/PageThumb.tsx`): each card is a scaled
 **clone of the rendered sheet** from `#print-root` (no third render pass), inert
 (`cloneNode`, `aria-hidden`). Editing chrome is stripped; selection found by
-`aria-current`. Refresh ~200ms after the DOM settles via `MutationObserver`. 152px wide
-(at 104px a band's zones read as one clump).
+`aria-current`. Refresh ~200ms after the DOM settles via `MutationObserver`
+(`editor/railWatch.ts:RAIL_WATCH`), which must include **attributes**: a restyle in place
+(Between 2 → 3 lines rewrites a gap carrier's `margin-top`) adds no node and no text, and
+without it the cards stayed one change behind (k-0845). 152px wide (at 104px a band's
+zones read as one clump).
 
 ### Layout rules
 
