@@ -15,6 +15,13 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Long questions sorted by the Past paper bank's LQ topics everywhere.** My questions (on its **LQ** side) and
+  the **題庫** now group, filter and name your own long questions by the same topics as the Past paper bank's long
+  questions (Tax, Government Intervention, Balance sheet…), not the MC topics. **✦ Tag topics** fits each long
+  question to one of them, with at most one more, and keeps the syllabus codes underneath. Long questions you
+  tagged before open as they were and are filed under the matching topic where their codes tell it; nothing
+  changes in a paper until you save new topics.
+  <!-- zh: **長題目到處都按歷屆試題庫的 LQ 課題分類。** 「我的題目」（**LQ** 一邊）及 **題庫** 現在按歷屆試題庫長題目的課題（稅項、政府干預、資產負債表……）把你自己的長題目分組、篩選及命名，不再用 MC 課題。**✦ 標記課題** 會把每條長題目配對到其中一個課題，最多再加一個，並保留課程代號。以前標記過的長題目照樣打開，如課程代號能判斷，便歸入相應課題；在你儲存新課題之前，試卷內容不會改變。 -->
 - **Pick an LQ or a question from this paper as the AI's reference.** In **Draft this question** in the **✦ Write**
   tab, **Add a reference** now has an **MC | LQ** switch, so a long question from the Past paper bank or from My
   questions can be the one the AI follows, with its parts, marks and marking scheme. A third side, **This paper**,

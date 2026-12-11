@@ -1,0 +1,265 @@
+{
+ "note": "Written by scripts/lq-topics-release.test.ts inside each release tag’s own checkout (k-0841). Never edit by hand.",
+ "releases": [
+  {
+   "tag": "v0.10.1",
+   "opens": true,
+   "readOnly": false,
+   "questions": 2,
+   "opened": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "afterSave": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "afterReopen": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "schemaVersion": 1
+  },
+  {
+   "tag": "v0.11.2",
+   "opens": true,
+   "readOnly": false,
+   "questions": 2,
+   "opened": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "afterSave": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "afterReopen": [
+    {
+     "tags": [
+      "DSE2090/P2/Q4",
+      "mock"
+     ],
+     "parts": [
+      {
+       "tags": [
+        "I.fiscal",
+        "@lq:tax"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "C.intervention"
+       ],
+       "subParts": []
+      },
+      {
+       "tags": [
+        "A.scarcity"
+       ],
+       "subParts": [
+        [
+         "A.scarcity",
+         "@mcq:opportunity-cost"
+        ],
+        null
+       ]
+      }
+     ]
+    },
+    {
+     "tags": [
+      "C.ped"
+     ],
+     "parts": []
+    }
+   ],
+   "schemaVersion": 1
+  }
+ ]
+}
