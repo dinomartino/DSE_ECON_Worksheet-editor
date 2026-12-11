@@ -3,7 +3,7 @@ import { resetNoticesForTest, useNoticeStore } from '@/store/notices';
 import type { SyncReport } from './run';
 import { resolveMessages } from '@/i18n/catalogue';
 import { SYNC_MESSAGES } from './messages';
-import { reasonText, syncNotices } from './syncNotices';
+import { isCloudReason, reasonText, syncNotices } from './syncNotices';
 
 const notices = () => useNoticeStore.getState().notices;
 
@@ -82,5 +82,22 @@ describe('syncNotices', () => {
     const zh = reasonText(resolveMessages(SYNC_MESSAGES, 'zh-HK'), 'no-marker');
     expect(zh).toContain('Econ Studio 資料夾');
     expect(zh).not.toContain('.json');
+  });
+
+  it('Encrypted cloud (k-0857) speaks of the cloud, never of a folder, and has words for each reason', () => {
+    const n = syncNotices();
+    n.onStatus({ state: 'unavailable', reason: 'signed_out' });
+    expect(notices()[0]).toMatchObject({
+      id: 'sync-unreachable',
+      body: "Can't reach Encrypted cloud. Your edits are kept on this computer and will be uploaded when it is back.",
+    });
+    expect(notices()[0].details?.[0]).toMatch(/Sign in again/);
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    const cloud = ['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock'];
+    const texts = cloud.map((reason) => reasonText(m, reason));
+    expect(new Set(texts).size).toBe(cloud.length);
+    expect(texts).not.toContain(m.reasonError);
+    expect(cloud.every(isCloudReason)).toBe(true);
+    expect(['root-missing', 'io', undefined].some(isCloudReason)).toBe(false);
   });
 });

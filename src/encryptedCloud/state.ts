@@ -111,8 +111,15 @@ export function memoryStateStore(initial: KeptState | null = null): VaultStateSt
   };
 }
 
-/** The app's store for a vault source: a file on desktop; nothing to keep elsewhere (desktop only). */
+const stores = new Map<string, VaultStateStore>();
+
+/** The app's store for a vault source: a file on desktop, one instance per source (desktop only). */
 export function createStateStore(sourceId: string): VaultStateStore {
   if (!isDesktop()) return memoryStateStore();
-  return fileStateStore(sourceId, syncBaseFile(`vault-index:${sourceId}`));
+  let store = stores.get(sourceId);
+  if (!store) {
+    store = fileStateStore(sourceId, syncBaseFile(`vault-index:${sourceId}`));
+    stores.set(sourceId, store);
+  }
+  return store;
 }

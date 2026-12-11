@@ -31,10 +31,32 @@ export function reasonText(m: SyncMessages, reason: string | undefined): string 
       return m.reasonNewerFormat;
     case 'io':
       return m.reasonIo;
+    case 'offline':
+      return m.cloudOffline;
+    case 'signed_out':
+      return m.cloudSignedOut;
+    case 'off':
+      return m.cloudOff;
+    case 'no_vault':
+      return m.cloudNoVault;
+    case 'server':
+      return m.cloudServer;
+    case 'busy':
+      return m.cloudBusy;
+    case 'quota':
+      return m.cloudQuota;
+    case 'untrusted':
+      return m.cloudUntrusted;
+    case 'relock':
+      return m.cloudRelock;
     default:
       return m.reasonError;
   }
 }
+
+/** Encrypted cloud's reasons (`encryptedCloud/source.ts`); a folder's never use these words. */
+const CLOUD_REASONS: ReadonlySet<string> = new Set(['offline', 'signed_out', 'off', 'no_vault', 'server', 'busy', 'quota', 'untrusted', 'relock']);
+export const isCloudReason = (reason: string | undefined): boolean => reason !== undefined && CLOUD_REASONS.has(reason);
 
 export interface SyncNotices {
   onStatus(status: SyncStatus): void;
@@ -53,7 +75,8 @@ export function syncNotices(openReview: () => void = () => useAppDialogs.getStat
         if (outage) return;
         outage = true;
         const text = m();
-        notify({ id: NOTICE_IDS.unreachable, tone: 'warning', body: text.unreachable, details: [reasonText(text, status.reason)] });
+        const body = isCloudReason(status.reason) ? text.unreachableCloud : text.unreachable;
+        notify({ id: NOTICE_IDS.unreachable, tone: 'warning', body, details: [reasonText(text, status.reason)] });
       } else if (status.state === 'idle' && status.lastReport?.status === 'ok' && outage) {
         outage = false;
         dismiss(NOTICE_IDS.unreachable);

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveMessages } from '@/i18n/catalogue';
 import { UiLanguageOverride } from '@/i18n/language';
 import type { CloudFolder } from '@/platform/library';
@@ -35,8 +35,25 @@ describe('Settings → Storage location', () => {
     await import('./index');
     expect(settingsSections({ desktop: false }).map((s) => s.id)).not.toContain('storage');
     const desktop = settingsSections({ desktop: true });
-    expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Sync folder', zh: '同步資料夾' } });
+    // A develop build names it for the three choices (Encrypted cloud, k-0857); the release half is below.
+    expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Storage', zh: '儲存位置' } });
     expect(typeof (await desktop.at(-1)!.load()).default).toBe('function');
+  });
+
+  it('a release build keeps it Sync folder: Encrypted cloud is not in 1.0.0 (u-y26t)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_RELEASE_BUILD', '1');
+    vi.resetModules();
+    try {
+      const fresh = await import('@/settings/sections');
+      await import('./index');
+      const desktop = fresh.settingsSections({ desktop: true });
+      expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Sync folder', zh: '同步資料夾' } });
+      const { ENCRYPTED_CLOUD_ENABLED } = await import('@/encryptedCloud/flag');
+      expect(ENCRYPTED_CLOUD_ENABLED).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it('with no folder: what a folder is for, and Choose a folder…', () => {

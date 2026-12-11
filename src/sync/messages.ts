@@ -70,4 +70,33 @@ export const SYNC_MESSAGES = defineMessages({
   },
   reasonIo: { en: 'The folder could not be read.', zh: '未能讀取資料夾。' },
   reasonError: { en: 'Something went wrong while syncing. It will try again.', zh: '同步時出現問題，稍後會再試。' },
+  // Encrypted cloud (k-0857, develop builds only): `encryptedCloud/source.ts` → CloudUnavailableReason.
+  unreachableCloud: {
+    en: "Can't reach Encrypted cloud. Your edits are kept on this computer and will be uploaded when it is back.",
+    zh: '無法連接「加密雲端」。你的修改已保留在這部電腦，恢復連接後會自動上載。',
+  },
+  cloudOffline: { en: 'This computer is offline, or DSEcon Mentor can’t be reached.', zh: '這部電腦未連接網絡，或無法連接 DSEcon Mentor。' },
+  cloudSignedOut: {
+    en: 'Your DSEcon Mentor sign-in for Encrypted cloud has ended. Sign in again in Settings → Storage. Your cloud storage password is not needed.',
+    zh: '你為「加密雲端」登入的 DSEcon Mentor 已結束。請在「設定 → 儲存位置」重新登入，不需要輸入雲端儲存密碼。',
+  },
+  cloudOff: { en: 'Encrypted cloud is not available on DSEcon Mentor right now.', zh: 'DSEcon Mentor 暫時未能提供「加密雲端」。' },
+  cloudNoVault: {
+    en: 'Your Encrypted cloud copy is no longer on DSEcon Mentor. Your papers here are safe.',
+    zh: '你的「加密雲端」副本已不在 DSEcon Mentor。這部電腦上的試卷安全無恙。',
+  },
+  cloudServer: { en: 'DSEcon Mentor had a problem. It will try again.', zh: 'DSEcon Mentor 出現問題，稍後會再試。' },
+  cloudBusy: { en: 'Too many requests for now. It will try again in a while.', zh: '暫時要求太多，稍後會再試。' },
+  cloudQuota: {
+    en: 'Your Encrypted cloud space is full. New edits stay on this computer.',
+    zh: '你的「加密雲端」空間已滿。新的修改會保留在這部電腦。',
+  },
+  cloudUntrusted: {
+    en: 'The cloud copy failed a safety check, so nothing was taken from it. Your papers here are safe.',
+    zh: '雲端副本未能通過安全檢查，所以沒有從中取用任何內容。這部電腦上的試卷安全無恙。',
+  },
+  cloudRelock: {
+    en: 'The Encrypted cloud key was changed on another computer. Type your cloud storage password again in Settings → Storage.',
+    zh: '「加密雲端」的金鑰已在另一部電腦更改。請在「設定 → 儲存位置」再次輸入雲端儲存密碼。',
+  },
 });
