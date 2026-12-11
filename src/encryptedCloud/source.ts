@@ -13,8 +13,9 @@ import { toHex } from '@/vault/bytes';
 import { VaultError } from '@/vault/errors';
 import { emptyIndexState, type IndexState } from '@/vault/index';
 import { sha256 } from '@/vault/kdf';
+import { peekGeneration } from '@/vault/object';
 import { VaultApiError, VaultNetworkError, type VaultApi } from './api';
-import { fromBase64, toBase64, type NextIndexInput, type PlainEntry, type VaultCore } from './core';
+import { fromBase64, toBase64, type AcceptOutput, type NextIndexInput, type PlainEntry, type VaultCore } from './core';
 import type { KeptState, VaultStateStore } from './state';
 
 /**
@@ -50,8 +51,8 @@ export interface EncryptedCloudOptions {
   api: VaultApi;
   core: VaultCore;
   state: VaultStateStore;
-  /** The base of this source: cleared when the state is missing (§ 8.7). */
-  base: Pick<BaseStore, 'clear'>;
+  /** The base of this source: cleared when the state is missing (§ 8.7); re-pointed after a key change. */
+  base: Pick<BaseStore, 'clear'> & Partial<Pick<BaseStore, 'load' | 'put'>>;
   /** This computer's name, for a new device id (below). */
   deviceName?: () => string;
   now?: () => number;
@@ -65,22 +66,56 @@ export interface CloudSnapshot {
   lastRefusal: string | null;
 }
 
+/** What the accepted index says, for Settings → Storage (k-0858). No key material. */
+export interface CloudAccepted {
+  revision: number;
+  generation: number;
+  deviceId: string;
+  entries: PlainEntry[];
+  devices: AcceptOutput['devices'];
+  wraps: AcceptOutput['wraps'];
+}
+
+export type RekeyOutcome =
+  | { status: 'done'; generation: number; revision: number; code: string | null }
+  /** A paper the cloud doesn't serve as the index says: nothing changed (a key change must carry every paper). */
+  | { status: 'unreadable'; key: string }
+  | { status: 'cancelled' }
+  /** Other computers kept committing; try again later. Nothing changed. */
+  | { status: 'busy' };
+
+export interface RekeyRun {
+  password: string;
+  withCode: boolean;
+  /** The `rekey` website confirmation (Mentor docs/VAULT.md § 4): its token, or null when the teacher didn't allow it. */
+  confirm(): Promise<string | null>;
+  progress?(done: number, total: number): void;
+}
+
 export interface EncryptedCloudSource extends SyncSource {
   snapshot(): CloudSnapshot | null;
   close(): void;
+  // ── k-0858: run inside the scheduler's `suspend` (manage.ts); failures throw ──
+  /** Reads Mentor's head and accepts it (§ 8.5). */
+  accepted(): Promise<CloudAccepted>;
+  /** An index commit that changes no paper: removed computers, new record hashes, or nothing (an "I moved" commit). */
+  commitChange(change: Omit<NextIndexInput, 'upserts' | 'tombstones'>): Promise<void>;
+  /** esv1 § 11.3: every paper and name re-sealed under a new VK, one switch-over on Mentor. */
+  rekey(run: RekeyRun): Promise<RekeyOutcome>;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_COMMIT_TRIES = 5;
 
-class Stop extends Error {
+export class Stop extends Error {
   constructor(readonly reason: CloudUnavailableReason) {
     super(reason);
+    this.name = 'CloudStop';
   }
 }
 
 /** Every failure → the reason the run stops for; a programming error stays an error. */
-function reasonOf(error: unknown): CloudUnavailableReason | null {
+export function reasonOf(error: unknown): CloudUnavailableReason | null {
   if (error instanceof Stop) return error.reason;
   if (error instanceof VaultNetworkError) return 'offline';
   if (error instanceof VaultApiError) {
@@ -113,6 +148,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
   let closed = false;
   /** A new device id was taken once this session (never loop on it). */
   let renewed = false;
+  let lastAccepted: AcceptOutput | null = null;
 
   let starting: Promise<void> | null = null;
   const start = () =>
@@ -151,6 +187,9 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
   /** esv1 § 8.5: fetch Mentor's head (and what the chain walk needs), have the core accept it. */
   async function refresh(): Promise<void> {
     await start();
+    // Unlocked again after a key change made elsewhere (k-0858): the same device id and state, a newer key.
+    const held = await core.status();
+    if (held.unlocked && held.generation && held.generation !== generation) generation = held.generation;
     const s = state();
     const head = await api.index();
     const link = head.revisions[head.revisions.length - 1];
@@ -164,6 +203,15 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       return;
     }
     const bytes = await download(link.url);
+    // A newer generation's index (a key change made on another computer, esv1 § 11.3 step 6): § 6.5
+    // checks its new object id before its generation, so the core would say `wrong_object`. The
+    // header's generation byte, unauthenticated, only decides that this computer asks for the new
+    // password, the same trust as Mentor's own `generation` field.
+    const headGeneration = peekGeneration(bytes);
+    if (headGeneration !== null && headGeneration > generation) {
+      lastRefusal = 'unknown_generation';
+      throw new Stop('relock');
+    }
     let intermediates: string[] | null = [];
     if (s.revision > 0 && link.revision > s.revision + 1) {
       const history = await api.index({ after: s.revision });
@@ -191,6 +239,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       await saveState(out.state, true);
       entries = new Map(out.entries.map((e) => [e.key, e]));
       devices = Object.values(out.devices).filter((d) => !d.removed).length;
+      lastAccepted = out;
       lastRefusal = null;
     } catch (error) {
       if (error instanceof VaultError && error.code === 'index_foreign_writer' && s.revision === 0 && !s.pending && !renewed) {
@@ -277,7 +326,156 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     await saveState(out.state, true);
     entries = new Map(out.entries.map((e) => [e.key, e]));
     devices = Object.values(out.devices).filter((d) => !d.removed).length;
+    lastAccepted = out;
     return 'ok';
+  }
+
+  const view = (): CloudAccepted => {
+    const out = lastAccepted ?? (() => { throw new Stop('server'); })();
+    return {
+      revision: out.revision,
+      generation: out.state.lastGeneration,
+      deviceId,
+      entries: out.entries,
+      devices: out.devices,
+      wraps: out.wraps,
+    };
+  };
+
+  /** esv1 § 11.3 (k-0858). Run while sync is held; the caller has refreshed nothing. */
+  async function rekey(run: RekeyRun): Promise<RekeyOutcome> {
+    await refresh();
+    if (!lastAccepted) throw new Stop('server');
+    const start = await core.beginRekey({ password: run.password, withCode: run.withCode });
+    let switched = false;
+    try {
+      /** Per key: the old object's SHA-256 it was read from, and its new upload. */
+      const done = new Map<string, { from: string; sha256: string; size: number; objectId: string; revision: number }>();
+      let confirmToken: string | null = null;
+      let confirms = 0;
+      for (let attempt = 0; attempt < MAX_COMMIT_TRIES; attempt++) {
+        // § 11.3 step 1: the fresh website confirmation before anything is uploaded. It lasts 10
+        // minutes; if the uploads outlast it, Mentor says `confirm_required` and it is asked once more.
+        if (confirmToken === null) {
+          confirmToken = await run.confirm();
+          confirms += 1;
+          if (confirmToken === null) return { status: 'cancelled' };
+        }
+        const live = [...(entries ?? new Map<string, PlainEntry>()).values()].filter((e) => !e.deleted);
+        for (const key of [...done.keys()]) if (!live.some((e) => e.key === key)) done.delete(key);
+        let count = live.filter((e) => done.get(e.key)?.from === e.sha256).length;
+        run.progress?.(count, live.length);
+        for (const entry of live) {
+          if (done.get(entry.key)?.from === entry.sha256) continue;
+          const bytes = await fetchChecked(entry);
+          if (!bytes) return { status: 'unreadable', key: entry.key };
+          let text: string;
+          try {
+            text = await core.openPaper(entry.key, toBase64(bytes));
+          } catch (error) {
+            if (error instanceof VaultError && reasonOf(error) !== 'relock') return { status: 'unreadable', key: entry.key };
+            throw error;
+          }
+          const sealed = await core.rekeySealPaper(entry.key, text);
+          const grant = await api.uploadGrant(sealed.objectId, sealed.size, start.generation);
+          await api.putBlob(grant, fromBase64(sealed.bytes));
+          done.set(entry.key, { from: entry.sha256, sha256: sealed.sha256, size: sealed.size, objectId: sealed.objectId, revision: grant.revision });
+          run.progress?.(++count, live.length);
+        }
+        const info = await api.getVault();
+        const names = await core.rekeyDeviceNames(info.devices.map((d) => ({ deviceId: d.deviceId, name: d.name })));
+        const papers = live.map((e) => {
+          const d = done.get(e.key)!;
+          return { key: e.key, sha256: d.sha256, size: d.size };
+        });
+        const index = await core.rekeySealIndex({ papers });
+        const indexGrant = await api.uploadGrant(index.objectId, index.size, start.generation);
+        await api.putBlob(indexGrant, fromBase64(index.bytes));
+        const s = state();
+        // § 8.3 step 4: durable before the swap, so a crash after it is recognised (rule 7).
+        await saveState({ ...s, pending: { revision: index.revision, sha256: index.sha256 } }, false);
+        let landed: { generation: number; indexRevision: number };
+        try {
+          landed = await api.rekey(
+            {
+              generation: start.generation,
+              expectRevision: s.revision,
+              indexObjectId: index.objectId,
+              index: { revision: indexGrant.revision },
+              objects: live.map((e) => ({ objectId: done.get(e.key)!.objectId, revision: done.get(e.key)!.revision })),
+              proofKey: start.proofKey,
+              passwordWrap: start.passwordWrap,
+              passwordProof: start.passwordProof,
+              codeWrap: start.codeWrap,
+              codeProof: start.codeProof,
+              devices: names,
+              deviceId,
+            },
+            confirmToken,
+          );
+        } catch (error) {
+          if (error instanceof VaultApiError && error.status === 409 && error.code === 'conflict') {
+            // Another computer committed first: read it, re-seal what changed, try again.
+            await saveState({ ...state(), pending: null }, false);
+            await refresh();
+            continue;
+          }
+          if (error instanceof VaultApiError && error.code === 'confirm_required' && confirms < 2) {
+            // The confirmation ran out while the papers uploaded (10 minutes): ask once more.
+            await saveState({ ...state(), pending: null }, false);
+            confirmToken = null;
+            continue;
+          }
+          if (error instanceof VaultApiError && error.code === 'upload_missing') {
+            await saveState({ ...state(), pending: null }, false);
+            done.clear();
+            continue;
+          }
+          // Outcome unknown (the answer was lost). If Mentor's head is exactly the index this computer
+          // sealed, the switch-over happened: take it, or the new backup code would never be shown.
+          const head = await api.index().catch(() => null);
+          const top = head?.revisions[head.revisions.length - 1];
+          const got = top ? await api.getBlob(top.url).catch(() => null) : null;
+          if (!top || !got || toHex(await sha256(got)) !== index.sha256) throw error; // The pending commit stays.
+          landed = { generation: start.generation, indexRevision: top.revision };
+        }
+        // Mentor switched over: the new key is this computer's from here on.
+        await core.commitRekey();
+        switched = true;
+        generation = start.generation;
+        const out = await core.acceptIndex({
+          state: state(),
+          bytes: index.bytes,
+          serverRevision: landed.indexRevision,
+          intermediates: [],
+          daysSinceLastAccept: 0,
+          pendingObject: index.bytes,
+        });
+        await saveState(out.state, true);
+        entries = new Map(out.entries.map((e) => [e.key, e]));
+        devices = Object.values(out.devices).filter((d) => !d.removed).length;
+        lastAccepted = out;
+        await repointBase(new Map([...done.values()].map((d) => [d.from, d.sha256])));
+        return { status: 'done', generation: start.generation, revision: out.revision, code: start.code };
+      }
+      return { status: 'busy' };
+    } finally {
+      if (!switched) await core.cancelRekey().catch(() => undefined);
+    }
+  }
+
+  /**
+   * After a key change every paper has a new object, so a new revision: the base would read that
+   * as "changed in the cloud" and make a conflict copy of any paper edited meanwhile. The content is
+   * the same, so the base moves to the new revisions.
+   */
+  async function repointBase(map: Map<string, string>): Promise<void> {
+    const { load, put } = options.base;
+    if (!load || !put) return;
+    for (const entry of (await load.call(options.base)).values()) {
+      const next = map.get(entry.revision);
+      if (next) await put.call(options.base, { ...entry, revision: next });
+    }
   }
 
   const stem = (key: string) => classifyKey(key)?.stem;
@@ -382,6 +580,21 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       // No hint channel: the scheduler's rescan reads the index; the cursor is the revision held.
       return { status: 'ok', keys: [], cursor: String(kept?.state.revision ?? 0) };
     },
+
+    async accepted() {
+      await refresh();
+      return view();
+    },
+
+    async commitChange(change) {
+      await refresh();
+      for (let attempt = 0; attempt < MAX_COMMIT_TRIES; attempt++) {
+        if ((await commit({ upserts: [], tombstones: [], ...change }, [])) === 'ok') return;
+      }
+      throw new Stop('busy');
+    },
+
+    rekey,
 
     snapshot() {
       if (!kept || !entries) return null;

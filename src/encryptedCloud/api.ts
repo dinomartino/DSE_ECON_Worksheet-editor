@@ -10,7 +10,7 @@ import type { NetFetch, NetResponse } from './net';
  * A spent or expired nonce (`proof_nonce`) is replaced once and the request sent again.
  */
 
-export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish';
+export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish' | 'rekey';
 
 export interface VaultTries {
   hour: number;
@@ -51,6 +51,22 @@ export interface VaultInfo {
   locked: boolean;
   usage: { bytes: number; quotaBytes: number | null; objects: number };
   devices: { deviceId: string; name: string; generation: number; lastSeenAt: string; removed: boolean }[];
+}
+
+/** The switch-over of a full key change (Mentor `POST /vault/rekey`, docs/VAULT.md § 12; esv1 § 11.3). */
+export interface RekeyBody {
+  generation: number;
+  expectRevision: number;
+  indexObjectId: string;
+  index: { revision: number };
+  objects: { objectId: string; revision: number }[];
+  proofKey: string;
+  passwordWrap: string;
+  passwordProof: string;
+  codeWrap: string | null;
+  codeProof: string | null;
+  devices: { deviceId: string; name: string }[];
+  deviceId: string | null;
 }
 
 export interface UnlockInfoResponse {
@@ -125,6 +141,19 @@ export interface VaultApi {
   index(query?: { after?: number; revision?: number }): Promise<IndexList>;
   objectLink(objectId: string): Promise<{ revision: number; size: number; url: string }>;
   deleteObject(objectId: string): Promise<void>;
+  // k-0858
+  /** PUT /vault/password: with `currentProof` (Change) or a `forgot_password` confirmation (Forgot). */
+  setPassword(body: { passwordWrap: string; passwordProof: string; currentProof?: string }, confirm?: string): Promise<void>;
+  setCode(body: { codeWrap: string; codeProof: string }): Promise<void>;
+  deleteCode(): Promise<void>;
+  /** POST /vault/unlock/code: the code wrap for a right code proof (same tries as the password). */
+  unlockCode(proof: string, confirm?: string): Promise<{ wrap: string; generation: number }>;
+  /** POST /vault/records: the exact current records, for a computer holding the key. */
+  records(): Promise<{ passwordWrap: string; codeWrap: string | null }>;
+  removeDevice(deviceId: string): Promise<void>;
+  /** DELETE /vault (Start over): the `delete` confirmation; the proof key only when this computer has it. */
+  deleteVault(confirm: string, withProof: boolean): Promise<void>;
+  rekey(body: RekeyBody, confirm: string): Promise<{ generation: number; indexRevision: number }>;
   /** PUT sealed bytes to a presigned URL with the grant's headers. */
   putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
@@ -269,6 +298,39 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     },
     async deleteObject(objectId) {
       await call('DELETE', `/vault/objects/${objectId}`, { proof: true });
+    },
+    async setPassword(body, confirm) {
+      await call('PUT', '/vault/password', { body, proof: true, ...(confirm ? { confirm } : {}) });
+    },
+    async setCode(body) {
+      await call('PUT', '/vault/code', { body, proof: true });
+    },
+    async deleteCode() {
+      await call('DELETE', '/vault/code', { proof: true });
+    },
+    async unlockCode(proof, confirm) {
+      const b = await call('POST', '/vault/unlock/code', { body: { proof }, ...(confirm ? { confirm } : {}) });
+      if (typeof b.wrap !== 'string' || typeof b.generation !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return { wrap: b.wrap, generation: b.generation };
+    },
+    async records() {
+      const b = await call('POST', '/vault/records', { body: {}, proof: true });
+      if (typeof b.passwordWrap !== 'string' || (b.codeWrap !== null && typeof b.codeWrap !== 'string')) {
+        throw new VaultApiError(500, 'bad_answer');
+      }
+      return { passwordWrap: b.passwordWrap, codeWrap: b.codeWrap as string | null };
+    },
+    async removeDevice(deviceId) {
+      await call('DELETE', `/vault/devices/${deviceId}`, { proof: true });
+    },
+    async deleteVault(confirm, withProof) {
+      await call('DELETE', '/vault', { confirm, proof: withProof });
+      nonce = null;
+    },
+    async rekey(body, confirm) {
+      const b = await call('POST', '/vault/rekey', { body, proof: true, confirm });
+      if (typeof b.generation !== 'number' || typeof b.indexRevision !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return { generation: b.generation, indexRevision: b.indexRevision };
     },
     async putBlob(grant, bytes) {
       const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes });

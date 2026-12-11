@@ -23,6 +23,7 @@ interface Revision {
 }
 
 interface StoredObject {
+  generation: number;
   revisions: Map<number, Revision>;
   current: number | null;
   last: number;
@@ -36,10 +37,12 @@ interface Vault {
   proofKey: Uint8Array<ArrayBuffer>;
   passwordWrap: string;
   passwordProof: string;
-  devices: Map<string, { name: string; removed: boolean }>;
+  codeWrap: string | null;
+  codeProof: string | null;
+  devices: Map<string, { name: string; removed: boolean; generation: number }>;
   indexRevision: number;
-  /** label → upload revision of the index object */
-  history: Map<number, number>;
+  /** label → the index object (its id changes with a key change) and its upload revision */
+  history: Map<number, { objectId: string; upload: number }>;
   wrongTries: number;
 }
 
@@ -65,7 +68,19 @@ export interface FakeVaultServer {
   offline: boolean;
   /** The next commit answers 409 conflict as if another computer had just committed. */
   failNextCommit(): void;
-  vault(): { indexRevision: number; devices: number; objects: number; wrongTries: number } | null;
+  vault(): {
+    indexRevision: number;
+    devices: number;
+    objects: number;
+    wrongTries: number;
+    generation: number;
+    hasCode: boolean;
+    passwordWrap: string;
+    removed: string[];
+    deleted: boolean;
+  } | null;
+  /** Mentor's current records, for a test to swap one (a hostile or restored server). */
+  setRecords(records: { passwordWrap?: string; codeWrap?: string | null }): void;
   /** Every request seen: method + route (no query), for asserting what left the computer. */
   log: string[];
 }
@@ -94,6 +109,7 @@ export function fakeVaultServer(): FakeVaultServer {
   const withheld = new Set<string>();
   const corrupted = new Map<string, Uint8Array<ArrayBuffer>>();
   let vault: Vault | null = null;
+  let deletedVault = false;
   let nonceCounter = 0;
   let failCommit = false;
   const log: string[] = [];
@@ -111,14 +127,14 @@ export function fakeVaultServer(): FakeVaultServer {
     indexObjectId: v.indexObjectId,
     indexRevision: v.indexRevision,
     kdf: kdfOf(v.passwordWrap),
-    hasCode: false,
+    hasCode: v.codeWrap !== null,
     locked: false,
     createdAt: new Date(0).toISOString(),
     usage: { bytes: 0, quotaBytes: 1 << 30, objects: objects.size },
     devices: [...v.devices].map(([deviceId, d]) => ({
       deviceId,
       name: d.name,
-      generation: v.generation,
+      generation: d.generation,
       createdAt: new Date(0).toISOString(),
       lastSeenAt: new Date(0).toISOString(),
       removed: d.removed,
@@ -154,19 +170,32 @@ export function fakeVaultServer(): FakeVaultServer {
     return null;
   };
 
-  const objectOf = (id: string): StoredObject => {
+  const objectOf = (id: string, generation: number): StoredObject => {
     let o = objects.get(id);
     if (!o) {
-      o = { revisions: new Map(), current: null, last: 0, deleted: false };
+      o = { generation, revisions: new Map(), current: null, last: 0, deleted: false };
       objects.set(id, o);
     }
     return o;
   };
 
   const indexLink = (label: number) => {
-    const upload = vault!.history.get(label)!;
-    const rev = objects.get(vault!.indexObjectId)!.revisions.get(upload)!;
-    return { revision: label, upload, size: rev.size, url: `${R2}/${vault!.indexObjectId}/${upload}`, expiresAt: '' };
+    const { objectId, upload } = vault!.history.get(label)!;
+    const rev = objects.get(objectId)!.revisions.get(upload)!;
+    return { revision: label, upload, size: rev.size, url: `${R2}/${objectId}/${upload}`, expiresAt: '' };
+  };
+
+  /** Mentor's check of an upload list before a swap (docs/VAULT.md § 6). */
+  const checkUploads = (all: { objectId: string; revision: number }[], generation: number, indexObjectId: string) => {
+    for (const o of all) {
+      const so = objects.get(o.objectId);
+      const r = so?.revisions.get(o.revision);
+      if (!so || !r || !r.bytes) return err(409, 'upload_missing', { objectId: o.objectId, revision: o.revision });
+      if (r.bytes.length !== r.size) return err(409, 'size_mismatch', { objectId: o.objectId, revision: o.revision });
+      if (so.generation !== generation) return err(409, 'generation_mismatch', { generation: vault!.generation });
+      if (r.committed && o.objectId === indexObjectId) return err(409, 'stale_revision');
+    }
+    return null;
   };
 
   async function handleApi(method: string, path: string, query: URLSearchParams, req: NetRequest): Promise<NetResponse> {
@@ -197,7 +226,9 @@ export function fakeVaultServer(): FakeVaultServer {
         proofKey: fromHex(String(body.proofKey)),
         passwordWrap: String(body.passwordWrap),
         passwordProof: String(body.passwordProof),
-        devices: new Map(device ? [[device.deviceId, { name: device.name, removed: false }]] : []),
+        codeWrap: null,
+        codeProof: null,
+        devices: new Map(device ? [[device.deviceId, { name: device.name, removed: false, generation: 1 }]] : []),
         indexRevision: 0,
         history: new Map(),
         wrongTries: 0,
@@ -210,7 +241,7 @@ export function fakeVaultServer(): FakeVaultServer {
         vaultId: vault.vaultId,
         generation: vault.generation,
         kdf: kdfOf(vault.passwordWrap),
-        hasCode: false,
+        hasCode: vault.codeWrap !== null,
         triesLeft: { hour: Math.max(0, 5 - vault.wrongTries), day: Math.max(0, 20 - vault.wrongTries) },
         locked: false,
       });
@@ -224,11 +255,125 @@ export function fakeVaultServer(): FakeVaultServer {
       vault.wrongTries = 0;
       return response(200, { wrap: vault.passwordWrap, generation: vault.generation });
     }
+    if (method === 'POST' && path === '/vault/unlock/code') {
+      if (vault.wrongTries >= 5) return err(429, 'rate_limited', { triesLeft: { hour: 0, day: 15 } });
+      if (vault.codeWrap === null) return err(404, 'no_code');
+      if (body.proof !== vault.codeProof) {
+        vault.wrongTries += 1;
+        return err(403, 'wrong_proof', { triesLeft: { hour: 5 - vault.wrongTries, day: 20 - vault.wrongTries } });
+      }
+      vault.wrongTries = 0;
+      return response(200, { wrap: vault.codeWrap, generation: vault.generation });
+    }
     if (method === 'POST' && path === '/vault/devices') {
       const refused = await checkProof(req, method, pathAndQuery);
       if (refused) return refused;
-      vault.devices.set(String(body.deviceId), { name: String(body.name), removed: false });
+      const id = String(body.deviceId);
+      if (vault.devices.get(id)?.removed) return err(409, 'device_removed');
+      vault.devices.set(id, { name: String(body.name), removed: false, generation: vault.generation });
       return changing();
+    }
+    const device = /^\/vault\/devices\/([0-9a-f]{32})$/.exec(path);
+    if (method === 'DELETE' && device) {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      const d = vault.devices.get(device[1]);
+      if (!d) return err(404, 'not_found');
+      d.removed = true;
+      return changing();
+    }
+    if (method === 'PUT' && path === '/vault/password') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      if (body.currentProof !== undefined) {
+        if (body.currentProof !== vault.passwordProof) return err(403, 'wrong_proof');
+      } else {
+        const no = spendConfirm(req, 'forgot_password');
+        if (no) return no;
+      }
+      if (kdfOf(String(body.passwordWrap)).salt === kdfOf(vault.passwordWrap).salt) return err(422, 'salt_reused');
+      vault.passwordWrap = String(body.passwordWrap);
+      vault.passwordProof = String(body.passwordProof);
+      return changing();
+    }
+    if (method === 'PUT' && path === '/vault/code') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      vault.codeWrap = String(body.codeWrap);
+      vault.codeProof = String(body.codeProof);
+      return changing();
+    }
+    if (method === 'DELETE' && path === '/vault/code') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      vault.codeWrap = null;
+      vault.codeProof = null;
+      return changing();
+    }
+    if (method === 'POST' && path === '/vault/records') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      return changing({ passwordWrap: vault.passwordWrap, codeWrap: vault.codeWrap });
+    }
+    if (method === 'DELETE' && path === '/vault') {
+      if (req.headers['x-vault-proof']) {
+        const refused = await checkProof(req, method, pathAndQuery);
+        if (refused) return refused;
+      }
+      const no = spendConfirm(req, 'delete');
+      if (no) return no;
+      vault = null;
+      deletedVault = true;
+      objects.clear();
+      return response(200, { ok: true, purgeAfter: '' });
+    }
+    if (method === 'POST' && path === '/vault/rekey') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      const generation = Number(body.generation);
+      if (generation !== vault.generation + 1) return err(409, 'generation_mismatch', { generation: vault.generation });
+      const expect = Number(body.expectRevision);
+      const newIndex = String(body.indexObjectId);
+      const indexUpload = Number((body.index as { revision: number }).revision);
+      const listed = (body.objects as { objectId: string; revision: number }[]) ?? [];
+      if (!req.headers['x-vault-confirm']) return err(403, 'confirm_required', { action: 'rekey' });
+      const all = [{ objectId: newIndex, revision: indexUpload }, ...listed];
+      const bad = checkUploads(all, generation, newIndex);
+      if (bad) return bad;
+      if (failCommit) {
+        failCommit = false;
+        return err(409, 'conflict', { indexRevision: vault.indexRevision });
+      }
+      if (expect !== vault.indexRevision) return err(409, 'conflict', { indexRevision: vault.indexRevision });
+      const devices = (body.devices as { deviceId: string; name: string }[]) ?? [];
+      if (devices.some((d) => !vault!.devices.has(d.deviceId))) return err(422, 'unknown_device', { field: 'devices' });
+      const no = spendConfirm(req, 'rekey');
+      if (no) return no;
+      for (const o of objects.values()) if (o.generation < generation) o.deleted = true;
+      for (const o of all) {
+        const so = objects.get(o.objectId)!;
+        so.revisions.get(o.revision)!.committed = true;
+        so.current = o.revision;
+        so.deleted = false;
+      }
+      const label = expect + 1;
+      vault.generation = generation;
+      vault.proofKey = fromHex(String(body.proofKey));
+      vault.passwordWrap = String(body.passwordWrap);
+      vault.passwordProof = String(body.passwordProof);
+      vault.codeWrap = (body.codeWrap as string | null) ?? null;
+      vault.codeProof = (body.codeProof as string | null) ?? null;
+      vault.indexObjectId = newIndex;
+      vault.indexRevision = label;
+      vault.history.set(label, { objectId: newIndex, upload: indexUpload });
+      vault.wrongTries = 0;
+      for (const d of devices) {
+        const row = vault.devices.get(d.deviceId)!;
+        row.name = d.name;
+        row.generation = generation;
+      }
+      nonces.clear();
+      return response(200, { ok: true, generation, indexRevision: label, nextNonce: newNonce() });
     }
     const upload = /^\/vault\/objects\/([0-9a-f]{64})\/upload$/.exec(path);
     if (method === 'POST' && upload) {
@@ -236,8 +381,10 @@ export function fakeVaultServer(): FakeVaultServer {
       if (refused) return refused;
       const size = Number(body.size);
       if (!Number.isInteger(size) || size < 233) return err(400, 'invalid_request', { field: 'size' });
-      if (body.generation !== vault.generation) return err(409, 'generation_mismatch');
-      const o = objectOf(upload[1]);
+      const g = Number(body.generation);
+      if (g !== vault.generation && g !== vault.generation + 1) return err(409, 'generation_mismatch', { generation: vault.generation });
+      const o = objectOf(upload[1], g);
+      if (o.generation !== g) return err(409, 'generation_mismatch', { generation: vault.generation });
       o.last += 1;
       o.revisions.set(o.last, { bytes: null, size, committed: false });
       return response(200, {
@@ -257,12 +404,8 @@ export function fakeVaultServer(): FakeVaultServer {
       const indexUpload = Number((body.index as { revision: number }).revision);
       const listed = (body.objects as { objectId: string; revision: number }[]) ?? [];
       const all = [{ objectId: vault.indexObjectId, revision: indexUpload }, ...listed];
-      for (const o of all) {
-        const r = objects.get(o.objectId)?.revisions.get(o.revision);
-        if (!r || !r.bytes) return err(409, 'upload_missing', { objectId: o.objectId, revision: o.revision });
-        if (r.bytes.length !== r.size) return err(409, 'size_mismatch', { objectId: o.objectId, revision: o.revision });
-        if (r.committed && o.objectId === vault.indexObjectId) return err(409, 'stale_revision');
-      }
+      const bad = checkUploads(all, vault.generation, vault.indexObjectId);
+      if (bad) return bad;
       if (failCommit) {
         failCommit = false;
         return err(409, 'conflict', { indexRevision: vault.indexRevision });
@@ -280,7 +423,7 @@ export function fakeVaultServer(): FakeVaultServer {
         so.deleted = false;
       }
       vault.indexRevision = label;
-      vault.history.set(label, indexUpload);
+      vault.history.set(label, { objectId: vault.indexObjectId, upload: indexUpload });
       return response(200, { indexRevision: label, nextNonce: newNonce() });
     }
     if (method === 'GET' && path === '/vault/index') {
@@ -369,16 +512,33 @@ export function fakeVaultServer(): FakeVaultServer {
       if (!vault || !vault.history.has(label)) throw new Error('no such label');
       vault.indexRevision = label;
       for (const l of [...vault.history.keys()]) if (l > label) vault.history.delete(l);
-      const io = objects.get(vault.indexObjectId)!;
-      io.current = vault.history.get(label)!;
+      const at = vault.history.get(label)!;
+      objects.get(at.objectId)!.current = at.upload;
+    },
+    setRecords(records) {
+      if (!vault) return;
+      if (records.passwordWrap !== undefined) vault.passwordWrap = records.passwordWrap;
+      if (records.codeWrap !== undefined) vault.codeWrap = records.codeWrap;
     },
     failNextCommit() {
       failCommit = true;
     },
     vault: () =>
       vault
-        ? { indexRevision: vault.indexRevision, devices: vault.devices.size, objects: objects.size, wrongTries: vault.wrongTries }
-        : null,
+        ? {
+            indexRevision: vault.indexRevision,
+            devices: vault.devices.size,
+            objects: objects.size,
+            wrongTries: vault.wrongTries,
+            generation: vault.generation,
+            hasCode: vault.codeWrap !== null,
+            passwordWrap: vault.passwordWrap,
+            removed: [...vault.devices].filter(([, d]) => d.removed).map(([id]) => id),
+            deleted: false,
+          }
+        : deletedVault
+          ? { indexRevision: 0, devices: 0, objects: 0, wrongTries: 0, generation: 0, hasCode: false, passwordWrap: '', removed: [], deleted: true }
+          : null,
   };
   return server;
 }

@@ -3,16 +3,17 @@ import { MENTOR } from '@/ai/mentorOrigin';
 import { isDesktop, openExternal } from '@/platform';
 import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
-import { cloudTarget, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
+import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
 import { createBaseStore } from '@/sync/persistentBase';
 import { subscribeSyncView } from '@/sync/syncView';
 import pkg from '../../package.json';
-import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmStart, type VaultApi } from './api';
+import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmAction, type ConfirmStart, type VaultApi } from './api';
 import { setCloudView } from './cloudView';
 import type { VaultCore } from './core';
 import { ENCRYPTED_CLOUD_ENABLED } from './flag';
 import { browserFetch } from './net';
-import { confirmOnWebsite, createVault, unlockVault, type CreateOutcome, type UnlockOutcome } from './setup';
+import * as manage from './manage';
+import { confirmOnWebsite, createVault, unlockVault, unlockVaultByCode, type CodeUnlockOutcome, type CreateOutcome, type UnlockOutcome } from './setup';
 import { encryptedCloudSource, type EncryptedCloudSource } from './source';
 import { createStateStore, type VaultStateStore } from './state';
 
@@ -242,4 +243,121 @@ export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
     await deleteSecret('ai:vault').catch(() => undefined);
     setCloudView({ on: false, papers: null, computers: null, refusal: null });
   }
+}
+
+// ── Phase 5 (k-0858): after setup ────────────────────────────────────────────────────
+
+/** Shows the website confirmation's code and page (the same inline step as setup). */
+export type ShowConfirm = (start: ConfirmStart) => void;
+
+const remember = manage.localRememberStore();
+
+/** The live source (sync's own when it runs), else one made for this: the base is the cloud's. */
+async function liveSource(deps: CloudDeps): Promise<EncryptedCloudSource> {
+  if (current) return current;
+  const target = cloudTarget() ?? (await keptCloudTarget(deps));
+  if (!target) throw new Error('Encrypted cloud is off on this computer.');
+  return target.source(createBaseStore(target.sourceId)) as EncryptedCloudSource;
+}
+
+async function manageDeps(show: ShowConfirm, signal: AbortSignal | undefined, deps: CloudDeps = liveDeps()): Promise<manage.ManageDeps> {
+  const source = await liveSource(deps);
+  return {
+    api: deps.api,
+    core: deps.core,
+    source: () => source,
+    // Sync pauses (the scheduler's suspend) so nothing else commits an index meanwhile.
+    hold: (work) => {
+      const running = librarySync();
+      return running && cloudTarget() ? running.suspend(work) : work();
+    },
+    confirm: async (action: ConfirmAction) => {
+      const out = await confirmOnWebsite({ api: deps.api, core: deps.core, state: deferredState(deps) }, action, show, { signal });
+      return out.status === 'approved' ? out.token : null;
+    },
+    remember,
+    deviceName: deps.deviceName,
+  };
+}
+
+const noConfirm: ShowConfirm = () => {
+  throw new Error('This step needs no website confirmation.');
+};
+
+export async function cloudOverview(): Promise<manage.CloudOverview> {
+  return manage.overview(await manageDeps(noConfirm, undefined));
+}
+
+export async function changeCloudPassword(input: { current: string; next: string }): Promise<manage.PasswordOutcome> {
+  return manage.changePassword(await manageDeps(noConfirm, undefined), input);
+}
+
+export async function forgotCloudPassword(input: { next: string }, show: ShowConfirm, signal: AbortSignal): Promise<manage.PasswordOutcome> {
+  return manage.forgotPassword(await manageDeps(show, signal), input);
+}
+
+export async function makeBackupCode(): Promise<manage.PendingCode> {
+  return manage.newBackupCode(await manageDeps(noConfirm, undefined));
+}
+
+export async function removeBackupCode(): Promise<void> {
+  return manage.removeBackupCode(await manageDeps(noConfirm, undefined));
+}
+
+export async function removeCloudComputer(deviceId: string): Promise<void> {
+  return manage.removeComputer(await manageDeps(noConfirm, undefined), deviceId);
+}
+
+export async function changeCloudKey(
+  input: { password: string; withCode: boolean; progress?: (done: number, total: number) => void },
+  show: ShowConfirm,
+  signal: AbortSignal,
+) {
+  return manage.changeKey(await manageDeps(show, signal), input);
+}
+
+/** After a key change made on another computer (sync stopped with `relock`). */
+export async function unlockCloudAgain(input: { password: string } | { code: string }): Promise<manage.UnlockAgainOutcome> {
+  const out = await manage.unlockAgain(await manageDeps(noConfirm, undefined), input);
+  if (out.status === 'unlocked') librarySync()?.trigger();
+  return out;
+}
+
+/** A computer joining by the backup code; the screen asks for a new password next (`forgotCloudPassword`). */
+export async function unlockByCodeAndTurnOn(input: { code: string }, deps: CloudDeps = liveDeps()): Promise<CodeUnlockOutcome> {
+  const out = await unlockVaultByCode({ api: deps.api, core: deps.core, state: deferredState(deps) }, { code: input.code, deviceName: deps.deviceName() });
+  if (out.status === 'unlocked') await turnOn(deps);
+  return out;
+}
+
+/**
+ * Start over: the vault deleted on Mentor (website confirmation), then this computer forgets it.
+ * `withProof`: from Settings on a set-up computer; false from the unlock step (no key here).
+ */
+export async function startOverCloud(input: { withProof: boolean }, show: ShowConfirm, signal: AbortSignal, deps: CloudDeps = liveDeps()) {
+  const confirm = async (action: ConfirmAction) => {
+    const out = await confirmOnWebsite({ api: deps.api, core: deps.core, state: deferredState(deps) }, action, show, { signal });
+    return out.status === 'approved' ? out.token : null;
+  };
+  return manage.startOver({ api: deps.api, confirm }, { withProof: input.withProof, forgetHere: () => turnOffHere(deps) });
+}
+
+export async function checkCloudRecords(): Promise<manage.RecordsCheck> {
+  return manage.checkRecords(await manageDeps(noConfirm, undefined));
+}
+
+export async function cloudRememberDue(deps: CloudDeps = liveDeps()): Promise<boolean> {
+  return manage.rememberDue({ core: deps.core, remember });
+}
+
+export async function checkCloudRemember(password: string, deps: CloudDeps = liveDeps()) {
+  return manage.checkRemember({ core: deps.core, remember }, password);
+}
+
+export async function skipCloudRemember(forever: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
+  return manage.skipRemember({ core: deps.core, remember }, forever);
+}
+
+export async function setCloudRememberOn(on: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
+  return manage.setRememberOn({ core: deps.core, remember }, on);
 }
