@@ -166,6 +166,13 @@ const LONG = JSON.stringify({
   ],
 });
 
+/** u-28of: the write for ⚙ Parts 1, 3 marks: one part, the task under the stem. */
+const SHORT_TASK = { en: 'Explain one effect of the rent ceiling on the quantity of flats rented.', zh: '解釋租金上限對出租單位數量的一項影響。' };
+const SHORT = JSON.stringify({
+  stem: { en: 'The government sets a rent ceiling below the equilibrium rent.', zh: '政府把租金上限定於均衡租金之下。' },
+  parts: [{ text: SHORT_TASK, marks: 3, scheme: lqScheme(lqPoint('Rent below equilibrium', '租金低於均衡水平', 1), lqPoint('Quantity supplied falls: fewer flats rented', '供應量下降：出租單位減少', 2)), subParts: [] }],
+});
+
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
 const json = (body, status = 200) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 const CREDITS = { status: 'on', balance: 8787, model: 'gemini-4-hydrogen', rates: { creditsPerHkd: 100, hkdPerUsd: 7.8, inputPerMillionTokens: 1170, outputPerMillionTokens: 5850 }, estimates: { studioWorksheet: 280, importCheck: 50, translate: 15, answerKey: 80 }, extraPct: 10, buyUrl: `https://${MENTOR}/account#ai-credits`, pricingUrl: `https://${MENTOR}/pricing#ai-credits` };
@@ -180,6 +187,7 @@ const MAIN = {
   docs: () => [paper(), ownPaper()],
   bank: `https://${BANK_HOST}/pastpaper-bank/`,
   reply(body, raw) {
+    if (raw.includes('long-question-draft') && /\\?"numberOfParts\\?":\s*1\b/.test(raw)) return SHORT;
     return body.feature === 'studio.pick' ? PICK : raw.includes('Task: question-rewrite.') ? REWORD : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
   },
 };
@@ -1408,7 +1416,7 @@ async function steps(name, device, expose) {
   check(`${L} 7 ⚙ offers MC | LQ`, (await pop.locator('[data-chat-kind-option]').count()) === 2);
   await press(pop.locator('[data-chat-kind-option="lq"]'), device.touch);
   await pop.locator('[data-chat-marks]').waitFor();
-  check(`${L} 7 LQ: marks instead of how many and level`, (await pop.locator('[data-chat-marks-option]').count()) === 5);
+  check(`${L} 7 LQ: marks instead of how many and level`, (await pop.locator('[data-chat-marks-option]').count()) === 8);
   await press(pop.locator('[data-chat-marks-option="6"]'), device.touch);
   const popBox = await pop.boundingBox();
   const vp = page.viewportSize();
@@ -1461,6 +1469,81 @@ async function steps(name, device, expose) {
   const summary2 = await page.locator('aside [data-write-panel] [data-chat-settings-summary]').innerText().catch(() => '');
   check(`${L} 8 on LQ`, summary2.startsWith('LQ'), summary2);
   await shot('8-menu-row');
+
+  // 8b. u-28of: ⚙ short totals and Parts; Parts 1, 3 marks → a short LQ, the task under the stem, no (a).
+  {
+    await closeToasts();
+    const composer8 = page.locator('aside [data-write-panel] [data-chat-composer]');
+    await press(composer8.locator('[data-chat-settings]'), device.touch);
+    const pop8 = page.locator('[data-chat-settings-pop]');
+    await pop8.locator('[data-chat-parts]').waitFor();
+    const optionsOf = (sel, attr) => pop8.locator(sel).evaluateAll((els, a) => els.map((el) => el.getAttribute(a)).join(','), attr);
+    const marksOpts = await optionsOf('[data-chat-marks-option]', 'data-chat-marks-option');
+    check(`${L} 8b ⚙ totals start at 2 marks`, marksOpts === 'any,2,3,4,6,8,10,12', marksOpts);
+    const partsOpts = await optionsOf('[data-chat-parts-option]', 'data-chat-parts-option');
+    check(`${L} 8b ⚙ offers Parts: Any, 1 to 4`, partsOpts === 'any,1,2,3,4', partsOpts);
+    {
+      const box = await pop8.boundingBox();
+      const vp8 = page.viewportSize();
+      const rows = await Promise.all(['[data-chat-marks]', '[data-chat-parts]'].map((sel) => pop8.locator(sel).boundingBox()));
+      const inside = Boolean(box && vp8) && rows.every((r) => r && r.x >= box.x - 1 && r.x + r.width <= box.x + box.width + 1) && box.x >= 0 && box.x + box.width <= vp8.width + 1;
+      check(`${L} 8b the Marks and Parts rows fit in ⚙, inside the window`, inside, JSON.stringify({ box, rows }));
+    }
+    await press(pop8.locator('[data-chat-marks-option="3"]'), device.touch);
+    await press(pop8.locator('[data-chat-parts-option="1"]'), device.touch);
+    await shot('8b-settings-size');
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(300);
+    const summary8 = await composer8.locator('[data-chat-settings-summary]').innerText();
+    check(`${L} 8b the summary says 3 marks and 1 part`, summary8.includes('3') && (device.lang === 'zh' ? summary8.includes('1 個分題') : summary8.includes('1 part')), summary8);
+    const before8 = relay.generates.length;
+    const questions8 = ((await storedDoc(page)).questions ?? []).length;
+    const cards8 = await page.locator('aside [data-long-draft]').count();
+    await composer8.locator('[data-chat-input]').fill(device.lang === 'zh' ? '租金上限' : 'Rent ceiling');
+    await press(composer8.locator('[data-chat-send]'), device.touch);
+    await page.waitForFunction((n) => document.querySelectorAll('aside [data-long-draft]').length > n, cards8, { timeout: 20_000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const write8 = relay.generates.slice(before8).find((g) => g.feature === 'studio.write');
+    const raw8 = write8?.raw.replace(/\\"/g, '"') ?? '';
+    check(`${L} 8b the write asks for 3 marks in 1 part`, /"totalMarks":\s*3\b/.test(raw8) && /"numberOfParts":\s*1\b/.test(raw8), raw8.match(/"totalMarks":[^,]*,"numberOfParts":[^,]*/)?.[0] ?? 'no write');
+    const card8 = page.locator('aside [data-long-draft][data-state="open"]').first();
+    // The sheet is laid out in a shadow root (PastPaperSheet) and fills in a moment after the card appears.
+    const sheetText = () =>
+      card8.locator('[data-long-sheet]').evaluate((el) => [el, ...el.querySelectorAll('*')].map((n) => n.shadowRoot?.textContent ?? '').join(' ') || el.textContent || '').catch(() => '');
+    let cardText = '';
+    for (let i = 0; i < 40 && !cardText.trim(); i += 1) {
+      cardText = await sheetText();
+      if (!cardText.trim()) await page.waitForTimeout(200);
+    }
+    check(`${L} 8b the card shows the task under the stem, no (a)`, // The card prints in the paper's language, whatever the interface's.
+      [SHORT_TASK.en, SHORT_TASK.zh].some((t) => cardText.includes(t.slice(0, 12))) && !/\(a\)/.test(cardText), cardText.slice(-200));
+    check(`${L} 8b the size fits what was asked: no note`, (await card8.locator('[data-long-note]').count()) === 0);
+    await card8.scrollIntoViewIfNeeded();
+    await shot('8b-short-card');
+    await press(card8.locator('[data-long-accept]'), device.touch);
+    await page.waitForTimeout(2000);
+    const after8 = (await storedDoc(page)).questions ?? [];
+    const made8 = after8.find((q) => q.type === 'structured' && q.aiMade && (q.parts ?? []).length === 0);
+    check(`${L} 8b Accept adds it with no parts: 3 marks and its scheme on the question`, after8.length === questions8 + 1 && made8?.marks === 3 && Boolean(made8?.scheme), JSON.stringify(made8 ? { marks: made8.marks, parts: made8.parts.length } : after8.length));
+    if (made8) {
+      const onPage = page.locator(`#print-root [data-question-id="${made8.id}"]`).first();
+      await onPage.scrollIntoViewIfNeeded().catch(() => {});
+      const printed = await onPage.innerText().catch(() => '');
+      check(`${L} 8b on the page: the task with its marks, no (a)`, !/\(a\)/.test(printed) && /\(3\s*(marks|分)\)/.test(printed), printed.slice(0, 200));
+      await shot('8b-short-on-page');
+    }
+    // Undo it, so step 9's ⌘A finds the paper as before.
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(1500);
+    check(`${L} 8b ⌘Z takes it out again`, ((await storedDoc(page)).questions ?? []).length === questions8);
+    // Back to Any for the rest.
+    await press(composer8.locator('[data-chat-settings]'), device.touch);
+    await press(pop8.locator('[data-chat-marks-option="any"]'), device.touch);
+    await press(pop8.locator('[data-chat-parts-option="any"]'), device.touch);
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(300);
+  }
 
   // 9. Step 4: several questions (⌘A, the toolbar's ✦ AI → Rewrite selected questions…) in the same chat.
   await page.keyboard.press('Escape').catch(() => {});

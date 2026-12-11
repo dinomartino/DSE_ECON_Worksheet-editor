@@ -28,6 +28,8 @@ export const boxCap = (): number => {
 
 const seg = (on: boolean) =>
   `cursor-pointer rounded-md px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`;
+/** A number segment (Marks, Parts): narrower, so ⚙'s eight totals fit its 340 px panel (u-28of). */
+const numSeg = (on: boolean) => seg(on).replace('px-2.5', 'px-2');
 
 /**
  * The chat's input: the references and the draft it is about as chips, the message, and a
@@ -325,23 +327,23 @@ export function Composer({
           {kind === 'lq' ? (
             <>
               <span className="text-ink-muted">{l.marks}</span>
-              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-marks>
+              <div className="flex max-w-full flex-wrap gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-marks>
                 <button type="button" className={seg(marks === undefined)} aria-pressed={marks === undefined} title={l.marksAnyTitle} onClick={() => onSettings({ marks: undefined })} data-chat-marks-option="any">
                   {l.marksAny}
                 </button>
                 {MARK_CHOICES.map((n) => (
-                  <button key={n} type="button" className={seg(marks === n)} aria-pressed={marks === n} onClick={() => onSettings({ marks: n })} data-chat-marks-option={n}>
+                  <button key={n} type="button" className={numSeg(marks === n)} aria-pressed={marks === n} onClick={() => onSettings({ marks: n })} data-chat-marks-option={n}>
                     {n}
                   </button>
                 ))}
               </div>
               <span className="text-ink-muted">{l.parts}</span>
-              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-parts>
+              <div className="flex max-w-full flex-wrap gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-parts>
                 <button type="button" className={seg(parts === undefined)} aria-pressed={parts === undefined} title={l.partsAnyTitle} onClick={() => onSettings({ parts: undefined })} data-chat-parts-option="any">
                   {l.marksAny}
                 </button>
                 {PART_CHOICES.map((n) => (
-                  <button key={n} type="button" className={seg(parts === n)} aria-pressed={parts === n} onClick={() => onSettings({ parts: n })} data-chat-parts-option={n}>
+                  <button key={n} type="button" className={numSeg(parts === n)} aria-pressed={parts === n} onClick={() => onSettings({ parts: n })} data-chat-parts-option={n}>
                     {n}
                   </button>
                 ))}
