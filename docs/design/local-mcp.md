@@ -210,7 +210,8 @@ paper to `paper.json` after each change, to look at what was drawn.
 - One switch: `src/mcp/flag.ts:MCP_ENABLED` (Settings section, host). Develop builds only until 1.0.0; **on in every
   build for 1.0.0 only if the Mac check of the signed beta passes** (k-0859). If it fails, set it back to
   `!RELEASE_BUILD && !MAIN_BUILD` and take the CHANGELOG bullet "Use your own AI app with Econ Studio" and the
-  README's Your AI app line out with it.
+  README's Your AI app line out with it, and reword the Settings → AI rail hint and description, which name the AI
+  app (`src/components/settings/sections/messages.ts:aiHint`, `:aiDescription`; they do not follow the switch).
 
 ## CHANGELOG line
 
