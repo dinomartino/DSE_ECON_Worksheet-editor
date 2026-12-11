@@ -14,6 +14,7 @@ vi.mock('@/store/worksheetStore', () => ({
 
 const { AiMadeNote, CHECKED_PATCH } = await import('./AiMadeNote');
 const { AiMadeChip } = await import('@/components/preview/AiMadeChip');
+const { QuestionTopMarks } = await import('@/components/preview/QuestionTopMarks');
 
 const mcq = (extra: Partial<McqQuestion> = {}): McqQuestion => ({
   id: 'q1',
@@ -73,11 +74,21 @@ describe('the AI-made chip on the page', () => {
       </UiLanguageOverride.Provider>,
     );
 
-  it('never prints, takes no room and lets clicks through to the question', () => {
+  // k-0847 (u-j63x): the label moved out of the box to just above its top edge. The row it sits in
+  // takes the room (absolute, above the box); the label takes its own click, which reaches the
+  // box (its ancestor) and selects the question — let through, the click would land in the gap
+  // above the box, not on the question. Class pins: the browser proof is
+  // scripts/question-top-marks-verify.mjs.
+  it('never prints, takes no room above the box, and a click on it reaches the question', () => {
+    const row = renderToStaticMarkup(<QuestionTopMarks questionId="q1" aiMade review={false} />);
+    const rowClass = /^<div[^>]*class="([^"]*)"/.exec(row)?.[1]?.split(/\s+/) ?? [];
+    expect(row).toMatch(/^<div data-print-hide=""/);
+    expect(rowClass).toEqual(expect.arrayContaining(['absolute', 'bottom-full', 'pointer-events-none']));
     const html = chip();
     expect(html).toContain('data-print-hide=""');
-    expect(html).toContain('absolute');
-    expect(html).toContain('pointer-events-none');
+    expect(row).toContain(html);
+    expect(html).toContain('pointer-events-auto');
+    expect(html).not.toContain('pointer-events-none');
     expect(html).toContain('AI-made · not checked');
   });
 

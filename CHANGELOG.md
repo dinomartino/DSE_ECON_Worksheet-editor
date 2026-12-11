@@ -601,6 +601,12 @@ a version heading is edited afterwards.
   the question had no parts but plain on its parts and sub-parts; all of them, and the "Total: n marks"
   lines, are now normal weight on the page, in print and PDF, and in Copy for Word, in English and 中文.
   <!-- zh: **評卷參考內所有分數總計現在一律以普通字體顯示。** 沒有分題的題目，其「(3 marks)」原本是粗體，分題和小分題卻是普通字體；現在連同「Total: n marks」一行，在頁面、列印／PDF 及複製到 Word 時，中英文都以普通字體顯示。 -->
+- **The "AI-made" label and "✦ diagrams to review" no longer cover the first line of a question.** Both now
+  sit just above the question's box, at its top right (the ✦ AI button stays outside the box's corner), so the
+  words under them can always be read and clicked. Where there is little room above a question they get smaller
+  rather than touch the line above. Clicking "AI-made" selects the question; nothing of them prints or goes into
+  Word.
+  <!-- zh: **「AI 擬題」標籤和「✦ 圖表待檢視」不再遮住題目的第一行。** 兩者現在位於題目框上方的右邊（✦ AI 按鈕仍在框角外），框內的文字一直看得到、點得到。題目上方空間不多時，它們會縮小，而不會碰到上一行。點「AI 擬題」會選取該題；兩者都不會列印，也不會進入 Word。 -->
 - **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
   long questions side by side, which made them hard to read; each now takes the full width of the list. MC
   questions still sit in two columns.

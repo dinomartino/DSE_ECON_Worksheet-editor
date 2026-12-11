@@ -79,8 +79,9 @@ paper's menu the one-question row stays greyed with "pick a question first".
    with Buy credits and Continue.
 4. **Afterwards** one row per question: "2 to review · 1 not drawn · Open"; Accept all without
    problems over the whole paper (one ⌘Z) and Discard the rest. Each question with something to
-   review gets a mark on the page, "✦ 2 diagrams to review" (`MakeReviewMark`: screen only, absolute,
-   only on a page being typed on), which opens its cards; a question's dialog from the paper has
+   review gets a mark on the page, "✦ 2 diagrams to review" (`MakeReviewMark`: screen only, just
+   above the question's box at its right, beside the AI-made label, since k-0847; only on a page
+   being typed on), which opens its cards; a question's dialog from the paper has
    "← All questions".
 5. **Kept for 7 days** (choice 4, `keptProposals.ts`): undecided proposals are kept per paper on
    this computer, outside the file, in IndexedDB `econ-make-diagrams`; closing the dialog or the
