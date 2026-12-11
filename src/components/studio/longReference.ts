@@ -9,6 +9,7 @@ import { blocksText } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
 import { mineLabel, mineSourceId } from './myQuestions';
 import { keyPointOfTags } from './studioView';
+import { topicOfBankId, topicOfTags } from '@/lqDraft/topic';
 
 /**
  * References of either kind (k-0827, u-nv71): the reference picker gives a multiple-choice
@@ -37,12 +38,19 @@ export function longKeyPoint(question: StructuredQuestion): string | undefined {
   return undefined;
 }
 
+/** A long question's LQ topic (k-0840): its bank topic file when that is one of ours, else its tags', else none. */
+function topicField(topicId: string, question: StructuredQuestion): { topic?: string } {
+  const topic = topicOfBankId(topicId) ?? topicOfTags([...(question.tags ?? []), ...question.parts.flatMap((p) => p.tags ?? [])]);
+  return topic ? { topic } : {};
+}
+
 /** A Past paper bank long question as a reference: the same id the long-question finder gives it (`sourceKey`), so it is never sent twice. */
 export function longReferenceOf(item: PastPaperItem, label: string): { example: LqExample; keyPoint?: string } | undefined {
   const question = item.question;
   if (question.type !== 'structured') return undefined;
   return {
-    example: { id: sourceKey(item.source), from: 'bank', label, question, marks: item.marks ?? questionMarks(question) },
+    // k-0840: the bank's topic file is our LQ topic; else what its tags say (k-0841's view).
+    example: { id: sourceKey(item.source), from: 'bank', label, question, marks: item.marks ?? questionMarks(question), ...topicField(item.topicId, question) },
     keyPoint: longKeyPoint(question),
   };
 }

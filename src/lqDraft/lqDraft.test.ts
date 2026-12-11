@@ -14,7 +14,7 @@ import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
 import { draftBuild, draftParts, draftQuestion } from './build';
 import { lqDraftJob } from './estimate';
-import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, rowScore, topicFit, type LqBank, type OwnPapers } from './examples';
+import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, ownFit, rowScore, TOPIC_FIT, topicFit, type LqBank, type OwnPapers } from './examples';
 import { questionText, schemeText } from './exampleText';
 import { LQ_DRAFT_SCHEMA, LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
 import { draftLongQuestion } from './run';
@@ -543,5 +543,55 @@ describe('LQ size (u-28of)', () => {
     expect(parts[0].marks).toBe(4);
     expect(parts[0].scheme).toBeDefined();
     expect(parts[0].answerSpace).toBeGreaterThan(0);
+  });
+});
+
+describe('Our LQ topics (k-0840)', () => {
+  const search = () => manifest.lq!.search!;
+  const topics = () => manifest.lq!.topics;
+
+  it('examples come from the topic\'s own bank file first, before rows on its key points elsewhere', () => {
+    const keyPoints = ['A.scarcity', 'D.structure'];
+    const plain = chooseBankRows(search(), topics(), keyPoints, undefined, 5);
+    expect(plain[0].topicId).toBe('lq:opportunity-cost');
+    const onTopic = chooseBankRows(search(), topics(), keyPoints, undefined, 5, '@lq:types-of-market-structures');
+    expect(onTopic[0].topicId).toBe('lq:types-of-market-structures');
+    // Its file even with no key point of its own, and nothing else changes order.
+    expect(chooseBankRows(search(), topics(), [], undefined, 5, '@lq:types-of-market-structures').every((r) => r.topicId === 'lq:types-of-market-structures')).toBe(true);
+    expect(chooseBankRows(search(), topics(), keyPoints, undefined, 5, '@lq:made-up')).toEqual(plain);
+  });
+
+  it('a found bank example says its topic; the teacher\'s own question in the topic ranks above one on the key point', async () => {
+    const found = await bankExamples(fakeBank(), ['A.scarcity'], undefined, { topic: '@lq:opportunity-cost' });
+    expect(found.length).toBeGreaterThan(0);
+    expect(found[0].topic).toBe('@lq:opportunity-cost');
+    expect(ownFit(['I.fiscal', '@lq:tax'], ['I.fiscal'], '@lq:tax')).toBe(TOPIC_FIT);
+    expect(ownFit(['C.ped'], ['C.ped', 'C.pes'], '@lq:elasticity')).toBe(TOPIC_FIT);
+    expect(ownFit(['I.fiscal'], ['I.fiscal'], '@lq:tax')).toBe(3);
+    const doc = createWorksheet();
+    const onKeyPoint = ownQuestion(['I.fiscal']);
+    const onTopic = ownQuestion(['I.fiscal', '@lq:tax']);
+    doc.questions = [onKeyPoint, onTopic];
+    const rows = [ownRow(doc, onKeyPoint, { usedOn: '2026-12-01' }), ownRow(doc, onTopic)];
+    expect(chooseOwnRows(rows, ['I.fiscal'], 5, undefined, '@lq:tax').map((r) => r.questionId)).toEqual([onTopic.id, onKeyPoint.id]);
+    expect(chooseOwnRows(rows, ['I.fiscal'], 5).map((r) => r.questionId)).toEqual([onKeyPoint.id, onTopic.id]);
+  });
+
+  it('the write names the topic and says to keep to it; a request with no topic sends none', () => {
+    const req = buildDraftRequest(request({ topic: '@lq:tax', keyPoints: ['I.fiscal'] }), null, presetFor('gemini'), new AbortController().signal);
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload.topic).toEqual({ en: 'Tax', zh: '稅項' });
+    expect(payload.keyPoints.map((k: { code: string }) => k.code)).toEqual(['I.fiscal']);
+    expect(req.system).toContain('`topic`, when given, is the teacher\'s own long-question topic');
+    expect(JSON.parse(buildDraftRequest(request(), null, presetFor('gemini'), new AbortController().signal).turns[0].content)).not.toHaveProperty('topic');
+  });
+
+  it('the draft is tagged with its topic over its EDB codes; one from before k-0840 keeps its key point tag', () => {
+    expect(draftQuestion(goodReply(), { topic: '@lq:tax', keyPoint: 'I.fiscal', answerSpace: false }).tags).toEqual(['I.fiscal', '@lq:tax']);
+    expect(draftQuestion(goodReply(), { topic: '@lq:elasticity', keyPoint: 'C.ped', answerSpace: false }).tags).toEqual(['C.ped', 'C.pes']);
+    expect(draftQuestion(goodReply(), { keyPoint: 'C.ped', answerSpace: false }).tags).toEqual(['C.ped']);
+    // A topic this build does not know falls back to the key point.
+    expect(draftQuestion(goodReply(), { topic: '@lq:made-up', keyPoint: 'C.ped', answerSpace: false }).tags).toEqual(['C.ped']);
+    expect(draftQuestion(goodReply(), { answerSpace: false }).tags ?? []).toEqual([]);
   });
 });

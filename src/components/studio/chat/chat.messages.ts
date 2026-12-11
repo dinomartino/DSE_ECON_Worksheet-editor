@@ -101,6 +101,12 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   pickMenuTitle: { en: 'Write on another key point', zh: '改用另一個學習要點' },
   pickSearch: { en: 'Search key points…', zh: '搜尋學習要點…' },
   pickMenuNote: { en: 'Changing it rewrites nothing until you ask.', zh: '更改後不會自動重寫，除非你要求。' },
+  // k-0840: an LQ's pick is one of the Past paper bank's LQ topics.
+  stepTopic: { en: 'Topic', zh: '課題' },
+  sameAsDraftTopic: { en: 'the draft’s own topic', zh: '沿用草稿的課題' },
+  changeTopicTitle: { en: 'Choose another topic (never required)', zh: '選取另一個課題（不是必須的）' },
+  pickTopicMenuTitle: { en: 'Write on another topic', zh: '改用另一個課題' },
+  pickTopicSearch: { en: 'Search topics…', zh: '搜尋課題…' },
   stepRefsRun: { en: 'Finding real HKDSE questions to write like…', zh: '正在找真實 HKDSE 試題作參考…' },
   stepRefsDone: {
     en: (n: number, labels: string) => (n === 0 ? 'Writing from the key point alone' : `Chose ${n} real HKDSE question${n === 1 ? '' : 's'} to write like: ${labels}`),

@@ -62,7 +62,7 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   const answerSpace = recipeFor(useWorksheetStore.getState().worksheet).answerSpace;
   const entries: { id: string; no: number; build: QuestionBuild }[] = [
     ...chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).map((d) => ({ id: d.id, no: d.no, build: buildsOf([d.entry])[0] })),
-    ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], answerSpace }) })),
+    ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], ...(d.topic ? { topic: d.topic } : {}), answerSpace }) })),
   ]
     .filter((e) => e.build !== undefined)
     .sort((a, b) => a.no - b.no);

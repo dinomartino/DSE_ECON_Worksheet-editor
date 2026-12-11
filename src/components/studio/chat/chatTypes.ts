@@ -32,6 +32,8 @@ export interface ChatSettings {
   marks?: number;
   /** LQ: the number of parts asked for; absent = Any. */
   parts?: number;
+  /** LQ: our LQ topic the teacher set (k-0840, `@lq:<key>`); absent = the AI picks it per request. */
+  topic?: string;
 }
 
 /** A long question the teacher picked to write like (k-0827, u-nv71). */
@@ -55,7 +57,12 @@ export interface LongChatDraft {
   /** Older versions, oldest first (Try again or a change keeps them). */
   older: LqDraft[];
   notes: DraftNote[];
-  /** The key point(s) it is written on: the AI's pick or the teacher's change. */
+  /**
+   * Our LQ topic it is on (k-0840, `@lq:<key>`): the AI's pick, ⚙, a reference's, or the teacher's
+   * change. Absent on a draft written before k-0840: its `keyPoints` say what it is on.
+   */
+  topic?: string;
+  /** The EDB key point(s) it is written on: its topic's (k-0840), else the AI's pick or the teacher's change. */
   keyPoints: string[];
   /** The total asked for; absent = Any. */
   marks?: number;

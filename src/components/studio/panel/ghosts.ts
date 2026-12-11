@@ -73,7 +73,7 @@ export function ghostsOf(chat: Chat, run: RunState | undefined, opts: { answerSp
   const out: Ghost[] = [];
   // Long questions (k-0827): drawn as Accept will put them in (answer lines where the paper has them).
   for (const d of (chat.longDrafts ?? []).filter(longAcceptable)) {
-    const q = materialize(draftBuild(d.draft, { keyPoint: d.keyPoints[0], answerSpace: opts.answerSpace ?? false }));
+    const q = materialize(draftBuild(d.draft, { keyPoint: d.keyPoints[0], ...(d.topic ? { topic: d.topic } : {}), answerSpace: opts.answerSpace ?? false }));
     if (!q) continue;
     const id = `${GHOST_PREFIX}${d.id}`;
     out.push({ id, draftId: d.id, no: d.no, question: { ...q, id }, status: d.notes.length ? 'look' : 'ok', long: true });

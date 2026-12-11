@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages } from '@/i18n/language';
-import { draftQuestion, type DraftNote } from '@/lqDraft';
+import { draftQuestion, topicName, topicOfCode, type DraftNote } from '@/lqDraft';
+import { sidesOf } from '@/questionStudio/session';
 import { questionMarks } from '@/model/marks';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
@@ -67,10 +68,12 @@ export function LongDraftCard({
   const m = useMessages(LONG_CHAT_MESSAGES);
   const [scheme, setScheme] = useState(false);
   const item = useMemo((): PastPaperItem => {
-    const question = draftQuestion(draft.draft, { keyPoint: draft.keyPoints[0], answerSpace: false });
+    const question = draftQuestion(draft.draft, { keyPoint: draft.keyPoints[0], ...(draft.topic ? { topic: draft.topic } : {}), answerSpace: false });
     return { topicId: '', docId: worksheet.id, question, source: { exam: 'other', tag: '' }, provenance: { en: '', zh: '' }, excerpt: { en: '', zh: '' }, searchText: '', marks: questionMarks(question) };
-  }, [draft.draft, draft.keyPoints, worksheet.id]);
+  }, [draft.draft, draft.keyPoints, draft.topic, worksheet.id]);
   const store = usePaperChat.getState();
+  // k-0840: our LQ topic, in the paper's language (topic names are paper words, k-0500); none on an older draft.
+  const topic = topicOfCode(draft.topic) ? draft.topic : undefined;
   const live = longAcceptable(draft);
   const versions = draft.older.length + 1;
   const accept = () => {
@@ -83,6 +86,11 @@ export function LongDraftCard({
         <span className="font-semibold text-ink">{m.cardHead(draft.no)}</span>
         {number && <span className="text-accent-ink" data-long-number>{draft.state === 'added' ? m.inPaper(number) : m.wouldBe(number)}</span>}
         <span className="tabular-nums text-ink-muted">{m.marksTotal(item.marks ?? 0)}</span>
+        {topic && (
+          <span className="min-w-0 text-ink-muted" data-long-topic={topic}>
+            · {m.cardTopic(topicName(topic, sidesOf(language)))}
+          </span>
+        )}
         <span className="flex-1" />
         {versions > 1 && <span className="text-ink-subtle" data-long-version={versions}>{m.version(versions, versions)}</span>}
         {draft.state === 'added' ? <Chip tone="ok">✓</Chip> : draft.state === 'rejected' ? <Chip tone="idle">{m.rejected}</Chip> : null}

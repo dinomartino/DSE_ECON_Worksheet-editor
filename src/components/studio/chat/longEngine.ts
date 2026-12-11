@@ -1,10 +1,9 @@
 import { aiErrorInfo } from '@/ai/errors';
 import { groundAll, groundingTally } from '@/ai/grounding';
 import type { AiErrorInfo, GroundLabels } from '@/ai/types';
-import { draftLongQuestion, findExamples, type LqBank, type LqDraftDeps, type LqDraftOutcome, type LqDraftRequest, type LqExample, type MarksTarget, type OwnPapers } from '@/lqDraft';
+import { draftLongQuestion, findExamples, pickLqTopic, topicOfCode, topicsOfKeyPoints, type FindOptions, type LqBank, type LqDraftDeps, type LqDraftOutcome, type LqDraftRequest, type LqExample, type MarksTarget, type OwnPapers } from '@/lqDraft';
 import { usePastPaperBank } from '@/pastpapers/bank';
 import type { CorpusIndex } from '@/questionStudio/nearCopy';
-import { pickKeyPoints } from '@/questionStudio/pick';
 import { readAiStatus } from '@/settings/aiSettings';
 import { notesClient, notesWanted } from '@/settings/grounding';
 import { lookupCode } from '@/syllabus';
@@ -13,15 +12,15 @@ import type { KeyPick } from './engine';
 /**
  * A long question written in the ✦ Write chat (k-0827: k-0797's Draft an LQ, moved out of its
  * dialog into the one chat). Three steps, each an engine call the chat store runs and shows as
- * a line: the AI picks the key point (u-lm1c: no topic picker), real long questions on it are
- * found (the Past paper bank's and the teacher's own, u-qjry), and one request writes the
- * question with its HKEAA-notation scheme. Only the write is grounded in the teacher's notes
+ * a line: the AI picks one of our LQ topics (k-0840, `lqDraft/topic.ts`; the teacher may set it
+ * in ⚙ or change it after), real long questions on it are found (its bank topic file first, then
+ * the teacher's own, u-qjry), and one request writes the question with its HKEAA-notation scheme. Only the write is grounded in the teacher's notes
  * (k-0806, k-0819: the pick reads Mentor's closest key points as hints). Swapped in tests.
  */
 export interface LongEngine {
   resolve(): Promise<{ ok: true; deps: LqDraftDeps } | { ok: false; error: AiErrorInfo }>;
   pick(text: string, deps: LqDraftDeps, signal: AbortSignal): Promise<{ ok: true; picks: KeyPick[] } | { ok: false; error: AiErrorInfo }>;
-  examples(keyPoints: string[], marks: MarksTarget, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
+  examples(keyPoints: string[], marks: MarksTarget, opts: FindOptions & { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
   write(request: LqDraftRequest, deps: LqDraftDeps, signal: AbortSignal): Promise<{ out: LqDraftOutcome; grounded: number }>;
 }
 
@@ -68,13 +67,13 @@ export const liveLongEnv: LongEnv = {
   },
 };
 
-/** What the write step asks Mentor's notes with (k-0806): the teacher's words and the key points, named. */
-export function writeGrounding(text: string, keyPoints: readonly string[]): { query: string; keyPoints: string[] } | null {
+/** What the write step asks Mentor's notes with (k-0806): the teacher's words, the LQ topic (k-0840) and the key points, named. */
+export function writeGrounding(text: string, keyPoints: readonly string[], topic?: string): { query: string; keyPoints: string[] } | null {
   const codes = keyPoints.flatMap((code) => {
     const hit = lookupCode(code);
     return hit ? [hit.keyPoint] : [];
   });
-  const query = [text.trim(), ...codes.map((k) => k.en)].filter(Boolean).join('\n');
+  const query = [text.trim(), topicOfCode(topic)?.en ?? '', ...codes.map((k) => k.en)].filter(Boolean).join('\n');
   return query ? { query, keyPoints: codes.map((k) => k.code).slice(0, 4) } : null;
 }
 
@@ -87,15 +86,16 @@ export function longEngineOf(env: LongEnv): LongEngine {
       // is on (k-0812); off, no `/ai/ground` call at all.
       const labels = notesWanted() ? await groundAll(deps.client, [{ key: 'request', text }], 'studio.pick', signal) : new Map<string, GroundLabels>();
       if (signal.aborted) return { ok: false, error: aiErrorInfo('cancelled', deps.preset.id) };
-      const hints = (labels.get('request')?.keyPoints ?? []).map((k) => k.code);
-      const picked = await pickKeyPoints({ text, examples: [], ...(hints.length ? { hints } : {}) }, deps, signal);
+      // k-0840: their key points lead to the LQ topics that hold them.
+      const hints = topicsOfKeyPoints((labels.get('request')?.keyPoints ?? []).map((k) => k.code));
+      const picked = await pickLqTopic({ text, ...(hints.length ? { hints } : {}) }, deps, signal);
       return picked.ok ? { ok: true, picks: picked.picks } : { ok: false, error: picked.error };
     },
     examples: (keyPoints, marks, opts) => findExamples({ bank: env.bank, own: env.own }, keyPoints, marks, opts),
     async write(request, deps, signal) {
       const corpus = await env.corpus();
       const tally = groundingTally();
-      const writer = { ...deps, client: notesClient(deps.client, writeGrounding(request.text, request.keyPoints), tally.seen) };
+      const writer = { ...deps, client: notesClient(deps.client, writeGrounding(request.text, request.keyPoints, request.topic), tally.seen) };
       const out = await draftLongQuestion(request, writer, { corpus }, signal);
       return { out, grounded: tally.passages() };
     },

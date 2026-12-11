@@ -4,6 +4,9 @@ import { useMemo, useRef, useState } from 'react';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { topicNamesFor } from '@/model/topics';
 import type { LanguageMode } from '@/model/types';
+import { LQ_TOPIC_KEYS, topicName, topicOfCode } from '@/lqDraft/topic';
+import { lqTag, lqTopic } from '@/model/topicSchemes';
+import { sidesOf } from '@/questionStudio/session';
 import { lookupCode, SYLLABUS } from '@/syllabus';
 import { useDismiss } from '../dismiss';
 import { syllabusName } from '../studioView';
@@ -12,13 +15,16 @@ import type { KeyPick } from './engine';
 
 /** "C · Price elasticity of demand", named in the drafts' language (syllabus names are paper words, k-0500). */
 export function keyPointName(code: string, language: LanguageMode): string {
+  // k-0840: an LQ is on one of our LQ topics: "C · Elasticity" / "C · 彈性".
+  const topic = topicOfCode(code);
+  if (topic) return `${topic.section} · ${topicName(code, sidesOf(language))}`;
   const hit = lookupCode(code);
   if (!hit) return code;
   return `${hit.topic.code} · ${syllabusName(hit.keyPoint, topicNamesFor(language, 'wide'))}`;
 }
 
 /**
- * The AI's pick of the key point, as a step of its reply (u-lm1c: there is no topic picker;
+ * The AI's pick of the key point (an LQ's: one of our LQ topics, k-0840), as a step of its reply (u-lm1c: no topic picker before a request;
  * the teacher may change the pick afterwards, never has to). Change opens a short list: the
  * AI's other pick, the key points of the same topic, and a search over all of them.
  */
@@ -45,16 +51,17 @@ export function PickLine({
   const main = picks[0];
   if (!main) return null;
   const also = picks[1];
+  const topic = topicOfCode(main.code) !== undefined;
   return (
     <span className="min-w-0" data-pick={main.code}>
       <span className="text-ink">
-        {by === 'you' || by === 'draft' ? m.stepKeyPoint : m.stepPicked} <b className="font-semibold">{keyPointName(main.code, language)}</b>
+        {by === 'you' || by === 'draft' ? (topic ? m.stepTopic : m.stepKeyPoint) : m.stepPicked} <b className="font-semibold">{keyPointName(main.code, language)}</b>
       </span>
       {editable && (
         <button
           ref={button}
           type="button"
-          title={m.changeTitle}
+          title={topic ? m.changeTopicTitle : m.changeTitle}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           data-pick-change
@@ -69,7 +76,7 @@ export function PickLine({
         </span>
       )}
       {by === 'you' || by === 'draft' ? (
-        <span className="block text-[12px] text-ink-muted">{by === 'you' ? m.byYou : m.sameAsDraft}</span>
+        <span className="block text-[12px] text-ink-muted">{by === 'you' ? m.byYou : topic ? m.sameAsDraftTopic : m.sameAsDraft}</span>
       ) : (
         (main.reason || main.reasonZh || main.basis) && (
           <span className="block text-[12px] leading-snug text-ink-muted">
@@ -104,25 +111,27 @@ export function PickLine({
 function PickMenu({ current, others, language, onPick, onClose }: { current: string; others: string[]; language: LanguageMode; onPick: (code: string) => void; onClose: () => void }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const [query, setQuery] = useState('');
-  const names = topicNamesFor(language, 'wide');
+  const topic = topicOfCode(current) !== undefined;
   const list = useMemo(() => {
-    const all = SYLLABUS.topics.flatMap((topic) => topic.keyPoints.map((kp) => ({ code: kp.code, topic: topic.code, text: `${kp.en} ${kp.zh}`.toLowerCase() })));
+    // k-0840: an LQ's pick is one of our LQ topics, so its list is theirs; an MC's, the key points.
+    const all = topicOfCode(current)
+      ? LQ_TOPIC_KEYS.map((key) => ({ code: lqTag(key), topic: lqTopic(key)!.section, text: `${lqTopic(key)!.en} ${lqTopic(key)!.zh} ${key}`.toLowerCase() }))
+      : SYLLABUS.topics.flatMap((topic) => topic.keyPoints.map((kp) => ({ code: kp.code, topic: topic.code, text: `${kp.en} ${kp.zh}`.toLowerCase() })));
     const q = query.trim().toLowerCase();
     if (q) return all.filter((k) => k.text.includes(q) || k.code.toLowerCase().includes(q)).slice(0, 8).map((k) => k.code);
-    const topic = lookupCode(current)?.topic.code;
+    const topic = topicOfCode(current)?.section ?? lookupCode(current)?.topic.code;
     const near = all.filter((k) => k.topic === topic && k.code !== current).map((k) => k.code);
     return [current, ...others.filter((c) => c !== current), ...near.filter((c) => !others.includes(c))].slice(0, 7);
   }, [query, current, others]);
   return (
     <span
       role="dialog"
-      aria-label={m.pickMenuTitle}
+      aria-label={topic ? m.pickTopicMenuTitle : m.pickMenuTitle}
       className="mt-1.5 block rounded-xl border border-line bg-surface p-2 shadow-lg"
       data-pick-menu
     >
-      <span className="block px-1.5 pb-1 text-[11px] text-ink-subtle">{m.pickMenuTitle}</span>
+      <span className="block px-1.5 pb-1 text-[11px] text-ink-subtle">{topic ? m.pickTopicMenuTitle : m.pickMenuTitle}</span>
       {list.map((code) => {
-        const hit = lookupCode(code);
         return (
           <button
             key={code}
@@ -130,7 +139,7 @@ function PickMenu({ current, others, language, onPick, onClose }: { current: str
             onClick={() => (code === current ? onClose() : onPick(code))}
             className={`block w-full cursor-pointer rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${code === current ? 'bg-accent-soft text-accent-ink' : 'text-ink'}`}
           >
-            {hit ? `${hit.topic.code} · ${syllabusName(hit.keyPoint, names)}` : code}
+            {keyPointName(code, language)}
             {code === current && ' ✓'}
           </button>
         );
@@ -138,8 +147,8 @@ function PickMenu({ current, others, language, onPick, onClose }: { current: str
       <input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder={m.pickSearch}
-        aria-label={m.pickSearch}
+        placeholder={topic ? m.pickTopicSearch : m.pickSearch}
+        aria-label={topic ? m.pickTopicSearch : m.pickSearch}
         autoFocus
         className="mt-1.5 h-7 w-full rounded-lg border border-line bg-surface px-2 text-[12px] text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25"
       />

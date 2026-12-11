@@ -74,6 +74,8 @@ export interface LqExample {
   question: StructuredQuestion;
   /** The excerpt's total marks. */
   marks: number;
+  /** Our LQ topic it is filed under (k-0840, `@lq:<key>`): a bank question's topic file; absent when not known. */
+  topic?: string;
 }
 
 export interface LqDraftRequest {
@@ -91,7 +93,12 @@ export interface LqDraftRequest {
   size?: DraftSize;
   /** How many of `examples`, from the first, the teacher picked (the rest are the finder's). */
   picked?: number;
-  /** The EDB key point(s), main first (from the AI's pick or the teacher's change). */
+  /**
+   * Our LQ topic (k-0840), as its tag `@lq:<key>`: the question is on it, and `keyPoints` are its
+   * EDB key points. Absent on a request built before k-0840's pick (key points only).
+   */
+  topic?: string;
+  /** The EDB key point(s), main first (the topic's, or from the AI's pick or the teacher's change). */
   keyPoints: string[];
   /** The sides the paper prints: the model writes exactly these. */
   sides: Side[];

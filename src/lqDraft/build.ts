@@ -6,6 +6,7 @@ import type { MarkGroup, MarkScheme } from '@/model/markSchemeTypes';
 import type { BiText, Question, QuestionPart, QuestionSubPart, StructuredQuestion } from '@/model/types';
 import { stemBlocks } from '@/questionStudio/stemTable';
 import type { QuestionBuild } from '@/store/worksheetStore';
+import { topicTags } from './topic';
 import type { BiDraft, GroupDraft, LqDraft, PartDraft, SchemeDraft } from './types';
 
 /**
@@ -43,8 +44,10 @@ export function schemeOf(draft: SchemeDraft): MarkScheme | undefined {
 }
 
 export interface BuildOptions {
-  /** The key point the question tests (its topic tag); none when absent. */
+  /** The key point the question tests (its topic tag); none when absent. A draft from before k-0840. */
   keyPoint?: string;
+  /** Our LQ topic (k-0840, `@lq:<key>`): tagged with its EDB codes plus the topic where they do not say it (`./topic.ts:topicTags`); wins over `keyPoint`. */
+  topic?: string;
   /** Dotted lines under each answer leaf (a Question-Answer Book or long-question worksheet). */
   answerSpace: boolean;
 }
@@ -77,6 +80,13 @@ export function draftParts(parts: readonly PartDraft[], opts: Pick<BuildOptions,
   });
 }
 
+/** The draft's tags: its LQ topic's (k-0840), else its key point (an older draft), else none. */
+function tagsOf(opts: Pick<BuildOptions, 'keyPoint' | 'topic'>): { tags?: string[] } {
+  const tags = opts.topic ? topicTags(opts.topic) : [];
+  if (tags.length) return { tags };
+  return opts.keyPoint ? { tags: [opts.keyPoint] } : {};
+}
+
 /** The question filled into `fresh` (the store's own `create()` for `structured`). */
 export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question) => Question {
   return (fresh) => {
@@ -93,7 +103,7 @@ export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question)
         marks: only.marks,
         ...(built ? { scheme: built } : {}),
         ...(opts.answerSpace ? { answerSpace: answerSpaceFor(only.marks) } : {}),
-        ...(opts.keyPoint ? { tags: [opts.keyPoint] } : {}),
+        ...tagsOf(opts),
         aiMade: true,
       } satisfies StructuredQuestion;
     }
@@ -102,7 +112,7 @@ export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question)
       ...q,
       blocks: stemBlocks(draft.stem),
       parts,
-      ...(opts.keyPoint ? { tags: [opts.keyPoint] } : {}),
+      ...tagsOf(opts),
       aiMade: true,
     } satisfies StructuredQuestion;
   };

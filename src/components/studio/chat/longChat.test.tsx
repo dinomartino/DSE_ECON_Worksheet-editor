@@ -37,7 +37,8 @@ const EN = LONG_CHAT_MESSAGES;
 const pack = buildLqPack();
 const manifest = parseManifest(JSON.parse(pack['manifest.json'])) as Manifest;
 
-const PICK = JSON.stringify({ concept: { en: 'gains from trade', zh: '貿易得益' }, picks: [{ code: 'J.trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
+// k-0840: the AI picks one of our LQ topics (its key), not an EDB key point.
+const PICK = JSON.stringify({ picks: [{ topic: 'in-trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
 const point = (en: string, marks: number) => ({ text: { en, zh: '' }, marks, alternatives: [] });
 const scheme = (...points: ReturnType<typeof point>[]) => ({ groups: [{ heading: { en: '', zh: '' }, each: 0, take: 0, max: 0, points }] });
 const DRAFT = (stem = 'Country A and Country B produce rice and cloth.') =>
@@ -133,7 +134,7 @@ describe('LQ in the ✦ Write chat: the composer (k-0827)', () => {
     expect(html).toMatch(/data-chat-send[^>]*disabled|disabled[^>]*data-chat-send/);
     store().setSettings({ marks: 10 });
     expect(composer()).toContain(EN.summary.en(EN.summaryMarks.en(10), 'English'));
-    // No topic picker (u-lm1c): the AI picks it.
+    // No topic picker on the bar (u-lm1c): the AI picks it; ⚙'s optional Topic (k-0840) is inside the closed panel.
     expect(html).not.toMatch(/<select/);
   });
 
@@ -144,13 +145,13 @@ describe('LQ in the ✦ Write chat: the composer (k-0827)', () => {
 });
 
 describe('LQ in the ✦ Write chat: the run', () => {
-  it('pick, find, write: the key point, the real LQ, an LQ card with no notes; nothing in the paper yet', async () => {
+  it('pick, find, write: our LQ topic and its key point, the real LQ, an LQ card with no notes; nothing in the paper yet', async () => {
     const { client, loaded, ws } = setup([PICK, DRAFT()]);
     store().setSettings({ marks: 5 });
     const before = useWorksheetStore.getState().worksheet.questions.length;
     await store().send('A question on comparative advantage and gains from trade');
     expect(lastAi().steps.map((s) => `${s.kind}:${s.state}`)).toEqual(['pick:done', 'refs:done', 'write:done']);
-    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ picks: [{ code: 'J.trade' }], by: 'ai' });
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ picks: [{ code: '@lq:in-trade' }], by: 'ai' });
     // 5 marks asked: the 6-mark question is the closer model, before the 8-mark one.
     expect(longDraft().examples).toHaveLength(2);
     expect(loaded).toEqual(['lq:in-trade-calculation']);
@@ -160,7 +161,7 @@ describe('LQ in the ✦ Write chat: the run', () => {
     const payload = JSON.parse(client.requests[1].turns[0].content);
     expect(payload.examples.map((e: { source: string }) => e.source)).toEqual(['CE2090/P1/Q9', 'DSE2091/P2/Q7']);
     expect(payload.totalMarks).toBe(5);
-    expect(longDraft()).toMatchObject({ no: 1, keyPoints: ['J.trade'], marks: 5, state: 'open', notes: [] });
+    expect(longDraft()).toMatchObject({ no: 1, topic: '@lq:in-trade', keyPoints: ['J.trade'], marks: 5, state: 'open', notes: [] });
     expect(lastAi().longIds).toEqual([longDraft().id]);
     expect(lastAi().notes).toEqual([{ kind: 'longReady', draftNo: 1, notes: 0 }]);
     expect(useWorksheetStore.getState().worksheet.questions).toHaveLength(before);
@@ -213,7 +214,7 @@ describe('LQ in the ✦ Write chat: the run', () => {
   });
 
   it('no real LQ on the topic: written from the syllabus alone, and said', async () => {
-    setup([JSON.stringify({ concept: { en: '', zh: '' }, picks: [{ code: 'H.money', reason: '', reasonZh: '' }] }), DRAFT()]);
+    setup([JSON.stringify({ picks: [{ topic: 'money', reason: '', reasonZh: '' }] }), DRAFT()]);
     await store().send('Money supply');
     expect(longDraft().examples).toEqual([]);
     expect(card()).toContain('data-long-examples="0"');
@@ -229,19 +230,20 @@ describe('LQ in the ✦ Write chat: the run', () => {
 });
 
 describe('LQ in the ✦ Write chat: Change, Try again', () => {
-  it('Change sets the key point and writes nothing; Rewrite finds real LQ on it, sends the last try, and the card gets v2', async () => {
+  it('Change sets the topic (and its key point) and writes nothing; Rewrite finds real LQ on it, sends the last try, and the card gets v2', async () => {
     const { client, loaded } = setup([PICK, DRAFT(), DRAFT('Two countries trade wheat and steel.')]);
     await store().send('Gains from trade');
-    store().changePick('A.scarcity');
+    store().changePick('@lq:opportunity-cost');
     expect(client.requests).toHaveLength(2);
-    expect(longDraft()).toMatchObject({ keyPoints: ['A.scarcity'], pickChanged: true });
+    expect(longDraft()).toMatchObject({ topic: '@lq:opportunity-cost', keyPoints: ['A.scarcity'], pickChanged: true });
     expect(card()).toContain('data-long-pick-changed');
     const ask = lastAi();
-    expect(ask.ask).toMatchObject({ kind: 'rewrite', code: 'A.scarcity', long: longDraft().id });
+    expect(ask.ask).toMatchObject({ kind: 'rewrite', code: '@lq:opportunity-cost', long: longDraft().id });
     await store().answerRewrite(ask.id, 'rewrite');
     expect(client.requests).toHaveLength(3);
     const payload = JSON.parse(client.requests[2].turns[0].content);
     expect(payload.keyPoints[0].code).toBe('A.scarcity');
+    expect(payload.topic).toEqual({ en: 'Opportunity cost', zh: '機會成本' });
     expect(payload.previous.stem.en).toContain('Country A');
     expect(loaded).toContain('lq:opportunity-cost');
     expect(longDraft().examples.some((label) => label.includes('2090'))).toBe(true);
@@ -284,7 +286,8 @@ describe('LQ in the ✦ Write chat: Accept', () => {
     const added = after.worksheet.questions.find((q) => q.id === result.ids[0]) as StructuredQuestion;
     expect(added.type).toBe('structured');
     expect(added.aiMade).toBe(true);
-    expect(added.tags).toEqual(['J.trade']);
+    // k-0840: our LQ topic over its EDB code (J.trade alone could be In-trade or Trade Barriers).
+    expect(added.tags).toEqual(['J.trade', '@lq:in-trade']);
     expect(added.parts.map((p) => p.marks)).toEqual([1, 4]);
     // A Question-Answer Book: dotted answer space under each part.
     expect(added.parts[0].answerSpace).toBeGreaterThan(0);
@@ -326,7 +329,7 @@ describe('LQ in the ✦ Write chat: Accept', () => {
 });
 
 describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
-  it('an LQ reference alone: its key point, no pick request, the reference first in the examples and not found again', async () => {
+  it('an LQ reference alone: its topic, no pick request, the reference first in the examples and not found again', async () => {
     const { client } = setup([DRAFT()]);
     const q = (manifest.lq ? parseTopic(JSON.parse(pack[manifest.lq.topics[0].file]), manifest.lq.topics[0])!.items[0] : undefined)!;
     const example = { id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: q.question as StructuredQuestion, marks: 8 };
@@ -335,7 +338,7 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
     await store().send('');
     expect(client.requests).toHaveLength(1);
     expect(lastAi().steps.map((s) => s.kind)).toEqual(['read', 'pick', 'refs', 'write']);
-    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: 'J.trade' }] });
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: '@lq:in-trade' }] });
     const payload = JSON.parse(client.requests[0].turns[0].content);
     // The teacher's own question goes first, unnamed ("teacher's own", k-0797), once.
     expect(payload.examples[0]).toMatchObject({ from: 'teacher', source: "teacher's own", marks: 8 });
@@ -390,11 +393,11 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
     expect(longDraft().examples).toContain(EXAMPLE.label);
   });
 
-  it('an LQ from an MC reference alone, empty box: its key point, no pick request, and Try again sends it again', async () => {
+  it('an LQ from an MC reference alone, empty box: its topic, no pick request, and Try again sends it again', async () => {
     const { client } = setup([DRAFT(), DRAFT('Another case.')]);
     store().addReference(EXAMPLE, 'J.trade');
     await store().send('');
-    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: 'J.trade' }] });
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: '@lq:in-trade' }] });
     expect(client.requests).toHaveLength(1);
     const first = JSON.parse(client.requests[0].turns[0].content);
     expect(first.mcReferences).toHaveLength(1);
@@ -406,7 +409,7 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
 describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
   const used = (text: string) => () => ({ text, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, grounding: { status: 'used' as const, passages: 4 } });
 
-  it("Mentor's closest key points lead the pick's list; the write is grounded on the picks; the reply says so", async () => {
+  it("Mentor's closest key points lead the pick's list as the topics that hold them; the write is grounded on the picks; the reply says so", async () => {
     const { client } = setup([PICK, used(DRAFT()) as never]);
     const sent: string[][] = [];
     Object.assign(client, {
@@ -418,8 +421,8 @@ describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
     await store().send('Comparative advantage between two countries');
     expect(sent).toEqual([['Comparative advantage between two countries']]);
     const pick = JSON.parse(client.requests[0].turns[0].content);
-    expect(pick.likelyKeyPoints.map((k: { code: string }) => k.code)).toEqual(['J.trade']);
-    expect(client.requests[0].system).toContain('likelyKeyPoints');
+    expect(pick.likelyTopics).toEqual(['in-trade', 'trade-barriers']);
+    expect(client.requests[0].system).toContain('likelyTopics');
     expect(client.requests[1].grounding).toEqual({ query: expect.stringContaining('Comparative advantage between two countries'), keyPoints: ['J.trade'] });
     expect(lastAi().grounded).toBe(4);
     expect(turns()).toContain('Grounded in your notes (4)');
@@ -438,8 +441,8 @@ describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
       });
       await store().send('Comparative advantage between two countries');
       expect(grounds).toBe(0);
-      expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
-      expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+      expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyTopics');
+      expect(client.requests[0].system).not.toContain('likelyTopics');
       expect(client.requests[1]).not.toHaveProperty('grounding');
       expect(chat().longDrafts).toHaveLength(1);
       expect(turns()).not.toContain('data-grounded');
@@ -451,8 +454,8 @@ describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
   it('no ground() (the account may not): the pick request is exactly as before and no line shows', async () => {
     const { client } = setup([PICK, DRAFT()]);
     await store().send('Comparative advantage between two countries');
-    expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
-    expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+    expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyTopics');
+    expect(client.requests[0].system).not.toContain('likelyTopics');
     expect(turns()).not.toContain('data-grounded');
   });
 });
@@ -466,7 +469,7 @@ describe('LQ in the ✦ Write chat: saved chats', () => {
     const back = readChat(saved)!;
     expect(back.settings).toMatchObject({ kind: 'lq', marks: 10 });
     expect(back.longDrafts).toHaveLength(1);
-    expect(back.longDrafts![0]).toMatchObject({ no: 1, keyPoints: ['J.trade'], text: 'Gains from trade', state: 'open' });
+    expect(back.longDrafts![0]).toMatchObject({ no: 1, topic: '@lq:in-trade', keyPoints: ['J.trade'], text: 'Gains from trade', state: 'open' });
     const broken = readChat({ ...saved, longDrafts: [{ id: 'x', no: 2, draft: { stem: 'nope' } }, ...saved.longDrafts] })!;
     expect(broken.longDrafts).toHaveLength(1);
     expect(broken.turns).toHaveLength(saved.turns.length);
@@ -561,5 +564,85 @@ describe('LQ size (u-28of): Any follows the references, ⚙ total and parts, typ
     expect(composer()).toContain('LQ · 3 marks · 1 part');
     const back = readChat(JSON.parse(JSON.stringify(chat())))!;
     expect(back.settings).toMatchObject({ kind: 'lq', marks: 3, parts: 1 });
+  });
+});
+
+describe('Our LQ topics in Draft an LQ (k-0840)', () => {
+  const cardIn = (language: 'en' | 'zh' | 'bilingual') =>
+    renderToStaticMarkup(<LongDraftCard draft={longDraft()} number="2" worksheet={useWorksheetStore.getState().worksheet} language={language} busy={false} readOnly={false} onJump={() => {}} />);
+
+  it('the AI picks from our list: the card shows the topic in the paper\'s language; the draft keeps its EDB key point', async () => {
+    setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    expect(longDraft()).toMatchObject({ topic: '@lq:in-trade', keyPoints: ['J.trade'] });
+    expect(cardIn('en')).toContain('data-long-topic="@lq:in-trade"');
+    expect(cardIn('en')).toContain(EN.cardTopic.en('In-trade'));
+    expect(cardIn('zh')).toContain('國際貿易');
+    expect(cardIn('bilingual')).toContain('In-trade 國際貿易');
+    // The reply's pick line names the topic, not the key point.
+    expect(turns()).toContain('data-pick="@lq:in-trade"');
+    expect(turns()).toContain('J · In-trade');
+  });
+
+  it('⚙ Topic set by the teacher: no pick request, "by you", examples and the write on it; the summary names it', async () => {
+    const { client, loaded } = setup([DRAFT()]);
+    store().setSettings({ topic: '@lq:opportunity-cost' });
+    expect(composer()).toContain(EN.summary.en(['Opportunity cost', EN.summaryAny.en].join(' · '), 'English'));
+    await store().send('A question about choices');
+    expect(client.requests).toHaveLength(1);
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'you', picks: [{ code: '@lq:opportunity-cost' }] });
+    expect(loaded[0]).toBe('lq:opportunity-cost');
+    const payload = JSON.parse(client.requests[0].turns[0].content);
+    expect(payload.topic).toEqual({ en: 'Opportunity cost', zh: '機會成本' });
+    expect(payload.keyPoints.map((k: { code: string }) => k.code)).toEqual(['A.scarcity']);
+    expect(longDraft()).toMatchObject({ topic: '@lq:opportunity-cost', keyPoints: ['A.scarcity'] });
+    const result = acceptDrafts([longDraft().id]);
+    if (!result.ok) throw new Error('not added');
+    const added = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === result.ids[0])!;
+    expect(added.tags).toEqual(['A.scarcity', '@lq:opportunity-cost']);
+  });
+
+  it('⚙ Topic is saved with the chat; a topic of a newer build is kept, anything else dropped', async () => {
+    setup([]);
+    store().setSettings({ topic: '@lq:tax' });
+    const saved = JSON.parse(JSON.stringify(chat()));
+    expect(readChat(saved)!.settings.topic).toBe('@lq:tax');
+    expect(readChat({ ...saved, settings: { ...saved.settings, topic: '@lq:a-newer-topic' } })!.settings.topic).toBe('@lq:a-newer-topic');
+    expect(readChat({ ...saved, settings: { ...saved.settings, topic: 'C.ped' } })!.settings.topic).toBeUndefined();
+    expect(readChat({ ...saved, settings: { ...saved.settings, topic: 3 } })!.settings.topic).toBeUndefined();
+  });
+
+  it('a draft saved before k-0840 (an EDB key point, no topic) still opens, shows, goes in with its key point tag, and Try again keeps it', async () => {
+    const { client } = setup([PICK, DRAFT(), DRAFT('Another case.')]);
+    await store().send('Gains from trade');
+    const saved = JSON.parse(JSON.stringify(chat()));
+    const { topic: _new, ...before } = saved.longDrafts[0];
+    void _new;
+    const old = readChat({ ...saved, longDrafts: [{ ...before, keyPoints: ['C.ped'] }] })!;
+    expect(old.longDrafts![0].topic).toBeUndefined();
+    expect(old.longDrafts![0].keyPoints).toEqual(['C.ped']);
+    usePaperChat.setState((s) => ({ chats: s.chats.map((c) => (c.id === old.id ? old : c)) }));
+    expect(longDraft().topic).toBeUndefined();
+    const html = cardIn('en');
+    expect(html).toContain('data-long-draft="1"');
+    expect(html).not.toContain('data-long-topic');
+    await store().tryAgainLong(longDraft().id);
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload).not.toHaveProperty('topic');
+    expect(payload.keyPoints.map((k: { code: string }) => k.code)).toEqual(['C.ped']);
+    expect(longDraft()).toMatchObject({ keyPoints: ['C.ped'], older: [expect.anything()] });
+    expect(longDraft().topic).toBeUndefined();
+    const result = acceptDrafts([longDraft().id]);
+    if (!result.ok) throw new Error('not added');
+    expect(useWorksheetStore.getState().worksheet.questions.find((q) => q.id === result.ids[0])!.tags).toEqual(['C.ped']);
+  });
+
+  it('Change offers our topics: a topic brings its key points; a key point (an older draft) stays one', async () => {
+    setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    store().changePick('@lq:elasticity');
+    expect(longDraft()).toMatchObject({ topic: '@lq:elasticity', keyPoints: ['C.ped', 'C.pes'], pickChanged: true });
+    store().changePick('@lq:elasticity');
+    expect(chat().turns.filter((t) => t.role === 'ai' && (t as AiTurn).notes?.some((n) => n.kind === 'pickChanged'))).toHaveLength(1);
   });
 });

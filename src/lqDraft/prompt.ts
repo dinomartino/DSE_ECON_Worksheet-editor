@@ -2,6 +2,7 @@ import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import { lookupCode } from '@/syllabus';
+import { topicOfCode } from './topic';
 import { hasSide, questionText } from './exampleText';
 import { exactly, partsOf, rangeText, requestSize } from './size';
 import { type LqDraft, type LqDraftRequest, type LqExample } from './types';
@@ -82,6 +83,7 @@ export const LQ_DRAFT_SYSTEM_PROMPT = [
   '',
   'What to write:',
   '- Test the key point(s) given. Follow what the teacher asked; where it is silent, choose as an HKDSE setter would.',
+  '- `topic`, when given, is the teacher\'s own long-question topic the question is filed under: keep the whole question squarely on it. `keyPoints` are the syllabus points it covers (none when the topic is a whole syllabus topic).',
   '- `examples` are real questions (past HKDSE/HKCEE papers, or the teacher\'s own). Copy their style: how a stem sets up a case, the command words, and how their schemes are written. Those with "picked": true are the ones the teacher chose to follow: copy their shape too (how many parts, the marks of each). The others show style only, not size. Never copy their scenario, names, numbers or sentences.',
   '- `mcReferences`, when given, are multiple-choice questions the teacher picked as references (stem, options and key). Take the idea they test, and their context and data where they fit, into the case and the parts; still write a long question in the shape above, never an MC. Never copy their scenario, names, numbers or sentences.',
   '- `stem`: a short, concrete Hong Kong or world case, with data where the parts need it. Write a data table as pipe rows on their own lines, a header row first: "| Year | 2023 | 2024 |". No pictures, no diagrams, no question number.',
@@ -134,11 +136,13 @@ export function mcReferencesPayload(request: Pick<LqDraftRequest, 'mcReferences'
 export function buildPayload(request: LqDraftRequest, glossary: Glossary | null, denyHints: boolean): Record<string, unknown> {
   const asked = request.text.trim();
   const size = requestSize(request);
+  const topic = topicOfCode(request.topic);
   // Pins only when 中文 is written and there are English words to pin from.
   const pins = glossary && request.sides.includes('zh') && asked && /[A-Za-z]/.test(asked) ? glossary.pin([asked], 'toZh', { denyHints }) : [];
   return {
     task: 'long-question-draft',
     request: asked,
+    ...(topic ? { topic: { en: topic.en, zh: topic.zh } } : {}),
     keyPoints: keyPointList(request.keyPoints),
     totalMarks: exactly(size.marks) ?? (size.marks ? rangeText(size.marks) : 'any'),
     numberOfParts: exactly(size.parts) ?? (size.parts ? rangeText(size.parts) : 'any'),

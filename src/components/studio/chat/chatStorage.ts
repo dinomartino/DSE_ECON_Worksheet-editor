@@ -1,4 +1,5 @@
 import type { LanguageMode } from '@/model/types';
+import { isLqTag } from '@/model/topicSchemes';
 import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
@@ -83,7 +84,7 @@ export function readChat(x: unknown): Chat | undefined {
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
     ...(conceptOf(x.concept) ? { concept: conceptOf(x.concept) } : {}),
-    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}) },
+    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}), ...(isLqTag(s.topic) ? { topic: s.topic } : {}) },
     lastText: isStr(x.lastText) ? x.lastText : '',
     ...(isStr(x.paper) && x.paper ? { paper: x.paper } : {}),
     ...longPartsOf(x),
@@ -114,7 +115,7 @@ const isLongRef = (x: unknown): x is LongRef => isObj(x) && x.who === 'you' && i
 /** The long-question parts of a chat (k-0827), each list only when it holds something valid. */
 function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longDrafts'> {
   const refs = Array.isArray(x.longRefs) ? x.longRefs.filter(isLongRef) : [];
-  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}) })) : [];
+  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, topic, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}), ...(isLqTag(topic) ? { topic } : {}) })) : [];
   return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 

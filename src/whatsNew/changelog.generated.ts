@@ -76,6 +76,13 @@ a version heading is edited afterwards.
   writes another and keeps the first as an older version. An LQ reference can be the one it follows. The first chip
   in the message box says where new questions go ("New · after Q4"), and ✦ AI → **Draft an LQ…** now opens this chat.
   <!-- zh: **在 ✦ 擬題對話中草擬 LQ。** 「草擬 LQ」對話框已移除：在 **✦ 擬題** 分頁把 ⚙ 設為 **LQ**（可選總分或「不限」），再說明題目要考核甚麼。AI 會選出學習要點、搜尋該課題的真實長題目，並撰寫一整條 LQ，包括分題、分數及評卷參考。它會在對話中以卡片顯示，並以虛線草稿顯示在試卷上將放入的位置；按 **接受** 便放入試卷（⌘Z 可取消），按 **再試一次** 會另擬一條，並把第一條保留為舊版本。LQ 參考題亦可作為依循的題目。訊息框的第一個標籤會顯示新題目放在哪裏（例如「新題目 · 加在 Q4 之後」）；✦ AI →「**草擬 LQ…**」現在會開啟這個對話。 -->
+- **An LQ drafted in the ✦ Write chat is on one of the Past paper bank's LQ topics.** The AI now files each request
+  under one of the LQ topics My questions and the **題庫** use (Elasticity, Tax, Government Intervention…), looks for
+  real long questions in that topic first, and the card names the topic in the paper's language. To choose it
+  yourself, set **Topic** in ⚙ or name it in your message; **Change** on the reply lists the same topics. The
+  question goes in tagged with its topic and keeps its syllabus codes underneath, so search, My questions and
+  older versions still find it. LQ drafts made before keep their key point.
+  <!-- zh: **在 ✦ 擬題對話中草擬的 LQ 會歸入歷屆試題庫的 LQ 課題。** AI 現在會把每個要求歸入「我的題目」及 **題庫** 所用的其中一個 LQ 課題（彈性、稅項、政府干預……），先搜尋該課題的真實長題目，卡片亦會以試卷語言顯示課題。如要自行選擇，可在 ⚙ 設定 **課題**，或在訊息中說明；回覆中的 **更改** 會列出同樣的課題。題目放入試卷時會加上該課題的標籤，並保留課程代號，因此搜尋、「我的題目」及舊版本仍能找到它。之前草擬的 LQ 會保留原來的學習要點。 -->
 - **Page breaks in the Content list.** Each page break you insert now shows in the Content sidebar too, in its
   place between the questions, as a dashed line with the same **Page break** label as on the page. Click or tap it
   to select that break and jump to it on the page; press Delete or use its **×** to remove it, and Undo brings it

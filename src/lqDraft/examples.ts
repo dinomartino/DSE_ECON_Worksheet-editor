@@ -1,4 +1,6 @@
 import type { BankRow } from '@/library/types';
+import { viewCodesOf } from '@/model/mcqView';
+import { topicOfBankId } from './topic';
 import { leafCount, schemedLeaves } from './leaves';
 import { questionMarks } from '@/model/marks';
 import type { StructuredQuestion, Worksheet } from '@/model/types';
@@ -13,8 +15,8 @@ import { distance, type SizeRange } from './size';
  * so the AI writes in the HKDSE's own shape (command words, marks per part, scheme notation)
  * rather than its own idea of it. Two places, both read-only:
  *
- * - **the Past paper bank's long questions** (`manifest.lq`): rows whose topic covers the key
- *   point, then its topic; close to the asked total; no pictures (the model reads words only, and
+ * - **the Past paper bank's long questions** (`manifest.lq`): rows in the draft's own LQ topic's
+ *   file first (k-0840), then rows whose topic covers the key point, then its syllabus topic; close to the asked total; no pictures (the model reads words only, and
  *   writes no pictures); HKDSE before HKCEE; a whole question before an excerpt; at most one
  *   excerpt of a question; only an excerpt that has a marking scheme;
  * - **the teacher's own long questions** (u-qjry: "the AI can also learn from the own long
@@ -35,6 +37,13 @@ export interface LqBank {
   items(topicId: string): Promise<PastPaperItem[] | undefined>;
 }
 
+/** A search's options: stop, rows already in the request, and the draft's LQ topic (k-0840, `@lq:<key>`). */
+export interface FindOptions {
+  signal?: AbortSignal;
+  exclude?: ReadonlySet<string>;
+  topic?: string;
+}
+
 /** What the finder needs of the teacher's own papers (the library index, or a fake). */
 export interface OwnPapers {
   rows(): Promise<readonly BankRow[]>;
@@ -50,6 +59,15 @@ export function topicFit(codes: readonly string[] | undefined, keyPoints: readon
   if (keyPoints[1] && codes.includes(keyPoints[1])) return 2;
   const sections = new Set(keyPoints.map(section));
   return codes.some((code) => sections.has(section(code))) ? 1 : 0;
+}
+
+/** A row in the draft's own LQ topic (k-0840): above every key-point fit. */
+export const TOPIC_FIT = 4;
+
+/** How well the teacher's own question fits: in the draft's LQ topic (k-0841's view of its tags) 4, else by key point. */
+export function ownFit(tags: readonly string[] | undefined, keyPoints: readonly string[], topic?: string): number {
+  if (topic && viewCodesOf(tags, 'lq').includes(topic)) return TOPIC_FIT;
+  return topicFit(tags, keyPoints);
 }
 
 /** The marks a search aims at: one total, a range (the teacher's references'), or none (Any). */
@@ -68,8 +86,9 @@ export function rowScore(row: SearchRow, fit: number, marks: MarksTarget): numbe
 }
 
 /** The bank rows worth loading, best first, one per question (by tag), at most `limit`. */
-export function chooseBankRows(rows: readonly SearchRow[], topics: readonly TopicEntry[], keyPoints: readonly string[], marks: MarksTarget, limit: number): SearchRow[] {
-  const fitOf = new Map(topics.map((t) => [t.id, topicFit(t.syllabus, keyPoints)]));
+export function chooseBankRows(rows: readonly SearchRow[], topics: readonly TopicEntry[], keyPoints: readonly string[], marks: MarksTarget, limit: number, topic?: string): SearchRow[] {
+  // k-0840: the draft's own LQ topic's file comes first (fit 4, over the key point's 3).
+  const fitOf = new Map(topics.map((t) => [t.id, topic && topicOfBankId(t.id) === topic ? TOPIC_FIT : topicFit(t.syllabus, keyPoints)]));
   const scored = rows
     .map((row) => ({ row, score: rowScore(row, fitOf.get(row.topicId) ?? 0, marks) }))
     .filter((entry) => entry.score > 0)
@@ -91,7 +110,7 @@ export function usableModel(question: StructuredQuestion): boolean {
   return question.parts.length > 0 && leaves > 0 && schemedLeaves(question) * 2 >= leaves;
 }
 
-export async function bankExamples(bank: LqBank, keyPoints: readonly string[], marks: MarksTarget, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
+export async function bankExamples(bank: LqBank, keyPoints: readonly string[], marks: MarksTarget, opts: FindOptions = {}): Promise<LqExample[]> {
   try {
     await bank.open();
   } catch {
@@ -99,7 +118,7 @@ export async function bankExamples(bank: LqBank, keyPoints: readonly string[], m
   }
   const lq = bank.lq();
   if (!lq?.search?.length) return [];
-  const rows = chooseBankRows(lq.search.filter((r) => !opts.exclude?.has(sourceKey(r.source))), lq.topics, keyPoints, marks, MAX_BANK_EXAMPLES * 3);
+  const rows = chooseBankRows(lq.search.filter((r) => !opts.exclude?.has(sourceKey(r.source))), lq.topics, keyPoints, marks, MAX_BANK_EXAMPLES * 3, opts.topic);
   const topicIds = [...new Set(rows.map((r) => r.topicId))];
   const loaded = new Map(await Promise.all(topicIds.map(async (id) => [id, await bank.items(id).catch(() => undefined)] as const)));
   const out: LqExample[] = [];
@@ -109,7 +128,7 @@ export async function bankExamples(bank: LqBank, keyPoints: readonly string[], m
     const item = loaded.get(row.topicId)?.find((i) => sourceKey(i.source) === key);
     const question = item?.question;
     if (!question || question.type !== 'structured' || !usableModel(question)) continue;
-    out.push({ id: key, from: 'bank', label: item.provenance.en || sourceLabel(item.source).en, question, marks: item.marks ?? questionMarks(question) });
+    out.push({ id: key, from: 'bank', label: item.provenance.en || sourceLabel(item.source).en, question, marks: item.marks ?? questionMarks(question), ...(topicOfBankId(row.topicId) ? { topic: topicOfBankId(row.topicId) } : {}) });
     if (out.length >= MAX_BANK_EXAMPLES) break;
   }
   return out;
@@ -118,10 +137,10 @@ export async function bankExamples(bank: LqBank, keyPoints: readonly string[], m
 export const mineId = (docId: string, questionId: string) => `mine:${docId}/${questionId}`;
 
 /** The teacher's own rows worth loading, best first, one per question (root), at most `limit`. */
-export function chooseOwnRows(rows: readonly BankRow[], keyPoints: readonly string[], limit: number, exclude?: ReadonlySet<string>): BankRow[] {
+export function chooseOwnRows(rows: readonly BankRow[], keyPoints: readonly string[], limit: number, exclude?: ReadonlySet<string>, topic?: string): BankRow[] {
   const scored = rows
     .filter((row) => row.typeId === 'structured' && row.marks > 0 && !exclude?.has(mineId(row.docId, row.questionId)))
-    .map((row) => ({ row, fit: topicFit(row.tags, keyPoints) }))
+    .map((row) => ({ row, fit: ownFit(row.tags, keyPoints, topic) }))
     .filter((entry) => entry.fit > 0)
     .sort((a, b) => b.fit - a.fit || b.row.usedOn.localeCompare(a.row.usedOn));
   const out: BankRow[] = [];
@@ -135,14 +154,14 @@ export function chooseOwnRows(rows: readonly BankRow[], keyPoints: readonly stri
   return out;
 }
 
-export async function ownExamples(own: OwnPapers, keyPoints: readonly string[], opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
+export async function ownExamples(own: OwnPapers, keyPoints: readonly string[], opts: FindOptions = {}): Promise<LqExample[]> {
   let rows: readonly BankRow[];
   try {
     rows = await own.rows();
   } catch {
     return [];
   }
-  const chosen = chooseOwnRows(rows, keyPoints, MAX_MINE_EXAMPLES * 3, opts.exclude);
+  const chosen = chooseOwnRows(rows, keyPoints, MAX_MINE_EXAMPLES * 3, opts.exclude, opts.topic);
   const docs = new Map<string, Worksheet | null>();
   const out: LqExample[] = [];
   for (const row of chosen) {
@@ -160,7 +179,7 @@ export async function ownExamples(own: OwnPapers, keyPoints: readonly string[], 
 }
 
 /** Both kinds, the bank's first; either may come back empty (no bank, no own long questions). */
-export async function findExamples(sources: { bank: LqBank; own: OwnPapers }, keyPoints: readonly string[], marks: MarksTarget, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
+export async function findExamples(sources: { bank: LqBank; own: OwnPapers }, keyPoints: readonly string[], marks: MarksTarget, opts: FindOptions = {}): Promise<LqExample[]> {
   const [bank, mine] = await Promise.all([bankExamples(sources.bank, keyPoints, marks, opts), ownExamples(sources.own, keyPoints, opts)]);
   return [...bank, ...mine];
 }

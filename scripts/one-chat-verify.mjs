@@ -156,6 +156,11 @@ const LQ_DRAFT = JSON.stringify({
 
 /** k-0827 step 2: the studio's key-point pick, and k-0797's whole-LQ write (stem, parts, schemes). */
 const PICK = JSON.stringify({ concept: { en: 'gains from trade', zh: '貿易得益' }, picks: [{ code: 'J.trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
+/** k-0840: an LQ's pick is one of our LQ topics (its key). */
+const TOPIC_PICK = JSON.stringify({ picks: [{ topic: 'in-trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
+const pickOf = (raw) => (raw.includes('Task: long-question-topic-pick.') ? TOPIC_PICK : PICK);
+/** How many LQ topics this build lists (`src/model/lqTopics.ts`): ⚙ Topic offers them all, after "AI picks". */
+const LQ_TOPIC_COUNT = (readFileSync(new URL('../src/model/lqTopics.ts', import.meta.url), 'utf8').match(/\{ key: '/g) ?? []).length;
 const lqPoint = (en, zh, marks) => ({ text: { en, zh }, marks, alternatives: [] });
 const lqScheme = (...points) => ({ groups: [{ heading: { en: '', zh: '' }, each: 0, take: 0, max: 0, points }] });
 const LONG = JSON.stringify({
@@ -188,7 +193,7 @@ const MAIN = {
   bank: `https://${BANK_HOST}/pastpaper-bank/`,
   reply(body, raw) {
     if (raw.includes('long-question-draft') && /\\?"numberOfParts\\?":\s*1\b/.test(raw)) return SHORT;
-    return body.feature === 'studio.pick' ? PICK : raw.includes('Task: question-rewrite.') ? REWORD : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
+    return body.feature === 'studio.pick' ? pickOf(raw) : raw.includes('Task: question-rewrite.') ? REWORD : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
   },
 };
 
@@ -423,7 +428,7 @@ const NEW = {
   title: 'New doors verify',
   docs: () => [newPaper()],
   bank: `https://${BANK_HOST}/pastpaper-bank/`,
-  reply: (body, raw) => (body.feature === 'studio.pick' ? PICK : raw.includes('Task: question-rewrite.') ? REWORD : viaMock(body)),
+  reply: (body, raw) => (body.feature === 'studio.pick' ? pickOf(raw) : raw.includes('Task: question-rewrite.') ? REWORD : viaMock(body)),
 };
 
 
@@ -1439,6 +1444,10 @@ async function steps(name, device, expose) {
   check(`${L} 7 the reply lists its steps`, (await panel.locator('[data-chat-ai]').last().locator('[data-step]').count()) >= 3);
   check(`${L} 7 the lqCard says where it would go`, (await lqCard.locator('[data-long-number]').count()) === 1, await lqCard.locator('[data-long-number]').innerText().catch(() => ''));
   check(`${L} 7 the lqCard shows the question as it prints`, (await lqCard.locator('[data-long-sheet]').count()) === 1);
+  // k-0840: the AI picked one of our LQ topics; the card names it in the paper's language.
+  const topic7 = await lqCard.locator('[data-long-topic]').first().innerText().catch(() => '');
+  check(`${L} 7 the lqCard names our LQ topic`, (await lqCard.locator('[data-long-topic="@lq:in-trade"]').count()) === 1 && /In-trade|國際貿易/.test(topic7), topic7);
+  check(`${L} 7 the reply's pick line is our LQ topic`, (await panel.locator('[data-pick="@lq:in-trade"]').count()) >= 1);
   check(`${L} 7 a dashed LQ on the page`, (await page.locator('#print-root [data-ai-ghost][data-ai-ghost-status]').count()) >= 1);
   check(`${L} 7 nothing in the paper yet`, ((await storedDoc(page)).questions ?? []).length === questionsBefore);
   const cardBox = await lqCard.boundingBox();
@@ -1452,6 +1461,7 @@ async function steps(name, device, expose) {
   const after = (await storedDoc(page)).questions ?? [];
   const made = after.find((q) => q.type === 'structured' && q.aiMade && (q.tags ?? []).includes('J.trade'));
   check(`${L} 7 Accept adds one AI-made long question, tagged`, after.length === questionsBefore + 1 && Boolean(made), String(after.length));
+  check(`${L} 7 tagged with our LQ topic over its EDB code`, JSON.stringify(made?.tags) === JSON.stringify(['J.trade', '@lq:in-trade']), JSON.stringify(made?.tags));
   check(`${L} 7 with both parts and their schemes`, made?.parts?.length === 2 && made.parts.every((p) => p.scheme), JSON.stringify(made?.parts?.map((p) => p.marks)));
   check(`${L} 7 the lqCard says it is in the paper`, (await panel.locator('[data-long-draft][data-state="added"]').count()) === 1);
   await shot('7-accepted');
@@ -1482,20 +1492,28 @@ async function steps(name, device, expose) {
     check(`${L} 8b ⚙ totals start at 2 marks`, marksOpts === 'any,2,3,4,6,8,10,12', marksOpts);
     const partsOpts = await optionsOf('[data-chat-parts-option]', 'data-chat-parts-option');
     check(`${L} 8b ⚙ offers Parts: Any, 1 to 4`, partsOpts === 'any,1,2,3,4', partsOpts);
+    // k-0840: ⚙ Topic: "AI picks" first, then every one of our LQ topics.
+    const topicSel = pop8.locator('[data-chat-topic]');
+    const topicValues = await topicSel.locator('option').evaluateAll((els) => els.map((el) => el.getAttribute('value')));
+    check(`${L} 8b ⚙ Topic: AI picks, then our ${LQ_TOPIC_COUNT} LQ topics`, LQ_TOPIC_COUNT > 40 && topicValues.length === LQ_TOPIC_COUNT + 1 && topicValues[0] === '' && topicValues.slice(1).every((v) => /^@lq:[a-z0-9-]+$/.test(v)), `${topicValues.length}: ${topicValues.slice(0, 3)}`);
+    check(`${L} 8b ⚙ Topic starts on AI picks`, (await topicSel.inputValue()) === '');
+    if (device.touch) check(`${L} 8b ⚙ Topic is a 44 px target`, ((await topicSel.boundingBox())?.height ?? 0) >= 44);
     {
       const box = await pop8.boundingBox();
       const vp8 = page.viewportSize();
-      const rows = await Promise.all(['[data-chat-marks]', '[data-chat-parts]'].map((sel) => pop8.locator(sel).boundingBox()));
+      const rows = await Promise.all(['[data-chat-topic]', '[data-chat-marks]', '[data-chat-parts]'].map((sel) => pop8.locator(sel).boundingBox()));
       const inside = Boolean(box && vp8) && rows.every((r) => r && r.x >= box.x - 1 && r.x + r.width <= box.x + box.width + 1) && box.x >= 0 && box.x + box.width <= vp8.width + 1;
-      check(`${L} 8b the Marks and Parts rows fit in ⚙, inside the window`, inside, JSON.stringify({ box, rows }));
+      check(`${L} 8b the Topic, Marks and Parts rows fit in ⚙, inside the window`, inside, JSON.stringify({ box, rows }));
     }
     await press(pop8.locator('[data-chat-marks-option="3"]'), device.touch);
     await press(pop8.locator('[data-chat-parts-option="1"]'), device.touch);
+    await topicSel.selectOption('@lq:government-intervention');
     await shot('8b-settings-size');
     await page.keyboard.press('Escape').catch(() => {});
     await page.waitForTimeout(300);
     const summary8 = await composer8.locator('[data-chat-settings-summary]').innerText();
     check(`${L} 8b the summary says 3 marks and 1 part`, summary8.includes('3') && (device.lang === 'zh' ? summary8.includes('1 個分題') : summary8.includes('1 part')), summary8);
+    check(`${L} 8b the summary names the ⚙ topic in the paper's language`, /Government Intervention|政府干預/.test(summary8), summary8);
     const before8 = relay.generates.length;
     const questions8 = ((await storedDoc(page)).questions ?? []).length;
     const cards8 = await page.locator('aside [data-long-draft]').count();
@@ -1506,6 +1524,7 @@ async function steps(name, device, expose) {
     const write8 = relay.generates.slice(before8).find((g) => g.feature === 'studio.write');
     const raw8 = write8?.raw.replace(/\\"/g, '"') ?? '';
     check(`${L} 8b the write asks for 3 marks in 1 part`, /"totalMarks":\s*3\b/.test(raw8) && /"numberOfParts":\s*1\b/.test(raw8), raw8.match(/"totalMarks":[^,]*,"numberOfParts":[^,]*/)?.[0] ?? 'no write');
+    check(`${L} 8b ⚙ topic: no pick request, the write is on it`, !relay.generates.slice(before8).some((g) => g.feature === 'studio.pick') && /"topic":\{"en":"Government Intervention","zh":"政府干預"\}/.test(raw8), raw8.match(/"topic":\{[^}]*\}/)?.[0] ?? 'no topic');
     const card8 = page.locator('aside [data-long-draft][data-state="open"]').first();
     // The sheet is laid out in a shadow root (PastPaperSheet) and fills in a moment after the card appears.
     const sheetText = () =>
@@ -1518,6 +1537,7 @@ async function steps(name, device, expose) {
     check(`${L} 8b the card shows the task under the stem, no (a)`, // The card prints in the paper's language, whatever the interface's.
       [SHORT_TASK.en, SHORT_TASK.zh].some((t) => cardText.includes(t.slice(0, 12))) && !/\(a\)/.test(cardText), cardText.slice(-200));
     check(`${L} 8b the size fits what was asked: no note`, (await card8.locator('[data-long-note]').count()) === 0);
+    check(`${L} 8b the card names the ⚙ topic`, (await card8.locator('[data-long-topic="@lq:government-intervention"]').count()) === 1);
     await card8.scrollIntoViewIfNeeded();
     await shot('8b-short-card');
     await press(card8.locator('[data-long-accept]'), device.touch);
@@ -1525,6 +1545,7 @@ async function steps(name, device, expose) {
     const after8 = (await storedDoc(page)).questions ?? [];
     const made8 = after8.find((q) => q.type === 'structured' && q.aiMade && (q.parts ?? []).length === 0);
     check(`${L} 8b Accept adds it with no parts: 3 marks and its scheme on the question`, after8.length === questions8 + 1 && made8?.marks === 3 && Boolean(made8?.scheme), JSON.stringify(made8 ? { marks: made8.marks, parts: made8.parts.length } : after8.length));
+    check(`${L} 8b tagged with the ⚙ topic's EDB code (it says the topic alone)`, JSON.stringify(made8?.tags) === JSON.stringify(['C.intervention']), JSON.stringify(made8?.tags));
     if (made8) {
       const onPage = page.locator(`#print-root [data-question-id="${made8.id}"]`).first();
       await onPage.scrollIntoViewIfNeeded().catch(() => {});
@@ -1541,6 +1562,7 @@ async function steps(name, device, expose) {
     await press(composer8.locator('[data-chat-settings]'), device.touch);
     await press(pop8.locator('[data-chat-marks-option="any"]'), device.touch);
     await press(pop8.locator('[data-chat-parts-option="any"]'), device.touch);
+    await pop8.locator('[data-chat-topic]').selectOption('');
     await page.keyboard.press('Escape').catch(() => {});
     await page.waitForTimeout(300);
   }

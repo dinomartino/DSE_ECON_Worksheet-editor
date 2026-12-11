@@ -32,7 +32,7 @@ export type { PartialDraft } from '@/questionStudio/partial';
 
 /** One key point the AI picked, with its reason (the engine's `KeyPick`, plus the computer's own basis when it picked). */
 export interface KeyPick {
-  /** A key point code, `C.ped`. */
+  /** A key point code, `C.ped`; for an LQ, our LQ topic as its tag, `@lq:elasticity` (k-0840). */
   code: string;
   /** One sentence, English (the model's); '' when there is none. */
   reason: string;

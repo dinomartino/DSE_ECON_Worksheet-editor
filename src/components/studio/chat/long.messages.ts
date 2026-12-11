@@ -24,6 +24,13 @@ export const LONG_CHAT_MESSAGES = defineMessages({
     en: 'As many parts as your LQ references, or as your request needs. 1 = the task under the stem, no (a)',
     zh: '跟隨你的 LQ 參考題，或按你的要求決定。1 = 題目直接寫在題幹下，沒有 (a)',
   },
+  topic: { en: 'Topic', zh: '課題' },
+  topicAi: { en: 'AI picks', zh: '由 AI 選' },
+  topicTitle: {
+    en: 'One of the LQ topics of the Past paper bank. AI picks: the AI files each request under one; you can change it on its reply',
+    zh: '過去試題庫的 LQ 課題之一。由 AI 選：AI 為每個要求選一個課題，你可在回覆中更改',
+  },
+  cardTopic: { en: (name: string) => `Topic: ${name}`, zh: (name: string) => `課題：${name}` },
   summaryParts: { en: (n: number) => (n === 1 ? '1 part' : `${n} parts`), zh: (n: number) => `${n} 個分題` },
   summary: {
     en: (marks: string, language: string) => `LQ · ${marks} · ${language}`,

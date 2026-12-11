@@ -11,6 +11,9 @@ import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import { lqDraftJob } from '@/lqDraft/estimate';
 import { MARK_CHOICES, PART_CHOICES } from '@/lqDraft/types';
+import { LQ_TOPIC_KEYS, topicName, topicOfCode } from '@/lqDraft/topic';
+import { lqTag } from '@/model/topicSchemes';
+import { sidesOf } from '@/questionStudio/session';
 import { MAX_NOTE_CHARS, type Level } from '@/questionStudio/types';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
@@ -18,6 +21,7 @@ import { useDismiss } from '../dismiss';
 import { LongReferenceBadge, ReferenceBadge } from '../ReferenceBadge';
 import { CHAT_COUNTS, type Chat, type ChatCount, type ChatKind, type ChatSettings } from './chatTypes';
 import { LONG_CHAT_MESSAGES } from './long.messages';
+import { keyPointName } from './PickLine';
 import { briefsOf, readLocally, recentOf } from './intent';
 
 /** The box grows with its text up to this, then scrolls: at most 16rem, and never more than a third of what is visible (an iPhone with its keyboard up). */
@@ -86,11 +90,14 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsPop = useRef<HTMLDivElement>(null);
+  const topicId = useId();
   useDismiss(settingsOpen, () => setSettingsOpen(false), [settingsPop, settingsButton], settingsButton);
   const mine = chat.refs.filter((r) => r.who === 'you');
   // References of either kind, whatever ⚙ says (u-hojd); the full-screen studio never has LQ ones.
   const longRefs = chat.longRefs ?? [];
   const { count, level, language, marks, parts } = chat.settings;
+  // k-0840: our LQ topic set in ⚙ (one this build knows); none = the AI picks it per request.
+  const topic = topicOfCode(chat.settings.topic) ? chat.settings.topic : undefined;
   // One whole LQ (k-0827); a draft chip is about an MC draft, so the message goes as MC.
   const kind: ChatKind = kinds && chat.settings.kind === 'lq' ? 'lq' : 'mc';
   const long = kind === 'lq' && !draft;
@@ -272,7 +279,7 @@ export function Composer({
             <SlidersIcon size={14} className="shrink-0" />{' '}
             {/* keep-all: a 中文 word (相同程度) never splits when the summary wraps. */}
             <span className="min-w-0 truncate sm:overflow-visible sm:whitespace-normal sm:break-keep" data-chat-settings-summary>
-              {long ? l.summary([marks ? l.summaryMarks(marks) : l.summaryAny, ...(parts ? [l.summaryParts(parts)] : [])].join(' · '), langWord) : m.settingsSummary(count, levelWord, langWord)}
+              {long ? l.summary([...(topic ? [topicName(topic, sidesOf(language))] : []), marks ? l.summaryMarks(marks) : l.summaryAny, ...(parts ? [l.summaryParts(parts)] : [])].join(' · '), langWord) : m.settingsSummary(count, levelWord, langWord)}
             </span>
           </button>
           <span className="flex-1" />
@@ -326,6 +333,25 @@ export function Composer({
           )}
           {kind === 'lq' ? (
             <>
+              {/* k-0840: one of our LQ topics, or the AI's pick (the default); named in the paper's language. */}
+              <label htmlFor={topicId} className="text-ink-muted">
+                {l.topic}
+              </label>
+              <select
+                id={topicId}
+                value={topic ?? ''}
+                title={l.topicTitle}
+                onChange={(event) => onSettings({ topic: event.target.value || undefined })}
+                className="h-8 w-full min-w-0 cursor-pointer rounded-lg border border-line bg-surface px-1.5 text-[12px] text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 pointer-coarse:h-11"
+                data-chat-topic
+              >
+                <option value="">{l.topicAi}</option>
+                {LQ_TOPIC_KEYS.map((key) => (
+                  <option key={key} value={lqTag(key)}>
+                    {keyPointName(lqTag(key), language)}
+                  </option>
+                ))}
+              </select>
               <span className="text-ink-muted">{l.marks}</span>
               <div className="flex max-w-full flex-wrap gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-marks>
                 <button type="button" className={seg(marks === undefined)} aria-pressed={marks === undefined} title={l.marksAnyTitle} onClick={() => onSettings({ marks: undefined })} data-chat-marks-option="any">
