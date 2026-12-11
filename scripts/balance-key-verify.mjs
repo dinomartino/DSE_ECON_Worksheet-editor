@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core';
  * others) opens the preview; counts now → after, the questions that move, the ones held and
  * why; Try another arrangement; Apply = one commit (the dialog's Undo and one ⌘Z each put it
  * all back); the explanation's unsure label is listed with Show and ✦ Regenerate explanation,
- * which opens the ✦ AI menu on that row (nothing sent). No AI is reached.
+ * which opens the ✦ Write chat on the question with New explanation ringed (k-0827 step 5; nothing sent). No AI is reached.
  *
  *   npm run dev -- -p 3282
  *   node scripts/balance-key-verify.mjs [--url=http://localhost:3282] [--out=/tmp/balance]
@@ -225,7 +225,7 @@ try {
       await openDialog();
       check(`${L} 5 one ⌘Z undoes every move`, (await ariaOf('balance-before')) === w.now, await ariaOf('balance-before'));
 
-      // 6. ✦ Regenerate explanation from the review row: the ✦ AI menu on that row, nothing sent.
+      // 6. ✦ Regenerate explanation from the review row: the ✦ Write chat on that question, New explanation armed, nothing sent.
       for (let i = 0; i < 12 && (await page.locator('[data-testid="balance-move"][data-question="q1"]').count()) === 0; i++) {
         await press(page.getByTestId('balance-another'), device.touch);
         await page.waitForTimeout(150);
@@ -234,8 +234,16 @@ try {
       await page.waitForTimeout(300);
       await press(page.locator('[data-testid="balance-review-row"][data-question="q1"]').getByTestId('balance-regenerate'), device.touch);
       await page.waitForTimeout(700);
-      const row = page.locator('[data-verb="write.explanation"]');
-      check(`${L} 6 ✦ Regenerate explanation opens the ✦ AI menu on its row`, (await row.count()) === 1 && (await dialog.count()) === 0);
+      // k-0827 step 5: the ✦ Write chat opens on the question with New explanation ringed; one press (not made here) would send.
+      const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+      if (await strip.isVisible().catch(() => false)) {
+        await press(strip, device.touch);
+        await page.waitForTimeout(400);
+      }
+      const armed = page.locator('aside [data-write-panel]:has([data-question-target="q1"]) [data-quick="explanation"][data-quick-armed]');
+      await armed.waitFor({ timeout: 8000 }).catch(() => {});
+      check(`${L} 6 ✦ Regenerate explanation opens the ✦ Write chat on the question, New explanation ringed, no dialog`, (await armed.count()) === 1 && (await dialog.count()) === 0);
+      check(`${L} 6 nothing was sent: no AI turn, no AI bar`, (await page.locator('[data-turn="ai"]').count()) === 0 && (await page.getByRole('status', { name: 'AI' }).count()) === 0);
       await shot('6-regenerate');
       await closeAll();
     } catch (error) {

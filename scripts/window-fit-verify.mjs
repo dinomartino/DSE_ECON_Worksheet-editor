@@ -248,19 +248,23 @@ async function run(name) {
 
   // 3. Modify the second question in the ✦ Write tab, its chat grown well past the window.
   if (narrow) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(400);
-    const row = page.locator('aside').getByText(/Saturday/).first();
-    if (!(await row.isVisible().catch(() => false))) {
-      await press(page.locator('[data-sidebar-tab="content"]').first(), true).catch(() => {});
+    // A narrow window folds the sidebar to a strip (k-0824): open it, then pick from the Content list.
+    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+    if (await strip.isVisible().catch(() => false)) {
+      await press(strip, true);
       await page.waitForTimeout(400);
     }
-    await press(row, true);
+    await press(page.locator('[data-sidebar-tab="content"]').first(), true);
+    await page.waitForTimeout(400);
+    await press(page.locator('aside').getByText(/Saturday/).filter({ visible: true }).first(), true);
+    await page.waitForTimeout(400);
+    const edit = page.locator('[data-sidebar-tab="edit"]').first();
+    if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, true);
   } else await press(page.locator('#print-root [data-question-id="q2"]').first(), device.touch);
   await page.waitForTimeout(700);
   await press(page.locator(narrow ? 'aside [data-question-ai="q2"]' : '#print-root [data-question-ai="q2"]').first(), device.touch);
   await page.waitForTimeout(600);
-  await press(page.locator('[data-verb="write.modify"]'), device.touch);
+  await press(page.locator('[data-verb="write.chat"]'), device.touch);
   // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
   const pane = page.locator('aside [data-write-panel]:has([data-question-chat="q2"])');
   await pane.waitFor();
