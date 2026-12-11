@@ -81,6 +81,8 @@ export type RekeyOutcome =
   /** A paper the cloud doesn't serve as the index says: nothing changed (a key change must carry every paper). */
   | { status: 'unreadable'; key: string }
   | { status: 'cancelled' }
+  /** The new password opens the current record: refused, esv1 § 11.3 step 4 wants a new one (manage.ts). */
+  | { status: 'same' }
   /** Other computers kept committing; try again later. Nothing changed. */
   | { status: 'busy' };
 

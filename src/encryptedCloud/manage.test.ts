@@ -227,11 +227,35 @@ describe('Encrypted cloud: computers and a full key change (esv1 § 11.3)', () =
     expect(after.computers.filter((x) => !x.removed).every((x) => x.moved === true)).toBe(true);
   }, 120_000);
 
+  // It holds no key for the generation in between: the walk stops there (§ 8.5 rule 4, `chain_gap`).
+  it('a computer away during two key changes unlocks with the newest password and syncs on', async () => {
+    const { server, a, b } = await twoComputers();
+    const A = manager(server, a);
+    const B = manager(server, b);
+    const kitA = computer(new MemoryCloud(), 'A', undefined, () => A.live);
+    const kitB = computer(new MemoryCloud(), 'B', undefined, () => B.live);
+    const doc = paper('Through two key changes');
+    await kitA.store.save(doc);
+    await kitA.sync();
+    await kitB.sync();
+    expect((await changeKey(A.deps, { password: NEW_PASSWORD, withCode: false })).status).toBe('done');
+    expect((await changeKey(A.deps, { password: `${NEW_PASSWORD} again`, withCode: false })).status).toBe('done');
+    expect(server.vault()!.generation).toBe(3);
+    expect(await kitB.sync()).toMatchObject({ status: 'unavailable', reason: 'relock' });
+    expect(await unlockAgain(B.deps, { password: `${NEW_PASSWORD} again` })).toEqual({ status: 'unlocked' });
+    expect((await kitB.sync()).status).toBe('ok');
+    expect(await library(kitB)).toEqual([`live ${doc.id} Through two key changes`]);
+  }, 120_000);
+
   it('a conflict during the switch-over re-reads and finishes; a refused confirmation changes nothing', async () => {
     const { server, a } = await twoComputers();
     const A = manager(server, a);
     const no = manager(server, a, async () => null);
     await A.deps.source().accepted();
+    const asked = () => server.log.filter((l) => l === 'POST /vault/confirm').length;
+    const before = asked();
+    expect(await changeKey(A.deps, { password: TEST_PASSWORD, withCode: false })).toEqual({ status: 'same' });
+    expect(asked()).toBe(before);
     expect(await changeKey(no.deps, { password: NEW_PASSWORD, withCode: false })).toEqual({ status: 'cancelled' });
     expect(server.vault()!.generation).toBe(1);
     expect((await a.core.status()).generation).toBe(1);

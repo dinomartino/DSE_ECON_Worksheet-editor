@@ -278,6 +278,16 @@ export async function changeKey(
   input: { password: string; withCode: boolean; progress?: (done: number, total: number) => void },
 ): Promise<RekeyOutcome> {
   return d.hold(async () => {
+    // § 11.3 step 4: always a new password, or a hostile Mentor that kept the old records could hand
+    // a new computer the old generation's wrap, which would open with what the teacher types. Checked
+    // on this computer's copy of the current record (fetched and matched against the index if missing).
+    let same = await d.core.checkPassword(input.password);
+    if (same === 'no_record') {
+      await d.source().accepted();
+      await d.core.adoptRecords(await d.api.records());
+      same = await d.core.checkPassword(input.password);
+    }
+    if (same === 'ok') return { status: 'same' } as const;
     const out = await d.source().rekey({
       password: input.password,
       withCode: input.withCode,
