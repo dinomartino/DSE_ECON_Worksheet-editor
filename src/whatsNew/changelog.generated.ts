@@ -466,6 +466,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **✦ "Not yet" counts MC and LQ separately.** In the question picker, a topic is marked **Not yet**
+  for the kind of question you are looking at: on **MC**, when no MC question in your paper covers
+  it; on **LQ**, when no long question does (a long question's parts count). So a topic you have
+  tested only in MC still shows Not yet on the LQ side, and the other way round. Works for Past
+  papers and My questions.
+  <!-- zh: **✦「未有」分開計算 MC 及 LQ。** 在選擇參考題目時，課題旁的「未有」只按你正在看的題型計算：在 **MC**，表示試卷仍未有 MC 題涵蓋這個課題；在 **LQ**，表示仍未有長題目涵蓋（長題目的分題亦計算在內）。因此只出過 MC 的課題，在 LQ 一邊仍會標示「未有」，反之亦然。「歷屆試題」及「我的題目」均適用。 -->
 - **Long questions have their own spacing, one line by default.** Setup → Page now has two settings: **Between MC
   questions** and **Between long questions**. A long question starts one line under the answer lines of the question
   before it, however far apart you space your MC questions, and you can still choose more room for long questions

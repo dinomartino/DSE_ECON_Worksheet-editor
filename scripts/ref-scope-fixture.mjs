@@ -4,8 +4,9 @@ import { createServer } from 'node:http';
 /**
  * The made-up Past paper bank and the teacher's papers behind the reference-picker browser
  * runs (`ref-scope-verify.mjs`, k-0768; `ref-picker-phone-verify.mjs`, k-0771): every MCQ
- * topic of `src/model/mcqTopics.ts` with three questions each, and three saved papers, one
- * scoped to elasticity, government intervention and fiscal policy.
+ * topic of `src/model/mcqTopics.ts` with three questions each (and one long question each,
+ * k-0849), and four saved papers: two scoped to elasticity, government intervention and fiscal
+ * policy, one of them (`rs-mixed`) mixing MC and a long question.
  */
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -39,12 +40,37 @@ const topicDoc = (topic, i) => {
 };
 const DOCS = new Map(TOPICS.map((t, i) => [t.id, topicDoc(t, i)]));
 const plain = (q, side) => [q.blocks[0].text[side], ...q.options.map((o) => o.text[side])].map((r) => r.map((x) => x.text).join('')).join(' ');
+// Long questions (k-0849): one per topic, under `lq/`, so the picker's LQ tab has the same rail.
+const LQ_TOPICS = TOPICS.map((t) => ({ ...t, file: `lq/${t.id}.json`, questions: 1 }));
+const longQuestion = (topic, i) => {
+  const id = `pp-lq-${topic.id}`;
+  const tag = `DSE${2012 + (i % 13)}/P2/Q${(i % 8) + 1}`;
+  const para = (key, en, zh) => ({ kind: 'paragraph', id: `${id}-${key}`, text: bi(en, zh) });
+  const point = (key, en, zh) => ({ id: `${id}-${key}`, text: bi(en, zh), marks: 1 });
+  return {
+    id,
+    type: 'structured',
+    tags: [...topic.syllabus.filter((c) => c.includes('.')), tag],
+    lineage: { rootId: `pp:${tag}` },
+    blocks: [para('s', `${topic.title.en}: read the case below.`, `${topic.title.zh}：細閱以下個案。`)],
+    parts: [
+      { id: `${id}-a`, blocks: [para('a', 'Explain ONE reason for the change.', '解釋這項轉變的一個原因。')], marks: 2, scheme: { routes: [{ id: `${id}-r`, groups: [{ id: `${id}-g`, points: [point('p1', 'States the reason', '指出原因'), point('p2', 'Explains it', '加以解釋')] }] }] } },
+    ],
+  };
+};
+const LQ_DOCS = new Map(
+  LQ_TOPICS.map((t, i) => {
+    const q = longQuestion(t, i);
+    return [t.id, { schemaVersion: 4, id: `pp-lq-${t.id}`, kind: 'bank', name: t.id, title: bi(t.title.en, t.title.zh), questions: [q], layout: [], flow: [{ type: 'question', id: q.id }], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }];
+  }),
+);
 const MANIFEST = {
   version: 1,
   enabled: true,
   questions: TOPICS.length * 3,
   topics: TOPICS,
   search: { version: 1, questions: [...DOCS.entries()].flatMap(([id, d]) => d.questions.map((q) => ({ topic: id, source: q.tags.at(-1), en: plain(q, 'en'), zh: plain(q, 'zh'), pictures: 0 }))) },
+  lq: { version: 1, questions: LQ_TOPICS.length, topics: LQ_TOPICS },
 };
 export function startBank(port, BANK = `http://localhost:${port}/`) {
   const server = createServer((req, res) => {
@@ -53,6 +79,8 @@ export function startBank(port, BANK = `http://localhost:${port}/`) {
     if (path === '/manifest.json') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(MANIFEST));
     const topic = path.match(/^\/topics\/(.+)\.json$/);
     if (topic && DOCS.has(topic[1])) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(DOCS.get(topic[1])));
+    const long = path.match(/^\/lq\/(.+)\.json$/);
+    if (long && LQ_DOCS.has(long[1])) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(LQ_DOCS.get(long[1])));
     res.writeHead(404).end('not found');
   });
   return new Promise((resolve) => server.listen(port, () => resolve(server)));
@@ -109,7 +137,25 @@ const QUIZ = paperDoc('rs-quiz', 'Quiz bank', '小測題庫', [
   mcq(['H.money'], 'Which is a function of money?', '以下哪項是貨幣的功能？'),
   mcq(['B.factors'], 'Which is a factor of production?', '以下哪項是生產要素？'),
 ]);
-const DOCS_SEED = [SCOPED, ALL, QUIZ];
+// k-0849: MC on elasticity and fiscal policy, a long question on intervention (its part's tag).
+const lq = (partTags, en, zh) => ({
+  id: nid('q'),
+  type: 'structured',
+  blocks: [{ kind: 'paragraph', id: nid(), text: bi(en, zh) }],
+  parts: [{ id: nid('p'), tags: partTags, blocks: [{ kind: 'paragraph', id: nid(), text: bi('Explain the effect on the market.', '解釋對市場的影響。') }], marks: 4 }],
+});
+const MIXED = paperDoc(
+  'rs-mixed',
+  'Test 4 · Paper 2',
+  '測驗四 · 卷二',
+  [
+    mcq(['C.ped'], 'Demand for salt is price inelastic because', '鹽的需求缺乏價格彈性，因為'),
+    mcq(['I.fiscal'], 'Which is an expansionary fiscal policy?', '以下哪項是擴張性財政政策？'),
+    lq(['C.intervention'], 'The government sets a rent ceiling below the equilibrium rent.', '政府設定低於均衡租金的租金上限。'),
+  ],
+  { topicScope: SCOPE },
+);
+const DOCS_SEED = [SCOPED, ALL, QUIZ, MIXED];
 export const seed = {
   'econ-worksheet-last-seen-version': VERSION,
   'econ-worksheet-index': JSON.stringify(DOCS_SEED.map((d) => ({ id: d.id, title: d.name, updatedAt: d.updatedAt }))),

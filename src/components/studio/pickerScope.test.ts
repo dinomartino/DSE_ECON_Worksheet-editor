@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choiceQuestion } from '@/library/testKit';
+import { choiceQuestion, partedQuestion } from '@/library/testKit';
 import { createWorksheet } from '@/model/factories';
 import type { Question, Worksheet } from '@/model/types';
 import { pickerScope } from './pickerScope';
@@ -61,5 +61,43 @@ describe('pickerScope (k-0768)', () => {
     const scope = pickerScope(paper(['A'], [['A.scarcity']]), PAST)!;
     expect(scope.ids.has('interest')).toBe(true);
     expect(scope.gaps.has('interest')).toBe(false);
+  });
+
+  describe('per kind (k-0849, u-7cem): the MC and LQ tabs count apart', () => {
+    const scope = ['C.ped', 'C.equilibrium', 'C.intervention'];
+    // Q1 an MC on elasticity; Q2 a long question whose part (b) is on a price ceiling.
+    const mixed = (): Pick<Worksheet, 'topicScope' | 'questions'> => ({
+      ...createWorksheet(),
+      topicScope: scope,
+      questions: [choiceQuestion('MC', '', ['C.ped']), partedQuestion([{}, { tags: ['C.intervention'] }])],
+    });
+    const LQ_PAST = PAST.map((t) => ({ ...t, id: `lq:${t.id}` }));
+
+    it('MC counts only MC questions: the LQ on price ceilings leaves it Not yet', () => {
+      const mc = pickerScope(mixed(), PAST, 'mc')!;
+      expect(mc.kind).toBe('mc');
+      expect([...mc.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
+    });
+
+    it('LQ counts only long questions, part tags included: the MC on elasticity leaves it Not yet', () => {
+      const lq = pickerScope(mixed(), LQ_PAST, 'lq')!;
+      expect(lq.kind).toBe('lq');
+      expect([...lq.ids]).toEqual(['lq:elasticity', 'lq:basic-supply-demand', 'lq:price-ceiling']);
+      expect([...lq.gaps]).toEqual(['lq:elasticity', 'lq:basic-supply-demand']);
+    });
+
+    it('no kind counts every question, as before', () => {
+      expect([...pickerScope(mixed(), PAST)!.gaps]).toEqual(['basic-supply-demand']);
+    });
+
+    it('a kind with nothing tagged in scope marks nothing, like a paper with nothing tagged', () => {
+      const onlyMc = { ...mixed(), questions: [choiceQuestion('MC', '', ['C.ped'])] };
+      expect([...pickerScope(onlyMc, LQ_PAST, 'lq')!.gaps]).toEqual([]);
+    });
+
+    it('reads a bank LQ topic through the LQ list, as My questions reads @lq:, when it carries no syllabus codes', () => {
+      const bare = [{ id: 'lq:government-intervention' }, { id: '@lq:government-intervention' }];
+      expect([...pickerScope(paper(['C.intervention']), bare, 'lq')!.ids]).toEqual(['lq:government-intervention', '@lq:government-intervention']);
+    });
   });
 });

@@ -89,7 +89,7 @@ export function MyQuestionsPane({
     [bank.groups, kind],
   );
   const long = kind === 'lq';
-  const scoped = useMemo(() => pickerScope(paper, rail.topics), [paper, rail.topics]);
+  const scoped = useMemo(() => pickerScope(paper, rail.topics, kind), [paper, rail.topics, kind]);
   const currentTopic = topic !== undefined ? rail.topics.find((t) => t.id === topic) : undefined;
   const labels = useMemo(() => distinctDocLabels(bank.rows), [bank.rows]);
 

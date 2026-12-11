@@ -3,7 +3,8 @@ import { lqTagKey, lqTopic, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf } from '@/model/topics';
 import { inTopicScope, scopeKeyPoints, scopeTagReport } from '@/model/topicScope';
 import type { Question, Worksheet } from '@/model/types';
-import type { TopicEntry } from '@/pastpapers/pack';
+import { LQ_TOPIC_PREFIX, type TopicEntry } from '@/pastpapers/pack';
+import { typeIdOf, type RefKind } from './longReference';
 
 /**
  * The reference picker's rail with the paper's topics first (k-0768, u-wtop): which of the
@@ -11,9 +12,9 @@ import type { TopicEntry } from '@/pastpapers/pack';
  * question in the paper is tagged with yet. From the tags alone: no AI, nothing sent.
  *
  * A rail topic is read by its EDB codes: an MCQ topic's own (`@mcq:quota` on My questions,
- * `quota` on Past papers) or an LQ topic's (`@lq:tax` on My questions' LQ side, k-0841) plus
- * the gaps it is home to, else the bank list's `syllabus` codes,
- * else the id itself (My questions' section "General" rows and `pick`/`edb` codes).
+ * `quota` on Past papers) or an LQ topic's (`@lq:tax` on My questions' LQ side, k-0841; `lq:tax`
+ * on the Past paper bank's, k-0849) plus the gaps it is home to, else the bank list's
+ * `syllabus` codes, else the id itself (My questions' section "General" rows and `pick`/`edb` codes).
  *
  * - **In scope:** one of its key points is in the scope, or a whole topic letter it names is
  *   chosen whole (Interest names only `A`: it is in when all of A is). A section's "General"
@@ -21,12 +22,17 @@ import type { TopicEntry } from '@/pastpapers/pack';
  * - **Not yet:** every in-scope key point it names is untagged on the paper. Only from key
  *   points: a topic known by its letter alone is never called a gap. Nothing is marked
  *   while no in-scope key point is tagged at all (every topic would be).
+ * - **Per kind (k-0849, u-7cem):** given the picker's MC | LQ tab, only the paper's questions
+ *   of that kind count (MC = `mcq`, LQ = `structured`, read through every part's tags), so a
+ *   long question's topic never takes Not yet off an MC topic, nor the other way round.
  */
 export interface PickerScope {
   /** Rail ids in the paper's scope. */
   ids: ReadonlySet<string>;
-  /** Of those, the ones the paper's questions have not reached yet. */
+  /** Of those, the ones the paper's questions (of `kind`, when given) have not reached yet. */
   gaps: ReadonlySet<string>;
+  /** The kind of question `gaps` counted; absent = every question. */
+  kind?: RefKind;
 }
 
 const homesOf = (key: string, homes: Readonly<Record<string, string>> = GAP_HOMES): string[] =>
@@ -37,9 +43,10 @@ function railCodes(entry: Pick<TopicEntry, 'id' | 'syllabus'>): { codes: string[
   const key = mcqTagKey(entry.id) ?? entry.id;
   const mcq = mcqTopic(key);
   if (mcq) return { codes: [...new Set([...mcq.edb, ...homesOf(key), ...(entry.syllabus ?? [])])], section: false };
-  const lqKey = lqTagKey(entry.id);
+  // `@lq:tax` on My questions' LQ side (k-0841), `lq:tax` on the Past paper bank's (k-0849): one LQ list.
+  const lqKey = lqTagKey(entry.id) ?? (entry.id.startsWith(LQ_TOPIC_PREFIX) ? entry.id.slice(LQ_TOPIC_PREFIX.length) : undefined);
   const lq = lqKey !== undefined ? lqTopic(lqKey) : undefined;
-  if (lq) return { codes: [...new Set([...lq.edb, ...homesOf(lq.key, LQ_GAP_HOMES)])], section: false };
+  if (lq) return { codes: [...new Set([...lq.edb, ...homesOf(lq.key, LQ_GAP_HOMES), ...(entry.syllabus ?? [])])], section: false };
   if (entry.syllabus && entry.syllabus.length > 0) return { codes: entry.syllabus, section: false };
   const own = topicOf(entry.id);
   if (own) return { codes: [entry.id], section: !own.parent };
@@ -48,16 +55,19 @@ function railCodes(entry: Pick<TopicEntry, 'id' | 'syllabus'>): { codes: string[
 
 /**
  * The picker's scope for these rail topics; undefined when the paper is on all topics, or
- * none of the rail's topics is in its scope (the rail keeps today's order then).
+ * none of the rail's topics is in its scope (the rail keeps today's order then). `kind`: the
+ * tab's MC | LQ, whose questions alone count for Not yet.
  */
 export function pickerScope(
   worksheet: Pick<Worksheet, 'topicScope' | 'questions'> | undefined,
   topics: ReadonlyArray<Pick<TopicEntry, 'id' | 'syllabus'>>,
+  kind?: RefKind,
 ): PickerScope | undefined {
   if (!worksheet) return undefined;
   const keyPoints = scopeKeyPoints(worksheet.topicScope);
   if (!keyPoints) return undefined;
-  const report = scopeTagReport(worksheet, worksheet.questions.map((question: Question, i) => ({ question, number: i + 1 })));
+  const counted = kind ? worksheet.questions.filter((question: Question) => question.type === typeIdOf(kind)) : worksheet.questions;
+  const report = scopeTagReport(worksheet, counted.map((question: Question, i) => ({ question, number: i + 1 })));
   const untagged = new Set(report?.untagged ?? []);
   const anyTagged = (report?.tagged.length ?? 0) > 0;
   const ids = new Set<string>();
@@ -77,5 +87,6 @@ export function pickerScope(
     ids.add(entry.id);
     if (anyTagged && fine.length > 0 && fine.every((code) => untagged.has(code))) gaps.add(entry.id);
   }
-  return ids.size > 0 ? { ids, gaps } : undefined;
+  if (ids.size === 0) return undefined;
+  return kind ? { ids, gaps, kind } : { ids, gaps };
 }
