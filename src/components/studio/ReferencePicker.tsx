@@ -198,7 +198,8 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
     () => (lqMissing ? [] : long ? entries.filter((entry) => !entry.item || builtLong.has(entry.key)) : keepEntries(entries, built, onlyDiagram)),
     [entries, built, builtLong, onlyDiagram, long, lqMissing],
   );
-  const scoped = useMemo(() => pickerScope(paper, topics), [paper, topics]);
+  // Not yet counts the tab's kind only: an LQ never marks an MC topic as reached (k-0849).
+  const scoped = useMemo(() => pickerScope(paper, topics, kind), [paper, topics, kind]);
 
   const chosen = selected !== undefined ? built.get(selected) : undefined;
   const chosenLong = selected !== undefined ? builtLong.get(selected) : undefined;

@@ -34,6 +34,9 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   restTopics: { en: 'Other topics', zh: '其他課題' },
   notYet: { en: 'Not yet', zh: '未有' },
   notYetTitle: { en: 'No question in this paper is tagged with this topic yet.', zh: '這份試卷仍未有題目標上這個課題。' },
+  /** The picker's MC | LQ tab counts its own kind only (k-0849). */
+  notYetTitleMc: { en: 'No MC question in this paper is tagged with this topic yet.', zh: '這份試卷仍未有 MC 題標上這個課題。' },
+  notYetTitleLq: { en: 'No LQ in this paper is tagged with this topic yet.', zh: '這份試卷仍未有 LQ 標上這個課題。' },
   searchLabel: { en: 'Search the past paper bank', zh: '搜尋歷屆試題庫' },
   searchIn: { en: (topic: string) => `Search ${topic}…`, zh: (topic: string) => `在「${topic}」中搜尋…` },
   searchOpened: { en: 'Search the opened topics…', zh: '在已開啟的課題中搜尋…' },

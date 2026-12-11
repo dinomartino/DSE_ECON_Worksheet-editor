@@ -13,7 +13,7 @@ const TOPICS = [
   entry('basic-supply-demand', 'Basic Supply & Demand', ['C.equilibrium'], 9),
 ];
 
-const draw = (scoped?: { ids: ReadonlySet<string>; gaps?: ReadonlySet<string> }, ui: 'en' | 'zh' = 'en') =>
+const draw = (scoped?: { ids: ReadonlySet<string>; gaps?: ReadonlySet<string>; kind?: 'mc' | 'lq' }, ui: 'en' | 'zh' = 'en') =>
   renderToStaticMarkup(
     <UiLanguageOverride.Provider value={ui === 'zh' ? 'zh-HK' : 'en'}>
       <PastPaperTopicPicker topics={TOPICS} active language="en" scoped={scoped} onPick={() => {}} />
@@ -49,6 +49,18 @@ describe('PastPaperTopicPicker: the paper’s topics first (k-0768)', () => {
     const zh = draw(scoped, 'zh');
     expect(zh).toContain(PAST_PAPER_MESSAGES.paperTopics.zh);
     expect(zh).toContain(PAST_PAPER_MESSAGES.notYet.zh);
+  });
+
+  it('names the kind it counted in Not yet’s title: MC or LQ (k-0849), any question without one', () => {
+    const ids = new Set(['elasticity', 'price-ceiling']);
+    const gaps = new Set(['price-ceiling']);
+    // The markup escapes nothing in these titles; the screen reader hears the same words.
+    expect(draw({ ids, gaps })).toContain(`title="${PAST_PAPER_MESSAGES.notYetTitle.en}"`);
+    expect(draw({ ids, gaps, kind: 'mc' })).toContain(`title="${PAST_PAPER_MESSAGES.notYetTitleMc.en}"`);
+    const lq = draw({ ids, gaps, kind: 'lq' });
+    expect(lq).toContain(`title="${PAST_PAPER_MESSAGES.notYetTitleLq.en}"`);
+    expect(lq).toContain(`: ${PAST_PAPER_MESSAGES.notYetTitleLq.en}</span>`);
+    expect(draw({ ids, gaps, kind: 'lq' }, 'zh')).toContain(`title="${PAST_PAPER_MESSAGES.notYetTitleLq.zh}"`);
   });
 
   it('leaves out the Other topics heading when the scope holds every listed topic', () => {
