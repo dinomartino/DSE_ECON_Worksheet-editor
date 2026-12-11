@@ -4849,7 +4849,7 @@ const ItemBody = memo(
         {/* On the sheet a split question starts on, once (an MC is never split). */}
         {aiMade && (!range || range.from === 0) && <AiMadeChip />}
         {aiDoor && selected && ctx && (!range || range.from === 0) && (
-          <QuestionAiChip questionId={item.question.questionId} shifted={aiMade} />
+          <QuestionAiChip questionId={item.question.questionId} />
         )}
         {/* ✦ Make diagrams left proposals for it (k-0764): reads its own store, screen only. */}
         {aiDoor && ctx && (!range || range.from === 0) && <MakeReviewMark questionId={item.question.questionId} />}

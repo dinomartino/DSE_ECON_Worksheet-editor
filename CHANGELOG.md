@@ -588,6 +588,11 @@ a version heading is edited afterwards.
   app, papers are also written in a way that a crash or quit partway through can't leave a damaged file that won't
   open.
   <!-- zh: **未儲存就關閉時會先詢問，就像 Word。** 在桌面版中，有未儲存的修改時關閉視窗或結束程式（⌘Q），會先詢問 **關閉前要儲存「…」的修改嗎？**，可選 **儲存**、**不儲存** 或 **取消**；所有修改已儲存時則會直接關閉。在瀏覽器中，有未儲存的修改時關閉分頁，會顯示瀏覽器本身的「要離開網站嗎？」提示（瀏覽器不容許網頁加入「儲存」按鈕）。此外，每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改都會即時儲存，所以連續修改時關閉分頁也不會再遺失。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
+- **The question's ✦ AI button no longer covers its words.** When you selected a question or typed in its
+  question text, its ✦ AI button sat inside the question's box over the end of the first line, so you could neither
+  see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
+  for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
+  <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each
