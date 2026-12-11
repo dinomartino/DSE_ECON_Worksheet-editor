@@ -577,6 +577,12 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The "AI-made" label and "✦ diagrams to review" no longer cover the first line of a question.** Both now
+  sit just above the question's box, at its top right (the ✦ AI button stays outside the box's corner), so the
+  words under them can always be read and clicked. Where there is little room above a question they get smaller
+  rather than touch the line above. Clicking "AI-made" selects the question; nothing of them prints or goes into
+  Word.
+  <!-- zh: **「AI 擬題」標籤和「✦ 圖表待檢視」不再遮住題目的第一行。** 兩者現在位於題目框上方的右邊（✦ AI 按鈕仍在框角外），框內的文字一直看得到、點得到。題目上方空間不多時，它們會縮小，而不會碰到上一行。點「AI 擬題」會選取該題；兩者都不會列印，也不會進入 Word。 -->
 - **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
   long questions side by side, which made them hard to read; each now takes the full width of the list. MC
   questions still sit in two columns.

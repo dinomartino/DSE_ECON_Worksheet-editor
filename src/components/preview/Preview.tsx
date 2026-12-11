@@ -2,8 +2,7 @@
 
 import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
-import { AiMadeChip } from "./AiMadeChip";
-import { MakeReviewMark } from "@/components/diagramMake/MakeReviewMark";
+import { QuestionTopMarks } from "./QuestionTopMarks";
 import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -4846,13 +4845,15 @@ const ItemBody = memo(
           selected ? SELECTED_ITEM : "hover:bg-black/[0.03]"
         }`}
       >
-        {/* On the sheet a split question starts on, once (an MC is never split). */}
-        {aiMade && (!range || range.from === 0) && <AiMadeChip />}
+        {/* On the sheet a split question starts on, once (an MC is never split). Above the box
+            (k-0847): AI-made, and the diagrams ✦ Make diagrams left to review (k-0764, which reads
+            its own store); the ✦ AI chip outside the upper-right corner. Screen only. */}
+        {(!range || range.from === 0) && (aiMade || (aiDoor && ctx)) && (
+          <QuestionTopMarks questionId={item.question.questionId} aiMade={Boolean(aiMade)} review={Boolean(aiDoor && ctx)} />
+        )}
         {aiDoor && selected && ctx && (!range || range.from === 0) && (
           <QuestionAiChip questionId={item.question.questionId} />
         )}
-        {/* ✦ Make diagrams left proposals for it (k-0764): reads its own store, screen only. */}
-        {aiDoor && ctx && (!range || range.from === 0) && <MakeReviewMark questionId={item.question.questionId} />}
         {bodyViews(nodes, language, ctx)}
       </div>
     );

@@ -405,9 +405,10 @@ is the precedent). The decisions it needed:
   is marked again. A duplicate in the same paper keeps it too.
 - **Screen only, and no backend reads it**: the IR is unchanged, so the printed page, `.docx`,
   PDF and clipboard are the same with it or without it (`aiMade.test.ts` renders both). On
-  screen: a chip at the top corner of the question on the page (`AiMadeChip`: absolute, so it
+  screen: a label just above the question's box on the page, at its right (`AiMadeChip`, in the
+  row `QuestionTopMarks` places outside the box since k-0847, never over its text; absolute, so it
   moves nothing and re-breaks no page; `data-print-hide`; only on a page being typed on, never
-  print preview or a read-only file; it lets clicks through to the question), a note with the
+  print preview or a read-only file; a click on it selects the question), a note with the
   **Checked** button at the top of the Edit panel (`AiMadeNote`), a ✦ in the outline row, a
   read-only line on the 題庫 review page, and a warning in the export dialog's Paper check
   (`paperHealth.ts`, finding `aiMade`), the last look before printing.
