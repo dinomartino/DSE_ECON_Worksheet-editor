@@ -1069,8 +1069,9 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 11. **No forward secrecy** within a generation: VK opens every DK of that generation, past and future.
 12. **One captured request can be replayed** until its server nonce expires (§ 3.5; phase 3 sets the life).
 13. **The format is unreviewed by outsiders.** It uses standard parts in standard ways and was read
-    adversarially once and implemented independently once (§ 14), but it hasn't had the outside
-    cryptographic review that PLAN § 8 phase 6 requires before any release.
+    adversarially once and implemented independently once (§ 14), but it hasn't had an outside
+    cryptographic review. PLAN § 8 phase 6 planned one before release; the user dropped it (u-38n9,
+    2026-12-12), so there will be none, and Encrypted cloud is released on the user's word.
 
 ---
 
