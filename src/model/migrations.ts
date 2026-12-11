@@ -141,6 +141,7 @@ export const KNOWN_KEYS = new Set([
   'showQuestionSources',
   'questionSourceFormat',
   'examGapLines',
+  'longGapLines',
   'bands',
   'cover',
   'pageFurniture',
@@ -195,6 +196,7 @@ export function migrate(input: unknown): Worksheet {
   // build open new documents read-only).
   doc = foldLegacyClassTag(doc);
   doc = foldLegacyCellJustify(doc);
+  doc = foldLegacyLongGap(doc);
 
   // Re-collect unknown fields (a newer doc may carry keys this build never sees).
   const unknown: Record<string, unknown> = { ...((doc.__unknown as Record<string, unknown>) ?? {}) };
@@ -224,6 +226,39 @@ export function migrate(input: unknown): Worksheet {
  */
 export function isNewerThanBuild(worksheet: Pick<Worksheet, 'schemaVersion'>): boolean {
   return worksheet.schemaVersion > CURRENT_SCHEMA_VERSION;
+}
+
+/**
+ * A file that states `examGapLines` and no `longGapLines` spaced its long questions by
+ * that number too: one number covered every kind before k-0835. Copied across, so such a
+ * paper prints its long questions as before. In memory the one-line default is absence,
+ * so a copied 1 (or less: both floor to one line) is dropped. `storeLongGap` is the
+ * inverse on a save. Not a schema step: neither field changes meaning on disk for any build
+ * that saved it, and an older build reads the pair as it always read `examGapLines` (its
+ * long questions then take the MC number, which is only spacing).
+ */
+function foldLegacyLongGap(doc: RawDoc): RawDoc {
+  const long = doc.longGapLines === undefined ? doc.examGapLines : doc.longGapLines;
+  if (typeof long === 'number' && long <= 1) {
+    const { longGapLines: _dropped, ...rest } = doc;
+    void _dropped;
+    return rest;
+  }
+  return long === doc.longGapLines ? doc : { ...doc, longGapLines: long };
+}
+
+/**
+ * `foldLegacyLongGap`'s inverse, on a save: `longGapLines` is written only when leaving it
+ * out would reload as something else — as the `examGapLines` number, which a load copies
+ * across. Absent in memory (the one-line default) beside an `examGapLines` above one is
+ * written as 1. So an untouched older file saves byte for byte, and every save reloads the
+ * same.
+ */
+function storeLongGap(out: RawDoc): void {
+  const exam = typeof out.examGapLines === 'number' && out.examGapLines > 1 ? out.examGapLines : undefined;
+  const long = typeof out.longGapLines === 'number' && out.longGapLines > 1 ? out.longGapLines : undefined;
+  if (long === exam) delete out.longGapLines;
+  else out.longGapLines = long ?? 1;
 }
 
 /** Fill in defaults for optional structures so downstream code can assume shape. */
@@ -266,6 +301,7 @@ export function serializeWorksheet(worksheet: Worksheet): Record<string, unknown
   // An answer stores in the oldest shape that holds it (§ V4_ANSWER_BLOCKS_VERSION).
   if (Array.isArray(out.questions)) out.questions = out.questions.map(oldestAnswerShapes);
   out.schemaVersion = writtenSchemaVersion(worksheet.schemaVersion, out);
+  storeLongGap(out);
   // A grid carries the picture older builds show in its place (§ V4_FIGURE_GRID_VERSION).
   return out.schemaVersion === V4_FIGURE_GRID_VERSION ? withGridFallbacks(out) : out;
 }

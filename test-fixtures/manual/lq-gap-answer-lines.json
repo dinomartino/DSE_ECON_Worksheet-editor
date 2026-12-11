@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 1,
+  "id": "lqa-001",
+  "title": {
+    "en": [
+      {
+        "text": "Long questions"
+      }
+    ],
+    "zh": [
+      {
+        "text": "長題目"
+      }
+    ]
+  },
+  "instructions": {
+    "en": [
+      {
+        "text": "Answer ALL questions."
+      }
+    ],
+    "zh": [
+      {
+        "text": "回答全部問題。"
+      }
+    ]
+  },
+  "fonts": {
+    "latin": "Times New Roman",
+    "eastAsia": "PMingLiU"
+  },
+  "pageSetup": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "margins": {
+      "top": 1440,
+      "right": 1440,
+      "bottom": 1440,
+      "left": 1440
+    }
+  },
+  "header": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": []
+  },
+  "footer": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": [
+      {
+        "id": "lqa-002",
+        "zones": {
+          "left": [],
+          "center": [
+            {
+              "kind": "pageNumber",
+              "id": "lqa-003"
+            }
+          ],
+          "right": []
+        }
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "lqa-004",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqa-005",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqa-006",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-007",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqa-008",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-009",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    },
+    {
+      "id": "lqa-010",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqa-005",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqa-011",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-007",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqa-012",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-009",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    },
+    {
+      "id": "lqa-013",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqa-005",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqa-014",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-007",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqa-015",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqa-009",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    }
+  ],
+  "layout": [
+    {
+      "kind": "answerLines",
+      "id": "lqa-016",
+      "lines": 6
+    }
+  ],
+  "flow": [
+    {
+      "type": "question",
+      "id": "lqa-004"
+    },
+    {
+      "type": "question",
+      "id": "lqa-010"
+    },
+    {
+      "type": "layout",
+      "id": "lqa-016"
+    },
+    {
+      "type": "question",
+      "id": "lqa-013"
+    }
+  ],
+  "createdAt": "2026-12-11T08:30:00.000Z",
+  "updatedAt": "2026-12-11T08:30:00.000Z",
+  "sectionHeadingSize": 12,
+  "name": "LQ gap: answer lines"
+}

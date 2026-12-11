@@ -25,6 +25,9 @@ describe('manual test documents', () => {
       'issue-4-many-breaks.json',
       'issue-4-repro.json',
       'key-line-spacing-mix.json',
+      'lq-gap-answer-lines.json',
+      'lq-gap-mixed.json',
+      'lq-gap-paper1.json',
       'mixed-for-anonymiser.json',
       'option-layout-mix.json',
       'page-flow-mix.json',
@@ -32,6 +35,16 @@ describe('manual test documents', () => {
       'table-justify-mix.json',
       'word-typing-mix.json',
     ]);
+  });
+
+  it('lq-gap-*: long questions with answer lines, MC and long questions with an MC number, an MC Paper 1 (k-0835)', () => {
+    const lined = load('lq-gap-answer-lines');
+    expect(lined.questions.map((q) => q.type)).toEqual(['structured', 'structured', 'structured']);
+    expect(lined.layout.map((element) => element.kind)).toEqual(['answerLines']);
+    const mixed = load('lq-gap-mixed');
+    expect(mixed.questions.map((q) => q.type)).toEqual([...Array(6).fill('mcq'), 'structured', 'structured', 'structured']);
+    expect([mixed.examGapLines, mixed.longGapLines]).toEqual([3, undefined]);
+    expect(load('lq-gap-paper1').questions.every((q) => q.type === 'mcq')).toBe(true);
   });
 
   it('issue-4-repro: 24 MCs, breaks after Q4 and Q5', () => {

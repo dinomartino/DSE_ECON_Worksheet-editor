@@ -57,7 +57,25 @@ export function defaultGapLines(shape: DocumentShape, question: Question): numbe
 }
 
 /**
- * Whether a stored gap number (a question's `gapBefore`, the paper's `examGapLines`) can
+ * The paper's own number for the boundary above `question`, before its type's default:
+ * Setup's Between long questions (`Worksheet.longGapLines`) for a long question, Between
+ * MC questions (`Worksheet.examGapLines`) for any other. Two numbers, so spacing out the
+ * MC run never pushes long questions apart, nor the other way round (k-0835, u-sgko).
+ */
+export function paperGapLines(
+  worksheet: Pick<Worksheet, 'examGapLines' | 'longGapLines'>,
+  question: Question,
+): number | undefined {
+  return isLongQuestion(question) ? worksheet.longGapLines : worksheet.examGapLines;
+}
+
+/** Whether `question`'s type is spaced by Between long questions (§ `paperGapLines`). */
+export function isLongQuestion(question: Question): boolean {
+  return requireQuestionType(question).longQuestion === true;
+}
+
+/**
+ * Whether a stored gap number (a question's `gapBefore`, the paper's number) can
  * widen the boundary above `next`: only straight under a question of the same type. A
  * heading, a source, a page break or a question of another kind in between keeps its own
  * spacing, so the number is read there and nowhere else.
@@ -70,8 +88,9 @@ export function gapNumberApplies(previous: PreviousItem | undefined, next: Quest
  * The width of the boundary between two consecutive flow items, in blank lines.
  *
  * Between two directly adjacent questions of the same type it is the nearest statement:
- * this question's own `gapBefore`, then the document's `examGapLines`, then — on a Paper 1
- * only — the type's measured default. Never on the first item of the page (nothing is
+ * this question's own `gapBefore`, then the document's number for its kind
+ * (§ `paperGapLines`: `examGapLines` for MC, `longGapLines` for a long question), then — on a
+ * Paper 1 only — the type's measured default. Never on the first item of the page (nothing is
  * above it to be separated from). The lead-in and source stand-offs under them are the
  * reference paper's own rhythm and stay Paper 1's; elsewhere an element above a question
  * leaves the ordinary single line.
@@ -80,7 +99,7 @@ export function boundaryGapLines(
   shape: DocumentShape,
   previous: PreviousItem | undefined,
   next: Question,
-  /** The document's own choice (§ `Worksheet.examGapLines`); absent = the type's, then one line. */
+  /** The document's own choice for this kind (§ `paperGapLines`); absent = the type's, then one line. */
   override?: number,
 ): number {
   if (!previous) return DEFAULT_GAP_LINES;
@@ -105,8 +124,8 @@ export function boundaryGapLines(
  * not a question: after a question it takes the same wide boundary the next question
  * would — the stimulus opens a new question group, and on the one-line default it read as
  * a caption of the question above it. The width comes from the previous question's own
- * type (the walker may not name a concrete type), overridden by the document's
- * `examGapLines` exactly as a question boundary is.
+ * type (the walker may not name a concrete type), overridden by the document's number
+ * for that question's kind (§ `paperGapLines`) exactly as a question boundary is.
  */
 export function stimulusGapLines(
   shape: DocumentShape,

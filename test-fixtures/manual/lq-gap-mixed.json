@@ -1,0 +1,868 @@
+{
+  "schemaVersion": 1,
+  "id": "lqm-001",
+  "title": {
+    "en": [
+      {
+        "text": "MC and long questions"
+      }
+    ],
+    "zh": [
+      {
+        "text": "多項選擇題及長題目"
+      }
+    ]
+  },
+  "instructions": {
+    "en": [
+      {
+        "text": "Answer ALL questions."
+      }
+    ],
+    "zh": [
+      {
+        "text": "回答全部問題。"
+      }
+    ]
+  },
+  "fonts": {
+    "latin": "Times New Roman",
+    "eastAsia": "PMingLiU"
+  },
+  "pageSetup": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "margins": {
+      "top": 1440,
+      "right": 1440,
+      "bottom": 1440,
+      "left": 1440
+    }
+  },
+  "header": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": []
+  },
+  "footer": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": [
+      {
+        "id": "lqm-002",
+        "zones": {
+          "left": [],
+          "center": [
+            {
+              "kind": "pageNumber",
+              "id": "lqm-003"
+            }
+          ],
+          "right": []
+        }
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "lqm-004",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-005",
+          "text": {
+            "en": [
+              {
+                "text": "Which change shifts the demand curve for tea to the right?"
+              }
+            ],
+            "zh": [
+              {
+                "text": "以下哪項會令茶的需求曲線右移？"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-006",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-007",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-008",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-009",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-010",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-011",
+          "text": {
+            "en": [
+              {
+                "text": "A fall in the price of a substitute will cause"
+              }
+            ],
+            "zh": [
+              {
+                "text": "代替品價格下跌會導致"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-012",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-013",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-014",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-015",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-016",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-017",
+          "text": {
+            "en": [
+              {
+                "text": "The opportunity cost of studying tonight is"
+              }
+            ],
+            "zh": [
+              {
+                "text": "今晚温習的機會成本是"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-018",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-019",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-020",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-021",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-022",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-023",
+          "text": {
+            "en": [
+              {
+                "text": "Which of the following is a public good?"
+              }
+            ],
+            "zh": [
+              {
+                "text": "以下哪項屬公共物品？"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-024",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-025",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-026",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-027",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-028",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-029",
+          "text": {
+            "en": [
+              {
+                "text": "Price elasticity of demand is high when"
+              }
+            ],
+            "zh": [
+              {
+                "text": "當以下情況出現，需求價格彈性較大："
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-030",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-031",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-032",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-033",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-034",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-035",
+          "text": {
+            "en": [
+              {
+                "text": "A minimum wage above the market wage leads to"
+              }
+            ],
+            "zh": [
+              {
+                "text": "高於市場工資的最低工資會引致"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqm-036",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-037",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-038",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqm-039",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqm-040",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-041",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqm-042",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-043",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqm-044",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-045",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    },
+    {
+      "id": "lqm-046",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-041",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqm-047",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-043",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqm-048",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-045",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    },
+    {
+      "id": "lqm-049",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqm-041",
+          "text": {
+            "en": [
+              {
+                "text": "A city plans to turn a harbour-front car park into a public garden."
+              }
+            ],
+            "zh": [
+              {
+                "text": "某城市計劃將海旁停車場改建為公園。"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "lqm-050",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-043",
+              "text": {
+                "en": [
+                  {
+                    "text": "State the opportunity cost of the plan."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "寫出該計劃的機會成本。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 3
+        },
+        {
+          "id": "lqm-051",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "lqm-045",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain ONE reason why the garden may be under-provided by the market."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋市場可能對公園供應不足的"
+                  },
+                  {
+                    "text": "一個",
+                    "bold": true
+                  },
+                  {
+                    "text": "原因。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 3
+        }
+      ]
+    }
+  ],
+  "layout": [],
+  "flow": [
+    {
+      "type": "question",
+      "id": "lqm-004"
+    },
+    {
+      "type": "question",
+      "id": "lqm-010"
+    },
+    {
+      "type": "question",
+      "id": "lqm-016"
+    },
+    {
+      "type": "question",
+      "id": "lqm-022"
+    },
+    {
+      "type": "question",
+      "id": "lqm-028"
+    },
+    {
+      "type": "question",
+      "id": "lqm-034"
+    },
+    {
+      "type": "question",
+      "id": "lqm-040"
+    },
+    {
+      "type": "question",
+      "id": "lqm-046"
+    },
+    {
+      "type": "question",
+      "id": "lqm-049"
+    }
+  ],
+  "createdAt": "2026-12-11T08:30:00.000Z",
+  "updatedAt": "2026-12-11T08:30:00.000Z",
+  "sectionHeadingSize": 12,
+  "name": "LQ gap: mixed",
+  "examGapLines": 3,
+  "longGapLines": 1
+}

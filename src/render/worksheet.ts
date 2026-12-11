@@ -29,7 +29,7 @@ import type {
 } from '@/model/types';
 import { requireQuestionType } from '@/registry';
 import { isKeptWhole, sheetOpeners, startsEveryQuestion } from './pageFlow';
-import { boundaryGapLines, gapNumberApplies, stimulusGapLines } from './questionGap';
+import { boundaryGapLines, gapNumberApplies, paperGapLines, stimulusGapLines } from './questionGap';
 import {
   blankLine,
   endsInBlankLine,
@@ -703,7 +703,11 @@ function renderResolved(worksheet: Worksheet, mode: OutputMode): RenderedWorkshe
       let stimulus: StimulusRender | undefined;
       if (item.element.kind === 'stimulus') {
         const atTrueTop = index === 0 && !somethingAboveFlow;
-        const wanted = stimulusGapLines(shape, previous, worksheet.examGapLines);
+        const wanted = stimulusGapLines(
+          shape,
+          previous,
+          previous?.question ? paperGapLines(worksheet, previous.question) : undefined,
+        );
         stimulus = {
           range: questionRangeText(stimulusRanges.get(item.element.id) ?? []),
           // Nothing is spaced above what opens a sheet: the air would only die at its top.
@@ -758,7 +762,7 @@ function renderResolved(worksheet: Worksheet, mode: OutputMode): RenderedWorkshe
     // of the page, and reduced by a line the previous item already spent
     // (§ a gap counts what is already there).
     const atTrueTop = index === 0 && !somethingAboveFlow;
-    const wanted = boundaryGapLines(shape, previous, question, worksheet.examGapLines);
+    const wanted = boundaryGapLines(shape, previous, question, paperGapLines(worksheet, question));
     // A question that opens a sheet because it asked to (`startOnNewPage`) has no air above
     // it: it leads the page in every backend, so the gap is not stamped at all rather than
     // dropped later by each (the page sheds it, the `.docx` sheds it given measured starts,
