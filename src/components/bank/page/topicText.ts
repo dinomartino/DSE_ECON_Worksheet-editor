@@ -10,6 +10,9 @@ import { paperLanguage } from '@/settings/paperLanguage';
  */
 type Room = 'tight' | 'wide';
 
+/** A code either list's view names (an LQ-only `@lq:` topic too, k-0841). */
+const isViewCode = (code: string): boolean => Boolean(viewTopicOf(code) ?? viewTopicOf(code, 'lq'));
+
 /**
  * The name. The bank groups by the teacher's MCQ topics (k-0569): a view code (a section,
  * `@mcq:<key>`, or an EDB code the view keeps) reads by the view (`model/mcqView.ts`); any
@@ -17,13 +20,13 @@ type Room = 'tight' | 'wide';
  */
 export function topicName(code: string, language: LanguageMode = paperLanguage(), room: Room = 'tight'): string {
   const names = topicNamesFor(language, room);
-  return viewTopicOf(code) ? viewDisplay(code, names) : topicDisplay(code, names);
+  return isViewCode(code) ? viewDisplay(code, names) : topicDisplay(code, names);
 }
 
 /** The name with its section letter first (`viewHeading`, else `topicHeading`). */
 export function topicTitle(code: string, language: LanguageMode = paperLanguage(), room: Room = 'tight'): string {
   const names = topicNamesFor(language, room);
-  return viewTopicOf(code) ? viewHeading(code, names) : topicHeading(code, names);
+  return isViewCode(code) ? viewHeading(code, names) : topicHeading(code, names);
 }
 
 /** The name of a tag; a free tag as stored. */

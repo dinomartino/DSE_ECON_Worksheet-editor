@@ -405,6 +405,7 @@ the editor's sidebar tabs and the AI Studio at iPhone 393 and Split View 678 in 
 languages (anything past its panel or the window fails). A script that drives the sidebar
 at those widths opens it as a teacher does: the strip's Show arrow
 (`[data-side-panel-place="strip"] > div > button`), then the Content tab (k-0833).
+
 After any UI work, open an exported `.docx` in Word: it is the load-bearing output.
 
 Guard: `npm test`, `npm run typecheck`, `npm run lint` (41 pre-existing problems).

@@ -62,6 +62,11 @@ export interface AiVerb {
    * account (k-0519). Absent or null: no estimate shown.
    */
   estimate?(ctx: VerbContext): CreditJob | null;
+  /**
+   * False: never listed in the ✦ AI menu, still run by `useAiRun.startVerb` from its own door
+   * (Regenerate explanation: the ✦ Write chat's New explanation button and ⌘K, k-0827 step 5).
+   */
+  menu?: false;
   /** Present when the teacher must give input before running (E3's pasted source). */
   input?: VerbInput;
   run(ctx: VerbContext, io: VerbIO, input?: string): Promise<VerbOutcome>;

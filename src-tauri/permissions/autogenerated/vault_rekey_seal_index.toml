@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-rekey-seal-index"
+description = "Enables the vault_rekey_seal_index command without any pre-configured scope."
+commands.allow = ["vault_rekey_seal_index"]
+
+[[permission]]
+identifier = "deny-vault-rekey-seal-index"
+description = "Denies the vault_rekey_seal_index command without any pre-configured scope."
+commands.deny = ["vault_rekey_seal_index"]

@@ -3,8 +3,7 @@ import { registerVerb, resetVerbsForTest } from '@/assist/registry';
 import { resetAiRunForTest, useAiRun } from '@/assist/runStore';
 import type { AiVerb } from '@/assist/types';
 import { openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
-import { lqDraftVerb } from '@/assist/verbs/lqDraft';
-import { activePaperChat } from '@/components/studio/panel/paperChat';
+import { activePaperChat, openLongChat } from '@/components/studio/panel/paperChat';
 import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { openRewrite, useRewrite } from '@/components/rewrite/rewriteStore';
@@ -71,20 +70,22 @@ describe('watchOtherAiTools (k-0809)', () => {
     expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
   });
 
-  it('Draft an LQ (a ✦ menu row since k-0827) ends the review and opens the ✦ Write chat on LQ', async () => {
-    // Paper 2: the row is greyed on Paper 1.
+  it('Draft an LQ (⌘K since k-0827 step 5, straight from the chat\'s store) ends the review and opens the ✦ Write chat on LQ', async () => {
+    // Paper 2: Draft an LQ is not offered on Paper 1.
     const paper2 = createWorksheetFrom({ documentType: 'lqMock' });
     useWorksheetStore.getState().replaceWorksheet(paper2);
-    registerVerb(lqDraftVerb);
     await useAiRun.getState().startVerb('t.wording');
     expect(useAiRun.getState().phase.kind).toBe('review');
     const asked = useWritePanel.getState().openRequest;
-    await useAiRun.getState().startVerb('create.lqDraft');
-    // The row only opens the chat: its own "opened" bar closes on the next tick, and the wording review is gone.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    openLongChat();
     expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
     expect(useWritePanel.getState().openRequest).toBe(asked + 1);
     expect(activePaperChat()).toMatchObject({ paper: paper2.id, settings: { kind: 'lq' } });
+  });
+
+  it('Write with AI… on new questions (the ✦ Write tab opened from outside) ends the review too', () => {
+    useWritePanel.getState().requestOpen();
+    expect(useAiRun.getState().phase).toEqual({ kind: 'idle' });
   });
 
   it('typing in a Draft that is already open, or changing its settings, leaves a later review alone', () => {

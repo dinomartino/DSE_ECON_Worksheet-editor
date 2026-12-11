@@ -86,6 +86,17 @@ describe('AiMenu', () => {
     expect(markup).not.toContain('retranslate');
   });
 
+  // Moved from rewrite.test.tsx (k-0827 step 5): its greyed Rewrite row on the whole paper is gone.
+  it('says why a row is greyed on the row itself, for a touch screen with no tooltips', () => {
+    expect(render()).toContain('<span data-reason="true" class="mt-0.5 block text-[11px] leading-snug text-ink-muted">Nothing to fill here</span>');
+  });
+
+  it('leaves out a verb kept off the menu (`menu: false`), which still runs from its own door', () => {
+    registerVerb(verb('regen', { group: 'write', label: () => 'Regenerate explanation', menu: false }));
+    expect(render()).not.toContain('Regenerate explanation');
+    expect(menuGroups(ctx()).flatMap((g) => g.rows.map((r) => r.verb.id))).not.toContain('regen');
+  });
+
   it('highlights the first runnable verb, or the preselected one, with its sends line', () => {
     expect(render()).toContain('Sends 52 texts to Google Gemini with your key');
     const pre = render({ ...paper, preselect: 'check.terms' });

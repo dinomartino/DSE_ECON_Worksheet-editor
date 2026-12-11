@@ -16,15 +16,22 @@ import type { TagDeps, TagOutcome, TagQuestion, TagSuggestion } from './types';
  * doesn't offer it (an older Mentor, switched off) the run carries on with the prompt.
  */
 
+/**
+ * Chunks of up to `max` items and about `maxChars` characters. A chunk holds one list's
+ * questions only (k-0841: long questions are asked over the LQ topics, MC over the MCQ topics).
+ */
 export function chunkQuestions(questions: readonly TagQuestion[], max = TAG_CHUNK, maxChars = TAG_CHUNK_CHARS): TagQuestion[][] {
   const chunks: TagQuestion[][] = [];
   let current: TagQuestion[] = [];
   let chars = 0;
   let items = 0;
-  for (const q of questions) {
+  // MC first, then long questions, each in its own order: one list per chunk, as few chunks as before.
+  const ordered = [...questions.filter((q) => q.scheme !== 'lq'), ...questions.filter((q) => q.scheme === 'lq')];
+  for (const q of ordered) {
     const size = questionChars(q);
     const count = questionItems(q);
-    if (current.length && (items + count > max || chars + size > maxChars)) {
+    const otherList = current.length > 0 && (current[0].scheme ?? 'mcq') !== (q.scheme ?? 'mcq');
+    if (current.length && (otherList || items + count > max || chars + size > maxChars)) {
       chunks.push(current);
       current = [];
       chars = 0;

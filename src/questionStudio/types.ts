@@ -102,6 +102,13 @@ export interface StudioRequest {
   /** Zero to `MAX_EXAMPLES` picked questions to write like, or up to `MAX_AUTO_EXAMPLES` the studio chose (all `auto`). */
   examples: readonly SourceQuestion[];
   /**
+   * Long questions the teacher picked as references for these MC questions (u-hojd: mixed
+   * references; together with `examples` at most `MAX_EXAMPLES`): read for the concept, the
+   * context and the data they use, never for their shape. Their words carry the parts, marks and
+   * marking scheme; no label is sent (as for `examples`).
+   */
+  longReferences?: readonly LongReference[];
+  /**
    * Picked examples only: write each draft close to its example on purpose (same concept, stem
    * and option pattern, the logic of each wrong option; a new scenario and new figures), and
    * do not hold the draft to the near-copy limit against them (u-uugw: unlimited). Absent or
@@ -377,6 +384,15 @@ export type StudioOutcome =
   | { ok: false; error: AiErrorInfo; usage: Usage };
 
 /** What the form lists under "Sends this to {provider}" (the words are the UI's). */
+/** A long question as an MC request's reference (u-hojd): its words with parts, marks and scheme, per side. */
+export interface LongReference {
+  /** For the screen only (the computer's pick says which reference it read); never sent. */
+  label?: string;
+  text: Partial<Record<Side, string>>;
+  /** The key point it is filed under, when known (a bank question's topic): a hint for the pick. */
+  keyPoint?: string;
+}
+
 export interface SentSummary {
   keyPoint: string;
   points: number;
@@ -388,6 +404,8 @@ export interface SentSummary {
   reference: 'none' | 'style' | 'pattern';
   /** Characters of those questions, for a size hint. */
   exampleChars: number;
+  /** Long questions sent whole as references (u-hojd); absent = none. */
+  longReferences?: number;
   note: boolean;
   /** Pictures attached to the request (only to a provider that reads them; 0 otherwise). */
   figures: number;

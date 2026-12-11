@@ -6,6 +6,10 @@ on:
 
 permissions:
   contents: write
+  # Build attestations (k-0858, Encrypted cloud PLAN § 8 phase 5): a signed record, kept by GitHub,
+  # that each installer was built by this workflow from this tag's commit.
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -55,6 +59,7 @@ jobs:
           echo "ORT_LIB_LOCATION=$dir" >> "$GITHUB_ENV"
 
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # This is the release build: what is built but not shipped yet (the Question studio,
@@ -87,3 +92,37 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+      # Anyone can check a download came from this repository's source:
+      #   gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor
+      # (RELEASING.md § Checking a download). It never blocks a release: a failure here leaves the
+      # draft as it was, and the release notes simply have no attestation for that file.
+      - name: Attest the installers
+        uses: actions/attest-build-provenance@v2
+        continue-on-error: true
+        with:
+          subject-path: |
+            src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/**/release/bundle/msi/*.msi
+            src-tauri/target/**/release/bundle/nsis/*.exe
+
+      - name: Publish SHA-256 sums
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # macOS runners have bash 3.2 (no globstar): the two places a bundle can be, spelled out.
+          shopt -s nullglob
+          files=()
+          for root in src-tauri/target/release/bundle src-tauri/target/*/release/bundle; do
+            files+=("$root"/dmg/*.dmg "$root"/macos/*.app.tar.gz "$root"/msi/*.msi "$root"/nsis/*.exe)
+          done
+          [ ${#files[@]} -gt 0 ] || exit 0
+          name="SHA256SUMS-${{ matrix.platform }}${{ matrix.rust-targets && format('-{0}', matrix.rust-targets) || '' }}.txt"
+          for f in "${files[@]}"; do
+            if command -v sha256sum >/dev/null; then sum=$(sha256sum "$f" | cut -d' ' -f1); else sum=$(shasum -a 256 "$f" | cut -d' ' -f1); fi
+            printf '%s  %s\n' "$sum" "$(basename "$f")"
+          done > "$name"
+          gh release upload '${{ github.ref_name }}' "$name" --clobber

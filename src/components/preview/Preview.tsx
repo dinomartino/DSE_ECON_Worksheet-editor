@@ -2,8 +2,7 @@
 
 import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
-import { AiMadeChip } from "./AiMadeChip";
-import { MakeReviewMark } from "@/components/diagramMake/MakeReviewMark";
+import { QuestionTopMarks } from "./QuestionTopMarks";
 import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
 import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -724,6 +723,7 @@ function MarksTrail({
   blankLines,
   column = false,
   tabbed = false,
+  boldLine = false,
   ownLine = false,
 }: {
   /** "(4 marks)", or a scheme's `trail` (§ `TextNode.trail`) — the same placement. */
@@ -741,6 +741,8 @@ function MarksTrail({
    * reserves anything for it.
    */
   column?: boolean;
+  /** The line is bold: the label still prints at normal weight. */
+  boldLine?: boolean;
   /** The IR put the label on a line of its own (`TextNode.trailOwnLine`): always the extra line. */
   ownLine?: boolean;
 }) {
@@ -838,6 +840,9 @@ function MarksTrail({
         ref={labelRef}
         className="absolute right-0 whitespace-nowrap"
         style={{
+          // A mark total is plain type whatever its line is (u-y3qh): the .docx writes
+          // it with no direct formatting, so a bold "Question 1" must not carry it bold.
+          ...(boldLine ? { fontWeight: "normal" } : undefined),
           /*
            * `bottom: 0` is the paragraph's last line \u2014 which is an *empty* one when the
            * text ends in hard breaks. Lifting by one line-height per trailing blank line
@@ -1381,6 +1386,7 @@ function TextNodeView({
           blankLines={trailingBlankLines(marksAnchorRuns(node.text, language))}
           column={node.marksColumn !== undefined}
           tabbed={hasTab(marksAnchorRuns(node.text, language))}
+          boldLine={node.format?.bold === true}
           ownLine={node.trailOwnLine === true && node.marks === undefined}
         />
       )}
@@ -4846,13 +4852,15 @@ const ItemBody = memo(
           selected ? SELECTED_ITEM : "hover:bg-black/[0.03]"
         }`}
       >
-        {/* On the sheet a split question starts on, once (an MC is never split). */}
-        {aiMade && (!range || range.from === 0) && <AiMadeChip />}
+        {/* On the sheet a split question starts on, once (an MC is never split). Above the box
+            (k-0847): AI-made, and the diagrams ✦ Make diagrams left to review (k-0764, which reads
+            its own store); the ✦ AI chip outside the upper-right corner. Screen only. */}
+        {(!range || range.from === 0) && (aiMade || (aiDoor && ctx)) && (
+          <QuestionTopMarks questionId={item.question.questionId} aiMade={Boolean(aiMade)} review={Boolean(aiDoor && ctx)} />
+        )}
         {aiDoor && selected && ctx && (!range || range.from === 0) && (
           <QuestionAiChip questionId={item.question.questionId} />
         )}
-        {/* ✦ Make diagrams left proposals for it (k-0764): reads its own store, screen only. */}
-        {aiDoor && ctx && (!range || range.from === 0) && <MakeReviewMark questionId={item.question.questionId} />}
         {bodyViews(nodes, language, ctx)}
       </div>
     );

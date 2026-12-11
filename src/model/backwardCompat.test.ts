@@ -29,6 +29,10 @@ import v4AnswerCorpus from '@/test/corpus/v4-answer-blocks.json';
 import { answerBlocksOf } from '@/model/answerBlocks';
 import bankPaperCorpus from '@/test/corpus/bank-v0.6.0-paper.json';
 import bankBankCorpus from '@/test/corpus/bank-v0.6.0-bank.json';
+import lqTopicsCorpus from '@/test/corpus/lq-topics.json';
+import lqTopicsReleaseReads from '@/test/corpus/lq-topics-release-reads.json';
+import { viewCodesOf } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import { migrate, serializeWorksheet, CURRENT_SCHEMA_VERSION, isNewerThanBuild } from '@/model/migrations';
 import { parseWorksheet, stringifyWorksheet } from '@/storage/document';
 import { isGraphNewerThanBuild, migrateGraph, parseGraph, stringifyGraph } from '@/model/graph';
@@ -45,7 +49,7 @@ import { parsePatternTag } from '@/model/patterns';
 import { derivedTags, effectiveSlotTags, tagStateOf } from '@/model/tagSlots';
 import { bi } from '@/model/text';
 import { lineSpacingOf, withLineSpacing } from '@/model/lineSpacing';
-import type { McqQuestion, OutputMode, StructuredQuestion } from '@/model/types';
+import type { McqQuestion, OutputMode, StructuredQuestion, Worksheet } from '@/model/types';
 
 const MODE: OutputMode = { language: 'bilingual', version: 'student' };
 
@@ -983,6 +987,64 @@ describe('the v0.6.0 bank corpus: part tags, part roots, a copy pair and the leg
       const saved = stringifyWorksheet(parseWorksheet(raw));
       expect(saved).toBe(raw.trimEnd());
       expect(JSON.parse(saved).schemaVersion).toBe(1);
+    }
+  });
+});
+
+/**
+ * k-0841: long questions read in the LQ topics, and `@lq:` tags travel with saved papers.
+ * `lq-topics.json` is a paper this build saved (`scripts/lq-topics-release.test.ts`); the record
+ * is what released builds did with it, written in their own checkouts.
+ */
+describe('LQ topics and saved papers (k-0841)', () => {
+  it('released builds open the paper, save it and keep every part’s tags as written', () => {
+    expect(lqTopicsReleaseReads.releases.map((r) => r.tag)).toEqual(['v0.10.1', 'v0.11.2']);
+    for (const release of lqTopicsReleaseReads.releases) {
+      expect(release.opens, release.tag).toBe(true);
+      expect(release.readOnly, release.tag).toBe(false);
+      expect(release.afterSave, release.tag).toEqual(release.opened);
+      expect(release.afterReopen, release.tag).toEqual(release.opened);
+      expect(release.opened[0].parts[0].tags, release.tag).toEqual(['I.fiscal', '@lq:tax']);
+    }
+  });
+
+  it('this build reads the saved paper’s long question in the LQ topics, part by part', () => {
+    const ws = migrate(lqTopicsCorpus);
+    const [lq, mc] = ws.questions;
+    expect(schemeFor(lq.type)).toBe('lq');
+    const byPart = [...effectiveSlotTags(tagStateOf(lq)).values()].map((tags) => viewCodesOf(tags, 'lq'));
+    // (a) Tax by its tag, (b) Government Intervention by its code, (c)(i) Opportunity cost by the
+    // older @mcq: tag, (c)(ii) inherits (c)'s shared code: still to pick.
+    expect(byPart).toEqual([['@lq:tax'], ['@lq:government-intervention'], ['A.scarcity'], ['@lq:opportunity-cost'], ['A.scarcity']]);
+    // The MC question is read in the MCQ topics, as before.
+    expect(viewCodesOf(derivedTags(tagStateOf(mc)), schemeFor(mc.type))).toEqual(['@mcq:elasticity']);
+  });
+
+  it('round-trips the @lq: tags through this build’s save, byte for byte', () => {
+    const ws = migrate(lqTopicsCorpus);
+    expect(JSON.parse(JSON.stringify(serializeWorksheet(ws)))).toEqual(JSON.parse(JSON.stringify(serializeWorksheet(migrate(serializeWorksheet(ws))))));
+    expect(JSON.stringify(serializeWorksheet(ws))).toContain('"@lq:tax"');
+  });
+
+  it('a long question a v0.6.0 build tagged by key point opens filed under our LQ topics, its file untouched', () => {
+    const before = JSON.stringify(bankBankCorpus);
+    const ws = migrate(bankBankCorpus);
+    const lq = ws.questions.find((q) => q.type === 'structured')!;
+    const byPart = [...effectiveSlotTags(tagStateOf(lq)).values()].map((tags) => viewCodesOf(tags, 'lq'));
+    // (a) PED → Elasticity; (b) and its first sub-part, market intervention → Government Intervention;
+    // a sub-part on 'E.efficiency' alone: shared by Efficiency and Externalities, still to pick.
+    expect(byPart).toEqual([['@lq:elasticity'], ['@lq:government-intervention'], ['@lq:government-intervention'], ['E.efficiency']]);
+    // Read only: nothing about the document changes until the teacher edits its topics.
+    expect(JSON.stringify(bankBankCorpus)).toBe(before);
+    expect(lq.type === 'structured' && lq.parts.map((part) => part.tags)).toEqual([['C.ped', 'C.ped::Explain PED'], ['C.intervention']]);
+  });
+
+  it('older published papers open and read every long question', () => {
+    for (const raw of [v1Corpus, v4AnswerCorpus] as unknown[]) {
+      const ws: Worksheet = migrate(raw);
+      for (const question of ws.questions.filter((q) => schemeFor(q.type) === 'lq')) {
+        expect(viewCodesOf(derivedTags(tagStateOf(question)), 'lq')).toEqual([]);
+      }
     }
   });
 });

@@ -1,7 +1,8 @@
 import { stimuliServing } from '@/library/stimuli';
 import { searchRows } from '@/library/search';
 import type { BankGroup, BankRow } from '@/library/types';
-import { matchesBankTopic, VIEW_SECTIONS, viewCodesOf, viewOrder, viewSectionOf, viewTopicOf } from '@/model/mcqView';
+import { matchesBankTopic, viewCodesOf, viewOrder, viewSectionOf, viewSectionsOf, viewTopicOf } from '@/model/mcqView';
+import type { TopicSchemeId } from '@/model/topicSchemes';
 import type { McqQuestion, Worksheet } from '@/model/types';
 import type { PastPaperItem, TopicEntry } from '@/pastpapers/pack';
 import { sourceFromQuestion } from '@/questionStudio/source';
@@ -107,7 +108,7 @@ export function myQuestionList(groups: readonly BankGroup[], filter: MyFilter, r
   for (const group of mcq) {
     const row = group.rows[0];
     if (hits && !hits.has(group.rootId)) continue;
-    if (filter.topic && !inTopic(row.tags, filter.topic)) continue;
+    if (filter.topic && !inTopic(row.tags, filter.topic, kind === 'lq' ? 'lq' : 'mcq')) continue;
     if (!inWhen(row.usedOn, filter.when, now)) continue;
     const recentAt = recent[group.rootId];
     entries.push(recentAt ? { group, row, recentAt } : { group, row });
@@ -123,10 +124,10 @@ export const generalTopic = (section: string) => `general:${section}`;
 export const NO_TOPIC = 'none';
 
 /** Whether a question's tags fall under a rail filter (see `MyFilter.topic`). */
-export function inTopic(tags: readonly string[] | undefined, topic: string): boolean {
-  if (topic === NO_TOPIC) return viewCodesOf(tags).length === 0;
-  if (topic.startsWith('general:')) return viewCodesOf(tags).includes(topic.slice('general:'.length));
-  return matchesBankTopic(tags, topic);
+export function inTopic(tags: readonly string[] | undefined, topic: string, scheme: TopicSchemeId = 'mcq'): boolean {
+  if (topic === NO_TOPIC) return viewCodesOf(tags, scheme).length === 0;
+  if (topic.startsWith('general:')) return viewCodesOf(tags, scheme).includes(topic.slice('general:'.length));
+  return matchesBankTopic(tags, topic, scheme);
 }
 
 /** What `myTopicEntries` names the two entries that are not topics, in the paper language. */
@@ -148,28 +149,30 @@ export function myTopicEntries(groups: readonly BankGroup[], names: RailNames, k
   const parts = new Map<string, number>();
   let none = 0;
   const typeId = kind === 'lq' ? LQ_TYPE : MCQ_TYPE;
+  // Long questions read in the LQ topics (k-0841), MC in the MCQ topics.
+  const scheme: TopicSchemeId = kind === 'lq' ? 'lq' : 'mcq';
   for (const group of groups) {
     const row = group.rows[0];
     if (row?.typeId !== typeId) continue;
-    const codes = viewCodesOf(row.tags);
+    const codes = viewCodesOf(row.tags, scheme);
     if (codes.length === 0) none++;
     for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);
-    for (const section of new Set(codes.map((code) => viewSectionOf(code)!))) parts.set(section, (parts.get(section) ?? 0) + 1);
+    for (const section of new Set(codes.map((code) => viewSectionOf(code, scheme)!))) parts.set(section, (parts.get(section) ?? 0) + 1);
   }
-  const sectionCodes = new Set(VIEW_SECTIONS.map((s) => s.code));
+  const sectionCodes = new Set(viewSectionsOf(scheme).map((s) => s.code));
   // A section alone sorts after everything in it.
-  const rank = (code: string) => (sectionCodes.has(code) ? viewOrder(code) + 999 : viewOrder(code));
+  const rank = (code: string) => (sectionCodes.has(code) ? viewOrder(code, scheme) + 999 : viewOrder(code, scheme));
   const codes = [...counts.keys()].sort((a, b) => rank(a) - rank(b));
   const topics: TopicEntry[] = codes.map((code, order) => {
     const general = sectionCodes.has(code);
-    const node = viewTopicOf(code)!;
+    const node = viewTopicOf(code, scheme)!;
     return {
       id: general ? generalTopic(code) : code,
       title: general ? { ...names.general } : { en: node.en, zh: node.zh },
       order,
       questions: counts.get(code),
       file: '',
-      syllabus: [general ? code : viewSectionOf(code)!],
+      syllabus: [general ? code : viewSectionOf(code, scheme)!],
     };
   });
   if (none > 0) topics.push({ id: NO_TOPIC, title: { ...names.none }, order: topics.length, questions: none, file: '', syllabus: [] });

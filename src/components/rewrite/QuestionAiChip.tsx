@@ -4,15 +4,14 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 
 import { createPortal } from 'react-dom';
 import { openAi } from '@/assist/menuStore';
 import { AI_MENU_WIDTH } from '@/components/ai/AiMenu';
-import { chipPreselect } from '@/assist/verbs/questionChat';
 import { useMessages } from '@/i18n/language';
-import { useWorksheetStore } from '@/store/worksheetStore';
 import { REWRITE_MESSAGES } from './messages';
 
 /**
  * The selected question's own door to the ✦ AI menu (k-0687): "✦ AI" beside its box on the page,
- * opening the same menu as the toolbar's ✦ AI, scoped to this question, with Rewrite question…
- * highlighted (Draft this question… on an empty question, u-x2xl). Screen only (`data-print-hide`,
+ * opening the same menu as the toolbar's ✦ AI, scoped to this question, with Write with AI…
+ * highlighted (k-0827 step 5: it opens the ✦ Write chat on the question, to Draft an empty one or
+ * Modify one with words; Draft / Modify this question were two rows before). Screen only (`data-print-hide`,
  * absolute so nothing moves), drawn only on a page being typed on in a build with AI (the caller
  * checks).
  *
@@ -30,6 +29,9 @@ import { REWRITE_MESSAGES } from './messages';
  * `variant="panel"`: the same door in the question's panel header (Inspector), which keeps its
  * size when the page is zoomed far out (iPad Split View, iPhone: the sheet can draw at 19%).
  */
+/** The row the chip highlights in the ✦ AI menu: Write with AI… (`assist/verbs/writeChat.ts`). */
+export const CHIP_PRESELECT = 'write.chat';
+
 export function QuestionAiChip({ questionId, variant = 'page' }: { questionId: string; variant?: 'page' | 'panel' }) {
   return variant === 'panel' ? <ChipButton questionId={questionId} className={PANEL_CLASS} /> : <PageChip questionId={questionId} />;
 }
@@ -195,7 +197,7 @@ function ChipButton({ questionId, className, style, hidden, ref }: { questionId:
         openAi({
           scope: { kind: 'questions', ids: [questionId] },
           anchor: { x: box.right - AI_MENU_WIDTH, y: box.bottom + 6 },
-          preselect: chipPreselect(useWorksheetStore.getState().worksheet, questionId),
+          preselect: CHIP_PRESELECT,
         });
       }}
       className={className}

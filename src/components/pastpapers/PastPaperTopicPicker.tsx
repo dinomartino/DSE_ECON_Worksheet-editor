@@ -53,8 +53,9 @@ export function PastPaperTopicPicker({
    * The open paper's topics, listed first (the studio's reference picker, k-0768): these ids
    * under "In this paper's topics", `gaps` marked Not yet, then every other topic by part under
    * "Other topics". Absent or empty: the list as before. A filter searches the whole list.
+   * `kind`: the questions `gaps` counted (the picker's MC | LQ tab, k-0849), named in Not yet's title.
    */
-  scoped?: { ids: ReadonlySet<string>; gaps?: ReadonlySet<string> };
+  scoped?: { ids: ReadonlySet<string>; gaps?: ReadonlySet<string>; kind?: 'mc' | 'lq' };
   onPick: (id: string) => void;
 }) {
   const m = useMessages(PAST_PAPER_MESSAGES);
@@ -115,6 +116,7 @@ export function PastPaperTopicPicker({
   const topicRow = (entry: TopicEntry, indent: boolean, part?: string) => {
     const on = active && entry.id === current?.id;
     const gap = part !== undefined && scoped?.gaps?.has(entry.id);
+    const gapTitle = scoped?.kind === 'lq' ? m.notYetTitleLq : scoped?.kind === 'mc' ? m.notYetTitleMc : m.notYetTitle;
     return (
       <li key={entry.id}>
         <button
@@ -136,9 +138,9 @@ export function PastPaperTopicPicker({
             {packName(entry.title, language)}
           </span>
           {gap && (
-            <span title={m.notYetTitle} data-topic-gap className="shrink-0 self-center rounded-full border border-line px-1.5 text-[10.5px] leading-[18px] text-ink-muted">
+            <span title={gapTitle} data-topic-gap className="shrink-0 self-center rounded-full border border-line px-1.5 text-[10.5px] leading-[18px] text-ink-muted">
               {m.notYet}
-              <span className="sr-only">: {m.notYetTitle}</span>
+              <span className="sr-only">: {gapTitle}</span>
             </span>
           )}
           {entry.questions !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{entry.questions}</span>}

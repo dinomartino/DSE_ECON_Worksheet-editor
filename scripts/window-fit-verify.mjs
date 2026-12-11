@@ -267,7 +267,7 @@ async function run(name) {
   await page.waitForTimeout(700);
   await press(page.locator(narrow ? 'aside [data-question-ai="q2"]' : '#print-root [data-question-ai="q2"]').first(), device.touch);
   await page.waitForTimeout(600);
-  await press(page.locator('[data-verb="write.modify"]'), device.touch);
+  await press(page.locator('[data-verb="write.chat"]'), device.touch);
   // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
   const pane = page.locator('aside [data-write-panel]:has([data-question-chat="q2"])');
   await pane.waitFor();

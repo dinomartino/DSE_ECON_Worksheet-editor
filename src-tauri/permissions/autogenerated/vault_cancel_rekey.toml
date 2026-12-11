@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-cancel-rekey"
+description = "Enables the vault_cancel_rekey command without any pre-configured scope."
+commands.allow = ["vault_cancel_rekey"]
+
+[[permission]]
+identifier = "deny-vault-cancel-rekey"
+description = "Denies the vault_cancel_rekey command without any pre-configured scope."
+commands.deny = ["vault_cancel_rekey"]

@@ -1,13 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { openAi } from '@/assist/menuStore';
 import { isPaused } from '@/assist/paused';
 import { readRegenerate } from '@/answers/regenerate';
 import { planBalance, type BalanceMove, type BalancePlan, type HoldReason } from '@/balanceKey/plan';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import { useNotices } from '@/components/ui/NoticeLayer';
+import { regenerateExplanationIn } from '@/components/studio/panel/quickVerbs';
 import { useMessages } from '@/i18n/language';
 import type { Messages } from '@/i18n/catalogue';
 import { toUpperLetter } from '@/model/numbering';
@@ -216,7 +216,7 @@ function ReviewList({ m, moves, onLeave }: { m: M; moves: BalanceMove[]; onLeave
                   onClick={() => {
                     select(move.questionId);
                     onLeave();
-                    openAi({ scope: { kind: 'questions', ids: [move.questionId] }, preselect: 'write.explanation' });
+                    regenerateExplanationIn(move.questionId);
                   }}
                 >
                   {m.regenerate}

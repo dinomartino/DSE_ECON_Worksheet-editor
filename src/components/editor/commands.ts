@@ -23,7 +23,12 @@ import { makeOn, useMakeDiagrams } from '@/components/diagramMake/makeStore';
 import { TOPIC_SCOPE_MESSAGES } from '@/components/topicScope/messages';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { openQuestionChat } from '@/components/questionChat/chatStore';
-import { questionHasWords } from '@/assist/verbs/questionChat';
+import { openWriteChat, questionHasWords, writeChatVerb } from '@/assist/verbs/writeChat';
+import { buildVerbContext } from '@/assist/runStore';
+import { WRITE_DOOR_MESSAGES } from '@/components/rewrite/messages';
+import { LONG_CHAT_MESSAGES } from '@/components/studio/chat/long.messages';
+import { regenerateExplanationIn } from '@/components/studio/panel/quickVerbs';
+import { paperKind } from '@/model/documentShape';
 import { ASSIST_MESSAGES } from '@/assist/messages';
 import { isPaused } from '@/assist/paused';
 import { readRegenerate } from '@/answers/regenerate';
@@ -264,10 +269,26 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
       // A release build keeps the rules-only checks behind the same shortcut (k-0693).
       commands.push({ id: 'more:checks', label: pick(own, 'checks'), where: more, keywords: 'check terms edb glossary 檢查 用詞 詞彙', shortcut: key('J'), run: () => openChecks() });
     }
-    // ✦ Draft / Modify this question (u-x2xl), in a build with ✦ AI: a chat that edits the selected
-    // question in place. Rewrite's Change the focus / Reword are Modify's quick actions now (k-0808),
-    // so ⌘K finds Modify by their words too; Rewrite selected questions… is for several (the ✦ AI menu).
+    // ✦ Write with AI… (k-0827 step 5, u-ilht 1a): the ✦ AI menu's one writing row, here too; it
+    // opens the ✦ Write chat on the selection (nothing → new questions, one → Draft or Modify,
+    // several → Rewrite). Draft, Modify and Draft an LQ keep their own names here, opening the
+    // same chat; Rewrite's Change the focus / Reword are Modify's quick buttons (k-0808), so
+    // Modify is found by their words too.
     const selected = store.selectedQuestionId;
+    const keyView = store.documentView === 'answerKey';
+    if (OWN_KEY_AI_ENABLED && !isPaused(writeChatVerb.id)) {
+      const ctx = buildVerbContext();
+      const offer = writeChatVerb.available(ctx);
+      if (offer && offer.disabledReason === undefined) {
+        commands.push({
+          id: 'more:writeChat',
+          label: pick(both(WRITE_DOOR_MESSAGES), 'command'),
+          where: more,
+          keywords: 'ai write chat new questions draft modify rewrite reword 擬題 擬寫 新題目 修改 改寫 對話',
+          run: () => openWriteChat(buildVerbContext()),
+        });
+      }
+    }
     if (OWN_KEY_AI_ENABLED && selected !== undefined && worksheet.questions.some((q) => q.id === selected)) {
       commands.push({
         id: 'more:draft',
@@ -285,18 +306,29 @@ export function buildCommands({ worksheet, readOnly, afterId, labelFor }: Comman
           run: () => openQuestionChat(selected, 'modify'),
         });
       }
-      // ✦ Regenerate explanation (k-0801): an MC question with an explanation. Opens the ✦ AI
-      // menu on that row, so the cost line shows before anything is sent.
+      // ✦ Regenerate explanation (k-0801): an MC question with an explanation. Off the ✦ AI menu
+      // since k-0827 step 5: the ✦ Write chat opens on the question and its New explanation runs.
       const mode = useWorksheetStore.getState().mode;
       if (!isPaused('write.explanation') && readRegenerate(worksheet, selected, mode).ok) {
         commands.push({
           id: 'more:regenerateExplanation',
           label: pick(both(ASSIST_MESSAGES), 'regenCommand'),
           where: more,
-          keywords: 'ai regenerate rewrite explanation rationale why answer mc 重寫 解釋 理據 原因 答案',
-          run: () => openAi({ scope: { kind: 'questions', ids: [selected] }, preselect: 'write.explanation' }),
+          keywords: 'ai regenerate rewrite new explanation rationale why answer mc 重寫 解釋 理據 原因 答案',
+          run: () => regenerateExplanationIn(selected),
         });
       }
+    }
+    // ✦ Draft an LQ… (k-0797; a ✦ AI menu row until k-0827 step 5): the ✦ Write chat set to LQ, a
+    // new question after the insert point. Not on Paper 1 (MC only) or the Marking scheme view.
+    if (OWN_KEY_AI_ENABLED && !isPaused('write.chat') && !keyView && paperKind(worksheet) !== 'paper1') {
+      commands.push({
+        id: 'more:lqDraft',
+        label: pick(both(LONG_CHAT_MESSAGES), 'command'),
+        where: more,
+        keywords: 'ai draft lq long question write marks scheme 草擬 長題目 擬寫 評卷參考',
+        run: () => void import('@/components/studio/panel/paperChat').then(({ openLongChat }) => openLongChat()),
+      });
     }
     // ✦ Recreate as diagram (k-0670): develop builds with the studio on, a paper with pictures.
     if (RECREATE_AVAILABLE && studioTrialOn() && picturesIn(worksheet).length > 0) {

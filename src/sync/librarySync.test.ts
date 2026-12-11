@@ -69,8 +69,19 @@ vi.mock('./persistentBase', () => ({
   },
 }));
 
-const { chooseFolder, clearSavedLibrary, folderSourceId, librarySync, resetLibrarySyncForTest, startLibrarySync, stopSyncing, syncNow } =
-  await import('./librarySync');
+const {
+  CLOUD_TIMING,
+  chooseFolder,
+  clearSavedLibrary,
+  cloudTarget,
+  folderSourceId,
+  librarySync,
+  resetLibrarySyncForTest,
+  setCloudTarget,
+  startLibrarySync,
+  stopSyncing,
+  syncNow,
+} = await import('./librarySync');
 const { worksheetStore } = await import('@/storage');
 
 const events = { addEventListener: () => {}, removeEventListener: () => {} };
@@ -413,5 +424,91 @@ describe('clearSavedLibrary', () => {
     expect(store).toHaveBeenCalledTimes(2);
     expect(bases.size).toBe(0);
     expect(shell.calls).toEqual([]);
+  });
+});
+
+describe('an Encrypted cloud target (k-0857)', () => {
+  const VAULT = 'vault:v1:d1';
+  const target = (cloud = new MemoryCloud(), forget = vi.fn(async () => {})) => {
+    const made: string[] = [];
+    return {
+      made,
+      forget,
+      cloud,
+      value: {
+        sourceId: VAULT,
+        source: (base: BaseStore) => {
+          made.push(base === bases.get(VAULT) ? 'on its own base' : 'on another base');
+          return cloud.client('A');
+        },
+        forget,
+      },
+    };
+  };
+
+  it('kept at launch: runs instead of the folder, on its own base, and no found folder is offered', async () => {
+    asDesktop();
+    shell.found = { id: 'onedrive', provider: 'onedrive', label: 'OneDrive' };
+    const t = target();
+    stop = startLibrarySync({ isEditorOpen: () => false, cloud: async () => t.value });
+    await vi.waitFor(() => expect(syncView().status.lastSyncedAt).toBeDefined());
+    expect(t.made).toEqual(['on its own base']);
+    expect([...bases.keys()]).toEqual([VAULT]);
+    expect(fake().watching).toBe(false);
+    await settle();
+    expect(noticeIds()).toEqual([]);
+    expect(cloudTarget()).toBe(t.value);
+  });
+
+  it('a cloud that will not answer at launch leaves the folder as it was', async () => {
+    asDesktop();
+    shell.root = DRIVE;
+    stop = startLibrarySync({ isEditorOpen: () => false, cloud: async () => Promise.reject(new Error('keychain')) });
+    await vi.waitFor(() => expect(fake().watching).toBe(true));
+    expect(cloudTarget()).toBeUndefined();
+  });
+
+  it('set while running swaps the source at once; removed, the folder (if any) comes back', async () => {
+    asDesktop();
+    shell.root = DRIVE;
+    stop = startLibrarySync({ isEditorOpen: () => false });
+    await vi.waitFor(() => expect(fake().watching).toBe(true));
+    const t = target();
+    await setCloudTarget(t.value);
+    expect(fake().watching).toBe(false);
+    expect(t.made).toEqual(['on its own base']);
+    await setCloudTarget(undefined);
+    await vi.waitFor(() => expect(fake().watching).toBe(true));
+  });
+
+  it('runs at the calmer cloud pace (each run costs Mentor requests and R2 writes)', () => {
+    expect(CLOUD_TIMING).toEqual({ saveDebounceMs: 30_000, rescanMs: 120_000 });
+  });
+
+  it('Clear saved documents detaches it first: sync stops, its base clears, it is forgotten here, then the store clears', async () => {
+    asDesktop();
+    const order: string[] = [];
+    const t = target(new MemoryCloud(), vi.fn(async () => void order.push(`forget (running: ${librarySync() !== undefined})`)));
+    stop = startLibrarySync({ isEditorOpen: () => false, cloud: async () => t.value });
+    await vi.waitFor(() => expect(librarySync()).toBeDefined());
+    const base = bases.get(VAULT)!;
+    vi.spyOn(base, 'clear').mockImplementation(async () => void order.push('base'));
+    await clearSavedLibrary(async () => void order.push('store'));
+    expect(order).toEqual(['base', 'forget (running: false)', 'store']);
+    expect(cloudTarget()).toBeUndefined();
+    expect(librarySync()).toBeUndefined();
+    expect(shell.calls).toEqual([]);
+  });
+
+  it('a cloud that will not forget stops the clear before anything is deleted, and sync resumes', async () => {
+    asDesktop();
+    const t = target(new MemoryCloud(), vi.fn(async () => Promise.reject(new Error('keychain'))));
+    stop = startLibrarySync({ isEditorOpen: () => false, cloud: async () => t.value });
+    await vi.waitFor(() => expect(librarySync()).toBeDefined());
+    const store = vi.fn(async () => {});
+    await expect(clearSavedLibrary(store)).rejects.toThrow('keychain');
+    expect(store).not.toHaveBeenCalled();
+    expect(librarySync()).toBeDefined();
+    expect(cloudTarget()).toBe(t.value);
   });
 });

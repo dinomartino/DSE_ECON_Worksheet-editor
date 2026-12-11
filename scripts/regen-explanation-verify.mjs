@@ -6,8 +6,9 @@ import { MOCK_MODEL, startMockServer } from './ai-mock-server.mjs';
 
 /**
  * ✦ Regenerate explanation (k-0801) in a browser, on the MacBook (English and 中文), iPad,
- * iPad Split View and iPhone sizes: a question's ✦ AI menu has the row under Write (greyed with
- * its reason on a question with no explanation); running it switches to the teacher version and
+ * iPad Split View and iPhone sizes: a question's ✦ Write chat (its ✦ AI chip → Write with AI…, k-0827 step 5) has a
+ * New explanation button after Easier in its quick row (absent on a question with no
+ * explanation; the ✦ AI menu has no such row any more); pressing it switches to the teacher version and
  * shows a card per text with the old words out and the new ones in, writing nothing; Accept
  * all (or a card's Accept) writes them in one commit; one ⌘Z puts the old ones back; the stem,
  * options and key never change. The AI is `ai-mock-server.mjs`; nothing real is reached.
@@ -73,7 +74,7 @@ const DEVICES = {
   iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, ui: 'en' },
 };
 const WORDS = {
-  en: { row: 'Regenerate explanation', none: 'No explanation yet', head: 'new explanations', kicker: 'New explanation', acceptAll: /^Accept all \(2\)$/, content: /^Content/ },
+  en: { row: 'New explanation', none: 'No explanation yet', head: 'new explanations', kicker: 'New explanation', acceptAll: /^Accept all \(2\)$/, content: /^Content/ },
   'zh-HK': { row: '重寫解釋', none: '還沒有解釋', head: '段新的解釋', kicker: '新的解釋', acceptAll: /^全部接受（2）$/, content: /^內容/ },
 };
 
@@ -136,9 +137,18 @@ try {
     const narrow = device.viewport.width < 800;
     const { context, page, errors, leaks } = await open(device);
     const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
+    const openSidebar = async () => {
+      const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+      if (await strip.isVisible().catch(() => false)) {
+        await press(strip, device.touch);
+        await page.waitForTimeout(400);
+      }
+    };
     const pick = async (id) => {
       if (narrow) {
-        await press(page.getByRole('tab', { name: w.content }).first(), true);
+        // The sidebar folds to a strip on a narrow window (k-0824): open it, then the Content list.
+        await openSidebar();
+        await press(page.locator('[data-sidebar-tab="content"]').first(), true);
         await page.waitForTimeout(400);
         // The list shortens long names in the middle (k-0762): match the start.
         await press(page.locator('aside').getByText(id === 'rq1' ? /^Which of the following is a pu|^下列哪項是公/ : /^Which of the following is a fr|^下列哪項是免/).filter({ visible: true }).first(), true);
@@ -146,31 +156,43 @@ try {
       await page.waitForTimeout(700);
     };
     const chipFor = (id) => page.locator(narrow ? `aside [data-question-ai="${id}"]` : `#print-root [data-question-ai="${id}"]`).first();
-    const row = page.locator('[data-verb="write.explanation"]');
+    // k-0827 step 5: no ✦ AI menu row any more. The chip's Write with AI… opens the ✦ Write chat on the question; New explanation is a button in its quick row.
+    const openChat = async (id) => {
+      await pick(id);
+      await press(chipFor(id), device.touch);
+      await page.waitForTimeout(600);
+      await press(page.locator('[data-verb="write.chat"]'), device.touch);
+      await page.waitForTimeout(700);
+      if (narrow) await openSidebar();
+      const chat = page.locator(`aside [data-write-panel]:has([data-question-target="${id}"])`);
+      await chat.waitFor();
+      return chat;
+    };
 
     try {
-    // 1. No explanation yet: the row is there, greyed, its reason on it.
-    await pick('rq2');
-    await press(chipFor('rq2'), device.touch);
-    await page.waitForTimeout(600);
-    check(`${L} 1 a question with no explanation greys the row with its reason`, (await row.count()) === 1 && (await row.innerText()).includes(w.none), (await row.count()) ? await row.innerText() : 'no row');
-    await shot('1-greyed');
-    await page.keyboard.press('Escape');
+    // 1. No explanation yet: the chat's quick row has no New explanation (it was a greyed menu row with its reason).
+    const chat2 = await openChat('rq2');
+    const quick2 = await chat2.locator('[data-quick]').evaluateAll((els) => els.map((el) => el.getAttribute('data-quick')));
+    check(`${L} 1 a question with no explanation: the quick row has no New explanation`, quick2.length > 0 && !quick2.includes('explanation'), quick2.join());
+    check(`${L} 1 and the ✦ AI menu has no Regenerate explanation row`, (await page.locator('[data-verb="write.explanation"]').count()) === 0);
+    await shot('1-no-button');
+    await press(chat2.locator('[data-draft-close]'), device.touch);
     await page.waitForTimeout(300);
 
-    // 2. The edited question: the row under Write, runnable.
-    await pick('rq1');
+    // 2. The edited question: New explanation in the quick row, after Easier, runnable.
     const before = await pageText(page);
-    await press(chipFor('rq1'), device.touch);
-    await page.waitForTimeout(600);
-    const order = await page.locator('[data-verb]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-verb')));
-    check(`${L} 2 the row is in the question's ✦ AI menu, after Modify`, order.includes('write.explanation') && order.indexOf('write.explanation') > order.indexOf('write.modify'), order.join(', '));
-    check(`${L} 2 its label`, (await row.innerText()).includes(w.row) && (await row.locator('[data-reason]').count()) === 0, await row.innerText());
-    const menuBox = await page.getByRole('dialog').first().boundingBox();
-    check(`${L} 2 the menu fits the screen`, Boolean(menuBox) && menuBox.x >= 0 && menuBox.x + menuBox.width <= device.viewport.width + 1, JSON.stringify(menuBox));
+    const chat = await openChat('rq1');
+    const order = await chat.locator('[data-quick]').evaluateAll((els) => els.map((el) => el.getAttribute('data-quick')));
+    check(`${L} 2 New explanation is in the chat's quick row, after Easier`, order.includes('explanation') && order.indexOf('explanation') > order.indexOf('easier'), order.join(', '));
+    const row = chat.locator('[data-quick="explanation"]');
+    check(`${L} 2 its label`, (await row.innerText()).includes(w.row) && (await row.isEnabled()), await row.innerText());
+    const quickBox = await chat.locator('[data-quick-actions]').boundingBox();
+    const asideBox = await page.locator('aside').first().boundingBox();
+    check(`${L} 2 the quick row fits the sidebar`, Boolean(quickBox && asideBox) && quickBox.x >= asideBox.x - 1 && quickBox.x + quickBox.width <= asideBox.x + asideBox.width + 1, JSON.stringify(quickBox));
+    if (device.touch) check(`${L} 2 the button is a 44 px target`, ((await row.boundingBox())?.height ?? 0) >= 43.5);
     if (!device.touch) await row.hover();
     await page.waitForTimeout(250);
-    await shot('2-menu');
+    await shot('2-quick-row');
 
     // 3. Run: teacher version, cards with old out / new in, nothing written yet.
     await press(row, device.touch);

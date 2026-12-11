@@ -75,6 +75,17 @@ describe('bilingual reason and the chat\'s current key point (k-0520)', () => {
     expect(sent[0]).toMatchObject({ en: expect.any(String), zh: expect.any(String) });
     expect(PICK_SYSTEM_PROMPT).toContain('currentKeyPoints');
   });
+  it('mixed references (u-hojd): a long reference goes as "longReferences", words only, and the prompt says what it is for', () => {
+    const user = (longReferences?: Parameters<typeof buildPickRequest>[0]['longReferences']) =>
+      JSON.parse(buildPickRequest({ text: '', examples: [], longReferences }, gemini, signal).turns.at(-1)!.content);
+    expect(user().longReferences).toBeUndefined();
+    expect(user([]).longReferences).toBeUndefined();
+    const sent = user([{ label: 'Secret school mock 2024 Q9', text: { en: 'Explain why demand for petrol is price-inelastic. (4 marks)' }, keyPoint: 'C.ped' }]).longReferences;
+    expect(sent).toEqual([{ en: 'Explain why demand for petrol is price-inelastic. (4 marks)' }]);
+    expect(JSON.stringify(sent)).not.toContain('Secret school');
+    expect(PICK_SYSTEM_PROMPT).toContain('"longReferences"');
+    expect(PICK_SYSTEM_PROMPT).toMatch(/new questions may still be MC/);
+  });
   it('pickKeyPoints passes the current key points to the request', async () => {
     const client = scriptedClient([pickReply('C.ped')]);
     await pickKeyPoints({ text: 'same in Chinese', examples: [], current: ['C.ped'] }, { client, preset: gemini }, signal);

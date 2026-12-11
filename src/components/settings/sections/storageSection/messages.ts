@@ -89,6 +89,10 @@ export const STORAGE_MESSAGES = defineMessages({
     en: 'Its file in the folder will not open on this computer yet, often because it is not downloaded. It syncs once it opens.',
     zh: '資料夾內的檔案暫時未能在這部電腦開啟，通常是因為尚未下載。可以開啟後便會同步。',
   },
+  attentionUnreadableCloud: {
+    en: 'Its cloud copy is missing or failed a safety check, so it was not taken. Your copy here is kept.',
+    zh: '它的雲端副本不見了或未能通過安全檢查，所以沒有取用。這部電腦上的副本會保留。',
+  },
   attentionUnreadableLocal: {
     en: 'The copy on this computer will not open, so it is not synced.',
     zh: '這部電腦上的副本未能開啟，所以沒有同步。',

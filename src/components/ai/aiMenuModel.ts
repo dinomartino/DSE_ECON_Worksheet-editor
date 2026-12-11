@@ -38,13 +38,14 @@ export interface MenuGroup {
   rows: MenuRow[];
 }
 
-/** Every offered verb in registry order, grouped; a paused verb (`PAUSED_VERBS`) or
- *  `available() === null` hides one, and `query` filters by label (case-insensitive). */
+/** Every offered verb in registry order, grouped; a paused verb (`PAUSED_VERBS`), one kept off
+ *  the menu (`menu: false`) or `available() === null` hides one, and `query` filters by label
+ *  (case-insensitive). */
 export function menuGroups(ctx: VerbContext, query = ''): MenuGroup[] {
   const needle = query.trim().toLowerCase();
   const groups: MenuGroup[] = [];
   for (const verb of verbs()) {
-    if (isPaused(verb.id)) continue;
+    if (isPaused(verb.id) || verb.menu === false) continue;
     const availability = verb.available(ctx);
     if (!availability) continue;
     const label = verb.label(ctx);

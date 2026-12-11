@@ -13,12 +13,38 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Encrypted cloud, in test builds only (not in 1.0.0).** In the desktop app, Settings → **Storage** now
+  offers a third place for a copy of your papers: **Encrypted cloud (we can't read it)**. Your papers are
+  locked on your computer with a **cloud storage password** you choose before a copy goes to DSEcon
+  Mentor, so only your own computers can read it. Setup explains what nobody can recover, checks the
+  password is strong (or suggests five random words), and a second computer joins with the same password.
+  <!-- zh: **加密雲端（只限測試版本，1.0.0 不包括）。** 桌面版「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: computers, password and backup code (test builds only).** Settings → Storage now lists
+  the computers using your Encrypted cloud and can remove one. You can change your cloud storage password,
+  set a new one if you forgot it (on a computer that is still set up), or, if it may have leaked, change
+  every key: all papers are locked again under a new password and your other computers ask for it once.
+  A **backup code** you print (and type back to check) lets a new computer in when nobody remembers the
+  password. Every 30 days the app can check you still remember the password, on this computer only.
+  **Start over** deletes the cloud copy when it can't be opened any more.
+  <!-- zh: **加密雲端：電腦、密碼與備用復原碼（只限測試版本）。** 「設定 → 儲存位置」現在列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Check that a download is ours.** Each new desktop release comes with a GitHub build attestation and
+  SHA-256 sums, so anyone can confirm an installer was built from this project's public source
+  (`gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor`).
+  <!-- zh: **核實下載的檔案出自我們。** 每個新的桌面版本都附有 GitHub 建置證明（build attestation）及 SHA-256 檢查碼，任何人都可確認安裝檔是由本專案的公開原始碼建置（`gh attestation verify <檔案> -R dinomartino/DSE_ECON_Worksheet-editor`）。 -->
+- **Long questions sorted by the Past paper bank's LQ topics everywhere.** My questions (on its **LQ** side) and
+  the **題庫** now group, filter and name your own long questions by the same topics as the Past paper bank's long
+  questions (Tax, Government Intervention, Balance sheet…), not the MC topics. **✦ Tag topics** fits each long
+  question to one of them, with at most one more, and keeps the syllabus codes underneath. Long questions you
+  tagged before open as they were and are filed under the matching topic where their codes tell it; nothing
+  changes in a paper until you save new topics.
+  <!-- zh: **長題目到處都按歷屆試題庫的 LQ 課題分類。** 「我的題目」（**LQ** 一邊）及 **題庫** 現在按歷屆試題庫長題目的課題（稅項、政府干預、資產負債表……）把你自己的長題目分組、篩選及命名，不再用 MC 課題。**✦ 標記課題** 會把每條長題目配對到其中一個課題，最多再加一個，並保留課程代號。以前標記過的長題目照樣打開，如課程代號能判斷，便歸入相應課題；在你儲存新課題之前，試卷內容不會改變。 -->
 - **Pick an LQ or a question from this paper as the AI's reference.** In **Draft this question** in the **✦ Write**
   tab, **Add a reference** now has an **MC | LQ** switch, so a long question from the Past paper bank or from My
   questions can be the one the AI follows, with its parts, marks and marking scheme. A third side, **This paper**,
   lists the questions of the paper you have open, by number ("one more like Q4"); the question you are drafting
-  is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. Still up to three references.
-  <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題仍然最多三條。 -->
+  is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. References can mix kinds, as DSE
+  papers do: an MC drafted from an LQ reference, or an LQ from an MC one. Still up to three references in all.
+  <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題可以混合兩類，一如 DSE 試卷：可用 LQ 參考題擬寫 MC，亦可用 MC 參考題擬寫 LQ。參考題合共仍然最多三條。 -->
 - **Draft and Modify a question in the same ✦ Write chat.** **Draft this question** and **Modify this question**
   no longer open a separate panel: they open the ✦ Write tab's chat with that question as the first chip in the
   message box ("Draft Question 3"), the cursor ready in the box. Draft's settings (key point, level, MC form or LQ
@@ -27,6 +53,14 @@ a version heading is edited afterwards.
   another question on the page shows it as a dashed chip; tap it to work on that one instead. The chip's **✕** takes
   you back to writing new questions in the same chat, and the question's replies stay in the conversation.
   <!-- zh: **在同一個 ✦ 擬題對話中擬寫及修改題目。** 「擬寫這條題目」及「修改這條題目」不再開啟獨立面板，而是開啟 ✦ 擬題分頁的對話，訊息框的第一個標籤就是該題（例如「擬寫第 3 題」），游標已在訊息框內。擬寫的設定（課題重點、程度、MC 形式或 LQ 分數及分題）放在 ⚙ 內，按 **＋ 參考題** 可加入最多三條要仿照的題目。題目有內容後，訊息框上方會有快速按鈕：**換個說法**、**改變考核重點**、**較難**及**較易**。在試卷上選取另一條題目時，它會以虛線標籤顯示，按一下即可改為處理該題。按標籤上的 **✕** 便回到在同一對話中撰寫新題目，該題的回覆仍會留在對話中。 -->
+- **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
+  **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
+  if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
+  **Draft an LQ** by name. **New explanation** and **Improve wording** are quick buttons in the chat for the
+  question(s) you're on; their suggestions appear beside the text as before, and Improve wording stays in ✦ AI →
+  Check for the whole paper. Where earlier notes say ✦ AI → Draft, Modify, Draft an LQ, Rewrite selected questions
+  or Regenerate explanation, use **Write with AI…**.
+  <!-- zh: **✦ AI 只有一個擬題選項：用 AI 擬題…。** ✦ AI 選單中的擬題工具合併為一個選項，會按你選取的內容開啟 **✦ 擬題** 對話：未選取任何內容 → 擬寫新題目；一條題目 → 擬寫該題（已有內容則修改）；多條題目 → 改寫這些題目。在 ⌘K 仍可按名稱找到「**擬寫這條題目**」、「**修改這條題目**」及「**草擬 LQ**」。**重寫解釋** 及 **改善字眼** 成為對話中的快速按鈕，處理你正在處理的題目；建議會一如以往顯示在原文旁，整份試卷的「改善字眼」仍在 ✦ AI → 檢查。較早的說明如提到 ✦ AI →「擬寫」、「修改」、「草擬 LQ」、「改寫所選題目」或「重寫解釋」，請改用「**用 AI 擬題…**」。 -->
 - **Rewrite several questions in the same ✦ Write chat.** **Rewrite selected questions** no longer opens a
   window over the page: it opens the ✦ Write tab's chat with the questions as chips in the message box. Press
   **Reword**, or type what they should test instead (**Change the focus**) and send. Each question gets its own
@@ -448,6 +482,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **✦ "Not yet" counts MC and LQ separately.** In the question picker, a topic is marked **Not yet**
+  for the kind of question you are looking at: on **MC**, when no MC question in your paper covers
+  it; on **LQ**, when no long question does (a long question's parts count). So a topic you have
+  tested only in MC still shows Not yet on the LQ side, and the other way round. Works for Past
+  papers and My questions.
+  <!-- zh: **✦「未有」分開計算 MC 及 LQ。** 在選擇參考題目時，課題旁的「未有」只按你正在看的題型計算：在 **MC**，表示試卷仍未有 MC 題涵蓋這個課題；在 **LQ**，表示仍未有長題目涵蓋（長題目的分題亦計算在內）。因此只出過 MC 的課題，在 LQ 一邊仍會標示「未有」，反之亦然。「歷屆試題」及「我的題目」均適用。 -->
 - **Long questions have their own spacing, one line by default.** Setup → Page now has two settings: **Between MC
   questions** and **Between long questions**. A long question starts one line under the answer lines of the question
   before it, however far apart you space your MC questions, and you can still choose more room for long questions
@@ -575,6 +615,20 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The page thumbnails on the left keep up with every change.** A page's small picture in the page list could
+  stay one change behind: set **Between MC questions** to 2 lines, then to 3, and the thumbnails still showed 2
+  until something moved to another page. They now redraw after any change to how a page looks.
+  <!-- zh: **左邊的頁面縮圖會跟上每次修改。** 頁面列內的縮圖以前可能落後一步：把 **MC 題目之間** 設為 2 行再改為 3 行，縮圖仍顯示 2 行，直至有內容移到另一頁為止。現在頁面外觀有任何改動，縮圖都會重新顯示。 -->
+- **Every mark total in the answer key is now plain type.** A question's "(3 marks)" used to print bold when
+  the question had no parts but plain on its parts and sub-parts; all of them, and the "Total: n marks"
+  lines, are now normal weight on the page, in print and PDF, and in Copy for Word, in English and 中文.
+  <!-- zh: **評卷參考內所有分數總計現在一律以普通字體顯示。** 沒有分題的題目，其「(3 marks)」原本是粗體，分題和小分題卻是普通字體；現在連同「Total: n marks」一行，在頁面、列印／PDF 及複製到 Word 時，中英文都以普通字體顯示。 -->
+- **The "AI-made" label and "✦ diagrams to review" no longer cover the first line of a question.** Both now
+  sit just above the question's box, at its top right (the ✦ AI button stays outside the box's corner), so the
+  words under them can always be read and clicked. Where there is little room above a question they get smaller
+  rather than touch the line above. Clicking "AI-made" selects the question; nothing of them prints or goes into
+  Word.
+  <!-- zh: **「AI 擬題」標籤和「✦ 圖表待檢視」不再遮住題目的第一行。** 兩者現在位於題目框上方的右邊（✦ AI 按鈕仍在框角外），框內的文字一直看得到、點得到。題目上方空間不多時，它們會縮小，而不會碰到上一行。點「AI 擬題」會選取該題；兩者都不會列印，也不會進入 Word。 -->
 - **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
   long questions side by side, which made them hard to read; each now takes the full width of the list. MC
   questions still sit in two columns.

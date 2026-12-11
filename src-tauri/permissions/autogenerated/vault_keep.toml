@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-keep"
+description = "Enables the vault_keep command without any pre-configured scope."
+commands.allow = ["vault_keep"]
+
+[[permission]]
+identifier = "deny-vault-keep"
+description = "Denies the vault_keep command without any pre-configured scope."
+commands.deny = ["vault_keep"]
