@@ -5,7 +5,12 @@ import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
 import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
 import { createBaseStore } from '@/sync/persistentBase';
+import { SYNC_MESSAGES } from '@/sync/messages';
 import { subscribeSyncView } from '@/sync/syncView';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
+import { useAppDialogs } from '@/store/appDialogs';
+import { notify } from '@/store/notices';
 import pkg from '../../package.json';
 import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmAction, type ConfirmStart, type VaultApi } from './api';
 import { setCloudView } from './cloudView';
@@ -360,4 +365,41 @@ export async function skipCloudRemember(forever: boolean, deps: CloudDeps = live
 
 export async function setCloudRememberOn(on: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
   return manage.setRememberOn({ core: deps.core, remember }, on);
+}
+
+// ── Reminders while the app is open (k-0858) ─────────────────────────────────────────
+
+export const CLOUD_NOTICE_IDS = { remember: 'cloud-remember', records: 'cloud-records' } as const;
+
+let checks: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * From EditorHost when the app starts: a little after the first sync, and then once a day, the
+ * records check (esv1 § 8.2) and the 30-day "Check you still remember it" (PLAN § 3.6), each a
+ * notice that opens Settings → Storage, where the check itself happens. Quiet when the cloud is off
+ * here or anything fails (offline, signed out): the next day tries again.
+ */
+export function scheduleCloudChecks(options: { firstAfterMs?: number; everyMs?: number } = {}): void {
+  if (!ENCRYPTED_CLOUD_ENABLED || !isDesktop() || checks) return;
+  const run = () => void runCloudChecks().catch(() => undefined);
+  setTimeout(run, options.firstAfterMs ?? 90_000);
+  checks = setInterval(run, options.everyMs ?? 24 * 60 * 60 * 1000);
+}
+
+export async function runCloudChecks(deps: CloudDeps = liveDeps()): Promise<void> {
+  if (!cloudTarget()) return;
+  const text = resolveMessages(SYNC_MESSAGES, uiLanguage());
+  const open = () => useAppDialogs.getState().openSettings({ section: 'storage' });
+  const records = await checkCloudRecords().catch(() => null);
+  if (records && (!records.password || !records.code)) {
+    notify({
+      id: CLOUD_NOTICE_IDS.records,
+      tone: 'warning',
+      body: !records.password ? text.cloudRecordsMismatch : text.cloudCodeMismatch,
+      actions: [{ label: text.openCloudStorage, run: open, primary: true }],
+    });
+  }
+  if (await cloudRememberDue(deps).catch(() => false)) {
+    notify({ id: CLOUD_NOTICE_IDS.remember, tone: 'info', body: text.cloudRememberDue, actions: [{ label: text.openCloudStorage, run: open }] });
+  }
 }

@@ -11,3 +11,6 @@ export async function keptCloudTarget(): Promise<undefined> {
 export default function StorageWithCloud(): null {
   return null;
 }
+
+/** EditorHost calls it beside `keptCloudTarget`; nothing to check in this build. */
+export function scheduleCloudChecks(): void {}

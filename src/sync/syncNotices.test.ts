@@ -100,4 +100,17 @@ describe('syncNotices', () => {
     expect(cloud.every(isCloudReason)).toBe(true);
     expect(['root-missing', 'io', undefined].some(isCloudReason)).toBe(false);
   });
+
+  it('a key changed on another computer (k-0858) offers Open Storage, where the new password is typed', () => {
+    const opened = vi.fn();
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    syncNotices(opened).onStatus({ state: 'unavailable', reason: 'relock' });
+    const action = notices()[0].actions?.[0];
+    expect(action?.label).toBe(m.openCloudStorage);
+    action?.run();
+    expect(opened).toHaveBeenCalledTimes(1);
+    resetNoticesForTest();
+    syncNotices(opened).onStatus({ state: 'unavailable', reason: 'offline' });
+    expect(notices()[0].actions).toBeUndefined();
+  });
 });

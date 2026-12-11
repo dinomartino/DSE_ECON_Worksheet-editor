@@ -194,7 +194,13 @@ export function EditorHost() {
           // Encrypted cloud kept on this computer (develop builds only, k-0857; u-y26t: not in 1.0.0).
           // A release or main build also points the import at an empty stub (next.config.ts).
           ...(ENCRYPTED_CLOUD_ENABLED
-            ? { cloud: () => import('@/encryptedCloud/controller').then(({ keptCloudTarget }) => keptCloudTarget()) }
+            ? {
+                cloud: () =>
+                  import('@/encryptedCloud/controller').then(({ keptCloudTarget, scheduleCloudChecks }) => {
+                    scheduleCloudChecks();
+                    return keptCloudTarget();
+                  }),
+              }
             : {}),
         });
         setSyncPause(librarySync);

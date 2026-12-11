@@ -76,7 +76,14 @@ export function syncNotices(openReview: () => void = () => useAppDialogs.getStat
         outage = true;
         const text = m();
         const body = isCloudReason(status.reason) ? text.unreachableCloud : text.unreachable;
-        notify({ id: NOTICE_IDS.unreachable, tone: 'warning', body, details: [reasonText(text, status.reason)] });
+        notify({
+          id: NOTICE_IDS.unreachable,
+          tone: 'warning',
+          body,
+          details: [reasonText(text, status.reason)],
+          // A key changed elsewhere (k-0858) is fixed in Settings → Storage: take the teacher there.
+          ...(status.reason === 'relock' ? { actions: [{ label: text.openCloudStorage, run: openReview, primary: true }] } : {}),
+        });
       } else if (status.state === 'idle' && status.lastReport?.status === 'ok' && outage) {
         outage = false;
         dismiss(NOTICE_IDS.unreachable);

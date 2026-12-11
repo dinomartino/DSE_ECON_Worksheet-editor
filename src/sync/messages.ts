@@ -96,7 +96,21 @@ export const SYNC_MESSAGES = defineMessages({
     zh: '雲端副本未能通過安全檢查，所以沒有從中取用任何內容。這部電腦上的試卷安全無恙。',
   },
   cloudRelock: {
-    en: 'The Encrypted cloud key was changed on another computer. Type your cloud storage password again in Settings → Storage.',
-    zh: '「加密雲端」的金鑰已在另一部電腦更改。請在「設定 → 儲存位置」再次輸入雲端儲存密碼。',
+    en: 'The Encrypted cloud key was changed on another computer. Type the new cloud storage password in Settings → Storage.',
+    zh: '「加密雲端」的金鑰已在另一部電腦更改。請在「設定 → 儲存位置」輸入新的雲端儲存密碼。',
+  },
+  // k-0858: Encrypted cloud's own reminders, raised by its controller (develop builds only).
+  openCloudStorage: { en: 'Open Storage', zh: '開啟儲存位置' },
+  cloudRememberDue: {
+    en: 'Do you still remember your cloud storage password? Check it in Settings → Storage. It is checked on this computer only.',
+    zh: '你仍記得雲端儲存密碼嗎？請在「設定 → 儲存位置」檢查。只會在這部電腦上檢查。',
+  },
+  cloudRecordsMismatch: {
+    en: 'Your cloud storage password may not work on a new computer any more. Choose a new one in Settings → Storage while this computer still can.',
+    zh: '你的雲端儲存密碼可能已無法在新電腦上使用。請趁這部電腦仍然可以，在「設定 → 儲存位置」設定新密碼。',
+  },
+  cloudCodeMismatch: {
+    en: 'Your backup code may not work any more. Print a new one in Settings → Storage.',
+    zh: '你的備用復原碼可能已無法使用。請在「設定 → 儲存位置」列印新的備用復原碼。',
   },
 });
