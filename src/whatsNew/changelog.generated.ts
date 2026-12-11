@@ -571,6 +571,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The question's ✦ AI button no longer covers its words.** When you selected a question or typed in its
+  question text, its ✦ AI button sat inside the question's box over the end of the first line, so you could neither
+  see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
+  for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
+  <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each
