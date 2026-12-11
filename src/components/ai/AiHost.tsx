@@ -8,12 +8,11 @@ import { isEditableFocused, isMacPlatform } from '@/components/settings/shortcut
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { AiBar } from './AiBar';
 import { AiMenu } from './AiMenu';
-import { RewriteDialog } from '@/components/rewrite/RewriteDialog';
 import { shouldOpenAi } from './shortcut';
 // Every verb registers itself on import.
 import '@/assist/verbs';
 
-/** Mounted once in `EditorApp`: the AI menu, the run bar, ✦ Rewrite selected questions' dialog, Draft an LQ's dialog, and the one ⌘J / Ctrl+J listener.
+/** Mounted once in `EditorApp`: the AI menu, the run bar (✦ Rewrite selected questions and Draft an LQ run in the ✦ Write chat since k-0827), and the one ⌘J / Ctrl+J listener.
  *  The question chat (Draft / Modify this question) lives in the sidebar's ✦ Write tab (u-cq0j, k-0808).
  *  A release build mounts them too, for the rules-only checks (k-0693): ⌘J opens `openChecks`. */
 export function AiHost() {
@@ -39,7 +38,6 @@ export function AiHost() {
     <>
       <AiMenu />
       <AiBar />
-      {OWN_KEY_AI_ENABLED && <RewriteDialog />}
     </>
   );
 }

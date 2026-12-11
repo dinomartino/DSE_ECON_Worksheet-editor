@@ -8,10 +8,12 @@ import { chromium } from 'playwright-core';
  * selecting a question shows its ✦ AI chip; the chip opens the ✦ AI menu scoped to that question
  * with Modify this question… highlighted and no Rewrite row (one question: Modify carries its two
  * modes, k-0808); ⌘A selects both questions (the page's own multi-select) and the toolbar's ✦ AI offers
- * Rewrite selected questions… for both; the dialog asks how (Change the focus / Reword); the
- * (faked) Mentor relay replies; each original and its rewrite show side by side, the MC key the AI
- * now reads and the long question's answer that no longer fits flagged; nothing changes until
- * Accept; Accept is one undo step; the toolbar's ✦ AI on the whole paper shows Rewrite greyed
+ * Rewrite selected questions… for both; since k-0827 step 4 that opens the ✦ Write chat (no
+ * dialog) with both questions as chips, Reword as a quick button and the box for Change the focus;
+ * the (faked) Mentor relay replies; one card per question, the original above its rewrite (one
+ * sidebar column), the MC key the AI now reads and the long question's answer that no longer fits
+ * flagged; nothing changes until Accept; Accept is one undo step, Accept all writes both; ✕ stays
+ * in the tab and the run stays in the timeline without buttons; the toolbar's ✦ AI on the whole paper shows Rewrite greyed
  * with its reason on the row. Mac (1440), iPad portrait (touch, a hardware keyboard's ⌘A),
  * iPad Split View (678, touch), iPhone (390, touch: the several-questions steps are skipped, its
  * editor layout is an open problem); English, plus 中文 on the Mac.
@@ -283,44 +285,73 @@ async function run(name) {
     check(`${L} 3 Draft and Modify are greyed for two`, (await page.locator('[data-verb="write.modify"] [data-reason]').count()) === 1);
     await shot('3-menu-two-questions');
 
-    // 4. The ask step, for both.
+    // 4. The ✦ Write chat with both questions as its target (k-0827 step 4: no dialog).
     await press(row, device.touch);
-    const ask = page.getByTestId('rewrite-ask');
-    await ask.waitFor();
-    check(`${L} 4 the dialog reads "${w.many}" and asks "${w.focusLabel}"`, (await page.getByText(w.many, { exact: false }).count()) >= 1 && (await ask.getByText(w.focusLabel).count()) === 1);
-    await page.locator('[data-testid="rewrite-ask"] textarea').fill(device.lang === 'zh' ? '改考供應而非需求' : 'supply instead of demand');
+    const chat = page.locator('aside [data-write-panel]:has([data-rewrite-target])');
+    await chat.waitFor();
+    await page.waitForTimeout(500);
+    check(`${L} 4 it opens the ✦ Write tab, no dialog`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await page.getByRole('dialog').count()) === 0);
+    check(`${L} 4 both questions are the chat's chips`, (await chat.locator('[data-rewrite-chip="mq"]').count()) === 1 && (await chat.locator('[data-rewrite-chip="lq"]').count()) === 1);
+    check(`${L} 4 Reword is a quick button, the box asks "${w.focusLabel}"`, (await chat.locator('button[data-quick="reword"]').count()) === 1 && (await chat.locator(`[data-chat-input][aria-label="${w.focusLabel}"]`).count()) === 1);
+    check(`${L} 4 the caret waits in the box`, await chat.locator('[data-chat-input]').evaluate((el) => el === document.activeElement));
+    if (device.touch) {
+      const small = await chat.locator('[data-quick], [data-rewrite-close], [data-chat-send]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => `${el.textContent?.trim()} ${Math.round(el.getBoundingClientRect().height)}`));
+      check(`${L} 4 its controls are 44 px tall on touch`, small.length === 0, small.join(', '));
+    }
+    await chat.locator('[data-chat-input]').fill(device.lang === 'zh' ? '改考供應而非需求' : 'supply instead of demand');
     await page.waitForTimeout(300);
     await shot('4-ask');
 
-    // 5. Run: the review, each original beside its rewrite; the warnings; nothing written yet.
+    // 5. Send (Change the focus): one card per question, each original above its rewrite; the warnings; nothing written yet.
     const before = await stored(page);
-    await press(page.getByRole('button', { name: w.run, exact: true }), device.touch);
-    const review = page.getByTestId('rewrite-review');
-    await review.waitFor({ timeout: 30_000 });
+    await press(chat.locator('[data-chat-send]'), device.touch);
+    const review = chat.locator('[data-rewrite-thread][data-rewrite-current]');
+    await review.locator('[data-rewrite-entry="lq"]').waitFor({ timeout: 30_000 });
     await page.waitForTimeout(800);
     check(`${L} 5 two AI calls tagged rewrite`, relay.generates.length === 2 && relay.generates.every((g) => g.feature === 'rewrite'), `${relay.generates.length}`);
-    check(`${L} 5 both questions are in the review`, (await page.locator('[data-rewrite-entry="mq"]').count()) === 1 && (await page.locator('[data-rewrite-entry="lq"]').count()) === 1);
+    check(`${L} 5 the request shows as the teacher's turn`, (await review.locator('[data-rewrite-request="focus"]').count()) === 1);
+    check(`${L} 5 both questions have a card`, (await review.locator('[data-rewrite-entry="mq"]').count()) === 1 && (await review.locator('[data-rewrite-entry="lq"]').count()) === 1);
     check(`${L} 5 the key that moved is flagged`, (await review.getByText(w.keyWarn, { exact: false }).count()) === 1);
     check(`${L} 5 the long question's answer that no longer fits is flagged`, (await review.getByText(w.answerWarn, { exact: false }).count()) === 1);
-    const cols = await page.locator('[data-rewrite-entry="mq"] [data-column]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y)]));
-    const side = cols.length === 2 && cols[0][1] === cols[1][1];
-    check(`${L} 5 ${device.viewport.width >= 640 ? 'side by side' : 'stacked'} at ${device.viewport.width}px`, device.viewport.width >= 640 ? side : !side, JSON.stringify(cols));
+    const cols = await review.locator('[data-rewrite-entry="mq"] [data-column]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y)]));
+    // The sidebar is one column at every width (k-0827 step 4; side by side was the dialog's, ≥ 640 px).
+    check(`${L} 5 original above rewrite in the sidebar`, cols.length === 2 && cols[0][1] < cols[1][1], JSON.stringify(cols));
+    {
+      const card = await review.locator('[data-rewrite-entry="mq"]').boundingBox();
+      const aside = await page.locator('aside').first().boundingBox();
+      if (device.mobile) console.log(`note  ${L} 5 the card is ${Math.round(card?.width ?? 0)} px in a ${device.viewport.width} px window (known phone layout problem)`);
+      else check(`${L} 5 the cards fit the sidebar`, Boolean(card && aside) && card.x >= aside.x - 1 && card.x + card.width <= aside.x + aside.width + 1, `${JSON.stringify(card)} in ${JSON.stringify(aside)}`);
+    }
+    check(`${L} 5 Accept all is offered for the two`, (await review.locator('[data-rewrite-accept-all]').count()) === 1);
     check(`${L} 5 nothing changed before Accept`, (await stored(page)) === before);
     await shot('5-review');
 
-    // 6. Accept one: one undo step.
-    await press(page.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.accept, exact: true }), device.touch);
+    // 6. Accept one: one undo step; then Accept all; ✕ ends it, the run kept in the timeline.
+    await press(review.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.accept, exact: true }), device.touch);
     await waitSaved(page);
     check(`${L} 6 Accept writes the rewrite`, (await stemOf(page, 0))?.includes('supply of rice'), await stemOf(page, 0));
     await shot('6-accepted');
-    await press(page.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.undo, exact: true }), device.touch);
+    await press(review.locator('[data-rewrite-entry="mq"]').getByRole('button', { name: w.undo, exact: true }), device.touch);
     await waitSaved(page);
     check(`${L} 6 Undo puts the original back`, (await stemOf(page, 0))?.includes('demand for rice'), await stemOf(page, 0));
-    await press(page.getByRole('button', { name: w.done, exact: true }), device.touch);
+    const history = await page.evaluate(() => document.querySelectorAll('[data-rewrite-entry][data-status="accepted"]').length);
+    await press(review.locator('[data-rewrite-accept-all]'), device.touch);
+    await waitSaved(page);
+    check(`${L} 6 Accept all writes both`, (await stemOf(page, 0))?.includes('supply of rice') && (await review.locator('[data-rewrite-entry][data-status="accepted"]').count()) === history + 2, await stemOf(page, 0));
+    for (const close of await page.locator('[data-notice] button[aria-label="Dismiss notification"], [data-notice] button[aria-label="關閉通知"]').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await press(chat.locator('[data-rewrite-close]'), device.touch);
     await page.waitForTimeout(500);
+    check(`${L} 6 ✕ stays in the ✦ Write tab, the chip back to ＋ New`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await page.locator('aside [data-rewrite-target]').count()) === 0 && (await page.locator('aside [data-chat-target]').count()) === 1);
+    check(`${L} 6 the run stays in the timeline, its buttons gone`, (await page.locator('aside [data-rewrite-thread]').count()) === 1 && (await page.locator('aside [data-rewrite-thread] [data-rewrite-accept], aside [data-rewrite-accept-all]').count()) === 0);
+    await shot('6-closed');
   }
 
-  // Clear the selection: the question panel's close button, beside its ✦ AI button.
+  // Clear the selection: the question panel's close button, beside its ✦ AI button (on the Edit tab:
+  // since k-0827 step 4 the rewrite's ✕ leaves the sidebar on ✦ Write).
+  if (await page.locator('[data-sidebar-tab="edit"]').first().isVisible().catch(() => false)) {
+    await press(page.locator('[data-sidebar-tab="edit"]').first(), device.touch);
+    await page.waitForTimeout(400);
+  }
   await press(page.locator('aside [data-question-ai] + button').first(), device.touch).catch(() => {});
   // ⌘A's selection of both questions (step 3) clears with Escape.
   await page.keyboard.press('Escape');

@@ -12,6 +12,7 @@ import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
 import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
 import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
+import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 import { Inspector } from './Inspector';
 import { usePressedClick } from './pressedClick';
 import { AnswerKeyLayoutPanel } from './AnswerKeyLayoutPanel';
@@ -89,7 +90,10 @@ export function Sidebar({
   // ✦ Write (k-0516 B): the Question studio's chat for this paper, where the studio is shown
   // (a develop build; `trial.ts`). Not in the Marking scheme view: drafts go into the paper.
   // Draft / Modify this question (u-cq0j, k-0808) live there too, wherever they were opened from.
-  const chatHere = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id) !== null);
+  const questionHere = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id) !== null);
+  // Rewrite selected questions runs in the ✦ Write chat too (k-0827 step 4).
+  const rewriting = useRewrite((s) => rewriteHere(s, worksheet.id));
+  const chatHere = questionHere || rewriting;
   const writeOn = (useStudioTrial() && !keyView) || chatHere;
   const [tab, setTab] = useState<Tab>(keyView ? 'layout' : 'content');
   const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank', ...(writeOn ? (['write'] as const) : [])];
@@ -136,18 +140,24 @@ export function Sidebar({
     [],
   );
 
-  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808): the ✦ Write chat opens on the question,
-  // in any view. Its ✕ gives the chip back to ＋ New in the same chat (k-0827 step 3), so the tab stays.
-  useEffect(
-    () =>
+  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808) and Rewrite selected questions… (k-0827
+  // step 4): the ✦ Write chat opens on them, in any view. The chip's ✕ gives it back to ＋ New in
+  // the same chat, so the tab stays.
+  useEffect(() => {
+    const open = () => {
+      setTab('write');
+      reveal();
+    };
+    const offs = [
       useQuestionChat.subscribe((state, previous) => {
-        if (state.paneOpens !== previous.paneOpens && state.session) {
-          setTab('write');
-          reveal();
-        }
+        if (state.paneOpens !== previous.paneOpens && state.session) open();
       }),
-    [],
-  );
+      useRewrite.subscribe((state, previous) => {
+        if (state.opens !== previous.opens && state.state.phase !== 'idle') open();
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   // "From 題庫…" (the add rail, the empty page): an event, subscribed rather than rendered.
   useEffect(

@@ -17,11 +17,13 @@ vi.mock('@/store/worksheetStore', (importOriginal) => liveStore(importOriginal, 
 vi.mock('@/components/questionChat/chatStore', (importOriginal) => liveStore(importOriginal, 'useQuestionChat' as never));
 vi.mock('@/components/studio/panel/paperChat', (importOriginal) => liveStore(importOriginal, 'usePaperChat' as never));
 vi.mock('@/components/studio/panel/writePanelState', (importOriginal) => liveStore(importOriginal, 'useWritePanel' as never));
+vi.mock('@/components/rewrite/rewriteStore', (importOriginal) => liveStore(importOriginal, 'useRewrite' as never));
 
 const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { openQuestionChat, setQuestionChatEnv, useQuestionChat } = await import('@/components/questionChat/chatStore');
 const { activePaperChat, usePaperChat } = await import('./paperChat');
 const { WritePanel } = await import('./WritePanel');
+const { openRewrite, setRewriteEnv, useRewrite } = await import('@/components/rewrite/rewriteStore');
 
 /**
  * One ✦ Write chat (k-0827 step 3, u-3s85): Draft / Modify this question are no longer a pane of
@@ -67,6 +69,9 @@ function withRequest(text: string) {
 const panel = () => renderToStaticMarkup(<WritePanel />);
 
 afterEach(() => {
+  setRewriteEnv(null);
+  useRewrite.getState().close();
+  useRewrite.setState({ past: [], focus: '', mode: 'focus' });
   setQuestionChatEnv(null);
   useQuestionChat.getState().close();
   useQuestionChat.setState({ past: [] });
@@ -142,5 +147,36 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     useQuestionChat.getState().accept(useQuestionChat.getState().session!.turns.at(-1)!.id);
     useQuestionChat.getState().close();
     expect(JSON.stringify(activePaperChat())).toBe(before);
+  });
+
+  it('Rewrite selected questions opens the same chat: the questions as chips, one card each after the paper chat\'s turns, Accept all; ✕ back to ＋ New', async () => {
+    const { full, empty } = setup([]);
+    // Two questions with words to rewrite.
+    useWorksheetStore.getState().commit((ws) => ({ ...ws, questions: ws.questions.map((q) => (q.id === empty.id && q.type === 'mcq' ? { ...q, blocks: [createParagraphBlock(bi('Which is a public good?'))] } : q)) }));
+    const reply = (en: string) => JSON.stringify({ fields: [{ id: 'stem1', en, zh: '' }], answer: 'A', keyFits: 'yes', keyWhy: { en: '', zh: '' }, summary: { en: 'Reworded.', zh: '' } });
+    const client = scriptedClient([reply('Which of these is a free good?'), reply('Which of these is a public good?')]);
+    setRewriteEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    withRequest('Two on elasticity');
+    openRewrite([full.id, empty.id]);
+    let html = panel();
+    expect(html).toContain('rewriting 2 questions');
+    expect(html).toContain(`data-rewrite-target="${full.id},${empty.id}"`);
+    expect(html.match(/data-chat-composer/g)).toHaveLength(1);
+    expect(html).not.toContain('New · ');
+    expect(html.indexOf('data-rewrite-thread')).toBeGreaterThan(html.indexOf('Two on elasticity'));
+    useRewrite.getState().reword();
+    await settle();
+    html = panel();
+    expect(html.match(/data-rewrite-entry=/g)).toHaveLength(2);
+    expect(html).toContain('data-rewrite-accept-all');
+    const history = useWorksheetStore.getState().past.length;
+    useRewrite.getState().acceptAll();
+    expect(useWorksheetStore.getState().past.length).toBe(history + 1);
+    useRewrite.getState().close();
+    html = panel();
+    expect(html).toContain('New · ');
+    // The run stays in the timeline, its buttons gone.
+    expect(html).toContain('data-rewrite-thread');
+    expect(html).not.toContain('data-rewrite-accept');
   });
 });

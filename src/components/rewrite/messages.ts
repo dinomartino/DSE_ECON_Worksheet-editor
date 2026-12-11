@@ -1,7 +1,7 @@
 import { defineMessages } from '@/i18n/catalogue';
 
 /**
- * ✦ Rewrite question (k-0687): the ✦ AI menu's row, the dialog (ask, run, review) and the
+ * ✦ Rewrite question (k-0687): the ✦ AI menu's row, the ✦ Write chat's target, thread and cards (k-0827 step 4; a dialog before) and the
  * warnings the engine (`src/rewrite/`) reports by code. Terms as `docs/design/ui-language.md`:
  * 題目, 分題, 選項, 答案, 評分準則.
  */
@@ -14,24 +14,14 @@ export const REWRITE_MESSAGES = defineMessages({
   },
   verbOpened: { en: 'Say how to rewrite it.', zh: '請說明要怎樣改寫。' },
 
-  title: { en: '✦ Rewrite selected questions', zh: '✦ 改寫所選題目' },
-  titleMany: { en: (n: number) => `✦ Rewrite ${n} questions`, zh: (n: number) => `✦ 改寫 ${n} 條題目` },
   modeLabel: { en: 'How?', zh: '怎樣改寫？' },
   focus: { en: 'Change the focus', zh: '改變考核重點' },
-  focusHelp: {
-    en: 'Test another concept, skill or situation, in the same form.',
-    zh: '以相同題型考核另一個概念、技巧或情境。',
-  },
   reword: { en: 'Reword', zh: '換個說法' },
   rewordHelp: {
     en: 'Same meaning, numbers and answer, in other words.',
     zh: '意思、數字及答案不變，用另一種說法。',
   },
   focusLabel: { en: 'What should it focus on?', zh: '要考核甚麼？' },
-  focusPlaceholder: {
-    en: 'For example: price elasticity of supply instead of demand; ask students to evaluate the policy',
-    zh: '例如：改考供應的價格彈性而非需求；要求學生評鑑該政策',
-  },
   focusShort: { en: 'Say in a few words what to focus on.', zh: '請用幾個字說明要考核甚麼。' },
   keeps: {
     en: 'EDB terms and your chosen wordings are kept. Nothing changes until you accept.',
@@ -39,8 +29,6 @@ export const REWRITE_MESSAGES = defineMessages({
   },
   kindMc: { en: 'MC', zh: 'MC' },
   kindLq: { en: 'LQ', zh: 'LQ' },
-  cancel: { en: 'Cancel', zh: '取消' },
-  rewrite: { en: 'Rewrite', zh: '改寫' },
   running: { en: (done: number, total: number) => (total > 1 ? `Rewriting… ${done} of ${total}` : 'Rewriting…'), zh: (done: number, total: number) => (total > 1 ? `正在改寫…… ${done} / ${total}` : '正在改寫……') },
   stop: { en: 'Stop', zh: '停止' },
 
@@ -55,8 +43,6 @@ export const REWRITE_MESSAGES = defineMessages({
   tryAgain: { en: 'Try again', zh: '再試一次' },
   keepOriginal: { en: 'Keep original', zh: '保留原題' },
   acceptAll: { en: (n: number) => `Accept all ${n}`, zh: (n: number) => `全部接受（${n} 條）` },
-  changeRequest: { en: 'Change request', zh: '修改要求' },
-  done: { en: 'Done', zh: '完成' },
   accepted: { en: 'Accepted', zh: '已接受' },
   acceptedNotice: { en: (where: string) => `${where} rewritten.`, zh: (where: string) => `已改寫${where}。` },
   acceptedMany: { en: (n: number) => `${n} questions rewritten.`, zh: (n: number) => `已改寫 ${n} 條題目。` },
@@ -84,6 +70,17 @@ export const REWRITE_MESSAGES = defineMessages({
     en: (where: string, term: string, expected: string, found: string) => `${where}: “${term}” is ${expected}${found ? ` (reads ${found})` : ''}.`,
     zh: (where: string, term: string, expected: string, found: string) => `${where}：「${term}」應為 ${expected}${found ? `（現為 ${found}）` : ''}。`,
   },
+  // In the ✦ Write chat (k-0827 step 4): the target chip, the box, the thread.
+  target: { en: 'Rewrite', zh: '改寫' },
+  targetClose: { en: 'Stop rewriting these questions', zh: '停止改寫這些題目' },
+  placeholder: { en: 'Change the focus: what should they test instead? Or press Reword.', zh: '改變考核重點：要改為考核甚麼？或按「換個說法」。' },
+  intro: {
+    en: 'Say what these questions should test instead (Change the focus), or press Reword. Each question gets its own card; nothing changes until you accept.',
+    zh: '說明這些題目要改為考核甚麼（改變考核重點），或按「換個說法」。每條題目各有一張卡；你接受前不會更改任何內容。',
+  },
+  askedFocus: { en: (focus: string) => `Change the focus: ${focus}`, zh: (focus: string) => `改變考核重點：${focus}` },
+  runStopped: { en: 'Stopped. Nothing was changed.', zh: '已停止，沒有更改任何內容。' },
+  divider: { en: (list: string) => `Rewrite ${list}`, zh: (list: string) => `改寫${list}` },
   chipTitle: { en: 'AI tools for this question: draft, modify, check terms, improve wording, translate', zh: '這條題目的 AI 工具：擬寫、修改、檢查用詞、改善字眼、翻譯' },
   chip: { en: '✦ AI', zh: '✦ AI' },
 });

@@ -28,6 +28,11 @@ import { chromium } from 'playwright-core';
  * (Mac and iPad: a narrow window selects through the Content tab). ✕ stays in the tab, the chip
  * back to ＋ New, the question's turns still in the timeline.
  *
+ * Step 4, several questions (✦ Rewrite selected questions' dialog gone): ⌘A and the toolbar's ✦ AI →
+ * Rewrite selected questions… open this chat with the questions as chips (inside the sidebar,
+ * 44 px on touch); Reword sends one call per question and shows one card each with Accept all
+ * under them; Accept all rewrites them; ✕ goes back to ＋ New, the run kept without buttons.
+ *
  * Mac (1440) EN and 中文, iPad landscape (1180) and portrait (820), Split View (678) and iPhone
  * (393) EN and 中文, all but the Mac by touch. Shots to --out.
  *
@@ -35,14 +40,14 @@ import { chromium } from 'playwright-core';
  * made-up pack in `src/test/pastpaper-lq/`, every provider host is blocked, and a check fails if
  * a request escaped.
  *
- *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step3] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
+ *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step4] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
  */
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const OUT = opt('out', '/home/workspace/Outbox/k-0827/step3');
+const OUT = opt('out', '/home/workspace/Outbox/k-0827/step4');
 const PORT = opt('port', '3827');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ONLY = opt('only', 'mac,zh,ipad,ipadp,split,iphone,iphonezh').split(',');
@@ -149,6 +154,9 @@ const LONG = JSON.stringify({
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
 const json = (body, status = 200) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 const CREDITS = { status: 'on', balance: 8787, model: 'gemini-4-hydrogen', rates: { creditsPerHkd: 100, hkdPerUsd: 7.8, inputPerMillionTokens: 1170, outputPerMillionTokens: 5850 }, estimates: { studioWorksheet: 280, importCheck: 50, translate: 15, answerKey: 80 }, extraPct: 10, buyUrl: `https://${MENTOR}/account#ai-credits`, pricingUrl: `https://${MENTOR}/pricing#ai-credits` };
+/** Rewrite selected questions' reply (k-0827 step 4): each stem said again. */
+const REWORD = JSON.stringify({ fields: [{ id: 'stem1', en: 'Reworded by the stand-in AI.', zh: '由替身 AI 改寫。' }], answer: '', keyFits: 'yes', keyWhy: { en: '', zh: '' }, summary: { en: 'Said it another way.', zh: '換了個說法。' } });
+
 const BLOCKED = ['generativelanguage.googleapis.com', 'api.deepseek.com', 'dashscope-intl.aliyuncs.com', 'openrouter.ai', 'api.openai.com', 'api.anthropic.com', `www.${MENTOR}`, 'raw.githubusercontent.com', 'cdn.jsdelivr.net'];
 
 // --- the dev server ------------------------------------------------------------------------------
@@ -236,7 +244,7 @@ async function open(device) {
         body = JSON.parse(raw);
       } catch {}
       relay.generates.push({ feature: body.feature, raw });
-      const reply = body.feature === 'studio.pick' ? PICK : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
+      const reply = body.feature === 'studio.pick' ? PICK : raw.includes('Task: question-rewrite.') ? REWORD : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
       const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 6200, candidatesTokenCount: 900 } };
       const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 12, balance: 8775, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
@@ -548,6 +556,66 @@ async function steps(name, device, expose) {
   const summary2 = await page.locator('aside [data-write-panel] [data-chat-settings-summary]').innerText().catch(() => '');
   check(`${L} 8 on LQ`, summary2.startsWith('LQ'), summary2);
   await shot('8-menu-row');
+
+  // 9. Step 4: several questions (⌘A, the toolbar's ✦ AI → Rewrite selected questions…) in the same chat.
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.locator('#print-root .paper').first().click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.waitForTimeout(700);
+  const door9 = page.locator('[data-ai-door]:visible').first();
+  await press(door9, device.touch);
+  await page.waitForTimeout(700);
+  const rewriteRow = page.locator('[data-verb="write.rewrite"]');
+  const rowOk = (await rewriteRow.count()) === 1 && (await rewriteRow.locator('[data-reason]').count()) === 0;
+  check(`${L} 9 ⌘A: the toolbar's ✦ AI offers Rewrite selected questions…`, rowOk, (await rewriteRow.count()) ? await rewriteRow.innerText() : 'absent');
+  if (rowOk) {
+    const before9 = relay.generates.length;
+    await press(rewriteRow, device.touch);
+    await page.waitForTimeout(800);
+    if (narrow) await openSidebar();
+    const rw = page.locator('aside [data-write-panel]:has([data-rewrite-target])');
+    await rw.waitFor({ timeout: 8000 });
+    check(`${L} 9 it opens this chat, no dialog`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await page.getByRole('dialog').count()) === 0 && (await page.locator('aside [data-chat-composer]').count()) === 1);
+    const chips = await rw.locator('[data-rewrite-chip]').count();
+    check(`${L} 9 the selected questions are the chips`, chips >= 2, String(chips));
+    {
+      const row = await rw.locator('[data-rewrite-target]').boundingBox();
+      const aside = await page.locator('aside').first().boundingBox();
+      check(`${L} 9 the chips wrap inside the sidebar`, Boolean(row && aside) && row.x >= aside.x - 1 && row.x + row.width <= aside.x + aside.width + 1, `${JSON.stringify(row)} in ${JSON.stringify(aside)}`);
+      if (device.touch) {
+        const small = await rw.locator('[data-quick], [data-rewrite-close], [data-chat-send]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).length);
+        check(`${L} 9 its controls are 44 px targets`, small === 0, String(small));
+      }
+    }
+    await shot('9-rewrite-target');
+    await press(rw.locator('button[data-quick="reword"]'), device.touch);
+    const thread = rw.locator('[data-rewrite-thread][data-rewrite-current]');
+    await thread.locator('[data-rewrite-accept-all]').waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(600);
+    const asked9 = relay.generates.slice(before9);
+    check(`${L} 9 one rewrite call per question`, asked9.length === chips && asked9.every((g) => g.feature === 'rewrite'), `${asked9.length} for ${chips}`);
+    check(`${L} 9 one card per question, Accept all under them`, (await thread.locator('[data-rewrite-entry]').count()) === chips && (await thread.locator('[data-rewrite-accept-all]').count()) === 1);
+    {
+      const card = await thread.locator('[data-rewrite-entry]').first().boundingBox();
+      const aside = await page.locator('aside').first().boundingBox();
+      check(`${L} 9 the cards fit the sidebar`, Boolean(card && aside) && card.x >= aside.x - 1 && card.x + card.width <= aside.x + aside.width + 1, `${JSON.stringify(card)} in ${JSON.stringify(aside)}`);
+    }
+    await thread.locator('[data-rewrite-entry]').first().scrollIntoViewIfNeeded();
+    await shot('9-rewrite-cards');
+    const docBefore = JSON.stringify((await storedDoc(page)).questions);
+    await press(thread.locator('[data-rewrite-accept-all]'), device.touch);
+    await page.waitForTimeout(2000);
+    const after9 = (await storedDoc(page)).questions ?? [];
+    check(`${L} 9 Accept all rewrites them`, JSON.stringify(after9) !== docBefore && JSON.stringify(after9).includes('Reworded by the stand-in AI.'));
+    await closeToastsNow(page);
+    await press(rw.locator('[data-rewrite-close]'), device.touch);
+    await page.waitForTimeout(500);
+    if (narrow) await openSidebar();
+    check(`${L} 9 ✕: back to ＋ New, the run kept in the timeline without buttons`, (await page.locator('aside [data-rewrite-target]').count()) === 0 && (await page.locator('aside [data-rewrite-thread]').count()) === 1 && (await page.locator('aside [data-rewrite-accept-all]').count()) === 0);
+    await shot('9-rewrite-closed');
+  }
 
   check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
   check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0, relay.leaks.join(', '));

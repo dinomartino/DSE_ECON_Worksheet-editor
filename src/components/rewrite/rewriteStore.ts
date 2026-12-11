@@ -10,15 +10,21 @@ import type { Worksheet } from '@/model/types';
 import { applyRewrite, questionText, rewriteQuestions, runRewrite, type RewriteChange, type RewriteDeps, type RewriteField, type RewriteMode, type RewriteQuestion, type RewriteResult } from '@/rewrite';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useAppDialogs } from '@/store/appDialogs';
+import { nextStamp, timelineAnchor, useQuestionChat, type ChatSession } from '@/components/questionChat/chatStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { REWRITE_MESSAGES } from './messages';
 
 /**
- * The one ✦ Rewrite question at a time (k-0687), shared by its doors (the ✦ AI menu from the
- * toolbar, ⌘J, ⌘K, the page's right-click and a selected question's ✦ AI chip): which
- * questions, how (Change the focus / Reword), the run, and each question's proposal beside
- * its original with Accept (one commit, Undo), Try again and Keep original. Nothing is
- * written without Accept.
+ * The one ✦ Rewrite selected questions at a time (k-0687), shared by its doors (the ✦ AI menu
+ * from the toolbar, ⌘J, the page's right-click): which questions, how (Change the focus /
+ * Reword), the run, and each question's proposal beside its original with Accept (one commit,
+ * Undo), Try again and Keep original. Nothing is written without Accept.
+ *
+ * Since k-0827 step 4 it runs in the ✦ Write chat, not a dialog: the questions are the
+ * composer's target (`studio/panel/RewriteComposer.tsx`), each run a thread in the timeline
+ * (`studio/panel/RewriteThread.tsx`) at its `anchor`; a run replaced by the next request or
+ * closed stays there (`past`, in memory only, without buttons). One target at a time: opening a
+ * question's Draft / Modify ends this, and opening this ends that.
  */
 
 export type EntryStatus = 'open' | 'accepted' | 'kept' | 'stale';
@@ -44,6 +50,27 @@ export type RewriteState =
   | { phase: 'running'; ids: string[]; done: number; total: number }
   | { phase: 'review'; ids: string[]; entries: ReviewEntry[] }
   | { phase: 'error'; ids: string[]; error: AiErrorInfo };
+
+/** What a run was asked: the teacher's turn in the timeline. */
+export interface RewriteRequest {
+  mode: RewriteMode;
+  focus: string;
+}
+
+/** A run that was replaced by the next request or closed (k-0827 step 4): on screen, never acted on again. */
+export interface PastRewrite {
+  key: string;
+  paper: string;
+  ids: string[];
+  request: RewriteRequest;
+  entries?: ReviewEntry[];
+  error?: AiErrorInfo;
+  anchor?: ChatSession['anchor'];
+  stamp: number;
+}
+
+/** How many past runs the timeline keeps on screen. */
+export const MAX_PAST_REWRITES = 12;
 
 /** What the store needs from the app: the AI client and the glossary. Swapped in tests. */
 export interface RewriteEnv {
@@ -88,7 +115,19 @@ interface Store {
   state: RewriteState;
   mode: RewriteMode;
   focus: string;
+  /** The paper the questions are in (the ✦ Write chat shows them only there). */
+  paper: string | null;
+  /** Bumped each time it opens: the sidebar turns to its ✦ Write tab. */
+  opens: number;
+  /** Where its threads sit in the timeline, and when it opened (k-0827). */
+  anchor?: ChatSession['anchor'];
+  stamp: number;
+  /** What the current run was asked; absent before the first. */
+  request?: RewriteRequest;
+  past: PastRewrite[];
   open(ids: readonly string[]): void;
+  /** Reword (the chat's quick button): sent at once. */
+  reword(): void;
   setMode(mode: RewriteMode): void;
   setFocus(focus: string): void;
   run(): void;
@@ -135,7 +174,8 @@ export const useRewrite = create<Store>((set, get) => {
       if (only) patch(only, { busy: false });
       return set({ state: { phase: 'error', ids, error: resolved.error } });
     }
-    const { mode, focus } = get();
+    // What this run was asked (the box is cleared once it is sent; Try again asks the same).
+    const { mode, focus } = get().request ?? get();
     const run = await runRewrite(
       questions,
       { mode, focus },
@@ -199,24 +239,65 @@ export const useRewrite = create<Store>((set, get) => {
     return { live, run: () => void (live() && useWorksheetStore.getState().undo()) };
   };
 
+  let pastSeq = 0;
+  /** The current run into the timeline's past (a run asked and answered, or failed). */
+  const archived = (): PastRewrite[] => {
+    const { state, request, past, paper: paperId, anchor, stamp } = get();
+    if (!request || !paperId || (state.phase !== 'review' && state.phase !== 'error' && state.phase !== 'running')) return past;
+    pastSeq += 1;
+    const entries =
+      state.phase === 'review'
+        ? state.entries.map((e) => {
+            const rest: ReviewEntry = { ...e, busy: undefined };
+            delete rest.undo;
+            return rest;
+          })
+        : undefined;
+    const run: PastRewrite = { key: `r${pastSeq}`, paper: paperId, ids: state.ids, request, stamp, ...(anchor ? { anchor } : {}), ...(entries ? { entries } : {}), ...(state.phase === 'error' ? { error: state.error } : {}) };
+    return [...past, run].slice(-MAX_PAST_REWRITES);
+  };
+
   return {
     state: { phase: 'idle' },
     mode: 'focus',
     focus: '',
+    paper: null,
+    opens: 0,
+    stamp: 0,
+    past: [],
 
     open(ids) {
       if (paper().readOnly || !ids.length) return;
       controller?.abort();
       controller = null;
-      set({ state: { phase: 'ask', ids: [...ids] } });
+      const past = archived();
+      // One target at a time in the ✦ Write chat: a question's Draft / Modify gives way.
+      if (useQuestionChat.getState().session) useQuestionChat.getState().close();
+      const ws = paper().worksheet.id;
+      const anchor = timelineAnchor(ws);
+      set((st) => ({ past, state: { phase: 'ask', ids: [...ids] }, paper: ws, request: undefined, focus: '', opens: st.opens + 1, stamp: nextStamp(), anchor }));
+    },
+
+    reword() {
+      set({ mode: 'reword' });
+      get().run();
     },
     setMode: (mode) => set({ mode }),
     setFocus: (focus) => set({ focus }),
 
     run() {
       const s = get();
-      if (s.state.phase !== 'ask' && s.state.phase !== 'error') return;
+      // A new request after a review (k-0827: the chat goes on): the last run stays in the timeline.
+      if (s.state.phase !== 'ask' && s.state.phase !== 'error' && s.state.phase !== 'review') return;
+      // Try again after an error with nothing new typed: the same request.
+      if (s.state.phase === 'error' && s.request && !s.focus.trim()) {
+        set({ mode: s.request.mode, focus: s.request.focus });
+        return get().run();
+      }
       if (s.mode === 'focus' && s.focus.trim().length < 3) return;
+      const past = s.state.phase === 'ask' ? s.past : archived();
+      const anchor = s.state.phase === 'ask' ? s.anchor : timelineAnchor(s.paper ?? paper().worksheet.id);
+      set({ past, request: { mode: s.mode, focus: s.mode === 'focus' ? s.focus.trim() : '' }, ...(s.mode === 'focus' ? { focus: '' } : {}), anchor, stamp: s.state.phase === 'ask' ? s.stamp : nextStamp() });
       void start(s.state.ids, new Map());
     },
 
@@ -299,12 +380,20 @@ export const useRewrite = create<Store>((set, get) => {
     close() {
       controller?.abort();
       controller = null;
-      set({ state: { phase: 'idle' } });
+      set({ past: archived(), state: { phase: 'idle' }, request: undefined });
     },
   };
 });
 
-/** What every door calls: the dialog for these questions (the store reads the paper itself). */
+// A question's Draft / Modify opening ends a rewrite (k-0827: one target at a time).
+useQuestionChat.subscribe((s, prev) => {
+  if (s.paneOpens !== prev.paneOpens && s.session && useRewrite.getState().state.phase !== 'idle') useRewrite.getState().close();
+});
+
+/** The rewrite shown in this paper's ✦ Write chat, if any. */
+export const rewriteHere = (s: Pick<Store, 'state' | 'paper'>, worksheetId: string): boolean => s.state.phase !== 'idle' && s.paper === worksheetId;
+
+/** What every door calls: these questions as the ✦ Write chat's target (the store reads the paper itself). */
 export function openRewrite(ids: readonly string[]): void {
   useRewrite.getState().open(ids);
 }

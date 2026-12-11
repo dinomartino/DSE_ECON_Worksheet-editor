@@ -27,6 +27,12 @@ a version heading is edited afterwards.
   another question on the page shows it as a dashed chip; tap it to work on that one instead. The chip's **✕** takes
   you back to writing new questions in the same chat, and the question's replies stay in the conversation.
   <!-- zh: **在同一個 ✦ 擬題對話中擬寫及修改題目。** 「擬寫這條題目」及「修改這條題目」不再開啟獨立面板，而是開啟 ✦ 擬題分頁的對話，訊息框的第一個標籤就是該題（例如「擬寫第 3 題」），游標已在訊息框內。擬寫的設定（課題重點、程度、MC 形式或 LQ 分數及分題）放在 ⚙ 內，按 **＋ 參考題** 可加入最多三條要仿照的題目。題目有內容後，訊息框上方會有快速按鈕：**換個說法**、**改變考核重點**、**較難**及**較易**。在試卷上選取另一條題目時，它會以虛線標籤顯示，按一下即可改為處理該題。按標籤上的 **✕** 便回到在同一對話中撰寫新題目，該題的回覆仍會留在對話中。 -->
+- **Rewrite several questions in the same ✦ Write chat.** **Rewrite selected questions** no longer opens a
+  window over the page: it opens the ✦ Write tab's chat with the questions as chips in the message box. Press
+  **Reword**, or type what they should test instead (**Change the focus**) and send. Each question gets its own
+  card, the original above the rewrite, and **Accept all** takes them in one step (⌘Z undoes it). A new request
+  keeps the last run above it in the chat; the **✕** by the chips takes you back to writing new questions.
+  <!-- zh: **在同一個 ✦ 擬題對話中改寫多條題目。** 「改寫所選題目」不再在頁面上開啟視窗，而是開啟 ✦ 擬題分頁的對話，所選題目會以標籤顯示在訊息框中。按 **換個說法**，或輸入要改為考核甚麼（**改變考核重點**）再傳送。每條題目各有一張卡，原題在上、改寫後在下，按 **全部接受** 可一次過接受（⌘Z 可復原）。提出新要求時，上一次的結果會保留在對話上方；按標籤旁的 **✕** 便回到撰寫新題目。 -->
 - **Draft an LQ in the ✦ Write chat.** The **Draft an LQ** dialog is gone: in the **✦ Write** tab, set ⚙ to
   **LQ** (and a total, or Any) and say what the question should test. The AI picks the key point, finds real long
   questions on it, and writes a whole LQ with parts, marks and a marking scheme. It shows as a card in the chat

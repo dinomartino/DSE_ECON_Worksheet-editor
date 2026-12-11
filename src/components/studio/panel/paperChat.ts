@@ -7,6 +7,7 @@ import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
 import { setSessionAnchor, useQuestionChat } from '@/components/questionChat/chatStore';
+import { useRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
@@ -117,11 +118,12 @@ export function setChatKind(kind: 'mc' | 'lq'): number {
 
 /**
  * ✦ AI → Draft an LQ… (k-0827): this paper's chat on LQ, and the ✦ Write tab opened on it. An
- * open Draft / Modify this question gives the target chip back to ＋ New (its turns stay in the
- * timeline).
+ * open Draft / Modify this question or Rewrite selected questions gives the target chip back to
+ * ＋ New (its turns stay in the timeline).
  */
 export function openLongChat(): void {
   if (useQuestionChat.getState().session) useQuestionChat.getState().close();
+  if (useRewrite.getState().state.phase !== 'idle') useRewrite.getState().close();
   const paper = useWorksheetStore.getState().worksheet.id;
   usePaperChat.getState().openPaper(paper);
   setChatKind('lq');

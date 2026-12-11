@@ -11,6 +11,7 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   /** The composer's first chip (k-0827): what the AI works on. */
   whereDrafting: { en: (question: string) => `drafting ${question}`, zh: (question: string) => `擬寫${question}` },
   whereModifying: { en: (question: string) => `modifying ${question}`, zh: (question: string) => `修改${question}` },
+  whereRewriting: { en: (n: number) => `rewriting ${n} questions`, zh: (n: number) => `改寫 ${n} 條題目` },
   targetNew: { en: (where: string) => `New · ${where}`, zh: (where: string) => `新題目 · ${where}` },
   whereHint: { en: 'Click a question on the page to write after it.', zh: '按頁面上的題目，新題目就會加在它之後。' },
   newChat: { en: 'New chat', zh: '新對話' },

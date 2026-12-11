@@ -43,6 +43,9 @@ import { chatQuestionNow, nextMode, paneSessionFor, pastFor, useQuestionChat, ty
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { QuestionComposer } from './QuestionComposer';
 import { QuestionThread } from './QuestionThread';
+import { RewriteComposer } from './RewriteComposer';
+import { RewriteThread } from './RewriteThread';
+import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 
 /**
  * The editor's ✦ Write tab (k-0516 package B, mockup B): the Question studio's chat for the open
@@ -53,8 +56,9 @@ import { QuestionThread } from './QuestionThread';
  *
  * One chat for every AI writing tool (k-0827): the composer's first chip says what the AI works
  * on. ＋ New (MC or LQ in ⚙) writes new questions; a question (Draft / Modify this question from
- * any door, step 3) is drafted into or changed in place, its turns in the same timeline after the
- * paper chat's turns as they were when it opened, and its ✕ gives the chip back to ＋ New.
+ * any door, step 3) is drafted into or changed in place; several (Rewrite selected questions,
+ * step 4) get one card each and Accept all. Their turns sit in the same timeline after the paper
+ * chat's turns as they were when they opened, and the chip's ✕ gives it back to ＋ New.
  */
 export function WritePanel() {
   const m = useMessages(WRITE_PANEL_MESSAGES);
@@ -86,6 +90,14 @@ export function WritePanel() {
   const pastAll = useQuestionChat((s) => s.past);
   const past = useMemo(() => pastFor(pastAll, worksheet.id), [pastAll, worksheet.id]);
   const selectedId = useWorksheetStore((s) => s.selectedQuestionId);
+  // Several questions to rewrite (k-0827 step 4), and the runs before.
+  const rewriteState = useRewrite((s) => s.state);
+  const rewriteOn = useRewrite((s) => rewriteHere(s, worksheet.id));
+  const rewriteRequest = useRewrite((s) => s.request);
+  const rewriteAnchor = useRewrite((s) => s.anchor);
+  const rewriteStamp = useRewrite((s) => s.stamp);
+  const rewritePastAll = useRewrite((s) => s.past);
+  const rewritePast = useMemo(() => rewritePastAll.filter((r) => r.paper === worksheet.id), [rewritePastAll, worksheet.id]);
 
   // The panel is open: the page draws the drafts; this paper's chat is the one shown.
   useEffect(() => {
@@ -114,7 +126,8 @@ export function WritePanel() {
   const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added');
 
   const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
-  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}:${questionTick}` : '';
+  const rewriteTick = rewriteOn ? `${rewriteState.phase}:${rewritePast.length}` : '';
+  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}:${questionTick}:${rewriteTick}` : '';
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
   }, [turnsKey]);
@@ -142,29 +155,29 @@ export function WritePanel() {
   };
   const openDraft = mine.drafts.find(acceptable);
   const suggestions = !running && openDraft ? [c.sugHarder(openDraft.no), c.userAnother(openDraft.no)] : [];
-  /** The question chats that sit after `at` of this chat's turns: closed ones where they opened, the open one there or (another chat's) at the end. */
+  /**
+   * What sits after `at` of this chat's turns (k-0827): the question chats and rewrite runs that
+   * opened there, in the order they opened; one anchored in another chat (or nowhere) at the end.
+   */
   const threadsAt = (at: number, last: boolean) => {
-    const here = (s: ChatSession) => (s.anchor?.chatId === mine.id ? Math.min(s.anchor.after, mine.turns.length) === at : last);
-    const shown = past.filter((p) => (p.anchor ? p.anchor.chatId === mine.id && Math.min(p.anchor.after, mine.turns.length) === at : last));
-    const open = question && here(question);
-    if (shown.length === 0 && !open) return null;
-    return (
-      <>
-        {shown.map((p) => (
-          <QuestionThread key={p.key} session={p} current={false} />
-        ))}
-        {open && <QuestionThread session={question} current />}
-      </>
-    );
+    const here = (anchor: { chatId: string; after: number } | undefined) => (anchor?.chatId === mine.id ? Math.min(anchor.after, mine.turns.length) === at : last);
+    const items: Array<{ stamp: number; key: string; node: React.ReactNode }> = [];
+    for (const p of past) if (p.anchor ? p.anchor.chatId === mine.id && here(p.anchor) : last) items.push({ stamp: p.stamp ?? 0, key: p.key, node: <QuestionThread key={p.key} session={p} current={false} /> });
+    for (const r of rewritePast) if (r.anchor ? r.anchor.chatId === mine.id && here(r.anchor) : last) items.push({ stamp: r.stamp, key: r.key, node: <RewriteThread key={r.key} run={{ current: false, ids: r.ids, request: r.request, entries: r.entries, error: r.error }} /> });
+    if (question && here(question.anchor)) items.push({ stamp: question.stamp ?? Number.MAX_SAFE_INTEGER, key: 'question', node: <QuestionThread key="question" session={question} current /> });
+    if (rewriteOn && rewriteState.phase !== 'idle' && here(rewriteAnchor))
+      items.push({ stamp: rewriteStamp, key: 'rewrite', node: <RewriteThread key="rewrite" run={{ current: true, ids: rewriteState.ids, state: rewriteState, request: rewriteRequest }} /> });
+    if (items.length === 0) return null;
+    return <>{items.sort((a, b) => a.stamp - b.stamp).map((item) => item.node)}</>;
   };
-  const threads = past.length > 0 || question !== null;
+  const threads = past.length > 0 || question !== null || rewritePast.length > 0 || rewriteOn;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-write-panel>
       <ChatSaveNotice store={usePaperChat} />
       <WhereBar
         worksheet={worksheet}
-        doing={question ? (nextMode(question, chatQuestionNow(question.questionId)) === 'draft' ? m.whereDrafting : m.whereModifying)(chatQuestionNow(question.questionId)?.where ?? '') : undefined}
+        doing={rewriteOn && rewriteState.phase !== 'idle' ? m.whereRewriting(rewriteState.ids.length) : question ? (nextMode(question, chatQuestionNow(question.questionId)) === 'draft' ? m.whereDrafting : m.whereModifying)(chatQuestionNow(question.questionId)?.where ?? '') : undefined}
         onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined}
         past={pastChatsOf(chats, worksheet.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
       />
@@ -230,7 +243,9 @@ export function WritePanel() {
           </>
         )}
       </div>
-      {question ? (
+      {rewriteOn && rewriteState.phase !== 'idle' ? (
+        <RewriteComposer ids={rewriteState.ids} />
+      ) : question ? (
         <QuestionComposer session={question} selectedId={selectedId} onAddReference={() => setPicker(true)} />
       ) : (
       <Composer

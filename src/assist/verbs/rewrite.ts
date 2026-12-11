@@ -11,9 +11,9 @@ import { slotsOf } from './translateShared';
 
 /**
  * ✦ AI → Rewrite selected questions… (k-0687, user u-5gxb; renamed k-0808): the questions the
- * scope reaches, MC or long, go to a dialog that asks how (Change the focus, with what to focus
- * on, or Reword), runs, and shows each rewritten question beside its original with Accept / Try
- * again / Keep original. Nothing is written from here.
+ * scope reaches, MC or long, become the ✦ Write chat's target (k-0827 step 4; a dialog before):
+ * Change the focus (typed) or Reword, then one card per question with its original beside its
+ * rewrite, Accept / Try again / Keep original, and Accept all. Nothing is written from here.
  *
  * Since k-0808 (u-8hko) it is the several-questions tool: on one question its two modes are
  * Modify this question's quick actions, so the row is left out there (the menu shows Modify).

@@ -125,7 +125,13 @@ export interface ChatSession {
    * opened, after that many of its turns. Absent = at the end (no paper chat, a test).
    */
   anchor?: { chatId: string; after: number };
+  /** When it opened, against the rewrite threads at the same place (`nextStamp`). */
+  stamp?: number;
 }
+
+/** Order of the ✦ Write chat's question and rewrite threads that open at the same place in the timeline (k-0827). */
+let stampSeq = 0;
+export const nextStamp = (): number => (stampSeq += 1);
 
 /** A question chat that was closed (k-0827 step 3): kept on screen in the timeline, never acted on again. In memory only. */
 export interface PastSession extends ChatSession {
@@ -135,11 +141,13 @@ export interface PastSession extends ChatSession {
 /** How many closed question chats the timeline keeps on screen. */
 export const MAX_PAST = 12;
 
-/** Where a new question chat sits in the ✦ Write chat (registered by `studio/panel/paperChat.ts`). */
+/** Where a new question or rewrite thread sits in the ✦ Write chat (registered by `studio/panel/paperChat.ts`). */
 let anchorOf: (worksheetId: string) => ChatSession['anchor'] = () => undefined;
 export function setSessionAnchor(next: ((worksheetId: string) => ChatSession['anchor']) | null): void {
   anchorOf = next ?? (() => undefined);
 }
+/** The place in the ✦ Write chat's timeline a thread opened now takes (k-0827). */
+export const timelineAnchor = (worksheetId: string): ChatSession['anchor'] => anchorOf(worksheetId);
 
 /**
  * A closed chat as the timeline keeps it: nothing in it can be accepted or run again (its
@@ -500,7 +508,7 @@ export const useQuestionChat = create<Store>((set, get) => {
       const past = archived();
       set((st) => ({
         past,
-        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], ...(brief ? { brief } : {}), ...(anchor ? { anchor } : {}) },
+        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], stamp: nextStamp(), ...(brief ? { brief } : {}), ...(anchor ? { anchor } : {}) },
         text: '',
         quick: null,
         paneOpens: st.paneOpens + 1,
