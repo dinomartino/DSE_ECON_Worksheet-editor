@@ -9,6 +9,8 @@ import { keyCheckOf, type KeyCheck } from '@/questionStudio/keyCheck';
 import { hasWarning } from '@/questionStudio/validate';
 import type { PartialDraft } from '@/questionStudio/partial';
 import { flowOf } from '@/model/flow';
+import { draftBuild } from '@/lqDraft/build';
+import { longAcceptable } from '../chat/longChat';
 import { placeQuestions } from '@/store/worksheetStore';
 import type { RunState } from '../chat/chatStore';
 import type { Chat, ChatDraft } from '../chat/chatTypes';
@@ -36,6 +38,8 @@ export interface Ghost {
   key?: string;
   /** The key against the drawing (k-0540), when the draft has a figure. */
   keyCheck?: KeyCheck;
+  /** A long question (k-0827): no key, no Ask (each LQ message is a new request). */
+  long?: true;
 }
 
 export const GHOST_PREFIX = 'ai-draft-';
@@ -64,10 +68,17 @@ const keyCheckPart = (d: Parameters<typeof keyCheckOf>[0]): { keyCheck?: KeyChec
   return k ? { keyCheck: k } : {};
 };
 
-export function ghostsOf(chat: Chat, run: RunState | undefined): Ghost[] {
+export function ghostsOf(chat: Chat, run: RunState | undefined, opts: { answerSpace?: boolean } = {}): Ghost[] {
   const mine = run?.chatId === chat.id ? run : undefined;
   const out: Ghost[] = [];
-  for (const d of [...chat.drafts].filter(acceptable).sort((a, b) => a.no - b.no)) {
+  // Long questions (k-0827): drawn as Accept will put them in (answer lines where the paper has them).
+  for (const d of (chat.longDrafts ?? []).filter(longAcceptable)) {
+    const q = materialize(draftBuild(d.draft, { keyPoint: d.keyPoints[0], answerSpace: opts.answerSpace ?? false }));
+    if (!q) continue;
+    const id = `${GHOST_PREFIX}${d.id}`;
+    out.push({ id, draftId: d.id, no: d.no, question: { ...q, id }, status: d.notes.length ? 'look' : 'ok', long: true });
+  }
+  for (const d of [...chat.drafts].filter(acceptable)) {
     const build = buildsOf([d.entry])[0];
     const q = build && materialize(build);
     if (!q) continue;
@@ -82,6 +93,7 @@ export function ghostsOf(chat: Chat, run: RunState | undefined): Ghost[] {
       ...keyCheckPart(d.entry.draft),
     });
   }
+  out.sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   // A new write's drafts as they arrive (a change shows the draft it changes, marked).
   if (mine && !mine.target) {
     for (const live of mine.live.drafts) {

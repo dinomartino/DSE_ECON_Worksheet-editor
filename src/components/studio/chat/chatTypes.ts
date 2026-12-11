@@ -1,5 +1,7 @@
 import type { AiErrorInfo } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
+import type { DraftNote, LqDraft, LqExample } from '@/lqDraft/types';
+import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
 import type { SheetDraft } from '@/questionStudio/session';
 import type { Level, SourceQuestion, StudioDraft } from '@/questionStudio/types';
@@ -16,11 +18,53 @@ import type { KeyPick } from './engine';
 export const CHAT_COUNTS = [1, 3, 5] as const;
 export type ChatCount = (typeof CHAT_COUNTS)[number];
 
+/** MC questions or one long question (k-0827): what a new request writes. */
+export type ChatKind = 'mc' | 'lq';
+
 export interface ChatSettings {
   count: ChatCount;
   level: Level;
   /** The paper language the drafts are written in. */
   language: LanguageMode;
+  /** What a new request writes (k-0827); absent = MC, as every chat saved before. */
+  kind?: ChatKind;
+  /** LQ: the total asked for; absent = Any (the AI chooses 8–12). */
+  marks?: number;
+}
+
+/** A long question the teacher picked to write like (k-0827, u-nv71). */
+export interface LongRef {
+  example: LqExample;
+  keyPoint?: string;
+  who: 'you';
+}
+
+/**
+ * A long question the chat wrote (k-0827: Draft an LQ moved into the chat): k-0797's draft,
+ * with what it was written on, shown as a card and on the page where Accept puts it.
+ */
+export interface LongChatDraft {
+  id: string;
+  /** Numbered with the MC drafts ("Draft 4"), never renumbered. */
+  no: number;
+  /** What the AI was asked (the teacher's words, or their reference's question): Try again asks it again. */
+  text?: string;
+  draft: LqDraft;
+  /** Older versions, oldest first (Try again or a change keeps them). */
+  older: LqDraft[];
+  notes: DraftNote[];
+  /** The key point(s) it is written on: the AI's pick or the teacher's change. */
+  keyPoints: string[];
+  /** The total asked for; absent = Any. */
+  marks?: number;
+  sides: Side[];
+  /** The real long questions it was written like (their labels). */
+  examples: string[];
+  /** The teacher changed the key point since: Try again finds real LQ on it again. */
+  pickChanged?: true;
+  state: DraftState;
+  /** The reply that wrote it. */
+  turnId: string;
 }
 
 /** A reference question: picked by the teacher, or chosen by the studio as a style to follow. */
@@ -35,8 +79,10 @@ export interface ChatRef {
 export type Step =
   | { kind: 'read'; state: StepState; labels: string[] }
   | { kind: 'pick'; state: StepState; picks: KeyPick[]; by: 'ai' | 'you' | 'computer' | 'draft' }
-  | { kind: 'refs'; state: StepState; labels: string[] }
-  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number }
+  /** `long`: real long questions found for an LQ (k-0827); absent = MC, as before. */
+  | { kind: 'refs'; state: StepState; labels: string[]; long?: true }
+  /** `long`: an LQ and its marking scheme (k-0827). */
+  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true }
   | { kind: 'check'; state: StepState }
   | { kind: 'diagram'; state: StepState }
   | { kind: 'change'; state: StepState; draftNo: number; how: ChangeHow }
@@ -62,7 +108,11 @@ export type Note =
   /** A question about a draft that got no answer back. */
   | { kind: 'noReply'; draftNo: number }
   /** The teacher's reference has a form the studio cannot write yet (k-0544): its diagrams, option diagrams or option tables. */
-  | { kind: 'refShape'; pictures: number; optionPictures: number; optionTables: number };
+  | { kind: 'refShape'; pictures: number; optionPictures: number; optionTables: number }
+  /** An LQ is ready (k-0827): its draft number and how many notes to read first. */
+  | { kind: 'longReady'; draftNo: number; notes: number }
+  /** The AI's LQ could not be made into a question (k-0827): what was missing, in English. */
+  | { kind: 'longFailed'; fails: string[] };
 
 export interface UserTurn {
   id: string;
@@ -87,6 +137,8 @@ export interface AiTurn {
   draftIds: string[];
   /** Notes grounding (k-0819): how many of Mentor's note passages the reply was written with; absent = none (an older build ignores it). */
   grounded?: number;
+  /** Long questions this reply wrote or changed (k-0827), by `LongChatDraft` id. */
+  longIds?: string[];
   error?: AiErrorInfo;
   /** The teacher closed the error's notice: it is not raised again. */
   errorSeen?: boolean;
@@ -100,6 +152,8 @@ export interface AiTurn {
 export interface RewriteAsk {
   kind: 'rewrite';
   code: string;
+  /** The LQ draft written on the old key point (k-0827); absent = the MC drafts. */
+  long?: string;
   answer?: 'rewrite' | 'keep';
 }
 
@@ -149,6 +203,10 @@ export interface Chat {
   lastText: string;
   /** The paper it writes for (a worksheet id): a chat of the editor's ✦ Write panel. */
   paper?: string;
+  /** Long questions picked to write like (k-0827); absent = none. */
+  longRefs?: LongRef[];
+  /** Long questions written (k-0827); absent = none. */
+  longDrafts?: LongChatDraft[];
 }
 
 /** A chat's line in the Chats ▾ list. */
@@ -169,7 +227,7 @@ export const summaryOf = (chat: Chat): ChatSummary => {
     updatedAt: chat.updatedAt,
     title: first?.text ?? '',
     like: first?.refs[0] ?? chat.refs.find((r) => r.who === 'you')?.source.label,
-    drafts: chat.drafts.length,
-    added: chat.drafts.filter((d) => d.state === 'added').length,
+    drafts: chat.drafts.length + (chat.longDrafts?.length ?? 0),
+    added: chat.drafts.filter((d) => d.state === 'added').length + (chat.longDrafts?.filter((d) => d.state === 'added').length ?? 0),
   };
 };

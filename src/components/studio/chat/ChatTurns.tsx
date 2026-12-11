@@ -10,10 +10,15 @@ import { ReferenceBadge } from '../ReferenceBadge';
 import { referenceByLabel } from '../referenceItem';
 import { RunErrorNotice } from '../StudioError';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
+import { LONG_CHAT_MESSAGES } from './long.messages';
 import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
 import { keyPointName, PickLine } from './PickLine';
 
 type M = ReturnType<typeof useMessages<typeof STUDIO_CHAT_MESSAGES>>;
+type L = ReturnType<typeof useMessages<typeof LONG_CHAT_MESSAGES>>;
+
+/** A reply about a long question (k-0827): its steps say so, or it wrote one. */
+const isLongTurn = (turn: AiTurn) => (turn.longIds?.length ?? 0) > 0 || turn.steps.some((s) => (s.kind === 'refs' || s.kind === 'write') && s.long);
 
 /** The chat's log: the teacher's requests on the right, the AI's replies as steps, then what it says. */
 export function ChatTurns({
@@ -27,6 +32,7 @@ export function ChatTurns({
   onAnswer,
   onWhich,
   noteSlot,
+  longCard,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -40,19 +46,25 @@ export function ChatTurns({
   onWhich?: (turnId: string, choice: number | 'all' | 'new') => void;
   /** Drawn under each finished reply (k-0598: the review Note box, develop builds on the desktop only). */
   noteSlot?: (turnId: string) => ReactNode;
+  /** An LQ draft's card (k-0827), drawn under the newest reply about it; absent = none. */
+  longCard?: (draftId: string) => ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
+  const l = useMessages(LONG_CHAT_MESSAGES);
+  // Each LQ card shows once, under the newest reply that wrote or changed it.
+  const cardAt = new Map<string, string>();
+  for (const turn of chat.turns) if (turn.role === 'ai') for (const id of turn.longIds ?? []) cardAt.set(id, turn.id);
   // Only the newest pick can be changed: older ones are history.
   const lastTurn = chat.turns[chat.turns.length - 1]?.id;
   const lastPickTurn = [...chat.turns].reverse().find((t): t is AiTurn => t.role === 'ai' && t.steps.some((s) => s.kind === 'pick' && s.state === 'done'))?.id;
   return (
     <>
-      {chat.turns.map((turn) =>
+      {chat.turns.map((turn, i) =>
         turn.role === 'user' ? (
           <div key={turn.id} className="max-w-[88%] self-end rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink" data-chat-user>
             {turn.refs.length > 0 && <TurnRefs labels={turn.refs} chat={chat} language={language} />}
             {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
-            {turn.text || (turn.draftNo === undefined ? m.likeThis(chat.settings.count) : '')}
+            {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
           </div>
         ) : (
           <Fragment key={turn.id}>
@@ -60,6 +72,7 @@ export function ChatTurns({
               turn={turn}
               chat={chat}
               m={m}
+              l={l}
               running={turn.id === runningTurn}
               latest={turn.id === lastTurn}
               language={language}
@@ -71,6 +84,7 @@ export function ChatTurns({
               onAnswer={(answer) => onAnswer(turn.id, answer)}
               onWhich={onWhich && !runningTurn ? (choice) => onWhich(turn.id, choice) : undefined}
             />
+            {longCard && turn.id !== runningTurn ? (turn.longIds ?? []).filter((id) => cardAt.get(id) === turn.id).map((id) => <Fragment key={id}>{longCard(id)}</Fragment>) : null}
             {noteSlot && turn.id !== runningTurn ? noteSlot(turn.id) : null}
           </Fragment>
         ),
@@ -85,13 +99,22 @@ function StepIcon({ state }: { state: Step['state'] }) {
   return <span aria-hidden className="w-3 shrink-0 text-center font-bold text-ok">✓</span>;
 }
 
-function stepWords(step: Step, m: M): string {
+/** An empty request that wrote (or is writing) an LQ like the reference. */
+function likeLong(chat: Chat, at: number, runningTurn: string | undefined): boolean {
+  const next = chat.turns[at + 1];
+  if (!next || next.role !== 'ai') return false;
+  return isLongTurn(next) || (next.id === runningTurn && chat.settings.kind === 'lq');
+}
+
+function stepWords(step: Step, m: M, l: L): string {
   switch (step.kind) {
     case 'read':
       return m.stepRead(step.labels.join(', '));
     case 'refs':
+      if (step.long) return step.state === 'run' ? l.stepFindRun : l.stepFindDone(step.labels.length, step.labels.join(', '));
       return step.state === 'run' ? m.stepRefsRun : m.stepRefsDone(step.labels.length, step.labels.join(', '));
     case 'write':
+      if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;
       return step.state === 'run' ? m.stepWriteRun(step.count) : m.stepWriteDone(step.count);
     case 'check':
       return step.state === 'run' ? m.stepCheckRun : m.stepCheckDone;
@@ -125,7 +148,7 @@ function readWords(step: Extract<Step, { kind: 'understand' }>, m: M): string {
   }
 }
 
-function noteWords(note: Note, m: M, language: LanguageMode, fm: FindingMessages): string {
+function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMessages): string {
   switch (note.kind) {
     case 'written':
       return m.noteWritten(note.ok, note.look, note.failed);
@@ -149,6 +172,10 @@ function noteWords(note: Note, m: M, language: LanguageMode, fm: FindingMessages
       return m.noteNoReply(note.draftNo);
     case 'refShape':
       return fm.runReferenceShape(referenceWhat(note, fm));
+    case 'longReady':
+      return l.ready(note.draftNo, note.notes);
+    case 'longFailed':
+      return `${l.failedHead} ${note.fails.join('; ')}. ${l.failedHelp}`;
   }
 }
 
@@ -156,6 +183,7 @@ function AiReply({
   turn,
   chat,
   m,
+  l,
   running,
   latest,
   language,
@@ -170,6 +198,7 @@ function AiReply({
   turn: AiTurn;
   chat: Chat;
   m: M;
+  l: L;
   running: boolean;
   latest: boolean;
   language: LanguageMode;
@@ -195,8 +224,7 @@ function AiReply({
                 <PickLine picks={step.picks} by={step.by} language={language} editable={pickEditable} onChange={onChangePick} />
               ) : (
                 <span className="min-w-0">
-                  {step.kind === 'refs' && step.state === 'done' && step.labels.length > 0 ? <ChosenRefs labels={step.labels} chat={chat} language={language} m={m} /> : stepWords(step, m)}
-                  
+                  {step.kind === 'refs' && step.state === 'done' && step.labels.length > 0 && !step.long ? <ChosenRefs labels={step.labels} chat={chat} language={language} m={m} /> : stepWords(step, m, l)}
                 </span>
               )}
             </li>
@@ -210,7 +238,7 @@ function AiReply({
       ) : null}
       {turn.notes.map((note, i) => (
         <p key={`${note.kind}:${i}`} className={`mt-1 text-ink ${note.kind === 'reply' ? 'whitespace-pre-line' : ''}`} data-note={note.kind}>
-          {noteWords(note, m, language, fm)}
+          {noteWords(note, m, l, language, fm)}
         </p>
       ))}
       {turn.ask?.kind === 'which' && <WhichAskView ask={turn.ask} m={m} onWhich={onWhich} />}

@@ -8,6 +8,8 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   whereAfter: { en: (anchor: string) => `after ${anchor}`, zh: (anchor: string) => `加在 ${anchor} 之後` },
   whereIn: { en: (section: string) => `in ${section}`, zh: (section: string) => `加到 ${section}` },
   whereEnd: { en: 'at the end', zh: '加在最後' },
+  /** The composer's first chip (k-0827): what the AI works on. */
+  targetNew: { en: (where: string) => `New · ${where}`, zh: (where: string) => `新題目 · ${where}` },
   whereHint: { en: 'Click a question on the page to write after it.', zh: '按頁面上的題目，新題目就會加在它之後。' },
   newChat: { en: 'New chat', zh: '新對話' },
   pastChats: { en: 'Past chats', zh: '過往對話' },

@@ -33,7 +33,10 @@ import { paperCoverage } from './coverage';
 import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
-import { acceptDrafts, usePaperChat } from './paperChat';
+import { LongDraftCard } from './LongDraftCard';
+import { acceptDrafts, setChatKind, usePaperChat } from './paperChat';
+import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
+import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
 import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
@@ -57,6 +60,7 @@ export function WritePanel() {
 function StudioWritePanel() {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
+  const l = useMessages(LONG_CHAT_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const paperLanguage = useWorksheetStore((s) => s.mode.language);
   const readOnly = useWorksheetStore((s) => s.readOnly);
@@ -72,6 +76,11 @@ function StudioWritePanel() {
   const store = usePaperChat.getState();
   // The open paper as a reference source (k-0827): "one more like Q4".
   const thisPaper = useMemo(() => ({ worksheet }), [worksheet]);
+  // Paper 1 holds MC only (k-0827): no LQ in ⚙ there.
+  const kinds = paperKind(worksheet) !== 'paper1';
+  const { numbers } = usePaperGhosts(worksheet);
+  const placed = useWritePanel((s) => s.placed);
+  const where = useWhere(worksheet);
 
   // The panel is open: the page draws the drafts; this paper's chat is the one shown.
   useEffect(() => {
@@ -88,13 +97,18 @@ function StudioWritePanel() {
     if (chat?.paper !== worksheet.id) usePaperChat.getState().openPaper(worksheet.id);
   }, [chat?.paper, worksheet.id]);
   const mine = chat?.paper === worksheet.id ? chat : undefined;
+  const kind = kinds && mine?.settings.kind === 'lq' ? 'lq' : 'mc';
+  // A chat left on LQ, opened on Paper 1: back to MC.
+  useEffect(() => {
+    if (!kinds && mine?.settings.kind === 'lq') setChatKind('mc');
+  }, [kinds, mine?.settings.kind]);
   const running = run !== undefined;
   // The review tools (k-0598): a develop build on the desktop only.
   const review = useReviewAvailable();
   const runningHere = run && mine && run.chatId === mine.id ? run : undefined;
   const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added');
 
-  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}` : '';
+  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}` : '';
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
   }, [turnsKey]);
@@ -106,6 +120,19 @@ function StudioWritePanel() {
     setText('');
     setHint(undefined);
     useWritePanel.getState().setAsk(undefined);
+  };
+  /** One kind per request: the other kind's references are set aside, with a word. */
+  const switchKind = (next: 'mc' | 'lq') => {
+    if (next === kind) return;
+    const aside = setChatKind(next);
+    if (aside) notify({ id: 'studio-set-aside', tone: 'info', body: l.setAside(next === 'lq' ? 'MC' : 'LQ') });
+  };
+  /** The number an LQ draft would print as, or the question it became. */
+  const numberOf = (draftId: string, added: boolean): string | undefined => {
+    if (!added) return numbers.get(`${GHOST_PREFIX}${draftId}`) || undefined;
+    const at = placed[draftId];
+    const n = at ? computeNumbering(worksheet).byQuestionId.get(at.question)?.number : undefined;
+    return n === undefined ? undefined : String(n);
   };
   const openDraft = mine.drafts.find(acceptable);
   const suggestions = !running && openDraft ? [c.sugHarder(openDraft.no), c.userAnother(openDraft.no)] : [];
@@ -170,8 +197,12 @@ function StudioWritePanel() {
               onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
               onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
               noteSlot={review ? (turnId) => <TurnNoteBox chatId={mine.id} turnId={turnId} /> : undefined}
+              longCard={(id) => {
+                const draft = mine.longDrafts?.find((d) => d.id === id);
+                return draft ? <LongDraftCard draft={draft} number={numberOf(id, draft.state === 'added')} worksheet={worksheet} language={mine.settings.language} busy={running} readOnly={readOnly} onJump={jumpTo} /> : null;
+              }}
             />
-            <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} />
+            <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
           </>
         )}
       </div>
@@ -186,20 +217,36 @@ function StudioWritePanel() {
         onStop={() => store.stop()}
         onAddReference={() => setPicker(true)}
         onRemoveReference={(id) => store.removeReference(id)}
-        onSettings={(patch) => store.setSettings(patch)}
-        suggestions={suggestions}
+        onSettings={(patch) => {
+          const { kind: next, ...rest } = patch;
+          if (next) switchKind(next);
+          if (Object.keys(rest).length) store.setSettings(rest);
+        }}
+        suggestions={kind === 'lq' ? [] : suggestions}
         hint={hint}
+        kinds={kinds}
+        target={m.targetNew(where)}
       />
       <ReferencePicker
         open={picker}
         language={mine.settings.language}
         paper={worksheet}
         thisPaper={thisPaper}
+        kind={kind}
         onClose={() => setPicker(false)}
         onPick={(source, keyPoint, item) => {
+          switchKind('mc');
           // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".
           if (!store.addReference(source, keyPoint, item)) notify({ id: 'studio-full', tone: 'info', body: c.full });
         }}
+        onPickLong={
+          kinds
+            ? (example, keyPoint) => {
+                switchKind('lq');
+                if (!store.addLongReference(example, keyPoint)) notify({ id: 'studio-full', tone: 'info', body: c.full });
+              }
+            : undefined
+        }
       />
     </div>
   );
@@ -217,14 +264,20 @@ function jumpTo(draftId: string) {
   el.animate?.([{ boxShadow: '0 0 0 6px rgba(124,92,214,0.35)' }, { boxShadow: '0 0 0 0 rgba(124,92,214,0)' }], { duration: 1100, easing: 'ease-out' });
 }
 
+/** Where Accept puts a draft: "after Q14", "in Section A", "at the end". */
+function useWhere(worksheet: Worksheet): string {
+  const m = useMessages(WRITE_PANEL_MESSAGES);
+  const anchorId = useWorksheetStore((s) => s.insertAnchorId);
+  const anchor = anchorLabel(worksheet, anchorId);
+  const section = anchor ? undefined : unanchoredQuestionSectionLabel(worksheet, 'mcq');
+  return anchor ? m.whereAfter(anchor) : section ? m.whereIn(section) : m.whereEnd;
+}
+
 /** "Writing for Mock 2026 · Paper 1 · after Q14": where Accept puts a draft. */
 function WhereBar({ worksheet, onNewChat, past }: { worksheet: Worksheet; onNewChat?: () => void; past?: { open: boolean; disabled: boolean; onToggle: () => void } }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
-  const anchorId = useWorksheetStore((s) => s.insertAnchorId);
-  const anchor = anchorLabel(worksheet, anchorId);
-  const section = anchor ? undefined : unanchoredQuestionSectionLabel(worksheet, 'mcq');
-  const where = anchor ? m.whereAfter(anchor) : section ? m.whereIn(section) : m.whereEnd;
+  const where = useWhere(worksheet);
   const name = documentName(worksheet) ?? c.untitled;
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-2 text-[12px]" title={m.whereHint} data-write-where>
@@ -342,10 +395,9 @@ const stemOf = (d: ChatDraft): string => {
 };
 
 /** The chat's drafts as rows: where each is (would be Q16 / in the paper), its state, → to it; the checks and changes on demand. */
-function DraftList({ drafts, worksheet, readOnly, busy }: { drafts: readonly ChatDraft[]; worksheet: Worksheet; readOnly: boolean; busy: boolean }) {
+function DraftList({ drafts, worksheet, readOnly, busy, numbers }: { drafts: readonly ChatDraft[]; worksheet: Worksheet; readOnly: boolean; busy: boolean; numbers: ReadonlyMap<string, string> }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
-  const { numbers } = usePaperGhosts(worksheet);
   const placed = useWritePanel((s) => s.placed);
   const [open, setOpen] = useState<string>();
   if (drafts.length === 0) return null;

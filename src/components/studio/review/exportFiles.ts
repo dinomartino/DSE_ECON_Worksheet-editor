@@ -116,6 +116,10 @@ function noteLine(note: Note): string {
       return `No answer came back about draft ${note.draftNo}.`;
     case 'refShape':
       return `Said: the reference has a form the studio cannot write yet (pictures ${note.pictures}, option pictures ${note.optionPictures}, option tables ${note.optionTables}).`;
+    case 'longReady':
+      return `Said: LQ draft ${note.draftNo} is ready, ${note.notes} note(s) to read.`;
+    case 'longFailed':
+      return `Said: the LQ could not be made into a question (${note.fails.join('; ')}).`;
   }
 }
 

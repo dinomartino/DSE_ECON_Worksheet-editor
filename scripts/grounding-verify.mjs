@@ -332,27 +332,26 @@ async function run(name, grounding, flip = false, seed = null) {
   await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="create.lqDraft"]'), device.touch);
-  const ask = page.getByTestId('lq-draft-ask');
-  const asked = await ask.waitFor({ timeout: 8000 }).then(() => true, () => false);
-  check(`${L} Draft an LQ opens`, asked);
+  // k-0827: Draft an LQ is the ✦ Write chat with ⚙ on LQ (no dialog): the same switch beside its Send.
+  const composer = page.locator('aside [data-write-panel] [data-chat-composer]');
+  const opened = await composer.waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const summary = opened ? await composer.locator('[data-chat-settings-summary]').innerText().catch(() => '') : '';
+  const asked = opened && summary.startsWith('LQ');
+  check(`${L} Draft an LQ opens the ✦ Write chat on LQ`, asked, summary);
+  check(`${L} Draft an LQ: no dialog`, (await page.getByRole('dialog').count()) === 0);
   if (asked) {
-    await page.waitForTimeout(500); // the dialog's open animation (it scales in) settles first
-    const dialog = page.getByRole('dialog').last();
-    const lqToggle = dialog.locator('[data-notes-toggle]');
+    const lqToggle = composer.locator('[data-notes-toggle]');
     if (grounding === 'on') {
       const want = flip ? 'off' : 'on';
       check(`${L} Draft an LQ: the switch shows, ${want} (the same setting)`, (await lqToggle.count()) === 1 && (await lqToggle.getAttribute('data-notes-toggle')) === want);
       const tb = await lqToggle.boundingBox();
-      const cancel = await dialog.getByRole('button', { name: /^(Cancel|取消)$/ }).boundingBox();
-      check(`${L} Draft an LQ: just before Cancel · Draft, not crowding them`, besideOk(tb, cancel), `${fmt(tb)} | ${fmt(cancel)}`);
+      const send = await composer.locator('[data-chat-send]').boundingBox();
+      check(`${L} Draft an LQ: just before Send, not crowding it`, besideOk(tb, send, 4), `${fmt(tb)} | ${fmt(send)}`);
       if (device.touch) check(`${L} Draft an LQ: touch target ≥ 44 px`, (tb?.height ?? 0) >= 44, String(tb?.height));
-      const db = await dialog.boundingBox();
-      check(`${L} Draft an LQ: the switch is inside the dialog`, Boolean(tb && db) && tb.x >= db.x && tb.x + tb.width <= db.x + db.width + 1, `${fmt(tb)} in ${fmt(db)}`);
+      const cb = await composer.boundingBox();
+      check(`${L} Draft an LQ: the switch is inside the composer`, Boolean(tb && cb) && tb.x >= cb.x && tb.x + tb.width <= cb.x + cb.width + 1, `${fmt(tb)} in ${fmt(cb)}`);
     } else check(`${L} Draft an LQ: no switch`, (await lqToggle.count()) === 0);
-    await page.locator('[data-lq-draft-run]').scrollIntoViewIfNeeded();
     await shot('2-lq');
-    await page.keyboard.press('Escape').catch(() => {});
-    await page.waitForTimeout(400);
   }
 
   // Settings → AI: the account card names the notes when Mentor offers them, but has no switch (u-swv3).

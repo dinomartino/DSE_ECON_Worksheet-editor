@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GhostLayer } from '@/components/preview/Preview';
+import { recipeFor } from '@/generate/recipe';
 import { useMessages } from '@/i18n/language';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -58,7 +59,9 @@ export function usePaperGhosts(worksheet: Worksheet, off = false): PaperGhosts {
   const anchor = useWorksheetStore((s) => s.insertAnchorId);
   const chat = chats.find((c) => c.id === activeId);
   const on = open && !printing && !off && chat?.paper === worksheet.id;
-  const ghosts = useMemo(() => (on && chat ? ghostsOf(chat, run) : []), [on, chat, run]);
+  // Answer lines where the paper has them (a long question is drawn as Accept will put it in, k-0827).
+  const answerSpace = recipeFor(worksheet).answerSpace;
+  const ghosts = useMemo(() => (on && chat ? ghostsOf(chat, run, { answerSpace }) : []), [on, chat, run, answerSpace]);
   const shown = useMemo(() => withGhosts(worksheet, ghosts, anchor), [worksheet, ghosts, anchor]);
   const numbers = useMemo(() => (ghosts.length ? ghostNumbers(shown, ghosts) : new Map<string, string>()), [shown, ghosts]);
   return { ghosts, shown, numbers };
@@ -147,6 +150,7 @@ function GhostFrame({ ghost, number, children }: { ghost: Ghost; number: string;
         {ghost.key && <span className={`${chip} border-line bg-surface text-ink`}>{q.key(ghost.key)}</span>}
         {ready && ghost.draftId && (
           <>
+            {!ghost.long && (
             <button
               type="button"
               title={m.askTitle}
@@ -156,6 +160,7 @@ function GhostFrame({ ghost, number, children }: { ghost: Ghost; number: string;
             >
               {m.ask}
             </button>
+            )}
             <button
               type="button"
               title={m.rejectTitle}

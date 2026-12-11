@@ -143,8 +143,8 @@ export const liveQuestionChatEnv: QuestionChatEnv = {
     }
   },
   async examples(keyPoints, marks, opts) {
-    const [{ findExamples }, { liveLqDraftEnv }] = await Promise.all([import('@/lqDraft'), import('@/components/lqDraft/lqDraftStore')]);
-    return findExamples({ bank: liveLqDraftEnv.bank, own: liveLqDraftEnv.own }, keyPoints, marks, opts);
+    const [{ findExamples }, { liveLongEnv }] = await Promise.all([import('@/lqDraft'), import('@/components/studio/chat/longEngine')]);
+    return findExamples({ bank: liveLongEnv.bank, own: liveLongEnv.own }, keyPoints, marks, opts);
   },
 };
 

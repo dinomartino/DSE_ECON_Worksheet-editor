@@ -87,6 +87,8 @@ interface PickerProps {
   paper?: PickerPaper;
   /** Given = a "This paper" side lists the open paper's own questions (k-0827). */
   thisPaper?: ThisPaper;
+  /** The kind it opens on (the chat's ⚙, k-0827); absent = the one last used. */
+  kind?: RefKind;
 }
 
 export function ReferencePicker({ open, ...props }: PickerProps & { open: boolean }) {
@@ -94,7 +96,7 @@ export function ReferencePicker({ open, ...props }: PickerProps & { open: boolea
   return <PickerDialog {...props} />;
 }
 
-function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper }: PickerProps) {
+function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper, kind: opensOn }: PickerProps) {
   useModalLayer();
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
   const browse = usePastPaperBrowse();
@@ -116,7 +118,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper 
     setSideState(next);
   };
   // MC or LQ (k-0827): the switch shows only to a caller that takes a long question.
-  const [kind, setKindState] = useState<RefKind>(() => (onPickLong ? lastSource.kind : 'mc'));
+  const [kind, setKindState] = useState<RefKind>(() => (onPickLong ? (opensOn ?? lastSource.kind) : 'mc'));
   const setKind = (next: RefKind) => {
     rememberKind(next);
     setKindState(next);

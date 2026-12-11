@@ -19,6 +19,13 @@ a version heading is edited afterwards.
   lists the questions of the paper you have open, by number ("one more like Q4"); the question you are drafting
   is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. Still up to three references.
   <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題仍然最多三條。 -->
+- **Draft an LQ in the ✦ Write chat.** The **Draft an LQ** dialog is gone: in the **✦ Write** tab, set ⚙ to
+  **LQ** (and a total, or Any) and say what the question should test. The AI picks the key point, finds real long
+  questions on it, and writes a whole LQ with parts, marks and a marking scheme. It shows as a card in the chat
+  and as a dashed draft on the page where it would go; **Accept** puts it in (⌘Z takes it out), **Try again**
+  writes another and keeps the first as an older version. An LQ reference can be the one it follows. The first chip
+  in the message box says where new questions go ("New · after Q4"), and ✦ AI → **Draft an LQ…** now opens this chat.
+  <!-- zh: **在 ✦ 擬題對話中草擬 LQ。** 「草擬 LQ」對話框已移除：在 **✦ 擬題** 分頁把 ⚙ 設為 **LQ**（可選總分或「不限」），再說明題目要考核甚麼。AI 會選出學習要點、搜尋該課題的真實長題目，並撰寫一整條 LQ，包括分題、分數及評卷參考。它會在對話中以卡片顯示，並以虛線草稿顯示在試卷上將放入的位置；按 **接受** 便放入試卷（⌘Z 可取消），按 **再試一次** 會另擬一條，並把第一條保留為舊版本。LQ 參考題亦可作為依循的題目。訊息框的第一個標籤會顯示新題目放在哪裏（例如「新題目 · 加在 Q4 之後」）；✦ AI →「**草擬 LQ…**」現在會開啟這個對話。 -->
 - **Page breaks in the Content list.** Each page break you insert now shows in the Content sidebar too, in its
   place between the questions, as a dashed line with the same **Page break** label as on the page. Click or tap it
   to select that break and jump to it on the page; press Delete or use its **×** to remove it, and Undo brings it

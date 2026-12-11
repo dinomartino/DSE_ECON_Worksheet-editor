@@ -1,0 +1,429 @@
+import '@/registry';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { aiErrorInfo } from '@/ai/errors';
+import { PRESETS } from '@/ai/providers';
+import type { CompletionRequest } from '@/ai/types';
+import { LQ_DRAFT_TASK_MARKER } from '@/lqDraft';
+import { createWorksheetFrom } from '@/model/newWorksheet';
+import type { StructuredQuestion } from '@/model/types';
+import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
+import { NOTES_SETTINGS } from '@/settings/grounding';
+import { appSettings } from '@/settings/store';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { scriptedClient } from '@/translate/testKit';
+import { ghostsOf } from '../panel/ghosts';
+import { LongDraftCard } from '../panel/LongDraftCard';
+import { acceptDrafts, activePaperChat, reopenUndone, setChatKind, usePaperChat } from '../panel/paperChat';
+import { readChat } from './chatStorage';
+import type { AiTurn, Chat } from './chatTypes';
+import { ChatTurns } from './ChatTurns';
+import { Composer } from './Composer';
+import { LONG_CHAT_MESSAGES } from './long.messages';
+import { setLongEnv } from './longEngine';
+
+/**
+ * Long questions in the ✦ Write chat (k-0827: k-0797's Draft an LQ moved out of its dialog), on
+ * a faked provider and the made-up pack, through the paper chat itself: ⚙ on LQ, the three steps
+ * as reply lines, the AI's key point and its Change, the real LQ it was written like, the card
+ * and the dashed draft on the page with their notes, Accept (one commit, selected, ⌘Z brings the
+ * draft back), Try again (the last try sent, a new version of the card), a read-only paper, the
+ * teacher's own LQ references, notes grounding, and chats saved with their LQ.
+ */
+
+const EN = LONG_CHAT_MESSAGES;
+const pack = buildLqPack();
+const manifest = parseManifest(JSON.parse(pack['manifest.json'])) as Manifest;
+
+const PICK = JSON.stringify({ concept: { en: 'gains from trade', zh: '貿易得益' }, picks: [{ code: 'J.trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
+const point = (en: string, marks: number) => ({ text: { en, zh: '' }, marks, alternatives: [] });
+const scheme = (...points: ReturnType<typeof point>[]) => ({ groups: [{ heading: { en: '', zh: '' }, each: 0, take: 0, max: 0, points }] });
+const DRAFT = (stem = 'Country A and Country B produce rice and cloth.') =>
+  JSON.stringify({
+    stem: { en: stem, zh: '' },
+    parts: [
+      { text: { en: 'State one gain from trade.', zh: '' }, marks: 1, scheme: scheme(point('Lower prices', 1)), subParts: [] },
+      { text: { en: 'Explain which country should export cloth.', zh: '' }, marks: 4, scheme: scheme(point('Cost of cloth in A', 1), point('Cost of cloth in B', 1), point('B has the lower cost', 2)), subParts: [] },
+    ],
+  });
+
+function setup(replies: Array<string | ((req: CompletionRequest) => string)>) {
+  const client = scriptedClient(replies);
+  const loaded: string[] = [];
+  setLongEnv({
+    resolve: async () => ({ ok: true, deps: { client, preset: PRESETS.gemini, glossary: null } }),
+    bank: {
+      open: async () => undefined,
+      lq: () => manifest.lq,
+      items: async (id) => {
+        loaded.push(id);
+        const entry = manifest.lq!.topics.find((t) => t.id === id);
+        return entry ? parseTopic(JSON.parse(pack[entry.file]), entry)!.items : undefined;
+      },
+    },
+    own: { rows: async () => [], load: async () => null },
+    corpus: async () => null,
+  });
+  const ws = createWorksheetFrom({ documentType: 'lqMock' });
+  useWorksheetStore.getState().replaceWorksheet(ws);
+  useWorksheetStore.setState({ readOnly: false, mode: { ...useWorksheetStore.getState().mode, language: 'en' } });
+  usePaperChat.getState().deletePaperChats(ws.id);
+  usePaperChat.getState().openPaper(ws.id);
+  setChatKind('lq');
+  return { client, loaded, ws };
+}
+
+const store = () => usePaperChat.getState();
+const chat = (): Chat => activePaperChat();
+const lastAi = () => [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai') as AiTurn;
+const longDraft = (i = 0) => chat().longDrafts![i];
+const card = (i = 0) =>
+  renderToStaticMarkup(<LongDraftCard draft={longDraft(i)} number="2" worksheet={useWorksheetStore.getState().worksheet} language="en" busy={false} readOnly={useWorksheetStore.getState().readOnly} onJump={() => {}} />);
+const turns = () =>
+  renderToStaticMarkup(
+    <ChatTurns
+      chat={chat()}
+      language="en"
+      onJump={() => {}}
+      onRetry={() => {}}
+      onDismiss={() => {}}
+      onChangePick={() => {}}
+      onAnswer={() => {}}
+      longCard={(id) => <span data-card-for={id} />}
+    />,
+  );
+const composer = (over: Partial<Parameters<typeof Composer>[0]> = {}) =>
+  renderToStaticMarkup(
+    <Composer
+      chat={chat()}
+      running={false}
+      text=""
+      onText={() => {}}
+      onClearDraft={() => {}}
+      onSend={() => {}}
+      onStop={() => {}}
+      onAddReference={() => {}}
+      onRemoveReference={() => {}}
+      onSettings={() => {}}
+      suggestions={[]}
+      kinds
+      target="New · after Q1"
+      {...over}
+    />,
+  );
+
+beforeEach(() => {
+  useWorksheetStore.setState({ readOnly: false });
+});
+afterEach(() => {
+  setLongEnv(null);
+  useWorksheetStore.setState({ readOnly: false });
+});
+
+describe('LQ in the ✦ Write chat: the composer (k-0827)', () => {
+  it('⚙ on LQ: the summary says LQ and the total, the target chip shows, the box asks what it should test, Send waits for words or a reference', () => {
+    setup([]);
+    const html = composer();
+    expect(html).toContain(EN.summary.en(EN.summaryAny.en, 'English'));
+    expect(html).toContain('data-chat-target');
+    expect(html).toContain('New · after Q1');
+    expect(html).toContain(EN.placeholder.en);
+    expect(html).toMatch(/data-chat-send[^>]*disabled|disabled[^>]*data-chat-send/);
+    store().setSettings({ marks: 10 });
+    expect(composer()).toContain(EN.summary.en(EN.summaryMarks.en(10), 'English'));
+    // No topic picker (u-lm1c): the AI picks it.
+    expect(html).not.toMatch(/<select/);
+  });
+
+  it('the full-screen studio (no kinds) stays MC whatever the chat says', () => {
+    setup([]);
+    expect(composer({ kinds: false })).not.toContain(EN.summary.en(EN.summaryAny.en, 'English'));
+  });
+});
+
+describe('LQ in the ✦ Write chat: the run', () => {
+  it('pick, find, write: the key point, the real LQ, an LQ card with no notes; nothing in the paper yet', async () => {
+    const { client, loaded, ws } = setup([PICK, DRAFT()]);
+    store().setSettings({ marks: 5 });
+    const before = useWorksheetStore.getState().worksheet.questions.length;
+    await store().send('A question on comparative advantage and gains from trade');
+    expect(lastAi().steps.map((s) => `${s.kind}:${s.state}`)).toEqual(['pick:done', 'refs:done', 'write:done']);
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ picks: [{ code: 'J.trade' }], by: 'ai' });
+    // 5 marks asked: the 6-mark question is the closer model, before the 8-mark one.
+    expect(longDraft().examples).toHaveLength(2);
+    expect(loaded).toEqual(['lq:in-trade-calculation']);
+    expect(client.requests).toHaveLength(2);
+    expect(client.requests[0].feature).toBe('studio.pick');
+    expect(client.requests[1].system.startsWith(LQ_DRAFT_TASK_MARKER)).toBe(true);
+    const payload = JSON.parse(client.requests[1].turns[0].content);
+    expect(payload.examples.map((e: { source: string }) => e.source)).toEqual(['CE2090/P1/Q9', 'DSE2091/P2/Q7']);
+    expect(payload.totalMarks).toBe(5);
+    expect(longDraft()).toMatchObject({ no: 1, keyPoints: ['J.trade'], marks: 5, state: 'open', notes: [] });
+    expect(lastAi().longIds).toEqual([longDraft().id]);
+    expect(lastAi().notes).toEqual([{ kind: 'longReady', draftNo: 1, notes: 0 }]);
+    expect(useWorksheetStore.getState().worksheet.questions).toHaveLength(before);
+    expect(useWorksheetStore.getState().worksheet.id).toBe(ws.id);
+    const html = card();
+    expect(html).toContain('data-long-draft="1"');
+    expect(html).toContain('data-long-examples="2"');
+    expect(html).toContain('data-long-sheet');
+    expect(html).not.toContain('data-long-notes');
+    expect(html).toContain(EN.wouldBe.en('2'));
+    expect(html).toContain('data-long-accept');
+    // The reply's lines and the card under it.
+    const log = turns();
+    expect(log).toContain(EN.stepWriteDone.en);
+    expect(log).toContain(`data-card-for="${longDraft().id}"`);
+  });
+
+  it('a draft whose scheme disagrees with its marks is shown with the note, never hidden', async () => {
+    const bad = JSON.parse(DRAFT());
+    bad.parts[1].scheme.groups[0].points[2].marks = 1;
+    setup([PICK, JSON.stringify(bad)]);
+    await store().send('Gains from trade');
+    expect(longDraft().notes.map((n) => n.code)).toContain('scheme');
+    expect(card()).toContain('data-long-note="scheme"');
+    expect(lastAi().notes[0]).toMatchObject({ kind: 'longReady', notes: longDraft().notes.length });
+  });
+
+  it('a reply that cannot be built says so, with Try again; no card', async () => {
+    setup([PICK, JSON.stringify({ stem: { en: 'x', zh: '' }, parts: [] })]);
+    await store().send('Gains from trade');
+    expect(chat().longDrafts).toBeUndefined();
+    expect(lastAi().notes).toEqual([{ kind: 'longFailed', fails: ['It has no parts'] }]);
+    expect(lastAi().error?.kind).toBe('badOutput');
+    const log = turns();
+    expect(log).toContain(EN.failedHead.en.replace("'", '&#x27;'));
+    expect(log).toContain('data-chat-error');
+  });
+
+  it('a provider error lands on the reply with its own notice', async () => {
+    setup([]);
+    setLongEnv({
+      resolve: async () => ({ ok: false, error: aiErrorInfo('notConfigured', 'gemini') }),
+      bank: { open: async () => undefined, lq: () => undefined, items: async () => undefined },
+      own: { rows: async () => [], load: async () => null },
+      corpus: async () => null,
+    });
+    await store().send('Gains from trade');
+    expect(lastAi().error?.kind).toBe('notConfigured');
+    expect(chat().longDrafts).toBeUndefined();
+  });
+
+  it('no real LQ on the topic: written from the syllabus alone, and said', async () => {
+    setup([JSON.stringify({ concept: { en: '', zh: '' }, picks: [{ code: 'H.money', reason: '', reasonZh: '' }] }), DRAFT()]);
+    await store().send('Money supply');
+    expect(longDraft().examples).toEqual([]);
+    expect(card()).toContain('data-long-examples="0"');
+    expect(card()).toContain(EN.examplesNone.en);
+  });
+
+  it('MC drafts and LQ drafts are numbered in one row, never the same number', async () => {
+    setup([PICK, DRAFT(), PICK, DRAFT('Two countries trade wheat and steel.')]);
+    await store().send('Gains from trade');
+    await store().send('Another one on trade, with a table');
+    expect(chat().longDrafts!.map((d) => d.no)).toEqual([1, 2]);
+  });
+});
+
+describe('LQ in the ✦ Write chat: Change, Try again', () => {
+  it('Change sets the key point and writes nothing; Rewrite finds real LQ on it, sends the last try, and the card gets v2', async () => {
+    const { client, loaded } = setup([PICK, DRAFT(), DRAFT('Two countries trade wheat and steel.')]);
+    await store().send('Gains from trade');
+    store().changePick('A.scarcity');
+    expect(client.requests).toHaveLength(2);
+    expect(longDraft()).toMatchObject({ keyPoints: ['A.scarcity'], pickChanged: true });
+    expect(card()).toContain('data-long-pick-changed');
+    const ask = lastAi();
+    expect(ask.ask).toMatchObject({ kind: 'rewrite', code: 'A.scarcity', long: longDraft().id });
+    await store().answerRewrite(ask.id, 'rewrite');
+    expect(client.requests).toHaveLength(3);
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload.keyPoints[0].code).toBe('A.scarcity');
+    expect(payload.previous.stem.en).toContain('Country A');
+    expect(loaded).toContain('lq:opportunity-cost');
+    expect(longDraft().examples.some((label) => label.includes('2090'))).toBe(true);
+    expect(longDraft().pickChanged).toBeUndefined();
+    expect(longDraft().older).toHaveLength(1);
+    expect(longDraft().draft.stem.en).toContain('wheat');
+    expect(lastAi().notes).toEqual([{ kind: 'changed', draftNo: 1, version: 2 }]);
+    expect(card()).toContain('data-long-version="2"');
+    // One card in the chat, under the newest reply about it.
+    expect(chat().longDrafts).toHaveLength(1);
+  });
+
+  it('Try again on the same key point keeps the examples and sends the last try', async () => {
+    const { client, loaded } = setup([PICK, DRAFT(), DRAFT('Two countries trade wheat and steel.')]);
+    await store().send('Gains from trade');
+    const before = loaded.length;
+    await store().tryAgainLong(longDraft().id);
+    expect(client.requests).toHaveLength(3);
+    expect(loaded.length).toBe(before);
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload.previous).toBeDefined();
+    expect(payload.examples.map((e: { source: string }) => e.source)).toEqual(JSON.parse(client.requests[1].turns[0].content).examples.map((e: { source: string }) => e.source));
+    // The same words asked again (the chat's first request), not the reference or nothing.
+    expect(payload.request).toBe('Gains from trade');
+  });
+});
+
+describe('LQ in the ✦ Write chat: Accept', () => {
+  it('one commit: a structured question, AI-made, tagged with the key point, selected; the card says added; ⌘Z brings the draft back', async () => {
+    const { ws } = setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    const before = useWorksheetStore.getState().worksheet.questions.length;
+    const depth = useWorksheetStore.getState().past.length;
+    const result = acceptDrafts([longDraft().id]);
+    if (!result.ok) throw new Error('not added');
+    const after = useWorksheetStore.getState();
+    expect(after.worksheet.id).toBe(ws.id);
+    expect(after.worksheet.questions).toHaveLength(before + 1);
+    expect(after.past.length).toBe(depth + 1);
+    const added = after.worksheet.questions.find((q) => q.id === result.ids[0]) as StructuredQuestion;
+    expect(added.type).toBe('structured');
+    expect(added.aiMade).toBe(true);
+    expect(added.tags).toEqual(['J.trade']);
+    expect(added.parts.map((p) => p.marks)).toEqual([1, 4]);
+    // A Question-Answer Book: dotted answer space under each part.
+    expect(added.parts[0].answerSpace).toBeGreaterThan(0);
+    expect(after.selectedQuestionId).toBe(result.ids[0]);
+    expect(longDraft().state).toBe('added');
+    expect(card()).toContain('data-state="added"');
+    expect(card()).not.toContain('data-long-accept');
+    // A second Accept does nothing.
+    expect(acceptDrafts([longDraft().id]).ok).toBe(false);
+    expect(useWorksheetStore.getState().worksheet.questions).toHaveLength(before + 1);
+    // ⌘Z: the question goes and the draft is back on offer.
+    useWorksheetStore.getState().undo();
+    expect(useWorksheetStore.getState().worksheet.questions).toHaveLength(before);
+    expect(reopenUndone(ws.id, new Set(useWorksheetStore.getState().worksheet.questions.map((q) => q.id)))).toEqual([longDraft().id]);
+    expect(longDraft().state).toBe('open');
+  });
+
+  it('a read-only paper: nothing is inserted, and the card offers no Accept', async () => {
+    setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    useWorksheetStore.setState({ readOnly: true });
+    const before = useWorksheetStore.getState().worksheet.questions.length;
+    expect(acceptDrafts([longDraft().id])).toEqual({ ok: false, reason: 'readOnly' });
+    expect(useWorksheetStore.getState().worksheet.questions).toHaveLength(before);
+    expect(card()).toMatch(/data-long-accept[^>]*disabled|disabled[^>]*data-long-accept/);
+  });
+
+  it('the draft is drawn on the page as a long question where Accept puts it; Reject takes it off', async () => {
+    setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    const ghosts = ghostsOf(chat(), undefined, { answerSpace: true });
+    expect(ghosts).toHaveLength(1);
+    expect(ghosts[0]).toMatchObject({ draftId: longDraft().id, no: 1, long: true, status: 'ok' });
+    expect(ghosts[0].question.type).toBe('structured');
+    expect((ghosts[0].question as StructuredQuestion).parts[0].answerSpace).toBeGreaterThan(0);
+    store().setDraftState(longDraft().id, 'rejected');
+    expect(ghostsOf(chat(), undefined)).toEqual([]);
+  });
+});
+
+describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
+  it('an LQ reference alone: its key point, no pick request, the reference first in the examples and not found again', async () => {
+    const { client } = setup([DRAFT()]);
+    const q = (manifest.lq ? parseTopic(JSON.parse(pack[manifest.lq.topics[0].file]), manifest.lq.topics[0])!.items[0] : undefined)!;
+    const example = { id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: q.question as StructuredQuestion, marks: 8 };
+    expect(store().addLongReference(example, 'J.trade')).toBe(true);
+    expect(store().addLongReference(example, 'J.trade')).toBe(false);
+    await store().send('');
+    expect(client.requests).toHaveLength(1);
+    expect(lastAi().steps.map((s) => s.kind)).toEqual(['read', 'pick', 'refs', 'write']);
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: 'J.trade' }] });
+    const payload = JSON.parse(client.requests[0].turns[0].content);
+    // The teacher's own question goes first, unnamed ("teacher's own", k-0797), once.
+    expect(payload.examples[0]).toMatchObject({ from: 'teacher', source: "teacher's own", marks: 8 });
+    expect(payload.examples.filter((e: { from: string }) => e.from === 'teacher')).toHaveLength(1);
+    expect(payload.examples.length).toBeGreaterThan(1);
+    expect(chat().turns[0]).toMatchObject({ role: 'user', text: '', refs: ['My mock · Q9'] });
+    expect(turns()).toContain(EN.likeThis.en);
+  });
+
+  it('one kind per request: switching to MC sets the LQ references aside', () => {
+    setup([]);
+    const example = { id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: createWorksheetFrom({ documentType: 'lqMock' }).questions[0] as StructuredQuestion, marks: 8 };
+    store().addLongReference(example);
+    expect(setChatKind('mc')).toBe(1);
+    expect(chat().longRefs).toBeUndefined();
+    expect(chat().settings.kind).toBe('mc');
+  });
+});
+
+describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
+  const used = (text: string) => () => ({ text, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, grounding: { status: 'used' as const, passages: 4 } });
+
+  it("Mentor's closest key points lead the pick's list; the write is grounded on the picks; the reply says so", async () => {
+    const { client } = setup([PICK, used(DRAFT()) as never]);
+    const sent: string[][] = [];
+    Object.assign(client, {
+      ground: async (r: { items: Array<{ key: string; text: string }> }) => {
+        sent.push(r.items.map((i) => i.text));
+        return [{ key: 'request', keyPoints: [{ code: 'J.trade', score: 0.8, notRequired: [] }, { code: 'nonsense', score: 0.5, notRequired: [] }], mcqTopics: [] }];
+      },
+    });
+    await store().send('Comparative advantage between two countries');
+    expect(sent).toEqual([['Comparative advantage between two countries']]);
+    const pick = JSON.parse(client.requests[0].turns[0].content);
+    expect(pick.likelyKeyPoints.map((k: { code: string }) => k.code)).toEqual(['J.trade']);
+    expect(client.requests[0].system).toContain('likelyKeyPoints');
+    expect(client.requests[1].grounding).toEqual({ query: expect.stringContaining('Comparative advantage between two countries'), keyPoints: ['J.trade'] });
+    expect(lastAi().grounded).toBe(4);
+    expect(turns()).toContain('Grounded in your notes (4)');
+  });
+
+  it('"Use my notes" off (k-0812): no /ai/ground call, no hints in the pick, no grounding on the write, no line', async () => {
+    appSettings.write(NOTES_SETTINGS, { useMyNotes: false });
+    try {
+      const { client } = setup([PICK, used(DRAFT()) as never]);
+      let grounds = 0;
+      Object.assign(client, {
+        ground: async () => {
+          grounds += 1;
+          return [{ key: 'request', keyPoints: [{ code: 'J.trade', score: 0.8, notRequired: [] }], mcqTopics: [] }];
+        },
+      });
+      await store().send('Comparative advantage between two countries');
+      expect(grounds).toBe(0);
+      expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
+      expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+      expect(client.requests[1]).not.toHaveProperty('grounding');
+      expect(chat().longDrafts).toHaveLength(1);
+      expect(turns()).not.toContain('data-grounded');
+    } finally {
+      appSettings.reset(NOTES_SETTINGS);
+    }
+  });
+
+  it('no ground() (the account may not): the pick request is exactly as before and no line shows', async () => {
+    const { client } = setup([PICK, DRAFT()]);
+    await store().send('Comparative advantage between two countries');
+    expect(JSON.parse(client.requests[0].turns[0].content)).not.toHaveProperty('likelyKeyPoints');
+    expect(client.requests[0].system).not.toContain('likelyKeyPoints');
+    expect(turns()).not.toContain('data-grounded');
+  });
+});
+
+describe('LQ in the ✦ Write chat: saved chats', () => {
+  it('a chat saved with its LQ settings, references and drafts reads back whole; a broken LQ draft is dropped, the chat kept', async () => {
+    setup([PICK, DRAFT()]);
+    store().setSettings({ marks: 10 });
+    await store().send('Gains from trade');
+    const saved = JSON.parse(JSON.stringify(chat()));
+    const back = readChat(saved)!;
+    expect(back.settings).toMatchObject({ kind: 'lq', marks: 10 });
+    expect(back.longDrafts).toHaveLength(1);
+    expect(back.longDrafts![0]).toMatchObject({ no: 1, keyPoints: ['J.trade'], text: 'Gains from trade', state: 'open' });
+    const broken = readChat({ ...saved, longDrafts: [{ id: 'x', no: 2, draft: { stem: 'nope' } }, ...saved.longDrafts] })!;
+    expect(broken.longDrafts).toHaveLength(1);
+    expect(broken.turns).toHaveLength(saved.turns.length);
+    // A chat from before k-0827 has none of it.
+    const old = readChat({ ...saved, settings: { count: 1, level: 'same', language: 'en' }, longDrafts: undefined, longRefs: undefined })!;
+    expect(old.settings.kind).toBeUndefined();
+    expect(old.longDrafts).toBeUndefined();
+  });
+});

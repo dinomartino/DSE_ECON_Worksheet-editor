@@ -1,13 +1,19 @@
+import { recipeFor } from '@/generate/recipe';
+import { draftBuild } from '@/lqDraft/build';
+import type { QuestionBuild } from '@/store/worksheetStore';
 import { buildsOf, insertIntoOpenPaper, type InsertResult } from '@/questionStudio/deliver';
 import { liveEnv, useTrialLog } from '@/questionStudio/live';
 import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
+import { useQuestionChat } from '@/components/questionChat/chatStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
 import type { Chat } from '../chat/chatTypes';
 import { liveEngine } from '../chat/engine';
+import { longAcceptable } from '../chat/longChat';
+import { liveLongEngine } from '../chat/longEngine';
 import { acceptable } from './ghosts';
 import { useWritePanel } from './writePanelState';
 
@@ -26,6 +32,7 @@ export const usePaperChat = createChatStore({
   language: () => useWorksheetStore.getState().mode.language,
   onRun: (info) => useTrialLog.getState().record({ label: MINE, ...info }),
   trace: liveTrace,
+  long: liveLongEngine,
 });
 
 export const activePaperChat = (): Chat => {
@@ -42,10 +49,17 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   const chat = activePaperChat();
   if (chat.paper !== useWorksheetStore.getState().worksheet.id) return { ok: false, reason: 'otherDocument' };
   const wanted = new Set(ids);
-  const entries = chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).sort((a, b) => a.no - b.no);
+  // MC drafts and long questions (k-0827) alike, in draft order.
+  const answerSpace = recipeFor(useWorksheetStore.getState().worksheet).answerSpace;
+  const entries: { id: string; no: number; build: QuestionBuild }[] = [
+    ...chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).map((d) => ({ id: d.id, no: d.no, build: buildsOf([d.entry])[0] })),
+    ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], answerSpace }) })),
+  ]
+    .filter((e) => e.build !== undefined)
+    .sort((a, b) => a.no - b.no);
   // Where they went, so an undo can put the cursor back there with the drafts.
   const after = useWorksheetStore.getState().insertAnchorId;
-  const result = insertIntoOpenPaper(buildsOf(entries.map((d) => d.entry)));
+  const result = insertIntoOpenPaper(entries.map((e) => e.build));
   if (!result.ok) return result;
   // The cursor stays after what went in (the first is selected), so the drafts left follow it.
   const last = result.ids[result.ids.length - 1];
@@ -78,4 +92,30 @@ export function reopenUndone(paper: string, questionIds: ReadonlySet<string>): s
   for (const id of gone) delete next[id];
   useWritePanel.setState({ placed: next });
   return gone;
+}
+
+/**
+ * MC or LQ for this paper's chat (k-0827): one request writes one kind, so references of the
+ * other kind are set aside (taken out of the composer). Returns how many were.
+ */
+export function setChatKind(kind: 'mc' | 'lq'): number {
+  const store = usePaperChat.getState();
+  const chat = activePaperChat();
+  const other = kind === 'lq' ? chat.refs.filter((r) => r.who === 'you').map((r) => r.source.id) : (chat.longRefs ?? []).map((r) => r.example.id);
+  for (const id of other) store.removeReference(id);
+  if ((chat.settings.kind ?? 'mc') !== kind) store.setSettings({ kind });
+  return other.length;
+}
+
+/**
+ * ✦ AI → Draft an LQ… (k-0827): this paper's chat on LQ, and the ✦ Write tab opened on it. An
+ * open Draft / Modify this question gives the tab back to the chat (it took its place until
+ * step 3 folds it into the same chat).
+ */
+export function openLongChat(): void {
+  if (useQuestionChat.getState().session) useQuestionChat.getState().close();
+  const paper = useWorksheetStore.getState().worksheet.id;
+  usePaperChat.getState().openPaper(paper);
+  setChatKind('lq');
+  useWritePanel.getState().requestOpen();
 }

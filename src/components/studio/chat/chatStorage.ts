@@ -3,7 +3,7 @@ import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -83,10 +83,39 @@ export function readChat(x: unknown): Chat | undefined {
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
     ...(conceptOf(x.concept) ? { concept: conceptOf(x.concept) } : {}),
-    settings: { count, level, language },
+    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}) },
     lastText: isStr(x.lastText) ? x.lastText : '',
     ...(isStr(x.paper) && x.paper ? { paper: x.paper } : {}),
+    ...longPartsOf(x),
   };
+}
+
+/** A long question's draft as saved (k-0827): a stem and parts, enough to show and build it. */
+const isLqDraft = (x: unknown): x is LongChatDraft['draft'] => isObj(x) && isObj(x.stem) && Array.isArray(x.parts);
+
+function isLongDraft(x: unknown): x is LongChatDraft {
+  return (
+    isObj(x) &&
+    isStr(x.id) &&
+    typeof x.no === 'number' &&
+    isLqDraft(x.draft) &&
+    Array.isArray(x.older) &&
+    Array.isArray(x.notes) &&
+    Array.isArray(x.keyPoints) &&
+    Array.isArray(x.sides) &&
+    Array.isArray(x.examples) &&
+    isStr(x.turnId) &&
+    (x.state === 'open' || x.state === 'accepted' || x.state === 'rejected' || x.state === 'added')
+  );
+}
+
+const isLongRef = (x: unknown): x is LongRef => isObj(x) && x.who === 'you' && isObj(x.example) && isStr(x.example.id) && isStr(x.example.label) && isObj(x.example.question);
+
+/** The long-question parts of a chat (k-0827), each list only when it holds something valid. */
+function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longDrafts'> {
+  const refs = Array.isArray(x.longRefs) ? x.longRefs.filter(isLongRef) : [];
+  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}) })) : [];
+  return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 
 /** A copy without anything large or passing: reference pictures. */

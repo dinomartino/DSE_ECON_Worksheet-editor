@@ -9,12 +9,15 @@ import { SlidersIcon } from '@/components/ui/icons';
 import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
+import { lqDraftJob } from '@/lqDraft/estimate';
+import { MARK_CHOICES } from '@/lqDraft/types';
 import { MAX_NOTE_CHARS, type Level } from '@/questionStudio/types';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { useDismiss } from '../dismiss';
-import { ReferenceBadge } from '../ReferenceBadge';
-import { CHAT_COUNTS, type Chat, type ChatCount, type ChatSettings } from './chatTypes';
+import { LongReferenceBadge, ReferenceBadge } from '../ReferenceBadge';
+import { CHAT_COUNTS, type Chat, type ChatCount, type ChatKind, type ChatSettings } from './chatTypes';
+import { LONG_CHAT_MESSAGES } from './long.messages';
 import { briefsOf, readLocally, recentOf } from './intent';
 
 /** The box grows with its text up to this, then scrolls: at most 16rem, and never more than a third of what is visible (an iPhone with its keyboard up). */
@@ -50,6 +53,8 @@ export function Composer({
   onSettings,
   suggestions,
   hint,
+  kinds = false,
+  target,
 }: {
   chat: Chat;
   running: boolean;
@@ -67,19 +72,29 @@ export function Composer({
   suggestions: string[];
   /** An example shown as the placeholder (✎ Describe); a new `at` puts the caret in the box. */
   hint?: { text: string; at: number };
+  /** ⚙ offers MC or LQ (k-0827: the editor's ✦ Write tab); absent = MC only (the full-screen studio). */
+  kinds?: boolean;
+  /** What the AI works on (k-0827), shown as the first chip: "＋ New · after Q4". */
+  target?: string;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
+  const l = useMessages(LONG_CHAT_MESSAGES);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsPop = useRef<HTMLDivElement>(null);
   useDismiss(settingsOpen, () => setSettingsOpen(false), [settingsPop, settingsButton], settingsButton);
   const mine = chat.refs.filter((r) => r.who === 'you');
-  const { count, level, language } = chat.settings;
+  const longRefs = kinds ? (chat.longRefs ?? []) : [];
+  const { count, level, language, marks } = chat.settings;
+  // One whole LQ (k-0827); a draft chip is about an MC draft, so the message goes as MC.
+  const kind: ChatKind = kinds && chat.settings.kind === 'lq' ? 'lq' : 'mc';
+  const long = kind === 'lq' && !draft;
   const levelWord = level === 'harder' ? q.levelHarder : level === 'easier' ? q.levelEasier : m.levelSameLong;
   const langWord = language === 'en' ? q.langEn : language === 'zh' ? q.langZh : q.langBoth;
-  const canSend = !running && (text.trim().length > 0 || (mine.length > 0 && !draft));
+  const refsSent = long ? longRefs.length : mine.length;
+  const canSend = !running && (text.trim().length > 0 || (refsSent > 0 && !draft));
 
   useEffect(() => {
     if (draft) box.current?.focus();
@@ -98,10 +113,10 @@ export function Composer({
   // The guess the teacher took away (its kind and drafts): hidden while the words still read so.
   const [offFor, setOffFor] = useState<string>();
   const guess = useMemo(() => {
-    if (draft || !text.trim() || chat.drafts.length === 0) return undefined;
+    if (draft || long || !text.trim() || chat.drafts.length === 0) return undefined;
     const read = readLocally(text, briefsOf(chat), { recent: recentOf(chat) });
     return read.sure && read.kind !== 'new' && read.kind !== 'unsure' && read.drafts.length ? read : undefined;
-  }, [draft, text, chat]);
+  }, [draft, long, text, chat]);
   const guessKey = guess ? `${guess.kind}:${guess.drafts.join(',')}` : undefined;
   const guessOff = guessKey !== undefined && guessKey === offFor;
   const shownGuess = guessOff ? undefined : guess;
@@ -114,7 +129,17 @@ export function Composer({
           ? m.draftsChip(shownGuess.drafts.join(', '))
           : m.draftChip(shownGuess.drafts[0])
     : '';
-  const placeholder = draft ? m.placeholderDraft(draft.no) : mine.length > 0 ? m.placeholderRef(count) : hint ? hint.text : m.placeholder;
+  const placeholder = draft
+    ? m.placeholderDraft(draft.no)
+    : long
+      ? longRefs.length > 0
+        ? l.placeholderRef
+        : (hint?.text ?? l.placeholder)
+      : mine.length > 0
+        ? m.placeholderRef(count)
+        : hint
+          ? hint.text
+          : m.placeholder;
   // Grow with the text, then scroll; again when the visible height changes (a keyboard opening).
   const [cap, setCap] = useState(256);
   useEffect(() => {
@@ -161,10 +186,18 @@ export function Composer({
           ))}
         </div>
       )}
-      {(mine.length > 0 || draft || shownGuess) && (
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
+      {(mine.length > 0 || longRefs.length > 0 || draft || shownGuess || (target && !draft)) && (
+        <div className="mb-1.5 flex min-w-0 flex-wrap gap-1.5">
+          {target && !draft && (
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[11.5px] font-medium text-accent-ink" data-chat-target>
+              <span className="truncate">＋ {target}</span>
+            </span>
+          )}
           {mine.map((r) => (
             <ReferenceBadge key={r.source.id} source={r.source} language={language} onRemove={() => onRemoveReference(r.source.id)} removeLabel={m.removeReference(r.source.label)} />
+          ))}
+          {longRefs.map((r) => (
+            <LongReferenceBadge key={r.example.id} example={r.example} language={language} onRemove={() => onRemoveReference(r.example.id)} removeLabel={m.removeReference(r.example.label)} />
           ))}
           {draft && (
             <span className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface-sunken px-1.5 py-0.5 text-[11.5px] text-ink" data-draft-chip={draft.no}>
@@ -236,7 +269,7 @@ export function Composer({
             <SlidersIcon size={14} className="shrink-0" />{' '}
             {/* keep-all: a 中文 word (相同程度) never splits when the summary wraps. */}
             <span className="min-w-0 truncate sm:overflow-visible sm:whitespace-normal sm:break-keep" data-chat-settings-summary>
-              {m.settingsSummary(count, levelWord, langWord)}
+              {long ? l.summary(marks ? l.summaryMarks(marks) : l.summaryAny, langWord) : m.settingsSummary(count, levelWord, langWord)}
             </span>
           </button>
           <span className="flex-1" />
@@ -265,7 +298,7 @@ export function Composer({
       {!running && (
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-chat-ai-status>
           <AiStatusChip />
-          <CreditEstimate job={studioJob({ questions: count, sides: language === 'bilingual' ? 2 : 1 })} showLeft={false} className="!inline" />
+          <CreditEstimate job={long ? lqDraftJob(language === 'bilingual' ? 2 : 1) : studioJob({ questions: count, sides: language === 'bilingual' ? 2 : 1 })} showLeft={false} className="!inline" />
         </div>
       )}
       {settingsOpen && (
@@ -276,22 +309,52 @@ export function Composer({
           className="absolute bottom-[calc(100%-6px)] left-3 z-20 grid w-[340px] grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface p-3 text-[12px] shadow-lg"
           data-chat-settings-pop
         >
-          <span className="text-ink-muted">{q.count}</span>
-          <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
-            {CHAT_COUNTS.map((n) => (
-              <button key={n} type="button" className={seg(count === n)} aria-pressed={count === n} onClick={() => onSettings({ count: n as ChatCount })}>
-                {n}
-              </button>
-            ))}
-          </div>
-          <span className="text-ink-muted">{q.level}</span>
-          <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
-            {(['easier', 'same', 'harder'] as Level[]).map((l) => (
-              <button key={l} type="button" className={seg(level === l)} aria-pressed={level === l} onClick={() => onSettings({ level: l })}>
-                {l === 'easier' ? q.levelEasier : l === 'harder' ? q.levelHarder : q.levelSame}
-              </button>
-            ))}
-          </div>
+          {kinds && (
+            <>
+              <span className="text-ink-muted">{l.type}</span>
+              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-kind>
+                {(['mc', 'lq'] as ChatKind[]).map((k) => (
+                  <button key={k} type="button" className={seg(kind === k)} aria-pressed={kind === k} onClick={() => onSettings({ kind: k })} data-chat-kind-option={k}>
+                    {k === 'mc' ? l.typeMc : l.typeLq}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {kind === 'lq' ? (
+            <>
+              <span className="text-ink-muted">{l.marks}</span>
+              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-marks>
+                <button type="button" className={seg(marks === undefined)} aria-pressed={marks === undefined} title={l.marksAnyTitle} onClick={() => onSettings({ marks: undefined })} data-chat-marks-option="any">
+                  {l.marksAny}
+                </button>
+                {MARK_CHOICES.map((n) => (
+                  <button key={n} type="button" className={seg(marks === n)} aria-pressed={marks === n} onClick={() => onSettings({ marks: n })} data-chat-marks-option={n}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-ink-muted">{q.count}</span>
+              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
+                {CHAT_COUNTS.map((n) => (
+                  <button key={n} type="button" className={seg(count === n)} aria-pressed={count === n} onClick={() => onSettings({ count: n as ChatCount })}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <span className="text-ink-muted">{q.level}</span>
+              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
+                {(['easier', 'same', 'harder'] as Level[]).map((lv) => (
+                  <button key={lv} type="button" className={seg(level === lv)} aria-pressed={level === lv} onClick={() => onSettings({ level: lv })}>
+                    {lv === 'easier' ? q.levelEasier : lv === 'harder' ? q.levelHarder : q.levelSame}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <span className="text-ink-muted">{q.language}</span>
           <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
             {(['en', 'zh', 'bilingual'] as LanguageMode[]).map((l) => (
@@ -301,7 +364,7 @@ export function Composer({
             ))}
           </div>
           <span />
-          <span className="text-[11.5px] leading-snug text-ink-subtle">{m.settingsNote}</span>
+          <span className="text-[11.5px] leading-snug text-ink-subtle">{kind === 'lq' ? l.lqNote : m.settingsNote}</span>
         </div>
       )}
     </div>

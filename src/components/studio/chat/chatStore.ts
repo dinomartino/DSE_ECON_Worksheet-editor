@@ -19,6 +19,8 @@ import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
 import { firstVersion, showing, undoEdit, withAiVersion, withEdit } from './versions';
 import type { LiveState, SourceQuestion as Source, StudioEvent } from '@/questionStudio/types';
 import type { KeyPick, PickOutcome, StudioEngine } from './engine';
+import { longActions, nextDraftNo, type LongActions } from './longChat';
+import type { LongEngine } from './longEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
 import type { TraceInput, TraceSink } from '../review/recorder';
 import { outcomeNote, requestNote } from '../review/summary';
@@ -87,6 +89,10 @@ export interface ChatState {
   /** False when already there or `MAX_EXAMPLES` reached. */
   addReference(source: SourceQuestion, keyPoint?: string, item?: PastPaperItem): boolean;
   removeReference(id: string): void;
+  /** A long question to write like (k-0827); false when already there or 3 references are picked. Only with `deps.long`. */
+  addLongReference: LongActions['addLongReference'];
+  /** Another try at an LQ draft: a new version of its card (k-0827). */
+  tryAgainLong: LongActions['tryAgainLong'];
   /**
    * The teacher's message. `draftId`: about that draft (the composer's chip). `asNew`: the
    * teacher took the composer's guess away: write new ones, no reading.
@@ -136,6 +142,11 @@ export interface ChatDeps {
    * AI calls, kept on this computer for "Export for review". Absent or off = nothing recorded.
    */
   trace?: TraceSink;
+  /**
+   * Long questions (k-0827): with it, a chat whose ⚙ says LQ writes one whole long question per
+   * message (`longChat.ts`). Absent (the full-screen studio): MC only, as before.
+   */
+  long?: LongEngine;
 }
 
 /** A message being read with the drafts (k-0535): the computer's read, and the chip's draft. */
@@ -421,7 +432,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       settle(chatId, turnId);
       edit(chatId, (c) => {
         const kept = replace ? c.drafts.filter((d) => d.state !== 'open') : c.drafts;
-        let no = c.drafts.reduce((max, d) => Math.max(max, d.no), 0);
+        let no = nextDraftNo(c) - 1;
         const fresh = outcome.drafts.map((draft): ChatDraft => ({ id: newId(), no: ++no, entry: { draft: firstVersion(draft, now()), request }, older: [], state: 'open', turnId }));
         return {
           ...c,
@@ -628,7 +639,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           let no = 0;
           let freshId = '';
           edit(chatId, (c) => {
-            no = c.drafts.reduce((max, d) => Math.max(max, d.no), 0) + 1;
+            no = nextDraftNo(c);
             const fresh: ChatDraft = { id: newId(), no, entry: { draft: firstVersion(made, now(), 'another'), request: target.entry.request }, older: [], state: 'open', turnId };
             freshId = fresh.id;
             const at = c.drafts.findIndex((d) => d.id === draftId);
@@ -707,6 +718,36 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       );
     }
 
+    const long: LongActions | undefined = deps.long
+      ? longActions({
+          engine: deps.long,
+          active,
+          chat: (chatId) => get().chats.find((c) => c.id === chatId),
+          edit,
+          editTurn,
+          setStep,
+          addNote,
+          pushTurns,
+          aiTurn,
+          newId,
+          running,
+          exclusive: (chatId, turnId, count, body) => exclusive(chatId, turnId, count, body),
+          failTurn,
+          settle,
+          noteGrounded,
+          traced: (chatId, turnId, client, provider) => {
+            try {
+              return deps.trace?.on() ? deps.trace.client(chatId, turnId, client, provider) : client;
+            } catch {
+              return client;
+            }
+          },
+          remember: (turnId, again) => lastAction.set(turnId, again),
+        })
+      : undefined;
+    /** Nothing in it yet: reused, never stacked. */
+    const used = (c: Chat) => c.turns.length > 0 || c.refs.length > 0 || (c.longRefs?.length ?? 0) > 0;
+
     return {
       chats: [first, ...stored],
       activeId: first.id,
@@ -721,14 +762,14 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       newChat: () => {
         const current = active();
         // An empty chat is reused, never stacked.
-        if (current && current.turns.length === 0 && current.refs.length === 0) return;
+        if (current && !used(current)) return;
         const chat = blank(current?.paper);
-        set({ chats: [chat, ...get().chats.filter((c) => c.turns.length > 0 || c.refs.length > 0)], activeId: chat.id });
+        set({ chats: [chat, ...get().chats.filter(used)], activeId: chat.id });
       },
       openPaper: (paper) => {
         const current = active();
         if (current?.paper === paper) return;
-        const kept = get().chats.filter((c) => c.turns.length > 0 || c.refs.length > 0);
+        const kept = get().chats.filter(used);
         const newest = kept.filter((c) => c.paper === paper).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         if (newest) {
           set({ chats: kept, activeId: newest.id });
@@ -738,7 +779,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         set({ chats: [chat, ...kept], activeId: chat.id });
       },
       openChat: (id) => {
-        if (get().chats.some((c) => c.id === id)) set({ activeId: id, chats: get().chats.filter((c) => c.id === id || c.turns.length > 0 || c.refs.length > 0) });
+        if (get().chats.some((c) => c.id === id)) set({ activeId: id, chats: get().chats.filter((c) => c.id === id || used(c)) });
       },
       deleteChat: (id) => {
         try {
@@ -789,12 +830,22 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         edit(chat.id, (c) => ({ ...c, refs: [...c.refs.filter((r) => r.who === 'you'), { source, who: 'you', ...(keyPoint ? { keyPoint } : {}) }] }));
         return true;
       },
-      removeReference: (id) => edit(active().id, (c) => ({ ...c, refs: c.refs.filter((r) => r.source.id !== id) })),
+      removeReference: (id) =>
+        edit(active().id, (c) => {
+          const longRefs = (c.longRefs ?? []).filter((r) => r.example.id !== id);
+          const { longRefs: _was, ...rest } = c;
+          void _was;
+          return { ...rest, refs: c.refs.filter((r) => r.source.id !== id), ...(longRefs.length ? { longRefs } : {}) };
+        }),
+      addLongReference: (example, keyPoint) => long?.addLongReference(example, keyPoint) ?? false,
+      tryAgainLong: async (draftId) => long?.tryAgainLong(draftId),
 
       send: async (text, draftId, opts) => {
         const words = text.trim();
         if (running()) return;
         const chat = active();
+        // ⚙ says LQ (k-0827): one whole long question; a draft chip is about an MC draft and goes on below.
+        if (long && chat.settings.kind === 'lq' && !draftId) return long.sendLong(words);
         const chip = draftId ? chat.drafts.find((d) => d.id === draftId && editable(d)) : undefined;
         if (!words) {
           // An empty message with a reference: "N more like this".
@@ -857,6 +908,9 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
       changePick: (code) => {
         const chat = active();
+        // The newest pick was an LQ's (k-0827): it is that draft's key point that changes.
+        const lastPick = [...chat.turns].reverse().find((t): t is AiTurn => t.role === 'ai' && t.steps.some((s) => s.kind === 'pick' && s.state === 'done'));
+        if (long && lastPick?.longIds?.length) return long.changeLongPick(lastPick.longIds[0], code);
         if (chat.picks[0]?.code === code) return;
         const pick: KeyPick = { code, reason: '' };
         const openDrafts = chat.drafts.some((d) => d.state === 'open');
@@ -872,8 +926,10 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
       answerRewrite: async (turnId, answer) => {
         const chat = active();
+        const asked = chat.turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai')?.ask;
         editTurn(chat.id, turnId, (t) => (t.ask?.kind === 'rewrite' ? { ...t, ask: { ...t.ask, answer } } : t));
         if (answer === 'keep') return;
+        if (asked?.kind === 'rewrite' && asked.long) return get().tryAgainLong(asked.long);
         const ai = aiTurn();
         pushTurns(chat.id, ai);
         lastAction.set(ai.id, () => get().answerRewrite(turnId, 'rewrite'));
@@ -884,7 +940,11 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       },
 
       setDraftState: (draftId, state) =>
-        edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)) })),
+        edit(active().id, (c) => ({
+          ...c,
+          drafts: c.drafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)),
+          ...(c.longDrafts ? { longDrafts: c.longDrafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)) } : {}),
+        })),
 
       restoreVersion: (draftId, index) =>
         edit(active().id, (c) => ({
@@ -913,13 +973,19 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
       delivered: (ids) => {
         const gone = new Set(ids);
-        edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)) }));
+        edit(active().id, (c) => ({
+          ...c,
+          drafts: c.drafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)),
+          ...(c.longDrafts ? { longDrafts: c.longDrafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' as const } : d)) } : {}),
+        }));
       },
 
       undelivered: (ids) => {
         const back = new Set(ids);
         // Any chat: the panel's paper chat may not be the open one by then.
-        set({ chats: get().chats.map((c) => (c.drafts.some((d) => back.has(d.id) && d.state === 'added') ? { ...c, updatedAt: now(), drafts: c.drafts.map((d) => (back.has(d.id) && d.state === 'added' ? { ...d, state: 'open' } : d)) } : c)) });
+        const reopen = <D extends { id: string; state: ChatDraft['state'] }>(d: D): D => (back.has(d.id) && d.state === 'added' ? { ...d, state: 'open' } : d);
+        const has = (c: Chat) => [...c.drafts, ...(c.longDrafts ?? [])].some((d) => back.has(d.id) && d.state === 'added');
+        set({ chats: get().chats.map((c) => (has(c) ? { ...c, updatedAt: now(), drafts: c.drafts.map(reopen), ...(c.longDrafts ? { longDrafts: c.longDrafts.map(reopen) } : {}) } : c)) });
         save();
       },
 

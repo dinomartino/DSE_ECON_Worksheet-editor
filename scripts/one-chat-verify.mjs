@@ -11,7 +11,13 @@ import { chromium } from 'playwright-core';
  * paper bank, a long question of this paper (the one being drafted listed but not pickable) and
  * one of the teacher's own LQ are added (three, the most), shown as LQ badges, and the Draft
  * request carries all three with their parts and marking schemes. The paper's chat in ✦ Write
- * offers This paper too (MC only there, no switch yet).
+ * offers This paper too, with the MC | LQ switch.
+ *
+ * Step 2, LQ in the paper's chat (k-0797's Draft an LQ dialog gone): the composer's first chip
+ * says what it works on; ⚙ → LQ with a total; a request runs the pick and one LQ write, shown as
+ * a card in the reply (where it would go, the question as it prints) and a dashed LQ on the
+ * page; Accept adds one AI-made, tagged long question with its schemes. The ✦ AI menu's Draft
+ * an LQ… opens this chat on LQ, with no dialog.
  *
  * Mac (1440) EN and 中文, iPad landscape (1180) and portrait (820), Split View (678) and iPhone
  * (393) EN and 中文, all but the Mac by touch. Shots to --out.
@@ -20,14 +26,14 @@ import { chromium } from 'playwright-core';
  * made-up pack in `src/test/pastpaper-lq/`, every provider host is blocked, and a check fails if
  * a request escaped.
  *
- *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step1] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
+ *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step2] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
  */
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const OUT = opt('out', '/home/workspace/Outbox/k-0827/step1');
+const OUT = opt('out', '/home/workspace/Outbox/k-0827/step2');
 const PORT = opt('port', '3827');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ONLY = opt('only', 'mac,zh,ipad,ipadp,split,iphone,iphonezh').split(',');
@@ -117,6 +123,18 @@ const LQ_DRAFT = JSON.stringify({
     { stem: { en: 'Explain ONE effect on firms.', zh: '解釋對廠商的一項影響。' }, marks: 2, answer: { en: 'Costs rise.', zh: '成本上升。' }, points: [{ text: { en: 'Production costs rise', zh: '生產成本上升' }, marks: 2 }] },
   ],
   summary: { en: 'Wrote a minimum wage question like your references.', zh: '按你的參考題擬寫了最低工資題。' },
+});
+
+/** k-0827 step 2: the studio's key-point pick, and k-0797's whole-LQ write (stem, parts, schemes). */
+const PICK = JSON.stringify({ concept: { en: 'gains from trade', zh: '貿易得益' }, picks: [{ code: 'J.trade', reason: 'It asks about trade.', reasonZh: '題目關於貿易。' }] });
+const lqPoint = (en, zh, marks) => ({ text: { en, zh }, marks, alternatives: [] });
+const lqScheme = (...points) => ({ groups: [{ heading: { en: '', zh: '' }, each: 0, take: 0, max: 0, points }] });
+const LONG = JSON.stringify({
+  stem: { en: 'Country A and Country B produce rice and cloth.\n| Output per worker | Rice | Cloth |\n| A | 4 | 2 |\n| B | 3 | 3 |', zh: '甲國及乙國生產米及布。\n| 每名工人產量 | 米 | 布 |\n| 甲國 | 4 | 2 |\n| 乙國 | 3 | 3 |' },
+  parts: [
+    { text: { en: 'Which country has a comparative advantage in cloth? Explain.', zh: '哪個國家在生產布方面有比較優勢？試解釋。' }, marks: 4, scheme: lqScheme(lqPoint('Cost of cloth in A: 2 rice', '甲國布的成本：2 單位米', 1), lqPoint('Cost of cloth in B: 1 rice', '乙國布的成本：1 單位米', 1), lqPoint('B has the lower cost', '乙國成本較低', 2)), subParts: [] },
+    { text: { en: 'Explain ONE gain from trade for Country A.', zh: '解釋甲國從貿易中得到的一項好處。' }, marks: 2, scheme: lqScheme(lqPoint('Consumes beyond its PPF', '消費可超越其生產可能曲線', 2)), subParts: [] },
+  ],
 });
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
@@ -209,7 +227,7 @@ async function open(device) {
         body = JSON.parse(raw);
       } catch {}
       relay.generates.push({ feature: body.feature, raw });
-      const reply = LQ_DRAFT;
+      const reply = body.feature === 'studio.pick' ? PICK : raw.includes('long-question-draft') ? LONG : LQ_DRAFT;
       const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 6200, candidatesTokenCount: 900 } };
       const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 12, balance: 8775, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
@@ -372,11 +390,88 @@ async function steps(name, device, expose) {
   await press(page.locator('aside [data-write-pick], aside [data-add-reference]').first(), device.touch);
   await picker.waitFor();
   check(`${L} 6 the paper's chat picker has This paper`, (await picker.locator('[data-picker-source="paper"]').count()) === 1);
-  check(`${L} 6 and no MC | LQ switch yet (new questions are MC)`, (await picker.locator('[data-picker-kinds]').count()) === 0);
+  // Step 2 (k-0827): the paper's chat writes MC or LQ, so its picker has the switch too.
+  check(`${L} 6 and the MC | LQ switch`, (await picker.locator('[data-picker-kinds]').count()) === 1);
   await press(picker.locator('[data-picker-source="paper"]'), device.touch);
   await picker.locator('[data-paper-card="mc1"]').waitFor();
   await shot('6-studio-this-paper');
   await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(300);
+
+  // 7. Step 2: ⚙ → LQ in the paper's chat, write one, a lqCard and a dashed LQ on the page, Accept.
+  const panel = page.locator('aside [data-write-panel]');
+  const composer = panel.locator('[data-chat-composer]');
+  // Close the toasts left from step 5 ("Question 3 updated"): they sit over the composer's ⚙.
+  const closeToasts = async () => {
+    for (const close of await page.locator('[data-notice] button[aria-label="Dismiss notification"], [data-notice] button[aria-label="關閉通知"]').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(300);
+  };
+  await closeToasts();
+  check(`${L} 7 the composer's first chip says what it works on`, (await composer.locator('[data-chat-target]').count()) === 1, await composer.locator('[data-chat-target]').innerText().catch(() => ''));
+  await press(composer.locator('[data-chat-settings]'), device.touch);
+  const pop = page.locator('[data-chat-settings-pop]');
+  await pop.waitFor();
+  check(`${L} 7 ⚙ offers MC | LQ`, (await pop.locator('[data-chat-kind-option]').count()) === 2);
+  await press(pop.locator('[data-chat-kind-option="lq"]'), device.touch);
+  await pop.locator('[data-chat-marks]').waitFor();
+  check(`${L} 7 LQ: marks instead of how many and level`, (await pop.locator('[data-chat-marks-option]').count()) === 5);
+  await press(pop.locator('[data-chat-marks-option="6"]'), device.touch);
+  const popBox = await pop.boundingBox();
+  const vp = page.viewportSize();
+  check(`${L} 7 ⚙ stays inside the window`, Boolean(popBox && vp) && popBox.x >= 0 && popBox.x + popBox.width <= vp.width + 1, JSON.stringify(popBox));
+  await shot('7-settings-lq');
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(300);
+  const summary = await composer.locator('[data-chat-settings-summary]').innerText();
+  check(`${L} 7 the summary says LQ · 6 marks`, summary.startsWith('LQ') && summary.includes('6'), summary);
+  const lqBefore = relay.generates.length;
+  const questionsBefore = ((await storedDoc(page)).questions ?? []).length;
+  await composer.locator('[data-chat-input]').fill(device.lang === 'zh' ? '一條關於比較優勢的長題目，要有表格' : 'A long question on comparative advantage with a table');
+  await press(composer.locator('[data-chat-send]'), device.touch);
+  const lqCard = panel.locator('[data-long-draft]').first();
+  await lqCard.waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(800);
+  const lqSent = relay.generates.slice(lqBefore);
+  check(`${L} 7 one pick, one LQ write`, lqSent.length === 2 && lqSent[0].feature === 'studio.pick' && lqSent[1].feature === 'studio.write', lqSent.map((g) => g.feature).join(','));
+  check(`${L} 7 the write asks for 6 marks`, /"totalMarks":\s*6/.test(lqSent[1]?.raw.replace(/\\"/g, '"') ?? ''));
+  check(`${L} 7 the reply lists its steps`, (await panel.locator('[data-chat-ai]').last().locator('[data-step]').count()) >= 3);
+  check(`${L} 7 the lqCard says where it would go`, (await lqCard.locator('[data-long-number]').count()) === 1, await lqCard.locator('[data-long-number]').innerText().catch(() => ''));
+  check(`${L} 7 the lqCard shows the question as it prints`, (await lqCard.locator('[data-long-sheet]').count()) === 1);
+  check(`${L} 7 a dashed LQ on the page`, (await page.locator('#print-root [data-ai-ghost][data-ai-ghost-status]').count()) >= 1);
+  check(`${L} 7 nothing in the paper yet`, ((await storedDoc(page)).questions ?? []).length === questionsBefore);
+  const cardBox = await lqCard.boundingBox();
+  const asideBox = await page.locator('aside').first().boundingBox();
+  check(`${L} 7 the lqCard fits the sidebar`, Boolean(cardBox && asideBox) && cardBox.x >= asideBox.x - 1 && cardBox.x + cardBox.width <= asideBox.x + asideBox.width + 1, `${JSON.stringify(cardBox)} in ${JSON.stringify(asideBox)}`);
+  if (device.touch) check(`${L} 7 Accept is a 44 px target`, ((await lqCard.locator('[data-long-accept]').boundingBox())?.height ?? 0) >= 44);
+  await lqCard.scrollIntoViewIfNeeded();
+  await shot('7-lq-card');
+  await press(lqCard.locator('[data-long-accept]'), device.touch);
+  await page.waitForTimeout(2000);
+  const after = (await storedDoc(page)).questions ?? [];
+  const made = after.find((q) => q.type === 'structured' && q.aiMade && (q.tags ?? []).includes('J.trade'));
+  check(`${L} 7 Accept adds one AI-made long question, tagged`, after.length === questionsBefore + 1 && Boolean(made), String(after.length));
+  check(`${L} 7 with both parts and their schemes`, made?.parts?.length === 2 && made.parts.every((p) => p.scheme), JSON.stringify(made?.parts?.map((p) => p.marks)));
+  check(`${L} 7 the lqCard says it is in the paper`, (await panel.locator('[data-long-draft][data-state="added"]').count()) === 1);
+  await shot('7-accepted');
+
+  // 8. The ✦ AI menu's Draft an LQ… opens this chat on LQ: no dialog.
+  await press(composer.locator('[data-chat-settings]'), device.touch);
+  await press(page.locator('[data-chat-settings-pop] [data-chat-kind-option="mc"]'), device.touch);
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(300);
+  // The top bar's ✦ AI door (step 5 filled the empty question, and a narrow window may hide the page's chips).
+  const door = page.locator('[data-ai-door]:visible').first();
+  if (await door.count()) await press(door, device.touch);
+  else await press(page.locator('#print-root [data-question-ai]').first(), device.touch);
+  await page.waitForTimeout(600);
+  await press(page.locator('[data-verb="create.lqDraft"]'), device.touch);
+  await page.waitForTimeout(1000);
+  check(`${L} 8 Draft an LQ opens no dialog`, (await page.getByRole('dialog').count()) === 0);
+  if (narrow) await openSidebar();
+  check(`${L} 8 it opens the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
+  const summary2 = await page.locator('aside [data-write-panel] [data-chat-settings-summary]').innerText().catch(() => '');
+  check(`${L} 8 on LQ`, summary2.startsWith('LQ'), summary2);
+  await shot('8-menu-row');
 
   check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
   check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0, relay.leaks.join(', '));
