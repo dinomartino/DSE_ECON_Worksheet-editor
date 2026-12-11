@@ -55,8 +55,7 @@ off the bottom.** It is the first thing a fresh session reads — then
 - Sync's first real run (`sync-engine.md` § First real run), then the Stage 0 provider probe on two computers.
 - Paste into Word: a copied question (tabbed MC options, label lists, header rows), at the document's text size;
   typed tabs and tab stops (leaders as `dotted`/`dashed`/`lined`), and a `.docx` with `<w:tabs>` opened in Word.
-- Windows: 0.6.0 shipped without the rename hook test (`RELEASING.md`), user's call; check one install;
-  Keychain prompt in a built app; 標楷體 export in Word.
+- Windows: 0.6.0 shipped without the rename hook test (`RELEASING.md`), user's call; check one install; Keychain prompt in a built app; 標楷體 export in Word.
 - A real AI key: Save & test, Fill, Re-translate, `npm run eval:translate` (model ids in
   `src/ai/providers.ts` unverified); one try from an HK network without VPN.
 - Desktop shell (`npm run desktop:dev`): bank index migrates to per-document files
