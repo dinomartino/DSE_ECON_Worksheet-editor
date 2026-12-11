@@ -875,6 +875,22 @@ Invariants:
 - `DEFAULT_SETTINGS` (256 MiB, 3 passes, 4 lanes) is frozen (spec § 4.3, 2026-12-10, u-q6g4); tests pin it to the `provisional-default-256MiB` vector in all three implementations.
 - The chain walk never trusts an object's header generation to skip the check: `lastGeneration` bounds it (spec § 8.5, amended 2026-12-10, u-u9f9); `vectors/esv1/index-walk.json` (generator `scripts/esv1_walk_vectors.py`) pins it in all three.
 
+## encryptedCloud — Encrypted cloud's app side (k-0857, phase 4; develop builds only)
+
+PLAN `Outbox/k-0804/PLAN.md` § 6; format `docs/design/encrypted-cloud.md`; Mentor's API is its own VAULT.md (Mentor repo). Off in a release or `main` build (`src/encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`, u-y26t), and `next.config.ts` swaps its two entry points for `src/encryptedCloud/notInThisBuild.ts` there.
+
+- Sync source: `src/encryptedCloud/source.ts:encryptedCloudSource` (`SyncSource` over the accepted index; reasons `CloudUnavailableReason`), index state `src/encryptedCloud/state.ts:createStateStore` (lives and dies with the base, esv1 § 8.7)
+- Mentor client: `src/encryptedCloud/api.ts:createVaultApi` (X-Vault-Proof, nonces, presigned PUT/GET); its one fetch `src/encryptedCloud/net.ts:browserFetch` (guard `src/test/networkCalls.test.ts`)
+- Key core seam `src/encryptedCloud/core.ts:VaultCore`: desktop `src/platform/vaultCore.ts:desktopVaultCore` → `src-tauri/src/vault_app.rs` (keychain `src-tauri/src/vault_keychain.rs`, Windows `src-tauri/src/vault_wincred.rs`); reference `src/encryptedCloud/tsCore.ts:tsVaultCore` (tests)
+- Setup steps `src/encryptedCloud/setup.ts:createVault` / `:unlockVault` / `:confirmOnWebsite`; app wiring `src/encryptedCloud/controller.ts:keptCloudTarget` / `:signInForVault` (sign-in `ai:vault`, link scope `vault`) / `:turnOffHere`; sync hook `src/sync/librarySync.ts:setCloudTarget`
+- Password screens: `src/encryptedCloud/strength.ts:loadMeter`, `src/encryptedCloud/passphrase.ts:suggestPassphrase`; UI `src/components/settings/sections/storageSection/StorageChoices.tsx:StorageChoices`, `src/components/settings/sections/storageSection/EncryptedCloudPanel.tsx:EncryptedCloudPanel`, strings `src/components/settings/sections/storageSection/cloud.messages.ts`
+- Tests: `src/encryptedCloud/fakeVaultServer.ts` (in-memory Mentor + R2 with faults), `src/test/encryptedCloudFixture.ts`; screenshots `scripts/cloud-storage-shot.mjs`
+
+Invariants:
+- No cloud code in a release build: `src/encryptedCloud/flag.test.ts` (entry points only behind the flag, both aliased in `next.config.ts`).
+- A paper never reaches `putBlob` unsealed; missing or bad objects are `unreadable`, never deleted (§ 8.6).
+- The Cloud storage password wording is PLAN § 3.6's table word for word, with the not-Mentor line under every field.
+
 ## import — Import from Word or PDF (D1), the engine
 
 `docs/design/paste-import.md` (§ 10 As built). Pure: no React, no store, no DOM (the PDF reader's optional figure crops aside).

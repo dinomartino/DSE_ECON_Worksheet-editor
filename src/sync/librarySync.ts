@@ -13,11 +13,12 @@ import { offerFoundFolder, resetFoundFolderForTest, withdrawFoundFolder } from '
 import { classifyKey } from './keys';
 import { localNamer } from './localNamer';
 import { openEditorGuard } from './openEditor';
-import { createBaseStore } from './persistentBase';
+import { createBaseStore, type PersistentBaseStore } from './persistentBase';
 import type { SyncReport } from './run';
-import { createScheduler, type Scheduler, type SchedulerEnv, type SyncStatus } from './scheduler';
+import { createScheduler, type Scheduler, type SchedulerEnv, type SyncStatus, type Timing } from './scheduler';
 import { syncNotices } from './syncNotices';
 import { setSyncView, syncView, type AttentionItem } from './syncView';
+import type { SyncSource } from './types';
 
 /**
  * The app's sync controller (`docs/design/sync-engine.md` § The scheduler). Desktop only:
@@ -36,6 +37,37 @@ export function folderSourceId(location: Pick<LibraryLocation, 'deviceId' | 'roo
   return location.root ? `folder:${location.deviceId}:${location.root}` : undefined;
 }
 
+/**
+ * Encrypted cloud (k-0857, develop builds only: `encryptedCloud/flag.ts`). While one is set it is
+ * the source instead of the folder; the two are never on together (Settings refuses the second).
+ * Its base and its index state live and die together (esv1 § 8.7), so the target owns both ends.
+ */
+export interface CloudTarget {
+  /** `vault:<vaultId>:<deviceId>`: another vault or a new device id starts a fresh base. */
+  sourceId: string;
+  source(base: PersistentBaseStore): SyncSource & { close?(): void };
+  /** Clear saved documents with the cloud on: forget it on this computer once its base is cleared. */
+  forget(): Promise<void>;
+}
+
+/** Each run costs Mentor requests and R2 operations: a calmer pace than a folder (PLAN § 6). */
+export const CLOUD_TIMING: Partial<Timing> = { saveDebounceMs: 30_000, rescanMs: 120_000 };
+
+let cloud: CloudTarget | undefined;
+
+/** Sets (or, with `undefined`, removes) the Encrypted cloud target; the scheduler follows at once. */
+export function setCloudTarget(target: CloudTarget | undefined): Promise<void> {
+  return serial(async () => {
+    cloud = target;
+    await ensureRunning();
+  });
+}
+
+/** The cloud target in use, if any. */
+export function cloudTarget(): CloudTarget | undefined {
+  return cloud;
+}
+
 interface Running {
   scheduler: Scheduler;
   sourceId: string;
@@ -47,6 +79,8 @@ export interface StartOptions {
   isEditorOpen: () => boolean;
   /** Where the location is read from; tests pass their own. */
   location?: () => Promise<LibraryLocation>;
+  /** Encrypted cloud kept on this computer, if any (develop builds, `encryptedCloud/controller.ts`). */
+  cloud?: () => Promise<CloudTarget | undefined>;
 }
 
 let host: StartOptions | undefined;
@@ -141,18 +175,21 @@ async function stopRunning(): Promise<void> {
   setSyncView({ status: { state: 'stopped' }, attention: [...conflicts.values()] });
 }
 
-/** Runs the scheduler for the current location: none without a host or a folder. */
+/** Runs the scheduler for the cloud, else the current location: none without a host or either. */
 async function ensureRunning(): Promise<void> {
   const location = syncView().location;
-  const sourceId = host && location ? folderSourceId(location) : undefined;
+  const target = cloud;
+  const sourceId = !host ? undefined : target ? target.sourceId : location ? folderSourceId(location) : undefined;
   if (running && running.sourceId === sourceId) return;
   await stopRunning();
   if (!host || !sourceId) return;
   const guard = openEditorGuard(host.isEditorOpen);
+  const base = createBaseStore(sourceId);
   const scheduler = createScheduler({
-    source: folderSource(desktopLibrary),
+    source: target ? target.source(base) : folderSource(desktopLibrary),
     store: worksheetStore,
-    base: createBaseStore(sourceId),
+    base,
+    ...(target ? { timing: CLOUD_TIMING } : {}),
     namer: localNamer(),
     hashCache: worksheetHashCache,
     isBusy: guard.isBusy,
@@ -193,8 +230,9 @@ export function startLibrarySync(options: StartOptions): () => void {
   void serial(async () => {
     if (host !== mine) return;
     const location = await refreshLocation();
+    if (host === mine && !cloud && mine.cloud) cloud = await mine.cloud().catch(() => undefined);
     if (host === mine) await ensureRunning();
-    if (host === mine && location?.status === 'none') void offerFoundFolder({ choose: chooseFolder });
+    if (host === mine && !cloud && location?.status === 'none') void offerFoundFolder({ choose: chooseFolder });
   });
   return () => {
     if (host !== mine) return;
@@ -260,6 +298,22 @@ export function clearSavedLibrary(
 ): Promise<void> {
   if (!isDesktop()) return clear();
   return serial(async () => {
+    const target = cloud;
+    if (target) {
+      // Same rule as a folder: detach first (base, index state and key here), then clear; the cloud's copy stays.
+      await stopRunning();
+      try {
+        await createBaseStore(target.sourceId).clear();
+        await target.forget();
+      } catch (error) {
+        await ensureRunning();
+        throw error;
+      }
+      cloud = undefined;
+      conflicts = new Map();
+      setSyncView({ attention: [] });
+      return clear();
+    }
     const sourceId = folderSourceId(await location());
     if (!sourceId) return clear();
     await stopRunning();
@@ -281,6 +335,7 @@ export function clearSavedLibrary(
 /** Test seam: detached, nothing queued, no copies remembered. */
 export async function resetLibrarySyncForTest(): Promise<void> {
   host = undefined;
+  cloud = undefined;
   await serial(stopRunning);
   conflicts = new Map();
   notices.reset();

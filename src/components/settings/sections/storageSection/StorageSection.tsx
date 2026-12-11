@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from '@/components/ui';
 import { useNotices } from '@/components/ui/NoticeLayer';
 import { resolveMessages, type Messages } from '@/i18n/catalogue';
@@ -14,6 +14,7 @@ import { defaultComputerName } from '@/sync/localNamer';
 import { SYNC_MESSAGES } from '@/sync/messages';
 import { reasonText } from '@/sync/syncNotices';
 import { useSyncView, type AttentionItem, type SyncView } from '@/sync/syncView';
+import { ENCRYPTED_CLOUD_ENABLED } from '@/encryptedCloud/flag';
 import { STORAGE_MESSAGES } from './messages';
 import { refusalText } from './refusal';
 import { isImeKeydown } from '@/components/ui/ime';
@@ -109,12 +110,12 @@ function StatusLine({ view, m }: { view: SyncView; m: M }) {
   );
 }
 
-function attentionNote(item: AttentionItem, m: M): string {
+function attentionNote(item: AttentionItem, m: M, cloud = false): string {
   switch (item.kind) {
     case 'conflict':
       return m.attentionConflict;
     case 'unreadable':
-      return m.attentionUnreadable;
+      return cloud ? m.attentionUnreadableCloud : m.attentionUnreadable;
     case 'unreadable-local':
       return m.attentionUnreadableLocal;
     case 'newer-build':
@@ -124,7 +125,8 @@ function attentionNote(item: AttentionItem, m: M): string {
   }
 }
 
-function NeedsAttention({ items, m }: { items: readonly AttentionItem[]; m: M }) {
+/** `cloud`: the source is Encrypted cloud (k-0857), whose unreadable entries aren't files in a folder. */
+export function NeedsAttention({ items, m, cloud = false }: { items: readonly AttentionItem[]; m: M; cloud?: boolean }) {
   if (items.length === 0) return null;
   return (
     <section aria-label={m.attention} className="rounded-xl border border-line bg-warn-soft/60 px-3 py-2.5">
@@ -133,7 +135,7 @@ function NeedsAttention({ items, m }: { items: readonly AttentionItem[]; m: M })
         {items.map((item, index) => (
           <li key={`${item.kind}:${item.id ?? item.name}:${index}`} className="text-[12px] leading-snug">
             <span className="block break-words font-medium text-ink">{item.name || m.untitled}</span>
-            <span className="block text-ink-muted">{attentionNote(item, m)}</span>
+            <span className="block text-ink-muted">{attentionNote(item, m, cloud)}</span>
           </li>
         ))}
       </ul>
@@ -325,8 +327,24 @@ export function StorageSectionView({
   );
 }
 
-const ACTIONS: StorageActions = { choose: chooseFolder, cloudFolders, stop: stopSyncing, syncNow, showFolder: openFolder };
+export const ACTIONS: StorageActions = { choose: chooseFolder, cloudFolders, stop: stopSyncing, syncNow, showFolder: openFolder };
+
+function FolderOnly() {
+  return <StorageSectionView view={useSyncView()} actions={ACTIONS} />;
+}
+
+/**
+ * With Encrypted cloud (develop builds, k-0857): the three choices, in their own chunk. A release
+ * or `main` build (u-y26t: 1.0.0 ships without it) has the flag off, and `next.config.ts` points
+ * this import at an empty stub there, so none of its code is even in the bundle.
+ */
+const StorageWithCloud = ENCRYPTED_CLOUD_ENABLED ? lazy(() => import('@/components/settings/sections/storageSection/StorageWithCloud')) : null;
 
 export default function StorageSection() {
-  return <StorageSectionView view={useSyncView()} actions={ACTIONS} />;
+  if (!StorageWithCloud) return <FolderOnly />;
+  return (
+    <Suspense fallback={null}>
+      <StorageWithCloud />
+    </Suspense>
+  );
 }

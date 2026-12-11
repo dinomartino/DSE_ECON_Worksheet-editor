@@ -13,6 +13,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Encrypted cloud, in test builds only (not in 1.0.0).** In the desktop app, Settings → **Storage** now
+  offers a third place for a copy of your papers: **Encrypted cloud (we can't read it)**. Your papers are
+  locked on your computer with a **cloud storage password** you choose before a copy goes to DSEcon
+  Mentor, so only your own computers can read it. Setup explains what nobody can recover, checks the
+  password is strong (or suggests five random words), and a second computer joins with the same password.
+  <!-- zh: **加密雲端（只限測試版本，1.0.0 不包括）。** 桌面版「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
 - **Long questions sorted by the Past paper bank's LQ topics everywhere.** My questions (on its **LQ** side) and
   the **題庫** now group, filter and name your own long questions by the same topics as the Past paper bank's long
   questions (Tax, Government Intervention, Balance sheet…), not the MC topics. **✦ Tag topics** fits each long
