@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-new-device"
+description = "Enables the vault_new_device command without any pre-configured scope."
+commands.allow = ["vault_new_device"]
+
+[[permission]]
+identifier = "deny-vault-new-device"
+description = "Denies the vault_new_device command without any pre-configured scope."
+commands.deny = ["vault_new_device"]

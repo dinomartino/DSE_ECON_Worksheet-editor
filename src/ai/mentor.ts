@@ -105,6 +105,8 @@ export interface LinkDevice {
   /** "Econ Studio on Mac". */
   deviceLabel: string;
   appVersion: string;
+  /** What the sign-in is for (CONTRACT 1.14.0): absent = `['ai']`; Encrypted cloud asks `['vault']` (k-0857). */
+  scopes?: ('ai' | 'vault')[];
 }
 
 /** Throws `AiError` (kinds as for an AI request: network, serviceDown, signedOut…). */

@@ -3,7 +3,7 @@
 //! The spec is `docs/design/encrypted-cloud.md`; the frozen vectors are `vectors/esv1/`, and
 //! `tests.rs` runs every one of them. This module is the format only: keys, records, objects,
 //! the index and its acceptance rules. It has no Tauri command, touches no keychain and no
-//! network, and nothing in the app calls it yet (phase 4 does).
+//! network; `vault_app.rs` (k-0857) puts it behind the app's commands.
 //!
 //! Section numbers in comments (§ 6.5 …) are the spec's.
 //!
@@ -17,9 +17,6 @@
 //! - Secrets live in [`Key32`] (zeroed on drop); the password, the Argon2id output and the
 //!   Argon2id memory are wiped after use (§ 4.3).
 //! - No plaintext leaves [`object::open_object`] until every chunk and the framing passed (§ 2.4).
-
-// Nothing in the app calls the vault yet (phase 4 does); the tests use all of it.
-#![allow(dead_code)]
 
 pub mod backup_code;
 pub mod bytes;
