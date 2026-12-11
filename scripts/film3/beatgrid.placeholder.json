@@ -1,0 +1,22 @@
+{
+  "slug": "placeholder",
+  "source": "PLACEHOLDER: a made-up grid, not a track",
+  "title": "PLACEHOLDER (no track chosen yet)",
+  "bpm": 100,
+  "beat": 0.6,
+  "pulse": 0.3,
+  "bar": 2.4,
+  "beatsPerBar": 4,
+  "firstDownbeat": 0,
+  "duration": 96,
+  "audibleEnd": 94.8,
+  "sections": [
+    { "t": 0, "label": "intro" },
+    { "t": 12, "label": "build" },
+    { "t": 28.8, "label": "body" },
+    { "t": 36, "label": "lift" },
+    { "t": 76.8, "label": "pullback" },
+    { "t": 84, "label": "tail" }
+  ],
+  "residualMs": { "rms": 0, "max": 0, "drift_15s_window_max": 0, "matched": 0, "of": 0, "lattice_s": 0.3, "gate_ms": 35 }
+}
