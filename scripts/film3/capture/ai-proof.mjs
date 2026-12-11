@@ -272,6 +272,9 @@ try {
     fs.rmSync(dir, { recursive: true, force: true });
     const res = await take(browser, server.url, dir, name);
     const { meta, relay, marks, seconds } = res;
+    // The clip's own metadata in the store's format (<path>.json beside <path>/NNNNN.jpg): film 3's
+    // stage reads it (fps, frames, events, the take's `marks` = the frame numbers of its moments).
+    fs.writeFileSync(`${dir}.json`, `${JSON.stringify({ ...meta, marks }, null, 1)}\n`);
     log(`${name}: ${meta.frames} frames (${meta.duration}s) in ${seconds.toFixed(0)}s = ${(seconds / meta.frames).toFixed(2)} s/frame`);
     log(`  marks ${JSON.stringify(marks)}`);
     log(`  AI calls ${relay.generates.length} ${JSON.stringify(relay.generates)}; leaks ${relay.leaks.length}; other ${relay.other.length}; page errors ${relay.errors.length}`);
