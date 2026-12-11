@@ -28,8 +28,10 @@ export interface ChatSettings {
   language: LanguageMode;
   /** What a new request writes (k-0827); absent = MC, as every chat saved before. */
   kind?: ChatKind;
-  /** LQ: the total asked for; absent = Any (the AI chooses 8–12). */
+  /** LQ: the total asked for; absent = Any (u-28of: the picked references' size, else what the request needs). */
   marks?: number;
+  /** LQ: the number of parts asked for; absent = Any. */
+  parts?: number;
 }
 
 /** A long question the teacher picked to write like (k-0827, u-nv71). */
@@ -57,6 +59,8 @@ export interface LongChatDraft {
   keyPoints: string[];
   /** The total asked for; absent = Any. */
   marks?: number;
+  /** The number of parts asked for; absent = Any. */
+  parts?: number;
   sides: Side[];
   /** The real long questions it was written like (their labels). */
   examples: string[];

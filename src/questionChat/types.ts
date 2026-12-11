@@ -1,6 +1,7 @@
 import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
 import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
+import type { DraftSize } from '@/lqDraft/size';
 import type { Side } from '@/model/textSlots';
 import type { MarkChange } from '@/rewrite/marks';
 import type { RewriteChange, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
@@ -105,6 +106,9 @@ export interface ReferenceText {
    * reference of the other kind for its concept and context, not its shape. Absent = 'mc'.
    */
   kind?: 'mc' | 'lq';
+  /** A long question's total and parts (a question with no parts is one), sent with it (u-28of). */
+  marks?: number;
+  parts?: number;
   /** Its words in the paper's languages (a language it lacks is left out). */
   text: Partial<Record<Side, string>>;
 }
@@ -123,6 +127,11 @@ export interface DraftBrief {
   marks?: number;
   /** A long question's number of parts; absent = the AI's choice. */
   parts?: number;
+  /**
+   * u-28of: with ⚙ on Any, the size of the long questions the teacher picked (a range such as
+   * 2–3 marks, one part); `marks` / `parts` win where set.
+   */
+  size?: DraftSize;
   /** Questions to follow (style and idea, never copied). */
   references: ReferenceText[];
 }

@@ -1,7 +1,7 @@
 import { aiErrorInfo } from '@/ai/errors';
 import { groundAll, groundingTally } from '@/ai/grounding';
 import type { AiErrorInfo, GroundLabels } from '@/ai/types';
-import { draftLongQuestion, findExamples, type LqBank, type LqDraftDeps, type LqDraftOutcome, type LqDraftRequest, type LqExample, type OwnPapers } from '@/lqDraft';
+import { draftLongQuestion, findExamples, type LqBank, type LqDraftDeps, type LqDraftOutcome, type LqDraftRequest, type LqExample, type MarksTarget, type OwnPapers } from '@/lqDraft';
 import { usePastPaperBank } from '@/pastpapers/bank';
 import type { CorpusIndex } from '@/questionStudio/nearCopy';
 import { pickKeyPoints } from '@/questionStudio/pick';
@@ -21,7 +21,7 @@ import type { KeyPick } from './engine';
 export interface LongEngine {
   resolve(): Promise<{ ok: true; deps: LqDraftDeps } | { ok: false; error: AiErrorInfo }>;
   pick(text: string, deps: LqDraftDeps, signal: AbortSignal): Promise<{ ok: true; picks: KeyPick[] } | { ok: false; error: AiErrorInfo }>;
-  examples(keyPoints: string[], marks: number | undefined, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
+  examples(keyPoints: string[], marks: MarksTarget, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
   write(request: LqDraftRequest, deps: LqDraftDeps, signal: AbortSignal): Promise<{ out: LqDraftOutcome; grounded: number }>;
 }
 

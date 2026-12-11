@@ -6,6 +6,8 @@ import { PAPER_NAME } from '@/generate/prompt';
 import { recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
+import { draftSize } from '@/lqDraft/size';
+import type { MarksTarget } from '@/lqDraft/examples';
 import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
 import type { Question, Worksheet } from '@/model/types';
@@ -168,7 +170,7 @@ export function pastOf(session: ChatSession, key: string): PastSession {
 export interface QuestionChatEnv {
   resolve(): Promise<{ ok: true; deps: ChatDeps } | { ok: false; error: AiErrorInfo }>;
   /** Real long questions on these key points (k-0797's finder: the Past paper bank's and the teacher's own), never `exclude`. */
-  examples?(keyPoints: string[], marks: number | undefined, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
+  examples?(keyPoints: string[], marks: MarksTarget, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
 }
 
 export const liveQuestionChatEnv: QuestionChatEnv = {
@@ -353,6 +355,14 @@ interface Store {
   close(): void;
 }
 
+/** u-28of: with ⚙'s total or parts on Any, the size of the long questions the teacher picked (never the finder's). */
+function sizeOfPicked(panel: PanelBrief, longRefs: readonly LqExample[]): Pick<DraftBrief, 'size'> {
+  if (!longRefs.length || (panel.marks && panel.parts)) return {};
+  const { marks, parts } = draftSize('', {}, longRefs);
+  const size = { ...(marks && !panel.marks ? { marks } : {}), ...(parts && !panel.parts ? { parts } : {}) };
+  return Object.keys(size).length ? { size } : {};
+}
+
 /**
  * The settings as the request takes them: the key point named, the references as words, and
  * for a long question with a key point, real long questions on it (k-0797's finder; none when
@@ -367,7 +377,7 @@ async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksh
     try {
       // A long question the teacher picked is not found again.
       const exclude = new Set([`mine:${ws.id}/${question.questionId}`, ...picked.filter(isLongRef).map((ref) => ref.id)]);
-      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude });
+      const found = await env.examples([panel.keyPoint], panel.marks ?? sizeOfPicked(panel, picked.filter(isLongRef)).size?.marks, { signal, exclude });
       for (const example of found) {
         references.push(referenceOfExample(example, sides));
         followed.push(example.label);
@@ -383,6 +393,7 @@ async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksh
     ...(panel.keyPoint ? { keyPoint: keyPointLine(panel.keyPoint, sides[0] ?? 'en') } : {}),
     ...(!question.mc && panel.marks ? { marks: panel.marks } : {}),
     ...(!question.mc && panel.parts ? { parts: panel.parts } : {}),
+    ...(!question.mc ? sizeOfPicked(panel, picked.filter(isLongRef)) : {}),
   };
   return { brief, followed };
 }

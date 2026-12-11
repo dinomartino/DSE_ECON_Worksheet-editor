@@ -20,6 +20,8 @@ function noteText(note: DraftNote, m: M): string {
   switch (note.code) {
     case 'total':
       return `${m.noteTotal}: ${note.detail}`;
+    case 'parts':
+      return `${m.noteParts}: ${note.detail}`;
     case 'scheme':
       return `${m.noteScheme(note.where ?? '')} (${note.detail.replace(/^[^:]*: /, '')})`;
     case 'noScheme':

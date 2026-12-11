@@ -12,6 +12,7 @@ import type { BiDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import type { StructuredQuestion } from '@/model/types';
+import type { DraftSize } from './size';
 
 export type { BiDraft };
 
@@ -78,8 +79,18 @@ export interface LqExample {
 export interface LqDraftRequest {
   /** What the teacher typed. */
   text: string;
-  /** The total the question should carry; undefined = the model chooses (8–12). */
+  /** The total ⚙ is set to; undefined = Any. */
   marks?: number;
+  /** The number of parts ⚙ is set to; undefined = Any. */
+  parts?: number;
+  /**
+   * The size to write (u-28of, `./size.ts:draftSize`): the teacher's typed words, else ⚙, else
+   * the shape of the long questions they picked. Absent: `marks` and `parts` exactly, and with
+   * those on Any the model fits the request (never a fixed 8–12).
+   */
+  size?: DraftSize;
+  /** How many of `examples`, from the first, the teacher picked (the rest are the finder's). */
+  picked?: number;
   /** The EDB key point(s), main first (from the AI's pick or the teacher's change). */
   keyPoints: string[];
   /** The sides the paper prints: the model writes exactly these. */
@@ -104,7 +115,7 @@ export interface LqDraftDeps {
 
 /** One finding the teacher should read before adding the question. Never hides the draft (k-0531). */
 export interface DraftNote {
-  code: 'total' | 'scheme' | 'noScheme' | 'term' | 'nearCopy' | 'empty' | 'levels';
+  code: 'total' | 'parts' | 'scheme' | 'noScheme' | 'term' | 'nearCopy' | 'empty' | 'levels';
   /** `(b)(ii)` when it is about one part. */
   where?: string;
   /** Plain words in English (the dialog shows its own catalogue text by code; this is the detail). */
@@ -123,10 +134,13 @@ export type LqDraftOutcome =
   | { ok: false; error: AiErrorInfo }
   | { ok: false; fails: string[]; model: string };
 
-/** Totals the teacher may ask for; undefined = Any. HKDSE Paper 2 Section A runs 4–8, Section B 8–12. */
-export const MARK_CHOICES = [6, 8, 10, 12] as const;
-/** What "Any" asks of the model. */
-export const ANY_MARKS = { min: 8, max: 12 } as const;
+/**
+ * Totals the teacher may ask for; undefined = Any (u-28of: Any is the request's own size, or
+ * the picked references'). A short LQ of 2–4 marks is common, Section B runs 8–12.
+ */
+export const MARK_CHOICES = [2, 3, 4, 6, 8, 10, 12] as const;
+/** Numbers of parts the teacher may ask for; undefined = Any. One part = the task under the stem, no (a). */
+export const PART_CHOICES = [1, 2, 3, 4] as const;
 /** The most bank examples sent, and of the teacher's own. */
 export const MAX_BANK_EXAMPLES = 3;
 export const MAX_MINE_EXAMPLES = 2;

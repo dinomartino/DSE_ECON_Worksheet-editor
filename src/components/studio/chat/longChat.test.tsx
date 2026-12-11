@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { aiErrorInfo } from '@/ai/errors';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
-import { LQ_DRAFT_TASK_MARKER } from '@/lqDraft';
+import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES } from '@/lqDraft';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { EXAMPLE } from '@/questionStudio/fixtures';
 import type { StructuredQuestion } from '@/model/types';
@@ -474,5 +474,92 @@ describe('LQ in the ✦ Write chat: saved chats', () => {
     const old = readChat({ ...saved, settings: { count: 1, level: 'same', language: 'en' }, longDrafts: undefined, longRefs: undefined })!;
     expect(old.settings.kind).toBeUndefined();
     expect(old.longDrafts).toBeUndefined();
+  });
+});
+
+describe('LQ size (u-28of): Any follows the references, ⚙ total and parts, typed words win', () => {
+  const bankLq = () => (manifest.lq ? parseTopic(JSON.parse(pack[manifest.lq.topics[0].file]), manifest.lq.topics[0])!.items[0] : undefined)!;
+  /** A teacher's short LQ: the stem alone (no parts), `marks` in all, as the user's references were. */
+  const shortLq = (marks: number, n: number) => ({
+    id: `mine:paper/s${n}`,
+    from: 'mine' as const,
+    label: `Short Q${n}`,
+    question: { ...(bankLq().question as StructuredQuestion), parts: [], marks },
+    marks,
+  });
+  const SHORT = JSON.stringify({
+    stem: { en: 'The government sets a maximum rent for flats.', zh: '' },
+    parts: [{ text: { en: 'Explain one effect on the quantity of flats rented.', zh: '' }, marks: 3, scheme: scheme(point('Price below equilibrium', 1), point('Quantity supplied falls', 2)), subParts: [] }],
+  });
+  const writeOf = (client: { requests: CompletionRequest[] }, i = 0) => client.requests.filter((r) => r.system.includes(LQ_DRAFT_TASK_MARKER))[i];
+  const payloadOf = (client: { requests: CompletionRequest[] }, i = 0) => JSON.parse(writeOf(client, i).turns[0].content);
+
+  it('references of 2–3 marks with the stem alone and total Any → a short request: 2–3 marks, one part, the picks marked; Try again keeps it', async () => {
+    const { client } = setup([PICK, SHORT, SHORT]);
+    expect(chat().settings.marks).toBeUndefined();
+    store().addLongReference(shortLq(2, 1));
+    store().addLongReference(shortLq(3, 2));
+    await store().send('Rent control');
+    const payload = payloadOf(client);
+    expect(payload.totalMarks).toBe('2–3');
+    expect(payload.numberOfParts).toBe(1);
+    expect(payload.examples.slice(0, 2)).toEqual([expect.objectContaining({ picked: true, marks: 2, parts: 1 }), expect.objectContaining({ picked: true, marks: 3, parts: 1 })]);
+    expect(payload.examples.slice(2).every((e: { picked?: boolean }) => e.picked === undefined)).toBe(true);
+    expect(writeOf(client).system).toContain('Those with "picked": true are the ones the teacher chose to follow: copy their shape too');
+    // A 3-mark, one-part reply sits inside the asked size: no note.
+    expect(longDraft().notes).toEqual([]);
+    await store().tryAgainLong(longDraft().id);
+    expect(payloadOf(client, 1)).toMatchObject({ totalMarks: '2–3', numberOfParts: 1 });
+    expect(payloadOf(client, 1).examples.filter((e: { picked?: boolean }) => e.picked)).toHaveLength(2);
+  });
+
+  it('a one-part draft goes in as the task under the stem: no (a), its marks and scheme on the question', async () => {
+    setup([PICK, SHORT]);
+    store().addLongReference(shortLq(3, 1));
+    await store().send('Rent control');
+    expect(card()).not.toContain('(a)');
+    const result = acceptDrafts([longDraft().id]);
+    if (!result.ok) throw new Error('not added');
+    const added = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === result.ids[0]) as StructuredQuestion;
+    expect(added.parts).toEqual([]);
+    expect(added.marks).toBe(3);
+    expect(added.scheme).toBeDefined();
+    expect(JSON.stringify(added.blocks)).toContain('Explain one effect on the quantity of flats rented.');
+  });
+
+  it('no references and Any: no size at all (never 8–12 or 10 marks); the finder ranks without marks', async () => {
+    const { client } = setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    expect(payloadOf(client)).toMatchObject({ totalMarks: 'any', numberOfParts: 'any' });
+  });
+
+  it('⚙ total and parts reach the engine and are checked; a draft of another size gets a note, never hidden', async () => {
+    const { client } = setup([PICK, DRAFT()]);
+    store().setSettings({ marks: 4, parts: 1 });
+    await store().send('Gains from trade');
+    expect(payloadOf(client)).toMatchObject({ totalMarks: 4, numberOfParts: 1 });
+    expect(longDraft()).toMatchObject({ marks: 4, parts: 1 });
+    // DRAFT() is two parts and 5 marks: both differ from what was asked.
+    expect(longDraft().notes.map((n) => n.code).sort()).toEqual(['parts', 'total']);
+    expect(card()).toContain('data-long-note="parts"');
+  });
+
+  it('typed words win over ⚙ and the references: "one part, 3 marks"', async () => {
+    const { client } = setup([PICK, SHORT]);
+    store().setSettings({ marks: 8, parts: 3 });
+    store().addLongReference(shortLq(2, 1));
+    await store().send('Rent control, one part, 3 marks');
+    expect(payloadOf(client)).toMatchObject({ totalMarks: 3, numberOfParts: 1 });
+  });
+
+  it('⚙ offers short totals (2, 3, 4) and Parts Any / 1–4; the summary names them; a saved chat keeps parts', () => {
+    setup([]);
+    // The ⚙ panel opens on a tap (scripts/one-chat-verify.mjs taps it); its choices come from these lists.
+    expect([...MARK_CHOICES]).toEqual([2, 3, 4, 6, 8, 10, 12]);
+    expect([...PART_CHOICES]).toEqual([1, 2, 3, 4]);
+    store().setSettings({ marks: 3, parts: 1 });
+    expect(composer()).toContain('LQ · 3 marks · 1 part');
+    const back = readChat(JSON.parse(JSON.stringify(chat())))!;
+    expect(back.settings).toMatchObject({ kind: 'lq', marks: 3, parts: 1 });
   });
 });

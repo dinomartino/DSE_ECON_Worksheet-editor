@@ -83,7 +83,7 @@ export function readChat(x: unknown): Chat | undefined {
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
     ...(conceptOf(x.concept) ? { concept: conceptOf(x.concept) } : {}),
-    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}) },
+    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}) },
     lastText: isStr(x.lastText) ? x.lastText : '',
     ...(isStr(x.paper) && x.paper ? { paper: x.paper } : {}),
     ...longPartsOf(x),

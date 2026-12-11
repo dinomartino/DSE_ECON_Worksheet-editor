@@ -6,6 +6,7 @@ import { computeNumbering } from '@/model/numbering';
 import type { PastPaperItem, SearchRow, TopicEntry } from '@/pastpapers/pack';
 import { sourceKey, sourceLabel } from '@/pastpapers/pack';
 import { MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, type LqExample } from './types';
+import { distance, type SizeRange } from './size';
 
 /**
  * The model questions for a long-question draft (k-0797): real long questions on the key point,
@@ -51,18 +52,23 @@ export function topicFit(codes: readonly string[] | undefined, keyPoints: readon
   return codes.some((code) => sections.has(section(code))) ? 1 : 0;
 }
 
-/** The marks asked for, or the middle of "Any". */
-const targetOf = (marks: number | undefined) => marks ?? 10;
+/** The marks a search aims at: one total, a range (the teacher's references'), or none (Any). */
+export type MarksTarget = number | SizeRange | undefined;
+const rangeOfTarget = (marks: MarksTarget): SizeRange | undefined => (typeof marks === 'number' ? { min: marks, max: marks } : marks);
 
-/** A bank row's rank: topic first, then marks close to the target, no pictures, HKDSE, whole. Higher is better. */
-export function rowScore(row: SearchRow, fit: number, marks: number | undefined): number {
+/**
+ * A bank row's rank: topic first, then marks close to the target, no pictures, HKDSE, whole.
+ * Higher is better. With no target (Any, u-28of) marks do not count: Any is not 10 marks.
+ */
+export function rowScore(row: SearchRow, fit: number, marks: MarksTarget): number {
   if (fit === 0) return 0;
-  const off = row.marks !== undefined ? Math.abs(row.marks - targetOf(marks)) : 6;
+  const target = rangeOfTarget(marks);
+  const off = !target ? 0 : row.marks !== undefined ? distance(row.marks, target) : 6;
   return fit * 10 - off - (row.pictures > 0 ? 4 : 0) + (row.source.exam === 'HKDSE' ? 1.5 : 0) + (row.source.parts ? 0 : 1);
 }
 
 /** The bank rows worth loading, best first, one per question (by tag), at most `limit`. */
-export function chooseBankRows(rows: readonly SearchRow[], topics: readonly TopicEntry[], keyPoints: readonly string[], marks: number | undefined, limit: number): SearchRow[] {
+export function chooseBankRows(rows: readonly SearchRow[], topics: readonly TopicEntry[], keyPoints: readonly string[], marks: MarksTarget, limit: number): SearchRow[] {
   const fitOf = new Map(topics.map((t) => [t.id, topicFit(t.syllabus, keyPoints)]));
   const scored = rows
     .map((row) => ({ row, score: rowScore(row, fitOf.get(row.topicId) ?? 0, marks) }))
@@ -85,7 +91,7 @@ export function usableModel(question: StructuredQuestion): boolean {
   return question.parts.length > 0 && leaves > 0 && schemedLeaves(question) * 2 >= leaves;
 }
 
-export async function bankExamples(bank: LqBank, keyPoints: readonly string[], marks: number | undefined, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
+export async function bankExamples(bank: LqBank, keyPoints: readonly string[], marks: MarksTarget, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
   try {
     await bank.open();
   } catch {
@@ -154,7 +160,7 @@ export async function ownExamples(own: OwnPapers, keyPoints: readonly string[], 
 }
 
 /** Both kinds, the bank's first; either may come back empty (no bank, no own long questions). */
-export async function findExamples(sources: { bank: LqBank; own: OwnPapers }, keyPoints: readonly string[], marks: number | undefined, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
+export async function findExamples(sources: { bank: LqBank; own: OwnPapers }, keyPoints: readonly string[], marks: MarksTarget, opts: { signal?: AbortSignal; exclude?: ReadonlySet<string> } = {}): Promise<LqExample[]> {
   const [bank, mine] = await Promise.all([bankExamples(sources.bank, keyPoints, marks, opts), ownExamples(sources.own, keyPoints, opts)]);
   return [...bank, ...mine];
 }

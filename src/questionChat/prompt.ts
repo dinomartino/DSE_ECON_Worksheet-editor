@@ -4,6 +4,7 @@ import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import { isRichTextEmpty, plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
+import { exactly, rangeText, type SizeRange } from '@/lqDraft/size';
 import { codecKey, glossaryLines, type Codecs } from '@/rewrite/prompt';
 import { marksOf } from '@/rewrite/marks';
 import type { RewriteQuestion } from '@/rewrite/types';
@@ -23,7 +24,7 @@ import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types'
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c3';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c4';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -64,10 +65,10 @@ export const DRAFT_RULES = [
   '2. "notes", when present, are the words the teacher has already put in the question: build on them.',
   '3. "figures" is how many pictures, tables or diagrams the question already has; they stay where they are, after the stem. "table" lines are a table in it (cells split by "|"). Write the question so it fits them, and never describe a picture you cannot see.',
   '4. "draft", when present, is the version you proposed last, which the teacher has not accepted. A message usually refines it: start from it and keep what the message does not ask to change.',
-  '5. "marks", when present, is the usual total for a long question on this paper; follow the teacher when they ask for other marks or another number of parts.',
+  '5. "marks", when present, is the usual total for a long question on this paper, a guide only: a short task needs fewer marks and parts, and one part is the whole task under the stem. Follow the teacher when they ask for other marks or another number of parts.',
   '6. "**bold**" is the only markup, for a word the student must not miss (**NOT**, **TWO**). Pitch the question at HKDSE (S4–S6).',
   '7. When the message cannot be done as asked (another type of question, say), write the closest question you can and say so in "summary".',
-  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. "references" are questions the teacher picked, each with its "kind": "mc" (stem, options and key) or "lq" (a long question with its parts, marks and marking scheme). One of this question\'s own kind shows the idea to test and the style and shape to follow; one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape. Never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
+  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. Either may be a range such as "2–3": the size of the long questions the teacher picked, to stay within (it wins over rule 5). "references" are questions the teacher picked, each with its "kind": "mc" (stem, options and key) or "lq" (a long question with its parts, marks and marking scheme). One of this question\'s own kind shows the idea to test and the style and shape to follow; one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape. Never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
   ...SHARED_RULES.map((rule, i) => `${i + 9}. ${rule}`),
 ].join('\n');
 
@@ -260,15 +261,20 @@ export interface DraftSetting {
   brief?: DraftBrief;
 }
 
+/** A size as sent: one number, or "2–3". */
+const sizeValue = (range: SizeRange | undefined): number | string | undefined => (range ? (exactly(range) ?? rangeText(range)) : undefined);
+
 /** The brief as sent: only what says something (a "same"/"any" choice is left out). */
 export function briefPayload(brief: DraftBrief, mc: boolean) {
   return {
     ...(brief.keyPoint ? { keyPoint: brief.keyPoint } : {}),
     ...(brief.level !== 'same' ? { level: brief.level } : {}),
     ...(mc && brief.form !== 'any' ? { form: brief.form } : {}),
-    ...(!mc && brief.marks ? { marks: brief.marks } : {}),
-    ...(!mc && brief.parts ? { parts: brief.parts } : {}),
-    ...(brief.references.length ? { references: brief.references.map((r) => ({ label: r.label, kind: r.kind ?? 'mc', ...r.text })) } : {}),
+    ...(!mc && (brief.marks || brief.size?.marks) ? { marks: brief.marks ?? sizeValue(brief.size?.marks) } : {}),
+    ...(!mc && (brief.parts || brief.size?.parts) ? { parts: brief.parts ?? sizeValue(brief.size?.parts) } : {}),
+    ...(brief.references.length
+      ? { references: brief.references.map((r) => ({ label: r.label, kind: r.kind ?? 'mc', ...(r.marks ? { marks: r.marks } : {}), ...(r.parts ? { parts: r.parts } : {}), ...r.text })) }
+      : {}),
   };
 }
 
@@ -283,7 +289,7 @@ export function buildDraftPayload(cq: ChatQuestion, ask: ChatAsk, setting: Draft
     type: cq.mc ? 'mc' : 'long',
     paper: setting.paper,
     languages: cq.paperSides,
-    ...(!cq.mc && setting.marks && !setting.brief?.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
+    ...(!cq.mc && setting.marks && !setting.brief?.marks && !setting.brief?.size?.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
     ...(notes.length ? { notes } : {}),
     ...(cq.figures ? { figures: cq.figures } : {}),
     ...(Object.keys(table).length ? { table } : {}),

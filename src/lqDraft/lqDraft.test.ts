@@ -12,9 +12,9 @@ import { buildCorpusIndex } from '@/questionStudio/nearCopy';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
-import { draftQuestion, draftBuild } from './build';
+import { draftBuild, draftParts, draftQuestion } from './build';
 import { lqDraftJob } from './estimate';
-import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, topicFit, type LqBank, type OwnPapers } from './examples';
+import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, rowScore, topicFit, type LqBank, type OwnPapers } from './examples';
 import { questionText, schemeText } from './exampleText';
 import { LQ_DRAFT_SCHEMA, LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
 import { draftLongQuestion } from './run';
@@ -438,10 +438,13 @@ describe('one request writes the question', () => {
     expect(payload.previous).toBeUndefined();
   });
 
-  it('Any asks for 8–12; Try again sends the last try', () => {
+  it('Any with nothing picked asks for no size, so the model fits the request (u-28of: not 8–12); Try again sends the last try', () => {
     const req = buildDraftRequest(request({ marks: undefined, previous: goodReply() }), null, preset, signal());
     const payload = JSON.parse(req.turns[0].content);
-    expect(payload.totalMarks).toBe('8–12');
+    expect(payload.totalMarks).toBe('any');
+    expect(payload.numberOfParts).toBe('any');
+    expect(req.system).toContain('With "any", choose what the request needs');
+    expect(req.system).not.toContain('2 to 5 parts');
     expect(payload.previous.parts).toHaveLength(3);
   });
 
@@ -481,5 +484,64 @@ describe('one request writes the question', () => {
   it('the estimate grows with the languages written', () => {
     expect(lqDraftJob(2).outputTokens).toBeGreaterThan(lqDraftJob(1).outputTokens);
     expect(lqDraftJob(1).feature).toBe('studio.write');
+  });
+});
+
+describe('LQ size (u-28of)', () => {
+  const row = (marks: number) => ({ ...manifest.lq!.search![0], marks, pictures: 0 });
+
+  it('ranking: Any (no target) leaves marks out, so Any is not 10 marks; a range from the references prefers questions inside it', () => {
+    expect(rowScore(row(12), 1, undefined)).toBe(rowScore(row(3), 1, undefined));
+    expect(rowScore(row(10), 1, undefined)).toBe(rowScore(row(2), 1, undefined));
+    expect(rowScore(row(3), 1, { min: 2, max: 3 })).toBeGreaterThan(rowScore(row(10), 1, { min: 2, max: 3 }));
+    expect(rowScore(row(2), 1, { min: 2, max: 3 })).toBe(rowScore(row(3), 1, { min: 2, max: 3 }));
+    // A number still works as before: closest first.
+    expect(rowScore(row(8), 1, 8)).toBeGreaterThan(rowScore(row(12), 1, 8));
+  });
+
+  it('a draft outside the asked size gets notes (total, parts), never hidden; Any alone checks nothing', () => {
+    const asked = checkDraft(goodReply(), { sides: ['en'], size: { marks: { min: 2, max: 3 }, parts: { min: 1, max: 1 } }, glossary: null, corpus: null });
+    expect(asked.notes.filter((n) => n.code === 'total' || n.code === 'parts')).toEqual([
+      { code: 'total', detail: 'Totals 9 marks (asked for 2–3)' },
+      { code: 'parts', detail: '3 parts (asked for 1)' },
+    ]);
+    const any = checkDraft(goodReply(), { sides: ['en'], glossary: null, corpus: null });
+    expect(any.notes.filter((n) => n.code === 'total' || n.code === 'parts')).toEqual([]);
+  });
+
+  it('the request: the teacher\'s picks marked and sized, ⚙ parts sent exactly; the system prompt drops "2 to 5 parts"', () => {
+    const shortQ = { ...createStructuredQuestion(), blocks: [createParagraphBlock(bi('Explain one effect of a rent ceiling.', ''))], parts: [], marks: 2 } as StructuredQuestion;
+    const mine: LqExample = { id: 'mine:d/q1', from: 'mine', label: 'Mine', question: shortQ, marks: 2 };
+    const found: LqExample = { id: 'DSE2091/P2/Q7', from: 'bank', label: 'x', question: { ...shortQ, parts: [createPart(), createPart()] } as StructuredQuestion, marks: 8 };
+    const req = buildDraftRequest(request({ marks: undefined, parts: 1, picked: 1, examples: [mine, found], size: { marks: { min: 2, max: 2 }, parts: { min: 1, max: 1 } } }), null, preset, signal());
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload).toMatchObject({ totalMarks: 2, numberOfParts: 1 });
+    expect(payload.examples[0]).toMatchObject({ picked: true, marks: 2, parts: 1 });
+    expect(payload.examples[1].picked).toBeUndefined();
+    expect(payload.examples[1].parts).toBe(2);
+    expect(req.system).toContain('One part is the whole task, printed under the stem without a letter');
+    expect(req.system).toContain('Never stretch a short request into a long question');
+  });
+
+  it('a one-part draft is built as the task under the stem: no parts, its marks, scheme and writing room on the question', () => {
+    const one: LqDraft = { stem: { en: 'A rent ceiling is set.', zh: '' }, parts: [{ ...goodReply().parts[2], subParts: [] }] };
+    const q = draftQuestion(one, { keyPoint: 'C.ped', answerSpace: true });
+    expect(q.parts).toEqual([]);
+    expect(q.marks).toBe(4);
+    expect(questionMarks(q)).toBe(4);
+    expect(q.scheme).toBeDefined();
+    expect(q.answerSpace).toBeGreaterThan(0);
+    expect(q.blocks.map((b) => (b.kind === 'paragraph' ? plain(b.text.en) : ''))).toEqual(['A rent ceiling is set.', 'With the aid of a diagram, explain the effect of a fare rise on the quantity of rides.']);
+    expect(q).toMatchObject({ tags: ['C.ped'], aiMade: true });
+    // Two parts or one with sub-parts keep their letters.
+    expect(draftQuestion(goodReply(), { answerSpace: false }).parts).toHaveLength(3);
+  });
+
+  it('a part list built on its own keeps a lone part as a part (DRQ\'s parts after the essay)', () => {
+    const parts = draftParts([{ ...goodReply().parts[2], subParts: [] }], { answerSpace: true });
+    expect(parts).toHaveLength(1);
+    expect(parts[0].marks).toBe(4);
+    expect(parts[0].scheme).toBeDefined();
+    expect(parts[0].answerSpace).toBeGreaterThan(0);
   });
 });
