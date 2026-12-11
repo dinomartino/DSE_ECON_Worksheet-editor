@@ -101,8 +101,8 @@ describe.each<{
   { name: 'a classroom worksheet of MC questions', documentType: 'classroom', make: mcq, cardShowsBody: true },
   { name: 'a booklet', documentType: 'lqMock', make: structured, cardShowsBody: false },
 ])('a question that starts a new page on $name', ({ documentType, make, cardShowsBody }) => {
-  const asked = paper([make('a'), make('b', { startOnNewPage: true }), make('c')], documentType, { examGapLines: LINES });
-  const unasked = paper([make('a'), make('b'), make('c')], documentType, { examGapLines: LINES });
+  const asked = paper([make('a'), make('b', { startOnNewPage: true }), make('c')], documentType, { examGapLines: LINES, longGapLines: LINES });
+  const unasked = paper([make('a'), make('b'), make('c')], documentType, { examGapLines: LINES, longGapLines: LINES });
 
   it('opens a sheet at that question in the paginator, and nowhere else', () => {
     expect(startsOf(asked)).toEqual([{ key: 'b', node: 0 }]);

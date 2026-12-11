@@ -130,15 +130,28 @@ describe.each(SHAPES)('between questions on a $name', ({ shape, make }) => {
     for (const lines of [2, 4, 6]) {
       const w = paper(make(), [mcq('a'), mcq('b')], { examGapLines: lines });
       expect(gapOfItem(w, 1), `MC, ${lines} lines`).toBe(lines);
-      const long = paper(make(), [structured('a'), structured('b')], { examGapLines: lines });
+      const long = paper(make(), [structured('a'), structured('b')], { longGapLines: lines });
       expect(gapOfItem(long, 1), `structured, ${lines} lines`).toBe(lines);
+    }
+  });
+
+  // k-0835 (u-sgko): the MC number and the long-question number are two, and neither moves
+  // the other's kind.
+  it('keeps long questions at one line when only the MC number is set, and MC where it was when only the long one is', () => {
+    for (const lines of [2, 4, 6]) {
+      const long = paper(make(), [structured('a'), structured('b')], { examGapLines: lines });
+      expect(gapOfItem(long, 1), `structured under MC ${lines}`).toBe(1);
+      const mc = paper(make(), [mcq('a'), mcq('b')], { longGapLines: lines });
+      expect(gapOfItem(mc, 1), `MC under long ${lines}`).toBe(paper1 ? 3 : 1);
+      const both = paper(make(), [mcq('a'), mcq('b'), structured('c'), structured('d')], { examGapLines: lines, longGapLines: 2 });
+      expect([gapOfItem(both, 1), gapOfItem(both, 3)], `both ${lines}`).toEqual([lines, 2]);
     }
   });
 
   it('lets one question state its own gap over the paper’s', () => {
     const w = paper(make(), [mcq('a'), { ...mcq('b'), gapBefore: 2 }, mcq('c')], { examGapLines: 5 });
     expect([gapOfItem(w, 1), gapOfItem(w, 2)]).toEqual([2, 5]);
-    const long = paper(make(), [structured('a'), { ...structured('b'), gapBefore: 7 }], { examGapLines: 2 });
+    const long = paper(make(), [structured('a'), { ...structured('b'), gapBefore: 7 }], { longGapLines: 2 });
     expect(gapOfItem(long, 1)).toBe(7);
   });
 
@@ -177,13 +190,15 @@ describe.each(SHAPES)('between questions on a $name', ({ shape, make }) => {
     const none = renderWorksheet(paper(make(), items), EN);
     const one = renderWorksheet(paper(make(), items, { examGapLines: 1 }), EN);
     expect(JSON.stringify(one.items)).toBe(JSON.stringify(none.items));
+    const oneLong = renderWorksheet(paper(make(), items, { longGapLines: 1 }), EN);
+    expect(JSON.stringify(oneLong.items)).toBe(JSON.stringify(none.items));
   });
 
   it('counts a line the question above already spent, as every gap does', () => {
     const ended = structured('a', {
       parts: [{ id: 'p', blocks: [{ id: 'pb', kind: 'paragraph', text: { en: rt('part a\n'), zh: [] } }], marks: 2 }],
     });
-    const rendered = renderWorksheet(paper(make(), [ended, structured('b')], { examGapLines: 4 }), EN);
+    const rendered = renderWorksheet(paper(make(), [ended, structured('b')], { longGapLines: 4 }), EN);
     expect(endsInBlankLine(rendered.questions[0].nodes)).toBe(true);
     // The break prints its own line; the boundary owes the other three.
     expect(gapAbove(rendered.questions[1].nodes)).toBe(3);
@@ -213,6 +228,15 @@ describe('the lead-in above a source', () => {
     for (const { name, make } of SHAPES) {
       const w = paper(make(), [mcq('a'), stimulus(), mcq('b'), mcq('c')], { examGapLines: 4 });
       expect(gapOfItem(w, 1), name).toBe(4);
+    }
+  });
+
+  it('stands off from a long question above by the long-question number, not the MC one (k-0835)', () => {
+    for (const { name, make } of SHAPES) {
+      const w = paper(make(), [structured('a'), stimulus(), structured('b')], { examGapLines: 4 });
+      expect(gapOfItem(w, 1), `${name}, MC number`).toBe(1);
+      const own = paper(make(), [structured('a'), stimulus(), structured('b')], { longGapLines: 3 });
+      expect(gapOfItem(own, 1), `${name}, long number`).toBe(3);
     }
   });
 

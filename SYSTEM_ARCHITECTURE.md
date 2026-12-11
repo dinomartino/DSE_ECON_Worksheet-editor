@@ -1802,9 +1802,21 @@ Measured off DSE 2021 P1, spelled as blank lines on the same fixed 12pt grid:
   greps). The walker and the panels that offer the numbers read the same module, so the
   page and the control cannot disagree.
 - **The number can be overridden, nearest statement first**: a question's own
-  `gapBefore` beats the document's `Worksheet.examGapLines` (optional, in `KNOWN_KEYS`;
-  Setup → Page → Between questions) beats the type's default. Floored at 1; absent keeps
-  tracking the layer beneath. **Both controls are offered on every paper shape**
+  `gapBefore` beats the document's number for its kind beats the type's default. Floored
+  at 1; absent keeps tracking the layer beneath.
+- **Two paper numbers, one per kind** (k-0835, u-sgko): `Worksheet.examGapLines` (Setup →
+  Page → Between MC questions) spaces every type but a long question;
+  `Worksheet.longGapLines` (Between long questions) spaces a type whose definition says
+  `longQuestion` (structured), absent = one line on every shape, so the next long
+  question starts a line under the answer lines of the one before. `paperGapLines` picks
+  the number; both are optional and in `KNOWN_KEYS`. Before k-0835 `examGapLines` spaced
+  long questions too, so `migrate` copies it into an absent `longGapLines`
+  (`foldLegacyLongGap`) and `serializeWorksheet` writes the pair back so that copy never
+  misreads a save of this build (`storeLongGap`: written only when leaving it out would
+  reload as something else). No schema bump: on disk neither field changes meaning for
+  the build that wrote it, an untouched older file saves byte for byte, and an older build
+  reads the pair as it always read `examGapLines` (its long questions take the MC number:
+  spacing only). Guard: `src/model/longGapCompat.test.ts`. **Both controls are offered on every paper shape**
   (`BetweenQuestionsField`, `SpaceAboveField` in both question panels): a classroom
   worksheet, an LQ worksheet, a booklet and a Paper 1, for MC and structured questions
   alike (`docs/design/format-settings.md` § 9.2).

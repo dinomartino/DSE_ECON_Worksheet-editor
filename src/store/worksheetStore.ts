@@ -442,11 +442,17 @@ interface WorksheetState {
   // --- Page setup, masthead bands, header/footer ------------------------------
   setPageSetup: (patch: Partial<PageSetup>) => void;
   /**
-   * The between-question gap in blank lines, on any paper shape; `undefined` returns to
-   * the shape's default (§ `Worksheet.examGapLines`): the type's own number on a Paper 1,
-   * one line elsewhere.
+   * The gap between two MC questions (any type but a long question) in blank lines, on any
+   * paper shape; `undefined` returns to the shape's default (§ `Worksheet.examGapLines`):
+   * the type's own number on a Paper 1, one line elsewhere.
    */
   setExamGapLines: (lines: number | undefined) => void;
+  /**
+   * The gap between two long questions in a row, in blank lines; `undefined` returns to the
+   * default of one line (§ `Worksheet.longGapLines`). Separate from `setExamGapLines`, so
+   * neither moves the other (k-0835).
+   */
+  setLongGapLines: (lines: number | undefined) => void;
   /** Put a mock-exam cover at the front of the document. One commit, one undo press. */
   applyCover: (options: CoverOptions) => void;
   /** Drop the cover page entirely. */
@@ -1483,6 +1489,16 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const next = { ...draft };
       if (lines === undefined) delete next.examGapLines;
       else next.examGapLines = Math.max(1, Math.round(lines));
+      return next;
+    }),
+
+  setLongGapLines: (lines) =>
+    get().commit((draft) => {
+      // Absent is the one-line default (§ `Worksheet.longGapLines`); the save spells it
+      // when it must (`serializeWorksheet`), so memory never stores the default.
+      const next = { ...draft };
+      if (lines === undefined || Math.round(lines) <= 1) delete next.longGapLines;
+      else next.longGapLines = Math.round(lines);
       return next;
     }),
 

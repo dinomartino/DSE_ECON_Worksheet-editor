@@ -787,6 +787,9 @@ export const structuredType: QuestionTypeDefinition<StructuredQuestion> = {
   displayName: bi('Structured Question', '結構性問題'),
   create: createStructuredQuestion,
   render,
+  // Spaced by Between long questions, one line by default: the next question starts a line
+  // under the answer lines of this one (k-0835).
+  longQuestion: true,
   EditorPanel: StructuredEditorPanel,
   mapTexts,
   mapAnswers,

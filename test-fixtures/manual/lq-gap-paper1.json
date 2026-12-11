@@ -1,0 +1,1054 @@
+{
+  "schemaVersion": 1,
+  "id": "lqp-001",
+  "title": {
+    "en": [],
+    "zh": []
+  },
+  "instructions": {
+    "en": [],
+    "zh": []
+  },
+  "fonts": {
+    "latin": "Times New Roman",
+    "eastAsia": "PMingLiU"
+  },
+  "pageSetup": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "margins": {
+      "top": 1296,
+      "right": 1296,
+      "bottom": 1440,
+      "left": 1296
+    }
+  },
+  "header": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": []
+  },
+  "footer": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": [
+      {
+        "id": "lqp-002",
+        "zones": {
+          "left": [
+            {
+              "kind": "pageNumber",
+              "id": "lqp-003",
+              "pattern": "plain",
+              "prefix": {
+                "en": [
+                  {
+                    "text": "2026-27-ECON 1–"
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "2026-27-ECON 1–"
+                  }
+                ]
+              },
+              "format": {
+                "fontSize": 9
+              }
+            }
+          ],
+          "center": [
+            {
+              "kind": "pageNumber",
+              "id": "lqp-004",
+              "pattern": "plain",
+              "format": {
+                "fontSize": 9
+              }
+            }
+          ],
+          "right": []
+        }
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "lqp-005",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-006",
+          "text": {
+            "en": [
+              {
+                "text": "Which change shifts the demand curve for tea to the right?"
+              }
+            ],
+            "zh": [
+              {
+                "text": "以下哪項會令茶的需求曲線右移？"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-007",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-008",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-009",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-010",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqp-011",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-012",
+          "text": {
+            "en": [
+              {
+                "text": "A fall in the price of a substitute will cause"
+              }
+            ],
+            "zh": [
+              {
+                "text": "代替品價格下跌會導致"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-013",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-014",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-015",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-016",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqp-017",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-018",
+          "text": {
+            "en": [
+              {
+                "text": "The opportunity cost of studying tonight is"
+              }
+            ],
+            "zh": [
+              {
+                "text": "今晚温習的機會成本是"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-019",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-020",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-021",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-022",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqp-023",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-024",
+          "text": {
+            "en": [
+              {
+                "text": "Which of the following is a public good?"
+              }
+            ],
+            "zh": [
+              {
+                "text": "以下哪項屬公共物品？"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-025",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-026",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-027",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-028",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqp-029",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-030",
+          "text": {
+            "en": [
+              {
+                "text": "Price elasticity of demand is high when"
+              }
+            ],
+            "zh": [
+              {
+                "text": "當以下情況出現，需求價格彈性較大："
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-031",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-032",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-033",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-034",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    },
+    {
+      "id": "lqp-035",
+      "type": "mcq",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "lqp-036",
+          "text": {
+            "en": [
+              {
+                "text": "A minimum wage above the market wage leads to"
+              }
+            ],
+            "zh": [
+              {
+                "text": "高於市場工資的最低工資會引致"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 1,
+      "options": [
+        {
+          "id": "lqp-037",
+          "text": {
+            "en": [
+              {
+                "text": "Option A"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-038",
+          "text": {
+            "en": [
+              {
+                "text": "Option B"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項B"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-039",
+          "text": {
+            "en": [
+              {
+                "text": "Option C"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項C"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lqp-040",
+          "text": {
+            "en": [
+              {
+                "text": "Option D"
+              }
+            ],
+            "zh": [
+              {
+                "text": "選項D"
+              }
+            ]
+          }
+        }
+      ],
+      "answerIndex": 0,
+      "correct": "A"
+    }
+  ],
+  "layout": [
+    {
+      "kind": "questionCount",
+      "id": "lqp-041"
+    },
+    {
+      "kind": "text",
+      "id": "lqp-042",
+      "text": {
+        "en": [
+          {
+            "text": "END OF PAPER"
+          }
+        ],
+        "zh": [
+          {
+            "text": "試卷完"
+          }
+        ]
+      },
+      "format": {
+        "bold": true,
+        "align": "center"
+      }
+    }
+  ],
+  "flow": [
+    {
+      "type": "layout",
+      "id": "lqp-041"
+    },
+    {
+      "type": "question",
+      "id": "lqp-005"
+    },
+    {
+      "type": "question",
+      "id": "lqp-011"
+    },
+    {
+      "type": "question",
+      "id": "lqp-017"
+    },
+    {
+      "type": "question",
+      "id": "lqp-023"
+    },
+    {
+      "type": "question",
+      "id": "lqp-029"
+    },
+    {
+      "type": "question",
+      "id": "lqp-035"
+    },
+    {
+      "type": "layout",
+      "id": "lqp-042"
+    }
+  ],
+  "createdAt": "2026-12-11T08:30:00.000Z",
+  "updatedAt": "2026-12-11T08:30:00.000Z",
+  "sectionHeadingSize": 12,
+  "name": "LQ gap: Paper 1",
+  "baseFontSize": 10,
+  "cover": {
+    "cornerLines": [
+      {
+        "id": "lqp-043",
+        "text": {
+          "en": [
+            {
+              "text": "2026-27"
+            }
+          ],
+          "zh": [
+            {
+              "text": "2026-27"
+            }
+          ]
+        },
+        "format": {
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "bold": true,
+          "fontSize": 11
+        }
+      },
+      {
+        "id": "lqp-044",
+        "text": {
+          "en": [
+            {
+              "text": "ECON"
+            }
+          ],
+          "zh": [
+            {
+              "text": "經濟"
+            }
+          ]
+        },
+        "format": {
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "bold": true,
+          "fontSize": 11
+        }
+      },
+      {
+        "id": "lqp-045",
+        "text": {
+          "en": [
+            {
+              "text": "PAPER 1"
+            }
+          ],
+          "zh": [
+            {
+              "text": "卷一"
+            }
+          ]
+        },
+        "format": {
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "fontSize": 10.5,
+          "spaceBefore": 5.75
+        },
+        "gapAfter": 1
+      }
+    ],
+    "cornerRule": true,
+    "headLines": [
+      {
+        "id": "lqp-046",
+        "text": {
+          "en": [
+            {
+              "text": "SCHOOL NAME"
+            }
+          ],
+          "zh": [
+            {
+              "text": "學校名稱"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "fontSize": 11
+        },
+        "gapAfter": 1,
+        "sharedAs": "school"
+      },
+      {
+        "id": "lqp-047",
+        "text": {
+          "en": [
+            {
+              "text": "S.6 MOCK EXAMINATION 2026 – 2027"
+            }
+          ],
+          "zh": [
+            {
+              "text": "2026 – 2027 年度中六模擬考試"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "fontSize": 11
+        },
+        "gapAfter": 2,
+        "sharedAs": "exam"
+      },
+      {
+        "id": "lqp-048",
+        "text": {
+          "en": [
+            {
+              "text": "ECONOMICS   PAPER 1"
+            }
+          ],
+          "zh": [
+            {
+              "text": "經濟  試卷一"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "fontSize": 14,
+          "bold": true
+        }
+      },
+      {
+        "id": "lqp-049",
+        "text": {
+          "en": [
+            {
+              "text": "Multiple-choice Questions"
+            }
+          ],
+          "zh": [
+            {
+              "text": "多項選擇題"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "fontSize": 14,
+          "bold": true
+        },
+        "gapAfter": 1
+      },
+      {
+        "id": "lqp-050",
+        "text": {
+          "en": [
+            {
+              "text": "8:30 am – 9:30 am (1 hour)"
+            }
+          ],
+          "zh": [
+            {
+              "text": "一小時完卷\n（上午八時三十分至九時三十分）"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Times New Roman",
+            "eastAsia": "PMingLiU"
+          }
+        }
+      },
+      {
+        "id": "lqp-051",
+        "text": {
+          "en": [
+            {
+              "text": "This paper must be answered in English"
+            }
+          ],
+          "zh": [
+            {
+              "text": "本試卷必須用中文作答"
+            }
+          ]
+        },
+        "format": {
+          "align": "center",
+          "fonts": {
+            "latin": "Times New Roman",
+            "eastAsia": "PMingLiU"
+          }
+        },
+        "gapAfter": 6
+      }
+    ],
+    "instructionsHeading": {
+      "en": [
+        {
+          "text": "INSTRUCTIONS"
+        }
+      ],
+      "zh": [
+        {
+          "text": "考生須知"
+        }
+      ]
+    },
+    "instructionMarker": "dot",
+    "instructions": [
+      {
+        "id": "lqp-052",
+        "text": {
+          "en": [
+            {
+              "text": "Write your name, class and class number in the spaces provided on this cover."
+            }
+          ],
+          "zh": [
+            {
+              "text": "在封面指定位置填寫姓名、班別及班號。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "lqp-053",
+        "text": {
+          "en": [
+            {
+              "text": "Do not open this question paper until you are told to do so."
+            }
+          ],
+          "zh": [
+            {
+              "text": "未獲監考員指示前，不得翻閱試卷。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "lqp-054",
+        "text": {
+          "en": [
+            {
+              "text": "All questions carry equal marks. Answer "
+            },
+            {
+              "text": "ALL",
+              "bold": true
+            },
+            {
+              "text": " questions."
+            }
+          ],
+          "zh": [
+            {
+              "text": "各題分數相同，全部題目均須作答。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "lqp-055",
+        "text": {
+          "en": [
+            {
+              "text": "Mark your answers on the answer sheet provided, using an HB pencil so that a wrong mark can be erased cleanly."
+            }
+          ],
+          "zh": [
+            {
+              "text": "請用 HB 鉛筆在答題紙上作答，以便修改時能完全擦去。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "lqp-056",
+        "text": {
+          "en": [
+            {
+              "text": "Mark only "
+            },
+            {
+              "text": "ONE",
+              "bold": true
+            },
+            {
+              "text": " answer for each question. A question with more than one answer marked scores no mark."
+            }
+          ],
+          "zh": [
+            {
+              "text": "每題只可選一個答案；選多於一個答案者，該題不獲分數。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "lqp-057",
+        "text": {
+          "en": [
+            {
+              "text": "No marks are deducted for a wrong answer."
+            }
+          ],
+          "zh": [
+            {
+              "text": "答錯不會扣分。"
+            }
+          ]
+        }
+      }
+    ],
+    "panelBoxes": 0,
+    "footLines": [
+      {
+        "id": "lqp-058",
+        "text": {
+          "en": [
+            {
+              "text": "SCHOOL NAME"
+            }
+          ],
+          "zh": [
+            {
+              "text": "學校名稱"
+            }
+          ]
+        },
+        "format": {
+          "fonts": {
+            "latin": "Arial",
+            "eastAsia": "Microsoft JhengHei"
+          },
+          "bold": true,
+          "fontSize": 12
+        },
+        "sharedAs": "school"
+      }
+    ],
+    "footNote": {
+      "en": [
+        {
+          "text": "Keep this question paper on your desk until the end of the examination."
+        }
+      ],
+      "zh": [
+        {
+          "text": "請將試卷放在桌上，直至考試結束。"
+        }
+      ]
+    },
+    "fonts": {
+      "latin": "Times New Roman",
+      "eastAsia": "PMingLiU"
+    },
+    "columns": {
+      "left": 5328,
+      "gap": 144,
+      "right": 3845
+    }
+  }
+}

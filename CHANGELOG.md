@@ -448,6 +448,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Long questions have their own spacing, one line by default.** Setup → Page now has two settings: **Between MC
+  questions** and **Between long questions**. A long question starts one line under the answer lines of the question
+  before it, however far apart you space your MC questions, and you can still choose more room for long questions
+  on their own. Changing one never moves the other. A paper you already saved with a number of lines keeps its
+  long questions where they were; pick **Default: 1 line** under Between long questions to bring them closer.
+  <!-- zh: **長題目有獨立的間距，預設一行。** 「頁面設定」→「頁面」現在有兩項設定：**MC 題目之間**及**長題目之間**。無論 MC 題目之間留多少空位，長題目都會在上一題的答題線下一行開始；你仍可只為長題目加大空位。更改其中一項不會影響另一項。已儲存並設定了行數的試卷，長題目維持原位；如想拉近，可在「長題目之間」選擇**預設：1 行**。 -->
 - **New page is now called Page break.** Insert → **Page break** (it was **New page**), and the sidebar, the Content
   list and the notes in Setup and a question's panel use the same name as the label on the page. It does the same
   thing as before, and pages you already made stay where they are.

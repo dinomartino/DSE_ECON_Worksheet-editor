@@ -223,10 +223,17 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   marginPreset2: { en: 'Worksheet (2.54 / 1.5 cm)', zh: '工作紙（2.54 / 1.5 cm）' },
   marginPreset3: { en: 'Moderate (2.54 / 1.91 cm)', zh: '中等（2.54 / 1.91 cm）' },
   marginPreset4: { en: 'Wide (2.54 / 5.08 cm)', zh: '寬（2.54 / 5.08 cm）' },
-  betweenQuestions: { en: 'Between questions', zh: '題目之間' },
+  betweenQuestions: { en: 'Between MC questions', zh: 'MC 題目之間' },
   betweenQuestionsHint: {
-    en: 'Blank lines between two questions of the same kind (two MC questions, or two structured questions). Anything else between them keeps the usual spacing. One question can override this with Space above in its own panel, or by dragging its gap on the page.',
-    zh: '同類型的兩題（兩條 MC 題，或兩條結構題）之間的空白行數；中間隔了其他內容時維持一般間距。個別題目可在其面板的「上方空位」，或在頁面上拖曳間距來覆寫。',
+    en: 'Blank lines between two MC questions in a row. Anything else between them keeps the usual spacing. One question can override this with Space above in its own panel, or by dragging its gap on the page.',
+    zh: '兩條相連 MC 題目之間的空白行數；中間隔了其他內容時維持一般間距。個別題目可在其面板的「上方空位」，或在頁面上拖曳間距來覆寫。',
+  },
+  // Long questions have their own number (k-0835, u-sgko): one line by default, so a question
+  // starts right under the answer lines of the one before.
+  betweenLong: { en: 'Between long questions', zh: '長題目之間' },
+  betweenLongHint: {
+    en: 'Blank lines between two long (structured) questions in a row. The default is one line, so the next question starts just under the answer lines of the one before. Changing it does not move the MC questions. One question can override this with Space above.',
+    zh: '兩條相連長題目（結構題）之間的空白行數。預設為一行，下一題緊接上一題的答題線開始。更改此項不會影響 MC 題目。個別題目可用「上方空位」覆寫。',
   },
   // Under Between questions while the switch below is on: no question then stands straight under
   // another, so the number changes nothing until the switch is cleared.

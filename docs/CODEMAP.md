@@ -127,14 +127,16 @@ Invariants:
 `:pushGap` · `:BLANK_LINE_PT`.
 
 - `src/render/worksheet.ts:renderWorksheet` — the one walker; `:collectListStreams`
-- `src/render/questionGap.ts:boundaryGapLines` · `:stimulusGapLines` · `:gapNumberApplies` · `:defaultGapLines` · `:gapAboveStatus` — the air
+- `src/render/questionGap.ts:boundaryGapLines` · `:paperGapLines` · `:stimulusGapLines` · `:gapNumberApplies` · `:defaultGapLines` · `:gapAboveStatus` — the air
   between two questions, one rule on every paper shape: straight under a question of the same type the width is the
-  question's own `gapBefore`, then Setup's `Worksheet.examGapLines`, then (a Paper 1 only) the type's measured
+  question's own `gapBefore`, then Setup's number for its kind (`:paperGapLines`: `Worksheet.examGapLines` for MC,
+  `Worksheet.longGapLines` for a `longQuestion` type, k-0835), then (a Paper 1 only) the type's measured
   `examGapLines`; one line anywhere else, so a paper nobody set a number on prints as before. `render/ir.ts:withLeadingGap`
   puts it on the question's first paragraph (it dies at a sheet top), so the page, thumbnails, `.docx` and clipboard follow
   with no code of their own. The controls: `src/components/editor/BetweenQuestionsField.tsx:BetweenQuestionsField` (Setup →
-  Page) and `src/components/editor/SpaceAboveField.tsx:SpaceAboveField` (both question panels; says why when its number
-  cannot be used); the drag handle on the page reads `RenderedQuestion.adjustableGap`. No new field. Tests:
+  Page: Between MC questions and Between long questions) and `src/components/editor/SpaceAboveField.tsx:SpaceAboveField` (both question panels; says why when its number
+  cannot be used); the drag handle on the page reads `RenderedQuestion.adjustableGap`. Older files' one number:
+  `src/model/longGapCompat.test.ts`. Tests:
   `src/render/questionGap.test.ts` (the rule, with the 0.8.4 rule frozen beside it), `src/render/questionGapSurfaces.test.tsx`
   (every surface), `src/components/editor/SpaceAboveField.test.tsx`, `src/components/editor/BetweenQuestionsField.test.tsx`,
   `src/components/editor/pageFlowPanels.test.tsx`, `src/store/questionGapActions.test.ts`; fixtures
