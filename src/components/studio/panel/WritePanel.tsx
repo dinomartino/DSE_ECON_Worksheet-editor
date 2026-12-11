@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChatIcon, PastPaperIcon, PencilIcon, RefreshIcon } from '@/components/ui/icons';
 import { DraftEditor } from '../chat/DraftEditor';
 import { VersionMenu } from '../chat/VersionMenu';
@@ -70,6 +70,8 @@ function StudioWritePanel() {
   const [pastOpen, setPastOpen] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const store = usePaperChat.getState();
+  // The open paper as a reference source (k-0827): "one more like Q4".
+  const thisPaper = useMemo(() => ({ worksheet }), [worksheet]);
 
   // The panel is open: the page draws the drafts; this paper's chat is the one shown.
   useEffect(() => {
@@ -192,6 +194,7 @@ function StudioWritePanel() {
         open={picker}
         language={mine.settings.language}
         paper={worksheet}
+        thisPaper={thisPaper}
         onClose={() => setPicker(false)}
         onPick={(source, keyPoint, item) => {
           // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".

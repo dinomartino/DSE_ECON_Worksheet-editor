@@ -8,6 +8,7 @@ import { bi } from '@/model/text';
 import type { Question } from '@/model/types';
 import { parseTopic, type TopicEntry } from '@/pastpapers/pack';
 import { keepEntries, referenceOf, ReferencePicker } from './ReferencePicker';
+import { ThisPaperPane } from './ThisPaperPane';
 
 const ENTRY: TopicEntry = { id: 'demand', title: { en: 'Demand', zh: '需求' }, order: 1, file: 'topics/demand.json' };
 
@@ -119,5 +120,33 @@ describe('ReferencePicker', () => {
     } finally {
       fake.status = 'ready';
     }
+  });
+
+  it('MC | LQ only for a caller that takes a long question, and This paper only with an open paper (k-0827, u-nv71)', () => {
+    expect(html()).not.toContain('data-picker-kinds');
+    expect(html()).not.toContain('data-picker-source="paper"');
+    const ws = { ...createWorksheet(), questions: [plain] };
+    const both = renderToStaticMarkup(<ReferencePicker open onClose={() => {}} onPick={() => {}} onPickLong={() => {}} language="en" thisPaper={{ worksheet: ws }} />);
+    expect(both).toContain('data-picker-kinds');
+    expect(both).toContain('aria-checked="true" data-picker-kind="mc"');
+    expect(both).toContain('data-picker-kind="lq"');
+    expect(both).toContain('data-picker-source="paper"');
+    expect(both).toContain('This paper');
+  });
+
+  it('This paper lists the open paper\'s questions by number; the one being changed can\'t be picked', () => {
+    const ws = { ...createWorksheet(), questions: [plain, figured], flow: [{ type: 'question' as const, id: plain.id }, { type: 'question' as const, id: figured.id }] };
+    const out = renderToStaticMarkup(
+      <UiLanguageOverride.Provider value="zh-HK">
+        <ThisPaperPane worksheet={ws} exclude={new Set([figured.id])} kind="mc" language="en" onChoice={() => {}} onPick={() => {}} />
+      </UiLanguageOverride.Provider>,
+    );
+    expect(out).toContain('這份試卷有 2 條 MC');
+    expect(out).toContain('第 1 題');
+    expect(out).toContain(`data-paper-card="${plain.id}"`);
+    expect(out).toMatch(new RegExp(`disabled="" data-paper-card="${figured.id}"`));
+    expect(out).toContain('data-paper-excluded');
+    const none = renderToStaticMarkup(<ThisPaperPane worksheet={ws} kind="lq" language="en" onChoice={() => {}} onPick={() => {}} />);
+    expect(none).toContain('This paper has no LQ yet.');
   });
 });

@@ -13,6 +13,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Pick an LQ or a question from this paper as the AI's reference.** In **Draft this question** in the **✦ Write**
+  tab, **Add a reference** now has an **MC | LQ** switch, so a long question from the Past paper bank or from My
+  questions can be the one the AI follows, with its parts, marks and marking scheme. A third side, **This paper**,
+  lists the questions of the paper you have open, by number ("one more like Q4"); the question you are drafting
+  is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. Still up to three references.
+  <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題仍然最多三條。 -->
 - **Page breaks in the Content list.** Each page break you insert now shows in the Content sidebar too, in its
   place between the questions, as a dashed line with the same **Page break** label as on the page. Click or tap it
   to select that break and jump to it on the page; press Delete or use its **×** to remove it, and Undo brings it

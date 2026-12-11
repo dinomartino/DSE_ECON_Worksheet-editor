@@ -13,11 +13,13 @@ import { keyPointOfTags } from './studioView';
  * question in the teacher's own saved papers and 題庫, one entry per question (a `BankGroup`:
  * every copy of one root), to write like. Read-only: a pick loads the owning document and
  * builds the same `SourceQuestion` a past-paper pick builds; nothing is ever written back.
- * Other question types are left out for now (the studio writes MC only) and counted, so the
- * picker can say so.
+ * Switched to LQ (k-0827), the same list holds the long questions instead; other types are
+ * left out and counted, so the picker can say so.
  */
 
 export const MCQ_TYPE = 'mcq';
+/** A long question's type: listed when the picker is switched to LQ (k-0827, u-nv71). */
+export const LQ_TYPE = 'structured';
 
 /** How far back a question's latest use or making date may be. */
 export const WHEN_CHOICES = ['any', 'month', 'half', 'year', 'older'] as const;
@@ -84,11 +86,12 @@ export interface MyList {
  * reference (newest first), then the rest by their latest use or making date, newest first.
  * A word matches any copy of the question (or its paper's title), as the 題庫 search does.
  */
-export function myQuestionList(groups: readonly BankGroup[], filter: MyFilter, recent: Readonly<Record<string, number>>, now: number): MyList {
+export function myQuestionList(groups: readonly BankGroup[], filter: MyFilter, recent: Readonly<Record<string, number>>, now: number, kind: 'mc' | 'lq' = 'mc'): MyList {
   let otherTypes = 0;
   const mcq: BankGroup[] = [];
+  const typeId = kind === 'lq' ? LQ_TYPE : MCQ_TYPE;
   for (const group of groups) {
-    if (group.rows[0]?.typeId === MCQ_TYPE) mcq.push(group);
+    if (group.rows[0]?.typeId === typeId) mcq.push(group);
     else otherTypes++;
   }
   const words = filter.words.trim();
@@ -140,13 +143,14 @@ export interface RailNames {
  * as "No topic", under Other topics. A question under two topics counts in each. MC only.
  * `parts` counts each question once per section, for the section headings.
  */
-export function myTopicEntries(groups: readonly BankGroup[], names: RailNames): { topics: TopicEntry[]; parts: Map<string, number> } {
+export function myTopicEntries(groups: readonly BankGroup[], names: RailNames, kind: 'mc' | 'lq' = 'mc'): { topics: TopicEntry[]; parts: Map<string, number> } {
   const counts = new Map<string, number>();
   const parts = new Map<string, number>();
   let none = 0;
+  const typeId = kind === 'lq' ? LQ_TYPE : MCQ_TYPE;
   for (const group of groups) {
     const row = group.rows[0];
-    if (row?.typeId !== MCQ_TYPE) continue;
+    if (row?.typeId !== typeId) continue;
     const codes = viewCodesOf(row.tags);
     if (codes.length === 0) none++;
     for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1);

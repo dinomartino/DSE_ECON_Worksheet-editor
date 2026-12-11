@@ -339,6 +339,34 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(useQuestionChat.getState().session!.brief!.refs.map((r) => r.id)).toEqual(['1', '3']);
   });
 
+  it('a picked long question (k-0827, u-nv71) is a reference too: sent first with its parts, counted in the three, never found again', async () => {
+    const lq: StructuredQuestion = { ...createStructuredQuestion(), tags: ['C.intervention'], blocks: [createParagraphBlock(bi('A rent ceiling is set.'))], parts: [{ ...createPart(), blocks: [createParagraphBlock(bi('Explain the shortage.'))], marks: 4 }] };
+    const { client } = setup(['not json']);
+    useWorksheetStore.getState().replaceWorksheet({ ...createWorksheet(), questions: [lq] });
+    const asked: string[][] = [];
+    setQuestionChatEnv({
+      resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }),
+      examples: async (_keyPoints, _marks, opts) => {
+        asked.push([...opts.exclude]);
+        return [];
+      },
+    });
+    openQuestionChat(lq.id, 'draft');
+    const picked = { id: 'DSE2018/P2/Q3', from: 'bank', label: 'DSE 2018 Paper 2 Q3', marks: 6, question: { ...createStructuredQuestion(), blocks: [createParagraphBlock(bi('Minimum wage in Hong Kong.'))], parts: [{ ...createPart(), blocks: [createParagraphBlock(bi('Explain ONE effect on employment.'))], marks: 6 }] } };
+    const store = useQuestionChat.getState();
+    expect(store.addRef(picked as never)).toBe(true);
+    expect(store.addRef(ref('1') as never)).toBe(true);
+    expect(store.addRef(ref('2') as never)).toBe(true);
+    expect(store.addRef(ref('3') as never)).toBe(false);
+    expect(renderPane()).toContain('data-ref-long');
+    await say('');
+    await settle();
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.brief.references[0]).toMatchObject({ label: 'DSE 2018 Paper 2 Q3', en: expect.stringContaining('Explain ONE effect on employment.') });
+    expect(sent.brief.references).toHaveLength(3);
+    expect(asked[0]).toContain('DSE2018/P2/Q3');
+  });
+
   it('a long question: its marks and parts are the settings, and real long questions on its key point go as examples, never itself', async () => {
     const lq: StructuredQuestion = {
       ...createStructuredQuestion(),
