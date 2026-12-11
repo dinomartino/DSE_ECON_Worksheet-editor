@@ -597,6 +597,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The page thumbnails on the left keep up with every change.** A page's small picture in the page list could
+  stay one change behind: set **Between MC questions** to 2 lines, then to 3, and the thumbnails still showed 2
+  until something moved to another page. They now redraw after any change to how a page looks.
+  <!-- zh: **左邊的頁面縮圖會跟上每次修改。** 頁面列內的縮圖以前可能落後一步：把 **MC 題目之間** 設為 2 行再改為 3 行，縮圖仍顯示 2 行，直至有內容移到另一頁為止。現在頁面外觀有任何改動，縮圖都會重新顯示。 -->
 - **Every mark total in the answer key is now plain type.** A question's "(3 marks)" used to print bold when
   the question had no parts but plain on its parts and sub-parts; all of them, and the "Total: n marks"
   lines, are now normal weight on the page, in print and PDF, and in Copy for Word, in English and 中文.
