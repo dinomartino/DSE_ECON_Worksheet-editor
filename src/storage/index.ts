@@ -95,6 +95,8 @@ const FOLDERS_KEY = 'econ-worksheet-folders';
 export class LocalStorageWorksheetStore implements WorksheetStore {
   private readonly now: () => number;
   private readonly storageOverride: (() => Storage | undefined) | undefined;
+  /** Values whose document write landed (`wrote`); weak, so a closed paper's values go. */
+  private readonly landed = new WeakSet<Worksheet>();
 
   /** `storage` replaces `window.localStorage` (tests simulating two computers). */
   constructor(now: () => number = Date.now, storage?: () => Storage | undefined) {
@@ -166,6 +168,16 @@ export class LocalStorageWorksheetStore implements WorksheetStore {
     return this.load(id);
   }
 
+  /**
+   * Whether this value's document write has landed. Known synchronously: `save` writes the
+   * document before its first `await`, so right after calling it this says whether the
+   * paper is stored (true) or the write threw, a full store say (false). Leaving the page
+   * reads it to decide whether to warn (`saveOnLeave.ts`).
+   */
+  wrote(worksheet: Worksheet): boolean {
+    return this.landed.has(worksheet);
+  }
+
   async save(worksheet: Worksheet): Promise<void> {
     const storage = this.storage;
     if (!storage) return;
@@ -197,6 +209,7 @@ export class LocalStorageWorksheetStore implements WorksheetStore {
 
   private async write(storage: Storage, worksheet: Worksheet): Promise<void> {
     storage.setItem(PREFIX + worksheet.id, stringifyWorksheet(worksheet));
+    this.landed.add(worksheet);
 
     const next = withSummaryFirst(await this.list(), summarize(worksheet));
     storage.setItem(INDEX_KEY, JSON.stringify(next));
@@ -437,9 +450,19 @@ export const worksheetHashCache: HashCache = memoryHashCache();
  * announces every successful mutation — the question bank's index listens to it — over
  * `forgetOnWrite`, which drops each written id's cached hash before that announcement.
  */
+const browserStore = isDesktop() ? undefined : new LocalStorageWorksheetStore();
 export const worksheetStore: WorksheetStore = withChangeFeed(
-  forgetOnWrite(isDesktop() ? new FileWorksheetStore() : new LocalStorageWorksheetStore(), worksheetHashCache),
+  forgetOnWrite(browserStore ?? new FileWorksheetStore(), worksheetHashCache),
 );
+
+/**
+ * Web: whether `worksheetStore.save(worksheet)`, just called, stored this value before it
+ * returned (`LocalStorageWorksheetStore.wrote`; neither wrapper awaits before the store's
+ * own write). `undefined` on desktop, whose writes are asynchronous files.
+ */
+export function storedAlready(worksheet: Worksheet): boolean | undefined {
+  return browserStore?.wrote(worksheet);
+}
 
 /**
  * Where the 題型 registry lives (§ patterns.ts): `worksheets/patterns.json` on desktop,

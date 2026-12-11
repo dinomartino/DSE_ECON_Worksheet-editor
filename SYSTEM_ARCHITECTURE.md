@@ -3746,6 +3746,26 @@ in-flight values stay local; the store is called on pointer-up.
 - `WorksheetStore` interface; localStorage implementation today.
 - **Autosave** debounced 1.2s. File download/upload as `.worksheet.json`, images
   base64.
+- **Leaving the page saves** (k-0831, `src/components/editor/saveOnLeave.ts`): a closed tab
+  never ran the 1.2 s timer, so a close lost everything since the last pause in editing.
+  `visibilitychange` → hidden and `pagehide` write an unsaved paper at once, the autosave
+  write. On the web that write must land **before the event returns** (a closing page runs
+  no later task): `LocalStorageWorksheetStore.save` does the document's `setItem` before
+  its first `await`, and neither wrapper (`withChangeFeed`, `forgetOnWrite`) awaits before
+  calling it. Keep it that way, or this save moves to a microtask that may not run.
+  **The web's `beforeunload` writes first and prompts only if that write didn't store the
+  value** (`storedAlready`: a full store). Prompting whenever unsaved would warn on every
+  quick close that this write already saved. Its listener is attached only while unsaved
+  (a `beforeunload` listener can keep a page out of the back/forward cache). Desktop: no
+  prompt; a hidden window starts the write, and a quit doesn't wait (audit fix 2, not built).
+  What no page code can reach: a browser ended without page events (crash, kill; in tests
+  also Playwright's `context.close()` and SIGTERM), and the browser's own delay in writing
+  `localStorage` to disk (WebKit ≈ 1 s, Chrome up to ~60 s): audit `Outbox/k-0831`.
+- **A desktop paper's file is written whole or not at all** (`FileWorksheetStore`'s
+  `writeDocument`): `<id>.worksheet.json.tmp` then a rename over it, as the library files and
+  the sync base. In place, a quit between the truncate and the last byte left a file that no
+  longer opens. The temp name doesn't end in `.worksheet.json`, so no build's rebuild scan
+  reads it; `clear()` removes one a crash left. A refused rename writes in place, as before.
 - **The index is what the file list reads**, never the documents. `WorksheetSummary`
   carries optional `questionCount`/`hasCover`/`totalMarks` (all derived at save, a cache
   of the document); entries are validated **per row** — one malformed summary must not

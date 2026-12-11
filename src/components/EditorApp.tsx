@@ -33,6 +33,8 @@ import type { EditTarget } from '@/render/ir';
 import { useWorksheetStore, type BandScope } from '@/store/worksheetStore';
 import { onDocumentSavedElsewhere, worksheetStore } from '@/storage';
 import { SAVED_ELSEWHERE_NOTICE, takeSavedElsewhere } from '@/components/editor/savedElsewhere';
+import { attachSaveOnLeave } from '@/components/editor/saveOnLeave';
+import { isDesktop } from '@/platform';
 import { dismiss as dismissNotice } from '@/store/notices';
 import { holdBankDocument } from '@/library/useBank';
 import { BankReviewBar } from '@/components/bank/BankReviewBar';
@@ -531,6 +533,9 @@ export function EditorApp({
     }, 1200);
     return () => clearTimeout(timer);
   }, [worksheet, dirty, markSaved]);
+
+  // Hidden or closed: unsaved edits are written at once; the web warns only if that write failed (k-0831).
+  useEffect(() => attachSaveOnLeave(window, document, { prompt: !isDesktop() }), []);
 
   // The bank indexes this paper's autosaves late (the editor never shows its own rows):
   // let go on leaving or switching papers, so the start screen and 題庫 see the last save.

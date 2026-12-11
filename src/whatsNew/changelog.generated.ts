@@ -571,6 +571,13 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **Closing the tab or window no longer loses your last edits.** The editor used to save about a second after
+  you stopped typing, so a tab closed during a run of edits lost them without a word. Now, whenever the page is
+  closed, hidden or switched away from (another tab, the iPad or iPhone home screen, the app switcher), unsaved
+  edits are saved at once. In the browser, if that save can't be made (the browser's storage is full), it asks
+  before leaving. In the desktop app, papers are now written in a way that a crash or quit partway through can't
+  leave a damaged file that won't open.
+  <!-- zh: **關閉分頁或視窗不再遺失最後的修改。** 編輯器以往在你停止輸入約一秒後才儲存，所以連續修改時關閉分頁，修改會無聲遺失。現在每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改會即時儲存。在瀏覽器中，如未能儲存（瀏覽器儲存空間已滿），離開前會先詢問。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each
