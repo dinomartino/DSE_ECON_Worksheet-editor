@@ -1232,13 +1232,25 @@ export interface Worksheet {
    */
   questionSourceFormat?: QuestionSourceFormat;
   /**
-   * Blank lines between two same-type questions (Setup → Between questions), on every
-   * paper shape, overriding the shape's default: the question type's own `examGapLines`
-   * on a Paper 1 (the MCQ paper's measured 3), one line elsewhere. Absent means that
-   * default; floored at 1. Read only straight under a question of the same type
-   * (§ `boundaryGapLines`).
+   * Blank lines between two MC questions (Setup → Between MC questions), on every paper
+   * shape, overriding the shape's default: the question type's own `examGapLines` on a
+   * Paper 1 (the MCQ paper's measured 3), one line elsewhere. Absent means that default;
+   * floored at 1. Read only straight under a question of the same type
+   * (§ `boundaryGapLines`), and only for a type that is not a long question
+   * (§ `paperGapLines`): long questions read `longGapLines`.
+   *
+   * Before k-0835 this one number spaced long questions too. A file from such a build that
+   * holds it and no `longGapLines` keeps that spacing: loading copies it across
+   * (`migrate`), and saving writes the pair so it reloads the same (`serializeWorksheet`).
    */
   examGapLines?: number;
+  /**
+   * Blank lines between two long (structured) questions in a row (Setup → Between long
+   * questions, k-0835, u-sgko). Absent means one line on every paper shape, so the next
+   * question starts a line under the answer lines of the one before; floored at 1. Read
+   * only straight under a question of the same type (§ `boundaryGapLines`).
+   */
+  longGapLines?: number;
   /** The masthead: bands printed above the instructions. Absent renders `title`. */
   bands?: Band[];
   /**

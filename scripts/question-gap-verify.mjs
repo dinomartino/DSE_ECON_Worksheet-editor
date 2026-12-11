@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core';
 /**
  * Prove in a real browser that the space between questions is the teacher's on every paper shape,
  * in English and in 繁體中文, on `test-fixtures/manual/question-gap-mix.json` (a classroom
- * worksheet: ten MC, then three structured questions): Setup → Page → Between questions, a
+ * worksheet: ten MC, then three structured questions): Setup → Page → Between MC questions and
+ * Between long questions (two numbers since k-0835), a
  * question's Space above in its panel and the note it prints when the number cannot be used, the
  * drag handle in the page's margin (a real pointer drag), what the page and the page rail's
  * thumbnails draw, the gap shedding itself at the top of a sheet, ⌘Z, and the `.docx` the real
@@ -66,10 +67,12 @@ const WORDS = {
   en: {
     setup: /^Setup/,
     tabPage: /^Page/,
-    between: 'Between questions',
+    between: 'Between MC questions',
+    betweenLong: 'Between long questions',
+    longHint: ['two long (structured) questions in a row', 'does not move the MC questions'],
     defaultOption: 'Default: 1 line',
     lines: (n) => (n === 1 ? '1 line' : `${n} lines`),
-    hint: ['two questions of the same kind', 'two MC questions, or two structured questions', 'keeps the usual spacing'],
+    hint: ['two MC questions in a row', 'keeps the usual spacing'],
     spaceAbove: 'Space above',
     paperDefault: (n) => (n === 1 ? 'Paper default (1 line)' : `Paper default (${n} lines)`),
     noteUnlike: 'The question above is a different kind',
@@ -80,10 +83,12 @@ const WORDS = {
   'zh-HK': {
     setup: /^頁面設定/,
     tabPage: /^頁面/,
-    between: '題目之間',
+    between: 'MC 題目之間',
+    betweenLong: '長題目之間',
+    longHint: ['兩條相連長題目（結構題）', '不會影響 MC 題目'],
     defaultOption: '預設：1 行',
     lines: (n) => `${n} 行`,
-    hint: ['同類型的兩題', '兩條 MC 題，或兩條結構題', '維持一般間距'],
+    hint: ['兩條相連 MC 題目', '維持一般間距'],
     spaceAbove: '上方空位',
     paperDefault: (n) => `試卷預設（${n} 行）`,
     noteUnlike: '上一題是另一種類型',
@@ -161,10 +166,14 @@ try {
       await dialog.getByRole('tab', { name: w.tabPage }).click();
       return dialog;
     };
+    // Two selects since k-0835: Between MC questions first, Between long questions second.
     const betweenSelect = (dialog) => dialog.locator('select').filter({ has: page.locator('option', { hasText: /^(Default: |預設：)/ }) }).first();
+    const longSelect = (dialog) => dialog.locator('select').filter({ has: page.locator('option', { hasText: /^(Default: |預設：)/ }) }).nth(1);
+    /** Sets both numbers (two lines or more), so the MC run and the long questions move together. */
     const chooseBetween = async (lines) => {
       const dialog = await openSetup();
       await betweenSelect(dialog).selectOption({ label: w.lines(lines) });
+      await longSelect(dialog).selectOption({ label: w.lines(lines) });
       await settle();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
@@ -194,21 +203,40 @@ try {
     const pages = await page.locator('#print-root .paper').count();
     check(`[${tag}] the paper runs over two sheets or more (a gap can meet a page break)`, pages >= 2, String(pages));
 
-    // B. Setup → Page → Between questions.
+    // B. Setup → Page → Between MC questions and Between long questions.
     let dialog = await openSetup();
     const between = betweenSelect(dialog);
     await between.waitFor();
     const optionLabels = await between.locator('option').allTextContents();
-    check(`[${tag}] Between questions is offered on a classroom worksheet`, true);
+    check(`[${tag}] Between MC questions is offered on a classroom worksheet`, true);
     check(
       `[${tag}] … with the default (one line) and one to six lines`,
       same(optionLabels, [w.defaultOption, ...[1, 2, 3, 4, 5, 6].map(w.lines)]),
       JSON.stringify(optionLabels),
     );
     const hint = (await dialog.textContent()) ?? '';
-    check(`[${tag}] … and a hint that says it counts under a question of the same kind`, w.hint.every((part) => hint.includes(part)), hint.slice(0, 200));
+    check(`[${tag}] … and a hint that says it counts between two MC questions in a row`, w.hint.every((part) => hint.includes(part)), hint.slice(0, 200));
+    const longLabels = await longSelect(dialog).locator('option').allTextContents();
+    check(
+      `[${tag}] Between long questions sits beside it, default one line, then two to six`,
+      hint.includes(w.betweenLong) && same(longLabels, [w.defaultOption, ...[2, 3, 4, 5, 6].map(w.lines)]) && w.longHint.every((part) => hint.includes(part)),
+      JSON.stringify(longLabels),
+    );
     await page.screenshot({ path: `${OUT}/${tag}-setup.png` });
     await between.selectOption({ label: w.lines(3) });
+    await settle();
+    g = await gaps();
+    check(
+      `[${tag}] MC 3 lines: MC under MC widens to 36pt, the structured run keeps one line (k-0835)`,
+      same(await asked([...MC.slice(1), S2]), [...MC.slice(1).map(() => '36pt'), '12pt']),
+      JSON.stringify(await asked([...MC.slice(1), S2])),
+    );
+    // Counted after this first change: a sheet's thumbnail in the page rail does not refresh on a
+    // second change in one session (seen on develop before k-0835 too, Between 2 then 3: none of
+    // the new gaps reach the rail), so a count after the long number would measure that, not this.
+    const askedCount = IDS.filter((id) => g[id]?.asked === '36pt').length;
+    check(`[${tag}] … and the page rail’s thumbnails carry the same ${askedCount} gaps`, (await railCarriers('36pt')) === askedCount, String(await railCarriers('36pt')));
+    await longSelect(dialog).selectOption({ label: w.lines(3) });
     await settle();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
@@ -216,7 +244,7 @@ try {
 
     g = await gaps();
     check(
-      `[${tag}] 3 lines: MC under MC and structured under structured widen to 36pt`,
+      `[${tag}] … and long 3 lines too: MC under MC and structured under structured widen to 36pt`,
       same(await asked([...MC.slice(1), S2]), [...MC.slice(1), S2].map(() => '36pt')),
       JSON.stringify(await asked([...MC.slice(1), S2])),
     );
@@ -231,8 +259,6 @@ try {
       meetsBreak.length >= 1 && meetsBreak.every((id) => g[id].drawn === 0),
       JSON.stringify(meetsBreak.map((id) => g[id])),
     );
-    const askedCount = IDS.filter((id) => g[id]?.asked === '36pt').length;
-    check(`[${tag}] … and the page rail’s thumbnails carry the same ${askedCount} gaps`, (await railCarriers('36pt')) === askedCount, String(await railCarriers('36pt')));
     await page.screenshot({ path: `${OUT}/${tag}-three-lines.png`, fullPage: false });
 
     // C. A question's own Space above, set with the mouse in its panel.

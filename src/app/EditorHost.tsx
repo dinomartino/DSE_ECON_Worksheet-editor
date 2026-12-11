@@ -7,6 +7,8 @@ import { AppSettingsHost } from '@/components/settings/AppSettingsHost';
 import { NoticeLayer } from '@/components/ui/NoticeLayer';
 import { startLightFallbackNotice } from '@/components/ai/lightFallbackNotice';
 import { setBeforeRestart } from '@/desktop/updateStore';
+import { useCloseGuard } from '@/desktop/closeGuard';
+import { SaveBeforeClose } from '@/components/editor/SaveBeforeClose';
 import { useBankReturn, useKeptTarget } from '@/components/bank/page/bankReturn';
 import { StartScreen } from '@/components/start/StartScreen';
 import type { LanguageMode, Worksheet } from '@/model/types';
@@ -241,6 +243,9 @@ export function EditorHost() {
     };
   }, []);
 
+  // Desktop: closing or quitting with unsaved edits asks Save / Don't Save / Cancel (k-0831).
+  useCloseGuard();
+
   // Restarting into an update kills the autosave debounce; write pending edits first.
   useEffect(
     () =>
@@ -323,6 +328,8 @@ export function EditorHost() {
       <UpdateBanner />
       {/* App Settings: the start screen and the editor both reach it. */}
       <AppSettingsHost />
+      {/* Desktop: Save / Don't Save / Cancel on closing with unsaved edits; draws nothing otherwise. */}
+      <SaveBeforeClose flush={flushBeforeLeaving} />
       <div className="min-h-0 flex-1">
         {!chosen ? (
           <StartScreen onOpen={open} />

@@ -18,6 +18,12 @@ const files = new Map<string, string>();
 const dirs = new Set<string>();
 /** Paths whose every call fails, as an IPC or disk error would. */
 const failing = new Set<string>();
+/** Paths whose writes (`writeTextFile`, `rename` to or from them) fail: a full disk, a held file. */
+const failingWrites = new Set<string>();
+/** Targets a `rename` onto is refused (Windows, a file held open); writes to them still work. */
+const refusedRenames = new Set<string>();
+/** Every write and rename, in order (k-0831: a paper's file is written whole or not at all). */
+const writeLog: string[] = [];
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
   BaseDirectory: { AppData: 13 },
@@ -38,6 +44,8 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     return value;
   },
   writeTextFile: async (path: string, contents: string) => {
+    if (failingWrites.has(path)) throw new Error(`ENOSPC ${path}`);
+    writeLog.push(`write ${path}`);
     files.set(path, contents);
   },
   writeFile: async (path: string, bytes: Uint8Array) => {
@@ -47,6 +55,8 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     if (!files.delete(path)) throw new Error(`ENOENT ${path}`);
   },
   rename: async (from: string, to: string) => {
+    if (failingWrites.has(from) || failingWrites.has(to) || refusedRenames.has(to)) throw new Error(`EBUSY ${to}`);
+    writeLog.push(`rename ${from} ${to}`);
     const value = files.get(from);
     if (value === undefined) throw new Error(`ENOENT ${from}`);
     files.set(to, value);
@@ -83,6 +93,9 @@ beforeEach(() => {
   files.clear();
   dirs.clear();
   failing.clear();
+  failingWrites.clear();
+  refusedRenames.clear();
+  writeLog.length = 0;
 });
 
 describe('FileWorksheetStore', () => {
@@ -513,3 +526,53 @@ describe('FileWorksheetStore under concurrent writes', () => {
     expect(await store.listTrash()).toEqual([]);
   });
 });
+
+describe('FileWorksheetStore: a paper is written whole or not at all (k-0831)', () => {
+  const temp = (id: string) => `${doc(id)}.tmp`;
+
+  it('writes the paper beside its file, then renames it over, leaving no temp file', async () => {
+    const store = new FileWorksheetStore();
+    const paper = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(paper);
+    expect(writeLog.filter((line) => line.includes('a.worksheet'))).toEqual([
+      `write ${temp('a')}`,
+      `rename ${temp('a')} ${doc('a')}`,
+    ]);
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(paper));
+    expect(files.has(temp('a'))).toBe(false);
+  });
+
+  it('a failed write leaves the saved paper whole and the save rejected', async () => {
+    const store = new FileWorksheetStore();
+    const first = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(first);
+    failingWrites.add(temp('a'));
+    await expect(store.save({ ...first, name: 'Edited' })).rejects.toThrow();
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(first));
+    expect((await store.load('a'))?.name).toBe(first.name);
+  });
+
+  it('a refused rename writes in place, as before, and removes the temp file', async () => {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', '2024-01-01T00:00:00.000Z'));
+    refusedRenames.add(doc('a'));
+    const edited = { ...worksheet('a', '2024-01-01T00:00:00.000Z'), name: 'Edited' };
+    await store.save(edited);
+    expect(files.get(doc('a'))).toBe(stringifyWorksheet(edited));
+    expect(files.has(temp('a'))).toBe(false);
+    expect((await store.list())[0].id).toBe('a');
+  });
+
+  it('a temp file left by a crash is never listed, and Clear removes it', async () => {
+    const store = new FileWorksheetStore();
+    const paper = worksheet('a', '2024-01-01T00:00:00.000Z');
+    await store.save(paper);
+    files.set(temp('b'), stringifyWorksheet(worksheet('b', '2024-01-01T00:00:00.000Z')));
+    files.delete(INDEX);
+    expect((await store.list()).map((row) => row.id)).toEqual(['a']);
+    await store.clear();
+    expect(files.has(temp('b'))).toBe(false);
+    expect(files.has(doc('a'))).toBe(false);
+  });
+});
+

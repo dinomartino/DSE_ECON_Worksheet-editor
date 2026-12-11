@@ -39,6 +39,8 @@ const DIR = WORKSHEETS_DIR;
 const SUFFIX = WORKSHEET_SUFFIX;
 const INDEX = `${DIR}/index.json`;
 const docPath = (id: string) => `${DIR}/${id}${SUFFIX}`;
+/** A paper's file while it is written (`writeDocument`). */
+const TEMP_SUFFIX = '.tmp';
 /**
  * Trash is a subdirectory with its own index. Every build's index rebuild scans only
  * `worksheets/` itself and its `clear()` only removes `*.worksheet.json` + `index.json`
@@ -525,12 +527,29 @@ export class FileWorksheetStore implements WorksheetStore {
     await this.ensureDir();
     // The document first: an index row naming a file that is not there yet is the one
     // ordering that can show a row which cannot open.
-    await fs.writeTextFile(
-      docPath(worksheet.id),
-      stringifyWorksheet(worksheet),
-      await this.base(),
-    );
+    await this.writeDocument(docPath(worksheet.id), stringifyWorksheet(worksheet));
     await this.writeIndex(withSummaryFirst(await this.listNow(), summarize(worksheet)));
+  }
+
+  /**
+   * A paper's file, whole or not at all (k-0831): written beside it as `<id>.worksheet.json.tmp`,
+   * then renamed over it. Written in place, an app quit or crash between the truncate and the
+   * last byte left a cut-off file that no longer opens: the whole paper lost, not the last edit.
+   * The temp name doesn't end in `.worksheet.json`, so no build's scan reads it as a paper.
+   * A refused rename (Windows, a file held open) writes in place as before rather than losing
+   * the save.
+   */
+  private async writeDocument(path: string, text: string): Promise<void> {
+    const fs = await this.fs();
+    const opts = await this.base();
+    const temp = `${path}${TEMP_SUFFIX}`;
+    await fs.writeTextFile(temp, text, opts);
+    try {
+      await fs.rename(temp, path, { oldPathBaseDir: opts.baseDir, newPathBaseDir: opts.baseDir });
+    } catch {
+      await fs.writeTextFile(path, text, opts);
+      await fs.remove(temp, opts).catch(() => undefined);
+    }
   }
 
   /**
@@ -830,7 +849,8 @@ export class FileWorksheetStore implements WorksheetStore {
     if (!(await fs.exists(DIR, opts))) return;
     for (const entry of await fs.readDir(DIR, opts)) {
       if (!entry.name) continue;
-      if (!entry.name.endsWith(SUFFIX) && entry.name !== 'index.json') continue;
+      // A paper's temp file too: a crash between its write and rename leaves one, holding the paper.
+      if (!entry.name.endsWith(SUFFIX) && !entry.name.endsWith(`${SUFFIX}${TEMP_SUFFIX}`) && entry.name !== 'index.json') continue;
       try {
         await fs.remove(`${DIR}/${entry.name}`, opts);
       } catch {

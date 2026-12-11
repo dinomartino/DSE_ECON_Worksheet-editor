@@ -1802,9 +1802,21 @@ Measured off DSE 2021 P1, spelled as blank lines on the same fixed 12pt grid:
   greps). The walker and the panels that offer the numbers read the same module, so the
   page and the control cannot disagree.
 - **The number can be overridden, nearest statement first**: a question's own
-  `gapBefore` beats the document's `Worksheet.examGapLines` (optional, in `KNOWN_KEYS`;
-  Setup → Page → Between questions) beats the type's default. Floored at 1; absent keeps
-  tracking the layer beneath. **Both controls are offered on every paper shape**
+  `gapBefore` beats the document's number for its kind beats the type's default. Floored
+  at 1; absent keeps tracking the layer beneath.
+- **Two paper numbers, one per kind** (k-0835, u-sgko): `Worksheet.examGapLines` (Setup →
+  Page → Between MC questions) spaces every type but a long question;
+  `Worksheet.longGapLines` (Between long questions) spaces a type whose definition says
+  `longQuestion` (structured), absent = one line on every shape, so the next long
+  question starts a line under the answer lines of the one before. `paperGapLines` picks
+  the number; both are optional and in `KNOWN_KEYS`. Before k-0835 `examGapLines` spaced
+  long questions too, so `migrate` copies it into an absent `longGapLines`
+  (`foldLegacyLongGap`) and `serializeWorksheet` writes the pair back so that copy never
+  misreads a save of this build (`storeLongGap`: written only when leaving it out would
+  reload as something else). No schema bump: on disk neither field changes meaning for
+  the build that wrote it, an untouched older file saves byte for byte, and an older build
+  reads the pair as it always read `examGapLines` (its long questions take the MC number:
+  spacing only). Guard: `src/model/longGapCompat.test.ts`. **Both controls are offered on every paper shape**
   (`BetweenQuestionsField`, `SpaceAboveField` in both question panels): a classroom
   worksheet, an LQ worksheet, a booklet and a Paper 1, for MC and structured questions
   alike (`docs/design/format-settings.md` § 9.2).
@@ -3746,6 +3758,45 @@ in-flight values stay local; the store is called on pointer-up.
 - `WorksheetStore` interface; localStorage implementation today.
 - **Autosave** debounced 1.2s. File download/upload as `.worksheet.json`, images
   base64.
+- **Leaving the page saves** (k-0831, `src/components/editor/saveOnLeave.ts`): a closed tab
+  never ran the 1.2 s timer, so a close lost everything since the last pause in editing.
+  `visibilitychange` → hidden and `pagehide` write an unsaved paper at once, the autosave
+  write. On the web that write must land **before the event returns** (a closing page runs
+  no later task): `LocalStorageWorksheetStore.save` does the document's `setItem` before
+  its first `await`, and neither wrapper (`withChangeFeed`, `forgetOnWrite`) awaits before
+  calling it. Keep it that way, or this save moves to a microtask that may not run.
+  **The web's `beforeunload` writes first, then shows the browser's leave prompt whenever the
+  paper is unsaved** (user u-bq08, "like Word"; it replaced a prompt only on a failed write).
+  Browsers allow only their own generic words and Leave / Cancel: no paper name, no Save
+  button. Its listener is attached only while unsaved (a `beforeunload` listener can keep a page
+  out of the back/forward cache). Desktop: no browser prompt; its own dialog, below.
+  What no page code can reach: a browser ended without page events (crash, kill; in tests
+  also Playwright's `context.close()` and SIGTERM), and the browser's own delay in writing
+  `localStorage` to disk (WebKit ≈ 1 s, Chrome up to ~60 s): audit `Outbox/k-0831`.
+- **Desktop: save before closing** (k-0831, u-bq08; `src-tauri/src/close_guard.rs`,
+  `src/desktop/closeGuard.ts`, `components/editor/SaveBeforeClose.tsx`). Closing the window or ⌘Q
+  with unsaved edits holds the close and asks **Save changes to "…" before closing?** Save /
+  Don't Save / Cancel. Save waits for the write (`flushBeforeLeaving`, capped at 10 s; failed or
+  slow = stays open and says so), Don't Save marks the paper clean first (so the hide-save doesn't
+  write it) and closes, Cancel stays. Rules the code relies on:
+  - **Rust decides alone when nothing is unsaved.** The page reports `dirty` on each change
+    (`close_guard_set`), so a stuck or unloaded page never blocks a clean close.
+  - **A held close must be acknowledged within 3 s** (`close_guard_ack`) or the app closes anyway:
+    a hung page can't trap the teacher. After the ack, Rust waits for the answer.
+  - **⌘Q needs our own menu item on macOS.** Tauri 2.11's default menu Quit is muda's predefined
+    item, which sends `terminate:` straight to NSApplication; tao implements no
+    `applicationShouldTerminate:`, so neither `CloseRequested` nor a preventable `ExitRequested`
+    fires. `close_guard::app_menu` builds `Menu::default` with that one item swapped for "Quit Econ
+    Studio" (CmdOrCtrl+Q). Quit from the Dock's menu, logging out and shutting down still end the app
+    without asking (no hook); the hide-save has usually written by then.
+  - The window's own close (red button, ⌘W via Close Window, Alt+F4 / ✕ on Windows) is
+    `WindowEvent::CloseRequested`, held with `prevent_close`; the answer ends the app with
+    `app.exit(0)` (one window).
+- **A desktop paper's file is written whole or not at all** (`FileWorksheetStore`'s
+  `writeDocument`): `<id>.worksheet.json.tmp` then a rename over it, as the library files and
+  the sync base. In place, a quit between the truncate and the last byte left a file that no
+  longer opens. The temp name doesn't end in `.worksheet.json`, so no build's rebuild scan
+  reads it; `clear()` removes one a crash left. A refused rename writes in place, as before.
 - **The index is what the file list reads**, never the documents. `WorksheetSummary`
   carries optional `questionCount`/`hasCover`/`totalMarks` (all derived at save, a cache
   of the document); entries are validated **per row** — one malformed summary must not

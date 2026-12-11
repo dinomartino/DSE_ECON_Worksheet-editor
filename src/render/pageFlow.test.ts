@@ -303,9 +303,9 @@ describe('the marks the walker puts on the IR', () => {
   });
 
   it('leaves no air above what opens a sheet: it would only die there', () => {
-    const plain = paper([structured('a'), structured('b'), structured('c')], base(), { examGapLines: 3 });
+    const plain = paper([structured('a'), structured('b'), structured('c')], base(), { longGapLines: 3 });
     expect(lineAbove(renderWorksheet(plain, EN).questions[1].nodes)).toBe(3);
-    const asked = paper([structured('a'), structured('b', { startOnNewPage: true }), structured('c')], base(), { examGapLines: 3 });
+    const asked = paper([structured('a'), structured('b', { startOnNewPage: true }), structured('c')], base(), { longGapLines: 3 });
     const questions = renderWorksheet(asked, EN).questions;
     expect(lineAbove(questions[1].nodes)).toBe(0);
     const first = questions[1].nodes[0];
@@ -327,9 +327,9 @@ describe('the marks the walker puts on the IR', () => {
   });
 
   it('offers no drag handle on a gap that never prints', () => {
-    const w = paper([structured('a'), structured('b', { startOnNewPage: true })], base(), { examGapLines: 2 });
+    const w = paper([structured('a'), structured('b', { startOnNewPage: true })], base(), { longGapLines: 2 });
     expect(renderWorksheet(w, EN).questions[1].adjustableGap).toBeUndefined();
-    const plain = paper([structured('a'), structured('b')], base(), { examGapLines: 2 });
+    const plain = paper([structured('a'), structured('b')], base(), { longGapLines: 2 });
     expect(renderWorksheet(plain, EN).questions[1].adjustableGap).toBe(2);
   });
 

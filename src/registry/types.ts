@@ -47,6 +47,13 @@ export interface QuestionTypeDefinition<Q extends Question = Question> {
    */
   examGapLines?: number;
   /**
+   * A long question: the paper-wide number between two of them is Setup's Between long
+   * questions (`Worksheet.longGapLines`, absent = one line on every shape), not Between MC
+   * questions (`Worksheet.examGapLines`). Asked by `render/questionGap.ts:paperGapLines`,
+   * since the walker may not name a concrete type (k-0835).
+   */
+  longQuestion?: boolean;
+  /**
    * Keep each question of this type on one sheet in every document shape, in Word and so
    * in the preview (`render/worksheet.ts:keepQuestionWhole`). Absent: kept whole only on a
    * Paper 1. Set it where a question is short and reads as one piece (an MC's stem and

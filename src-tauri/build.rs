@@ -80,6 +80,9 @@ fn main() {
   tauri_build::try_build(
     tauri_build::Attributes::new()
       .app_manifest(tauri_build::AppManifest::new().commands(&[
+        "close_guard_set",
+        "close_guard_ack",
+        "close_guard_answer",
         "print_to_pdf",
         "secret_get",
         "secret_set",

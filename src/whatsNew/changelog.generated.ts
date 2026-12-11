@@ -459,6 +459,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Long questions have their own spacing, one line by default.** Setup → Page now has two settings: **Between MC
+  questions** and **Between long questions**. A long question starts one line under the answer lines of the question
+  before it, however far apart you space your MC questions, and you can still choose more room for long questions
+  on their own. Changing one never moves the other. A paper you already saved with a number of lines keeps its
+  long questions where they were; pick **Default: 1 line** under Between long questions to bring them closer.
+  <!-- zh: **長題目有獨立的間距，預設一行。** 「頁面設定」→「頁面」現在有兩項設定：**MC 題目之間**及**長題目之間**。無論 MC 題目之間留多少空位，長題目都會在上一題的答題線下一行開始；你仍可只為長題目加大空位。更改其中一項不會影響另一項。已儲存並設定了行數的試卷，長題目維持原位；如想拉近，可在「長題目之間」選擇**預設：1 行**。 -->
 - **New page is now called Page break.** Insert → **Page break** (it was **New page**), and the sidebar, the Content
   list and the notes in Setup and a question's panel use the same name as the label on the page. It does the same
   thing as before, and pages you already made stay where they are.
@@ -587,6 +593,24 @@ a version heading is edited afterwards.
   one part is written under the question with no (a)), and typing "one part, 3 marks" works too. A draft of another
   size than you asked for says so on its card.
   <!-- zh: **擬寫的 LQ 符合你要的長短，不再總是三個分題、8 至 10 分。** 把 **總分** 設為 **不限** 時，在 **✦ 擬題** 對話中擬寫的 LQ 現在會跟隨你選作參考的 LQ 的長短：參考題是沒有分題的 2 或 3 分短題，擬出的也會是沒有分題的短題。沒有參考題時，AI 會按你的要求決定長短。⚙ 現在可選 **2**、**3** 及 **4** 分，並新增 **分題** 選項（**不限**、**1** 至 **4**；選 1 時題目直接寫在題幹下，沒有 (a)），亦可直接輸入「一個分題，3 分」。擬出的題目如與你要求的長短不同，卡片上會註明。 -->
+- **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
+  long questions side by side, which made them hard to read; each now takes the full width of the list. MC
+  questions still sit in two columns.
+  <!-- zh: **參考題目選擇器的 LQ 每行只顯示一條。** 在較闊的視窗，LQ 分頁原本並排顯示兩條題目，不易閱讀；現在每條佔滿整行。MC 仍然分兩欄。 -->
+- **Closing without saving asks first, as in Word.** In the desktop app, closing the window or quitting (⌘Q)
+  with changes not yet saved now asks **Save changes to "…" before closing?** with **Save**, **Don't Save** and
+  **Cancel**; with everything saved it closes at once. In the browser, closing the tab with unsaved changes shows
+  the browser's own "Leave site?" question (browsers don't let a page add a Save button). Either way, whenever the
+  page is closed, hidden or switched away from (another tab, the iPad or iPhone home screen, the app switcher),
+  unsaved changes are now saved at once, so a tab closed during a run of edits no longer loses them. In the desktop
+  app, papers are also written in a way that a crash or quit partway through can't leave a damaged file that won't
+  open.
+  <!-- zh: **未儲存就關閉時會先詢問，就像 Word。** 在桌面版中，有未儲存的修改時關閉視窗或結束程式（⌘Q），會先詢問 **關閉前要儲存「…」的修改嗎？**，可選 **儲存**、**不儲存** 或 **取消**；所有修改已儲存時則會直接關閉。在瀏覽器中，有未儲存的修改時關閉分頁，會顯示瀏覽器本身的「要離開網站嗎？」提示（瀏覽器不容許網頁加入「儲存」按鈕）。此外，每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改都會即時儲存，所以連續修改時關閉分頁也不會再遺失。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
+- **The question's ✦ AI button no longer covers its words.** When you selected a question or typed in its
+  question text, its ✦ AI button sat inside the question's box over the end of the first line, so you could neither
+  see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
+  for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
+  <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each

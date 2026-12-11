@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '@/registry';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { UiLanguageOverride } from '@/i18n/language';
-import { createMcqQuestion } from '@/model/factories';
+import { createMcqQuestion, createStructuredQuestion } from '@/model/factories';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { Worksheet } from '@/model/types';
 import type { UiLanguage } from '@/settings/language';
@@ -11,6 +11,7 @@ import type { UiLanguage } from '@/settings/language';
 const store = {
   worksheet: createWorksheetFrom({ documentType: 'classroom', seedSample: false }),
   setExamGapLines: () => {},
+  setLongGapLines: () => {},
 };
 vi.mock('@/store/worksheetStore', () => ({
   useWorksheetStore: (select: (s: typeof store) => unknown) => select(store),
@@ -19,13 +20,22 @@ vi.mock('@/store/worksheetStore', () => ({
 const { BetweenQuestionsField } = await import('./BetweenQuestionsField');
 
 /**
- * Setup → Page → Between questions, as drawn. It was a Paper 1 control; it is now offered on
- * every shape, with the default each shape gives and a hint that says what it reaches.
+ * Setup → Page → Between MC questions and Between long questions, as drawn. It was a Paper 1
+ * control; it is now offered on every shape, with the default each shape gives and a hint that
+ * says what it reaches. Since k-0835 (u-sgko) long questions have their own number, one line by
+ * default.
  */
 
-function paper(documentType: DocumentType, withQuestion: boolean, extra: Partial<Worksheet> = {}): Worksheet {
+function paper(
+  documentType: DocumentType,
+  withQuestion: boolean,
+  extra: Partial<Worksheet> = {},
+  kinds: 'mc' | 'long' | 'both' = 'mc',
+): Worksheet {
   const base = createWorksheetFrom({ documentType, seedSample: false });
-  const questions = withQuestion ? [createMcqQuestion(), createMcqQuestion()] : [];
+  const mc = kinds === 'long' ? [] : [createMcqQuestion(), createMcqQuestion()];
+  const long = kinds === 'mc' ? [] : [createStructuredQuestion(), createStructuredQuestion()];
+  const questions = withQuestion ? [...mc, ...long] : [];
   return {
     ...base,
     ...extra,
@@ -48,7 +58,7 @@ const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g,
 const options = (markup: string) => [...markup.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
 const chosen = (markup: string) => /<option[^>]*value="(\d+)"[^>]*selected/.exec(markup)?.[1];
 
-describe('Between questions in Setup', () => {
+describe('Between MC questions in Setup', () => {
   it.each<[string, DocumentType]>([
     ['a classroom worksheet', 'classroom'],
     ['an LQ worksheet', 'lqWorksheet'],
@@ -56,7 +66,7 @@ describe('Between questions in Setup', () => {
     ['a Paper 1', 'paper1'],
   ])('is offered on %s, with the default and one to six lines', (_name, documentType) => {
     const markup = draw(paper(documentType, true));
-    expect(text(markup)).toContain('Between questions');
+    expect(text(markup)).toContain('Between MC questions');
     expect(options(markup).slice(1)).toEqual(['1 line', '2 lines', '3 lines', '4 lines', '5 lines', '6 lines']);
   });
 
@@ -78,10 +88,9 @@ describe('Between questions in Setup', () => {
     expect(chosen(draw(paper('paper1', true, { examGapLines: 2 })))).toBe('2');
   });
 
-  it('says what it reaches: two questions of one kind, and that anything between keeps the usual spacing', () => {
+  it('says what it reaches: two MC questions in a row, and that anything between keeps the usual spacing', () => {
     const shown = text(draw(paper('classroom', true)));
-    expect(shown).toContain('two questions of the same kind');
-    expect(shown).toContain('two MC questions, or two structured questions');
+    expect(shown).toContain('two MC questions in a row');
     expect(shown).toContain('keeps the usual spacing');
     expect(shown).toContain('Space above');
   });
@@ -89,7 +98,7 @@ describe('Between questions in Setup', () => {
   it('speaks 中文 with the catalogue’s words', () => {
     const markup = draw(paper('classroom', true), 'zh-HK');
     expect(text(markup)).toContain('題目之間');
-    expect(text(markup)).toContain('兩條 MC 題，或兩條結構題');
+    expect(text(markup)).toContain('兩條相連 MC 題目');
     expect(options(markup).slice(0, 3)).toEqual(['預設：1 行', '1 行', '2 行']);
     expect(options(draw(paper('paper1', true), 'zh-HK'))[0]).toBe('預設：3 行（參考試卷）');
   });
@@ -105,5 +114,66 @@ describe('Between questions in Setup', () => {
       '已開啟「每題由新頁開始」，題目不會緊接上一題，所以此設定暫時不起作用。',
     );
     expect(idle(draw(paper('paper1', true, { startEveryQuestionOnNewPage: true })))).toBeUndefined();
+  });
+});
+
+describe('Between long questions in Setup (k-0835)', () => {
+  it('is offered beside the MC number on a paper that holds both kinds, each with its own default', () => {
+    const markup = draw(paper('classroom', true, {}, 'both'));
+    expect(text(markup)).toContain('Between MC questions');
+    expect(text(markup)).toContain('Between long questions');
+    // MC: default + one to six; long: default (one line) + two to six, one line being the default itself.
+    expect(options(markup)).toEqual([
+      'Default: 1 line', '1 line', '2 lines', '3 lines', '4 lines', '5 lines', '6 lines',
+      'Default: 1 line', '2 lines', '3 lines', '4 lines', '5 lines', '6 lines',
+    ]);
+  });
+
+  it('is the only one on a paper of long questions, and absent from a paper of MC questions', () => {
+    for (const documentType of ['classroom', 'lqWorksheet', 'lqMock'] as const) {
+      const markup = text(draw(paper(documentType, true, {}, 'long')));
+      expect(markup, documentType).toContain('Between long questions');
+      expect(markup, documentType).not.toContain('Between MC questions');
+    }
+    expect(text(draw(paper('classroom', true)))).not.toContain('Between long questions');
+    expect(text(draw(paper('paper1', true)))).not.toContain('Between long questions');
+  });
+
+  it('defaults to one line on every shape, a Paper 1 included', () => {
+    expect(options(draw(paper('paper1', true, {}, 'long')))[0]).toBe('Default: 1 line');
+    expect(options(draw(paper('lqMock', true, {}, 'long')))[0]).toBe('Default: 1 line');
+  });
+
+  it('shows the paper’s own long number, and the default for none or one line', () => {
+    expect(chosen(draw(paper('lqWorksheet', true, { longGapLines: 3 }, 'long')))).toBe('3');
+    expect(chosen(draw(paper('lqWorksheet', true, {}, 'long')))).toBe('0');
+    expect(chosen(draw(paper('lqWorksheet', true, { longGapLines: 1 }, 'long')))).toBe('0');
+    // The MC number never shows here: with one stored both selects show, MC first.
+    const both = [...draw(paper('lqWorksheet', true, { examGapLines: 4 }, 'long')).matchAll(/<option[^>]*value="(\d+)"[^>]*selected/g)].map((m) => m[1]);
+    expect(both).toEqual(['4', '0']);
+  });
+
+  it('stays offered while it holds a number, so it can be cleared', () => {
+    expect(text(draw(paper('classroom', true, { longGapLines: 3 })))).toContain('Between long questions');
+    expect(text(draw(paper('lqWorksheet', true, { examGapLines: 3 }, 'long')))).toContain('Between MC questions');
+  });
+
+  it('shows both on an empty classroom worksheet, MC only on an empty Paper 1, long only on an empty LQ paper', () => {
+    const both = text(draw(paper('classroom', false)));
+    expect(both).toContain('Between MC questions');
+    expect(both).toContain('Between long questions');
+    expect(text(draw(paper('paper1', false)))).not.toContain('Between long questions');
+    expect(text(draw(paper('lqMock', false)))).not.toContain('Between MC questions');
+  });
+
+  it('says it starts the next question under the answer lines, and leaves MC alone, in both languages', () => {
+    const en = text(draw(paper('lqWorksheet', true, {}, 'long')));
+    expect(en).toContain('two long (structured) questions in a row');
+    expect(en).toContain('starts just under the answer lines');
+    expect(en).toContain('does not move the MC questions');
+    const zh = text(draw(paper('lqWorksheet', true, {}, 'long'), 'zh-HK'));
+    expect(zh).toContain('長題目之間');
+    expect(zh).toContain('不會影響 MC 題目');
+    expect(options(draw(paper('lqWorksheet', true, {}, 'long'), 'zh-HK')).slice(0, 2)).toEqual(['預設：1 行', '2 行']);
   });
 });

@@ -5,7 +5,7 @@ import type { Messages } from '@/i18n/catalogue';
 import { useMessages } from '@/i18n/language';
 import { documentShape } from '@/model/documentShape';
 import type { Question } from '@/model/types';
-import { defaultGapLines, gapAboveStatus, type GapAboveStatus } from '@/render/questionGap';
+import { defaultGapLines, gapAboveStatus, paperGapLines, type GapAboveStatus } from '@/render/questionGap';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { SPACE_ABOVE_MESSAGES } from './SpaceAboveField.messages';
 
@@ -24,7 +24,8 @@ export function spaceAbovePatch(lines: number): { gapBefore: number | undefined 
 /**
  * A question's own gap above it (`gapBefore`), in blank lines, for any kind of question on
  * any paper shape (§ `boundaryGapLines`). "Paper default" is stored as absence, so it keeps
- * tracking Setup → Between questions and the shape's own number.
+ * tracking Setup's number for its kind (Between MC questions or Between long questions)
+ * and the shape's own number.
  *
  * The number counts only straight under a question of the same kind, so when one is set
  * that the page cannot use (the first item, a heading above, a different kind above) a
@@ -39,7 +40,8 @@ export function SpaceAboveField({
 }) {
   const m = useMessages(SPACE_ABOVE_MESSAGES);
   const shape = useWorksheetStore((s) => documentShape(s.worksheet));
-  const paperGap = useWorksheetStore((s) => s.worksheet.examGapLines);
+  // The paper's number for this question's kind (§ `paperGapLines`): MC or long questions.
+  const paperGap = useWorksheetStore((s) => paperGapLines(s.worksheet, question));
   const status = useWorksheetStore((s) => gapAboveStatus(s.worksheet, question.id));
 
   const note = question.gapBefore === undefined ? undefined : noteFor(status, m);
