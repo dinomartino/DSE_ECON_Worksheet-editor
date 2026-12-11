@@ -24,15 +24,22 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   opened: { en: 'Say what to change in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁說明要修改甚麼。' },
   openedPanel: { en: 'Set up the draft in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁設定擬寫。' },
 
+  // The question as the ✦ Write chat's target (k-0827 step 3): the chip, another selected question, the quick buttons.
+  targetDraft: { en: (where: string) => `Draft ${where}`, zh: (where: string) => `擬寫${where}` },
+  targetModify: { en: (where: string) => `Modify ${where}`, zh: (where: string) => `修改${where}` },
+  otherChip: { en: (where: string) => `${where} selected`, zh: (where: string) => `已選取${where}` },
+  quickHarder: { en: 'Harder', zh: '較難' },
+  quickEasier: { en: 'Easier', zh: '較易' },
+  askHarder: { en: 'Make it harder, on the same topic and in the same form.', zh: '提高難度，課題及形式不變。' },
+  askEasier: { en: 'Make it easier, on the same topic and in the same form.', zh: '降低難度，課題及形式不變。' },
+  keyPointAiShort: { en: 'AI picks key point', zh: 'AI 選課題重點' },
+  partsN: { en: (n: number) => (n === 1 ? '1 part' : `${n} parts`), zh: (n: number) => `${n} 個分題` },
+
   // Draft this question in the ✦ Write tab (u-cq0j).
-  paneHeading: { en: (where: string) => `✦ Drafting ${where}`, zh: (where: string) => `✦ 擬寫${where}` },
-  paneClose: { en: 'Close', zh: '關閉' },
   paneCloseTitle: { en: 'Stop drafting this question', zh: '停止擬寫這條題目' },
-  otherSelected: { en: (where: string) => `${where} is selected.`, zh: (where: string) => `已選取${where}。` },
   draftThatOne: { en: (where: string) => `Draft ${where} instead`, zh: (where: string) => `改為擬寫${where}` },
 
   // Modify this question in the ✦ Write tab, and its quick actions (k-0808).
-  paneHeadingModify: { en: (where: string) => `✦ Modifying ${where}`, zh: (where: string) => `✦ 修改${where}` },
   paneCloseTitleModify: { en: 'Stop modifying this question', zh: '停止修改這條題目' },
   modifyThatOne: { en: (where: string) => `Modify ${where} instead`, zh: (where: string) => `改為修改${where}` },
   introModifyKeeps: {
@@ -41,10 +48,8 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   },
   quickGroup: { en: 'Quick changes', zh: '快速修改' },
   quickFocus: { en: 'Change the focus', zh: '改變考核重點' },
-  quickFocusShort: { en: 'Test something else', zh: '改考其他內容' },
   quickFocusHelp: { en: 'Test another concept, skill or situation, in the same form.', zh: '以相同題型考核另一個概念、技巧或情境。' },
   quickReword: { en: 'Reword', zh: '換個說法' },
-  quickRewordShort: { en: 'Same meaning, numbers, answer', zh: '意思、數字、答案不變' },
   quickRewordHelp: { en: 'Same meaning, numbers and answer, in other words.', zh: '意思、數字及答案不變，用另一種說法。' },
   quickLeave: { en: 'Back to a free request', zh: '返回自由輸入' },
   focusLabel: { en: 'What should it test instead?', zh: '要改為考核甚麼？' },
@@ -71,9 +76,6 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   marksRow: { en: 'Marks', zh: '分數' },
   partsRow: { en: 'Parts', zh: '分題' },
   examples: { en: 'Also learn from real long questions on this key point (past papers and yours)', zh: '同時參考此課題重點的真實長題目（歷屆試題及你的題目）' },
-  refsRow: { en: 'References', zh: '參考題' },
-  refsNone: { en: 'Optional: past paper questions or your own to follow', zh: '可選：要仿照的歷屆試題或你的題目' },
-  addRef: { en: 'Add a reference…', zh: '加入參考題…' },
   removeRef: { en: (label: string) => `Remove ${label}`, zh: (label: string) => `移除 ${label}` },
   refsFull: { en: 'You can use up to 3 reference questions.', zh: '最多可用 3 條參考題。' },
   draftGo: { en: 'Draft', zh: '擬寫' },

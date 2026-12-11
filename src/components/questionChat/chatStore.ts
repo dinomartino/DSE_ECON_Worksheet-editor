@@ -120,6 +120,40 @@ export interface ChatSession {
   turns: ChatTurn[];
   /** Draft this question's settings (u-cq0j). Absent = Modify (k-0808: in the same tab, with its quick actions). */
   brief?: PanelBrief;
+  /**
+   * Where it sits in the ✦ Write chat's one timeline (k-0827 step 3): the paper chat shown when it
+   * opened, after that many of its turns. Absent = at the end (no paper chat, a test).
+   */
+  anchor?: { chatId: string; after: number };
+}
+
+/** A question chat that was closed (k-0827 step 3): kept on screen in the timeline, never acted on again. In memory only. */
+export interface PastSession extends ChatSession {
+  key: string;
+}
+
+/** How many closed question chats the timeline keeps on screen. */
+export const MAX_PAST = 12;
+
+/** Where a new question chat sits in the ✦ Write chat (registered by `studio/panel/paperChat.ts`). */
+let anchorOf: (worksheetId: string) => ChatSession['anchor'] = () => undefined;
+export function setSessionAnchor(next: ((worksheetId: string) => ChatSession['anchor']) | null): void {
+  anchorOf = next ?? (() => undefined);
+}
+
+/**
+ * A closed chat as the timeline keeps it: nothing in it can be accepted or run again (its
+ * proposal waiting is set aside as discarded, a reply still writing as stopped, Undo dropped).
+ */
+export function pastOf(session: ChatSession, key: string): PastSession {
+  const turns = session.turns.map((t): ChatTurn => {
+    if (t.who !== 'ai') return t;
+    const rest: AiTurn = { ...t };
+    delete rest.undo;
+    if (rest.status === 'working') return { ...rest, status: 'stopped' };
+    return rest.outcome === 'open' || rest.outcome === 'stale' ? { ...rest, outcome: 'discarded' } : rest;
+  });
+  return { ...session, turns, key };
 }
 
 /** What the store needs from the app: the AI client and the glossary, and real long questions to follow. Swapped in tests. */
@@ -281,6 +315,8 @@ export function sendsEmpty(session: ChatSession, question: ChatQuestion | null):
 
 interface Store {
   session: ChatSession | null;
+  /** Closed question chats with turns, oldest first (k-0827 step 3): the timeline still shows them. */
+  past: PastSession[];
   /** The composer's text, kept while the chat is open. */
   text: string;
   /** Bumped each time the chat opens: the sidebar turns to its ✦ Write tab (u-cq0j, k-0808). */
@@ -294,8 +330,8 @@ interface Store {
   addRef(source: BriefRef): boolean;
   removeRef(id: string): void;
   setText(text: string): void;
-  /** Sends the composer's text (Change the focus's words, while it waits for them). */
-  send(): void;
+  /** Sends the composer's text (Change the focus's words, while it waits for them); `words`: a quick button's (Harder, Easier), the box left as it is. */
+  send(words?: string): void;
   /** Change the focus (k-0808): the box asks what to test instead; null leaves it. */
   setQuick(quick: 'focus' | null): void;
   /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
@@ -439,8 +475,18 @@ export const useQuestionChat = create<Store>((set, get) => {
 
   const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;
 
+  /** The open chat into the timeline's past, when anything was said in it. */
+  let pastSeq = 0;
+  const archived = (): PastSession[] => {
+    const { session, past } = get();
+    if (!session || session.turns.length === 0) return past;
+    pastSeq += 1;
+    return [...past, pastOf(session, `p${pastSeq}`)].slice(-MAX_PAST);
+  };
+
   return {
     session: null,
+    past: [],
     text: '',
     paneOpens: 0,
     quick: null,
@@ -450,8 +496,11 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (store.readOnly || !store.worksheet.questions.some((q) => q.id === questionId)) return;
       controller?.abort();
       controller = null;
+      const anchor = anchorOf(store.worksheet.id);
+      const past = archived();
       set((st) => ({
-        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], ...(brief ? { brief } : {}) },
+        past,
+        session: { questionId, worksheetId: store.worksheet.id, opened: mode, turns: [], ...(brief ? { brief } : {}), ...(anchor ? { anchor } : {}) },
         text: '',
         quick: null,
         paneOpens: st.paneOpens + 1,
@@ -478,10 +527,17 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (brief) get().setBrief({ refs: brief.refs.filter((r) => r.id !== id) });
     },
 
-    send() {
+    send(words) {
       const s = get().session;
-      const text = get().text.trim();
       if (!s || busy()) return;
+      if (words !== undefined) {
+        // A quick button's words (Harder, Easier): a message like any other, what is in the box stays.
+        if (!words.trim() || !quickReady(s, chatQuestionNow(s.questionId))) return;
+        set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text: words.trim() }] }, quick: null });
+        void ask({ message: words.trim(), history: historyOf(s.turns) });
+        return;
+      }
+      const text = get().text.trim();
       if (get().quick === 'focus') {
         // Change the focus needs to know what to test instead.
         if (!text || !quickReady(s, chatQuestionNow(s.questionId))) return;
@@ -570,7 +626,7 @@ export const useQuestionChat = create<Store>((set, get) => {
     close() {
       controller?.abort();
       controller = null;
-      set({ session: null, text: '', quick: null });
+      set({ past: archived(), session: null, text: '', quick: null });
     },
   };
 });
@@ -590,4 +646,9 @@ export function openQuestionChat(questionId: string, mode: ChatMode): void {
 /** The question chat in the ✦ Write tab, Draft or Modify, for the paper open now (k-0808). */
 export function paneSessionFor(session: ChatSession | null, worksheetId: string): ChatSession | null {
   return session && session.worksheetId === worksheetId ? session : null;
+}
+
+/** The closed question chats of this paper, for the ✦ Write chat's timeline (k-0827 step 3). */
+export function pastFor(past: readonly PastSession[], worksheetId: string): PastSession[] {
+  return past.filter((p) => p.worksheetId === worksheetId);
 }

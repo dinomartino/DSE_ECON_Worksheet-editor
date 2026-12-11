@@ -33,6 +33,7 @@ export function ChatTurns({
   onWhich,
   noteSlot,
   longCard,
+  between,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -48,6 +49,8 @@ export function ChatTurns({
   noteSlot?: (turnId: string) => ReactNode;
   /** An LQ draft's card (k-0827), drawn under the newest reply about it; absent = none. */
   longCard?: (draftId: string) => ReactNode;
+  /** What else the timeline holds after `at` of these turns (k-0827 step 3: a question's Draft / Modify), called for 0…turns.length. */
+  between?: (at: number) => ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -59,36 +62,40 @@ export function ChatTurns({
   const lastPickTurn = [...chat.turns].reverse().find((t): t is AiTurn => t.role === 'ai' && t.steps.some((s) => s.kind === 'pick' && s.state === 'done'))?.id;
   return (
     <>
-      {chat.turns.map((turn, i) =>
-        turn.role === 'user' ? (
-          <div key={turn.id} className="max-w-[88%] self-end rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink" data-chat-user>
-            {turn.refs.length > 0 && <TurnRefs labels={turn.refs} chat={chat} language={language} />}
-            {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
-            {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
-          </div>
-        ) : (
-          <Fragment key={turn.id}>
-            <AiReply
-              turn={turn}
-              chat={chat}
-              m={m}
-              l={l}
-              running={turn.id === runningTurn}
-              latest={turn.id === lastTurn}
-              language={language}
-              pickEditable={turn.id === lastPickTurn && !runningTurn}
-              onJump={onJump}
-              onRetry={() => onRetry(turn.id)}
-              onDismiss={() => onDismiss(turn.id)}
-              onChangePick={onChangePick}
-              onAnswer={(answer) => onAnswer(turn.id, answer)}
-              onWhich={onWhich && !runningTurn ? (choice) => onWhich(turn.id, choice) : undefined}
-            />
-            {longCard && turn.id !== runningTurn ? (turn.longIds ?? []).filter((id) => cardAt.get(id) === turn.id).map((id) => <Fragment key={id}>{longCard(id)}</Fragment>) : null}
-            {noteSlot && turn.id !== runningTurn ? noteSlot(turn.id) : null}
-          </Fragment>
-        ),
-      )}
+      {chat.turns.map((turn, i) => (
+        <Fragment key={turn.id}>
+          {between?.(i)}
+          {turn.role === 'user' ? (
+            <div className="max-w-[88%] self-end rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink" data-chat-user>
+              {turn.refs.length > 0 && <TurnRefs labels={turn.refs} chat={chat} language={language} />}
+              {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
+              {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
+            </div>
+          ) : (
+            <Fragment>
+              <AiReply
+                turn={turn}
+                chat={chat}
+                m={m}
+                l={l}
+                running={turn.id === runningTurn}
+                latest={turn.id === lastTurn}
+                language={language}
+                pickEditable={turn.id === lastPickTurn && !runningTurn}
+                onJump={onJump}
+                onRetry={() => onRetry(turn.id)}
+                onDismiss={() => onDismiss(turn.id)}
+                onChangePick={onChangePick}
+                onAnswer={(answer) => onAnswer(turn.id, answer)}
+                onWhich={onWhich && !runningTurn ? (choice) => onWhich(turn.id, choice) : undefined}
+              />
+              {longCard && turn.id !== runningTurn ? (turn.longIds ?? []).filter((id) => cardAt.get(id) === turn.id).map((id) => <Fragment key={id}>{longCard(id)}</Fragment>) : null}
+              {noteSlot && turn.id !== runningTurn ? noteSlot(turn.id) : null}
+            </Fragment>
+          )}
+        </Fragment>
+      ))}
+      {between?.(chat.turns.length)}
     </>
   );
 }

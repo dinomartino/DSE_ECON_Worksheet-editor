@@ -6,7 +6,7 @@ import { liveEnv, useTrialLog } from '@/questionStudio/live';
 import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
-import { useQuestionChat } from '@/components/questionChat/chatStore';
+import { setSessionAnchor, useQuestionChat } from '@/components/questionChat/chatStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
@@ -39,6 +39,14 @@ export const activePaperChat = (): Chat => {
   const s = usePaperChat.getState();
   return s.chats.find((c) => c.id === s.activeId) ?? s.chats[0];
 };
+
+// Draft / Modify this question run in the same ✦ Write chat (k-0827 step 3): each sits in the
+// timeline after the paper chat's turns as they were when it opened.
+setSessionAnchor((worksheetId) => {
+  const s = usePaperChat.getState();
+  const chat = s.chats.find((c) => c.id === s.activeId);
+  return chat && chat.paper === worksheetId ? { chatId: chat.id, after: chat.turns.length } : undefined;
+});
 
 
 /**
@@ -109,8 +117,8 @@ export function setChatKind(kind: 'mc' | 'lq'): number {
 
 /**
  * ✦ AI → Draft an LQ… (k-0827): this paper's chat on LQ, and the ✦ Write tab opened on it. An
- * open Draft / Modify this question gives the tab back to the chat (it took its place until
- * step 3 folds it into the same chat).
+ * open Draft / Modify this question gives the target chip back to ＋ New (its turns stay in the
+ * timeline).
  */
 export function openLongChat(): void {
   if (useQuestionChat.getState().session) useQuestionChat.getState().close();

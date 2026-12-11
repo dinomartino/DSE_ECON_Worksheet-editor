@@ -76,7 +76,7 @@ export function LongDraftCard({
     if (!result.ok) notify({ id: 'lq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
   };
   return (
-    <article className="mt-2 overflow-hidden rounded-xl border border-line bg-surface" data-long-draft={draft.no} data-state={draft.state} data-print-hide>
+    <article className="mt-2 shrink-0 overflow-hidden rounded-xl border border-line bg-surface" data-long-draft={draft.no} data-state={draft.state} data-print-hide>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
         <span className="font-semibold text-ink">{m.cardHead(draft.no)}</span>
         {number && <span className="text-accent-ink" data-long-number>{draft.state === 'added' ? m.inPaper(number) : m.wouldBe(number)}</span>}

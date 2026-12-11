@@ -27,8 +27,9 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 });
 
 const { useWorksheetStore } = await import('@/store/worksheetStore');
-const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, MAX_REFS } = await import('./chatStore');
-const { QuestionChatPane } = await import('./QuestionChatPane');
+const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS } = await import('./chatStore');
+const { QuestionThread } = await import('@/components/studio/panel/QuestionThread');
+const { QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/QuestionComposer');
 const { draftVerb, modifyVerb, chipPreselect } = await import('@/assist/verbs/questionChat');
 const { buildCommands } = await import('@/components/editor/commands');
 const { menuGroups } = await import('@/components/ai/aiMenuModel');
@@ -78,11 +79,22 @@ async function say(text: string) {
   await settle();
 }
 
-/** The ✦ Write tab's question chat (Draft or Modify) for the open session, rendered. */
-function renderPane(): string {
+/**
+ * The question as the ✦ Write chat's target (k-0827 step 3; the separate pane before): its part
+ * of the timeline and the composer; `settings`: with ⚙ open (Draft's settings, where it offers them).
+ */
+function renderPane(opts: { settings?: boolean } = {}): string {
   const session = paneSessionFor(useQuestionChat.getState().session, useWorksheetStore.getState().worksheet.id);
   if (!session) return '';
-  return renderToStaticMarkup(<QuestionChatPane session={session} />);
+  const now = chatQuestionNow(session.questionId);
+  const settings = opts.settings && now && showsDraftSettings(session, now) ? <QuestionSettings brief={session.brief} mc={now.mc} language="en" /> : null;
+  return renderToStaticMarkup(
+    <>
+      <QuestionThread session={session} current />
+      {settings}
+      <QuestionComposer session={session} selectedId={useWorksheetStore.getState().selectedQuestionId} onAddReference={() => {}} />
+    </>,
+  );
 }
 
 const aiTurns = () => (useQuestionChat.getState().session?.turns ?? []).filter((t) => t.who === 'ai');
@@ -295,7 +307,8 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     const session = useQuestionChat.getState().session!;
     expect(session.brief).toEqual({ keyPoint: 'C.ped', level: 'same', form: 'combination', refs: [], examples: true });
     expect(useQuestionChat.getState().paneOpens).toBe(opens + 1);
-    const html = renderPane();
+    // The settings are ⚙'s now (k-0827 step 3), with its one line in the composer.
+    const html = renderPane({ settings: true });
     expect(html).toContain('data-draft-settings');
     expect(html).toContain('data-draft-keypoint="C.ped"');
     expect(html).toContain('data-draft-setting="form"');
@@ -316,6 +329,8 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(lastAi()).toMatchObject({ mode: 'draft', outcome: 'open', followed: ['DSE2019/P1/Q12'] });
     expect(renderPane()).toContain(EN.fromSettings.en);
     useQuestionChat.getState().accept(lastAi().id);
+    // The chip follows what the next message does (k-0827 step 3): Modify, once the draft is in.
+    expect(renderPane()).toContain('data-target-mode="modify"');
     expect(question(empty.id).id).toBe(empty.id);
     expect(plain((question(empty.id) as McqQuestion).options[0].text.en)).toBe('A rise in income.');
     // After an accept the next message modifies: an empty box no longer sends.
@@ -408,7 +423,7 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     });
     openQuestionChat(lq.id, 'draft');
     expect(useQuestionChat.getState().session!.brief).toMatchObject({ keyPoint: 'C.intervention', marks: 7, parts: 2, examples: true });
-    const html = renderPane();
+    const html = renderPane({ settings: true });
     expect(html).toContain('data-draft-setting="marks"');
     expect(html).toContain('data-draft-setting="parts"');
     expect(html).toContain('data-draft-examples');
@@ -436,7 +451,7 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     openQuestionChat(full.id, 'modify');
     expect(useQuestionChat.getState().session!.brief).toBeUndefined();
     expect(useQuestionChat.getState().paneOpens).toBe(opens + 1);
-    const html = renderPane();
+    const html = renderPane({ settings: true });
     expect(html).toContain(`data-question-chat="${full.id}"`);
     expect(html).not.toContain('data-draft-settings');
     expect(html).toContain('data-quick="focus"');
@@ -652,3 +667,81 @@ describe("Modify's quick actions (k-0808): Rewrite question's two modes on this 
   });
 });
 
+
+describe('the question as the ✦ Write chat\'s target (k-0827 step 3)', () => {
+  const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+
+  it('the composer\'s first chip is the question (Draft or Modify); its ✕ gives the chat back, the turns kept in the timeline without buttons', async () => {
+    const { empty, client } = setup([MC_DRAFT]);
+    openQuestionChat(empty.id, 'draft');
+    let html = renderPane();
+    expect(html).toContain(`data-question-target="${empty.id}"`);
+    expect(html).toContain('data-target-mode="draft"');
+    expect(html).toContain(EN.targetDraft.en('Question 2'));
+    expect(html).toContain('data-draft-close');
+    // ⚙'s one line: what Draft will use, none of it required.
+    expect(html).toContain(`${EN.keyPointAiShort.en} · ${EN.levelSame.en}`);
+    await say('demand for rice');
+    expect(lastAi()).toMatchObject({ outcome: 'open' });
+    useQuestionChat.getState().close();
+    expect(useQuestionChat.getState().session).toBeNull();
+    // Nothing written: the proposal is set aside, and the closed chat stays on screen.
+    expect(plain((question(empty.id) as McqQuestion).options[0].text.en)).toBe('');
+    const [past] = useQuestionChat.getState().past.slice(-1);
+    expect(past).toMatchObject({ questionId: empty.id, opened: 'draft' });
+    expect(past.turns.map((t) => (t.who === 'ai' ? t.outcome : t.text))).toEqual(['demand for rice', 'discarded']);
+    html = renderToStaticMarkup(<QuestionThread session={past} current={false} />);
+    expect(html).toContain('data-outcome="discarded"');
+    expect(html).toContain('demand for rice');
+    expect(html).not.toContain('data-chat-accept');
+    expect(html).not.toContain('data-chat-discard');
+    expect(html).not.toContain('data-chat-intro');
+    expect(html).not.toContain('data-question-chat=');
+    expect(client.requests).toHaveLength(1);
+    // A chat closed with nothing said in it leaves nothing behind.
+    const kept = useQuestionChat.getState().past.length;
+    openQuestionChat(empty.id, 'draft');
+    useQuestionChat.getState().close();
+    expect(useQuestionChat.getState().past).toHaveLength(kept);
+  });
+
+  it('Modify offers Reword, Change the focus, Harder and Easier above the box; Harder sends its words as a Modify message and the box keeps what was typed', async () => {
+    const { full, empty, client } = setup([MODIFY]);
+    openQuestionChat(full.id, 'modify');
+    const html = renderPane();
+    expect(html).toContain(EN.targetModify.en('Question 1'));
+    for (const quick of ['reword', 'focus', 'harder', 'easier']) expect(html).toContain(`data-quick="${quick}"`);
+    // Modify takes no references or settings: those are Draft's.
+    expect(html).not.toContain('data-draft-add-ref');
+    expect(html).not.toContain('data-chat-settings');
+    useQuestionChat.getState().setText('half typed');
+    useQuestionChat.getState().send(EN.askHarder.en);
+    await settle();
+    await settle();
+    expect(client.requests[0].system).toContain(MODIFY_MARKER);
+    expect(JSON.parse(client.requests[0].turns[0].content).message).toBe(EN.askHarder.en);
+    expect(useQuestionChat.getState().session!.turns[0]).toMatchObject({ who: 'teacher', text: EN.askHarder.en });
+    expect(useQuestionChat.getState().text).toBe('half typed');
+    // Not on an empty question: there is nothing to make harder yet.
+    openQuestionChat(empty.id, 'draft');
+    expect(renderPane()).not.toContain('data-quick-actions');
+    useQuestionChat.getState().send(EN.askEasier.en);
+    expect(client.requests).toHaveLength(1);
+    expect(useQuestionChat.getState().session!.turns).toHaveLength(0);
+  });
+
+  it('another question selected on the page is a dashed chip, never swapped in quietly; its tap makes it the target', () => {
+    const { full, empty } = setup([]);
+    openQuestionChat(full.id, 'modify');
+    useWorksheetStore.setState({ selectedQuestionId: empty.id });
+    const html = renderPane();
+    expect(html).toContain(`data-draft-other="${empty.id}"`);
+    expect(html).toContain(EN.otherChip.en('Question 2'));
+    expect(html).toContain(EN.draftThatOne.en('Question 2'));
+    expect(useQuestionChat.getState().session!.questionId).toBe(full.id);
+    // What the chip does: the empty one is drafted (it has no words to modify).
+    openQuestionChat(empty.id, 'draft');
+    expect(useQuestionChat.getState().session).toMatchObject({ questionId: empty.id, opened: 'draft' });
+    expect(renderPane()).not.toContain('data-draft-other');
+  });
+});

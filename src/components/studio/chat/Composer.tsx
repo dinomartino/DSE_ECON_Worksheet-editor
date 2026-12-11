@@ -21,7 +21,7 @@ import { LONG_CHAT_MESSAGES } from './long.messages';
 import { briefsOf, readLocally, recentOf } from './intent';
 
 /** The box grows with its text up to this, then scrolls: at most 16rem, and never more than a third of what is visible (an iPhone with its keyboard up). */
-const boxCap = () => {
+export const boxCap = (): number => {
   const seen = typeof window === 'undefined' ? 800 : (window.visualViewport?.height ?? window.innerHeight);
   return Math.max(64, Math.min(256, Math.round(seen / 3)));
 };
@@ -276,7 +276,7 @@ export function Composer({
           {/* "Use my notes" beside Send, as in Draft this question (k-0812, k-0819); nothing when Mentor offers no notes. */}
           <NotesToggle className="mr-1" />
           {running ? (
-            <button type="button" onClick={onStop} aria-label={m.stop} title={m.stop} className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-danger text-[13px] text-white hover:opacity-90" data-chat-stop>
+            <button type="button" onClick={onStop} aria-label={m.stop} title={m.stop} className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-danger text-[13px] text-white hover:opacity-90 pointer-coarse:h-11 pointer-coarse:w-11" data-chat-stop>
               ■
             </button>
           ) : (
@@ -286,7 +286,7 @@ export function Composer({
               disabled={!canSend}
               aria-label={m.send}
               title={m.send}
-              className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-cta text-[15px] text-on-cta hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-8 w-8 shrink-0 cursor-pointer rounded-lg bg-cta text-[15px] text-on-cta hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11"
               data-chat-send
             >
               ↑

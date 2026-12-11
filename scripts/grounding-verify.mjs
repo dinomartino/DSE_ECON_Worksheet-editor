@@ -224,7 +224,8 @@ async function openDraft(page, device) {
   await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
   await page.waitForTimeout(700);
   await press(page.locator('[data-verb="write.draft"]'), device.touch);
-  const pane = page.locator('aside [data-question-draft="eq"]');
+  // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
+  const pane = page.locator('aside [data-write-panel]:has([data-question-draft="eq"])');
   await pane.waitFor();
   return pane;
 }
@@ -333,6 +334,8 @@ async function run(name, grounding, flip = false, seed = null) {
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="create.lqDraft"]'), device.touch);
   // k-0827: Draft an LQ is the ✦ Write chat with ⚙ on LQ (no dialog): the same switch beside its Send.
+  // Since k-0827 step 3 the question's own composer is already there: wait for its chip to give way to ＋ New.
+  await page.locator('aside [data-question-target]').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
   const composer = page.locator('aside [data-write-panel] [data-chat-composer]');
   const opened = await composer.waitFor({ timeout: 8000 }).then(() => true, () => false);
   const summary = opened ? await composer.locator('[data-chat-settings-summary]').innerText().catch(() => '') : '';

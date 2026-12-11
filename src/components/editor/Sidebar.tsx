@@ -136,24 +136,14 @@ export function Sidebar({
     [],
   );
 
-  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808): the chat opens in the ✦ Write tab, in
-  // any view; closing it goes back to the tab it was opened from (Edit, mostly).
-  const tabRef = useRef(tab);
-  useEffect(() => {
-    tabRef.current = tab;
-  }, [tab]);
-  const beforeDraft = useRef<Tab | null>(null);
+  // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808): the ✦ Write chat opens on the question,
+  // in any view. Its ✕ gives the chip back to ＋ New in the same chat (k-0827 step 3), so the tab stays.
   useEffect(
     () =>
       useQuestionChat.subscribe((state, previous) => {
         if (state.paneOpens !== previous.paneOpens && state.session) {
-          if (beforeDraft.current === null) beforeDraft.current = tabRef.current;
           setTab('write');
           reveal();
-        } else if (previous.session && !state.session) {
-          const back = beforeDraft.current;
-          beforeDraft.current = null;
-          if (back && back !== 'write') setTab((current) => (current === 'write' ? back : current));
         }
       }),
     [],

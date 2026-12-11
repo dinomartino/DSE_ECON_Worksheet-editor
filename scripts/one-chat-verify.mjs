@@ -19,6 +19,15 @@ import { chromium } from 'playwright-core';
  * page; Accept adds one AI-made, tagged long question with its schemes. The ✦ AI menu's Draft
  * an LQ… opens this chat on LQ, with no dialog.
  *
+ * Step 3, one question in the same chat (the separate Draft / Modify pane gone): Draft this
+ * question opens the paper's chat (its where bar, one composer) with the question as the first
+ * chip and the caret in the box; Draft's settings are in ⚙ (an LQ's marks and parts), inside the
+ * window, 44 px on touch. After Accept it goes on as Modify: Reword · Change the focus · Harder ·
+ * Easier above the box, no references or ⚙. Another question selected on the page is a dashed
+ * chip, and its tap makes it the target while the first one's turns stay above without buttons
+ * (Mac and iPad: a narrow window selects through the Content tab). ✕ stays in the tab, the chip
+ * back to ＋ New, the question's turns still in the timeline.
+ *
  * Mac (1440) EN and 中文, iPad landscape (1180) and portrait (820), Split View (678) and iPhone
  * (393) EN and 中文, all but the Mac by touch. Shots to --out.
  *
@@ -26,14 +35,14 @@ import { chromium } from 'playwright-core';
  * made-up pack in `src/test/pastpaper-lq/`, every provider host is blocked, and a check fails if
  * a request escaped.
  *
- *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step2] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
+ *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step3] [--port=3827] [--only=mac,zh,ipad,ipadp,split,iphone,iphonezh]
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
  */
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const OUT = opt('out', '/home/workspace/Outbox/k-0827/step2');
+const OUT = opt('out', '/home/workspace/Outbox/k-0827/step3');
 const PORT = opt('port', '3827');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ONLY = opt('only', 'mac,zh,ipad,ipadp,split,iphone,iphonezh').split(',');
@@ -258,6 +267,12 @@ const WORDS = {
 
 const storedDoc = (page) => page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}'), DOC_ID);
 
+/** Toasts ("Question 3 updated") can sit over the composer's chips: close them first. */
+async function closeToastsNow(page) {
+  for (const close of await page.locator('[data-notice] button[aria-label="Dismiss notification"], [data-notice] button[aria-label="關閉通知"]').all()) await close.click({ timeout: 2000 }).catch(() => {});
+  await page.waitForTimeout(300);
+}
+
 async function press(locator, touch) {
   await locator.scrollIntoViewIfNeeded();
   if (touch) await locator.tap();
@@ -308,10 +323,35 @@ async function steps(name, device, expose) {
   await press(chip, device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.draft"]'), device.touch);
-  const pane = page.locator('aside [data-question-draft="eq"]');
+  // Step 3 (k-0827): the ✦ Write tab is always the paper's chat; the question is its target.
+  const pane = page.locator('aside [data-write-panel]:has([data-question-draft="eq"])');
   await pane.waitFor();
   await page.waitForTimeout(500);
   check(`${L} 1 Draft opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
+  check(`${L} 1 the same chat: the paper's where bar and one composer`, (await pane.locator('[data-write-where]').count()) === 1 && (await page.locator('aside [data-chat-composer]').count()) === 1);
+  const target = pane.locator('[data-chat-target][data-question-target="eq"]');
+  check(`${L} 1 the first chip is the question, to draft`, (await target.count()) === 1 && (await target.getAttribute('data-target-mode')) === 'draft', await target.innerText().catch(() => ''));
+  check(`${L} 1 the caret waits in the box`, await pane.locator('[data-chat-input]').evaluate((el) => el === document.activeElement));
+  // Draft's settings are ⚙'s: an LQ's marks and parts, its key point, the examples tick.
+  await press(pane.locator('[data-chat-settings]'), device.touch);
+  const qPop = page.locator('[data-chat-settings-pop]');
+  await qPop.waitFor();
+  check(`${L} 1 ⚙ holds Draft's settings: level, marks, parts`, (await qPop.locator('[data-draft-setting="level"]').count()) === 1 && (await qPop.locator('[data-draft-setting="marks"]').count()) === 1 && (await qPop.locator('[data-draft-setting="parts"]').count()) === 1);
+  check(`${L} 1 no MC form for an LQ`, (await qPop.locator('[data-draft-setting="form"]').count()) === 0);
+  {
+    const box = await qPop.boundingBox();
+    const vp = page.viewportSize();
+    check(`${L} 1 ⚙ stays inside the window`, Boolean(box && vp) && box.x >= 0 && box.x + box.width <= vp.width + 1 && box.y >= 0, JSON.stringify(box));
+    if (device.touch) {
+      const small = await qPop.locator('[data-draft-setting] button').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).length);
+      check(`${L} 1 ⚙'s choices are 44 px targets`, small === 0, String(small));
+    }
+  }
+  await press(qPop.locator('[data-draft-setting="marks"] button').filter({ hasText: /^8$/ }), device.touch);
+  await shot('1-question-settings');
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(300);
+  check(`${L} 1 ⚙ closes and its line says 8 marks`, (await qPop.count()) === 0 && /8/.test(await pane.locator('[data-chat-settings-summary]').innerText()), await pane.locator('[data-chat-settings-summary]').innerText());
 
   const picker = page.locator('[data-reference-picker]');
   const takePicked = async () => {
@@ -380,13 +420,49 @@ async function steps(name, device, expose) {
   const stored = (await storedDoc(page)).questions?.find((q) => q.id === 'eq');
   check(`${L} 5 Accept writes the long question in place`, stored?.parts?.length === 2, JSON.stringify(stored?.parts?.map((p) => p.marks)));
 
-  // 6. The paper's chat offers This paper too.
-  await press(page.locator('aside [data-question-chat] [data-draft-close]'), device.touch);
+  // 5b. Step 3: after the accept the chat goes on as Modify, with the quick buttons above the box.
+  if (narrow) await openSidebar();
+  const quick = pane.locator('[data-quick-actions]');
+  await quick.waitFor({ timeout: 5_000 }).catch(() => {});
+  const quickNames = await quick.locator('[data-quick]').evaluateAll((els) => els.map((el) => el.getAttribute('data-quick')));
+  check(`${L} 5b quick buttons: Reword, Change the focus, Harder, Easier`, quickNames.join(',') === 'reword,focus,harder,easier', quickNames.join(','));
+  check(`${L} 5b the chip now says Modify`, (await pane.locator('[data-question-target="eq"][data-target-mode="modify"]').count()) === 1, await pane.locator('[data-chat-target]').innerText().catch(() => ''));
+  check(`${L} 5b no references or ⚙ while it modifies`, (await pane.locator('[data-draft-add-ref]').count()) === 0 && (await pane.locator('[data-chat-settings]').count()) === 0);
+  {
+    const row = await quick.boundingBox();
+    const aside = await page.locator('aside').first().boundingBox();
+    check(`${L} 5b the quick row stays inside the sidebar`, Boolean(row && aside) && row.x >= aside.x - 1 && row.x + row.width <= aside.x + aside.width + 1, `${JSON.stringify(row)} in ${JSON.stringify(aside)}`);
+    if (device.touch) {
+      const small = await quick.locator('[data-quick]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).length);
+      check(`${L} 5b quick buttons are 44 px targets`, small === 0, String(small));
+    }
+  }
+  await shot('5b-modify-quick');
+
+  // 5c. Another question selected on the page: a dashed chip, never swapped in quietly; its tap makes it the target.
+  if (!narrow) {
+    await press(page.locator('#print-root [data-question-id="mc1"]').first(), device.touch);
+    await page.waitForTimeout(600);
+    const other = pane.locator('[data-draft-other="mc1"]');
+    check(`${L} 5c a dashed chip offers the selected question`, (await other.count()) === 1 && (await pane.locator('[data-question-target="eq"]').count()) === 1, await other.innerText().catch(() => ''));
+    await shot('5c-other-selected');
+    await press(other, device.touch);
+    await page.waitForTimeout(600);
+    const mcPane = page.locator('aside [data-write-panel]:has([data-question-chat="mc1"])');
+    check(`${L} 5c its tap makes it the target, to modify`, (await mcPane.locator('[data-question-target="mc1"][data-target-mode="modify"]').count()) === 1);
+    check(`${L} 5c the long question's part stays in the timeline above, its buttons gone`, (await mcPane.locator('[data-question-segment="eq"]').count()) === 1 && (await mcPane.locator('[data-question-segment="eq"] [data-chat-accept], [data-question-segment="eq"] [data-chat-discard]').count()) === 0);
+  } else console.log(`  · ${L} 5c skipped: a narrow window selects a question through the Content tab, which leaves the ✦ Write tab`);
+
+  // 6. ✕ gives the chip back to ＋ New in the same chat; the paper's chat offers This paper too.
+  await closeToastsNow(page);
+  await press(page.locator('aside [data-draft-close]'), device.touch);
   await page.waitForTimeout(400);
   if (narrow) await openSidebar();
+  check(`${L} 6 ✕ stays in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
+  check(`${L} 6 the chip is ＋ New again, the question's turns still in the timeline`, (await page.locator('aside [data-question-target]').count()) === 0 && /New|新題目/.test(await page.locator('aside [data-chat-target]').innerText().catch(() => '')) && (await page.locator('aside [data-question-segment="eq"]').count()) === 1);
+  await shot('6-back-to-new');
   const writeTab = page.locator('[data-sidebar-tab="write"]').first();
   if ((await writeTab.getAttribute('aria-selected')) !== 'true') await press(writeTab, device.touch);
-  // A toast ("Question 3 updated") can sit over the composer's + Reference: the opener's own button.
   await press(page.locator('aside [data-write-pick], aside [data-add-reference]').first(), device.touch);
   await picker.waitFor();
   check(`${L} 6 the paper's chat picker has This paper`, (await picker.locator('[data-picker-source="paper"]').count()) === 1);
@@ -483,7 +559,7 @@ try {
     try {
       await run(name);
     } catch (error) {
-      check(`[${name}] ran to the end`, false, String(error?.message ?? error).split('\n').slice(0, 3).join(' / '));
+      check(`[${name}] ran to the end`, false, String(error?.message ?? error).split('\n').slice(0, 14).join(' / '));
     }
   }
 } finally {

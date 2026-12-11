@@ -20,20 +20,22 @@ import { proposalFits, useQuestionChat, type AiTurn, type ChatTurn } from './cha
 export type M = Messages<typeof QUESTION_CHAT_MESSAGES>;
 
 /**
- * The question chat's turns (u-x2xl), shown in the ✦ Write tab's pane (`QuestionChatPane.tsx`,
- * Draft u-cq0j, Modify k-0808): the teacher's messages and the AI's replies, each reply a card
- * showing what would change in the selected question (Draft: the whole question it would write;
- * Modify: each changed text with the words taken out struck and the words put in marked, a quick
- * action's as Before / After, a moved MC key, changed marks, and what to check before accepting),
- * and Discard / Accept. Accept is one commit with Undo. Screen only.
+ * The question chat's turns (u-x2xl), shown in the ✦ Write chat's one timeline (k-0827 step 3:
+ * Draft u-cq0j and Modify k-0808 folded into the paper's chat, `studio/panel/QuestionThread.tsx`):
+ * the teacher's messages and the AI's replies, each reply a card showing what would change in
+ * the question (Draft: the whole question it would write; Modify: each changed text with the
+ * words taken out struck and the words put in marked, a quick action's as Before / After, a moved
+ * MC key, changed marks, and what to check before accepting), and Discard / Accept. Accept is one
+ * commit with Undo. A closed chat's turns (`past`) are shown without any of their buttons. Screen only.
  */
 
-/** One turn of the chat: the teacher's message, or the AI's reply with its proposal card (also the ✦ Write tab's Draft pane, u-cq0j). */
-export function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
+/** One turn of the chat: the teacher's message, or the AI's reply with its proposal card. */
+export function Turn({ turn, m, past = false }: { turn: ChatTurn; m: M; past?: boolean }) {
   if (turn.who === 'teacher') {
     return (
       <div className="flex justify-end" data-turn="teacher">
-        <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-accent-soft px-3 py-2 text-[14px] leading-relaxed text-ink">
+        {/* The paper chat's own request bubble (k-0827): one look for every turn in the timeline. */}
+        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink">
           <span className="sr-only">{m.you}: </span>
           {turn.quick ? (
             <span data-quick={turn.quick}>
@@ -47,10 +49,10 @@ export function Turn({ turn, m }: { turn: ChatTurn; m: M }) {
       </div>
     );
   }
-  return <AiReply turn={turn} m={m} />;
+  return <AiReply turn={turn} m={m} past={past} />;
 }
 
-function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
+function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
   const side = sideOf(useUiLanguage());
   const store = useQuestionChat.getState();
   const pick = (t: { en: string; zh: string }) => (side === 'zh' ? t.zh || t.en : t.en || t.zh);
@@ -63,7 +65,7 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
       </p>
     );
   } else if (turn.status === 'stopped') {
-    body = <Line text={m.stopped} retry={() => store.retry(turn.id)} m={m} />;
+    body = <Line text={m.stopped} retry={past ? undefined : () => store.retry(turn.id)} m={m} />;
   } else if (turn.status === 'error') {
     if (turn.gone || !turn.error) body = <p className="text-[13px] text-danger-ink">{m.gone}</p>;
     else {
@@ -75,7 +77,7 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
             {localizedErrorMessage(error)}
           </p>
           <div className="flex flex-wrap gap-2">
-            {errorActions(error).map((action) => (
+            {(past ? [] : errorActions(error)).map((action) => (
               <Button key={`${action.kind}${action.label}`} size="sm" className="max-sm:h-11" variant={action.kind === 'retry' ? 'primary' : 'default'} onClick={() => runErrorAction(action, error, control)}>
                 {action.label}
               </Button>
@@ -85,11 +87,11 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
       );
     }
   } else if (turn.result?.kind === 'failed') {
-    body = <Line text={turn.result.error ? localizedErrorMessage(turn.result.error) : m.failed} danger retry={() => store.retry(turn.id)} m={m} />;
+    body = <Line text={turn.result.error ? localizedErrorMessage(turn.result.error) : m.failed} danger retry={past ? undefined : () => store.retry(turn.id)} m={m} />;
   } else if (turn.result?.kind === 'unchanged') {
     body = <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary) || m.unchanged}</p>;
   } else if (turn.result?.kind === 'proposal') {
-    body = <ProposalCard turn={turn} proposal={turn.result.proposal} m={m} />;
+    body = <ProposalCard turn={turn} proposal={turn.result.proposal} m={m} past={past} />;
   }
   return (
     <div className="flex items-start gap-2" data-turn="ai" data-status={turn.status} data-outcome={turn.outcome}>
@@ -111,18 +113,20 @@ function AiReply({ turn, m }: { turn: AiTurn; m: M }) {
   );
 }
 
-function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retry(): void; m: M }) {
+function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retry?: () => void; m: M }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className={`text-[13px] ${danger ? 'text-danger-ink' : 'text-ink-muted'}`}>{text}</p>
-      <Button size="sm" className="max-sm:h-11" onClick={retry}>
-        {m.tryAgain}
-      </Button>
+      {retry && (
+        <Button size="sm" className="max-sm:h-11" onClick={retry}>
+          {m.tryAgain}
+        </Button>
+      )}
     </div>
   );
 }
 
-function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal; m: M }) {
+function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal; m: M; past: boolean }) {
   const side = sideOf(useUiLanguage());
   const store = useQuestionChat.getState();
   const pick = (t: { en: string; zh: string }) => (side === 'zh' ? t.zh || t.en : t.en || t.zh);
@@ -180,6 +184,7 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
             {m.stale}
           </p>
         )}
+        {!past && (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {outcome === 'accepted' && turn.undo?.live() && (
             <Button size="sm" className="max-sm:h-11" onClick={() => store.undo(turn.id)}>
@@ -207,6 +212,7 @@ function ProposalCard({ turn, proposal, m }: { turn: AiTurn; proposal: DraftProp
             </>
           )}
         </div>
+        )}
       </section>
     </div>
   );

@@ -12,7 +12,8 @@ import { startBank } from './ref-scope-fixture.mjs';
  * added as a reference through the tab's own picker; Draft with an empty box sends them and brings
  * a proposal card (the whole question) while nothing changes; a follow-up refines it (the first
  * marked replaced); Accept writes the same question in place as one undo step, Undo puts it back;
- * Close goes back to the tab it came from. Then a long question's Draft opens with its marks and
+ * ✕ ends it and stays in the ✦ Write tab (k-0827 step 3: the question is the one chat's target,
+ * its settings in ⚙; before, a pane of its own whose Close went back to the tab it came from). Then a long question's Draft opens with its marks and
  * parts as the settings and writes in place; its Modify opens in the same ✦ Write tab (k-0808,
  * no dialog) and changes a part's text and its marks (a part's and its marking points'), shown
  * before Accept and written on Accept; its quick Reword goes as Rewrite's request, its card shows
@@ -316,8 +317,19 @@ async function run(name) {
     await page.waitForTimeout(700);
   };
   const chipFor = (id) => page.locator(narrow ? `aside [data-question-ai="${id}"]` : `#print-root [data-question-ai="${id}"]`).first();
-  // The question chat's own box (the ✦ Write tab's studio chat has one too): the Draft pane's or the Modify dialog's.
-  const chat = page.locator('[data-question-draft], [data-question-chat]');
+  // The ✦ Write chat while a question is its target (k-0827 step 3: one chat, no pane of its own).
+  const chat = page.locator('aside [data-write-panel]:has([data-question-chat])');
+  const panelOn = (attr, id) => page.locator(`aside [data-write-panel]:has([${attr}="${id}"])`);
+  // Draft's settings are in ⚙ since k-0827 step 3: open it to read or change them, Esc to close.
+  const openSettings = async (on) => {
+    if (await page.locator('[data-chat-settings-pop]').count()) return;
+    await press(on.locator('[data-chat-settings]'), device.touch);
+    await page.locator('[data-chat-settings-pop]').waitFor();
+  };
+  const closeSettings = async () => {
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(250);
+  };
   const composer = chat.locator('[data-chat-input]');
   const say = async (text) => {
     await composer.fill(text);
@@ -342,12 +354,13 @@ async function run(name) {
 
   // 2. Draft: no dialog; the sidebar's ✦ Write tab opens with this question's settings (u-cq0j).
   await press(draftRow, device.touch);
-  const pane = page.locator('aside [data-question-draft="eq"]');
+  const pane = panelOn('data-question-draft', 'eq');
   await pane.waitFor();
   await page.waitForTimeout(500);
   check(`${L} 2 Draft opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
   // The pane carries `data-question-chat` too (k-0808): no dialog means no dialog role.
   check(`${L} 2 no dialog over the paper`, (await page.getByRole('dialog').count()) === 0);
+  await openSettings(pane);
   check(`${L} 2 the settings are there: key point, level, MC form, references`, (await pane.locator('[data-draft-keypoint]').count()) === 1 && (await pane.locator('[data-draft-setting="level"]').count()) === 1 && (await pane.locator('[data-draft-setting="form"]').count()) === 1 && (await pane.locator('[data-draft-add-ref]').count()) === 1);
   const fits = async (what) => {
     const box = await pane.boundingBox();
@@ -366,6 +379,7 @@ async function run(name) {
   // 3. Change the level and add a past paper question as a reference, through the tab's own picker.
   await press(pane.locator('[data-draft-setting="level"] button').nth(2), device.touch);
   check(`${L} 3 Harder is chosen`, (await pane.locator('[data-draft-setting="level"] button').nth(2).getAttribute('aria-pressed')) === 'true');
+  await closeSettings();
   await press(pane.locator('[data-draft-add-ref]'), device.touch);
   await page.locator('[data-reference-picker]').waitFor();
   const card = page.locator('[data-reference-card]').first();
@@ -413,7 +427,8 @@ async function run(name) {
   check(`${L} 6 Undo empties it again`, now.questions[0].options[0].text.en.length === 0, JSON.stringify(now.questions[0].options[0].text));
   await press(pane.locator('[data-draft-close]'), device.touch);
   await page.waitForTimeout(500);
-  check(`${L} 6 Close goes back to the tab it came from`, (await pane.count()) === 0 && (await page.locator('[data-sidebar-tab="edit"][aria-selected="true"]').count()) === 1);
+  // k-0827 step 3: ✕ gives the chip back to ＋ New in the same chat, so the tab stays (was: back to the tab it came from).
+  check(`${L} 6 ✕ ends the question chat and stays in the ✦ Write tab`, (await pane.count()) === 0 && (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
 
   // 5. The long question: Modify changes part (a)'s words and its marks. On the iPhone the
   // editor is left scrolled sideways once a question's panel opens (pre-existing, STATUS): the
@@ -430,11 +445,13 @@ async function run(name) {
   await press(chipFor('lq'), device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.draft"]'), device.touch);
-  const lqPane = page.locator('aside [data-question-draft="lq"]');
+  const lqPane = panelOn('data-question-draft', 'lq');
   await lqPane.waitFor();
+  await openSettings(lqPane);
   const pressed = async (setting) => (await lqPane.locator(`[data-draft-setting="${setting}"] [aria-pressed="true"]`).innerText()).trim();
   check(`${L} 7 a long question's settings: its 4 marks and 2 parts, no MC form`, (await pressed('marks')) === '4' && (await pressed('parts')) === '2' && (await lqPane.locator('[data-draft-setting="form"]').count()) === 0, `${await pressed('marks')} ${await pressed('parts')}`);
   await shot('7-lq-draft-settings');
+  await closeSettings();
   await press(lqPane.locator('[data-chat-send]'), device.touch);
   await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(500);
@@ -454,13 +471,13 @@ async function run(name) {
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.modify"]'), device.touch);
   // 8. Modify opens in the ✦ Write tab too (k-0808): no dialog, its quick actions over the box.
-  const modPane = page.locator('aside [data-question-chat="lq"]');
+  const modPane = panelOn('data-question-chat', 'lq');
   await modPane.waitFor();
   await page.waitForTimeout(400);
   check(`${L} 8 Modify opens in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
   check(`${L} 8 no dialog over the paper`, (await page.getByRole('dialog').count()) === 0);
   check(`${L} 8 Change the focus and Reword are offered`, (await modPane.locator('button[data-quick="focus"]').count()) === 1 && (await modPane.locator('button[data-quick="reword"]').count()) === 1);
-  check(`${L} 8 no Draft settings in Modify`, (await modPane.locator('[data-draft-settings]').count()) === 0);
+  check(`${L} 8 no Draft settings in Modify`, (await modPane.locator('[data-draft-settings], [data-chat-settings]').count()) === 0);
   if (device.touch) {
     const small = await modPane.locator('[data-quick], [data-draft-close], [data-chat-send]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => `${el.textContent?.trim()} ${Math.round(el.getBoundingClientRect().height)}`));
     check(`${L} 8 its controls are 44 px tall on touch`, small.length === 0, small.join(', '));
@@ -527,7 +544,7 @@ async function run(name) {
   await press(modPane.locator('[data-proposal="modify"]').last().locator('[data-chat-discard]'), device.touch);
   await press(modPane.locator('[data-draft-close]'), device.touch);
   await page.waitForTimeout(400);
-  check(`${L} 9 Close goes back to the tab it came from`, (await modPane.count()) === 0 && (await page.locator('[data-sidebar-tab="edit"][aria-selected="true"]').count()) === 1);
+  check(`${L} 9 ✕ ends the question chat and stays in the ✦ Write tab`, (await modPane.count()) === 0 && (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
 
   // 10. An MC question with words: Modify highlighted, no Rewrite row; Change the focus asks, sends, flags the key.
   if (device.mobile) {
@@ -545,7 +562,7 @@ async function run(name) {
   check(`${L} 10 one question: "${w.modify}" highlighted, no Rewrite row`, ((await fqModify.getAttribute('class')) ?? '').includes('bg-surface-hover') && (await page.locator('[data-verb="write.rewrite"]').count()) === 0);
   await shot('13b-mc-menu');
   await press(fqModify, device.touch);
-  const fqPane = page.locator('aside [data-question-chat="fq"]');
+  const fqPane = panelOn('data-question-chat', 'fq');
   await fqPane.waitFor();
   await press(fqPane.locator('button[data-quick="focus"]'), device.touch);
   await fqPane.locator('[data-quick-asking="focus"]').waitFor();

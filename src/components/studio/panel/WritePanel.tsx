@@ -39,8 +39,10 @@ import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
 import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
-import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
-import { QuestionChatPane } from '@/components/questionChat/QuestionChatPane';
+import { chatQuestionNow, nextMode, paneSessionFor, pastFor, useQuestionChat, type ChatSession } from '@/components/questionChat/chatStore';
+import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
+import { QuestionComposer } from './QuestionComposer';
+import { QuestionThread } from './QuestionThread';
 
 /**
  * The editor's ✦ Write tab (k-0516 package B, mockup B): the Question studio's chat for the open
@@ -48,16 +50,13 @@ import { QuestionChatPane } from '@/components/questionChat/QuestionChatPane';
  * dashed "would be Q16" questions at the insert anchor (the cursor: click a question to write
  * after it), each with Accept / Reject. Accept puts it into the paper there, one ⌘Z to take it
  * back out. An empty chat opens on the paper's topics, offering the first one with no question.
+ *
+ * One chat for every AI writing tool (k-0827): the composer's first chip says what the AI works
+ * on. ＋ New (MC or LQ in ⚙) writes new questions; a question (Draft / Modify this question from
+ * any door, step 3) is drafted into or changed in place, its turns in the same timeline after the
+ * paper chat's turns as they were when it opened, and its ✕ gives the chip back to ＋ New.
  */
 export function WritePanel() {
-  // ✦ Draft / Modify this question (u-cq0j, k-0808): the question chat takes the tab's place while it is open.
-  const worksheetId = useWorksheetStore((s) => s.worksheet.id);
-  const chat = useQuestionChat((s) => paneSessionFor(s.session, worksheetId));
-  if (chat) return <QuestionChatPane session={chat} />;
-  return <StudioWritePanel />;
-}
-
-function StudioWritePanel() {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -81,6 +80,12 @@ function StudioWritePanel() {
   const { numbers } = usePaperGhosts(worksheet);
   const placed = useWritePanel((s) => s.placed);
   const where = useWhere(worksheet);
+  const q = useMessages(QUESTION_CHAT_MESSAGES);
+  // The question the chat works on (k-0827 step 3), and the ones it worked on before, in this paper.
+  const question = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id));
+  const pastAll = useQuestionChat((s) => s.past);
+  const past = useMemo(() => pastFor(pastAll, worksheet.id), [pastAll, worksheet.id]);
+  const selectedId = useWorksheetStore((s) => s.selectedQuestionId);
 
   // The panel is open: the page draws the drafts; this paper's chat is the one shown.
   useEffect(() => {
@@ -108,7 +113,8 @@ function StudioWritePanel() {
   const runningHere = run && mine && run.chatId === mine.id ? run : undefined;
   const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added');
 
-  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}` : '';
+  const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
+  const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}:${questionTick}` : '';
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
   }, [turnsKey]);
@@ -136,12 +142,29 @@ function StudioWritePanel() {
   };
   const openDraft = mine.drafts.find(acceptable);
   const suggestions = !running && openDraft ? [c.sugHarder(openDraft.no), c.userAnother(openDraft.no)] : [];
+  /** The question chats that sit after `at` of this chat's turns: closed ones where they opened, the open one there or (another chat's) at the end. */
+  const threadsAt = (at: number, last: boolean) => {
+    const here = (s: ChatSession) => (s.anchor?.chatId === mine.id ? Math.min(s.anchor.after, mine.turns.length) === at : last);
+    const shown = past.filter((p) => (p.anchor ? p.anchor.chatId === mine.id && Math.min(p.anchor.after, mine.turns.length) === at : last));
+    const open = question && here(question);
+    if (shown.length === 0 && !open) return null;
+    return (
+      <>
+        {shown.map((p) => (
+          <QuestionThread key={p.key} session={p} current={false} />
+        ))}
+        {open && <QuestionThread session={question} current />}
+      </>
+    );
+  };
+  const threads = past.length > 0 || question !== null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-write-panel>
       <ChatSaveNotice store={usePaperChat} />
       <WhereBar
         worksheet={worksheet}
+        doing={question ? (nextMode(question, chatQuestionNow(question.questionId)) === 'draft' ? m.whereDrafting : m.whereModifying)(chatQuestionNow(question.questionId)?.where ?? '') : undefined}
         onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined}
         past={pastChatsOf(chats, worksheet.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
       />
@@ -167,7 +190,7 @@ function StudioWritePanel() {
         />
       )}
       <div ref={log} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" role="log" aria-live="polite">
-        {mine.turns.length === 0 ? (
+        {mine.turns.length === 0 && !threads ? (
           <Opener
             worksheet={worksheet}
             language={paperLanguage}
@@ -201,11 +224,15 @@ function StudioWritePanel() {
                 const draft = mine.longDrafts?.find((d) => d.id === id);
                 return draft ? <LongDraftCard draft={draft} number={numberOf(id, draft.state === 'added')} worksheet={worksheet} language={mine.settings.language} busy={running} readOnly={readOnly} onJump={jumpTo} /> : null;
               }}
+              between={threads ? (at) => threadsAt(at, at === mine.turns.length) : undefined}
             />
             <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
           </>
         )}
       </div>
+      {question ? (
+        <QuestionComposer session={question} selectedId={selectedId} onAddReference={() => setPicker(true)} />
+      ) : (
       <Composer
         chat={mine}
         running={running}
@@ -227,6 +254,10 @@ function StudioWritePanel() {
         kinds={kinds}
         target={m.targetNew(where)}
       />
+      )}
+      {question ? (
+        <QuestionPicker session={question} open={picker} onClose={() => setPicker(false)} full={q.refsFull} />
+      ) : (
       <ReferencePicker
         open={picker}
         language={mine.settings.language}
@@ -248,8 +279,25 @@ function StudioWritePanel() {
             : undefined
         }
       />
+      )}
     </div>
   );
+}
+
+/**
+ * ＋ Reference while a question is the target (k-0827): MC or LQ from any source, opened on the
+ * question's own kind; the question itself is never its own reference; at most `MAX_REFS`.
+ */
+function QuestionPicker({ session, open, onClose, full }: { session: ChatSession; open: boolean; onClose: () => void; full: string }) {
+  const worksheet = useWorksheetStore((s) => s.worksheet);
+  const language = useWorksheetStore((s) => s.mode.language);
+  const thisPaper = useMemo(() => ({ worksheet, exclude: new Set([session.questionId]) }), [worksheet, session.questionId]);
+  const mc = worksheet.questions.find((each) => each.id === session.questionId)?.type !== 'structured';
+  const add = (ref: Parameters<ReturnType<typeof useQuestionChat.getState>['addRef']>[0]) => {
+    if (!useQuestionChat.getState().addRef(ref)) notify({ id: 'question-draft-full', tone: 'info', body: full });
+  };
+  if (!session.brief) return null;
+  return <ReferencePicker open={open} language={language} paper={worksheet} thisPaper={thisPaper} kind={mc ? 'mc' : 'lq'} onClose={onClose} onPick={(source) => add(source)} onPickLong={(example) => add(example)} />;
 }
 
 /** The draft on the page (or the question it became), brought into view and flashed. */
@@ -273,11 +321,12 @@ function useWhere(worksheet: Worksheet): string {
   return anchor ? m.whereAfter(anchor) : section ? m.whereIn(section) : m.whereEnd;
 }
 
-/** "Writing for Mock 2026 · Paper 1 · after Q14": where Accept puts a draft. */
-function WhereBar({ worksheet, onNewChat, past }: { worksheet: Worksheet; onNewChat?: () => void; past?: { open: boolean; disabled: boolean; onToggle: () => void } }) {
+/** "Writing for Mock 2026 · Paper 1 · after Q14": where Accept puts a draft; "· drafting Question 3" while a question is the target. */
+function WhereBar({ worksheet, doing, onNewChat, past }: { worksheet: Worksheet; doing?: string; onNewChat?: () => void; past?: { open: boolean; disabled: boolean; onToggle: () => void } }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
-  const where = useWhere(worksheet);
+  const anchor = useWhere(worksheet);
+  const where = doing ?? anchor;
   const name = documentName(worksheet) ?? c.untitled;
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-2 text-[12px]" title={m.whereHint} data-write-where>

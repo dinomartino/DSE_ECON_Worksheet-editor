@@ -19,6 +19,14 @@ a version heading is edited afterwards.
   lists the questions of the paper you have open, by number ("one more like Q4"); the question you are drafting
   is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. Still up to three references.
   <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題仍然最多三條。 -->
+- **Draft and Modify a question in the same ✦ Write chat.** **Draft this question** and **Modify this question**
+  no longer open a separate panel: they open the ✦ Write tab's chat with that question as the first chip in the
+  message box ("Draft Question 3"), the cursor ready in the box. Draft's settings (key point, level, MC form or LQ
+  marks and parts) are under ⚙, and **＋ Reference** adds up to three questions to follow. Once the question has
+  words, quick buttons sit above the box: **Reword**, **Change the focus**, **Harder** and **Easier**. Selecting
+  another question on the page shows it as a dashed chip; tap it to work on that one instead. The chip's **✕** takes
+  you back to writing new questions in the same chat, and the question's replies stay in the conversation.
+  <!-- zh: **在同一個 ✦ 擬題對話中擬寫及修改題目。** 「擬寫這條題目」及「修改這條題目」不再開啟獨立面板，而是開啟 ✦ 擬題分頁的對話，訊息框的第一個標籤就是該題（例如「擬寫第 3 題」），游標已在訊息框內。擬寫的設定（課題重點、程度、MC 形式或 LQ 分數及分題）放在 ⚙ 內，按 **＋ 參考題** 可加入最多三條要仿照的題目。題目有內容後，訊息框上方會有快速按鈕：**換個說法**、**改變考核重點**、**較難**及**較易**。在試卷上選取另一條題目時，它會以虛線標籤顯示，按一下即可改為處理該題。按標籤上的 **✕** 便回到在同一對話中撰寫新題目，該題的回覆仍會留在對話中。 -->
 - **Draft an LQ in the ✦ Write chat.** The **Draft an LQ** dialog is gone: in the **✦ Write** tab, set ⚙ to
   **LQ** (and a total, or Any) and say what the question should test. The AI picks the key point, finds real long
   questions on it, and writes a whole LQ with parts, marks and a marking scheme. It shows as a card in the chat

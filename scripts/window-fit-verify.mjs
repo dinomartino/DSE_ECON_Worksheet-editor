@@ -261,7 +261,8 @@ async function run(name) {
   await press(page.locator(narrow ? 'aside [data-question-ai="q2"]' : '#print-root [data-question-ai="q2"]').first(), device.touch);
   await page.waitForTimeout(600);
   await press(page.locator('[data-verb="write.modify"]'), device.touch);
-  const pane = page.locator('aside [data-question-chat="q2"]');
+  // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
+  const pane = page.locator('aside [data-write-panel]:has([data-question-chat="q2"])');
   await pane.waitFor();
   for (let n = 1; n <= TURNS; n += 1) {
     await pane.locator('[data-chat-input]').fill(device.lang === 'zh' ? `第 ${n} 次：改寫題幹，令它更清楚，保持答案不變` : `Try ${n}: reword the stem so it reads more clearly, keep the key`);
