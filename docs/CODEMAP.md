@@ -687,6 +687,16 @@ Invariants:
 - The block is one constant: the same bytes on every call (a prompt cache can reuse it). Change it only on purpose, bump the version, and re-run the check over the bank (`DSE_BANK_DIR=<bank>/topics npx vitest run src/dseStyle`): real HKDSE questions must stay ≥ 95% clean (717 of 725 at v1).
 - Style findings are notes, never a block; past-paper wording never enters the block (it describes patterns, with counts).
 
+### dseStyle/lq — the HKDSE Paper 2 long-question house style (k-0837, u-6oc4)
+
+Measured by the dse-econ-wording skill (665 parts of 219 HKDSE Paper 2 questions), not by the editor: for long questions **the skill owns the data** and the editor copies it; for MC the editor owns the rules and the skill pins them (its golden). Plan: `Outbox/k-0837/PLAN.md`.
+
+- `src/dseStyle/lq/lqStyle.json` + `src/dseStyle/lq/source.ts:LQ_STYLE_SOURCE` — the skill's `house-style.json` → `lq`, with the skill's version, commit and sha256; written only by `scripts/sync-lq-style.mjs` (`--from <dse-econ-skills>`, `--check`), which refuses new data until `src/dseStyle/lq/profile.ts:LQ_STYLE_PROFILE_VERSION` is bumped
+- `src/dseStyle/lq/data.ts:LQ_STYLE` · `:LQ_BAND_MIN_PARTS` — typed view of the data (commands with `n` = [English, 中文] parts, marks read from the English parts)
+
+Invariants:
+- Never edit `lqStyle.json` or `source.ts` by hand: `src/dseStyle/lq/lqStyle.test.ts` compares them with the recorded sha256. A re-measure in the skill lands here by the sync script, in the same task.
+
 ## questionStudio — the Question studio, engine and page (k-0499; shown in a develop build, hidden in a release build)
 
 Design `docs/design/question-studio.md`. The engine is pure over injected deps, like `src/generate/`; one click is at most five requests. The session, delivery and gate files wire it to the app; the page is `src/components/studio/`.
