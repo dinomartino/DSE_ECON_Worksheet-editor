@@ -3753,14 +3753,33 @@ in-flight values stay local; the store is called on pointer-up.
   no later task): `LocalStorageWorksheetStore.save` does the document's `setItem` before
   its first `await`, and neither wrapper (`withChangeFeed`, `forgetOnWrite`) awaits before
   calling it. Keep it that way, or this save moves to a microtask that may not run.
-  **The web's `beforeunload` writes first and prompts only if that write didn't store the
-  value** (`storedAlready`: a full store). Prompting whenever unsaved would warn on every
-  quick close that this write already saved. Its listener is attached only while unsaved
-  (a `beforeunload` listener can keep a page out of the back/forward cache). Desktop: no
-  prompt; a hidden window starts the write, and a quit doesn't wait (audit fix 2, not built).
+  **The web's `beforeunload` writes first, then shows the browser's leave prompt whenever the
+  paper is unsaved** (user u-bq08, "like Word"; it replaced a prompt only on a failed write).
+  Browsers allow only their own generic words and Leave / Cancel: no paper name, no Save
+  button. Its listener is attached only while unsaved (a `beforeunload` listener can keep a page
+  out of the back/forward cache). Desktop: no browser prompt; its own dialog, below.
   What no page code can reach: a browser ended without page events (crash, kill; in tests
   also Playwright's `context.close()` and SIGTERM), and the browser's own delay in writing
   `localStorage` to disk (WebKit ≈ 1 s, Chrome up to ~60 s): audit `Outbox/k-0831`.
+- **Desktop: save before closing** (k-0831, u-bq08; `src-tauri/src/close_guard.rs`,
+  `src/desktop/closeGuard.ts`, `components/editor/SaveBeforeClose.tsx`). Closing the window or ⌘Q
+  with unsaved edits holds the close and asks **Save changes to "…" before closing?** Save /
+  Don't Save / Cancel. Save waits for the write (`flushBeforeLeaving`, capped at 10 s; failed or
+  slow = stays open and says so), Don't Save marks the paper clean first (so the hide-save doesn't
+  write it) and closes, Cancel stays. Rules the code relies on:
+  - **Rust decides alone when nothing is unsaved.** The page reports `dirty` on each change
+    (`close_guard_set`), so a stuck or unloaded page never blocks a clean close.
+  - **A held close must be acknowledged within 3 s** (`close_guard_ack`) or the app closes anyway:
+    a hung page can't trap the teacher. After the ack, Rust waits for the answer.
+  - **⌘Q needs our own menu item on macOS.** Tauri 2.11's default menu Quit is muda's predefined
+    item, which sends `terminate:` straight to NSApplication; tao implements no
+    `applicationShouldTerminate:`, so neither `CloseRequested` nor a preventable `ExitRequested`
+    fires. `close_guard::app_menu` builds `Menu::default` with that one item swapped for "Quit Econ
+    Studio" (CmdOrCtrl+Q). Quit from the Dock's menu, logging out and shutting down still end the app
+    without asking (no hook); the hide-save has usually written by then.
+  - The window's own close (red button, ⌘W via Close Window, Alt+F4 / ✕ on Windows) is
+    `WindowEvent::CloseRequested`, held with `prevent_close`; the answer ends the app with
+    `app.exit(0)` (one window).
 - **A desktop paper's file is written whole or not at all** (`FileWorksheetStore`'s
   `writeDocument`): `<id>.worksheet.json.tmp` then a rename over it, as the library files and
   the sync base. In place, a quit between the truncate and the last byte left a file that no

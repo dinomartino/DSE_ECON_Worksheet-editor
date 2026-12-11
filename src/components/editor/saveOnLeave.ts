@@ -1,5 +1,5 @@
 import type { Worksheet } from '@/model/types';
-import { storedAlready, worksheetStore } from '@/storage';
+import { worksheetStore } from '@/storage';
 import { useWorksheetStore } from '@/store/worksheetStore';
 
 /**
@@ -13,13 +13,15 @@ import { useWorksheetStore } from '@/store/worksheetStore';
  *   synchronous, so it is stored before the page goes. This covers a tab switch, a closed
  *   tab or window, a quit browser, and an iPhone or iPad going home or to the app switcher
  *   (iOS shows no `beforeunload`, and may never wake a suspended page again). On desktop
- *   the write starts when the window is hidden (asynchronous files; a quit doesn't wait).
- * - **Web: a prompt before leaving**, only when that write didn't store the paper (a full
- *   browser store): `beforeunload` writes first, then warns only if the value isn't stored
- *   (`storedAlready`). Warning whenever unsaved would show "changes may not be saved"
- *   on every quick close, which this write now saves. The listener is attached only while
- *   something is unsaved: a `beforeunload` listener can keep a page out of the back/forward
- *   cache.
+ *   the write starts when the window is hidden; closing or quitting with unsaved edits asks
+ *   Save / Don't Save / Cancel first (`src/desktop/closeGuard.ts`).
+ * - **Web: the browser's leave prompt whenever the paper has unsaved edits** (user u-bq08: "make
+ *   it like Word"). `beforeunload` still writes first, so choosing Leave keeps the edits too.
+ *   Browsers show only their own generic words ("Leave site? Changes you made may not be
+ *   saved.") with Leave / Cancel; a page can't name the paper or offer a Save button. The
+ *   listener is attached only while something is unsaved: a `beforeunload` listener can keep
+ *   a page out of the back/forward cache. The desktop app asks its own Save / Don't Save /
+ *   Cancel instead (`src/desktop/closeGuard.ts`).
  *
  * The browser writes the text of the prompt; there is no string of ours to translate.
  */
@@ -43,9 +45,7 @@ export interface SaveOnLeaveOptions {
   store?: LeaveStore;
   /** The write (the app's `worksheetStore`). */
   save?: (worksheet: Worksheet) => Promise<void>;
-  /** Whether `save`, just called, stored this value synchronously; `undefined`: can't tell. */
-  stored?: (worksheet: Worksheet) => boolean | undefined;
-  /** Warn before leaving when the write didn't store the paper (web). */
+  /** The browser's leave prompt while the paper has unsaved edits (web). */
   prompt?: boolean;
 }
 
@@ -78,7 +78,6 @@ export function attachSaveOnLeave(
   {
     store = useWorksheetStore,
     save = (worksheet) => worksheetStore.save(worksheet),
-    stored = storedAlready,
     prompt = false,
   }: SaveOnLeaveOptions = {},
 ): () => void {
@@ -88,8 +87,7 @@ export function attachSaveOnLeave(
   };
   const onPageHide = () => void write();
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
-    const written = write();
-    if (!written || stored(written) !== false) return;
+    if (!write()) return;
     event.preventDefault();
     // Chrome before 119 and older Safari show the prompt only for a set `returnValue`.
     event.returnValue = '';

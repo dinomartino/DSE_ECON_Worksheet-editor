@@ -1,5 +1,6 @@
 #[cfg(any(target_os = "macos", test))]
 pub mod bundle_rename;
+pub mod close_guard;
 pub mod cloud;
 pub mod library;
 pub mod mcp;
@@ -15,8 +16,11 @@ pub fn run() {
   #[cfg(target_os = "macos")]
   bundle_rename::rename_legacy_bundle();
 
-  tauri::Builder::default()
+  let builder = tauri::Builder::default()
     .invoke_handler(tauri::generate_handler![
+      close_guard::close_guard_set,
+      close_guard::close_guard_ack,
+      close_guard::close_guard_answer,
       pdf::print_to_pdf,
       secrets::secret_get,
       secrets::secret_set,
@@ -42,6 +46,7 @@ pub fn run() {
       mcp::commands::mcp_connect,
       mcp::commands::mcp_disconnect
     ])
+    .manage(close_guard::CloseGuard::default())
     .manage(library::LibraryState::default())
     .manage(ocr::OcrState::default())
     .manage(mcp::commands::McpState::default())
@@ -49,6 +54,20 @@ pub fn run() {
     .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_process::init())
+    // Save before closing (k-0831): unsaved edits hold the close until the page's dialog answers.
+    .on_window_event(|window, event| {
+      if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        use tauri::Manager;
+        if !close_guard::handle_request(window.app_handle(), "window") {
+          api.prevent_close();
+        }
+      }
+    })
+    .on_menu_event(|app, event| {
+      if event.id() == close_guard::QUIT_ID && close_guard::handle_request(app, "quit") {
+        app.exit(0);
+      }
+    })
     .setup(|app| {
       // The AI app's bridge starts Econ Studio only when no copy holds this (k-0759 follow-up).
       use tauri::Manager;
@@ -68,7 +87,11 @@ pub fn run() {
         )?;
       }
       Ok(())
-    })
+    });
+  // macOS: Tauri's default menu, its Quit swapped for one that asks first (close_guard).
+  #[cfg(target_os = "macos")]
+  let builder = builder.menu(close_guard::app_menu);
+  builder
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
 }

@@ -225,7 +225,7 @@ Invariants:
 - Actions are thin; the work lives in `model/edits`, `model/flow`, `model/bands` — §Store.
 - A drag commits once, on pointer-up — memory `drag-gestures-commit-once`.
 - Autosave only fires on dirty; flush by value before swapping or unmounting — §The start screen.
-- Hiding or closing the page writes unsaved edits at once; the web asks before leaving only when that write failed (`src/components/editor/saveOnLeave.ts:attachSaveOnLeave`, k-0831). The web write must stay synchronous up to `setItem` (`src/storage/index.ts:storedAlready`). Desktop paper files go through a temp file + rename.
+- Hiding or closing the page writes unsaved edits at once, and the web shows the browser's leave prompt while anything is unsaved (`src/components/editor/saveOnLeave.ts:attachSaveOnLeave`, k-0831); the web write must stay synchronous up to `setItem`. Desktop: closing the window or ⌘Q with unsaved edits asks Save / Don't Save / Cancel (`src/desktop/closeGuard.ts:startCloseGuard`, `src/components/editor/SaveBeforeClose.tsx:SaveBeforeClose`, Rust `src-tauri/src/close_guard.rs`, which swaps the macOS menu's Quit for its own). Desktop paper files go through a temp file + rename.
 - `readOnly` (a newer build's document) makes `commit`, undo/redo and `save` inert and holds print preview — §Schema evolution.
 
 ## storage — two halves that fail independently

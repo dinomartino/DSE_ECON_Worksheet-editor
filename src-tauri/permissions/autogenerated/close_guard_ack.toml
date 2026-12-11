@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-close-guard-ack"
+description = "Enables the close_guard_ack command without any pre-configured scope."
+commands.allow = ["close_guard_ack"]
+
+[[permission]]
+identifier = "deny-close-guard-ack"
+description = "Denies the close_guard_ack command without any pre-configured scope."
+commands.deny = ["close_guard_ack"]
