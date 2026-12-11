@@ -1849,7 +1849,7 @@
             "marks": 2,
             "text": {
               "en": "Explain why.",
-              "zh": "解释为什么。"
+              "zh": "解釋為什麼。"
             }
           }
         ]
@@ -1860,22 +1860,12 @@
           "params": {
             "example": "升,"
           }
-        },
-        {
-          "id": "style.zhSimplified",
-          "params": {
-            "example": "释为"
-          }
         }
       ],
       "text": [
         {
           "en": "The 中文 uses half-width punctuation (“升,”); HKDSE papers use full-width ，。？：.",
           "zh": "中文使用了半形標點（「升,」）；HKDSE 試卷使用全形標點 ，。？：。"
-        },
-        {
-          "en": "The 中文 has a Simplified character (“释为”); HKDSE papers use Traditional Chinese.",
-          "zh": "中文出現簡體字（「释为」）；HKDSE 試卷使用繁體字。"
         }
       ]
     },
