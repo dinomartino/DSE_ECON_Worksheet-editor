@@ -695,6 +695,12 @@ Measured by the dse-econ-wording skill (665 parts of 219 HKDSE Paper 2 questions
 - `src/dseStyle/lq/data.ts:LQ_STYLE` · `:LQ_BAND_MIN_PARTS` — typed view of the data (commands with `n` = [English, 中文] parts, marks read from the English parts)
 - `src/dseStyle/lq/profile.ts:LQ_STYLE_PROFILE` · `:LQ_STYLE_MARKER` · `:LQ_STYLE_PROFILE_VERSION` · `:buildLqStyleProfile` · `:lqTemplates` — the fixed prompt block for every long-question AI call (u-8gcg: all of them), ≈ 2,700 tokens by `textTokens` (budget 2,800 in `src/dseStyle/lq/lqProfile.test.ts`); prose as the skill's SKILL.md L1–L5, every count, the command table, the never-used words and the templates (those used ≥ 10 times) built from the data at load
 
+- `src/dseStyle/lq/commands.ts:commandsOf` · `:countWords` · `:pointsAsked` — the command of each instruction (the skill's ids; `fine` keeps "diagram_explain/explain_why") and the points asked (capitals anywhere in an instruction, lower case only after a command word: 0.2.1)
+- `src/dseStyle/lq/check.ts:checkLqStyle` · `:LQ_FROM_MC` · `:leafParts` · `:partCommand` — notes on a long question (marks missing/total, label order, no instruction, marks outside the command's band when ≥ 10 English parts, fewer marks than points, never-used words, "? Explain.", double quotes) plus the MC rules that hold for any text; input `LqStyleQuestion` (stem blocks, parts "a", "b(i)")
+- `src/dseStyle/lq/adapt.ts:lqStyleQuestionOf` — an editor `StructuredQuestion` as that input: printed words only, never answers or schemes (u-8gcg); sub-parts with no marks of their own fold into their part
+- `src/dseStyle/lq/messages.ts:LQ_STYLE_MESSAGES` + `src/dseStyle/lq/findingText.ts:lqFindingText` — the findings' words, the skill's sentences in EN + 中文 (MC words spread in; "Paper 2" stays English in 中文 by the editor's interface rule)
+- `src/dseStyle/lq/lqCases.json` — the skill's own answers on its long-question cases (`tools/lq-cases.json`), copied by the sync script; `src/dseStyle/lq/lqCheck.test.ts` makes the port give the same commands, counts, findings and words
+
 Invariants:
 - The LQ block is one constant built at load from fixed data: the same bytes on every call. Change its prose only on purpose and bump the version; it says nothing the skill did not measure (a 中文 form with 0 中文 parts says "not measured").
 - Never edit `lqStyle.json` or `source.ts` by hand: `src/dseStyle/lq/lqStyle.test.ts` compares them with the recorded sha256. A re-measure in the skill lands here by the sync script, in the same task.
