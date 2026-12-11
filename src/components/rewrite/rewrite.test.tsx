@@ -8,7 +8,7 @@ import { plain } from '@/model/text';
 import { collectTexts } from '@/model/textWalk';
 import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
-import { REWRITE_MESSAGES, STUDIO_DOOR_MESSAGES } from './messages';
+import { REWRITE_MESSAGES } from './messages';
 
 // A server render reads zustand's initial state; read the live ones so setState shows.
 vi.mock('@/store/worksheetStore', async (importOriginal) => {
@@ -31,12 +31,7 @@ const { RewriteThread } = await import('@/components/studio/panel/RewriteThread'
 const { RewriteComposer } = await import('@/components/studio/panel/RewriteComposer');
 const { openQuestionChat, useQuestionChat } = await import('@/components/questionChat/chatStore');
 const { QuestionAiChip } = await import('./QuestionAiChip');
-const { rewriteVerb } = await import('@/assist/verbs/rewrite');
-const { studioVerb } = await import('@/assist/verbs/studio');
 const { buildCommands } = await import('@/components/editor/commands');
-const { menuGroups } = await import('@/components/ai/aiMenuModel');
-const { AiMenuPopover } = await import('@/components/ai/AiMenu');
-const { useWritePanel } = await import('@/components/studio/panel/writePanelState');
 
 /**
  * ✦ Rewrite question's doors and dialog (k-0687), on invented questions with stubbed AI
@@ -89,7 +84,6 @@ const env = (replies: string[]) => {
   setRewriteEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
   return client;
 };
-const ctxFor = (ws: Worksheet, scope: unknown) => ({ worksheet: ws, mode: { language: 'en', version: 'teacher' }, scope, scopeLabel: '' }) as never;
 const textsOf = (ws: Worksheet, id: string) => collectTexts(ws).filter((s) => s.questionId === id).map((s) => plain(s.text.en));
 
 afterEach(() => {
@@ -100,27 +94,6 @@ afterEach(() => {
 });
 
 describe('where it is offered', () => {
-  it('is a Write row for the several questions a scope reaches, left out for one (Modify has its modes), greyed with its reason on the whole paper', () => {
-    const { ws, q1, q2 } = paper();
-    expect(rewriteVerb.group).toBe('write');
-    expect(rewriteVerb.label(ctxFor(ws, { kind: 'questions', ids: [q1.id, q2.id] }))).toBe('Rewrite selected questions…');
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'questions', ids: [q1.id] }))).toBeNull();
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'questions', ids: [q1.id, q2.id] }))).toMatchObject({ count: 2 });
-    const optionPath = collectTexts(ws).find((s) => s.kind === 'option')!.path;
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'paths', paths: [optionPath] }))).toBeNull();
-    expect(rewriteVerb.available(ctxFor(ws, { kind: 'paper' }))).toEqual({ disabledReason: EN.verbPickFirst.en });
-    expect(rewriteVerb.available(ctxFor(createWorksheet(), { kind: 'paper' }))).toBeNull();
-  });
-
-  it('says why a row is greyed on the row itself, for a touch screen with no tooltips', () => {
-    const { ws } = paper();
-    useWorksheetStore.getState().replaceWorksheet(ws);
-    const groups = menuGroups(ctxFor(ws, { kind: 'paper' }));
-    expect(groups.find((g) => g.group === 'write')?.rows.map((r) => [r.verb.id, r.runnable])).toEqual([['write.rewrite', false]]);
-    const html = renderToStaticMarkup(<AiMenuPopover open={{ scope: { kind: 'paper' }, scopeLabel: 'Whole paper' }} />);
-    expect(html).toContain(`<span data-reason="true" class="mt-0.5 block text-[11px] leading-snug text-ink-muted">${EN.verbPickFirst.en}</span>`);
-  });
-
   it('is not in ⌘K for the one selected question (Modify is, k-0808), and the selected question carries its own ✦ AI chip', () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
@@ -133,21 +106,14 @@ describe('where it is offered', () => {
     expect(chip).toContain(`data-question-ai="${q1.id}"`);
     expect(chip).toContain('✦ AI');
   });
-
-  it('lists the Question studio as Write new questions…, which opens the ✦ Write tab', async () => {
-    expect(studioVerb.group).toBe('create');
-    expect(studioVerb.label(ctxFor(createWorksheet(), { kind: 'paper' }))).toBe(STUDIO_DOOR_MESSAGES.verbLabel.en);
-    const before = useWritePanel.getState().openRequest;
-    await studioVerb.run(ctxFor(createWorksheet(), { kind: 'paper' }), { signal: new AbortController().signal, progress: () => {} });
-    expect(useWritePanel.getState().openRequest).toBe(before + 1);
-  });
 });
 
 describe('the dialog', () => {
   it('asks how first: Change the focus waits for what to focus on (the box), Reword runs at once (its button)', async () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
-    await rewriteVerb.run(ctxFor(ws, { kind: 'questions', ids: [q1.id] }), { signal: new AbortController().signal, progress: () => {} });
+    // The door (Write with AI… on several, k-0827 step 5) only opens the chat: `openRewrite`.
+    openRewrite([q1.id]);
     expect(useRewrite.getState().state).toEqual({ phase: 'ask', ids: [q1.id] });
     let html = renderChat();
     expect(html).toContain(EN.focus.en);
@@ -373,13 +339,13 @@ describe('hidden outside develop builds (k-0666 rule)', () => {
     vi.resetModules();
     vi.doMock('@/platform/ownKeyAi', () => ({ OWN_KEY_AI_ENABLED: false }));
     const off = await import('@/assist/paused');
-    expect(off.isPaused('write.rewrite')).toBe(true);
-    expect(off.isPaused('create.studio')).toBe(true);
+    // Write with AI… (k-0827 step 5) is the one door to the chat's rewrite now.
+    expect(off.isPaused('write.chat')).toBe(true);
     vi.doUnmock('@/platform/ownKeyAi');
     vi.resetModules();
     vi.doMock('@/platform/ownKeyAi', () => ({ OWN_KEY_AI_ENABLED: true }));
     const on = await import('@/assist/paused');
-    expect(on.isPaused('write.rewrite')).toBe(false);
+    expect(on.isPaused('write.chat')).toBe(false);
     vi.doUnmock('@/platform/ownKeyAi');
   });
 });

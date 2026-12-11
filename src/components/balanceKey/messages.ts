@@ -134,7 +134,7 @@ export const BALANCE_KEY_MESSAGES = defineMessages({
   showTitle: { en: 'Select this question on the page', zh: '在頁面上選取這題' },
   regenerate: { en: '✦ Regenerate explanation', zh: '✦ 重寫解釋' },
   regenerateTitle: {
-    en: 'Opens ✦ AI on this question, with the cost shown before anything is sent.',
-    zh: '在這題開啟 ✦ AI，傳送前會先顯示所需點數。',
+    en: 'Opens the ✦ Write chat on this question at New explanation, with the cost shown before anything is sent.',
+    zh: '在這題開啟「✦ 擬題」對話並選好「重寫解釋」，傳送前會先顯示所需點數。',
   },
 });

@@ -9,7 +9,8 @@ import { STUDIO_GROUNDED_FEATURES, studioGrounding } from '@/questionStudio/grou
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { notesClient } from '@/settings/grounding';
 import { sidesOf, withReferences, type Compared, type RunInfo, type StudioEnv } from '@/questionStudio/session';
-import { MAX_EXAMPLES, type Refinement, type SourceQuestion, type StudioDeps, type StudioDraft, type StudioOutcome, type StudioRequest } from '@/questionStudio/types';
+import { MAX_EXAMPLES, type LongReference, type Refinement, type SourceQuestion, type StudioDeps, type StudioDraft, type StudioOutcome, type StudioRequest } from '@/questionStudio/types';
+import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
 import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, Step, Turn } from './chatTypes';
@@ -265,13 +266,25 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
     const aiTurn = (): AiTurn => ({ id: newId(), role: 'ai', steps: [], notes: [], draftIds: [] });
 
+    /**
+     * The teacher's long references, for MC questions too (u-hojd: mixed references; a chat's
+     * `longRefs` are only filled where ⚙ offers LQ): each one's words with its parts, marks and
+     * scheme, in both languages (the request keeps the paper's), and its key point as a hint.
+     */
+    const longRefsOf = (chat: Chat | undefined): LongReference[] =>
+      (chat?.longRefs ?? []).map((r) => ({ label: r.example.label, text: referenceOfExample(r.example, ['en', 'zh']).text, ...(r.keyPoint ? { keyPoint: r.keyPoint } : {}) }));
+    /** What the user's turn and the reply's read step list: the references of both kinds. */
+    const refLabels = (chat: Chat): string[] => [...chat.refs.filter((r) => r.who === 'you').map((r) => r.source.label), ...(chat.longRefs ?? []).map((r) => r.example.label)];
+
     const requestFor = (chat: Chat, text: string, picks: KeyPick[]): StudioRequest => {
       const mine = chat.refs.filter((r) => r.who === 'you').map((r) => r.source);
+      const long = longRefsOf(chat);
       return {
         keyPoint: picks[0]?.code ?? '',
         ...(picks[1] ? { alsoKeyPoints: [picks[1].code] } : {}),
         points: [],
         examples: mine,
+        ...(long.length ? { longReferences: long } : {}),
         strict: mine.length > 0,
         count: chat.settings.count,
         level: chat.settings.level,
@@ -470,7 +483,14 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       const current = (chatNow?.picks ?? []).map((p) => p.code);
       const currentConcept = chatNow?.concept;
       const picked = await deps.engine.pick(
-        { text, examples: await withPictures(mine.map((r) => r.source), sidesOf(chatNow?.settings.language ?? 'en')), tagged, ...(current.length ? { current } : {}), ...(currentConcept ? { currentConcept } : {}) },
+        {
+          text,
+          examples: await withPictures(mine.map((r) => r.source), sidesOf(chatNow?.settings.language ?? 'en')),
+          ...(longRefsOf(chatNow).length ? { longReferences: longRefsOf(chatNow) } : {}),
+          tagged,
+          ...(current.length ? { current } : {}),
+          ...(currentConcept ? { currentConcept } : {}),
+        },
         ready.deps,
         signal,
       );
@@ -536,6 +556,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         {
           text,
           examples: onlyRead ? [] : await withPictures(mine.map((r) => r.source), sidesOf(chat.settings.language)),
+          ...(!onlyRead && longRefsOf(chat).length ? { longReferences: longRefsOf(chat) } : {}),
           tagged,
           ...(current.length ? { current } : {}),
           ...(chat.concept ? { currentConcept: chat.concept } : {}),
@@ -557,7 +578,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       setStep(chatId, turnId, { kind: 'understand', state: 'done', intent: intent.kind, drafts: intent.drafts, by: picked.turn ? 'ai' : 'computer' });
       if (intent.kind !== 'new') return act(chatId, turnId, intent, text, reading.local.kind, signal);
       patchRun(turnId, { count: chat.settings.count });
-      if (mine.length) setStep(chatId, turnId, { kind: 'read', state: 'done', labels: mine.map((r) => r.source.label) });
+      if (refLabels(chat).length) setStep(chatId, turnId, { kind: 'read', state: 'done', labels: refLabels(chat) });
       await writeWith(chatId, turnId, text, picked, signal);
     }
 
@@ -673,15 +694,14 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     async function request(text: string, reading?: Reading) {
       const chat = active();
       const chatId = chat.id;
-      const mine = chat.refs.filter((r) => r.who === 'you');
-      const user: Turn = { id: newId(), role: 'user', text, refs: mine.map((r) => r.source.label), ...(reading?.chip !== undefined ? { draftNo: reading.chip } : {}) };
+      const user: Turn = { id: newId(), role: 'user', text, refs: refLabels(chat), ...(reading?.chip !== undefined ? { draftNo: reading.chip } : {}) };
       const ai = aiTurn();
       pushTurns(chatId, user, ai);
       lastAction.set(ai.id, () => request(text, reading));
       // While the message is read nothing is drawn as new: the placeholders come once it says "new".
       await exclusive(chatId, ai.id, reading ? 0 : chat.settings.count, async (signal) => {
         // A message being read shows the reference only once it turns out to be a new request.
-        if (mine.length && !reading) setStep(chatId, ai.id, { kind: 'read', state: 'done', labels: mine.map((r) => r.source.label) });
+        if (refLabels(chat).length && !reading) setStep(chatId, ai.id, { kind: 'read', state: 'done', labels: refLabels(chat) });
         if (reading) await readAndAct(chatId, ai.id, text, reading, signal);
         else await pickAndWrite(chatId, ai.id, text, signal);
       });
@@ -825,7 +845,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       addReference: (source, keyPoint, item) => {
         const chat = active();
         const mine = chat.refs.filter((r) => r.who === 'you');
-        if (mine.some((r) => r.source.id === source.id) || mine.length >= MAX_EXAMPLES) return false;
+        // Both kinds share the limit (u-hojd: mixed references).
+        if (mine.some((r) => r.source.id === source.id) || mine.length + (chat.longRefs ?? []).length >= MAX_EXAMPLES) return false;
         if (item) set({ items: { ...get().items, [source.id]: item } });
         edit(chat.id, (c) => ({ ...c, refs: [...c.refs.filter((r) => r.who === 'you'), { source, who: 'you', ...(keyPoint ? { keyPoint } : {}) }] }));
         return true;
@@ -848,8 +869,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         if (long && chat.settings.kind === 'lq' && !draftId) return long.sendLong(words);
         const chip = draftId ? chat.drafts.find((d) => d.id === draftId && editable(d)) : undefined;
         if (!words) {
-          // An empty message with a reference: "N more like this".
-          if (chip || !chat.refs.some((r) => r.who === 'you')) return;
+          // An empty message with a reference (of either kind, u-hojd): "N more like this".
+          if (chip || (!chat.refs.some((r) => r.who === 'you') && !(chat.longRefs ?? []).length)) return;
           return request(words);
         }
         if (opts?.asNew || chat.drafts.length === 0) return request(words);

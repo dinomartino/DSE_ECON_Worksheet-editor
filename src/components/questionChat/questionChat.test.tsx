@@ -30,9 +30,7 @@ const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS } = await import('./chatStore');
 const { QuestionThread } = await import('@/components/studio/panel/QuestionThread');
 const { QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/QuestionComposer');
-const { draftVerb, modifyVerb, chipPreselect } = await import('@/assist/verbs/questionChat');
 const { buildCommands } = await import('@/components/editor/commands');
-const { menuGroups } = await import('@/components/ai/aiMenuModel');
 
 /**
  * ✦ Draft / Modify this question's doors and chat (u-x2xl, u-qjry), with scripted AI replies:
@@ -44,7 +42,6 @@ const { menuGroups } = await import('@/components/ai/aiMenuModel');
 const EN = QUESTION_CHAT_MESSAGES;
 const bi = (en: string): BiText => ({ en: en ? [{ text: en }] : [], zh: [] });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const ctxFor = (ws: Worksheet, scope: unknown) => ({ worksheet: ws, mode: { language: 'en', version: 'teacher' }, scope, scopeLabel: '' }) as never;
 
 function mc(stem: string, options: string[]): McqQuestion {
   const base = createMcqQuestion();
@@ -107,23 +104,9 @@ afterEach(() => {
 });
 
 describe('where it is offered', () => {
-  it('two Write rows on one question: Modify greyed on an empty one, both greyed on several, absent on the whole paper', () => {
+  // The ✦ AI menu's Draft / Modify rows became Write with AI… (k-0827 step 5): `assist/verbs/writeChat.test.tsx`.
+  it('⌘K offers Draft for the selected question, and Modify once it has words', () => {
     const { ws, empty, full } = setup([]);
-    expect([draftVerb.id, modifyVerb.id, draftVerb.group]).toEqual(['write.draft', 'write.modify', 'write']);
-    expect(draftVerb.available(ctxFor(ws, { kind: 'questions', ids: [empty.id] }))).toEqual({});
-    expect(modifyVerb.available(ctxFor(ws, { kind: 'questions', ids: [empty.id] }))).toEqual({ disabledReason: EN.modifyEmpty.en });
-    expect(modifyVerb.available(ctxFor(ws, { kind: 'questions', ids: [full.id] }))).toEqual({});
-    expect(draftVerb.available(ctxFor(ws, { kind: 'questions', ids: [full.id, empty.id] }))).toEqual({ disabledReason: EN.pickOne.en });
-    expect(draftVerb.available(ctxFor(ws, { kind: 'paper' }))).toBeNull();
-    // One question: Modify carries Rewrite's two modes, so Rewrite is not on its menu (k-0808).
-    const rows = menuGroups(ctxFor(ws, { kind: 'questions', ids: [full.id] })).find((g) => g.group === 'write')!.rows.map((r) => r.verb.id);
-    expect(rows).toEqual(['write.draft', 'write.modify']);
-  });
-
-  it('the chip highlights Draft on an empty question, Modify on one with words, and ⌘K offers both for the selected one', () => {
-    const { ws, empty, full } = setup([]);
-    expect(chipPreselect(ws, empty.id)).toBe('write.draft');
-    expect(chipPreselect(ws, full.id)).toBe('write.modify');
     const ids = () => buildCommands({ worksheet: ws, readOnly: false, labelFor: () => undefined }).map((c) => c.id);
     useWorksheetStore.setState({ selectedQuestionId: empty.id });
     expect(ids()).toContain('more:draft');
@@ -651,19 +634,6 @@ describe("Modify's quick actions (k-0808): Rewrite question's two modes on this 
     // Accepted: the chat goes on as Modify, and the quick actions appear.
     useQuestionChat.getState().accept(lastAi().id);
     expect(renderPane()).toContain('data-quick-actions');
-  });
-
-  it('several questions: Rewrite selected questions… stays the batch tool; Draft and Modify greyed', () => {
-    const { ws, full } = setup([]);
-    const other = mc('Which is a public good?', ['Lighthouse', 'Rice', 'Car', 'Phone']);
-    const two = { ...ws, questions: [...ws.questions, other] };
-    useWorksheetStore.getState().replaceWorksheet(two);
-    const rows = menuGroups(ctxFor(two, { kind: 'questions', ids: [full.id, other.id] })).find((g) => g.group === 'write')!.rows;
-    expect(rows.map((r) => [r.verb.id, r.runnable])).toEqual([
-      ['write.rewrite', true],
-      ['write.draft', false],
-      ['write.modify', false],
-    ]);
   });
 });
 

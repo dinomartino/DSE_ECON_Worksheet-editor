@@ -3,17 +3,12 @@ import { defineMessages } from '@/i18n/catalogue';
 /**
  * Long questions in the ✦ Write chat (k-0827; k-0797's Draft an LQ, out of its dialog): the
  * ⚙ type and marks, the reply's steps, the LQ card, the notes the engine (`src/lqDraft/`)
- * reports by code, and the ✦ AI menu's row that opens the chat on LQ. Terms as
+ * reports by code, and ⌘K's Draft an LQ… that opens the chat on LQ (a ✦ AI menu row until
+ * k-0827 step 5). Terms as
  * `docs/design/ui-language.md`: LQ stays English, 分題, 評卷參考, 教師版.
  */
 export const LONG_CHAT_MESSAGES = defineMessages({
-  verbLabel: { en: 'Draft an LQ…', zh: '草擬 LQ…' },
-  verbSends: {
-    en: (provider: string) => `Opens ✦ Write on LQ; you say what you want, then it asks ${provider}`,
-    zh: (provider: string) => `開啟 ✦ 撰寫並設為 LQ；你說明想要的題目，然後交給 ${provider}`,
-  },
-  verbOpened: { en: 'Say what the LQ should test.', zh: '請說明 LQ 要考核甚麼。' },
-  verbNotHere: { en: 'Paper 1 holds MC only', zh: 'Paper 1 只有 MC' },
+  command: { en: '✦ Draft an LQ…', zh: '✦ 草擬 LQ…' },
 
   type: { en: 'Type', zh: '題目類型' },
   typeMc: { en: 'MC', zh: 'MC' },
@@ -34,10 +29,6 @@ export const LONG_CHAT_MESSAGES = defineMessages({
   placeholder: { en: 'What should the LQ test? For example: unit tax on cigarettes, with a diagram part', zh: 'LQ 要考核甚麼？例如：香煙從量稅，包括繪圖分題' },
   placeholderRef: { en: 'Send to write one LQ like your reference, or say what to change', zh: '按傳送仿照參考題擬一條 LQ，或說明要改甚麼' },
   likeThis: { en: 'Write an LQ like this.', zh: '仿照這題擬一條 LQ。' },
-  setAside: {
-    en: (kind: string) => `Your ${kind} references were set aside: one request writes MC or LQ.`,
-    zh: (kind: string) => `已移除你的 ${kind} 參考題：每次要求只擬 MC 或 LQ。`,
-  },
 
   stepFindRun: { en: 'Finding real LQ on it…', zh: '正在搜尋該課題的真實 LQ…' },
   stepFindDone: {

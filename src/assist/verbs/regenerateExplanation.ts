@@ -23,7 +23,7 @@ import { isPaused } from '../paused';
 import { registerVerb } from '../registry';
 import { assistMessages } from '../text';
 import type { AiVerb, FindingsRefresh, ReviewItem, VerbAvailability, VerbContext, VerbOutcome } from '../types';
-import { chatTargets } from './questionChat';
+import { chatTargets } from './writeChat';
 import { commitUndo } from './translateShared';
 import { answerDeps, type AnswerDepsResult } from './writeAnswers';
 
@@ -35,6 +35,10 @@ import { answerDeps, type AnswerDepsResult } from './writeAnswers';
  * words taken out and put in, Accept (one commit, one ⌘Z), Accept all on the bar when there
  * are several (one commit), Discard. A question with no explanation yet greys the row and
  * names the action that writes one.
+ *
+ * Off the ✦ AI menu since k-0827 step 5 (one Write row, u-ilht): its doors are the ✦ Write chat's
+ * New explanation button on the question (`studio/panel/quickVerbs.ts`), ⌘K and Balance answer
+ * key, which open that chat on it and run this at once. The cards stay by the page's text.
  */
 
 const SIDES: readonly Side[] = ['en', 'zh'];
@@ -162,6 +166,7 @@ export function makeRegenerateExplanationVerb(deps: () => Promise<AnswerDepsResu
     id: 'write.explanation',
     group: 'write',
     order: 4,
+    menu: false,
     needsKey: true,
     label: () => assistMessages().regenLabel,
     available: availability,

@@ -890,6 +890,7 @@ export function EditorApp({
                 onOpenDocument={onOpenDocument}
                 onHide={hideSidePanel}
                 onReveal={showSidePanel}
+                onStepAside={() => columns.sidePanelFloats && setSidePanelPeek(false)}
               />
             </div>
           </div>

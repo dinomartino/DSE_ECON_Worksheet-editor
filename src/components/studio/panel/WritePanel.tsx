@@ -35,7 +35,6 @@ import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
 import { LongDraftCard } from './LongDraftCard';
 import { acceptDrafts, setChatKind, usePaperChat } from './paperChat';
-import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
 import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
@@ -63,7 +62,6 @@ import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 export function WritePanel() {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
-  const l = useMessages(LONG_CHAT_MESSAGES);
   const worksheet = useWorksheetStore((s) => s.worksheet);
   const paperLanguage = useWorksheetStore((s) => s.mode.language);
   const readOnly = useWorksheetStore((s) => s.readOnly);
@@ -139,12 +137,6 @@ export function WritePanel() {
     setText('');
     setHint(undefined);
     useWritePanel.getState().setAsk(undefined);
-  };
-  /** One kind per request: the other kind's references are set aside, with a word. */
-  const switchKind = (next: 'mc' | 'lq') => {
-    if (next === kind) return;
-    const aside = setChatKind(next);
-    if (aside) notify({ id: 'studio-set-aside', tone: 'info', body: l.setAside(next === 'lq' ? 'MC' : 'LQ') });
   };
   /** The number an LQ draft would print as, or the question it became. */
   const numberOf = (draftId: string, added: boolean): string | undefined => {
@@ -261,7 +253,7 @@ export function WritePanel() {
         onRemoveReference={(id) => store.removeReference(id)}
         onSettings={(patch) => {
           const { kind: next, ...rest } = patch;
-          if (next) switchKind(next);
+          if (next) setChatKind(next);
           if (Object.keys(rest).length) store.setSettings(rest);
         }}
         suggestions={kind === 'lq' ? [] : suggestions}
@@ -281,18 +273,13 @@ export function WritePanel() {
         kind={kind}
         onClose={() => setPicker(false)}
         onPick={(source, keyPoint, item) => {
-          switchKind('mc');
-          // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".
+          // Either kind of reference, whatever ⚙ says (u-hojd); at most three in all. Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".
           if (!store.addReference(source, keyPoint, item)) notify({ id: 'studio-full', tone: 'info', body: c.full });
         }}
-        onPickLong={
-          kinds
-            ? (example, keyPoint) => {
-                switchKind('lq');
-                if (!store.addLongReference(example, keyPoint)) notify({ id: 'studio-full', tone: 'info', body: c.full });
-              }
-            : undefined
-        }
+        onPickLong={(example, keyPoint) => {
+          // An LQ reference for MC questions too, Paper 1 included (u-hojd).
+          if (!store.addLongReference(example, keyPoint)) notify({ id: 'studio-full', tone: 'info', body: c.full });
+        }}
       />
       )}
     </div>

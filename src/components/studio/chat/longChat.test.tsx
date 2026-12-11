@@ -6,6 +6,7 @@ import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
 import { LQ_DRAFT_TASK_MARKER } from '@/lqDraft';
 import { createWorksheetFrom } from '@/model/newWorksheet';
+import { EXAMPLE } from '@/questionStudio/fixtures';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
 import { NOTES_SETTINGS } from '@/settings/grounding';
@@ -344,13 +345,61 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
     expect(turns()).toContain(EN.likeThis.en);
   });
 
-  it('one kind per request: switching to MC sets the LQ references aside', () => {
+  // u-hojd (the user): references of either kind, whatever is being written; replaces "one kind per
+  // request: switching to MC sets the LQ references aside" (step 2's rule, removed on the user's word).
+  const bankLq = () => (manifest.lq ? parseTopic(JSON.parse(pack[manifest.lq.topics[0].file]), manifest.lq.topics[0])!.items[0] : undefined)!;
+  const mineLq = () => ({ id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: bankLq().question as StructuredQuestion, marks: 8 });
+
+  it('mixed references: switching ⚙ between MC and LQ keeps both kinds; three in all, of either kind', () => {
     setup([]);
-    const example = { id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: createWorksheetFrom({ documentType: 'lqMock' }).questions[0] as StructuredQuestion, marks: 8 };
-    store().addLongReference(example);
-    expect(setChatKind('mc')).toBe(1);
-    expect(chat().longRefs).toBeUndefined();
+    expect(store().addLongReference(mineLq())).toBe(true);
+    expect(store().addReference(EXAMPLE)).toBe(true);
+    setChatKind('mc');
     expect(chat().settings.kind).toBe('mc');
+    expect(chat().longRefs?.map((r) => r.example.id)).toEqual(['mine:paper/q9']);
+    expect(chat().refs.map((r) => r.source.id)).toEqual([EXAMPLE.id]);
+    setChatKind('lq');
+    expect(chat().longRefs).toHaveLength(1);
+    expect(chat().refs).toHaveLength(1);
+    expect(store().addReference({ ...EXAMPLE, id: 'mc-2', label: 'MC 2' })).toBe(true);
+    // Three in all: a fourth of either kind is refused.
+    expect(store().addReference({ ...EXAMPLE, id: 'mc-3', label: 'MC 3' })).toBe(false);
+    expect(store().addLongReference({ ...mineLq(), id: 'mine:paper/q10' })).toBe(false);
+    // The composer shows both kinds.
+    const html = composer();
+    expect(html).toContain('My mock · Q9');
+    expect(html).toContain(EXAMPLE.label);
+  });
+
+  it('an LQ with an MC reference: the MC goes in its own shape (stem, options, key) as "mcReferences", the LQ ones as examples; the rules say what it is for', async () => {
+    const { client } = setup([PICK, DRAFT()]);
+    store().addLongReference(mineLq());
+    store().addReference(EXAMPLE);
+    await store().send('Gains from trade');
+    const write = client.requests.find((r) => r.system.includes(LQ_DRAFT_TASK_MARKER))!;
+    const payload = JSON.parse(write.turns[0].content);
+    expect(payload.mcReferences).toHaveLength(1);
+    expect(payload.mcReferences[0].en).toContain('A. ');
+    expect(payload.mcReferences[0].en).toMatch(/Key: [A-D]/);
+    expect(JSON.stringify(payload.mcReferences)).not.toContain(EXAMPLE.label);
+    expect(payload.examples[0]).toMatchObject({ from: 'teacher', marks: 8 });
+    expect(write.system).toContain('`mcReferences`, when given, are multiple-choice questions the teacher picked as references');
+    // The teacher's turn and the reply list both.
+    expect(chat().turns[0]).toMatchObject({ role: 'user', refs: ['My mock · Q9', EXAMPLE.label] });
+    expect(lastAi().steps.find((s) => s.kind === 'read')).toMatchObject({ labels: ['My mock · Q9', EXAMPLE.label] });
+    expect(longDraft().examples).toContain(EXAMPLE.label);
+  });
+
+  it('an LQ from an MC reference alone, empty box: its key point, no pick request, and Try again sends it again', async () => {
+    const { client } = setup([DRAFT(), DRAFT('Another case.')]);
+    store().addReference(EXAMPLE, 'J.trade');
+    await store().send('');
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'computer', picks: [{ code: 'J.trade' }] });
+    expect(client.requests).toHaveLength(1);
+    const first = JSON.parse(client.requests[0].turns[0].content);
+    expect(first.mcReferences).toHaveLength(1);
+    await store().tryAgainLong(longDraft().id);
+    expect(JSON.parse(client.requests[1].turns[0].content).mcReferences).toEqual(first.mcReferences);
   });
 });
 

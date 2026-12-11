@@ -17,8 +17,9 @@ a version heading is edited afterwards.
   tab, **Add a reference** now has an **MC | LQ** switch, so a long question from the Past paper bank or from My
   questions can be the one the AI follows, with its parts, marks and marking scheme. A third side, **This paper**,
   lists the questions of the paper you have open, by number ("one more like Q4"); the question you are drafting
-  is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. Still up to three references.
-  <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題仍然最多三條。 -->
+  is shown but can't be picked. The paper's chat in ✦ Write gets This paper too. References can mix kinds, as DSE
+  papers do: an MC drafted from an LQ reference, or an LQ from an MC one. Still up to three references in all.
+  <!-- zh: **可選 LQ 或這份試卷的題目作 AI 參考。** 在 **✦ 擬題** 分頁的「擬寫此題」中，**加入參考** 現在有 **MC | LQ** 切換，歷屆試題庫或「我的題目」中的長題目都可作 AI 依循的題目，連同分題、分數及評分準則。新增第三個來源 **這份試卷**，按題號列出你正打開的試卷中的題目（例如「多出一題像第 4 題」）；正在擬寫的題目會顯示但不能選取。✦ 擬題的試卷對話亦可選 **這份試卷**。參考題可以混合兩類，一如 DSE 試卷：可用 LQ 參考題擬寫 MC，亦可用 MC 參考題擬寫 LQ。參考題合共仍然最多三條。 -->
 - **Draft and Modify a question in the same ✦ Write chat.** **Draft this question** and **Modify this question**
   no longer open a separate panel: they open the ✦ Write tab's chat with that question as the first chip in the
   message box ("Draft Question 3"), the cursor ready in the box. Draft's settings (key point, level, MC form or LQ
@@ -27,6 +28,14 @@ a version heading is edited afterwards.
   another question on the page shows it as a dashed chip; tap it to work on that one instead. The chip's **✕** takes
   you back to writing new questions in the same chat, and the question's replies stay in the conversation.
   <!-- zh: **在同一個 ✦ 擬題對話中擬寫及修改題目。** 「擬寫這條題目」及「修改這條題目」不再開啟獨立面板，而是開啟 ✦ 擬題分頁的對話，訊息框的第一個標籤就是該題（例如「擬寫第 3 題」），游標已在訊息框內。擬寫的設定（課題重點、程度、MC 形式或 LQ 分數及分題）放在 ⚙ 內，按 **＋ 參考題** 可加入最多三條要仿照的題目。題目有內容後，訊息框上方會有快速按鈕：**換個說法**、**改變考核重點**、**較難**及**較易**。在試卷上選取另一條題目時，它會以虛線標籤顯示，按一下即可改為處理該題。按標籤上的 **✕** 便回到在同一對話中撰寫新題目，該題的回覆仍會留在對話中。 -->
+- **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
+  **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
+  if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
+  **Draft an LQ** by name. **New explanation** and **Improve wording** are quick buttons in the chat for the
+  question(s) you're on; their suggestions appear beside the text as before, and Improve wording stays in ✦ AI →
+  Check for the whole paper. Where earlier notes say ✦ AI → Draft, Modify, Draft an LQ, Rewrite selected questions
+  or Regenerate explanation, use **Write with AI…**.
+  <!-- zh: **✦ AI 只有一個擬題選項：用 AI 擬題…。** ✦ AI 選單中的擬題工具合併為一個選項，會按你選取的內容開啟 **✦ 擬題** 對話：未選取任何內容 → 擬寫新題目；一條題目 → 擬寫該題（已有內容則修改）；多條題目 → 改寫這些題目。在 ⌘K 仍可按名稱找到「**擬寫這條題目**」、「**修改這條題目**」及「**草擬 LQ**」。**重寫解釋** 及 **改善字眼** 成為對話中的快速按鈕，處理你正在處理的題目；建議會一如以往顯示在原文旁，整份試卷的「改善字眼」仍在 ✦ AI → 檢查。較早的說明如提到 ✦ AI →「擬寫」、「修改」、「草擬 LQ」、「改寫所選題目」或「重寫解釋」，請改用「**用 AI 擬題…**」。 -->
 - **Rewrite several questions in the same ✦ Write chat.** **Rewrite selected questions** no longer opens a
   window over the page: it opens the ✦ Write tab's chat with the questions as chips in the message box. Press
   **Reword**, or type what they should test instead (**Change the focus**) and send. Each question gets its own

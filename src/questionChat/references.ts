@@ -48,10 +48,10 @@ function inSides(sides: readonly Side[], read: (side: Side) => string): Partial<
 }
 
 export function referenceOfSource(source: SourceQuestion, sides: readonly Side[]): ReferenceText {
-  return { label: source.label, text: inSides(sides, (side) => sourceText(source, side)) };
+  return { label: source.label, kind: 'mc', text: inSides(sides, (side) => sourceText(source, side)) };
 }
 
 /** A real long question found for the key point (k-0797's finder): its words and its scheme. */
 export function referenceOfExample(example: LqExample, sides: readonly Side[]): ReferenceText {
-  return { label: example.label, text: inSides(sides, (side) => (hasSide(example.question, side) ? questionText(example.question, side) : '')) };
+  return { label: example.label, kind: 'lq', text: inSides(sides, (side) => (hasSide(example.question, side) ? questionText(example.question, side) : '')) };
 }

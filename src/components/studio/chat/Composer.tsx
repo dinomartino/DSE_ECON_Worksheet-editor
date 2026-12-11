@@ -86,14 +86,15 @@ export function Composer({
   const settingsPop = useRef<HTMLDivElement>(null);
   useDismiss(settingsOpen, () => setSettingsOpen(false), [settingsPop, settingsButton], settingsButton);
   const mine = chat.refs.filter((r) => r.who === 'you');
-  const longRefs = kinds ? (chat.longRefs ?? []) : [];
+  // References of either kind, whatever ⚙ says (u-hojd); the full-screen studio never has LQ ones.
+  const longRefs = chat.longRefs ?? [];
   const { count, level, language, marks } = chat.settings;
   // One whole LQ (k-0827); a draft chip is about an MC draft, so the message goes as MC.
   const kind: ChatKind = kinds && chat.settings.kind === 'lq' ? 'lq' : 'mc';
   const long = kind === 'lq' && !draft;
   const levelWord = level === 'harder' ? q.levelHarder : level === 'easier' ? q.levelEasier : m.levelSameLong;
   const langWord = language === 'en' ? q.langEn : language === 'zh' ? q.langZh : q.langBoth;
-  const refsSent = long ? longRefs.length : mine.length;
+  const refsSent = mine.length + longRefs.length;
   const canSend = !running && (text.trim().length > 0 || (refsSent > 0 && !draft));
 
   useEffect(() => {
@@ -132,10 +133,10 @@ export function Composer({
   const placeholder = draft
     ? m.placeholderDraft(draft.no)
     : long
-      ? longRefs.length > 0
+      ? refsSent > 0
         ? l.placeholderRef
         : (hint?.text ?? l.placeholder)
-      : mine.length > 0
+      : refsSent > 0
         ? m.placeholderRef(count)
         : hint
           ? hint.text

@@ -29,8 +29,9 @@ export interface AiRunState {
   phase: AiRunPhase;
   /** Builds the context from the worksheet store and the menu's scope (else the selection),
    *  closes the menu and runs. Refused for a paused verb, while read-only or while another
-   *  run is going. */
-  startVerb(verbId: string, input?: string): Promise<void>;
+   *  run is going. `scope` wins over both: a quick button in the ✦ Write chat runs on the
+   *  chat's question(s) (k-0827 step 5). */
+  startVerb(verbId: string, input?: string, scope?: VerbContext['scope']): Promise<void>;
   /** Aborts; a verb returns what already finished (inserted) on abort. */
   stop(): void;
   next(): void;
@@ -54,11 +55,11 @@ let runs = 0;
 /** The last run's verb, scope and input, for Retry. */
 let last: { verbId: string; input?: string; scope: VerbContext['scope']; scopeLabel: string } | null = null;
 
-/** The context a verb runs in. The menu's scope wins; else the editor's selection. */
-export function buildVerbContext(): VerbContext {
+/** The context a verb runs in. A given scope wins, then the menu's; else the editor's selection. */
+export function buildVerbContext(given?: VerbContext['scope']): VerbContext {
   const ws = useWorksheetStore.getState();
-  const open = useAiMenu.getState().open;
-  const scope = open?.scope ?? scopeFromSelection(ws);
+  const open = given ? undefined : useAiMenu.getState().open;
+  const scope = given ?? open?.scope ?? scopeFromSelection(ws);
   return {
     worksheet: ws.worksheet,
     mode: ws.mode,
@@ -171,13 +172,13 @@ const itemCount = (phase: AiRunPhase): number =>
 export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>((set, get) => ({
   phase: { kind: 'idle' },
 
-  startVerb: async (verbId, input) => {
+  startVerb: async (verbId, input, scope) => {
     const again = retrying;
     retrying = null;
     const verb = isPaused(verbId) ? undefined : verbById(verbId);
     if (!verb || controller || get().phase.kind === 'running') return;
     if (useWorksheetStore.getState().readOnly) return;
-    const ctx = again ?? buildVerbContext();
+    const ctx = again ?? buildVerbContext(scope);
     last = { verbId, ...(input !== undefined ? { input } : {}), scope: ctx.scope, scopeLabel: ctx.scopeLabel };
     useAiMenu.getState().close();
     const own = new AbortController();

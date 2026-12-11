@@ -56,15 +56,15 @@ describe('write.explanation', () => {
     registerVerb(makeRegenerateExplanationVerb());
   });
 
-  it('is a Write row on one MC question with an explanation, greyed with the reason otherwise', () => {
+  it('is offered on one MC question with an explanation, greyed with the reason otherwise; off the ✦ AI menu since k-0827 step 5 (the ✦ Write chat\'s New explanation and ⌘K run it)', () => {
     install();
     const verb = verbById('write.explanation')!;
     expect(verb.available(ctx(one()))).toEqual({});
     expect(verb.label(ctx(one()))).toBe('Regenerate explanation');
     expect(verb.sendsLine?.(ctx(one()), 'Google Gemini')).toBe('Sends this question to Google Gemini with your key. Nothing changes until you accept.');
     expect(verb.estimate?.(ctx(one()))).toMatchObject({ feature: 'answers' });
-    const write = menuGroups(ctx(one())).find((g) => g.group === 'write')!;
-    expect(write.rows.map((r) => r.verb.id)).toContain('write.explanation');
+    expect(verb.menu).toBe(false);
+    expect(menuGroups(ctx(one())).flatMap((g) => g.rows.map((r) => r.verb.id))).not.toContain('write.explanation');
 
     // Not on the whole paper's menu, nor on a long question.
     expect(verb.available(ctx({ kind: 'paper' }))).toBeNull();
