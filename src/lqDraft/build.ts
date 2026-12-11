@@ -63,6 +63,22 @@ export function fillDraft(draft: LqDraft, opts: BuildOptions): (fresh: Question)
         ...(opts.answerSpace ? { answerSpace: answerSpaceFor(marks) } : {}),
       };
     };
+    // u-28of: one part without sub-parts is the whole task, as on a real paper: written under
+    // the stem with its marks and scheme on the question, never a lone "(a)".
+    const only = draft.parts.length === 1 && !draft.parts[0].subParts.length ? draft.parts[0] : undefined;
+    if (only) {
+      const built = schemeOf(only.scheme);
+      return {
+        ...q,
+        blocks: [...stemBlocks(draft.stem), createParagraphBlock(biText(only.text))],
+        parts: [],
+        marks: only.marks,
+        ...(built ? { scheme: built } : {}),
+        ...(opts.answerSpace ? { answerSpace: answerSpaceFor(only.marks) } : {}),
+        ...(opts.keyPoint ? { tags: [opts.keyPoint] } : {}),
+        aiMade: true,
+      } satisfies StructuredQuestion;
+    }
     const parts = draft.parts.map((p): QuestionPart => {
       if (!p.subParts.length) return leaf(createPart(), p.text, p.marks, p.scheme);
       // A part with sub-parts carries no marks of its own: its total is derived from theirs.

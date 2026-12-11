@@ -578,6 +578,13 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **A drafted LQ is the size you want, not always three parts and 8 to 10 marks.** With **Marks** on **Any**, an LQ
+  drafted in the **✦ Write** chat now follows the size of the LQs you picked as references: short 2- or 3-mark
+  questions with no parts give a short question with no parts. With no references, the AI picks a size that fits
+  what you asked. ⚙ now offers totals of **2**, **3** and **4** marks and a **Parts** choice (**Any**, **1** to **4**;
+  one part is written under the question with no (a)), and typing "one part, 3 marks" works too. A draft of another
+  size than you asked for says so on its card.
+  <!-- zh: **擬寫的 LQ 符合你要的長短，不再總是三個分題、8 至 10 分。** 把 **總分** 設為 **不限** 時，在 **✦ 擬題** 對話中擬寫的 LQ 現在會跟隨你選作參考的 LQ 的長短：參考題是沒有分題的 2 或 3 分短題，擬出的也會是沒有分題的短題。沒有參考題時，AI 會按你的要求決定長短。⚙ 現在可選 **2**、**3** 及 **4** 分，並新增 **分題** 選項（**不限**、**1** 至 **4**；選 1 時題目直接寫在題幹下，沒有 (a)），亦可直接輸入「一個分題，3 分」。擬出的題目如與你要求的長短不同，卡片上會註明。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each

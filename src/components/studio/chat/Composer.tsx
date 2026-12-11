@@ -10,7 +10,7 @@ import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import { lqDraftJob } from '@/lqDraft/estimate';
-import { MARK_CHOICES } from '@/lqDraft/types';
+import { MARK_CHOICES, PART_CHOICES } from '@/lqDraft/types';
 import { MAX_NOTE_CHARS, type Level } from '@/questionStudio/types';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
@@ -88,7 +88,7 @@ export function Composer({
   const mine = chat.refs.filter((r) => r.who === 'you');
   // References of either kind, whatever ⚙ says (u-hojd); the full-screen studio never has LQ ones.
   const longRefs = chat.longRefs ?? [];
-  const { count, level, language, marks } = chat.settings;
+  const { count, level, language, marks, parts } = chat.settings;
   // One whole LQ (k-0827); a draft chip is about an MC draft, so the message goes as MC.
   const kind: ChatKind = kinds && chat.settings.kind === 'lq' ? 'lq' : 'mc';
   const long = kind === 'lq' && !draft;
@@ -270,7 +270,7 @@ export function Composer({
             <SlidersIcon size={14} className="shrink-0" />{' '}
             {/* keep-all: a 中文 word (相同程度) never splits when the summary wraps. */}
             <span className="min-w-0 truncate sm:overflow-visible sm:whitespace-normal sm:break-keep" data-chat-settings-summary>
-              {long ? l.summary(marks ? l.summaryMarks(marks) : l.summaryAny, langWord) : m.settingsSummary(count, levelWord, langWord)}
+              {long ? l.summary([marks ? l.summaryMarks(marks) : l.summaryAny, ...(parts ? [l.summaryParts(parts)] : [])].join(' · '), langWord) : m.settingsSummary(count, levelWord, langWord)}
             </span>
           </button>
           <span className="flex-1" />
@@ -331,6 +331,17 @@ export function Composer({
                 </button>
                 {MARK_CHOICES.map((n) => (
                   <button key={n} type="button" className={seg(marks === n)} aria-pressed={marks === n} onClick={() => onSettings({ marks: n })} data-chat-marks-option={n}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <span className="text-ink-muted">{l.parts}</span>
+              <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-parts>
+                <button type="button" className={seg(parts === undefined)} aria-pressed={parts === undefined} title={l.partsAnyTitle} onClick={() => onSettings({ parts: undefined })} data-chat-parts-option="any">
+                  {l.marksAny}
+                </button>
+                {PART_CHOICES.map((n) => (
+                  <button key={n} type="button" className={seg(parts === n)} aria-pressed={parts === n} onClick={() => onSettings({ parts: n })} data-chat-parts-option={n}>
                     {n}
                   </button>
                 ))}

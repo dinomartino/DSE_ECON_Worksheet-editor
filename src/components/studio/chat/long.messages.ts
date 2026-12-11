@@ -15,7 +15,16 @@ export const LONG_CHAT_MESSAGES = defineMessages({
   typeLq: { en: 'LQ', zh: 'LQ' },
   marks: { en: 'Marks', zh: '總分' },
   marksAny: { en: 'Any', zh: '不限' },
-  marksAnyTitle: { en: 'The AI chooses, 8 to 12 marks', zh: '由 AI 決定，8 至 12 分' },
+  marksAnyTitle: {
+    en: 'The size of the LQs you picked as references; without any, what your request needs',
+    zh: '跟隨你選作參考的 LQ 的大小；沒有參考題時，按你的要求決定',
+  },
+  parts: { en: 'Parts', zh: '分題' },
+  partsAnyTitle: {
+    en: 'As many parts as your LQ references, or as your request needs. 1 = the task under the stem, no (a)',
+    zh: '跟隨你的 LQ 參考題，或按你的要求決定。1 = 題目直接寫在題幹下，沒有 (a)',
+  },
+  summaryParts: { en: (n: number) => (n === 1 ? '1 part' : `${n} parts`), zh: (n: number) => `${n} 個分題` },
   summary: {
     en: (marks: string, language: string) => `LQ · ${marks} · ${language}`,
     zh: (marks: string, language: string) => `LQ · ${marks} · ${language}`,
@@ -62,6 +71,7 @@ export const LONG_CHAT_MESSAGES = defineMessages({
   changedPick: { en: 'Press Try again to write it on this key point.', zh: '按「再試一次」以這個學習要點重新撰寫。' },
   notesHead: { en: 'Look at these before you accept it', zh: '接受前請先檢查' },
   noteTotal: { en: 'The total is not what you asked for', zh: '總分與你要求的不同' },
+  noteParts: { en: 'The number of parts is not what you asked for', zh: '分題數目與你要求的不同' },
   noteScheme: { en: (where: string) => `${where}: the marking scheme and the marks disagree`, zh: (where: string) => `${where}：評卷參考與分數不符` },
   noteNoScheme: { en: (where: string) => `${where} has no marking scheme`, zh: (where: string) => `${where} 沒有評卷參考` },
   noteEmpty: { en: (where: string) => `${where} has no lead-in`, zh: (where: string) => `${where} 沒有引導句` },

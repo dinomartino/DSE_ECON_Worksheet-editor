@@ -1,6 +1,6 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, type LqDraft, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, type DraftSize, type LqDraft, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
 import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
@@ -76,6 +76,8 @@ export function longActions(ctx: LongContext): LongActions {
   const examplesOf = new Map<string, LqExample[]>();
   /** The MC references each draft was written with (this session only: Try again sends them again). */
   const mcOf = new Map<string, ChatRef[]>();
+  /** The size each draft was written to and how many of its examples the teacher picked (Try again keeps both). */
+  const sizeOf = new Map<string, { size: DraftSize; picked: number }>();
 
   async function resolve(chatId: string, turnId: string, signal: AbortSignal): Promise<LqDraftDeps | undefined> {
     const resolved = await ctx.engine.resolve();
@@ -103,6 +105,10 @@ export function longActions(ctx: LongContext): LongActions {
     const refs = target ? [] : (chat.longRefs ?? []);
     const mcRefs = target ? (mcOf.get(target.id) ?? []) : mcRefsOf(chat);
     const marks = target ? target.marks : chat.settings.marks;
+    const parts = target ? target.parts : chat.settings.parts;
+    // u-28of: the size is the teacher's typed words, else ⚙, else their picked LQs' shape; Any alone is no size.
+    const kept = target ? sizeOf.get(target.id) : undefined;
+    const size = kept?.size ?? (target ? requestSize({ marks, parts }) : draftSize(text, { marks, parts }, refs.map((r) => r.example)));
     const sides = target ? target.sides : sidesOf(chat.settings.language);
     // What the AI reads: the teacher's words, else (one like my reference) the references themselves.
     const asked = target ? (target.text ?? text) : text.trim() || refWords(refs, sides) || mcWords(mcRefs, sides);
@@ -137,7 +143,7 @@ export function longActions(ctx: LongContext): LongActions {
     if (!examples) {
       ctx.setStep(chatId, turnId, { kind: 'refs', state: 'run', labels: [], long: true });
       const mine = refs.map((r) => r.example);
-      const found = await ctx.engine.examples(keyPoints, marks, { signal, exclude: new Set(mine.map((e) => e.id)) });
+      const found = await ctx.engine.examples(keyPoints, size.marks, { signal, exclude: new Set(mine.map((e) => e.id)) });
       if (signal.aborted) return stopped(chatId, turnId);
       const chosen = found.slice(0, Math.max(0, MAX_LONG_EXAMPLES - mine.length));
       examples = [...mine, ...chosen];
@@ -147,7 +153,12 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
     const previous: LqDraft | undefined = target?.draft;
     const mcReferences = mcRefs.map((r) => ({ text: referenceOfSource(r.source, sides).text }));
-    const { out, grounded } = await ctx.engine.write({ text: asked, marks, keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(previous ? { previous } : {}) }, deps, signal);
+    const picked = kept?.picked ?? (target ? 0 : refs.length);
+    const { out, grounded } = await ctx.engine.write(
+      { text: asked, marks, ...(parts ? { parts } : {}), size, ...(picked ? { picked } : {}), keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(previous ? { previous } : {}) },
+      deps,
+      signal,
+    );
     if (signal.aborted || (!out.ok && 'error' in out && out.error.kind === 'cancelled')) return stopped(chatId, turnId);
     if (!out.ok) {
       if ('fails' in out) {
@@ -163,6 +174,7 @@ export function longActions(ctx: LongContext): LongActions {
     if (target) {
       examplesOf.set(target.id, examples);
       mcOf.set(target.id, mcRefs);
+      sizeOf.set(target.id, { size, picked });
       let version = 1;
       ctx.edit(chatId, (c) => ({
         ...c,
@@ -182,10 +194,11 @@ export function longActions(ctx: LongContext): LongActions {
     const id = ctx.newId();
     examplesOf.set(id, examples);
     mcOf.set(id, mcRefs);
+    sizeOf.set(id, { size, picked });
     let no = 0;
     ctx.edit(chatId, (c) => {
       no = nextDraftNo(c);
-      const made: LongChatDraft = { id, no, text: asked, draft: out.draft, older: [], notes: out.notes, keyPoints, ...(marks ? { marks } : {}), sides, examples: labels, state: 'open', turnId };
+      const made: LongChatDraft = { id, no, text: asked, draft: out.draft, older: [], notes: out.notes, keyPoints, ...(marks ? { marks } : {}), ...(parts ? { parts } : {}), sides, examples: labels, state: 'open', turnId };
       return { ...c, lastText: text, longDrafts: [...(c.longDrafts ?? []), made] };
     });
     ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [id] }));

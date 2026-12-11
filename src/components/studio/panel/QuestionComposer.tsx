@@ -8,7 +8,7 @@ import { NotesToggle } from '@/components/ai/NotesToggle';
 import { CloseIcon, SlidersIcon } from '@/components/ui/icons';
 import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
-import { MARK_CHOICES } from '@/lqDraft/types';
+import { MARK_CHOICES, PART_CHOICES } from '@/lqDraft/types';
 import { topicNamesFor } from '@/model/topics';
 import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
@@ -152,7 +152,7 @@ export function QuestionSettings({ brief, mc, language }: { brief: PanelBrief; m
           <span className={label}>{m.marksRow}</span>
           <Segments label={m.marksRow} data="marks" value={brief.marks} onPick={(marks) => store.setBrief({ marks })} options={numberChoices(MARK_CHOICES, brief.marks, m.any)} />
           <span className={label}>{m.partsRow}</span>
-          <Segments label={m.partsRow} data="parts" value={brief.parts} onPick={(parts) => store.setBrief({ parts })} options={numberChoices([2, 3, 4], brief.parts, m.any)} />
+          <Segments label={m.partsRow} data="parts" value={brief.parts} onPick={(parts) => store.setBrief({ parts })} options={numberChoices(PART_CHOICES, brief.parts, m.any)} />
         </>
       )}
       {!mc && brief.keyPoint && (

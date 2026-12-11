@@ -365,6 +365,33 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(asked[0]).toContain('DSE2018/P2/Q3');
   });
 
+  it('LQ size (u-28of): with ⚙ on Any, the picked short LQs set the size ("2–3", one part) and the finder looks for that size', async () => {
+    const lq: StructuredQuestion = { ...createStructuredQuestion(), tags: ['C.intervention'], parts: [] };
+    const { client } = setup(['not json']);
+    useWorksheetStore.getState().replaceWorksheet({ ...createWorksheet(), questions: [lq] });
+    const asked: unknown[] = [];
+    setQuestionChatEnv({
+      resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }),
+      examples: async (_keyPoints, marks) => {
+        asked.push(marks);
+        return [];
+      },
+    });
+    openQuestionChat(lq.id, 'draft');
+    const short = (n: number, marks: number) => ({ id: `mine:d/s${n}`, from: 'mine', label: `Short ${n}`, marks, question: { ...createStructuredQuestion(), blocks: [createParagraphBlock(bi(`Explain effect ${n}.`))], parts: [], marks } });
+    const store = useQuestionChat.getState();
+    store.setBrief({ keyPoint: 'C.intervention', marks: undefined, parts: undefined, examples: true });
+    expect(store.addRef(short(1, 2) as never)).toBe(true);
+    expect(useQuestionChat.getState().addRef(short(2, 3) as never)).toBe(true);
+    await say('');
+    await settle();
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.brief).toMatchObject({ marks: '2–3', parts: 1 });
+    expect(sent.brief.references.map((r: { marks?: number; parts?: number }) => [r.marks, r.parts])).toEqual([[2, 1], [3, 1]]);
+    expect(sent.marks).toBeUndefined();
+    expect(asked).toEqual([{ min: 2, max: 3 }]);
+  });
+
   it('a long question: its marks and parts are the settings, and real long questions on its key point go as examples, never itself', async () => {
     const lq: StructuredQuestion = {
       ...createStructuredQuestion(),
