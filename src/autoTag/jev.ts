@@ -1,9 +1,9 @@
 import type { DecideAnswer, DecideQuestion, DecideRequest, DecideResult } from '@/ai/types';
 import { cleanPatternName } from '@/model/patterns';
 import { lookupCode } from '@/syllabus';
-import { mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { lqTagKey, lqTopic, mcqTagKey, mcqTopic, type TopicSchemeId } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf } from '@/model/topics';
-import { buildPayload, knownCode, listCode, listCodesOf, MAX_TOPICS, topicList } from './prompt';
+import { buildPayload, chunkScheme, knownCode, listCode, listCodesOf, maxTopics, topicList } from './prompt';
 import type { TagConfidence, TagPartSuggestion, TagQuestion, TagSuggestion } from './types';
 
 /**
@@ -21,7 +21,7 @@ import type { TagConfidence, TagPartSuggestion, TagQuestion, TagSuggestion } fro
  */
 
 /** Bump with any change to the questions sent (wording, options, names). */
-export const TAG_JEV_VERSION = 'k0569.1';
+export const TAG_JEV_VERSION = 'k0841.1';
 
 /** A second or third topic needs at least this much of Jev's probability. */
 export const ALSO_MIN = 0.15;
@@ -36,13 +36,14 @@ const TASK =
   'A Hong Kong teacher files their own HKDSE Economics questions under the syllabus topic each one TESTS: what a student must know or do to answer it, not words that merely appear in the text. ' +
   'In a question, "entries" are its printed parts in order (stem, leadIn data, statement, option, part with its "label"); <b>…</b> is bold, [Diagram …] and [Picture …] describe figures, "| a | b |" is a table row, and the option with "keyed": true is the correct answer. Questions from an older syllabus go to the closest topic.';
 
-let criteriaCache: Record<string, string> | null = null;
-/** The prompt's LIST as Choice options: the same line per topic, with its part. */
-export function topicCriteria(): Record<string, string> {
-  if (criteriaCache) return criteriaCache;
+const criteriaCache = new Map<TopicSchemeId, Record<string, string>>();
+/** The prompt's LIST as Choice options: the same line per topic, with its part (a long question's: the LQ list, k-0841). */
+export function topicCriteria(scheme: TopicSchemeId = 'mcq'): Record<string, string> {
+  const cached = criteriaCache.get(scheme);
+  if (cached) return cached;
   const out: Record<string, string> = {};
   let part = '';
-  for (const line of topicList().split('\n')) {
+  for (const line of topicList(scheme).split('\n')) {
     const head = /^# (\S+) (.*)$/.exec(line);
     if (head) {
       part = `${head[1]} ${head[2]}`;
@@ -51,7 +52,7 @@ export function topicCriteria(): Record<string, string> {
     const m = /^(\S+)\s{2}(.*)$/.exec(line);
     if (m) out[m[1]] = `${m[2]} [syllabus part ${part}]`;
   }
-  criteriaCache = out;
+  criteriaCache.set(scheme, out);
   return out;
 }
 
@@ -62,7 +63,7 @@ const nameOf = (key: string, label?: string) => (label ? `${key}_${label}` : key
 export const JEV_HINT =
   '`hints` in it were found by searching the teacher\'s notes and past papers with its words: `likelyTopics` are topics the nearest past-paper questions were filed under (most first), `keyPoints` the closest syllabus key points. They are only hints: what the question asks decides.';
 
-function topicQuestion(key: string, label: string | undefined, hinted = false): DecideQuestion {
+function topicQuestion(key: string, label: string | undefined, hinted = false, scheme: TopicSchemeId = 'mcq'): DecideQuestion {
   const target = `\`questions.${key}\``;
   const hint = hinted ? { hint: JEV_HINT } : {};
   return {
@@ -70,7 +71,7 @@ function topicQuestion(key: string, label: string | undefined, hinted = false): 
     instructions: label
       ? { task: TASK, question: `Which ONE topic does part ${label} of ${target} test? File what THAT part asks the student to do; the stem, the data and the other parts are only its context.`, ...hint }
       : { task: TASK, question: `Which ONE topic does ${target} mostly test?`, ...hint },
-    criteria: topicCriteria(),
+    criteria: topicCriteria(scheme),
   };
 }
 
@@ -118,7 +119,7 @@ export function buildDecide(chunk: readonly TagQuestion[], signal: AbortSignal):
     const labels = q.parts?.length ? q.parts.map((p) => p.label) : [undefined];
     for (const label of labels) {
       const name = nameOf(q.key, label);
-      questions[name] = topicQuestion(q.key, label, Boolean(q.hint));
+      questions[name] = topicQuestion(q.key, label, Boolean(q.hint), q.scheme ?? chunkScheme(chunk));
       Object.assign(questions, patternQuestions(q, q.key, label, name));
     }
   }
@@ -139,8 +140,8 @@ export function questionLanguage(q: TagQuestion): 'en' | 'zh' {
  * An MCQ topic (k-0569) reads by the guide's points of its first EDB sub-topic that has any.
  */
 export function syllabusLine(code: string, lang: 'en' | 'zh'): string {
-  const key = mcqTagKey(code);
-  const mcq = key ? mcqTopic(key) : undefined;
+  const key = mcqTagKey(code) ?? lqTagKey(code);
+  const mcq = key ? (mcqTagKey(code) ? mcqTopic(key) : lqTopic(key)) : undefined;
   if (mcq) {
     const fine = mcq.edb.find((edb) => isSubTopicCode(edb) && lookupCode(edb)?.keyPoint);
     return fine ? syllabusLine(fine, lang) : mcq[lang] || mcq.en;
@@ -162,16 +163,16 @@ function confOf(p: number): TagConfidence {
 }
 
 /** Topics from one Choice answer: main, then up to two more with real weight; only codes the tree knows. */
-export function topicsOf(answer: DecideAnswer | undefined): { topics: string[]; conf: TagConfidence } | undefined {
+export function topicsOf(answer: DecideAnswer | undefined, scheme: TopicSchemeId = 'mcq'): { topics: string[]; conf: TagConfidence } | undefined {
   if (!answer || answer.type !== 'choice') return undefined;
-  const main = knownCode(answer.choice);
+  const main = knownCode(answer.choice, scheme);
   if (!main) return undefined;
   const ranked = Object.entries(answer.probabilities).sort((a, b) => b[1] - a[1]);
   const p = answer.probabilities[answer.choice] ?? ranked[0]?.[1] ?? 0;
   const also: string[] = [];
   for (const [code, q] of ranked) {
-    if (also.length >= MAX_TOPICS - 1) break;
-    const known = knownCode(code);
+    if (also.length >= maxTopics(scheme) - 1) break;
+    const known = knownCode(code, scheme);
     if (q >= ALSO_MIN && known && known !== main && !also.includes(known)) also.push(known);
   }
   return { topics: [main, ...also], conf: confOf(p) };
@@ -185,7 +186,7 @@ function patternOf(q: TagQuestion, main: string, answers: Record<string, DecideA
   const kind = answers[`${name}__kind`];
   if (options.length > 1 && kind?.type === 'choice' && (kind.probabilities[kind.choice] ?? 0) >= PATTERN_PICK_MIN) picked = options.find((o) => o.option === kind.choice);
   // As in the prompt: only a name the teacher has, under the main topic (its EDB sub-topic falls under it, k-0569).
-  return picked && listCodesOf(picked.topic).includes(listCode(main)) ? { topic: picked.topic, name: picked.name } : undefined;
+  return picked && listCodesOf(picked.topic, q.scheme).includes(listCode(main)) ? { topic: picked.topic, name: picked.name } : undefined;
 }
 
 /** Each question's suggestion from Jev's answers; null for a question with nothing usable. */
@@ -195,7 +196,7 @@ export function suggestionsFromDecide(chunk: readonly TagQuestion[], result: Pic
     const lang = questionLanguage(q);
     if (!q.parts?.length) {
       const name = nameOf(q.key);
-      const read = topicsOf(result.answers[name]);
+      const read = topicsOf(result.answers[name], q.scheme);
       if (!read) {
         out.set(q.rootId, null);
         continue;
@@ -207,7 +208,7 @@ export function suggestionsFromDecide(chunk: readonly TagQuestion[], result: Pic
     const parts: TagPartSuggestion[] = [];
     for (const part of q.parts) {
       const name = nameOf(q.key, part.label);
-      const read = topicsOf(result.answers[name]);
+      const read = topicsOf(result.answers[name], q.scheme);
       if (!read) continue;
       const pattern = patternOf(q, read.topics[0], result.answers, name);
       parts.push({ label: part.label, slot: part.slot, topics: read.topics, conf: read.conf, why: syllabusLine(read.topics[0], lang), ...(pattern ? { pattern } : {}) });

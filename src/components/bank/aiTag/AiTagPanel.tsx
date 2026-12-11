@@ -116,6 +116,7 @@ export function AiTagPanel({
           title={changing.part ? m.changePartTitle(changing.part.label) : m.changeTitle}
           description={changing.part ? m.changePartDescription : m.changeDescription}
           initial={(changing.part ?? changing.item).topics}
+          typeId={changing.item.row.typeId}
           patterns={{
             ...patterns(changing.item.row.typeId),
             initial: (changing.part ?? changing.item).pattern
@@ -340,7 +341,8 @@ function PartRow({
 }) {
   const { state, suggestion } = part;
   const conf = suggestion?.conf;
-  const current = viewCodesOf(part.before);
+  // Only a long question is reviewed part by part: its parts read in the LQ topics (k-0841).
+  const current = viewCodesOf(part.before, 'lq');
   const note: Partial<Record<AiTagPart['state'], { words: string; tone: string }>> = {
     waiting: { words: m.waiting, tone: 'text-ink-subtle' },
     saving: { words: m.saving, tone: 'text-ink-muted' },

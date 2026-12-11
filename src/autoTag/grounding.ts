@@ -1,6 +1,6 @@
 import { groundAll } from '@/ai/grounding';
 import type { AiClient, GroundLabels } from '@/ai/types';
-import { MCQ_SCHEME, mcqTag } from '@/model/topicSchemes';
+import { lqKeyOfMcq, lqTag, MCQ_SCHEME, mcqTag, mcqTagKey } from '@/model/topicSchemes';
 import { lookupCode } from '@/syllabus';
 import type { TagHint, TagQuestion } from './types';
 
@@ -47,6 +47,18 @@ export function tagHintOf(labels: GroundLabels): TagHint | null {
   return { topics, keyPoints, ...(mentor ? { mentor } : {}) };
 }
 
+/**
+ * A hint for a long question (k-0841): Mentor answers in MCQ topics, so each becomes the LQ
+ * topic that is it or takes it in (`lqKeyOfMcq`); one with none is dropped, and so is
+ * Mentor's own pick. Null when nothing is left.
+ */
+export function lqHintOf(hint: TagHint): TagHint | null {
+  const topics = [...new Set(hint.topics.map(lqKeyOfMcq).filter((key): key is string => key !== undefined))];
+  const mentorKey = hint.mentor ? lqKeyOfMcq(mcqTagKey(hint.mentor) ?? '') : undefined;
+  if (!topics.length && !hint.keyPoints.length) return null;
+  return { topics, keyPoints: hint.keyPoints, ...(mentorKey ? { mentor: lqTag(mentorKey) } : {}) };
+}
+
 /** The chunk with each question's hint added (a copy); the chunk itself when the client can't ground or Mentor refused. */
 export async function withTagHints(client: Pick<AiClient, 'ground'>, chunk: TagQuestion[], signal: AbortSignal): Promise<TagQuestion[]> {
   if (!client.ground) return chunk;
@@ -54,7 +66,8 @@ export async function withTagHints(client: Pick<AiClient, 'ground'>, chunk: TagQ
   if (!labels.size) return chunk;
   return chunk.map((q) => {
     const l = labels.get(q.key);
-    const hint = l ? tagHintOf(l) : null;
+    const mcqHint = l ? tagHintOf(l) : null;
+    const hint = mcqHint && q.scheme === 'lq' ? lqHintOf(mcqHint) : mcqHint;
     return hint ? { ...q, hint } : q;
   });
 }

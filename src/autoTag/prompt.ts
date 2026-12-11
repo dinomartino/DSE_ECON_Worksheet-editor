@@ -1,8 +1,8 @@
 import { TAG_CHUNK } from '@/ai/credits';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { cleanPatternName, samePatternName } from '@/model/patterns';
-import { mcqCandidates, VIEW_SECTIONS, viewCodesOf, viewSectionOf, viewTopicOf } from '@/model/mcqView';
-import { mcqTag, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { LQ_GAP_HOMES, LQ_VIEW_SECTIONS, mcqCandidates, VIEW_SECTIONS, viewCodesOf, viewSectionOf, viewTopicOf } from '@/model/mcqView';
+import { lqKeyOfMcq, lqTag, lqTagKey, lqTopic, mcqTag, mcqTagKey, mcqTopic, type TopicSchemeId } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf, TOPICS } from '@/model/topics';
 import { lookupCode, SYLLABUS } from '@/syllabus';
 import type { TagConfidence, TagPartSuggestion, TagQuestion, TagSuggestion } from './types';
@@ -16,10 +16,16 @@ import type { TagConfidence, TagPartSuggestion, TagQuestion, TagSuggestion } fro
  * (`@mcq:<key>`, a section letter, an elective code) and anything else is dropped, never
  * shown (`cleanSuggestion`). The bank writes them through the MCQ view, so the EDB codes a
  * topic stands for go on with it.
+ *
+ * **Long questions (k-0841, u-y58u)** are asked in their own requests (`TagQuestion.scheme`
+ * 'lq'; a chunk never mixes the two) over the teacher's LQ topics instead: the Past paper
+ * bank's ~50 (`model/lqTopics.ts`, sections A–J then the two electives), a main topic and at
+ * most one more per part, read back as `@lq:<key>` and written through the LQ view, so the
+ * EDB codes stay underneath. An MC request is word for word as before.
  */
 
-/** Bump with any change to the rendered request (words, payload shape, schema). */
-export const TAG_PROMPT_VERSION = 'k0569.1';
+/** Bump with any change to the rendered request (words, payload shape, schema). k0841.1: the LQ request (MC unchanged). */
+export const TAG_PROMPT_VERSION = 'k0841.1';
 
 /** Opens the system prompt: tests and the mock provider find the request by it. */
 export const TAG_MARKER = 'HKDSE Economics question-bank tagger';
@@ -123,6 +129,23 @@ const COVERS: Readonly<Record<string, string>> = {
   'linked-exchange-rate': "Hong Kong's Linked Exchange Rate System",
 };
 
+/**
+ * What an LQ topic covers where it is not its MCQ namesake's (k-0841): the merged topics, the
+ * ones only the LQ list has, and the electives. Words for the model only: never shown.
+ */
+const LQ_COVERS: Readonly<Record<string, string>> = {
+  'relative-price': 'relative price versus money (absolute) price, and the law of demand',
+  'government-intervention':
+    'price ceilings, price floors (e.g. a minimum wage), quotas, per-unit taxes and subsidies: their effects on price, quantity, shortage or surplus, who bears or gains, revenue and deadweight loss',
+  'gdp-gnp-gni': 'GDP by the expenditure, income and production approaches, value added; GNI (GNP) and net factor income from abroad',
+  money: 'barter and its problems, the functions of money, the properties of good money',
+  'balance-sheet':
+    "a bank's balance sheet, reserves and the required reserve ratio, deposit creation and contraction, the banking multiplier, the banking system and the HKMA",
+  'in-trade': 'absolute and comparative advantage, terms of trade, specialization and the gains from trade, with their calculations',
+  tax: 'direct and indirect taxes, the principles of taxation, progressive, proportional and regressive taxes, the tax base and tax net, the effects of a tax change',
+  'exchange-rate': "exchange rate determination, appreciation and depreciation, Hong Kong's Linked Exchange Rate System",
+};
+
 /** The guide's points for an EDB code, where they say more than the names. */
 function guidePoints(code: string, ...names: string[]): string[] {
   const keyPoint = lookupCode(code)?.keyPoint;
@@ -134,7 +157,8 @@ function guidePoints(code: string, ...names: string[]): string[] {
  * specific tax per unit: …". A topic that is the only one for its EDB code also carries the
  * guide's points. Then the electives ("# EL1 …", EDB codes), which no MCQ topic covers.
  */
-export function topicList(): string {
+export function topicList(scheme: TopicSchemeId = 'mcq'): string {
+  if (scheme === 'lq') return lqTopicList();
   const lines: string[] = [];
   for (const section of VIEW_SECTIONS) {
     const elective = section.code.startsWith('EL');
@@ -157,7 +181,37 @@ export function topicList(): string {
   return lines.join('\n');
 }
 
-export function systemTag(whyLanguage: 'en' | 'zh'): string {
+/**
+ * The LQ topics as LIST lines (k-0841): "# I Macroeconomic Problems and Policies" then one line
+ * per LQ topic, "tax  Tax: direct and indirect taxes, …"; a topic that is the only one for its
+ * EDB code also carries the guide's points. Each elective is one topic, described by its
+ * points (the guide's names and points of EL1.* / EL2.*).
+ */
+function lqTopicList(): string {
+  const lines: string[] = [];
+  for (const section of LQ_VIEW_SECTIONS) {
+    const elective = section.code.startsWith('EL');
+    lines.push(`# ${section.code} ${section.en}${elective ? ' (elective part)' : ''}`);
+    for (const node of section.children) {
+      const topic = lqTopic(node.key!)!;
+      let covers: string[];
+      if (elective) {
+        const subs = TOPICS.find((t) => t.code === section.code)?.children ?? [];
+        covers = subs.flatMap((sub) => [sub.en, ...guidePoints(sub.code, sub.en)]);
+      } else {
+        const own = topic.edb.filter((code) => isSubTopicCode(code) && mcqCandidates(code, 'lq').length === 1);
+        const homed = Object.keys(LQ_GAP_HOMES).filter((code) => LQ_GAP_HOMES[code] === topic.key && !code.startsWith('EL'));
+        const points = [...own, ...homed].flatMap((code) => guidePoints(code, topic.en, topicOf(code)?.en ?? ''));
+        covers = [LQ_COVERS[topic.key] ?? COVERS[topic.key], ...points].filter((line): line is string => Boolean(line));
+      }
+      lines.push(`${topic.key}  ${topic.en}${covers.length ? `: ${covers.join('; ')}` : ''}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function systemTag(whyLanguage: 'en' | 'zh', scheme: TopicSchemeId = 'mcq'): string {
+  if (scheme === 'lq') return systemTagLq(whyLanguage);
   const language = whyLanguage === 'zh' ? 'Traditional Chinese as used in Hong Kong' : 'plain English';
   return `You are an ${TAG_MARKER}. A teacher keeps a bank of their own Hong Kong secondary (HKDSE) Economics questions and wants each one filed under the syllabus topic it TESTS: what a student must know or do to answer it, not words that merely appear in the text.
 
@@ -179,39 +233,65 @@ LIST
 ${topicList()}`;
 }
 
+/**
+ * The LQ request's system prompt (k-0841): the same rules over the LQ topics, for long
+ * (structured) questions filed part by part, with a main topic and at most one more.
+ */
+function systemTagLq(whyLanguage: 'en' | 'zh'): string {
+  const language = whyLanguage === 'zh' ? 'Traditional Chinese as used in Hong Kong' : 'plain English';
+  return `You are an ${TAG_MARKER}. A teacher keeps a bank of their own Hong Kong secondary (HKDSE) Economics LONG questions (structured questions, as in Paper 2) and wants each one, or each of its parts, filed under ONE of their own long-question topics: the topic it TESTS, what a student must know or do to answer it, not words that merely appear in the text.
+
+INPUT is a JSON object. "questions" lists questions, each with a "key", a "format", its printed "entries" in order (role: stem; leadIn = data printed before a part; part, with its "label" such as "(b)(ii)") with their words in "text". <b>…</b> is bold, <u>…</u> underlined; [Diagram …] and [Picture …] describe figures; "| a | b |" is a table row. A question may also carry "patterns": the teacher's own names for kinds of question, listed under a topic code. A question may carry "parts": the labels of its parts to file one by one.
+
+LIST holds the long-question topics. "# C Market and Price" heads a part of the syllabus; each line under it is a topic code, its name and what it covers. Always fit the question to the closest topic line; never invent one.
+
+OUTPUT only a JSON object {"items":[…]} with exactly one item per question, or, for a question with "parts", exactly one item per listed part and none for the question itself:
+- "key": the question's key, exactly as given; for a part, the question's key followed by the part's label, e.g. "q3(b)(ii)".
+- "main": the ONE topic code from LIST the question or part mostly tests, e.g. "government-intervention". Use a part's code alone (e.g. "B") only when nothing in that part of LIST fits at all.
+- "also": at most ONE more code from LIST that the answer also clearly needs; "" when none (most need none).
+- "pattern": when the question carries "patterns" under its "main" code, the one name from that list that describes it, copied exactly; "" when none fits or there are none.
+- "conf": "high" when the question cannot be answered without the main topic; "medium" when it fits but another could; "low" for a guess.
+- "why": one short sentence in ${language} saying what the question asks the student to do.
+For a part, file what THAT part asks; the stem, the data and earlier parts are only its context, so two parts of one question often test different topics.
+Use only codes from LIST. Questions from an older syllabus (HKCEE, HKALE) go to the closest topic.
+
+LIST
+${topicList('lq')}`;
+}
+
 /** The items a question gets back: one per part, else one. */
 export const questionItems = (q: TagQuestion): number => Math.max(1, q.parts?.length ?? 0);
 
 /** The words a question sends, in characters: the chunking budget. */
 export const questionChars = (q: TagQuestion): number => q.entries.reduce((n, e) => n + e.text.length + (e.label?.length ?? 0), 0);
 
-/** The LIST codes a 題型's EDB sub-topic falls under: its MCQ topics' keys, else (an elective) itself. */
-export function listCodesOf(code: string): string[] {
-  const keys = mcqCandidates(code);
+/** The LIST codes a 題型's EDB sub-topic falls under: its list topics' keys, else (an elective in the MCQ list) itself. */
+export function listCodesOf(code: string, scheme: TopicSchemeId = 'mcq'): string[] {
+  const keys = mcqCandidates(code, scheme);
   return keys.length > 0 ? keys : [code];
 }
 
-/** A view code as LIST writes it: `@mcq:quota` → `quota`; a section or elective code as itself. */
-export const listCode = (view: string): string => mcqTagKey(view) ?? view;
+/** A view code as LIST writes it: `@mcq:quota` → `quota`, `@lq:tax` → `tax`; a section or elective code as itself. */
+export const listCode = (view: string): string => mcqTagKey(view) ?? lqTagKey(view) ?? view;
 
 /**
  * The teacher's 題型 (kept under EDB sub-topics, k-0569) as LIST codes: a name under
  * 'C.intervention' is offered under each of its MCQ topics.
  */
-export function listPatterns(patterns: Readonly<Record<string, readonly string[]>> | undefined): Record<string, string[]> {
+export function listPatterns(patterns: Readonly<Record<string, readonly string[]>> | undefined, scheme: TopicSchemeId = 'mcq'): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [code, names] of Object.entries(patterns ?? {})) {
-    for (const key of listCodesOf(code)) out[key] = [...new Set([...(out[key] ?? []), ...names])];
+    for (const key of listCodesOf(code, scheme)) out[key] = [...new Set([...(out[key] ?? []), ...names])];
   }
   return out;
 }
 
 /** The teacher's 題型 a reply named under its main topic (a view code), as stored: under its EDB sub-topic. */
-export function storedPattern(question: Pick<TagQuestion, 'patterns'>, main: string, raw: string): { topic: string; name: string } | undefined {
+export function storedPattern(question: Pick<TagQuestion, 'patterns' | 'scheme'>, main: string, raw: string): { topic: string; name: string } | undefined {
   const name = cleanPatternName(raw);
   if (!name) return undefined;
   for (const [code, names] of Object.entries(question.patterns ?? {})) {
-    if (!listCodesOf(code).includes(listCode(main))) continue;
+    if (!listCodesOf(code, question.scheme).includes(listCode(main))) continue;
     const stored = names.find((p) => samePatternName(p, name));
     if (stored) return { topic: code, name: stored };
   }
@@ -224,7 +304,7 @@ export function buildPayload(questions: readonly TagQuestion[]) {
       key: q.key,
       format: q.format,
       entries: q.entries.map((e) => ({ role: e.role, ...(e.label ? { label: e.label } : {}), text: e.text, ...(e.keyed ? { keyed: true as const } : {}) })),
-      ...(q.patterns && Object.keys(q.patterns).length > 0 ? { patterns: listPatterns(q.patterns) } : {}),
+      ...(q.patterns && Object.keys(q.patterns).length > 0 ? { patterns: listPatterns(q.patterns, q.scheme) } : {}),
       ...(q.parts && q.parts.length > 0 ? { parts: q.parts.map((part) => part.label) } : {}),
       ...(q.hint ? { hints: { likelyTopics: q.hint.topics, keyPoints: q.hint.keyPoints } } : {}),
     })),
@@ -238,11 +318,15 @@ export function buildPayload(questions: readonly TagQuestion[]) {
 export const TAG_HINT_RULE =
   'HINTS: a question may carry "hints", found by searching the teacher\'s notes and past papers with its words: "likelyTopics" are LIST topics that the nearest past-paper questions were filed under (most first), "keyPoints" the closest syllabus key points. Use them only as hints: what the question asks the student to do decides.';
 
+/** The list a chunk is asked over: its questions' (`run.ts` never mixes them; MCQ when not said). */
+export const chunkScheme = (questions: readonly Pick<TagQuestion, 'scheme'>[]): TopicSchemeId => questions[0]?.scheme ?? 'mcq';
+
 export function buildRequest(questions: readonly TagQuestion[], whyLanguage: 'en' | 'zh', preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const thinking = preset.family === 'gemini' ? 2048 : 0;
   const hinted = questions.some((q) => q.hint);
+  const scheme = chunkScheme(questions);
   return {
-    system: hinted ? `${systemTag(whyLanguage)}\n\n${TAG_HINT_RULE}` : systemTag(whyLanguage),
+    system: hinted ? `${systemTag(whyLanguage, scheme)}\n\n${TAG_HINT_RULE}` : systemTag(whyLanguage, scheme),
     turns: [{ role: 'user', content: JSON.stringify(buildPayload(questions)) }],
     schema: TAG_SCHEMA,
     shapeHint: SHAPE_HINT,
@@ -298,7 +382,8 @@ export function parseTagReply(text: string): RawTag[] | null {
  * "EL1.pricing", " el1.PRICING ") as itself; an EDB code from an older habit ("C.ped",
  * "C.ped#arc") → the one view code it reads as; else undefined.
  */
-export function knownCode(raw: string): string | undefined {
+export function knownCode(raw: string, scheme: TopicSchemeId = 'mcq'): string | undefined {
+  if (scheme === 'lq') return knownLqCode(raw);
   const bare = raw.trim().replace(/#.*$/, '').replace(/^@mcq:/i, '');
   if (!bare) return undefined;
   if (mcqTopic(bare.toLowerCase())) return mcqTag(bare.toLowerCase());
@@ -309,20 +394,46 @@ export function knownCode(raw: string): string | undefined {
   return view.length === 1 ? view[0] : undefined;
 }
 
+/**
+ * The same over the LQ topics (k-0841): an LQ key ("tax", "@lq:tax") → `@lq:tax`; an MCQ key
+ * from habit that an LQ topic takes in ("per-unit-tax") → that LQ topic; a section or an EDB
+ * code → the one LQ view code it reads as; else undefined.
+ */
+function knownLqCode(raw: string): string | undefined {
+  const bare = raw.trim().replace(/#.*$/, '').replace(/^@(lq|mcq):/i, '');
+  if (!bare) return undefined;
+  const key = bare.toLowerCase();
+  if (lqTopic(key)) return lqTag(key);
+  const merged = lqKeyOfMcq(key);
+  if (merged) return lqTag(merged);
+  const at = bare.indexOf('.');
+  const code = at < 0 ? bare.toUpperCase() : `${bare.slice(0, at).toUpperCase()}.${bare.slice(at + 1).toLowerCase()}`;
+  if (!topicOf(code)) return undefined;
+  const view = viewCodesOf([code], 'lq');
+  return view.length === 1 ? view[0] : undefined;
+}
+
 /** At most this many topics in one suggestion. */
 export const MAX_TOPICS = 3;
 
+/** On a long question (k-0841): a main topic and at most one more. */
+export const MAX_LQ_TOPICS = 2;
+
+/** The most topics one suggestion keeps in a list. */
+export const maxTopics = (scheme: TopicSchemeId = 'mcq'): number => (scheme === 'lq' ? MAX_LQ_TOPICS : MAX_TOPICS);
+
 /** The codes and 題型 of one item, checked: undefined when no code is usable. */
 function cleanCodes(raw: RawTag, question: TagQuestion): Pick<TagSuggestion, 'topics' | 'pattern'> | undefined {
+  const scheme = question.scheme ?? 'mcq';
   const codes: string[] = [];
   for (const piece of [raw.main, ...raw.also.split(/[,;，、\s]+/)]) {
-    const code = knownCode(piece);
+    const code = knownCode(piece, scheme);
     if (code && !codes.includes(code)) codes.push(code);
   }
   // A section ("C") beside a topic in it says nothing more.
   const topics = codes
-    .filter((code) => viewTopicOf(code)?.kind !== 'section' || !codes.some((other) => other !== code && viewSectionOf(other) === code))
-    .slice(0, MAX_TOPICS);
+    .filter((code) => viewTopicOf(code, scheme)?.kind !== 'section' || !codes.some((other) => other !== code && viewSectionOf(other, scheme) === code))
+    .slice(0, maxTopics(scheme));
   if (topics.length === 0) return undefined;
   const pattern = storedPattern(question, topics[0], raw.pattern);
   return { topics, ...(pattern ? { pattern } : {}) };

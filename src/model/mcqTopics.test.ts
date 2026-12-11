@@ -38,7 +38,8 @@ describe('the bundled MCQ topics (k-0569)', () => {
     expect(isMcqTag('@mcq:a-later-key')).toBe(true);
     expect(mcqTopic('a-later-key')).toBeUndefined();
     expect(schemeFor('mcq')).toBe('mcq');
-    expect(schemeFor('structured')).toBe('mcq');
+    // k-0841 (u-y58u): long questions read in the LQ topics now (was the MCQ list, D2 of k-0569).
+    expect(schemeFor('structured')).toBe('lq');
   });
 
   it.skipIf(!mentor)('matches DSEcon Mentor (scripts/sync-mcq-topics.mjs)', () => {

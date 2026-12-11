@@ -1,5 +1,5 @@
-import { GAP_HOMES } from '@/model/mcqView';
-import { mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { GAP_HOMES, LQ_GAP_HOMES } from '@/model/mcqView';
+import { lqTagKey, lqTopic, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf } from '@/model/topics';
 import { inTopicScope, scopeKeyPoints, scopeTagReport } from '@/model/topicScope';
 import type { Question, Worksheet } from '@/model/types';
@@ -11,7 +11,8 @@ import type { TopicEntry } from '@/pastpapers/pack';
  * question in the paper is tagged with yet. From the tags alone: no AI, nothing sent.
  *
  * A rail topic is read by its EDB codes: an MCQ topic's own (`@mcq:quota` on My questions,
- * `quota` on Past papers) plus the gaps it is home to, else the bank list's `syllabus` codes,
+ * `quota` on Past papers) or an LQ topic's (`@lq:tax` on My questions' LQ side, k-0841) plus
+ * the gaps it is home to, else the bank list's `syllabus` codes,
  * else the id itself (My questions' section "General" rows and `pick`/`edb` codes).
  *
  * - **In scope:** one of its key points is in the scope, or a whole topic letter it names is
@@ -28,13 +29,17 @@ export interface PickerScope {
   gaps: ReadonlySet<string>;
 }
 
-const homesOf = (key: string): string[] => Object.entries(GAP_HOMES).flatMap(([code, home]) => (home === key ? [code] : []));
+const homesOf = (key: string, homes: Readonly<Record<string, string>> = GAP_HOMES): string[] =>
+  Object.entries(homes).flatMap(([code, home]) => (home === key ? [code] : []));
 
 /** A rail topic's EDB codes, and whether it is a bare section row ("General"). */
 function railCodes(entry: Pick<TopicEntry, 'id' | 'syllabus'>): { codes: string[]; section: boolean } {
   const key = mcqTagKey(entry.id) ?? entry.id;
   const mcq = mcqTopic(key);
   if (mcq) return { codes: [...new Set([...mcq.edb, ...homesOf(key), ...(entry.syllabus ?? [])])], section: false };
+  const lqKey = lqTagKey(entry.id);
+  const lq = lqKey !== undefined ? lqTopic(lqKey) : undefined;
+  if (lq) return { codes: [...new Set([...lq.edb, ...homesOf(lq.key, LQ_GAP_HOMES)])], section: false };
   if (entry.syllabus && entry.syllabus.length > 0) return { codes: entry.syllabus, section: false };
   const own = topicOf(entry.id);
   if (own) return { codes: [entry.id], section: !own.parent };

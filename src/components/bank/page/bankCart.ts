@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { NoticeInput } from '@/store/notices';
 import { roundMinutes } from '@/model/paperSummary';
 import { viewCodesOf } from '@/model/mcqView';
+import type { TopicSchemeId } from '@/model/topicSchemes';
 import { uiLanguage } from '@/i18n/language';
 import { resolveMessages } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
@@ -215,8 +216,8 @@ export function typeSplitLabel(totals: Pick<CartTotals, 'byType'>, lang: UiLangu
 }
 
 /** The row's first topic by name ("C · Law of demand"), "+1" for each more; free tags and 題型 are left out. */
-export function cartTopicLabel(tags: readonly string[], view: LanguageMode = paperLanguage()): string | undefined {
-  const topics = viewCodesOf(tags);
+export function cartTopicLabel(tags: readonly string[], view: LanguageMode = paperLanguage(), scheme: TopicSchemeId = 'mcq'): string | undefined {
+  const topics = viewCodesOf(tags, scheme);
   if (topics.length === 0) return undefined;
   const name = topicTitle(topics[0], view);
   return topics.length > 1 ? `${name} +${topics.length - 1}` : name;

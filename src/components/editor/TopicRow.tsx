@@ -10,9 +10,9 @@ import { useBank } from '@/library/useBank';
 import { registerPatterns, usePatternRegistry } from '@/library/usePatterns';
 import { freeTagIssue, holdsPatterns, parsePatternTag, patternsIn, tagText, withPattern, type FreeTagIssue } from '@/model/patterns';
 import { isTopicCode, stringTags, topicNamesFor, topicOf, type Topic } from '@/model/topics';
-import { addViewCode, bankTopicDisplay, bankTopicHeading, removeViewCode, VIEW_SECTIONS, viewTagList, viewTopicOf } from '@/model/mcqView';
+import { addViewCode, bankTopicDisplay, bankTopicHeading, removeViewCode, viewSectionsOf, viewTagList, viewTopicOf } from '@/model/mcqView';
 import { patternCodeOf } from '@/components/bank/page/partTopics';
-import { mcqTopic } from '@/model/topicSchemes';
+import { lqTopic, mcqTopic, schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import { useViewLanguage } from '@/settings/paperLanguage';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
@@ -20,11 +20,13 @@ import type { UiLanguage } from '@/settings/language';
 import { TOPIC_ROW_MESSAGES } from './TopicRow.messages';
 import { isImeKeydown } from '@/components/ui/ime';
 
-/** Does the topic match a typed query — by code (an MCQ topic by its EDB codes too: "c.ped" finds Elasticity), English or 中文? */
-function matches(topic: Topic, query: string): boolean {
+/** Does the topic match a typed query — by code (a list topic by its EDB codes too: "c.ped" finds Elasticity), English or 中文? */
+function matches(topic: Topic, query: string, scheme: TopicSchemeId = 'mcq'): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const edb = viewTopicOf(topic.code)?.key ? (mcqTopic(viewTopicOf(topic.code)!.key!)?.edb ?? []) : [];
+  const node = viewTopicOf(topic.code, scheme);
+  const listed = node?.key ? (node.kind === 'lq' ? lqTopic(node.key) : mcqTopic(node.key)) : undefined;
+  const edb = listed?.edb ?? [];
   return (
     topic.code.toLowerCase().includes(q) ||
     edb.some((code) => code.toLowerCase().includes(q)) ||
@@ -34,13 +36,13 @@ function matches(topic: Topic, query: string): boolean {
 }
 
 /**
- * Sections with their MCQ topics beneath (the teacher's MCQ topics, k-0569); a section
- * stays when any topic in it matches.
+ * Sections with their list topics beneath (the teacher's MCQ topics, k-0569; for a long
+ * question the LQ topics, k-0841); a section stays when any topic in it matches.
  */
-export function filterTopics(query: string): Array<{ topic: Topic; children: Topic[] }> {
-  return VIEW_SECTIONS.flatMap((topic) => {
-    const self = matches(topic, query);
-    const children = topic.children.filter((child) => self || matches(child, query));
+export function filterTopics(query: string, scheme: TopicSchemeId = 'mcq'): Array<{ topic: Topic; children: Topic[] }> {
+  return viewSectionsOf(scheme).flatMap((topic) => {
+    const self = matches(topic, query, scheme);
+    const children = topic.children.filter((child) => self || matches(child, query, scheme));
     return self || children.length > 0 ? [{ topic, children }] : [];
   });
 }
@@ -60,13 +62,13 @@ export function freeTagMessage(issue: FreeTagIssue, typed: string, lang: UiLangu
  * The one topic typed text names, if it names exactly one: a known code, or a filter
  * that leaves a single topic. How Enter picks where free tags are not taken.
  */
-export function onlyTopic(typed: string): string | undefined {
+export function onlyTopic(typed: string, scheme: TopicSchemeId = 'mcq'): string | undefined {
   const text = typed.trim();
   if (!text) return undefined;
-  if (viewTopicOf(text) || topicOf(text)) return text;
-  const hits = filterTopics(text).flatMap(({ topic, children }) => [
-    ...(matches(topic, text) ? [topic] : []),
-    ...children.filter((child) => matches(child, text)),
+  if (viewTopicOf(text, scheme) || topicOf(text)) return text;
+  const hits = filterTopics(text, scheme).flatMap(({ topic, children }) => [
+    ...(matches(topic, text, scheme) ? [topic] : []),
+    ...children.filter((child) => matches(child, text, scheme)),
   ]);
   return hits.length === 1 ? hits[0].code : undefined;
 }
@@ -82,7 +84,10 @@ export function TopicPicker({
   onFreeTag,
   noFreeTag,
   onClose,
+  scheme = 'mcq',
 }: {
+  /** The list it offers: the MCQ topics, or a long question's LQ topics (k-0841). */
+  scheme?: TopicSchemeId;
   /** Already there: shown greyed, not offered. */
   isChosen: (code: string) => boolean;
   onPick: (code: string) => void;
@@ -98,7 +103,7 @@ export function TopicPicker({
   const [query, setQuery] = useState('');
   /** Enter was pressed on text that cannot be added: say why until the text changes. */
   const [refused, setRefused] = useState(false);
-  const groups = useMemo(() => filterTopics(query), [query]);
+  const groups = useMemo(() => filterTopics(query, scheme), [query, scheme]);
   const typed = query.trim();
   const issue = freeTagIssue(typed);
   const issueId = useId();
@@ -106,7 +111,7 @@ export function TopicPicker({
   const enter = () => {
     if (!typed) return;
     if (!onFreeTag) {
-      const only = onlyTopic(typed);
+      const only = onlyTopic(typed, scheme);
       if (only && !isChosen(only)) {
         onPick(only);
         setQuery('');
@@ -253,18 +258,20 @@ export function TopicRow({
   const { rows } = useBank();
   const registry = usePatternRegistry();
   const [open, setOpen] = useState(startOpen);
+  // The question's list (k-0841): a long question's topics are the LQ topics.
+  const scheme = schemeFor(typeId);
 
-  // The picker refuses what cannot be a tag before it gets here. A topic (an MCQ topic, a
-  // section, an EDB code) goes on through the MCQ view, with the EDB codes it stands for.
+  // The picker refuses what cannot be a tag before it gets here. A topic (a list topic, a
+  // section, an EDB code) goes on through the list's view, with the EDB codes it stands for.
   const add = (code: string) => {
     const value = code.trim();
     if (!value || current.includes(value)) return;
-    const next = viewTopicOf(value) || topicOf(value) ? addViewCode(current, value) : [...current, value];
+    const next = viewTopicOf(value, scheme) || topicOf(value) ? addViewCode(current, value, scheme) : [...current, value];
     if (next.length !== current.length || next.some((tag, index) => tag !== current[index])) onChange(next);
   };
   const remove = (code: string) => {
     // A topic's EDB codes (and their 題型) go with it; a free tag alone.
-    const next = viewTopicOf(code) ? removeViewCode(current, code) : current.filter((tag) => tag !== code && parsePatternTag(tag)?.topic !== code);
+    const next = viewTopicOf(code, scheme) ? removeViewCode(current, code, scheme) : current.filter((tag) => tag !== code && parsePatternTag(tag)?.topic !== code);
     onChange(next.length > 0 ? next : undefined);
   };
   const setPattern = (code: string, name: string | undefined) => {
@@ -275,7 +282,7 @@ export function TopicRow({
   // Topics as the MCQ view reads them (never raw EDB codes or @mcq: tags), then free tags;
   // a code this version cannot read (a later version's topic) shows as stored.
   const strings = stringTags(current);
-  const listed = viewTagList(strings);
+  const listed = viewTagList(strings, scheme);
 
   return (
     <div className="space-y-2 border-t border-line pt-3" data-topic-row>
@@ -296,12 +303,12 @@ export function TopicRow({
       {listed.length > 0 && (
         <ul className="space-y-0.5">
           {listed.map((tag) => {
-            const topic = viewTopicOf(tag);
-            const patternCode = topic ? patternCodeOf(tag, strings) : undefined;
+            const topic = viewTopicOf(tag, scheme);
+            const patternCode = topic ? patternCodeOf(tag, strings, scheme) : undefined;
             return (
               <li key={tag} className="text-xs text-ink-muted">
                 <div className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate" title={topic ? bankTopicHeading(tag, names) : tag}>
+                  <span className="min-w-0 flex-1 truncate" title={topic ? bankTopicHeading(tag, names, scheme) : tag}>
                     {topic ? (
                       <>
                         <span className="tabular-nums text-ink-subtle">{topic.parent ?? topic.code}</span>{' '}
@@ -310,7 +317,7 @@ export function TopicRow({
                             {topic.en} <span className="text-ink-subtle">{topic.zh}</span>
                           </>
                         ) : (
-                          bankTopicDisplay(tag, names)
+                          bankTopicDisplay(tag, names, scheme)
                         )}
                       </>
                     ) : isTopicCode(tag) ? (
@@ -320,7 +327,7 @@ export function TopicRow({
                       tag
                     )}
                   </span>
-                  <IconButton label={m.removeTopic(topic ? bankTopicDisplay(tag, topicNamesFor(view)) : tagText(tag, topicNamesFor(view)))} onClick={() => remove(tag)}>
+                  <IconButton label={m.removeTopic(topic ? bankTopicDisplay(tag, topicNamesFor(view), scheme) : tagText(tag, topicNamesFor(view)))} onClick={() => remove(tag)}>
                     <CloseIcon size={12} />
                   </IconButton>
                 </div>
@@ -348,7 +355,8 @@ export function TopicRow({
 
       {open && (
         <TopicPicker
-          isChosen={(code) => current.includes(code) || viewTagList(strings).includes(code)}
+          isChosen={(code) => current.includes(code) || viewTagList(strings, scheme).includes(code)}
+          scheme={scheme}
           onPick={add}
           onFreeTag={noFreeTag === undefined ? add : undefined}
           noFreeTag={noFreeTag}

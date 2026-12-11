@@ -64,6 +64,7 @@ import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { UiLanguage } from '@/settings/language';
 import { AI_MADE_MESSAGES } from './AiMade.messages';
 import { OUTLINE_MESSAGES } from './Outline.messages';
+import { schemeFor } from '@/model/topicSchemes';
 import { LAYOUT_KIND_MESSAGES } from './layoutKind.messages';
 import { OutlinePageBreak } from './OutlinePageBreak';
 
@@ -332,9 +333,11 @@ function QuestionRow({
   const tags = stringTags(useShownTags(question));
   // Tagged per part: each part's names after its label when the parts differ; the tooltip goes part by part.
   const shownState = useShownTagState(question);
-  const byPart = shownState && shownState.slots.length > 0 ? outlineTagLine(shownState, topicSide, { noTopic: m.noTopicYet, tags: m.tagsLabel }) : undefined;
-  // Topics as the bank reads them (the teacher's MCQ topics, k-0569), then free tags and 題型.
-  const tagLine = byPart ?? (tags.length > 0 ? { text: topicNames(tags, topicSide), title: tagTitle(tags, view) } : undefined);
+  // Topics as the bank reads them (the teacher's MCQ topics, k-0569; a long question's LQ topics, k-0841), then free tags and 題型.
+  const scheme = schemeFor(question.type);
+  const byPart =
+    shownState && shownState.slots.length > 0 ? outlineTagLine(shownState, topicSide, { noTopic: m.noTopicYet, tags: m.tagsLabel }, scheme) : undefined;
+  const tagLine = byPart ?? (tags.length > 0 ? { text: topicNames(tags, topicSide, scheme), title: tagTitle(tags, view, scheme) } : undefined);
   // Tagged outside the paper's topic scope (k-0689): a small mark, the words in its tooltip.
   const topicScope = useWorksheetStore((s) => s.worksheet.topicScope);
   const outside = outsideScope(topicScope, shownState && shownState.slots.length > 0 ? derivedTags(shownState) : tags);
