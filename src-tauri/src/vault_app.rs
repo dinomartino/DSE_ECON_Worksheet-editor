@@ -22,12 +22,15 @@ use tauri::State;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::vault::bytes::{ct_eq, from_hex_exact, read_u32, to_hex};
-use crate::vault::device_name::seal_device_name;
+use crate::vault::backup_code::{
+    code_unlock_proof, decode as decode_code, encode as encode_code, open_code_wrap_secret, seal_code_wrap, CodeSecret,
+};
+use crate::vault::device_name::{open_device_name, seal_device_name};
 use crate::vault::gcm;
 use crate::vault::index::{
-    accept_index, AcceptInput, AcceptNote, IndexDoc, IndexDraft, IndexState, ReaderKeys,
+    accept_index, check_index, AcceptInput, AcceptNote, IndexDoc, IndexDraft, IndexState, ReaderKeys,
 };
-use crate::vault::kdf::{hmac_sha256, index_object_id, kdf, label, paper_object_id, proof_key, sha256, Kind};
+use crate::vault::kdf::{hmac_sha256, id_key, index_object_id, kdf, label, paper_object_id, proof_key, sha256, Kind};
 use crate::vault::object::{open_dk, open_object, seal_object_with, DkWrap, HEADER_LEN};
 use crate::vault::password::{
     check_settings, derive_password_keys, password_text, seal_password_wrap, KdfSettings, PasswordText,
@@ -106,6 +109,9 @@ pub struct CoreStatus {
     pub device_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_generation: Option<u32>,
+    /// This computer holds a copy of the current password record (k-0858: the remember check).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub password_record: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -167,6 +173,10 @@ pub struct UnlockInfo {
 pub struct UnlockProofInput {
     pub password: Secret,
     pub info: UnlockInfo,
+    /// A set-up computer unlocking again after a key change elsewhere (k-0858): Mentor's settings
+    /// may not be weaker than the default (or this computer's record, if weaker than that).
+    #[serde(default)]
+    pub again: bool,
 }
 
 #[derive(Deserialize)]
@@ -174,6 +184,124 @@ pub struct UnlockProofInput {
 pub struct UnlockInput {
     pub wrap: String,
     pub device_name: String,
+    /// Unlocking again after a key change elsewhere: keep this computer's device id (esv1 § 8.7).
+    #[serde(default)]
+    pub again: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeInfo {
+    pub vault_id: String,
+    pub generation: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeProofInput {
+    pub code: Secret,
+    pub info: CodeInfo,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceRecordJson {
+    pub device_id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordsInput {
+    pub password_wrap: String,
+    pub code_wrap: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct RecordsMatch {
+    pub password: bool,
+    pub code: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPasswordInput {
+    pub password: Secret,
+    #[serde(default)]
+    pub current: Option<Secret>,
+    #[serde(default)]
+    pub info: Option<UnlockInfo>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum NewPasswordOut {
+    #[serde(rename = "ok", rename_all = "camelCase")]
+    Ok {
+        password_wrap: String,
+        password_proof: String,
+        sha256: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        current_proof: Option<String>,
+    },
+    #[serde(rename = "same")]
+    Same,
+    #[serde(rename = "wrong_current")]
+    WrongCurrent,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NewCodeOut {
+    pub code: String,
+    pub code_wrap: String,
+    pub code_proof: String,
+    pub sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RekeyInput {
+    pub password: Secret,
+    pub with_code: bool,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RekeyStart {
+    pub generation: u32,
+    pub index_object_id: String,
+    pub proof_key: String,
+    pub password_wrap: String,
+    pub password_proof: String,
+    pub code_wrap: Option<String>,
+    pub code_proof: Option<String>,
+    pub code: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RekeySealed {
+    pub bytes: String,
+    pub sha256: String,
+    pub size: usize,
+    pub object_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RekeySealedIndex {
+    pub bytes: String,
+    pub sha256: String,
+    pub size: usize,
+    pub revision: u64,
+    pub object_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RekeyIndexInput {
+    pub papers: Vec<Upsert>,
 }
 
 #[derive(Serialize, Debug)]
@@ -249,12 +377,20 @@ pub struct DeviceOut {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct WrapsOut {
+    pub password_wrap: String,
+    pub code_wrap: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct AcceptOutput {
     pub state: StateJson,
     pub revision: u64,
     pub sha256: String,
     pub entries: Vec<PlainEntry>,
     pub devices: BTreeMap<String, DeviceOut>,
+    pub wraps: WrapsOut,
     pub note: Option<&'static str>,
 }
 
@@ -271,6 +407,18 @@ pub struct Upsert {
 pub struct NextIndexInput {
     pub upserts: Vec<Upsert>,
     pub tombstones: Vec<String>,
+    #[serde(default)]
+    pub remove_devices: Vec<String>,
+    #[serde(default)]
+    pub password_wrap: Option<String>,
+    /// `{ "sha256": null }` = no backup code; absent = carried forward.
+    #[serde(default)]
+    pub code_wrap: Option<CodeWrapSet>,
+}
+
+#[derive(Deserialize)]
+pub struct CodeWrapSet {
+    pub sha256: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -294,6 +442,14 @@ struct KeptItem {
     min_generation: u32,
     vk: String,
     password_wrap_sha256: String,
+    /// k-0858: this computer's copy of the current password record (base64), absent before.
+    #[serde(default)]
+    password_wrap: Option<String>,
+    /// k-0858: the previous generation's VK (hex), read-only, for the chain walk (§ 8.5 rule 4).
+    #[serde(default)]
+    previous_vk: Option<String>,
+    #[serde(default)]
+    previous_generation: Option<u32>,
 }
 
 // ---------------------------------------------------------------- state
@@ -306,6 +462,10 @@ struct Held {
     min_generation: u32,
     /// SHA-256 of the current password wrap (the first index names it).
     password_wrap_sha256: [u8; 32],
+    /// This computer's copy of the current password record (the remember check, § 4.6).
+    password_wrap: Option<Vec<u8>>,
+    /// The previous generation and its VK, read-only, for the chain walk across a key change.
+    previous: Option<(u32, Key32)>,
 }
 
 impl Held {
@@ -318,24 +478,43 @@ impl Held {
         }
     }
 
-    /// The keychain item as JSON, built by hand into zeroizing memory (nothing needs escaping).
+    /// The keychain item as JSON, built by hand into zeroizing memory (nothing needs escaping:
+    /// hex and standard base64 only).
     fn item(&self) -> Zeroizing<String> {
         let vk = Zeroizing::new(to_hex(self.vk.as_bytes()));
-        Zeroizing::new(format!(
-            "{{\"vaultId\":\"{}\",\"generation\":{},\"deviceId\":\"{}\",\"minGeneration\":{},\"vk\":\"{}\",\"passwordWrapSha256\":\"{}\"}}",
+        let mut out = Zeroizing::new(format!(
+            "{{\"vaultId\":\"{}\",\"generation\":{},\"deviceId\":\"{}\",\"minGeneration\":{},\"vk\":\"{}\",\"passwordWrapSha256\":\"{}\"",
             to_hex(&self.vault_id),
             self.generation,
             to_hex(&self.device_id),
             self.min_generation,
             &*vk,
             to_hex(&self.password_wrap_sha256),
-        ))
+        ));
+        if let Some(record) = &self.password_wrap {
+            out.push_str(&format!(",\"passwordWrap\":\"{}\"", b64(record)));
+        }
+        if let Some((g, pvk)) = &self.previous {
+            let hex = Zeroizing::new(to_hex(pvk.as_bytes()));
+            out.push_str(&format!(",\"previousVk\":\"{}\",\"previousGeneration\":{}", &*hex, g));
+        }
+        out.push('}');
+        out
     }
 
     fn from_item(raw: &[u8]) -> Res<Held> {
         let bad = || keychain("the stored vault key is unreadable".to_string());
         let item: KeptItem = serde_json::from_slice(raw).map_err(|_| bad())?;
         let vk = Zeroizing::new(from_hex_exact::<32>(&item.vk).ok_or_else(bad)?);
+        let password_wrap = match &item.password_wrap {
+            None => None,
+            Some(t) => Some(STANDARD.decode(t).map_err(|_| bad())?),
+        };
+        let previous = match (&item.previous_vk, item.previous_generation) {
+            (Some(hex), Some(g)) => Some((g, Key32::from_bytes(*Zeroizing::new(from_hex_exact::<32>(hex).ok_or_else(bad)?)))),
+            (None, None) => None,
+            _ => return Err(bad()),
+        };
         Ok(Held {
             vk: Key32::from_bytes(*vk),
             vault_id: from_hex_exact::<16>(&item.vault_id).ok_or_else(bad)?,
@@ -343,6 +522,8 @@ impl Held {
             device_id: from_hex_exact::<16>(&item.device_id).ok_or_else(bad)?,
             min_generation: item.min_generation,
             password_wrap_sha256: from_hex_exact::<32>(&item.password_wrap_sha256).ok_or_else(bad)?,
+            password_wrap,
+            previous,
         })
     }
 }
@@ -384,6 +565,28 @@ struct Unlocking {
     q: Zeroizing<[u8; WRAP_Q_LEN]>,
 }
 
+/// Between `vault_code_unlock_proof` and `vault_unlock_by_code` (§ 5.4).
+struct UnlockingCode {
+    secret: CodeSecret,
+    vault_id: VaultId,
+    generation: u32,
+}
+
+/// A full key change in progress (§ 11.3): the new generation beside the held one until the switch-over.
+struct PendingRekey {
+    vk: Key32,
+    generation: u32,
+    password_wrap: Vec<u8>,
+    password_wrap_sha256: [u8; 32],
+    code_wrap_sha256: Option<[u8; 32]>,
+}
+
+impl PendingRekey {
+    fn keys(&self, vault_id: &VaultId) -> VaultKeys {
+        VaultKeys { vault_id: *vault_id, generation: self.generation, vk: self.vk.clone(), min_generation: self.generation }
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     loaded: bool,
@@ -392,6 +595,10 @@ struct Inner {
     accepted: Option<AcceptedIndex>,
     papers: HashMap<[u8; 32], Wrapped>,
     unlocking: Option<Unlocking>,
+    unlocking_code: Option<UnlockingCode>,
+    /// A new password record made by `new_password_wrap`, until Mentor takes it.
+    pending_password: Option<Vec<u8>>,
+    rekey: Option<PendingRekey>,
 }
 
 impl Inner {
@@ -401,6 +608,8 @@ impl Inner {
         self.kept = false;
         self.accepted = None;
         self.papers.clear();
+        self.pending_password = None;
+        self.rekey = None;
     }
 }
 
@@ -491,7 +700,15 @@ impl Core {
         self.ensure_loaded(&mut inner)?;
         let kept = inner.kept;
         Ok(match &inner.held {
-            None => CoreStatus { unlocked: false, kept: false, vault_id: None, generation: None, device_id: None, min_generation: None },
+            None => CoreStatus {
+                unlocked: false,
+                kept: false,
+                vault_id: None,
+                generation: None,
+                device_id: None,
+                min_generation: None,
+                password_record: None,
+            },
             Some(h) => CoreStatus {
                 unlocked: true,
                 kept,
@@ -499,6 +716,7 @@ impl Core {
                 generation: Some(h.generation),
                 device_id: Some(to_hex(&h.device_id)),
                 min_generation: Some(h.min_generation),
+                password_record: Some(h.password_wrap.is_some()),
             },
         })
     }
@@ -519,6 +737,8 @@ impl Core {
             device_id,
             min_generation: 1,
             password_wrap_sha256: sha256(&wrap),
+            password_wrap: Some(wrap.clone()),
+            previous: None,
         };
         let device_record = seal_device_name(&held.keys(), &device_id, &input.device_name).map_err(code)?;
         let created = CreatedVault {
@@ -546,6 +766,23 @@ impl Core {
             settings: KdfSettings { memory_kib: info.kdf.memory_kib, passes: info.kdf.passes, lanes: info.kdf.lanes },
             salt: hex_n::<32>(&info.kdf.salt, VaultError::BadRecord)?,
         };
+        if input.again {
+            // Unlocking again is the one time a set-up computer sends a new unlock proof (§ 11.3
+            // step 6). A hostile server could ask with cheaper settings to make that proof an
+            // easier guessing target (§ 4.6): refuse anything below what this computer knows.
+            let floor = {
+                let mut inner = lock(&self.inner);
+                self.ensure_loaded(&mut inner)?;
+                let own = inner.held.as_ref().and_then(|h| h.password_wrap.as_deref().map(|r| (read_u32(r, 28), read_u32(r, 32))));
+                match own {
+                    Some((m, t)) => (m.min(self.kdf.memory_kib), t.min(self.kdf.passes)),
+                    None => (self.kdf.memory_kib, self.kdf.passes),
+                }
+            };
+            if params.settings.memory_kib < floor.0 || params.settings.passes < floor.1 {
+                return Err(code(VaultError::WeakKdfSettings));
+            }
+        }
         // Argon2id once, outside the lock; settings are checked first (§ 4.5 step 6).
         let keys = derive_password_keys(&password, &params).map_err(code)?;
         let proof = to_hex(keys.unlock_proof.as_bytes());
@@ -560,17 +797,90 @@ impl Core {
         let (generation, vk) = open_record_with_pk(&record, &pending).map_err(code)?;
         let mut vault_id = [0u8; 16];
         vault_id.copy_from_slice(&record[8..24]);
-        let device_id: DeviceId = rng::bytes::<16>().map_err(code)?;
-        let held = Held {
-            vk,
-            vault_id,
-            generation,
-            device_id,
-            min_generation: generation,
-            password_wrap_sha256: sha256(&record),
+        self.after_unlock(vault_id, generation, vk, &input.device_name, input.again, Some(record))
+    }
+
+    /// § 5.4 step 1 (a mistyped code is refused here and never reaches Mentor), then the proof.
+    pub fn code_unlock_proof(&self, input: CodeProofInput) -> Res<String> {
+        let secret = decode_code(&input.code.0).map_err(code)?;
+        let vault_id = hex_n::<16>(&input.info.vault_id, VaultError::WrongVault)?;
+        let proof = code_unlock_proof(&secret, &vault_id, input.info.generation);
+        lock(&self.inner).unlocking_code = Some(UnlockingCode { secret, vault_id, generation: input.info.generation });
+        Ok(to_hex(proof.as_bytes()))
+    }
+
+    /// § 5.4 steps 2–6 on the record Mentor released; it must be of the generation the proof named.
+    pub fn unlock_by_code(&self, input: UnlockInput) -> Res<UnlockedVault> {
+        let pending = lock(&self.inner).unlocking_code.take().ok_or_else(|| code(VaultError::WrongCode))?;
+        let record = unb64(&input.wrap)?;
+        let opened = open_code_wrap_secret(&record, &pending.secret, &pending.vault_id, 1).map_err(code)?;
+        if opened.generation != pending.generation {
+            return Err(code(VaultError::WrongCode));
+        }
+        // No password record on a computer unlocked by its code: it sets a new password next.
+        self.after_unlock(pending.vault_id, opened.generation, opened.vk, &input.device_name, input.again, None)
+    }
+
+    /// What an unlock leads to: a new device id; or, `again` on a computer that already holds a
+    /// key of this vault, the same device id, its accepted index if the generation is the same,
+    /// and the key it held kept as the previous generation's (§ 8.5 rule 4, § 8.7).
+    fn after_unlock(
+        &self,
+        vault_id: VaultId,
+        generation: u32,
+        vk: Key32,
+        device_name: &str,
+        again: bool,
+        record: Option<Vec<u8>>,
+    ) -> Res<UnlockedVault> {
+        let mut inner = lock(&self.inner);
+        if again {
+            self.ensure_loaded(&mut inner)?;
+        }
+        let prior = match &inner.held {
+            Some(h) if again && ct_eq(&h.vault_id, &vault_id) => Some((
+                h.device_id,
+                h.generation,
+                h.min_generation,
+                h.vk.clone(),
+                h.previous.clone(),
+                h.password_wrap_sha256,
+            )),
+            _ => None,
         };
-        let device_record = seal_device_name(&held.keys(), &device_id, &input.device_name).map_err(code)?;
-        lock(&self.inner).fresh(held);
+        let (device_id, previous, min_generation, old_sha, same_generation) = match prior {
+            Some((device_id, old_g, old_min, old_vk, old_prev, old_sha)) => {
+                if generation < old_min {
+                    return Err(code(VaultError::OldGeneration));
+                }
+                let previous = if generation == old_g + 1 {
+                    Some((old_g, old_vk))
+                } else if generation == old_g {
+                    old_prev
+                } else {
+                    None
+                };
+                (device_id, previous, generation.max(old_min), Some(old_sha), generation == old_g)
+            }
+            None => (rng::bytes::<16>().map_err(code)?, None, generation, None, false),
+        };
+        let password_wrap_sha256 = record.as_deref().map(sha256).or(old_sha).unwrap_or([0u8; 32]);
+        let held = Held { vk, vault_id, generation, device_id, min_generation, password_wrap_sha256, password_wrap: record, previous };
+        let device_record = seal_device_name(&held.keys(), &device_id, device_name).map_err(code)?;
+        if old_sha.is_some() {
+            let was_kept = inner.kept;
+            let accepted = if same_generation { inner.accepted.take() } else { None };
+            inner.fresh(held);
+            inner.kept = was_kept;
+            inner.accepted = accepted;
+            if was_kept {
+                let item = inner.held.as_ref().ok_or_else(no_key)?.item();
+                self.shelf.store(item.as_bytes()).map_err(keychain)?;
+            }
+        } else {
+            inner.unlocking = None;
+            inner.fresh(held);
+        }
         Ok(UnlockedVault {
             vault_id: to_hex(&vault_id),
             generation,
@@ -669,7 +979,7 @@ impl Core {
         } else {
             0.0
         };
-        let reader = ReaderKeys { vault_id: h.vault_id, generation: h.generation, vk: h.vk.clone(), previous: None };
+        let reader = ReaderKeys { vault_id: h.vault_id, generation: h.generation, vk: h.vk.clone(), previous: h.previous.clone() };
         let result = accept_index(
             &state,
             &reader,
@@ -710,6 +1020,10 @@ impl Core {
                 .iter()
                 .map(|(d, e)| (to_hex(d), DeviceOut { revision: e.revision, removed: e.removed.then_some(true) }))
                 .collect(),
+            wraps: WrapsOut {
+                password_wrap: to_hex(&result.index.password_wrap),
+                code_wrap: result.index.code_wrap.map(|c| to_hex(&c)),
+            },
             note: match result.note {
                 AcceptNote::None => None,
                 AcceptNote::ChainGap => Some("chain_gap"),
@@ -746,6 +1060,18 @@ impl Core {
         for key in &input.tombstones {
             draft.delete(key);
         }
+        for d in &input.remove_devices {
+            draft.set_removed(&hex_n::<16>(d, VaultError::IndexBad)?, true);
+        }
+        if let Some(sha) = &input.password_wrap {
+            draft.set_password_wrap(&hex_n::<32>(sha, VaultError::IndexBad)?);
+        }
+        if let Some(set) = &input.code_wrap {
+            match &set.sha256 {
+                None => draft.set_code_wrap(None),
+                Some(sha) => draft.set_code_wrap(Some(&hex_n::<32>(sha, VaultError::IndexBad)?)),
+            }
+        }
         let id = index_object_id(&vk, &vault_id, generation);
         let reuse = inner.accepted.as_ref().map(|a| a.wrapped.clone());
         let bytes = seal(&keys, Kind::Index, &id, &draft.to_bytes(), reuse.as_ref()).map_err(code)?;
@@ -763,6 +1089,350 @@ impl Core {
         }
         let pk = proof_key(&h.vk, &h.vault_id, h.generation);
         Ok(to_hex(&request_mac(pk.as_bytes(), &nonce, &input.method, &input.path, &body)))
+    }
+
+    // ------------------------------------------------------------ k-0858
+
+    fn rekeep(&self, inner: &Inner) -> Res<()> {
+        if inner.kept {
+            let item = inner.held.as_ref().ok_or_else(no_key)?.item();
+            self.shelf.store(item.as_bytes()).map_err(keychain)?;
+        }
+        Ok(())
+    }
+
+    /// The computers list (§ 7): each name opened with the held VK, `None` for one that doesn't open.
+    pub fn open_device_names(&self, records: Vec<DeviceRecordJson>) -> Res<Vec<Option<String>>> {
+        let mut inner = lock(&self.inner);
+        let keys = self.held(&mut inner)?.keys();
+        Ok(records
+            .iter()
+            .map(|r| {
+                let id = from_hex_exact::<16>(&r.device_id.to_ascii_lowercase())?;
+                let bytes = STANDARD.decode(&r.name).ok()?;
+                open_device_name(&bytes, &keys, &id).ok()
+            })
+            .collect())
+    }
+
+    /// Mentor's records against the accepted index's hashes (§ 8.2); a matching password record
+    /// becomes this computer's copy.
+    pub fn adopt_records(&self, input: RecordsInput) -> Res<RecordsMatch> {
+        let mut inner = lock(&self.inner);
+        self.ensure_loaded(&mut inner)?;
+        let (index_pw, index_code) = match &inner.accepted {
+            Some(a) => (a.doc.password_wrap, a.doc.code_wrap),
+            None => return Err(code(VaultError::IndexBad)),
+        };
+        let record = unb64(&input.password_wrap)?;
+        let pw_sha = sha256(&record);
+        let password = ct_eq(&pw_sha, &index_pw);
+        let code_sha = match &input.code_wrap {
+            None => None,
+            Some(t) => Some(sha256(&unb64(t)?)),
+        };
+        let code_ok = match (code_sha, index_code) {
+            (None, None) => true,
+            (Some(a), Some(b)) => ct_eq(&a, &b),
+            _ => false,
+        };
+        let h = inner.held.as_mut().ok_or_else(no_key)?;
+        if password && h.password_wrap.as_deref().map(sha256) != Some(pw_sha) {
+            h.password_wrap = Some(record);
+            h.password_wrap_sha256 = pw_sha;
+            self.rekeep(&inner)?;
+        }
+        Ok(RecordsMatch { password, code: code_ok })
+    }
+
+    /// The 30-day remember check: one Argon2id on this computer's copy of the record, nothing sent.
+    pub fn check_password(&self, password: Secret) -> Res<&'static str> {
+        let (record, vk) = {
+            let mut inner = lock(&self.inner);
+            let h = self.held(&mut inner)?;
+            match &h.password_wrap {
+                None => return Ok("no_record"),
+                Some(r) => (r.clone(), h.vk.clone()),
+            }
+        };
+        let text = password.text()?;
+        match open_own_record(&record, &text) {
+            Ok((opened, _)) => Ok(if ct_eq(opened.as_bytes(), vk.as_bytes()) { "ok" } else { "wrong" }),
+            Err(VaultError::WrongPassword) => Ok("wrong"),
+            Err(e) => Err(code(e)),
+        }
+    }
+
+    /// § 11.1: a new password record of the held VK. Argon2id runs outside the lock.
+    pub fn new_password_wrap(&self, input: NewPasswordInput) -> Res<NewPasswordOut> {
+        let (record, vk, vault_id, generation) = {
+            let mut inner = lock(&self.inner);
+            let h = self.held(&mut inner)?;
+            (h.password_wrap.clone(), h.vk.clone(), h.vault_id, h.generation)
+        };
+        let new_text = input.password.text()?;
+        let mut current_proof = None;
+        if let Some(current) = &input.current {
+            let current_text = current.text()?;
+            match &record {
+                Some(r) => match open_own_record(r, &current_text) {
+                    Ok((opened, proof)) => {
+                        if !ct_eq(opened.as_bytes(), vk.as_bytes()) {
+                            return Ok(NewPasswordOut::WrongCurrent);
+                        }
+                        current_proof = Some(to_hex(proof.as_bytes()));
+                    }
+                    Err(VaultError::WrongPassword) => return Ok(NewPasswordOut::WrongCurrent),
+                    Err(e) => return Err(code(e)),
+                },
+                None => {
+                    let info = input.info.as_ref().ok_or_else(|| code(VaultError::BadRecord))?;
+                    let params = PasswordWrapParams {
+                        vault_id,
+                        generation: info.generation,
+                        settings: KdfSettings { memory_kib: info.kdf.memory_kib, passes: info.kdf.passes, lanes: info.kdf.lanes },
+                        salt: hex_n::<32>(&info.kdf.salt, VaultError::BadRecord)?,
+                    };
+                    let keys = derive_password_keys(&current_text, &params).map_err(code)?;
+                    current_proof = Some(to_hex(keys.unlock_proof.as_bytes()));
+                }
+            }
+        }
+        // § 11.1: refused if it opens the current record (one Argon2id).
+        match &record {
+            Some(r) => match open_own_record(r, &new_text) {
+                Ok(_) => return Ok(NewPasswordOut::Same),
+                Err(VaultError::WrongPassword) => {}
+                Err(e) => return Err(code(e)),
+            },
+            None => {
+                if let Some(current) = &input.current {
+                    if current.text()?.as_bytes() == new_text.as_bytes() {
+                        return Ok(NewPasswordOut::Same);
+                    }
+                }
+            }
+        }
+        let settings = settings_for(record.as_deref(), self.kdf);
+        let (wrap, proof) = seal_password_wrap(&new_text, &vault_id, generation, settings, &vk).map_err(code)?;
+        let sha = sha256(&wrap);
+        let mut inner = lock(&self.inner);
+        // The held key must still be the one the record wraps (no unlock or key change meanwhile).
+        match &inner.held {
+            Some(h) if ct_eq(h.vk.as_bytes(), vk.as_bytes()) => {}
+            _ => return Err(no_key()),
+        }
+        inner.pending_password = Some(wrap.clone());
+        Ok(NewPasswordOut::Ok {
+            password_wrap: b64(&wrap),
+            password_proof: to_hex(proof.as_bytes()),
+            sha256: to_hex(&sha),
+            current_proof,
+        })
+    }
+
+    /// Mentor took the new record: it becomes the current one and this computer's copy.
+    pub fn adopt_password_wrap(&self) -> Res<()> {
+        let mut inner = lock(&self.inner);
+        self.ensure_loaded(&mut inner)?;
+        let record = inner.pending_password.take().ok_or_else(|| code(VaultError::BadRecord))?;
+        let h = inner.held.as_mut().ok_or_else(no_key)?;
+        h.password_wrap_sha256 = sha256(&record);
+        h.password_wrap = Some(record);
+        self.rekeep(&inner)
+    }
+
+    /// § 11.2: a new backup code of the held VK. The code text goes to the page once, to be printed.
+    pub fn new_backup_code(&self) -> Res<NewCodeOut> {
+        let mut inner = lock(&self.inner);
+        let h = self.held(&mut inner)?;
+        let secret = CodeSecret::generate().map_err(code)?;
+        let (wrap, proof) = seal_code_wrap(&secret, &h.vault_id, h.generation, &h.vk).map_err(code)?;
+        Ok(NewCodeOut { code: encode_code(&secret), code_wrap: b64(&wrap), code_proof: to_hex(proof.as_bytes()), sha256: to_hex(&sha256(&wrap)) })
+    }
+
+    /// § 11.3 steps 2 and 4: a new VK g + 1 beside the held one, its password record and maybe a code.
+    pub fn begin_rekey(&self, input: RekeyInput) -> Res<RekeyStart> {
+        let (vault_id, generation, record) = {
+            let mut inner = lock(&self.inner);
+            self.held(&mut inner)?;
+            if inner.accepted.is_none() {
+                return Err(code(VaultError::IndexBad));
+            }
+            let h = inner.held.as_ref().ok_or_else(no_key)?;
+            (h.vault_id, h.generation.checked_add(1).ok_or_else(|| code(VaultError::BadRecord))?, h.password_wrap.clone())
+        };
+        let text = input.password.text()?;
+        let vk = Key32::from_bytes(rng::bytes::<32>().map_err(code)?);
+        let settings = settings_for(record.as_deref(), self.kdf);
+        let (wrap, proof) = seal_password_wrap(&text, &vault_id, generation, settings, &vk).map_err(code)?;
+        drop(text);
+        let code_parts = if input.with_code {
+            let secret = CodeSecret::generate().map_err(code)?;
+            let (cw, cp) = seal_code_wrap(&secret, &vault_id, generation, &vk).map_err(code)?;
+            Some((encode_code(&secret), cw, cp))
+        } else {
+            None
+        };
+        let start = RekeyStart {
+            generation,
+            index_object_id: to_hex(&index_object_id(&vk, &vault_id, generation)),
+            proof_key: to_hex(proof_key(&vk, &vault_id, generation).as_bytes()),
+            password_wrap: b64(&wrap),
+            password_proof: to_hex(proof.as_bytes()),
+            code_wrap: code_parts.as_ref().map(|(_, cw, _)| b64(cw)),
+            code_proof: code_parts.as_ref().map(|(_, _, cp)| to_hex(cp.as_bytes())),
+            code: code_parts.as_ref().map(|(t, _, _)| t.clone()),
+        };
+        let mut inner = lock(&self.inner);
+        match &inner.held {
+            Some(h) if ct_eq(&h.vault_id, &vault_id) && h.generation + 1 == generation => {}
+            _ => return Err(no_key()),
+        }
+        inner.rekey = Some(PendingRekey {
+            vk,
+            generation,
+            password_wrap_sha256: sha256(&wrap),
+            password_wrap: wrap,
+            code_wrap_sha256: code_parts.as_ref().map(|(_, cw, _)| sha256(cw)),
+        });
+        Ok(start)
+    }
+
+    fn rekey_parts(&self, inner: &mut Inner) -> Res<(VaultKeys, VaultKeys, DeviceId)> {
+        let h = self.held(inner)?;
+        let (old, vault_id, device_id) = (h.keys(), h.vault_id, h.device_id);
+        let r = inner.rekey.as_ref().ok_or_else(|| code(VaultError::UnknownGeneration))?;
+        Ok((old, r.keys(&vault_id), device_id))
+    }
+
+    /// A paper under the pending VK: a new DK, the new generation's object id.
+    pub fn rekey_seal_paper(&self, key: &str, text: &str) -> Res<RekeySealed> {
+        let mut inner = lock(&self.inner);
+        let (_, new, _) = self.rekey_parts(&mut inner)?;
+        let oid = paper_object_id(&new.vk, &new.vault_id, new.generation, key).map_err(code)?;
+        let bytes = seal(&new, Kind::Paper, &oid, text.as_bytes(), None).map_err(code)?;
+        Ok(RekeySealed { sha256: to_hex(&sha256(&bytes)), size: bytes.len(), object_id: to_hex(&oid), bytes: b64(&bytes) })
+    }
+
+    /// Every name that opens with the held VK, re-sealed under the pending one (§ 7).
+    pub fn rekey_device_names(&self, records: Vec<DeviceRecordJson>) -> Res<Vec<DeviceRecordJson>> {
+        let mut inner = lock(&self.inner);
+        let (old, new, _) = self.rekey_parts(&mut inner)?;
+        let mut out = Vec::new();
+        for r in &records {
+            let Some(id) = from_hex_exact::<16>(&r.device_id.to_ascii_lowercase()) else { continue };
+            let Ok(bytes) = STANDARD.decode(&r.name) else { continue };
+            let Ok(name) = open_device_name(&bytes, &old, &id) else { continue };
+            let sealed = seal_device_name(&new, &id, &name).map_err(code)?;
+            out.push(DeviceRecordJson { device_id: to_hex(&id), name: b64(&sealed) });
+        }
+        Ok(out)
+    }
+
+    /// The first index of the pending generation (§ 11.3 step 3), on the accepted one.
+    pub fn rekey_seal_index(&self, input: RekeyIndexInput) -> Res<RekeySealedIndex> {
+        let mut inner = lock(&self.inner);
+        let (_, new, device_id) = self.rekey_parts(&mut inner)?;
+        let r = inner.rekey.as_ref().ok_or_else(|| code(VaultError::UnknownGeneration))?;
+        let (wrap_sha, code_sha) = (r.password_wrap_sha256, r.code_wrap_sha256);
+        let a = inner.accepted.as_ref().ok_or_else(|| code(VaultError::IndexBad))?;
+        let mut given: HashMap<&str, &Upsert> = HashMap::new();
+        for p in &input.papers {
+            if given.insert(p.key.as_str(), p).is_some() {
+                return Err("rekey: a paper given twice".into());
+            }
+        }
+        let mut draft = IndexDraft::next(&a.doc, &a.sha256, &device_id);
+        draft.start_generation(new.generation);
+        for e in &a.doc.entries {
+            let oid = paper_object_id(&new.vk, &new.vault_id, new.generation, &e.key).map_err(code)?;
+            if e.deleted {
+                // A tombstone keeps telling other computers the paper is gone, under its new object id.
+                draft.put(&e.key, &oid, &e.sha256, e.size, Vec::new()).map_err(code)?;
+                draft.delete(&e.key);
+                continue;
+            }
+            let p = given.remove(e.key.as_str()).ok_or_else(|| format!("rekey: paper not re-sealed: {}", e.key))?;
+            draft.put(&e.key, &oid, &hex_n::<32>(&p.sha256, VaultError::IndexBadEntry)?, p.size, Vec::new()).map_err(code)?;
+        }
+        if !given.is_empty() {
+            return Err("rekey: a paper the accepted index does not list".into());
+        }
+        draft.set_password_wrap(&wrap_sha);
+        draft.set_code_wrap(code_sha.as_ref());
+        let revision = a.doc.revision + 1;
+        let id = index_object_id(&new.vk, &new.vault_id, new.generation);
+        let plain = draft.to_bytes();
+        // A writer never produces an index its own readers would refuse (§ 8.4).
+        check_index(&plain, &new.vault_id, new.generation, &id_key(&new.vk, &new.vault_id, new.generation)).map_err(code)?;
+        let bytes = seal(&new, Kind::Index, &id, &plain, None).map_err(code)?;
+        Ok(RekeySealedIndex { sha256: to_hex(&sha256(&bytes)), size: bytes.len(), revision, object_id: to_hex(&id), bytes: b64(&bytes) })
+    }
+
+    /// After Mentor's switch-over (§ 11.3 step 5–6): the pending VK is the held one; the old one
+    /// stays read-only as the previous generation's; the minimum generation is g + 1.
+    pub fn commit_rekey(&self) -> Res<()> {
+        let mut inner = lock(&self.inner);
+        self.ensure_loaded(&mut inner)?;
+        let r = inner.rekey.take().ok_or_else(|| code(VaultError::UnknownGeneration))?;
+        let h = inner.held.as_mut().ok_or_else(no_key)?;
+        if r.generation != h.generation + 1 {
+            return Err(code(VaultError::UnknownGeneration));
+        }
+        let old = (h.generation, h.vk.clone());
+        h.vk = r.vk.clone();
+        h.generation = r.generation;
+        h.min_generation = r.generation;
+        h.password_wrap_sha256 = r.password_wrap_sha256;
+        h.password_wrap = Some(r.password_wrap.clone());
+        h.previous = Some(old);
+        inner.accepted = None;
+        inner.papers.clear();
+        inner.pending_password = None;
+        self.rekeep(&inner)
+    }
+
+    pub fn cancel_rekey(&self) -> Res<()> {
+        lock(&self.inner).rekey = None;
+        Ok(())
+    }
+}
+
+/// § 4.5 on a record this computer holds: one Argon2id with the record's own settings. Returns
+/// the VK and the unlock proof.
+fn open_own_record(record: &[u8], password: &PasswordText) -> Result<(Key32, Key32), VaultError> {
+    if record.len() != WRAP_RECORD_LEN || &record[..4] != WRAP_MAGIC {
+        return Err(VaultError::BadRecord);
+    }
+    let mut vault_id = [0u8; 16];
+    vault_id.copy_from_slice(&record[8..24]);
+    let mut salt = [0u8; 32];
+    salt.copy_from_slice(&record[40..72]);
+    let params = PasswordWrapParams {
+        vault_id,
+        generation: read_u32(record, 24),
+        settings: KdfSettings { memory_kib: read_u32(record, 28), passes: read_u32(record, 32), lanes: read_u32(record, 36) },
+        salt,
+    };
+    let keys = derive_password_keys(password, &params)?;
+    let pending = Unlocking { pk: keys.pk.clone(), q: Zeroizing::new(params.q()) };
+    let (_, vk) = open_record_with_pk(record, &pending)?;
+    Ok((vk, keys.unlock_proof.clone()))
+}
+
+/// A new record's Argon2id settings: the current record's when at least the default, else the default.
+fn settings_for(record: Option<&[u8]>, default: KdfSettings) -> KdfSettings {
+    match record {
+        Some(r) if r.len() == WRAP_RECORD_LEN => {
+            let cur = KdfSettings { memory_kib: read_u32(r, 28), passes: read_u32(r, 32), lanes: read_u32(r, 36) };
+            if cur.memory_kib >= default.memory_kib && cur.passes >= default.passes && check_settings(cur).is_ok() {
+                cur
+            } else {
+                default
+            }
+        }
+        _ => default,
     }
 }
 
@@ -913,11 +1583,82 @@ pub async fn vault_request_proof(state: State<'_, VaultApp>, input: ProofInput) 
     run(&state, move |c| c.request_proof(input)).await
 }
 
+#[tauri::command]
+pub async fn vault_code_unlock_proof(state: State<'_, VaultApp>, input: CodeProofInput) -> Res<String> {
+    run(&state, move |c| c.code_unlock_proof(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_unlock_by_code(state: State<'_, VaultApp>, input: UnlockInput) -> Res<UnlockedVault> {
+    run(&state, move |c| c.unlock_by_code(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_open_device_names(state: State<'_, VaultApp>, records: Vec<DeviceRecordJson>) -> Res<Vec<Option<String>>> {
+    run(&state, move |c| c.open_device_names(records)).await
+}
+
+#[tauri::command]
+pub async fn vault_adopt_records(state: State<'_, VaultApp>, input: RecordsInput) -> Res<RecordsMatch> {
+    run(&state, move |c| c.adopt_records(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_check_password(state: State<'_, VaultApp>, password: Secret) -> Res<&'static str> {
+    run(&state, move |c| c.check_password(password)).await
+}
+
+#[tauri::command]
+pub async fn vault_new_password_wrap(state: State<'_, VaultApp>, input: NewPasswordInput) -> Res<NewPasswordOut> {
+    run(&state, move |c| c.new_password_wrap(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_adopt_password_wrap(state: State<'_, VaultApp>) -> Res<()> {
+    run(&state, |c| c.adopt_password_wrap()).await
+}
+
+#[tauri::command]
+pub async fn vault_new_backup_code(state: State<'_, VaultApp>) -> Res<NewCodeOut> {
+    run(&state, |c| c.new_backup_code()).await
+}
+
+#[tauri::command]
+pub async fn vault_begin_rekey(state: State<'_, VaultApp>, input: RekeyInput) -> Res<RekeyStart> {
+    run(&state, move |c| c.begin_rekey(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_rekey_seal_paper(state: State<'_, VaultApp>, key: String, text: String) -> Res<RekeySealed> {
+    run(&state, move |c| c.rekey_seal_paper(&key, &text)).await
+}
+
+#[tauri::command]
+pub async fn vault_rekey_device_names(state: State<'_, VaultApp>, records: Vec<DeviceRecordJson>) -> Res<Vec<DeviceRecordJson>> {
+    run(&state, move |c| c.rekey_device_names(records)).await
+}
+
+#[tauri::command]
+pub async fn vault_rekey_seal_index(state: State<'_, VaultApp>, input: RekeyIndexInput) -> Res<RekeySealedIndex> {
+    run(&state, move |c| c.rekey_seal_index(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_commit_rekey(state: State<'_, VaultApp>) -> Res<()> {
+    run(&state, |c| c.commit_rekey()).await
+}
+
+#[tauri::command]
+pub async fn vault_cancel_rekey(state: State<'_, VaultApp>) -> Res<()> {
+    run(&state, |c| c.cancel_rekey()).await
+}
+
 // ---------------------------------------------------------------- tests
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vault::index::open_index;
     use crate::vault_keychain::MemoryShelf;
 
     /// The floor: 64 MiB, 3 passes (the commands use `DEFAULT_SETTINGS`).
@@ -983,7 +1724,7 @@ mod tests {
     fn create_keep_reload_then_seal_and_open_a_paper() {
         let shelf = Arc::new(MemoryShelf::default());
         let core = core_on(&shelf);
-        assert_eq!(core.status().unwrap(), CoreStatus { unlocked: false, kept: false, vault_id: None, generation: None, device_id: None, min_generation: None });
+        assert_eq!(core.status().unwrap(), CoreStatus { unlocked: false, kept: false, vault_id: None, generation: None, device_id: None, min_generation: None, password_record: None });
         let created = create(&core);
         assert_eq!(created.generation, 1);
         assert_eq!(created.password_proof.len(), 64);
@@ -1052,7 +1793,7 @@ mod tests {
 
         // Revision 1: literal, no prev, only this computer.
         let first = core
-            .seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 10), upsert("b", 2, 20)], tombstones: vec![] })
+            .seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 10), upsert("b", 2, 20)], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None })
             .unwrap();
         assert_eq!(first.revision, 1);
         let mut state = empty_state(&created.device_id);
@@ -1074,7 +1815,7 @@ mod tests {
 
         // Revision 2: an upsert of a and a tombstone of b.
         let next = core
-            .seal_next_index(NextIndexInput { upserts: vec![upsert("a", 9, 11), upsert("c", 3, 5)], tombstones: vec!["b".into()] })
+            .seal_next_index(NextIndexInput { upserts: vec![upsert("a", 9, 11), upsert("c", 3, 5)], tombstones: vec!["b".into()], remove_devices: vec![], password_wrap: None, code_wrap: None })
             .unwrap();
         assert_eq!(next.revision, 2);
         assert_eq!(unb64(&next.bytes).unwrap()[WRAP_FROM..WRAP_TO], first_wrap[..], "the index's DK wrap is copied");
@@ -1116,9 +1857,9 @@ mod tests {
 
         let b_shelf = Arc::new(MemoryShelf::default());
         let b = core_on(&b_shelf);
-        let proof = b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created) }).unwrap();
+        let proof = b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: false }).unwrap();
         assert_eq!(proof, created.password_proof);
-        let unlocked = b.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "Office desktop".into() }).unwrap();
+        let unlocked = b.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "Office desktop".into(), again: false }).unwrap();
         assert_eq!(unlocked.vault_id, created.vault_id);
         assert_eq!(unlocked.generation, 1);
         assert_ne!(unlocked.device_id, created.device_id);
@@ -1128,16 +1869,16 @@ mod tests {
         assert!(b_shelf.peek().is_some());
         // The pending step is used up.
         assert_eq!(
-            b.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "x".into() }).unwrap_err(),
+            b.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "x".into(), again: false }).unwrap_err(),
             "wrong_password"
         );
 
         // Wrong password: step 1 gives another proof, step 2 refuses.
         let c = core_on(&Arc::new(MemoryShelf::default()));
-        let wrong = c.unlock_proof(UnlockProofInput { password: secret("a different password!"), info: info_of(&created) }).unwrap();
+        let wrong = c.unlock_proof(UnlockProofInput { password: secret("a different password!"), info: info_of(&created), again: false }).unwrap();
         assert_ne!(wrong, created.password_proof);
         assert_eq!(
-            c.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "x".into() }).unwrap_err(),
+            c.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "x".into(), again: false }).unwrap_err(),
             "wrong_password"
         );
         assert_eq!(c.status().unwrap().unlocked, false);
@@ -1159,16 +1900,16 @@ mod tests {
         };
         assert_ne!(other[..WRAP_Q_LEN], unb64(&created.password_wrap).unwrap()[..WRAP_Q_LEN]);
         let b = core_on(&Arc::new(MemoryShelf::default()));
-        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created) }).unwrap();
-        assert_eq!(b.unlock(UnlockInput { wrap: b64(&other), device_name: "x".into() }).unwrap_err(), "wrong_password");
+        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: false }).unwrap();
+        assert_eq!(b.unlock(UnlockInput { wrap: b64(&other), device_name: "x".into(), again: false }).unwrap_err(), "wrong_password");
 
         // Checks run in § 4.5's order before that: a record of another vault, a damaged one.
         let mut wrong_vault = unb64(&created.password_wrap).unwrap();
         wrong_vault[8] ^= 1;
-        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created) }).unwrap();
-        assert_eq!(b.unlock(UnlockInput { wrap: b64(&wrong_vault), device_name: "x".into() }).unwrap_err(), "wrong_vault");
-        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created) }).unwrap();
-        assert_eq!(b.unlock(UnlockInput { wrap: b64(&[1, 2, 3]), device_name: "x".into() }).unwrap_err(), "bad_record");
+        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: false }).unwrap();
+        assert_eq!(b.unlock(UnlockInput { wrap: b64(&wrong_vault), device_name: "x".into(), again: false }).unwrap_err(), "wrong_vault");
+        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: false }).unwrap();
+        assert_eq!(b.unlock(UnlockInput { wrap: b64(&[1, 2, 3]), device_name: "x".into(), again: false }).unwrap_err(), "bad_record");
     }
 
     #[test]
@@ -1177,7 +1918,7 @@ mod tests {
         let created = create(&a);
         let mut info = info_of(&created);
         info.kdf.memory_kib = 1024;
-        assert_eq!(a.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info }).unwrap_err(), "weak_kdf_settings");
+        assert_eq!(a.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info, again: false }).unwrap_err(), "weak_kdf_settings");
         assert_eq!(a.create(CreateInput { password: secret(""), device_name: "x".into() }).err().unwrap(), "bad_password_text");
     }
 
@@ -1255,7 +1996,7 @@ mod tests {
         let shelf = Arc::new(MemoryShelf::default());
         let core = core_on(&shelf);
         let created = create(&core);
-        let sealed = core.seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 1)], tombstones: vec![] }).unwrap();
+        let sealed = core.seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 1)], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None }).unwrap();
         let mut st = empty_state(&created.device_id);
         st.pending = Some(PendingJson { revision: 1, sha256: sealed.sha256.clone() });
         accept(&core, st, &sealed, None).unwrap();
@@ -1268,7 +2009,7 @@ mod tests {
         assert_eq!(item["deviceId"], out.device_id);
         assert_eq!(core_on(&shelf).status().unwrap().device_id.as_deref(), Some(out.device_id.as_str()));
         // No accepted index is cached any more: the next one is a first index.
-        assert_eq!(core.seal_next_index(NextIndexInput { upserts: vec![], tombstones: vec![] }).unwrap().revision, 1);
+        assert_eq!(core.seal_next_index(NextIndexInput { upserts: vec![], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None }).unwrap().revision, 1);
         // Not kept: memory only, the shelf is untouched.
         let loose = core_on(&Arc::new(MemoryShelf::default()));
         create(&loose);
@@ -1285,7 +2026,7 @@ mod tests {
         core.keep().unwrap();
         let before: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
         assert_eq!(before["minGeneration"], 1);
-        let sealed = core.seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 1)], tombstones: vec![] }).unwrap();
+        let sealed = core.seal_next_index(NextIndexInput { upserts: vec![upsert("a", 1, 1)], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None }).unwrap();
         let mut st = empty_state(&created.device_id);
         st.pending = Some(PendingJson { revision: 1, sha256: sealed.sha256.clone() });
         let out = accept(&core, st, &sealed, None).unwrap();
@@ -1294,5 +2035,309 @@ mod tests {
         let after: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
         assert_eq!(after["minGeneration"], 2);
         assert_eq!(core_on(&shelf).status().unwrap().min_generation, Some(2));
+    }
+
+    // ------------------------------------------------------------ k-0858
+
+    fn no_change() -> NextIndexInput {
+        NextIndexInput { upserts: vec![], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None }
+    }
+
+    /// A vault with revision 1 accepted (paper "a" and "b", "b" deleted at revision 2), kept.
+    fn vault_at_rev2(shelf: &Arc<MemoryShelf>) -> (Core, CreatedVault, AcceptOutput, SealedIndex, Sealed) {
+        let core = core_on(shelf);
+        let created = create(&core);
+        core.keep().unwrap();
+        let paper = core.seal_paper("a.worksheet.json", "{\"id\":\"a\"}").unwrap();
+        let first = core
+            .seal_next_index(NextIndexInput {
+                upserts: vec![
+                    Upsert { key: "a.worksheet.json".into(), sha256: paper.sha256.clone(), size: paper.size as u64 },
+                    upsert("b.worksheet.json", 2, 20),
+                ],
+                ..no_change()
+            })
+            .unwrap();
+        let mut state = empty_state(&created.device_id);
+        state.pending = Some(PendingJson { revision: 1, sha256: first.sha256.clone() });
+        let out = accept(&core, state, &first, None).unwrap();
+        let second = core.seal_next_index(NextIndexInput { tombstones: vec!["b.worksheet.json".into()], ..no_change() }).unwrap();
+        let mut state = out.state.clone();
+        state.pending = Some(PendingJson { revision: 2, sha256: second.sha256.clone() });
+        let out2 = accept(&core, state, &second, None).unwrap();
+        (core, created, out2, second, paper)
+    }
+
+    #[test]
+    fn the_password_record_is_kept_and_checked_on_this_computer() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let core = core_on(&shelf);
+        let created = create(&core);
+        core.keep().unwrap();
+        assert_eq!(core.status().unwrap().password_record, Some(true));
+        let item: serde_json::Value = serde_json::from_slice(&shelf.peek().unwrap()).unwrap();
+        assert_eq!(item["passwordWrap"].as_str(), Some(created.password_wrap.as_str()));
+        assert_eq!(core.check_password(secret(PASSWORD)).unwrap(), "ok");
+        assert_eq!(core.check_password(secret("not the password at all")).unwrap(), "wrong");
+        // After a restart the copy comes back from the keychain.
+        let again = core_on(&shelf);
+        assert_eq!(again.check_password(secret(PASSWORD)).unwrap(), "ok");
+        // A keychain item from before k-0858 (no copy) loads, and the check says so.
+        let mut old = item.clone();
+        old.as_object_mut().unwrap().remove("passwordWrap");
+        shelf.put(old.to_string().as_bytes());
+        let older = core_on(&shelf);
+        assert_eq!(older.status().unwrap().password_record, Some(false));
+        assert_eq!(older.check_password(secret(PASSWORD)).unwrap(), "no_record");
+    }
+
+    #[test]
+    fn changing_the_password_rewraps_the_same_key() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (core, created, _, _, paper) = vault_at_rev2(&shelf);
+        let new_pw = "a brand new cloud storage password";
+        // Wrong current: refused here, nothing to send.
+        let wrong = core.new_password_wrap(NewPasswordInput { password: secret(new_pw), current: Some(secret("wrong current one!!")), info: None }).unwrap();
+        assert!(matches!(wrong, NewPasswordOut::WrongCurrent));
+        // The same password as now: refused.
+        let same = core.new_password_wrap(NewPasswordInput { password: secret(PASSWORD), current: Some(secret(PASSWORD)), info: None }).unwrap();
+        assert!(matches!(same, NewPasswordOut::Same));
+        let out = core.new_password_wrap(NewPasswordInput { password: secret(new_pw), current: Some(secret(PASSWORD)), info: None }).unwrap();
+        let NewPasswordOut::Ok { password_wrap, password_proof, sha256: sha, current_proof } = out else { panic!("not ok") };
+        assert_eq!(current_proof.as_deref(), Some(created.password_proof.as_str()), "the current proof is Mentor's verifier's");
+        let record = unb64(&password_wrap).unwrap();
+        assert_eq!(to_hex(&sha256(&record)), sha);
+        assert_ne!(&record[40..72], &unb64(&created.password_wrap).unwrap()[40..72], "a new salt");
+        // Until adopted, the old password is still this computer's.
+        assert_eq!(core.check_password(secret(PASSWORD)).unwrap(), "ok");
+        core.adopt_password_wrap().unwrap();
+        assert_eq!(core.check_password(secret(new_pw)).unwrap(), "ok");
+        assert_eq!(core.check_password(secret(PASSWORD)).unwrap(), "wrong");
+        // Another computer opens the new record with the new password and reads the same papers.
+        let b = core_on(&Arc::new(MemoryShelf::default()));
+        let mut info = info_of(&created);
+        info.kdf.salt = to_hex(&record[40..72]);
+        assert_eq!(b.unlock_proof(UnlockProofInput { password: secret(new_pw), info, again: false }).unwrap(), password_proof);
+        b.unlock(UnlockInput { wrap: password_wrap.clone(), device_name: "B".into(), again: false }).unwrap();
+        assert_eq!(b.open_paper("a.worksheet.json", &paper.bytes).unwrap(), "{\"id\":\"a\"}");
+        // The index names the new record once a commit says so.
+        let next = core.seal_next_index(NextIndexInput { password_wrap: Some(sha.clone()), ..no_change() }).unwrap();
+        let doc = open_index(&unb64(&next.bytes).unwrap(), &VaultKeys {
+            vault_id: hex_n::<16>(&created.vault_id, VaultError::WrongVault).unwrap(),
+            generation: 1,
+            vk: lock(&core.inner).held.as_ref().unwrap().vk.clone(),
+            min_generation: 1,
+        })
+        .unwrap();
+        assert_eq!(to_hex(&doc.password_wrap), sha);
+        // Forgot (no current): allowed with the copy, still refuses the same password.
+        let same2 = core.new_password_wrap(NewPasswordInput { password: secret(new_pw), current: None, info: None }).unwrap();
+        assert!(matches!(same2, NewPasswordOut::Same));
+        let forgot = core.new_password_wrap(NewPasswordInput { password: secret("yet another long password"), current: None, info: None }).unwrap();
+        assert!(matches!(forgot, NewPasswordOut::Ok { current_proof: None, .. }));
+    }
+
+    #[test]
+    fn records_are_adopted_only_when_the_index_names_them() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (core, created, out, _, _) = vault_at_rev2(&shelf);
+        assert_eq!(out.wraps.password_wrap, to_hex(&sha256(&unb64(&created.password_wrap).unwrap())));
+        assert_eq!(out.wraps.code_wrap, None);
+        let ok = core.adopt_records(RecordsInput { password_wrap: created.password_wrap.clone(), code_wrap: None }).unwrap();
+        assert_eq!(ok, RecordsMatch { password: true, code: true });
+        let mut swapped = unb64(&created.password_wrap).unwrap();
+        swapped[110] ^= 1;
+        let bad = core.adopt_records(RecordsInput { password_wrap: b64(&swapped), code_wrap: Some(b64(&[0u8; 120])) }).unwrap();
+        assert_eq!(bad, RecordsMatch { password: false, code: false });
+        assert_eq!(core.check_password(secret(PASSWORD)).unwrap(), "ok", "a swapped record never replaces the copy");
+    }
+
+    #[test]
+    fn a_backup_code_unlocks_a_new_computer_and_a_mistyped_one_never_leaves() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (core, created, _, _, paper) = vault_at_rev2(&shelf);
+        let code_out = core.new_backup_code().unwrap();
+        assert_eq!(code_out.code.len(), 34);
+        let b = core_on(&Arc::new(MemoryShelf::default()));
+        let info = || CodeInfo { vault_id: created.vault_id.clone(), generation: 1 };
+        // One character changed: caught by the check digits before any proof exists.
+        let mut typo: Vec<char> = code_out.code.chars().collect();
+        typo[5] = if typo[5] == 'A' { 'B' } else { 'A' };
+        let typo: String = typo.into_iter().collect();
+        assert_eq!(b.code_unlock_proof(CodeProofInput { code: secret(&typo), info: info() }).unwrap_err(), "bad_code_check");
+        let proof = b.code_unlock_proof(CodeProofInput { code: secret(&code_out.code.to_lowercase()), info: info() }).unwrap();
+        assert_eq!(proof, code_out.code_proof);
+        let unlocked = b.unlock_by_code(UnlockInput { wrap: code_out.code_wrap.clone(), device_name: "Home".into(), again: false }).unwrap();
+        assert_eq!(unlocked.vault_id, created.vault_id);
+        assert_eq!(b.open_paper("a.worksheet.json", &paper.bytes).unwrap(), "{\"id\":\"a\"}");
+        assert_eq!(b.status().unwrap().password_record, Some(false), "no password record after a code unlock");
+        // A record of another generation than the proof named is refused.
+        let c = core_on(&Arc::new(MemoryShelf::default()));
+        c.code_unlock_proof(CodeProofInput { code: secret(&code_out.code), info: CodeInfo { vault_id: created.vault_id.clone(), generation: 2 } }).unwrap();
+        assert_eq!(c.unlock_by_code(UnlockInput { wrap: code_out.code_wrap.clone(), device_name: "x".into(), again: false }).unwrap_err(), "wrong_code");
+    }
+
+    #[test]
+    fn a_full_key_change_and_another_computer_moving_to_it() {
+        // Computer A at revision 2; computer B unlocked at revision 2 too (it accepted it).
+        let a_shelf = Arc::new(MemoryShelf::default());
+        let (a, created, a_out, rev2, _) = vault_at_rev2(&a_shelf);
+        let b_shelf = Arc::new(MemoryShelf::default());
+        let b = core_on(&b_shelf);
+        b.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info_of(&created), again: false }).unwrap();
+        let b_un = b.unlock(UnlockInput { wrap: created.password_wrap.clone(), device_name: "B".into(), again: false }).unwrap();
+        b.keep().unwrap();
+        let b_out = b
+            .accept_index(AcceptJson {
+                state: empty_state(&b_un.device_id),
+                bytes: rev2.bytes.clone(),
+                server_revision: 2,
+                intermediates: None,
+                days_since_last_accept: 0.0,
+                pending_object: None,
+            })
+            .unwrap();
+
+        // A: the key change.
+        let new_pw = "the new password after the leak";
+        let start = a.begin_rekey(RekeyInput { password: secret(new_pw), with_code: true }).unwrap();
+        assert_eq!(start.generation, 2);
+        assert!(start.code.is_some() && start.code_wrap.is_some() && start.code_proof.is_some());
+        assert_ne!(start.index_object_id, created.index_object_id);
+        assert_ne!(start.proof_key, created.proof_key);
+        // Nothing has changed for the held key yet.
+        assert_eq!(a.status().unwrap().generation, Some(1));
+        assert_eq!(a.index_object_id().unwrap(), created.index_object_id);
+        let re = a.rekey_seal_paper("a.worksheet.json", "{\"id\":\"a\"}").unwrap();
+        assert_ne!(re.object_id, a.object_id("a.worksheet.json").unwrap(), "new generation, new object id");
+        let names = a
+            .rekey_device_names(vec![
+                DeviceRecordJson { device_id: created.device_id.clone(), name: created.device_record.clone() },
+                DeviceRecordJson { device_id: b_un.device_id.clone(), name: b_un.device_record.clone() },
+                DeviceRecordJson { device_id: to_hex(&[9; 16]), name: b64(&[1; 120]) },
+            ])
+            .unwrap();
+        assert_eq!(names.len(), 2, "a record that doesn't open is left out");
+        // Every live paper must be given.
+        assert!(a.rekey_seal_index(RekeyIndexInput { papers: vec![] }).is_err());
+        let idx = a
+            .rekey_seal_index(RekeyIndexInput {
+                papers: vec![Upsert { key: "a.worksheet.json".into(), sha256: re.sha256.clone(), size: re.size as u64 }],
+            })
+            .unwrap();
+        assert_eq!(idx.revision, 3);
+        assert_eq!(idx.object_id, start.index_object_id);
+
+        // Mentor switches over; A takes the new key and accepts its own index.
+        a.commit_rekey().unwrap();
+        let st = a.status().unwrap();
+        assert_eq!((st.generation, st.min_generation), (Some(2), Some(2)));
+        let item: serde_json::Value = serde_json::from_slice(&a_shelf.peek().unwrap()).unwrap();
+        assert_eq!(item["generation"], 2);
+        assert_eq!(item["previousGeneration"], 1);
+        assert_eq!(item["passwordWrap"].as_str(), Some(start.password_wrap.as_str()));
+        let mut state = a_out.state.clone();
+        state.pending = Some(PendingJson { revision: 3, sha256: idx.sha256.clone() });
+        let idx_sealed = SealedIndex { bytes: idx.bytes.clone(), sha256: idx.sha256.clone(), size: idx.size, revision: 3 };
+        let a3 = accept(&a, state, &idx_sealed, None).unwrap();
+        assert_eq!(a3.state.last_generation, 2);
+        assert_eq!(a3.state.min_generation, 2);
+        let by_key: BTreeMap<_, _> = a3.entries.iter().map(|e| (e.key.as_str(), e)).collect();
+        assert_eq!(by_key["a.worksheet.json"].object_id, re.object_id);
+        assert!(by_key["b.worksheet.json"].deleted, "the tombstone is carried");
+        assert_eq!(by_key["b.worksheet.json"].object_id, a.object_id("b.worksheet.json").unwrap());
+        assert_eq!(a3.wraps.password_wrap, to_hex(&sha256(&unb64(&start.password_wrap).unwrap())));
+        assert_eq!(a3.wraps.code_wrap, start.code_wrap.as_ref().map(|c| to_hex(&sha256(&unb64(c).unwrap()))));
+        assert_eq!(a.open_paper("a.worksheet.json", &re.bytes).unwrap(), "{\"id\":\"a\"}");
+        assert_eq!(a.check_password(secret(new_pw)).unwrap(), "ok");
+        assert_eq!(a.check_password(secret(PASSWORD)).unwrap(), "wrong");
+        // The old generation's index is refused from now on.
+        let mut st2 = a3.state.clone();
+        st2.pending = None;
+        assert!(accept(&a, st2, &rev2, None).is_err());
+
+        // B still holds generation 1: the new index is a generation it has no key for.
+        let err = b
+            .accept_index(AcceptJson {
+                state: b_out.state.clone(),
+                bytes: idx.bytes.clone(),
+                server_revision: 3,
+                intermediates: Some(vec![]),
+                days_since_last_accept: 0.0,
+                pending_object: None,
+            })
+            .unwrap_err();
+        // § 6.5 checks the object id (step 8) before the generation (step 9), and the new
+        // generation's index has a new id; the sync source peeks the header's generation first
+        // and asks for the new password (source.ts, k-0858).
+        assert_eq!(err, "wrong_object");
+        // B unlocks again with the new password: same device id, the old key kept as previous.
+        let new_wrap = unb64(&start.password_wrap).unwrap();
+        let info = UnlockInfo {
+            vault_id: created.vault_id.clone(),
+            generation: 2,
+            kdf: KdfInfo { memory_kib: read_u32(&new_wrap, 28), passes: read_u32(&new_wrap, 32), lanes: read_u32(&new_wrap, 36), salt: to_hex(&new_wrap[40..72]) },
+        };
+        b.unlock_proof(UnlockProofInput { password: secret(new_pw), info, again: true }).unwrap();
+        let b2 = b.unlock(UnlockInput { wrap: start.password_wrap.clone(), device_name: "B".into(), again: true }).unwrap();
+        assert_eq!(b2.device_id, b_un.device_id);
+        assert_eq!(b2.generation, 2);
+        let b_item: serde_json::Value = serde_json::from_slice(&b_shelf.peek().unwrap()).unwrap();
+        assert_eq!(b_item["generation"], 2, "re-kept at once");
+        assert_eq!(b_item["previousGeneration"], 1);
+        let b3 = b
+            .accept_index(AcceptJson {
+                state: b_out.state.clone(),
+                bytes: idx.bytes.clone(),
+                server_revision: 3,
+                intermediates: Some(vec![]),
+                days_since_last_accept: 0.0,
+                pending_object: None,
+            })
+            .unwrap();
+        assert_eq!(b3.revision, 3);
+        assert_eq!(b.open_paper("a.worksheet.json", &re.bytes).unwrap(), "{\"id\":\"a\"}");
+        // B's name record from A's re-seal opens with the new key.
+        let b_name = names.iter().find(|n| n.device_id == b_un.device_id).unwrap();
+        assert_eq!(b.open_device_names(vec![b_name.clone()]).unwrap(), vec![Some("B".to_string())]);
+        // The old password no longer opens anything new.
+        let c = core_on(&Arc::new(MemoryShelf::default()));
+        let mut info2 = info_of(&created);
+        info2.generation = 2;
+        info2.kdf.salt = to_hex(&new_wrap[40..72]);
+        c.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: info2, again: false }).unwrap();
+        assert_eq!(c.unlock(UnlockInput { wrap: start.password_wrap.clone(), device_name: "x".into(), again: false }).unwrap_err(), "wrong_password");
+    }
+
+    #[test]
+    fn a_cancelled_key_change_leaves_the_key_as_it_was() {
+        let shelf = Arc::new(MemoryShelf::default());
+        let (core, created, _, _, _) = vault_at_rev2(&shelf);
+        let before = shelf.peek().unwrap();
+        core.begin_rekey(RekeyInput { password: secret("another long password here"), with_code: false }).unwrap();
+        core.cancel_rekey().unwrap();
+        assert_eq!(core.rekey_seal_paper("a.worksheet.json", "x").unwrap_err(), "unknown_generation");
+        assert_eq!(core.commit_rekey().unwrap_err(), "unknown_generation");
+        assert_eq!(shelf.peek().unwrap(), before);
+        assert_eq!(core.index_object_id().unwrap(), created.index_object_id);
+        // Remove this computer: the next index marks it removed, and only that.
+        let next = core.seal_next_index(NextIndexInput { remove_devices: vec![created.device_id.clone()], ..no_change() }).unwrap();
+        let doc = open_index(&unb64(&next.bytes).unwrap(), &lock(&core.inner).held.as_ref().unwrap().keys()).unwrap();
+        let me = hex_n::<16>(&created.device_id, VaultError::IndexBad).unwrap();
+        assert!(doc.devices[&me].removed);
+    }
+
+    #[test]
+    fn unlocking_again_refuses_settings_weaker_than_this_computers() {
+        // The default here is 64 MiB / 4 passes; a server offering the global floor (3 passes) to a
+        // set-up computer unlocking again is refused before Argon2id, a new computer isn't.
+        let strong = KdfSettings { memory_kib: 65_536, passes: 4, lanes: 1 };
+        let core = Core::with(Arc::new(MemoryShelf::default()), strong);
+        let created = core.create(CreateInput { password: secret(PASSWORD), device_name: "A".into() }).unwrap();
+        let mut info = info_of(&created);
+        info.kdf.passes = 3;
+        let weaker = || UnlockInfo { vault_id: info.vault_id.clone(), generation: info.generation, kdf: KdfInfo { memory_kib: info.kdf.memory_kib, passes: 3, lanes: info.kdf.lanes, salt: info.kdf.salt.clone() } };
+        assert_eq!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: true }).unwrap_err(), "weak_kdf_settings");
+        assert!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: false }).is_ok());
     }
 }

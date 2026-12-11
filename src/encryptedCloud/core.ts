@@ -25,6 +25,11 @@ export interface CoreStatus {
   generation?: number;
   deviceId?: string;
   minGeneration?: number;
+  /**
+   * This computer holds a copy of the current password record (k-0858), so it can run the 30-day
+   * "Check you still remember it" on its own and refuse a new password equal to the current one.
+   */
+  passwordRecord?: boolean;
 }
 
 /** A sealed object or record, ready to upload. */
@@ -94,6 +99,8 @@ export interface AcceptOutput {
   sha256: string;
   entries: PlainEntry[];
   devices: Record<string, { revision: number; removed?: boolean }>;
+  /** SHA-256 hex of the records a VK holder set (esv1 § 8.2): what Mentor's records must hash to. */
+  wraps: { passwordWrap: string; codeWrap: string | null };
   note: 'chain_gap' | null;
 }
 
@@ -101,6 +108,60 @@ export interface NextIndexInput {
   /** Papers written: the object id is computed in the core from the key. */
   upserts: { key: string; sha256: string; size: number }[];
   tombstones: string[];
+  /** "Remove this computer" (esv1 § 8.2): these device ids get `removed: true`. */
+  removeDevices?: string[];
+  /** SHA-256 hex of a new ESPW record (a password change, § 11.1). */
+  passwordWrap?: string;
+  /** A new ESCW record's SHA-256 hex, or `{ sha256: null }` for no backup code (§ 11.2). */
+  codeWrap?: { sha256: string | null };
+}
+
+/** A new password record for the same VK (esv1 § 11.1), held in the core until `adoptPasswordWrap`. */
+export type NewPasswordWrap =
+  | {
+      status: 'ok';
+      /** ESPW, base64. */
+      passwordWrap: string;
+      /** Its unlock proof, hex (Mentor keeps a peppered hash). */
+      passwordProof: string;
+      /** SHA-256 of the record, hex, for the index. */
+      sha256: string;
+      /** The current password's unlock proof, hex: present when `current` was given (Mentor checks it). */
+      currentProof?: string;
+    }
+  /** The new password opens the current record: refused (§ 11.1). */
+  | { status: 'same' }
+  /** `current` doesn't open this computer's copy of the current record. Nothing was sent anywhere. */
+  | { status: 'wrong_current' };
+
+/** A new backup code for the current VK (esv1 § 11.2). The code text is for the teacher to print, once. */
+export interface NewBackupCode {
+  /** 28 characters in seven groups (`7KBV-38P8-…`), esv1 § 5.1. */
+  code: string;
+  /** ESCW, base64. */
+  codeWrap: string;
+  codeProof: string;
+  sha256: string;
+}
+
+/** A full key change, step 2 (esv1 § 11.3): the pending generation's records, before anything changes on Mentor. */
+export interface RekeyStart {
+  generation: number;
+  indexObjectId: string;
+  /** The new proof key, hex: crosses the wire once, in the switch-over. */
+  proofKey: string;
+  passwordWrap: string;
+  passwordProof: string;
+  codeWrap: string | null;
+  codeProof: string | null;
+  /** The new backup code's text when one was asked for, else null. */
+  code: string | null;
+}
+
+/** A computer's name record as Mentor lists it (ESDN, base64). */
+export interface DeviceRecord {
+  deviceId: string;
+  name: string;
 }
 
 export interface VaultCore {
@@ -108,9 +169,18 @@ export interface VaultCore {
   /** A new VK, vault id and device id, the password wrap at the default Argon2id settings, the first computer's name. */
   create(input: { password: string; deviceName: string }): Promise<CreatedVault>;
   /** A new computer, step 1 (esv1 § 4.5): Argon2id with Mentor's settings; returns the unlock proof (hex). */
-  unlockProof(input: { password: string; info: UnlockInfo }): Promise<string>;
-  /** Step 2: opens the record Mentor released (its Q must be the one step 1 built). A new device id. */
-  unlock(input: { wrap: string; deviceName: string }): Promise<UnlockedVault>;
+  unlockProof(input: { password: string; info: UnlockInfo; again?: boolean }): Promise<string>;
+  /**
+   * Step 2: opens the record Mentor released (its Q must be the one step 1 built). A new device id,
+   * unless `again` and this computer already holds a key of the same vault (it is unlocking after a
+   * key change made elsewhere, esv1 § 8.7): then it keeps its device id, and the key it held stays as
+   * the previous generation's, read-only, for the chain walk (§ 8.5 rule 4).
+   */
+  unlock(input: { wrap: string; deviceName: string; again?: boolean }): Promise<UnlockedVault>;
+  /** The backup code's unlock proof (esv1 § 5.4 step 1 first: a mistyped code throws and never reaches Mentor). */
+  codeUnlockProof(input: { code: string; info: { vaultId: string; generation: number } }): Promise<string>;
+  /** Opens the ESCW record Mentor released for that proof; `again` as for `unlock`. */
+  unlockByCode(input: { wrap: string; deviceName: string; again?: boolean }): Promise<UnlockedVault>;
   /** A new device id for this computer (its local index state was lost, esv1 § 8.7); re-kept if the key was kept. */
   newDevice(input: { deviceName: string }): Promise<{ deviceId: string; deviceRecord: string }>;
   /** Puts the VK in this computer's keychain (Windows: local machine only). Until then it is memory only. */
@@ -129,6 +199,50 @@ export interface VaultCore {
   sealNextIndex(input: NextIndexInput): Promise<Sealed & { revision: number }>;
   /** Mentor's `X-Vault-Proof` MAC (Mentor docs/VAULT.md § 3), hex. */
   requestProof(input: { nonce: string; method: string; path: string; bodySha256: string }): Promise<string>;
+
+  // ── k-0858: computers, password, backup code, key change ─────────────────────────────
+
+  /** The computers list: each ESDN record opened (esv1 § 7); null for one that doesn't open with this VK. */
+  openDeviceNames(records: DeviceRecord[]): Promise<(string | null)[]>;
+  /**
+   * Mentor's current records (`POST /vault/records`) against the hashes the accepted index names
+   * (esv1 § 8.2). A password record that matches is kept as this computer's copy (the remember check).
+   */
+  adoptRecords(input: { passwordWrap: string; codeWrap: string | null }): Promise<{ password: boolean; code: boolean }>;
+  /** The 30-day "Check you still remember it" (PLAN § 3.6): one Argon2id against this computer's copy; nothing sent. */
+  checkPassword(password: string): Promise<'ok' | 'wrong' | 'no_record'>;
+  /**
+   * esv1 § 11.1: a new ESPW of the current VK (a new salt; the current settings or the stronger
+   * default). `current`: the current password (Change), checked first against this computer's copy
+   * when it has one; `info`: Mentor's current settings and salt, for the current proof without a copy.
+   * Without `current` it is "Forgot your cloud storage password?" (Mentor wants a website confirmation).
+   */
+  newPasswordWrap(input: { password: string; current?: string; info?: UnlockInfo }): Promise<NewPasswordWrap>;
+  /** Mentor took the new record: it becomes this computer's current one (and its copy). */
+  adoptPasswordWrap(): Promise<void>;
+  /** esv1 § 11.2: a new backup code of the current VK. */
+  newBackupCode(): Promise<NewBackupCode>;
+  /**
+   * esv1 § 11.3 step 2 and 4: a new VK (generation g + 1) beside the current one, sealed under a new
+   * password and, with `withCode`, a new backup code. Nothing changes for the current key until
+   * `commitRekey`; `cancelRekey` drops it.
+   */
+  beginRekey(input: { password: string; withCode: boolean }): Promise<RekeyStart>;
+  /** A paper re-sealed under the pending VK: a new DK and the new generation's object id. */
+  rekeySealPaper(key: string, text: string): Promise<Sealed & { objectId: string }>;
+  /** Every computer's name re-sealed under the pending VK (§ 7); one that doesn't open now is left out. */
+  rekeyDeviceNames(records: DeviceRecord[]): Promise<DeviceRecord[]>;
+  /**
+   * The first index of the new generation: revision r + 1 on the accepted index, `prev` chained to it,
+   * generation and minimum g + 1, the new records' hashes, every live entry pointed at the paper
+   * given here (each must be given), every tombstone carried under its new object id. Sealed under
+   * the pending VK with a new DK.
+   */
+  rekeySealIndex(input: { papers: { key: string; sha256: string; size: number }[] }): Promise<Sealed & { revision: number; objectId: string }>;
+  /** After Mentor's switch-over: the pending VK becomes the one held (the old one kept read-only as previous). */
+  commitRekey(): Promise<void>;
+  /** Drops a pending key change. */
+  cancelRekey(): Promise<void>;
 }
 
 // ── base64, shared by both sides of the page ─────────────────────────────────────
