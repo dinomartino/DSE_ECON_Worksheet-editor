@@ -354,7 +354,7 @@ export function EncryptedCloudPanel({
           </div>
         )}
         {relock && <RelockCard actions={actions} m={m} onTurnOff={() => setConfirmOff(true)} />}
-        {reseal && <ResealCard actions={actions} m={m} />}
+        {reseal && <ResealCard actions={actions} m={m} onTurnedOff={() => setStep({ kind: 'explain' })} />}
         {step.kind === 'signIn' && (
           <CodeCard title={m.signInTitle} body={m.signInBody} code={step.code} url={step.url} m={m} onOpen={(u) => void actions.open(u)} onCancel={cancel} />
         )}

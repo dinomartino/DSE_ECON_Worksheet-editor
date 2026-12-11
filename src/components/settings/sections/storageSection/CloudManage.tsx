@@ -225,7 +225,7 @@ function Remember({ actions, m, onChoose }: { actions: CloudActions; m: M; onCho
   );
 }
 
-function StartOver({ actions, m, onDeleted }: { actions: CloudActions; m: M; onDeleted(): void }) {
+function StartOver({ actions, m, onDeleted, onCancel }: { actions: CloudActions; m: M; onDeleted(): void; onCancel?(): void }) {
   const [step, setStep] = useState<'warn' | { code: string | null; url: string | null } | 'done'>('warn');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [abort, setAbort] = useState<AbortController | null>(null);
@@ -258,6 +258,11 @@ function StartOver({ actions, m, onDeleted }: { actions: CloudActions; m: M; onD
           >
             {m.startOverConfirm}
           </Button>
+          {onCancel && (
+            <Button variant="subtle" className={ROW_BUTTON} onClick={onCancel}>
+              {m.cancel}
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -556,8 +561,9 @@ export function RelockCard({ actions, m, onTurnOff }: { actions: CloudActions; m
  * Mentor docs/VAULT.md § 13). This computer still holds the key: the cloud storage password (checked
  * here first), then the website confirmation, then Mentor has its records back.
  */
-export function ResealCard({ actions, m }: { actions: CloudActions; m: M }) {
+export function ResealCard({ actions, m, onTurnedOff }: { actions: CloudActions; m: M; onTurnedOff(): void }) {
   const [password, setPassword] = useState('');
+  const [startingOver, setStartingOver] = useState(false);
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ code: string | null; url: string | null } | null>(null);
@@ -565,6 +571,8 @@ export function ResealCard({ actions, m }: { actions: CloudActions; m: M }) {
   const [abort, setAbort] = useState<AbortController | null>(null);
   const lineId = useId();
   useEffect(() => () => abort?.abort(), [abort]);
+  // No copy of the record here (resealNoRecord): Start over is the other way out, since the settings below are hidden.
+  if (startingOver) return <StartOver actions={actions} m={m} onDeleted={onTurnedOff} onCancel={() => setStartingOver(false)} />;
   if (confirm) {
     return (
       <CodeCard
@@ -624,6 +632,11 @@ export function ResealCard({ actions, m }: { actions: CloudActions; m: M }) {
         <Button type="submit" variant="primary" disabled={!password || busy} className={ROW_BUTTON}>
           {busy ? m.resealWorking : m.resealButton}
         </Button>
+        {notice?.text === m.resealNoRecord && (
+          <Button variant="danger" className={ROW_BUTTON} onClick={() => setStartingOver(true)}>
+            {m.startOver}
+          </Button>
+        )}
       </div>
     </form>
   );

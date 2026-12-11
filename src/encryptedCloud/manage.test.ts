@@ -388,6 +388,14 @@ describe('Encrypted cloud: Mentor lost VAULT_SEAL_KEY (Mentor docs/VAULT.md § 1
     expect(await library(kitN)).toEqual([`live ${doc.id} Edited during the outage`]);
   }, 120_000);
 
+  it('Start over still works during the outage (the proof key is what was lost)', async () => {
+    const seeded = await seededServer(vault);
+    const { server, a } = seeded;
+    server.loseSealKey();
+    expect(await startOver(manager(server, a).deps, { withProof: true, forgetHere: async () => {} })).toBe('deleted');
+    expect(server.vault()?.deleted).toBe(true);
+  });
+
   it('a computer without its copy of the record sends nothing', async () => {
     const seeded = await seededServer(vault);
     const { server, a } = seeded;

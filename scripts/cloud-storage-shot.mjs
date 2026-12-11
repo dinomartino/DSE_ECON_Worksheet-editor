@@ -13,7 +13,7 @@
  *
  * Phase 5 (k-0858), with fake cloud actions on `window.__econCloudActionsOverride` (a dev hook in
  * `StorageWithCloud.tsx`): manage: on, with computers, password and backup sections · sheet: the
- * recovery sheet · keychange: the key change's progress · reseal: Mentor lost its seal key (k-0858) · relock: sync stopped by a key change
+ * recovery sheet · keychange: the key change's progress · reseal: Mentor lost its seal key (k-0858; resealnorecord: no copy here → Start over) · relock: sync stopped by a key change
  * elsewhere · remember: the 30-day check · records: the records warning · removeconfirm: Remove this
  * computer's confirm.
  */
@@ -28,7 +28,7 @@ const height = Number(args.find((a) => a.startsWith('--height='))?.slice(9) ?? 8
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const hasVault = state === 'unlock';
-const phase5 = ['manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal'].includes(state);
+const phase5 = ['manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal', 'resealnorecord'].includes(state);
 const approved = !['signin'].includes(state);
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -48,9 +48,12 @@ await page.addInitScript(
         if (cmd === 'secret_get') return secrets.get(args.account) ?? null;
         if (cmd === 'secret_set') return void secrets.set(args.account, args.secret);
         if (cmd === 'secret_delete') return void secrets.delete(args.account);
+        // resealnorecord: a computer that keeps its vault (the only kind that shows the restore card), from the click on.
+        if (cmd === 'vault_status' && window.__shotKept) return { unlocked: false, kept: true, vaultId: 'ab'.repeat(16), generation: 2, deviceId: 'cd'.repeat(16), minGeneration: 1 };
         if (cmd === 'vault_status') return { unlocked: false, kept: false, vaultId: null, generation: null, deviceId: null, minGeneration: null };
         if (cmd === 'vault_unlock_proof') return 'ab'.repeat(32);
         if (cmd === 'vault_forget') return null;
+        if (cmd === 'vault_reseal_records') return { status: 'no_record' };
         if (cmd === 'library_location') return { deviceId: 'device-1', root: null, status: 'none' };
         if (cmd === 'plugin:event|listen') return next++;
         if (cmd === 'plugin:event|unlisten') return null;
@@ -132,7 +135,7 @@ if (state === 'on' || state === 'paused' || phase5) {
     };
     hold();
     setInterval(hold, 150);
-  }, { paused: state === 'paused', relock: state === 'relock', reseal: state === 'reseal', bare: phase5 });
+  }, { paused: state === 'paused', relock: state === 'relock', reseal: state === 'reseal' || state === 'resealnorecord', bare: phase5 });
   const click = (name) => dialog.getByRole('button', { name, exact: true }).click();
   if (state === 'sheet') await click(zh ? '列印新的備用復原碼' : 'Print a new backup code');
   if (state === 'removeconfirm') await dialog.getByRole('button', { name: zh ? '移除這部電腦' : 'Remove this computer' }).first().click();
@@ -144,6 +147,12 @@ if (state === 'on' || state === 'paused' || phase5) {
     await dialog.getByRole('checkbox').check();
     await click(zh ? '繼續' : 'Continue');
     await page.waitForTimeout(1500);
+  }
+  if (state === 'resealnorecord') {
+    await dialog.getByLabel(zh ? '雲端儲存密碼' : 'Cloud storage password', { exact: true }).fill('my password');
+    await page.evaluate(() => { window.__shotKept = true; });
+    await click(zh ? '還原金鑰' : 'Restore the keys');
+    await click(zh ? '重新開始' : 'Start over');
   }
   if (state === 'remember') await dialog.getByRole('button', { name: zh ? '稍後' : 'Not now' }).waitFor();
 } else if (state !== 'choices') {
@@ -179,7 +188,7 @@ await page.evaluate(() => {
   const target = document.querySelector('[role="dialog"] [role="alert"], [role="dialog"] fieldset ~ *:last-child');
   target?.scrollIntoView({ block: 'center' });
 });
-const anchors = { sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", remember: zh ? '確認你仍記得' : 'Check you still remember' };
+const anchors = { sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", resealnorecord: zh ? '重新開始' : 'Start over', remember: zh ? '確認你仍記得' : 'Check you still remember' };
 if (anchors[state]) await dialog.getByText(anchors[state]).first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });

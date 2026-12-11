@@ -387,7 +387,14 @@ export async function startOver(
 ): Promise<'deleted' | 'cancelled'> {
   const token = await deps.confirm('delete');
   if (!token) return 'cancelled';
-  await deps.api.deleteVault(token, input.withProof);
+  try {
+    await deps.api.deleteVault(token, input.withProof);
+  } catch (error) {
+    // Mentor lost the key that opens the proof key (its docs/VAULT.md § 13): Start over works without the proof,
+    // and the confirmation is spent only on success, so the same one is used again.
+    if (!(input.withProof && error instanceof VaultApiError && error.code === 'records_unreadable')) throw error;
+    await deps.api.deleteVault(token, false);
+  }
   await input.forgetHere();
   return 'deleted';
 }
