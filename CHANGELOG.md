@@ -591,6 +591,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **Every mark total in the answer key is now plain type.** A question's "(3 marks)" used to print bold when
+  the question had no parts but plain on its parts and sub-parts; all of them, and the "Total: n marks"
+  lines, are now normal weight on the page, in print and PDF, and in Copy for Word, in English and 中文.
+  <!-- zh: **評卷參考內所有分數總計現在一律以普通字體顯示。** 沒有分題的題目，其「(3 marks)」原本是粗體，分題和小分題卻是普通字體；現在連同「Total: n marks」一行，在頁面、列印／PDF 及複製到 Word 時，中英文都以普通字體顯示。 -->
 - **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
   long questions side by side, which made them hard to read; each now takes the full width of the list. MC
   questions still sit in two columns.

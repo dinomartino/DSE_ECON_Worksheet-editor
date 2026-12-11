@@ -155,7 +155,7 @@ export function renderPaperTotal(nodes: RenderNode[], total: number): void {
     kind: 'text',
     style: 'Body',
     text: KEY_LAYOUT_WORDING.paperTotal(total),
-    format: { bold: true, align: 'right' },
+    format: { align: 'right' },
   });
 }
 
@@ -817,7 +817,7 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
       kind: 'text',
       style: 'Body',
       text: KEY_LAYOUT_WORDING.questionTotal(scheme.total),
-      format: { bold: true, align: 'right' },
+      format: { align: 'right' },
     });
   }
   own(start, scheme.questionId);
@@ -1021,7 +1021,7 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
       kind: 'text',
       style: 'Body',
       text: KEY_LAYOUT_WORDING.questionTotal(scheme.total),
-      format: { bold: true, align: 'right' },
+      format: { align: 'right' },
     });
   }
   own(start, scheme.questionId);

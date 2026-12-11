@@ -724,6 +724,7 @@ function MarksTrail({
   blankLines,
   column = false,
   tabbed = false,
+  boldLine = false,
   ownLine = false,
 }: {
   /** "(4 marks)", or a scheme's `trail` (§ `TextNode.trail`) — the same placement. */
@@ -741,6 +742,8 @@ function MarksTrail({
    * reserves anything for it.
    */
   column?: boolean;
+  /** The line is bold: the label still prints at normal weight. */
+  boldLine?: boolean;
   /** The IR put the label on a line of its own (`TextNode.trailOwnLine`): always the extra line. */
   ownLine?: boolean;
 }) {
@@ -838,6 +841,9 @@ function MarksTrail({
         ref={labelRef}
         className="absolute right-0 whitespace-nowrap"
         style={{
+          // A mark total is plain type whatever its line is (u-y3qh): the .docx writes
+          // it with no direct formatting, so a bold "Question 1" must not carry it bold.
+          ...(boldLine ? { fontWeight: "normal" } : undefined),
           /*
            * `bottom: 0` is the paragraph's last line \u2014 which is an *empty* one when the
            * text ends in hard breaks. Lifting by one line-height per trailing blank line
@@ -1381,6 +1387,7 @@ function TextNodeView({
           blankLines={trailingBlankLines(marksAnchorRuns(node.text, language))}
           column={node.marksColumn !== undefined}
           tabbed={hasTab(marksAnchorRuns(node.text, language))}
+          boldLine={node.format?.bold === true}
           ownLine={node.trailOwnLine === true && node.marks === undefined}
         />
       )}
