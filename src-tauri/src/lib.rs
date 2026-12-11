@@ -7,8 +7,11 @@ pub mod mcp;
 pub mod ocr;
 pub mod pdf;
 pub mod secrets;
-// The esv1 format of Encrypted cloud (k-0814): no command, nothing calls it yet.
+// The esv1 format of Encrypted cloud (k-0814).
 pub mod vault;
+// Its commands (k-0857): the vault key stays in Rust; the page moves sealed bytes and ids.
+pub mod vault_app;
+pub mod vault_keychain;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -44,12 +47,27 @@ pub fn run() {
       mcp::commands::mcp_switch,
       mcp::commands::mcp_clients,
       mcp::commands::mcp_connect,
-      mcp::commands::mcp_disconnect
+      mcp::commands::mcp_disconnect,
+      vault_app::vault_status,
+      vault_app::vault_create,
+      vault_app::vault_unlock_proof,
+      vault_app::vault_unlock,
+      vault_app::vault_new_device,
+      vault_app::vault_keep,
+      vault_app::vault_forget,
+      vault_app::vault_object_id,
+      vault_app::vault_index_object_id,
+      vault_app::vault_seal_paper,
+      vault_app::vault_open_paper,
+      vault_app::vault_accept_index,
+      vault_app::vault_seal_next_index,
+      vault_app::vault_request_proof
     ])
     .manage(close_guard::CloseGuard::default())
     .manage(library::LibraryState::default())
     .manage(ocr::OcrState::default())
     .manage(mcp::commands::McpState::default())
+    .manage(vault_app::VaultApp::default())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
     .plugin(tauri_plugin_opener::init())

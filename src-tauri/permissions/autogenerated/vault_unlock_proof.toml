@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-unlock-proof"
+description = "Enables the vault_unlock_proof command without any pre-configured scope."
+commands.allow = ["vault_unlock_proof"]
+
+[[permission]]
+identifier = "deny-vault-unlock-proof"
+description = "Denies the vault_unlock_proof command without any pre-configured scope."
+commands.deny = ["vault_unlock_proof"]

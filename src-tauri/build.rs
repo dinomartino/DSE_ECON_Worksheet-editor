@@ -54,6 +54,8 @@ fn ensure_ocr_models() {
 
 fn main() {
   ensure_ocr_models();
+  // Encrypted cloud is off in release builds (`vault_app.rs`, u-y26t).
+  println!("cargo:rerun-if-env-changed=NEXT_PUBLIC_RELEASE_BUILD");
 
   // ONNX Runtime is linked statically (ort-sys). pyke's archives carry the CoreML provider on
   // Apple silicon and DirectML on Windows; ort-sys 2.0.0-rc.10 does not name those system
@@ -107,6 +109,20 @@ fn main() {
         "mcp_clients",
         "mcp_connect",
         "mcp_disconnect",
+        "vault_status",
+        "vault_create",
+        "vault_unlock_proof",
+        "vault_unlock",
+        "vault_new_device",
+        "vault_keep",
+        "vault_forget",
+        "vault_object_id",
+        "vault_index_object_id",
+        "vault_seal_paper",
+        "vault_open_paper",
+        "vault_accept_index",
+        "vault_seal_next_index",
+        "vault_request_proof",
       ])),
   )
   .expect("failed to run tauri-build");

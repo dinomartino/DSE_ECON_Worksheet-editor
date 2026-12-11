@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-seal-next-index"
+description = "Enables the vault_seal_next_index command without any pre-configured scope."
+commands.allow = ["vault_seal_next_index"]
+
+[[permission]]
+identifier = "deny-vault-seal-next-index"
+description = "Denies the vault_seal_next_index command without any pre-configured scope."
+commands.deny = ["vault_seal_next_index"]

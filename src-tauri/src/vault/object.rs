@@ -109,7 +109,7 @@ fn check_header(object: &[u8], keys: &VaultKeys, kind: Kind, object_id: &ObjectI
 }
 
 /// Step 11: check the DK wrap's commitment, then open DK. `header` is at least 152 bytes.
-fn open_dk(header: &[u8], vk: &Key32) -> Result<Key32> {
+pub(crate) fn open_dk(header: &[u8], vk: &Key32) -> Result<Key32> {
     let p = &header[..P_LEN];
     let commit = kdf(vk.as_bytes(), label::DK_WRAP_COMMIT, p);
     if !ct_eq(commit.as_bytes(), &header[O_DK_COMMIT..O_DK_IV]) {
