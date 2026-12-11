@@ -8,6 +8,7 @@ import { patternTag } from '@/model/patterns';
 import { derivedTags, effectiveSlotTags, findSlot, questionTagSlots, slotRef, tagStateOf, type SlotRef } from '@/model/tagSlots';
 import { hasViewTopic, viewCodesOf, withViewCodes } from '@/model/mcqView';
 import { listCode, listCodesOf } from '@/autoTag/prompt';
+import { isLqTag, schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import type { Worksheet } from '@/model/types';
 import type { WorksheetStore } from '@/storage/types';
 import type { RunDepsResult } from '@/translate/types';
@@ -143,18 +144,21 @@ export interface AiTagContext {
 /** Why an accept left a question alone: it has topics now (tagged elsewhere since the run). */
 export const TAGGED_MEANWHILE = 'it has topics now';
 
-/** Every topic a row's question falls under (any part), as the bank reads it: view codes (k-0569). */
-export const topicCodes = (row: Pick<BankRow, 'tags'>): string[] => viewCodesOf(row.tags);
+/** Every topic a row's question falls under (any part), as the bank reads it: view codes (k-0569) in its list (k-0841). */
+export const topicCodes = (row: Pick<BankRow, 'tags'> & { typeId?: string }): string[] => viewCodesOf(row.tags, schemeFor(row.typeId));
 
 /** As the bank counts it (`bankPage.ts:hasTopic`): a later build's code is a topic too. */
-export const hasAnyTopic = (row: Pick<BankRow, 'tags'>): boolean => hasViewTopic(row.tags);
+export const hasAnyTopic = (row: Pick<BankRow, 'tags'> & { typeId?: string }): boolean => hasViewTopic(row.tags, schemeFor(row.typeId));
+
+/** The list suggested topics are in: LQ when they are `@lq:` codes (a long question's, k-0841). */
+const listOf = (topics: readonly string[]): TopicSchemeId => (topics.some(isLqTag) ? 'lq' : 'mcq');
 
 /**
  * The tags Accept adds: the topics (view codes, written through the MCQ view), then the 題型
  * under the main one, on its EDB sub-topic (k-0569: a 題型 stays on an EDB code).
  */
 export function acceptedTags(topics: readonly string[], pattern?: { topic: string; name: string }): string[] {
-  const fits = pattern && (topics.includes(pattern.topic) || (topics.length > 0 && listCodesOf(pattern.topic).includes(listCode(topics[0]))));
+  const fits = pattern && (topics.includes(pattern.topic) || (topics.length > 0 && listCodesOf(pattern.topic, listOf(topics)).includes(listCode(topics[0]))));
   return [...topics, ...(pattern && fits ? [patternTag(pattern.topic, pattern.name)] : [])];
 }
 
@@ -167,12 +171,12 @@ export function acceptEdit(topics: readonly string[], pattern: { topic: string; 
   const tags = acceptedTags(topics, pattern);
   if (again) return wholeQuestion(replaceTopics(tags));
   const add = wholeQuestion(addTopics(tags));
-  return stateEdit((state) => (hasViewTopic(derivedTags(state)) ? state : add(state)));
+  return stateEdit((state, scheme) => (hasViewTopic(derivedTags(state), scheme) ? state : add(state, scheme)));
 }
 
-/** The topics a list falls under (view codes); for written topics, what writing them means. */
-const codesIn = (tags: readonly string[]) => viewCodesOf(tags);
-const meant = (tags: readonly string[]) => viewCodesOf(withViewCodes([], tags));
+/** The topics a list falls under (view codes, in the question's list); for written topics, what writing them means. */
+const codesIn = (tags: readonly string[], scheme: TopicSchemeId = 'mcq') => viewCodesOf(tags, scheme);
+const meant = (tags: readonly string[], scheme: TopicSchemeId = 'mcq') => viewCodesOf(withViewCodes([], tags, scheme), scheme);
 
 /**
  * The edit a part's accept writes (u-g13t): the topics on that part only (found in each copy
@@ -183,10 +187,10 @@ export function acceptPartEdit(ref: SlotRef, topics: readonly string[], pattern:
   const tags = acceptedTags(topics, pattern);
   if (again) return atSlot(ref, replaceTopics(tags));
   const add = atSlot(ref, addTopics(tags));
-  return stateEdit((state) => {
+  return stateEdit((state, scheme) => {
     const slot = findSlot(state.slots, ref);
-    if (!slot || codesIn(effectiveSlotTags(state).get(slot.key) ?? []).length > 0) return state;
-    return add(state);
+    if (!slot || codesIn(effectiveSlotTags(state).get(slot.key) ?? [], scheme).length > 0) return state;
+    return add(state, scheme);
   });
 }
 
@@ -197,14 +201,14 @@ export function acceptPartEdit(ref: SlotRef, topics: readonly string[], pattern:
  */
 export function undoPartEdit(ref: SlotRef, wrote: readonly string[], before: readonly string[]): StateEdit {
   const put = atSlot(ref, () => [...before]);
-  return stateEdit((state) => {
+  return stateEdit((state, scheme) => {
     const slot = findSlot(state.slots, ref);
     if (!slot) return state;
     // Its topic codes, as the accept left them (a 題型 the teacher had may have stayed beside them).
-    const now = codesIn(effectiveSlotTags(state).get(slot.key) ?? []);
-    const codes = meant(wrote);
+    const now = codesIn(effectiveSlotTags(state).get(slot.key) ?? [], scheme);
+    const codes = meant(wrote, scheme);
     if (now.length !== codes.length || !codes.every((code) => now.includes(code))) return state;
-    return put(state);
+    return put(state, scheme);
   });
 }
 

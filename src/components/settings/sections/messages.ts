@@ -29,6 +29,13 @@ export const SECTION_MESSAGES = defineMessages({
     zh: '介面語言、新試卷的語言，以及翻譯和檢查用詞時採用的中文譯法。',
   },
   storageLabel: { en: 'Sync folder', zh: '同步資料夾' },
+  // With Encrypted cloud (develop builds only, k-0857, PLAN § 1): the tab holds the three choices.
+  storageCloudLabel: { en: 'Storage', zh: '儲存位置' },
+  storageCloudHint: { en: 'Where your papers are kept', zh: '試卷儲存位置' },
+  storageCloudDescription: {
+    en: 'Your papers always stay on this computer. Keep one copy in your own cloud folder or in Encrypted cloud.',
+    zh: '你的試卷一直保留在這部電腦。可以在自己的雲端資料夾或「加密雲端」多存一份副本。',
+  },
   storageHint: { en: 'Same worksheets on two computers', zh: '兩部電腦用同一批工作紙' },
   storageDescription: {
     en: 'Keep your worksheets in a cloud folder to have them on your other computer too.',

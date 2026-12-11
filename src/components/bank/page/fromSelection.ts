@@ -5,6 +5,7 @@ import { createWorksheetFrom } from '@/model/newWorksheet';
 import { sideOf } from '@/model/excerpt';
 import { derivedTags } from '@/model/tagSlots';
 import { viewSections, viewTopicOf } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import type { LanguageMode, Question, Worksheet } from '@/model/types';
 import { getQuestionType } from '@/registry';
 import { paperLanguage } from '@/settings/paperLanguage';
@@ -90,7 +91,7 @@ export function sharedTopic(questions: readonly Question[]): { en: string; zh: s
   if (questions.length === 0) return undefined;
   let shared: Set<string> | undefined;
   for (const question of questions) {
-    const coarse = new Set(viewSections(derivedTags(question)));
+    const coarse = new Set(viewSections(derivedTags(question), schemeFor(question.type)));
     shared = shared ? new Set([...shared].filter((code) => coarse.has(code))) : coarse;
   }
   if (!shared || shared.size !== 1) return undefined;

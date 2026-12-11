@@ -175,6 +175,18 @@ export function essayNote(partLetter: string): BiText {
   );
 }
 
+/**
+ * The essay part's closing line, which the papers print before what is to be discussed:
+ * the DRQ starter ends on it, and the DRQ writer (`drqDraft/build.ts`) runs the
+ * discussion on after it.
+ */
+export function essayDiscussLine(): BiText {
+  return bi(
+    'With reference to the above sources and your own knowledge in Economics, discuss',
+    '參考以上資料及就你的經濟學知識，討論',
+  );
+}
+
 /** True when a part's interlude already opens with an essay note (either language). */
 export function hasEssayNote(part: QuestionPart): boolean {
   const first = part.blocksBefore?.[0];
@@ -257,12 +269,7 @@ export function createDrqContent(
     blocks: [
       createParagraphBlock(bi('Suppose the Government is considering two strategies.', '假設政府正考慮兩項策略。')),
       strategyTable(contentWidthTwips),
-      createParagraphBlock(
-        bi(
-          'With reference to the above sources and your own knowledge in Economics, discuss',
-          '參考以上資料及就你的經濟學知識，討論',
-        ),
-      ),
+      createParagraphBlock(essayDiscussLine()),
     ],
     marks: 14,
   };

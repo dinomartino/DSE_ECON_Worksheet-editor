@@ -1,4 +1,5 @@
 import { matchesBankTopic } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import { rowUsedWith } from './history';
 import type { BankQuery, BankRow } from './types';
 
@@ -25,7 +26,7 @@ export function searchRows(rows: readonly BankRow[], query: BankQuery): BankRow[
   return rows.filter(
     (row) =>
       words.every((word) => row.searchText.includes(word) || titleOf(row).includes(word)) &&
-      (!query.topic || matchesBankTopic(row.tags, query.topic)) &&
+      (!query.topic || matchesBankTopic(row.tags, query.topic, schemeFor(row.typeId))) &&
       (!query.typeId || row.typeId === query.typeId) &&
       (min === undefined || row.marks >= min) &&
       (max === undefined || row.marks <= max) &&

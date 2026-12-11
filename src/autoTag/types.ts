@@ -1,4 +1,5 @@
 import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
+import type { TopicSchemeId } from '@/model/topicSchemes';
 
 /**
  * AI tagging for the teacher's own bank (k-0560, user u-4cgi): an untagged question goes
@@ -39,6 +40,11 @@ export interface TagQuestion {
   parts?: TagPart[];
   /** Notes grounding's labels for it (k-0806, `grounding.ts`); absent = sent as before. */
   hint?: TagHint;
+  /**
+   * The list it is filed in (k-0841): 'lq' for a long (structured) question, asked over the
+   * LQ topics in its own requests; absent = the MCQ topics, as before.
+   */
+  scheme?: TopicSchemeId;
 }
 
 /**

@@ -18,6 +18,7 @@ import { NewerDocumentError, stringifyWorksheet, updateFolders, worksheetStore, 
 import { moveToFolder } from '@/storage/folders';
 import type { LibraryAccess } from '@/mcp/types';
 import { setSyncPause, whileSyncPaused } from '@/sync/syncPause';
+import { ENCRYPTED_CLOUD_ENABLED } from '@/encryptedCloud/flag';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { MCP_ENABLED } from '@/mcp/flag';
 
@@ -188,7 +189,20 @@ export function EditorHost() {
     void import('@/sync/librarySync')
       .then(({ startLibrarySync, librarySync }) => {
         if (left) return;
-        stop = startLibrarySync({ isEditorOpen: () => editorOpen.current });
+        stop = startLibrarySync({
+          isEditorOpen: () => editorOpen.current,
+          // Encrypted cloud kept on this computer (develop builds only, k-0857; u-y26t: not in 1.0.0).
+          // A release or main build also points the import at an empty stub (next.config.ts).
+          ...(ENCRYPTED_CLOUD_ENABLED
+            ? {
+                cloud: () =>
+                  import('@/encryptedCloud/controller').then(({ keptCloudTarget, scheduleCloudChecks }) => {
+                    scheduleCloudChecks();
+                    return keptCloudTarget();
+                  }),
+              }
+            : {}),
+        });
         setSyncPause(librarySync);
       })
       // No sync this session; the library itself is untouched.

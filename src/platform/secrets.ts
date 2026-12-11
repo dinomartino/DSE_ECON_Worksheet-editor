@@ -14,7 +14,12 @@ import { platformMessages } from './text';
  * `econgen.secret.<account>.idle` (no key material).
  */
 
-export type SecretAccount = `ai:${ProviderId}`;
+/**
+ * `ai:vault` is the DSEcon Mentor sign-in made for Encrypted cloud (k-0857, link scope `vault`),
+ * kept apart from the AI sign-in so neither token does the other's job. It shares the `ai:`
+ * keychain namespace the shell accepts (`src-tauri/src/secrets.rs`); it is not an AI key.
+ */
+export type SecretAccount = `ai:${ProviderId}` | 'ai:vault';
 export type SecretStore = 'keychain' | 'browser' | 'session' | 'memory';
 export interface SecretError { kind: 'denied' | 'unavailable' | 'invalid' | 'failed'; message: string }
 export type SecretRead = { ok: true; value: string | null; store: SecretStore | null } | { ok: false; error: SecretError };

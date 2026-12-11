@@ -126,6 +126,8 @@ Assets that must be there before you publish:
 - `Econ.Studio_aarch64.app.tar.gz` and `Econ.Studio_x64.app.tar.gz`, each with its `.sig`
 - `Econ.Studio_<version>_x64-setup.exe` + `.sig`
 - `latest.json`
+- `SHA256SUMS-macos-latest-aarch64-apple-darwin.txt`, `…-x86_64-apple-darwin.txt` and
+  `SHA256SUMS-windows-latest.txt` (from the first release after k-0858)
 
 GitHub turns the space in `Econ Studio` into a dot. Up to 0.5.0 the product was
 `Econ Worksheet`; the Windows installer removes that copy on update
@@ -162,6 +164,24 @@ apps will not update. Fix the secrets and re-run the workflow rather than publis
 
 Open the `.dmg` on a Mac you have never built on: it should launch with no Gatekeeper
 warning. That is the notarisation working.
+
+### Checking a download (build attestations)
+
+Each job also asks GitHub for a **build attestation** of its installers (`actions/attest-build-provenance`,
+k-0858, Encrypted cloud PLAN § 8 phase 5): a signed record that the file was built by
+`.github/workflows/release.yml` from the tag's commit of this public repository. Anyone can check a
+download, with no account of ours:
+
+```sh
+gh attestation verify Econ.Studio_1.0.0_aarch64.dmg -R dinomartino/DSE_ECON_Worksheet-editor
+```
+
+It should print the workflow and the commit. The `SHA256SUMS-*.txt` assets list the same files'
+SHA-256 for anyone without `gh` (`shasum -a 256 <file>` on a Mac, `Get-FileHash <file>` on
+Windows). Both steps are `continue-on-error`: a release is never held back by them, so check that
+the attestations exist (`gh attestation verify` on one `.dmg` and the `.exe`) before publishing,
+and re-run the job if one is missing. A macOS `.dmg` is checked as GitHub uploaded it; the
+`.app` inside is notarised separately by Apple.
 
 ## First install, for teachers
 

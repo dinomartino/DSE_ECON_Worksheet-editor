@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-accept-index"
+description = "Enables the vault_accept_index command without any pre-configured scope."
+commands.allow = ["vault_accept_index"]
+
+[[permission]]
+identifier = "deny-vault-accept-index"
+description = "Denies the vault_accept_index command without any pre-configured scope."
+commands.deny = ["vault_accept_index"]

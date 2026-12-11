@@ -3,6 +3,7 @@
 import { isPatternTag, parsePatternTag, tagText } from '@/model/patterns';
 import { topicNamesFor } from '@/model/topics';
 import { bankTopicDisplay as topicDisplay, bankTopicHeading as topicHeading, viewTagList } from '@/model/mcqView';
+import { schemeFor, type TopicSchemeId } from '@/model/topicSchemes';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { BankRow as BankRowData, BankUse } from '@/library/types';
 import { plain } from '@/model/text';
@@ -92,7 +93,7 @@ export function BankRow({
   const missing = missingLanguageLabel(row, language, ui);
   // Topics on the tag line; each 題型 apart, named as one ("題型 PED and total revenue").
   // MCQ topics as the bank groups them (k-0569), then free tags.
-  const tags = viewTagList(row.tags).map((tag) => topicDisplay(tag, topicNamesFor(language))).join(' · ');
+  const tags = viewTagList(row.tags, schemeFor(row.typeId)).map((tag) => topicDisplay(tag, topicNamesFor(language), schemeFor(row.typeId))).join(' · ');
   const patterns = row.tags.flatMap((tag) => parsePatternTag(tag) ?? []);
   const excerptText = (
     <span className="line-clamp-2 text-xs leading-snug text-ink" title={excerpt}>
@@ -162,7 +163,7 @@ export function BankRow({
             </span>
           )}
           {tags && (
-            <span className="min-w-0 max-w-full truncate" title={tagTitle(row.tags, language)}>
+            <span className="min-w-0 max-w-full truncate" title={tagTitle(row.tags, language, schemeFor(row.typeId))}>
               {tags}
             </span>
           )}
@@ -265,10 +266,13 @@ export function SourceText({
   );
 }
 
-/** A row's topics in full, for the tooltip behind a cut-off tag line: "C · Law of demand", both names in a bilingual view. */
-export function tagTitle(tags: readonly string[], view: LanguageMode = paperLanguage()): string {
-  return [...viewTagList(tags), ...tags.filter(isPatternTag)]
-    .map((tag) => (isPatternTag(tag) ? `題型 ${tagText(tag)}` : topicHeading(tag, topicNamesFor(view, 'wide'))))
+/**
+ * A row's topics in full, for the tooltip behind a cut-off tag line: "C · Law of demand", both
+ * names in a bilingual view; in the list the question's type reads (`scheme`, k-0841).
+ */
+export function tagTitle(tags: readonly string[], view: LanguageMode = paperLanguage(), scheme: TopicSchemeId = 'mcq'): string {
+  return [...viewTagList(tags, scheme), ...tags.filter(isPatternTag)]
+    .map((tag) => (isPatternTag(tag) ? `題型 ${tagText(tag)}` : topicHeading(tag, topicNamesFor(view, 'wide'), scheme)))
     .join('\n');
 }
 

@@ -1,5 +1,6 @@
 import { questionTagSlots } from '@/model/tagSlots';
 import type { Side } from '@/model/textSlots';
+import { schemeFor } from '@/model/topicSchemes';
 import type { Question, Worksheet } from '@/model/types';
 import { anchorEmpty, anchorText, qualityQuestions } from '@/quality/collect';
 import type { TagEntry, TagPart, TagQuestion } from './types';
@@ -56,5 +57,6 @@ export function tagQuestionOf(
     entries,
     ...(patterns && Object.keys(patterns).length > 0 ? { patterns } : {}),
     ...(parts.length > 0 ? { parts } : {}),
+    ...(question && schemeFor(question.type) === 'lq' ? { scheme: 'lq' as const } : {}),
   };
 }

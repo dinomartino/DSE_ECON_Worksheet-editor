@@ -32,6 +32,7 @@ import { rowExcerpt } from '@/components/bank/bankText';
 import { TOPICS, topicOf } from '@/model/topics';
 import { derivedTags } from '@/model/tagSlots';
 import { viewTopicOf } from '@/model/mcqView';
+import { schemeFor } from '@/model/topicSchemes';
 import { uiLanguage, useMessages, useUiLanguage } from '@/i18n/language';
 import type { Messages } from '@/i18n/catalogue';
 import { distinctDocLabels } from '@/library/docLabels';
@@ -398,7 +399,7 @@ export function QuestionBankScreen({
   const tagRow = tagGroup?.rows[0];
   // The question's own words, through the EDB glossary (loaded once tagging starts).
   const glossary = useGlossary(level.kind === 'untagged');
-  const textHits = useMemo(() => (tagRow && glossary ? mcqTextTopics(textTopics(rowText(tagRow, glossary), glossary)) : []), [tagRow, glossary]);
+  const textHits = useMemo(() => (tagRow && glossary ? mcqTextTopics(textTopics(rowText(tagRow, glossary), glossary), schemeFor(tagRow.typeId)) : []), [tagRow, glossary]);
   const suggestions = useMemo(
     () => (!tagRow ? [] : pickMode ? pickCandidates(tagRow).slice(0, SUGGESTION_COUNT) : suggestTopics(tagRow, rows, undefined, textHits)),
     [tagRow, rows, textHits, pickMode],
@@ -408,9 +409,13 @@ export function QuestionBankScreen({
   // Picks belong to one question: the next one starts with nothing ticked, on the whole question.
   const picksHere = chosenFor.root === tagRoot ? chosenFor : NO_PICKS;
   const tagBase = useMemo(() => (tagRow ? draftOf(stateOfRow(tagRow)) : undefined), [tagRow]);
-  const tagDraft = useMemo(() => tagBase && picksHere.edits.reduce(applyDraft, tagBase), [tagBase, picksHere.edits]);
+  const tagScheme = schemeFor(tagRow?.typeId);
+  const tagDraft = useMemo(
+    () => tagBase && picksHere.edits.reduce((state, edit) => applyDraft(state, edit, tagScheme), tagBase),
+    [tagBase, picksHere.edits, tagScheme],
+  );
   const tagAt = tagDraft?.slots.some((slot) => slot.key === picksHere.at) ? picksHere.at : undefined;
-  const tagTicks = useMemo(() => (tagDraft ? ticksAt(tagDraft, tagAt) : undefined), [tagDraft, tagAt]);
+  const tagTicks = useMemo(() => (tagDraft ? ticksAt(tagDraft, tagAt, tagScheme) : undefined), [tagDraft, tagAt, tagScheme]);
   const chosen = tagTicks?.ticked ?? NONE;
   const tagTargets: PartTarget[] = tagDraft ? [undefined, ...tagDraft.slots.map((slot) => slot.key)] : [undefined];
 
@@ -421,6 +426,9 @@ export function QuestionBankScreen({
   const pickedByRoot = [...new Map(pickedRows.map((row) => [row.rootId, row])).values()];
   const pickedRoots = new Set(pickedByRoot.map((row) => row.rootId));
   const pickedTypes = [...new Set(pickedByRoot.map((row) => row.typeId))];
+  // The list the bulk picker offers: every question long, every one not, else both (k-0841).
+  const pickedSchemes = new Set(pickedByRoot.map((row) => schemeFor(row.typeId)));
+  const pickedListType = pickedSchemes.size > 1 ? undefined : pickedSchemes.has('lq') ? 'structured' : 'mcq';
   const pickedMix = new Map(traySummary(pickedByRoot).mix.map(({ code, count }) => [code, count] as const));
   const pickedPatternMix = patternMix(pickedByRoot);
   // The editor's store still holds the document open last in this session, unless it was
@@ -615,8 +623,8 @@ export function QuestionBankScreen({
   const saveTags = (extra?: StateEdit) => {
     if (!tagGroup || !tagBase) return;
     const edits = extra ? [...picksHere.edits, extra] : picksHere.edits;
-    const saved = edits.reduce(applyDraft, tagBase);
-    if (!hasTopic(saved)) return;
+    const saved = edits.reduce((state, edit) => applyDraft(state, edit, tagScheme), tagBase);
+    if (!hasTopic(saved, tagScheme)) return;
     const root = tagGroup.rootId;
     if (restoring) {
       if (restoredAt >= 0) setTagIndex(restoredAt);
@@ -625,7 +633,7 @@ export function QuestionBankScreen({
     setTagged((current) => new Set(current).add(root));
     // Exactly what this save added: a question being picked keeps the EDB codes it came with.
     const before = new Set(everyCode(tagBase));
-    setTagHistory((current) => [...current, { group: tagGroup, codes: everyCode(saved).filter((code) => !before.has(code)), parts: savedByPart(saved) }]);
+    setTagHistory((current) => [...current, { group: tagGroup, codes: everyCode(saved).filter((code) => !before.has(code)), parts: savedByPart(saved, tagScheme) }]);
     void writeTopics(copyWrites(rows, [root]), thenState(...edits));
   };
 
@@ -899,7 +907,7 @@ export function QuestionBankScreen({
     if (level.kind === 'sort') {
       return <h1 className="text-[13.5px] font-semibold text-ink">{m.sortTitle(level.topic, topicName(level.topic, language))}</h1>;
     }
-    const found = level.topic === 'all' ? undefined : viewTopicOf(level.topic);
+    const found = level.topic === 'all' ? undefined : (viewTopicOf(level.topic) ?? viewTopicOf(level.topic, 'lq'));
     return (
       <h1 className="min-w-0 truncate text-[13.5px] text-ink-muted">
         {found ? (
@@ -1106,10 +1114,10 @@ export function QuestionBankScreen({
           fromText={fromText}
           chosen={chosen}
           partial={tagTicks?.partial}
-          canSave={tagDraft !== undefined && hasTopic(tagDraft)}
+          canSave={tagDraft !== undefined && hasTopic(tagDraft, tagScheme)}
           parts={
             tagDraft && tagDraft.slots.length > 0
-              ? { lines: partLines(tagDraft), at: tagAt, name: targetName(tagDraft, tagAt), onAt: setTagAt }
+              ? { lines: partLines(tagDraft, tagScheme), at: tagAt, name: targetName(tagDraft, tagAt), onAt: setTagAt }
               : undefined
           }
           language={language}
@@ -1189,6 +1197,7 @@ export function QuestionBankScreen({
           title={m.topics}
           description={m.partDescription(editDescription(picker.row, copyWrites(rows, [picker.row.rootId]).length, m))}
           state={draftOf(stateOfRow(picker.row))}
+          typeId={picker.row.typeId}
           patterns={{ typeId: picker.row.typeId, kind: typeName(picker.row.typeId), names: (code) => patternNames(rows, registry, code, picker.row.typeId) }}
           confirmLabel={m.saveTopics}
           onClose={() => setPicker(undefined)}
@@ -1204,6 +1213,7 @@ export function QuestionBankScreen({
           title={m.topics}
           description={editDescription(picker.row, copyWrites(rows, [picker.row.rootId]).length, m)}
           initial={picker.row.tags}
+          typeId={picker.row.typeId}
           patterns={pickerPatterns(picker.row.typeId, picker.row)}
           confirmLabel={m.saveTopics}
           onClose={() => setPicker(undefined)}
@@ -1223,6 +1233,7 @@ export function QuestionBankScreen({
           title={m.bulkTitle(pickedRoots.size)}
           description={m.bulkDescription(BULK_TEXT[picker.topicMode].description, pickedByRoot.some(hasParts))}
           initial={[]}
+          typeId={pickedListType}
           modes={{
             label: m.bulkModes,
             value: picker.topicMode,
@@ -1271,6 +1282,7 @@ export function QuestionBankScreen({
                 : m.tagDescPart(targetName(tagDraft, tagAt, lang))
           }
           initial={[...chosen]}
+          typeId={tagRow?.typeId}
           patterns={
             tagRow
               ? {
@@ -1278,7 +1290,7 @@ export function QuestionBankScreen({
                   initial: Object.fromEntries(
                     [...chosen].flatMap((topic) => {
                       // A 題型 hangs on the topic's EDB sub-topic (k-0569).
-                      const code = patternCodeOf(topic, derivedTags(tagDraft));
+                      const code = patternCodeOf(topic, derivedTags(tagDraft), tagScheme);
                       const name = code ? patternAt(tagDraft, tagAt, code).name : undefined;
                       return code && name ? [[code, name] as const] : [];
                     }),

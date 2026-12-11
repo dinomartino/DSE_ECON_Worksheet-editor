@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-begin-rekey"
+description = "Enables the vault_begin_rekey command without any pre-configured scope."
+commands.allow = ["vault_begin_rekey"]
+
+[[permission]]
+identifier = "deny-vault-begin-rekey"
+description = "Denies the vault_begin_rekey command without any pre-configured scope."
+commands.deny = ["vault_begin_rekey"]
