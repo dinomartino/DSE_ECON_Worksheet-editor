@@ -278,9 +278,8 @@ app checks GitHub Releases for updates. Send feedback opens a GitHub issue (or a
 your note filled in; nothing is sent until you submit it there, and it never carries the
 paper's content.
 
-**AI features run only when you click them, and they do send text.** In the builds on GitHub
-Releases (built from `main`) they are hidden for now; a `develop` build, or `npm run dev` from
-source, has them. Depending on what you set up in **Settings → AI**:
+**AI features run only when you click them, and they do send text.** Depending on what you
+set up in **Settings → AI**:
 
 - **Your own key** (Gemini, DeepSeek, Qwen, OpenRouter, OpenAI, Anthropic or a custom
   OpenAI-compatible endpoint): the text goes straight from the app to that provider, under
@@ -292,11 +291,12 @@ source, has them. Depending on what you set up in **Settings → AI**:
   Tokyo), which passes it to Google Gemini on Google's paid service, under which Google does
   not use it to improve its products. Questions you ask it to tag by topic, and your question
   studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the
-  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost),
-  never the text. This is a server of ours in between, and the text is readable there while it
-  is processed: it is not end-to-end encrypted. On dseconmentor.com it is open only to admin
-  accounts for now.
-- **Your AI app** (desktop, `develop` builds: "Let my AI app use Econ Studio"): the AI app you
+  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost)
+  and your credit balance and purchases, never the text. This is a server of ours in between,
+  and the text is readable there while it is processed: it is not end-to-end encrypted. New
+  accounts get free trial credits; more credits are bought on dseconmentor.com in your
+  browser, never inside this app. Mentor's privacy page on dseconmentor.com has the details.
+- **Your AI app** (desktop: "Let my AI app use Econ Studio"): the AI app you
   connect (Claude Desktop, Antigravity or Codex) can read and edit your papers while the switch
   is on, and sends what it reads to its own AI provider, under that app's terms.
 

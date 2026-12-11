@@ -213,10 +213,10 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Strict reference** — a picked question the studio writes close to on purpose (same concept, stem and option pattern, new scenario and figures) with no near-copy limit against it; off = a style only. `src/questionStudio/brief.ts:referenceMode`
 - **Style reference** — a real HKDSE question the studio adds by itself (3–5, none picked) so drafts read like DSE; never copied (the 30% limit holds). `src/questionStudio/references.ts:findReferences`
 - **Arm** — a way of writing the trial's briefs, to compare: key point alone, with real questions, or strict. `src/questionStudio/trialLog.ts:ARMS`
-- **Trial switch** — what shows the studio at all: on in a develop build, off in a release build
-  (the studio is not shipped until the trial passes), and a setting on the computer that
-  `?studio=trial` / `?studio=off` give once. `src/questionStudio/trial.ts:studioDefaultOn`
-  · `src/platform/buildChannel.ts:RELEASE_BUILD`
+- **Trial switch** — what shows the studio at all: on in every build since 1.0.0 (it was off in a
+  release build until then), and a setting on the computer that `?studio=trial` /
+  `?studio=off` give once. The trial kit's block in Settings → AI is for develop builds only.
+  `src/questionStudio/trial.ts:studioDefaultOn` · `src/questionStudio/trial.ts:trialKitAvailable`
 - **Write like this** (✦ 擬類似題目) — the button on a bank question that opens the studio with it
   as the example to write like. `src/components/studio/openStudio.ts:writeLikeThis`
 - **Brief** — everything sent to the provider for one writing request, built on the computer
