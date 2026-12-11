@@ -51,6 +51,7 @@ export const LONG_CHAT_MESSAGES = defineMessages({
     en: (n: number, labels: string) => (n === 0 ? 'No other real LQ on it found' : `Written like ${n} real LQ: ${labels}`),
     zh: (n: number, labels: string) => (n === 0 ? '找不到該課題的其他真實 LQ' : `參考了 ${n} 條真實 LQ：${labels}`),
   },
+  stepFindOwn: { en: (labels: string) => `and your own: ${labels}`, zh: (labels: string) => `另參考你的題目：${labels}` },
   stepWriteRun: { en: 'Writing the LQ and its marking scheme…', zh: '正在撰寫 LQ 及評卷參考…' },
   stepWriteDone: { en: 'Wrote the LQ and its marking scheme', zh: '已撰寫 LQ 及評卷參考' },
   ready: {
@@ -74,6 +75,11 @@ export const LONG_CHAT_MESSAGES = defineMessages({
   examplesHead: {
     en: (n: number, labels: string) => `Written like ${n} real LQ: ${labels}`,
     zh: (n: number, labels: string) => `參考了 ${n} 條真實 LQ：${labels}`,
+  },
+  examplesOwn: { en: (labels: string) => `Also like your own questions: ${labels}`, zh: (labels: string) => `亦參考了你的題目：${labels}` },
+  examplesOnlyOwn: {
+    en: (labels: string) => `No real LQ on this topic in the Past paper bank: written like your own questions: ${labels}`,
+    zh: (labels: string) => `歷屆試題庫中沒有這個課題的真實 LQ：參考了你的題目：${labels}`,
   },
   changedPick: { en: 'Press Try again to write it on this key point.', zh: '按「再試一次」以這個學習要點重新撰寫。' },
   notesHead: { en: 'Look at these before you accept it', zh: '接受前請先檢查' },

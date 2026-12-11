@@ -119,7 +119,11 @@ function stepWords(step: Step, m: M, l: L): string {
     case 'read':
       return m.stepRead(step.labels.join(', '));
     case 'refs':
-      if (step.long) return step.state === 'run' ? l.stepFindRun : l.stepFindDone(step.labels.length, step.labels.join(', '));
+      if (step.long) {
+        if (step.state === 'run') return l.stepFindRun;
+        const found = l.stepFindDone(step.labels.length, step.labels.join(', '));
+        return step.own?.length ? `${found} · ${l.stepFindOwn(step.own.join(', '))}` : found;
+      }
       return step.state === 'run' ? m.stepRefsRun : m.stepRefsDone(step.labels.length, step.labels.join(', '));
     case 'write':
       if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;

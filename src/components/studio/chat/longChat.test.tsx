@@ -5,6 +5,8 @@ import { aiErrorInfo } from '@/ai/errors';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
 import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES } from '@/lqDraft';
+import type { OwnPapers } from '@/lqDraft/examples';
+import type { BankRow } from '@/library/types';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { EXAMPLE } from '@/questionStudio/fixtures';
 import type { StructuredQuestion } from '@/model/types';
@@ -50,7 +52,7 @@ const DRAFT = (stem = 'Country A and Country B produce rice and cloth.') =>
     ],
   });
 
-function setup(replies: Array<string | ((req: CompletionRequest) => string)>) {
+function setup(replies: Array<string | ((req: CompletionRequest) => string)>, own: OwnPapers = { rows: async () => [], load: async () => null }) {
   const client = scriptedClient(replies);
   const loaded: string[] = [];
   setLongEnv({
@@ -64,7 +66,7 @@ function setup(replies: Array<string | ((req: CompletionRequest) => string)>) {
         return entry ? parseTopic(JSON.parse(pack[entry.file]), entry)!.items : undefined;
       },
     },
-    own: { rows: async () => [], load: async () => null },
+    own,
     corpus: async () => null,
   });
   const ws = createWorksheetFrom({ documentType: 'lqMock' });
@@ -390,7 +392,53 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
     // The teacher's turn and the reply list both.
     expect(chat().turns[0]).toMatchObject({ role: 'user', refs: ['My mock · Q9', EXAMPLE.label] });
     expect(lastAi().steps.find((s) => s.kind === 'read')).toMatchObject({ labels: ['My mock · Q9', EXAMPLE.label] });
-    expect(longDraft().examples).toContain(EXAMPLE.label);
+    // The MC reference is the teacher's, not a real LQ (k-0827 live run): named apart on the card.
+    expect(longDraft().examples).not.toContain(EXAMPLE.label);
+    expect(longDraft().own).toContain(EXAMPLE.label);
+  });
+
+  // Live run k-0827: "Written like 5 real LQ: Live run · Q3, Live run · Q4, HKDSE 2012 …" counted the
+  // teacher's own questions (and an MC reference) as real LQ. Real = the Past paper bank's; the rest is "your own".
+  it("the card and the reply count only the Past paper bank's LQ as real; the teacher's own questions and MC references are named apart", async () => {
+    const ownQ = { ...(bankLq().question as StructuredQuestion), id: 'own-q', tags: ['J.trade'] };
+    const ownDoc = { ...createWorksheetFrom({ documentType: 'lqMock' }), id: 'own-doc', name: 'Term test' };
+    ownDoc.questions = [ownQ];
+    const row = { docId: ownDoc.id, docTitle: 'Term test', docUpdatedAt: '2026-11-01T00:00:00Z', usedOn: '2026-11-01', docKind: 'paper', questionId: ownQ.id, rootId: ownQ.id, typeId: 'structured', marks: 8, tags: ['J.trade'], excerpt: { en: '', zh: '' }, searchText: '', hasDiagram: false, languages: ['en'], contentKey: ownQ.id } as unknown as BankRow;
+    setup([PICK, DRAFT()], { rows: async () => [row], load: async (id) => (id === ownDoc.id ? ownDoc : null) });
+    store().addLongReference(mineLq());
+    store().addReference(EXAMPLE);
+    await store().send('Gains from trade');
+    const real = longDraft().examples;
+    expect(real.length).toBeGreaterThan(0);
+    expect(real.every((label) => /DSE|CE/.test(label))).toBe(true);
+    expect(longDraft().own).toEqual(['My mock · Q9', 'Term test · Q1', EXAMPLE.label]);
+    const html = card();
+    expect(html).toContain(`data-long-examples="${real.length}"`);
+    expect(html).toContain(EN.examplesHead.en(real.length, real.join(', ')));
+    expect(html).toContain(EN.examplesOwn.en(['My mock · Q9', 'Term test · Q1', EXAMPLE.label].join(', ')));
+    expect(html).not.toMatch(/real LQ: [^<]*(My mock|Term test)/);
+    // The reply's find line: the bank's as real LQ, the teacher's own found apart.
+    const find = lastAi().steps.find((s) => s.kind === 'refs')!;
+    expect(find).toMatchObject({ labels: real, own: ['Term test · Q1'] });
+    expect(turns()).toContain(`${EN.stepFindDone.en(real.length, real.join(', '))} · ${EN.stepFindOwn.en('Term test · Q1')}`);
+  });
+
+  it("no real LQ on the topic but the teacher's own reference: the card names it as theirs, never as real LQ or as nothing found", async () => {
+    setup([JSON.stringify({ picks: [{ topic: 'money', reason: '', reasonZh: '' }] }), DRAFT()]);
+    store().addLongReference(mineLq());
+    await store().send('Money supply');
+    expect(longDraft().examples).toEqual([]);
+    expect(longDraft().own).toEqual(['My mock · Q9']);
+    const html = card();
+    expect(html).toContain('data-long-examples="0"');
+    expect(html).toContain(EN.examplesOnlyOwn.en('My mock · Q9'));
+    expect(html).not.toContain(EN.examplesNone.en);
+    expect(html).not.toContain('real LQ:');
+    // Saved and read back: kept; anything but labels dropped.
+    const saved = JSON.parse(JSON.stringify(chat()));
+    expect(readChat(saved)!.longDrafts![0].own).toEqual(['My mock · Q9']);
+    saved.longDrafts[0].own = [3, null];
+    expect(readChat(saved)!.longDrafts![0]).not.toHaveProperty('own');
   });
 
   it('an LQ from an MC reference alone, empty box: its topic, no pick request, and Try again sends it again', async () => {

@@ -16,6 +16,7 @@ const SAMPLES: Finding[] = [
   { id: 'shape.optionCount', params: { count: 3 } },
   { id: 'shape.optionEmpty', params: { side: 'en' } },
   { id: 'shape.optionsSame', params: { side: 'zh' } },
+  { id: 'shape.tableRagged', params: { side: 'en' } },
   { id: 'shape.keyRange' },
   { id: 'shape.statementEmpty', params: { side: 'en' } },
   { id: 'shape.statementCount', params: { count: 5 } },

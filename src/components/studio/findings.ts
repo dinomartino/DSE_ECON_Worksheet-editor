@@ -36,6 +36,8 @@ export function findingText(finding: Finding, m: FindingMessages): string {
       return m.shapeOptionEmpty(side());
     case 'shape.optionsSame':
       return m.shapeOptionsSame(side());
+    case 'shape.tableRagged':
+      return m.shapeTableRagged(side());
     case 'shape.keyRange':
       return m.shapeKeyRange;
     case 'shape.statementEmpty':
@@ -113,7 +115,7 @@ export function findingText(finding: Finding, m: FindingMessages): string {
 
 /** Every code `findingText` knows, for the test that holds the engine to it. */
 export const KNOWN_FINDINGS: readonly string[] = [
-  'shape.stemEmpty', 'shape.optionCount', 'shape.optionEmpty', 'shape.optionsSame', 'shape.keyRange', 'shape.statementEmpty',
+  'shape.stemEmpty', 'shape.optionCount', 'shape.optionEmpty', 'shape.optionsSame', 'shape.tableRagged', 'shape.keyRange', 'shape.statementEmpty',
   'shape.statementCount', 'shape.notCombination', 'shape.narrates', 'shape.figureFailed', 'shape.figuresSame', 'shape.figureSet', 'shape.referenceForm', 'key.differs', 'key.ambiguous', 'key.edited', 'key.areaClaim', 'check.edited', 'topic.off', 'topic.notChecked', 'numbers.differ', 'terms.note', 'syllabus.limited',
   'lint.keyLongest', 'lint.uneven', 'lint.allNone', 'lint.negativeStem', 'lint.shapeAsked', 'lint.keySpread', 'copy.close', 'copy.wordsOnly', 'copy.reference',
   'run.fewer', 'run.stopped', 'run.keyNotChecked', 'run.referenceShape', 'run.figureNotRedrawn',

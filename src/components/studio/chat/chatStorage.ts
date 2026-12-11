@@ -110,12 +110,18 @@ function isLongDraft(x: unknown): x is LongChatDraft {
   );
 }
 
+/** A draft's own-question labels (k-0827 live run): strings only, absent when none. */
+const ownOf = (own: unknown): { own?: string[] } => {
+  const labels = Array.isArray(own) ? own.filter(isStr) : [];
+  return labels.length ? { own: labels } : {};
+};
+
 const isLongRef = (x: unknown): x is LongRef => isObj(x) && x.who === 'you' && isObj(x.example) && isStr(x.example.id) && isStr(x.example.label) && isObj(x.example.question);
 
 /** The long-question parts of a chat (k-0827), each list only when it holds something valid. */
 function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longDrafts'> {
   const refs = Array.isArray(x.longRefs) ? x.longRefs.filter(isLongRef) : [];
-  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, topic, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}), ...(isLqTag(topic) ? { topic } : {}) })) : [];
+  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, topic, own, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}), ...(isLqTag(topic) ? { topic } : {}), ...ownOf(own) })) : [];
   return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 

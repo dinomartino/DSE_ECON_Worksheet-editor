@@ -321,6 +321,22 @@ const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&
 type Frame = { level: Level; value: number | '' | 'sub' | 'sup' | true };
 interface Out { ch: string; fmt: Fmt; blank?: true }
 
+/**
+ * A blank a model wrote as spaces (k-0827 live run: "the product is            ."): four or more
+ * spaces in a row (no-break ones and `&nbsp;` too) are read as the `<blank/>` it meant, so the
+ * blank stays on the paper instead of collapsing (and in 中文 is not tidied away). For the
+ * engines that write new wording (Rewrite, Improve wording); translate counts its blanks as sent.
+ */
+export const spacesAsBlanks = (wire: string): string =>
+  wire.replace(/(?:[ \u00a0]|&nbsp;){4,}/g, (_run, at: number, all: string) => {
+    // The run held the word gap too: English keeps a space between a word and the blank, 中文 none.
+    const before = all[at - 1];
+    const after = all[at + _run.length];
+    const lead = before && /[\p{L}\p{N}>]/u.test(before) && !isCjk(before) ? ' ' : '';
+    const trail = after && /[\p{L}\p{N}<]/u.test(after) && !isCjk(after) ? ' ' : '';
+    return `${lead}<blank/>${trail}`;
+  });
+
 /** The model's text back to runs. Lenient on tag spelling, strict on balance. */
 export function decodeWire(
   wire: string,

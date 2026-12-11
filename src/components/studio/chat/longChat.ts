@@ -76,6 +76,7 @@ const tagsOf = (ref: LongRef): string[] => [...(ref.example.question.tags ?? [])
 
 /** The teacher's MC references (u-hojd: mixed references): they go with an LQ request too. */
 const mcRefsOf = (chat: Chat): ChatRef[] => chat.refs.filter((r) => r.who === 'you');
+const labelsFrom = (examples: readonly LqExample[], from: LqExample['from']): string[] => examples.filter((e) => e.from === from).map((e) => e.label);
 
 export function longActions(ctx: LongContext): LongActions {
   /** The real long questions each draft was last written with (this session only: Try again reuses them). */
@@ -164,7 +165,8 @@ export function longActions(ctx: LongContext): LongActions {
       if (signal.aborted) return stopped(chatId, turnId);
       const chosen = found.slice(0, Math.max(0, MAX_LONG_EXAMPLES - mine.length));
       examples = [...mine, ...chosen];
-      ctx.setStep(chatId, turnId, { kind: 'refs', state: 'done', labels: chosen.map((e) => e.label), long: true });
+      const foundOwn = labelsFrom(chosen, 'mine');
+      ctx.setStep(chatId, turnId, { kind: 'refs', state: 'done', labels: labelsFrom(chosen, 'bank'), long: true, ...(foundOwn.length ? { own: foundOwn } : {}) });
     }
 
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
@@ -187,7 +189,10 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
-    const labels = [...examples.map((e) => e.label), ...mcRefs.map((r) => r.source.label)];
+    // Real = the Past paper bank's; the teacher's own LQ and MC references are named apart (k-0827 live run).
+    const labels = labelsFrom(examples, 'bank');
+    const ownLabels = [...labelsFrom(examples, 'mine'), ...mcRefs.map((r) => r.source.label)];
+    const own = ownLabels.length ? { own: ownLabels } : {};
     if (target) {
       examplesOf.set(target.id, examples);
       mcOf.set(target.id, mcRefs);
@@ -197,11 +202,12 @@ export function longActions(ctx: LongContext): LongActions {
         ...c,
         longDrafts: (c.longDrafts ?? []).map((d) => {
           if (d.id !== target.id) return d;
-          const { pickChanged: _was, ...rest } = d;
+          const { pickChanged: _was, own: _own, ...rest } = d;
           void _was;
+          void _own;
           const older = [...d.older, d.draft];
           version = older.length + 1;
-          return { ...rest, draft: out.draft, older, notes: out.notes, ...(topic ? { topic } : {}), keyPoints, examples: labels, state: 'open' };
+          return { ...rest, draft: out.draft, older, notes: out.notes, ...(topic ? { topic } : {}), keyPoints, examples: labels, ...own, state: 'open' };
         }),
       }));
       ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [target.id] }));
@@ -215,7 +221,7 @@ export function longActions(ctx: LongContext): LongActions {
     let no = 0;
     ctx.edit(chatId, (c) => {
       no = nextDraftNo(c);
-      const made: LongChatDraft = { id, no, text: asked, draft: out.draft, older: [], notes: out.notes, ...(topic ? { topic } : {}), keyPoints, ...(marks ? { marks } : {}), ...(parts ? { parts } : {}), sides, examples: labels, state: 'open', turnId };
+      const made: LongChatDraft = { id, no, text: asked, draft: out.draft, older: [], notes: out.notes, ...(topic ? { topic } : {}), keyPoints, ...(marks ? { marks } : {}), ...(parts ? { parts } : {}), sides, examples: labels, ...own, state: 'open', turnId };
       return { ...c, lastText: text, longDrafts: [...(c.longDrafts ?? []), made] };
     });
     ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [id] }));

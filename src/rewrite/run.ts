@@ -7,7 +7,7 @@ import type { BiText, RichText } from '@/model/types';
 import { numbersMoved, orderMoved } from '@/polish/guard';
 import { tidyRuns } from '@/polish/run';
 import { isActionableTerm } from '@/translate/termCheck';
-import { decodeWire } from '@/translate/wire';
+import { decodeWire, spacesAsBlanks } from '@/translate/wire';
 import { buildRequest, codecKey, glossaryLines, parseRewriteReply, type Codecs, type RawRewriteReply } from './prompt';
 import type { RewriteChange, RewriteDeps, RewriteField, RewriteProposal, RewriteQuestion, RewriteRequest, RewriteResult, RewriteWarning } from './types';
 
@@ -32,7 +32,7 @@ function decodeSide(raw: string, field: RewriteField, side: Side, codecs: Codecs
   // A label the paper prints is dropped, unless the teacher's own text starts that way.
   const text = STRIP[field.kind].test(plain(field.text[side])) ? raw.trim() : raw.trim().replace(STRIP[field.kind], '');
   if (!text) return null;
-  const decoded = decodeWire(text, codec, side, field.kind === 'key' ? (field.slotKind ?? 'answer') : field.kind);
+  const decoded = decodeWire(spacesAsBlanks(text), codec, side, field.kind === 'key' ? (field.slotKind ?? 'answer') : field.kind);
   if (!decoded.ok) return null;
   return normalizeRuns(tidyRuns(decoded.runs, side));
 }

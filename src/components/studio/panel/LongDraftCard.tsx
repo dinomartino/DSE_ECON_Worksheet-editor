@@ -123,7 +123,10 @@ export function LongDraftCard({
             {scheme ? m.hideScheme : `${m.showScheme} ▸`}
           </button>
         )}
-        <p data-long-examples={draft.examples.length}>{draft.examples.length ? m.examplesHead(draft.examples.length, draft.examples.join(', ')) : m.examplesNone}</p>
+        <p data-long-examples={draft.examples.length}>
+          {draft.examples.length ? m.examplesHead(draft.examples.length, draft.examples.join(', ')) : draft.own?.length ? m.examplesOnlyOwn(draft.own.join(', ')) : m.examplesNone}
+        </p>
+        {draft.examples.length > 0 && draft.own?.length ? <p data-long-own={draft.own.length}>{m.examplesOwn(draft.own.join(', '))}</p> : null}
         <p className="text-ink-subtle">{m.aiMade}</p>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
           {draft.state === 'rejected' ? (

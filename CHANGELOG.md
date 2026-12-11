@@ -641,6 +641,16 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **A table in an AI-written MC keeps its headings over the right columns.** When the table's top-left corner was
+  empty, the headings could move one column to the left; now the corner stays empty. If a table still comes back
+  with rows of different lengths, the draft's checks show it as a problem instead of "No problems found".
+  <!-- zh: **AI 擬寫的 MC 表格，標題對準正確的欄。** 表格左上角留空時，標題曾會向左移一欄；現在左上角保持空白。若表格各行的格數仍然不同，初稿的檢查會把它列為問題，不再顯示「沒有發現問題」。 -->
+- **A blank the AI writes stays on the paper.** **Rewrite** and **Improve wording** could turn a blank to fill in
+  ("The demand for the product is ______.") into spaces, so the paper printed "is ."; now it stays a blank line.
+  <!-- zh: **AI 寫的填充空位會保留在試卷上。** **改寫** 及 **改善字眼** 曾把填充空位（「該產品的需求是______。」）變成空格，令試卷印出「是。」；現在會保留為填充橫線。 -->
+- **An LQ draft no longer calls your own questions "real LQ".** Its card now lists the Past paper bank's real
+  questions apart from your own questions and MC references it followed.
+  <!-- zh: **LQ 初稿不再把你自己的題目稱為「真實 LQ」。** 卡片會把歷屆試題庫的真實題目，與它參考的你自己的題目及 MC 參考題分開列出。 -->
 - **A drafted LQ is the size you want, not always three parts and 8 to 10 marks.** With **Marks** on **Any**, an LQ
   drafted in the **✦ Write** chat now follows the size of the LQs you picked as references: short 2- or 3-mark
   questions with no parts give a short question with no parts. With no references, the AI picks a size that fits

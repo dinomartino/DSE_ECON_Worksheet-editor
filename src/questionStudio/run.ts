@@ -102,6 +102,7 @@ function problemOf(findings: readonly Finding[]): string {
     if (f.id === 'shape.optionCount') return `It has ${f.params?.count} options; it needs exactly 4.`;
     if (f.id === 'shape.keyRange') return '"answer" must be 0, 1, 2 or 3.';
     if (f.id === 'shape.optionsSame') return 'Two options say the same thing.';
+    if (f.id === 'shape.tableRagged') return 'Its table has rows with different numbers of cells. Give every line the same number of cells; an empty top-left corner is an empty first cell (start the heading line with " | ").';
     if (f.id === 'shape.notCombination') return 'Its options do not combine its statements as "(1) and (2) only" does.';
     if (f.id === 'shape.statementCount') return 'A combination item has two to four statements.';
     if (f.id === 'shape.narrates')

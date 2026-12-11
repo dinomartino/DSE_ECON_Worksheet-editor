@@ -69,8 +69,13 @@ export interface LongChatDraft {
   /** The number of parts asked for; absent = Any. */
   parts?: number;
   sides: Side[];
-  /** The real long questions it was written like (their labels). */
+  /**
+   * The real long questions it was written like (their labels): the Past paper bank's only since
+   * the k-0827 live run. A draft saved before that may list the teacher's own here too.
+   */
   examples: string[];
+  /** The teacher's own questions it was written like: their LQ (picked or found) and MC references (k-0827 live run). */
+  own?: string[];
   /** The teacher changed the key point since: Try again finds real LQ on it again. */
   pickChanged?: true;
   state: DraftState;
@@ -91,7 +96,7 @@ export type Step =
   | { kind: 'read'; state: StepState; labels: string[] }
   | { kind: 'pick'; state: StepState; picks: KeyPick[]; by: 'ai' | 'you' | 'computer' | 'draft' }
   /** `long`: real long questions found for an LQ (k-0827); absent = MC, as before. */
-  | { kind: 'refs'; state: StepState; labels: string[]; long?: true }
+  | { kind: 'refs'; state: StepState; labels: string[]; long?: true; /** An LQ find's own-paper questions, apart from the real `labels`. */ own?: string[] }
   /** `long`: an LQ and its marking scheme (k-0827). */
   | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true }
   | { kind: 'check'; state: StepState }

@@ -28,10 +28,19 @@ type Segment = { kind: 'text'; lines: Line[] } | { kind: 'table'; rows: string[]
 /** A markdown rule row: "|---|:---:|". */
 const RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
-/** The cells of a table line, or null when the line is not one (fewer than two cells). */
+/**
+ * The cells of a table line, or null when the line is not one (fewer than two cells). Pipes at
+ * both ends are Markdown's edges; a pipe at the start alone is an empty first cell, the way an
+ * example's empty corner is shown to the model (" | Laptops | Printers", `source.ts:tableLines`;
+ * k-0827 live run: reading it as an edge moved every heading one column left). A pipe at the end
+ * alone is dropped.
+ */
 export function cellsOf(line: string): string[] | null {
   if (!line.includes('|')) return null;
-  const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+  const trimmed = line.trim();
+  const edges = trimmed.length > 1 && trimmed.startsWith('|') && trimmed.endsWith('|');
+  const inner = edges ? trimmed.slice(1, -1) : trimmed.replace(/\|$/, '');
+  const cells = inner.split('|').map((cell) => cell.trim());
   return cells.length >= 2 && cells.some(Boolean) ? cells : null;
 }
 
@@ -88,6 +97,15 @@ function trimLines(lines: Line[]): Line[] {
 }
 
 const shapeOf = (segments: readonly Segment[]) => segments.map((s) => s.kind).join(',');
+
+/**
+ * Whether one side's stem holds a table whose rows have different numbers of cells: a heading
+ * or a cell went missing, so the rest sit under the wrong columns (k-0827 live run). The
+ * examples' tables are always whole (`source.ts:tableLines` fills merged cells), so a model's
+ * table should be too.
+ */
+export const raggedStemTable = (text: string): boolean =>
+  segmentsOf(text).some((s) => s.kind === 'table' && new Set(s.rows.map((row) => row.length)).size > 1);
 
 /** Whether a stem holds a table the paper can draw (on either side). */
 export const hasStemTable = (stem: BiDraft): boolean => (['en', 'zh'] as const).some((side) => segmentsOf(stem[side]).some((s) => s.kind === 'table'));

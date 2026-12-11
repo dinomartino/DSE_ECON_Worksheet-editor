@@ -222,6 +222,25 @@ describe('reading the reply', () => {
     expect(result.proposal.termFixes).toEqual([{ from: '供給', to: '供應' }, { from: '供給', to: '供應' }]);
   });
 
+  // Live run k-0827: Reword wrote "The demand for the product is            ." with plain spaces for
+  // the blank; the page collapsed them to "is .". Four or more spaces in a row are the blank the AI meant.
+  it('a blank the AI wrote as a run of spaces comes back as a blank on the paper, in English and 中文', () => {
+    const ws = paperOf({ ...DEMAND, stem: ['A firm raises its price and its total revenue falls. Its demand is', '某廠商提高價格，總收益下降。其需求'] });
+    const result = read(ws, reply([{ id: 'stem1', en: 'Suppose a firm raises its price and its total revenue falls. Its demand is            .', zh: '假設某廠商提高價格，總收益下降。其需求是        。' }]), REWORD);
+    expect(result.kind).toBe('proposal');
+    if (result.kind !== 'proposal') return;
+    const [stem] = result.proposal.changes;
+    for (const side of ['en', 'zh'] as const) {
+      const blank = stem.after[side].find((r) => r.underline && /^ {4,}$/.test(r.text));
+      expect(blank, side).toBeDefined();
+      expect(stem.after[side].map((r) => (r === blank ? '_' : r.text)).join('')).toBe(side === 'en' ? 'Suppose a firm raises its price and its total revenue falls. Its demand is _.' : '假設某廠商提高價格，總收益下降。其需求是_。');
+    }
+    // One or two spaces stay what they are.
+    const spaced = read(ws, reply([{ id: 'stem1', en: 'Its demand is  elastic.' }]), REWORD);
+    if (spaced.kind !== 'proposal') throw new Error('no proposal');
+    expect(spaced.proposal.changes[0].after.en.some((r) => r.underline)).toBe(false);
+  });
+
   it('reads a reply that changes nothing as unchanged', () => {
     const ws = paperOf(DEMAND);
     const result = read(ws, reply([{ id: 'A', en: 'Its quantity demanded falls.', zh: '其需求量下降。' }, { id: 'zz', en: 'Unknown.' }]));

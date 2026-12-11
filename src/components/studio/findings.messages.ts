@@ -19,6 +19,10 @@ export const STUDIO_FINDING_MESSAGES = defineMessages({
   shapeStemEmpty: { en: (side: string) => `The question text is missing in ${side}.`, zh: (side: string) => `題幹缺少${side}版本。` },
   shapeOptionCount: { en: (count: number) => `It has ${count} options; a question needs 4.`, zh: (count: number) => `共有 ${count} 個選項，必須有 4 個。` },
   shapeOptionEmpty: { en: (side: string) => `An option is empty in ${side}.`, zh: (side: string) => `有選項的${side}版本是空白的。` },
+  shapeTableRagged: {
+    en: (side: string) => `The table in ${side} has rows with different numbers of cells: its headings may sit over the wrong columns.`,
+    zh: (side: string) => `${side}表格各行的格數不同：標題可能對錯欄位。`,
+  },
   shapeOptionsSame: { en: (side: string) => `Two options say the same thing in ${side}.`, zh: (side: string) => `有兩個選項的${side}內容相同。` },
   shapeKeyRange: { en: 'The key is not one of the four options.', zh: '答案不是四個選項之一。' },
   shapeStatementEmpty: { en: (side: string) => `A statement is empty in ${side}.`, zh: (side: string) => `有陳述的${side}版本是空白的。` },
