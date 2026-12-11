@@ -5,10 +5,27 @@ import { createVaultApi, type ConfirmStart } from '@/encryptedCloud/api';
 import { fakeVaultServer } from '@/encryptedCloud/fakeVaultServer';
 import type { NetFetch, NetRequest } from '@/encryptedCloud/net';
 import { checkVault, type CloudDeps } from '@/encryptedCloud/controller';
-import { confirmOnWebsite, createVault, unlockVault } from '@/encryptedCloud/setup';
+import {
+  changeKey,
+  changePassword,
+  checkRecords,
+  checkRemember,
+  forgotPassword,
+  newBackupCode,
+  overview,
+  rememberDue,
+  removeComputer,
+  startOver,
+  unlockAgain,
+  type CloudOverview,
+  type ManageDeps,
+  type RememberStore,
+  type VaultMemo,
+} from '@/encryptedCloud/manage';
+import { confirmOnWebsite, createVault, unlockVault, unlockVaultByCode } from '@/encryptedCloud/setup';
 import { encryptedCloudSource, type EncryptedCloudSource } from '@/encryptedCloud/source';
-import { memoryStateStore } from '@/encryptedCloud/state';
-import { memoryShelf, tsVaultCore, type KeptVault } from '@/encryptedCloud/tsCore';
+import { memoryStateStore, type KeptState, type VaultStateStore } from '@/encryptedCloud/state';
+import { memoryShelf, tsVaultCore, type KeptVault, type KeyShelf } from '@/encryptedCloud/tsCore';
 import { documentKey } from '@/sync/keys';
 import { MemoryCloud } from '@/sync/memorySource';
 import { computer, edit, library, paper, titles } from '@/sync/testKit';
@@ -54,7 +71,7 @@ function say(line: string): void {
   writeFileSync(LOG, `${stamped}\n`, { flag: 'a' });
 }
 
-type Tokens = Partial<Record<'A' | 'B', string>>;
+type Tokens = Partial<Record<'A' | 'B' | 'C', string>>;
 const readTokens = (): Tokens => (existsSync(TOKENS) ? JSON.parse(readFileSync(TOKENS, 'utf8')) : {});
 function saveTokens(t: Tokens): void {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
@@ -66,43 +83,48 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // ── Stage link ────────────────────────────────────────────────────────────
 
+/** Vault-scope link sign-ins for the computers that have no token yet; the teacher taps Allow once for each. */
+async function linkSignIns(names: readonly ('A' | 'B' | 'C')[]): Promise<Tokens> {
+  const relay = createMentorRelay({ relayBase: `${API}/ai` });
+  const signal = new AbortController().signal;
+  const tokens = readTokens();
+  const wanted = names.filter((n) => !tokens[n]);
+  const starts = await Promise.all(
+    wanted.map(async (name) => {
+      const start = await relay.startLink(
+        { platform: 'desktop', deviceLabel: `Econ Studio live test ${name}`, appVersion: pkg.version, scopes: ['vault'] },
+        signal,
+      );
+      say(`LINK ${name} code ${start.code} → ${start.verifyUrl}`);
+      return { name, start };
+    }),
+  );
+  await Promise.all(
+    starts.map(async ({ name, start }) => {
+      while (Date.now() < start.expiresAt) {
+        await sleep(start.intervalMs);
+        const poll = await relay.pollLink(start.pollToken, signal);
+        if (poll.status === 'pending') {
+          if (poll.retryAfterMs) await sleep(poll.retryAfterMs);
+          continue;
+        }
+        if (poll.status === 'approved') {
+          saveTokens({ ...readTokens(), [name]: poll.token });
+          say(`LINK ${name} approved`);
+        } else {
+          say(`LINK ${name} ${poll.status}`);
+        }
+        return;
+      }
+      say(`LINK ${name} expired`);
+    }),
+  );
+  return readTokens();
+}
+
 describe.skipIf(STAGE !== 'link')('Encrypted cloud live: link sign-ins (k-0857)', () => {
   it('signs computers A and B in with the vault scope', async () => {
-    const relay = createMentorRelay({ relayBase: `${API}/ai` });
-    const signal = new AbortController().signal;
-    const tokens = readTokens();
-    const wanted = (['A', 'B'] as const).filter((n) => !tokens[n]);
-    const starts = await Promise.all(
-      wanted.map(async (name) => {
-        const start = await relay.startLink(
-          { platform: 'desktop', deviceLabel: `Econ Studio live test ${name}`, appVersion: pkg.version, scopes: ['vault'] },
-          signal,
-        );
-        say(`LINK ${name} code ${start.code} → ${start.verifyUrl}`);
-        return { name, start };
-      }),
-    );
-    await Promise.all(
-      starts.map(async ({ name, start }) => {
-        while (Date.now() < start.expiresAt) {
-          await sleep(start.intervalMs);
-          const poll = await relay.pollLink(start.pollToken, signal);
-          if (poll.status === 'pending') {
-            if (poll.retryAfterMs) await sleep(poll.retryAfterMs);
-            continue;
-          }
-          if (poll.status === 'approved') {
-            saveTokens({ ...readTokens(), [name]: poll.token });
-            say(`LINK ${name} approved`);
-          } else {
-            say(`LINK ${name} ${poll.status}`);
-          }
-          return;
-        }
-        say(`LINK ${name} expired`);
-      }),
-    );
-    const done = readTokens();
+    const done = await linkSignIns(['A', 'B']);
     expect(Boolean(done.A && done.B)).toBe(true);
   }, 20 * 60_000);
 });
@@ -400,4 +422,451 @@ describe.skipIf(STAGE !== 'run' && STAGE !== 'dry')(`Encrypted cloud ${STAGE ===
       for (const t of transports) await t.close();
     }
   }, 40 * 60_000);
+});
+
+// ── Phase 5 (k-0858): computers, passwords, backup code, full key change, start over ────────────
+
+/**
+ * Encrypted cloud phase 5, live (k-0858, PLAN § 4 / § 8 row 5; esv1 § 11) on the vault the k-0857 run
+ * left, whose key for A is in `vault.json`. Skipped unless `K0858_LIVE` names a stage:
+ *
+ *   K0858_LIVE=link   a vault-scope sign-in for computer C (A and B kept theirs): one Allow on the website.
+ *                     The run stage asks for it itself when C has none.
+ *   K0858_LIVE=dry    the whole run against the fake Mentor, no browser and no website.
+ *   K0858_LIVE=run    computers A (holds the key), B (joins by password) and C (joins by the backup code):
+ *                     computers list, backup code (type-back), change password, the 30-day check, forgot
+ *                     password (C's new password after the code: website confirmation 1), a full key change
+ *                     after a leak (confirmation 2) with B moving over by password and C by the new code,
+ *                     remove C, then Start over (confirmation 3).
+ *                     The rehearsal also stops itself after two steps (`K0858_DRY_STOPS`) and resumes from the record.
+ *
+ * Every step is written to `phase5.json` (mode 600, beside the tokens) as it finishes, with the passwords
+ * (all chosen before the first step), the backup codes and each computer's key as the core keeps it, so a
+ * stopped run resumes at the step it stopped in and never asks for a confirmation a finished step used.
+ * Codes are made only when the step that needs one starts. Reseal (Mentor docs/VAULT.md § 13) is not here:
+ * simulating a lost VAULT_SEAL_KEY needs Mentor's secret or its database, so it stays with the fake (manage.test.ts).
+ */
+
+const STAGE5 = process.env.K0858_LIVE ?? '';
+const PHASE5_FILE = `${DIR}/phase5.json`;
+const DAY = 24 * 60 * 60 * 1000;
+
+type Name = 'A' | 'B' | 'C';
+interface Phase5 {
+  /** The vault this record belongs to: a record for another vault is never resumed. */
+  vaultId: string;
+  startGeneration: number;
+  tag: string;
+  passwords: { start: string; changed: string; forgot: string; rekeyed: string };
+  /** The backup code printed on A, then the one the key change made. */
+  code: string | null;
+  rekeyCode: string | null;
+  kept: Partial<Record<Name, KeptVault | null>>;
+  /** Each computer's index state (§ 8.5), as the app keeps it on disk: without it a resumed computer is a new one. */
+  state: Partial<Record<Name, KeptState | null>>;
+  memo: Partial<Record<Name, Record<string, VaultMemo>>>;
+  devices: Partial<Record<Name, string>>;
+  done: string[];
+}
+
+describe.skipIf(STAGE5 !== 'link')('Encrypted cloud live: sign-in for computer C (k-0858)', () => {
+  it('signs computer C in with the vault scope', async () => {
+    const done = await linkSignIns(['A', 'B', 'C']);
+    expect(Boolean(done.A && done.B && done.C)).toBe(true);
+  }, 20 * 60_000);
+});
+
+describe.skipIf(STAGE5 !== 'run' && STAGE5 !== 'dry')(`Encrypted cloud phase 5 ${STAGE5 === 'dry' ? 'rehearsal (fake Mentor)' : 'live'} (k-0858)`, () => {
+  it('runs the phase 5 checks', async () => {
+    const dry = STAGE5 === 'dry';
+    const server = dry ? fakeVaultServer() : null;
+    const api = server?.api ?? API;
+    let tokens: Tokens = dry ? { A: 'token-A', B: 'token-B', C: 'token-C' } : readTokens();
+    // C needs its own sign-in: removing C revokes every sign-in it used (Mentor ops.ts removeDevice), so it can't borrow B's.
+    if (!dry && tokens.A && tokens.B && !tokens.C) tokens = await linkSignIns(['C']);
+    if (!tokens.A || !tokens.B || !tokens.C) throw new Error('No sign-in for every computer: run K0857_LIVE=link (A, B) or K0858_LIVE=link (C).');
+    const showCode = (start: ConfirmStart) => say(`CONFIRM ${start.code} → ${start.url} (until ${start.expiresAt})`);
+    const newPassword = (role: string) => `p5-${role}-${crypto.randomUUID()}-經濟`;
+
+    // A's key: the k-0857 run's (or, in the rehearsal, a vault made on the fake at once).
+    let start: { password: string; kept: KeptVault };
+    if (dry) {
+      const core = tsVaultCore();
+      const vaultApi = createVaultApi({ api, token: async () => tokens.A!, core, send: server!.fetchFor(tokens.A!) });
+      const setup = { api: vaultApi, core, state: memoryStateStore() };
+      const ok = await confirmOnWebsite(setup, 'create', () => {});
+      if (ok.status !== 'approved') throw new Error('fake create not approved');
+      const password = newPassword('start');
+      expect((await createVault(setup, { password, deviceName: 'Live test A', confirm: ok.token })).status).toBe('created');
+      start = { password, kept: core.held()! };
+    } else {
+      if (!existsSync(VAULT_FILE)) throw new Error('No vault.json: run the k-0857 stage first.');
+      start = JSON.parse(readFileSync(VAULT_FILE, 'utf8')) as Saved;
+    }
+
+    // The record of this run, written at every step (never in the rehearsal).
+    const fresh = (): Phase5 => ({
+      vaultId: start.kept.vaultId,
+      startGeneration: start.kept.generation,
+      tag: Date.now().toString(36),
+      passwords: { start: start.password, changed: newPassword('changed'), forgot: newPassword('forgot'), rekeyed: newPassword('rekeyed') },
+      code: null,
+      rekeyCode: null,
+      kept: { A: start.kept },
+      state: {},
+      memo: {},
+      devices: { A: start.kept.deviceId },
+      done: [],
+    });
+    let run: Phase5 = !dry && existsSync(PHASE5_FILE) ? JSON.parse(readFileSync(PHASE5_FILE, 'utf8')) : fresh();
+    if (run.vaultId !== start.kept.vaultId) throw new Error(`phase5.json is for vault ${run.vaultId}, vault.json for ${start.kept.vaultId}: move one aside.`);
+    const save = () => {
+      if (dry) return;
+      mkdirSync(DIR, { recursive: true, mode: 0o700 });
+      writeFileSync(PHASE5_FILE, JSON.stringify(run, null, 1), { mode: 0o600 });
+      chmodSync(PHASE5_FILE, 0o600);
+    };
+    save();
+    say(`P5 ${run.done.length ? `resumes after: ${run.done.join(', ')}` : 'starts'} (vault ${run.vaultId}, tag ${run.tag})`);
+    class Stopped extends Error {}
+    let confirmations = 0;
+
+    /** One sitting: fresh computers (their keys and index states from the record), every step not yet done. */
+    async function pass(stopAfter: string | null): Promise<void> {
+      const P = run.passwords;
+      const logs: Record<Name, string[]> = { A: [], B: [], C: [] };
+      const transports: { close(): Promise<void> }[] = [];
+      // Each computer: its own Chrome page (CORS as the app), its key on the run record, its own sync.
+      async function computerFor(name: Name) {
+        let send: NetFetch;
+        if (server) send = server.fetchFor(tokens[name]!);
+        else {
+          const t = await browserTransport(name === 'B' ? 'http://localhost:3000' : 'http://tauri.localhost');
+          transports.push(t);
+          send = t.send;
+        }
+        const shelf: KeyShelf = {
+          get: () => run.kept[name] ?? null,
+          set: (kept) => {
+            run.kept[name] = kept;
+            save();
+          },
+        };
+        const remember: RememberStore = {
+          load: (vaultId) => run.memo[name]?.[vaultId] ?? { checkedAt: null, off: false, rekey: null },
+          save: (vaultId, memo) => {
+            run.memo[name] = { ...(run.memo[name] ?? {}), [vaultId]: memo };
+            save();
+          },
+        };
+        const state: VaultStateStore = {
+          load: async () => structuredClone(run.state[name] ?? null),
+          save: async (next) => {
+            run.state[name] = structuredClone(next);
+            save();
+          },
+          clear: async () => {
+            run.state[name] = null;
+            save();
+          },
+        };
+        const core = tsVaultCore({ shelf });
+        const vaultApi = createVaultApi({ api, token: async () => tokens[name]!, core, send: cutDoor(send, logs[name]) });
+        const deviceName = () => `P5 ${name}`;
+        const setup = { api: vaultApi, core, state };
+        // Made on first use, once this computer holds a key (as the app makes its source after setup).
+        let made: { source: EncryptedCloudSource; kit: ReturnType<typeof computer> } | null = null;
+        const live = () => {
+          if (!made) {
+            const source = encryptedCloudSource({ api: vaultApi, core, state, base: { clear: async () => {} }, deviceName });
+            made = { source, kit: computer(new MemoryCloud(), name, undefined, () => source) };
+          }
+          return made;
+        };
+        const deps: ManageDeps = {
+          api: vaultApi,
+          core,
+          source: () => live().source,
+          hold: (work) => work(),
+          confirm: async (action) => {
+            confirmations += 1;
+            const out = await confirmOnWebsite(setup, action, showCode, { timeoutMs: 15 * 60_000 });
+            say(`${name} ${action} confirmation: ${out.status}`);
+            return out.status === 'approved' ? out.token : null;
+          },
+          remember,
+          deviceName,
+        };
+        return { name, core, api: vaultApi, setup, deps, kit: () => live().kit, cloud: { core, api: vaultApi, deviceName } as CloudDeps };
+      }
+
+      async function step(id: string, work: () => Promise<void>) {
+        if (run.done.includes(id)) return say(`P5 · ${id}: done in an earlier run`);
+        say(`P5 ▶ ${id}`);
+        await work();
+        run.done.push(id);
+        save();
+        say(`P5 ✓ ${id}`);
+        if (id === stopAfter) throw new Stopped(id);
+      }
+      const rows = (o: CloudOverview) =>
+        o.computers.map((c) => `${c.name ?? '?'}${c.thisComputer ? ' (here)' : ''}${c.removed ? ' removed' : ''}${c.moved === null ? '' : c.moved ? ' moved' : ' not moved'}`).join(', ');
+      const titlesOf = async (c: Awaited<ReturnType<typeof computerFor>>) => (await titles(c.kit())).live;
+
+      try {
+        const A = await computerFor('A');
+        const B = await computerFor('B');
+        const C = await computerFor('C');
+        expect(await checkVault(A.cloud)).toBe('exists');
+        const atStart = await A.api.getVault();
+        say(`P5 vault: generation ${atStart.generation}, ${atStart.devices.filter((d) => !d.removed).length} computers, code ${atStart.hasCode}`);
+        if (run.done.length === 0) expect(atStart.generation).toBe(run.startGeneration);
+        const before = run.devices.A;
+        await A.kit().sync();
+        // The k-0857 run kept A's key but not its index state, so A's first sync carries on as a new computer
+        // (source.ts, `index_foreign_writer` → a new device id); the old row stays in the list, never moving.
+        // A resumed run has the index state on the record, so A stays the computer it was.
+        const idA = (await A.core.status()).deviceId ?? undefined;
+        if (run.done.length > 0) expect(idA).toBe(before);
+        run.devices.A = idA;
+        save();
+
+        // 1. The computers list: names open with the key; this computer first.
+        await step('list', async () => {
+          const list = await overview(A.deps);
+          say(`computers: ${rows(list)}`);
+          expect(list.computers[0]).toMatchObject({ thisComputer: true, removed: false });
+          expect(list.computers[0].name).not.toBeNull();
+          expect(list.generation).toBe(run.startGeneration);
+        });
+
+        // 2. A backup code: saved only once two groups are typed back; the index names it.
+        await step('backup-code', async () => {
+          const pending = await newBackupCode(A.deps, () => [1, 5]);
+          run.code = pending.code;
+          save();
+          const g = pending.code.split('-');
+          const before = (await A.api.getVault()).hasCode;
+          expect(await pending.save([g[1], g[4]])).toBe('mismatch');
+          expect((await A.api.getVault()).hasCode).toBe(before);
+          expect(await pending.save([g[1].toLowerCase(), ` ${g[5]} `])).toBe('saved');
+          expect((await A.api.getVault()).hasCode).toBe(true);
+          expect(await checkRecords(A.deps)).toEqual({ password: true, code: true });
+          say('backup code: a wrong type-back saves nothing; the right one is saved and the records check out');
+        });
+
+        // 3. B joins by the password (a wrong one first: said plainly, nothing kept).
+        await step('join-b', async () => {
+          if (!(await B.core.status()).kept) {
+            const wrong = await unlockVault(B.setup, { password: 'not the password', deviceName: 'P5 B' });
+            say(`B wrong password: ${JSON.stringify(wrong)}`);
+            expect(wrong.status).toBe('wrong');
+            expect((await B.core.status()).kept).toBe(false);
+            const joined = await unlockVault(B.setup, { password: P.start, deviceName: 'P5 B' });
+            say(`B unlock: ${JSON.stringify(joined)}`);
+            expect(joined.status).toBe('unlocked');
+          }
+          run.devices.B = (await B.core.status()).deviceId ?? undefined;
+          save();
+          const list = await overview(A.deps);
+          say(`computers: ${rows(list)}`);
+          expect(list.computers.find((c) => c.deviceId === run.devices.B)).toMatchObject({ name: 'P5 B', removed: false, thisComputer: false });
+        });
+
+        // 4. Papers both ways, so the later steps start from computers that sync.
+        await B.kit().sync();
+        await step('papers', async () => {
+          const doc = paper(`P5-${run.tag}-第五階段`);
+          await A.kit().store.save(doc);
+          expect((await A.kit().sync()).counts.uploaded).toBe(1);
+          await B.kit().sync();
+          expect(await titlesOf(B)).toContain(`P5-${run.tag}-第五階段`);
+          await edit(B.kit(), doc.id, `P5-FromB-${run.tag}`);
+          expect((await B.kit().sync()).counts.uploaded).toBe(1);
+          await A.kit().sync();
+          expect(await titlesOf(A)).toContain(`P5-FromB-${run.tag}`);
+          say('a paper from A reaches B, and B\'s edit reaches A');
+        });
+
+        // 5. Change the password on A: the current one is checked here; B picks up the new record.
+        await step('change-password', async () => {
+          if ((await A.core.checkPassword(P.changed)) !== 'ok') {
+            expect(await changePassword(A.deps, { current: 'not the current one at all', next: P.changed })).toEqual({ status: 'wrong_current' });
+            expect(await changePassword(A.deps, { current: P.start, next: P.start })).toEqual({ status: 'same' });
+            expect(await changePassword(A.deps, { current: P.start, next: P.changed })).toEqual({ status: 'changed' });
+          }
+          expect(await checkRecords(B.deps)).toEqual({ password: true, code: true });
+          expect(await B.core.checkPassword(P.changed)).toBe('ok');
+          expect(await B.core.checkPassword(P.start)).toBe('wrong');
+          expect((await B.kit().sync()).status).toBe('ok');
+          say('password changed on A (wrong current and same password refused first); B adopted the new record and syncs on');
+        });
+
+        // 6. The 30-day check: on this computer only, nothing sent.
+        await step('remember', async () => {
+          const sent = logs.A.length;
+          expect(await checkRemember(A.deps, 'surely not it')).toBe('wrong');
+          expect(await checkRemember(A.deps, P.changed)).toBe('ok');
+          expect(await rememberDue(A.deps)).toBe(false);
+          expect(await rememberDue({ ...A.deps, now: () => Date.now() + 31 * DAY })).toBe(true);
+          expect(logs.A.length).toBe(sent);
+          say('30-day check: wrong / ok on this computer, no request sent; due again after 30 days');
+        });
+
+        // 7. C joins by the backup code (a typo never leaves C), then sets a new password: Forgot, confirmed on the website.
+        await step('join-c-by-code', async () => {
+          if (!run.code) throw new Error('No backup code on the run record.');
+          if (!(await C.core.status()).kept) {
+            const last = run.code.at(-1)!;
+            const typo = run.code.slice(0, -1) + (last === '0' ? '1' : '0');
+            const sent = logs.C.length;
+            expect((await unlockVaultByCode(C.setup, { code: typo, deviceName: 'P5 C' })).status).toBe('mistyped');
+            // Only Mentor's settings were read (GET); the proof never left C.
+            expect(logs.C.slice(sent).some((l) => l.startsWith('POST /vault/unlock'))).toBe(false);
+            const joined = await unlockVaultByCode(C.setup, { code: run.code, deviceName: 'P5 C' });
+            say(`C unlock by code: ${JSON.stringify(joined)}`);
+            expect(joined.status).toBe('unlocked');
+          }
+          run.devices.C = (await C.core.status()).deviceId ?? undefined;
+          save();
+          await checkRecords(A.deps);
+          if ((await A.core.checkPassword(P.forgot)) !== 'ok') {
+            say('NEXT: website confirmation 1 of 3 (forgot_password: Allow, no code to type)');
+            expect(await forgotPassword(C.deps, { next: P.forgot })).toEqual({ status: 'changed' });
+          }
+          for (const X of [A, B]) {
+            expect(await checkRecords(X.deps)).toEqual({ password: true, code: true });
+            expect(await X.core.checkPassword(P.forgot)).toBe('ok');
+          }
+          expect((await C.kit().sync()).status).toBe('ok');
+          expect((await titlesOf(C)).length).toBeGreaterThan(0);
+          const list = await overview(A.deps);
+          say(`computers: ${rows(list)}`);
+          expect(list.computers.find((c) => c.deviceId === run.devices.C)).toMatchObject({ name: 'P5 C', removed: false });
+          say('C joined by the backup code (a typo caught before sending) and set a new password; A and B adopted it');
+        });
+
+        // 8. "My cloud storage password may have leaked": a full key change on A (the same password refused first).
+        await step('key-change', async () => {
+          const now = await A.api.getVault();
+          if (now.generation === run.startGeneration) {
+            expect(await changeKey(A.deps, { password: P.forgot, withCode: true })).toEqual({ status: 'same' });
+            say('NEXT: website confirmation 2 of 3 (rekey: type the code shown)');
+            let last = 0;
+            const out = await changeKey(A.deps, {
+              password: P.rekeyed,
+              withCode: true,
+              progress: (done, total) => {
+                if (done === total || done - last >= Math.max(1, Math.ceil(total / 4))) say(`key change: ${done}/${total}`);
+                last = done;
+              },
+            });
+            say(`key change: ${JSON.stringify({ ...out, code: out.status === 'done' && out.code ? '(new code)' : null })}`);
+            expect(out.status).toBe('done');
+            if (out.status !== 'done') return;
+            run.rekeyCode = out.code;
+            save();
+            expect(out.generation).toBe(run.startGeneration + 1);
+          }
+          const after = await A.api.getVault();
+          expect(after).toMatchObject({ generation: run.startGeneration + 1, hasCode: true });
+          expect(await A.core.checkPassword(P.forgot)).toBe('wrong');
+          const doc = paper(`P5-AfterKeyChange-${run.tag}`);
+          await A.kit().store.save(doc);
+          expect((await A.kit().sync()).counts.uploaded).toBe(1);
+          const objectId = await A.core.objectId(documentKey(doc.id, 'live'));
+          const stored = new TextDecoder().decode((await A.api.getBlob((await A.api.objectLink(objectId)).url))!);
+          expect(stored).not.toContain('AfterKeyChange');
+          say('key changed: a new generation, a new code; A syncs on the new key and the old password opens nothing');
+        });
+
+        // 9. B moves over: relock (never "untrusted"), the new password once, its papers kept.
+        await step('b-moves', async () => {
+          if ((await B.core.status()).generation !== run.startGeneration + 1) {
+            const r = await B.kit().sync();
+            say(`B sync after the key change: ${r.status} ${r.reason ?? ''}`);
+            expect(r).toMatchObject({ status: 'unavailable', reason: 'relock' });
+            const before = await overview(A.deps);
+            say(`computers: ${rows(before)}`);
+            expect(before.computers.find((c) => c.deviceId === run.devices.B)?.moved).toBe(false);
+            expect((await unlockAgain(B.deps, { password: P.forgot })).status).toBe('wrong');
+            expect(await unlockAgain(B.deps, { password: P.rekeyed })).toEqual({ status: 'unlocked' });
+          }
+          expect((await B.core.status()).generation).toBe(run.startGeneration + 1);
+          expect((await B.kit().sync()).status).toBe('ok');
+          expect(await titlesOf(B)).toContain(`P5-AfterKeyChange-${run.tag}`);
+          say('B: relock, the old password refused, the new one moves it over; it reads the paper sealed under the new key');
+        });
+
+        // 10. C moves over by the key change's new backup code.
+        await step('c-moves-by-code', async () => {
+          if ((await C.core.status()).generation !== run.startGeneration + 1) {
+            const r = await C.kit().sync();
+            expect(r).toMatchObject({ status: 'unavailable', reason: 'relock' });
+            const input = run.rekeyCode ? { code: run.rekeyCode } : { password: P.rekeyed };
+            if (!run.rekeyCode) say('C: the new code was lost with a stopped run, so C moves by the new password');
+            expect(await unlockAgain(C.deps, input)).toEqual({ status: 'unlocked' });
+          }
+          expect((await C.kit().sync()).status).toBe('ok');
+          expect(await titlesOf(C)).toContain(`P5-AfterKeyChange-${run.tag}`);
+          const list = await overview(A.deps);
+          say(`computers: ${rows(list)}`);
+          expect(list.generation).toBe(run.startGeneration + 1);
+          for (const id of [run.devices.A, run.devices.B, run.devices.C]) expect(list.computers.find((c) => c.deviceId === id)?.moved).toBe(true);
+          say('C moved over by the new backup code; the list shows A, B and C on the new key');
+        });
+
+        // 11. Remove C: marked in the index; on Mentor its sign-in is revoked too.
+        await step('remove-c', async () => {
+          await removeComputer(A.deps, run.devices.C!);
+          const list = await overview(A.deps);
+          say(`computers: ${rows(list)}`);
+          expect(list.computers.find((c) => c.deviceId === run.devices.C)?.removed).toBe(true);
+          expect((await A.kit().sync()).status).toBe('ok');
+          expect((await B.kit().sync()).status).toBe('ok');
+          const shut = await C.kit().sync();
+          say(`C after removal: sync ${shut.status} ${shut.reason ?? ''}; checkVault ${await checkVault(C.cloud)}`);
+          // Mentor revokes every sign-in the removed computer used (Mentor ops.ts removeDevice); the fake keeps tokens.
+          if (!dry) {
+            expect(shut.status).not.toBe('ok');
+            expect(await checkVault(C.cloud)).toBe('signed_out');
+          }
+          say('C removed: marked removed in the list; A and B sync on');
+        });
+
+        // 12. Start over from A: the vault goes after the website confirmation; B finds no vault.
+        await step('start-over', async () => {
+          say('NEXT: website confirmation 3 of 3 (delete: type the code shown)');
+          const out = await startOver(A.deps, { withProof: true, forgetHere: () => A.core.forget() });
+          expect(out).toBe('deleted');
+          expect(await checkVault(A.cloud)).toBe('none');
+          expect((await A.core.status()).kept).toBe(false);
+          const b = await B.kit().sync();
+          say(`B after Start over: sync ${b.status} ${b.reason ?? ''}; checkVault ${await checkVault(B.cloud)}`);
+          expect(b.status).not.toBe('ok');
+          expect(await checkVault(B.cloud)).toBe('none');
+          say('Start over: deleted on Mentor (kept 30 days to undo by email); B finds no vault');
+        });
+        say('P5 ALL PASSED');
+      } finally {
+        for (const name of ['A', 'B', 'C'] as const) if (logs[name].length) say(`P5 ${name} requests:\n  ${logs[name].filter((l) => !l.startsWith('GET /vault/confirm')).join('\n  ')}`);
+        for (const t of transports) await t.close();
+      }
+    }
+
+    // The rehearsal also stops itself and resumes from the record, as a stopped live run would.
+    const stops = dry ? (process.env.K0858_DRY_STOPS ?? 'join-c-by-code,key-change').split(',').filter(Boolean) : [];
+    for (const stopAfter of [...stops, null]) {
+      try {
+        await pass(stopAfter);
+        break;
+      } catch (error) {
+        if (!(error instanceof Stopped)) throw error;
+        run = JSON.parse(JSON.stringify(run)) as Phase5;
+        say(`P5 stopped after ${stopAfter} (rehearsal): resuming from the record`);
+      }
+    }
+    // Three website confirmations in all (forgot_password, rekey, delete): a resumed run asked for none again.
+    if (dry) expect(confirmations).toBe(3);
+  }, 60 * 60_000);
 });
