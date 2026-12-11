@@ -2287,9 +2287,15 @@ the IR masthead (`ColumnsNode.band`, the page-count probe) too: one frame
 (`BandRowFrame`), one style function (`bandFieldStyle`). Chrome reserves no space: rings,
 not padding; an empty zone's `+`, an empty affix's `+` and a field's ✕ are positioned,
 since a zone is only as wide as its text. An affix `+` and the ✕ show on hover or focus,
-outside the field where `layoutBandRow` found room (`data-room-*`, `data-remove`), else
-over its own edge: never in the margin or over another field. Verify by measuring the
-same text node in both states.
+beside the field where `layoutBandRow` found room (`data-room-*`, `data-remove`; room runs
+to the next field, else into the page margin, which is empty while a band is edited; the ✕
+keeps out of the left margin's row-✕ lane). Never over text (k-0828, u-xgk9: the old
+fallback, over the field's own edge, hid a right-margin "Page 6 of 8"'s count behind its
+`+`): with no room a `+` is not shown on hover, and a ✕ sits above the field only while it
+is selected (`globals.css`). A selected field shows its empty sides as inline `+`s
+(`data-inline-plus`), which the row's tabs count (`lineEndOn`), so a right-aligned chip
+moves left rather than wrapping a `+` past the margin; that is the touch route to a side.
+Verify by measuring the same text node in both states.
 
 ---
 

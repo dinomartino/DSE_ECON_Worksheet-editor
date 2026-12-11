@@ -110,14 +110,17 @@ const TAB_SLACK = 0.25;
  * The right edge of the zone's last visible character on the line holding `baseline`, if
  * it has any there. Word aligns on the text, not on a space left hanging where the line
  * wrapped (WebKit, and Chromium in print, count that space in an element's box), so this
- * measures the words themselves; editing chrome inside the zone is not text.
+ * measures the words themselves; editing chrome inside the zone is not text, except a
+ * selected field's inline `+`, which takes its place in the line.
  */
 function lineEndOn(zone: Element, baseline: number): number | undefined {
   let end: number | undefined;
   const walker = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.parentElement?.closest('button, [data-print-hide]')) continue;
+    // A selected field's inline `+` counts (`data-inline-plus`): it is in the line, and a
+    // right-aligned zone measured without it ran past the margin and wrapped (k-0828).
+    if (node.parentElement?.closest('button, [data-print-hide]') && !node.parentElement.closest('[data-inline-plus]')) continue;
     for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
       range.setStart(node, word.index);
       range.setEnd(node, word.index + word[0].length);
@@ -137,7 +140,7 @@ function lineEndOn(zone: Element, baseline: number): number | undefined {
  * it: the browser breaks the inline flow at the same margin.
  *
  * Then marks each editable field with the room beside it (`data-room-before`/`-after`,
- * `data-remove`), so hover chrome sits outside a field without crossing the margin or another field.
+ * `data-remove`), so hover chrome sits beside a field, or above it, never over text (`markFieldRoom`).
  *
  * jsdom has no layout; there every width stays 0.
  */
@@ -184,11 +187,32 @@ export function layoutBandRow(row: HTMLElement): void {
 
 /** Room a hover control needs beside a field, in CSS px. */
 const CHROME_ROOM = 14;
+/** Kept clear of the sheet's own edge, in CSS px. */
+const SHEET_EDGE = 4;
 
+/**
+ * Where a field's hover chrome goes (k-0828, u-xgk9). Never over text: it used to fall back
+ * to *over* the field's own edge, which hid the page count of a right-margin "Page 6 of 8"
+ * behind its `+`.
+ *
+ * - An affix `+` goes beside its side (`out`) where there is room, else nowhere on hover
+ *   (`none`); a selected field shows its empty sides inline instead (`BandEditor`).
+ * - The ✕ goes beyond whichever side has room, else above the field (`above`), and only
+ *   while the field is selected (`globals.css`): above, it may cover the row above.
+ *
+ * Room runs to the next field on the line, else to the sheet's edge: the page margin is empty
+ * while a band is edited, and this chrome shows only on hover, focus or selection. The ✕ keeps
+ * out of the left margin on a row with a row ✕ (`[data-row-remove]`), whose lane it is.
+ */
 function markFieldRoom(row: HTMLElement, scale: number): void {
   const fields = Array.from(row.querySelectorAll<HTMLElement>('[data-field-id]'));
   if (fields.length === 0) return;
   const box = row.getBoundingClientRect();
+  const sheet = row.closest('.paper')?.getBoundingClientRect();
+  const lane = row.querySelector(':scope > [data-row-remove]') !== null;
+  const edgeLeft = sheet ? Math.min(box.left, sheet.left + SHEET_EDGE * scale) : box.left;
+  const laneLeft = lane ? box.left : edgeLeft;
+  const edgeRight = sheet ? Math.max(box.right, sheet.right - SHEET_EDGE * scale) : box.right;
   const rects = fields.map((field) => Array.from(field.getClientRects()).filter((rect) => rect.width > 0));
   fields.forEach((field, index) => {
     const own = rects[index];
@@ -197,12 +221,14 @@ function markFieldRoom(row: HTMLElement, scale: number): void {
     const last = own[own.length - 1];
     const others = rects.flatMap((list, other) => (other === index ? [] : list));
     const sameLine = (a: DOMRect, b: DOMRect) => a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    const before = Math.min(
-      first.left - box.left,
+    const neighbourBefore = Math.min(
+      Infinity,
       ...others.filter((rect) => sameLine(rect, first) && rect.right <= first.left + 1).map((rect) => first.left - rect.right),
     );
+    const before = Math.min(first.left - edgeLeft, neighbourBefore);
+    const beforeRemove = Math.min(first.left - laneLeft, neighbourBefore);
     const after = Math.min(
-      box.right - last.right,
+      edgeRight - last.right,
       ...others.filter((rect) => sameLine(rect, last) && rect.left >= last.right - 1).map((rect) => rect.left - last.right),
     );
     // An affix `+` keeps its side (it says where the wording goes); the ✕ goes wherever
@@ -211,14 +237,18 @@ function markFieldRoom(row: HTMLElement, scale: number): void {
     const plusAfter = Boolean(field.querySelector('[data-affix-plus="suffix"]'));
     const roomBefore = before / scale;
     const roomAfter = after / scale;
-    field.dataset.roomBefore = roomBefore >= CHROME_ROOM ? 'out' : 'in';
-    field.dataset.roomAfter = roomAfter >= CHROME_ROOM ? 'out' : 'in';
+    const removeBefore = beforeRemove / scale;
+    field.dataset.roomBefore = roomBefore >= CHROME_ROOM ? 'out' : 'none';
+    field.dataset.roomAfter = roomAfter >= CHROME_ROOM ? 'out' : 'none';
+    // A `+` with no room is not shown, so the ✕ need not clear it.
+    const clearAfter = plusAfter && field.dataset.roomAfter === 'out';
+    const clearBefore = plusBefore && field.dataset.roomBefore === 'out';
     field.dataset.remove =
-      roomAfter >= CHROME_ROOM * (plusAfter ? 2 : 1)
-        ? plusAfter ? 'after-plus' : 'after'
-        : roomBefore >= CHROME_ROOM * (plusBefore ? 2 : 1)
-          ? plusBefore ? 'before-plus' : 'before'
-          : 'in';
+      roomAfter >= CHROME_ROOM * (clearAfter ? 2 : 1)
+        ? clearAfter ? 'after-plus' : 'after'
+        : removeBefore >= CHROME_ROOM * (clearBefore ? 2 : 1)
+          ? clearBefore ? 'before-plus' : 'before'
+          : 'above';
   });
 }
 

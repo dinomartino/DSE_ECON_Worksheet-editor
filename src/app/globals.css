@@ -339,6 +339,15 @@ body {
   content: '\200b';
 }
 
+/*
+ * A header or footer field's ✕ with no room beside the field sits above it, where it may
+ * cover the row above, so it shows only while that field is selected; hovering shows
+ * nothing there (k-0828, u-xgk9; `bandRow.tsx:markFieldRoom`). Delete removes it too.
+ */
+[data-field-id][data-remove='above']:not([data-selected]) > [data-field-remove] {
+  visibility: hidden;
+}
+
 /* A typed tab (`tabLayout.ts`). The character itself takes no width; the layout pass
    sets `padding-right` to Word's gap. `pre-wrap` keeps the character and lets the line
    break after it. A leader, or an underlined tab (Word rules an underlined tab's gap),

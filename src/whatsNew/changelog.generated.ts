@@ -544,6 +544,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
+  8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
+  margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each
+  empty side in the line itself; click or tap one to add words there.
+  <!-- zh: **頁碼旁的「+」不會再遮住頁碼。** 頁首或頁尾右邊的項目（例如「第 6 頁，共 8 頁」）旁用來在後面加字的「+」，以往在指標指向時會遮住最後一個數字。現在它會在項目旁的頁邊出現；若旁邊沒有位置，則在按一下項目後才出現。選取項目後，每個空白的一邊都會在行內顯示「+」，按一下或點一下即可在該處加字。 -->
 - **The × on header and footer items can be clicked.** The × that removes an item from a header or footer (such as
   "Page 6 of 8") disappeared as soon as you moved the pointer towards it, so it could not be clicked. It now stays
   while you move to it, and stays shown while the item is selected. Click an item (or its page number) and press

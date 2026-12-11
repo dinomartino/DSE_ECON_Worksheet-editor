@@ -166,16 +166,25 @@ export function BandTrailText({ text }: { text: string }) {
 }
 
 /**
- * A field's hover chrome, placed by `layoutBandRow`'s `data-room-*`/`data-remove`: an
- * affix `+` outside its side of the field where the row has room, over the field's own
- * edge where it has not; the ✕ beyond whichever side has room for it.
+ * A field's hover chrome, placed by `layoutBandRow`'s `data-room-*`/`data-remove`
+ * (`markFieldRoom`): an affix `+` beside its side of the field where there is room (the page
+ * margin counts), not shown on hover where there is none; the ✕ beyond whichever side has
+ * room for it, else above the field once it is selected. Never over the field's text (k-0828,
+ * u-xgk9: drawn over its edge, the `+` hid the page count of a right-margin "Page 6 of 8").
+ * A selected field shows each empty side as an inline `+` (`affixPlus`), which covers
+ * nothing and is the touch screen's way to a side: there is no hover there.
+ *
+ * The `+` is flush with the field, so the pointer reaches it without leaving the field. It
+ * takes the pointer only while the field is hovered or focused, so an unseen `+` never
+ * catches a click on the paper beside a field.
  */
-const AFFIX_PLUS_CLASS =
-  'absolute top-0 whitespace-nowrap rounded-sm opacity-0 transition-opacity duration-150 ease-out-soft group-hover/field:opacity-100 group-focus-within/field:opacity-100';
-const PREFIX_PLUS_SPOT =
-  'group-data-[room-before=out]/field:right-full group-data-[room-before=in]/field:left-0 group-data-[room-before=in]/field:bg-[#ffffff]';
-const SUFFIX_PLUS_SPOT =
-  'group-data-[room-after=out]/field:left-full group-data-[room-after=in]/field:right-0 group-data-[room-after=in]/field:bg-[#ffffff]';
+const AFFIX_PLUS_CLASS = [
+  'pointer-events-none absolute top-0 whitespace-nowrap rounded-sm opacity-0 transition-opacity duration-150 ease-out-soft',
+  'group-hover/field:pointer-events-auto group-focus-within/field:pointer-events-auto',
+  'group-hover/field:opacity-100 group-focus-within/field:opacity-100',
+].join(' ');
+const PREFIX_PLUS_SPOT = 'group-data-[room-before=out]/field:right-full group-data-[room-before=none]/field:hidden';
+const SUFFIX_PLUS_SPOT = 'group-data-[room-after=out]/field:left-full group-data-[room-after=none]/field:hidden';
 /*
  * The field's ✕ (k-0828, u-e36v). It sits beyond the field (past the side's `+` when
  * there is one), so it must never be revealed by `display`: the pointer crossing the gap
@@ -190,7 +199,8 @@ const SUFFIX_PLUS_SPOT =
  *   selected (`data-selected`), which is the only reveal a touch screen has: Tailwind's
  *   `hover` applies only under `(hover: hover)`.
  * - With a mouse it is the old small ✕ on the side `layoutBandRow` found room for
- *   (`data-remove`). On a touch screen a selected field shows a round ✕ above its outer
+ *   (`data-remove`), or above the field's middle where neither side has any, and then only
+ *   while the field is selected (`globals.css`). On a touch screen a selected field shows a round ✕ above its outer
  *   corner, a 44 px target (counter-scaled by the sheet's `--sheet-counter`, as the
  *   page-break chip is) that stops at the field's top edge, so it never covers the text
  *   a second tap opens.
@@ -203,7 +213,7 @@ const REMOVE_FIELD_REACH = [
   'pointer-fine:group-data-[remove=after-plus]/field:left-full pointer-fine:group-data-[remove=after-plus]/field:pl-[12px]',
   'pointer-fine:group-data-[remove=before]/field:right-full pointer-fine:group-data-[remove=before]/field:pr-0.5',
   'pointer-fine:group-data-[remove=before-plus]/field:right-full pointer-fine:group-data-[remove=before-plus]/field:pr-[12px]',
-  'pointer-fine:group-data-[remove=in]/field:left-1/2',
+  'pointer-fine:group-data-[remove=above]/field:top-auto pointer-fine:group-data-[remove=above]/field:bottom-full pointer-fine:group-data-[remove=above]/field:left-1/2 pointer-fine:group-data-[remove=above]/field:-translate-x-1/2',
   'pointer-coarse:z-30 pointer-coarse:bottom-full',
   'pointer-coarse:left-full pointer-coarse:-translate-x-1/2',
   'pointer-coarse:group-data-[remove=before]/field:left-auto pointer-coarse:group-data-[remove=before]/field:right-full pointer-coarse:group-data-[remove=before]/field:translate-x-1/2',
@@ -213,7 +223,7 @@ const REMOVE_FIELD_BUTTON = [
   'flex cursor-pointer justify-center leading-none text-[#8f8a86] opacity-0 transition-[opacity,color] duration-150 ease-out-soft hover:text-[#dc2626] focus-visible:outline-none',
   'group-hover/field:opacity-100 group-focus-within/field:opacity-100 group-data-[selected]/field:opacity-100',
   'pointer-fine:h-full pointer-fine:w-[12px] pointer-fine:items-center pointer-fine:rounded-sm pointer-fine:text-[10px] pointer-fine:focus-visible:ring-1 pointer-fine:focus-visible:ring-[#0d77c9]',
-  'pointer-fine:group-data-[remove=in]/field:bg-[#ffffff]',
+  'pointer-fine:group-data-[remove=above]/field:h-[12px]',
   'pointer-coarse:size-[calc(44px*var(--sheet-counter,1))] pointer-coarse:items-end',
 ].join(' ');
 /** The visible disc of the touch ✕, inside its 44 px target. */
@@ -252,15 +262,17 @@ export function BandEditor({
   // Transient drag state; never committed, so it can't reach an undo entry.
   const [dragging, setDragging] = useState<{ bandId: string; fieldId: string } | undefined>();
   const [over, setOver] = useState<{ bandId: string; zone: ZoneName } | undefined>();
-  // An empty side of a computed field, unselected: only its positioned `+` shows.
+  // Either side of a computed field selected is the field selected (its ✕ shows, Delete removes it).
+  const fieldSelected = (fieldId: string) =>
+    Boolean(selection?.isSelected(fieldId, 'prefix') || selection?.isSelected(fieldId, 'suffix'));
+  // An empty side of a computed field whose field is not selected: only its positioned `+`
+  // shows. Once the field is selected, both empty sides are inline `+`s, so neither is drawn
+  // over text and either can be clicked or tapped (k-0828, u-xgk9; it was per side).
   const affixPlus = (field: BandField, segment: { text: BiText; side: BandFieldSide }) =>
     field.kind !== 'text' &&
     plain(segment.text.en).length === 0 &&
     plain(segment.text.zh).length === 0 &&
-    !(selection?.isSelected(field.id, segment.side) ?? false);
-  // Either side of a computed field selected is the field selected (its ✕ shows, Delete removes it).
-  const fieldSelected = (fieldId: string) =>
-    Boolean(selection?.isSelected(fieldId, 'prefix') || selection?.isSelected(fieldId, 'suffix'));
+    !fieldSelected(field.id);
   const removeField = (fieldId: string) => {
     if (fieldSelected(fieldId)) selection?.onClear();
     onRemoveField(fieldId);
@@ -481,6 +493,13 @@ export function BandEditor({
                         // hand a prefix's editing state to a suffix.
                         key={`${field.id}:${segment.side}`}
                         data-affix-plus={affixPlus(field, segment) ? segment.side : undefined}
+                        // A selected field's empty side, drawn inline: the row's tabs count it (`lineEndOn`).
+                        data-inline-plus={
+                          field.kind !== 'text' && !affixPlus(field, segment) && fieldSelected(field.id) &&
+                          plain(segment.text.en).length === 0 && plain(segment.text.zh).length === 0
+                            ? ''
+                            : undefined
+                        }
                         className={
                           affixPlus(field, segment)
                             ? `${AFFIX_PLUS_CLASS} ${segment.side === 'prefix' ? PREFIX_PLUS_SPOT : SUFFIX_PLUS_SPOT}`

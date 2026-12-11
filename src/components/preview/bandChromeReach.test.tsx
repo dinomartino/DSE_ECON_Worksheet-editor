@@ -140,6 +140,51 @@ describe("a header row's ✕ and the row controls", () => {
   });
 });
 
+describe("a header field's + never covers text (u-xgk9)", () => {
+  const plusTag = (html: string, fieldId: string, side: 'prefix' | 'suffix') => {
+    const start = html.indexOf(`data-field-id="${fieldId}"`);
+    const at = html.indexOf(`data-affix-plus="${side}"`, start);
+    if (at < 0) return undefined;
+    return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
+  };
+
+  it('is never placed over the field: beside it, or not shown on hover', () => {
+    for (const side of ['prefix', 'suffix'] as const) {
+      const classes = classOf(plusTag(render(), pageNo.id, side) ?? '');
+      // The old fallback drew it over the field's own edge on a white patch.
+      expect(classes.some((name) => /:(left-0|right-0|bg-\[#ffffff\])$/.test(name))).toBe(false);
+      expect(classes).toContain(side === 'prefix' ? 'group-data-[room-before=out]/field:right-full' : 'group-data-[room-after=out]/field:left-full');
+      expect(classes).toContain(side === 'prefix' ? 'group-data-[room-before=none]/field:hidden' : 'group-data-[room-after=none]/field:hidden');
+    }
+  });
+
+  it('takes the pointer only while its field is hovered or focused', () => {
+    const classes = classOf(plusTag(render(), pageNo.id, 'suffix') ?? '');
+    expect(classes).toContain('pointer-events-none');
+    expect(classes).toContain('group-hover/field:pointer-events-auto');
+    expect(classes).toContain('group-focus-within/field:pointer-events-auto');
+    expect(classes).toContain('opacity-0');
+    expect(classes).toContain('group-hover/field:opacity-100');
+  });
+
+  it('turns inline on both sides once the field is selected, and the row’s tabs count it', () => {
+    const html = render({ fieldId: pageNo.id, side: 'prefix' });
+    expect(plusTag(html, pageNo.id, 'prefix')).toBeUndefined();
+    expect(plusTag(html, pageNo.id, 'suffix')).toBeUndefined();
+    const field = html.slice(html.indexOf(`data-field-id="${pageNo.id}"`));
+    expect(field.match(/data-inline-plus=""/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    // Another field keeps its positioned `+` (none here has empty sides but the page number).
+    expect(render().includes('data-inline-plus')).toBe(false);
+    const row = readFileSync('src/components/preview/bandRow.tsx', 'utf8');
+    expect(row).toContain("!node.parentElement.closest('[data-inline-plus]')");
+  });
+
+  it('a ✕ with no room beside the field shows only while it is selected', () => {
+    const css = readFileSync('src/app/globals.css', 'utf8');
+    expect(css).toContain("[data-field-id][data-remove='above']:not([data-selected]) > [data-field-remove] {\n  visibility: hidden;");
+  });
+});
+
 describe('the sheet counter-scale', () => {
   it('scales chrome back to its screen size, capped, and leaves 100% alone', () => {
     expect(counterScale(1)).toBe(1);
