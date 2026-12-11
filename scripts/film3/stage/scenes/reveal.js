@@ -16,10 +16,11 @@ const SRC = { w: 1440, h: 900 }; // the capture's viewport, CSS px (the frames a
 
 // ---- Reels: the card camera's keys, the proof take's frames at 60 fps (lib/cardcam.js) -----------------
 // (move from frame, to frame, view centre x, y in source CSS px, zoom = design px per CSS px): a look at
-// the page; the chip's menu; the composer; Send → the user's line and "Working…"; the reply (the proposal
+// the page; the chip's menu; the composer, held through the Send click (frame 472, at x ≈ 870 in the card); then up to
+// the user's line and "Working…"; the reply (the proposal
 // card, Accept at its foot); back to the page for the new question (its box, x 253..864, in view). Re-derive them for a new take.
 const K = (f0, f1, x, y, zoom) => ({ at: f0 / 60, to: f1 / 60, x, y, zoom });
-const REELS_KEYS = [K(0, 0, 560, 430, 1.55), K(96, 140, 730, 600, 2.05), K(190, 235, 1240, 703, 2.3), K(438, 472, 1240, 300, 2.3), K(563, 625, 1240, 505, 2.3), K(668, 714, 560, 425, 1.45)];
+const REELS_KEYS = [K(0, 0, 560, 430, 1.55), K(96, 140, 730, 600, 2.05), K(190, 235, 1240, 703, 2.3), K(480, 530, 1240, 300, 2.3), K(563, 625, 1240, 505, 2.3), K(668, 714, 560, 425, 1.45)];
 
 // ---- hero: when each headline is up, scene seconds (a HEADLINE is fully visible ≥ 2 s) -------------------
 const HEAD_AT = { ask: { at: -0.4, out: 3.1 }, head: { at: 0.1, out: 3.3 }, trust: { at: 3.6 } };
