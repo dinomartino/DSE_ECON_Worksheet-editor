@@ -163,6 +163,7 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   noteStopped: { en: 'Stopped. Nothing was kept from this request.', zh: '已停止。這次要求沒有保留任何內容。' },
   noteNoPick: { en: 'I couldn’t tell which key point this is. Say a little more, or choose one with Change.', zh: '我未能判斷這是哪個學習要點。請多說一點，或按「更改」選取。' },
   notePickChanged: { en: (name: string) => `Key point changed to ${name}.`, zh: (name: string) => `學習要點已改為 ${name}。` },
+  notePickChangedTopic: { en: (name: string) => `Topic changed to ${name}.`, zh: (name: string) => `課題已改為 ${name}。` },
   stepUnderstandRun: { en: 'Reading your message with the drafts…', zh: '正在對照草稿理解你的訊息…' },
   stepUnderstandDone: {
     en: (what: string) => what,
@@ -186,6 +187,7 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
     zh: '撰寫時參考了你在 DSEcon Mentor 上的教學筆記。筆記只留在 Mentor。',
   },
   askRewrite: { en: 'The drafts here were written on the old key point.', zh: '這裏的草稿是按原來的學習要點擬寫的。' },
+  askRewriteTopic: { en: 'The draft here was written on the old topic.', zh: '這裏的草稿是按原來的課題擬寫的。' },
   rewriteThem: { en: 'Rewrite them', zh: '重寫' },
   keepThem: { en: 'Keep them', zh: '保留' },
   answeredRewrite: { en: 'Rewriting them on the new key point.', zh: '按新的學習要點重寫。' },

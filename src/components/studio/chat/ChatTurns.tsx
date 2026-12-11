@@ -10,6 +10,7 @@ import { ReferenceBadge } from '../ReferenceBadge';
 import { referenceByLabel } from '../referenceItem';
 import { RunErrorNotice } from '../StudioError';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
+import { topicOfCode } from '@/lqDraft/topic';
 import { LONG_CHAT_MESSAGES } from './long.messages';
 import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
 import { keyPointName, PickLine } from './PickLine';
@@ -170,7 +171,7 @@ function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMe
     case 'noPick':
       return m.noteNoPick;
     case 'pickChanged':
-      return m.notePickChanged(keyPointName(note.code, language));
+      return topicOfCode(note.code) ? m.notePickChangedTopic(keyPointName(note.code, language)) : m.notePickChanged(keyPointName(note.code, language));
     case 'kept':
       return m.answeredKeep;
     case 'reply':
@@ -251,7 +252,7 @@ function AiReply({
       {turn.ask?.kind === 'which' && <WhichAskView ask={turn.ask} m={m} onWhich={onWhich} />}
       {turn.ask?.kind === 'rewrite' && (
         <div className="mt-1.5" data-chat-ask>
-          <p className="text-ink">{m.askRewrite}</p>
+          <p className="text-ink">{topicOfCode(turn.ask.code) ? m.askRewriteTopic : m.askRewrite}</p>
           {turn.ask.answer ? (
             <p className="mt-1 text-[12px] text-ink-muted">{turn.ask.answer === 'rewrite' ? m.answeredRewrite : m.answeredKeep}</p>
           ) : (

@@ -642,6 +642,9 @@ describe('Our LQ topics in Draft an LQ (k-0840)', () => {
     await store().send('Gains from trade');
     store().changePick('@lq:elasticity');
     expect(longDraft()).toMatchObject({ topic: '@lq:elasticity', keyPoints: ['C.ped', 'C.pes'], pickChanged: true });
+    // Said as a topic, not a key point.
+    expect(turns()).toContain('Topic changed to C · Elasticity.');
+    expect(turns()).toContain('The draft here was written on the old topic.');
     store().changePick('@lq:elasticity');
     expect(chat().turns.filter((t) => t.role === 'ai' && (t as AiTurn).notes?.some((n) => n.kind === 'pickChanged'))).toHaveLength(1);
   });
