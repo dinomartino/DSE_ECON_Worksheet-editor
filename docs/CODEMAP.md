@@ -693,8 +693,10 @@ Measured by the dse-econ-wording skill (665 parts of 219 HKDSE Paper 2 questions
 
 - `src/dseStyle/lq/lqStyle.json` + `src/dseStyle/lq/source.ts:LQ_STYLE_SOURCE` — the skill's `house-style.json` → `lq`, with the skill's version, commit and sha256; written only by `scripts/sync-lq-style.mjs` (`--from <dse-econ-skills>`, `--check`), which refuses new data until `src/dseStyle/lq/profile.ts:LQ_STYLE_PROFILE_VERSION` is bumped
 - `src/dseStyle/lq/data.ts:LQ_STYLE` · `:LQ_BAND_MIN_PARTS` — typed view of the data (commands with `n` = [English, 中文] parts, marks read from the English parts)
+- `src/dseStyle/lq/profile.ts:LQ_STYLE_PROFILE` · `:LQ_STYLE_MARKER` · `:LQ_STYLE_PROFILE_VERSION` · `:buildLqStyleProfile` · `:lqTemplates` — the fixed prompt block for every long-question AI call (u-8gcg: all of them), ≈ 2,700 tokens by `textTokens` (budget 2,800 in `src/dseStyle/lq/lqProfile.test.ts`); prose as the skill's SKILL.md L1–L5, every count, the command table, the never-used words and the templates (those used ≥ 10 times) built from the data at load
 
 Invariants:
+- The LQ block is one constant built at load from fixed data: the same bytes on every call. Change its prose only on purpose and bump the version; it says nothing the skill did not measure (a 中文 form with 0 中文 parts says "not measured").
 - Never edit `lqStyle.json` or `source.ts` by hand: `src/dseStyle/lq/lqStyle.test.ts` compares them with the recorded sha256. A re-measure in the skill lands here by the sync script, in the same task.
 
 ## questionStudio — the Question studio, engine and page (k-0499; shown in a develop build, hidden in a release build)
