@@ -49,6 +49,7 @@ export function desktopVaultCore(): VaultCore {
     openDeviceNames: (records) => call('vault_open_device_names', { records }),
     adoptRecords: (input) => call('vault_adopt_records', { input }),
     checkPassword: (password) => call('vault_check_password', { password }),
+    resealRecords: (password) => call('vault_reseal_records', { password }),
     newPasswordWrap: (input) => call('vault_new_password_wrap', { input }),
     adoptPasswordWrap: () => call('vault_adopt_password_wrap'),
     newBackupCode: () => call('vault_new_backup_code'),

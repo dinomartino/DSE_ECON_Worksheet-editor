@@ -13,7 +13,7 @@
  *
  * Phase 5 (k-0858), with fake cloud actions on `window.__econCloudActionsOverride` (a dev hook in
  * `StorageWithCloud.tsx`): manage: on, with computers, password and backup sections · sheet: the
- * recovery sheet · keychange: the key change's progress · relock: sync stopped by a key change
+ * recovery sheet · keychange: the key change's progress · reseal: Mentor lost its seal key (k-0858) · relock: sync stopped by a key change
  * elsewhere · remember: the 30-day check · records: the records warning · removeconfirm: Remove this
  * computer's confirm.
  */
@@ -28,7 +28,7 @@ const height = Number(args.find((a) => a.startsWith('--height='))?.slice(9) ?? 8
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const hasVault = state === 'unlock';
-const phase5 = ['manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm'].includes(state);
+const phase5 = ['manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal'].includes(state);
 const approved = !['signin'].includes(state);
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -122,17 +122,17 @@ await page.waitForTimeout(500);
 
 if (state === 'on' || state === 'paused' || phase5) {
   // The app's own startup resets these views (nothing is set up in this fake), so they are held.
-  await page.evaluate(({ paused, relock, bare }) => {
+  await page.evaluate(({ paused, relock, reseal, bare }) => {
     const hold = () => {
       window.__econCloudView.set({ on: true, papers: 14, computers: 2, refusal: relock ? 'unknown_generation' : null });
       window.__econSyncView.set({
-        status: relock ? { state: 'unavailable', reason: 'relock' } : paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
+        status: reseal ? { state: 'unavailable', reason: 'reseal' } : relock ? { state: 'unavailable', reason: 'relock' } : paused ? { state: 'unavailable', reason: 'signed_out' } : { state: 'idle', lastSyncedAt: Date.now() },
         attention: paused || bare ? [] : [{ kind: 'conflict', id: 'x', name: 'Unit 4 quiz (Windows PC)' }],
       });
     };
     hold();
     setInterval(hold, 150);
-  }, { paused: state === 'paused', relock: state === 'relock', bare: phase5 });
+  }, { paused: state === 'paused', relock: state === 'relock', reseal: state === 'reseal', bare: phase5 });
   const click = (name) => dialog.getByRole('button', { name, exact: true }).click();
   if (state === 'sheet') await click(zh ? '列印新的備用復原碼' : 'Print a new backup code');
   if (state === 'removeconfirm') await dialog.getByRole('button', { name: zh ? '移除這部電腦' : 'Remove this computer' }).first().click();
@@ -179,7 +179,7 @@ await page.evaluate(() => {
   const target = document.querySelector('[role="dialog"] [role="alert"], [role="dialog"] fieldset ~ *:last-child');
   target?.scrollIntoView({ block: 'center' });
 });
-const anchors = { sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', remember: zh ? '確認你仍記得' : 'Check you still remember' };
+const anchors = { sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", remember: zh ? '確認你仍記得' : 'Check you still remember' };
 if (anchors[state]) await dialog.getByText(anchors[state]).first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });

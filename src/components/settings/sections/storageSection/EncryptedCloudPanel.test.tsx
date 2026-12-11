@@ -7,7 +7,7 @@ import { UiLanguageOverride } from '@/i18n/language';
 import { CLOUD_MESSAGES } from './cloud.messages';
 import type { SyncView } from '@/sync/syncView';
 import type { PendingCode } from '@/encryptedCloud/manage';
-import { changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
+import { changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
 import { EncryptedCloudPanel, StrengthMeter, type CloudActions, type CloudStep } from './EncryptedCloudPanel';
 import { RecoverySheet } from './RecoverySheet';
 
@@ -38,6 +38,7 @@ const actions: CloudActions = {
   rememberDue: never,
   checkRemember: never,
   skipRemember: never,
+  reseal: never,
 };
 const OFF: CloudView = { on: false, papers: null, computers: null, refusal: null };
 const ON: CloudView = { on: true, papers: 12, computers: 2, refusal: null };
@@ -163,6 +164,16 @@ describe('EncryptedCloudPanel', () => {
     expect(markup).not.toContain(en.computersTitle);
   });
 
+  it('reseal (k-0858, Mentor docs/VAULT.md § 13): Mentor lost its seal key, the restore card replaces the manage sections', () => {
+    const view: SyncView = { status: { state: 'unavailable', reason: 'reseal' }, attention: [] };
+    const markup = text(panel({ kind: 'explain' }, { cloud: ON, view }));
+    expect(markup).toContain(en.resealTitle);
+    expect(markup).toContain(en.resealBody);
+    expect(markup).toContain(en.passwordNotMentor);
+    expect(markup).toContain(en.resealButton);
+    expect(markup).not.toContain(en.computersTitle);
+  });
+
   it('unlock step: backup code instead, and a quiet Start over', () => {
     const markup = text(panel({ kind: 'unlock' }));
     expect(markup).toContain(en.useCode);
@@ -247,6 +258,20 @@ describe('EncryptedCloudPanel', () => {
     expect(await stop('same')).toEqual({ kind: 'stopped', retry: true, notice: { tone: 'problem', text: 'That is your current cloud storage password. A key change needs a new one.' } });
     const thrown = await keyChangeFlow(fake({ changeKey: async () => Promise.reject(new Error('x')) }), en, { password: 'p', withCode: false }, () => {}, signal, () => {});
     expect(thrown).toEqual({ kind: 'stopped', notice: { tone: 'problem', text: en.failed } });
+  });
+
+  it('restoring Mentor\'s records: done (with or without a code), not needed, no record, cancelled, wrong, thrown', async () => {
+    const via = (out: Awaited<ReturnType<CloudActions['reseal']>>) => fake({ reseal: async () => out });
+    const run = (out: Awaited<ReturnType<CloudActions['reseal']>>) => resealFlow(via(out), en, 'p', () => {}, signal);
+    expect(await run({ status: 'done', hadCode: true })).toEqual({ kind: 'done', notice: { tone: 'ok', text: en.resealDone } });
+    expect(await run({ status: 'done', hadCode: false })).toEqual({ kind: 'done', notice: { tone: 'ok', text: en.resealDoneNoCode } });
+    expect(await run({ status: 'not_needed' })).toEqual({ kind: 'done', notice: { tone: 'ok', text: en.resealNotNeeded } });
+    expect(await run({ status: 'no_record' })).toEqual({ kind: 'problem', notice: { tone: 'problem', text: en.resealNoRecord } });
+    expect(await run({ status: 'cancelled' })).toEqual({ kind: 'problem', notice: { tone: 'problem', text: en.notConfirmed } });
+    expect(await run({ status: 'wrong', triesLeft: { hour: 4, day: 19 } })).toEqual({ kind: 'problem', notice: { tone: 'problem', text: en.wrong(4) } });
+    expect(await run({ status: 'locked' })).toMatchObject({ notice: { text: en.locked } });
+    const thrown = await resealFlow(fake({ reseal: async () => Promise.reject(new Error('x')) }), en, 'p', () => {}, signal);
+    expect(thrown).toEqual({ kind: 'problem', notice: { tone: 'problem', text: en.failed } });
   });
 
   it('unlock again after a key change elsewhere: unlocked, wrong with tries left, a typo in the code, removed', async () => {

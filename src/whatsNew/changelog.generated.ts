@@ -29,6 +29,11 @@ a version heading is edited afterwards.
   password. Every 30 days the app can check you still remember the password, on this computer only.
   **Start over** deletes the cloud copy when it can't be opened any more.
   <!-- zh: **加密雲端：電腦、密碼與備用復原碼（只限測試版本）。** 「設定 → 儲存位置」現在列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Encrypted cloud keeps working if DSEcon Mentor loses its own key (test builds only).** Should DSEcon Mentor
+  ever lose the key it uses to protect your cloud storage records, a computer that is still set up can give them
+  back: type your cloud storage password in Settings → Storage and allow it on the website. Nothing new is sent,
+  your papers are never readable by DSEcon Mentor, and afterwards you print a new backup code.
+  <!-- zh: **即使 DSEcon Mentor 遺失自己的金鑰，「加密雲端」仍可繼續使用（只限測試版本）。** 萬一 DSEcon Mentor 遺失了用來保護你雲端儲存記錄的金鑰，仍然設定好的電腦可以把記錄交回：在「設定 → 儲存位置」輸入雲端儲存密碼，然後在網站上允許即可。過程中不會傳送任何新資料，DSEcon Mentor 永遠無法閱讀你的試卷；完成後請列印新的備用復原碼。 -->
 - **Check that a download is ours.** Each new desktop release comes with a GitHub build attestation and
   SHA-256 sums, so anyone can confirm an installer was built from this project's public source
   (\`gh attestation verify <file> -R dinomartino/DSE_ECON_Worksheet-editor\`).

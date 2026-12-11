@@ -12,7 +12,7 @@ import { CLOUD_MESSAGES } from './cloud.messages';
 import type { CloudActions } from './cloudActions';
 import { codeJoinFlow, startOverFlow, type Notice } from './cloudFlows';
 import { CARD, ChoosePassword, CodeCard, INPUT, LINE, NoticeLine, PasswordField, Problem, StrengthMeter, type M } from './cloudParts';
-import { CloudManage, RelockCard, type ManageRequest } from './CloudManage';
+import { CloudManage, RelockCard, ResealCard, type ManageRequest } from './CloudManage';
 
 /**
  * Settings → Storage → Encrypted cloud (k-0857, develop builds only; PLAN § 4 "Setting up" and
@@ -341,6 +341,8 @@ export function EncryptedCloudPanel({
     const signedOut = view.status.state === 'unavailable' && view.status.reason === 'signed_out';
     // The key was changed on another computer: sync stopped until the new password is typed once.
     const relock = view.status.state === 'unavailable' && view.status.reason === 'relock';
+    // DSEcon Mentor can't open the records it keeps (Mentor docs/VAULT.md § 13): this computer can give them back.
+    const reseal = view.status.state === 'unavailable' && view.status.reason === 'reseal';
     return (
       <div className="space-y-4">
         <CloudStatus view={view} cloud={cloud} m={m} onSyncNow={actions.syncNow} />
@@ -352,12 +354,13 @@ export function EncryptedCloudPanel({
           </div>
         )}
         {relock && <RelockCard actions={actions} m={m} onTurnOff={() => setConfirmOff(true)} />}
+        {reseal && <ResealCard actions={actions} m={m} />}
         {step.kind === 'signIn' && (
           <CodeCard title={m.signInTitle} body={m.signInBody} code={step.code} url={step.url} m={m} onOpen={(u) => void actions.open(u)} onCancel={cancel} />
         )}
         {problem && <Problem>{problem}</Problem>}
         {attention}
-        {!relock && <CloudManage actions={actions} m={m} request={request} onTurnedOff={() => setStep({ kind: 'explain' })} />}
+        {!relock && !reseal && <CloudManage actions={actions} m={m} request={request} onTurnedOff={() => setStep({ kind: 'explain' })} />}
         <div className="border-t border-line pt-3">
           {!confirmOff ? (
             <Button variant="danger" size="sm" className="-ml-2" onClick={() => setConfirmOff(true)}>

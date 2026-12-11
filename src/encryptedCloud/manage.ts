@@ -1,6 +1,8 @@
+import { toHex } from '@/vault/bytes';
 import { VaultError } from '@/vault/errors';
+import { sha256 } from '@/vault/kdf';
 import { VaultApiError, type ConfirmAction, type VaultApi, type VaultTries } from './api';
-import type { UnlockInfo, VaultCore } from './core';
+import { fromBase64, type UnlockInfo, type VaultCore } from './core';
 import type { EncryptedCloudSource, RekeyOutcome } from './source';
 
 /**
@@ -451,4 +453,53 @@ export async function skipRemember(d: Pick<ManageDeps, 'core' | 'remember' | 'no
 export async function setRememberOn(d: Pick<ManageDeps, 'core' | 'remember'>, on: boolean): Promise<void> {
   const vaultId = await vaultIdOf(d.core);
   d.remember.save(vaultId, { ...d.remember.load(vaultId), off: !on });
+}
+
+// ── Restoring Mentor's records after a lost VAULT_SEAL_KEY (k-0858, u-ks0v) ───────────
+
+export type ResealOutcome =
+  /** Mentor holds the records again. `hadCode`: the backup code stopped working (print a new one). */
+  | { status: 'done'; hadCode: boolean }
+  /** Not this computer's cloud storage password (checked here first: no try spent). */
+  | { status: 'wrong'; triesLeft: VaultTries | null }
+  | { status: 'rate_limited'; retryAfterSeconds: number | null }
+  | { status: 'locked' }
+  /** This computer keeps no copy of the current record (or not the one the index names). */
+  | { status: 'no_record' }
+  /** Mentor can open its records again: nothing to do. */
+  | { status: 'not_needed' }
+  | { status: 'cancelled' };
+
+/**
+ * Mentor docs/VAULT.md § 13: Mentor can't open the records it keeps, so this computer gives back exactly
+ * what Mentor held (its copy of the current password record, the unlock proof, the proof key) with a
+ * `reseal` website confirmation. The record goes only if its SHA-256 is the one the accepted index names
+ * (esv1 § 8.2), so a stale copy is never planted. The code record can't be restored (no computer keeps it):
+ * the index then says "no backup code" so every computer's records check agrees.
+ */
+export async function resealVault(d: ManageDeps, input: { password: string }): Promise<ResealOutcome> {
+  return d.hold(async () => {
+    const mine = await d.core.resealRecords(input.password);
+    if (mine.status === 'wrong') return { status: 'wrong', triesLeft: null };
+    if (mine.status === 'no_record') return mine;
+    const accepted = await d.source().accepted();
+    if (toHex(await sha256(fromBase64(mine.passwordWrap))) !== accepted.wraps.passwordWrap) return { status: 'no_record' };
+    if ((await d.api.getVault()).recordsReadable === true) return { status: 'not_needed' };
+    const token = await d.confirm('reseal');
+    if (!token) return { status: 'cancelled' };
+    try {
+      await d.api.reseal(
+        { generation: mine.generation, proofKey: mine.proofKey, passwordWrap: mine.passwordWrap, currentProof: mine.currentProof },
+        token,
+      );
+    } catch (error) {
+      if (error instanceof VaultApiError && error.code === 'records_readable') return { status: 'not_needed' };
+      const tried = triedOutcome(error);
+      if (tried && tried.status !== 'mistyped') return tried;
+      throw error;
+    }
+    const hadCode = accepted.wraps.codeWrap !== null;
+    if (hadCode) await d.source().commitChange({ codeWrap: { sha256: null } });
+    return { status: 'done', hadCode };
+  });
 }

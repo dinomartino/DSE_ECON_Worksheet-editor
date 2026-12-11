@@ -99,6 +99,10 @@ export const SYNC_MESSAGES = defineMessages({
     en: 'The Encrypted cloud key was changed on another computer. Type the new cloud storage password in Settings → Storage.',
     zh: '「加密雲端」的金鑰已在另一部電腦更改。請在「設定 → 儲存位置」輸入新的雲端儲存密碼。',
   },
+  cloudReseal: {
+    en: "DSEcon Mentor can't open your Encrypted cloud's keys. Restore them from Settings → Storage on a computer that is set up.",
+    zh: 'DSEcon Mentor 無法開啟你的「加密雲端」金鑰。請在已設定的電腦上，於「設定 → 儲存位置」還原。',
+  },
   // k-0858: Encrypted cloud's own reminders, raised by its controller (develop builds only).
   openCloudStorage: { en: 'Open Storage', zh: '開啟儲存位置' },
   cloudRememberDue: {

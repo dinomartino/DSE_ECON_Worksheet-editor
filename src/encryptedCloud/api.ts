@@ -10,7 +10,7 @@ import type { NetFetch, NetResponse } from './net';
  * A spent or expired nonce (`proof_nonce`) is replaced once and the request sent again.
  */
 
-export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish' | 'rekey';
+export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish' | 'rekey' | 'reseal';
 
 export interface VaultTries {
   hour: number;
@@ -51,6 +51,8 @@ export interface VaultInfo {
   locked: boolean;
   usage: { bytes: number; quotaBytes: number | null; objects: number };
   devices: { deviceId: string; name: string; generation: number; lastSeenAt: string; removed: boolean }[];
+  /** Mentor can open the records it keeps (false after a lost `VAULT_SEAL_KEY`, Mentor docs/VAULT.md § 13). */
+  recordsReadable?: boolean;
 }
 
 /** The switch-over of a full key change (Mentor `POST /vault/rekey`, docs/VAULT.md § 12; esv1 § 11.3). */
@@ -154,6 +156,11 @@ export interface VaultApi {
   /** DELETE /vault (Start over): the `delete` confirmation; the proof key only when this computer has it. */
   deleteVault(confirm: string, withProof: boolean): Promise<void>;
   rekey(body: RekeyBody, confirm: string): Promise<{ generation: number; indexRevision: number }>;
+  /**
+   * POST /vault/reseal (Mentor docs/VAULT.md § 13): after Mentor lost `VAULT_SEAL_KEY`, the records it held,
+   * with the `reseal` confirmation and the current password's proof instead of the (unreadable) proof key.
+   */
+  reseal(body: { generation: number; proofKey: string; passwordWrap: string; currentProof: string }, confirm: string): Promise<void>;
   /** PUT sealed bytes to a presigned URL with the grant's headers. */
   putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
@@ -331,6 +338,9 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
       const b = await call('POST', '/vault/rekey', { body, proof: true, confirm });
       if (typeof b.generation !== 'number' || typeof b.indexRevision !== 'number') throw new VaultApiError(500, 'bad_answer');
       return { generation: b.generation, indexRevision: b.indexRevision };
+    },
+    async reseal(body, confirm) {
+      await call('POST', '/vault/reseal', { body, confirm });
     },
     async putBlob(grant, bytes) {
       const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes });

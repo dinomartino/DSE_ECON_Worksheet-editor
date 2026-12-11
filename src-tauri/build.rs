@@ -128,6 +128,7 @@ fn main() {
         "vault_open_device_names",
         "vault_adopt_records",
         "vault_check_password",
+        "vault_reseal_records",
         "vault_new_password_wrap",
         "vault_adopt_password_wrap",
         "vault_new_backup_code",

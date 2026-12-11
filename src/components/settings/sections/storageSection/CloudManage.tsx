@@ -5,7 +5,7 @@ import { Button } from '@/components/ui';
 import type { CloudOverview, ComputerRow, PendingCode, RecordsCheck } from '@/encryptedCloud/manage';
 import { useUiLanguage } from '@/i18n/language';
 import type { CloudActions } from './cloudActions';
-import { rememberFlow, recordsWarnings, startOverFlow, unlockAgainFlow, type Notice } from './cloudFlows';
+import { rememberFlow, recordsWarnings, resealFlow, startOverFlow, unlockAgainFlow, type Notice } from './cloudFlows';
 import { CARD, CodeCard, INPUT, LINE, NoticeLine, PasswordField, Problem, type M } from './cloudParts';
 import { ChangePasswordCard, ForgotCard, KeyChangeCard, type KeyChangeWhy } from './CloudPasswordCards';
 import { RecoverySheet } from './RecoverySheet';
@@ -545,6 +545,84 @@ export function RelockCard({ actions, m, onTurnOff }: { actions: CloudActions; m
           }}
         >
           {useCode ? m.usePassword : m.useCode}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Sync stopped with `reseal`: DSEcon Mentor can't open the records it keeps (a lost `VAULT_SEAL_KEY`,
+ * Mentor docs/VAULT.md § 13). This computer still holds the key: the cloud storage password (checked
+ * here first), then the website confirmation, then Mentor has its records back.
+ */
+export function ResealCard({ actions, m }: { actions: CloudActions; m: M }) {
+  const [password, setPassword] = useState('');
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<{ code: string | null; url: string | null } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [abort, setAbort] = useState<AbortController | null>(null);
+  const lineId = useId();
+  useEffect(() => () => abort?.abort(), [abort]);
+  if (confirm) {
+    return (
+      <CodeCard
+        title={m.resealTitle}
+        body={m.resealConfirmBody}
+        code={confirm.code}
+        url={confirm.url}
+        m={m}
+        onOpen={(u) => void actions.open(u)}
+        onCancel={() => {
+          abort?.abort();
+          setConfirm(null);
+          setBusy(false);
+        }}
+      />
+    );
+  }
+  return (
+    <form
+      className={CARD}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!password || busy) return;
+        const controller = new AbortController();
+        setAbort(controller);
+        setBusy(true);
+        setNotice(null);
+        void resealFlow(
+          actions,
+          m,
+          password,
+          (start) => {
+            setConfirm({ code: start.code, url: start.url });
+            void actions.open(start.url).catch(() => undefined);
+          },
+          controller.signal,
+        ).then((out) => {
+          setConfirm(null);
+          setBusy(false);
+          if (out.kind === 'aborted') return;
+          setNotice(out.notice);
+          if (out.kind === 'done') {
+            setPassword('');
+            actions.syncNow();
+          }
+        });
+      }}
+    >
+      <h3 className="text-[13px] font-semibold text-ink">{m.resealTitle}</h3>
+      <p className={LINE}>{m.resealBody}</p>
+      <PasswordField label={m.passwordLabel} value={password} onChange={setPassword} autoComplete="current-password" shown={shown} onToggle={() => setShown((s) => !s)} m={m} describedBy={lineId} />
+      <p id={lineId} className={LINE}>
+        {m.passwordNotMentor}
+      </p>
+      {notice && <NoticeLine notice={notice} />}
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <Button type="submit" variant="primary" disabled={!password || busy} className={ROW_BUTTON}>
+          {busy ? m.resealWorking : m.resealButton}
         </Button>
       </div>
     </form>
