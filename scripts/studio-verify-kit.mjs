@@ -107,8 +107,9 @@ export const expect = (cond, message) => {
 };
 const PROVIDER_HOSTS = ['generativelanguage.googleapis.com', 'api.deepseek.com', 'dashscope.aliyuncs.com', 'dashscope-intl.aliyuncs.com', 'openrouter.ai', 'api.openai.com', 'api.anthropic.com'];
 
-export async function newPage(browser, { ui = 'en', paper = 'en', slow = 0, seed, viewport = { width: 1440, height: 900 }, bank } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+/** `touch`: an iPad or iPhone (touch events, coarse pointer, the phone's viewport rules). */
+export async function newPage(browser, { ui = 'en', paper = 'en', slow = 0, seed, viewport = { width: 1440, height: 900 }, bank, touch = false } = {}) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(touch ? { hasTouch: true, isMobile: viewport.width < 640 } : {}) });
   context.setDefaultTimeout(20_000);
   const ai = { v: 1, provider: 'custom', models: { custom: MOCK_MODEL }, baseUrls: { custom: `${MOCK}/v1` } };
   await context.addInitScript(
