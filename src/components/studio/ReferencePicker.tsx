@@ -393,7 +393,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                   {m.shown(shown.length)}
                 </p>
                 {shown.length === 0 && browse.poolSize > 0 && <p className="text-[13px] text-ink-muted">{long ? m.emptyLong : m.empty}</p>}
-                <div className="grid grid-cols-1 gap-3.5 min-[1000px]:grid-cols-2">
+                <div className={`grid grid-cols-1 gap-3.5 ${long ? '' : 'min-[1000px]:grid-cols-2'}`}>
                   {shown.map((entry: BrowseEntry) => {
                     const item = entry.item;
                     if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicName(entry.topicId)} language={language} />;

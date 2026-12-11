@@ -569,6 +569,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **Long questions in the reference picker now show one per row.** On a wide window the LQ tab packed two
+  long questions side by side, which made them hard to read; each now takes the full width of the list. MC
+  questions still sit in two columns.
+  <!-- zh: 選擇參考題目時，長題目分頁每行只顯示一條，容易閱讀得多；選擇題仍然分兩欄顯示。 -->
 - **Closing the tab or window no longer loses your last edits.** The editor used to save about a second after
   you stopped typing, so a tab closed during a run of edits lost them without a word. Now, whenever the page is
   closed, hidden or switched away from (another tab, the iPad or iPhone home screen, the app switcher), unsaved
