@@ -1,0 +1,290 @@
+/**
+ * The DRQ writer's engine (k-0855, plan k-0830 § 2 Phase 2a; user u-27t8, u-z26m, D5, D7, D8):
+ * a whole HKDSE Paper 2 data-response question in two AI steps and one local one, like
+ * `src/lqDraft/`:
+ *
+ * 1. **plan**: what the teacher asked → Sources A, B, C… (kind, caption, where the figures come
+ *    from) and the parts (key point, the sources each refers to, marks), the essay last. The
+ *    AI picks the key points (u-lm1c); the teacher may edit the plan before step 2.
+ * 2. **write**: the plan → every source's content and every part's words, EN and 中, with
+ *    HKEAA-notation schemes for the point-marked parts and, for the essay (D5), its question,
+ *    the two-strategy table and unmarked indicative points only: no marks, no levels, no EC
+ *    wording from the model (the essay's content max and HKEAA's standard EC rows are set here).
+ * 3. **check** (on the computer, free): every "Refer to Source X" letter exists and every source
+ *    is used; total 26–30, essay 13–14; each Source figure traces to a fact or is marked
+ *    illustrative (D7: none with news input); EN and 中 numbers agree; no sentence copied
+ *    from an article or a bank DRQ; EDB terms (the glossary).
+ *
+ * The draft is built with today's DRQ builders (`model/drq.ts`): an ordinary structured
+ * question whose stem holds `source` blocks, so nothing new is stored. Types only here; the
+ * engine is pure over injected deps. No UI (the chat door is 2c), no MCP (2b).
+ */
+import type { AiErrorInfo, AiClient, ProviderPreset } from '@/ai/types';
+import type { Glossary } from '@/glossary/types';
+import type { SchemeDraft, SubPartDraft } from '@/lqDraft/types';
+import type { BiDraft } from '@/generate/types';
+import type { SourceKind } from '@/model/drq';
+import type { Side } from '@/model/textSlots';
+import type { StructuredQuestion } from '@/model/types';
+
+export type { BiDraft, SchemeDraft, SubPartDraft };
+
+/**
+ * What a Source can be: today's DRQ source kinds (`model/drq.ts:SOURCE_KINDS`, no pie) and a
+ * picture, which the model only describes: the teacher adds it (no AI picture, no redrawing).
+ * The panel's ninth kind, an empty frame, is nothing a writer would choose.
+ */
+export type DrqSourceKind = SourceKind | 'picture';
+
+/**
+ * Where a fact comes from. `brief`: the teacher's own words or facts; `article`: an article the
+ * teacher gave (news input); `official`: official statistics the model names in `from`, for the
+ * teacher to check; `illustrative`: made up for teaching (D7: only when marked, never with news).
+ */
+export type FactOrigin = 'brief' | 'article' | 'official' | 'illustrative';
+
+export const FACT_ORIGINS: readonly FactOrigin[] = ['brief', 'article', 'official', 'illustrative'];
+
+export interface FactDraft {
+  /** `F1`, `F2`…: what a source's `facts` name. */
+  id: string;
+  text: BiDraft;
+  origin: FactOrigin;
+  /** The outlet and date, the official table, or '' (brief, illustrative). */
+  from: string;
+}
+
+export interface ChartDraft {
+  categories: BiDraft[];
+  series: Array<{ label: BiDraft; values: number[] }>;
+  yTitle: BiDraft;
+  xTitle: BiDraft;
+}
+
+/** One person's view: a views table row, a forum bubble, or a stakeholder box. */
+export interface ViewDraft {
+  who: BiDraft;
+  says: BiDraft;
+}
+
+/**
+ * One Source as the model writes it. Flat, every field present (a strict JSON schema has no
+ * unions); only the fields its `kind` reads are used.
+ */
+export interface SourceDraft {
+  /** `A`, `B`…: printed in the caption and named by the parts. */
+  letter: string;
+  kind: DrqSourceKind;
+  /** The caption after "Source A: " / "資料A：". */
+  caption: BiDraft;
+  /** `text`: the extract, one paragraph each, in our own words. */
+  paragraphs: BiDraft[];
+  /** `table`: rows of cells, the heading row first. */
+  table: BiDraft[][];
+  /** `barChart`, `lineChart`. */
+  chart: ChartDraft;
+  /** `views`, `forum`, `stakeholders`. */
+  views: ViewDraft[];
+  /** `stakeholders`: the issue in the middle. */
+  issue: BiDraft;
+  /** `picture`: what the teacher should put there, in English. Never printed. */
+  picture: string;
+  /** "Adapted from …", printed under the frame; empty when none. */
+  credit: BiDraft;
+  /** The facts this source's figures come from. */
+  facts: string[];
+  /** Its figures are made up for teaching (D7). */
+  illustrative: boolean;
+}
+
+/** A point-marked part: `lqDraft`'s part with the sources it refers to and its key point. */
+export interface DrqPartDraft {
+  /** Letters of the sources its "Refer to …" names; the paper writes that sentence, not the model. */
+  sources: string[];
+  /** The EDB key point code it tests. */
+  keyPoint: string;
+  text: BiDraft;
+  marks: number;
+  scheme: SchemeDraft;
+  subParts: SubPartDraft[];
+}
+
+/** One heading of the essay's indicative content, its points unmarked (D5). */
+export interface EssayPointsDraft {
+  heading: BiDraft;
+  points: BiDraft[];
+}
+
+/**
+ * The essay part (D5): the model writes the question, the two-strategy table and unmarked
+ * indicative points; never marks, levels or EC wording.
+ */
+export interface EssayDraft {
+  sources: string[];
+  keyPoint: string;
+  /** 13 or 14 (HKEAA's); the content max is this less EC's 2. */
+  marks: number;
+  /** "Suppose the Government is considering two strategies to …" */
+  lead: BiDraft;
+  /** The table's rows: label ("Strategy 1") | what it does. Two, as 2022–2025 set. */
+  options: ViewDraft[];
+  /** What follows "…your own knowledge in Economics, discuss". */
+  discuss: BiDraft;
+  points: EssayPointsDraft[];
+}
+
+export interface DrqDraft {
+  /** The opening line above the sources: "Study the following sources about …". */
+  intro: BiDraft;
+  facts: FactDraft[];
+  sources: SourceDraft[];
+  /** The point-marked parts before the essay. */
+  parts: DrqPartDraft[];
+  essay: EssayDraft;
+  /** A short part after the essay (2020, 2021 end with a 2-mark (f)); usually none. */
+  after: DrqPartDraft[];
+}
+
+// ---- the plan (step 1) ----
+
+export interface PlanSource {
+  letter: string;
+  kind: DrqSourceKind;
+  caption: BiDraft;
+  /** One line, English: what it shows. */
+  shows: string;
+  /** Where its figures will come from. */
+  origin: FactOrigin;
+}
+
+export interface PlanPart {
+  keyPoint: string;
+  sources: string[];
+  marks: number;
+  /** One line, English: what the part asks. */
+  asks: string;
+}
+
+export interface DrqPlan {
+  /** The case in a few words, EN and 中. */
+  theme: BiDraft;
+  sources: PlanSource[];
+  parts: PlanPart[];
+  essay: PlanPart;
+  after: PlanPart[];
+}
+
+// ---- requests ----
+
+/** A whole DRQ shown to the model as a model of shape (1b's whole DRQs; up to 2 per call). */
+export interface DrqExample {
+  /** `DSE2022/P2/Q11`, or `mine:<doc>/<question>`. */
+  id: string;
+  label: string;
+  question: StructuredQuestion;
+  marks: number;
+}
+
+/** An article the teacher gave (news input, Phase 3 or the MCP pair): its words are never copied. */
+export interface DrqArticle {
+  /** "Outlet, date". */
+  label: string;
+  text: string;
+}
+
+export interface DrqRequest {
+  /** What the teacher typed. */
+  text: string;
+  /** The total asked; undefined = 26–30, as the papers set. */
+  marks?: number;
+  /** The sides the paper prints: the model writes exactly these. */
+  sides: Side[];
+  examples: DrqExample[];
+  /** Facts the teacher gave, one a line (origin `brief`). */
+  brief?: string[];
+  /** News input; when any, no figure may be illustrative (D7). */
+  articles?: DrqArticle[];
+  /** Key points the teacher wants, main first; the model picks otherwise (u-lm1c). */
+  keyPoints?: string[];
+}
+
+export interface DrqWriteRequest extends DrqRequest {
+  /** The plan, as the teacher left it. */
+  plan: DrqPlan;
+  /** The previous try, sent again on Try again so the next one differs. */
+  previous?: DrqDraft;
+}
+
+export interface DrqDeps {
+  client: AiClient;
+  preset: ProviderPreset;
+  /** null → no pins or term notes. */
+  glossary: Glossary | null;
+}
+
+// ---- what the teacher reads ----
+
+export type DrqNoteCode =
+  | 'refer'
+  | 'unused'
+  | 'letters'
+  | 'total'
+  | 'essay'
+  | 'figure'
+  | 'illustrative'
+  | 'official'
+  | 'origin'
+  | 'numbers'
+  | 'copied'
+  | 'nearCopy'
+  | 'scheme'
+  | 'noScheme'
+  | 'empty'
+  | 'term'
+  | 'keyPoint'
+  | 'chart'
+  | 'picture';
+
+/**
+ * One finding beside the draft, never a reason to hide it (k-0531). `warn` = a rule broken
+ * (red); `check` = something the teacher should look at (amber: an illustrative or official
+ * figure, a picture to add).
+ */
+export interface DrqNote {
+  code: DrqNoteCode;
+  severity: 'warn' | 'check';
+  /** `Source B`, `(c)(ii)`, `F3` when it is about one thing. */
+  where?: string;
+  /** Plain English detail (a card shows its own catalogue text by code). */
+  detail: string;
+}
+
+export interface CheckedPlan {
+  plan: DrqPlan;
+  fails: string[];
+  notes: DrqNote[];
+}
+
+export interface CheckedDrq {
+  draft: DrqDraft;
+  fails: string[];
+  notes: DrqNote[];
+}
+
+export type Usage = { input: number; output: number };
+
+export type DrqPlanOutcome =
+  | { ok: true; plan: DrqPlan; notes: DrqNote[]; model: string; usage: Usage }
+  | { ok: false; error: AiErrorInfo }
+  | { ok: false; fails: string[]; model: string };
+
+export type DrqDraftOutcome =
+  | { ok: true; draft: DrqDraft; notes: DrqNote[]; model: string; usage: Usage }
+  | { ok: false; error: AiErrorInfo }
+  | { ok: false; fails: string[]; model: string };
+
+/** HKDSE DRQs 2020–2025 carry 26–30 marks; the essay 13 or 14. */
+export const DRQ_TOTAL = { min: 26, max: 30 } as const;
+export const ESSAY_MARKS = { min: 13, max: 14 } as const;
+/** The most whole DRQs sent as models (the plan: 2 per call, as `lqDraft` sends bank LQs). */
+export const MAX_DRQ_EXAMPLES = 2;
