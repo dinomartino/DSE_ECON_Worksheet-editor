@@ -146,6 +146,23 @@ const request = (over: Partial<LqDraftRequest> = {}): LqDraftRequest => ({ text:
 
 // ---- examples ----
 
+describe('mixed references (u-hojd)', () => {
+  it('MC references go as "mcReferences" in the paper\'s sides (stem, options, key), and the rules say what they are for', () => {
+    const request = buildDraftRequest(
+      { text: 'Gains from trade', keyPoints: ['J.trade'], sides: ['en'], examples: [], mcReferences: [{ text: { en: 'Which…\nA. x\nB. y\nC. z\nD. w\nKey: B', zh: '下列…' } }, { text: { zh: '只有中文' } }] },
+      null,
+      presetFor('gemini'),
+      new AbortController().signal,
+    );
+    const payload = JSON.parse(request.turns[0].content);
+    // A reference with nothing in the paper's sides is left out.
+    expect(payload.mcReferences).toEqual([{ en: 'Which…\nA. x\nB. y\nC. z\nD. w\nKey: B' }]);
+    expect(request.system).toContain('still write a long question in the shape above, never an MC');
+    const none = buildDraftRequest({ text: 'x', keyPoints: ['J.trade'], sides: ['en'], examples: [] }, null, presetFor('gemini'), new AbortController().signal);
+    expect(JSON.parse(none.turns[0].content)).not.toHaveProperty('mcReferences');
+  });
+});
+
 describe('which real long questions are shown to the model', () => {
   it('a topic fits by the main key point, then the second, then its syllabus topic', () => {
     expect(topicFit(['J.trade'], ['J.trade'])).toBe(3);

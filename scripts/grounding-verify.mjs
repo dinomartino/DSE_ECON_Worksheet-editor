@@ -215,15 +215,24 @@ async function press(locator, touch) {
 
 async function openDraft(page, device) {
   const narrow = device.viewport.width < 800;
-  if (device.mobile) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
+  if (narrow) {
+    // A narrow window folds the sidebar to a strip (k-0824): open it, then pick from the Content list.
+    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+    if (await strip.isVisible().catch(() => false)) {
+      await press(strip, true);
+      await page.waitForTimeout(400);
+    }
+    await press(page.locator('[data-sidebar-tab="content"]').first(), true);
     await page.waitForTimeout(400);
-    await press(page.locator('aside').getByText(/Untitled question|未命名題目/).first(), true);
+    await press(page.locator('aside').getByText(/^Untitled question|^未命名題目/).filter({ visible: true }).first(), true);
+    await page.waitForTimeout(400);
+    const edit = page.locator('[data-sidebar-tab="edit"]').first();
+    if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, true);
   } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch);
   await page.waitForTimeout(700);
   await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
   await page.waitForTimeout(700);
-  await press(page.locator('[data-verb="write.draft"]'), device.touch);
+  await press(page.locator('[data-verb="write.chat"]'), device.touch);
   // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
   const pane = page.locator('aside [data-write-panel]:has([data-question-draft="eq"])');
   await pane.waitFor();
@@ -327,12 +336,20 @@ async function run(name, grounding, flip = false, seed = null) {
     await press(page.locator('aside').getByText(/Untitled question|未命名題目/).first(), true).catch(() => {});
   } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch).catch(() => {});
   await page.waitForTimeout(500);
-  // Narrow: the chip is on the sidebar's Question tab, and the sidebar is still on ✦ Write.
-  if (narrow && !(await page.locator('aside [data-question-ai="eq"]').count())) await press(page.locator('aside').locator('[role="tab"], button').filter({ hasText: /^(Question|題目)\s*\d*$/ }).first(), device.touch).catch(() => {});
-  await page.waitForTimeout(400);
-  await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
+  // k-0827 step 5: Draft an LQ… is no ✦ AI menu row any more: ⌘K finds it (the page's selection does not matter to it).
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('[data-command-palette]').waitFor();
+  await page.keyboard.type(device.lang === 'zh' ? '草擬 LQ' : 'Draft an LQ');
+  await page.waitForTimeout(500);
+  const lqCommand = page.locator('[data-command="more:lqDraft"]');
+  check(`${L} ⌘K finds Draft an LQ…`, (await lqCommand.count()) === 1);
+  await lqCommand.click();
   await page.waitForTimeout(600);
-  await press(page.locator('[data-verb="create.lqDraft"]'), device.touch);
+  if (narrow) {
+    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
+    if (await strip.isVisible().catch(() => false)) await press(strip, device.touch);
+  }
   // k-0827: Draft an LQ is the ✦ Write chat with ⚙ on LQ (no dialog): the same switch beside its Send.
   // Since k-0827 step 3 the question's own composer is already there: wait for its chip to give way to ＋ New.
   await page.locator('aside [data-question-target]').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});

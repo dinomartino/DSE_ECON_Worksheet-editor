@@ -3,7 +3,8 @@ import type { AiClient, AiErrorInfo } from '@/ai/types';
 import { MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, type LqDraft, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
-import type { AiTurn, Chat, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
+import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
+import { referenceOfSource } from '@/questionChat/references';
 import type { KeyPick } from './engine';
 import type { LongEngine } from './longEngine';
 
@@ -64,9 +65,17 @@ export const longAcceptable = (d: LongChatDraft): boolean => d.state === 'open' 
 /** The words the AI picks a key point from when the teacher typed none: their reference's question. */
 const refWords = (refs: readonly LongRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => questionText(r.example.question, sides[0] ?? 'en')).join('\n\n');
 
+/** The same for MC references (u-hojd: an LQ may be drafted from MC references alone). */
+const mcWords = (refs: readonly ChatRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => Object.values(referenceOfSource(r.source, sides.slice(0, 1)).text).join('\n')).join('\n\n');
+
+/** The teacher's MC references (u-hojd: mixed references): they go with an LQ request too. */
+const mcRefsOf = (chat: Chat): ChatRef[] => chat.refs.filter((r) => r.who === 'you');
+
 export function longActions(ctx: LongContext): LongActions {
   /** The real long questions each draft was last written with (this session only: Try again reuses them). */
   const examplesOf = new Map<string, LqExample[]>();
+  /** The MC references each draft was written with (this session only: Try again sends them again). */
+  const mcOf = new Map<string, ChatRef[]>();
 
   async function resolve(chatId: string, turnId: string, signal: AbortSignal): Promise<LqDraftDeps | undefined> {
     const resolved = await ctx.engine.resolve();
@@ -92,16 +101,17 @@ export function longActions(ctx: LongContext): LongActions {
     const chat = ctx.chat(chatId);
     if (!chat) return;
     const refs = target ? [] : (chat.longRefs ?? []);
+    const mcRefs = target ? (mcOf.get(target.id) ?? []) : mcRefsOf(chat);
     const marks = target ? target.marks : chat.settings.marks;
     const sides = target ? target.sides : sidesOf(chat.settings.language);
-    // What the AI reads: the teacher's words, else (one like my reference) the reference itself.
-    const asked = target ? (target.text ?? text) : text.trim() || refWords(refs, sides);
+    // What the AI reads: the teacher's words, else (one like my reference) the references themselves.
+    const asked = target ? (target.text ?? text) : text.trim() || refWords(refs, sides) || mcWords(mcRefs, sides);
     const deps = await resolve(chatId, turnId, signal);
     if (!deps) return;
 
     let keyPoints = target?.keyPoints ?? [];
     let picks: KeyPick[] = keyPoints.map((code) => ({ code, reason: '' }));
-    const refKeyPoint = refs.find((r) => r.keyPoint)?.keyPoint;
+    const refKeyPoint = refs.find((r) => r.keyPoint)?.keyPoint ?? mcRefs.find((r) => r.keyPoint)?.keyPoint;
     if (target) {
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: target.pickChanged ? 'you' : 'draft' });
     } else if (!text.trim() && refKeyPoint) {
@@ -136,7 +146,8 @@ export function longActions(ctx: LongContext): LongActions {
 
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
     const previous: LqDraft | undefined = target?.draft;
-    const { out, grounded } = await ctx.engine.write({ text: asked, marks, keyPoints, sides, examples, ...(previous ? { previous } : {}) }, deps, signal);
+    const mcReferences = mcRefs.map((r) => ({ text: referenceOfSource(r.source, sides).text }));
+    const { out, grounded } = await ctx.engine.write({ text: asked, marks, keyPoints, sides, examples, ...(mcReferences.length ? { mcReferences } : {}), ...(previous ? { previous } : {}) }, deps, signal);
     if (signal.aborted || (!out.ok && 'error' in out && out.error.kind === 'cancelled')) return stopped(chatId, turnId);
     if (!out.ok) {
       if ('fails' in out) {
@@ -148,9 +159,10 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
-    const labels = examples.map((e) => e.label);
+    const labels = [...examples.map((e) => e.label), ...mcRefs.map((r) => r.source.label)];
     if (target) {
       examplesOf.set(target.id, examples);
+      mcOf.set(target.id, mcRefs);
       let version = 1;
       ctx.edit(chatId, (c) => ({
         ...c,
@@ -169,6 +181,7 @@ export function longActions(ctx: LongContext): LongActions {
     }
     const id = ctx.newId();
     examplesOf.set(id, examples);
+    mcOf.set(id, mcRefs);
     let no = 0;
     ctx.edit(chatId, (c) => {
       no = nextDraftNo(c);
@@ -192,16 +205,17 @@ export function longActions(ctx: LongContext): LongActions {
     async sendLong(text) {
       if (ctx.running()) return;
       const chat = ctx.active();
-      const refs = chat.longRefs ?? [];
+      // References of either kind (u-hojd): an LQ may follow MC references too.
+      const labels = [...(chat.longRefs ?? []).map((r) => r.example.label), ...mcRefsOf(chat).map((r) => r.source.label)];
       const words = text.trim();
-      if (!words && refs.length === 0) return;
+      if (!words && labels.length === 0) return;
       const chatId = chat.id;
-      const user: Turn = { id: ctx.newId(), role: 'user', text: words, refs: refs.map((r) => r.example.label) };
+      const user: Turn = { id: ctx.newId(), role: 'user', text: words, refs: labels };
       const ai = ctx.aiTurn();
       ctx.pushTurns(chatId, user, ai);
       ctx.remember(ai.id, () => actions.sendLong(text));
       await ctx.exclusive(chatId, ai.id, 0, async (signal) => {
-        if (refs.length) ctx.setStep(chatId, ai.id, { kind: 'read', state: 'done', labels: refs.map((r) => r.example.label) });
+        if (labels.length) ctx.setStep(chatId, ai.id, { kind: 'read', state: 'done', labels });
         await write(chatId, ai.id, words, signal);
       });
     },

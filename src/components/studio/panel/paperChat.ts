@@ -104,16 +104,12 @@ export function reopenUndone(paper: string, questionIds: ReadonlySet<string>): s
 }
 
 /**
- * MC or LQ for this paper's chat (k-0827): one request writes one kind, so references of the
- * other kind are set aside (taken out of the composer). Returns how many were.
+ * MC or LQ for this paper's chat (k-0827). References of either kind stay (u-hojd: a teacher
+ * drafting an LQ may follow MC references and the other way round; each reaches the AI in its
+ * own shape).
  */
-export function setChatKind(kind: 'mc' | 'lq'): number {
-  const store = usePaperChat.getState();
-  const chat = activePaperChat();
-  const other = kind === 'lq' ? chat.refs.filter((r) => r.who === 'you').map((r) => r.source.id) : (chat.longRefs ?? []).map((r) => r.example.id);
-  for (const id of other) store.removeReference(id);
-  if ((chat.settings.kind ?? 'mc') !== kind) store.setSettings({ kind });
-  return other.length;
+export function setChatKind(kind: 'mc' | 'lq'): void {
+  if ((activePaperChat().settings.kind ?? 'mc') !== kind) usePaperChat.getState().setSettings({ kind });
 }
 
 /**

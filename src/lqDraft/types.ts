@@ -85,6 +85,12 @@ export interface LqDraftRequest {
   /** The sides the paper prints: the model writes exactly these. */
   sides: Side[];
   examples: LqExample[];
+  /**
+   * MC questions the teacher picked as references (u-hojd: mixed references; with the teacher's
+   * own long references at most 3): each one's words with its options and key, per side. Read
+   * for the concept, the context and the data, never for their shape.
+   */
+  mcReferences?: Array<{ text: Partial<Record<Side, string>> }>;
   /** The previous try, sent again on Try again so the next one differs. */
   previous?: LqDraft;
 }

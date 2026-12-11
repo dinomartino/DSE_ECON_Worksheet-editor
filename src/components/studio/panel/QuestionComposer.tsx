@@ -21,6 +21,8 @@ import { boxCap } from '../chat/Composer';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { useDismiss } from '../dismiss';
 import { AnyReferenceBadge } from '../ReferenceBadge';
+import { QuickVerbButtons } from './QuickVerbButtons';
+import { quickVerbJob, useQuickRun, type QuickVerbId } from './quickVerbs';
 import { syllabusName } from '../studioView';
 
 type M = ReturnType<typeof useMessages<typeof QUESTION_CHAT_MESSAGES>>;
@@ -177,6 +179,9 @@ export const showsDraftSettings = (session: ChatSession, question: ChatQuestion 
  * Reword: Rewrite question's modes, k-0808; Harder, Easier). Draft takes references and its
  * settings in ⚙, and may be sent with an empty box; Modify takes what to change.
  */
+/** The whole ✦ AI tools in the quick row (k-0827 step 5). */
+const QUICK_VERBS: readonly QuickVerbId[] = ['write.explanation', 'check.wording'];
+
 export function QuestionComposer({ session, selectedId, onAddReference }: { session: ChatSession; selectedId?: string; onAddReference: () => void }) {
   const m = useMessages(QUESTION_CHAT_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
@@ -236,7 +241,12 @@ export function QuestionComposer({ session, selectedId, onAddReference }: { sess
     el.style.overflowY = full > cap ? 'auto' : 'hidden';
   }, [text, cap, placeholder]);
 
-  const job = question
+  // A door that armed New explanation (⌘K, Balance answer key) shows its cost on the cost line.
+  const armed = useQuickRun((s) => (s.armed?.questionId === session.questionId ? s.armed.verbId : undefined));
+  const targetIds = useMemo(() => [session.questionId], [session.questionId]);
+  const job = armed
+    ? quickVerbJob(armed, targetIds)
+    : question
     ? mode === 'modify' && question.rewrite
       ? rewriteJob([{ mc: question.mc, text: questionText(question.rewrite) }])
       : questionDraftJob(question.mc, question.paperSides.length, question.rewrite ? questionText(question.rewrite) : '')
@@ -264,6 +274,7 @@ export function QuestionComposer({ session, selectedId, onAddReference }: { sess
           <button type="button" className={pill} disabled={working} onClick={() => store.send(m.askEasier)} title={m.askEasier} data-quick="easier">
             {m.quickEasier}
           </button>
+          <QuickVerbButtons ids={targetIds} verbs={QUICK_VERBS} pill={pill} disabled={working} />
         </div>
       )}
       <div className="mb-1.5 flex min-w-0 flex-wrap gap-1.5" data-draft-refs={brief?.refs.length ?? 0}>

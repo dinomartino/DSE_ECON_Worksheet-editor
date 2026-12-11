@@ -88,6 +88,8 @@ export function localPick(input: PickInput): KeyPick[] {
     const tagged = input.tagged?.[example.id];
     if (tagged) add(tagged, { kind: 'tag', label: example.label });
   }
+  // A long reference's own key point (u-hojd: mixed references), after the MC ones.
+  for (const ref of input.longReferences ?? []) if (ref.keyPoint) add(ref.keyPoint, { kind: 'tag', label: ref.label ?? '' });
   if (!picks.length && input.examples.length) {
     const fromWords = scoreText(input.examples.map((e) => `${e.stem.en} ${e.options.map((o) => o.en).join(' ')}`).join(' '))[0];
     if (fromWords) add(fromWords.code, { kind: 'example', hit: fromWords.hit });

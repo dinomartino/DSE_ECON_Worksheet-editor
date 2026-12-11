@@ -10,6 +10,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
 import { jobFor, questionsFor, useRewrite } from '@/components/rewrite/rewriteStore';
 import { boxCap } from '../chat/Composer';
+import { QuickVerbButtons } from './QuickVerbButtons';
 
 /** What the box holds at most (a focus is a line or two; the engine's prompt takes it whole). */
 const MAX_CHARS = 1200;
@@ -19,8 +20,8 @@ const chipBase = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md p
 /**
  * The ✦ Write chat's composer while several questions are the target (k-0827 step 4; ✦ Rewrite
  * selected questions' dialog before): the same layout as for new questions and for one question.
- * The first chips are the questions (one ✕ gives the chat back to ＋ New questions); Reword sits
- * above the box and is sent at once; what is typed is Change the focus (what they should test
+ * The first chips are the questions (one ✕ gives the chat back to ＋ New questions); Reword and
+ * Improve wording (the Check, on these questions: k-0827 step 5) sit above the box, sent at once; what is typed is Change the focus (what they should test
  * instead, a few words at least). Send runs it on every one of them; a new request after a
  * review runs again, the last run kept above. While it runs, Send is Stop.
  */
@@ -75,6 +76,7 @@ export function RewriteComposer({ ids }: { ids: string[] }) {
         <button type="button" className={pill} disabled={running || questions.length === 0} onClick={() => store.reword()} title={m.rewordHelp} data-quick="reword">
           ✦ {m.reword}
         </button>
+        <QuickVerbButtons ids={ids} verbs={['check.wording']} pill={pill} disabled={running} />
       </div>
       <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-chat-target data-rewrite-target={ids.join(',')}>
         <span className="text-[11.5px] font-medium text-accent-ink">✦ {m.target}</span>

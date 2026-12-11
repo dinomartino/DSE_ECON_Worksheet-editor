@@ -1,28 +1,14 @@
 import { defineMessages } from '@/i18n/catalogue';
 
 /**
- * ✦ Draft this question / ✦ Modify this question (u-x2xl): the ✦ AI menu's two rows, ⌘K, and
- * the chat in the ✦ Write tab (Draft u-cq0j, Modify and its quick actions k-0808). Terms as
+ * ✦ Draft this question / ✦ Modify this question (u-x2xl): ⌘K's two commands (the ✦ AI menu's
+ * rows went into Write with AI… in k-0827 step 5) and the chat in the ✦ Write tab (Draft u-cq0j, Modify and its quick actions k-0808). Terms as
  * `docs/design/ui-language.md`: 題目, 分題, 選項, 答案, 評分準則, 復原. The quick actions' names
  * are Rewrite question's (改變考核重點, 換個說法), so a teacher who knew them finds them here.
  */
 export const QUESTION_CHAT_MESSAGES = defineMessages({
-  draftLabel: { en: 'Draft this question…', zh: '擬寫這條題目…' },
-  modifyLabel: { en: 'Modify this question…', zh: '修改這條題目…' },
   draftCommand: { en: '✦ Draft this question…', zh: '✦ 擬寫這條題目…' },
   modifyCommand: { en: '✦ Modify this question…', zh: '✦ 修改這條題目…' },
-  pickOne: { en: 'Select one question', zh: '請只選取一條題目' },
-  modifyEmpty: { en: 'This question has no words yet: use Draft this question', zh: '這條題目還沒有內容：請用「擬寫這條題目」' },
-  draftSends: {
-    en: (provider: string) => `Opens in the ✦ Write tab with its settings filled in: add references, then each draft goes to ${provider}`,
-    zh: (provider: string) => `在「✦ 擬題」分頁開啟並填好設定：可加參考題，每次擬寫都會傳送到 ${provider}`,
-  },
-  modifySends: {
-    en: (provider: string) => `Opens in the ✦ Write tab: say what to change, or Change the focus or Reword; each request goes to ${provider}`,
-    zh: (provider: string) => `在「✦ 擬題」分頁開啟：說明要修改甚麼，或選「改變考核重點」或「換個說法」；每次要求都會傳送到 ${provider}`,
-  },
-  opened: { en: 'Say what to change in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁說明要修改甚麼。' },
-  openedPanel: { en: 'Set up the draft in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁設定擬寫。' },
 
   // The question as the ✦ Write chat's target (k-0827 step 3): the chip, another selected question, the quick buttons.
   targetDraft: { en: (where: string) => `Draft ${where}`, zh: (where: string) => `擬寫${where}` },
@@ -30,6 +16,17 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   otherChip: { en: (where: string) => `${where} selected`, zh: (where: string) => `已選取${where}` },
   quickHarder: { en: 'Harder', zh: '較難' },
   quickEasier: { en: 'Easier', zh: '較易' },
+  // Whole ✦ AI tools as quick buttons (k-0827 step 5): their cards sit by the page's text.
+  quickExplanation: { en: 'New explanation', zh: '重寫解釋' },
+  quickExplanationHelp: {
+    en: 'Writes the explanation and the options’ reasons again from the question as it is now; each new text is a card by the old one',
+    zh: '按現時的題目重寫解釋及各選項的理據；每段新文字會以卡片顯示在原文旁',
+  },
+  quickWording: { en: 'Improve wording', zh: '改善字眼' },
+  quickWordingHelp: {
+    en: 'HKDSE style: better wording, grammar and structure; each change is a card by its text, and numbers and the key never move',
+    zh: '按 HKDSE 風格改善字眼、文法及結構；每項修改會以卡片顯示在原文旁，數字及答案不會更改',
+  },
   askHarder: { en: 'Make it harder, on the same topic and in the same form.', zh: '提高難度，課題及形式不變。' },
   askEasier: { en: 'Make it easier, on the same topic and in the same form.', zh: '降低難度，課題及形式不變。' },
   keyPointAiShort: { en: 'AI picks key point', zh: 'AI 選課題重點' },

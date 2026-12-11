@@ -13,6 +13,7 @@ import { useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
 import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
 import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
+import { useQuickRun } from '@/components/studio/panel/quickVerbs';
 import { Inspector } from './Inspector';
 import { usePressedClick } from './pressedClick';
 import { AnswerKeyLayoutPanel } from './AnswerKeyLayoutPanel';
@@ -48,6 +49,7 @@ export function Sidebar({
   onOpenDocument,
   onHide,
   onReveal,
+  onStepAside,
 }: {
   /**
    * How the flow landed on sheets, from the paginator. Passed through rather than read
@@ -66,11 +68,19 @@ export function Sidebar({
    * Not called when the tab merely follows the page's selection.
    */
   onReveal?: () => void;
+  /**
+   * Close the panel only where it floats over the page (Split View, iPhone): a ✦ Write quick
+   * button that runs a whole ✦ AI tool (New explanation, Improve wording; k-0827 step 5) puts
+   * its cards by the page's text, which the floating panel would cover.
+   */
+  onStepAside?: () => void;
 }) {
   const revealRef = useRef(onReveal);
+  const stepAsideRef = useRef(onStepAside);
   useEffect(() => {
     revealRef.current = onReveal;
-  }, [onReveal]);
+    stepAsideRef.current = onStepAside;
+  }, [onReveal, onStepAside]);
   const reveal = () => revealRef.current?.();
   // A press on a panel control clicks it even if the panel moved under the pointer (k-0478).
   const asideRef = useRef<HTMLElement>(null);
@@ -158,6 +168,15 @@ export function Sidebar({
     ];
     return () => offs.forEach((off) => off());
   }, []);
+
+  // A quick button's ✦ AI tool started: its cards are on the page (`quickVerbs.ts`).
+  useEffect(
+    () =>
+      useQuickRun.subscribe((state, previous) => {
+        if (state.runs !== previous.runs) stepAsideRef.current?.();
+      }),
+    [],
+  );
 
   // "From 題庫…" (the add rail, the empty page): an event, subscribed rather than rendered.
   useEffect(

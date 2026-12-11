@@ -99,6 +99,12 @@ export interface ChatQuestion {
 export interface ReferenceText {
   /** "DSE2019/P1/Q12", or the teacher's paper and number. */
   label: string;
+  /**
+   * What it is (u-hojd: references may be of either kind, whatever is being written): an MC
+   * (stem, options, key) or a long question (parts, marks, scheme). The prompt reads a
+   * reference of the other kind for its concept and context, not its shape. Absent = 'mc'.
+   */
+  kind?: 'mc' | 'lq';
   /** Its words in the paper's languages (a language it lacks is left out). */
   text: Partial<Record<Side, string>>;
 }

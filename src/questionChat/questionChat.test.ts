@@ -105,10 +105,26 @@ describe('Draft', () => {
     const { client, deps: d } = deps([JSON.stringify(MC_DRAFT)]);
     const brief = { level: 'same' as const, form: 'any' as const, marks: 9, references: [{ label: 'DSE2019/P1/Q12', text: { en: 'Which…\nKey: B', zh: '下列…' } }] };
     await draftOnce(cq, ask(''), { ...setting, brief }, d, new AbortController().signal);
-    // MC: no marks; "same" and "any" say nothing.
-    expect(payload(client).brief).toEqual({ references: [{ label: 'DSE2019/P1/Q12', en: 'Which…\nKey: B', zh: '下列…' }] });
+    // MC: no marks; "same" and "any" say nothing. A reference says its kind (u-hojd; none given = an MC).
+    expect(payload(client).brief).toEqual({ references: [{ label: 'DSE2019/P1/Q12', kind: 'mc', en: 'Which…\nKey: B', zh: '下列…' }] });
     expect(payload(client).message).toBe('');
     expect(client.requests[0].system).toContain('"brief", when present');
+  });
+
+  it('mixed references (u-hojd): an MC and a long question go in their own shapes, each with its kind, and the rules say what the other kind is for', async () => {
+    const q = createMcqQuestion();
+    const cq = readChatQuestion(paperOf(q), q.id, 'bilingual')!;
+    const { client, deps: d } = deps([JSON.stringify(MC_DRAFT)]);
+    const references = [
+      { label: 'DSE2019/P1/Q12', kind: 'mc' as const, text: { en: 'Which…\nA. x\nB. y\nKey: B' } },
+      { label: 'DSE2018/P2/Q5', kind: 'lq' as const, text: { en: 'A tax on rice.\n(a) Explain … (2 marks)\nMarking scheme: …' } },
+    ];
+    await draftOnce(cq, ask(''), { ...setting, brief: { level: 'same', form: 'any', references } }, d, new AbortController().signal);
+    expect(payload(client).brief.references).toEqual([
+      { label: 'DSE2019/P1/Q12', kind: 'mc', en: 'Which…\nA. x\nB. y\nKey: B' },
+      { label: 'DSE2018/P2/Q5', kind: 'lq', en: 'A tax on rice.\n(a) Explain … (2 marks)\nMarking scheme: …' },
+    ]);
+    expect(client.requests[0].system).toContain('one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape');
   });
 
   it('asks again when a draft fails a hard check, and gives up after the second', async () => {

@@ -9,6 +9,7 @@ import {
   MAX_COUNT,
   MAX_EXAMPLES,
   MAX_NOTE_CHARS,
+  type LongReference,
   type SentSummary,
   type SourceQuestion,
   type StudioRequest,
@@ -62,8 +63,15 @@ export function referenceMode(request: Pick<StudioRequest, 'examples' | 'strict'
   return request.strict === true && request.examples.every((e) => e.auto !== true) ? 'pattern' : 'style';
 }
 
+/** The long references that fit beside the picked examples (three in all), or nothing. */
+function longRoom(request: StudioRequest): Pick<StudioRequest, 'longReferences'> {
+  const kept = (request.longReferences ?? []).slice(0, Math.max(0, MAX_EXAMPLES - Math.min(MAX_EXAMPLES, request.examples.filter((e) => e.auto !== true).length)));
+  return kept.length ? { longReferences: kept } : {};
+}
+
 export function normalizeRequest(raw: StudioRequest): StudioRequest {
-  const { concept: rawConcept, ...request } = raw;
+  const { concept: rawConcept, longReferences: _long, ...request } = raw;
+  void _long;
   const concept = conceptOf(rawConcept);
   const hit = lookupCode(request.keyPoint);
   const points = hit ? request.points.filter((code) => lookupCode(code)?.keyPoint.code === hit.keyPoint.code) : [];
@@ -72,6 +80,8 @@ export function normalizeRequest(raw: StudioRequest): StudioRequest {
     points: [...new Set(points)],
     alsoKeyPoints: [...new Set(request.alsoKeyPoints ?? [])].filter((code) => code !== request.keyPoint && lookupCode(code) && !lookupCode(code)?.point).slice(0, 1),
     examples: request.examples.slice(0, request.examples.length > 0 && request.examples.every((e) => e.auto === true) ? MAX_AUTO_EXAMPLES : MAX_EXAMPLES),
+    // Mixed references (u-hojd): the teacher's picks of both kinds share the limit, MC first.
+    ...longRoom(raw),
     count: Math.min(MAX_COUNT, Math.max(1, Math.floor(request.count) || 1)),
     sides: (['en', 'zh'] as const).filter((side) => request.sides.includes(side)),
     note: request.note.trim().slice(0, MAX_NOTE_CHARS),
@@ -158,8 +168,21 @@ function pinLines(brief: Brief, glossary: Glossary | null, denyHints: boolean): 
 
 /** Top-level keys of the writing payload, for the "nothing else is sent" test. */
 export const PAYLOAD_KEYS: readonly string[] = [
-  'task', 'make', 'languages', 'syllabus', 'glossary', 'examples', 'teacherNote', 'avoid', 'redo', 'rewrite',
+  'task', 'make', 'languages', 'syllabus', 'glossary', 'examples', 'longReferences', 'teacherNote', 'avoid', 'redo', 'rewrite',
 ];
+
+/** The long references as sent: each one's words in the paper's sides (one it lacks: the other stands in). */
+export function longReferencesPayload(refs: readonly LongReference[] | undefined, sides: readonly Side[]): Array<Partial<Record<Side, string>>> {
+  return (refs ?? []).flatMap((ref) => {
+    const out: Partial<Record<Side, string>> = {};
+    for (const side of sides) if (ref.text[side]) out[side] = ref.text[side];
+    if (!Object.keys(out).length) {
+      const any = ref.text.en || ref.text.zh;
+      if (any) out[sides[0] ?? 'en'] = any;
+    }
+    return Object.keys(out).length ? [out] : [];
+  });
+}
 
 /** The JSON object the provider receives as the user turn (extra fields are the run's own: `avoid`, `redo`, `rewrite`). */
 export function briefPayload(brief: Brief, glossary: Glossary | null, denyHints: boolean, vision = false): Record<string, unknown> {
@@ -186,6 +209,7 @@ export function briefPayload(brief: Brief, glossary: Glossary | null, denyHints:
     },
     glossary: pinLines(brief, glossary, denyHints),
     ...(request.examples.length ? { examples: request.examples.map((e, i) => examplePayload(e, request.sides, figures[i].length)) } : {}),
+    ...(longReferencesPayload(request.longReferences, request.sides).length ? { longReferences: longReferencesPayload(request.longReferences, request.sides) } : {}),
     ...(request.note ? { teacherNote: request.note } : {}),
   };
 }
@@ -203,6 +227,7 @@ export function sentSummary(request: StudioRequest, vision = false): SentSummary
     examples: clean.examples.length,
     reference: referenceMode(clean),
     exampleChars: chars,
+    ...(clean.longReferences?.length ? { longReferences: clean.longReferences.length } : {}),
     note: clean.note !== '',
     figures: sentFigures(clean.examples, vision).reduce((n, list) => n + list.length, 0),
     sides: clean.sides,

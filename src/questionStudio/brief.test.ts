@@ -78,6 +78,21 @@ describe('what is sent', () => {
     expect(Object.keys(payload)).toEqual(expect.arrayContaining(['task', 'make', 'languages', 'syllabus', 'glossary', 'examples', 'teacherNote']));
   });
 
+  it('mixed references (u-hojd): long references go as "longReferences" in the paper\'s sides, never a label; the form counts them; three in all with the picked examples', () => {
+    const longReferences = [{ label: 'MY-LQ-LABEL', keyPoint: 'C.ped', text: { en: 'A tax on rice.\n(a) Explain. (2 marks)\n Marking scheme:\n  - Price rises (1)', zh: '米稅。' } }];
+    const b = makeBrief({ ...REQUEST, sides: ['en'], examples: [EXAMPLE, EXAMPLE], longReferences });
+    if ('error' in b) throw new Error('no brief');
+    const payload = briefPayload(b, null, false);
+    expect(payload.longReferences).toEqual([{ en: 'A tax on rice.\n(a) Explain. (2 marks)\n Marking scheme:\n  - Price rises (1)' }]);
+    expect(Object.keys(payload).filter((k) => !PAYLOAD_KEYS.includes(k))).toEqual([]);
+    expect(JSON.stringify(payload)).not.toContain('MY-LQ-LABEL');
+    expect(sentSummary({ ...REQUEST, longReferences }).longReferences).toBe(1);
+    expect(sentSummary(REQUEST)).not.toHaveProperty('longReferences');
+    // Three in all: three picked examples leave no room for a long one.
+    expect(normalizeRequest({ ...REQUEST, examples: [EXAMPLE, EXAMPLE, EXAMPLE], longReferences }).longReferences).toBeUndefined();
+    expect(STUDIO_SYSTEM_PROMPT).toContain('If "longReferences" are given, they are long (structured) questions the teacher picked as references for these MC questions');
+  });
+
   it('an example goes whole (stem, options, key) but never its label or id', () => {
     const request = buildWriteRequest(brief(), emptyJob(brief()), null, presetFor('gemini'), new AbortController().signal);
     const text = JSON.stringify(request);

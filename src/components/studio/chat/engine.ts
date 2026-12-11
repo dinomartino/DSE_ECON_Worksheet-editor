@@ -3,7 +3,7 @@ import type { BiDraft } from '@/generate/types';
 import { normalizeRequest } from '@/questionStudio/brief';
 import { pickKeyPoints } from '@/questionStudio/pick';
 import { refine as refineDraft, writeDrafts, type RunHooks } from '@/questionStudio/run';
-import type { Refinement, SourceQuestion, StudioDeps, StudioDraft, StudioOutcome, StudioRequest, Usage } from '@/questionStudio/types';
+import type { LongReference, Refinement, SourceQuestion, StudioDeps, StudioDraft, StudioOutcome, StudioRequest, Usage } from '@/questionStudio/types';
 import { understandTurn, type DraftBrief, type TurnRead } from '@/questionStudio/understand';
 import { buildStudioRead, routeStudioRead, type StudioReadInput, type StudioRoute } from '@/questionStudio/jevRead';
 import { localPick } from './localPick';
@@ -46,6 +46,8 @@ export interface PickInput {
   /** What the teacher typed ('' = nothing). */
   text: string;
   examples: readonly SourceQuestion[];
+  /** Long questions the teacher picked as references for MC questions (u-hojd: mixed references). */
+  longReferences?: readonly LongReference[];
   /** The key point each picked example's tags name, by example id (the bank knows it): the fallback's hint. */
   tagged?: Readonly<Record<string, string>>;
   /** The key point(s) the chat is on now, main first: a follow-up ("the same in Chinese") keeps them (k-0520). */
@@ -128,7 +130,7 @@ export const liveEngine: StudioEngine = {
     if (input.drafts?.length) {
       const wantPicks = input.picks !== false;
       const read = await understandTurn(
-        { text: input.text, examples: input.examples, ...(input.current?.length ? { current: input.current } : {}), ...(input.currentConcept ? { currentConcept: input.currentConcept } : {}), drafts: input.drafts, recent: input.recent ?? [], ...(input.target !== undefined ? { target: input.target } : {}), picks: wantPicks },
+        { text: input.text, examples: input.examples, ...(input.longReferences?.length ? { longReferences: input.longReferences } : {}), ...(input.current?.length ? { current: input.current } : {}), ...(input.currentConcept ? { currentConcept: input.currentConcept } : {}), drafts: input.drafts, recent: input.recent ?? [], ...(input.target !== undefined ? { target: input.target } : {}), picks: wantPicks },
         deps,
         signal,
       );
@@ -138,7 +140,7 @@ export const liveEngine: StudioEngine = {
       const local = await computerPick(input);
       return local.ok ? { ...local, usage: read.usage, ...turn } : local;
     }
-    const asked = await pickKeyPoints({ text: input.text, examples: input.examples, ...(input.current?.length ? { current: input.current } : {}), ...(input.currentConcept ? { currentConcept: input.currentConcept } : {}) }, deps, signal);
+    const asked = await pickKeyPoints({ text: input.text, examples: input.examples, ...(input.longReferences?.length ? { longReferences: input.longReferences } : {}), ...(input.current?.length ? { current: input.current } : {}), ...(input.currentConcept ? { currentConcept: input.currentConcept } : {}) }, deps, signal);
     if (!asked.ok) return asked;
     if (asked.picks.length > 0) return { ok: true, picks: asked.picks, ...(asked.concept ? { concept: asked.concept } : {}), usage: asked.usage, model: asked.model };
     const local = await computerPick(input);

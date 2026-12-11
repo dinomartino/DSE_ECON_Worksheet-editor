@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { aiErrorInfo } from '@/ai/errors';
 import { presetFor } from '@/ai/providers';
 import { EXAMPLE, okOutcome, studioDraft, usageOf } from '@/questionStudio/fixtures';
+import { createParagraphBlock, createPart, createStructuredQuestion } from '@/model/factories';
+import type { StructuredQuestion } from '@/model/types';
 import { EMPTY_CORPUS } from '@/questionStudio/nearCopy';
 import type { StudioEnv } from '@/questionStudio/session';
 import type { Refinement, StudioDraft, StudioOutcome, StudioRequest } from '@/questionStudio/types';
@@ -71,6 +73,39 @@ describe('the chat studio store (k-0516)', () => {
     expect(lastAi().draftIds).toHaveLength(3);
     expect(runs).toEqual(['write']);
     expect(useChat.getState().run).toBeUndefined();
+  });
+
+  it('mixed references (u-hojd): an LQ reference goes with MC questions as "longReferences" (its parts, marks and scheme; no label), read by the pick too, counted in the three', async () => {
+    const { useChat, chat, lastAi, calls } = setup();
+    const lq: StructuredQuestion = {
+      ...createStructuredQuestion(),
+      blocks: [createParagraphBlock({ en: [{ text: 'Country A imposes a tariff on rice.' }], zh: [] })],
+      parts: [{ ...createPart(), blocks: [createParagraphBlock({ en: [{ text: 'Explain the effect on imports.' }], zh: [] })], answer: { en: [{ text: 'Imports fall.' }], zh: [] }, marks: 3 }],
+    };
+    useChat.setState((st) => ({ chats: st.chats.map((c) => (c.id === st.activeId ? { ...c, longRefs: [{ example: { id: 'mine:p/q2', from: 'mine', label: 'My mock · Q2', question: lq, marks: 3 }, who: 'you', keyPoint: 'J.trade' }] } : c)) }));
+    expect(useChat.getState().addReference(EXAMPLE)).toBe(true);
+    expect(useChat.getState().addReference({ ...EXAMPLE, id: 'e2', label: 'E2' })).toBe(true);
+    // Three in all, of both kinds.
+    expect(useChat.getState().addReference({ ...EXAMPLE, id: 'e3', label: 'E3' })).toBe(false);
+    await useChat.getState().send('');
+    expect(calls.picks[0].longReferences).toHaveLength(1);
+    expect(calls.picks[0].longReferences![0].text.en).toContain('(a) Explain the effect on imports. (3 marks)');
+    expect(calls.picks[0].longReferences![0].text.en).toContain('Answer: Imports fall.');
+    expect(calls.writes[0].examples.map((e) => e.id)).toEqual([EXAMPLE.id, 'e2']);
+    expect(calls.writes[0].longReferences).toEqual([expect.objectContaining({ keyPoint: 'J.trade', text: expect.objectContaining({ en: expect.stringContaining('Country A imposes a tariff on rice.') }) })]);
+    expect(chat().turns[0]).toMatchObject({ role: 'user', refs: [EXAMPLE.label, 'E2', 'My mock · Q2'] });
+    expect(lastAi().steps.find((s) => s.kind === 'read')).toMatchObject({ labels: [EXAMPLE.label, 'E2', 'My mock · Q2'] });
+  });
+
+  it('MC questions from an LQ reference alone, empty box: sent, the computer\'s pick from its key point', async () => {
+    const { useChat, calls } = setup();
+    const lq: StructuredQuestion = { ...createStructuredQuestion(), blocks: [createParagraphBlock({ en: [{ text: 'A price ceiling on rents.' }], zh: [] })], parts: [] };
+    useChat.setState((st) => ({ chats: st.chats.map((c) => (c.id === st.activeId ? { ...c, longRefs: [{ example: { id: 'b1', from: 'bank', label: 'DSE2015/P2/Q3', question: lq, marks: 8 }, who: 'you', keyPoint: 'C.ped' }] } : c)) }));
+    await useChat.getState().send('');
+    expect(calls.writes).toHaveLength(1);
+    expect(calls.writes[0].keyPoint).toBe('C.ped');
+    expect(calls.writes[0].examples).toEqual([]);
+    expect(calls.writes[0].longReferences).toHaveLength(1);
   });
 
   it('a typed request: the key point is picked from the words, and real questions are found to write like', async () => {

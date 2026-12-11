@@ -1,10 +1,10 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import { supportsImages } from '@/ai/providers';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
-import { examplePayload, MAX_REQUEST_FIGURES, sentFigures } from './brief';
+import { examplePayload, longReferencesPayload, MAX_REQUEST_FIGURES, sentFigures } from './brief';
 import type { BiDraft } from '@/generate/types';
 import { CONCEPT_SCHEMA, conceptOf, currentList, parseConcept, parsePicks, PICK_SYSTEM_PROMPT, PICK_TASK_MARKER, syllabusList, type KeyPick } from './pick';
-import type { SourceQuestion, StudioDeps, Usage } from './types';
+import type { LongReference, SourceQuestion, StudioDeps, Usage } from './types';
 
 /**
  * Reading a teacher's message when drafts are already on the page (k-0535, u-yu7s). Folded
@@ -68,6 +68,8 @@ export interface TurnRead {
 export interface UnderstandInput {
   text: string;
   examples: readonly SourceQuestion[];
+  /** Long questions the teacher picked as references (u-hojd), read like examples. */
+  longReferences?: readonly LongReference[];
   current?: readonly string[];
   drafts: readonly DraftBrief[];
   /** Draft numbers the last reply wrote or changed ("this one"). */
@@ -165,6 +167,7 @@ export function buildUnderstandRequest(input: UnderstandInput, preset: ProviderP
     ...(input.picks && current.length ? { currentKeyPoints: current } : {}),
     ...(input.picks && conceptOf(input.currentConcept) ? { currentConcept: conceptOf(input.currentConcept) } : {}),
     ...(input.picks && input.examples.length ? { examples: input.examples.map((e, i) => examplePayload(e, ['en', 'zh'], figures[i].length)) } : {}),
+    ...(input.picks && input.longReferences?.length ? { longReferences: longReferencesPayload(input.longReferences, ['en', 'zh']) } : {}),
     ...(input.picks ? { syllabus: syllabusList() } : {}),
   };
   const images = figures.flat().slice(0, MAX_REQUEST_FIGURES);

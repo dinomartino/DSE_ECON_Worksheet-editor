@@ -82,6 +82,7 @@ export const LQ_DRAFT_SYSTEM_PROMPT = [
   'What to write:',
   '- Test the key point(s) given. Follow what the teacher asked; where it is silent, choose as an HKDSE setter would.',
   '- `examples` are real questions (past HKDSE/HKCEE papers, or the teacher\'s own). Copy their shape: how a stem sets up a case, the command words, how marks are spread over parts, and how their schemes are written. Never copy their scenario, names, numbers or sentences.',
+  '- `mcReferences`, when given, are multiple-choice questions the teacher picked as references (stem, options and key). Take the idea they test, and their context and data where they fit, into the case and the parts; still write a long question in the shape above, never an MC. Never copy their scenario, names, numbers or sentences.',
   '- `stem`: a short, concrete Hong Kong or world case, with data where the parts need it. Write a data table as pipe rows on their own lines, a header row first: "| Year | 2023 | 2024 |". No pictures, no diagrams, no question number.',
   '- `parts`: 2 to 5 parts in order (the paper prints the letters (a), (b), …; never write them). A part may have 2 to 4 `subParts` (printed (i), (ii), …); a part with sub-parts has marks 0 and an empty scheme, and its `text` is the shared lead-in.',
   '- Every answer leaf (a part without sub-parts, or a sub-part) has whole marks of 1 or more. The leaves add up to the total asked.',
@@ -118,6 +119,15 @@ export function examplesPayload(examples: readonly LqExample[], sides: readonly 
   });
 }
 
+/** The MC references as text, in the paper's sides (a side one lacks is left out; one with neither, dropped). */
+export function mcReferencesPayload(request: Pick<LqDraftRequest, 'mcReferences' | 'sides'>): Array<Partial<Record<Side, string>>> {
+  return (request.mcReferences ?? []).flatMap((ref) => {
+    const text: Partial<Record<Side, string>> = {};
+    for (const side of request.sides) if (ref.text[side]) text[side] = ref.text[side];
+    return Object.keys(text).length ? [text] : [];
+  });
+}
+
 export function buildPayload(request: LqDraftRequest, glossary: Glossary | null, denyHints: boolean): Record<string, unknown> {
   const asked = request.text.trim();
   // Pins only when 中文 is written and there are English words to pin from.
@@ -130,6 +140,7 @@ export function buildPayload(request: LqDraftRequest, glossary: Glossary | null,
     languages: request.sides,
     glossary: pins.map((pin) => pin.line),
     examples: examplesPayload(request.examples, request.sides),
+    ...(mcReferencesPayload(request).length ? { mcReferences: mcReferencesPayload(request) } : {}),
     ...(request.previous ? { previous: previousOf(request.previous) } : {}),
   };
 }

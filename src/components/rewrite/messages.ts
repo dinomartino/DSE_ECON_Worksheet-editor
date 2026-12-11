@@ -1,19 +1,11 @@
 import { defineMessages } from '@/i18n/catalogue';
 
 /**
- * ✦ Rewrite question (k-0687): the ✦ AI menu's row, the ✦ Write chat's target, thread and cards (k-0827 step 4; a dialog before) and the
+ * ✦ Rewrite question (k-0687): the ✦ Write chat's target, thread and cards (k-0827 step 4; a dialog before) and the
  * warnings the engine (`src/rewrite/`) reports by code. Terms as `docs/design/ui-language.md`:
  * 題目, 分題, 選項, 答案, 評分準則.
  */
 export const REWRITE_MESSAGES = defineMessages({
-  verbLabel: { en: 'Rewrite selected questions…', zh: '改寫所選題目…' },
-  verbPickFirst: { en: 'Select two or more questions on the page first', zh: '請先在頁面上選取兩條或以上題目' },
-  verbSends: {
-    en: (n: number, provider: string) => `You say how first; then sends ${n === 1 ? 'the question' : `${n} questions`} to ${provider}`,
-    zh: (n: number, provider: string) => `先說明要怎樣改寫，然後把 ${n} 條題目傳送到 ${provider}`,
-  },
-  verbOpened: { en: 'Say how to rewrite it.', zh: '請說明要怎樣改寫。' },
-
   modeLabel: { en: 'How?', zh: '怎樣改寫？' },
   focus: { en: 'Change the focus', zh: '改變考核重點' },
   reword: { en: 'Reword', zh: '換個說法' },
@@ -85,9 +77,25 @@ export const REWRITE_MESSAGES = defineMessages({
   chip: { en: '✦ AI', zh: '✦ AI' },
 });
 
-/** ✦ AI → Write new questions… (k-0687): the menu's row for the Question studio's ✦ Write tab. */
-export const STUDIO_DOOR_MESSAGES = defineMessages({
-  verbLabel: { en: 'Write new questions…', zh: '擬寫新題目…' },
-  verbSends: { en: 'Opens the ✦ Write tab: say what to write, and the drafts appear on the paper', zh: '開啟「✦ 擬題」分頁：說明要擬甚麼題目，草稿會顯示在試卷上' },
-  verbOpened: { en: 'Say what to write in the ✦ Write tab.', zh: '請在「✦ 擬題」分頁說明要擬甚麼題目。' },
+/**
+ * ✦ AI → Write with AI… (k-0827 step 5, u-ilht 1a): the ✦ AI menu's one row for every AI tool
+ * that writes or changes questions. It opens the ✦ Write chat on what is selected: nothing →
+ * ＋ New questions, one question → Draft or Modify it, several → Rewrite them.
+ */
+export const WRITE_DOOR_MESSAGES = defineMessages({
+  verbLabel: { en: 'Write with AI…', zh: '用 AI 擬題…' },
+  sendsNew: {
+    en: (provider: string) => `Opens the ✦ Write chat for new questions; nothing goes to ${provider} until you send`,
+    zh: (provider: string) => `開啟「✦ 擬題」對話擬寫新題目；你傳送前不會把任何內容交給 ${provider}`,
+  },
+  sendsOne: {
+    en: (where: string, provider: string) => `Opens the ✦ Write chat on ${where}; nothing goes to ${provider} until you send`,
+    zh: (where: string, provider: string) => `開啟「✦ 擬題」對話處理${where}；你傳送前不會把任何內容交給 ${provider}`,
+  },
+  sendsMany: {
+    en: (n: number, provider: string) => `Opens the ✦ Write chat on these ${n} questions; nothing goes to ${provider} until you send`,
+    zh: (n: number, provider: string) => `開啟「✦ 擬題」對話處理這 ${n} 條題目；你傳送前不會把任何內容交給 ${provider}`,
+  },
+  opened: { en: 'Say what you want in the ✦ Write chat.', zh: '請在「✦ 擬題」對話說明你想要甚麼。' },
+  command: { en: '✦ Write with AI…', zh: '✦ 用 AI 擬題…' },
 });

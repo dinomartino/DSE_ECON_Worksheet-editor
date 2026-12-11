@@ -23,7 +23,7 @@ import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types'
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c2';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c3';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -67,7 +67,7 @@ export const DRAFT_RULES = [
   '5. "marks", when present, is the usual total for a long question on this paper; follow the teacher when they ask for other marks or another number of parts.',
   '6. "**bold**" is the only markup, for a word the student must not miss (**NOT**, **TWO**). Pitch the question at HKDSE (S4–S6).',
   '7. When the message cannot be done as asked (another type of question, say), write the closest question you can and say so in "summary".',
-  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. "references" are questions the teacher picked: test the same idea in their style and shape, but never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
+  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. "references" are questions the teacher picked, each with its "kind": "mc" (stem, options and key) or "lq" (a long question with its parts, marks and marking scheme). One of this question\'s own kind shows the idea to test and the style and shape to follow; one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape. Never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
   ...SHARED_RULES.map((rule, i) => `${i + 9}. ${rule}`),
 ].join('\n');
 
@@ -268,7 +268,7 @@ export function briefPayload(brief: DraftBrief, mc: boolean) {
     ...(mc && brief.form !== 'any' ? { form: brief.form } : {}),
     ...(!mc && brief.marks ? { marks: brief.marks } : {}),
     ...(!mc && brief.parts ? { parts: brief.parts } : {}),
-    ...(brief.references.length ? { references: brief.references.map((r) => ({ label: r.label, ...r.text })) } : {}),
+    ...(brief.references.length ? { references: brief.references.map((r) => ({ label: r.label, kind: r.kind ?? 'mc', ...r.text })) } : {}),
   };
 }
 
