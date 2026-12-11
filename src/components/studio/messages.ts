@@ -14,8 +14,8 @@ export const QUESTION_STUDIO_MESSAGES = defineMessages({
   paneChat: { en: 'Chat', zh: '對話' },
   paneDrafts: { en: (n: number) => (n ? `Drafts (${n})` : 'Drafts'), zh: (n: number) => (n ? `草稿（${n}）` : '草稿') },
   trialTitle: {
-    en: 'Not released yet. The released app does not show it until the trial says the questions are good enough.',
-    zh: '尚未發布。在試用證明題目質素足夠之前，正式發布的版本不會顯示。',
+    en: 'A develop build: the trial kit in Settings → AI is on. Teachers do not see this label.',
+    zh: '開發版：「設定 → AI」的試用工具已開啟。教師看不到此標籤。',
   },
   rowHint: {
     en: 'AI writes new multiple-choice questions on a syllabus key point. You read them before anything is added.',

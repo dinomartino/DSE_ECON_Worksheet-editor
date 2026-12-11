@@ -6,6 +6,7 @@ import { PastPaperIcon, PencilIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import type { WorksheetSummary } from '@/storage';
+import { trialKitAvailable } from '@/questionStudio/trial';
 import { notify } from '@/store/notices';
 import { STUDIO_CHAT_MESSAGES } from './chat/chat.messages';
 import { summaryOf, type Chat } from './chat/chatTypes';
@@ -27,7 +28,8 @@ import { Tray } from './Tray';
  * what they need); the AI reads it, picks the key point itself (u-lm1c: no topic picker, a
  * Change link afterwards), writes drafts that stream onto the paper, and the teacher accepts
  * or rejects each before Add. Chats are kept on this computer (Chats ▾). The Trial kit lives
- * in Settings → AI. Shown in a develop build, hidden in a release build (`trial.ts`).
+ * in Settings → AI. Shown in every build since 1.0.0 (k-0859); the Trial label and the kit stay
+ * in develop builds (`trialKitAvailable` in `trial.ts`).
  */
 export function QuestionStudioScreen({
   summaries,
@@ -101,9 +103,11 @@ export function QuestionStudioScreen({
         </button>
         <h1 className="truncate text-[14px] font-semibold text-ink max-sm:order-2 max-sm:min-w-0 max-sm:flex-1">{q.title}</h1>
         <span className="hidden max-sm:order-4 max-sm:block max-sm:basis-full" aria-hidden />
-        <span title={q.trialTitle} className="max-sm:order-5 shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
-          {q.trial}
-        </span>
+        {trialKitAvailable() ? (
+          <span title={q.trialTitle} className="max-sm:order-5 shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
+            {q.trial}
+          </span>
+        ) : null}
         <div className="flex shrink-0 max-sm:order-5">
           <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
         </div>
