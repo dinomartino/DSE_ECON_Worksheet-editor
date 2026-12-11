@@ -82,7 +82,7 @@ const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).len
 const textNodes = (nodes: RenderNode[]) => nodes.filter((node) => node.kind === 'text');
 
 describe.each(CASES)('three lines between questions on a $name', ({ make, second, cardShowsBody }) => {
-  const asked = make({ examGapLines: LINES });
+  const asked = make({ examGapLines: LINES, longGapLines: LINES });
   const unasked = make();
 
   it('puts the gap on the second question’s first paragraph in the IR, and on no other question', () => {
@@ -153,7 +153,7 @@ describe.each(CASES)('three lines between questions on a $name', ({ make, second
   });
 
   it('gives a question its own number over the paper’s on every surface', () => {
-    const own = make({ examGapLines: LINES });
+    const own = make({ examGapLines: LINES, longGapLines: LINES });
     own.questions = own.questions.map((q) => (q.id === second ? { ...q, gapBefore: 5 } : q));
     const node = renderWorksheet(own, EN).questions.find((q) => q.questionId === second)!.nodes[0];
     expect(node.kind === 'text' && node.format?.spaceBefore).toBe(5 * BLANK_LINE_PT);
@@ -167,14 +167,14 @@ describe('a question that begins with a table', () => {
   // still has a paragraph to carry the gap: it dies at the top of a sheet like any other.
   it('carries the gap on its numbered line, ahead of the table', () => {
     const tableFirst: StructuredQuestion = { ...structured('b'), blocks: [createTableBlock(2, 2)] };
-    const rendered = renderWorksheet(paper('classroom', [structured('a'), tableFirst], { examGapLines: LINES }), EN);
+    const rendered = renderWorksheet(paper('classroom', [structured('a'), tableFirst], { longGapLines: LINES }), EN);
     const nodes = rendered.questions[1].nodes;
     expect(nodes[0].kind).toBe('text');
     expect(nodes[0].kind === 'text' && nodes[0].format?.spaceBefore).toBe(POINTS);
     expect(nodes[0].kind === 'text' && nodes[0].boundaryGap).toBe(true);
     expect(nodes.some((node) => node.kind === 'table')).toBe(true);
     // And the .docx sheds it when the question opens a sheet.
-    const worksheet = paper('classroom', [structured('a'), tableFirst], { examGapLines: LINES });
+    const worksheet = paper('classroom', [structured('a'), tableFirst], { longGapLines: LINES });
     expect(buildDocxParts(worksheet, EN).documentXml).toContain(`w:before="${TWIPS}"`);
     expect(buildDocxParts(worksheet, EN, new Map(), [{ key: 'b', node: 0 }]).documentXml).not.toContain(`w:before="${TWIPS}"`);
   });

@@ -103,8 +103,8 @@ Words this repository uses in its own way. One line each, with where the thing l
   the author's input; it absorbs the sheet's slack and ends the sheet.
   `src/components/preview/pagination.ts:resolveFillCounts`
 - **Boundary gap** — the blank line(s) between two items; straight under a question of the
-  same type a teacher's number (`gapBefore`, `Worksheet.examGapLines`) widens it, on every
-  paper shape. `src/render/questionGap.ts:boundaryGapLines` · `src/render/ir.ts:withLeadingGap`
+  same type a teacher's number (`gapBefore`, `Worksheet.examGapLines` for MC,
+  `Worksheet.longGapLines` for long questions) widens it, on every paper shape. `src/render/questionGap.ts:boundaryGapLines` · `src/render/ir.ts:withLeadingGap`
 - **Keep on one page / Start on a new page** — a question's two asks of the page it prints on
   (`QuestionBase.keepOnOnePage`, `startOnNewPage`, both `true` or absent). Not a keep chain in the IR
   nor a break element: the walker marks the item (`startsPage`, `keptTogether`) and the paginator

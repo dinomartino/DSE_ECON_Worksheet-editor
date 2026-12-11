@@ -459,6 +459,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **Long questions have their own spacing, one line by default.** Setup → Page now has two settings: **Between MC
+  questions** and **Between long questions**. A long question starts one line under the answer lines of the question
+  before it, however far apart you space your MC questions, and you can still choose more room for long questions
+  on their own. Changing one never moves the other. A paper you already saved with a number of lines keeps its
+  long questions where they were; pick **Default: 1 line** under Between long questions to bring them closer.
+  <!-- zh: **長題目有獨立的間距，預設一行。** 「頁面設定」→「頁面」現在有兩項設定：**MC 題目之間**及**長題目之間**。無論 MC 題目之間留多少空位，長題目都會在上一題的答題線下一行開始；你仍可只為長題目加大空位。更改其中一項不會影響另一項。已儲存並設定了行數的試卷，長題目維持原位；如想拉近，可在「長題目之間」選擇**預設：1 行**。 -->
 - **New page is now called Page break.** Insert → **Page break** (it was **New page**), and the sidebar, the Content
   list and the notes in Setup and a question's panel use the same name as the label on the page. It does the same
   thing as before, and pages you already made stay where they are.
@@ -593,6 +599,11 @@ a version heading is edited afterwards.
   app, papers are also written in a way that a crash or quit partway through can't leave a damaged file that won't
   open.
   <!-- zh: **未儲存就關閉時會先詢問，就像 Word。** 在桌面版中，有未儲存的修改時關閉視窗或結束程式（⌘Q），會先詢問 **關閉前要儲存「…」的修改嗎？**，可選 **儲存**、**不儲存** 或 **取消**；所有修改已儲存時則會直接關閉。在瀏覽器中，有未儲存的修改時關閉分頁，會顯示瀏覽器本身的「要離開網站嗎？」提示（瀏覽器不容許網頁加入「儲存」按鈕）。此外，每當頁面被關閉、隱藏或切換（切換到另一分頁、iPad 或 iPhone 主畫面、App 切換器），未儲存的修改都會即時儲存，所以連續修改時關閉分頁也不會再遺失。在桌面版中，試卷的寫入方式亦已改善，即使中途當機或結束程式，也不會留下無法開啟的損壞檔案。 -->
+- **The question's ✦ AI button no longer covers its words.** When you selected a question or typed in its
+  question text, its ✦ AI button sat inside the question's box over the end of the first line, so you could neither
+  see nor click the words under it. It now sits just outside the box, at its upper-right corner in the page margin,
+  for MC and long questions alike, and on an iPad or iPhone it stays big enough to tap at any zoom.
+  <!-- zh: **題目的 ✦ AI 按鈕不會再遮住文字。** 以往選取題目或在題目文字中輸入時，✦ AI 按鈕位於題目框內第一行末端，遮住下面的文字，既看不到也按不到。現在它移到題目框外的右上角、頁邊空白處，MC 及長題目都一樣；在 iPad 或 iPhone 上無論怎樣縮放，按鈕仍大得足以點按。 -->
 - **The + beside a page number no longer hides it.** On a header or footer item at the right edge, such as "Page 6 of
   8", the + for adding words after it used to cover the last number while you pointed at it. It now appears in the
   margin beside the item, or, where there is no room, once you click the item. Selecting an item shows a + on each
