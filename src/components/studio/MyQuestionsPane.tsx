@@ -13,6 +13,10 @@ import { worksheetStore } from '@/storage';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
 import { pickerScope } from './pickerScope';
 import { ReferenceSheet } from './ReferenceSheet';
+import { LongSheet } from './LongSheet';
+import { mineLongReference, type RefKind } from './longReference';
+import type { LqExample } from '@/lqDraft/types';
+import type { PastPaperItem } from '@/pastpapers/pack';
 import {
   mineLabel,
   mineReference,
@@ -33,6 +37,15 @@ export interface MineChoice {
   use: () => void;
 }
 
+/** One of the teacher's own long questions, picked (k-0827). */
+export interface MineLongReference {
+  example: LqExample;
+  keyPoint?: string;
+  item: PastPaperItem;
+}
+
+type Picked = { kind: 'mc'; ref: MineReference } | { kind: 'lq'; ref: MineLongReference };
+
 /**
  * The reference picker's "My questions" side (k-0529): the teacher's own multiple-choice
  * questions from the 題庫 index, a topic and date rail, a list shown a page at a time (a large
@@ -45,6 +58,8 @@ export function MyQuestionsPane({
   paper,
   onChoice,
   onPick,
+  onPickLong,
+  kind = 'mc',
 }: {
   words: string;
   language: LanguageMode;
@@ -52,6 +67,10 @@ export function MyQuestionsPane({
   paper?: Pick<Worksheet, 'topicScope' | 'questions'>;
   onChoice: (choice: MineChoice | undefined) => void;
   onPick: (ref: MineReference) => void;
+  /** A long question picked (k-0827); needed only when `kind` can be 'lq'. */
+  onPickLong?: (ref: MineLongReference) => void;
+  /** MC or long questions (k-0827, u-nv71). */
+  kind?: RefKind;
 }) {
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
   const bank = useBank();
@@ -64,33 +83,36 @@ export function MyQuestionsPane({
   const [now] = useState(() => Date.now());
   const deferredWords = useDeferredValue(words);
 
-  const list = useMemo(() => myQuestionList(bank.groups, { words: deferredWords, topic, when }, recent, now), [bank.groups, deferredWords, topic, when, recent, now]);
+  const list = useMemo(() => myQuestionList(bank.groups, { words: deferredWords, topic, when }, recent, now, kind), [bank.groups, deferredWords, topic, when, recent, now, kind]);
   const rail = useMemo(
-    () => myTopicEntries(bank.groups, { general: REFERENCE_PICKER_MESSAGES.general, none: REFERENCE_PICKER_MESSAGES.untagged }),
-    [bank.groups],
+    () => myTopicEntries(bank.groups, { general: REFERENCE_PICKER_MESSAGES.general, none: REFERENCE_PICKER_MESSAGES.untagged }, kind),
+    [bank.groups, kind],
   );
+  const long = kind === 'lq';
   const scoped = useMemo(() => pickerScope(paper, rail.topics), [paper, rail.topics]);
   const currentTopic = topic !== undefined ? rail.topics.find((t) => t.id === topic) : undefined;
   const labels = useMemo(() => distinctDocLabels(bank.rows), [bank.rows]);
 
-  const filterKey = `${deferredWords}\u0000${topic ?? ''}\u0000${when}`;
+  const filterKey = `${kind}\u0000${deferredWords}\u0000${topic ?? ''}\u0000${when}`;
   const limit = paged.key === filterKey ? paged.limit : PAGE_SIZE;
 
   const entry = selected !== undefined ? list.entries.find((e) => e.group.rootId === selected) : undefined;
   const labelOf = useCallback((e: MyEntry) => mineLabel(labels.get(e.row.docId) ?? e.row.docTitle, e.row.number), [labels]);
   const { worksheet, failed } = useOwningDocument(entry?.row);
-  const reference = useMemo(
-    () => (entry && worksheet ? mineReference(worksheet, entry.row.questionId, labelOf(entry), entry.row.number) : undefined),
-    [entry, worksheet, labelOf],
-  );
+  const picked = useMemo((): Picked | undefined => {
+    if (!entry || !worksheet) return undefined;
+    return readPick(worksheet, entry, labelOf(entry), long);
+  }, [entry, worksheet, labelOf, long]);
+  const reference = picked?.kind === 'mc' ? picked.ref : undefined;
 
-  const pickRef = useRef(onPick);
+  const pickRef = useRef({ onPick, onPickLong });
   useEffect(() => {
-    pickRef.current = onPick;
+    pickRef.current = { onPick, onPickLong };
   });
-  const use = useCallback((ref: MineReference, rootId: string) => {
+  const use = useCallback((ref: Picked, rootId: string) => {
     noteRecent(rootId, Date.now());
-    pickRef.current(ref);
+    if (ref.kind === 'mc') pickRef.current.onPick(ref.ref);
+    else pickRef.current.onPickLong?.(ref.ref);
   }, []);
 
   // A double-click may come before the selected question's paper is read: read it here.
@@ -102,22 +124,22 @@ export function MyQuestionsPane({
       } catch {
         doc = undefined;
       }
-      const ref = doc ? mineReference(doc, e.row.questionId, labelOf(e), e.row.number) : undefined;
+      const ref = doc ? readPick(doc, e, labelOf(e), long) : undefined;
       if (ref) use(ref, e.group.rootId);
     },
-    [labelOf, use],
+    [labelOf, use, long],
   );
 
   useEffect(() => {
     onChoice(
-      entry && reference
+      entry && picked
         ? {
-            label: reference.source.label,
-            use: () => use(reference, entry.group.rootId),
+            label: picked.kind === 'mc' ? picked.ref.source.label : picked.ref.example.label,
+            use: () => use(picked, entry.group.rootId),
           }
         : undefined,
     );
-  }, [entry, reference, onChoice, use]);
+  }, [entry, picked, onChoice, use]);
 
   const status = bank.status.state;
   const shown = list.entries.slice(0, limit);
@@ -164,15 +186,15 @@ export function MyQuestionsPane({
 
       <div className="scroll-slim flex w-[min(400px,36%)] min-h-0 shrink-0 flex-col overflow-y-auto border-r border-line p-3 max-sm:w-full max-sm:flex-1 max-sm:basis-0 max-sm:border-r-0" data-my-list>
         <p className="mb-1 px-1 text-[12px] tabular-nums text-ink-subtle" role="status">
-          {status === 'scanning' && list.total === 0 ? m.mineScanning : m.mineShown(list.entries.length, list.total)}
+          {status === 'scanning' && list.total === 0 ? m.mineScanning : long ? m.mineShownLong(list.entries.length, list.total) : m.mineShown(list.entries.length, list.total)}
         </p>
-        {list.otherTypes > 0 && (
+        {list.otherTypes > 0 && !onPickLong && (
           <p className="mb-2 px-1 text-[11.5px] text-ink-subtle" data-my-only-mc>
             {m.onlyMc(list.otherTypes)}
           </p>
         )}
         {status === 'error' && list.total === 0 && <p className="px-1 text-[13px] text-ink-muted">{m.mineError}</p>}
-        {status === 'ready' && list.total === 0 && <p className="px-1 text-[13px] leading-relaxed text-ink-muted">{m.mineNone}</p>}
+        {status === 'ready' && list.total === 0 && <p className="px-1 text-[13px] leading-relaxed text-ink-muted">{long ? m.mineNoneLong : m.mineNone}</p>}
         {list.total > 0 && list.entries.length === 0 && <p className="px-1 text-[13px] text-ink-muted">{m.mineEmpty}</p>}
         <ul className="flex flex-col gap-1.5">
           {shown.map((e) => {
@@ -229,13 +251,17 @@ export function MyQuestionsPane({
           <p className="text-[13px] text-ink-muted" role="alert">
             {m.previewFailed}
           </p>
-        ) : !reference ? (
+        ) : !picked ? (
           <p className="text-[13px] text-ink-muted" role="status">
             {m.previewLoading}
           </p>
         ) : (
           <>
-            <ReferenceSheet reference={reference.source} item={reference.item} doc={worksheet} language={language} />
+            {reference ? (
+              <ReferenceSheet reference={reference.source} item={reference.item} doc={worksheet} language={language} />
+            ) : (
+              picked.kind === 'lq' && <LongSheet example={picked.ref.example} item={picked.ref.item} doc={worksheet} language={language} />
+            )}
             <p className="mt-3 text-[11.5px] text-ink-subtle">
               {m.savedIn(new Set(entry.group.rows.map((r) => r.docId)).size)} · {m.neverChanged}
             </p>
@@ -244,4 +270,14 @@ export function MyQuestionsPane({
       </div>
     </div>
   );
+}
+
+/** The picked question as a reference of the listed kind; undefined when it is gone or another type. */
+function readPick(worksheet: Worksheet, e: MyEntry, label: string, long: boolean): Picked | undefined {
+  if (long) {
+    const ref = mineLongReference(worksheet, e.row.questionId, label);
+    return ref ? { kind: 'lq', ref } : undefined;
+  }
+  const ref = mineReference(worksheet, e.row.questionId, label, e.row.number);
+  return ref ? { kind: 'mc', ref } : undefined;
 }

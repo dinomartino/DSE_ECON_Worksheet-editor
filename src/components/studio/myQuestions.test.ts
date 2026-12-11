@@ -181,3 +181,15 @@ describe('recently used', () => {
     expect(readRecent(store)).toEqual({});
   });
 });
+
+describe('My questions switched to LQ (k-0827, u-nv71)', () => {
+  it('lists the long questions instead, and their topics on the rail', () => {
+    const list = myQuestionList(groups, NO_FILTER, {}, NOW, 'lq');
+    expect(list.entries.map((e) => e.row.questionId)).toEqual([lq.id]);
+    expect(list.total).toBe(1);
+    expect(list.otherTypes).toBe(3);
+    expect(myQuestionList(groups, NO_FILTER, {}, NOW).entries.map((e) => e.row.questionId)).not.toContain(lq.id);
+    const rail = myTopicEntries(groups, { general: { en: 'General', zh: '一般' }, none: { en: 'No topic', zh: '未有課題' } }, 'lq');
+    expect(rail.topics.map((t) => t.id)).toEqual([NO_TOPIC]);
+  });
+});

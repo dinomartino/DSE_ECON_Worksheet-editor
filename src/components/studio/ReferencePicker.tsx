@@ -16,7 +16,10 @@ import { packName } from '@/pastpapers/pack';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { sourceFromQuestion } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
-import { MyQuestionsPane, type MineChoice } from './MyQuestionsPane';
+import type { LqExample } from '@/lqDraft/types';
+import { MyQuestionsPane, type MineChoice, type MineLongReference } from './MyQuestionsPane';
+import { longReferenceOf, type RefKind } from './longReference';
+import { ThisPaperPane } from './ThisPaperPane';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
 import { pickerScope } from './pickerScope';
 import { keyPointOfTags } from './studioView';
@@ -44,54 +47,54 @@ export function keepEntries(entries: readonly BrowseEntry[], built: ReadonlyMap<
   });
 }
 
-/** Where the picker's questions come from: the Past paper bank, or the teacher's own (k-0529). */
-export type PickerSource = 'past' | 'mine';
-/** The side last used, for the next time the picker opens (this session). */
-const lastSource: { side: PickerSource } = { side: 'past' };
+/** Where the picker's questions come from: the Past paper bank, the teacher's own (k-0529), or the open paper (k-0827). */
+export type PickerSource = 'past' | 'mine' | 'paper';
+/** The side and kind last used, for the next time the picker opens (this session). */
+const lastSource: { side: PickerSource; kind: RefKind } = { side: 'past', kind: 'mc' };
 const rememberSource = (side: PickerSource) => {
   lastSource.side = side;
 };
+const rememberKind = (kind: RefKind) => {
+  lastSource.kind = kind;
+};
+
+/** The open paper as the "This paper" side lists it: its questions, less the ones being changed (k-0827). */
+export interface ThisPaper {
+  worksheet: Worksheet;
+  /** Questions being changed in the chat: listed, never picked. */
+  exclude?: ReadonlySet<string>;
+}
 
 /**
  * A modal over the Question studio: a question to use as the reference the AI writes like.
  * Two sides: any Past paper bank question, drawn as it prints (k-0516; reuses the Past paper
- * screen's browse state, topic and year pickers, search and bank-state notes), or one of the
- * teacher's own questions from their papers and 題庫 (k-0529, `MyQuestionsPane`). Only
- * multiple-choice questions can be picked. Opened from a paper (`paper`), both rails list that
+ * screen's browse state, topic and year pickers, search and bank-state notes), one of the
+ * teacher's own questions from their papers and 題庫 (k-0529, `MyQuestionsPane`), or one of
+ * the open paper's (k-0827, `ThisPaperPane`). MC by default; a caller that takes long
+ * questions (`onPickLong`) gets an MC | LQ switch (k-0827, u-nv71). Opened from a paper (`paper`), both rails list that
  * paper's topic scope first (k-0768, `pickerScope.ts`).
  */
 /** The open paper the picker writes for: its topic scope and questions (for Not yet). */
 export type PickerPaper = Pick<Worksheet, 'topicScope' | 'questions'>;
 
-export function ReferencePicker({
-  open,
-  onClose,
-  onPick,
-  language,
-  paper,
-}: {
-  open: boolean;
+interface PickerProps {
   onClose: () => void;
   onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
+  /** A long question picked (k-0827, u-nv71). Given = the MC | LQ switch shows. */
+  onPickLong?: (example: LqExample, keyPoint?: string) => void;
   language: LanguageMode;
   /** The paper open in the editor; absent in the studio screen, which has none. */
   paper?: PickerPaper;
-}) {
-  if (!open) return null;
-  return <PickerDialog onClose={onClose} onPick={onPick} language={language} paper={paper} />;
+  /** Given = a "This paper" side lists the open paper's own questions (k-0827). */
+  thisPaper?: ThisPaper;
 }
 
-function PickerDialog({
-  onClose,
-  onPick,
-  language,
-  paper,
-}: {
-  onClose: () => void;
-  onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
-  language: LanguageMode;
-  paper?: PickerPaper;
-}) {
+export function ReferencePicker({ open, ...props }: PickerProps & { open: boolean }) {
+  if (!open) return null;
+  return <PickerDialog {...props} />;
+}
+
+function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper }: PickerProps) {
   useModalLayer();
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
   const browse = usePastPaperBrowse();
@@ -103,14 +106,38 @@ function PickerDialog({
   const panel = useRef<HTMLDivElement>(null);
   // The bank switched off here: open on the teacher's own questions.
   const pastOff = !browse.base || browse.bank.status === 'off' || browse.bank.status === 'disabled';
-  const [side, setSideState] = useState<PickerSource>(() => (pastOff ? 'mine' : lastSource.side));
+  const sides: PickerSource[] = thisPaper ? ['past', 'mine', 'paper'] : ['past', 'mine'];
+  const [side, setSideState] = useState<PickerSource>(() => {
+    const wanted = lastSource.side === 'paper' && !thisPaper ? 'past' : lastSource.side;
+    return pastOff && wanted === 'past' ? 'mine' : wanted;
+  });
   const setSide = (next: PickerSource) => {
     rememberSource(next);
     setSideState(next);
   };
+  // MC or LQ (k-0827): the switch shows only to a caller that takes a long question.
+  const [kind, setKindState] = useState<RefKind>(() => (onPickLong ? lastSource.kind : 'mc'));
+  const setKind = (next: RefKind) => {
+    rememberKind(next);
+    setKindState(next);
+    setSelected(undefined);
+  };
+  const long = kind === 'lq';
   const [mineWords, setMineWords] = useState('');
   const [mineChoice, setMineChoice] = useState<MineChoice | undefined>();
   const mine = side === 'mine';
+  const onPaper = side === 'paper' && thisPaper !== undefined;
+  const own = mine || onPaper;
+  // The bank lists long questions only By topic, and only when its list has them.
+  const lqListed = browse.lqListed ?? false;
+  const bankKind = browse.kind ?? 'mc';
+  const { setKind: setBankKind, setView: setBankView } = browse;
+  useEffect(() => {
+    if (side !== 'past') return;
+    if (long && byYear) setBankView('topic');
+    if (setBankKind && (lqListed || !long) && bankKind !== kind) setBankKind(kind);
+  }, [side, long, kind, byYear, lqListed, bankKind, setBankKind, setBankView]);
+  const lqMissing = side === 'past' && long && !lqListed;
 
   // Focus moves in on open and returns to what had it on close; Tab stays inside; Esc closes.
   useEffect(() => {
@@ -146,19 +173,34 @@ function PickerDialog({
   const labelOf = useCallback((item: PastPaperItem) => packName(item.provenance, language), [language]);
   const built = useMemo(() => {
     const map = new Map<string, { source: SourceQuestion; keyPoint?: string; item: PastPaperItem }>();
+    if (bankKind !== 'mc') return map;
     for (const entry of entries) {
       if (!entry.item) continue;
       const made = referenceOf(entry.item, labelOf(entry.item));
       if (made) map.set(entry.key, { ...made, item: entry.item });
     }
     return map;
-  }, [entries, labelOf]);
+  }, [entries, labelOf, bankKind]);
+  const builtLong = useMemo(() => {
+    const map = new Map<string, { example: LqExample; keyPoint?: string; item: PastPaperItem }>();
+    if (bankKind !== 'lq' || !long) return map;
+    for (const entry of entries) {
+      if (!entry.item) continue;
+      const made = longReferenceOf(entry.item, labelOf(entry.item));
+      if (made) map.set(entry.key, { ...made, item: entry.item });
+    }
+    return map;
+  }, [entries, labelOf, bankKind, long]);
 
-  const shown = useMemo(() => keepEntries(entries, built, onlyDiagram), [entries, built, onlyDiagram]);
+  const shown = useMemo(
+    () => (lqMissing ? [] : long ? entries.filter((entry) => !entry.item || builtLong.has(entry.key)) : keepEntries(entries, built, onlyDiagram)),
+    [entries, built, builtLong, onlyDiagram, long, lqMissing],
+  );
   const scoped = useMemo(() => pickerScope(paper, topics), [paper, topics]);
 
   const chosen = selected !== undefined ? built.get(selected) : undefined;
-  const chosenLabel = mine ? mineChoice?.label : chosen?.source.label;
+  const chosenLong = selected !== undefined ? builtLong.get(selected) : undefined;
+  const chosenLabel = own ? mineChoice?.label : long ? chosenLong?.example.label : chosen?.source.label;
   const topicName = (id: string) => {
     const entry = topics.find((t) => t.id === id);
     return entry ? packName(entry.title, language) : id;
@@ -170,8 +212,23 @@ function PickerDialog({
     },
     [onPick, onClose],
   );
+  const pickMineLong = useCallback(
+    (ref: MineLongReference) => {
+      onPickLong?.(ref.example, ref.keyPoint);
+      onClose();
+    },
+    [onPickLong, onClose],
+  );
   const use = (key: string | undefined) => {
-    const made = key !== undefined ? built.get(key) : undefined;
+    if (key === undefined) return;
+    if (long) {
+      const made = builtLong.get(key);
+      if (!made) return;
+      onPickLong?.(made.example, made.keyPoint);
+      onClose();
+      return;
+    }
+    const made = built.get(key);
     if (!made) return;
     onPick(made.source, made.keyPoint, made.item);
     onClose();
@@ -193,8 +250,29 @@ function PickerDialog({
         {/* A phone (k-0771): title and close on one line, then the switch, then the search, each full width. */}
         <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5 max-sm:flex-wrap max-sm:gap-2 max-sm:px-3 max-sm:py-2">
           <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-sm:order-1 max-sm:flex-1 max-sm:pl-1">{m.title}</h2>
-          <div role="radiogroup" aria-label={m.sources} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5 max-sm:order-3 max-sm:w-full" data-picker-sources>
-            {(['past', 'mine'] as const).map((s) => (
+          {/* A phone: the type switch and the sources share their own full-width row (k-0827). */}
+          <div className="flex shrink-0 items-center gap-2 max-sm:order-3 max-sm:w-full">
+          {onPickLong && (
+            <div role="radiogroup" aria-label={m.kinds} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5" data-picker-kinds>
+              {(['mc', 'lq'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  onClick={() => setKind(k)}
+                  data-picker-kind={k}
+                  className={`cursor-pointer rounded-md px-3 py-1 text-[12.5px] max-sm:min-h-11 max-sm:min-w-11 max-sm:text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    kind === k ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {k === 'mc' ? m.kindMc : m.kindLq}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="radiogroup" aria-label={m.sources} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5 max-sm:min-w-0 max-sm:flex-1" data-picker-sources>
+            {sides.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -202,13 +280,14 @@ function PickerDialog({
                 aria-checked={side === s}
                 onClick={() => setSide(s)}
                 data-picker-source={s}
-                className={`cursor-pointer rounded-md px-3 py-1 text-[12.5px] max-sm:min-h-11 max-sm:flex-1 max-sm:text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`cursor-pointer whitespace-nowrap rounded-md px-3 py-1 text-[12.5px] max-sm:min-h-11 max-sm:flex-1 max-sm:px-1.5 max-sm:text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   side === s ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                {s === 'past' ? m.sourcePast : m.sourceMine}
+                {s === 'past' ? m.sourcePast : s === 'mine' ? m.sourceMine : m.sourcePaper}
               </button>
             ))}
+          </div>
           </div>
           <span className="flex-1 max-sm:hidden" />
           {mine && (
@@ -225,7 +304,7 @@ function PickerDialog({
               <SearchGlyph />
             </label>
           )}
-          {!mine && browse.bank.status === 'ready' && (
+          {side === 'past' && browse.bank.status === 'ready' && !lqMissing && (
             <label className="relative w-[min(340px,30vw)] min-w-[200px] max-sm:order-4 max-sm:w-full max-sm:min-w-0">
               <span className="sr-only">{m.search}</span>
               <input
@@ -249,8 +328,23 @@ function PickerDialog({
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col">
-          {mine ? (
-            <MyQuestionsPane words={mineWords} language={language} paper={paper} onChoice={setMineChoice} onPick={pickMine} />
+          {onPaper ? (
+            <ThisPaperPane
+              key={kind}
+              worksheet={thisPaper.worksheet}
+              exclude={thisPaper.exclude}
+              kind={kind}
+              language={language}
+              onChoice={setMineChoice}
+              onPick={pickMine}
+              onPickLong={onPickLong ? pickMineLong : undefined}
+            />
+          ) : mine ? (
+            <MyQuestionsPane key={kind} words={mineWords} language={language} paper={paper} onChoice={setMineChoice} onPick={pickMine} onPickLong={onPickLong ? pickMineLong : undefined} kind={kind} />
+          ) : lqMissing ? (
+            <p className="p-5 text-[13px] leading-relaxed text-ink-muted" data-picker-no-lq>
+              {m.lqNotListed}
+            </p>
           ) : (
           <BankStateNote browse={browse}>
             <div className="flex min-h-0 flex-1 max-sm:flex-col">
@@ -296,14 +390,15 @@ function PickerDialog({
                 <p className="mb-3 text-[12px] tabular-nums text-ink-subtle" role="status">
                   {m.shown(shown.length)}
                 </p>
-                {shown.length === 0 && browse.poolSize > 0 && <p className="text-[13px] text-ink-muted">{m.empty}</p>}
+                {shown.length === 0 && browse.poolSize > 0 && <p className="text-[13px] text-ink-muted">{long ? m.emptyLong : m.empty}</p>}
                 <div className="grid grid-cols-1 gap-3.5 min-[1000px]:grid-cols-2">
                   {shown.map((entry: BrowseEntry) => {
                     const item = entry.item;
                     if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicName(entry.topicId)} language={language} />;
                     const doc = browse.docOf.get(item.topicId);
-                    const made = built.get(entry.key);
+                    const made = long ? builtLong.get(entry.key) : built.get(entry.key);
                     if (!doc || !made) return null;
+                    const figure = 'source' in made && made.source.hasFigure;
                     const key = entry.key;
                     const on = selected === key;
                     const label = labelOf(item);
@@ -314,7 +409,7 @@ function PickerDialog({
                         aria-pressed={on}
                         aria-label={m.cardLabel(label)}
                         data-reference-card={entry.tag}
-                        data-figure={made.source.hasFigure ? '' : undefined}
+                        data-figure={figure ? '' : undefined}
                         onClick={() => setSelected(key)}
                         onDoubleClick={() => use(key)}
                         className={`flex min-w-0 cursor-pointer flex-col rounded-xl border bg-surface p-3 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -324,14 +419,15 @@ function PickerDialog({
                         <span className="mb-2 flex items-center gap-2 px-1">
                           <span className="truncate text-[12.5px] font-medium text-ink">{label}</span>
                           <span className="flex-1" />
-                          {made.source.hasFigure && (
+                          {'example' in made && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{m.marksTotal(made.example.marks)}</span>}
+                          {figure && (
                             <span title={m.diagramTitle} className="shrink-0 rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted" data-reference-figure>
                               {m.diagram}
                             </span>
                           )}
                         </span>
                         <span className="pointer-events-none block">
-                          <PastPaperSheet item={item} doc={doc} language={language} compact />
+                          <PastPaperSheet item={item} doc={doc} language={language} compact scheme={long} />
                         </span>
                       </button>
                     );
@@ -344,7 +440,7 @@ function PickerDialog({
         </div>
 
         <footer className="flex shrink-0 items-center gap-4 border-t border-line bg-surface-sunken px-5 py-3 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
-          {!mine && (
+          {side === 'past' && !long && (
             <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] text-ink-muted max-sm:min-h-11 max-sm:w-full max-sm:text-[13.5px]">
               <input type="checkbox" checked={onlyDiagram} onChange={(e) => setOnlyDiagram(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
               {m.onlyDiagram}
@@ -359,7 +455,7 @@ function PickerDialog({
           <button
             type="button"
             disabled={!chosenLabel}
-            onClick={() => (mine ? mineChoice?.use() : use(selected))}
+            onClick={() => (own ? mineChoice?.use() : use(selected))}
             className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 max-sm:min-h-11 max-sm:flex-1"
           >
             {m.use}

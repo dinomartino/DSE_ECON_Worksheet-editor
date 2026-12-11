@@ -5,7 +5,7 @@ import { questionDraftJob, rewriteJob } from '@/ai/credits';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
 import { NotesToggle } from '@/components/ai/NotesToggle';
-import { ReferenceBadge } from '@/components/studio/ReferenceBadge';
+import { AnyReferenceBadge } from '@/components/studio/ReferenceBadge';
 import { ReferencePicker } from '@/components/studio/ReferencePicker';
 import { syllabusName } from '@/components/studio/studioView';
 import { Button } from '@/components/ui';
@@ -45,6 +45,8 @@ export function QuestionChatPane({ session }: { session: ChatSession }) {
   const [picker, setPicker] = useState(false);
   // Re-read on every edit: the question as it stands decides the next message's mode.
   const question = useMemo(() => (worksheet ? chatQuestionNow(session.questionId) : null), [worksheet, session.questionId]);
+  // The open paper as a reference source (k-0827): this question itself can't be its own reference.
+  const thisPaper = useMemo(() => (worksheet ? { worksheet, exclude: new Set([session.questionId]) } : undefined), [worksheet, session.questionId]);
   const other = selectedId && selectedId !== session.questionId ? chatQuestionNow(selectedId) : null;
   const where = question?.where ?? '';
   const langs = question ? question.paperSides.map((s) => (s === 'en' ? m.english : m.chinese)).join(' + ') : '';
@@ -107,8 +109,12 @@ export function QuestionChatPane({ session }: { session: ChatSession }) {
         language={language}
         paper={worksheet}
         onClose={() => setPicker(false)}
+        thisPaper={thisPaper}
         onPick={(source) => {
           if (!useQuestionChat.getState().addRef(source)) notify({ id: 'question-draft-full', tone: 'info', body: m.refsFull });
+        }}
+        onPickLong={(example) => {
+          if (!useQuestionChat.getState().addRef(example)) notify({ id: 'question-draft-full', tone: 'info', body: m.refsFull });
         }}
       />
       )}
@@ -232,9 +238,9 @@ function Settings({ brief, mc, language, onAddRef, m }: { brief: PanelBrief; mc:
         <span className={label}>{m.refsRow}</span>
         <div className="flex min-w-0 flex-col items-start gap-1.5" data-draft-refs={brief.refs.length}>
           {brief.refs.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {brief.refs.map((source) => (
-                <ReferenceBadge key={source.id} source={source} language={language} onRemove={() => store.removeRef(source.id)} removeLabel={m.removeRef(source.label)} />
+            <div className="flex max-w-full flex-wrap gap-1.5">
+              {brief.refs.map((ref) => (
+                <AnyReferenceBadge key={ref.id} reference={ref} language={language} onRemove={() => store.removeRef(ref.id)} removeLabel={m.removeRef(ref.label)} />
               ))}
             </div>
           ) : (

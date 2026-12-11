@@ -10,9 +10,9 @@ import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
 import type { Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
+import { isLongRef, type BriefRef } from '@/components/studio/longReference';
 import { notesClient } from '@/settings/grounding';
 import { lookupCode } from '@/syllabus';
-import type { SourceQuestion } from '@/questionStudio/types';
 import type { RewriteMode } from '@/rewrite/types';
 import {
   applyDraft,
@@ -103,8 +103,8 @@ export interface PanelBrief {
   marks?: number;
   /** LQ: how many parts; absent = the AI's choice. */
   parts?: number;
-  /** The teacher's references (Past papers · My questions), in the order picked. */
-  refs: SourceQuestion[];
+  /** The teacher's references (Past papers · My questions · This paper), MC or LQ (k-0827, u-nv71), in the order picked. */
+  refs: BriefRef[];
   /** LQ with a key point: real long questions on it (the bank's and the teacher's own, k-0797) are sent as examples. */
   examples: boolean;
 }
@@ -291,7 +291,7 @@ interface Store {
   /** Changes Draft's settings (u-cq0j); the next request takes them. */
   setBrief(patch: Partial<PanelBrief>): void;
   /** Adds a reference (none twice, at most `MAX_REFS`); false when it is full. */
-  addRef(source: SourceQuestion): boolean;
+  addRef(source: BriefRef): boolean;
   removeRef(id: string): void;
   setText(text: string): void;
   /** Sends the composer's text (Change the focus's words, while it waits for them). */
@@ -316,11 +316,14 @@ interface Store {
  */
 async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksheet, signal: AbortSignal): Promise<{ brief: DraftBrief; followed: string[] }> {
   const sides = question.paperSides;
-  const references = panel.refs.slice(0, MAX_REFS).map((source) => referenceOfSource(source, sides));
-  const followed = panel.refs.slice(0, MAX_REFS).map((source) => source.label);
+  const picked = panel.refs.slice(0, MAX_REFS);
+  const references = picked.map((ref) => (isLongRef(ref) ? referenceOfExample(ref, sides) : referenceOfSource(ref, sides)));
+  const followed = picked.map((ref) => ref.label);
   if (!question.mc && panel.examples && panel.keyPoint && env.examples) {
     try {
-      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude: new Set([`mine:${ws.id}/${question.questionId}`]) });
+      // A long question the teacher picked is not found again.
+      const exclude = new Set([`mine:${ws.id}/${question.questionId}`, ...picked.filter(isLongRef).map((ref) => ref.id)]);
+      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude });
       for (const example of found) {
         references.push(referenceOfExample(example, sides));
         followed.push(example.label);
