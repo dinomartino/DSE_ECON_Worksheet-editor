@@ -18,6 +18,13 @@ details the phase 2 implementations all had to settle are now written down: a st
 in `vectors/esv1/` are unchanged and still pass; `index-walk.json` beside them covers the amended walk (§ 10). A change to anything fixed here is a new format version with new vector files
 beside the old ones; the old files never change.
 
+**Amended 2026-12-12 with the user's OK (k-0864, "Ok start building" on `Outbox/k-0864/DESIGN.md`: two
+codes, this amendment, Mentor's pairing table):** adding a computer by approval from a set-up computer, with no
+password (§ 11.4). It adds one building block (ECDH P-256, § 2.2), three KDF labels (§ 3.2), one sealed record
+that only ever travels inside the pairing (`ESPB`) and its error codes (§ 9). No byte, rule or vector of
+anything above changes: objects, `ESPW`, `ESCW`, `ESDN` and the index stay format version 1, and the pairing has
+its own version byte. New vectors `pairing.json` and a vendored Wycheproof file sit beside the frozen ones (§ 10).
+
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ---
@@ -49,6 +56,10 @@ Name rule (PLAN § 3.6, u-67v8): the password is always the **Cloud storage pass
 | **Cloudflare R2** | encrypted objects | availability only |
 | **Someone with the teacher's Mentor token** | a bearer token with the `vault` scope | nothing |
 
+When a set-up computer approves a new one (§ 11.4), it is the **approver**; the new computer trusts what it
+receives only after the teacher has typed a code on each computer. Mentor relays the pairing and is trusted for
+nothing in it.
+
 ### 1.2 What esv1 must achieve
 
 1. **Confidentiality against the server.** Mentor and R2, even both fully hostile, learn no paper content,
@@ -68,6 +79,10 @@ Name rule (PLAN § 3.6, u-67v8): the password is always the **Cloud storage pass
    § 6.5, § 8.5). A newer format is never written over (§ 6.5 step 3).
 7. **Offline guessing costs one Argon2id per guess**, and is only possible for someone with Mentor's
    database *and* its secrets, or with a record copied off a set-up computer (§ 4.6).
+8. **Adding a computer by approval** (§ 11.4): a fully hostile Mentor relaying the pairing can't learn VK,
+   can't hand the new computer a key of its own, and can't get a key of its own approved, except by guessing a
+   6-digit code blind, once per pairing the teacher starts (1 in 10⁶), with every miss shown on screen. The new
+   computer starts from its approver's latest index, so item 4's "brand-new computer" gap doesn't apply to it.
 
 ### 1.3 What esv1 doesn't try to do
 
@@ -84,7 +99,10 @@ many objects exist and their object ids (random-looking, stable for a paper with
 object's size, rounded up by Padmé (§ 6.2, at most about 12 % more, 2 % at the cap) plus a fixed overhead;
 when each object and index revision was uploaded, so roughly how often each paper changes; the index's size,
 which grows with the number of papers; how many computers there are and when each last synced (their
-names are encrypted, § 7); wrong-password counts. Cloudflare and Vercel keep their own request logs.
+names are encrypted, § 7); wrong-password counts; for each pairing (§ 11.4), its id, both device ids, both
+ephemeral public keys, the commitment, the 324-byte sealed bundle, which sign-ins took part, its timings and how
+it ended (never a private key, the shared secret, either code or VK). Cloudflare and Vercel keep their own
+request logs.
 
 ---
 
@@ -111,8 +129,10 @@ names are encrypted, § 7); wrong-password counts. Cloudflare and Vercel keep th
 | Object ids | HMAC-SHA-256 | RFC 2104 |
 | Encryption | AES-256-GCM, 96-bit IVs, 128-bit tags | NIST SP 800-38D |
 | Hashes | SHA-256 | FIPS 180-4 |
+| Key agreement (pairing only, § 11.4) | ECDH on P-256: the ECC CDH primitive, uncompressed SEC 1 public keys, full public-key validation | SP 800-56A Rev. 3 § 5.6.2.3.3, § 5.7.1.2; SP 800-186 § 3.2.1.3; SEC 1 v2 § 2.3.3–2.3.4 |
 
-Nothing else, in version 1.
+Nothing else. (Version 1 as frozen on 2026-12-10 had the first five rows; the key agreement row came with
+§ 11.4 on 2026-12-12 and is used by nothing else.)
 
 ### 2.3 The esv1 KDF
 
@@ -135,6 +155,13 @@ KDF(ikm, label, context, L = 32) =
   the server stores, so they belong in `info`, which RFC 5869 § 3.2 only requires to be independent of the
   `ikm` (it is). RFC 5869 § 3.3 allows a strong key to skip the extract step; esv1 keeps it so there is one
   code path.
+- **One `ikm` is not uniform: the pairing's ECDH secret `Z`** (§ 11.4), the X coordinate of a curve point.
+  For it the Extract step is not just one code path but what turns `Z` into a usable key: RFC 5869 § 3.3 says
+  that for a Diffie-Hellman value "the extract part SHOULD NOT be skipped", since that value "is NOT a uniformly
+  random or pseudorandom string". The salt stays 32 zero bytes, and the pairing's transcript hash goes into
+  `info`, because Mentor relays every value in it and § 3.4 says a salt must not be attacker-chosen. That is
+  the same key as SP 800-56C Rev. 2 § 5.1's default salt (an all-zero string one hash block long: HMAC pads a
+  shorter key with zero bytes to the block length, RFC 2104 § 2).
 - `L` is 32 everywhere.
 
 ### 2.4 AES-256-GCM rules (from NIST SP 800-38D)
@@ -236,6 +263,9 @@ Cloud storage password (NFC UTF-8, § 4.1)                    backup code (16 ra
 | `dk wrap commit` | VK | same | commitment | — |
 | `upload key` | DK | header bytes 0–60 ‖ N (92 bytes) | the chunk key for one upload | once |
 | `upload commit` | DK | same | commitment | — |
+| `pair code` | the pairing's `Z` | its transcript hash `TH` (32 bytes, § 11.4) | the two 6-digit codes | — |
+| `pair bundle key` | `Z` | `TH` | AES key sealing the bundle | once (one pairing) |
+| `pair bundle commit` | `Z` | `TH` | commitment | — |
 
 On the wire each label is prefixed: the info for `object id` is the bytes of `esv1 object id`, then 0x00,
 then the context. Labels are case-sensitive ASCII with single spaces.
@@ -913,6 +943,13 @@ Every implementation reports the same code for the same input; the vectors asser
 | `bad_key` | a key name that isn't NFC UTF-8 of 1–1024 bytes without U+0000 |
 | `index_bad`, `index_bad_entry`, `index_newer_format`, `index_generation_mismatch` | § 8.4 |
 | `index_server_revision_mismatch`, `index_rollback`, `index_fork`, `index_chain_break`, `index_own_commit_missing`, `index_foreign_writer`, `index_device_regression` | § 8.5 |
+| `pair_bad_point` | a pairing public key that isn't 65 bytes `04 ‖ X ‖ Y` on P-256 with X, Y < p, or is the receiver's own (§ 11.4.1) |
+| `pair_commit_mismatch` | the revealed key isn't the one the new computer committed to |
+| `pair_bad_code_format` | a typed pairing code that isn't six ASCII digits (spaces dropped): not an attempt |
+| `pair_wrong_code` | the typed pairing code doesn't match: the pairing is over |
+| `pair_no_session` | no pairing in progress for this step (ended, out of order, or never started) |
+| `pair_expired` | 600 seconds or more since this computer's start of the pairing |
+| `pair_bad_bundle` | an opened bundle that doesn't fit the pairing (generation, anchor or record fields) |
 
 Tampering with a wrap's settings, salt or generation reads as `wrong_password` (or `wrong_code`): the
 server learns nothing from the difference, and the teacher sees the same message as for a typo.
@@ -932,9 +969,11 @@ server learns nothing from the difference, and the teacher sees the same message
 | `device-names.json` | a computer name, and three must-fail |
 | `index-walk.json` | added 2026-12-10 (u-u9f9) for the amended chain walk (§ 8.5 rule 4): intermediates whose generation byte a server changed (to 0, to a newer generation, an old-key relabel) are `index_chain_break`, with and without a kept previous VK; the honest walks and the honest gap still pass. It names index objects from `index.json` and edits of them, and gives `lastGeneration` in each state. **`index.json`'s states predate `lastGeneration`: read them with `lastGeneration` = 1**, the generation of every accepted state in it that reaches the walk |
 | `index.json` | 18 index objects (two generations) and 29 scenarios: following a chain, a gap after a long absence, a "pruned" claim too soon, rollback, a repeat of the same revision, a fork at the same revision, a hidden own commit, crash recovery against a pending commit, a foreign writer under this computer's id (no pending, wrong pending hash), a fork noticed later, chain breaks, wrong and missing intermediates, the chain across a key change with and without the old key, an old-generation index after a key change, a mislabelled revision, a bad entry, a newer format, generation mismatches, a writer missing from `devices`, and strict JSON (duplicate key, `2.0`, `2e0`, upper-case hex) |
+| `pairing.json` | added 2026-12-12 (k-0864) for § 11.4: 4 honest exchanges with every intermediate (keys, `C`, `TH`, `Z`, `S`, both codes, `ESPB`, box; one with leading-zero codes), 18 runs of the approver's side and 42 of the new computer's side, step by step with the expected first error (a key that isn't the committed one, a commitment from another pairing or device, off-curve, compressed, hybrid, out-of-range and reflected keys, the other point with the same X, key swaps towards either side, one attempt per code, formats that aren't attempts, expiry at 600 s and not at 599, steps out of order, every bundle and box field), the scalar rule, three public keys, code reading, and 7 index scenarios from an anchor (objects from `index.json`) |
+| `wycheproof/ecdh_secp256r1_ecpoint_test.json` | Project Wycheproof's 355 ECDH P-256 tests on uncompressed points, vendored unchanged (Apache-2.0, `wycheproof/LICENSE`; C2SP/wycheproof commit c0cfeee0, SHA-256 648f16d0…): `valid` must give the listed shared secret; `invalid` and `acceptable` (a compressed key) must be `pair_bad_point`. It tests the curve library itself |
 
 `scripts/esv1_reference.py verify vectors/esv1` checks every vector and that regenerating gives the same files
-byte for byte. It also checks itself against RFC 5869 Appendix A test case 1 and RFC 9106 § 5.3 (Argon2id,
+byte for byte (`pairing.json` comes from its own `generate-pairing`, which also refuses to overwrite). It also checks itself against RFC 5869 Appendix A test case 1 and RFC 9106 § 5.3 (Argon2id,
 on OpenSSL and on the reference C code), and computes every Argon2id twice with those two implementations.
 
 **The vectors are frozen.** Never regenerate them to make a test pass (`generate` refuses to overwrite).
@@ -995,6 +1034,139 @@ For "My cloud storage password may have leaked", "My backup code may have been s
    stops with `relock`). That byte is unauthenticated, so it may only decide to ask for the password; it never makes
    anything readable or accepted, the same trust as Mentor's own `generation` field.
 
+### 11.4 Adding a computer by approval (pairing, k-0864)
+
+A computer that holds VK (the **approver**, A) hands it to a new computer (N) through Mentor, with no password.
+The teacher reads a code on each computer and types it on the other. Design and reasons: `Outbox/k-0864/DESIGN.md`
+(outside the repo); the review item behind it is PLAN *R15*.
+
+**Why two codes.** A typed code tells only the computer it is typed on that both screens agree. With one code
+typed on A, A knows it encrypts VK to N's real key, but N knows nothing: a hostile Mentor could play "A" towards
+N with a key and a vault key of its own, and N would seal the teacher's papers under a key Mentor holds. So
+**code A** is shown on N and typed on A (it protects A), and **code N** is shown on A, only after code A matched,
+and typed on N (it protects N). N looks at nothing A sends before code N matches.
+
+#### 11.4.1 Values
+
+All fixed length. `vaultId` and `g` are what N read from Mentor; A checks them against what it holds.
+
+```
+pairId              16 random bytes, made by N
+newDeviceId         16 random bytes, made by N; becomes its device id (§ 3.3)
+approverDeviceId    A's device id
+(n, Yn), (a, Ya)    N's and A's ephemeral P-256 key pairs, one per pairing
+
+C   = SHA-256( "esv1 pair commit" ‖ 0x00 ‖ u8(1) ‖ vaultId ‖ u32(g) ‖ pairId ‖ newDeviceId ‖ Yn )
+TH  = SHA-256( "esv1 pair transcript" ‖ 0x00 ‖ u8(1) ‖ vaultId ‖ u32(g) ‖ pairId ‖ newDeviceId ‖ C
+               ‖ Ya ‖ approverDeviceId ‖ Yn )
+Z   = the ECC CDH shared secret of n and Ya (= of a and Yn): the 32-byte X coordinate
+
+S       = KDF(Z, "pair code", TH)
+code A  = u64(S[0..8])  mod 1,000,000 as six digits, leading zeros kept        shown on N, typed on A
+code N  = u64(S[8..16]) mod 1,000,000 as six digits, leading zeros kept        shown on A, typed on N
+
+box = KDF(Z, "pair bundle commit", TH) ‖ IV ‖ AES-256-GCM(KDF(Z, "pair bundle key", TH), IV, ESPB, AAD = TH)
+```
+
+- `u8(1)` is the pairing protocol's version. Both hash inputs have a fixed length after their prefix. The IV is
+  12 random bytes; the bundle key seals exactly one bundle.
+- **Public keys** are exactly 65 bytes, uncompressed SEC 1 (`04 ‖ X ‖ Y`, § 2.3.3 of SEC 1 v2). A key is
+  accepted only after **full public-key validation** (SP 800-56A Rev. 3 § 5.6.2.3.3): X and Y below p and the
+  point on the curve. P-256's cofactor is 1, so such a point is never the identity and has order n (the
+  routine's steps 1 and 4 then hold). Compressed (`02`/`03`), hybrid (`06`/`07`) and every other length or
+  prefix are refused: one encoding, nothing to parse loosely. A key equal to the receiver's own public key is
+  refused too. Anything refused is `pair_bad_point`.
+- **Private keys**: 32 bytes from the OS random source (§ 2.1) read as a big-endian number; 0, or the group
+  order n or above, means draw again. A library's own key generation from the OS source (WebCrypto's
+  `generateKey`) is equivalent. Private keys, `Z`, `S` and the bundle key live only in memory, are never stored,
+  and are wiped when the pairing ends in any way.
+- **Z** follows SP 800-56A Rev. 3 § 5.7.1.2 (cofactor 1): the X coordinate as 32 big-endian bytes, leading zeros
+  kept (its Appendix C.2). It is the one non-uniform KDF input in esv1 (§ 2.3).
+- `mod 1,000,000` of a 64-bit number is biased by about 10⁻¹³.
+
+#### 11.4.2 The bundle (`ESPB`, 264 bytes, only ever inside `box`; the box is 324 bytes)
+
+| Offset | Size | Field | Value |
+|---|---|---|---|
+| 0 | 4 | magic | `ESPB` (45 53 50 42) |
+| 4 | 1 | version | 1 |
+| 5 | 1 | flags | bit 0: an anchor is given; bit 1: a password record is given; other bits 0 |
+| 6 | 2 | reserved | 0 |
+| 8 | 16 | vault id | |
+| 24 | 4 | generation `g` | u32 |
+| 28 | 32 | VK | of generation `g` |
+| 60 | 8 | anchor revision | u64, 1 ≤ r < 2⁵³ when bit 0 is set; 0 when clear |
+| 68 | 32 | anchor SHA-256 | of the index object A last accepted; zero when bit 0 is clear |
+| 100 | 164 | password record | A's copy of the current `ESPW` (§ 4.4); zero when bit 1 is clear |
+
+- **No other key**: no previous VK, no code wrap. N gets what a password unlock gives (VK of `g`), plus the
+  anchor and A's copy of the password record (for the 30-day remember-check; N holds VK, which opens all the
+  record protects).
+- **The anchor** is the revision and SHA-256 of the index A's key core last accepted, given only when that
+  index is of generation `g`. A accepts the head index (§ 8.5) in the same app run before it can approve, so the
+  anchor is minutes old.
+
+#### 11.4.3 The exchange
+
+| # | Who | What |
+|---|---|---|
+| 1 | N | Makes `pairId`, `newDeviceId`, `(n, Yn)`; sends `pairId, vaultId, g, newDeviceId, C` (Mentor holds at most one open request per vault; a newer one replaces it) |
+| 2 | A | Holds VK; has accepted an index in this app run. Reads the request: **answer**. Keeps `pairId, newDeviceId, C` and never reads them again. Makes `(a, Ya)`; sends `Ya, approverDeviceId`. A's clock starts |
+| 3 | N | Reads the first answer and never another: **reveal**. Computes `Z, TH, S`; sends `Yn`; shows code A |
+| 4 | A | Reads `Yn`: **open the reveal**. Computes `Z, TH, S` |
+| 5 | teacher | Types code A on A: **approve**. A seals the bundle, sends the box, shows code N, wipes `a`, `Z` and its copy of VK |
+| 6 | teacher | Types code N on N: **check the code** |
+| 7 | N | Reads the box: **receive**. Joins (§ 11.4.5) |
+
+The commitment comes first and the key after: Mentor must commit to any key it puts in front of A before it sees
+`Ya`, and must hand N a key "from A" before N reveals `Yn`. Either way the codes on the attacked side depend on a
+fresh key Mentor hadn't seen, so a swapped key matches a typed code with probability 10⁻⁶, once per pairing.
+
+#### 11.4.4 Checks, in order
+
+The checks run in the order listed and the first failure is the one reported. Every refusal below **ends the
+pairing on that computer** (keys wiped; a later step is `pair_no_session`), except `pair_bad_code_format`, which
+isn't an attempt, and `pair_no_session` itself: a step out of order, or with no pairing in progress, is
+`pair_no_session` and changes nothing. A pairing also ends after its last step succeeds (approve on A, receive
+on N): nothing of it is kept. A step **600 seconds** or more after that computer's start (N: making the request; A: the
+answer), by its own monotonic clock, is `pair_expired` and ends the pairing.
+
+- **Reading a typed code**: drop ASCII spaces (U+0020); then exactly six ASCII digits, or
+  `pair_bad_code_format` (full-width digits included: the page converts them as the teacher types, the key core
+  doesn't). Checked before anything else.
+- **Answer (A)** first ends any pairing in progress on A (even if this answer is then refused; N's making a
+  request does the same on N), then: `pairId`, `vaultId`, `newDeviceId` not 16 bytes or `C` not 32 → `bad_record`; `vaultId` not the
+  one held → `wrong_vault`; `g` below the generation held → `old_generation`, above → `unknown_generation`.
+- **Reveal (N)**: no pairing / out of order → `pair_no_session`; expired → `pair_expired`; `Ya` fails validation
+  or equals `Yn` → `pair_bad_point`; `approverDeviceId` not 16 bytes → `bad_record`.
+- **Open the reveal (A)**: `pair_no_session`; `pair_expired`; `Yn` not 65 bytes → `pair_bad_point`; `C` ≠ the
+  commitment over `Yn` with the kept `pairId` and `newDeviceId` (constant-time) → `pair_commit_mismatch`; `Yn`
+  fails validation or equals `Ya` → `pair_bad_point`.
+- **Approve (A)** and **check the code (N)**: the typed code's format; `pair_no_session`; `pair_expired`; then the
+  attempt is **spent**, and only then compared (constant-time) with code A (on A) or code N (on N) →
+  `pair_wrong_code`. One attempt per code.
+- **Receive (N)**, only after code N matched (else `pair_no_session`); `pair_expired`; then: box not 324 bytes →
+  `bad_record`; the commitment (constant-time) → `commit_mismatch`; open → `auth_failed`; magic ≠ `ESPB` →
+  `bad_magic`; version 0 → `bad_version`, above 1 → `newer_version`; reserved ≠ 0 or an unknown flag bit →
+  `bad_record`; vault id ≠ `vaultId` → `wrong_vault`; generation ≠ `g` → `pair_bad_bundle`; anchor bit set with a
+  revision outside 1 … 2⁵³ − 1, or clear with a non-zero revision or SHA-256 → `pair_bad_bundle`; record bit clear
+  with non-zero record bytes, or set with a record that isn't exactly magic `ESPW`, version 1, KDF 1, reserved 0,
+  vault id `vaultId`, generation `g` (equal, not just at least), and settings within § 4.3's floor and ceiling →
+  `pair_bad_bundle`. Every fault of the record is `pair_bad_bundle`, whatever § 4.5 would call it alone. A refusal here ends the pairing too.
+
+#### 11.4.5 Joining, and the anchor
+
+N then follows § 4.5's "Result" (it holds `(g, VK)` and its minimum generation is `g`), with `newDeviceId` as its
+device id. With an anchor, its index state (§ 8.5) starts as `revision` = the anchor revision, its SHA-256,
+`lastGeneration` = `g`, `myLastCommit` = 0, no `maxSeen`, no pending commit, accepted **now** by its own clock.
+The first read then runs § 8.5 unchanged: older is `index_rollback`, another index at that revision is
+`index_fork`, a newer one must chain back to the anchor, and "the history was pruned" minutes later is
+`index_chain_break`. **The anchor is index state without a sync base**: the first run is still a first sync with
+no base (keep both, never trash, § 8.7). Without an anchor, N starts with no state, as after a password unlock.
+
+A pairing ends with N registering its name (§ 7) and telling Mentor it is done; Mentor then deletes the box.
+Mentor's routes, limits and table: Mentor's `docs/VAULT.md` § 14.
+
 ---
 
 ## 12. Details pinned in this spec, and why
@@ -1014,7 +1186,7 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 | Chunk AAD | SHA-256 of the full header | binds every header field and the upload to every chunk |
 | HKDF salt | 32 zero bytes; context in `info` | RFC 5869 § 3.4: no attacker-chosen salt; all ikm are uniform keys (§ 2.3) |
 | Commitments | sibling KDF outputs for every GCM key (plan: upload commit from the upload key) | uniform, one step fewer, same property (§ 2.5) |
-| Labels | the 14 in § 3.2, prefixed `esv1 ` and 0x00-terminated | one purpose per key; unambiguous encoding |
+| Labels | the 17 in § 3.2 (14, and 3 for pairing since 2026-12-12), prefixed `esv1 ` and 0x00-terminated | one purpose per key; unambiguous encoding |
 | Padding | Padmé on `8 + L`, verified exactly | the plan's choice; strict reading catches bugs (§ 6.2) |
 | Compression | none | size side channel, decompression surface (§ 6.2) |
 | Size cap | **25 MiB** of document per object | 5× the web build's picture budget; bounded memory; quota (§ 6.6) |
@@ -1026,6 +1198,10 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 | Full key change | fresh website sign-in; **always a new password, and a new code if one existed**, also after a stolen computer (the plan had kept the password there) | defeats the old-wrap replay to a new computer (§ 11.3). **Agreed by the user on 2026-12-10** |
 | Failed decryptions | a sync run stops after 3 `auth_failed` / `commit_mismatch` | SP 800-38D Appendix B (§ 2.4) |
 | Proof key | sent once per generation, sealed at rest; requests carry an HMAC | never a bearer value (§ 3.5); exact framing in phase 3 |
+| Adding a computer | approval by ECDH P-256 with **two** typed 6-digit codes, one each way; the new computer commits to its key first | one code protects only the computer it is typed on; commit-then-reveal leaves a swapped key one blind 10⁻⁶ guess (§ 11.4). **Agreed by the user on 2026-12-12** |
+| Pairing keys | uncompressed SEC 1 only, full validation, own key refused | one encoding; invalid-curve points refused (§ 11.4.1) |
+| Pairing attempts and life | one attempt per code, spent before the comparison; a format error isn't an attempt; any other refusal ends the pairing; 600 s | a hostile relay gets one guess per pairing the teacher starts (§ 11.4.4) |
+| Pairing bundle | VK of `g`, an anchor, the approver's `ESPW`; nothing else | no previous key or code wrap leaves the approver; the anchor closes § 13 item 1 for approved computers (§ 11.4.2) |
 
 ---
 
@@ -1034,8 +1210,9 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 1. **A new computer trusts the first index it sees.** Unlocking with the password or the code, it has no
    memory to compare against, so a hostile server can show it an old or forked (but genuine) index. It
    finds out only if it later sees the true chain (§ 8.5). § 8.7 makes sure this can't trash papers through
-   an old base. Removing it needs something outside Mentor (another computer, or a published log); device
-   approval (phase 7) helps when another computer exists.
+   an old base. Removing it needs something outside Mentor (another computer, or a published log). A
+   computer added by approval (§ 11.4) starts from its approver's latest index instead, so this doesn't apply
+   to it beyond what the approver itself had seen.
 2. **Forks are found late, not prevented.** Two computers can be shown different branches; each notices
    only when an index from the other branch reaches it, or when its own commit is left out (§ 8.5). After
    more than 25 days away, a gap is accepted with `chain_gap` and only the devices map protects.
@@ -1071,7 +1248,16 @@ For "My cloud storage password may have leaked", "My backup code may have been s
 13. **The format is unreviewed by outsiders.** It uses standard parts in standard ways and was read
     adversarially once and implemented independently once (§ 14), but it hasn't had an outside
     cryptographic review. PLAN § 8 phase 6 planned one before release; the user dropped it (u-38n9,
-    2026-12-12), so there will be none, and Encrypted cloud is released on the user's word.
+    2026-12-12), so there will be none, and Encrypted cloud is released on the user's word. The pairing (§ 11.4)
+    has its own adversarial self-review and an independent implementation from this spec alone (k-0864), and
+    no outside review either.
+14. **Approving a stranger's computer.** A teacher talked into typing a code read out by someone else (on the
+    phone, in a message) approves that person's computer, which then holds VK. The screens say to approve only a
+    computer in front of you and that DSEcon Mentor never asks for these codes, and Mentor emails every completed
+    approval; the cure is Remove this computer and a full key change (§ 11.3).
+15. **A hostile Mentor gets one blind try per pairing.** Each pairing the teacher starts gives a relay that swaps
+    keys a 1-in-10⁶ chance against each side, and every miss shows on screen ("someone may be interfering").
+    Mentor can also refuse, delay or cancel any pairing (availability, item 5).
 
 ---
 
@@ -1123,6 +1309,15 @@ settings checks, the check digits, no error oracle). Folded in:
 - **Capping the chain walk at 64 revisions** (part of S1). The cap is 256 and applies only when the server
   has no history; when it does, the walk is cheap (index objects are small) and is never skipped.
 
+**The pairing (§ 11.4, k-0864, 2026-12-12).** An independent implementation from this spec and the vectors
+README alone (Node.js built-ins, not shown the Python reference) passed every pairing vector at the first
+attempt: all intermediates of the 4 exchanges, 186 steps of the two sides' runs, the scalar, key and code rules,
+and all 355 Wycheproof tests (it skipped the anchor scenarios, which reuse § 8.5). It listed 14 places it read
+closely; three weren't settled by any vector and are now stated in § 11.4.4: a step out of order changes
+nothing, an answer ends any earlier pairing even when refused, and every fault of the bundle's password record
+is `pair_bad_bundle`. Also stated now: Z keeps its leading zeros (§ 11.4.1). The adversarial review of the
+pairing comes with its Rust code (k-0864 step 8).
+
 ---
 
 ## 15. Standards checked for this spec (read in full on 2026-12-09, not from memory)
@@ -1140,12 +1335,19 @@ settings checks, the check digits, no error oracle). Folded in:
   § 3.1 salt; § 3.2 `info` (bind context; independent of IKM); § 3.3 skipping extract; § 3.4 independence
   (salt not attacker-controlled); § 4 (HKDF is not a password hash: hence Argon2id first); Appendix A test
   case 1 (used in the self-test).
+- **For the pairing (§ 11.4), read at the source on 2026-12-12:** NIST SP 800-56A Rev. 3 § 5.6.2.3.3 (ECC full
+  public-key validation: not the identity, coordinates in [0, p − 1], on the curve, nQ = identity) and § 5.7.1.2
+  (ECC CDH: Z = the X coordinate of h·d·Q, error at the identity); SP 800-186 § 3.2.1.3 (P-256's p, n, b and
+  h = 1; the constants in `esv1_reference.py` were checked against it); SEC 1 v2 § 2.3.3–2.3.4 (point encodings);
+  SP 800-56C Rev. 2 § 5.1 (the default salt); RFC 5869 § 3.3 (a Diffie-Hellman value needs the extract step);
+  RFC 2104 § 2 (a short HMAC key is padded with zeros); Project Wycheproof's ECDH P-256 point tests.
 - Also checked at the source: NIST SP 800-63B-4 Password Verifiers (15 characters single-factor, code
   points, ≥ 64 allowed, no composition rules); Padmé, Algorithm 1 of the PURBs paper (arXiv 1806.03160).
 
 ## 16. Held CHANGELOG lines (Encrypted cloud is not in 1.0.0)
 
-Phases 4 and 5 (k-0857, k-0858) put these two lines under Unreleased in `CHANGELOG.md`. 1.0.0 ships without
+Phases 4 and 5 (k-0857, k-0858) put the first two lines under Unreleased in `CHANGELOG.md`; phase 7 (k-0864) adds
+the third here directly. 1.0.0 ships without
 Encrypted cloud (the user, u-y26t), and a release's notes are its Unreleased section, so the release flip
 (k-0859) moved them here unchanged, the way the studio's line was held in `question-studio.md`: a feature a
 release hides has no line in the release notes. Put them back under Unreleased → Added, in the commit that
@@ -1166,4 +1368,7 @@ ships the cloud.
   password. Every 30 days the app can check you still remember the password, on this computer only.
   **Start over** deletes the cloud copy when it can't be opened any more.
   <!-- zh: **加密雲端：電腦、密碼與備用復原碼（只限測試版本）。** 「設定 → 儲存位置」現在列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Add a computer without the password (test builds only).** A computer that's already set up can approve a new
+  one: each shows a 6-digit code that you type on the other.
+  <!-- zh: **不用密碼加入電腦（只限測試版本）。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
 ```

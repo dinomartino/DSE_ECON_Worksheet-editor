@@ -54,3 +54,44 @@ computer's own clock; default 0), and `intermediates`: the names of the index
 objects between the last accepted revision and this one, `[]` for none, or `null` for "the server says it
 no longer has them". `expect` is `ok`, `ok:chain_gap`, or an error code. The state changes only after an
 `ok`.
+
+## pairing.json (added 2026-12-12, k-0864; spec § 11.4)
+
+Written once by `scripts/esv1_reference.py generate-pairing vectors/esv1` (refuses to overwrite) and frozen like
+the others. All runs use vault `vaultIdHex`; the approver's device id is `approverDeviceIdHex`.
+
+- `exchanges`: honest pairings. `newRandomHex` / `approverRandomHex` are the 32 bytes each side drew (valid
+  scalars, big-endian); everything else follows from them and the ids: `newPublicHex`, `commitmentHex` (`C`),
+  `approverPublicHex`, `transcriptHex` (`TH`), `zHex`, `codeBytesHex` (`S`), `codeA`, `codeN`, `bundleHex`
+  (`ESPB`), `boxIvHex`, `boxHex`. The approver holds `vkHex` at `generation`; `anchor` (`revision`,
+  `sha256Hex`; `indexObject` names the `index.json` object it hashes) and `passwordRecordHex` (an `ESPW` from
+  `password-wrap.json`) are what it puts in the bundle, `null` for none. Sealing with the given IV must give
+  `boxHex` byte for byte.
+- `approverRuns` / `newRuns`: one side of one pairing (`exchange` names the honest one it starts from), driven
+  step by step. Each step has `call`, optional overrides, optional `at` (seconds since that side's start,
+  default 0) and `expect` (`ok` or the first error). A field not given is the exchange's.
+  - Approver (holding the exchange's generation, or `heldGeneration`, and that generation's VK):
+    `answer` (overrides `pairIdHex`, `vaultIdHex`, `generation`, `newDeviceIdHex`, `commitmentHex`; draws
+    `approverRandomHex`, so `ok` gives `approverPublicHex`), `openReveal` (`newPublicHex`; on `ok`, its code A must
+    be `expectCodeA` if given, else the exchange's), `approve` (`code`, default the exchange's `codeA`; seals with
+    the exchange's IV, anchor and record, so `ok` must give `boxHex` and `codeN`).
+  - New computer (begun with the exchange's ids and `newRandomHex`): `reveal` (`approverPublicHex`,
+    `approverDeviceIdHex`; on `ok` its code A must be `expectCodeA` if given, else the exchange's),
+    `checkCode` (`code`, default `codeN`), `receive` (`boxHex`, default the exchange's; `ok` must give the
+    exchange's VK, generation, anchor and record).
+  - After any error other than `pair_bad_code_format`, the pairing is over: later steps expect
+    `pair_no_session`.
+- `scalars`: 32 drawn bytes → `ok` or `drawAgain` (§ 11.4.1). `publicKeys`: scalar → uncompressed public key.
+- `codes`: reading a typed code → `result` or `expectError`.
+- `anchorScenarios`: like `index.json`'s scenarios (its objects, read with `vk1Hex` at generation 1), starting
+  from the state a pairing leaves: the new device id, the anchor's `revision` and `sha256Hex`, `lastGeneration`
+  1, nothing else.
+
+## wycheproof/ (added 2026-12-12, k-0864)
+
+`ecdh_secp256r1_ecpoint_test.json` is Project Wycheproof's file, unchanged (github.com/C2SP/wycheproof, commit
+c0cfeee0654850a5f407628a00381e6e685227cd, `testvectors_v1/`, SHA-256
+648f16d077caf2400d02331ca51f44744c72c799830c8d0595d0b18b6dd9f886), under the Apache License 2.0 in `LICENSE`.
+Each test gives a private key (hex, possibly with a leading `00`), a public key as an encoded point, and a result:
+`valid` → the ECDH shared secret must be `shared`; `invalid` or `acceptable` (a compressed key) →
+`pair_bad_point` (§ 11.4.1 accepts only uncompressed keys).

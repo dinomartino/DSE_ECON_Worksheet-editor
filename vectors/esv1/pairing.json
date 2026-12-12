@@ -1,0 +1,1559 @@
+{
+ "vaultIdHex": "64d49038f514853396e30344a99bf51d",
+ "vk1Hex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+ "vk2Hex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+ "description": "Adding a computer by approval (spec § 11.4, k-0864): honest exchanges with every intermediate, then must-fail runs of each side, scalar and code reading rules, and index scenarios from an anchor (objects from index.json). See README.md § pairing.json.",
+ "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+ "exchanges": [
+  {
+   "name": "honest",
+   "generation": 1,
+   "vkHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "pairIdHex": "a66a51530d49b7e7b2c11dc41fa5d57f",
+   "newDeviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+   "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "newRandomHex": "bc7207cea91feef5b1ec090259781e95e225999f5911955d2497287351e35897",
+   "newPublicHex": "042003cdf56928a99b92888076cefbe3807d9790b7d027852d7d15e1f1b45ad65e398c9975052958da3449f24649533f460e554e8a858dc45667f2f6cb9c288384",
+   "commitmentHex": "f5304ca9802a2ec11f2b8ade9a788926402bf7736e3a845b7bed8918ca8dbe1c",
+   "approverRandomHex": "d4c39c5b66347873c91064b1d30c6c8e75d87a2eb09731b372128662b19c2ecc",
+   "approverPublicHex": "041d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc13f84bf3f708bd159a3d59e7341e676ec7249b1864c23a370e031db9fd800db980",
+   "transcriptHex": "4fe40021ca3d488bf192c6e107febc05483385b985a468ffa64f831e754c8f3b",
+   "zHex": "9601928b8c9c25f95fe26652fa13ea586df747a529918c8dda3436a657f4e953",
+   "codeBytesHex": "07f05ec1be445b402d5ff091b6a38c8778571c517e14f0f16bb65b0675b5ab78",
+   "codeA": "902912",
+   "codeN": "365255",
+   "anchor": {
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "indexObject": "r3"
+   },
+   "passwordRecordHex": "455350570101000064d49038f514853396e30344a99bf51d000000010004000000000003000000048af9e379ca1f4c51df39d4ae5fd180592f858e9e013f78dea9c857081a014f45cbc501be427f470dec79c27322e6ce26fb1f2c399bcf56c96e7332dda79dea197c120880b3e767f4b89513d476ff6dc0439f4998036d68de00d85614414c9b3d34f9bb676caa4cd4b633cce126e086c9dcf4b013d5260360fc4d9f25",
+   "bundleHex": "455350420103000064d49038f514853396e30344a99bf51d00000001d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8000000000000000387752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95455350570101000064d49038f514853396e30344a99bf51d000000010004000000000003000000048af9e379ca1f4c51df39d4ae5fd180592f858e9e013f78dea9c857081a014f45cbc501be427f470dec79c27322e6ce26fb1f2c399bcf56c96e7332dda79dea197c120880b3e767f4b89513d476ff6dc0439f4998036d68de00d85614414c9b3d34f9bb676caa4cd4b633cce126e086c9dcf4b013d5260360fc4d9f25",
+   "boxIvHex": "c35e07928f06c0c851a4d5fa",
+   "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e4"
+  },
+  {
+   "name": "no-anchor-no-record",
+   "generation": 1,
+   "vkHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "pairIdHex": "8b5a9b5e0555d01e54a092acad90f4e7",
+   "newDeviceIdHex": "330dcb5a82f7569f54337d9bf1d2658d",
+   "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "newRandomHex": "5b936b672a234098a3b7fab3eeb94635eeb9a1d287b0f644bccc0c1ec612de4d",
+   "newPublicHex": "04f2bb36e063ab93cef53a93182db8b34b3f06d3a21ed5df8a5e3efd790dbc4b53ddc1405cd1c4aba27e4deea621662cd65006d9c957d8a6804b42b130fd0ed67f",
+   "commitmentHex": "4e3ff4b64625966dae3780af35ddaff0f3aa8dcd8f10da6e68397309d70591b5",
+   "approverRandomHex": "776ba27480da69e9738b7d7d9e90d6faadfea9679f55add8af2435695c6d048f",
+   "approverPublicHex": "04fa92b8d2b089b18839346bfd7c45a81f435db6495d338e27cc0462833dc0e429f2a89789de7554759fdadb5c46967accec0decee9e9354987cf46a023e7c6360",
+   "transcriptHex": "05db8ee2a436ceaab20ec146e1f847a56a87fc6599380fc5d8312d735a91ba96",
+   "zHex": "e9862985e259eb3d6457c52414cc2504ccdf667a5898c5349dec1c2a92074c80",
+   "codeBytesHex": "34972a447f759b00d967cc35c33fb651cfb1e555993042814feccee862031837",
+   "codeA": "118272",
+   "codeN": "625233",
+   "anchor": null,
+   "passwordRecordHex": null,
+   "bundleHex": "455350420100000064d49038f514853396e30344a99bf51d00000001d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "boxIvHex": "792fd2f5372d3176b660a2b4",
+   "boxHex": "982e1938c1c202f7e0ff3da2ee6b9e106bf3ffb5e2c7a48eb4483adb1ab3d826792fd2f5372d3176b660a2b46aace8bb95b7d0a4d19f1a0ad6cc1a33925eb023f06c6122810e28e08d716b6b7658d0b91a7d167c23c6deaba00792f455a677e994cffcbd4a45410d54115e3f3e66629cebd5fc8b10d9603e54ce3632b0c9b63ba706fe732f6776862dc3ff25aa2381a4d2e6686cfc7c3343df2b303f2940fc87124e3d336dba08a6c59ecf70e1e14aa5b3aedebb314e5c24e2c0484f13180ac93f0387529864ee68c40a8bdcf3af8f4dd1f75a70f86f944385ee4fb536e69257be723fbb4eb0cc3d662c01600fee535bcfc1b2168fa057280fa28979ee035c256400dd50af27cc093cf72f9d8da1a85927b72e1edf61790bed852c1aabf1cd50a9bfd3c44140c88d282f375517d7751698285c54f3ceeafc865d632884ad369d48cf7ca5"
+  },
+  {
+   "name": "generation-2",
+   "generation": 2,
+   "vkHex": "13652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c71",
+   "pairIdHex": "2d9968b80fc11742b5a9a523ab483836",
+   "newDeviceIdHex": "8509371c45d0a55b1e1246c7bc1208e1",
+   "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "newRandomHex": "8c7771e89afb9c6ef33ef9ca0a83c5bc2c01262d2e48bd3dc8fd897bd3b87593",
+   "newPublicHex": "048d7bd8b884f36cb55d8996bb3fc420de93f361337d7bfbb4b92f18178ea59154e0e336380bebe8da7c97f1523b4d1f1e681691d3f4ee184c765dd4e22f05f7f8",
+   "commitmentHex": "4014e917eee6788204d51f072611aee8095a34909f964a4cb88e7883d01facf9",
+   "approverRandomHex": "3c4af5e639e97452427559cebc80f30908274269133329da15d8a2853d2f5362",
+   "approverPublicHex": "042b48d4828f711f711394f128537ccb348d12789c89a874d0294eaff90adcffd8d4d4a61ab07fc1638126c037ceab918fd423e4cf66ead07de0d5d44fe0637b4a",
+   "transcriptHex": "d67fec46eb1b6186b3e3da1ba402a3266af1bf65456c1b596c0aefadd4fd5b7d",
+   "zHex": "4ddad52c7e8033f943230d55524e2e86b7f65c699cc8804e21eaf815bc08b8ec",
+   "codeBytesHex": "97117d5173a894478f44bc161f3913b46e4f8f4271d5ff0645743dd489495ec6",
+   "codeA": "450311",
+   "codeN": "156148",
+   "anchor": {
+    "revision": 6,
+    "sha256Hex": "117a0c848d757c28be34cad11693fb4b334297c3eea4e4212077c561cf8b9a7c",
+    "indexObject": "k6"
+   },
+   "passwordRecordHex": "455350570101000064d49038f514853396e30344a99bf51d00000002000100000000000300000004cc41d29ba7dfeccd7e748b68b487674a78bd584ad676d9347356c6db228b71db8a83fbe6030175527c58d795aa7486eb6db52bbcba17134d7ad5b0ccacdbb1bca63f191a8045853130568900025bab63ae2fbd326a48426cd9be927e64791bd6c314bd6a3aeffb8692f37278868cc99430072ecc2f2725f765211029",
+   "bundleHex": "455350420103000064d49038f514853396e30344a99bf51d0000000213652103104224bcb2ac07562d2f57109b31f56ec1e644856efb7b552ab74c710000000000000006117a0c848d757c28be34cad11693fb4b334297c3eea4e4212077c561cf8b9a7c455350570101000064d49038f514853396e30344a99bf51d00000002000100000000000300000004cc41d29ba7dfeccd7e748b68b487674a78bd584ad676d9347356c6db228b71db8a83fbe6030175527c58d795aa7486eb6db52bbcba17134d7ad5b0ccacdbb1bca63f191a8045853130568900025bab63ae2fbd326a48426cd9be927e64791bd6c314bd6a3aeffb8692f37278868cc99430072ecc2f2725f765211029",
+   "boxIvHex": "f2960c70d4112f2c0041eb7c",
+   "boxHex": "09c2362233530498347da1e3ea4421e21718f316b38c05a28fc14eb46bd18b89f2960c70d4112f2c0041eb7c5560c0a402fd5f3364bd63d458758d7389d67e04f447645ec6cba469e752203ca966dfd62c3b7e111ca9b61fd19a0b7f64bef41d3f3a86fe0c9bfca34f0a9761662a5c5d4d5c1b6cef59e768e291bcaedc1df4caedbbc6c51f6f1e2f3b07ca10b83fd79871798a3879fa33afbd27262f6bc716e567d53f48a6dca2c4cf14594b1a75062d63c6397e79e3fa8796067eb111b997ece31e73273818354c4bd019cfca18360959420f272c154a5193a6706b68af46ec4f7c0b44e346cb116fa3c5ff8b4e3f1048bbcf73fb7ba01dffc7a4b4fd4677749b5b5e7170aa16e1cf72b5bb8df49a226413a5bdb097f3fc8d2cfd97dc00b240f2c9f4b5ed5aced21b4b16fc0d0ef2b3f42057c7ddf398c9d5d9b634938dc20c0d2517d6"
+  },
+  {
+   "name": "leading-zeros",
+   "generation": 1,
+   "vkHex": "d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8",
+   "pairIdHex": "891f31ec5535509b7ee638bf2c8d058c",
+   "newDeviceIdHex": "53f2f3905e6c3973d282b3b7e4daa630",
+   "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23efba",
+   "newRandomHex": "6c248234192cc07f88f2c8fb93e88971be7d3e8af5de54f995db3f21a2c71be4",
+   "newPublicHex": "04a153966c8cecb535fd9ce1a9850b40eda5e4f7adc2f0415d23a69cfa70d8c4b4674c20adf16f3e947da9396781467d347e97191300a86ca3ec8cf148ca79580e",
+   "commitmentHex": "549adee96d6e01df0705982177a7b08b3aad3d9c2fbbd586cf60a70fb84af656",
+   "approverRandomHex": "318e3cf82f5b9d5b6f6a3f06d57fbbe1864682a470129212d35a566b58e26c4c",
+   "approverPublicHex": "042b7208fc36572c834ada7fd5b9ebb78781f0a7f6addc06f0887d642692c1a3668b73221644805c955c3f1495b7922b4bb3d142b8ec743c25ae3314d7969f21bf",
+   "transcriptHex": "d7096ee8ea75dfd1a151b20998de4ba72efb1f83733f499e46a23fcb02718d71",
+   "zHex": "d481a8f509185886a47983139dd6943e42785b55f0544cdf21a099e218f4d685",
+   "codeBytesHex": "9b77ec06a1733eae6d1539a3806bfe4c25f5e2d6c3f60bd86b19241099b289c8",
+   "codeA": "041518",
+   "codeN": "082380",
+   "anchor": null,
+   "passwordRecordHex": null,
+   "bundleHex": "455350420100000064d49038f514853396e30344a99bf51d00000001d1e397e70da8d45450369051e1219747794ef396963eb4ad439e9918a71e21c8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "boxIvHex": "71b29fc4d29277803504da34",
+   "boxHex": "1fa284ed17cc6a773d42e7e99c91241540a4f9b7db429639bbc802af2b24f78971b29fc4d29277803504da34f79a01c99f7f5989ac79215523e2c81f0a3913ae3ef10d520a8ce1cd52d86c94f4a307a4231b9f773a5470c488035a42a181583917287f729f118c7e9189f8f8bacd2ae9102058875dd0455e9c1fe2907991cb09f2b841aecfdb3b51640bf0d6e9bda0cb8e0b4db7a8e36198487a5968dac9be3ab09ebf68ec04580124f2a8cb1885ab4ebf263c3ee9a4c2a4517957b4b125a3a4d8dcf348daf5cba6fe03b64df36722b9dab94abaf0b46e65b8a71d93daef0e1d3268a76f1142586226e8b00494e21d1ab240f9c274fbb2decf98a7502b98faaa54a924811106e1c15f7625ca204b0e332881759ea7a32cc8a104693a27721dffc95fa8f86bf028af2952130eb0d8fc7cb7e6e011a23da2646289edcb09feb53f0f6e6c63"
+  }
+ ],
+ "approverRuns": [
+  {
+   "name": "honest",
+   "why": "the whole approver side: the box and code N equal the exchange's",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "reveal-not-committed",
+   "why": "a valid key that isn't the one committed to",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "newPublicHex": "04a1784c66eebe6de13e1ae42bbc4c8de51750068a431507d3d7eabcddcdbf01f18cf0b4d48474ae83f9bca792f917772cfb9d3e7911401e88121a6f55f45cb5ec",
+     "expect": "pair_commit_mismatch"
+    },
+    {
+     "call": "approve",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "commitment-from-another-pair",
+   "why": "a commitment replayed from another pairing id",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "commitmentHex": "363db330b393c8fd5469b67d0e1b98592b5ab44925f7444eb128f5d7157f3d8e",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "pair_commit_mismatch"
+    }
+   ]
+  },
+  {
+   "name": "commitment-names-another-device",
+   "why": "the request's device id isn't the one committed to",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "newDeviceIdHex": "485afe1fad4fd7611aa4e6b65cfd427b",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "pair_commit_mismatch"
+    }
+   ]
+  },
+  {
+   "name": "committed-key-off-the-curve",
+   "why": "commitment passes, then full validation refuses the point",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "commitmentHex": "bdab29ef7dae25513057383bcda5d0e54f97910ba39395cd51d10c7c93416601",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "newPublicHex": "0472e6ffa03ef162d10d27ff8fdf9790824eb56023b165f34e1a08941d64a347d0f5d3f4f22cd5bb49032a896b410d6c07f9e2199ba40d3f500067a19c7d981710",
+     "expect": "pair_bad_point"
+    }
+   ]
+  },
+  {
+   "name": "revealed-key-64-bytes",
+   "why": "not 65 bytes: refused before the commitment",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "newPublicHex": "042003cdf56928a99b92888076cefbe3807d9790b7d027852d7d15e1f1b45ad65e398c9975052958da3449f24649533f460e554e8a858dc45667f2f6cb9c2883",
+     "expect": "pair_bad_point"
+    }
+   ]
+  },
+  {
+   "name": "reflected-key",
+   "why": "the approver's own key sent back, committed properly",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "commitmentHex": "02695bafd0661fcb925e9ccd59bf64ef99a50c23f39d5a514a35594254f5c0d7",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "newPublicHex": "041d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc13f84bf3f708bd159a3d59e7341e676ec7249b1864c23a370e031db9fd800db980",
+     "expect": "pair_bad_point"
+    }
+   ]
+  },
+  {
+   "name": "key-swap-towards-approver",
+   "why": "Mentor commits to its own key; the teacher types the code N really shows",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "commitmentHex": "39bc40d8ac2fa1d16548de1918e1210b45d58a204ebdc7dfb8264fb3ea0571a0",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "newPublicHex": "04a1784c66eebe6de13e1ae42bbc4c8de51750068a431507d3d7eabcddcdbf01f18cf0b4d48474ae83f9bca792f917772cfb9d3e7911401e88121a6f55f45cb5ec",
+     "expect": "ok",
+     "expectCodeA": "742645"
+    },
+    {
+     "call": "approve",
+     "expect": "pair_wrong_code"
+    },
+    {
+     "call": "approve",
+     "code": "742645",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "wrong-code-then-right",
+   "why": "one attempt",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "code": "902913",
+     "expect": "pair_wrong_code"
+    },
+    {
+     "call": "approve",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bad-formats-are-not-attempts",
+   "why": "format errors don't spend the attempt",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "code": "41802",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "4180277",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "41802a",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "４１８０２７",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "418-027",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "\t418027",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "approve",
+     "code": "902 912",
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "expired-at-approve",
+   "why": "600 s after the answer",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "at": 600,
+     "expect": "pair_expired"
+    },
+    {
+     "call": "approve",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "just-in-time",
+   "why": "599 s is still alive",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "at": 599,
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "at": 599,
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "expired-at-open-reveal",
+   "why": "600 s after the answer",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "openReveal",
+     "at": 600,
+     "expect": "pair_expired"
+    }
+   ]
+  },
+  {
+   "name": "approve-before-reveal",
+   "why": "steps out of order",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "expect": "ok"
+    },
+    {
+     "call": "approve",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "request-for-another-vault",
+   "why": "a planted vault",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "vaultIdHex": "88cd7dcee1de1371fa9d5ef958523c73",
+     "expect": "wrong_vault"
+    }
+   ]
+  },
+  {
+   "name": "request-older-generation",
+   "why": "the request names generation 1, the approver holds 2",
+   "exchange": "generation-2",
+   "steps": [
+    {
+     "call": "answer",
+     "generation": 1,
+     "expect": "old_generation"
+    }
+   ]
+  },
+  {
+   "name": "request-newer-generation",
+   "why": "the request names generation 2, the approver holds 1",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "generation": 2,
+     "expect": "unknown_generation"
+    }
+   ]
+  },
+  {
+   "name": "commitment-31-bytes",
+   "why": "field lengths",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "answer",
+     "commitmentHex": "f5304ca9802a2ec11f2b8ade9a788926402bf7736e3a845b7bed8918ca8dbe",
+     "expect": "bad_record"
+    }
+   ]
+  }
+ ],
+ "newRuns": [
+  {
+   "name": "honest",
+   "why": "the whole new-computer side",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-off-the-curve",
+   "why": "an invalid-curve point",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "0472e6ffa03ef162d10d27ff8fdf9790824eb56023b165f34e1a08941d64a347d0f5d3f4f22cd5bb49032a896b410d6c07f9e2199ba40d3f500067a19c7d981710",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-compressed",
+   "why": "33-byte compressed keys are refused",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "021d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc13",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-hybrid-prefix",
+   "why": "prefix 06",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "061d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc13f84bf3f708bd159a3d59e7341e676ec7249b1864c23a370e031db9fd800db980",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-x-is-p",
+   "why": "X out of range",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "04ffffffff00000001000000000000000000000000fffffffffffffffffffffffff84bf3f708bd159a3d59e7341e676ec7249b1864c23a370e031db9fd800db980",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-y-is-p",
+   "why": "Y out of range",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "041d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc13ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-all-zero",
+   "why": "no 04 prefix",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-04-then-zeros",
+   "why": "(0, 0) is not on the curve",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-y-negated",
+   "why": "the other point with this X: valid, and it changes the codes",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "041d181017f3b8451a1cb40221281cb987681006275674957b6e00ef197920dc1307b40c07f742ea66c2a618cbe1989138db64e79c3dc5c8f1fce246027ff2467f",
+     "expect": "ok",
+     "expectCodeA": "393864"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_wrong_code"
+    }
+   ]
+  },
+  {
+   "name": "approver-key-reflected",
+   "why": "N's own key sent back",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "042003cdf56928a99b92888076cefbe3807d9790b7d027852d7d15e1f1b45ad65e398c9975052958da3449f24649533f460e554e8a858dc45667f2f6cb9c288384",
+     "expect": "pair_bad_point"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "approver-device-id-15-bytes",
+   "why": "field length",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverDeviceIdHex": "9f417ec29bed5b7f4700eac47c23ef",
+     "expect": "bad_record"
+    }
+   ]
+  },
+  {
+   "name": "key-swap-towards-new",
+   "why": "Mentor plays the approver with its own key and vault key; the teacher types the code the real approver shows",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "approverPublicHex": "04a1784c66eebe6de13e1ae42bbc4c8de51750068a431507d3d7eabcddcdbf01f18cf0b4d48474ae83f9bca792f917772cfb9d3e7911401e88121a6f55f45cb5ec",
+     "expect": "ok",
+     "expectCodeA": "902776"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_wrong_code"
+    },
+    {
+     "call": "receive",
+     "boxHex": "2d8691870ae19d53d19e0fa34887527e4a2eea8c7ac6a5d2b360f74a6da4666432c94d2323ced0baff992a61293fe2c39c7c6bfaa9fa7bf4a30f36d670c074e42380712e8422c314eb72b0ae223bec626d2d1499fcbb1dd0cb9439f0b1cd44ea833b02073837095cbe4bfdb89ddd1ab3b332d62257c44e5438f969f2b0851599f5dbc47ea70bb5826f33873f91417bd4cd7e340c5554a5b07ce8ee3939eb1867acbd1a5eab31abcedcace27a6f624de65d8d56fd44077f7b32bc740bfb0bf8fe0d2966061d26792dc8b9617ac3619b95d375f50c8b6081497289bee6b328454c5e94eb8b66d95d4490d4bcf2a499c0ea9237aa60f7a78121c3f0baa735826a7908d1845f047fedc51b6e3d4a4ef51b02f84acb9447009789a11af3e8f601e655585f2e4bb06346de854adcb0b400d03529b008f9173efedaa1802601f00aa5ccdf69b987",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "wrong-code-then-right",
+   "why": "one attempt",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "code": "365256",
+     "expect": "pair_wrong_code"
+    },
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bad-formats-are-not-attempts",
+   "why": "format errors don't spend the attempt",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "code": "12345",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "checkCode",
+     "code": "1234567",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "checkCode",
+     "code": "12345x",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "checkCode",
+     "code": "１２３４５６",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "checkCode",
+     "code": "",
+     "expect": "pair_bad_code_format"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "check-before-reveal",
+   "why": "steps out of order",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "checkCode",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "receive-before-check",
+   "why": "the box is never looked at before code N passes",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "expired-at-check",
+   "why": "600 s after the start",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "at": 600,
+     "expect": "pair_expired"
+    }
+   ]
+  },
+  {
+   "name": "expired-at-receive",
+   "why": "600 s after the start",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "at": 600,
+     "expect": "pair_expired"
+    }
+   ]
+  },
+  {
+   "name": "expired-at-reveal",
+   "why": "600 s after the start",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "at": 600,
+     "expect": "pair_expired"
+    }
+   ]
+  },
+  {
+   "name": "box-commitment-flipped",
+   "why": "the key commitment",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1049f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e4",
+     "expect": "commit_mismatch"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-iv-flipped",
+   "why": "IV",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c25e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e4",
+     "expect": "auth_failed"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-ciphertext-flipped",
+   "why": "ciphertext",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08e0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e4",
+     "expect": "auth_failed"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-tag-flipped",
+   "why": "tag",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e5",
+     "expect": "auth_failed"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-323-bytes",
+   "why": "length",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437",
+     "expect": "bad_record"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-325-bytes",
+   "why": "length",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c35e07928f06c0c851a4d5fa8f69201adf8ef3fd73ce1dab115d9ab5a85fd6775d860a0e16402b4f5fdc0b6558eb02044218ee441c1fc72e270f1207529b5c0e3f5612f08f0dffd645b7d02d2f7c1d86ab398995f04a87ebe831d0a8965c9f253443cd62c1e65715ef785148c51daddcced0b69eb8d92813156ce9256395ca7a33945b3d70d664cb645fde161a4a55bc82bcc5394e40b54337d29ed7f74240bf48ea4c71d4747e6a4a7ea1db72b353daab386fe393dc2921b6601ca23de8036242f5d14f9c7018501b7aabdba207d5f5684193df500d66b63b9d796f9d2aa0540e030b278286a4aabd67c27c8c7df0c4b5d379b31576515a3ebf31deca56837cce931a2403145e034aa8475d5d287564d7587ba61829c25d8c610a718105f1a3c91437e400",
+     "expect": "bad_record"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "box-replayed-from-another-pairing",
+   "why": "the no-anchor exchange's box",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "982e1938c1c202f7e0ff3da2ee6b9e106bf3ffb5e2c7a48eb4483adb1ab3d826792fd2f5372d3176b660a2b46aace8bb95b7d0a4d19f1a0ad6cc1a33925eb023f06c6122810e28e08d716b6b7658d0b91a7d167c23c6deaba00792f455a677e994cffcbd4a45410d54115e3f3e66629cebd5fc8b10d9603e54ce3632b0c9b63ba706fe732f6776862dc3ff25aa2381a4d2e6686cfc7c3343df2b303f2940fc87124e3d336dba08a6c59ecf70e1e14aa5b3aedebb314e5c24e2c0484f13180ac93f0387529864ee68c40a8bdcf3af8f4dd1f75a70f86f944385ee4fb536e69257be723fbb4eb0cc3d662c01600fee535bcfc1b2168fa057280fa28979ee035c256400dd50af27cc093cf72f9d8da1a85927b72e1edf61790bed852c1aabf1cd50a9bfd3c44140c88d282f375517d7751698285c54f3ceeafc865d632884ad369d48cf7ca5",
+     "expect": "commit_mismatch"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-magic-espw",
+   "why": "sealed properly, wrong magic",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237298b46e24b77729982d08b89f4d0016c236bf711a81b6945a26cea85d4b8b7c7ffe43eac5e3ca32f4b5c6141afe9ff9c55da9b6bacfb5fd621e441be43327d0f1469c7fddb19771dc98c232a6f15d493c80c3857fcd32d494520cc1cace92c396ee4d64b3457c94f4bb9ab723917753eaaefb2c43314ac513ab5dd60cc46e10d8bdae4b79e0345fab29909a91ab9a6a2c153f83d8fe33d3036edc8974a480eb9de75992dd265b6dcdfbfad45d83d2b36803b6775fd1b4685cd7c6b28b5a5f5f8dd6302b19535a8117cef64b002c5bb685b70462baf881b8b77bf5800c1fe10c4a99ff8f0b0f993723073998669876a5c26f2adaba166b3600067dfabfc47ac1467588965419bb7fd1366eef19c99154ab6ffab5e8195d8cdb1eb40b8d22fd812d65e3de1b5",
+     "expect": "bad_magic"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-version-0",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729c96208f63a4053c0c2857d9fd6c657c0a9e63b96b2010148a5298901a74e8d4eab1b763cfbce8623f13317823aa438c2ad97fa7905fc537c6931eac9775a79c7a339d8367b3d9d74ceb3a8828385eeb70651967135e209e77a6151e9d04824ef7721391d6948e17fc88f214ab339f84aecca9034ecaad8d2dac7bfbc6b293dd22eedc510d289e4cecf01627c00f943f01b4fcf6aa5e65ea8e9f65d9ea176cdab2ac2217ffba3ac4149e25c895d5f5f076eac355e94513441694ea07cd40576b8e2392ceb056a29eea85cb114f9619a991ae16319d07e8b26e80e1773a266cada7bcaf8d12ffff45731f212d8f17514d43ad2578d18dd6a3626edb10685013ff71ca41bb67bba64efe4f2b9c07e5c7d13f3a3473ad92285efd736dda7464407288acf225e",
+     "expect": "bad_version"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-version-2",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237295d39d45ddf644c5878e8c2835e46896c90ad954103f76507c44d1e7cd6eb93d4713bfbc2a3485e89840843f3e9f4e8e89d07ea4aa99c328f131af06eb0893d8db56bd5e129ee873ea49b490d4511bef663ba0aeade56400d4df76f89f1b6a62f120a109df5c31e1350e2133b931cd10180897e562c56e02ee8ddae70e44cd52d8f571b8ac3c712bda277736608a325d681b3ac37ae375e7c43c1b90ef585fbe518065fd0db4313c8885a5562692ac11d12b4a895bfaf1ba57143f1f4431d6433c52e2b54af081450e087eb3296b91d62d7ac0afcdcd4d1b25acd9ec537268dd9a253343e4b23b6ce527164abae100c21e1d08e853c94ee3ae12b930679391488dee033afe9d7d51862c8f700e10a9d9ab60335035db431c9a4755d232a6ffb807790e23e",
+     "expect": "newer_version"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-reserved",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237293a16d57f15c58748c5aa152f7af9aa31a13ed7cd55e9164a1cbdf7321c945c42e98b05c98c7c26f1595537369c682f7caf35c5cc07e170af61dfa4bb5096fdbc1087d35d215810393600200ff1a075e324056eb84cb86ae8ce48093b6de3a3bcb167ea277d1f936faa1a980d121572e7e4a4b0ce92bd98ba9e86e861940bfd596016ce2305e4e707172a63f7379f57a80183fa5559bb2002a2ca354ce7833f6c81dd8d74d189eb085a525ab5ce562386a08b3b034611986e3c036696cb087c6519f8125e7a85148bdc2997e1406ee08358f427583cf533d46f85037e89369da86a36b53f764e1b4482c74cd9273c68cb36e8bac5275769365a0ad433b129cd0004fe4f67cd2fd1c2048801de5616d24ff40044ad37fb0cc6b37db776ae940c3c5ef9486d",
+     "expect": "bad_record"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-unknown-flag",
+   "why": "flag bit 2",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729e3417e8086a4fe9dda7aeaa17616d8e46ebacba995cec12dd3851fc1c7d010df0ed3d9f5d7198625b85b9840b8543ff14363d715495426248ed76ffe7767d4e2b27bd3378ac218be6ab022c182f14aecc5aa7297bf34b3a15b933ce668abc2c3aede874bc0d97764bcb1a6e28526a7835bc81fd6c437604c9fb110cffac772ea58c66493933903bb9361004326cb6dc6f3e4d7bff3ed0ce77a094d0b3ea4b32a3510933313d886df2fe268df5ffd0ed0d9601fdad8a041c84cbbf67f0fb6b01343d21deb6ac105d776df1f3f1548e74d75bcb18eceaa850980ca0e5616019f5f9173d793268c7867fc657949034f38a8d2992ad4fa3282b4baee4121c1faf54837fe6b626210c9f339447ec8c49cb5b892c77fcde8431e90d3bdf59f2d193a9bdac3c289",
+     "expect": "bad_record"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-another-vault",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237293143b40916a33972c3ef02d3c798cb1c77a0e48e94ed6111f216c09daeb08ccf6b2594eefd1f19cf6eb1af668713fd6a42076f54b9a8768c082db7abca2bbfb7613b8a5ad23ef01af6ed74286e3e6143a5d37994bbd3407e0e3cedeeaa92f8e228975d334a3684101f5e36a768713310655bac64622e4a041eeaf940720b3cc106e66fb4c96e9c64b49cfc099c2636b37d77cc6b7d4c23097d1691bb6342021669d5abbf9b201a64f65fed0628f21b63d4c66413b9ccbb40efcec4ece9bde02407259c961720d4c1f3912e6eb3b910f18093bc66f931b97ed53c6ca64b0e4c35ffcb31a0be385ad1c3c077e84f4fd3b1cf64367f5bb4478987b88fe8b43a5788e8244e799c1012353a8fa5c14f1ecc3d2eaa03eaa9b3c24eb800791d5c2538f921ecf938",
+     "expect": "wrong_vault"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-another-generation",
+   "why": "generation 2 in a generation-1 pairing",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237296bd7f11956b2e7ad9d2532d3f69de93da6d6f5ae5c9ee2ab13d3076a26018cbc0c98ef9e22d3f191c2afdb9cab3bd0a82cd7527a54bd29fcfb1ea34454ac76b6080d8590b52b0bea351f4482f40e786c67db88e430c0105d988947ab6e7a8f5e26f758592c404a47669b8a436578e3240e1717f175dc8bd7f149999f8c6d093debbc94d2ef239e3fed6b822efa95cc097e7ad3dbf2d9f6b2caf75cab8173bf1d25883e6090eb942849314d635ac0f247d40f23ae5abdc475ede376b04979759f57fff25d611b39bcb6532b3a8b6104718b39de512c3b2aae31016e9581558bf4d8608f9a7318cabea726e82d560db2f2774c4849fa3dd7e959be584c06df1de326d8738ae2dde1357b3e3c859042ed104c5555031c859049d8df14ff05b41f748e9e083b",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-anchor-flag-set-revision-0",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729e12bc58eec63caa5c699833bd5097af401454e3f152d3722fc6b825b99391cd46bbb7a367d2fc7bbbf70d81882e38a982f47cb74370093026f792cf5586ed8535c0262ab1002e9e3b4cdea3a8193e02f4294f949871eab86b90311a745c64ba09deaa2d7cf40676c0d1c68845812f2e84f48007ba00c160d243e1d9c2c86ece9c36da43fcae0105023ae66b4536ec0245877c3f9404d79172df1c1c6688547b785624947dfcb6141ea8b25a940cf15c708bcee2e4c5c65affd93059e4fe43401f9f44665161a462a48a191ed515f140b6bed820c22d39454db5bcfd971d575d7ed7167c3edb040c5c8b4c3c9df3ea9e226cd778cacc49c3d9eca0c09f7a5d5cf6f28b439bf9a302711f92eccb459f0174339c7e84beeeffcac1f7712cea06cddfdd865bf",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-anchor-revision-2-to-the-53",
+   "why": "beyond a JSON integer",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729f9dfe6175914cfa9a566e31fea91b51f78eee34943c836e500051f26cc701ab9e4f67fe2324aca111aac0dc03833a3a41e5bc5aacd4102a783f14e407ac0996e312cce131fbd9cda65be10971f30fa3819acc52159d188adf67100740846727805b0fa6def294c04197a781759e387ede87266d0eae2854240242b31f50e21160ec9fdc5e2131bf05498456b42a57664c63dbf2b094525d127e466f67b5580cb1033b5e633b5984a3771c1ad652708158d1e9790f496a8fa89d4d04a4b719b2255a8eb292dab45df8d54e65d2dcb390bb5052d8a6ee4ffea34658622f8e2f9b73478ed1ac2a1677cede131b36a7090d9a8511e18ded95ff496214a7cc60d86f087dac1ae96476fae826f8de06d5027fb63773974f1811c28d3acae3c1381a4269057a747",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-anchor-flag-clear-revision-set",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e72623729998827fa04d4addd151d454cf526fc99455524e5088c1ab10e752fbe0b0d01fdbfb36616eabfd0da71360094414ae620a7319376941883a628e9463b927263502aafe9cda9ebc348518357a237ceebd9ea0328200d8e05e0ae0029917b3c234eaa11736cd85902d08e4e79562ba073ce144253f45b5232f154559c72951df7310663d622e5f723122bd12b7cbc8d8b36fc12a06e49370a5b94bb055e83ea7823d388bda3a18435b74354365d12daa60014eb912a7bd3c8f114531f2b654dcde9f370b620d23079b3f7e853d7fec457c6090c65e8ad7c5e05134afcbe960bc47ae6c0d687b08e66fc9ccdf70572beb47e585e9ae6e41527ebb70904a3f1d55660be00a2020b4374929db69fdcd8430b45c6e7540461bd01d3024fb49d4691be20e1642e6d",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-anchor-clear-sha-set",
+   "why": "anchor flag clear, revision 0, SHA-256 not zero",
+   "exchange": "no-anchor-no-record",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "982e1938c1c202f7e0ff3da2ee6b9e106bf3ffb5e2c7a48eb4483adb1ab3d826df56868f708652889bef46056c6fb15114ee0ec122d780e4329dce7b7154ecd3af5cab3f8475e069398ec7e6b12a357aba2b71a9eed9c01f6e8ed7027abc7fe091079e9ffc31db1523d52c7d0605b501e30b4b6f0d4889cccedaf56c0e377d8c8af9d71912d24fe10d7f34f7e6a0725da74cce9f36e7bad93b6bba0b3453db96b4ea7fd141035da91319d1df80ba179059f76e1222e694b4768d98de16560b555f94ee72ef57a75247a734cf828aa4b8500e6f51b143e7e99418a7cca04969974a66092309b0e9ff57e25f3fcce953cd9ae543b67c1ea47e09da3b4005a40b5499dadfaf65543e52e4079a51a7408b6df46e28b8965dc90585c18f70a15b05e3bb50dbc91f593c00d34e17e6bdb8120428f1d00f1758fdbca2523439df9ccb49287c4c03",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-record-clear-bytes-set",
+   "why": "record flag clear, record bytes not zero",
+   "exchange": "no-anchor-no-record",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "982e1938c1c202f7e0ff3da2ee6b9e106bf3ffb5e2c7a48eb4483adb1ab3d8260e4351bc6b8d023ed33cb91d760b2141c4dd57c1f9ab7e6ccd3583573778897ee6ed16f1182dd341d56efea407ad5122380b8be455d54c031fbe834d586e0d6b210958ca968f9aee142ea63950ab20284cfe9a696746e37254e54ecbf0d9c04a63011f171efd54cb24f620d6e1bda4e24355bb4aebf43481e07dc64229349e490a02950a0b004a4b264a67e54b6c2db7b47ebc757f652477378e1bcdf8d79d2e6452499ef9fb5f3ebf3f413e20887aa203dc7e9a41eef36a4ba89d85797bd11d5fbf2d6f967f07b5dbe532165fd365adeb8a14efc9f4e4f958c239619f4ecd044e4331f333fcdddcf1029da22ad2521db90bd181c50e8ef6cb2b766e0be78ac451d0497edb5607737b4ee90bf168f98e8cfc24283c81a635a62334103b9a86f5afe51094",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-record-another-vault",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e7262372984a7e46fca081ac70728b3413a6e680c0d4f7e75d4e4b78d1030a9392d0d9e74dedb5a307960cd2e41545d3de16b6b647ef68d0066b4e223e3c0dcb194d0eb44a321adf1a926e3ee2a370a3c806e16399f3917594620ea96b69be82053e1897c81dece64a86f375ddf9a4a435f687a8b2c6c3b63d18d94acb558bc8f0871d64062e48c3dbbca75f21affaa36676432e60585b23452371c22e883b89166f22c5651b8a42430b3333c2e53432f3dbd0dbc140d8ef4a8bdef42d90d4d12c8c2f8c19217ec6f801416244cf923c4e58b6a781cf6c3c23ec3057504d9e7a36d000a5a554d5a2a0cecb607e8d27c22fad6e70fc396a7501e6b6ce0ba9564ed4cda8e7baee34df97711024ac02a9bdf7950eeebc6d2770529051feb325bfa0697bcca5a62eb1ad2",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-record-another-generation",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e7262372932a5457ab3b8850c5dbea6e6ab9081508bd8543014755432378583e91e9a5ba8ce478a220b9f11e61534b294e47aa44b27d18666f9aee453f33c21fcf95c329a7197b2ec14b7fa78206c437956c322139ba022e2c5f61591c4f94ba55b7d756304c4c98f56521cb2c3b4717f9db43f012a811a333781cd187bda2781ec220023796ce5e300abb4b2068b2177ac6c7a1bc871169b3eb2fc0dd6e16838a0e232d2c61fc5605e48e0fb8899d4ad8b685d02212ac34e5586f7d6f2b334ce2e0b1161571199ceaa252d76593b128649b4fa9ef3775d48e312a9ca7c93c4a78781209c5f54a2ecb5daf87c8ee554ef80e99225f0423237cf0c324a6ec75b285260e9fd0d6391056fff5c56128ab1bfe67b654740465511d04422f7a1cb29cdda51c22ea67dd0f1",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-record-weak-settings",
+   "why": "32 MiB",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237296b13013f15df6bfc8ad3d2dbd63ae8963bafb9c1c9a996f89fcd7bc6646de72c835cd19f089dd764c9507c5cc604ea0bb1abe5f161e2b9032d4b1ce4b3c6159e0d8761ced13d28ff1cf58292b312523c14bb87e6d482f66c70824326a37266cbffe202a67aa46ea5b8b41d45813f1f8aa7182dbdd1227401ad93e15cf86a6ce69ef0d71824b368c65967ba9584085341d694e66a3fd7c36334ea13b22a653e7a79d5f0e993d660603700ec18ff9c509478f0f95164765540fd38cb1596328e75d356b4a81a01819239321d30762272335e4e5badf0d7b0f734f41e5a3c92265f11c43d23e9eae445eb0cbe8b27dbef5eecb2653dd4a6383c96ace71ecfef81641410683fd9947c8deb6d03e15bbc3efe0f2e636a49c5487e9faab0fd6cc0108dd51ff25e",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  },
+  {
+   "name": "bundle-record-bad-magic",
+   "why": "",
+   "exchange": "honest",
+   "steps": [
+    {
+     "call": "reveal",
+     "expect": "ok"
+    },
+    {
+     "call": "checkCode",
+     "expect": "ok"
+    },
+    {
+     "call": "receive",
+     "boxHex": "1149f5bc98570dd7424e290d6ecc63425cfe7075102c2dd92df7518e726237290e27920a4872c01ae3eb016e91f9c9274866ca17cd3b89e2fa16e94ade56083d8aa5c91883474fdf04e373389b1f3a026c3a34e7cd77a230ac1f63d7a546977515fc9eda9d2fd71b734a8e3c8c85daa0b47b952588b486485fd0339ef15752ba3b5120cc3c4178a2349d98834da028f0ab26cf4f9cb0d95d3e402205b857f0394c0110b5b14957d7469bbd8966d9c0391dc298d94ad738c1a9a0dc69f8aa9090bb0049fef3db959062c049e8ca9fad4ca3384d8aab90a3c16a86bc8c029442438e897162ab900529f2a54995c4479096dbef1462850075c808331847a58239e0ab28c3aeb4833e08ae7725c2b5844869caac14b3f8255ed4ec9ab36f289db5295179d96b472d8dbe16265d106a9940a15eec9be14eb06b5aff47dd7a490f9861c252917c",
+     "expect": "pair_bad_bundle"
+    },
+    {
+     "call": "receive",
+     "expect": "pair_no_session"
+    }
+   ]
+  }
+ ],
+ "scalars": [
+  {
+   "randomHex": "0000000000000000000000000000000000000000000000000000000000000000",
+   "result": "drawAgain"
+  },
+  {
+   "randomHex": "0000000000000000000000000000000000000000000000000000000000000001",
+   "result": "ok"
+  },
+  {
+   "randomHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+   "result": "ok"
+  },
+  {
+   "randomHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+   "result": "drawAgain"
+  },
+  {
+   "randomHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
+   "result": "drawAgain"
+  },
+  {
+   "randomHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "result": "drawAgain"
+  }
+ ],
+ "publicKeys": [
+  {
+   "scalarHex": "0000000000000000000000000000000000000000000000000000000000000001",
+   "publicHex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"
+  },
+  {
+   "scalarHex": "0000000000000000000000000000000000000000000000000000000000000002",
+   "publicHex": "047cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1"
+  },
+  {
+   "scalarHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+   "publicHex": "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a"
+  }
+ ],
+ "codes": [
+  {
+   "input": "418027",
+   "result": "418027"
+  },
+  {
+   "input": "418 027",
+   "result": "418027"
+  },
+  {
+   "input": " 0 0 0 0 0 0 ",
+   "result": "000000"
+  },
+  {
+   "input": "41802",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "4180270",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "418-027",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "４１８０２７",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "418 027",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "\t418027",
+   "expectError": "pair_bad_code_format"
+  },
+  {
+   "input": "",
+   "expectError": "pair_bad_code_format"
+  }
+ ],
+ "anchorScenarios": [
+  {
+   "name": "anchor-then-the-same-index",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r3",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-an-older-index",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r2",
+     "serverRevision": 2,
+     "intermediates": [],
+     "expect": "index_rollback"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-a-fork-at-its-revision",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r3-fork",
+     "serverRevision": 3,
+     "intermediates": [],
+     "expect": "index_fork"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-a-newer-index-that-chains",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": [],
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-a-newer-index-that-doesnt-chain",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 3,
+    "sha256Hex": "87752a6c9449b406dc69fd32dd119f01ce0a1e0212077a851c477e4fd2315c95",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r4-badprev",
+     "serverRevision": 4,
+     "intermediates": [],
+     "expect": "index_chain_break"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-a-walk",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 1,
+    "sha256Hex": "901ccf57652a79610fe26c98797e4321e04d6765421e5fd8081d5ac8cdc13ee2",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": [
+      "r2",
+      "r3"
+     ],
+     "expect": "ok"
+    }
+   ]
+  },
+  {
+   "name": "anchor-then-history-pruned-minutes-later",
+   "state": {
+    "deviceIdHex": "b9a0610fc28655427554e30ef418a21a",
+    "revision": 1,
+    "sha256Hex": "901ccf57652a79610fe26c98797e4321e04d6765421e5fd8081d5ac8cdc13ee2",
+    "lastGeneration": 1
+   },
+   "steps": [
+    {
+     "object": "r4",
+     "serverRevision": 4,
+     "intermediates": null,
+     "daysSinceLastAccept": 0,
+     "expect": "index_chain_break"
+    }
+   ]
+  }
+ ]
+}
