@@ -4,7 +4,7 @@ import type { VaultCore } from './core';
 import type { NetFetch, NetResponse } from './net';
 
 /**
- * Mentor's vault API (Mentor `docs/VAULT.md`, OpenAPI tag `vault`, 1.14.0), as the editor calls it.
+ * Mentor's vault API (Mentor `docs/VAULT.md`, OpenAPI tag `vault`, 1.17.0), as the editor calls it.
  * Changing routes carry `X-Vault-Proof`: the MAC is made by the core (`requestProof`) over the exact
  * body bytes sent, with a single-use nonce from the last answer's `nextNonce` (or `POST /vault/nonce`).
  * A spent or expired nonce (`proof_nonce`) is replaced once and the request sent again.
@@ -110,6 +110,36 @@ export interface ConfirmStart {
 
 export type ConfirmState = 'pending' | 'approved' | 'denied' | 'used' | 'expired';
 
+/** k-0864: one pairing as Mentor shows it to one side (docs/VAULT.md § 14). Each side sees what the other posted. */
+export interface PairingView {
+  pairId: string;
+  status: 'open' | 'answered' | 'revealed' | 'sealed' | 'done' | 'cancelled' | 'replaced' | 'expired';
+  generation: number;
+  expiresAt: string;
+  /** To the new computer: the approver's key (base64) and device id. */
+  answer: { key: string; deviceId: string } | null;
+  /** To the approver: the new computer's key (base64). */
+  reveal: { key: string } | null;
+  /** To the new computer: the sealed box (base64, 324 bytes). */
+  box: string | null;
+  cancelReason: string | null;
+}
+
+/** k-0864: the open request, as an approver lists it (`GET /vault/pair`). */
+export interface PairRequestView {
+  pairId: string;
+  vaultId: string;
+  generation: number;
+  deviceId: string;
+  commitment: string;
+  status: string;
+  requester: { platform: string; label: string | null; appVersion: string | null; signedInAt: string | null };
+  requestedAt: string;
+  expiresAt: string;
+}
+
+export type PairCancelReason = 'cancelled' | 'not_mine' | 'code_mismatch' | 'bad_message' | 'expired';
+
 export interface CommitBody {
   expectRevision: number;
   revision?: number;
@@ -161,6 +191,22 @@ export interface VaultApi {
    * with the `reseal` confirmation and the current password's proof instead of the (unreadable) proof key.
    */
   reseal(body: { generation: number; proofKey: string; passwordWrap: string; currentProof: string }, confirm: string): Promise<void>;
+  // k-0864: adding a computer by approval (Mentor docs/VAULT.md § 14)
+  /** N: a new request (replaces this vault's open one). */
+  pairStart(body: { pairId: string; vaultId: string; generation: number; deviceId: string; commitment: string }): Promise<PairingView>;
+  /** A: this vault's open request, if any. */
+  pairOpen(): Promise<PairRequestView | null>;
+  /** Either side: the pairing as this side may see it. */
+  pairStatus(pairId: string): Promise<PairingView>;
+  /** A: the answer (proof key). */
+  pairAnswer(pairId: string, body: { key: string; deviceId: string }): Promise<PairingView>;
+  /** N: its key, checked against the commitment by Mentor. */
+  pairReveal(pairId: string, key: string): Promise<PairingView>;
+  /** A: the sealed box (proof key). */
+  pairBundle(pairId: string, box: string): Promise<PairingView>;
+  pairCancel(pairId: string, reason: PairCancelReason): Promise<PairingView>;
+  /** N: joined and registered (proof key, now held). */
+  pairDone(pairId: string): Promise<PairingView>;
   /** PUT sealed bytes to a presigned URL with the grant's headers. */
   putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
@@ -247,6 +293,12 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     const v = body.vault as VaultInfo | undefined;
     if (!v || typeof v.vaultId !== 'string' || typeof v.indexRevision !== 'number') throw new VaultApiError(500, 'bad_answer');
     return v;
+  };
+
+  const readPairing = (body: Record<string, unknown>): PairingView => {
+    const p = body.pairing as PairingView | undefined;
+    if (!p || typeof p.pairId !== 'string' || typeof p.status !== 'string') throw new VaultApiError(500, 'bad_answer');
+    return { ...p, answer: p.answer ?? null, reveal: p.reveal ?? null, box: p.box ?? null, cancelReason: p.cancelReason ?? null };
   };
 
   return {
@@ -341,6 +393,34 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     },
     async reseal(body, confirm) {
       await call('POST', '/vault/reseal', { body, confirm });
+    },
+    async pairStart(body) {
+      return readPairing(await call('POST', '/vault/pair', { body }));
+    },
+    async pairOpen() {
+      const b = await call('GET', '/vault/pair');
+      const r = b.request as PairRequestView | null | undefined;
+      if (r === null || r === undefined) return null;
+      if (typeof r.pairId !== 'string' || typeof r.commitment !== 'string' || typeof r.generation !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return r;
+    },
+    async pairStatus(pairId) {
+      return readPairing(await call('GET', `/vault/pair/${pairId}`));
+    },
+    async pairAnswer(pairId, body) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/answer`, { body, proof: true }));
+    },
+    async pairReveal(pairId, key) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/reveal`, { body: { key } }));
+    },
+    async pairBundle(pairId, box) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/bundle`, { body: { box }, proof: true }));
+    },
+    async pairCancel(pairId, reason) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/cancel`, { body: { reason } }));
+    },
+    async pairDone(pairId) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/done`, { body: {}, proof: true }));
     },
     async putBlob(grant, bytes) {
       const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes });
