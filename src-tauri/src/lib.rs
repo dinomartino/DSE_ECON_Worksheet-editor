@@ -76,7 +76,15 @@ pub fn run() {
       vault_app::vault_rekey_device_names,
       vault_app::vault_rekey_seal_index,
       vault_app::vault_commit_rekey,
-      vault_app::vault_cancel_rekey
+      vault_app::vault_cancel_rekey,
+      vault_app::vault_pair_begin,
+      vault_app::vault_pair_reveal,
+      vault_app::vault_pair_check_code,
+      vault_app::vault_pair_finish,
+      vault_app::vault_pair_answer,
+      vault_app::vault_pair_open_reveal,
+      vault_app::vault_pair_approve,
+      vault_app::vault_pair_cancel
     ])
     .manage(close_guard::CloseGuard::default())
     .manage(library::LibraryState::default())

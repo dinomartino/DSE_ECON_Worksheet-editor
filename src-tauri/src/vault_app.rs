@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -32,6 +33,7 @@ use crate::vault::index::{
 };
 use crate::vault::kdf::{hmac_sha256, id_key, index_object_id, kdf, label, paper_object_id, proof_key, sha256, Kind};
 use crate::vault::object::{open_dk, open_object, seal_object_with, DkWrap, HEADER_LEN};
+use crate::vault::pair::{self, Anchor, PairApprover, PairNew};
 use crate::vault::password::{
     check_settings, derive_password_keys, password_text, seal_password_wrap, KdfSettings, PasswordText,
     PasswordWrapParams, DEFAULT_SETTINGS, MAGIC as WRAP_MAGIC, Q_LEN as WRAP_Q_LEN, RECORD_LEN as WRAP_RECORD_LEN,
@@ -441,6 +443,106 @@ pub struct ProofInput {
     pub body_sha256: String,
 }
 
+// ---------------------------------------------------------------- pairing shapes (k-0864, esv1 § 11.4)
+
+/// N, step 1: what Mentor said about the vault (`GET /vault`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairBeginInput {
+    pub vault_id: String,
+    pub generation: u32,
+}
+
+/// N, step 1: what N sends to `POST /vault/pair` (hex).
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PairBegun {
+    pub pair_id: String,
+    pub device_id: String,
+    pub commitment: String,
+}
+
+/// A public key (65 bytes, base64) and a device id (hex), as Mentor relays them.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairKeyInput {
+    pub pair_id: String,
+    pub key: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
+}
+
+/// N, step 3: `Yn` to send (`/reveal`) and code A to show.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PairRevealed {
+    pub key: String,
+    pub code_a: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairCodeInput {
+    pub pair_id: String,
+    pub code: String,
+}
+
+/// N, step 7: the box Mentor relayed, and this computer's name for its device record.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairFinishInput {
+    pub pair_id: String,
+    #[serde(rename = "box")]
+    pub sealed: String,
+    pub device_name: String,
+}
+
+/// N joined (§ 11.4.5): the device record to register, and the index state the anchor seeds
+/// (none without an anchor). The state has no sync base: the first sync keeps both copies.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PairJoined {
+    pub vault_id: String,
+    pub generation: u32,
+    pub device_id: String,
+    pub device_record: String,
+    pub state: Option<StateJson>,
+}
+
+/// A, step 2: the open request as Mentor listed it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairRequestInput {
+    pub pair_id: String,
+    pub vault_id: String,
+    pub generation: u32,
+    pub device_id: String,
+    pub commitment: String,
+}
+
+/// A, step 2: what A sends to `/answer`.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PairAnswered {
+    pub key: String,
+    pub device_id: String,
+}
+
+/// A, step 5: the box to send (`/bundle`) and code N to show.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PairApproved {
+    #[serde(rename = "box")]
+    pub sealed: String,
+    pub code_n: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairCancelInput {
+    pub pair_id: String,
+}
+
 // ---------------------------------------------------------------- the kept item (keychain)
 
 /// What `keep` stores: the whole of what a computer needs to come back unlocked.
@@ -610,6 +712,17 @@ struct Inner {
     /// A new password record made by `new_password_wrap`, until Mentor takes it.
     pending_password: Option<Vec<u8>>,
     rekey: Option<PendingRekey>,
+    /// A pairing this computer started as the new computer (§ 11.4), memory only.
+    pair_new: Option<Timed<PairNew>>,
+    /// A pairing this computer answered as the approver, memory only.
+    pair_approver: Option<Timed<PairApprover>>,
+}
+
+/// A pairing side and the moment its 600 s started (this computer's monotonic clock).
+struct Timed<T> {
+    started: Instant,
+    pair_id: [u8; 16],
+    side: T,
 }
 
 impl Inner {
@@ -621,6 +734,8 @@ impl Inner {
         self.papers.clear();
         self.pending_password = None;
         self.rekey = None;
+        self.pair_new = None;
+        self.pair_approver = None;
     }
 }
 
@@ -808,7 +923,7 @@ impl Core {
         let (generation, vk) = open_record_with_pk(&record, &pending).map_err(code)?;
         let mut vault_id = [0u8; 16];
         vault_id.copy_from_slice(&record[8..24]);
-        self.after_unlock(vault_id, generation, vk, &input.device_name, input.again, Some(record))
+        self.after_unlock(vault_id, generation, vk, &input.device_name, input.again, Some(record), None)
     }
 
     /// § 5.4 step 1 (a mistyped code is refused here and never reaches Mentor), then the proof.
@@ -829,12 +944,14 @@ impl Core {
             return Err(code(VaultError::WrongCode));
         }
         // No password record on a computer unlocked by its code: it sets a new password next.
-        self.after_unlock(pending.vault_id, opened.generation, opened.vk, &input.device_name, input.again, None)
+        self.after_unlock(pending.vault_id, opened.generation, opened.vk, &input.device_name, input.again, None, None)
     }
 
     /// What an unlock leads to: a new device id; or, `again` on a computer that already holds a
     /// key of this vault, the same device id, its accepted index if the generation is the same,
-    /// and the key it held kept as the previous generation's (§ 8.5 rule 4, § 8.7).
+    /// and the key it held kept as the previous generation's (§ 8.5 rule 4, § 8.7). A pairing
+    /// passes `chosen`: the device id it committed to (`newDeviceId`, § 11.4.5).
+    #[allow(clippy::too_many_arguments)]
     fn after_unlock(
         &self,
         vault_id: VaultId,
@@ -843,6 +960,7 @@ impl Core {
         device_name: &str,
         again: bool,
         record: Option<Vec<u8>>,
+        chosen: Option<DeviceId>,
     ) -> Res<UnlockedVault> {
         let mut inner = lock(&self.inner);
         if again {
@@ -873,7 +991,10 @@ impl Core {
                 };
                 (device_id, previous, generation.max(old_min), Some(old_sha), generation == old_g)
             }
-            None => (rng::bytes::<16>().map_err(code)?, None, generation, None, false),
+            None => (match chosen {
+                Some(d) => d,
+                None => rng::bytes::<16>().map_err(code)?,
+            }, None, generation, None, false),
         };
         let password_wrap_sha256 = record.as_deref().map(sha256).or(old_sha).unwrap_or([0u8; 32]);
         let held = Held { vk, vault_id, generation, device_id, min_generation, password_wrap_sha256, password_wrap: record, previous };
@@ -924,6 +1045,7 @@ impl Core {
         let record = seal_device_name(&h.keys(), &device_id, &input.device_name).map_err(code)?;
         h.device_id = device_id;
         inner.accepted = None;
+        inner.pair_approver = None;
         if inner.kept {
             let item = inner.held.as_ref().ok_or_else(no_key)?.item();
             self.shelf.store(item.as_bytes()).map_err(keychain)?;
@@ -1425,6 +1547,7 @@ impl Core {
         h.password_wrap = Some(r.password_wrap.clone());
         h.previous = Some(old);
         inner.accepted = None;
+        inner.pair_approver = None;
         inner.papers.clear();
         inner.pending_password = None;
         self.rekeep(&inner)
@@ -1432,6 +1555,163 @@ impl Core {
 
     pub fn cancel_rekey(&self) -> Res<()> {
         lock(&self.inner).rekey = None;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ k-0864: pairing (§ 11.4)
+    //
+    // One pairing per side at a time, in memory only, each with its own 600 s from its start.
+    // The page names the pairing it means (`pairId`); another id is `pair_no_session` and
+    // changes nothing. Bytes that aren't valid hex or base64 reach the esv1 checks as empty,
+    // so they fail there, with the spec's code, and end the pairing like any other refusal.
+
+    /// N, step 1. Ends any pairing this computer had started. A computer that holds a key
+    /// doesn't pair (`already_unlocked`): joining would replace its device id and index state.
+    pub fn pair_begin(&self, input: PairBeginInput) -> Res<PairBegun> {
+        let mut inner = lock(&self.inner);
+        inner.pair_new = None;
+        self.ensure_loaded(&mut inner)?;
+        if inner.held.is_some() {
+            return Err("already_unlocked".into());
+        }
+        let vault_id = hex_n::<16>(&input.vault_id, VaultError::BadRecord)?;
+        let side = PairNew::begin(vault_id, input.generation).map_err(code)?;
+        let out = PairBegun {
+            pair_id: to_hex(&side.pair_id),
+            device_id: to_hex(&side.new_device_id),
+            commitment: to_hex(&side.commitment),
+        };
+        inner.pair_new = Some(Timed { started: Instant::now(), pair_id: side.pair_id, side });
+        Ok(out)
+    }
+
+    /// N, step 3: the first answer (`Ya`, the approver's device id) → `Yn` and code A.
+    pub fn pair_reveal(&self, input: PairKeyInput) -> Res<PairRevealed> {
+        let mut inner = lock(&self.inner);
+        let t = pair_side(&mut inner.pair_new, &input.pair_id)?;
+        let device = unhex(input.device_id.as_deref().unwrap_or(""));
+        let got = t.side.reveal(&unb64_or_empty(&input.key), &device, t.started.elapsed());
+        let out = got.map(|code_a| PairRevealed { key: b64(&t.side.yn), code_a: pair::code_str(&code_a) });
+        end_on_refusal(&mut inner.pair_new, out)
+    }
+
+    /// N, step 6: code N, typed. One attempt; the box isn't asked for before this passes.
+    pub fn pair_check_code(&self, input: PairCodeInput) -> Res<()> {
+        let mut inner = lock(&self.inner);
+        let t = pair_side(&mut inner.pair_new, &input.pair_id)?;
+        let got = t.side.check_code(&input.code, t.started.elapsed());
+        end_on_refusal(&mut inner.pair_new, got)
+    }
+
+    /// N, step 7: opens the box and joins (§ 11.4.5). The pairing ends either way.
+    pub fn pair_finish(&self, input: PairFinishInput) -> Res<PairJoined> {
+        let (bundle, device_id) = {
+            let mut inner = lock(&self.inner);
+            let t = pair_side(&mut inner.pair_new, &input.pair_id)?;
+            // The id N committed to: it is in TH, so the approver approved exactly this one.
+            let device_id = t.side.new_device_id;
+            let got = t.side.receive(&unb64_or_empty(&input.sealed), t.started.elapsed());
+            let bundle = end_on_refusal(&mut inner.pair_new, got)?;
+            // Received: nothing of the pairing is kept (§ 11.4.4).
+            inner.pair_new = None;
+            (bundle, device_id)
+        };
+        {
+            let mut inner = lock(&self.inner);
+            self.ensure_loaded(&mut inner)?;
+            if inner.held.is_some() {
+                return Err("already_unlocked".into());
+            }
+        }
+        let pair::Bundle { vault_id, generation, vk, anchor, record } = bundle;
+        let unlocked = self.after_unlock(vault_id, generation, vk, &input.device_name, false, record, Some(device_id))?;
+        let state = anchor.map(|a| StateJson {
+            device_id: unlocked.device_id.clone(),
+            revision: a.revision,
+            sha256: Some(to_hex(&a.sha256)),
+            last_generation: generation,
+            my_last_commit: 0,
+            pending: None,
+            max_seen: BTreeMap::new(),
+            min_generation: generation,
+        });
+        Ok(PairJoined {
+            vault_id: unlocked.vault_id,
+            generation: unlocked.generation,
+            device_id: unlocked.device_id,
+            device_record: unlocked.device_record,
+            state,
+        })
+    }
+
+    /// A, step 2: answers the open request. Ends any pairing this computer had answered, even
+    /// when this answer is refused. A must hold VK and have accepted an index in this app run
+    /// (`pair_needs_sync` otherwise: the page syncs first, screen A5).
+    pub fn pair_answer(&self, input: PairRequestInput) -> Res<PairAnswered> {
+        let mut inner = lock(&self.inner);
+        inner.pair_approver = None;
+        let h = self.held(&mut inner)?;
+        let (vault_id, generation, device_id) = (h.vault_id, h.generation, h.device_id);
+        if inner.accepted.is_none() {
+            return Err("pair_needs_sync".into());
+        }
+        let (pid, vid, nid, c) = (unhex(&input.pair_id), unhex(&input.vault_id), unhex(&input.device_id), unhex(&input.commitment));
+        let req = pair::Request { pair_id: &pid, vault_id: &vid, generation: input.generation, new_device_id: &nid, commitment: &c };
+        let mut side = PairApprover::new(vault_id, generation, device_id);
+        let ya = side.answer(&req).map_err(code)?;
+        let pair_id = *side.pair_id().ok_or_else(|| code(VaultError::PairNoSession))?;
+        inner.pair_approver = Some(Timed { started: Instant::now(), pair_id, side });
+        Ok(PairAnswered { key: b64(&ya), device_id: to_hex(&device_id) })
+    }
+
+    /// A, step 4: `Yn` from Mentor, checked against the commitment.
+    pub fn pair_open_reveal(&self, input: PairKeyInput) -> Res<()> {
+        let mut inner = lock(&self.inner);
+        let t = pair_side(&mut inner.pair_approver, &input.pair_id)?;
+        let got = t.side.open_reveal(&unb64_or_empty(&input.key), t.started.elapsed());
+        end_on_refusal(&mut inner.pair_approver, got)
+    }
+
+    /// A, step 5: code A, typed. One attempt. On a match, the box (VK, the anchor from this
+    /// computer's own accepted index, its copy of the password record) and code N. The pairing
+    /// ends either way.
+    pub fn pair_approve(&self, input: PairCodeInput) -> Res<PairApproved> {
+        let mut inner = lock(&self.inner);
+        self.ensure_loaded(&mut inner)?;
+        let Inner { held, accepted, pair_approver, .. } = &mut *inner;
+        let t = pair_side(pair_approver, &input.pair_id)?;
+        let h = held.as_ref().ok_or_else(no_key)?;
+        if h.generation != t.side.generation() {
+            // The key changed under the pairing (fresh() and commit_rekey clear it; belt and braces).
+            *pair_approver = None;
+            return Err(code(VaultError::PairNoSession));
+        }
+        // The anchor: this computer's last accepted index, if it is of the generation paired.
+        let anchor = accepted
+            .as_ref()
+            .filter(|a| a.doc.generation == h.generation && ct_eq(&a.doc.vault_id, &h.vault_id))
+            .map(|a| Anchor { revision: a.doc.revision, sha256: a.sha256 });
+        // The record only if it is this vault's at this generation (N checks it again).
+        let record = h.password_wrap.as_deref().filter(|r| {
+            r.len() == WRAP_RECORD_LEN && &r[0..4] == WRAP_MAGIC && ct_eq(&r[8..24], &h.vault_id) && read_u32(r, 24) == h.generation
+        });
+        let got = t.side.approve(&input.code, t.started.elapsed(), &h.vk, anchor.as_ref(), record);
+        let (sealed, code_n) = end_on_refusal(pair_approver, got)?;
+        // Approved: nothing of the pairing is kept (§ 11.4.4).
+        *pair_approver = None;
+        Ok(PairApproved { sealed: b64(&sealed), code_n: pair::code_str(&code_n) })
+    }
+
+    /// Either side: stops the pairing with this id (a cancel from the page or from Mentor).
+    pub fn pair_cancel(&self, input: PairCancelInput) -> Res<()> {
+        let mut inner = lock(&self.inner);
+        let id = from_hex_exact::<16>(&input.pair_id.to_ascii_lowercase());
+        if inner.pair_new.as_ref().is_some_and(|t| Some(t.pair_id) == id) {
+            inner.pair_new = None;
+        }
+        if inner.pair_approver.as_ref().is_some_and(|t| Some(t.pair_id) == id) {
+            inner.pair_approver = None;
+        }
         Ok(())
     }
 }
@@ -1532,6 +1812,51 @@ fn open_record_with_pk(record: &[u8], pending: &Unlocking) -> Result<(u32, Key32
     iv.copy_from_slice(&record[104..116]);
     let vk = gcm::open_key(&wrap_key, &iv, &record[116..164], q)?;
     Ok((generation, vk))
+}
+
+// ---------------------------------------------------------------- pairing helpers
+
+/// The open pairing on one side if the page named it; otherwise `pair_no_session`, unchanged.
+fn pair_side<'a, T>(slot: &'a mut Option<Timed<T>>, pair_id: &str) -> Res<&'a mut Timed<T>> {
+    let id = from_hex_exact::<16>(&pair_id.to_ascii_lowercase());
+    match slot {
+        Some(t) if Some(t.pair_id) == id => Ok(t),
+        _ => Err(code(VaultError::PairNoSession)),
+    }
+}
+
+/// § 11.4.4: a refusal ends the pairing, except a bad code format and `pair_no_session`.
+fn end_on_refusal<T, U>(slot: &mut Option<Timed<U>>, got: Result<T, VaultError>) -> Res<T> {
+    match got {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            if !matches!(e, VaultError::PairBadCodeFormat | VaultError::PairNoSession) {
+                *slot = None;
+            }
+            Err(code(e))
+        }
+    }
+}
+
+/// Hex from Mentor, or nothing: the esv1 length checks then refuse it with the spec's code.
+fn unhex(text: &str) -> Vec<u8> {
+    let t = text.as_bytes();
+    if t.len() % 2 != 0 {
+        return Vec::new();
+    }
+    let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::with_capacity(t.len() / 2);
+    for pair in t.chunks(2) {
+        match (digit(pair[0]), digit(pair[1])) {
+            (Some(h), Some(l)) => out.push(h << 4 | l),
+            _ => return Vec::new(),
+        }
+    }
+    out
+}
+
+fn unb64_or_empty(text: &str) -> Vec<u8> {
+    STANDARD.decode(text).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- commands
@@ -1696,6 +2021,46 @@ pub async fn vault_cancel_rekey(state: State<'_, VaultApp>) -> Res<()> {
 }
 
 // ---------------------------------------------------------------- tests
+
+#[tauri::command]
+pub async fn vault_pair_begin(state: State<'_, VaultApp>, input: PairBeginInput) -> Res<PairBegun> {
+    run(&state, move |c| c.pair_begin(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_reveal(state: State<'_, VaultApp>, input: PairKeyInput) -> Res<PairRevealed> {
+    run(&state, move |c| c.pair_reveal(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_check_code(state: State<'_, VaultApp>, input: PairCodeInput) -> Res<()> {
+    run(&state, move |c| c.pair_check_code(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_finish(state: State<'_, VaultApp>, input: PairFinishInput) -> Res<PairJoined> {
+    run(&state, move |c| c.pair_finish(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_answer(state: State<'_, VaultApp>, input: PairRequestInput) -> Res<PairAnswered> {
+    run(&state, move |c| c.pair_answer(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_open_reveal(state: State<'_, VaultApp>, input: PairKeyInput) -> Res<()> {
+    run(&state, move |c| c.pair_open_reveal(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_approve(state: State<'_, VaultApp>, input: PairCodeInput) -> Res<PairApproved> {
+    run(&state, move |c| c.pair_approve(input)).await
+}
+
+#[tauri::command]
+pub async fn vault_pair_cancel(state: State<'_, VaultApp>, input: PairCancelInput) -> Res<()> {
+    run(&state, move |c| c.pair_cancel(input)).await
+}
 
 #[cfg(test)]
 mod tests {
@@ -2403,5 +2768,229 @@ mod tests {
         let weaker = || UnlockInfo { vault_id: info.vault_id.clone(), generation: info.generation, kdf: KdfInfo { memory_kib: info.kdf.memory_kib, passes: 3, lanes: info.kdf.lanes, salt: info.kdf.salt.clone() } };
         assert_eq!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: true }).unwrap_err(), "weak_kdf_settings");
         assert!(core.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info: weaker(), again: false }).is_ok());
+    }
+
+    // ------------------------------------------------------------ k-0864: pairing
+
+    /// A: a set-up computer that has accepted its index (revision 1, one paper).
+    fn approver() -> (Core, CreatedVault, SealedIndex, Sealed) {
+        let a = core_on(&Arc::new(MemoryShelf::default()));
+        let created = create(&a);
+        let paper = a.seal_paper("papers/one", "第一份").unwrap();
+        let first = a
+            .seal_next_index(NextIndexInput { upserts: vec![Upsert { key: "papers/one".into(), sha256: paper.sha256.clone(), size: paper.size as u64 }], tombstones: vec![], remove_devices: vec![], password_wrap: None, code_wrap: None })
+            .unwrap();
+        let mut state = empty_state(&created.device_id);
+        state.pending = Some(PendingJson { revision: 1, sha256: first.sha256.clone() });
+        accept(&a, state, &first, None).unwrap();
+        (a, created, first, paper)
+    }
+
+    fn request_of(begun: &PairBegun, created: &CreatedVault) -> PairRequestInput {
+        PairRequestInput { pair_id: begun.pair_id.clone(), vault_id: created.vault_id.clone(), generation: created.generation, device_id: begun.device_id.clone(), commitment: begun.commitment.clone() }
+    }
+
+    fn code_input(pair_id: &str, code: &str) -> PairCodeInput {
+        PairCodeInput { pair_id: pair_id.into(), code: code.into() }
+    }
+
+    /// Both sides up to the codes: (N's begin, N's reveal, A's answer).
+    fn up_to_codes(a: &Core, n: &Core, created: &CreatedVault) -> (PairBegun, PairRevealed, PairAnswered) {
+        let begun = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: created.generation }).unwrap();
+        let answered = a.pair_answer(request_of(&begun, created)).unwrap();
+        let revealed = n.pair_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: answered.key.clone(), device_id: Some(answered.device_id.clone()) }).unwrap();
+        a.pair_open_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: revealed.key.clone(), device_id: None }).unwrap();
+        (begun, revealed, answered)
+    }
+
+    #[test]
+    fn a_new_computer_joins_by_approval() {
+        let (a, created, first, paper) = approver();
+        let n_shelf = Arc::new(MemoryShelf::default());
+        let n = core_on(&n_shelf);
+        let (begun, revealed, answered) = up_to_codes(&a, &n, &created);
+        assert_eq!(answered.device_id, created.device_id);
+        assert_eq!(revealed.code_a.len(), 6);
+
+        // The teacher types code A on A, with a space, as read off the screen.
+        let typed = format!("{} {}", &revealed.code_a[..3], &revealed.code_a[3..]);
+        let approved = a.pair_approve(code_input(&begun.pair_id, &typed)).unwrap();
+        assert_eq!(unb64(&approved.sealed).unwrap().len(), pair::BOX_LEN);
+        // A keeps nothing of the pairing.
+        assert!(lock(&a.inner).pair_approver.is_none());
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_no_session");
+
+        // The box is refused before code N passes, and that changes nothing.
+        let finish = || PairFinishInput { pair_id: begun.pair_id.clone(), sealed: approved.sealed.clone(), device_name: "Staff room iMac".into() };
+        assert_eq!(n.pair_finish(finish()).unwrap_err(), "pair_no_session");
+        n.pair_check_code(code_input(&begun.pair_id, &approved.code_n)).unwrap();
+        let joined = n.pair_finish(finish()).unwrap();
+        assert!(lock(&n.inner).pair_new.is_none());
+        assert_eq!(joined.vault_id, created.vault_id);
+        assert_eq!(joined.generation, 1);
+        assert_eq!(joined.device_id, begun.device_id, "the device id N committed to");
+        assert_ne!(joined.device_id, created.device_id);
+        let st = n.status().unwrap();
+        assert!(st.unlocked && !st.kept);
+        assert_eq!(st.password_record, Some(true), "A's copy of the password record came along");
+        assert_eq!(n.pair_finish(finish()).unwrap_err(), "pair_no_session");
+
+        // The seeded state: A's accepted index, no base, accepted now.
+        let state = joined.state.clone().expect("an anchor");
+        assert_eq!(state, StateJson { device_id: begun.device_id.clone(), revision: 1, sha256: Some(first.sha256.clone()), last_generation: 1, my_last_commit: 0, pending: None, max_seen: BTreeMap::new(), min_generation: 1 });
+        // N's first read of the same index passes; N opens A's paper and A opens N's.
+        let out = accept(&n, state.clone(), &first, None).unwrap();
+        assert_eq!(out.revision, 1);
+        assert_eq!(n.open_paper("papers/one", &paper.bytes).unwrap(), "第一份");
+        let from_n = n.seal_paper("papers/two", "from N").unwrap();
+        assert_eq!(a.open_paper("papers/two", &from_n.bytes).unwrap(), "from N");
+        // N's device record opens under the vault key on A.
+        let names = a.open_device_names(vec![DeviceRecordJson { device_id: joined.device_id.clone(), name: joined.device_record.clone() }]).unwrap();
+        assert_eq!(names, vec![Some("Staff room iMac".to_string())]);
+        // The same vault's ids, then kept for the next start.
+        assert_eq!(n.index_object_id().unwrap(), created.index_object_id);
+        n.keep().unwrap();
+        assert!(n_shelf.peek().is_some());
+    }
+
+    #[test]
+    fn a_wrong_code_ends_the_pairing_and_a_bad_format_does_not() {
+        let (a, created, ..) = approver();
+        let n = core_on(&Arc::new(MemoryShelf::default()));
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        // Not attempts: nothing ends.
+        for bad in ["12345", "1234567", "１２３４５６", "12a456", ""] {
+            assert_eq!(a.pair_approve(code_input(&begun.pair_id, bad)).unwrap_err(), "pair_bad_code_format", "{bad:?}");
+        }
+        // Another pairing's id changes nothing either.
+        assert_eq!(a.pair_approve(code_input(&to_hex(&[1; 16]), &revealed.code_a)).unwrap_err(), "pair_no_session");
+        let wrong = format!("{:06}", (revealed.code_a.parse::<u32>().unwrap() + 1) % 1_000_000);
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &wrong)).unwrap_err(), "pair_wrong_code");
+        // The one attempt is spent: the right code now finds no pairing.
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_no_session");
+
+        // On N: a second pairing, a wrong code N ends it, so the box is never opened.
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        let approved = a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap();
+        let wrong = format!("{:06}", (approved.code_n.parse::<u32>().unwrap() + 1) % 1_000_000);
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, "12 34")).unwrap_err(), "pair_bad_code_format");
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, &wrong)).unwrap_err(), "pair_wrong_code");
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, &approved.code_n)).unwrap_err(), "pair_no_session");
+        let finish = PairFinishInput { pair_id: begun.pair_id.clone(), sealed: approved.sealed, device_name: "x".into() };
+        assert_eq!(n.pair_finish(finish).unwrap_err(), "pair_no_session");
+        assert!(!n.status().unwrap().unlocked);
+    }
+
+    #[test]
+    fn a_key_swapped_by_the_relay_never_matches() {
+        // Mentor answers N itself with its own key; the codes on N and A then disagree.
+        let (a, created, ..) = approver();
+        let n = core_on(&Arc::new(MemoryShelf::default()));
+        let begun = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        a.pair_answer(request_of(&begun, &created)).unwrap();
+        // Mallory's key as "the answer": a fresh approver of a vault it made itself.
+        let (m_core, m_created, ..) = approver();
+        let fake_req = PairRequestInput { vault_id: m_created.vault_id.clone(), ..request_of(&begun, &created) };
+        let fake = m_core.pair_answer(fake_req).unwrap();
+        let revealed = n.pair_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: fake.key, device_id: Some(fake.device_id) }).unwrap();
+        a.pair_open_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: revealed.key, device_id: None }).unwrap();
+        // The teacher types N's code A on A: it isn't A's (1 in 10⁶), and A sends nothing.
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_wrong_code");
+    }
+
+    #[test]
+    fn pairing_refusals_and_their_effects() {
+        let (a, created, ..) = approver();
+        let n = core_on(&Arc::new(MemoryShelf::default()));
+        // A set-up computer doesn't pair as the new one.
+        assert_eq!(a.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap_err(), "already_unlocked");
+        // An approver that hasn't accepted an index in this run must sync first.
+        let fresh_a = core_on(&Arc::new(MemoryShelf::default()));
+        let other = create(&fresh_a);
+        let begun = n.pair_begin(PairBeginInput { vault_id: other.vault_id.clone(), generation: 1 }).unwrap();
+        assert_eq!(fresh_a.pair_answer(request_of(&begun, &other)).unwrap_err(), "pair_needs_sync");
+        // Another vault, another generation, a short commitment.
+        let begun = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        assert_eq!(a.pair_answer(request_of(&begun, &other)).unwrap_err(), "wrong_vault");
+        assert_eq!(a.pair_answer(PairRequestInput { generation: 2, ..request_of(&begun, &created) }).unwrap_err(), "unknown_generation");
+        assert_eq!(a.pair_answer(PairRequestInput { commitment: "zz".into(), ..request_of(&begun, &created) }).unwrap_err(), "bad_record");
+        // A refused answer ended the earlier one on A.
+        a.pair_answer(request_of(&begun, &created)).unwrap();
+        assert_eq!(a.pair_answer(PairRequestInput { generation: 0, ..request_of(&begun, &created) }).unwrap_err(), "old_generation");
+        assert_eq!(a.pair_open_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: b64(&[4; 65]), device_id: None }).unwrap_err(), "pair_no_session");
+
+        // A reveal that isn't the committed key ends A's side.
+        let answered = a.pair_answer(request_of(&begun, &created)).unwrap();
+        assert_eq!(a.pair_open_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: answered.key.clone(), device_id: None }).unwrap_err(), "pair_commit_mismatch");
+        assert_eq!(a.pair_open_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: answered.key, device_id: None }).unwrap_err(), "pair_no_session");
+
+        // N: not base64, the reflected key, and a short device id all end the pairing.
+        for (key, device, want) in [("@@", to_hex(&[1; 16]), "pair_bad_point"), ("", to_hex(&[1; 16]), "pair_bad_point")] {
+            let begun = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+            assert_eq!(n.pair_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: key.into(), device_id: Some(device) }).unwrap_err(), want);
+            assert_eq!(n.pair_check_code(code_input(&begun.pair_id, "000000")).unwrap_err(), "pair_no_session");
+        }
+        let begun = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        let answered = a.pair_answer(request_of(&begun, &created)).unwrap();
+        assert_eq!(n.pair_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: answered.key.clone(), device_id: Some("abcd".into()) }).unwrap_err(), "bad_record");
+        assert_eq!(n.pair_reveal(PairKeyInput { pair_id: begun.pair_id.clone(), key: answered.key, device_id: Some(answered.device_id) }).unwrap_err(), "pair_no_session");
+
+        // A new request on N ends the earlier one.
+        let first = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        let _second = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        let answered = a.pair_answer(request_of(&first, &created)).unwrap();
+        assert_eq!(n.pair_reveal(PairKeyInput { pair_id: first.pair_id.clone(), key: answered.key, device_id: Some(answered.device_id) }).unwrap_err(), "pair_no_session");
+
+        // So does a request that is then refused.
+        let first = n.pair_begin(PairBeginInput { vault_id: created.vault_id.clone(), generation: 1 }).unwrap();
+        assert_eq!(n.pair_begin(PairBeginInput { vault_id: "not hex".into(), generation: 1 }).unwrap_err(), "bad_record");
+        let answered = a.pair_answer(request_of(&first, &created)).unwrap();
+        assert_eq!(n.pair_reveal(PairKeyInput { pair_id: first.pair_id.clone(), key: answered.key, device_id: Some(answered.device_id) }).unwrap_err(), "pair_no_session");
+
+        // Cancel ends a side; another id is ignored.
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        a.pair_cancel(PairCancelInput { pair_id: to_hex(&[9; 16]) }).unwrap();
+        a.pair_cancel(PairCancelInput { pair_id: begun.pair_id.clone() }).unwrap();
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_no_session");
+        n.pair_cancel(PairCancelInput { pair_id: begun.pair_id.clone() }).unwrap();
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, "000000")).unwrap_err(), "pair_no_session");
+    }
+
+    #[test]
+    fn a_pairing_expires_after_600_seconds_on_each_side() {
+        let (a, created, ..) = approver();
+        let n = core_on(&Arc::new(MemoryShelf::default()));
+        let age = |core: &Core, secs: u64| {
+            let mut inner = lock(&core.inner);
+            let back = Instant::now().checked_sub(std::time::Duration::from_secs(secs)).unwrap();
+            if let Some(t) = inner.pair_new.as_mut() {
+                t.started = back;
+            }
+            if let Some(t) = inner.pair_approver.as_mut() {
+                t.started = back;
+            }
+        };
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        age(&a, 600);
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_expired");
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_no_session");
+
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        age(&a, 590);
+        let approved = a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap();
+        age(&n, 600);
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, &approved.code_n)).unwrap_err(), "pair_expired");
+        assert_eq!(n.pair_check_code(code_input(&begun.pair_id, &approved.code_n)).unwrap_err(), "pair_no_session");
+    }
+
+    #[test]
+    fn a_key_change_or_a_new_device_id_ends_the_approvers_pairing() {
+        let (a, created, ..) = approver();
+        let n = core_on(&Arc::new(MemoryShelf::default()));
+        let (begun, revealed, _) = up_to_codes(&a, &n, &created);
+        a.new_device(NewDeviceInput { device_name: "renamed".into() }).unwrap();
+        assert_eq!(a.pair_approve(code_input(&begun.pair_id, &revealed.code_a)).unwrap_err(), "pair_no_session");
+        a.forget().unwrap();
+        assert_eq!(a.pair_answer(request_of(&begun, &created)).unwrap_err(), "no_key");
     }
 }

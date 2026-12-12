@@ -138,6 +138,14 @@ fn main() {
         "vault_rekey_seal_index",
         "vault_commit_rekey",
         "vault_cancel_rekey",
+        "vault_pair_begin",
+        "vault_pair_reveal",
+        "vault_pair_check_code",
+        "vault_pair_finish",
+        "vault_pair_answer",
+        "vault_pair_open_reveal",
+        "vault_pair_approve",
+        "vault_pair_cancel",
       ])),
   )
   .expect("failed to run tauri-build");

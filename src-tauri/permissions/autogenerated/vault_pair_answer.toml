@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-pair-answer"
+description = "Enables the vault_pair_answer command without any pre-configured scope."
+commands.allow = ["vault_pair_answer"]
+
+[[permission]]
+identifier = "deny-vault-pair-answer"
+description = "Denies the vault_pair_answer command without any pre-configured scope."
+commands.deny = ["vault_pair_answer"]
