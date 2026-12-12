@@ -1,5 +1,6 @@
 import { concat, constantTimeEqual, fromHex, readU32, toHex } from '@/vault/bytes';
 import { hmacSha256, sha256 } from '@/vault/kdf';
+import { pairCommitment } from '@/vault/pair';
 import { fromBase64, toBase64 } from './core';
 import type { NetFetch, NetRequest, NetResponse } from './net';
 
@@ -9,7 +10,8 @@ import type { NetFetch, NetRequest, NetResponse } from './net';
  * § 6 uploads, commit compare-and-swap, labels, history) and presigned R2 URLs on a fake host.
  * It checks the proof MAC from the description (as Mentor's own test does), so a framing slip
  * in the editor fails here. Faults for the hostile-server tests: `withhold`, `corrupt`,
- * `rollbackIndex`, `offline`, `failNextCommit`. Shipped code never imports it.
+ * `rollbackIndex`, `offline`, `failNextCommit`, and for the pairing (k-0864, docs/VAULT.md § 14) the
+ * `pairing` overrides. Shipped code never imports it.
  */
 
 const API = 'https://mentor.test/api/app/v1';
@@ -44,6 +46,43 @@ interface Vault {
   /** label → the index object (its id changes with a key change) and its upload revision */
   history: Map<number, { objectId: string; upload: number }>;
   wrongTries: number;
+}
+
+/** k-0864: one pairing, as Mentor's `VaultPairing` row holds it. */
+interface Pairing {
+  pairId: string;
+  vaultId: string;
+  generation: number;
+  deviceId: string;
+  commitment: string;
+  status: 'open' | 'answered' | 'revealed' | 'sealed' | 'done' | 'cancelled' | 'replaced' | 'expired';
+  newToken: string;
+  newKey: string | null;
+  approverTokens: string[];
+  approverDeviceId: string | null;
+  approverKey: string | null;
+  box: string | null;
+  cancelReason: string | null;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/** What a hostile Mentor serves in place of the real pairing messages (k-0864 tests). */
+export interface PairingOverrides {
+  /** Served to the new computer instead of the approver's answer. */
+  answer?: { key: string; deviceId: string };
+  /** Served to the approver instead of the new computer's key. */
+  reveal?: string;
+  /** Served to the new computer instead of the approver's box. */
+  box?: string;
+  /** Shown to approvers instead of the new computer's commitment (Mentor playing the new computer). */
+  requestCommitment?: string;
+  /** Approvers never see the open request (dropped). */
+  hide?: boolean;
+  /** Every answer is taken, not only the first (a Mentor telling two approvers "yes"). */
+  everyAnswer?: boolean;
+  /** Skip the commitment check on reveal (a Mentor that doesn't bother). */
+  skipCommitCheck?: boolean;
 }
 
 interface Confirm {
@@ -85,6 +124,14 @@ export interface FakeVaultServer {
   loseSealKey(): void;
   /** Every request seen: method + route (no query), for asserting what left the computer. */
   log: string[];
+  /** k-0864: what a hostile Mentor swaps into the pairing; empty = honest. */
+  pairing: PairingOverrides;
+  /** k-0864: Mentor's view of a pairing (status, reason, whether keys/box are still held). */
+  pairingRow(pairId: string): { status: string; cancelReason: string | null; holdsBox: boolean; holdsKeys: boolean } | null;
+  /** k-0864: Mentor cancels a pairing on its own. */
+  cancelPairing(pairId: string, reason: string): void;
+  /** k-0864: moves Mentor's clock (ms) for expiry. */
+  advance(ms: number): void;
 }
 
 function response(status: number, body: unknown, headers: Record<string, string> = {}): NetResponse {
@@ -115,6 +162,10 @@ export function fakeVaultServer(): FakeVaultServer {
   let nonceCounter = 0;
   let failCommit = false;
   const log: string[] = [];
+  const pairings = new Map<string, Pairing>();
+  const starts: number[] = [];
+  let clockOffset = 0;
+  const now = () => Date.now() + clockOffset;
 
   const newNonce = () => {
     nonceCounter += 1;
@@ -205,7 +256,170 @@ export function fakeVaultServer(): FakeVaultServer {
     return null;
   };
 
-  async function handleApi(method: string, path: string, query: URLSearchParams, req: NetRequest): Promise<NetResponse> {
+  const ENDED = new Set(['done', 'cancelled', 'replaced', 'expired']);
+  const wipe = (p: Pairing) => {
+    p.newKey = null;
+    p.approverKey = null;
+    p.box = null;
+  };
+  const pairingView = (p: Pairing, token: string) => {
+    const o = server.pairing;
+    const creator = token === p.newToken;
+    const realAnswer = p.approverKey && p.approverDeviceId ? { key: p.approverKey, deviceId: p.approverDeviceId } : null;
+    return {
+      pairId: p.pairId,
+      status: p.status,
+      generation: p.generation,
+      expiresAt: new Date(p.expiresAt).toISOString(),
+      answer: creator ? (o.answer && realAnswer ? o.answer : realAnswer) : null,
+      reveal: !creator ? (o.reveal && p.newKey ? { key: o.reveal } : p.newKey ? { key: p.newKey } : null) : null,
+      box: creator ? (o.box && p.box ? o.box : p.box) : null,
+      cancelReason: p.cancelReason,
+    };
+  };
+
+  /** docs/VAULT.md § 14 (k-0864): the eight pairing routes, or null for another path. */
+  async function handlePairing(method: string, path: string, req: NetRequest, body: Record<string, unknown>, token: string, pathAndQuery: string): Promise<NetResponse | null> {
+    if (!path.startsWith('/vault/pair')) return null;
+    const v = vault!;
+    const live = (p: Pairing) => {
+      if (!ENDED.has(p.status) && now() >= p.expiresAt) {
+        p.status = 'expired';
+        wipe(p);
+      }
+    };
+    if (path === '/vault/pair' && method === 'POST') {
+      if (body.vaultId !== v.vaultId || body.generation !== v.generation) return err(409, 'pair_stale');
+      const hour = now() - 3_600_000;
+      if (starts.filter((t) => t > hour).length >= 5) return err(429, 'rate_limited');
+      starts.push(now());
+      for (const p of pairings.values()) {
+        live(p);
+        if (!ENDED.has(p.status)) {
+          p.status = 'replaced';
+          wipe(p);
+        }
+      }
+      const p: Pairing = {
+        pairId: String(body.pairId),
+        vaultId: v.vaultId,
+        generation: v.generation,
+        deviceId: String(body.deviceId),
+        commitment: String(body.commitment),
+        status: 'open',
+        newToken: token,
+        newKey: null,
+        approverTokens: [],
+        approverDeviceId: null,
+        approverKey: null,
+        box: null,
+        cancelReason: null,
+        createdAt: now(),
+        expiresAt: now() + 600_000,
+      };
+      pairings.set(p.pairId, p);
+      return response(200, { pairing: pairingView(p, token) });
+    }
+    if (path === '/vault/pair' && method === 'GET') {
+      // Mentor shows the open request to the account's other sign-ins, never to the one that made it.
+      const open = [...pairings.values()].find((p) => (live(p), p.status === 'open'));
+      if (!open || open.newToken === token || server.pairing.hide) return response(200, { request: null });
+      return response(200, {
+        request: {
+          pairId: open.pairId,
+          vaultId: open.vaultId,
+          generation: open.generation,
+          deviceId: open.deviceId,
+          commitment: server.pairing.requestCommitment ?? open.commitment,
+          status: open.status,
+          requester: { platform: 'desktop', label: 'Econ Studio on Mac', appVersion: '1.0.0', signedInAt: new Date(open.createdAt).toISOString() },
+          requestedAt: new Date(open.createdAt).toISOString(),
+          expiresAt: new Date(open.expiresAt).toISOString(),
+        },
+      });
+    }
+    const m = /^\/vault\/pair\/([0-9a-f]{32})(?:\/(answer|reveal|bundle|cancel|done))?$/.exec(path);
+    if (!m) return err(404, 'not_found');
+    const p = pairings.get(m[1]);
+    const step = m[2];
+    if (!p) return err(404, 'not_found');
+    const creator = token === p.newToken;
+    const answerer = p.approverTokens.includes(token);
+    // The answer is the one step another sign-in may take; everything else is this pairing's two sides only.
+    if (!(creator || answerer || (step === 'answer' && !creator))) return err(404, 'not_found');
+    live(p);
+    if (p.status === 'replaced') return err(409, 'pair_replaced');
+    if (p.status === 'expired') return err(410, 'pair_expired');
+    const withNonce = (extra: Record<string, unknown> = {}) => response(200, { pairing: pairingView(p, token), ...extra, nextNonce: newNonce() });
+    if (!step && method === 'GET') return response(200, { pairing: pairingView(p, token) });
+    if (method !== 'POST') return err(404, 'not_found');
+    // A pairing still going stops at a key change or Start over (everything but its cancel).
+    if (step !== 'cancel' && !ENDED.has(p.status) && (p.vaultId !== v.vaultId || p.generation !== v.generation)) return err(409, 'pair_stale');
+    if (step === 'cancel') {
+      if (ENDED.has(p.status)) return err(409, 'pair_state');
+      p.status = 'cancelled';
+      p.cancelReason = String(body.reason);
+      wipe(p);
+      return response(200, { pairing: pairingView(p, token) });
+    }
+    if (step === 'answer') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      if (creator) return err(404, 'not_found');
+      const taken = p.status !== 'open';
+      if (taken && !(server.pairing.everyAnswer && (p.status === 'answered' || p.status === 'revealed'))) {
+        return err(409, p.approverTokens.length ? 'pair_taken' : 'pair_state');
+      }
+      const d = v.devices.get(String(body.deviceId));
+      if (!d) return err(422, 'unknown_device');
+      if (d.removed) return err(409, 'device_removed');
+      p.approverTokens.push(token);
+      if (!taken) {
+        p.approverKey = String(body.key);
+        p.approverDeviceId = String(body.deviceId);
+        p.status = 'answered';
+      }
+      return withNonce();
+    }
+    if (step === 'reveal') {
+      if (!creator) return err(404, 'not_found');
+      if (p.status !== 'answered') return err(409, 'pair_state');
+      if (!server.pairing.skipCommitCheck) {
+        const c = await pairCommitment(fromHex(p.vaultId), p.generation, fromHex(p.pairId), fromHex(p.deviceId), fromBase64(String(body.key)));
+        if (toHex(c) !== p.commitment) {
+          p.status = 'cancelled';
+          p.cancelReason = 'bad_message';
+          wipe(p);
+          return err(400, 'pair_commit_mismatch');
+        }
+      }
+      p.newKey = String(body.key);
+      p.status = 'revealed';
+      return response(200, { pairing: pairingView(p, token) });
+    }
+    if (step === 'bundle') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      if (!answerer) return err(404, 'not_found');
+      if (p.status !== 'revealed' || fromBase64(String(body.box)).length !== 324) return err(409, 'pair_state');
+      p.box = String(body.box);
+      p.status = 'sealed';
+      return withNonce();
+    }
+    if (step === 'done') {
+      const refused = await checkProof(req, method, pathAndQuery);
+      if (refused) return refused;
+      if (!creator) return err(404, 'not_found');
+      if (p.status !== 'sealed') return err(409, 'pair_state');
+      if (!v.devices.has(p.deviceId)) return err(409, 'device_not_registered');
+      p.status = 'done';
+      p.box = null;
+      return withNonce();
+    }
+    return err(404, 'not_found');
+  }
+
+  async function handleApi(method: string, path: string, query: URLSearchParams, req: NetRequest, token = ''): Promise<NetResponse> {
     const pathAndQuery = `/api/app/v1${path}${query.size ? `?${query.toString()}` : ''}`;
     const body = typeof req.body === 'string' && req.body ? (JSON.parse(req.body) as Record<string, unknown>) : {};
     const changing = (extra: Record<string, unknown> = {}) => response(200, { ok: true, ...extra, nextNonce: newNonce() });
@@ -243,6 +457,8 @@ export function fakeVaultServer(): FakeVaultServer {
       return response(200, { vault: view(vault), nextNonce: newNonce() });
     }
     if (!vault) return err(404, 'no_vault');
+    const paired = await handlePairing(method, path, req, body, token, pathAndQuery);
+    if (paired) return paired;
     if (method === 'GET' && path === '/vault/unlock') {
       return response(200, {
         vaultId: vault.vaultId,
@@ -532,6 +748,22 @@ export function fakeVaultServer(): FakeVaultServer {
     offline: false,
     log,
     addToken: (token) => tokens.add(token),
+    pairing: {},
+    pairingRow(pairId) {
+      const p = pairings.get(pairId);
+      return p ? { status: p.status, cancelReason: p.cancelReason, holdsBox: p.box !== null, holdsKeys: p.newKey !== null || p.approverKey !== null } : null;
+    },
+    cancelPairing(pairId, reason) {
+      const p = pairings.get(pairId);
+      if (p && !ENDED.has(p.status)) {
+        p.status = 'cancelled';
+        p.cancelReason = reason;
+        wipe(p);
+      }
+    },
+    advance(ms) {
+      clockOffset += ms;
+    },
     fetchFor(token) {
       tokens.add(token);
       return async (url, req) => {
@@ -540,7 +772,7 @@ export function fakeVaultServer(): FakeVaultServer {
         log.push(`${req.method} ${u.origin === R2 ? 'r2' : u.pathname.replace('/api/app/v1', '')}`);
         if (u.origin === R2) return handleR2(req.method, u.pathname, req);
         if (req.headers.authorization !== `Bearer ${token}` || !tokens.has(token)) return err(401, 'unauthorized');
-        return handleApi(req.method, u.pathname.replace('/api/app/v1', ''), u.searchParams, req);
+        return handleApi(req.method, u.pathname.replace('/api/app/v1', ''), u.searchParams, req, token);
       };
     },
     approve(token) {
