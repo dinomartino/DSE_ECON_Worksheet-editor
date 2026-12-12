@@ -11,6 +11,7 @@ import {
 } from '@/vault/index';
 import { hmacSha256, objectId, proofKey, sha256 } from '@/vault/kdf';
 import { openObject, sealObject } from '@/vault/object';
+import { PairApprover, PairNew } from '@/vault/pair';
 import {
   DEFAULT_KDF_SETTINGS,
   openPasswordWrap,
@@ -29,6 +30,7 @@ import {
   type DeviceRecord,
   type NewPasswordWrap,
   type NextIndexInput,
+  type PairJoined,
   type RekeyStart,
   type Sealed,
   type UnlockInfo,
@@ -107,6 +109,8 @@ export interface TsCoreOptions {
   random?: RandomSource;
   /** Argon2id settings for new wraps; default the frozen 256 MiB/3/4 (tests pass the 64 MiB floor). */
   kdf?: KdfSettings;
+  /** A monotonic clock in seconds, for the pairing's 600 s (k-0864); default `performance.now()`. */
+  clock?: () => number;
 }
 
 const encoder = new TextEncoder();
@@ -116,6 +120,7 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
   const shelf = options.shelf ?? memoryShelf();
   const random = options.random ?? systemRandom;
   const kdfSettings = options.kdf ?? DEFAULT_KDF_SETTINGS;
+  const clock = options.clock ?? (() => performance.now() / 1000);
 
   let held: Held | null = null;
   let kept = false;
@@ -126,6 +131,9 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
   let unlockingCode: { secret: Uint8Array; vaultId: string; generation: number } | null = null;
   let pendingPassword: { record: Uint8Array; sha256: string } | null = null;
   let rekey: PendingRekey | null = null;
+  /** k-0864: one pairing per side, in memory only, with the moment its 600 s started. */
+  let pairNew: { started: number; pairId: string; side: PairNew } | null = null;
+  let pairApprover: { started: number; pairId: string; side: PairApprover } | null = null;
 
   const fromShelf = shelf.get();
   if (fromShelf) {
@@ -163,6 +171,8 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
     dks.clear();
     pendingPassword = null;
     rekey = null;
+    pairNew = null;
+    pairApprover = null;
   };
   const rekeep = (h: Held) => {
     if (kept) shelf.set(keptForm(h));
@@ -178,12 +188,13 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
     deviceName: string,
     again: boolean,
     passwordWrap: Uint8Array | null,
+    chosenDeviceId: Uint8Array | null = null,
   ): Promise<UnlockedVault> => {
     const vaultId = fromHex(vaultIdHex);
     const same = again && held !== null && constantTimeEqual(held.vaultId, vaultId);
     const prior = same ? held : null;
     if (prior && opened.generation < prior.minGeneration) fail('old_generation');
-    const deviceId = prior ? fromHex(prior.deviceId) : random(16);
+    const deviceId = prior ? fromHex(prior.deviceId) : (chosenDeviceId ?? random(16));
     let previous: Held['previous'] = null;
     if (prior && opened.generation === prior.generation + 1) previous = { vk: prior.vk, generation: prior.generation };
     else if (prior && opened.generation === prior.generation) previous = prior.previous;
@@ -347,6 +358,7 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
       });
       h.deviceId = toHex(deviceId);
       accepted = null;
+      pairApprover = null;
       if (kept) shelf.set(keptForm(h));
       return { deviceId: h.deviceId, deviceRecord: toBase64(deviceRecord) };
     },
@@ -364,6 +376,8 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
       unlockingCode = null;
       pendingPassword = null;
       rekey = null;
+      pairNew = null;
+      pairApprover = null;
       dks.clear();
       shelf.set(null);
     },
@@ -808,6 +822,7 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
         previous: { vk: h.vk, generation: h.generation },
       };
       accepted = null;
+      pairApprover = null;
       dks.clear();
       pendingPassword = null;
       rekeep(held);
@@ -816,5 +831,154 @@ export function tsVaultCore(options: TsCoreOptions = {}): VaultCore & { held(): 
     async cancelRekey() {
       rekey = null;
     },
+
+    // ── k-0864: pairing (esv1 § 11.4), as vault_app.rs does it ─────────────────────────
+
+    async pairBegin({ vaultId, generation }) {
+      pairNew = null;
+      if (held) throw new Error('already_unlocked');
+      const id = hexOrEmpty(vaultId);
+      if (id.length !== 16) fail('bad_record');
+      const side = await PairNew.begin(id, generation, random);
+      pairNew = { started: clock(), pairId: toHex(side.pairId), side };
+      return { pairId: toHex(side.pairId), deviceId: toHex(side.newDeviceId), commitment: toHex(side.commitment) };
+    },
+
+    async pairReveal({ pairId, key, deviceId }) {
+      const t = pairSide(pairNew, pairId);
+      const codeA = await endOnRefusal(
+        () => t.side.reveal(base64OrEmpty(key), hexOrEmpty(deviceId), clock() - t.started),
+        () => {
+          if (pairNew === t) pairNew = null;
+        },
+      );
+      return { key: toBase64(t.side.yn), codeA };
+    },
+
+    async pairCheckCode({ pairId, code }) {
+      const t = pairSide(pairNew, pairId);
+      await endOnRefusal(
+        async () => t.side.checkCode(code, clock() - t.started),
+        () => {
+          if (pairNew === t) pairNew = null;
+        },
+      );
+    },
+
+    async pairFinish({ pairId, box, deviceName }): Promise<PairJoined> {
+      const t = pairSide(pairNew, pairId);
+      const bundle = await endOnRefusal(
+        () => t.side.receive(base64OrEmpty(box), clock() - t.started),
+        () => {
+          if (pairNew === t) pairNew = null;
+        },
+      );
+      if (pairNew === t) pairNew = null;
+      if (held) throw new Error('already_unlocked');
+      const unlocked = await afterUnlock(toHex(bundle.vaultId), { generation: bundle.generation, vk: bundle.vk }, deviceName, false, bundle.record, t.side.newDeviceId);
+      const state = bundle.anchor
+        ? {
+            deviceId: unlocked.deviceId,
+            revision: bundle.anchor.revision,
+            sha256: toHex(bundle.anchor.sha256),
+            lastGeneration: bundle.generation,
+            myLastCommit: 0,
+            pending: null,
+            maxSeen: {},
+            minGeneration: bundle.generation,
+          }
+        : null;
+      return { ...unlocked, state };
+    },
+
+    async pairAnswer(input) {
+      pairApprover = null;
+      const h = need();
+      if (!accepted) throw new Error('pair_needs_sync');
+      const side = new PairApprover(h.vaultId, h.generation, fromHex(h.deviceId));
+      const ya = await side.answer(
+        {
+          pairId: hexOrEmpty(input.pairId),
+          vaultId: hexOrEmpty(input.vaultId),
+          generation: input.generation,
+          newDeviceId: hexOrEmpty(input.deviceId),
+          commitment: hexOrEmpty(input.commitment),
+        },
+        random,
+      );
+      const id = side.pairId ?? fail('pair_no_session');
+      pairApprover = { started: clock(), pairId: toHex(id), side };
+      return { key: toBase64(ya), deviceId: h.deviceId };
+    },
+
+    async pairOpenReveal({ pairId, key }) {
+      const t = pairSide(pairApprover, pairId);
+      await endOnRefusal(
+        () => t.side.openReveal(base64OrEmpty(key), clock() - t.started),
+        () => {
+          if (pairApprover === t) pairApprover = null;
+        },
+      );
+    },
+
+    async pairApprove({ pairId, code }) {
+      const t = pairSide(pairApprover, pairId);
+      const h = need();
+      if (h.generation !== t.side.generation) {
+        pairApprover = null;
+        fail('pair_no_session');
+      }
+      const anchor =
+        accepted && accepted.index.generation === h.generation && accepted.index.vaultId === toHex(h.vaultId)
+          ? { revision: accepted.index.revision, sha256: fromHex(accepted.sha256) }
+          : null;
+      const r = h.passwordWrap;
+      const record =
+        r && r.length === 164 && toHex(r.subarray(0, 4)) === '45535057' && constantTimeEqual(r.subarray(8, 24), h.vaultId) && readU32(r, 24) === h.generation
+          ? r
+          : null;
+      const out = await endOnRefusal(
+        () => t.side.approve(code, clock() - t.started, h.vk, anchor, record, random),
+        () => {
+          if (pairApprover === t) pairApprover = null;
+        },
+      );
+      if (pairApprover === t) pairApprover = null;
+      return { box: toBase64(out.box), codeN: out.codeN };
+    },
+
+    async pairCancel({ pairId }) {
+      const id = pairId.toLowerCase();
+      if (pairNew?.pairId === id) pairNew = null;
+      if (pairApprover?.pairId === id) pairApprover = null;
+    },
   };
+}
+
+// ── k-0864: pairing helpers (vault_app.rs keeps the same rules) ─────────────────────────
+
+/** The open pairing on one side if the page named it; otherwise `pair_no_session`, unchanged. */
+function pairSide<T extends { pairId: string }>(slot: T | null, pairId: string): T {
+  if (!slot || slot.pairId !== pairId.toLowerCase()) fail('pair_no_session');
+  return slot;
+}
+
+/** § 11.4.4: a refusal ends the pairing, except a bad code format and `pair_no_session`. */
+async function endOnRefusal<T>(step: () => Promise<T>, end: () => void): Promise<T> {
+  try {
+    return await step();
+  } catch (e) {
+    if (!(e instanceof VaultError && (e.code === 'pair_bad_code_format' || e.code === 'pair_no_session'))) end();
+    throw e;
+  }
+}
+
+/** Hex from Mentor, or nothing: the esv1 length checks then refuse it with the spec's code. */
+function hexOrEmpty(text: string): Uint8Array {
+  return /^(?:[0-9a-fA-F]{2})*$/.test(text) ? fromHex(text.toLowerCase()) : new Uint8Array(0);
+}
+
+function base64OrEmpty(text: string): Uint8Array {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) return new Uint8Array(0);
+  return fromBase64(text);
 }

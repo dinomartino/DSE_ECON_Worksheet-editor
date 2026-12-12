@@ -59,5 +59,13 @@ export function desktopVaultCore(): VaultCore {
     rekeySealIndex: (input) => call('vault_rekey_seal_index', { input }),
     commitRekey: () => call('vault_commit_rekey'),
     cancelRekey: () => call('vault_cancel_rekey'),
+    pairBegin: (input) => call('vault_pair_begin', { input }),
+    pairReveal: (input) => call('vault_pair_reveal', { input }),
+    pairCheckCode: (input) => call('vault_pair_check_code', { input }),
+    pairFinish: (input) => call('vault_pair_finish', { input }),
+    pairAnswer: (input) => call('vault_pair_answer', { input }),
+    pairOpenReveal: (input) => call('vault_pair_open_reveal', { input }),
+    pairApprove: (input) => call('vault_pair_approve', { input }),
+    pairCancel: (input) => call('vault_pair_cancel', { input }),
   };
 }

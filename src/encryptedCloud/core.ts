@@ -254,6 +254,54 @@ export interface VaultCore {
   commitRekey(): Promise<void>;
   /** Drops a pending key change. */
   cancelRekey(): Promise<void>;
+
+  // ── k-0864: adding a computer by approval (esv1 § 11.4) ──────────────────────────────
+  //
+  // One pairing per side, in memory only, 600 s from each side's own start. The page names the
+  // pairing it means (`pairId`); another id is `pair_no_session` and changes nothing. Every other
+  // refusal ends the pairing on that computer, except `pair_bad_code_format` (not an attempt).
+
+  /** N: a new request (`POST /vault/pair`). Refused (`already_unlocked`) on a computer that holds a key. */
+  pairBegin(input: { vaultId: string; generation: number }): Promise<PairBegun>;
+  /** N: the first answer Mentor relays → `Yn` to send (`/reveal`) and code A to show. */
+  pairReveal(input: { pairId: string; key: string; deviceId: string }): Promise<{ key: string; codeA: string }>;
+  /** N: code N as typed. One attempt; ask Mentor for the box only after this passed. */
+  pairCheckCode(input: { pairId: string; code: string }): Promise<void>;
+  /** N: opens the box and joins with the device id it committed to; returns the anchor's index state, if any. */
+  pairFinish(input: { pairId: string; box: string; deviceName: string }): Promise<PairJoined>;
+  /** A: answers Mentor's open request (`/answer`). Needs VK and an index accepted this run (`pair_needs_sync`). */
+  pairAnswer(input: PairRequestJson): Promise<{ key: string; deviceId: string }>;
+  /** A: `Yn` from Mentor, checked against the commitment. */
+  pairOpenReveal(input: { pairId: string; key: string }): Promise<void>;
+  /** A: code A as typed. One attempt; on a match the box to send (`/bundle`) and code N to show. */
+  pairApprove(input: { pairId: string; code: string }): Promise<{ box: string; codeN: string }>;
+  /** Either side: stops the pairing with this id. */
+  pairCancel(input: { pairId: string }): Promise<void>;
+}
+
+/** N's request, as `POST /vault/pair` takes it (hex). */
+export interface PairBegun {
+  pairId: string;
+  deviceId: string;
+  commitment: string;
+}
+
+/** The open request as Mentor lists it to A (`GET /vault/pair`), hex. */
+export interface PairRequestJson {
+  pairId: string;
+  vaultId: string;
+  generation: number;
+  deviceId: string;
+  commitment: string;
+}
+
+/**
+ * N joined (esv1 § 11.4.5): its device record for `POST /vault/devices`, and the index state the anchor
+ * seeds (accepted now; null without an anchor). The state comes **without a sync base**: the first sync
+ * is still a first sync (keep both, never trash).
+ */
+export interface PairJoined extends UnlockedVault {
+  state: IndexState | null;
 }
 
 // ── base64, shared by both sides of the page ─────────────────────────────────────
