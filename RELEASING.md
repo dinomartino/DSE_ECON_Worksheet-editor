@@ -217,9 +217,13 @@ download, with no account of ours:
 gh attestation verify Econ.Studio_1.0.0_aarch64.dmg -R dinomartino/DSE_ECON_Worksheet-editor
 ```
 
-It should print the workflow and the commit. The `SHA256SUMS-*.txt` assets list the same files'
+It exits 0 when the attestation checks out. In a terminal it prints the workflow and the commit; in a
+script it prints nothing, so add `--format json` to see them (1.0.0-beta.1 showed `release.yml` at the
+tag and its commit for all five installers). The `SHA256SUMS-*.txt` assets list the same files'
 SHA-256 for anyone without `gh` (`shasum -a 256 <file>` on a Mac, `Get-FileHash <file>` on
-Windows). Both steps are `continue-on-error`: a release is never held back by them, so check that
+Windows); the names inside them are the build's own (`Econ Studio_<version>_aarch64.dmg`,
+`Econ Studio.app.tar.gz` for both Macs), not the dotted asset names, so compare the hash, not the
+name. Both steps are `continue-on-error`: a release is never held back by them, so check that
 the attestations exist (`gh attestation verify` on one `.dmg` and the `.exe`) before publishing,
 and re-run the job if one is missing. A macOS `.dmg` is checked as GitHub uploaded it; the
 `.app` inside is notarised separately by Apple.
