@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
 import type { CloudOverview, ComputerRow, PendingCode, RecordsCheck } from '@/encryptedCloud/manage';
 import { useUiLanguage } from '@/i18n/language';
 import type { CloudActions } from './cloudActions';
-import { rememberFlow, recordsWarnings, resealFlow, startOverFlow, unlockAgainFlow, type Notice } from './cloudFlows';
-import { CARD, CodeCard, INPUT, LINE, NoticeLine, PasswordField, Problem, type M } from './cloudParts';
+import { approveFlow, rememberFlow, recordsWarnings, resealFlow, startOverFlow, unlockAgainFlow, type Notice, type PairEnd } from './cloudFlows';
+import type { PairRequestView } from '@/encryptedCloud/api';
+import { BigCode, CARD, CodeCard, INPUT, LINE, NoticeLine, PairCodeField, PasswordField, Problem, Rich, type M } from './cloudParts';
 import { ChangePasswordCard, ForgotCard, KeyChangeCard, type KeyChangeWhy } from './CloudPasswordCards';
 import { RecoverySheet } from './RecoverySheet';
 
@@ -41,6 +42,106 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const ROW_BUTTON = 'max-sm:min-h-[44px]';
 
+/** What the Add a computer card shows (DESIGN § 6.2): A2 waiting, A3 a request, A4 approved, or how it ended. */
+export type AddScreen =
+  | { phase: 'waiting' }
+  | { phase: 'request'; request: PairRequestView; again: boolean; answer(typed: string | 'not_mine'): void }
+  | { phase: 'approved'; codeN: string }
+  | { phase: 'end'; end: PairEnd };
+
+/** Minutes since the request's computer signed in (null when Mentor didn't say). */
+function minutesSince(iso: string | null | undefined, now: number): number | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? null : Math.max(0, Math.floor((now - at) / 60000));
+}
+
+export function AddComputerCard({ screen, m, now, onCancel, onAgain }: { screen: AddScreen; m: M; now: number; onCancel(): void; onAgain(): void }) {
+  const [typed, setTyped] = useState('');
+  const [sent, setSent] = useState(false);
+  const [seen, setSeen] = useState<AddScreen | null>(null);
+  if (screen !== seen) {
+    setSeen(screen);
+    if (screen.phase === 'request') setSent(false);
+  }
+  if (screen.phase === 'end') {
+    return (
+      <div className={CARD}>
+        <NoticeLine notice={screen.end.notice} />
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {screen.end.again && (
+            <Button variant="primary" className={ROW_BUTTON} onClick={onAgain}>
+              {m.startAgain}
+            </Button>
+          )}
+          <Button variant="subtle" className={ROW_BUTTON} onClick={onCancel}>
+            {m.closeCard}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (screen.phase === 'approved') {
+    return (
+      <div className={CARD}>
+        <p className="text-[13px] text-ink">
+          <strong className="font-semibold">{m.addApprovedTitle}</strong> {m.addApprovedBody}
+        </p>
+        <BigCode code={screen.codeN} />
+        <p role="status" className="text-[12px] text-ink-muted">
+          {m.addFinishing}
+        </p>
+        <Button variant="subtle" className={ROW_BUTTON} onClick={onCancel}>
+          {m.cancel}
+        </Button>
+      </div>
+    );
+  }
+  if (screen.phase === 'waiting') {
+    return (
+      <div className={CARD}>
+        <h4 className="text-[13px] font-semibold text-ink">{m.addComputer}</h4>
+        <p className={LINE}>
+          <Rich text={m.addWaitingBody} />
+        </p>
+        <p role="status" className="text-[12px] text-ink-muted">
+          {m.addWaitingStatus}
+        </p>
+        <Button variant="subtle" className={ROW_BUTTON} onClick={onCancel}>
+          {m.cancel}
+        </Button>
+      </div>
+    );
+  }
+  const { request } = screen;
+  const ready = typed.length === 6 && !sent;
+  return (
+    <form
+      className={CARD}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        setSent(true);
+        screen.answer(typed);
+      }}
+    >
+      <h4 className="text-[13px] font-semibold text-ink">{m.addRequestTitle}</h4>
+      <p className="break-words text-[13px] text-ink">{m.addRequestLine(request.requester.label || m.addRequestUnnamed, minutesSince(request.requester.signedInAt, now))}</p>
+      <PairCodeField label={m.addCodeLabel} value={typed} onChange={setTyped} autoFocus />
+      {screen.again && <p role="alert" className={LINE}>{m.pairNeedsSix}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary" disabled={!ready} className={ROW_BUTTON}>
+          {m.addApprove}
+        </Button>
+        <Button className={ROW_BUTTON} onClick={() => screen.answer('not_mine')}>
+          {m.addNotMine}
+        </Button>
+      </div>
+      <p className="rounded-lg bg-warn-soft/70 px-2.5 py-2 text-[12px] leading-snug text-warn-ink">{m.addWarning}</p>
+    </form>
+  );
+}
+
 function Computer({ row, m, onRemove, busy }: { row: ComputerRow; m: M; onRemove(): void; busy: boolean }) {
   const lang = useUiLanguage();
   const seen = new Date(row.lastSeenAt);
@@ -73,6 +174,7 @@ function Computers({
   actions,
   onRemoved,
   onChangeKey,
+  add,
 }: {
   overview: CloudOverview | null;
   failed: boolean;
@@ -80,6 +182,8 @@ function Computers({
   actions: CloudActions;
   onRemoved(): void;
   onChangeKey(): void;
+  /** The Add a computer button and its card, under the list. */
+  add: React.ReactNode;
 }) {
   const [asking, setAsking] = useState<ComputerRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,6 +229,7 @@ function Computers({
           </div>
         </div>
       )}
+      {add}
       {note && <NoticeLine notice={note} />}
       {removedOne && (
         <div className={CARD}>
@@ -289,10 +394,13 @@ export function CloudManage({
   m,
   request,
   onTurnedOff,
+  syncProblem,
 }: {
   actions: CloudActions;
   m: M;
   request?: ManageRequest | null;
+  /** The sync status's own words when sync is stopped: added to "can't approve". */
+  syncProblem?: string | null;
   /** After Start over: this computer let go of the vault. */
   onTurnedOff?: () => void;
 }) {
@@ -326,6 +434,40 @@ export function CloudManage({
     };
   }, [actions]);
 
+  const [addScreen, setAddScreen] = useState<AddScreen | null>(null);
+  const [addNow, setAddNow] = useState(0);
+  const addAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => addAbort.current?.abort(), []);
+  const stopAdd = () => {
+    addAbort.current?.abort();
+    setAddScreen(null);
+  };
+  const startAdd = async () => {
+    addAbort.current?.abort();
+    const controller = new AbortController();
+    addAbort.current = controller;
+    const { signal } = controller;
+    setAddScreen({ phase: 'waiting' });
+    const run = await approveFlow(
+      actions,
+      m,
+      {
+        waiting: () => !signal.aborted && setAddScreen({ phase: 'waiting' }),
+        request: (request, again, answer) => {
+          if (signal.aborted) return;
+          setAddNow(Date.now());
+          setAddScreen({ phase: 'request', request, again, answer });
+        },
+        codeN: (codeN) => !signal.aborted && setAddScreen({ phase: 'approved', codeN }),
+      },
+      signal,
+      syncProblem,
+    );
+    if (run.kind === 'aborted') return;
+    if (run.kind === 'closed') return setAddScreen(null);
+    if (run.kind === 'joined') load();
+    setAddScreen({ phase: 'end', end: run.end });
+  };
   const close = () => setFlow(null);
   const hasCode = overview?.hasCode ?? false;
   const open = (next: ManageFlow) => {
@@ -405,6 +547,15 @@ export function CloudManage({
         actions={actions}
         onRemoved={load}
         onChangeKey={() => open({ k: 'key', why: 'removed', withCode: hasCode })}
+        add={
+          addScreen ? (
+            <AddComputerCard screen={addScreen} m={m} now={addNow} onCancel={stopAdd} onAgain={() => void startAdd()} />
+          ) : (
+            <Button size="sm" className={ROW_BUTTON} disabled={locked} onClick={() => void startAdd()}>
+              {m.addComputer}
+            </Button>
+          )
+        }
       />
 
       <Section title={m.passwordLabel}>

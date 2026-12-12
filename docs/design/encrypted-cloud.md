@@ -1103,8 +1103,8 @@ box = KDF(Z, "pair bundle commit", TH) ‖ IV ‖ AES-256-GCM(KDF(Z, "pair bundl
   anchor and A's copy of the password record (for the 30-day remember-check; N holds VK, which opens all the
   record protects).
 - **The anchor** is the revision and SHA-256 of the index A's key core last accepted, given only when that
-  index is of generation `g`. A accepts the head index (§ 8.5) in the same app run before it can approve, so the
-  anchor is minutes old.
+  index is of generation `g`. A accepts the head index (§ 8.5) right before it answers (a computer that can't
+  accept it doesn't answer), so the anchor is the latest index at that moment.
 
 #### 11.4.3 The exchange
 
@@ -1320,6 +1320,30 @@ pairing comes with its Rust code (k-0864 step 8). A second independent implement
 independent decrypter `scripts/vault-decrypt.py` from this spec and the vectors alone (not shown the reference, the
 Rust or the TypeScript), passed all 676 pairing checks at the first run, found no disagreement, and added
 self-tests for the three rules no vector covers.
+
+**The adversarial review of the pairing** (k-0864 step 8, 2026-12-12): a fresh reviewer read this section, the
+Rust core and commands, the TypeScript mirror, the flows and Mentor's relay, not the design's conclusions, with
+the brief "malicious relay, replay, key confusion, one-attempt bypass, state left behind". It found the
+cryptography sound: no way for a hostile relay to learn VK or plant a key beyond one blind 1-in-10⁶ guess per
+pairing; C and TH bind every id; no replay across pairings; distinct labels; reflection and invalid points
+refused; one attempt per code in Rust, TypeScript and Python alike, with the same check order. Folded in:
+
+| Finding | What changed |
+|---|---|
+| 1 (important): an N could open the box and never say "done", so no email, no computer in the list, and A said only "stopped" | Mentor emails when the box is posted (the moment VK leaves A). Once A has sent the box, any ending other than N's "done" is shown as "the key was sent but the new computer didn't finish; if it wasn't yours, change the key" |
+| 2: a request could name a device id the vault already has, and N could then take over that computer's row | Mentor refuses such a start (`device_exists`) and accepts "done" only for a device registered after the request; A also refuses a request naming an id in the vault's list |
+| 3: the answer's device id wasn't tied to the answering sign-in | Mentor takes an answer only from a sign-in that computer registered with; A re-registers its own device (its existing record) before answering, so a computer signed in again still can |
+| 4: the anchor could be hours old on a long app run | A accepts the head right before answering (§ 11.4.2) |
+| 5: a failure after N opened the box (registering, keeping) left VK in N's core, unkept, with no state | N saves the seeded state first, then registers and keeps; any failure forgets VK and the state and tells Mentor |
+| 6: after a key change or Start over, a pairing's keys and box waited for the cleanup | Mentor ends going pairings as `stale` (wiped) in the key change and Start over themselves, and on the first stale request |
+| 7: the capability text said more than holds: a script in the page can direct the commands (approve a pairing it runs against itself; it could already wrap VK under a password it picks) | reworded; this is § 13 item 8, and pairing adds nothing to it |
+
+**Answered, not changed:** Rust's `Instant` doesn't advance while a Mac sleeps, so a hostile Mentor could keep
+a pairing open past 10 minutes of wall-clock time across a sleep; it still gets one attempt, and an honest
+Mentor's own clock ends it. `ring`'s ephemeral private key isn't zeroised on drop, and moves can leave stack
+copies of Z; this is § 13 item 8's memory caveat. A thief with the teacher's sign-in can use up the day's starts
+or replace a pairing in progress, and the requester line A shows comes from that sign-in: availability is
+Mentor's and the sign-in holder's (§ 1.3), and the codes still protect VK.
 
 ---
 

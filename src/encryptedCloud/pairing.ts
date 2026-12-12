@@ -50,6 +50,8 @@ function stopOf(error: unknown): Stop | null {
   if (error instanceof VaultApiError) {
     if (error.code === 'pair_replaced') return new Stop({ status: 'replaced' });
     if (error.code === 'pair_expired') return new Stop({ status: 'expired' });
+    // The cloud's key changed, or it was started over, mid-pairing: Mentor ended it (wiped).
+    if (error.code === 'pair_stale' || error.code === 'no_vault') return new Stop({ status: 'stopped', reason: 'stale' });
   }
   // The key core's own 600 s ran out before Mentor's: Mentor is told, so the other side stops waiting.
   if (error instanceof VaultError && error.code === 'pair_expired') return new Stop({ status: 'expired' }, 'expired');
@@ -170,7 +172,7 @@ export async function joinByApproval(deps: JoinDeps, hooks: JoinHooks, options: 
   } catch (error) {
     await endBoth(api, core, pairId, null);
     if (error instanceof VaultApiError && error.code === 'rate_limited') return { status: 'rate_limited', retryAfterSeconds: error.retryAfterSeconds };
-    if (error instanceof VaultApiError && error.code === 'pair_stale') return { status: 'failed' };
+    if (error instanceof VaultApiError && (error.code === 'pair_stale' || error.code === 'device_exists')) return { status: 'failed' };
     throw error;
   }
   hooks.onWaiting?.(pairId);
@@ -219,14 +221,23 @@ export async function joinByApproval(deps: JoinDeps, hooks: JoinHooks, options: 
       reason = 'bad_message';
       return { status: 'failed' };
     }
+    // Joined in the core, not kept yet. First the state the anchor seeds, with no base (esv1
+    // § 11.4.5, § 8.7: a state without a key does no harm), then the name registered with the proof
+    // key the core now holds, then keep. Anything failing on the way forgets the key again and tells
+    // the approver, so nothing is left half-done.
+    try {
+      await deps.clearBase?.();
+      if (joined.state) await deps.state.save({ state: joined.state, acceptedAt: now() });
+      else await deps.state.clear();
+      await api.registerDevice(joined.deviceId, joined.deviceRecord);
+      await core.keep();
+    } catch (error) {
+      await deps.state.clear().catch(() => {});
+      await core.forget().catch(() => {});
+      reason = 'bad_message';
+      throw error;
+    }
     reason = null;
-    // Joined in the core (not kept yet): register the name with the proof key it now holds, keep,
-    // then the state the anchor seeds, with no base (esv1 § 11.4.5, § 8.7).
-    await api.registerDevice(joined.deviceId, joined.deviceRecord);
-    await core.keep();
-    await deps.clearBase?.();
-    if (joined.state) await deps.state.save({ state: joined.state, acceptedAt: now() });
-    else await deps.state.clear();
     await api.pairDone(pairId).catch(() => api.pairDone(pairId).catch(() => {}));
     return { status: 'joined', vaultId: joined.vaultId, deviceId: joined.deviceId };
   } catch (error) {
@@ -262,11 +273,21 @@ export type ApproveOutcome =
   | { status: 'bad_reveal' }
   /** A6: code A didn't match; nothing was sent. */
   | { status: 'wrong_code' }
+  /**
+   * The key was sent (code A matched, the box posted), then the pairing ended before the new
+   * computer said it had joined. Whoever was on the other side may hold the key: never "stopped".
+   */
+  | { status: 'unfinished' }
   | Ended;
 
 export interface ApproveDeps {
   api: VaultApi;
   core: VaultCore;
+  /**
+   * Reads Mentor's head and accepts it, just before answering, so the anchor N starts from is the
+   * latest index (esv1 § 11.4.2). Failing (offline, signed out, a key change elsewhere) = `needs_sync`.
+   */
+  freshen?: () => Promise<void>;
 }
 
 export interface ApproveHooks {
@@ -300,6 +321,24 @@ export async function approveComputer(deps: ApproveDeps, hooks: ApproveHooks, op
     if (!request) await sleep(options.intervalMs ?? POLL_MS);
   }
   const pairId = request.pairId;
+  // Hygiene before answering (Mentor is not trusted, so none of this is the protection the codes
+  // are): a request for a device id the vault already has is refused (a new computer's id is fresh);
+  // this computer's own device is pointed at this sign-in (Mentor takes answers only from the
+  // sign-in a computer registered with, and a computer signed in again hasn't re-registered yet);
+  // and the latest index is accepted, so the anchor is current.
+  const wanted = request.deviceId;
+  try {
+    const own = (await core.status()).deviceId;
+    const info = await api.getVault();
+    if (info.devices.some((d) => d.deviceId === wanted)) return { status: 'bad_reveal' };
+    const me = info.devices.find((d) => d.deviceId === own && !d.removed);
+    if (!own || !me) return { status: 'needs_sync' };
+    await api.registerDevice(own, me.name);
+    await deps.freshen?.();
+  } catch {
+    // Offline, signed out, removed, or the head not accepted: this computer can't approve now.
+    return { status: 'needs_sync' };
+  }
   let answer;
   try {
     answer = await core.pairAnswer({
@@ -320,6 +359,7 @@ export async function approveComputer(deps: ApproveDeps, hooks: ApproveHooks, op
   }
   const started = now();
   let reason: PairCancelReason | null = 'cancelled';
+  let sent = false;
   try {
     try {
       await api.pairAnswer(pairId, answer);
@@ -363,6 +403,8 @@ export async function approveComputer(deps: ApproveDeps, hooks: ApproveHooks, op
         throw error;
       }
     }
+    // From here the key may have left (a failed post may still have reached Mentor).
+    sent = true;
     await api.pairBundle(pairId, approved.box);
     hooks.onCodeN?.(approved.codeN);
     // Nothing of the pairing is left in the key core; wait for the new computer to say it joined.
@@ -371,10 +413,9 @@ export async function approveComputer(deps: ApproveDeps, hooks: ApproveHooks, op
     return { status: 'joined' };
   } catch (error) {
     const stop = stopOf(error);
-    if (stop) {
-      reason = stop.tell;
-      return stop.tell === 'not_mine' ? { status: 'not_mine' } : stop.ended;
-    }
+    if (stop) reason = stop.tell;
+    if (sent) return { status: 'unfinished' };
+    if (stop) return stop.tell === 'not_mine' ? { status: 'not_mine' } : stop.ended;
     throw error;
   } finally {
     if (reason !== null) await endBoth(api, core, pairId, reason);

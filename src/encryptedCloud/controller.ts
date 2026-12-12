@@ -15,6 +15,7 @@ import pkg from '../../package.json';
 import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmAction, type ConfirmStart, type VaultApi } from './api';
 import { setCloudView } from './cloudView';
 import type { VaultCore } from './core';
+import { approveComputer, joinByApproval, type ApproveHooks, type ApproveOutcome, type JoinHooks, type JoinOutcome } from './pairing';
 import { ENCRYPTED_CLOUD_ENABLED } from './flag';
 import { browserFetch } from './net';
 import * as manage from './manage';
@@ -333,6 +334,47 @@ export async function unlockByCodeAndTurnOn(input: { code: string }, deps: Cloud
   const out = await unlockVaultByCode({ api: deps.api, core: deps.core, state: deferredState(deps) }, { code: input.code, deviceName: deps.deviceName() });
   if (out.status === 'unlocked') await turnOn(deps);
   return out;
+}
+
+/**
+ * A new computer joining with no password (k-0864, esv1 § 11.4): code A shown, code N typed, the key received.
+ * On `joined` sync is turned on, as after a password unlock.
+ */
+export async function joinByApprovalAndTurnOn(hooks: Omit<JoinHooks, 'deviceName'>, signal: AbortSignal, deps: CloudDeps = liveDeps()): Promise<JoinOutcome> {
+  const out = await joinByApproval(
+    {
+      api: deps.api,
+      core: deps.core,
+      state: deferredState(deps),
+      clearBase: async () => {
+        const status = await deps.core.status();
+        if (status.vaultId && status.deviceId) await createBaseStore(cloudSourceId(status.vaultId, status.deviceId)).clear();
+      },
+    },
+    { ...hooks, deviceName: deps.deviceName() },
+    { signal },
+  );
+  if (out.status === 'joined') await turnOn(deps);
+  return out;
+}
+
+/** A set-up computer approving a new one: answers the account's open request (k-0864). */
+export function approveCloudComputer(hooks: ApproveHooks, signal: AbortSignal, deps: CloudDeps = liveDeps()): Promise<ApproveOutcome> {
+  return approveComputer(
+    {
+      api: deps.api,
+      core: deps.core,
+      // Accept Mentor's head just before answering; a failure here makes the flow say needs_sync.
+      freshen: async () => {
+        const d = await manageDeps(noConfirm, undefined, deps);
+        await d.hold(async () => {
+          await d.source().accepted();
+        });
+      },
+    },
+    hooks,
+    { signal },
+  );
 }
 
 /**

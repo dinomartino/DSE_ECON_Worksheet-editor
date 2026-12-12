@@ -41,7 +41,8 @@ interface Vault {
   passwordProof: string;
   codeWrap: string | null;
   codeProof: string | null;
-  devices: Map<string, { name: string; removed: boolean; generation: number }>;
+  /** `tokens`: the sign-ins that registered it (Mentor's appSessionId + pastSessionIds). */
+  devices: Map<string, { name: string; removed: boolean; generation: number; tokens: string[] }>;
   indexRevision: number;
   /** label → the index object (its id changes with a key change) and its upload revision */
   history: Map<number, { objectId: string; upload: number }>;
@@ -77,6 +78,8 @@ export interface PairingOverrides {
   box?: string;
   /** Shown to approvers instead of the new computer's commitment (Mentor playing the new computer). */
   requestCommitment?: string;
+  /** Shown to approvers instead of the new computer's device id. */
+  requestDeviceId?: string;
   /** Approvers never see the open request (dropped). */
   hide?: boolean;
   /** Every answer is taken, not only the first (a Mentor telling two approvers "yes"). */
@@ -262,6 +265,15 @@ export function fakeVaultServer(): FakeVaultServer {
     p.approverKey = null;
     p.box = null;
   };
+  /** A key change or Start over ends every pairing still going, wiped at once (reason `stale`). */
+  const endStale = (p: Pairing) => {
+    p.status = 'cancelled';
+    p.cancelReason = 'stale';
+    wipe(p);
+  };
+  const endAllStale = () => {
+    for (const p of pairings.values()) if (!ENDED.has(p.status)) endStale(p);
+  };
   const pairingView = (p: Pairing, token: string) => {
     const o = server.pairing;
     const creator = token === p.newToken;
@@ -290,6 +302,8 @@ export function fakeVaultServer(): FakeVaultServer {
     };
     if (path === '/vault/pair' && method === 'POST') {
       if (body.vaultId !== v.vaultId || body.generation !== v.generation) return err(409, 'pair_stale');
+      // A new computer's id is 16 fresh random bytes: one the vault already has (live or removed) is refused.
+      if (v.devices.has(String(body.deviceId))) return err(409, 'device_exists');
       const hour = now() - 3_600_000;
       if (starts.filter((t) => t > hour).length >= 5) return err(429, 'rate_limited');
       starts.push(now());
@@ -329,7 +343,7 @@ export function fakeVaultServer(): FakeVaultServer {
           pairId: open.pairId,
           vaultId: open.vaultId,
           generation: open.generation,
-          deviceId: open.deviceId,
+          deviceId: server.pairing.requestDeviceId ?? open.deviceId,
           commitment: server.pairing.requestCommitment ?? open.commitment,
           status: open.status,
           requester: { platform: 'desktop', label: 'Econ Studio on Mac', appVersion: '1.0.0', signedInAt: new Date(open.createdAt).toISOString() },
@@ -354,7 +368,10 @@ export function fakeVaultServer(): FakeVaultServer {
     if (!step && method === 'GET') return response(200, { pairing: pairingView(p, token) });
     if (method !== 'POST') return err(404, 'not_found');
     // A pairing still going stops at a key change or Start over (everything but its cancel).
-    if (step !== 'cancel' && !ENDED.has(p.status) && (p.vaultId !== v.vaultId || p.generation !== v.generation)) return err(409, 'pair_stale');
+    if (step !== 'cancel' && !ENDED.has(p.status) && (p.vaultId !== v.vaultId || p.generation !== v.generation)) {
+      endStale(p);
+      return err(409, 'pair_stale');
+    }
     if (step === 'cancel') {
       if (ENDED.has(p.status)) return err(409, 'pair_state');
       p.status = 'cancelled';
@@ -373,6 +390,8 @@ export function fakeVaultServer(): FakeVaultServer {
       const d = v.devices.get(String(body.deviceId));
       if (!d) return err(422, 'unknown_device');
       if (d.removed) return err(409, 'device_removed');
+      // The answering sign-in must be the one that computer registered with.
+      if (!d.tokens.includes(token)) return err(409, 'device_not_registered');
       p.approverTokens.push(token);
       if (!taken) {
         p.approverKey = String(body.key);
@@ -411,7 +430,8 @@ export function fakeVaultServer(): FakeVaultServer {
       if (refused) return refused;
       if (!creator) return err(404, 'not_found');
       if (p.status !== 'sealed') return err(409, 'pair_state');
-      if (!v.devices.has(p.deviceId)) return err(409, 'device_not_registered');
+      const joined = v.devices.get(p.deviceId);
+      if (!joined || joined.removed || !joined.tokens.includes(p.newToken)) return err(409, 'device_not_registered');
       p.status = 'done';
       p.box = null;
       return withNonce();
@@ -449,7 +469,7 @@ export function fakeVaultServer(): FakeVaultServer {
         passwordProof: String(body.passwordProof),
         codeWrap: null,
         codeProof: null,
-        devices: new Map(device ? [[device.deviceId, { name: device.name, removed: false, generation: 1 }]] : []),
+        devices: new Map(device ? [[device.deviceId, { name: device.name, removed: false, generation: 1, tokens: [token] }]] : []),
         indexRevision: 0,
         history: new Map(),
         wrongTries: 0,
@@ -494,8 +514,9 @@ export function fakeVaultServer(): FakeVaultServer {
       const refused = await checkProof(req, method, pathAndQuery);
       if (refused) return refused;
       const id = String(body.deviceId);
-      if (vault.devices.get(id)?.removed) return err(409, 'device_removed');
-      vault.devices.set(id, { name: String(body.name), removed: false, generation: vault.generation });
+      const was = vault.devices.get(id);
+      if (was?.removed) return err(409, 'device_removed');
+      vault.devices.set(id, { name: String(body.name), removed: false, generation: vault.generation, tokens: [...(was?.tokens ?? []).filter((t) => t !== token), token] });
       return changing();
     }
     const device = /^\/vault\/devices\/([0-9a-f]{32})$/.exec(path);
@@ -547,6 +568,7 @@ export function fakeVaultServer(): FakeVaultServer {
       }
       const no = spendConfirm(req, 'delete');
       if (no) return no;
+      endAllStale();
       vault = null;
       deletedVault = true;
       objects.clear();
@@ -621,6 +643,7 @@ export function fakeVaultServer(): FakeVaultServer {
       }
       const label = expect + 1;
       vault.generation = generation;
+      endAllStale();
       vault.proofKey = fromHex(String(body.proofKey));
       vault.passwordWrap = String(body.passwordWrap);
       vault.passwordProof = String(body.passwordProof);

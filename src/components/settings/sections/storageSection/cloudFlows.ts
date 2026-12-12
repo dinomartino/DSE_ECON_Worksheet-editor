@@ -1,3 +1,5 @@
+import type { PairRequestView } from '@/encryptedCloud/api';
+import type { ApproveHooks, ApproveOutcome, JoinOutcome } from '@/encryptedCloud/pairing';
 import type { PendingCode, RecordsCheck, UnlockAgainOutcome } from '@/encryptedCloud/manage';
 import type { CodeUnlockOutcome } from '@/encryptedCloud/setup';
 import type { Messages } from '@/i18n/catalogue';
@@ -218,4 +220,139 @@ export async function resealFlow(actions: CloudActions, m: M, password: string, 
   } catch {
     return signal.aborted ? { kind: 'aborted' } : { kind: 'problem', notice: problem(m.failed) };
   }
+}
+
+// ── Adding a computer by approval (k-0864, DESIGN § 6) ────────────────────────────────────
+
+/** What a teacher typed into a code field: digits only (full-width ones turned ordinary), spaces ignored, at most six. */
+export function typedPairCode(raw: string): string {
+  let out = '';
+  for (const ch of raw.normalize('NFKC')) if (ch >= '0' && ch <= '9') out += ch;
+  return out.slice(0, 6);
+}
+
+/** A six-digit code as shown: `418 027`. */
+export const shownPairCode = (code: string): string => (code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code);
+
+/** How a pairing ended on screen: `again` says a Start again button makes sense. `null`: the teacher closed it. */
+export type PairEnd = { notice: Notice; again: boolean };
+
+/** N (the new computer): what each end says. `joined` is N5 (ok), shown once on the cloud view. */
+export function joinEnd(out: JoinOutcome, m: M): PairEnd | null {
+  switch (out.status) {
+    case 'cancelled':
+      return null;
+    case 'joined':
+      return { notice: ok(m.joinDone), again: false };
+    case 'no_vault':
+      return { notice: problem(m.noVault), again: false };
+    case 'rate_limited':
+      return { notice: problem(m.joinRateLimited), again: false };
+    case 'wrong_code':
+      return { notice: problem(m.joinWrongCode), again: true };
+    case 'failed':
+      return { notice: problem(m.joinFailed), again: true };
+    case 'replaced':
+      return { notice: problem(m.joinReplaced), again: false };
+    case 'expired':
+      return { notice: problem(m.pairExpired), again: true };
+    case 'stopped':
+      if (out.reason === 'stale') return { notice: problem(m.joinFailed), again: true };
+      return out.reason === 'expired' ? { notice: problem(m.pairExpired), again: true } : { notice: problem(m.joinStopped), again: true };
+  }
+}
+
+/** A (the computer that approves). `syncProblem` is the sync status's own words, added to A5 when the panel has them. */
+export function approveEnd(out: ApproveOutcome, m: M, syncProblem?: string | null): PairEnd | null {
+  switch (out.status) {
+    case 'cancelled':
+      return null;
+    case 'joined':
+      return { notice: ok(m.addDone), again: false };
+    case 'needs_sync':
+      return { notice: problem(syncProblem ? `${m.addNeedsSync} ${syncProblem}` : m.addNeedsSync), again: false };
+    case 'behind':
+      return { notice: problem(m.addBehind), again: false };
+    case 'wrong_vault':
+      return { notice: problem(m.addWrongVault), again: false };
+    case 'taken':
+      return { notice: problem(m.addTaken), again: false };
+    case 'not_mine':
+      return { notice: problem(m.addNotMineDone), again: false };
+    case 'bad_reveal':
+      return { notice: problem(m.addBadReveal), again: true };
+    case 'wrong_code':
+      return { notice: problem(m.addWrongCode), again: true };
+    case 'expired':
+      return { notice: problem(m.pairExpired), again: true };
+    case 'replaced':
+      return { notice: problem(m.addReplaced), again: true };
+    case 'unfinished':
+      return { notice: problem(m.addUnfinished), again: false };
+    case 'stopped':
+      if (out.reason === 'stale') return { notice: problem(m.addBadReveal), again: true };
+      return out.reason === 'expired' ? { notice: problem(m.pairExpired), again: true } : { notice: problem(m.addStopped), again: true };
+  }
+}
+
+/** What the new computer's screen draws while the pairing runs; `submit` is what Join does with the typed digits. */
+export interface JoinScreen {
+  waiting(): void;
+  code(codeA: string, again: boolean, submit: (typed: string) => void): void;
+  receiving(): void;
+}
+
+export type JoinRun = { kind: 'joined'; end: PairEnd } | { kind: 'ended'; end: PairEnd } | { kind: 'closed' } | { kind: 'aborted' };
+
+/** The whole new-computer pairing: the hooks draw `screen`, the end is what to show. A throw is N11. */
+export async function joinFlow(actions: CloudActions, m: M, screen: JoinScreen, signal: AbortSignal): Promise<JoinRun> {
+  try {
+    const out = await actions.joinByApproval(
+      {
+        onWaiting: () => screen.waiting(),
+        codeN: (codeA, again) => new Promise<string>((resolve) => screen.code(codeA, again, resolve)),
+        onReceiving: () => screen.receiving(),
+      },
+      signal,
+    );
+    if (signal.aborted) return { kind: 'aborted' };
+    const end = joinEnd(out, m);
+    if (!end) return { kind: 'closed' };
+    return { kind: out.status === 'joined' ? 'joined' : 'ended', end };
+  } catch {
+    return signal.aborted ? { kind: 'aborted' } : { kind: 'ended', end: { notice: problem(m.joinFailed), again: true } };
+  }
+}
+
+/** What the approving computer's card draws while the pairing runs; `answer` takes the typed digits or `'not_mine'`. */
+export interface ApproveScreen {
+  waiting(): void;
+  request(request: PairRequestView, again: boolean, answer: (typed: string | 'not_mine') => void): void;
+  codeN(codeN: string): void;
+}
+
+export type ApproveRun = { kind: 'joined'; end: PairEnd } | { kind: 'ended'; end: PairEnd } | { kind: 'closed' } | { kind: 'aborted' };
+
+export async function approveFlow(actions: CloudActions, m: M, screen: ApproveScreen, signal: AbortSignal, syncProblem?: string | null): Promise<ApproveRun> {
+  const hooks: ApproveHooks = {
+    onWaiting: () => screen.waiting(),
+    codeA: (request, again) => new Promise<string | 'not_mine'>((resolve) => screen.request(request, again, resolve)),
+    onCodeN: (codeN) => screen.codeN(codeN),
+  };
+  try {
+    const out = await actions.approveComputer(hooks, signal);
+    if (signal.aborted) return { kind: 'aborted' };
+    const end = approveEnd(out, m, syncProblem);
+    if (!end) return { kind: 'closed' };
+    return { kind: out.status === 'joined' ? 'joined' : 'ended', end };
+  } catch {
+    return signal.aborted ? { kind: 'aborted' } : { kind: 'ended', end: { notice: problem(m.failed), again: true } };
+  }
+}
+
+/** After sign-in: a vault exists → N1 (how this computer gets the key); none → choose a password; else the check failed (`null`). */
+export function stepAfterCheck(found: string): 'joinChoice' | 'choose' | null {
+  if (found === 'exists') return 'joinChoice';
+  if (found === 'none') return 'choose';
+  return null;
 }

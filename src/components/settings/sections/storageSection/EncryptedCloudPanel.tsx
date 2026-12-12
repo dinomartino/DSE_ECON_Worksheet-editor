@@ -10,8 +10,8 @@ import { reasonText } from '@/sync/syncNotices';
 import type { SyncView } from '@/sync/syncView';
 import { CLOUD_MESSAGES } from './cloud.messages';
 import type { CloudActions } from './cloudActions';
-import { codeJoinFlow, startOverFlow, type Notice } from './cloudFlows';
-import { CARD, ChoosePassword, CodeCard, INPUT, LINE, NoticeLine, PasswordField, Problem, StrengthMeter, type M } from './cloudParts';
+import { codeJoinFlow, joinFlow, startOverFlow, stepAfterCheck, typedPairCode, type Notice, type PairEnd } from './cloudFlows';
+import { BigCode, CARD, ChoosePassword, CodeCard, INPUT, LINE, NoticeLine, PairCodeField, PasswordField, Problem, Rich, StrengthMeter, type M } from './cloudParts';
 import { CloudManage, RelockCard, ResealCard, type ManageRequest } from './CloudManage';
 
 /**
@@ -33,11 +33,154 @@ export type CloudStep =
   | { kind: 'choose' }
   | { kind: 'confirm'; code: string | null; url: string | null }
   | { kind: 'making' }
-  | { kind: 'unlock' }
+  | { kind: 'joinChoice' }
+  /** The new computer's pairing (k-0864, DESIGN § 6.1): N2 waiting, N3 code A shown, N4 receiving, or how it ended. */
+  | { kind: 'pair'; screen: PairScreen }
+  /** `code`: the backup-code field is already chosen (Use my backup code on N1). */
+  | { kind: 'unlock'; code?: boolean }
   | { kind: 'unlocking' }
   | { kind: 'startOver' }
   | { kind: 'startOverConfirm'; code: string | null; url: string | null };
 
+export type PairScreen =
+  | { phase: 'waiting' }
+  | { phase: 'code'; codeA: string; again: boolean; submit(typed: string): void }
+  | { phase: 'receiving' }
+  | { phase: 'end'; end: PairEnd };
+
+const BTN = 'max-sm:min-h-[44px] pointer-coarse:min-h-11';
+
+/** N1: a vault exists; how does this computer get the key? */
+function JoinChoice({
+  m,
+  problem,
+  onApprove,
+  onPassword,
+  onCode,
+  onBack,
+}: {
+  m: M;
+  problem: string | null;
+  onApprove(): void;
+  onPassword(): void;
+  onCode(): void;
+  onBack(): void;
+}) {
+  const option = 'block w-full rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 ease-out-soft hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11';
+  return (
+    <div className={CARD}>
+      <h3 className="text-[13px] font-semibold text-ink">{m.joinChoiceTitle}</h3>
+      <p className={LINE}>{m.joinChoiceBody}</p>
+      {problem && <Problem>{problem}</Problem>}
+      <div className="space-y-2">
+        <button type="button" onClick={onApprove} className={`${option} cursor-pointer border-accent bg-surface`}>
+          <span className="block text-[13px] font-semibold text-ink">{m.joinOptionApprove}</span>
+          <span className={`${LINE} mt-0.5 block`}>{m.joinOptionApproveBody}</span>
+        </button>
+        <button type="button" onClick={onPassword} className={`${option} cursor-pointer border-line bg-surface`}>
+          <span className="block text-[13px] font-semibold text-ink">{m.joinOptionPassword}</span>
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <button
+          type="button"
+          onClick={onCode}
+          className="min-h-[44px] cursor-pointer text-[12px] text-ink-muted underline underline-offset-2 hover:text-ink sm:min-h-0 pointer-coarse:min-h-11"
+        >
+          {m.joinOptionCode}
+        </button>
+        <Button variant="subtle" className={BTN} onClick={onBack}>
+          {m.cancel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** N2 to N4 and the ends. */
+function PairCard({ m, screen, onCancel, onAgain, onPassword }: { m: M; screen: PairScreen; onCancel(): void; onAgain(): void; onPassword(): void }) {
+  const [typed, setTyped] = useState('');
+  const [sent, setSent] = useState(false);
+  const [seen, setSeen] = useState<PairScreen | null>(null);
+  // A new ask for code N (the last one wasn't six digits) opens the field again.
+  if (screen !== seen) {
+    setSeen(screen);
+    if (screen.phase === 'code') setSent(false);
+  }
+  if (screen.phase === 'end') {
+    return (
+      <div className={CARD}>
+        <NoticeLine notice={screen.end.notice} />
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {screen.end.again && (
+            <Button variant="primary" className={BTN} onClick={onAgain}>
+              {m.startAgain}
+            </Button>
+          )}
+          <Button className={BTN} onClick={onPassword}>
+            {m.joinOptionPassword}
+          </Button>
+          <Button variant="subtle" className={BTN} onClick={onCancel}>
+            {m.cancel}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (screen.phase === 'receiving') {
+    return (
+      <div className={CARD}>
+        <p role="status" className="text-[13px] text-ink">
+          {m.joinReceiving}
+        </p>
+        <Button variant="subtle" className={BTN} onClick={onCancel}>
+          {m.cancel}
+        </Button>
+      </div>
+    );
+  }
+  if (screen.phase === 'waiting') {
+    return (
+      <div className={CARD}>
+        <p className={LINE}>
+          <Rich text={m.joinWaitingBody} />
+        </p>
+        <p role="status" className="text-[12px] text-ink-muted">
+          {m.joinWaitingStatus}
+        </p>
+        <Button variant="subtle" className={BTN} onClick={onCancel}>
+          {m.cancel}
+        </Button>
+      </div>
+    );
+  }
+  const ready = typed.length === 6 && !sent;
+  return (
+    <form
+      className={CARD}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        setSent(true);
+        screen.submit(typed);
+      }}
+    >
+      <h3 className="text-[13px] font-semibold text-ink">{m.joinCodeTitle}</h3>
+      <BigCode code={screen.codeA} />
+      <PairCodeField label={m.joinCodeThen} value={typed} onChange={(value) => setTyped(typedPairCode(value))} autoFocus />
+      {screen.again && <p role="alert" className={LINE}>{m.pairNeedsSix}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary" disabled={!ready} className={BTN}>
+          {m.joinButton}
+        </Button>
+        <Button variant="subtle" className={BTN} onClick={onCancel}>
+          {m.cancel}
+        </Button>
+      </div>
+      <p className="text-[11px] leading-snug text-ink-muted">{m.pairSmallPrint}</p>
+    </form>
+  );
+}
 
 function Unlock({
   m,
@@ -47,6 +190,7 @@ function Unlock({
   onCode,
   onStartOver,
   onBack,
+  startWithCode,
 }: {
   m: M;
   busy: boolean;
@@ -56,10 +200,11 @@ function Unlock({
   onCode(code: string): Promise<Notice | null>;
   onStartOver(): void;
   onBack(): void;
+  startWithCode?: boolean;
 }) {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [useCode, setUseCode] = useState(false);
+  const [useCode, setUseCode] = useState(startWithCode === true);
   const [codeNotice, setCodeNotice] = useState<Notice | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
   const [shown, setShown] = useState(false);
@@ -207,6 +352,7 @@ export function EncryptedCloudPanel({
   onLeave(): void;
 }) {
   const m = useMessages(CLOUD_MESSAGES);
+  const lang = useUiLanguage();
   const [step, setStep] = useState<CloudStep>(initialStep);
   const [problem, setProblem] = useState<string | null>(initialProblem);
   const [confirmOff, setConfirmOff] = useState(false);
@@ -226,8 +372,8 @@ export function EncryptedCloudPanel({
   const afterSignIn = async () => {
     setStep({ kind: 'checking' });
     const found = await actions.check().catch(() => 'failed' as const);
-    if (found === 'exists') return setStep({ kind: 'unlock' });
-    if (found === 'none') return setStep({ kind: 'choose' });
+    const next = stepAfterCheck(found);
+    if (next) return setStep({ kind: next });
     setProblem(found === 'off' ? m.checkOff : m.signInFailed);
     setStep({ kind: 'explain' });
   };
@@ -265,7 +411,7 @@ export function EncryptedCloudPanel({
       }
       if (out.status === 'exists') {
         setProblem(m.exists);
-        return setStep({ kind: 'unlock' });
+        return setStep({ kind: 'joinChoice' });
       }
       setProblem(out.status === 'denied' ? m.confirmDenied : m.confirmExpired);
       setStep({ kind: 'choose' });
@@ -331,6 +477,44 @@ export function EncryptedCloudPanel({
     setStep({ kind: 'explain' });
   };
 
+  const startPair = async () => {
+    setProblem(null);
+    const signal = fresh();
+    setStep({ kind: 'pair', screen: { phase: 'waiting' } });
+    const run = await joinFlow(
+      actions,
+      m,
+      {
+        waiting: () => !signal.aborted && setStep({ kind: 'pair', screen: { phase: 'waiting' } }),
+        code: (codeA, again, submit) =>
+          !signal.aborted &&
+          setStep({
+            kind: 'pair',
+            screen: {
+              phase: 'code',
+              codeA,
+              again,
+              submit: (typed) => {
+                // Joining is not an attempt until it is six digits; the field's own button already waits for that.
+                setStep({ kind: 'pair', screen: { phase: 'receiving' } });
+                submit(typed);
+              },
+            },
+          }),
+        receiving: () => !signal.aborted && setStep({ kind: 'pair', screen: { phase: 'receiving' } }),
+      },
+      signal,
+    );
+    if (run.kind === 'aborted') return;
+    if (run.kind === 'closed') return setStep({ kind: 'joinChoice' });
+    if (run.kind === 'joined') {
+      // The cloud view turns on by itself; its first line is that this computer is set up.
+      setNote(run.end.notice);
+      return setStep({ kind: 'explain' });
+    }
+    setStep({ kind: 'pair', screen: { phase: 'end', end: run.end } });
+  };
+
   const cancel = () => {
     abort.current?.abort();
     setProblem(null);
@@ -343,6 +527,8 @@ export function EncryptedCloudPanel({
     const relock = view.status.state === 'unavailable' && view.status.reason === 'relock';
     // DSEcon Mentor can't open the records it keeps (Mentor docs/VAULT.md § 13): this computer can give them back.
     const reseal = view.status.state === 'unavailable' && view.status.reason === 'reseal';
+    // The sync status's own words, added to "can't approve" when this computer isn't syncing.
+    const syncProblem = view.status.state === 'unavailable' ? reasonText(resolveMessages(SYNC_MESSAGES, lang), view.status.reason) : null;
     return (
       <div className="space-y-4">
         <CloudStatus view={view} cloud={cloud} m={m} onSyncNow={actions.syncNow} />
@@ -359,8 +545,9 @@ export function EncryptedCloudPanel({
           <CodeCard title={m.signInTitle} body={m.signInBody} code={step.code} url={step.url} m={m} onOpen={(u) => void actions.open(u)} onCancel={cancel} />
         )}
         {problem && <Problem>{problem}</Problem>}
+        {note && <NoticeLine notice={note} />}
         {attention}
-        {!relock && !reseal && <CloudManage actions={actions} m={m} request={request} onTurnedOff={() => setStep({ kind: 'explain' })} />}
+        {!relock && !reseal && <CloudManage actions={actions} m={m} request={request} syncProblem={syncProblem} onTurnedOff={() => setStep({ kind: 'explain' })} />}
         <div className="border-t border-line pt-3">
           {!confirmOff ? (
             <Button variant="danger" size="sm" className="-ml-2" onClick={() => setConfirmOff(true)}>
@@ -378,7 +565,7 @@ export function EncryptedCloudPanel({
                     setBusy(true);
                     actions
                       .turnOff()
-                      .then(() => setConfirmOff(false), () => setProblem(m.turnOffFailed))
+                      .then(() => { setConfirmOff(false); setNote(null); }, () => setProblem(m.turnOffFailed))
                       .finally(() => setBusy(false));
                   }}
                 >
@@ -451,6 +638,27 @@ export function EncryptedCloudPanel({
       return (
         <CodeCard title={m.confirmTitle} body={m.confirmBody} code={step.code} url={step.url} m={m} onOpen={(u) => void actions.open(u)} onCancel={cancel} />
       );
+    case 'joinChoice':
+      return (
+        <JoinChoice
+          m={m}
+          problem={problem}
+          onApprove={() => void startPair()}
+          onPassword={() => { setProblem(null); setStep({ kind: 'unlock' }); }}
+          onCode={() => { setProblem(null); setStep({ kind: 'unlock', code: true }); }}
+          onBack={cancel}
+        />
+      );
+    case 'pair':
+      return (
+        <PairCard
+          m={m}
+          screen={step.screen}
+          onCancel={() => { abort.current?.abort(); setStep({ kind: 'joinChoice' }); }}
+          onAgain={() => void startPair()}
+          onPassword={() => { abort.current?.abort(); setStep({ kind: 'unlock' }); }}
+        />
+      );
     case 'unlock':
     case 'unlocking':
       return (
@@ -461,7 +669,8 @@ export function EncryptedCloudPanel({
           onUnlock={(p) => void unlock(p)}
           onCode={unlockByCode}
           onStartOver={() => setStep({ kind: 'startOver' })}
-          onBack={cancel}
+          onBack={() => setStep({ kind: 'joinChoice' })}
+          startWithCode={step.kind === 'unlock' && step.code === true}
         />
       );
     case 'startOver':

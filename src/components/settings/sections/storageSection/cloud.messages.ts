@@ -499,4 +499,111 @@ export const CLOUD_MESSAGES = defineMessages({
     zh: '這部電腦沒有保存還原金鑰所需的記錄。請使用另一部已設定的電腦，或重新開始。',
   },
   resealNotNeeded: { en: 'DSEcon Mentor can open the keys again. Nothing needed restoring.', zh: 'DSEcon Mentor 已能再次開啟金鑰，毋須還原。' },
+
+  // k-0864: adding a computer by approval (DESIGN § 6; esv1 § 11.4). N = the new computer, A = the one that approves.
+  startAgain: { en: 'Start again', zh: '重新開始' },
+  closeCard: { en: 'Close', zh: '關閉' },
+  joinChoiceTitle: { en: 'Your Encrypted cloud is already set up', zh: '你的加密雲端已經設定好' },
+  joinChoiceBody: { en: 'Choose how this computer gets the key:', zh: '請選擇這部電腦取得金鑰的方法：' },
+  joinOptionApprove: { en: "Use a computer that's already set up", zh: '用已設定好的電腦批准' },
+  joinOptionApproveBody: {
+    en: 'Approve this computer from another computer where Encrypted cloud is on. No password needed.',
+    zh: '在另一部已開啟加密雲端的電腦上批准這部電腦，不用輸入密碼。',
+  },
+  joinOptionPassword: { en: 'Type my cloud storage password', zh: '輸入雲端儲存密碼' },
+  joinOptionCode: { en: 'Use my backup code', zh: '使用備用復原碼' },
+  joinWaitingBody: {
+    en: 'On your other computer, open **Settings → Storage → Add a computer**. This request lasts 10 minutes.',
+    zh: '請在另一部電腦打開「**設定 → 儲存位置 → 加入電腦**」。這個請求在 10 分鐘內有效。',
+  },
+  joinWaitingStatus: { en: 'Waiting for your other computer…', zh: '正在等待另一部電腦…' },
+  joinCodeTitle: { en: 'Type this code on your other computer', zh: '在另一部電腦輸入這個號碼' },
+  joinCodeThen: { en: 'Then type the code your other computer shows you:', zh: '然後輸入另一部電腦顯示的號碼：' },
+  joinButton: { en: 'Join', zh: '加入' },
+  pairSmallPrint: {
+    en: 'Only type these codes on your own computers, in front of you. DSEcon Mentor never asks for them.',
+    zh: '只在你面前、屬於你的電腦輸入這些號碼。DSEcon Mentor 永遠不會向你索取。',
+  },
+  pairNeedsSix: { en: 'The code needs six digits.', zh: '號碼需要六位數字。' },
+  joinReceiving: { en: 'Receiving the key…', zh: '正在接收金鑰…' },
+  joinDone: {
+    en: 'This computer is set up. It can now open your papers in Encrypted cloud.',
+    zh: '這部電腦已設定好。現在可以開啟加密雲端內的試卷。',
+  },
+  joinWrongCode: {
+    en: "That code doesn't match, so nothing was received. Start again on both computers.",
+    zh: '號碼不相符，所以沒有接收任何資料。請在兩部電腦上重新開始。',
+  },
+  joinReplaced: {
+    en: "A newer request replaced this one. If you didn't start it, someone else may be signed in to your DSEcon Mentor account: sign out of devices you don't use on dseconmentor.com.",
+    zh: '較新的請求已取代這個請求。如果不是你發出的，可能有其他人登入了你的 DSEcon Mentor 帳戶：請在 dseconmentor.com 登出你不再使用的裝置。',
+  },
+  joinStopped: {
+    en: 'Your other computer stopped this request. Start again, or type your cloud storage password instead.',
+    zh: '另一部電腦已停止這個請求。請重新開始，或改為輸入雲端儲存密碼。',
+  },
+  pairExpired: { en: 'The request ran out of time (10 minutes).', zh: '請求已逾時（10 分鐘）。' },
+  joinRateLimited: {
+    en: 'Too many requests this hour. Try again later, or type your cloud storage password.',
+    zh: '本小時的請求太多。請稍後再試，或輸入雲端儲存密碼。',
+  },
+  joinFailed: {
+    en: 'Something went wrong receiving the key, so nothing was kept. Start again on both computers.',
+    zh: '接收金鑰時出錯，所以沒有保留任何資料。請在兩部電腦上重新開始。',
+  },
+  addComputer: { en: 'Add a computer', zh: '加入電腦' },
+  addWaitingBody: {
+    en: "On the new computer, sign in to DSEcon Mentor and choose **Use a computer that's already set up**. Its request appears here.",
+    zh: '在新電腦登入 DSEcon Mentor，然後選擇「**用已設定好的電腦批准**」。它的請求會在這裡出現。',
+  },
+  addWaitingStatus: { en: 'Waiting for a request…', zh: '正在等待請求…' },
+  addRequestTitle: { en: 'A computer asks to join', zh: '有電腦要求加入' },
+  addRequestUnnamed: { en: 'A computer', zh: '一部電腦' },
+  addRequestLine: {
+    en: (label: string, minutes: number | null) =>
+      minutes === null ? `${label}.` : minutes < 1 ? `${label}, signed in just now.` : `${label}, signed in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago.`,
+    zh: (label: string, minutes: number | null) => (minutes === null ? `${label}。` : minutes < 1 ? `${label}，剛剛登入。` : `${label}，${minutes} 分鐘前登入。`),
+  },
+  addCodeLabel: { en: 'Type the code shown on the new computer:', zh: '輸入新電腦上顯示的號碼：' },
+  addApprove: { en: 'Approve', zh: '批准' },
+  addNotMine: { en: 'Not mine', zh: '不是我的電腦' },
+  addWarning: {
+    en: 'Only approve a computer that is in front of you. It will be able to read every paper in your Encrypted cloud. DSEcon Mentor never asks for this code.',
+    zh: '只批准你面前的電腦。獲批准的電腦可以閱讀你加密雲端內的所有試卷。DSEcon Mentor 永遠不會向你索取這個號碼。',
+  },
+  addApprovedTitle: { en: 'Approved.', zh: '已批准。' },
+  addApprovedBody: { en: 'Now type this code on the new computer:', zh: '現在在新電腦輸入這個號碼：' },
+  addFinishing: { en: 'Waiting for the new computer to finish…', zh: '正在等待新電腦完成…' },
+  addNeedsSync: {
+    en: "This computer can't sync with Encrypted cloud right now, so it can't approve another computer.",
+    zh: '這部電腦目前未能與加密雲端同步，所以不能批准其他電腦。',
+  },
+  addBehind: { en: 'Type the new cloud storage password on this computer first.', zh: '請先在這部電腦輸入新的雲端儲存密碼。' },
+  addWrongCode: {
+    en: "That isn't the code on the new computer, so nothing was sent. If you typed it correctly, someone may be interfering: type your cloud storage password on the new computer instead.",
+    zh: '這不是新電腦上顯示的號碼，所以沒有傳送任何資料。如果你輸入無誤，可能有人干擾：請改為在新電腦輸入雲端儲存密碼。',
+  },
+  addDone: { en: "The new computer has joined. It's now in your computers list.", zh: '新電腦已加入，並已列在你的電腦列表。' },
+  addTaken: { en: 'Another of your computers already answered this request.', zh: '你的另一部電腦已回應這個請求。' },
+  addNotMineDone: {
+    en: "Request stopped. If you didn't start it, someone else may be signed in to your DSEcon Mentor account: sign out of devices you don't use on dseconmentor.com.",
+    zh: '請求已停止。如果不是你發出的，可能有其他人登入了你的 DSEcon Mentor 帳戶：請在 dseconmentor.com 登出你不再使用的裝置。',
+  },
+  addBadReveal: {
+    en: "This request couldn't be checked, so it was stopped. Start again on the new computer.",
+    zh: '無法核對這個請求，已停止。請在新電腦重新開始。',
+  },
+  addWrongVault: {
+    en: "This request is for a different Encrypted cloud, so it can't be approved here.",
+    zh: '這個請求屬於另一個加密雲端，不能在這裡批准。',
+  },
+  addReplaced: {
+    en: 'A newer request replaced this one. Start again on the new computer.',
+    zh: '較新的請求已取代這個請求。請在新電腦重新開始。',
+  },
+  addStopped: { en: 'The new computer stopped this request.', zh: '新電腦已停止這個請求。' },
+  addUnfinished: {
+    en: "The key was sent, but the new computer didn't finish joining. If it wasn't your computer, change the key now: choose “My cloud storage password may have leaked” below.",
+    zh: '金鑰已經送出，但新電腦未完成加入。如果那不是你的電腦，請立即更換金鑰：選擇下方的「我的雲端儲存密碼可能已外洩」。',
+  },
 });

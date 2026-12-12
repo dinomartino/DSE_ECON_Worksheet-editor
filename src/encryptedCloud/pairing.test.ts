@@ -143,6 +143,109 @@ describe('adding a computer by approval (k-0864)', () => {
     expect((await library(A)).sort()).toEqual([`live ${fromA.id} Paper from A`, `live ${onN.id} Paper made on N`].sort());
   });
 
+  describe('after the step 8 review', () => {
+    it('finding 1: once A sent the key, a new computer that never finishes leaves A saying so', async () => {
+      const { server, a, n } = await world();
+      // N opens the box but can't register (say, the network went): it forgets the key again.
+      n.api.registerDevice = async () => {
+        throw new Error('offline');
+      };
+      const { approved, joined, t } = run(a, n);
+      await expect(joined).rejects.toThrow('offline');
+      expect(await approved).toEqual({ status: 'unfinished' });
+      expect(await n.core.status()).toMatchObject({ unlocked: false, kept: false });
+      expect(await n.state.load()).toBeNull();
+      expect(server.pairingRow(await t.pairId)).toMatchObject({ status: 'cancelled', cancelReason: 'bad_message', holdsBox: false });
+    });
+
+    it('finding 2: a request for a device id the vault already has is refused by Mentor, and by A', async () => {
+      const { server, a, n } = await world();
+      const info = await n.api.getVault();
+      await expect(
+        n.api.pairStart({ pairId: 'ab'.repeat(16), vaultId: info.vaultId, generation: info.generation, deviceId: vault.created.deviceId, commitment: 'cd'.repeat(32) }),
+      ).rejects.toMatchObject({ code: 'device_exists' });
+      // A hostile Mentor shows A a request naming A's own id: A doesn't answer it.
+      server.pairing = { requestDeviceId: vault.created.deviceId };
+      const { approved, joined, abort } = run(a, n);
+      expect(await approved).toEqual({ status: 'bad_reveal' });
+      expect(server.log.some((l) => l.endsWith('/answer'))).toBe(false);
+      abort();
+      expect(await joined).toEqual({ status: 'cancelled' });
+    });
+
+    it('finding 3: an answer must come from the sign-in its device registered with', async () => {
+      const { server, a, n, join } = await world();
+      const b = join('B');
+      const bId = (await b.core.status()).deviceId!;
+      await b.api.registerDevice(bId, 'Computer B');
+      const t = teacher();
+      const ac = new AbortController();
+      const joined = joinByApproval(n, t.n, { intervalMs: 1, signal: ac.signal });
+      const pairId = await t.pairId;
+      const key = toBase64((await newPairKey()).publicKey);
+      await expect(a.api.pairAnswer(pairId, { key, deviceId: bId })).rejects.toMatchObject({ code: 'device_not_registered' });
+      expect(server.pairingRow(pairId)?.status).toBe('open');
+      ac.abort();
+      expect(await joined).toEqual({ status: 'cancelled' });
+    });
+
+    it('finding 3: a computer signed in again points its device at the new sign-in, then approves', async () => {
+      const { server, a, n } = await world();
+      const again = createVaultApi({ api: server.api, token: async () => 'token-A2', core: a.core, send: server.fetchFor('token-A2') });
+      const t = teacher();
+      const [approved, joined] = await Promise.all([approveComputer({ api: again, core: a.core }, t.a, { intervalMs: 1 }), joinByApproval(n, t.n, { intervalMs: 1 })]);
+      expect(approved).toEqual({ status: 'joined' });
+      expect(joined.status).toBe('joined');
+    });
+
+    it('finding 4: A accepts the latest index just before answering, so N starts from it', async () => {
+      const { a, n, join } = await world();
+      const b = join('B');
+      await b.api.registerDevice((await b.core.status()).deviceId!, 'Computer B');
+      const bSource = b.source();
+      const B = computer(new MemoryCloud(), 'B', undefined, () => bSource);
+      await B.store.save(paper('Made on B'));
+      await B.sync(); // revision 2; A last accepted revision 1
+      const aSource = a.source();
+      const t = teacher();
+      const [approved, joined] = await Promise.all([
+        approveComputer({ api: a.api, core: a.core, freshen: async () => void (await aSource.accepted()) }, t.a, { intervalMs: 1 }),
+        joinByApproval(n, t.n, { intervalMs: 1 }),
+      ]);
+      expect(approved).toEqual({ status: 'joined' });
+      expect(joined.status).toBe('joined');
+      expect((await n.state.load())?.state).toMatchObject({ revision: 2 });
+    });
+
+    it('finding 4: A that can’t accept the head doesn’t answer (needs_sync)', async () => {
+      const { server, a, n } = await world();
+      const t = teacher();
+      const ac = new AbortController();
+      const waiting = joinByApproval(n, t.n, { intervalMs: 1, signal: ac.signal });
+      await t.pairId;
+      const out = await approveComputer({ api: a.api, core: a.core, freshen: async () => Promise.reject(new Error('offline')) }, t.a, { intervalMs: 1 });
+      expect(out).toEqual({ status: 'needs_sync' });
+      expect(server.log.some((l) => l.endsWith('/answer'))).toBe(false);
+      ac.abort();
+      expect(await waiting).toEqual({ status: 'cancelled' });
+    });
+
+    it('finding 6: Start over mid-pairing ends it at once, wiped, and both sides say why', async () => {
+      const { server, a, n } = await world();
+      const t = teacher();
+      const options = { intervalMs: 1 };
+      const joined = joinByApproval(n, { ...t.n, codeN: (c) => (t.n.codeN(c, false), never()) }, options);
+      const approved = approveComputer({ api: a.api, core: a.core }, { ...t.a, codeA: () => never() }, options);
+      await t.codeAOnN;
+      server.approveAll = true;
+      const confirm = await a.api.confirmStart('delete');
+      await a.api.deleteVault(confirm.token, true);
+      expect(await joined).toEqual({ status: 'stopped', reason: 'stale' });
+      expect(await approved).toEqual({ status: 'stopped', reason: 'stale' });
+      expect(server.pairingRow(await t.pairId)).toEqual({ status: 'cancelled', cancelReason: 'stale', holdsBox: false, holdsKeys: false });
+    });
+  });
+
   describe('§ 4.4, attack by attack', () => {
     it('swapped key towards A (Mentor reveals a key of its own): A refuses it before any code, N is told', async () => {
       const { server, a, n } = await world();
@@ -212,7 +315,9 @@ describe('adding a computer by approval (k-0864)', () => {
       server.pairing = { box: oldBox };
       const second = run(a, n);
       expect(await second.joined).toEqual({ status: 'failed' });
-      expect(await second.approved).toEqual({ status: 'stopped', reason: 'bad_message' });
+      // A had sent its box, so it never says a plain "stopped" (review finding 1); Mentor's row says why.
+      expect(await second.approved).toEqual({ status: 'unfinished' });
+      expect(server.pairingRow(await second.t.pairId)).toMatchObject({ status: 'cancelled', cancelReason: 'bad_message', holdsBox: false });
       expect((await n.core.status()).unlocked).toBe(false);
       expect(await n.state.load()).toBeNull();
       // An old revealed key towards A fails its commitment (the pairId and device id are new).
@@ -259,7 +364,8 @@ describe('adding a computer by approval (k-0864)', () => {
       const { server, a, n } = await world();
       const { approved, joined, t } = run(a, n, teacher({ typeOnN: other }));
       expect(await joined).toEqual({ status: 'wrong_code' });
-      expect(await approved).toEqual({ status: 'stopped', reason: 'code_mismatch' });
+      // A had sent its box: "unfinished", never a plain "stopped" (review finding 1).
+      expect(await approved).toEqual({ status: 'unfinished' });
       expect((await n.core.status()).unlocked).toBe(false);
       expect(server.pairingRow(await t.pairId)).toEqual({ status: 'cancelled', cancelReason: 'code_mismatch', holdsBox: false, holdsKeys: false });
     });
@@ -297,7 +403,9 @@ describe('adding a computer by approval (k-0864)', () => {
       const late: JoinHooks = { ...t.n, codeN: async (codeA, again) => ((clock += 600_000), t.n.codeN(codeA, again)) };
       const [approved, joined] = await Promise.all([approveComputer({ api: a.api, core: a.core }, t.a, { intervalMs: 1 }), joinByApproval(n, late, { intervalMs: 1 })]);
       expect(joined).toEqual({ status: 'expired' });
-      expect(approved).toEqual({ status: 'stopped', reason: 'expired' });
+      // A had sent its box: "unfinished" (review finding 1); N told Mentor it ran out of time.
+      expect(approved).toEqual({ status: 'unfinished' });
+      expect(server.pairingRow(await t.pairId)).toMatchObject({ status: 'cancelled', cancelReason: 'expired', holdsBox: false });
       expect((await n.core.status()).unlocked).toBe(false);
     });
 
@@ -408,7 +516,7 @@ describe('adding a computer by approval (k-0864)', () => {
     });
 
     it('a crash mid-pairing: the keys were only in memory, a restarted core has no pairing, N kept nothing', async () => {
-      const { a, n } = await world();
+      const { server, a, n } = await world();
       const t = teacher();
       const ac = new AbortController();
       const options = { intervalMs: 1, signal: ac.signal };
@@ -426,7 +534,9 @@ describe('adding a computer by approval (k-0864)', () => {
       await expect(restartedA.pairApprove({ pairId, code: await t.codeAOnN })).rejects.toMatchObject({ code: 'pair_no_session' });
       ac.abort();
       expect(await joined).toEqual({ status: 'cancelled' });
-      expect(await approved).toEqual({ status: 'cancelled' });
+      // A had sent its box before the "crash": "unfinished" (review finding 1).
+      expect(await approved).toEqual({ status: 'unfinished' });
+      expect(server.pairingRow(pairId)).toMatchObject({ status: 'cancelled', cancelReason: 'cancelled', holdsBox: false });
     });
 
     it('a script in the page guessing on A: one attempt, then the right code is no use', async () => {

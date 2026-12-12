@@ -6,7 +6,7 @@ import type { Meter, MeterWarning, Rating } from '@/encryptedCloud/strength';
 import type { Messages } from '@/i18n/catalogue';
 import type { CLOUD_MESSAGES } from './cloud.messages';
 import type { CloudActions } from './cloudActions';
-import type { Notice } from './cloudFlows';
+import { shownPairCode, typedPairCode, type Notice } from './cloudFlows';
 
 /**
  * The shared pieces of Settings → Storage → Encrypted cloud (k-0857, k-0858): the card styles, the
@@ -265,3 +265,56 @@ export function NoticeLine({ notice }: { notice: Notice }) {
   );
 }
 
+
+/** Text with `**bold**` parts (the names of buttons and menus inside an instruction). */
+export function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split('**').map((part, i) =>
+        i % 2 === 1 ? (
+          <strong key={i} className="font-semibold text-ink">
+            {part}
+          </strong>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/** A pairing code (esv1 § 11.4) shown big, in monospace, as `418 027`; read out digit by digit. */
+export function BigCode({ code }: { code: string }) {
+  return (
+    <p className="break-all font-mono text-[28px] font-semibold leading-tight tracking-[0.14em] text-ink" aria-label={code.split('').join(' ')}>
+      {shownPairCode(code)}
+    </p>
+  );
+}
+
+/**
+ * The six-digit field for a pairing code: numeric keypad, one-time-code hint, digits only (spaces ignored,
+ * full-width digits turned ordinary), at most six. Enter submits through the surrounding form.
+ */
+export function PairCodeField({ label, value, onChange, autoFocus }: { label: string; value: string; onChange(value: string): void; autoFocus?: boolean }) {
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-[12px] font-medium text-ink">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={shownPairCode(value)}
+        onChange={(event) => onChange(typedPairCode(event.target.value))}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        autoFocus={autoFocus}
+        className={`${INPUT} max-w-[220px] font-mono text-[16px] tracking-[0.14em] pointer-coarse:h-11`}
+      />
+    </div>
+  );
+}

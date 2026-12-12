@@ -7,7 +7,10 @@ import { UiLanguageOverride } from '@/i18n/language';
 import { CLOUD_MESSAGES } from './cloud.messages';
 import type { SyncView } from '@/sync/syncView';
 import type { PendingCode } from '@/encryptedCloud/manage';
-import { changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
+import type { ApproveOutcome, JoinOutcome } from '@/encryptedCloud/pairing';
+import type { PairRequestView } from '@/encryptedCloud/api';
+import { AddComputerCard, type AddScreen } from './CloudManage';
+import { approveEnd, approveFlow, joinEnd, joinFlow, shownPairCode, stepAfterCheck, typedPairCode, changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
 import { EncryptedCloudPanel, StrengthMeter, type CloudActions, type CloudStep } from './EncryptedCloudPanel';
 import { RecoverySheet } from './RecoverySheet';
 
@@ -39,6 +42,8 @@ const actions: CloudActions = {
   checkRemember: never,
   skipRemember: never,
   reseal: never,
+  joinByApproval: never,
+  approveComputer: never,
 };
 const OFF: CloudView = { on: false, papers: null, computers: null, refusal: null };
 const ON: CloudView = { on: true, papers: 12, computers: 2, refusal: null };
@@ -319,5 +324,274 @@ describe('EncryptedCloudPanel', () => {
     const aborted = new AbortController();
     aborted.abort();
     expect(await startOverFlow(via('cancelled'), en, true, () => {}, aborted.signal)).toBe('aborted');
+  });
+
+  // ── Adding a computer by approval (k-0864, DESIGN § 6) ─────────────────────────────────
+  describe('adding a computer by approval', () => {
+    it('the code field: digits only, full-width digits turned ordinary, spaces ignored, at most six', () => {
+      expect(typedPairCode('418 027')).toBe('418027');
+      expect(typedPairCode('４１８０２７')).toBe('418027');
+      expect(typedPairCode(' 4-1 8abc0\t2 7 99')).toBe('418027');
+      expect(typedPairCode('12')).toBe('12');
+      expect(typedPairCode('')).toBe('');
+      expect(shownPairCode('418027')).toBe('418 027');
+      expect(shownPairCode('4180')).toBe('4180');
+    });
+
+    it('after sign-in, a vault that exists goes to N1, not the password field', () => {
+      expect(stepAfterCheck('exists')).toBe('joinChoice');
+      expect(stepAfterCheck('none')).toBe('choose');
+      expect(stepAfterCheck('failed')).toBeNull();
+    });
+
+    it('N1: the approval option first and primary, the password option, the backup-code link, Cancel', () => {
+      const markup = panel({ kind: 'joinChoice' });
+      const words = text(markup);
+      expect(words).toContain(en.joinChoiceTitle);
+      expect(words).toContain('Your Encrypted cloud is already set up');
+      expect(words).toContain('Choose how this computer gets the key:');
+      expect(words).toContain("Use a computer that's already set up");
+      expect(words).toContain('Approve this computer from another computer where Encrypted cloud is on. No password needed.');
+      expect(markup.indexOf(en.joinOptionApprove.replace("'", '&#x27;'))).toBeLessThan(markup.indexOf(en.joinOptionPassword));
+      expect(words).toContain('Type my cloud storage password');
+      expect(words).toContain('Use my backup code');
+      expect(words).toContain('Cancel');
+      const zhWords = text(panel({ kind: 'joinChoice' }, {}, 'zh-HK'));
+      expect(zhWords).toContain('你的加密雲端已經設定好');
+      expect(zhWords).toContain('用已設定好的電腦批准');
+      expect(zhWords).toContain('使用備用復原碼');
+    });
+
+    it('unlock with the backup code chosen already shows the code field', () => {
+      expect(panel({ kind: 'unlock', code: true })).toContain(en.codeHint);
+      expect(panel({ kind: 'unlock' })).not.toContain(en.codeHint);
+    });
+
+    it('N2, N3, N4: waiting words with the menu path bold, code A big with Join disabled, receiving', () => {
+      const waiting = panel({ kind: 'pair', screen: { phase: 'waiting' } });
+      expect(waiting).toContain('<strong');
+      expect(waiting.replace(/<[^>]+>/g, '')).toContain('On your other computer, open Settings → Storage → Add a computer. This request lasts 10 minutes.');
+      const code = panel({ kind: 'pair', screen: { phase: 'code', codeA: '418027', again: false, submit: () => {} } });
+      expect(text(code)).toContain('Type this code on your other computer');
+      expect(text(code)).toContain('418 027');
+      expect(text(code)).toContain('Then type the code your other computer shows you:');
+      expect(text(code)).toContain('DSEcon Mentor never asks for them.');
+      expect(code).toMatch(/inputMode="numeric"|inputmode="numeric"/i);
+      expect(code).toMatch(/autoComplete="one-time-code"|autocomplete="one-time-code"/i);
+      expect(code).toMatch(/<button[^>]*disabled=""[^>]*>Join<\/button>/);
+      expect(text(code)).not.toContain(en.pairNeedsSix);
+      expect(text(panel({ kind: 'pair', screen: { phase: 'code', codeA: '418027', again: true, submit: () => {} } }))).toContain('The code needs six digits.');
+      expect(text(panel({ kind: 'pair', screen: { phase: 'receiving' } }))).toContain('Receiving the key…');
+      const zhCode = text(panel({ kind: 'pair', screen: { phase: 'code', codeA: '418027', again: false, submit: () => {} } }, {}, 'zh-HK'));
+      expect(zhCode).toContain('在另一部電腦輸入這個號碼');
+      expect(zhCode).toContain('418 027');
+      expect(zhCode).toContain('加入');
+    });
+
+    it('a pairing that ended shows its notice with Start again only where it makes sense', () => {
+      const wrong = joinEnd({ status: 'wrong_code' }, en)!;
+      const markup = panel({ kind: 'pair', screen: { phase: 'end', end: wrong } });
+      expect(text(markup)).toContain("That code doesn't match, so nothing was received.");
+      expect(text(markup)).toContain('Start again');
+      expect(text(markup)).toContain('Type my cloud storage password');
+      const replaced = panel({ kind: 'pair', screen: { phase: 'end', end: joinEnd({ status: 'replaced' }, en)! } });
+      expect(text(replaced)).not.toContain('Start again');
+    });
+
+    it('on: the one-time "this computer is set up" line is not lost, and Add a computer sits under the list', () => {
+      const markup = text(panel({ kind: 'explain' }, { cloud: ON }));
+      expect(markup).toContain('Add a computer');
+    });
+
+    const NEW_ENDS: [JoinOutcome, string, string, boolean | null][] = [
+      [{ status: 'joined', vaultId: 'v', deviceId: 'd' }, 'This computer is set up. It can now open your papers in Encrypted cloud.', '這部電腦已設定好。現在可以開啟加密雲端內的試卷。', false],
+      [{ status: 'no_vault' }, en.noVault, zh.noVault, false],
+      [{ status: 'rate_limited', retryAfterSeconds: 60 }, 'Too many requests this hour. Try again later, or type your cloud storage password.', '本小時的請求太多。請稍後再試，或輸入雲端儲存密碼。', false],
+      [{ status: 'wrong_code' }, "That code doesn't match, so nothing was received. Start again on both computers.", '號碼不相符，所以沒有接收任何資料。請在兩部電腦上重新開始。', true],
+      [{ status: 'failed' }, 'Something went wrong receiving the key, so nothing was kept. Start again on both computers.', '接收金鑰時出錯，所以沒有保留任何資料。請在兩部電腦上重新開始。', true],
+      [{ status: 'replaced' }, "A newer request replaced this one. If you didn't start it, someone else may be signed in to your DSEcon Mentor account: sign out of devices you don't use on dseconmentor.com.", '較新的請求已取代這個請求。如果不是你發出的，可能有其他人登入了你的 DSEcon Mentor 帳戶：請在 dseconmentor.com 登出你不再使用的裝置。', false],
+      [{ status: 'stopped', reason: 'not_mine' }, 'Your other computer stopped this request. Start again, or type your cloud storage password instead.', '另一部電腦已停止這個請求。請重新開始，或改為輸入雲端儲存密碼。', true],
+      [{ status: 'stopped', reason: null }, 'Your other computer stopped this request. Start again, or type your cloud storage password instead.', '另一部電腦已停止這個請求。請重新開始，或改為輸入雲端儲存密碼。', true],
+      [{ status: 'stopped', reason: 'expired' }, 'The request ran out of time (10 minutes).', '請求已逾時（10 分鐘）。', true],
+      [{ status: 'expired' }, 'The request ran out of time (10 minutes).', '請求已逾時（10 分鐘）。', true],
+      [{ status: 'stopped', reason: 'stale' }, 'Something went wrong receiving the key, so nothing was kept. Start again on both computers.', '接收金鑰時出錯，所以沒有保留任何資料。請在兩部電腦上重新開始。', true],
+      [{ status: 'cancelled' }, '', '', null],
+    ];
+    it.each(NEW_ENDS)('N ends: %j', (out, enText, zhText, again) => {
+      const a = joinEnd(out, en);
+      const b = joinEnd(out, zh);
+      if (again === null) {
+        expect(a).toBeNull();
+        expect(b).toBeNull();
+        return;
+      }
+      expect(a?.notice.text).toBe(enText);
+      expect(b?.notice.text).toBe(zhText);
+      expect(a?.again).toBe(again);
+      expect(a?.notice.tone).toBe(out.status === 'joined' ? 'ok' : 'problem');
+    });
+
+    const APPROVE_ENDS: [ApproveOutcome, string, string, boolean | null][] = [
+      [{ status: 'joined' }, "The new computer has joined. It's now in your computers list.", '新電腦已加入，並已列在你的電腦列表。', false],
+      [{ status: 'needs_sync' }, "This computer can't sync with Encrypted cloud right now, so it can't approve another computer.", '這部電腦目前未能與加密雲端同步，所以不能批准其他電腦。', false],
+      [{ status: 'behind' }, 'Type the new cloud storage password on this computer first.', '請先在這部電腦輸入新的雲端儲存密碼。', false],
+      [{ status: 'wrong_vault' }, "This request is for a different Encrypted cloud, so it can't be approved here.", '這個請求屬於另一個加密雲端，不能在這裡批准。', false],
+      [{ status: 'taken' }, 'Another of your computers already answered this request.', '你的另一部電腦已回應這個請求。', false],
+      [{ status: 'not_mine' }, "Request stopped. If you didn't start it, someone else may be signed in to your DSEcon Mentor account: sign out of devices you don't use on dseconmentor.com.", '請求已停止。如果不是你發出的，可能有其他人登入了你的 DSEcon Mentor 帳戶：請在 dseconmentor.com 登出你不再使用的裝置。', false],
+      [{ status: 'bad_reveal' }, "This request couldn't be checked, so it was stopped. Start again on the new computer.", '無法核對這個請求，已停止。請在新電腦重新開始。', true],
+      [{ status: 'wrong_code' }, "That isn't the code on the new computer, so nothing was sent. If you typed it correctly, someone may be interfering: type your cloud storage password on the new computer instead.", '這不是新電腦上顯示的號碼，所以沒有傳送任何資料。如果你輸入無誤，可能有人干擾：請改為在新電腦輸入雲端儲存密碼。', true],
+      [{ status: 'expired' }, 'The request ran out of time (10 minutes).', '請求已逾時（10 分鐘）。', true],
+      [{ status: 'stopped', reason: 'expired' }, 'The request ran out of time (10 minutes).', '請求已逾時（10 分鐘）。', true],
+      [{ status: 'stopped', reason: 'cancelled' }, 'The new computer stopped this request.', '新電腦已停止這個請求。', true],
+      [{ status: 'replaced' }, 'A newer request replaced this one. Start again on the new computer.', '較新的請求已取代這個請求。請在新電腦重新開始。', true],
+      [{ status: 'stopped', reason: 'stale' }, "This request couldn't be checked, so it was stopped. Start again on the new computer.", '無法核對這個請求，已停止。請在新電腦重新開始。', true],
+      [{ status: 'unfinished' }, "The key was sent, but the new computer didn't finish joining. If it wasn't your computer, change the key now: choose “My cloud storage password may have leaked” below.", '金鑰已經送出，但新電腦未完成加入。如果那不是你的電腦，請立即更換金鑰：選擇下方的「我的雲端儲存密碼可能已外洩」。', false],
+      [{ status: 'cancelled' }, '', '', null],
+    ];
+    it.each(APPROVE_ENDS)('A ends: %j', (out, enText, zhText, again) => {
+      const a = approveEnd(out, en);
+      const b = approveEnd(out, zh);
+      if (again === null) {
+        expect(a).toBeNull();
+        expect(b).toBeNull();
+        return;
+      }
+      expect(a?.notice.text).toBe(enText);
+      expect(b?.notice.text).toBe(zhText);
+      expect(a?.again).toBe(again);
+      expect(a?.notice.tone).toBe(out.status === 'joined' ? 'ok' : 'problem');
+    });
+
+    it("A5 adds the sync problem's own words when the panel has them", () => {
+      expect(approveEnd({ status: 'needs_sync' }, en, 'Signed out.')?.notice.text).toBe(`${en.addNeedsSync} Signed out.`);
+    });
+
+    const REQUEST: PairRequestView = {
+      pairId: 'p',
+      vaultId: 'v',
+      generation: 1,
+      deviceId: 'd',
+      commitment: 'c',
+      status: 'open',
+      requester: { platform: 'mac', label: 'Econ Studio on Mac', appVersion: null, signedInAt: new Date(Date.UTC(2026, 11, 12, 10, 0, 0)).toISOString() },
+      requestedAt: '',
+      expiresAt: '',
+    };
+    const NOW = Date.UTC(2026, 11, 12, 10, 3, 30);
+    const card = (screen: AddScreen, lang: 'en' | 'zh-HK' = 'en') =>
+      html(<AddComputerCard screen={screen} m={lang === 'en' ? en : zh} now={NOW} onCancel={() => {}} onAgain={() => {}} />, lang);
+
+    it('A2, A3, A4: waiting, the request with its warning, Approve waits for six digits, code N big', () => {
+      expect(text(card({ phase: 'waiting' }))).toContain('Waiting for a request…');
+      expect(card({ phase: 'waiting' })).toContain('<strong');
+      const request = card({ phase: 'request', request: REQUEST, again: false, answer: () => {} });
+      expect(text(request)).toContain('A computer asks to join');
+      expect(text(request)).toContain('Econ Studio on Mac, signed in 3 minutes ago.');
+      expect(text(request)).toContain('Type the code shown on the new computer:');
+      expect(text(request)).toContain('It will be able to read every paper in your Encrypted cloud.');
+      expect(text(request)).toContain('Not mine');
+      expect(request).toMatch(/<button[^>]*disabled=""[^>]*>Approve<\/button>/);
+      expect(request).not.toMatch(/<button[^>]*disabled=""[^>]*>Not mine<\/button>/);
+      expect(text(card({ phase: 'request', request: REQUEST, again: false, answer: () => {} }, 'zh-HK'))).toContain('Econ Studio on Mac，3 分鐘前登入。');
+      const approved = text(card({ phase: 'approved', codeN: '905316' }));
+      expect(approved).toContain('Approved. Now type this code on the new computer:');
+      expect(approved).toContain('905 316');
+      expect(approved).toContain('Waiting for the new computer to finish…');
+      expect(text(card({ phase: 'approved', codeN: '905316' }, 'zh-HK'))).toContain('正在等待新電腦完成…');
+    });
+
+    it('a request with no name or time still reads', () => {
+      const bare = { ...REQUEST, requester: { ...REQUEST.requester, label: null, signedInAt: null } };
+      expect(text(card({ phase: 'request', request: bare, again: false, answer: () => {} }))).toContain('A computer.');
+    });
+
+    it('an A end offers Start again only when it makes sense, and Close', () => {
+      const again = text(card({ phase: 'end', end: approveEnd({ status: 'wrong_code' }, en)! }));
+      expect(again).toContain('Start again');
+      expect(again).toContain('Close');
+      expect(text(card({ phase: 'end', end: approveEnd({ status: 'taken' }, en)! }))).not.toContain('Start again');
+    });
+
+    it('N happy path: waiting, then code A, then Join, then receiving, then joined', async () => {
+      const seen: string[] = [];
+      const run = await joinFlow(
+        fake({
+          joinByApproval: async (hooks) => {
+            hooks.onWaiting?.('p');
+            const typed = await hooks.codeN('418027', false);
+            seen.push(`typed ${typed}`);
+            hooks.onReceiving?.();
+            return { status: 'joined', vaultId: 'v', deviceId: 'd' };
+          },
+        }),
+        en,
+        {
+          waiting: () => seen.push('waiting'),
+          code: (codeA, again, submit) => {
+            seen.push(`code ${codeA} ${again}`);
+            submit('905316');
+          },
+          receiving: () => seen.push('receiving'),
+        },
+        signal,
+      );
+      expect(seen).toEqual(['waiting', 'code 418027 false', 'typed 905316', 'receiving']);
+      expect(run).toEqual({ kind: 'joined', end: { notice: { tone: 'ok', text: en.joinDone }, again: false } });
+    });
+
+    it('N: closed by the teacher, a throw (N11) and an abort', async () => {
+      const screen = { waiting: () => {}, code: () => {}, receiving: () => {} };
+      expect(await joinFlow(fake({ joinByApproval: async () => ({ status: 'cancelled' }) }), en, screen, signal)).toEqual({ kind: 'closed' });
+      const thrown = await joinFlow(fake({ joinByApproval: async () => Promise.reject(new Error('x')) }), en, screen, signal);
+      expect(thrown).toEqual({ kind: 'ended', end: { notice: { tone: 'problem', text: en.joinFailed }, again: true } });
+      const gone = new AbortController();
+      gone.abort();
+      expect(await joinFlow(fake({ joinByApproval: async () => ({ status: 'cancelled' }) }), en, screen, gone.signal)).toEqual({ kind: 'aborted' });
+    });
+
+    it('A happy path, and Not mine resolves the pending code with not_mine', async () => {
+      const seen: string[] = [];
+      const run = await approveFlow(
+        fake({
+          approveComputer: async (hooks) => {
+            hooks.onWaiting?.();
+            hooks.onRequest?.(REQUEST);
+            const typed = await hooks.codeA(REQUEST, false);
+            seen.push(`answer ${typed}`);
+            if (typed === 'not_mine') return { status: 'not_mine' };
+            hooks.onCodeN?.('905316');
+            return { status: 'joined' };
+          },
+        }),
+        en,
+        {
+          waiting: () => seen.push('waiting'),
+          request: (request, again, answer) => {
+            seen.push(`request ${request.requester.label} ${again}`);
+            answer('not_mine');
+          },
+          codeN: (code) => seen.push(`codeN ${code}`),
+        },
+        signal,
+      );
+      expect(seen).toEqual(['waiting', 'request Econ Studio on Mac false', 'answer not_mine']);
+      expect(run).toEqual({ kind: 'ended', end: { notice: { tone: 'problem', text: en.addNotMineDone }, again: false } });
+
+      const typedRun = await approveFlow(
+        fake({
+          approveComputer: async (hooks) => {
+            const typed = await hooks.codeA(REQUEST, false);
+            if (typed !== '418027') return { status: 'wrong_code' };
+            hooks.onCodeN?.('905316');
+            return { status: 'joined' };
+          },
+        }),
+        en,
+        { waiting: () => {}, request: (_r, _a, answer) => answer('418027'), codeN: (code) => seen.push(`codeN ${code}`) },
+        signal,
+      );
+      expect(seen.at(-1)).toBe('codeN 905316');
+      expect(typedRun).toMatchObject({ kind: 'joined', end: { notice: { text: en.addDone } } });
+    });
   });
 });
