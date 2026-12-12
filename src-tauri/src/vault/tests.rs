@@ -15,6 +15,7 @@ use super::kdf::{self, Kind};
 use super::object::{self, DkWrap};
 use super::padme::padme;
 use super::password::{self, KdfSettings, NewPasswordRule, PasswordWrapParams};
+use super::pair;
 use super::{Key32, VaultError, VaultKeys};
 
 fn load(name: &str) -> Value {
@@ -491,4 +492,255 @@ fn index_walk_scenarios() {
         objects.insert(name.clone(), b);
     }
     assert!(run_scenarios(&c, &d["scenarios"], &objects, None) >= 11);
+}
+
+// ------------------------------------------------------------------ pairing (§ 11.4, k-0864)
+
+/// `ring` draws a private key from 32 random bytes; this hands it the vector's bytes. Its
+/// `test` module is deprecated as an internal API, so it is used here only, never in the app.
+#[allow(deprecated)]
+fn fixed(bytes: &[u8]) -> ring::test::rand::FixedSliceRandom<'_> {
+    ring::test::rand::FixedSliceRandom { bytes }
+}
+
+fn at(step: &Value) -> std::time::Duration {
+    std::time::Duration::from_secs(step.get("at").map_or(0, u))
+}
+
+fn pair_anchor(e: &Value) -> Option<pair::Anchor> {
+    (!e["anchor"].is_null()).then(|| pair::Anchor { revision: u(&e["anchor"]["revision"]), sha256: hex_n(&e["anchor"]["sha256Hex"]) })
+}
+
+fn pair_record(e: &Value) -> Option<Vec<u8>> {
+    (!e["passwordRecordHex"].is_null()).then(|| hex(&e["passwordRecordHex"]))
+}
+
+fn or<'a>(step: &'a Value, e: &'a Value, key: &str) -> &'a Value {
+    step.get(key).unwrap_or(&e[key])
+}
+
+fn check_step<T>(what: &str, got: Result<T, VaultError>, want: &str, on_ok: impl FnOnce(T)) {
+    match got {
+        Ok(v) => {
+            assert_eq!(want, "ok", "{what}: expected {want}, got ok");
+            on_ok(v);
+        }
+        Err(err) => assert_eq!(err.code(), want, "{what}"),
+    }
+}
+
+fn run_approver(c: &Common, run: &Value, e: &Value) -> usize {
+    let name = s(&run["name"]);
+    let g = run.get("heldGeneration").map_or(u(&e["generation"]), u) as u32;
+    let vk = c.vk(g);
+    let mut a = pair::PairApprover::new(c.vault, g, hex_n(&e["approverDeviceIdHex"]));
+    let anchor = pair_anchor(e);
+    let record = pair_record(e);
+    let mut n = 0;
+    for (i, st) in run["steps"].as_array().unwrap().iter().enumerate() {
+        let call = s(&st["call"]);
+        let what = format!("approver {name} step {i} {call}");
+        let want = s(&st["expect"]);
+        match call {
+            "answer" => {
+                let (pid, vid, nid, cm) = (hex(or(st, e, "pairIdHex")), st.get("vaultIdHex").map_or(c.vault.to_vec(), hex), hex(or(st, e, "newDeviceIdHex")), hex(or(st, e, "commitmentHex")));
+                let req = pair::Request { pair_id: &pid, vault_id: &vid, generation: st.get("generation").map_or(u(&e["generation"]), u) as u32, new_device_id: &nid, commitment: &cm };
+                let rand = hex(&e["approverRandomHex"]);
+                check_step(&what, a.answer_with(&req, &fixed(&rand)), want, |ya| assert_eq!(to_hex(&ya), s(&e["approverPublicHex"]), "{what}"));
+            }
+            "openReveal" => {
+                let got = a.open_reveal(&hex(or(st, e, "newPublicHex")), at(st));
+                check_step(&what, got, want, |()| {
+                    let code_a = a.code_a().map(|c| pair::code_str(&c));
+                    assert_eq!(code_a.as_deref(), Some(s(st.get("expectCodeA").unwrap_or(&e["codeA"]))), "{what}");
+                });
+            }
+            "approve" => {
+                let iv: [u8; 12] = hex_n(&e["boxIvHex"]);
+                let got = a.approve_with(s(st.get("code").unwrap_or(&e["codeA"])), at(st), &vk, anchor.as_ref(), record.as_deref(), &iv);
+                check_step(&what, got, want, |(sealed, code_n)| {
+                    assert_eq!(to_hex(&sealed), s(&e["boxHex"]), "{what}");
+                    assert_eq!(pair::code_str(&code_n), s(&e["codeN"]), "{what}");
+                });
+            }
+            other => panic!("{what}: unknown call {other}"),
+        }
+        n += 1;
+    }
+    n
+}
+
+fn run_new(c: &Common, run: &Value, e: &Value) -> usize {
+    let name = s(&run["name"]);
+    let gen = u(&e["generation"]) as u32;
+    let rand = hex(&e["newRandomHex"]);
+    let mut p = pair::PairNew::begin_with(c.vault, gen, hex_n(&e["pairIdHex"]), hex_n(&e["newDeviceIdHex"]), &fixed(&rand)).unwrap();
+    assert_eq!(to_hex(&p.yn), s(&e["newPublicHex"]), "{name}");
+    assert_eq!(to_hex(&p.commitment), s(&e["commitmentHex"]), "{name}");
+    let mut n = 0;
+    for (i, st) in run["steps"].as_array().unwrap().iter().enumerate() {
+        let call = s(&st["call"]);
+        let what = format!("new {name} step {i} {call}");
+        let want = s(&st["expect"]);
+        match call {
+            "reveal" => {
+                let got = p.reveal(&hex(or(st, e, "approverPublicHex")), &hex(or(st, e, "approverDeviceIdHex")), at(st));
+                let ok = got.is_ok();
+                check_step(&what, got, want, |code_a| {
+                    let expect = st.get("expectCodeA").unwrap_or(&e["codeA"]);
+                    assert_eq!(pair::code_str(&code_a), s(expect), "{what}");
+                });
+                if ok && st.get("approverPublicHex").is_none() {
+                    let (th, z) = p.transcript_and_z().unwrap();
+                    assert_eq!(to_hex(&th), s(&e["transcriptHex"]), "{what}");
+                    assert_eq!(to_hex(&z), s(&e["zHex"]), "{what}");
+                }
+            }
+            "checkCode" => check_step(&what, p.check_code(s(st.get("code").unwrap_or(&e["codeN"])), at(st)), want, |()| ()),
+            "receive" => {
+                let got = p.receive(&hex(or(st, e, "boxHex")), at(st));
+                check_step(&what, got, want, |b| {
+                    assert_eq!(b.vk.as_bytes(), c.vk(gen).as_bytes(), "{what}");
+                    assert_eq!(b.anchor, pair_anchor(e), "{what}");
+                    assert_eq!(b.record, pair_record(e), "{what}");
+                    assert_eq!(b.vault_id, c.vault, "{what}");
+                    assert_eq!(b.generation, gen, "{what}");
+                });
+            }
+            other => panic!("{what}: unknown call {other}"),
+        }
+        n += 1;
+    }
+    n
+}
+
+/// pairing.json (spec § 10, amended 2026-12-12 for § 11.4).
+#[test]
+fn pairing() {
+    let d = load("pairing.json");
+    let c = common(&d);
+    let exs: BTreeMap<&str, &Value> = d["exchanges"].as_array().unwrap().iter().map(|e| (s(&e["name"]), e)).collect();
+    let mut count = 0;
+    for e in exs.values() {
+        let name = s(&e["name"]);
+        let gen = u(&e["generation"]) as u32;
+        let (yn, ya) = (hex_n::<65>(&e["newPublicHex"]), hex_n::<65>(&e["approverPublicHex"]));
+        let (pid, nid, aid) = (hex_n(&e["pairIdHex"]), hex_n(&e["newDeviceIdHex"]), hex_n(&e["approverDeviceIdHex"]));
+        let cm = pair::commitment(&c.vault, gen, &pid, &nid, &yn);
+        assert_eq!(to_hex(&cm), s(&e["commitmentHex"]), "{name}");
+        let th = pair::transcript(&c.vault, gen, &pid, &nid, &cm, &ya, &aid, &yn);
+        assert_eq!(to_hex(&th), s(&e["transcriptHex"]), "{name}");
+        // Z both ways, from the drawn bytes.
+        for (rand, peer) in [(&e["newRandomHex"], &ya), (&e["approverRandomHex"], &yn)] {
+            let r = hex(rand);
+            let key = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &fixed(&r)).unwrap();
+            let z = pair::agree(key, peer).unwrap();
+            assert_eq!(to_hex(z.as_bytes()), s(&e["zHex"]), "{name}");
+        }
+        let z = Key32(hex_n(&e["zHex"]));
+        let (ca, cn) = pair::codes(&z, &th);
+        assert_eq!((pair::code_str(&ca).as_str(), pair::code_str(&cn).as_str()), (s(&e["codeA"]), s(&e["codeN"])), "{name}");
+        let sb = kdf::kdf(z.as_bytes(), kdf::label::PAIR_CODE, &th);
+        assert_eq!(to_hex(&sb.as_bytes()[..]), s(&e["codeBytesHex"]), "{name}");
+        let bundle = pair::build_bundle(&c.vault, gen, &c.vk(gen), pair_anchor(e).as_ref(), pair_record(e).as_deref());
+        assert_eq!(to_hex(&bundle), s(&e["bundleHex"]), "{name}");
+        let sealed = pair::seal_box(&z, &th, &bundle, &hex_n(&e["boxIvHex"]));
+        assert_eq!(to_hex(&sealed), s(&e["boxHex"]), "{name}");
+        assert_eq!(sealed.len(), pair::BOX_LEN);
+        count += 1;
+    }
+    for run in d["approverRuns"].as_array().unwrap() {
+        count += run_approver(&c, run, exs[s(&run["exchange"])]);
+    }
+    for run in d["newRuns"].as_array().unwrap() {
+        count += run_new(&c, run, exs[s(&run["exchange"])]);
+    }
+    for v in d["scalars"].as_array().unwrap() {
+        // ring redraws up to 100 times; fixed bytes that are out of range never pass.
+        let r = hex(&v["randomHex"]);
+        let got = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &fixed(&r));
+        assert_eq!(got.is_err(), s(&v["result"]) == "drawAgain", "scalar {}", s(&v["randomHex"]));
+        count += 1;
+    }
+    for v in d["publicKeys"].as_array().unwrap() {
+        let r = hex(&v["scalarHex"]);
+        let key = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &fixed(&r)).unwrap();
+        assert_eq!(to_hex(key.compute_public_key().unwrap().as_ref()), s(&v["publicHex"]));
+        count += 1;
+    }
+    for v in d["codes"].as_array().unwrap() {
+        let input = s(&v["input"]);
+        match v.get("expectError") {
+            Some(want) => expect_err(input, pair::read_code(input), want),
+            None => assert_eq!(pair::code_str(&pair::read_code(input).unwrap()), s(&v["result"]), "{input:?}"),
+        }
+        count += 1;
+    }
+    let ix = load("index.json");
+    count += run_scenarios(&c, &d["anchorScenarios"], &index_objects(&ix), Some(1));
+    assert!(count >= 4 + 18 + 42 + 6 + 3 + 10 + 7, "{count}");
+}
+
+/// Wycheproof's P-256 ECDH tests with uncompressed points (vendored unchanged, § 10): `valid`
+/// gives its shared secret, `invalid` and `acceptable` are pair_bad_point.
+#[test]
+fn wycheproof_ecdh_p256() {
+    let w = load("wycheproof/ecdh_secp256r1_ecpoint_test.json");
+    let mut n = 0;
+    for t in w["testGroups"][0]["tests"].as_array().unwrap() {
+        let id = u(&t["tcId"]);
+        let mut d = hex(&t["private"]);
+        while d.len() > 32 && d[0] == 0 {
+            d.remove(0);
+        }
+        let mut r = vec![0u8; 32 - d.len()];
+        r.extend_from_slice(&d);
+        let key = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::ECDH_P256, &fixed(&r)).unwrap();
+        let got = pair::agree(key, &hex(&t["public"]));
+        match s(&t["result"]) {
+            "valid" => assert_eq!(to_hex(got.unwrap().as_bytes()), s(&t["shared"]), "tcId {id}"),
+            _ => assert_eq!(got.err(), Some(VaultError::PairBadPoint), "tcId {id}"),
+        }
+        n += 1;
+    }
+    assert_eq!(n, 355);
+}
+
+/// The real draws: two sides with OS randomness reach the same codes and VK.
+#[test]
+fn pairing_with_os_randomness() {
+    let vault = [7u8; 16];
+    let vk = Key32([9u8; 32]);
+    let mut nw = pair::PairNew::begin(vault, 1).unwrap();
+    let mut ap = pair::PairApprover::new(vault, 1, [3u8; 16]);
+    let req = pair::Request { pair_id: &nw.pair_id, vault_id: &vault, generation: 1, new_device_id: &nw.new_device_id, commitment: &nw.commitment };
+    let ya = ap.answer(&req).unwrap();
+    let code_a = nw.reveal(&ya, &[3u8; 16], std::time::Duration::ZERO).unwrap();
+    ap.open_reveal(&nw.yn.clone(), std::time::Duration::ZERO).unwrap();
+    let (sealed, code_n) = ap.approve(&pair::code_str(&code_a), std::time::Duration::from_secs(1), &vk, None, None).unwrap();
+    nw.check_code(&pair::code_str(&code_n), std::time::Duration::from_secs(2)).unwrap();
+    let b = nw.receive(&sealed, std::time::Duration::from_secs(3)).unwrap();
+    assert_eq!(b.vk.as_bytes(), vk.as_bytes());
+    // Each side is spent.
+    assert_eq!(nw.receive(&sealed, std::time::Duration::ZERO).err(), Some(VaultError::PairNoSession));
+    assert_eq!(ap.approve(&pair::code_str(&code_a), std::time::Duration::ZERO, &vk, None, None).err(), Some(VaultError::PairNoSession));
+}
+
+/// § 11.4.4: an answer ends any earlier pairing on the approver even when it is refused. No
+/// vector covers it (each run answers once), so it is checked here.
+#[test]
+fn refused_answer_ends_the_earlier_pairing() {
+    let d = load("pairing.json");
+    let c = common(&d);
+    let e = &d["exchanges"][0];
+    let (pid, nid, cm) = (hex(&e["pairIdHex"]), hex(&e["newDeviceIdHex"]), hex(&e["commitmentHex"]));
+    let rand = hex(&e["approverRandomHex"]);
+    let mut a = pair::PairApprover::new(c.vault, 1, hex_n(&e["approverDeviceIdHex"]));
+    let honest = pair::Request { pair_id: &pid, vault_id: &c.vault, generation: 1, new_device_id: &nid, commitment: &cm };
+    a.answer_with(&honest, &fixed(&rand)).unwrap();
+    let other = [0u8; 16];
+    let refused = pair::Request { vault_id: &other, ..honest };
+    assert_eq!(a.answer_with(&refused, &fixed(&rand)).err(), Some(VaultError::WrongVault));
+    assert_eq!(a.pair_id(), None);
+    assert_eq!(a.open_reveal(&hex(&e["newPublicHex"]), std::time::Duration::ZERO).err(), Some(VaultError::PairNoSession));
 }
