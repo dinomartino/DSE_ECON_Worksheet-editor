@@ -11,10 +11,11 @@ The Reels cut is 48.4 s, not the 44 s the plan named: the track's second lift (t
 hook's bar, and the title and the end line need about 7.4 s after it. 44 s would mean dropping an act (without R5 it is 42.8 s); the
 user decides.
 
-**Status (stage 2, every act built).** The track is **Digital Clouds** (Mixkit, 129 BPM, C minor; the user's pick, u-lc2x), the sound kit is
-in its key, and every act of both cuts exists: the cold open, the build, the ask, the breath, R1 to R5, the title and the end card. They
-all run on **stand-in takes** (made-up content, a stand-in AI, 0 credits spent): they render as stills and half-size previews, and
-`render.mjs` refuses a FINAL video until the release takes replace them (§ 8). **Nothing is rendered for release and nothing is posted.**
+**Status (stage 3, the real runs and the final cut).** The track is **Digital Clouds** (Mixkit, 129 BPM, C minor; the user's pick, u-lc2x), the sound kit is
+in its key, and every act of both cuts is built: the cold open, the build, the ask, the breath, R1 to R5, the title and the end card. The five R-takes
+are **real ✦ Write runs** of the Editor of `develop` (db66cc21, as a release-flag build) against the dev Mentor: 96.5 dev credits in all, every call in
+the ledger `Outbox/k-0860/credits-ledger.jsonl` (§ 6). The user approved the stage-2 stills and asked for the final cut: both finals are rendered
+(`npm run film3`; `render.mjs --cut=reels --final`) and checked (`tools/output-check.mjs`, § 8). **Nothing is posted, scheduled or uploaded.**
 The plan, the music shortlists and the test captures are in `Outbox/k-0860/` (outside the public repo); this file is the engineer's bible.
 
 ## 1. The spine
@@ -28,9 +29,9 @@ one tap) → **title** ("Econ Studio 1.0") → **end card** (a real Word file, "
 
 Rules that do not bend: text only, no voice; an English headline with a small 中文 line (the user's choice (a)); "AI" stays English
 inside the Chinese; **no web address and no "link in bio" anywhere on screen** (the doctor checks); no third-party model names;
-the real app only, no fake UI; the AI in a capture is a stand-in on a frame count (`capture/common.mjs`), the real runs
-come in stage 3. The app's own model-name label ("Gemini …" in the menu footer) is swapped to "default model" in every take, so no
-third-party model name reaches the screen.
+the real app only, no fake UI; the AI in the takes is the real ✦ Write on the dev Mentor (`capture/ai-relay.mjs`: dev credits only, the
+answers kept in `capture/fixtures/` for a free replay). The app's own model-name label ("Gemini …" in the menu footer) is swapped to
+"default model" in every take, so no third-party model name reaches the screen.
 
 ## 2. The look: inherited from film 2
 
@@ -108,20 +109,25 @@ Scenes load by registry id (`assets.mjs`); a clip carries `moments` (clip second
 
 | Asset | Status |
 |---|---|
-| `ai-write-mc` | the R1 take the user approved (the stage-1 proof take: 758 frames, 12.63 s at 60 fps, 1440×900 CSS at 2×; made-up content, English only). Only 3.25 s of footage after the reply. **Stand-in** |
-| `ai-write-lq` (R2) | 943 frames, 15.7 s, a made-up "S5 Price controls quiz" with a bilingual paper. **Stand-in** |
-| `ai-wording` (R3) | 660 frames, 11 s: ✦ AI → Improve wording, the card, Accept all. **Stand-in** |
-| `ai-diagram` (R4) | 650 frames, 10.8 s: Make diagrams, Accept, "✦ Draw on the diagram", the answer on the same axes. **Stand-in** |
-| `ai-explain` (R5) | 376 frames, 6.3 s: New explanation, Accept, the credits chip. **Stand-in** |
+| `ai-write-mc` (R1) | one real call (`rewrite`, 11.05 credits): a rice MC, a combination of statements, English only; 1021 frames, 17.0 s at 60 fps, 1440×900 CSS at 2×. The frames up to the reply are the stage-1 take the user approved; the proposal dwells 3.7 s before Accept and the new question stays 3.9 s |
+| `ai-write-lq` (R2) | one real call (`rewrite`, 13.11 credits) on a one-question paper: a 6-mark rent-ceiling question, parts (a) 1, (b) 3 and (c) 2 marks, with bilingual marking points; 943 frames, 15.7 s. A replay with `--show-balance`: the credits chip reads 572 (where R1 leaves it; the recording itself was made later, at 500) |
+| `ai-wording` (R3) | one real call (`polish`, 9.39 credits): 660 frames, 11 s: ✦ AI → Improve wording, the card with three suggestions and their reasons, Accept all |
+| `ai-diagram` (R4) | two real calls (`studio.diagram` 36.14 and `diagram.answer` 10.48 credits): 650 frames, 10.8 s: Make diagrams, Accept, "✦ Draw on the diagram", the answer on the same axes |
+| `ai-explain` (R5) | one real call (`answers`, 4.12 credits): 376 frames, 6.3 s: New explanation, Accept, the credits chip |
 | `export-page-1`, `export-page-2` (images, `end`) | the two pages of the app's own .docx export of a made-up "S4 Elasticity quiz" (the exporter in a real Chrome, then LibreOffice to PDF to PNG, A4 1654×2339): nothing is drawn by hand |
 | a flat desk illustration (`cold`) | drawn in `scenes/cold.js`, no UI |
 | not built, not needed | `ai-refs`, `ai-answer-draw`, `ai-recreate`, `credits-chip` as separate clips: the answer-drawing step is in `ai-diagram`, the credits chip at the end of `ai-explain` |
 
-A **stand-in** take (`standIn: true` in `assets.mjs`) is the real app in a real Chrome with a stand-in AI answering on a frame count (made-up content,
-the Mentor host answered locally, every provider host blocked, `relay.leaks` = 0, 0 credits spent). Every R-take shows a made-up credit balance that
-resets in each clip, and the menu footer's model name reads "default model". The doctor warns about each one, and `render.mjs` refuses a FINAL video while any exists.
-The captures: `capture/ai-write-mc.mjs`, `ai-write-lq.mjs`, `ai-wording.mjs`, `ai-diagram.mjs`, `ai-explain.mjs` (shared harness `capture/common.mjs`),
-`export-page.mjs`; each prints its usage in its header and `--out` keeps the take in scratch until it is copied into the store.
+A **real take** is the real app (a release-flag build of develop db66cc21; `FILM_APP=` names its worktree) in a real Chrome in virtual time. The page talks only to
+`https://dseconmentor.com`, which the harness answers in the browser's route: the ✦ call goes **once** to the dev Mentor on this machine (`capture/ai-relay.mjs`,
+`--ai=live`; the dev token stays in Node, never in the page, a fixture, a clip or a log), the model's name is neutralised (`mentor-film`) and the answer is kept in
+`capture/fixtures/<job>.json`. `--ai=replay` serves those answers for free (`--ai=stand-in`, the default, is the made-up answer of a dry run). Guards: a local server only,
+`--max-calls` 4 and `--max-credits` 60 per take, `--budget` 400 over the ledger, no second live take of a job without `--again`; `relay.leaks` must be 0. **Waiting is
+composed**: the held request is released on a frame count, so "Working…" shows for 1.2–1.5 s where the calls took 5.8–11.8 s. The credits chip is the dev account's real
+balance (583 → 572 in R1, 572 in R2, 560 in R3, 551 → 515 → 504 in R4, 504 → 500 in R5). `standIn: true` in `assets.mjs` marks a take with made-up answers: none has it now, the doctor warns about it
+and `render.mjs` refuses a FINAL video while one exists.
+The captures: `capture/ai-write-mc.mjs`, `ai-write-lq.mjs`, `ai-wording.mjs`, `ai-diagram.mjs`, `ai-explain.mjs` (shared harness `capture/common.mjs`, the AI's source
+`ai-relay.mjs`), `export-page.mjs`; each prints its usage in its header and `--out` keeps the take in scratch until it is copied into the store.
 
 ## 7. The Reels layout (card on the desk)
 
@@ -141,25 +147,20 @@ PORTRAIT and `lib/type.js` CAPTION:
 
 ## 8. What is placeholder, and what waits
 
-- **The track is chosen** (Digital Clouds, u-lc2x; the shortlist and the rejected ones are in `Outbox/k-0860/music-v3/`), the grid and the kit's key are
-  built from it (C minor). **Nobody has listened yet**: the bar phase of the grid, the mix levels, the dip before each lift and every sound on its cue are
-  measured (`npm run film3:audio` prints loudness, true peak and cue offsets) but unheard. The hero's end is a fade at bar 47.5, mid-track.
-- **k-0827** (✦ Write one chat, in progress): the real AI runs and every final capture. Footage taken before it settles can go stale; a
-  capture is a script, so a stale clip is one re-run plus a check of the clip's `moments`. The real runs were approved at about 1,500 credits on the
-  dev Mentor in all; **none has been spent**, and none is spent without asking again.
-- **k-0859** (the AI flip, four switches: `OWN_KEY_AI_ENABLED`, `studioDefaultOn`, `RECREATE_AVAILABLE`, `MCP_ENABLED` not shown): a reveal
-  whose switch stays off is cut. The final capture uses the release build (`NEXT_PUBLIC_RELEASE_BUILD=1`) and is checked for the words "develop",
-  "trial kit" and "cloud" on screen. `HOSTED_AI` is re-checked on render day; the trial line and the credits chip are cut if it is not on.
-- **The FINAL render is refused** while any registered clip is a stand-in (all five are), a clip is missing, or the music is a placeholder
-  (`--allow-placeholders` overrides; stills and previews are never refused). Nothing is rendered for release.
-- **Footage the stand-in takes cannot give** (record these with the real runs): R1 needs a **proposal dwell of at least 3.5 s** before Accept (today
-  1.8 s) so both hero headlines can sit over the proposal, a **tail of at least 5 s** after the reply (today 3.25 s; the hero `r1` holds and drifts the
-  last frame for the rest) and, if `r1.sub` is wanted, a **bilingual request**. R5's pointer arrives over the credits chip's last digit and rests on its
-  right end (the stand-in take's own cursor path); a real run can rest it just beside the chip.
-- **For the user to decide:** the Reels length (48.4 s, see the top), whether R1 is re-recorded bilingual, and whether a release take keeps the
-  "default model" label or shows the app's real model name (a third-party name on screen).
-- **Reels output checks** (decodes, no black gap of 0.3 s or more, H.264 + AAC, A/V start and end within 50 ms) are not built: the previews
-  are half size and only checked by `tools/motion-check.mjs` and `tools/seam.mjs`.
+- **Nobody has listened.** The bar phase of the track's grid, the mix levels, the dip before each lift and every sound on its cue are measured
+  (`npm run film3:audio` prints loudness, true peak and cue offsets; both mixes pass: hero −16 LUFS, Reels −15, true peak ≤ −1 dBTP) but unheard.
+  The hero's end is a fade at bar 47.5, mid-track.
+- **The takes are real, the waiting is composed** (§ 6): "Working…" lasts 1.2–1.5 s on screen, the calls took 5.8–11.8 s. The credits chip is the dev
+  account's balance; R2's take is a replay with `--show-balance=572.891` so the numbers follow on (R1 leaves 572), the recording itself was at 500.
+  A real answer is longer than a made-up one, so the framing was retuned to the real cards: R1's Reels keys, R2's result window, page view and build
+  glimpse, R5's glimpse.
+- **Release switches.** The takes come from a release-flag build (`NEXT_PUBLIC_RELEASE_BUILD=1`) of develop db66cc21, after k-0827 and the k-0859 flip (the four AI
+  gates true; a reveal whose switch stays off is cut). Each take's screen text is checked for "develop", "trial kit", "cloud" and third-party model names
+  (all empty). `HOSTED_AI` is re-checked on release day; the trial line and the credits chip are cut if it is not on.
+- **A FINAL render is refused** while a registered clip is a stand-in (none is now), a clip is missing or the music is a placeholder (`--allow-placeholders`
+  overrides; never for a release). `tools/output-check.mjs <video> --cut=hero|reels` checks a finished file: streams, size, frame rate, lengths, A/V start and
+  end within 50 ms, a clean decode, no black gap of 0.3 s or more, loudness and true peak.
+- **For the user to decide:** the Reels length (48.4 s, see the top) and whether R1 is re-recorded bilingual. Both finals keep R5 and an English-only R1, as approved.
 - **Nothing is posted, scheduled or uploaded** at any stage without the user's word.
 
 ## 9. Commands
@@ -169,8 +170,9 @@ npm run film3:doctor              both cuts: timeline, copy, assets, audio, stag
 npm run film3:stills              preview stills every second (hero); add --cut=reels, --at=<s,s,…>, --scene=<id>
 node scripts/film3/render.mjs --cut=reels --at=0.3,4.9,7.0     portrait stills (full size)
 node scripts/film3/render.mjs --preview [--cut=reels]          a half-size preview video of a cut (--scene=<id> for one act)
-npm run film3                     the FINAL hero (refused while a clip is missing or a take is a stand-in)
+npm run film3                     the FINAL hero (refused while a clip is missing, a take is a stand-in or the music is a placeholder); npm run film3 -- --cut=reels for the Reels
+node scripts/film3/tools/output-check.mjs <video> --cut=hero|reels    check a finished file (streams, lengths, A/V sync, decode, black frames, loudness)
 npm run film3:audio               the kit (sfx.mjs --fetch), the mixes (mix.mjs: hero and Reels), then verify.mjs
 FILM_OUT=/tmp/x node scripts/film3/render.mjs …                move every output; FILM_MEDIA / FILM_STORE move the stores
-node scripts/film3/capture/<job>.mjs --out=/tmp/x              record a take again (a develop build in out/ first); the header says how to copy it into the store
+FILM_APP=<a release-flag build's worktree> node scripts/film3/capture/<job>.mjs --out=/tmp/x --ai=replay|live|stand-in    record a take again (live = dev credits, see the ledger); the header says how to copy it into the store
 ```

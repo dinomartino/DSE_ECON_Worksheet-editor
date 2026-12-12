@@ -107,11 +107,11 @@ const HERO = {
       declare: (k) => ({ holds: [[k.from, r6(k.from + BAR)], [r6(k.from + 6 * BAR), k.to]], // the dot rests a bar; the closing cream rests a bar
         moves: [1, 2, 3, 4, 5, 6].map((i) => [r6(k.from + i * BAR), r6(k.from + i * BAR + 0.5)]) }), // each glimpse's iris opens from the dot on its bar line (build.js IRIS)
       params: { glimpses: [ // the dot rests a bar, then one glimpse of each reveal's payoff per bar (not R1: the lift is its own beat)
-      { clip: 'ai-write-lq', from: ['accept', -0.25], zoom: 2.78, focus: [243, 430, 610, 376] }, // R2: the long question written on the page
+      { clip: 'ai-write-lq', from: ['accept', -0.25], zoom: 2.67, focus: [243, asset('ai-write-lq').rects.result[1] - 3, 610, 404.5] }, // R2: the long question written on the page (the frame's top is the white row 3 px over its box, its foot the white band between parts (b) and (c); the 2 % push takes each edge 4 px in)
       { clip: 'ai-wording', from: ['card', 0.1], zoom: 3.3, focus: [257, 452, 416, 328] }, // R3: the suggested wording, the words out and in
       { clip: 'ai-diagram', from: ['reply', -0.1], zoom: 2.9, focus: [269, 223, 642, 372] }, // R4: the figure lands
       { clip: 'ai-diagram', from: ['reply2', 0.1], zoom: 2.9, focus: [275, 250, 640, 360] }, // R4: the answer drawn on the same axes
-      { clip: 'ai-explain', from: ['reply', -0.1], zoom: 3.2, focus: [253, 443, 440, 338] }, // R5: the new explanation lands, the words out and in
+      { clip: 'ai-explain', from: ['reply', -0.1], zoom: 3.2, focus: [253, 462, 440, 337.5] }, // R5: the new explanation lands, the words out and in (the frame's top is the white row, y 460–464, between the 中文 answer line and the old explanation; its foot 26 px under the card)
     ] } },
     { id: 'ask', bar: 12, module: 'reveal', copy: 'breath', params: { keys: ['ask'], dot: true, closeFirst: 6, head: { ask: { at: 1.6, out: null } } }, // the dot lands on the chip as a CLOSE on its menu; 6 pulses in, the pull-out to MEDIUM and the question goes up (it stays into `breath`)
       declare: (k) => ({ cuts: [r6(k.from + 6 * PULSE)], ui: uiR1(k, ['chip']), alive: [[k.from, k.to]] }) }, // the chip's menu opens on the click; the camera drifts under the footage

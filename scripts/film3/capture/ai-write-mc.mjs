@@ -1,17 +1,21 @@
-// k-0860 stage 2: the R1 clip again (`ai-write-mc`), on the shared harness (capture/common.mjs). The same
+// k-0860 stages 2 and 3: the R1 clip again (`ai-write-mc`), on the shared harness (capture/common.mjs). The same
 // made-up paper and the same choreography as capture/ai-proof.mjs up to the moment the answer lands (the
 // frames before it are the take the user approved), with the footage the hero and the Reels cut need AFTER
 // it: a dwell of 3.7 s (two bars of the music) on the proposal before Accept, and a tail of 3.9 s on the new
-// question (the act is four bars, 7.4 s, from the reply). Stand-in AI, no credit spent.
+// question (the act is four bars, 7.4 s, from the reply).
+// Stage 3: `--ai=stand-in` (the default: the made-up answer below, no credit spent), `--ai=live` (ONE real call to the dev Mentor on this
+// machine, dev credits only: capture/ai-relay.mjs, the ledger in Outbox/k-0860/, the answer kept in capture/fixtures/ai-write-mc.json) or
+// `--ai=replay` (that saved answer, free). The film's footage is the live run, played back; FILM_APP names the release-flag build to record.
 //
-//   node scripts/film3/capture/ai-write-mc.mjs [--out=/tmp/k0860-work/capture/ai-write-mc] [--port=3872] [--twice]
+//   FILM_APP=<worktree> node scripts/film3/capture/ai-write-mc.mjs [--out=/tmp/k0860-work/capture/ai-write-mc] [--port=3872] [--twice]
+//        [--ai=stand-in|live|replay] [--again] [--max-calls=4] [--max-credits=60]
 //   then copy <out>/take1 → <store>/assets/clips/ai-write-mc and <out>/take1.json → ….json
-import { basePaper, empty, runJob, t } from './common.mjs';
+import { basePaper, callsOk, empty, runJob, t } from './common.mjs';
 
 const TITLE = 'S4 Elasticity quiz';
 /** Accept lands this long after the reply: two bars at 129 BPM (the reply anchors on the lift). */
 const DWELL_FRAMES = 223;
-/** What the stand-in AI writes for the empty question (an invented MC, both languages). */
+/** What the stand-in AI writes for the empty question (an invented MC, both languages; a live or replayed take uses the real answer). */
 const DRAFT = JSON.stringify({
   stem: { en: 'Which of the following will increase the demand for rice in Hong Kong?', zh: '下列哪項會令香港的白米需求增加？' },
   statements: [],
@@ -102,5 +106,6 @@ await runJob({
     });
   },
 
-  check: ({ marks, relay }) => relay.generates.length === 1 && marks.chipVisible && marks.menuHasWriteRow && marks.paneOpen && marks.workingShown && marks.workingGone && marks.proposalShown && marks.questionFilled,
+  // Stand-in: the one call; live and replay: at least one (the app's own steps for a question), none failed.
+  check: (env) => callsOk(env) && env.marks.chipVisible && env.marks.menuHasWriteRow && env.marks.paneOpen && env.marks.workingShown && env.marks.workingGone && env.marks.proposalShown && env.marks.questionFilled,
 });

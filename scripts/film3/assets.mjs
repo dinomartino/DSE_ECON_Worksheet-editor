@@ -8,24 +8,29 @@
 //            these, never to a literal frame number
 //   rects    (clips) the take's UI boxes [x, y, w, h] in source CSS px (marks.rects in <path>.json): a
 //            scene frames them with lib/camera.js, it never measures a picture; points: named click positions
-//   standIn  true = a made-up paper answered by a stand-in AI, no real run: render.mjs refuses a FINAL
-//            video while any asset has it, and the doctor warns (stage 3 replaces the take, then removes the flag)
+//   standIn  true = a take answered by a stand-in AI (made-up content, no real run): render.mjs refuses a FINAL
+//            video while any asset has it, and the doctor warns. No clip has it any more (stage 3, below).
 //
-// Film 3's footage is stand-in takes of the real app (a stand-in for Mentor's AI answers on a frame count,
-// made-up content, no credit spent: capture/common.mjs). The release takes with the real AI are stage 3,
-// after the release-candidate UI (k-0827) and the 1.0.0 flip (k-0859) settle: a capture is a script, so a
-// stale clip is one re-run plus a check of its `moments`.
+// Film 3's footage is REAL runs of the real app (k-0860 stage 3): a release-flag build of develop (db66cc21, after
+// k-0827 and the k-0859 flip) recorded in virtual time (capture/common.mjs), every ✦ call going once to Mentor's DEV
+// server with the dev account (capture/ai-relay.mjs: dev credits only; what each call cost is in the credits ledger
+// and each answer is kept in capture/fixtures/<id>.json, so a take can be re-recorded for free with --ai=replay).
+// The papers are made up (a teacher's draft) and the model's words are the real ones; only the WAITING is composed:
+// the held request is released on a frame count, so "Working…" lasts 1.2–1.5 s on screen where the call took 6–12 s.
+// A capture is a script, so a stale clip is one re-run plus a check of its `moments` and `rects`.
 export const ASSETS = {
-  // R1: ✦ Write drafts an empty MC and Accept writes it. 17.0 s, 60 fps, 1021 frames, 1440×900 CSS px at 2×.
-  // The frames up to the reply are byte for byte the stage-1 proof take (capture/ai-proof.mjs, the take the
-  // user approved); after the reply the proposal dwells 3.7 s (two bars) before Accept and the new question
-  // stays 3.9 s (the act is four bars from the reply).
+  // R1: ✦ Write drafts an empty MC and Accept writes it. 17.0 s, 60 fps, 1021 frames, 1440×900 CSS px at 2×. A REAL run
+  // (1 call, feature `rewrite`, 11.05 credits, 11.8 s of real waiting): the model wrote a combination question (three
+  // statements, the options "(1) and (2) only" …, key A, an explanation; English only). The frames up to the reply are
+  // byte for byte the stage-1 proof take (capture/ai-proof.mjs, the take the user approved) except the credits chip, which
+  // reads the dev account's real balance ("AI credits 583", "572" after). The proposal card is 642 px tall (taller than the
+  // chat: its foot, Discard and Accept, is what the pane shows, and the pane settles 33 px higher within 0.6 s); it
+  // dwells 3.7 s (two bars) before Accept and the new question stays 3.9 s (the act is four bars from the reply).
   'ai-write-mc': {
     kind: 'clip',
     path: 'clips/ai-write-mc',
-    capture: 'node scripts/film3/capture/ai-write-mc.mjs --out=<dir> (a develop build in out/), then copy <dir>/take1 → <store>/clips/ai-write-mc and <dir>/take1.json → <store>/clips/ai-write-mc.json',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/ai-write-mc.mjs --out=<dir> --ai=replay (the saved answer in capture/fixtures/ai-write-mc.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/ai-write-mc and <dir>/take1.json → <store>/clips/ai-write-mc.json',
     scenes: ['ask', 'hook', 'breath', 'r1'],
-    standIn: true, // made-up paper, a stand-in AI, no real run: stage 3 records the release take
     // Frame numbers at 60 fps from the take's own events and marks (<path>.json).
     moments: {
       select: 67 / 60, // the empty question is selected
@@ -39,24 +44,36 @@ export const ASSETS = {
       appears: 787 / 60, // the new question is on the page
       end: 1021 / 60,
     },
+    // UI boxes [x, y, w, h], CSS px in the 1440×900 viewport (marks.rects in <path>.json).
+    rects: {
+      question: [253.1, 390.3, 609.7, 96], // the empty question, before
+      panel: [1041, 95.5, 399, 804.5], // the ✦ Write pane
+      composer: [1064, 773, 353, 42],
+      send: [1385, 819, 32, 32],
+      proposal: [1079, 153, 345, 641.8], // the proposal card as it lands (its top is above the chat's edge; the pane shows its foot)
+      accept: [1352.3, 667, 54.7, 28], // Accept once the pane has settled (the click is on it); as the card lands it is 33 px lower
+      result: [253.1, 390.3, 609.7, 160], // the new question on the page, after
+    },
     // Named UI points, CSS px in the 1440×900 viewport (the clicks' own positions, device px ÷ 2).
-    points: { chip: [887.5, 402] },
+    points: { chip: [887.5, 402], accept: [1380, 681] },
   },
 
-  // R2: ✦ Write drafts an EMPTY long question ("S5 Price controls quiz", the Teacher version): a stem, three parts of
-  // 2 marks and two 1-mark marking points for each; Accept writes it and the marking points show on the page in the
-  // answer colour. 15.7 s, 60 fps, 943 frames, 1440×900 CSS px at 2×. The page is scrolled 135 px, so the empty slot
-  // sits clear of the composer's close-up and the written question ends above the page's foot. The proposal lands with
-  // its first line at the top of the chat (the app's own scroll to the foot is replaced), is read from there, scrolls
-  // to Accept after 2.15 s and Accept is clicked 3.75 s after the reply; the new question stays 2.3 s. Stand-in AI
-  // (1 call, feature `rewrite`), 0 credits spent. Recorded twice: one frame differs, the timing of the app's hint toast
-  // "Click any text to type" (bottom centre, gone before the acts start and outside every camera window).
+  // R2: ✦ Write drafts an EMPTY long question ("S5 Price controls quiz", the Teacher version, bilingual, the only question on
+  // the paper: a long answer on a two-question paper ran onto a second page and the editor re-laid itself out on Accept). A
+  // REAL run (1 call, feature `rewrite`, 13.11 credits, 11.7 s of real waiting): the model wrote "Suppose the government
+  // imposes a rent ceiling on residential flats" with (a) 1 mark, (b) 3 marks, (c) 2 marks and a marking scheme under each,
+  // English and 中文; Accept writes it and the marking points show on the page in the answer colour. 15.7 s, 60 fps, 943
+  // frames, 1440×900 CSS px at 2×. The credits chip reads 572 (the balance R1 left; the take was recorded last, at 500, and is replayed with
+  // --show-balance so the numbers on screen follow on from act to act). The paper is not scrolled. The proposal card is 1,478 px tall in a 584 px chat: it lands
+  // with its first line at the top of the chat (the app's own scroll to the foot is replaced), is read from there, then
+  // scrolls to its foot, Discard and Accept (1.5 s from 1.6 s after the reply) and Accept is clicked 3.75 s after the reply;
+  // the new question (528 px) stays 2.3 s. The app's hint toast "Click any text to type" (bottom centre) is gone before the
+  // acts start and outside every camera window.
   'ai-write-lq': {
     kind: 'clip',
     path: 'clips/ai-write-lq',
-    capture: 'node scripts/film3/capture/ai-write-lq.mjs --out=<dir> (a develop build in out/), then copy <dir>/take1 → <store>/clips/ai-write-lq and <dir>/take1.json → <store>/clips/ai-write-lq.json',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/ai-write-lq.mjs --out=<dir> --ai=replay --show-balance=572.891 (the saved answer in capture/fixtures/ai-write-lq.json, free; --show-balance: the chip starts at 572, where the acts before it left it, not at the 500 of the day it was recorded; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/ai-write-lq and <dir>/take1.json → <store>/clips/ai-write-lq.json',
     scenes: ['r2', 'build'],
-    standIn: true, // made-up paper, a stand-in AI, no real run: stage 3 records the release take
     // Frame numbers at 60 fps from the take's own events and marks (<path>.json).
     moments: {
       select: 67 / 60, // the empty long question is selected
@@ -66,26 +83,26 @@ export const ASSETS = {
       typing: [287 / 60, 449 / 60], // the request is typed
       send: 504 / 60, // Send is clicked: the app shows "Working…"
       reply: 577 / 60, // the proposal lands, its first line at the top of the chat
-      scroll: [706 / 60, 757 / 60], // the card scrolls to its foot (part (c), Discard, Accept)
+      scroll: [673 / 60, 762 / 60], // the card scrolls to its foot (part (c), Discard, Accept)
       accept: 802 / 60, // Accept is clicked (3.75 s after the reply)
       appears: 803 / 60, // the new question is on the page
       end: 943 / 60,
     },
     // UI boxes [x, y, w, h], CSS px in the 1440×900 viewport (marks.rects in <path>.json).
     rects: {
-      question: [253.1, 422.5, 609.7, 112], // the empty long question, before
-      chip: [867.1, 423, 40.9, 24], // its ✦ AI chip
-      menu: [553, 641.1, 350, 80.9], // the "Write with AI…" row of the chip's menu
+      question: [253.1, 317.5, 609.7, 112], // the empty long question, before
+      chip: [867.1, 318, 40.9, 24], // its ✦ AI chip
+      menu: [553, 536.1, 350, 80.9], // the "Write with AI…" row of the chip's menu
       panel: [1041, 95.5, 399, 804.5], // the ✦ Write pane
       log: [1041, 130.5, 399, 584.3], // its chat (the box the card scrolls in)
       composer: [1064, 764, 353, 42],
       send: [1385, 814.5, 32, 32],
-      proposal: [1079, 142.4, 345, 816.9], // the proposal card as it lands (its top edge at y 142; taller than the chat)
-      accept: [1352.3, 657.8, 54.7, 28], // Accept, once the card has scrolled to its foot
-      result: [253.1, 422.5, 609.7, 368], // the new question on the page, after
+      proposal: [1079, 142.4, 345, 1478], // the proposal card as it lands (its top edge at y 142; 1,478 px tall, the chat shows 584 of it)
+      accept: [1352.3, 657.9, 54.7, 28], // Accept, once the card has scrolled to its foot
+      result: [253.1, 317.5, 609.7, 528], // the new question on the page, after
     },
     // Named UI points, CSS px (the clicks' own positions, device px ÷ 2).
-    points: { chip: [887.5, 435], send: [1401, 830.5], accept: [1379.5, 672] },
+    points: { chip: [887.5, 330], send: [1401, 830.5], accept: [1379.5, 672] },
   },
 
   // R3: ✦ AI → "Improve wording (HKDSE style)" on the teacher's own clumsy MC, Q2 of "S5 Demand quiz" (Student view,
@@ -95,14 +112,15 @@ export const ASSETS = {
   // the app itself centres a question it opens a suggestion for, so the page never moves; that puts the stem, the card
   // and the bar at the foot of the window in one 800 × 450 close-up. The chip's menu opens at the top of the window (its
   // row is high on the page). The reply lands 1.2 s after Send; the card is opened 1.15 s after the reply and Accept all is
-  // clicked 3.75 s after the reply; the new wording stays 2.35 s. Stand-in AI (1 call, feature `polish`), 0 credits spent.
-  // Recorded twice with 0 differing frames.
+  // clicked 3.75 s after the reply; the new wording stays 2.35 s. A REAL run (1 call, feature `polish`, 9.39 credits, 7.1 s
+  // of real waiting): the model offered the same three changes the stand-in had (the stem's "one" and "not" → "NOT", "The
+  // price of tea falls.", "Consumers do not like coffee as much.") with its own reasons, so the bar, the card and every box
+  // are where they were.
   'ai-wording': {
     kind: 'clip',
     path: 'clips/ai-wording',
-    capture: 'node scripts/film3/capture/ai-wording.mjs --out=<dir> (a develop build in out/), then copy <dir>/take1 → <store>/clips/ai-wording and <dir>/take1.json → <store>/clips/ai-wording.json',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/ai-wording.mjs --out=<dir> --ai=replay (the saved answer in capture/fixtures/ai-wording.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/ai-wording and <dir>/take1.json → <store>/clips/ai-wording.json',
     scenes: ['r3', 'build'],
-    standIn: true, // made-up paper, a stand-in AI, no real run: stage 3 records the release take
     // Frame numbers at 60 fps from the take's own events and marks (<path>.json).
     moments: {
       select: 67 / 60, // the question is selected
@@ -143,14 +161,16 @@ export const ASSETS = {
   // 1440×900 CSS px at 2×. The figure lands 1.2 s after the row is clicked (the one-frame landing the proposal dialog
   // makes); it dwells 2.5 s before Accept; the second Draw lands 1.0 s after the button; its proposal dwells 2.0 s before
   // Accept and the finished page stays 1.3 s. The footage after the figure lands is 7.5 s (the act is 7.44 s from its reply).
-  // Stand-in AI (2 calls: features `studio.diagram` then `diagram.answer`), 0 credits spent: the chip reads 8,787, then
-  // 8,778 after the figure and 8,772 after the drawing. Recorded twice with 0 differing frames.
+  // A REAL run (2 calls: features `studio.diagram` then `diagram.answer`; 36.14 + 10.48 = 46.62 credits, 10.3 s and 9.0 s of
+  // real waiting): the model drew the supply and demand figure itself (axes in English and 中文, S and D, the equilibrium E₀
+  // with P₀ and Q₀) and then the red answer layer in four steps (the ceiling P_c below E₀, Q_s, Q_d and the bracket between
+  // them, "shortage 短缺"), each step with its quote from the teacher's answer; both pass the app's own checks. The dialogs
+  // say "Used 37 credits" and "Used 11 credits" (the app rounds a call up). Every box is where the stand-in's was.
   'ai-diagram': {
     kind: 'clip',
     path: 'clips/ai-diagram',
-    capture: 'node scripts/film3/capture/ai-diagram.mjs --out=<dir> (a develop build in out/), then copy <dir>/take1 → <store>/clips/ai-diagram and <dir>/take1.json → <store>/clips/ai-diagram.json',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/ai-diagram.mjs --out=<dir> --ai=replay (the saved answers in capture/fixtures/ai-diagram.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/ai-diagram and <dir>/take1.json → <store>/clips/ai-diagram.json',
     scenes: ['r4', 'build'],
-    standIn: true, // made-up paper, a stand-in AI, no real run: stage 3 records the release take
     // Frame numbers at 60 fps from the take's own events and marks (<path>.json).
     moments: {
       palette: 30 / 60, // ⌘K: the command palette opens
@@ -204,15 +224,16 @@ export const ASSETS = {
   // 1440×900 CSS px at 2×. The card lands 1.2 s after the tap (the app works that long); it dwells 1.85 s before Accept;
   // Done follows 0.57 s after Accept and the take ends 1.43 s after Done. The footage after the card lands is 3.85 s (the
   // act is 3.72 s from its reply).
-  // Stand-in AI (1 call, feature `answers`), 0 credits spent: the chip reads "AI credits 8,787" with "Uses about 10
-  // credits" beside it at the tap, "8,777" from the reply (the stand-in "charges" 10) and the cost line then says "11"
-  // (the longer explanation). Recorded twice with 0 differing frames.
+  // A REAL run (1 call, feature `answers`, 4.12 credits, 5.8 s of real waiting): the model wrote "Marginal product is the
+  // change in total output resulting from employing one additional unit of labour, which is 52 − 40 = 12 lessons." and its
+  // 中文. The chip reads the dev account's real balance: "AI credits 504" at the tap, "500" from the reply (the cost line
+  // beside it, the app's own estimate for the next run, says "Uses about 11 credits"). The card is 39 px taller than the
+  // stand-in's (the English runs to three lines, the 中文 to two), so Accept is 39 px lower (y 732).
   'ai-explain': {
     kind: 'clip',
     path: 'clips/ai-explain',
-    capture: 'node scripts/film3/capture/ai-explain.mjs --out=<dir> (a develop build in out/), then copy <dir>/take1 → <store>/clips/ai-explain and <dir>/take1.json → <store>/clips/ai-explain.json',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/ai-explain.mjs --out=<dir> --ai=replay (the saved answer in capture/fixtures/ai-explain.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/ai-explain and <dir>/take1.json → <store>/clips/ai-explain.json',
     scenes: ['r5', 'build'],
-    standIn: true, // made-up paper, a stand-in AI, no real run: stage 3 records the release take
     // Frame numbers at 60 fps from the take's own events and marks (<path>.json).
     moments: {
       send: 72 / 60, // "✦ New explanation" is tapped: the bar says "Writing the explanation again…"
@@ -232,22 +253,22 @@ export const ASSETS = {
       panel: [1041, 95.5, 399, 804.5], // the right panel: the ✦ Write pane
       quickRow: [1041, 672.8, 399, 54], // its two rows of quick buttons
       pill: [1053, 702.8, 124.1, 24], // "✦ New explanation"
-      chip: [1053, 864, 94.4, 24], // the credits chip "AI credits 8,787": 12 px above the viewport's bottom edge
+      chip: [1053, 864, 85.3, 24], // the credits chip "AI credits 504": 12 px above the viewport's bottom edge
       chipRow: [1053, 864, 375, 24], // the chip with the cost line beside it ("Uses about 10 credits")
       composer: [1064, 773, 353, 42], // the message box
       barWorking: [358.2, 798, 399.5, 38], // the bar while the app works
-      card: [273.1, 501.5, 416, 232.5], // the new explanation's card
-      accept: [286.1, 693, 54.7, 28], // Accept on the card
+      card: [273.1, 501.5, 416, 271.5], // the new explanation's card
+      accept: [286.1, 732, 54.7, 28], // Accept on the card
       bar: [282.5, 798, 551, 38], // the bar when the card is up ("compare it with the old one, then Accept")
       questionCard: [253.1, 253.5, 609.7, 240], // the question while the card is up
       barAccepted: [415.2, 798, 285.6, 38], // the bar after Accept
       barDone: [650.1, 804, 44.7, 26], // Done on the bar
       result: [253.1, 253.5, 609.7, 256], // the question after Accept: the new explanation in the page
-      explanation: [273.1, 461.5, 564.8, 32], // the new explanation's English text
-      chipAfter: [1053, 864, 94.4, 24], // the chip after the run: "AI credits 8,777"
+      explanation: [273.1, 461.5, 551.2, 32], // the new explanation's English text
+      chipAfter: [1053, 864, 85.3, 24], // the chip after the run: "AI credits 500"
     },
     // Named UI points, CSS px (the clicks' own positions, device px ÷ 2; `chip` is where the pointer rests).
-    points: { pill: [1115, 715], accept: [313.5, 707], done: [672.5, 817], chip: [1143.6, 871.2] },
+    points: { pill: [1115, 715], accept: [314, 746], done: [673, 817], chip: [1134.9, 871.2] },
   },
 
   // The end act's Word file (scenes/end.js): a REAL export. A made-up paper ("S4 Elasticity quiz": four bilingual

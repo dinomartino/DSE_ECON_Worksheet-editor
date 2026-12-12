@@ -1,33 +1,32 @@
-// k-0860 stage 2, R2 "Long questions with their marking schemes": the ✦ Write chat drafts an EMPTY long question
+// k-0860 stages 2 and 3, R2 "Long questions with their marking schemes": the ✦ Write chat drafts an EMPTY long question
 // (a stem, parts (a) (b) (c) with their marks, a model answer and marking points for each) and Accept writes it.
-// A zero-credit take of the real app (a develop build in out/): a stand-in answers for Mentor's AI on a frame
-// count, so "Working…" lasts exactly --think seconds. Made-up content only; nothing leaves the machine.
+// A take of the real app (a release-flag build of develop in out/): the answer is held and released on a frame
+// count, so "Working…" lasts exactly --think seconds. The paper is made up; nothing leaves the machine but the one live call.
+// Stage 3: `--ai=stand-in` (the default: the made-up answer below, no credit spent), `--ai=live` (ONE real call to the dev Mentor on this
+// machine, dev credits only: capture/ai-relay.mjs, the ledger in Outbox/k-0860/, the answer kept in capture/fixtures/ai-write-lq.json) or
+// `--ai=replay` (that saved answer, free). The film's footage is the live run, played back; FILM_APP names the release-flag build to record.
+// `--show-balance=N` (replay only): the credits chip starts at N and every balance the page is told shifts by the same
+// amount (the charges and the answer do not change): R2 is replayed with 572.891, where R1 leaves the balance.
 //
-//   node scripts/film3/capture/ai-write-lq.mjs [--out=/tmp/k0860-work/capture/ai-write-lq] [--port=3861]
-//        [--dpr=2] [--think=1.2] [--twice] [--no-video]
+//   FILM_APP=<worktree> node scripts/film3/capture/ai-write-lq.mjs [--out=/tmp/k0860-work/capture/ai-write-lq] [--port=3861]
+//        [--dpr=2] [--think=1.2] [--twice] [--no-video] [--ai=stand-in|live|replay] [--show-balance=N] [--again]
 //   then copy <out>/take1 → <store>/assets/clips/ai-write-lq and <out>/take1.json → <store>/assets/clips/ai-write-lq.json
 import { cubicInOut } from '../../film/capture/recorder.mjs';
-import { basePaper, empty, runJob, t } from './common.mjs';
+import { basePaper, callsOk, empty, runJob, t } from './common.mjs';
 
 const TITLE = 'S5 Price controls quiz';
 
-/** A finished MC (context) and the empty long question the chat will write: 3 empty parts of 2 marks each. */
+/**
+ * The empty long question the chat will write: 3 empty parts of 2 marks each, alone on the paper. (Stage 2 had a finished
+ * MC above it. The model's real answer is long, with a model answer for each part: below an MC the paper runs onto a second
+ * page when Accept writes it, and the editor then shows its page rail and re-fits the zoom, a jump of the whole page. Alone,
+ * the written question stays on page 1 and the page does not move.) Its id stays q2: the selectors and the registry know it.
+ */
 function paper() {
   return {
     ...basePaper(),
     title: t(TITLE, '中五價格管制小測'),
     questions: [
-      {
-        id: 'q1', type: 'mcq', marks: 1,
-        blocks: [{ kind: 'paragraph', id: 'q1b', text: t('The government sets a price ceiling on rice below its equilibrium price. Which of the following will happen?', '政府為白米設定低於均衡價格的價格上限。下列哪項會出現？') }],
-        options: [
-          ['A surplus of rice', '白米過剩'],
-          ['A shortage of rice', '白米短缺'],
-          ['A rise in the equilibrium price of rice', '白米的均衡價格上升'],
-          ['A fall in the demand for rice', '白米的需求下降'],
-        ].map(([en, zh], i) => ({ id: `q1o${i}`, text: t(en, zh) })),
-        answerIndex: 1,
-      },
       {
         id: 'q2', type: 'structured',
         blocks: [{ kind: 'paragraph', id: 'q2b', text: empty() }],
@@ -35,7 +34,7 @@ function paper() {
       },
     ],
     layout: [],
-    flow: [{ type: 'question', id: 'q1' }, { type: 'question', id: 'q2' }],
+    flow: [{ type: 'question', id: 'q2' }],
   };
 }
 
@@ -43,7 +42,7 @@ const point = (en, zh, marks = 1) => ({ text: { en, zh }, marks });
 const none = { en: '', zh: '' };
 
 /**
- * What the stand-in AI writes for the empty long question (an invented rent ceiling question, both languages):
+ * What the stand-in AI writes for the empty long question (an invented rent ceiling question, both languages; a live or replayed take uses the real answer):
  * a lead-in, three parts of 2 marks, and a marking scheme of two 1-mark points for each. No model answers, and
  * every line short enough for one line of the chat card, so the card shows the question and its scheme only.
  */
@@ -95,10 +94,11 @@ const LOG = 'aside [data-write-panel] [role="log"]';
 /** The paper's scroll box, tagged in setup (an attribute only: no pixel changes). */
 const PAGE = '[data-film-scroller]';
 /**
- * The paper is scrolled this far before the take starts, so the whole written question ends above the page's foot and
- * the empty slot's last row is above the close-up on the composer (which shows the page's right edge from y 540).
+ * The paper is scrolled this far before the take starts (stage 2: 135, under the MC above the slot). The slot is now the
+ * first question, near the top of the page, and the written question (about 580 px with the model's answers) ends above the
+ * zoom control (y 846) of the window without any scroll.
  */
-const PAGE_SCROLL = 135;
+const PAGE_SCROLL = 0;
 /** Accept is clicked this long after the reply (two bars of the music at 129 BPM: 3.72 s), the dwell the scenes need. */
 const ACCEPT_AFTER = 3.75;
 /** The take ends this long after the reply: the new question stays on the page for the rest of the act. */
@@ -190,10 +190,12 @@ await runJob({
     marks.logBox = dims;
     const over = Math.max(0, dims.scroll - dims.client);
     // The teacher reads the card from its first line; the pointer rests over the chat, then the card scrolls to its foot.
-    await until(1.5);
+    await until(1.0);
     await r.moveTo(log, { fx: 0.965, fy: 0.45, dur: 0.5 }); // beside the card, not over its words
-    await until(2.15);
-    if (over - dims.top > 4) await r.scrollTo(LOG, over, { dur: 0.85, ease: cubicInOut });
+    await until(1.6);
+    // The card is long (the model's answers: ~1,700 px in a 584 px chat): read from its first line, then scrolled to its foot
+    // over 1.5 s, so the words go by at a pace the eye follows (stage 2's short card: 0.85 s).
+    if (over - dims.top > 4) await r.scrollTo(LOG, over, { dur: 1.5, ease: cubicInOut });
     await rect('proposalFoot', proposal);
     await rect('accept', accept);
     await r.clickAt(R / 60 + ACCEPT_AFTER, accept, { dur: 0.55, label: 'Accept' });
@@ -202,10 +204,10 @@ await runJob({
     await until(END_AFTER);
     await rect('result', q2);
     marks.questionFilled = await page.evaluate(() => {
-      try { return JSON.parse(localStorage.getItem('econ-worksheet:film-proof') ?? '{}').questions?.[1]?.parts?.[0]?.blocks?.[0]?.text?.en?.length > 0; } catch { return false; }
+      try { return JSON.parse(localStorage.getItem('econ-worksheet:film-proof') ?? '{}').questions?.find((q) => q.id === 'q2')?.parts?.[0]?.blocks?.[0]?.text?.en?.length > 0; } catch { return false; }
     });
     marks.end = r.frames / 60;
     relay.note = 'record() ran to the end';
   },
-  check: ({ marks, relay }) => marks.chipVisible && marks.menuHasWriteRow && marks.paneOpen && marks.workingShown && marks.proposalShown && marks.questionFilled && relay.generates.length === 1,
+  check: (env) => env.marks.chipVisible && env.marks.menuHasWriteRow && env.marks.paneOpen && env.marks.workingShown && env.marks.proposalShown && env.marks.questionFilled && callsOk(env),
 });

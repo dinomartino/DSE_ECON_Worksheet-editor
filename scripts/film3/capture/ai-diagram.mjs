@@ -1,24 +1,28 @@
-// k-0860 stage 2, act R4 "Diagrams drawn for you": one continuous take of the real app, on the shared harness
+// k-0860 stages 2 and 3, act R4 "Diagrams drawn for you": one continuous take of the real app, on the shared harness
 // (capture/common.mjs). A made-up question needs a supply-and-demand figure it does not have:
 //   1. ⌘K, "Make diagrams for this question" -> the app's own working state -> a figure proposal -> Accept,
 //   2. the part's answer says a maximum rent below the market rent: "✦ Draw on the diagram" -> working ->
 //      the answer drawn in red on the same axes (the ceiling, Qs, Qd, the shortage) -> Accept.
-// Stand-in AI (no credit spent): the first call answers the figure's spec (feature studio.diagram), the second
-// the answer's steps (feature diagram.answer). Each is held until the recording releases it on a frame.
+// The first call answers the figure's spec (feature studio.diagram), the second the answer's steps (feature diagram.answer). Each
+// is held until the recording releases it on a frame.
+// Stage 3: `--ai=stand-in` (the default: the made-up answer below, no credit spent), `--ai=live` (ONE real call to the dev Mentor on this
+// machine, dev credits only: capture/ai-relay.mjs, the ledger in Outbox/k-0860/, the answer kept in capture/fixtures/ai-diagram.json) or
+// `--ai=replay` (that saved answer, free). The film's footage is the live run, played back; FILM_APP names the release-flag build to record.
 //
-//   node scripts/film3/capture/ai-diagram.mjs [--out=/tmp/k0860-work/capture/ai-diagram] [--port=3863] [--think=1.2] [--twice]
-//        [--balance=8787]   the made-up credit balance the chip shows when the take starts
+//   FILM_APP=<worktree> node scripts/film3/capture/ai-diagram.mjs [--out=/tmp/k0860-work/capture/ai-diagram] [--port=3863] [--think=1.2] [--twice]
+//        [--ai=stand-in|live|replay] [--again]
+//        [--balance=8787]   stand-in only: the made-up credit balance the chip shows when the take starts (a live take shows the dev account's)
 //   then copy <out>/take1 -> <store>/assets/clips/ai-diagram and <out>/take1.json -> ….json
 //
 // Moments (clip seconds): palette (⌘K), typing [a, b], send (the row click), reply (the figure lands), accept
 // (Accept on the figure), close (Esc), send2 (Draw on the diagram), reply2 (the red answer lands), accept2, end.
-import { basePaper, runJob, t } from './common.mjs';
+import { basePaper, callsOk, runJob, t } from './common.mjs';
 
 const TITLE = 'S5 Rent control test';
 const para = (id, en, zh) => ({ kind: 'paragraph', id, text: t(en, zh) });
 const text = (en, zh = '') => ({ en, zh });
 
-/** The figure the stand-in draws for "Figure 1 shows the market for subdivided flats": demand, supply, E and P0. */
+/** The figure the stand-in draws (a live or replayed take uses the real one) for "Figure 1 shows the market for subdivided flats": demand, supply, E and P0. */
 const FIGURE = {
   kind: 'curves', reason: '', placement: 'question', template: '', title: text(''),
   xAxis: text('Quantity of flats', '單位數量'), yAxis: text('Monthly rent ($)', '每月租金 ($)'),
@@ -214,6 +218,7 @@ await runJob({
     await r.press('Escape');
     marks.close = pressAt();
     marks.figureOnPage = (await page.locator('#print-root [data-question-id="q1"] svg').count()) === 1;
+    marks.figureMarkupBefore = (await pageFigure.innerHTML()).length; // the figure alone, before the red layer
     await rect('page', q);
     await rect('result', pageFigure);
     await rect('draw', draw);
@@ -245,13 +250,17 @@ await runJob({
     await rect('result2', pageFigure);
     await rect('page2', q);
     await scan('end');
-    marks.answerOnPage = (await pageFigure.getByText('Shortage').count()) > 0;
+    marks.figureMarkupAfter = (await pageFigure.innerHTML()).length;
+    // The stand-in's red layer names "Shortage"; a live take's words are the model's, so there the figure has grown by the red layer.
+    marks.answerOnPage = env.ai.mode === 'stand-in' ? (await pageFigure.getByText('Shortage').count()) > 0 : marks.figureMarkupAfter > marks.figureMarkupBefore;
     marks.proposalClosed = (await proposal.count()) === 0;
     marks.end = (r.frames - 1) / 60;
   },
 
-  check: ({ marks, relay }) =>
-    relay.generates.length === 2 && relay.generates[0].feature === 'studio.diagram' && relay.generates[1].feature === 'diagram.answer'
+  check: (env) => {
+    const { marks, relay } = env;
+    return callsOk(env, ['studio.diagram', 'diagram.answer'])
     && relay.other.length === 0 && marks.selectedAtStart && marks.workingShown && marks.figureReady && marks.figureOnPage && marks.drawFound && marks.drawInView
-    && marks.working2Shown && marks.stepCount === 4 && marks.answerOnPage && marks.proposalClosed && marks.forbidden.length === 0,
+    && marks.working2Shown && (env.ai.mode === 'stand-in' ? marks.stepCount === 4 : marks.stepCount >= 1) && marks.answerOnPage && marks.proposalClosed && marks.forbidden.length === 0;
+  },
 });

@@ -42,7 +42,7 @@ export const RENDER_FLAGS = {
   workers: '<n> Chrome workers',
   w: '<px> width', h: '<px> height', fps: '<n> frame rate',
   out: '<file> the video path',
-  'events-only': 'write build/events.json and stop',
+  'events-only': 'write the cut\'s build/events.json (events-reels.json for the Reels) and stop',
   help: 'this text',
 };
 
@@ -147,8 +147,9 @@ export async function render(args) {
       const { context, page, logs: l } = await openStage(await browserFor(), server.url, { ...size, w: 320, h: 180 });
       const events = await page.evaluate(() => window.film.events());
       mkdirSync(BUILD, { recursive: true });
-      writeFileSync(resolve(BUILD, 'events.json'), `${JSON.stringify(events, null, 1)}\n`);
-      console.log(`events: ${events.length} → ${resolve(BUILD, 'events.json')}`);
+      const eventsFile = outputs(P.cut).events; // the hero's build/events.json, the Reels' build/events-reels.json: one cut's render never overwrites the other's
+      writeFileSync(eventsFile, `${JSON.stringify(events, null, 1)}\n`);
+      console.log(`events: ${events.length} → ${eventsFile}`);
       report.missingClips = await page.evaluate(() => window.film.missing());
       logs.push(...l);
       await context.close();

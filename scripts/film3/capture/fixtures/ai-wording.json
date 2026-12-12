@@ -1,0 +1,38 @@
+{
+ "id": "ai-wording",
+ "about": "k-0860 stage 3: the answers of a live take against the dev Mentor (made-up question, no account data); replayed by capture/ai-relay.mjs",
+ "recorded": "2026-12-12",
+ "credits": {
+  "status": "on",
+  "balance": 560.669,
+  "model": "mentor-film",
+  "rates": {
+   "creditsPerHkd": 100,
+   "hkdPerUsd": 7.8,
+   "inputPerMillionTokens": 1170,
+   "cachedInputPerMillionTokens": 58.5,
+   "outputPerMillionTokens": 5850
+  },
+  "estimates": {
+   "studioWorksheet": 280,
+   "importCheck": 50,
+   "translate": 15,
+   "answerKey": 80
+  },
+  "extraPct": 10,
+  "buyUrl": "https://dseconmentor.com/account#ai-credits",
+  "pricingUrl": "https://dseconmentor.com/pricing#ai-credits"
+ },
+ "calls": [
+  {
+   "feature": "polish",
+   "stream": false,
+   "status": 200,
+   "contentType": "application/json",
+   "charged": 9.389,
+   "balance": 551.28,
+   "latencyMs": 7141,
+   "body": "{\"response\":{\"usageMetadata\":{\"promptTokenCount\":3844,\"candidatesTokenCount\":221,\"totalTokenCount\":4680,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":3844}],\"candidatesTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":221}],\"thoughtsTokenCount\":615,\"serviceTier\":\"standard\"},\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"{\\\"items\\\":[{\\\"q\\\":\\\"q1\\\",\\\"answer\\\":\\\"C\\\",\\\"fields\\\":[{\\\"id\\\":\\\"q1.stem1\\\",\\\"en\\\":\\\"Which of the following will <b>NOT</b> shift the demand curve for coffee?\\\",\\\"zh\\\":\\\"下列哪項<b>不</b>會令咖啡的需求曲線移動？\\\",\\\"why\\\":{\\\"en\\\":\\\"Use 'Which of the following', bold capital 'NOT', and full-width question mark.\\\",\\\"zh\\\":\\\"改用「下列哪項」、粗體否定詞及全形問號。\\\"}},{\\\"id\\\":\\\"q1.B\\\",\\\"en\\\":\\\"The price of tea falls.\\\",\\\"zh\\\":\\\"茶的價格下降。\\\",\\\"why\\\":{\\\"en\\\":\\\"Use present tense and add full stop to match other options.\\\",\\\"zh\\\":\\\"改用現在式並加上句號，使選項格式一致。\\\"}},{\\\"id\\\":\\\"q1.D\\\",\\\"en\\\":\\\"Consumers do not like coffee as much.\\\",\\\"zh\\\":\\\"消費者沒有那麼喜歡咖啡。\\\",\\\"why\\\":{\\\"en\\\":\\\"Remove contraction and add full stop.\\\",\\\"zh\\\":\\\"不使用縮寫並加上句號。\\\"}}]}]}\"},{\"text\":\"\",\"thoughtSignature\":\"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\"}]},\"index\":0,\"finishReason\":\"STOP\"}]},\"mentor\":{\"requestId\":\"req_1\",\"model\":\"mentor-film\",\"usage\":{\"inputTokens\":3844,\"cachedTokens\":0,\"outputTokens\":221,\"thinkingTokens\":615},\"charged\":9.389,\"balance\":551.28,\"estimated\":false}}"
+  }
+ ]
+}

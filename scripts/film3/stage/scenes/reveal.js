@@ -13,16 +13,20 @@ import { PULSE } from '../../timeline.mjs';
 
 const ID = 'ai-write-mc';
 const M = asset(ID).moments;
+const X = asset(ID).rects; // UI boxes, source CSS px (assets.mjs)
 const SRC = { w: 1440, h: 900 }; // the capture's viewport, CSS px (the frames are 2×)
 
-// ---- Reels: the card camera's keys, the proof take's frames at 60 fps (lib/cardcam.js) -----------------
+// ---- Reels: the card camera's keys, the take's frames at 60 fps (lib/cardcam.js) --------------------------
 // (move from frame, to frame, view centre x, y in source CSS px, zoom = design px per CSS px): a look at
 // the page; the chip's menu; the composer, held through the Send click (frame 472, at x ≈ 870 in the card); then up to
-// the user's line and "Working…"; the reply (the proposal
-// card, Accept at its foot); back to the page for the new question (its box, x 253..864, in view). Re-derive them for a new take.
+// the user's line and "Working…"; the reply (the proposal card, 642 px tall: the pane shows its foot, and the view ends at the
+// chat's foot line 30 CSS px under Accept, so Discard and Accept sit clear of the card's edge); back to the page for the new
+// question (its box, x 253..864, in view). Re-derive them for a new take.
 const K = (f0, f1, x, y, zoom) => ({ at: f0 / 60, to: f1 / 60, x, y, zoom });
 const ACCEPT_F = Math.round(M.accept * 60); // the Accept click's frame: the last key goes back to the page just before it
-const REELS_KEYS = [K(0, 0, 560, 430, 1.55), K(96, 140, 730, 600, 2.05), K(190, 235, 1240, 703, 2.3), K(480, 530, 1240, 300, 2.3), K(563, 625, 1240, 505, 2.3), K(ACCEPT_F - 5, ACCEPT_F + 41, 560, 425, 1.45)];
+const USER_Y = 316; // the user's line and "Working…": the view's top edge (y 119) is just under the pane's header line ("Writing for … · drafting Question 2", y 96–118), so no half line shows there
+const REPLY_Y = X.accept[1] + X.accept[3] + 30 - 905 / 2.3 / 2; // the view's foot (the card is 905 design px tall) 30 CSS px under Accept's bottom edge
+const REELS_KEYS = [K(0, 0, 560, 430, 1.55), K(96, 140, 730, 600, 2.05), K(190, 235, 1240, 703, 2.3), K(480, 530, 1240, USER_Y, 2.3), K(563, 625, 1240, REPLY_Y, 2.3), K(ACCEPT_F - 5, ACCEPT_F + 41, 560, 425, 1.45)];
 
 // ---- hero: when each headline is up, scene seconds (a HEADLINE is fully visible ≥ 2 s) -------------------
 const HEAD_AT = { ask: { at: -0.4, out: 3.1 }, head: { at: 0.1, out: 3.3 }, trust: { at: 3.6 } };

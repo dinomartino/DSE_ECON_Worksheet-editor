@@ -1,19 +1,23 @@
-// k-0860 stage 2, act R5 "A new explanation in one tap": one continuous take of the real app, on the shared harness
+// k-0860 stages 2 and 3, act R5 "A new explanation in one tap": one continuous take of the real app, on the shared harness
 // (capture/common.mjs). A made-up MC question has a thin explanation ("52 − 40 = 12."); its ✦ Write pane is open on it.
 //   1. One tap on "✦ New explanation" in the pane's quick row: the page's dark bar says "Writing the explanation again",
 //   2. the new explanation comes back as a card by the page's own text (the words out and in, English and 中文) and the
 //      credits chip in the pane drops by what the run cost,
 //   3. Accept writes it; Done on the bar closes the review; the cursor rests on the credits chip.
-// Stand-in AI (no credit spent): the one call (feature `answers`) is answered by the recording on a frame, so the
-// app's own working state lasts exactly --think seconds.
+// The one call (feature `answers`) is answered by the recording on a frame, so the app's own working state lasts exactly --think
+// seconds.
+// Stage 3: `--ai=stand-in` (the default: the made-up answer below, no credit spent), `--ai=live` (ONE real call to the dev Mentor on this
+// machine, dev credits only: capture/ai-relay.mjs, the ledger in Outbox/k-0860/, the answer kept in capture/fixtures/ai-explain.json) or
+// `--ai=replay` (that saved answer, free). The film's footage is the live run, played back; FILM_APP names the release-flag build to record.
 //
-//   node scripts/film3/capture/ai-explain.mjs [--out=/tmp/k0860-work/capture/ai-explain] [--port=3864] [--think=1.2] [--twice]
-//        [--balance=8787]   the made-up credit balance the chip shows when the take starts
+//   FILM_APP=<worktree> node scripts/film3/capture/ai-explain.mjs [--out=/tmp/k0860-work/capture/ai-explain] [--port=3864] [--think=1.2] [--twice]
+//        [--ai=stand-in|live|replay] [--again]
+//        [--balance=8787]   stand-in only: the made-up credit balance the chip shows when the take starts (a live take shows the dev account's)
 //   then copy <out>/take1 -> <store>/assets/clips/ai-explain and <out>/take1.json -> ….json
 //
 // Moments (clip seconds): send (the tap on New explanation), reply (the card lands), accept (Accept on the card),
 // done (Done on the bar), chip (the cursor rests on the credits chip), end.
-import { basePaper, runJob, t } from './common.mjs';
+import { basePaper, callsOk, runJob, t } from './common.mjs';
 
 const TITLE = 'S5 Production quiz';
 const PAGE = '[data-film-scroller]';
@@ -68,6 +72,16 @@ const ACCEPT_AT = 1.85; // the card dwells this long before Accept is pressed
 const DONE_AT = 2.35; // Done on the bar: the review closes, the page shows only the new explanation
 const CHIP_GLIDE = 0.45; // the pointer's glide to the credits chip after Done
 const END_AT = 3.85; // the take's end
+
+/**
+ * The credits chip: the stand-in's made-up balance drops by exactly what it "charged"; a live or replayed take shows the
+ * dev account's real balance, which went down by what the run cost (whatever the number).
+ */
+const chipNumber = (text) => Number(String(text).replace(/[^\d.]/g, ''));
+function chipOk(env, marks) {
+  if (env.ai.mode === 'stand-in') return marks.chipBefore === `AI credits ${BALANCE.toLocaleString('en-US')}` && marks.chipAfter === `AI credits ${(BALANCE - CHARGED).toLocaleString('en-US')}`;
+  return /^AI credits [\d,.]+$/.test(marks.chipBefore) && /^AI credits [\d,.]+$/.test(marks.chipAfter) && chipNumber(marks.chipAfter) < chipNumber(marks.chipBefore);
+}
 
 await runJob({
   id: 'ai-explain',
@@ -185,6 +199,9 @@ await runJob({
     await rect('questionCard', q2);
     marks.barText = (await bar.innerText()).replace(/\s+/g, ' ').trim();
     marks.chipAfter = (await chip.innerText()).trim();
+    // The new explanation's English words, off the card: what stays (same) and what is put in (ins), not what is struck (del).
+    // The stand-in's words or the real model's: the page and the checks never name them.
+    marks.newExplanation = await card.locator('[data-diff="en"] p').first().evaluate((p) => [...p.childNodes].filter((n) => n.nodeName !== 'DEL').map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim());
     await scan('card');
 
     // ---- 2. Accept, Done -------------------------------------------------------------------------
@@ -199,9 +216,9 @@ await runJob({
     await r.hold(0.2);
     marks.reviewClosed = (await card.count()) === 0 && (await bar.count()) === 0;
     await rect('result', q2);
-    await rect('explanation', q2.getByText('extra output from employing').first());
+    await rect('explanation', q2.getByText(marks.newExplanation.slice(0, 24)).first());
     marks.pageText = (await q2.innerText()).replace(/\s+/g, ' ').trim();
-    marks.explanationOnPage = marks.pageText.includes(NEW.en);
+    marks.explanationOnPage = marks.newExplanation.length > 0 && marks.pageText.includes(marks.newExplanation);
 
     // ---- 3. the credits chip ---------------------------------------------------------------------
     // The pointer rests on the chip's right end, so its arrow does not cover the number it points at.
@@ -216,10 +233,12 @@ await runJob({
     relay.note = 'record() ran to the end';
   },
 
-  check: ({ marks, relay }) =>
-    relay.generates.length === 1 && relay.generates[0].feature === 'answers' && relay.other.length === 0
+  check: (env) => {
+    const { marks, relay } = env;
+    return callsOk(env, ['answers']) && relay.other.length === 0
     && marks.selectedAtStart && marks.pillThere && marks.workingShown && marks.cardShown && marks.scrollStill && marks.scrollSettled
     && marks.explanationOnPage && marks.reviewClosed
-    && marks.chipBefore === `AI credits ${BALANCE.toLocaleString('en-US')}` && marks.chipAfter === `AI credits ${(BALANCE - CHARGED).toLocaleString('en-US')}` && marks.chipText === marks.chipAfter
-    && marks.forbidden.length === 0,
+    && chipOk(env, marks) && marks.chipText === marks.chipAfter
+    && marks.forbidden.length === 0;
+  },
 });

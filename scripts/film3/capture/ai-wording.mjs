@@ -1,14 +1,17 @@
-// k-0860 stage 2, R3 "Wording that reads like the exam": ✦ AI → Improve wording (HKDSE style) on the teacher's own
+// k-0860 stages 2 and 3, R3 "Wording that reads like the exam": ✦ AI → Improve wording (HKDSE style) on the teacher's own
 // MC question. The AI's suggestions come back as marks on the page and a bar ("3 suggested changes in 1 question ·
 // HKDSE style notes 5 → 0"); a card beside the stem shows the words taken out and put in, in English and 中文, and
-// the reason; Accept all writes them (bold NOT on the page). A zero-credit take of the real app (a develop build in
-// out/): a stand-in answers for Mentor's AI on a frame count, so "Improving the wording…" lasts exactly --think
-// seconds. Made-up content only; nothing leaves the machine.
+// the reason; Accept all writes them (bold NOT on the page). A take of the real app (a release-flag
+// build of develop in out/): the answer is held and released on a frame count, so "Improving the wording…" lasts exactly --think
+// seconds. The paper is made up; nothing leaves the machine but the one live call.
+// Stage 3: `--ai=stand-in` (the default: the made-up answer below, no credit spent), `--ai=live` (ONE real call to the dev Mentor on this
+// machine, dev credits only: capture/ai-relay.mjs, the ledger in Outbox/k-0860/, the answer kept in capture/fixtures/ai-wording.json) or
+// `--ai=replay` (that saved answer, free). The film's footage is the live run, played back; FILM_APP names the release-flag build to record.
 //
-//   node scripts/film3/capture/ai-wording.mjs [--out=/tmp/k0860-work/capture/ai-wording] [--port=3862]
-//        [--dpr=2] [--think=1.2] [--twice] [--no-video]
+//   FILM_APP=<worktree> node scripts/film3/capture/ai-wording.mjs [--out=/tmp/k0860-work/capture/ai-wording] [--port=3862]
+//        [--dpr=2] [--think=1.2] [--twice] [--no-video] [--ai=stand-in|live|replay] [--again]
 //   then copy <out>/take1 → <store>/assets/clips/ai-wording and <out>/take1.json → <store>/assets/clips/ai-wording.json
-import { basePaper, runJob, t } from './common.mjs';
+import { basePaper, callsOk, runJob, t } from './common.mjs';
 
 const TITLE = 'S5 Demand quiz';
 const PAGE = '[data-film-scroller]';
@@ -172,9 +175,10 @@ await runJob({
     await until(6.1);
     await rect('result', q2);
     marks.pageText = (await q2.innerText()).replace(/\s+/g, ' ').trim();
-    marks.questionChanged = marks.pageText.includes('Which of the following will NOT shift the demand curve for coffee?');
+    // The teacher's own stem is gone from the page (what replaced it is the AI's: the stand-in's, or the real model's).
+    marks.questionChanged = marks.pageText.length > 0 && !marks.pageText.includes('Which one of the following will not shift the demand curve for coffee?');
     marks.end = r.frames / 60;
     relay.note = 'record() ran to the end';
   },
-  check: ({ marks, relay }) => marks.hintGone && marks.chipVisible && marks.menuHasRow && marks.workingShown && marks.cardShown && marks.questionChanged && relay.generates.length === 1,
+  check: (env) => env.marks.hintGone && env.marks.chipVisible && env.marks.menuHasRow && env.marks.workingShown && env.marks.cardShown && env.marks.questionChanged && callsOk(env, ['polish']),
 });

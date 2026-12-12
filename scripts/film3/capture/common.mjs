@@ -23,9 +23,17 @@
 //   });
 //
 //   node scripts/film3/capture/ai-<job>.mjs [--out=/tmp/k0860-work/capture/<id>] [--dpr=2] [--port=<n>]
-//        [--think=1.5] [--twice] [--no-video]
+//        [--think=1.5] [--twice] [--no-video] [--ai=stand-in|live|replay] [--again] [--max-calls=4]
+//        [--max-credits=60] [--budget=400] [--fixture=<file>] [--show-balance=N]
 //
-// `env` = { page, r, hold, relay, marks, dpr, think, ctx, land(drawn), rect(name, locator), at(name) }:
+// Stage 3 (k-0860): the answers come from `--ai=`: the job's own made-up `answer()` (stand-in, the default, no
+// credit), the DEV Mentor on this machine (live: paid in dev credits, ledgered, saved to <out>/fixture.json), or a
+// saved live take (replay: capture/fixtures/<id>.json, free; `--show-balance=N` makes the credits chip start at N and the
+// fixture's balances follow by the same difference, for takes recorded out of order on one account). See capture/ai-relay.mjs. `FILM_APP=<worktree>`
+// records the out/ of another worktree's build (the final takes: a release-flag build of develop) instead of this
+// one's; its package.json version is the app version the take starts with.
+//
+// `env` = { page, r, hold, relay, marks, dpr, think, ctx, ai, land(drawn), rect(name, locator), at(name) }:
 //   land(drawn)   release the held request, wait (real time, no virtual time passing) until `drawn(page)` is true
 //                 (the app has drawn the answer), then one zero-time frame so the landing frame is the same every take
 //   rect(n, loc)  record a UI box (CSS px in the 1440×900 viewport, measured NOW) in marks.rects[n] with its clip
@@ -42,8 +50,11 @@ import { CONTEXT, CURSOR_SCRIPT } from '../../demo/flow.mjs';
 import { Recorder, trackNetwork } from '../../film/capture/recorder.mjs';
 import { serveStatic } from '../../film/capture/server.mjs';
 import { virtualTimeScript } from '../../film/capture/vtime.mjs';
+import { makeAi, pollUntil } from './ai-relay.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+/** The app under recording: a build's out/ and package.json. This worktree's by default; FILM_APP=<worktree> records another's. */
+export const APP = path.resolve(process.env.FILM_APP ?? ROOT);
 
 /** The film's "now": Tuesday 29 September 2026, 10:24 in Hong Kong (as film v1/v2/ai-proof). */
 export const EPOCH = Date.UTC(2026, 8, 29, 2, 24, 0);
@@ -54,6 +65,12 @@ export const DOC_ID = 'film-proof';
 /** A neutral stand-in model name: the app may show it, and no third-party model name may reach the screen. */
 export const MODEL = 'mentor-film';
 export const BLOCKED = ['generativelanguage.googleapis.com', 'api.deepseek.com', 'dashscope-intl.aliyuncs.com', 'openrouter.ai', 'api.openai.com', 'api.anthropic.com', `www.${MENTOR}`, 'raw.githubusercontent.com', 'cdn.jsdelivr.net'];
+/**
+ * What the film's pictures never show (checked on the page's visible text at the start, when each answer lands and at the
+ * end of every take): a third-party model or company name, a web address or e-mail, the developer build's own words
+ * ("develop", "trial kit") and the encrypted cloud (not in a release build). A hit fails the take.
+ */
+export const FORBIDDEN = /gemini|hydrogen|google|openai|gpt-?\d|claude|deepseek|qwen|https?:|www\.|\.com\b|@[a-z]+\.|trial kit|\bdevelop\b|\bcloud\b/i;
 export const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST' };
 export const json = (body, status = 200) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -76,15 +93,23 @@ export function makeHold() {
   const waiting = [];
   return {
     count: 0,
+    /** True from release() to close(): a call the page makes meanwhile (the app's next step of the same answer) is not parked. */
+    open: false,
     /** In the route handler: park the request until the recording releases it. */
     park() {
+      if (this.open) return Promise.resolve();
       this.count++;
       return new Promise((resolve) => waiting.push(resolve));
     },
     /** In the recording: from now on the frame loop waits for the answer to land (inside one frame). */
     release() {
       this.count = 0;
+      this.open = true;
       for (const resolve of waiting.splice(0)) resolve();
+    },
+    /** The answer has landed: the next call the page makes is parked again. */
+    close() {
+      this.open = false;
     },
   };
 }
@@ -92,11 +117,13 @@ export function makeHold() {
 /**
  * Opens the app (a browser context in virtual time, the stored paper, Mentor's host answered here).
  * opts: { dpr, doc, title, answer(body, n, raw) → { text, charged?, promptTokens?, outTokens? }, balance,
- *         version, language: 'en' | 'zh' | 'bilingual' (the app's paper language setting; default 'en', the stage-1 take's), mentor?(path, req) → a route.fulfill() payload | null }
+ *         version, language: 'en' | 'zh' | 'bilingual' (the app's paper language setting; default 'en', the stage-1 take's), mentor?(path, req) → a route.fulfill() payload | null,
+ *         ai (capture/ai-relay.mjs makeAi(): live and replay takes get their answers from it, `answer` is then unused) }
  */
 export async function openApp(browser, url, hold, relay, opts) {
   const { dpr, doc, title, answer, version } = opts;
-  const credits = { balance: opts.balance ?? 8787 };
+  const ai = opts.ai ?? { mode: 'stand-in' };
+  const credits = { balance: ai.mode === 'replay' ? ai.startBalance : (opts.balance ?? 8787) };
   const ctx = await browser.newContext({ ...CONTEXT, colorScheme: 'light', reducedMotion: 'no-preference', deviceScaleFactor: dpr, acceptDownloads: true });
   ctx.setDefaultTimeout(20_000);
   await ctx.addInitScript(virtualTimeScript({ epoch: EPOCH }));
@@ -154,7 +181,13 @@ export async function openApp(browser, url, hold, relay, opts) {
     const p = new URL(req.url()).pathname.replace('/api/app/v1', '');
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     if (req.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill(json({ error: 'unauthorized' }, 401));
-    if (p === '/ai/credits') return route.fulfill(json(creditsPayload(credits.balance)));
+    if (p === '/ai/credits') {
+      if (ai.mode === 'stand-in') return route.fulfill(json(creditsPayload(credits.balance)));
+      try { return route.fulfill(json(await ai.credits(credits.balance))); } catch (e) {
+        relay.errors.push(`credits: ${String(e?.name ?? e)}`);
+        return route.fulfill(json({ error: 'film_relay' }, 502));
+      }
+    }
     if (p === '/ai/generate') {
       const raw = req.postData() ?? '{}';
       let body = {};
@@ -163,6 +196,17 @@ export async function openApp(browser, url, hold, relay, opts) {
       relay.generates.push({ feature: body.feature, stream: Boolean(body.stream), bytes: raw.length });
       relay.raws.push(raw);
       await hold.park(); // answered on the recording's frame, not the network's
+      if (ai.mode !== 'stand-in') {
+        // Live: the dev Mentor's real answer (one call, in real time while the page's virtual clock stands still).
+        // Replay: the saved answer of the same call.
+        const got = await ai.generate({ raw, headers: req.headers(), n, body });
+        if (got.error) {
+          relay.errors.push(got.error);
+          return route.fulfill(json({ error: 'film_relay' }, 502));
+        }
+        if (Number.isFinite(got.balance)) credits.balance = got.balance;
+        return route.fulfill({ status: got.status, headers: CORS, contentType: got.contentType, body: got.text });
+      }
       const out = await answer(body, n, raw);
       const charged = out.charged ?? 12;
       credits.balance -= charged;
@@ -216,14 +260,15 @@ async function take(job, browser, url, dir, name, o) {
   const hold = makeHold();
   const relay = { generates: [], raws: [], other: [], leaks: [], errors: [] };
   const doc = { ...job.paper(), id: DOC_ID, name: job.title };
-  const s = await openApp(browser, url, hold, relay, { dpr: o.dpr, doc, title: job.title, answer: job.answer, version: o.version, balance: job.balance, language: job.language, mentor: job.mentor });
+  const ai = await makeAi({ ...o.ai, jobId: job.id, take: name, model: MODEL, mentorHost: MENTOR });
+  const s = await openApp(browser, url, hold, relay, { dpr: o.dpr, doc, title: job.title, answer: job.answer, version: o.version, balance: job.balance, language: job.language, mentor: job.mentor, ai });
   const { page } = s;
   // Off camera, the clock following real time: open the paper and let it settle.
   await page.getByRole('button', { name: new RegExp(job.title) }).first().click();
   await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
   await page.waitForTimeout(1500);
   const marks = { rects: {} };
-  const env = { page, hold, relay, marks, dpr: o.dpr, think: o.think, ctx: s.ctx, credits: s.credits, log, r: null };
+  const env = { page, hold, relay, marks, dpr: o.dpr, think: o.think, ctx: s.ctx, credits: s.credits, ai, log, r: null };
   if (job.setup) await job.setup(env);
   await page.mouse.move(760, 640);
   await freeze(page, 0.6);
@@ -237,23 +282,65 @@ async function take(job, browser, url, dir, name, o) {
     if (b) marks.rects[key] = { t: r.frames / 60, x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
     return b;
   };
+  marks.screenText = [];
+  env.scanText = async (where) => {
+    const hit = await page.evaluate((src) => (document.body.innerText.match(new RegExp(src, 'ig')) ?? []).slice(0, 5), FORBIDDEN.source);
+    if (hit.length) marks.screenText.push({ where, hit });
+  };
   env.land = async (drawn) => {
     marks.heldRequests = hold.count;
     marks.releaseAt = r.frames;
     hold.release();
     // The answer lands INSIDE one frame: wait (real time, no virtual time passing) until the app has drawn it,
-    // so the landing frame is the same every take. Polling with evaluate, not waitFor (rAF is virtual).
-    for (let i = 0; i < 400 && !(await drawn(page)); i++) await new Promise((res) => setTimeout(res, 25));
+    // so the landing frame is the same every take. Polling with evaluate, not waitFor (rAF is virtual). A live
+    // answer takes the dev Mentor's real time (seconds; the page's clock stands still meanwhile), so it waits longer.
+    const drawnInTime = await pollUntil(() => drawn(page), ai.mode === 'live' ? 300_000 : ai.mode === 'replay' ? 30_000 : 10_000);
+    hold.close();
+    if (!drawnInTime) marks.landTimedOut = true;
     // Zero virtual time: the animations the answer started are put on the virtual clock before the frame.
     await page.evaluate(() => window.__vt.frame(0));
     await r.frame();
     marks.replyAt = r.frames;
+    await env.scanText(`reply at ${r.frames}`);
   };
+  await env.scanText('start');
   const t0 = Date.now();
-  await job.record(env);
-  const meta = await r.finish({ about: `k-0860 stage 2: ${job.id}${job.about ? ` · ${job.about}` : ''}` });
+  try {
+    await job.record(env);
+    await env.scanText('end');
+  } finally {
+    // What a live take paid for is kept even when the take then fails (a broken step after the answer): the retake
+    // replays it (--ai=replay --fixture=<out>/fixture.json) instead of paying again.
+    if (ai.mode === 'live' && ai.state.calls.length) {
+      const file = path.join(path.dirname(dir), 'fixture.json');
+      const text = `${JSON.stringify(ai.fixture(), null, 1)}\n`;
+      if (ai.holdsSecret(text)) throw new Error('the fixture would carry a token: not written');
+      fs.writeFileSync(file, text);
+      log(`fixture: ${ai.state.calls.length} answers → ${file}`);
+    }
+  }
+  const meta = await r.finish({ about: `k-0860 ${ai.mode === 'stand-in' ? 'stage 2' : 'stage 3'}: ${job.id}${job.about ? ` · ${job.about}` : ''}` });
   await s.ctx.close();
-  return { meta, relay, marks, env, seconds: (Date.now() - t0) / 1000 };
+  const aiSummary = await ai.finish();
+  return { meta, relay, marks, env, ai, aiSummary, seconds: (Date.now() - t0) / 1000 };
+}
+
+/**
+ * Did the take make the AI calls the job expects? Stand-in: exactly `features`, in order (none given: one or more).
+ * Live: at least `features` as a subsequence of the calls (none given: one or more) and no call refused or failed.
+ * Replay: exactly the calls the fixture recorded.
+ */
+export function callsOk({ relay, ai }, features) {
+  const seen = relay.generates.map((g) => g.feature);
+  if (ai?.mode === 'replay') return seen.length === ai.features.length && ai.features.every((f, i) => seen[i] === f) && ai.failed() === 0;
+  if (ai?.mode === 'live') {
+    if (ai.failed() > 0) return false;
+    if (!features) return seen.length >= 1;
+    let i = 0;
+    for (const f of seen) if (f === features[i]) i++;
+    return i === features.length;
+  }
+  return features ? seen.length === features.length && features.every((f, i) => seen[i] === f) : seen.length >= 1;
 }
 
 /** Runs a job: serves out/, records the take(s), writes <out>/<take>/NNNNN.jpg + <take>.json + report.json (+ proof.mp4, contact.jpg). */
@@ -265,30 +352,46 @@ export async function runJob(job) {
   const PORT = Number(opt('port', String(job.port ?? 3870)));
   const THINK = Number(opt('think', String(job.think ?? 1.5)));
   const log = (m) => console.log(m);
-  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-  if (!fs.existsSync(path.join(ROOT, 'out/index.html'))) {
-    console.error(`${job.id}: out/ is missing, run npm run build first (a develop build: AI is visible)`);
+  const mode = opt('ai', 'stand-in');
+  const ai = {
+    mode,
+    again: args.includes('--again'),
+    maxCalls: opt('max-calls') === undefined ? undefined : Number(opt('max-calls')),
+    maxCredits: opt('max-credits') === undefined ? undefined : Number(opt('max-credits')),
+    budget: opt('budget') === undefined ? undefined : Number(opt('budget')),
+    fixturePath: opt('fixture') === undefined ? undefined : path.resolve(opt('fixture')),
+    startBalance: opt('show-balance') === undefined ? undefined : Number(opt('show-balance')),
+  };
+  if (mode === 'live' && args.includes('--twice')) {
+    console.error(`${job.id}: --twice with --ai=live would pay twice; record once, then --ai=replay --twice`);
+    process.exit(2);
+  }
+  const version = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version;
+  if (!fs.existsSync(path.join(APP, 'out/index.html'))) {
+    console.error(`${job.id}: ${path.join(APP, 'out')} is missing, run the build there first (AI must be visible)`);
     process.exit(1);
   }
   fs.mkdirSync(OUT, { recursive: true });
-  const server = await serveStatic(path.join(ROOT, 'out'), PORT);
+  const server = await serveStatic(path.join(APP, 'out'), PORT);
   const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome', args: [`--force-device-scale-factor=${DPR}`] });
-  const report = { id: job.id, dpr: DPR, think: THINK, appVersion: version, takes: [] };
+  const report = { id: job.id, dpr: DPR, think: THINK, appVersion: version, app: path.relative(ROOT, APP) || '.', aiMode: mode, takes: [] };
   let failed = false;
   try {
     for (const name of args.includes('--twice') ? ['take1', 'take2'] : ['take1']) {
       const dir = path.join(OUT, name);
       fs.rmSync(dir, { recursive: true, force: true });
-      const res = await take(job, browser, server.url, dir, name, { dpr: DPR, think: THINK, version, log });
-      const { meta, relay, marks, env, seconds } = res;
+      const res = await take(job, browser, server.url, dir, name, { dpr: DPR, think: THINK, version, log, ai });
+      const { meta, relay, marks, env, seconds, aiSummary } = res;
       fs.writeFileSync(`${dir}.json`, `${JSON.stringify({ ...meta, marks }, null, 1)}\n`);
       log(`${name}: ${meta.frames} frames (${meta.duration}s) in ${seconds.toFixed(0)}s = ${(seconds / meta.frames).toFixed(2)} s/frame`);
       log(`  marks ${JSON.stringify({ ...marks, rects: Object.keys(marks.rects) })}`);
-      log(`  AI calls ${relay.generates.length} ${JSON.stringify(relay.generates)}; leaks ${relay.leaks.length}; other ${relay.other.length} ${JSON.stringify(relay.other)}; page errors ${relay.errors.length}`);
-      // Spending: the stand-in answered every call, so nothing reached a provider: any leak or page error is a failure.
-      const ok = relay.leaks.length === 0 && relay.errors.length === 0 && (job.check ? Boolean(job.check({ ...env, marks, relay })) : true);
+      log(`  AI calls ${relay.generates.length} ${JSON.stringify(relay.generates)}; leaks ${relay.leaks.length}; other ${relay.other.length} ${JSON.stringify(relay.other)}; page errors ${relay.errors.length} ${JSON.stringify(relay.errors.slice(0, 3))}`);
+      if (mode !== 'stand-in') log(`  AI ${mode}: ${JSON.stringify(aiSummary)}`);
+      // Spending: a stand-in answered every call, so nothing reached a provider; a live take paid only through the ledger.
+      // Any leak, page error or answer that did not land is a failure.
+      const ok = relay.leaks.length === 0 && relay.errors.length === 0 && !marks.landTimedOut && marks.screenText.length === 0 && (job.check ? Boolean(job.check({ ...env, marks, relay })) : true);
       if (!ok) failed = true;
-      report.takes.push({ name, frames: meta.frames, duration: meta.duration, seconds, marks, relay: { generates: relay.generates, leaks: relay.leaks, other: relay.other, errors: relay.errors }, events: meta.events.length, ok });
+      report.takes.push({ name, frames: meta.frames, duration: meta.duration, seconds, marks, relay: { generates: relay.generates, leaks: relay.leaks, other: relay.other, errors: relay.errors }, ai: aiSummary, events: meta.events.length, ok });
     }
     if (report.takes.length === 2) {
       const a = path.join(OUT, 'take1');
