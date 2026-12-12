@@ -134,15 +134,30 @@ cannot see them. Exit 0 = clean.
 ### Beta
 
 ```bash
-npm version prerelease --preid beta  # → v1.3.0-beta.1
+npm version 1.3.0-beta.1             # the first beta of a version: name it → v1.3.0-beta.1
+npm version prerelease --preid beta  # the next one: 1.3.0-beta.1 → 1.3.0-beta.2
 git push --follow-tags origin HEAD:main
 ```
+
+**Name the first beta; do not ask npm to work it out.** From a stable version, `npm version
+prerelease --preid beta` bumps the patch first (0.11.2 → `0.11.3-beta.0`), never `1.0.0-beta.1`. Run
+the same gate as a release (typecheck, `test:full`, the build, the leak check) on the commit you tag.
 
 A hyphenated tag is published as a *prerelease*. The updater endpoint is
 `releases/latest/download/latest.json`, and GitHub's `latest` **excludes prereleases** —
 so a `-beta.N` build never reaches anyone on a stable install. Beta testers download and
 install the `.dmg`/`.exe` from the prerelease page by hand. Ship it for real by cutting a
 normal version afterwards.
+
+- **Leave `## Unreleased` open.** Close the changelog once, at the real release. A closed beta section
+  sits under a version heading that nobody edits afterwards, so the final version's notes would hold only
+  what came after the beta. An installed beta finds no section for its version and shows no What's new.
+- **Publish the draft as a prerelease, never as latest:** `gh release edit vX.Y.Z-beta.N --draft=false
+  --prerelease --latest=false`. (A draft is visible to people with write access only.)
+- **Merge `main` back into `develop` after a beta too.** The real release fast-forwards `main` to
+  `develop` (`git merge --ff-only`), which fails while `main` holds a version commit `develop` lacks.
+- A beta installs over a stable *Econ Studio* (same app, same saved worksheets); the updater never steps
+  down, so going back means installing the older `.dmg` by hand.
 
 ## Checking the draft
 
