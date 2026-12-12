@@ -41,6 +41,13 @@ pub enum VaultError {
     IndexOwnCommitMissing,
     IndexForeignWriter,
     IndexDeviceRegression,
+    PairBadPoint,
+    PairCommitMismatch,
+    PairBadCodeFormat,
+    PairWrongCode,
+    PairNoSession,
+    PairExpired,
+    PairBadBundle,
     /// Not a § 9 code: the operating system's random source failed, or memory for Argon2id
     /// could not be reserved. Never the result of anything the server sent.
     System,
@@ -88,6 +95,13 @@ impl VaultError {
             IndexOwnCommitMissing => "index_own_commit_missing",
             IndexForeignWriter => "index_foreign_writer",
             IndexDeviceRegression => "index_device_regression",
+            PairBadPoint => "pair_bad_point",
+            PairCommitMismatch => "pair_commit_mismatch",
+            PairBadCodeFormat => "pair_bad_code_format",
+            PairWrongCode => "pair_wrong_code",
+            PairNoSession => "pair_no_session",
+            PairExpired => "pair_expired",
+            PairBadBundle => "pair_bad_bundle",
             System => "system",
         }
     }

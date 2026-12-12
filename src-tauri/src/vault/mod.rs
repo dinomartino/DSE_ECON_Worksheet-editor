@@ -29,6 +29,7 @@ pub mod kdf;
 pub mod keys;
 pub mod object;
 pub mod padme;
+pub mod pair;
 pub mod password;
 pub mod rng;
 
