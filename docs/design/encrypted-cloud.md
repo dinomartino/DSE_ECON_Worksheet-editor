@@ -1316,7 +1316,10 @@ and all 355 Wycheproof tests (it skipped the anchor scenarios, which reuse § 8.
 closely; three weren't settled by any vector and are now stated in § 11.4.4: a step out of order changes
 nothing, an answer ends any earlier pairing even when refused, and every fault of the bundle's password record
 is `pair_bad_bundle`. Also stated now: Z keeps its leading zeros (§ 11.4.1). The adversarial review of the
-pairing comes with its Rust code (k-0864 step 8).
+pairing comes with its Rust code (k-0864 step 8). A second independent implementation, written into the
+independent decrypter `scripts/vault-decrypt.py` from this spec and the vectors alone (not shown the reference, the
+Rust or the TypeScript), passed all 676 pairing checks at the first run, found no disagreement, and added
+self-tests for the three rules no vector covers.
 
 ---
 
