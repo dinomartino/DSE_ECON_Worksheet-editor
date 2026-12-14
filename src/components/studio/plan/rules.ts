@@ -117,6 +117,14 @@ const EDITING = /\b(changing|changed|rewriting|rewording|editing|fixing|making|r
 /** "An 8-mark LQ", "8分題": the marks asked for. */
 export const marksOf = (text: string): number | undefined => Number(text.match(/\b(\d{1,2})\s*-?\s*marks?\b|(\d{1,2})\s*分/i)?.slice(1).find(Boolean) ?? 0) || undefined;
 
+/** "把第 2 題改難", "調淺啲": difficulty said with a change verb (beside `intent.ts`'s HARDER / EASIER). */
+const HARDER_MORE = /改難|改深|調難|調深|加難|整難|整深/;
+const EASIER_MORE = /改易|改淺|改容易|改簡單|調易|調淺|整易|整淺|整簡單/;
+/** An option by its letter ("in A", "option B", "(C)", "選項 D", "A 項"): the options. */
+const OPTION_LETTER = /\b(?:in|option|choice)\s*\(?[A-D]\)?(?![A-Za-z])|選項\s*\(?[A-D]\)?|(?<![A-Za-z])\(?[A-D]\)?\s*(?:選項|項|嗰項|那項)/;
+/** An instruction of what a question should say ("say in A that…", "state that…", "mention…"). */
+const SAY = /\b(say|says|state|mention|put|show|let it say|have it say)\b[^.?!]{0,40}?\b(that|in (?:option |choice )?\(?[A-D]\)?(?![A-Za-z]))/i;
+
 /** Reword it (the rewrite engine's reword, the question chat's Reword). */
 const REWORD = /\b(reword|rephrase|paraphrase|plainer words|simpler words|other words)\b|改寫字眼|換個講法|換種講法|重新表述|用第二啲字/i;
 /** A new focus (the question chat's Change the focus). */
@@ -191,12 +199,12 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const focus = uniq((ctx.focus ?? []).filter((n) => onPage.includes(n)));
   const isMc = (n: number) => items.find((i) => i.no === n)?.kind === 'mc';
 
-  const parts = PARTS.filter(([, re]) => re.test(text)).map(([p]) => p);
-  const harder = HARDER.test(text);
-  const easier = EASIER.test(text);
+  const parts = PARTS.filter(([part, re]) => re.test(text) || (part === 'options' && OPTION_LETTER.test(text))).map(([part]) => part);
+  const harder = HARDER.test(text) || HARDER_MORE.test(text);
+  const easier = EASIER.test(text) || EASIER_MORE.test(text);
   const how: How = harder && !easier ? 'harder' : easier && !harder ? 'easier' : FOCUS.test(text) ? 'focus' : REWORD.test(text) && !parts.length ? 'reword' : 'change';
   const level = harder || easier;
-  const verb = level || EDIT.test(text) || EDITING.test(text);
+  const verb = level || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
   // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
   // named in words: topic words name parts too ("price elasticity of supply" → numbers).
   const nosEarly = pageNumbers(text).length > 0 || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);

@@ -126,6 +126,11 @@ export const PLAN_PHRASINGS: PlanPhrasing[] = [
   { id: 'd-16', text: 'the one with the diagram should shift supply, not demand', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [8], part: 'diagram' }, sure: true },
   { id: 'd-17', text: 'why is (2) wrong?', page: 'drafts', ctx: { attached: [4] }, want: { kind: 'answer', targets: [4] }, sure: true },
   { id: 'd-18', text: '幫我出兩題 MC 關於外部成本', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', count: 2, qkind: 'mc' }, sure: true },
+  // Found by the chat side probing the rules (k-0876): an instruction of what an option says, one question attached; 改難 / 改淺.
+  { id: 'c-01', text: 'Say in A that rice is a normal good', page: 'paper', ctx: { attached: [1] }, want: { kind: 'change', targets: [1], part: 'options' }, sure: true },
+  { id: 'c-02', text: '把第 2 題改難', page: 'paper', want: { kind: 'change', targets: [2], how: 'harder' }, sure: true },
+  { id: 'c-03', text: '第三題調淺啲', page: 'paper', want: { kind: 'change', targets: [3], how: 'easier' }, sure: true },
+  { id: 'c-04', text: 'is it fine to say that rice is a normal good?', page: 'paper', ctx: { attached: [1] }, want: { kind: 'answer', targets: [1] }, sure: true },
 ];
 
 export const pageOf = (p: Pick<PlanPhrasing, 'page'>): ListedItem[] => (p.page === 'paper' ? PAPER : WITH_DRAFTS);
