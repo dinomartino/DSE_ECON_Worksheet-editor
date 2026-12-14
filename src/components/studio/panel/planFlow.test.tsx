@@ -379,13 +379,15 @@ describe('read first: on screen (k-0876 step 3)', () => {
     // Q1 has no explanation to regenerate (its ✦ AI tool isn't offered): greyed. Answering about it runs (step 4).
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="0"/);
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="1"/);
-    // A change to an LQ draft: its engine writes new ones only, so the card says what to do first.
+    // A change to an LQ draft (k-0906): its card waits for Go like an MC draft's, Go not greyed.
     hook({ read: async () => ({ route: 'plan', plan: { kind: 'change', target: { kind: 'longDraft', draftId: 'L1', number: '3' }, how: 'harder', parts: [] }, others: [], by: 'jev' }) });
     sendPlanned('make Q3 harder', {});
     await settle();
     html = panel();
-    expect(html).toContain(P.notYetLongDraft);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(html).toContain(P.harder(P.qDraft('3')));
+    expect(html).not.toContain(P.notYet);
+    expect(html).toMatch(/data-plan-go/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
   });
 
   it('the plan line as the teacher types: the sure plan, or "I’ll read this first"', () => {
@@ -460,18 +462,19 @@ describe('the rest of the plans (k-0876 step 4)', () => {
 
   it('a sure plan Go cannot run here waits on its card with the other readings; nothing is read', async () => {
     const { full } = setup();
-    const lq: Plan = { kind: 'change', target: { kind: 'longDraft', draftId: 'L1', number: '3' }, how: 'harder', parts: [] };
-    const seen = hook({ rules: () => ({ sure: true, plan: lq, others: [{ kind: 'answer', targets: [q(full.id, '1')] }] }) });
-    expect(sendPlanned('make Q3 harder', {})).toBe(true);
+    // Q1 has no explanation to regenerate here (its ✦ AI tool isn't offered). Before k-0906 this was an LQ draft's change, which runs now.
+    const notHere: Plan = { kind: 'explanation', targets: [q(full.id, '1')] };
+    const seen = hook({ rules: () => ({ sure: true, plan: notHere, others: [{ kind: 'answer', targets: [q(full.id, '1')] }] }) });
+    expect(sendPlanned('new explanation for Q1', {})).toBe(true);
     await settle();
     expect(seen.reads).toBe(0);
-    expect(lastPlan().plan).toMatchObject({ state: 'waiting', by: 'rules', plan: lq });
-    expect(panel()).toContain(P.notYetLongDraft);
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', by: 'rules', plan: notHere });
+    expect(panel()).toContain(P.notYet);
     // The line under the box said so before Send, not "I'll read this first".
     const Probe = ({ text }: { text: string }) => <>{usePlanLine(text, {}, 'en', () => {})}</>;
-    const line = renderToStaticMarkup(<Probe text="make Q3 harder" />);
+    const line = renderToStaticMarkup(<Probe text="new explanation for Q1" />);
     expect(line).toContain('data-plan-line="notyet"');
-    expect(line).toContain(P.notYetLongDraft);
+    expect(line).toContain(P.notYet);
     expect(line).not.toContain(P.lineRead);
   });
 });

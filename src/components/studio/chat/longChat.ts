@@ -1,7 +1,8 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftSize, type LqDraft, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { changeSize, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
+import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
 import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
 import { referenceOfSource } from '@/questionChat/references';
@@ -51,6 +52,11 @@ export interface LongActions {
   tryAgainLong(draftId: string): Promise<void>;
   /** The teacher's key point for the newest LQ (never required): asks before writing again. */
   changeLongPick(draftId: string, code: string): void;
+  /**
+   * The chat's change to an LQ draft (k-0906), as an MC draft's: the words (and how, and what they
+   * touch) change this draft, and it gets a new version. One write request; no pick, no search.
+   */
+  changeLong(draftId: string, text: string, how: LqChangeHow, parts: readonly TurnPart[]): Promise<void>;
 }
 
 /** The most examples one LQ request carries: the teacher's picks first, then the finder's. */
@@ -228,6 +234,46 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.addNote(chatId, turnId, { kind: 'longReady', draftNo: no, notes: out.notes.length });
   }
 
+  /**
+   * A change (k-0906): the draft as it is now goes to the writer with the teacher's words, and
+   * comes back as its next version. Its topic and key points stay; its size stays unless the
+   * words state one. A reply that can't be built leaves the draft as it was.
+   */
+  async function change(chatId: string, turnId: string, target: LongChatDraft, text: string, how: LqChangeHow, parts: readonly TurnPart[], signal: AbortSignal) {
+    const deps = await resolve(chatId, turnId, signal);
+    if (!deps) return;
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
+    const size = changeSize(text, target.draft);
+    const { out, grounded } = await ctx.engine.write(
+      { text, size, ...(target.topic ? { topic: target.topic } : {}), keyPoints: target.keyPoints, sides: target.sides, examples: [], edit: { question: target.draft, how, parts } },
+      deps,
+      signal,
+    );
+    if (signal.aborted || (!out.ok && 'error' in out && out.error.kind === 'cancelled')) return stopped(chatId, turnId);
+    if (!out.ok) {
+      if ('fails' in out) {
+        ctx.addNote(chatId, turnId, { kind: 'longFailed', fails: out.fails });
+        return ctx.failTurn(chatId, turnId, aiErrorInfo('badOutput', deps.preset.id));
+      }
+      return ctx.failTurn(chatId, turnId, out.error);
+    }
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
+    ctx.noteGrounded(chatId, turnId, grounded);
+    ctx.settle(chatId, turnId);
+    let version = 1;
+    ctx.edit(chatId, (c) => ({
+      ...c,
+      longDrafts: (c.longDrafts ?? []).map((d) => {
+        if (d.id !== target.id) return d;
+        const older = [...d.older, d.draft];
+        version = older.length + 1;
+        return { ...d, draft: out.draft, older, notes: out.notes, state: 'open' };
+      }),
+    }));
+    ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [target.id] }));
+    ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: target.no, version });
+  }
+
   const actions: LongActions = {
     addLongReference(example, keyPoint) {
       const chat = ctx.active();
@@ -268,6 +314,23 @@ export function longActions(ctx: LongContext): LongActions {
         // The draft as it is now (a key point changed since the button was pressed, too).
         const now = ctx.chat(chat.id)?.longDrafts?.find((d) => d.id === draftId) ?? target;
         await write(chat.id, ai.id, '', signal, now);
+      });
+    },
+
+    async changeLong(draftId, text, how, parts) {
+      if (ctx.running()) return;
+      const chat = ctx.active();
+      const target = chat.longDrafts?.find((d) => d.id === draftId);
+      // A draft added to the paper is a question of the paper now: the question chat changes it.
+      if (!target || target.state === 'added') return;
+      const words = text.trim();
+      const user: Turn = { id: ctx.newId(), role: 'user', text: words, refs: [], draftNo: target.no };
+      const ai = ctx.aiTurn();
+      ctx.pushTurns(chat.id, user, ai);
+      ctx.remember(ai.id, () => actions.changeLong(draftId, text, how, parts));
+      await ctx.exclusive(chat.id, ai.id, 0, async (signal) => {
+        const now = ctx.chat(chat.id)?.longDrafts?.find((d) => d.id === draftId) ?? target;
+        await change(chat.id, ai.id, now, words, how, parts, signal);
       });
     },
 

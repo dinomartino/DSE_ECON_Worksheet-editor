@@ -2,6 +2,7 @@ import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import { lookupCode } from '@/syllabus';
+import { changePayload, LQ_CHANGE_RULES } from './change';
 import { topicOfCode } from './topic';
 import { hasSide, questionText } from './exampleText';
 import { exactly, partsOf, rangeText, requestSize } from './size';
@@ -150,7 +151,8 @@ export function buildPayload(request: LqDraftRequest, glossary: Glossary | null,
     glossary: pins.map((pin) => pin.line),
     examples: examplesPayload(request.examples, request.sides, request.picked ?? 0),
     ...(mcReferencesPayload(request).length ? { mcReferences: mcReferencesPayload(request) } : {}),
-    ...(request.previous ? { previous: previousOf(request.previous) } : {}),
+    ...(request.previous && !request.edit ? { previous: previousOf(request.previous) } : {}),
+    ...(request.edit ? { change: changePayload(request.edit) } : {}),
   };
 }
 
@@ -167,7 +169,8 @@ export function maxOutputTokens(sides: number, preset: ProviderPreset): number {
 
 export function buildDraftRequest(request: LqDraftRequest, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   return {
-    system: LQ_DRAFT_SYSTEM_PROMPT,
+    // A change (k-0906) adds its own rules; a new draft's prompt is as it always was.
+    system: request.edit ? `${LQ_DRAFT_SYSTEM_PROMPT}\n${LQ_CHANGE_RULES}` : LQ_DRAFT_SYSTEM_PROMPT,
     turns: [{ role: 'user', content: JSON.stringify(buildPayload(request, glossary, preset.denyHintsInPrompt)) }],
     schema: LQ_DRAFT_SCHEMA,
     shapeHint: LQ_DRAFT_SHAPE_HINT,

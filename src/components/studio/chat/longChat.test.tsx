@@ -26,6 +26,9 @@ import { Composer } from './Composer';
 import { LONG_CHAT_MESSAGES } from './long.messages';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { setLongEnv } from './longEngine';
+import { LQ_CHANGE_RULES } from '@/lqDraft';
+import { runnable, runPlan } from '../plan/run';
+import type { Plan } from '../plan/types';
 
 /**
  * Long questions in the ✦ Write chat (k-0827: k-0797's Draft an LQ moved out of its dialog), on
@@ -294,6 +297,90 @@ describe('LQ in the ✦ Write chat: Change, Try again', () => {
     expect(payload.examples.map((e: { source: string }) => e.source)).toEqual(JSON.parse(client.requests[1].turns[0].content).examples.map((e: { source: string }) => e.source));
     // The same words asked again (the chat's first request), not the reference or nothing.
     expect(payload.request).toBe('Gains from trade');
+  });
+});
+
+describe('LQ in the ✦ Write chat: the chat changes an LQ draft (k-0906)', () => {
+  /** `runPlan` starts the run and returns: wait for its replies. */
+  const settled = async () => {
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+  const HARDER = DRAFT('Country A and Country B produce rice and cloth. Each has 100 workers.');
+
+  it('a change plan on an LQ draft runs on Go: one request (no pick, no search) with the draft as "change", the size kept, a new version of the same card', async () => {
+    const { client, loaded } = setup([PICK, DRAFT(), HARDER]);
+    await store().send('Gains from trade');
+    const before = loaded.length;
+    const first = longDraft();
+    const plan: Plan = { kind: 'change', target: { kind: 'longDraft', draftId: first.id, number: '1' }, how: 'harder', parts: [] };
+    expect(runnable(plan)).toBe(true);
+    runPlan(plan, 'Make Q1 (draft) harder', { quiet: true });
+    await settled();
+    expect(client.requests).toHaveLength(3);
+    expect(loaded.length).toBe(before);
+    expect(client.requests[2].feature).toBe('studio.write');
+    expect(client.requests[2].system).toContain(LQ_CHANGE_RULES);
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload.request).toBe('Make Q1 (draft) harder');
+    expect(payload.change).toMatchObject({ question: first.draft, how: 'harder' });
+    expect(payload.previous).toBeUndefined();
+    expect(payload.examples).toEqual([]);
+    // DRAFT(): (a) 1 mark + (b) 4 marks, two parts: kept.
+    expect(payload.totalMarks).toBe(5);
+    expect(payload.numberOfParts).toBe(2);
+    expect(payload.topic?.en).toBeTruthy();
+    // The same card, v2, its topic kept; the reply says it changed, with only the write line.
+    expect(chat().longDrafts).toHaveLength(1);
+    expect(longDraft()).toMatchObject({ id: first.id, no: 1, topic: first.topic, keyPoints: first.keyPoints, state: 'open' });
+    expect(longDraft().older).toEqual([first.draft]);
+    expect(longDraft().draft.stem.en).toContain('100 workers');
+    expect(lastAi().steps.map((s) => `${s.kind}:${s.state}`)).toEqual(['write:done']);
+    expect(lastAi().notes).toEqual([{ kind: 'changed', draftNo: 1, version: 2 }]);
+    expect(lastAi().longIds).toEqual([first.id]);
+    expect(card()).toContain('data-long-version="2"');
+    // The words were above the plan card: no second copy of them.
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+  });
+
+  it('words that state a size win ("make it 8 marks"); what the words touch goes as "touch"', async () => {
+    const { client } = setup([PICK, DRAFT(), HARDER]);
+    await store().send('Gains from trade');
+    await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: ['numbers'] }, 'make it 8 marks with new numbers', { quiet: true });
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload.totalMarks).toBe(8);
+    expect(payload.change).toEqual({ question: JSON.parse(DRAFT()), touch: ['numbers'] });
+    // 8 marks asked, 5 written: the card says so, never hides it.
+    expect(longDraft().notes.map((n) => n.code)).toContain('total');
+  });
+
+  it('several LQ drafts ("make them all easier"): one after another, a version each; an MC and an LQ draft together still wait', async () => {
+    const { client } = setup([PICK, DRAFT(), PICK, DRAFT('Two countries trade wheat and steel.'), HARDER, HARDER]);
+    await store().send('Gains from trade');
+    await store().send('Another one on trade');
+    const [a, b] = chat().longDrafts!;
+    const plan: Plan = { kind: 'rewrite', targets: [{ kind: 'longDraft', draftId: a.id, number: '1' }, { kind: 'longDraft', draftId: b.id, number: '2' }], how: 'easier', parts: [] };
+    expect(runnable(plan)).toBe(true);
+    runPlan(plan, 'make them both easier', { quiet: true });
+    await settled();
+    expect(client.requests).toHaveLength(6);
+    expect(chat().longDrafts!.map((d) => d.older.length)).toEqual([1, 1]);
+    expect(JSON.parse(client.requests[5].turns[0].content).change.how).toBe('easier');
+    expect(runnable({ kind: 'rewrite', targets: [{ kind: 'longDraft', draftId: a.id, number: '1' }, { kind: 'draft', draftId: 'mc', number: '3' }], how: 'easier', parts: [] })).toBe(false);
+  });
+
+  it('a change that fails keeps the draft as it was, with Try again; a draft added to the paper is not changed here', async () => {
+    const { client } = setup([PICK, DRAFT(), JSON.stringify({ stem: { en: 'x', zh: '' }, parts: [] })]);
+    await store().send('Gains from trade');
+    const first = longDraft();
+    await store().runPlanned({ kind: 'change', draftIds: [first.id], how: 'harder', parts: [] }, 'harder', { quiet: true });
+    expect(longDraft().draft).toEqual(first.draft);
+    expect(longDraft().older).toEqual([]);
+    expect(lastAi().error?.kind).toBe('badOutput');
+    expect(lastAi().notes).toEqual([{ kind: 'longFailed', fails: ['It has no parts'] }]);
+    usePaperChat.setState((s) => ({ chats: s.chats.map((c) => (c.id === chat().id ? { ...c, longDrafts: c.longDrafts!.map((d) => ({ ...d, state: 'added' as const })) } : c)) }));
+    const sent = client.requests.length;
+    await store().runPlanned({ kind: 'change', draftIds: [first.id], how: 'harder', parts: [] }, 'harder', { quiet: true });
+    expect(client.requests.length).toBe(sent);
   });
 });
 

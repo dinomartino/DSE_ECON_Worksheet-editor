@@ -5,7 +5,8 @@ import type { BiText } from '@/model/types';
 import type { Side } from '@/model/textSlots';
 import { buildUnderstandRequest, type DraftBrief } from '@/questionStudio/understand';
 import { presetFor } from '@/ai/providers';
-import type { Chat } from '../chat/chatTypes';
+import type { LqDraft } from '@/lqDraft';
+import type { Chat, LongChatDraft } from '../chat/chatTypes';
 import { briefsOf } from '../chat/intent';
 import type { Target } from './types';
 
@@ -52,12 +53,67 @@ export function paperBrief(questionId: string, no: number, full: boolean): Draft
   };
 }
 
+const LETTERS = 'abcdefghij';
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi'];
+const marksWords = (n: number) => `(${n} ${n === 1 ? 'mark' : 'marks'})`;
+
+/** A leaf's scheme in HKEAA notation, one line a point, its group's rules spelled out. */
+function schemeLines(scheme: LqDraft['parts'][number]['scheme'], say: (t: { en: string; zh: string }) => string): string[] {
+  return scheme.groups.flatMap((g) => {
+    const rules = [...(g.take ? [`any ${g.take}`] : []), ...(g.each ? [`${g.each}@`] : []), ...(g.max ? [`max: ${g.max}`] : [])];
+    const heading = say(g.heading);
+    const head = heading || rules.length ? [`  ${[heading, rules.length ? `[${rules.join('; ')}]` : ''].filter(Boolean).join(' ')}`] : [];
+    const points = g.points.map((p) => `  - ${[say(p.text), ...p.alternatives.map(say)].filter(Boolean).join(' / ')}${g.each ? '' : ` (${p.marks})`}`);
+    return [...head, ...points];
+  });
+}
+
+/**
+ * An LQ draft of the chat as the answer read sees it (k-0906): its case, then each part and
+ * sub-part with its marks, in the stem; its marking scheme, leaf by leaf, as the explanation of
+ * the one asked about. In the draft's first language (the other side when that one is empty).
+ */
+export function longBrief(draft: LongChatDraft, no: number, full: boolean): DraftBrief {
+  const side: Side = draft.sides[0] ?? 'en';
+  const say = (t: { en: string; zh: string }) => (t[side] || t.en || t.zh).trim();
+  const parts = draft.draft.parts;
+  // One part is the task under the stem (no letter), as the paper prints it.
+  const letter = (i: number) => (parts.length > 1 ? `(${LETTERS[i] ?? i + 1})` : '');
+  const stem: string[] = [say(draft.draft.stem)];
+  const scheme: string[] = ['Marking scheme:'];
+  parts.forEach((p, i) => {
+    if (p.subParts.length) {
+      stem.push(`${letter(i)} ${say(p.text)}`.trim());
+      p.subParts.forEach((sub, j) => {
+        const roman = `(${ROMAN[j] ?? j + 1})`;
+        stem.push(`  ${roman} ${say(sub.text)} ${marksWords(sub.marks)}`);
+        scheme.push(`${letter(i)}${roman} ${marksWords(sub.marks)}`, ...schemeLines(sub.scheme, say));
+      });
+      return;
+    }
+    stem.push(`${letter(i)} ${say(p.text)} ${marksWords(p.marks)}`.trim());
+    scheme.push([letter(i), marksWords(p.marks)].filter(Boolean).join(' '), ...schemeLines(p.scheme, say));
+  });
+  return {
+    no,
+    stem: stem.filter(Boolean).join('\n'),
+    statements: [],
+    options: [],
+    answer: '',
+    table: /^\s*\|/m.test(say(draft.draft.stem)),
+    diagram: false,
+    state: draft.state,
+    long: true,
+    ...(full ? { explanation: scheme.join('\n') } : {}),
+  };
+}
+
 /**
  * The questions an answer is about, as the read's "drafts", and the one it is about first. A
- * draft of the chat is told as it is (`intent.ts:briefsOf`), under its page number. A long
- * question draft is left out (the read knows MC drafts only). Null when none is left.
+ * draft of the chat is told as it is (`intent.ts:briefsOf`), under its page number; an LQ draft
+ * with its parts, marks and scheme (`longBrief`, k-0906). Null when none is left.
  */
-export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts'>): { about: DraftBrief[]; target: number } | null {
+export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'>): { about: DraftBrief[]; target: number } | null {
   const about: DraftBrief[] = [];
   targets.forEach((t, i) => {
     const no = noOf(t, i);
@@ -69,20 +125,24 @@ export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts
       const draft = chat.drafts.find((d) => d.id === t.draftId);
       const brief = draft ? briefsOf({ drafts: [draft] }, full ? draft.no : undefined)[0] : undefined;
       if (brief) about.push({ ...brief, no });
+    } else {
+      const draft = chat.longDrafts?.find((d) => d.id === t.draftId);
+      if (draft) about.push(longBrief(draft, no, full));
     }
   });
   return about.length ? { about, target: about[0].no } : null;
 }
 
-/** About what the answer read's reply is: two to four sentences, and the model's thinking. */
+/** About what the answer read's reply is: two to four sentences, and the model's thinking; about an LQ, a paragraph a part (k-0906). */
 const ANSWER_OUT_TOKENS = 550;
+const LONG_ANSWER_OUT_TOKENS = 1400;
 
 /** What the answer costs: the request as it would be sent (`studio.pick`), and a short reply. */
-export function answerJob(targets: readonly Target[], chat: Pick<Chat, 'drafts'>, text = ''): CreditJob | null {
+export function answerJob(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'>, text = ''): CreditJob | null {
   const read = answerAbout(targets, chat);
   const preset = presetFor('mentor');
   if (!read || !preset) return null;
   const req = buildUnderstandRequest({ text: text || '?', examples: [], drafts: read.about, recent: [], target: read.target, picks: false }, preset, new AbortController().signal);
   const input = textTokens(req.system) + textTokens(req.turns.map((t) => t.content).join('\n'));
-  return { inputTokens: input, outputTokens: ANSWER_OUT_TOKENS, feature: 'studio.pick' };
+  return { inputTokens: input, outputTokens: read.about.some((b) => b.long) ? LONG_ANSWER_OUT_TOKENS : ANSWER_OUT_TOKENS, feature: 'studio.pick' };
 }

@@ -50,8 +50,13 @@ export interface DraftBrief {
    */
   figure?: string;
   state: 'open' | 'accepted' | 'rejected' | 'added';
-  /** The explanation, only for the draft a question is about (else omitted). */
+  /** The explanation, only for the draft a question is about (else omitted); a long question's marking scheme. */
   explanation?: string;
+  /**
+   * A long-question draft (k-0906): `stem` is its case then its parts with their marks, and
+   * `explanation` its marking scheme. Sent with more room, and with a rule saying so.
+   */
+  long?: true;
 }
 
 /** What the AI read in the message. */
@@ -123,14 +128,26 @@ const TURN_RULES = [
   '"how": "harder" or "easier" when the change is only about difficulty, else "change". "parts": what an edit touches, any of "stem", "options", "statements", "answer", "explanation", "diagram", "table", "numbers", "language"; [] when unclear.',
 ];
 
+/**
+ * Added only when a long-question draft is on the list (k-0906), so a request about MC drafts
+ * alone is as it always was.
+ */
+export const TURN_LONG_RULE =
+  'A draft with "long": true is a long (structured) question, not MC: its "stem" is the case followed by its parts, each with its marks, and its "explanation" is its marking scheme in HKEAA notation (n@ = n marks each, any N = any N of the points, max: N, / = another wording for the same mark). Answer a question about it from these: why a part is worth its marks (what the scheme gives each mark for), or what a full answer looks like (the answer the scheme gives full marks, part by part). Such an answer may run to a short paragraph per part instead of two to four sentences.';
+
+/** How long an answer may be: an MC draft's two to four sentences, or (k-0906) a long question's paragraph a part. */
+export const REPLY_MAX = 1200;
+export const LONG_REPLY_MAX = 3000;
+
 const PICK_ONLY_NEW = '"picks" and "concept" are for "new" only ([] and {"en":"","zh":""} for every other intent): pick them as follows.';
 const NO_PICKS = '"picks" is always [] and "concept" always {"en":"","zh":""}.';
 
 /** The system prompt: the reading rules, then the pick rules (or none in answer-only mode). */
-export function turnSystemPrompt(picks: boolean): string {
-  if (!picks) return [...TURN_RULES, NO_PICKS, 'Return JSON only.'].join('\n');
+export function turnSystemPrompt(picks: boolean, long = false): string {
+  const rules = long ? [...TURN_RULES, TURN_LONG_RULE] : TURN_RULES;
+  if (!picks) return [...rules, NO_PICKS, 'Return JSON only.'].join('\n');
   // The pick marker first: whatever routes pick requests still knows this one.
-  return [PICK_TASK_MARKER, ...TURN_RULES, PICK_ONLY_NEW, PICK_SYSTEM_PROMPT.split('\n').slice(1).join('\n')].join('\n');
+  return [PICK_TASK_MARKER, ...rules, PICK_ONLY_NEW, PICK_SYSTEM_PROMPT.split('\n').slice(1).join('\n')].join('\n');
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -139,9 +156,12 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 export function draftsPayload(drafts: readonly DraftBrief[], target?: number): Array<Record<string, unknown>> {
   return drafts.map((d) => {
     const full = d.no === target;
+    // A long question's parts and scheme need more room than an MC's stem and explanation (k-0906).
+    const room = d.long ? { stem: full ? 3000 : 600, explanation: 3000 } : { stem: full ? 900 : 240, explanation: 700 };
     return {
       no: d.no,
-      stem: clip(d.stem, full ? 900 : 240),
+      ...(d.long ? { long: true } : {}),
+      stem: clip(d.stem, room.stem),
       ...(d.statements.length ? { statements: d.statements.map((s) => clip(s, full ? 200 : 80)) } : {}),
       options: d.options.map((o) => clip(o, full ? 200 : 60)),
       ...(d.answer ? { answer: d.answer } : {}),
@@ -149,7 +169,7 @@ export function draftsPayload(drafts: readonly DraftBrief[], target?: number): A
       ...(d.diagram ? { diagram: true } : {}),
       ...(d.figure ? { figure: clip(d.figure, full ? 900 : 400) } : {}),
       state: d.state,
-      ...(full && d.explanation ? { explanation: clip(d.explanation, 700) } : {}),
+      ...(full && d.explanation ? { explanation: clip(d.explanation, room.explanation) } : {}),
     };
   });
 }
@@ -171,12 +191,14 @@ export function buildUnderstandRequest(input: UnderstandInput, preset: ProviderP
     ...(input.picks ? { syllabus: syllabusList() } : {}),
   };
   const images = figures.flat().slice(0, MAX_REQUEST_FIGURES);
+  const long = input.drafts.some((d) => d.long);
   return {
-    system: turnSystemPrompt(input.picks),
+    system: turnSystemPrompt(input.picks, long),
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: TURN_SCHEMA,
     shapeHint: TURN_SHAPE_HINT,
-    maxOutputTokens: preset.family === 'gemini' ? 2048 : 900,
+    // A full answer to a long question (k-0906) runs longer than an MC's few sentences.
+    maxOutputTokens: preset.family === 'gemini' ? (long ? 4096 : 2048) : long ? 2400 : 900,
     signal,
     feature: 'studio.pick',
     ...(images.length ? { images } : {}),
@@ -184,7 +206,7 @@ export function buildUnderstandRequest(input: UnderstandInput, preset: ProviderP
 }
 
 /** The read in a reply, checked against the drafts on the page; undefined when the reply has none (an older or pick-only reply). */
-export function parseTurn(text: string, onPage: readonly number[]): TurnRead | undefined {
+export function parseTurn(text: string, onPage: readonly number[], replyMax = REPLY_MAX): TurnRead | undefined {
   let data: unknown;
   try {
     data = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -201,7 +223,7 @@ export function parseTurn(text: string, onPage: readonly number[]): TurnRead | u
   if ((intent === 'edit' || intent === 'another' || intent === 'ask') && (drafts.length === 0 || drafts.length < new Set(named).size)) intent = 'unsure';
   const how = x.how === 'harder' || x.how === 'easier' ? x.how : 'change';
   const parts = Array.isArray(x.parts) ? (x.parts.filter((p) => (TURN_PARTS as readonly string[]).includes(p as string)) as TurnPart[]) : [];
-  const reply = intent === 'ask' && typeof x.reply === 'string' ? x.reply.trim().slice(0, 1200) : '';
+  const reply = intent === 'ask' && typeof x.reply === 'string' ? x.reply.trim().slice(0, replyMax) : '';
   if (intent === 'ask' && !reply) return { intent: 'unsure', drafts, how, parts, reply: '' };
   return { intent, drafts, how, parts: [...new Set(parts)], reply };
 }
@@ -229,7 +251,7 @@ export async function understandTurn(input: UnderstandInput, deps: Pick<StudioDe
         error = aiErrorInfo('truncated', provider);
         continue;
       }
-      const read = parseTurn(res.text, onPage);
+      const read = parseTurn(res.text, onPage, input.drafts.some((d) => d.long) ? LONG_REPLY_MAX : REPLY_MAX);
       const picks = input.picks ? parsePicks(res.text) ?? [] : [];
       const concept = picks.length ? parseConcept(res.text) : undefined;
       if (read || picks.length > 0) return { ok: true, ...(read ? { read } : {}), picks, ...(concept ? { concept } : {}), usage, model: res.model };

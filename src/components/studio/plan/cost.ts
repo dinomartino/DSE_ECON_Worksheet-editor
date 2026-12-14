@@ -1,6 +1,6 @@
 import { addJobs, questionDraftJob, rewriteJob, studioJob, type CreditJob } from '@/ai/credits';
 import { chatQuestionNow } from '@/components/questionChat/chatStore';
-import { lqDraftJob } from '@/lqDraft/estimate';
+import { lqChangeJob, lqDraftJob } from '@/lqDraft/estimate';
 import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
 import { quickVerbJob } from '../panel/quickVerbs';
@@ -19,7 +19,8 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   const sides = opts.language === 'bilingual' ? 2 : 1;
   const one = (t: Target): CreditJob | null => {
     if (t.kind === 'draft') return studioJob({ questions: 1, sides });
-    if (t.kind === 'longDraft') return lqDraftJob(sides);
+    // An LQ draft's change (k-0906): one write with the draft in; no pick, no real LQ.
+    if (t.kind === 'longDraft') return lqChangeJob(sides);
     const q = chatQuestionNow(t.questionId);
     if (!q) return null;
     return q.rewrite ? rewriteJob([{ mc: q.mc, text: questionText(q.rewrite) }]) : questionDraftJob(q.mc, q.paperSides.length, '');

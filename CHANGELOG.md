@@ -151,6 +151,13 @@ a version heading is edited afterwards.
   writes another and keeps the first as an older version. An LQ reference can be the one it follows. ✦ AI → **Draft an
   LQ…** now opens this chat.
   <!-- zh: **在 ✦ 擬題對話中草擬 LQ。** 「草擬 LQ」對話框已移除：在 **✦ 擬題** 分頁要求擬寫 LQ（或把 ⚙ 新題目設為 **LQ**，可選總分或「不限」），再說明題目要考核甚麼。AI 會選出學習要點、搜尋該課題的真實長題目，並撰寫一整條 LQ，包括分題、分數及評卷參考。它會在對話中以卡片顯示，並以虛線草稿顯示在試卷上將放入的位置；按 **接受** 便放入試卷（⌘Z 可取消），按 **再試一次** 會另擬一條，並把第一條保留為舊版本。LQ 參考題亦可作為依循的題目。✦ AI →「**草擬 LQ…**」現在會開啟這個對話。 -->
+- **Change an LQ draft and ask about it in the ✦ Write chat.** An LQ the chat drafted no longer has to go into the
+  paper before you can change it: ask "make it harder", "use new numbers" or "make it 8 marks" and the same card gets
+  a new version, keeping the case, parts and marks you didn't ask to change, with its marking scheme rewritten to
+  fit (the earlier version stays). It costs less than writing a new LQ. The chat also answers questions about an LQ
+  draft, such as "why is part (b) worth 4 marks?" or "what would a full answer look like?", from its parts and
+  marking scheme, without changing it.
+  <!-- zh: **在 ✦ 擬題對話中修改 LQ 草稿及提問。** 對話擬寫的 LQ 不再需要先加入試卷才可修改：輸入「改難啲」、「換過啲數字」或「改成 8 分」，同一張卡便會出現新版本，你沒有要求更改的個案、分題及分數都會保留，評卷參考亦會相應改寫（舊版本會保留）。所用點數比擬寫一條新 LQ 少。對話亦會按 LQ 草稿的分題及評卷參考，解答「點解 (b) 有 4 分？」或「完整答案會是怎樣？」等問題，不會修改草稿。 -->
 - **An LQ drafted in the ✦ Write chat is on one of the Past paper bank's LQ topics.** The AI now files each request
   under one of the LQ topics My questions and the **題庫** use (Elasticity, Tax, Government Intervention…), looks for
   real long questions in that topic first, and the card names the topic in the paper's language. To choose it
