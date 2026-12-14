@@ -159,8 +159,6 @@ interface Store {
   acceptAll(): void;
   keep(questionId: string): void;
   undo(questionId: string): void;
-  /** Back to the ask step, the request kept. */
-  back(): void;
   close(): void;
 }
 
@@ -319,19 +317,21 @@ export const useRewrite = create<Store>((set, get) => {
     setFocus: (focus) => set({ focus }),
 
     run() {
-      const s = get();
+      let s = get();
       // A new request after a review (k-0827: the chat goes on): the last run stays in the timeline.
-      if (s.state.phase !== 'ask' && s.state.phase !== 'error' && s.state.phase !== 'review') return;
-      // Try again after an error with nothing new typed: the same request.
+      const { state } = s;
+      if (state.phase !== 'ask' && state.phase !== 'error' && state.phase !== 'review') return;
+      // Try again after an error with nothing new typed: the same request (once: a Reword's focus is
+      // empty, so calling run() again from here never ended, k-0876 step 5).
       if (s.state.phase === 'error' && s.request && !s.focus.trim()) {
         set({ mode: s.request.mode, focus: s.request.focus });
-        return get().run();
+        s = get();
       }
       if (s.mode === 'focus' && s.focus.trim().length < 3) return;
       const past = s.state.phase === 'ask' ? s.past : archived();
       const anchor = s.state.phase === 'ask' ? s.anchor : timelineAnchor(s.paper ?? paper().worksheet.id);
       set({ past, request: { mode: s.mode, focus: s.mode === 'focus' ? s.focus.trim() : '' }, ...(s.mode === 'focus' ? { focus: '' } : {}), anchor, stamp: s.state.phase === 'ask' ? s.stamp : nextStamp() });
-      void start(s.state.ids, new Map());
+      void start(state.ids, new Map());
     },
 
     stop() {
@@ -403,11 +403,6 @@ export const useRewrite = create<Store>((set, get) => {
           ? { state: { ...st.state, entries: st.state.entries.map((e) => (e.undo === shared ? { ...e, status: 'open', undo: undefined } : e)) } }
           : st,
       );
-    },
-
-    back() {
-      const s = get().state;
-      if (s.phase === 'review' || s.phase === 'error') set({ state: { phase: 'ask', ids: s.ids } });
     },
 
     close() {

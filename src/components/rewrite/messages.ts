@@ -64,7 +64,6 @@ export const REWRITE_MESSAGES = defineMessages({
   },
   // In the ✦ Write chat (k-0827 step 4): the target chip, the box, the thread.
   target: { en: 'Rewrite', zh: '改寫' },
-  targetClose: { en: 'Stop rewriting these questions', zh: '停止改寫這些題目' },
   placeholder: { en: 'Change the focus: what should they test instead? Or press Reword.', zh: '改變考核重點：要改為考核甚麼？或按「換個說法」。' },
   intro: {
     en: 'Say what these questions should test instead (Change the focus), or press Reword. Each question gets its own card; nothing changes until you accept.',

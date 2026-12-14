@@ -4,7 +4,7 @@ import { defineMessages } from '@/i18n/catalogue';
 export const AI_UI_MESSAGES = defineMessages({
   ai: { en: 'AI', zh: 'AI' },
   /** What a reply actually cost, from DSEcon Mentor's receipts (k-0876 step 4, `SpentLine`). */
-  spent: { en: (credits: string) => `Used ${credits} credits`, zh: (credits: string) => `用了 ${credits} 點` },
+  spent: { en: (credits: string) => `Used ${credits} ${credits === '1' ? 'credit' : 'credits'}`, zh: (credits: string) => `用了 ${credits} 點` },
   spentTitle: { en: 'What this reply cost, from DSEcon Mentor’s receipts', zh: '這個回覆實際用了的點數（按 DSEcon Mentor 的收據）' },
   done: { en: 'Done', zh: '完成' },
   close: { en: 'Close', zh: '關閉' },
