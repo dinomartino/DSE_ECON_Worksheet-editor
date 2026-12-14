@@ -70,6 +70,7 @@ export type Plan =
   | {
       kind: 'new';
       qtype: 'mc' | 'lq';
+      /** From the words; 1 when they don't say. */
       count: number;
       /** "one more like Q3": that question or draft as the example. */
       like?: Target;
@@ -80,8 +81,8 @@ export type Plan =
     }
   /** One question or draft; an empty paper question is drafted into. */
   | { kind: 'change'; target: Target; how: ChangeHow; parts: TurnPart[] }
-  /** Several paper questions, one card each (the rewrite engine). */
-  | { kind: 'rewrite'; targets: Target[]; how: 'reword' | 'focus' }
+  /** Several questions or drafts, one card each ("make them all easier"); `parts` as for a change. */
+  | { kind: 'rewrite'; targets: Target[]; how: ChangeHow; parts: TurnPart[] }
   /** Regenerate one MC's explanation (`write.explanation`). Step 4. */
   | { kind: 'explanation'; target: Target }
   /** Improve wording (`check.wording`) on these questions. Step 4. */
