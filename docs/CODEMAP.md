@@ -320,7 +320,7 @@ Invariants:
 
 ## platform / desktop
 
-- `src/platform/buildChannel.ts:MAIN_BUILD` · `:buildBranchName` — a build made from `main` (`next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH`); `src/platform/ownKeyAi.ts:OWN_KEY_AI_ENABLED` = `true`: the own-key ✦ AI is on in every build since 1.0.0 (it was `!RELEASE_BUILD && !MAIN_BUILD`, hidden in release and main builds, k-0666; k-0859 shipped it). Same for `diagramRecreate/available.ts:RECREATE_AVAILABLE`, `mcp/flag.ts:MCP_ENABLED` (if the Mac beta passes) and the studio default. Still develop builds only: `encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`, the studio review (`components/studio/review/available.ts:reviewAvailable`), the troubleshooting export (`devReport`), the trial kit (`questionStudio/trial.ts:trialKitAvailable`).
+- `src/platform/buildChannel.ts:MAIN_BUILD` · `:buildBranchName` — a build made from `main` (`next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH`); `src/platform/ownKeyAi.ts:OWN_KEY_AI_ENABLED` = `true`: the own-key ✦ AI is on in every build since 1.0.0 (it was `!RELEASE_BUILD && !MAIN_BUILD`, hidden in release and main builds, k-0666; k-0859 shipped it). Same for `diagramRecreate/available.ts:RECREATE_AVAILABLE`, `mcp/flag.ts:MCP_ENABLED` (if the Mac beta passes) and the studio default. `encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED` is `true` too since k-0885. Still develop builds only: the studio review (`components/studio/review/available.ts:reviewAvailable`), the troubleshooting export (`devReport`), the trial kit (`questionStudio/trial.ts:trialKitAvailable`).
 - `src/platform/buildChannel.ts:RELEASE_BUILD` — whether this is a release build (the Release workflow's, `NEXT_PUBLIC_RELEASE_BUILD=1`), a build-time constant; a feature built but not shipped hides itself in a release and nowhere else (Encrypted cloud, the studio review, the trial kit; the Question studio did until 1.0.0, `src/questionStudio/trial.ts:studioDefaultOn`)
 - `src/platform/index.ts:isDesktop` · `:saveFile` · `:pickTextFile` · `:pickFile` · `:printPage` · `:revealFile` · `:openFolder` · `:exportsFolder` · `:openExternal`
 - `src/platform/index.ts:chooseSavePath` · `:savePdf` — desktop PDF: the save sheet, then the shell's `print_to_pdf` command
@@ -876,9 +876,9 @@ Invariants:
 - `DEFAULT_SETTINGS` (256 MiB, 3 passes, 4 lanes) is frozen (spec § 4.3, 2026-12-10, u-q6g4); tests pin it to the `provisional-default-256MiB` vector in all three implementations.
 - The chain walk never trusts an object's header generation to skip the check: `lastGeneration` bounds it (spec § 8.5, amended 2026-12-10, u-u9f9); `vectors/esv1/index-walk.json` (generator `scripts/esv1_walk_vectors.py`) pins it in all three.
 
-## encryptedCloud — Encrypted cloud's app side (k-0857 phase 4, k-0858 phase 5; develop builds only)
+## encryptedCloud — Encrypted cloud's app side (k-0857 phase 4, k-0858 phase 5, k-0864 phase 7; in every build since k-0885)
 
-PLAN `Outbox/k-0804/PLAN.md` § 6; format `docs/design/encrypted-cloud.md`; Mentor's API is its own VAULT.md (Mentor repo). Off in a release or `main` build (`src/encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`, u-y26t), and `next.config.ts` swaps its two entry points for `src/encryptedCloud/notInThisBuild.ts` there.
+PLAN `Outbox/k-0804/PLAN.md` § 6; format `docs/design/encrypted-cloud.md`; Mentor's API is its own VAULT.md (Mentor repo). On in every build, release included, on Mac and Windows (`src/encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`, k-0885; it was off in a release under u-y26t); desktop only (`isDesktop()`).
 
 - Sync source: `src/encryptedCloud/source.ts:encryptedCloudSource` (`SyncSource` over the accepted index; reasons `CloudUnavailableReason`), index state `src/encryptedCloud/state.ts:createStateStore` (lives and dies with the base, esv1 § 8.7)
 - Mentor client: `src/encryptedCloud/api.ts:createVaultApi` (X-Vault-Proof, nonces, presigned PUT/GET); its one fetch `src/encryptedCloud/net.ts:browserFetch` (guard `src/test/networkCalls.test.ts`)

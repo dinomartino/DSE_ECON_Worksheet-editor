@@ -22,6 +22,24 @@ a version heading is edited afterwards.
   OpenAI, Anthropic and more, or Ollama on your own computer) and choose which one each job uses. AI runs only
   when you press a button, and Settings → AI says what is sent and where.
   <!-- zh: **Econ Studio 的 AI：登入即用，或使用你自己的 API key。** 工具列的 **✦ AI** 按鈕（⌘J，Windows 用 Ctrl+J）會按你選取的內容列出 AI 工具：翻譯及補上另一語言、擬寫新題目或修改現有題目、檢查試卷的課程覆蓋和用詞、為題目建議課題，以及把圖片重繪為可編輯的圖表。在「設定 → AI」**以 DSEcon Mentor 登入**，毋須自行尋找 API key：新帳戶可獲免費試用點數，之後按用量付費，同一處亦可**購買點數**。你也可以使用自己的 API key（Google Gemini、DeepSeek、Qwen、OpenAI、Anthropic 等，或你電腦上的 Ollama），並選擇每項工作使用哪一個。AI 只會在你按下按鈕時運行，「設定 → AI」會說明傳送了甚麼內容及傳送到哪裏。 -->
+- **Encrypted cloud: a copy of your papers that only your computers can read.** In the desktop app (Mac and
+  Windows), Settings → **Storage** now offers a third place for a copy of your papers: **Encrypted cloud (we
+  can't read it)**. Your papers are locked on your computer with a **cloud storage password** you choose before
+  a copy goes to DSEcon Mentor, so only your own computers can read it. Setup explains what nobody can recover,
+  checks the password is strong (or suggests five random words), and a second computer joins with the same
+  password.
+  <!-- zh: **加密雲端：只有你的電腦能閱讀的試卷副本。** 桌面版（Mac 及 Windows）「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: computers, password and backup code.** Settings → Storage lists the computers using your
+  Encrypted cloud and can remove one. You can change your cloud storage password, set a new one if you forgot it
+  (on a computer that is still set up), or, if it may have leaked, change every key: all papers are locked again
+  under a new password and your other computers ask for it once. A **backup code** you print (and type back to
+  check) lets a new computer in when nobody remembers the password. Every 30 days the app can check you still
+  remember the password, on this computer only. **Start over** deletes the cloud copy when it can't be opened
+  any more.
+  <!-- zh: **加密雲端：電腦、密碼與備用復原碼。** 「設定 → 儲存位置」列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Encrypted cloud: add a computer without the password.** A computer that's already set up can approve a new
+  one: each shows a 6-digit code that you type on the other.
+  <!-- zh: **加密雲端：不用密碼加入電腦。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the
