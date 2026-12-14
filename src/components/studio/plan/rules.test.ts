@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { presetFor } from '@/ai/providers';
+import type { AiClient, CompletionResult, DecideResult } from '@/ai/types';
+import { contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
+import jevRecorded from './phrasings.jev.json';
+import mainRecorded from './phrasings.main.json';
+import { reader, targetsIn } from './read';
+import type { Plan, ReadResult } from './types';
+
+/**
+ * k-0876 step 3 (u-cf9g): every message is read before anything is spent, in the page's one
+ * number space. Rows the rules are sure of show their plan under the box; the rest go through
+ * `reader.read` with the recorded reads: Jev first (Mentor credits), then the main model's
+ * intent-only read.
+ */
+
+const jev = (jevRecorded as unknown as { answers: Record<string, Pick<DecideResult, 'answers' | 'fallback' | 'model'>> }).answers;
+const main = (mainRecorded as { replies: Record<string, string> }).replies;
+const preset = presetFor('mentor')!;
+
+/** A client that answers with a row's recorded reads, and fails loudly on a row not recorded. */
+function recordedClient(id: string): AiClient {
+  return {
+    decide: async () => {
+      const a = jev[id];
+      if (!a) throw new Error(`no recorded Jev read for ${id}: evals/intentPlanRecord.eval.ts`);
+      return { ...a, ms: 0 } as DecideResult;
+    },
+    complete: async () => {
+      const text = main[id];
+      if (text === undefined) throw new Error(`no recorded main read for ${id}: evals/intentPlanRecord.eval.ts`);
+      return { text, finish: 'stop', ms: 0, model: 'recorded', usage: { input: 0, output: 0, thinking: 0 } } as unknown as CompletionResult;
+    },
+  } as unknown as AiClient;
+}
+
+const nos = (p: Plan) => targetsIn(p).map((t) => Number(t.number));
+const key = (p: Plan) => `${p.kind}:${p.kind === 'new' ? '' : nos(p).join(',')}`;
+
+function meets(read: ReadResult, want: PlanPhrasing['want']) {
+  if (want.kind === 'askBack') {
+    expect(read.route, 'a question back').toBe('ask');
+    if (read.route !== 'ask') return;
+    expect(read.choices.length, 'a question back always has buttons').toBeGreaterThan(0);
+    for (const o of want.offers ?? []) expect(read.choices.map(key)).toContain(o);
+    return;
+  }
+  expect(read.route).toBe('plan');
+  if (read.route !== 'plan') return;
+  const plan = read.plan;
+  expect(plan.kind).toBe(want.kind);
+  if (want.targets) expect(nos(plan)).toEqual(want.targets);
+  if (plan.kind === 'new') {
+    if (want.like !== undefined) expect(plan.like?.number).toBe(String(want.like));
+    if (want.count !== undefined) expect(plan.count).toBe(want.count);
+    if (want.qkind) expect(plan.qtype).toBe(want.qkind);
+  }
+  if (want.how) expect('how' in plan && plan.how).toBe(want.how);
+  if (want.part) expect('parts' in plan && Array.isArray(plan.parts) ? plan.parts : []).toContain(want.part);
+}
+
+describe('read first (k-0876): ~50 phrasings on a paper, in one number space', () => {
+  it('has English, Chinese and mixed rows, the export\'s among them', () => {
+    expect(PLAN_PHRASINGS.length).toBeGreaterThanOrEqual(45);
+    expect(PLAN_PHRASINGS.filter((p) => p.id.startsWith('x-'))).toHaveLength(4);
+    expect(PLAN_PHRASINGS.some((p) => /[一-鿿]/.test(p.text))).toBe(true);
+  });
+
+  it.each(PLAN_PHRASINGS.map((p) => [p.id, p.text, p] as const))('%s %s', async (_id, _text, p) => {
+    const ctx = ctxOf(p);
+    const rules = reader.rules(ctx);
+    // Sure rows cost nothing to read and show under the box; every other row is read.
+    expect(rules.sure, 'sure by the rules').toBe(Boolean(p.sure));
+    const read = await reader.read(ctx, { client: recordedClient(p.id), preset, jev: true }, new AbortController().signal);
+    meets(read, p.want);
+    // A read by Jev or the main model never runs without Go: it comes back as a plan card or a question back.
+    if (!p.sure) expect(read.by).not.toBe('rules');
+  });
+
+  it('no default: with no drafts and nothing attached, words that name no action are never sure', () => {
+    for (const text of ['price elasticity of supply', 'elasticity', 'unit tax with a diagram', '最低工資']) {
+      expect(reader.rules(contextOf(text, PAPER)).sure, text).toBe(false);
+    }
+    expect(reader.rules(contextOf('', [])).sure).toBe(false);
+  });
+
+  it('an edit is never turned into new questions: an unclear change asks which', () => {
+    for (const p of PLAN_PHRASINGS.filter((x) => x.want.kind === 'change' || x.want.kind === 'rewrite')) {
+      expect(reader.rules(ctxOf(p)).plan?.kind, p.id).not.toBe('new');
+    }
+  });
+
+  it('a question back never comes with no buttons when the page has something in view (the export\'s dead end)', () => {
+    const r = reader.rules(contextOf('rewrite explanation', PAPER));
+    expect(r.plan).toBeUndefined();
+    expect(r.others.length).toBeGreaterThan(0);
+    expect(r.others.every((o) => targetsIn(o).length > 0)).toBe(true);
+  });
+
+  it('an added draft is reachable under its page number', () => {
+    expect(reader.rules(contextOf('rewrite explaination of Q2', PAPER)).plan).toMatchObject({ kind: 'change', target: { kind: 'question', number: '2' }, parts: ['explanation'] });
+  });
+
+  it('a draft on the page is a draft target under the number it would print as', () => {
+    expect(reader.rules(contextOf('make Q7 harder', WITH_DRAFTS)).plan).toMatchObject({ kind: 'change', target: { kind: 'draft', draftId: 'd7', number: '7' }, how: 'harder' });
+  });
+
+  it('a page selection is a hint, not an attachment: never sure on its own', () => {
+    expect(reader.rules(contextOf('make it harder', PAPER, { hint: 3 })).sure).toBe(false);
+    expect(reader.rules(contextOf('make it harder', PAPER, { attached: [3] })).sure).toBe(true);
+  });
+
+  it('a new explanation is for MC questions only', () => {
+    const items = PAPER.map((i) => (i.target.number === '5' ? { ...i, empty: false, text: 'Explain…' } : i));
+    expect(reader.rules(contextOf('regenerate the explanation of Q5', items)).sure).toBe(false);
+  });
+
+  it('a number printed twice (numbering restarts by section) is asked about, one button per question', () => {
+    const items = [...PAPER, { ...PAPER[0], target: { kind: 'question' as const, questionId: 'b1', number: '1' } }];
+    const r = reader.rules(contextOf('make Q1 harder', items));
+    expect(r.sure).toBe(false);
+    expect(r.plan).toBeUndefined();
+    expect(r.others.filter((o) => o.kind === 'change').map((o) => targetsIn(o)[0])).toEqual([items[0].target, items[5].target]);
+  });
+
+  it('Simplified Chinese reads like Traditional', () => {
+    // 第二题太易 typed in Simplified characters (escapes: no Simplified text in the source).
+    expect(reader.rules(contextOf('\u7b2c\u4e8c\u9898\u592a\u6613', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '2' }, how: 'harder' });
+  });
+
+  it('several questions changed one way: one rewrite plan with how and parts', () => {
+    expect(reader.rules(contextOf('make them all easier', WITH_DRAFTS, { focus: [6, 7, 8] })).plan).toMatchObject({ kind: 'rewrite', how: 'easier', parts: [] });
+    expect(reader.rules(contextOf('reword Q1, Q3 and Q4', PAPER)).plan).toMatchObject({ kind: 'rewrite', how: 'reword' });
+    expect(reader.rules(contextOf('change the focus of Q3', PAPER)).plan).toMatchObject({ kind: 'change', how: 'focus' });
+  });
+});
+
+describe('new questions: MC or LQ, how many (k-0876 contract)', () => {
+  const newPlan = (text: string, row: Parameters<typeof contextOf>[2] = {}, extra: Partial<ReturnType<typeof contextOf>> = {}) => {
+    const p = reader.rules({ ...contextOf(text, PAPER, row), ...extra }).plan;
+    expect(p?.kind).toBe('new');
+    return p as Extract<Plan, { kind: 'new' }>;
+  };
+
+  it('count from the words, 1 when they don\'t say', () => {
+    expect(newPlan('write 3 MC on price ceilings').count).toBe(3);
+    expect(newPlan('write an MC on price ceilings').count).toBe(1);
+  });
+
+  it('MC or LQ: the words, else ⚙\'s pin, else the cursor\'s section; Paper 1 is always MC', () => {
+    expect(newPlan('write 2 LQs on tariffs').qtype).toBe('lq');
+    expect(newPlan('write 2 on tariffs', {}, { kind: 'lq' }).qtype).toBe('lq');
+    expect(newPlan('write 2 on tariffs', {}, { cursorLq: true }).qtype).toBe('lq');
+    expect(newPlan('write 2 on tariffs', {}, { cursorLq: true, kind: 'mc' }).qtype).toBe('mc');
+    expect(newPlan('write 2 on tariffs').qtype).toBe('mc');
+    expect(newPlan('write 2 LQs on tariffs', { paper1: true }).qtype).toBe('mc');
+    expect(newPlan('an 8-mark LQ on externalities', {}, {}).marks).toBe(8);
+  });
+
+  it('one more like a question: that question, its type', () => {
+    const p = newPlan('one more like Q3');
+    expect(p.like).toEqual(PAPER[2].target);
+    expect(p.qtype).toBe('mc');
+  });
+
+  it('an empty box with a reference: New waiting for Go, never sure; with nothing, no plan', () => {
+    const ctx = { ...contextOf('', PAPER), refs: 1 };
+    expect(reader.rules(ctx)).toMatchObject({ plan: { kind: 'new', count: 1 }, sure: false });
+    expect(reader.rules(contextOf('', PAPER))).toEqual({ sure: false, others: [] });
+  });
+});

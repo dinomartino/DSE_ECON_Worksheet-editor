@@ -1,0 +1,337 @@
+import type { TurnPart } from '@/questionStudio/understand';
+import { toTraditional } from '@/translate/simplified';
+import { ALL, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
+
+/**
+ * The reader's rules (k-0876 step 3, DESIGN § 3): what a message asks the ✦ chat to do, read on
+ * this computer (free, instant, run as the teacher types). There is no default action: with no
+ * drafts a message is no longer "new questions, sure".
+ *
+ * The rules are *sure* only when the words name the action and the target ("make Q3 harder",
+ * "write 3 new MC"), or name the action while exactly one thing is attached or in focus. A sure
+ * plan shows under the box before Send and runs on Send. Anything else is read by Jev or the main
+ * model (`read.ts`) and comes back as a plan card (Go) or a question back.
+ *
+ * This module works on the page's printed numbers (`Item.no`), which is what the words name;
+ * `read.ts` turns its plans into the contract's `Target`s (`plan/types.ts`).
+ */
+
+export type ItemKind = 'mc' | 'lq';
+
+/** A question on the page as the rules see it (from the contract's `PaperItem`, `read.ts:itemsOf`). */
+export interface Item {
+  /** The number it prints as (the number space the teacher types in). */
+  no: number;
+  kind: ItemKind;
+  /** No printed words yet (a blank question to draft into). */
+  empty: boolean;
+  /** Its first printed words. */
+  start: string;
+  keyPoint?: string;
+  /** A draft on the page, not in the paper yet. */
+  draft?: true;
+  table?: true;
+  figure?: true;
+}
+
+export type NumPlanKind = 'new' | 'change' | 'rewrite' | 'explanation' | 'answer' | 'wording';
+export type How = 'harder' | 'easier' | 'reword' | 'focus' | 'change';
+
+/** A plan by page numbers (`read.ts:plansOf` makes the contract's `Plan`s of it). */
+export interface NumPlan {
+  /**
+   * - `new`: new questions (MC or LQ, how many; `like` = one more like that question);
+   * - `change`: one question, a paper question or a draft (an empty one is drafted into);
+   * - `rewrite`: several questions, each its own card;
+   * - `explanation`: a new explanation for MC question(s);
+   * - `answer`: a short reply about the question(s), nothing changes;
+   * - `wording`: Improve wording on the question(s) (the paper-wide Check, u-ilht 2a).
+   */
+  kind: NumPlanKind;
+  /** The page numbers it works on; [] for `new`. */
+  targets: number[];
+  /** `new`: one more like this page number. */
+  like?: number;
+  /** `new`: how many the words asked for. */
+  count?: number;
+  /** `new`: MC or LQ when the words (or Paper 1) say; absent = ⚙ / Auto decides. */
+  qkind?: ItemKind;
+  /** `new`: the marks the words asked for ("an 8-mark LQ"). */
+  marks?: number;
+  /** `change` / `rewrite`: harder, easier, reword, a new focus, else a change in words. */
+  how: How;
+  /** `change` / `rewrite`: what it touches, [] when unclear. */
+  parts: TurnPart[];
+}
+
+export interface NumContext {
+  items: readonly Item[];
+  /** The numbers attached as chips. */
+  attached?: readonly number[];
+  /** The question selected on the page while the chat is open: a hint, not an attachment. */
+  hint?: number;
+  /** What the chat is on now: the numbers the last plan worked on or wrote. */
+  focus?: readonly number[];
+  /** ⚙ (or ⌘K "Draft an LQ") pinned long questions. */
+  lqHint?: boolean;
+  /** Paper 1: new questions are always MC. */
+  paper1?: boolean;
+}
+
+export type ReadBy = 'rules' | 'jev' | 'main';
+
+/** What a message means. No `plan`: a question back, one button per reading in `others`. */
+export interface Reading {
+  plan?: NumPlan;
+  /** The other readings: "Not that ▾", or the question back's buttons. */
+  others: NumPlan[];
+  /** The rules alone are sure: show it under the box; Send runs it. */
+  sure: boolean;
+  by: ReadBy;
+}
+
+// ── words ────────────────────────────────────────────────────────────────
+
+/** Improve wording, as the quick button and the Check say it. */
+const WORDING = /\b(improve|polish|tidy|check)\b.{0,20}\b(wording|language|english|grammar)\b|\bwording\b.{0,12}\b(better|improve)|改善字眼|改善用字|潤飾|修飾字眼|執下啲字/i;
+/** A new explanation: regenerate it, not edit it in words. */
+const EXPLAIN_NEW = /\b(regenerate|new|another|fresh|redo|re-do|write)\b.{0,24}\bexpla[a-z]*ation\b|\bexpla[a-z]*ation\b.{0,16}\b(again|anew|from scratch)\b|重新(寫|生成|整|做)?.{0,4}(解釋|解說|題解)|新(嘅|的)?(解釋|解說)/i;
+/** Edit verbs strong enough to outweigh a question mark ("can you make Q2 harder?"). */
+const DOES = /\b(make|change|rewrite|reword|replace|use|add|remove|fix)\b|改|換|加|刪|用/i;
+const MC_WORDS = /\bMCQ?s?\b|multiple[- ]choice|多項選擇|選擇題/i;
+const LQ_WORDS = /\bLQs?\b|long[- ]questions?|structured questions?|長題目?|問答題|\b\d+\s*-?\s*marks?\b|\d+\s*分(題|的|嘅)?/i;
+/** "On a topic": a new request that names what to write about. */
+const TOPIC = /\b(on|about|for|testing|covering)\b\s+\S|關於|有關|講|考/i;
+/** "New numbers", "new options": a change to a question, not new questions. */
+const NEW_PART = /\bnew\s+(numbers?|options?|choices?|values?|figures?|data|table|diagram|graph|stem|wording|explanation|context|scenario|answer|key|statements?)\b/i;
+/** "Same style as Q3": modelled on it. */
+const LIKE_MORE = /\b(same (style|format|type|kind|idea) as|in the same (style|format) as|in the style of|modelled on|modeled on)\b|同.{0,4}一樣|跟.{0,4}(風格|格式)/i;
+/** A yes/no question about a question ("Is Q3 too hard for Form 5?"): answered, even with difficulty words. */
+const YES_NO = /^\s*(is|are|was|does|do|would|could|will|isn'?t|aren'?t)\b|係咪|會唔會|是否|是不是|嗎[?？]?\s*$/i;
+/** "The table question", "the diagram one". */
+const TABLE_Q = /\b(the )?table (question|one|mc|draft)s?\b|表格(嘅|的)?題/i;
+const FIGURE_Q = /\b(the )?(diagram|graph|chart|figure|curve) (question|one|mc|draft)s?\b|圖(表)?(嘅|的)?題/i;
+
+/** Edit verbs in other forms than `EDIT` holds ("while changing Q3"). */
+const EDITING = /\b(changing|changed|rewriting|rewording|editing|fixing|making|replacing|adjusting|simplifying)\b/i;
+/** "An 8-mark LQ", "8分題": the marks asked for. */
+export const marksOf = (text: string): number | undefined => Number(text.match(/\b(\d{1,2})\s*-?\s*marks?\b|(\d{1,2})\s*分/i)?.slice(1).find(Boolean) ?? 0) || undefined;
+
+/** Reword it (the rewrite engine's reword, the question chat's Reword). */
+const REWORD = /\b(reword|rephrase|paraphrase|plainer words|simpler words|other words)\b|改寫字眼|換個講法|換種講法|重新表述|用第二啲字/i;
+/** A new focus (the question chat's Change the focus). */
+const FOCUS = /\b(change|different|another|new|shift) (the )?(focus|key point|angle|concept)\b|\bfocus on (another|a different)\b|換.{0,3}(重點|焦點|考點|角度)/i;
+const ANOTHER = /\b(another|one more)\b|再出|再擬|再寫|多一題/i;
+
+const EN_COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1 };
+
+/** "3 MC", "two more", "出三題". */
+export function countOf(text: string): number | undefined {
+  const en = text.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:(?:more|new|extra|other|similar|\d{1,2}\s*-?\s*marks?)\s+)*(?:MCQ?s?|LQs?|questions?|long questions?|ones?|more)\b/i);
+  if (en) return /^\d+$/.test(en[1]) ? Number(en[1]) : EN_COUNT[en[1].toLowerCase()];
+  // "write 2 on tariffs".
+  const verb = text.match(/\b(?:write|give me|generate|create)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b/i);
+  if (verb) return /^\d+$/.test(verb[1]) ? Number(verb[1]) : EN_COUNT[verb[1].toLowerCase()];
+  const zh = text.match(/(?<!第\s*)(\d{1,2}|十?[一二兩三四五六七八九十])\s*(?:條|題|道)/);
+  if (zh) return num(zh[1]) || undefined;
+  if (ANOTHER.test(text)) return 1;
+  return undefined;
+}
+
+/**
+ * Page numbers written out: "Q2", "Q2 and Q5", "questions 4, 5 and 7", "第二題", "#3", "2號",
+ * "draft 2" (a draft by the number it shows). Ordinals ("the second one") come back negative,
+ * placed later.
+ */
+export function pageNumbers(text: string): number[] {
+  const out: number[] = [];
+  const add = (n: number) => Number.isInteger(n) && n !== 0 && !out.includes(n) && out.push(n);
+  const list = /(?:drafts?|草稿|questions?|\bq|no\.?|#)\s*(\d+(?:\s*(?:,|and|&|、|同|和|及|與|or|\/|to|-|–)\s*q?\s*\d+)*)/gi;
+  for (const m of text.matchAll(list)) {
+    // "2025 Q5", "DSE 2019 Q12": a past paper's question (a reference), not one on this page.
+    if (PAST_PAPER.test(text.slice(0, m.index))) continue;
+    const nos = (m[1].match(/\d+/g) ?? []).map(Number);
+    // "Q4 to Q7", "questions 4-7": the range.
+    if (nos.length === 2 && /\bto\b|-|–/.test(m[1]) && nos[1] > nos[0] && nos[1] - nos[0] <= 20) for (let n = nos[0]; n <= nos[1]; n += 1) add(n);
+    else for (const n of nos) add(n);
+  }
+  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|份|個|道|號)/g)) add(num(m[1]));
+  // "第一同第三題", "第一、二題": the numbers before the one 題.
+  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:同|和|及|與|、|,|，)\s*(?:第\s*)?([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|道)/g)) {
+    add(num(m[1]));
+    add(num(m[2]));
+  }
+  for (const m of text.matchAll(/(\d+)\s*(?:號)(?:題)?/g)) add(Number(m[1]));
+  for (const m of text.matchAll(/\b(?:the )?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)(?: one| question| draft| mc|\b)/gi)) {
+    // "the first time", "first of all": not a question.
+    if (/^(?:the )?first\b(?! one| question| draft| mc)/i.test(m[0]) && !/^the /i.test(m[0])) continue;
+    add(-EN_ORD[m[1].toLowerCase()]);
+  }
+  return out;
+}
+
+/** A year (and paper) just before a question number: a past paper's question. */
+const PAST_PAPER = /\b(?:19|20)\d{2}\s*(?:HKDSE|DSE|CE|AL|PP|SP|Paper\s*[12]|卷[一二])?\s*(?:'s\s*)?$/i;
+/** Words that write into an empty question ("draft Q5", "fill in Q5", "擬第五題"). */
+const FILL = /\b(draft|fill|write|complete)\b|擬|寫|出/i;
+
+const uniq = (xs: readonly number[]) => [...new Set(xs)];
+
+/** The most buttons a question back offers. */
+export const MAX_CHOICES = 6;
+
+/** The rules' reading of one message. Pure; cheap enough to run on every keystroke. */
+export function readRules(textIn: string, ctx: NumContext): Reading {
+  // Simplified Chinese reads as Traditional (the rules hold Traditional words only).
+  const text = toTraditional(textIn.normalize('NFKC')).trim();
+  const items = ctx.items;
+  const onPage = items.map((i) => i.no);
+  const drafts = items.filter((i) => i.draft).map((i) => i.no);
+  const attached = uniq((ctx.attached ?? []).filter((n) => onPage.includes(n)));
+  const focus = uniq((ctx.focus ?? []).filter((n) => onPage.includes(n)));
+  const isMc = (n: number) => items.find((i) => i.no === n)?.kind === 'mc';
+
+  const parts = PARTS.filter(([, re]) => re.test(text)).map(([p]) => p);
+  const harder = HARDER.test(text);
+  const easier = EASIER.test(text);
+  const how: How = harder && !easier ? 'harder' : easier && !harder ? 'easier' : FOCUS.test(text) ? 'focus' : REWORD.test(text) && !parts.length ? 'reword' : 'change';
+  const level = harder || easier;
+  const verb = level || EDIT.test(text) || EDITING.test(text);
+  // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
+  // named in words: topic words name parts too ("price elasticity of supply" → numbers).
+  const nosEarly = pageNumbers(text).length > 0 || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
+  const edits = verb || (parts.length > 0 && nosEarly);
+  const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
+  // "More challenging", "more concise": a change, not more questions.
+  const newWords = text.replace(/\bmore\s+(?!questions?\b|mcq?s?\b|lqs?\b|on\b|about\b|like\b|of\b|ones?\b|please\b|[.,!?]|$)[a-z]+/gi, '');
+  const wantsNew = NEW.test(newWords) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
+  const wording = WORDING.test(text);
+  const explainNew = EXPLAIN_NEW.test(text);
+
+  const qkind: ItemKind | undefined = ctx.paper1 ? 'mc' : MC_WORDS.test(text) ? 'mc' : LQ_WORDS.test(text) || ctx.lqHint ? 'lq' : undefined;
+  const count = countOf(text);
+  const marks = marksOf(text);
+  const plan = (kind: NumPlanKind, targets: number[], extra: Partial<NumPlan> = {}): NumPlan => ({
+    kind,
+    targets: kind === 'new' ? [] : targets,
+    how: kind === 'change' || kind === 'rewrite' ? how : 'change',
+    parts: kind === 'change' || kind === 'rewrite' ? parts : [],
+    ...(kind === 'new' && count !== undefined ? { count } : {}),
+    ...(kind === 'new' && qkind ? { qkind } : {}),
+    ...(kind === 'new' && marks ? { marks } : {}),
+    ...extra,
+  });
+  const reading = (best: NumPlan | undefined, others: NumPlan[], sure: boolean): Reading => ({
+    ...(best ? { plan: best } : {}),
+    others: others.filter((o) => !best || o.kind !== best.kind || o.targets.join() !== best.targets.join() || o.like !== best.like),
+    sure: Boolean(best) && sure,
+    by: 'rules',
+  });
+
+  // ── which questions the words point at ──
+  let targets: number[] = [];
+  /** How they were named: in words (sure), by the chips or the chat's focus (sure with one), or a guess. */
+  let named: 'words' | 'context' | 'none' = 'none';
+  /** Numbers named that are not on the page. */
+  let missing = false;
+  /** Named in words, but more than one question could be meant: the candidates. */
+  let maybe: number[] = [];
+
+  const nos = pageNumbers(text);
+  const numbered = nos.filter((n) => n > 0);
+  const ordinals = nos.filter((n) => n < 0).map((n) => -n);
+  if (numbered.length) {
+    missing = numbered.some((n) => !onPage.includes(n));
+    targets = numbered.filter((n) => onPage.includes(n)).sort((a, b) => a - b);
+    named = 'words';
+    // Numbering restarts by section: a number printed twice is two questions.
+    if (targets.some((n) => onPage.filter((x) => x === n).length > 1)) maybe = targets;
+  } else if (ordinals.length) {
+    // "The second one": among the drafts (as before), else among the chips, else the page.
+    const among = drafts.length ? drafts : attached.length > 1 ? attached : onPage;
+    targets = ordinals.map((o) => among[o - 1]).filter((n): n is number => n !== undefined);
+    missing = targets.length < ordinals.length;
+    named = 'words';
+  } else if (WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text)) {
+    // "The one with the table", "the table question and the diagram question": each must name one.
+    const wants: Array<(i: Item) => boolean | undefined> = [];
+    if (WITH_TABLE.test(text) || TABLE_Q.test(text)) wants.push((i) => i.table);
+    if (WITH_DIAGRAM.test(text) || FIGURE_Q.test(text)) wants.push((i) => i.figure);
+    const each = wants.map((has) => {
+      const inDrafts = items.filter((i) => i.draft && has(i)).map((i) => i.no);
+      return inDrafts.length ? inDrafts : items.filter(has).map((i) => i.no);
+    });
+    if (each.every((hits) => hits.length === 1)) {
+      targets = uniq(each.flat()).sort((a, b) => a - b);
+      named = 'words';
+    } else maybe = uniq(each.flat()).length ? uniq(each.flat()) : drafts;
+  } else if (ALL.test(text) && (edits || asks || wording || explainNew)) {
+    targets = attached.length > 1 ? attached : focus.length > 1 ? focus : drafts;
+    named = targets.length ? 'words' : 'none';
+  } else if (LAST.test(text) && !/\b(last|latest) (time|reply|message)\b/i.test(text)) {
+    const among = drafts.length ? drafts : onPage;
+    targets = among.slice(-1);
+    named = targets.length ? 'words' : 'none';
+  } else {
+    // "it", "this one" (`THIS`), or nothing named: what is attached, else the chat's focus.
+    if (attached.length) {
+      targets = attached;
+      named = 'context';
+    } else if (focus.length === 1) {
+      targets = focus;
+      named = 'context';
+    } else maybe = focus.length ? focus : ctx.hint !== undefined && onPage.includes(ctx.hint) ? [ctx.hint] : [];
+  }
+
+  const one = targets.length === 1;
+  const sureTargets = !missing && !maybe.length && targets.length > 0 && (named === 'words' || (named === 'context' && one));
+  /**
+   * Candidates for a question back: what the words half-named, else what is in view (chips, focus,
+   * the page selection, the drafts), else a short paper's every question. Never an empty "which?"
+   * when the page has something to offer (the export's dead end); on a long paper with nothing in
+   * view the list is empty and the teacher is asked for a number.
+   */
+  const inView = uniq([...attached, ...focus, ...(ctx.hint !== undefined && onPage.includes(ctx.hint) ? [ctx.hint] : []), ...drafts]);
+  const fallback = inView.length ? inView : onPage.length <= MAX_CHOICES ? onPage : [];
+  const candidates = (maybe.length ? maybe : missing ? fallback : targets.length ? targets : fallback).slice(0, MAX_CHOICES);
+  /** One button per reading of a bare "Q2" (mock 5): change it, answer about it, a new explanation (MC), one more like it. */
+  const readingsOf = (n: number): NumPlan[] => [plan('change', [n]), plan('answer', [n]), ...(isMc(n) ? [plan('explanation', [n])] : []), plan('new', [], { like: n })];
+
+  // ── what it asks for ──
+  if (wording && !wantsNew) {
+    if (sureTargets) return reading(plan('wording', targets), [plan(one ? 'change' : 'rewrite', targets)], true);
+    return reading(undefined, candidates.map((n) => plan('wording', [n])), false);
+  }
+  if (explainNew) {
+    const mc = targets.filter(isMc);
+    if (sureTargets && mc.length === targets.length) return reading(plan('explanation', mc), [plan(one ? 'change' : 'rewrite', mc, { parts: ['explanation'] })], true);
+    return reading(undefined, candidates.filter(isMc).map((n) => plan('explanation', [n])), false);
+  }
+  if (asks && !wantsNew) {
+    if (sureTargets) return reading(plan('answer', targets), [plan(one ? 'change' : 'rewrite', targets)], true);
+    return reading(undefined, candidates.map((n) => plan('answer', [n])), false);
+  }
+  // Words that write into the one empty question named ("draft Q5 on monopoly"): drafting into it.
+  const empty = targets.length === 1 && !missing && items.find((i) => i.no === targets[0])?.empty;
+  if (empty && FILL.test(text) && !LIKE.test(text) && count === undefined) return reading(plan('change', targets), [plan('new', [])], named === 'words');
+  if (wantsNew) {
+    // One more like a question named: a new one beside it.
+    const likeOne = targets.length === 1 && !missing && (LIKE.test(text) || LIKE_MORE.test(text) || (ANOTHER.test(text) && !edits && !TOPIC.test(text)));
+    if (likeOne) return reading(plan('new', [], { like: targets[0] }), [plan('change', targets)], named === 'words' || named === 'context');
+    // A change named on a question ("add a new option to Q3"): not new questions.
+    if (edits && named === 'words' && targets.length && !count && !qkind) return reading(plan(one ? 'change' : 'rewrite', targets), [plan('new', [])], false);
+    const said = count !== undefined || (qkind !== undefined && !ctx.paper1 && !ctx.lqHint) || /\bnew\b|新題|新嘅題|新的題/i.test(text) || TOPIC.test(text);
+    return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], said && !missing);
+  }
+  if (edits) {
+    if (sureTargets) return reading(plan(one ? 'change' : 'rewrite', targets), one ? [plan('answer', targets), plan('new', [], { like: targets[0] })] : [], true);
+    // An edit whose question can't be told: never new questions; ask which.
+    return reading(undefined, [...candidates.map((n) => plan('change', [n])), ...(candidates.length > 1 && !missing ? [plan('rewrite', candidates)] : [])], false);
+  }
+  // No action named.
+  // "Q2" on its own asks back with each reading; several named, the readings on them all.
+  if (targets.length === 1 && !missing) return reading(undefined, readingsOf(targets[0]), false);
+  if (targets.length > 1 && !missing) return reading(undefined, [plan('rewrite', targets), plan('answer', targets), ...targets.map((n) => plan('change', [n]))].slice(0, MAX_CHOICES), false);
+  if (numbered.length && missing) return reading(undefined, candidates.map((n) => plan('change', [n])), false);
+  return reading(plan('new', []), candidates.length === 1 ? readingsOf(candidates[0]) : [], false);
+}
