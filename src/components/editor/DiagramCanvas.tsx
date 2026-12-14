@@ -38,7 +38,8 @@ import {
 } from '@/model/diagramDraw';
 import { nextEquilibriumName, pointTitle, withPointLabel } from '@/model/diagramShift';
 import { emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
-import { editShownSide, shownSide } from '@/model/diagramText';
+import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
+import { useDiagramPlaceholder } from './diagramPlaceholder';
 import type { BiText, DiagramBlock, FontPair, LanguageMode, VersionMode } from '@/model/types';
 import { areaPolygon, isAnchoredArea } from '@/model/diagramAreas';
 import {
@@ -436,10 +437,19 @@ export function DiagramCanvas({
   /** A drawn element as the current mode creates it: on the answer layer when Draw answer is on. */
   const stamp = <T extends object>(element: T): T => (drawAnswers ? { ...element, answer: true } : element);
 
+  // A word missing in the paper's language draws as a faint "加入中文" to double-click (k-0894).
+  const placeholder = useDiagramPlaceholder(language);
   const svg = useMemo(
     // The canvas always draws the answer layer (in red): the teacher must see what they draw.
-    () => diagramSvg(diagram, { widthPx: block.widthPx, heightPx: block.heightPx, language, fonts, answers: 'show' }),
-    [diagram, block.widthPx, block.heightPx, language, fonts],
+    () =>
+      diagramSvg(withPlaceholders(diagram, language, placeholder), {
+        widthPx: block.widthPx,
+        heightPx: block.heightPx,
+        language,
+        fonts,
+        answers: 'show',
+      }),
+    [diagram, block.widthPx, block.heightPx, language, fonts, placeholder],
   );
 
   /**

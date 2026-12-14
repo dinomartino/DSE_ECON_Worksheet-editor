@@ -566,6 +566,12 @@ a version heading is edited afterwards.
   <!-- zh: **使用 Claude API key 時重複的指示更便宜，AI 用量按工作記錄。** 使用你自己的 Anthropic（Claude）API key 時，每項 AI 工作重複送出的固定指示（圖表規則、翻譯規則、擬題規則）現在會使用 Anthropic 的提示快取，五分鐘內再次送出時只收十分之一的價錢。每個 AI 請求現在都會註明用途（選擇課題重點、擬題、核對答案、圖表、翻譯等），DSEcon Mentor 點數會按工作記錄，不再歸入「其他」；編輯器亦會保存一份簡短紀錄，列出每項工作用了多少 tokens 及點數（只記數字，絕不記錄你的試卷內容）。 -->
 
 ### Changed
+- **A diagram prints only the paper's language.** A 中文 paper now shows only the 中文 words of a diagram, and an
+  English paper only the English ones, on the page, in the PDF, in Word and when copied. Letters and symbols such as D, X
+  and E₀ still print on both. **Older diagrams typed only in English now show blank labels on a 中文 paper**: while you edit,
+  each blank shows a faint 加入中文 (double-click the diagram to type them), or select the diagram and press **✦ Make a 中文 version** to translate them
+  all at once. Deleting a label in one language now leaves the other language's label alone.
+  <!-- zh: **圖表只印出試卷所用語言的文字。** 中文試卷的圖表現在只顯示中文字詞，英文試卷只顯示英文字詞；頁面、PDF、Word 及複製的內容都一樣。D、X、E₀ 等字母及符號仍會在兩種語言中印出。**以往只輸入了英文的圖表，在中文試卷上的標籤現在會留空**：編輯時每個空白處會顯示淡色的「加入中文」（按兩下圖表即可輸入）；或選取圖表後按 **✦ 製作中文版**，一次過翻譯全部標籤。在一種語言中刪除標籤，不再影響另一語言的標籤。 -->
 - **✦ "Not yet" counts MC and LQ separately.** In the question picker, a topic is marked **Not yet**
   for the kind of question you are looking at: on **MC**, when no MC question in your paper covers
   it; on **LQ**, when no long question does (a long question's parts count). So a topic you have

@@ -11,7 +11,8 @@ import {
   setFlowLayout,
 } from '@/model/flowEdits';
 import { bi, emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
-import { editShownSide, shownSide } from '@/model/diagramText';
+import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
+import { useDiagramPlaceholder } from './diagramPlaceholder';
 import type { BiText, DiagramBlock, FontPair, LanguageMode } from '@/model/types';
 import {
   diagramSize,
@@ -166,16 +167,21 @@ export function FlowCanvas({
   const stageRef = useRef<HTMLDivElement>(null);
 
   // The shared projection: these are the rectangles the SVG below actually drew.
-  const layout = useMemo(() => flowChartLayout(diagram, flow, language), [diagram, flow, language]);
+  // A word missing in the paper's language draws as a faint "加入中文" to double-click
+  // (k-0894): the drawing and its hit boxes both come from this copy; edits address the
+  // stored chart by id.
+  const placeholder = useDiagramPlaceholder(language);
+  const shown = useMemo(() => withPlaceholders(diagram, language, placeholder), [diagram, language, placeholder]);
+  const layout = useMemo(() => flowChartLayout(shown, shown.flow ?? flow, language), [shown, flow, language]);
   const svg = useMemo(
     () =>
-      diagramSvg(diagram, {
+      diagramSvg(shown, {
         widthPx: layout.width,
         heightPx: layout.height,
         language,
         fonts,
       }),
-    [diagram, layout, language, fonts],
+    [shown, layout, language, fonts],
   );
 
   const commit = useCallback(

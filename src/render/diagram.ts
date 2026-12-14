@@ -24,6 +24,7 @@ import type {
 } from '@/model/diagram';
 import { axisTickLabel, DIAGRAM_PLOT_ASPECT, MAX_CHART_CATEGORIES, MAX_CHART_SERIES, MAX_STAKEHOLDERS } from '@/model/diagram';
 import { cssFontFamilies } from '@/model/fonts';
+import { DIAGRAM_PLACEHOLDER, shownSide } from '@/model/diagramText';
 import type { BiText, FontPair, LanguageMode, RichText } from '@/model/types';
 import { areaPolygon, polygonCentroid } from '@/model/diagramAreas';
 import { resolveDiagram, splineSegments } from '@/model/diagramAnchors';
@@ -289,8 +290,13 @@ function pickSides(text: BiText | undefined, language: LanguageMode): RichText[]
   const hasEn = en.some((run) => run.text.trim() !== '');
   const hasZh = zh.some((run) => run.text.trim() !== '');
 
-  if (language === 'en') return hasEn ? richLines(en) : hasZh ? richLines(zh) : [];
-  if (language === 'zh') return hasZh ? richLines(zh) : hasEn ? richLines(en) : [];
+  // A one-language paper draws its own words only (k-0894, u-7vhh): an empty side draws the
+  // other side only when that is a symbol ("D", "X", "E₀"), never words, so a 中文 paper has
+  // no English words in its diagrams and an English paper no 中文 (`shownSide`).
+  if (language !== 'bilingual') {
+    const lines = shownSide(text, language);
+    return lines.length > 0 ? richLines(lines) : [];
+  }
 
   const sides: RichText[] = [];
   if (hasEn) sides.push(...richLines(en));
@@ -342,6 +348,9 @@ function sameText(a: RichText, b: RichText): boolean {
  * are the entire naming convention of DSE diagrams — so the inline run's `vertAlign`
  * becomes a `baseline-shift` with a reduced font size rather than being dropped.
  */
+/** The grey of the editor's placeholder words: the page's faint "加入中文" ink. */
+const PLACEHOLDER_INK = '#8C8C8C';
+
 function richTspans(runs: RichText, fontSize: number): string {
   return runs
     .map((run) => {
@@ -357,6 +366,9 @@ function richTspans(runs: RichText, fontSize: number): string {
         attrs.push(`font-size="${n(fontSize * 0.72)}"`);
       }
       if (styles.length > 0) attrs.push(`style="${styles.join(';')}"`);
+      // The editor's faint "加入中文" for a word missing in this language (k-0894,
+      // `withPlaceholders`): only ever in the editor's copy, never stored or printed.
+      if (run.color === DIAGRAM_PLACEHOLDER) attrs.push(`fill="${PLACEHOLDER_INK}" fill-opacity="0.75" data-placeholder=""`);
 
       return `<tspan${attrs.length ? ' ' + attrs.join(' ') : ''}>${escapeXml(run.text)}</tspan>`;
     })

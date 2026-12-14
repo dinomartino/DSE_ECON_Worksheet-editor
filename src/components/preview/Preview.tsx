@@ -108,6 +108,8 @@ import { fitScale as fitToColumn } from "@/components/editor/columns";
 import { useWorksheetStore, type BandScope } from "@/store/worksheetStore";
 import { enterBreaksLine, fieldEnter, fieldJoin } from "./fieldEnter";
 import { diagramNodeSvg } from "@/render/diagramPage";
+import { withPlaceholders } from "@/model/diagramText";
+import { useDiagramPlaceholder } from "@/components/editor/diagramPlaceholder";
 import {
   AnswerGraphOnPage,
   answerGraphKey,
@@ -1537,6 +1539,23 @@ function DiagramNodeView({
     [node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers, node.inAnswer],
   );
 
+  // The page being edited marks each word missing in the paper's language with a faint
+  // "加入中文" (k-0894, `withPlaceholders`). That copy is screen-only (`data-print-hide`);
+  // print and Preview show the printed copy (`data-diagram-print`), so the placeholders never
+  // reach a PDF, and a read-only page (no `ctx`) never draws them at all.
+  const placeholder = useDiagramPlaceholder(language);
+  const editSvg = useMemo(() => {
+    if (!ctx) return undefined;
+    const shown = withPlaceholders(node.diagram, language, placeholder);
+    if (shown === node.diagram) return undefined;
+    return diagramNodeSvg(
+      { diagram: shown, widthPx: node.widthPx, heightPx: node.heightPx, answers: node.answers, inAnswer: node.inAnswer },
+      language,
+      fonts,
+      "currentColor",
+    );
+  }, [ctx, node.diagram, node.widthPx, node.heightPx, language, fonts, node.answers, node.inAnswer, placeholder]);
+
   const picture = (
     <div
       className="inline-block h-full w-full"
@@ -1546,8 +1565,15 @@ function DiagramNodeView({
         // i18n-ignore: alt text of the printed diagram
           plain(node.altText.en) || plain(node.altText.zh) || "Economics diagram"
       }
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+      {...(editSvg ? {} : { dangerouslySetInnerHTML: { __html: svg } })}
+    >
+      {editSvg ? (
+        <>
+          <div data-print-hide data-diagram-edit className="h-full w-full" dangerouslySetInnerHTML={{ __html: editSvg }} />
+          <div data-diagram-print className="h-full w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+        </>
+      ) : null}
+    </div>
   );
 
   // No caption either side: a diagram's words are `diagram.title`, drawn inside the SVG

@@ -122,9 +122,8 @@ describe('a diagram label edited where one language shows (k-0873)', () => {
     expect(shownSide(undefined, 'zh')).toEqual([]);
   });
 
-  it('emptying the shown side in a one-language view removes the label, both sides', () => {
+  it('emptying the shown side in a one-language view removes a symbol label, both sides', () => {
     expect(editShownSide(X, 'en', [], 'en')).toEqual({ en: [], zh: [] });
-    expect(editShownSide(bi('Flow X', '流量 X'), 'zh', [{ text: ' ' }], 'zh')).toEqual({ en: [], zh: [] });
     expect(editShownSide(zhOnly, 'en', [], 'en')).toEqual({ en: [], zh: [] });
   });
 
