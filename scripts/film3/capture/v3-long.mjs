@@ -17,17 +17,17 @@ import { TITLE, clickAtSure, dismissHint, openWriteTab, paperAfterA, reveal } fr
 import { pathToFileURL } from 'node:url';
 import { APP, DOC_ID, callsOk, runJob } from './common.mjs';
 
-/** Seconds from the take's first frame (= the hero's 46.51 s). Targets: a step that runs late pushes the next one later, never earlier. */
+/** Seconds from the take's first frame (= the hero's 46.51 s; the act is 9 bars = 16.74 s, so the take runs to 16.9 s). Targets: a step that runs late pushes the next one later, never earlier. */
 const B = {
   chip: 0.7, // the earlier reference chip's ✕ (only if it is still attached)
-  box: 1.6, // click the box
-  type: 2.1, // typing starts (16 cps: about 1.9 s)
-  line: 4.3, // the line under the box has the plan; held about 1 s
-  send: 5.4, // Send
-  lands: 9.0, // the draft lands (the last call's answer)
-  scheme: 10.1, // "Marking scheme ▸"
-  accept: 12.6, // Accept
-  end: 14.5, // the take ends 1.6 s or more after Accept (the app saves 1.2 s after the last change; common.mjs also flushes on leave)
+  box: 1.4, // click the box
+  type: 1.9, // typing starts (16 cps: about 1.9 s)
+  line: 4.4, // the line under the box has the plan; held about 1 s
+  send: 5.8, // Send
+  lands: 9.6, // the draft lands (the last call's answer)
+  scheme: 11.3, // "Marking scheme ▸"
+  accept: 14.6, // Accept
+  end: 16.9, // the take ends 1.6 s or more after Accept (the app saves 1.2 s after the last change; common.mjs also flushes on leave)
 };
 const WORDS = 'write an 8-mark LQ on price ceilings';
 
@@ -75,6 +75,7 @@ function chatA() {
 
 const args = process.argv.slice(2);
 const arg = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const CHATS = arg('chats');
 const STILLS = arg('stills') ?? '/home/workspace/Outbox/k-0860/v3/stills';
 
 await runJob({
@@ -90,7 +91,9 @@ await runJob({
   async setup({ page }) {
     await dismissHint(page);
     // The chat Take A left: write it, reload, reopen the paper.
-    await page.evaluate((c) => localStorage.setItem('econgen.paperChats.v1', JSON.stringify([c])), chatA());
+    // --chats=<Take A's chats-final.json>: the real chat Take A left (a live chain); else a made-up one like it (a stand-in rehearsal).
+    const chats = CHATS ? fs.readFileSync(CHATS, 'utf8') : JSON.stringify([chatA()]);
+    await page.evaluate((c) => localStorage.setItem('econgen.paperChats.v1', c), chats);
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => window.__vt.auto(true));
     await page.getByRole('button', { name: new RegExp(TITLE) }).first().click();

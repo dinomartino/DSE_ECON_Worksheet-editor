@@ -30,6 +30,7 @@ const B = {
   go: 22.6, // the card is held ≥ 2.5 s, then Go
   lift: 16 * BAR, // 29.77 s: the last Studio call lands
   accept: 35.2, // S7: Accept on the page
+  chipX: 37.0, // S8: the past paper reference chip's ✕ (it stays after Go: it would go out again with the change request)
   typeChange: 38.0, // S8: the box is clicked, "make Q2 harder" typed
   send2: 41.0,
   accept2: 46.3,
@@ -42,6 +43,7 @@ const REQUEST_B = 'make Q2 harder';
 const inPicker = (page, sel) => page.locator(`[data-reference-picker] ${sel}`);
 const STILLS = process.argv.find((a) => a.startsWith('--stills='))?.slice(9);
 if (STILLS) fs.mkdirSync(STILLS, { recursive: true });
+const OUT_DIR = (() => { const o = process.argv.find((a) => a.startsWith('--out='))?.slice(6); return o ? path.resolve(o) : null; })();
 
 await runJob({
   id: 'v3-write',
@@ -208,7 +210,16 @@ await runJob({
     marks.nowAfterAccept = await text(page.locator('aside [data-chat-now]'));
     marks.chatAfterAccept = await text(panel);
     await still('a-08-accepted-q2');
-    // ---- S8: not right? say so in the same chat ----
+    // ---- S8: not right? say so in the same chat. First the reference leaves (one click on its ✕): it was for the new question. ----
+    const refChip = page.locator(`aside [data-chat-composer] [data-ref-chip="${REF_MC}"]`);
+    if (await refChip.count()) {
+      const x = refChip.first().locator('button').last();
+      await rect('chipX', x);
+      await clickAtSure(r, B.chipX, x, { dur: 0.6, label: 'remove the reference' });
+      marks.chipX = lastEvent();
+      await r.hold(0.3);
+    }
+    marks.chipGoneBeforeChange = (await refChip.count()) === 0;
     await clickAtSure(r, B.typeChange, composer.first(), { dur: 0.7, label: 'composer' });
     marks.composer2 = lastEvent();
     await r.hold(0.3);
@@ -247,12 +258,16 @@ await runJob({
     await rect('q2after', page.locator(`#print-root [data-question-id="${qid}"]`));
     marks.chipAfterAccept2 = (await page.locator(`[data-ref-chip="${REF_MC}"]`).count()) === 1;
     await r.until(B.end);
+    // The chat lives in the browser (localStorage), not in the paper: hand it to Take B (v3-long --chats=<out>/chats-final.json).
+    const chats = await page.evaluate(() => localStorage.getItem('econgen.paperChats.v1'));
+    marks.chatsSaved = Boolean(chats);
+    if (chats && OUT_DIR) fs.writeFileSync(path.join(OUT_DIR, 'chats-final.json'), chats);
     marks.end = r.frames / 60;
     await still('a-11-end');
     relay.note = 'record() ran to the end';
   },
   check: (env) => {
     const m = env.marks;
-    return m.panelOpen && m.pickerOpen && m.chipShown && m.planState === 'waiting' && Boolean(m.go) && m.stepsShown && m.draftOnPage && m.accepted && m.modifyShown && Boolean(m.accept2) && callsOk(env);
+    return m.panelOpen && m.pickerOpen && m.chipShown && m.planState === 'waiting' && Boolean(m.go) && m.stepsShown && m.draftOnPage && m.accepted && m.modifyShown && Boolean(m.accept2) && m.chipGoneBeforeChange && callsOk(env);
   },
 });

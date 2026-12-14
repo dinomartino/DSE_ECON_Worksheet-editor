@@ -53,22 +53,23 @@ export const isCut = (s) => !s?.in || s.in.type === 'cut' || s.in.type === 'matc
 export const halfIn = (s) => (isCut(s) ? 0 : ((s.in.pulses ?? 2) * PULSE) / 2);
 
 // ---- the footage's own moments (assets.mjs, from each take's marks) -------------------------------------------
-const WR = asset('v2-write').moments; // Take A: clip second = hero second (the take starts on the hero's first frame)
-const LG = asset('v2-long').moments; // Take B: clip second 0 = the first frame of the act `long`
-const EX = asset('v2-export').moments; // Take C: clip second 0 = the first frame of the act `export`
+const WR = asset('v3-write').moments; // Take A: clip second = hero second (the take starts on the hero's first frame)
+const LG = asset('v3-long').moments; // Take B: clip second 0 = the first frame of the act `long`
+const EX = asset('v3-export').moments; // Take C: clip second 0 = the first frame of the act `export`
 const FULL = [0, 0, 1440, 900]; // the whole app, CSS px
 /** Instants every `step` s from a to b: a run of small UI changes (a search box filtering its list under the keystrokes) for a scene's `ui`. */
 const run = (a, b, step = 0.1) => Array.from({ length: Math.floor((b - a) / step + 1e-9) + 1 }, (_, i) => r6(a + i * step));
 
 /** The panel's framings (source CSS px, the capture's 1440 × 900 viewport): [focus box] + MEDIUM zoom. */
 const F = {
-  composer: { zoom: 2.2, focus: [1041, 700, 399, 160] }, // the box, its chip and settings row
+  composer: { zoom: 2.0, focus: [1041, 690, 399, 200] }, // the box, its chip, settings row and the line under it (v3: the plan before Send)
+  plan: { zoom: 1.9, focus: [1041, 250, 399, 210] }, // v3: the plan card (Write 1 new MC · Go · about N)
   dialogFoot: { zoom: 1.2, focus: [160, 280, 1280, 620] }, // the picker's lower two thirds and the panel's "+ Reference" row
   dialogTop: { zoom: 1.2, focus: [160, 70, 1120, 620] }, // the picker with its title and search row
   rail: { zoom: 1.9, focus: [161, 470, 480, 340] }, // the picker's topics (Market and Price → Price Ceiling)
   card: { zoom: 1.4, focus: [867, 144, 396, 473] }, // the picked past paper question
   cardFoot: { zoom: 1.4, focus: [867, 400, 396, 420] }, // … and the Use as reference button under it
-  steps: { zoom: 1.9, focus: [1041, 250, 399, 160] }, // the Studio's steps in the chat
+  steps: { zoom: 1.9, focus: [1041, 330, 399, 180] }, // the Studio's steps in the chat
   menu: { zoom: 1.5, focus: [549, 300, 360, 480] }, // the question's ✦ AI chip and its menu
   quick: { zoom: 1.8, focus: [1041, 440, 399, 260] }, // the question chat's quick buttons (Harder)
   diff: { zoom: 1.75, focus: [1060, 185, 380, 430] }, // the proposal: only the changes, Discard / Accept
@@ -111,13 +112,14 @@ function demo(k, { clip, at0 = 0, shots, heads, ui = [], ...extra }) {
 // The hero in bars (the music's beats in brackets):
 //   job 0–2         the problem: the real editor, one question on the paper ("Monday's quiz needs one more question")
 //   open 2–3.5      ✦ Write
-//   say 3.5–6       the request typed in plain words
-//   pick 6–11       + Reference → Market and Price → Price Ceiling → HKDSE 2018 Paper 1 Q18, Use as reference
-//   send 11–16      Send: the Studio's steps (it reads the question, picks the key point, writes, checks)   (the draft lands on the LIFT, bar 16)
+//   say 3.5–5.5     the request typed in plain words; the line under the box: "I'll read this first"
+//   pick 5.5–9.5    + Reference → Market and Price → Price Ceiling → HKDSE 2018 Paper 1 Q18, Use as reference
+//   plan 9.5–12     v3: Send → the chat reads the request → its plan card (Write 1 new MC · Go · about N) → Go
+//   send 12–16      the Studio's steps (it reads the question, picks the key point, writes, checks)   (the draft lands on the LIFT, bar 16)
 //   draft 16–18.5   the draft on the page: a table question in HKDSE format
-//   accept 18.5–20  Accept
-//   change 20–25    ✦ AI → Write with AI… → Harder: only the changes show, Accept          (step down at 24)
-//   long 25–34      a long question with its marking scheme, written like real HKDSE long questions   (extra hit at 28, breakdown from 32)
+//   accept 18.5–20  Accept; the past paper reference leaves the box (its ✕)
+//   change 20–25    v3: "make Q2 harder" in the same chat, the plan under the box before Send; only the changes show, Accept   (step down at 24)
+//   long 25–34      v3: the same chat, "write an 8-mark LQ on price ceilings" (Auto: LQ); the marking scheme   (extra hit at 28, breakdown from 32)
 //   export 34–36    Export to Word
 //   done 36–40      "Monday's quiz, done": the Word file                                             (the SECOND LIFT, bar 36)
 //   title 40–42.5   Econ Studio 1.0
@@ -126,60 +128,66 @@ const HERO = {
   id: 'hero', W: 1920, H: 1080, FPS: 60, length: 88, endBar: 47.5, track: MUSIC,
   acts: [
     { id: 'job', bar: 0, module: 'demo', // the editor, one question on the paper: the camera starts wide
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'wide', focus: FULL, drift: 0.025 }] }) },
     { id: 'open', bar: 2, module: 'demo', // the camera comes to the panel's tab; the click opens ✦ Write
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'medium', zoom: 1.5, focus: [900, 20, 540, 330], drift: 0.006, move: { to: F.composer, at: r6(k.to - 1.2), dur: 1.1 } }],
         ui: [WR.writeTab] }) },
     { id: 'say', bar: 3.5, module: 'demo', in: { type: 'match' }, // the camera stays on the box across the bar line (a match cut: only the caption changes); the request is typed, then it pulls back for the picker
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'medium', ...F.composer, drift: 0.006, move: { to: F.dialogFoot, at: r6(k.to - 1.1), dur: 1.0 } }],
         ui: [WR.composer] }) },
-    { id: 'pick', bar: 6, module: 'demo', // the picker: the topics, the card, Use as reference, the chip in the box
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: k.p(35) }],
+    { id: 'pick', bar: 5.5, module: 'demo', // the picker: the topics, the card, Use as reference, the chip in the box
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from, out: k.snap(WR.use + 0.2) }],
         shots: [
           { at: k.from, size: 'medium', ...F.dialogFoot, drift: 0.004, move: { to: F.rail, at: WR.addRef + 0.65, dur: 0.9 } },
           { at: WR.part - 0.03, chain: true, size: 'medium', ...F.rail, drift: 0.004, move: { to: F.card, at: WR.topic + 0.4, dur: 1.0 } },
           { at: WR.topic + 1.4, chain: true, size: 'medium', ...F.card, drift: 0.004, move: { to: F.cardFoot, at: WR.card + 0.9, dur: 0.8 } },
-          { at: k.p(35), size: 'close', zoom: 2.6, focus: [1064, 735, 353, 100], drift: 0.012 }, // the chip in the box, the Send button
+          { at: k.snap(WR.use + 0.2), size: 'close', zoom: 2.4, focus: [1045, 690, 385, 145], drift: 0.012 }, // the chip in the box, the Send button
         ],
         ui: [WR.addRef, WR.part, WR.topic, WR.card, WR.use] }) },
-    { id: 'send', bar: 11, module: 'demo', // Send: the whole app, then the camera pushes in on the Studio's steps
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
-        shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 230, 1280, 620], drift: 0.004, move: { to: F.steps, at: WR.send + 0.55, dur: 1.0 } }],
-        ui: [WR.send, WR.call1Lands, WR.call2Lands] }) },
+    { id: 'plan', bar: 9.5, module: 'demo', // v3: Send; the chat reads the request and shows its plan card (Write 1 new MC · Go · about N); Go
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 230, 1280, 620], drift: 0.004, move: { to: F.plan, at: WR.readLands + 0.1, dur: 0.9 } }],
+        ui: [WR.send, WR.readLands, WR.go] }) },
+    { id: 'send', bar: 12, module: 'demo', // after Go: the Studio's steps (it reads the question, picks the key point, writes, checks)
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', ...F.plan, drift: 0.004, move: { to: F.steps, at: WR.go + 0.5, dur: 1.0 } }],
+        ui: [WR.go, WR.call1Lands, WR.call2Lands, WR.call3Lands] }) },
     { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft lands on the page (the cut hides the app's own change)
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: r6(k.from + 2.4) }, { key: 'head2', at: r6(k.from + 2.6) }],
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from, out: r6(k.from + 2.4) }, { key: 'head2', at: r6(k.from + 2.6) }],
         shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004 }],
         ui: [WR.reply] }) },
     { id: 'accept', bar: 18.5, module: 'demo', // Accept; the camera leaves for the question's ✦ AI chip as the click lands
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
-        shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004, move: { to: F.menu, at: r6(k.to - 1.0), dur: 0.9 } }],
-        ui: [WR.accept] }) },
-    { id: 'change', bar: 20, module: 'demo', // ✦ AI → Write with AI… → Harder → the proposal (only the changes) → Accept
-      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: WR.modifyLands - 0.1 }, { key: 'head2', at: WR.modifyLands + 0.2 }],
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004, move: { to: F.composer, at: r6(WR.chipX - 0.9), dur: 0.8 } }],
+        ui: [WR.accept, WR.chipX] }) },
+    { id: 'change', bar: 20, module: 'demo', // v3: "make Q2 harder" typed in the same chat; the plan shows under the box before Send; only the changes; Accept
+      declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from, out: WR.modifyLands - 0.1 }, { key: 'head2', at: WR.modifyLands + 0.2 }],
         shots: [
-          { at: k.from, size: 'medium', ...F.menu, drift: 0.004, move: { to: F.quick, at: WR.menuRow - 0.25, dur: 0.9 } },
-          { at: r6(WR.menuRow + 0.7), chain: true, size: 'medium', ...F.quick, drift: 0.004, move: { to: F.diff, at: WR.harder + 0.6, dur: 0.8 } },
-          { at: r6(WR.harder + 1.5), chain: true, size: 'medium', ...F.diff, drift: 0.01 },
+          { at: k.from, size: 'medium', ...F.composer, drift: 0.004, move: { to: F.diff, at: WR.modifyLands + 0.05, dur: 0.8 } },
+          { at: r6(WR.modifyLands + 0.85), chain: true, size: 'medium', ...F.diff, drift: 0.01 },
         ],
-        ui: [WR.chipAI, WR.menuRow, WR.harder, WR.modifyLands, WR.accept2] }) },
-    { id: 'long', bar: 25, module: 'demo', // Take B: a long question like a past paper one, its marking scheme, Accept
-      declare: (k) => demo(k, { clip: 'v2-long', at0: k.from, heads: [{ key: 'head', at: k.from, out: k.snap(k.from + LG.use + 0.1) - 0.05 }, { key: 'head2', at: k.snap(k.from + LG.send + 0.12) + 0.2 }],
+        ui: [WR.composer2, WR.send2, WR.modifyLands, WR.proposalTop, WR.accept2] }) },
+    { id: 'long', bar: 25, module: 'demo', // v3 Take B: the same chat; "write an 8-mark LQ on price ceilings"; Auto reads LQ before Send; the LQ card, its marking scheme, Accept
+      declare: (k) => demo(k, { clip: 'v3-long', at0: k.from,
+        heads: [
+          { key: 'same', at: k.from, out: r6(k.from + LG.reply - 0.1) },
+          { key: 'head', at: r6(k.from + LG.reply + 0.2), out: r6(k.from + LG.scheme + 1.9) },
+          { key: 'head2', at: r6(k.from + LG.scheme + 2.1) },
+        ],
         shots: [
-          { at: k.from, size: 'medium', zoom: 1.5, focus: [1041, 300, 399, 560], drift: 0.004, move: { to: F.dialogTop, at: r6(k.from + LG.addRef - 0.6), dur: 0.55 } },
-          { at: r6(k.from + LG.addRef + 0.05), chain: true, size: 'medium', ...F.dialogTop, drift: 0.004, move: { to: { zoom: 1.5, focus: [442, 400, 837, 360] }, at: r6(k.from + LG.searched + 0.1), dur: 0.9 } },
-          { at: r6(k.from + LG.searched + 1.0), chain: true, size: 'medium', zoom: 1.5, focus: [442, 400, 837, 360], drift: 0.004 },
-          { at: k.snap(k.from + LG.use + 0.1), size: 'close', zoom: 2.6, focus: [1064, 735, 353, 100], drift: 0.012 },
-          { at: k.snap(k.from + LG.send + 0.12), size: 'medium', zoom: 1.5, focus: [1041, 300, 399, 600], drift: 0.012 },
+          { at: k.from, size: 'medium', zoom: 1.15, focus: [1041, 95, 399, 805], drift: 0.004, move: { to: F.composer, at: r6(k.from + LG.box - 0.6), dur: 0.8 } },
+          { at: r6(k.from + LG.box + 0.25), chain: true, size: 'medium', ...F.composer, drift: 0.004, move: { to: { zoom: 1.5, focus: [1041, 300, 399, 600] }, at: r6(k.from + LG.send + 0.2), dur: 0.9 } },
+          { at: r6(k.from + LG.send + 1.15), chain: true, size: 'medium', zoom: 1.5, focus: [1041, 300, 399, 600], drift: 0.012 },
         ],
-        ui: [LG.settings, LG.kindOpt, LG.addRef, ...run(LG.search, LG.searched), LG.card, LG.use, LG.send, LG.reply, LG.scheme, LG.accept].map((m) => r6(k.from + m)) }) },
+        ui: [LG.box, LG.send, LG.call1Lands, LG.reply, LG.scheme, LG.accept].map((m) => r6(k.from + m)) }) },
     { id: 'export', bar: 34, module: 'demo', // Take C: Export → .docx → Export .docx
-      declare: (k) => demo(k, { clip: 'v2-export', at0: k.from, heads: [{ key: 'head', at: k.from }],
+      declare: (k) => demo(k, { clip: 'v3-export', at0: k.from, heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 0, 1280, 620], drift: 0.004, move: { to: { zoom: 1.2, focus: [160, 280, 1280, 620] }, at: r6(k.from + EX.docx + 0.1), dur: 0.7 } }],
         ui: [EX.exportBtn, EX.docx, EX.go, EX.closed].map((m) => r6(k.from + m)) }) },
-    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v2-export-page-1'] }, // THE SECOND LIFT: the finished quiz, the Word file the app made
+    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v3-export-page-1'] }, // THE SECOND LIFT: the finished quiz, the Word file the app made
       declare: (k) => ({ alive: [[k.from, k.to, FROZEN]] }) },
     { id: 'title', bar: 40, params: { centreY: 480 }, declare: (k) => ({ alive: [[r6(k.from + 0.4), k.to, FROZEN]] }) }, // Econ Studio 1.0 (the name settles, then the card pushes in)
     { id: 'end', bar: 42.5, params: { card: true, scale0: 1.06, push: 0.03, centreY: 480 }, // the card: AI is now in the editor, the trial line
@@ -207,9 +215,10 @@ const HERO = {
 const RP = {
   paper: { x: 640, y: 450, zoom: 1.02 },
   tabs: { x: 1190, y: 200, zoom: 1.6 }, // the top bar's right end and the panel's top: the ✦ Write tab
-  composer: { x: 1240, y: 760, zoom: 2.0 }, // the box, its chip and settings row
+  composer: { x: 1240, y: 790, zoom: 1.9 }, // the box, its chip, settings row and the line under it
+  plan: { x: 1240, y: 355, zoom: 1.6 }, // v3: the plan card and its Go button
   panelAll: { x: 1110, y: 577, zoom: 1.4 }, // the panel from its steps to its Send button
-  steps: { x: 1110, y: 330, zoom: 1.7 }, // the Studio's steps
+  steps: { x: 1240, y: 420, zoom: 1.7 }, // the Studio's steps
   dialog: { x: 700, y: 450, zoom: 1.02 }, // the picker, whole
   rail: { x: 500, y: 600, zoom: 1.5 }, // the topics and the cards beside them
   card: { x: 1065, y: 380, zoom: 1.5 }, // the picked card
@@ -244,42 +253,41 @@ const REELS = {
   id: 'reels', W: 1080, H: 1920, FPS: 30, length: 58, endBar: 40, track: MUSIC.reels,
   acts: [
     { id: 'hook', bar: 9, module: 'demo', copy: 'job', // the hook: the pain line is up on frame 0; the Write tab is clicked
-      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 3.4 }],
+      declare: (k) => reelsDemo(k, { clip: 'v3-write', segs: [{ at: 0, from: 3.4 }],
         cam: [{ at: 3.4, ...RP.paper }, { at: 4.0, to: 4.8, ...RP.tabs }],
         caps: [{ key: 'head', at: -1 }], ui: [WR.writeTab] }) },
     { id: 'say', bar: 10.5, module: 'demo', // the request, typed
-      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 6.95 }],
+      declare: (k) => reelsDemo(k, { clip: 'v3-write', segs: [{ at: 0, from: 6.95 }],
         cam: [{ at: 6.95, ...RP.composer }], caps: [{ key: 'rhead', at: 0.1 }] }) },
     { id: 'pick', bar: 12, module: 'demo', // + Reference → Price Ceiling → the card → Use as reference (a montage of Take A's picking)
-      declare: (k) => reelsDemo(k, { clip: 'v2-write',
-        segs: [{ at: 0, from: 10.95 }, { at: P(5), from: 14.35 }, { at: P(9), from: 16.95 }, { at: P(12), from: 18.75 }],
-        cam: [{ at: 10.95, ...RP.composer }, { at: 11.3, to: 11.5, ...RP.dialog }, { at: 14.3, ...RP.rail }, { at: 16.9, ...RP.card }, { at: 18.7, ...RP.cardFoot }],
+      declare: (k) => reelsDemo(k, { clip: 'v3-write',
+        segs: [{ at: 0, from: 10.3 }, { at: P(5), from: 13.0 }, { at: P(9), from: 15.3 }, { at: P(12), from: 16.0 }],
+        cam: [{ at: 10.3, ...RP.composer }, { at: 10.7, to: 10.9, ...RP.dialog }, { at: 12.95, ...RP.rail }, { at: 15.25, ...RP.card }, { at: 15.95, ...RP.cardFoot }],
         caps: [{ key: 'rhead', at: 0.1 }], ui: [WR.addRef, WR.addRef + 0.15, WR.topic, WR.card, WR.use] }) },
-    { id: 'send', bar: 14, module: 'demo', // Send: the Studio's steps; the lift lands on the next act's first frame
-      declare: (k) => reelsDemo(k, { clip: 'v2-write',
-        segs: [{ at: 0, from: 20.75 }, { at: P(5), from: 22.9 }, { at: P(10), from: r6(WR.reply - P(6)) }],
-        cam: [{ at: 20.75, ...RP.panelAll }, { at: 22.85, ...RP.steps }],
-        caps: [{ key: 'head', at: 0.1 }], ui: [WR.send, WR.call1Lands] }) },
+    { id: 'send', bar: 14, module: 'demo', copy: 'plan', // v3: the plan card (Write 1 new MC · Go · about N), then Go and the Studio's first step; the lift lands on the next act's first frame
+      declare: (k) => reelsDemo(k, { clip: 'v3-write',
+        segs: [{ at: 0, from: r6(WR.readLands - 0.2) }, { at: P(9), from: r6(WR.go - 0.35) }],
+        cam: [{ at: r6(WR.readLands - 0.2), ...RP.plan }, { at: r6(WR.go + 0.4), to: r6(WR.go + 1.0), ...RP.steps }],
+        caps: [{ key: 'head', at: 0.1 }], ui: [WR.readLands, WR.go] }) },
     { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft, then Accept
-      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: WR.reply }],
+      declare: (k) => reelsDemo(k, { clip: 'v3-write', segs: [{ at: 0, from: WR.reply }],
         cam: [{ at: WR.reply, ...RP.ghost }],
         caps: [{ key: 'head', at: 0.1, out: P(14) }, { key: 'head2', at: P(15) }], ui: [WR.accept] }) },
-    { id: 'change', bar: 20, module: 'demo', // ✦ AI → Write with AI… → Harder → only the changes → Accept
-      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 37.0 }],
-        cam: [{ at: 37.0, ...RP.menu }, { at: 38.1, to: 38.9, ...RP.quick }, { at: 40.3, to: 41.0, ...RP.diff }],
-        caps: [{ key: 'head', at: 0.1, out: r6(WR.modifyLands - 37.0 - 0.1) }, { key: 'head2', at: r6(WR.modifyLands - 37.0 + 0.25) }],
-        ui: [WR.chipAI, WR.menuRow, WR.harder, WR.modifyLands, WR.accept2] }) },
-    { id: 'long', bar: 25, module: 'demo', // Take B, straight: a long question with its marking scheme
-      declare: (k) => reelsDemo(k, { clip: 'v2-long', segs: [{ at: 0, from: 0 }],
-        cam: [{ at: 0, ...RP.longSettings }, { at: 3.0, to: 3.45, ...RP.dialog }, { at: 5.6, to: 6.4, ...RP.longList }, { at: 8.7, to: 8.8, ...RP.composer }, { at: 9.95, to: 10.6, ...RP.longPanel }],
-        caps: [{ key: 'head', at: 0.1, out: LG.use }, { key: 'head2', at: LG.send + 0.25 }],
-        ui: [LG.settings, LG.kindOpt, LG.addRef, ...run(LG.search, LG.searched), LG.card, LG.use, LG.send, LG.reply, LG.scheme, LG.accept],
-        moves: [[r6(k.from + 8.7), r6(k.from + 8.85)]] }) }, // the picker closes and the camera snaps to the composer: a designed fast move
+    { id: 'change', bar: 20, module: 'demo', // v3: "make Q2 harder" in the same chat → the plan under the box → only the changes → Accept
+      declare: (k) => reelsDemo(k, { clip: 'v3-write', segs: [{ at: 0, from: 37.2 }],
+        cam: [{ at: 37.2, ...RP.composer }, { at: r6(WR.modifyLands + 0.05), to: r6(WR.modifyLands + 0.75), ...RP.diff }],
+        caps: [{ key: 'head', at: 0.1, out: r6(WR.modifyLands - 37.2 - 0.1) }, { key: 'head2', at: r6(WR.modifyLands - 37.2 + 0.25) }],
+        ui: [WR.composer2, WR.send2, WR.modifyLands, WR.accept2] }) },
+    { id: 'long', bar: 25, module: 'demo', // v3 Take B, straight: the same chat, the LQ request, the card and its marking scheme
+      declare: (k) => reelsDemo(k, { clip: 'v3-long', segs: [{ at: 0, from: 0 }],
+        cam: [{ at: 0, ...RP.longPanel }, { at: r6(LG.box - 0.5), to: r6(LG.box), ...RP.composer }, { at: r6(LG.send + 0.3), to: r6(LG.send + 0.9), ...RP.longPanel }],
+        caps: [{ key: 'same', at: 0.1, out: r6(LG.reply - 0.1) }, { key: 'head', at: r6(LG.reply + 0.25) }],
+        ui: [LG.box, LG.send, LG.call1Lands, LG.reply, LG.scheme, LG.accept] }) },
     { id: 'export', bar: 34, module: 'demo', // Take C: Export → .docx → Export .docx
-      declare: (k) => reelsDemo(k, { clip: 'v2-export', segs: [{ at: 0, from: 0 }],
+      declare: (k) => reelsDemo(k, { clip: 'v3-export', segs: [{ at: 0, from: 0 }],
         cam: [{ at: 0, ...RP.export }, { at: 0.8, to: 1.3, ...RP.exportDialog }],
         caps: [{ key: 'head', at: 0.1 }], ui: [EX.exportBtn, EX.docx, EX.go, EX.closed] }) },
-    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v2-export-page-1'] }, // THE SECOND LIFT: the Word file
+    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v3-export-page-1'] }, // THE SECOND LIFT: the Word file
       declare: (k) => ({ alive: [[k.from, k.to, FROZEN]] }) },
     { id: 'end', bar: 38, module: 'end', // the end line, the same words as the hero's end card
       declare: (k) => ({ alive: [[r6(k.from + 0.3), k.to, FROZEN]] }) },
@@ -288,8 +296,8 @@ const REELS = {
     { id: 'hook.hit', t: 0, kind: 'accent', grid: false, note: 'the kit’s hit on frame 0: the pain line lands (its sound is chosen with the track)' },
     { id: 'draft.lift', t: k.liftT, kind: 'accent', sfx: 'impact', note: 'THE LIFT: the draft lands as the music lifts' },
     { id: 'draft.accept', t: r6(k.liftT + WR.accept - WR.reply), kind: 'click', grid: false, note: 'Accept on the draft' },
-    { id: 'change.reply', t: r6(k.at.change + WR.modifyLands - 37.0), kind: 'accent', grid: false, note: 'the proposal lands: only the changes' },
-    { id: 'change.accept', t: r6(k.at.change + WR.accept2 - 37.0), kind: 'click', grid: false, note: 'Accept on the proposal' },
+    { id: 'change.reply', t: r6(k.at.change + WR.modifyLands - 37.2), kind: 'accent', grid: false, note: 'the proposal lands: only the changes' },
+    { id: 'change.accept', t: r6(k.at.change + WR.accept2 - 37.2), kind: 'click', grid: false, note: 'Accept on the proposal' },
     { id: 'long.reply', t: r6(k.at.long + LG.reply), kind: 'accent', grid: false, note: 'the long question lands, with its marking scheme' },
     { id: 'long.accept', t: r6(k.at.long + LG.accept), kind: 'click', grid: false, note: 'Accept on the long question' },
     { id: 'done.in', t: k.at.done, kind: 'accent', sfx: 'bloom', note: 'THE SECOND LIFT: the finished quiz, the Word file' },
@@ -377,6 +385,7 @@ export const COPY = {
   open: { head: { en: 'Open ✦ Write', zh: '打開 ✦ 擬題' } },
   say: { head: { en: 'Say what you need, in plain words', zh: '用日常說話講出你的需要' }, rhead: { en: 'Say what you need', zh: '講出你的需要' } }, // rhead: the Reels' shorter caption
   pick: { head: { en: 'Pick a past paper question to write like', zh: '選一條歷屆試題作參考' }, rhead: { en: 'Pick a past paper question', zh: '選一條歷屆試題' } },
+  plan: { head: { en: 'It shows the plan and the cost first', zh: '先列出計劃和所需點數' } }, // v3: the chat reads the request; the plan card waits for Go
   send: { head: { en: 'It follows real HKDSE questions', zh: '參照真實的 HKDSE 題目' } },
   draft: {
     head: { en: 'A full draft, in HKDSE style', zh: '一條完整、HKDSE 風格的題目' },
@@ -388,6 +397,7 @@ export const COPY = {
     head2: { en: 'Only the changes show', zh: '只顯示改動的地方' },
   },
   long: {
+    same: { en: 'Same chat: it knows it’s a long question', zh: '同一個對話，自動分辨長題目' }, // v3: Auto reads LQ from the words
     head: { en: 'Long questions come with a marking scheme', zh: '長題目連評卷參考一併擬好' },
     head2: { en: 'Written like real HKDSE long questions', zh: '參照真實的 HKDSE 長題目' },
   },
