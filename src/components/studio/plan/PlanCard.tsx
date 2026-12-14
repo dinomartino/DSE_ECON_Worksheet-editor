@@ -13,13 +13,13 @@ import { useSettings } from '@/settings/store';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
 import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
-import type { AiTurn } from '../chat/chatTypes';
+import type { AiTurn, Chat } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { planJob } from './cost';
 import { PLAN_MESSAGES } from './plan.messages';
 import { runnable } from './run';
 import type { Plan, Target } from './types';
-import { listWords, notYetWords, planWords, targetWords } from './words';
+import { draftNamed, listWords, notYetWords, planWords, targetWords } from './words';
 
 /** Whether a paper question has no words yet (a change to it drafts it). */
 export const emptyNow = (t: Target): boolean => t.kind === 'question' && chatQuestionNow(t.questionId)?.rewrite === null;
@@ -29,6 +29,17 @@ function useCost(job: CreditJob | null): string | undefined {
   const lang = useUiLanguage();
   const credits = useCreditsAbout(job);
   return credits === null ? undefined : formatCredits(credits, lang);
+}
+
+/**
+ * The full-screen Question studio's plans (k-0905, DESIGN.md Decision 8): no paper, so its drafts
+ * keep their "draft 2" names, Go runs only what the studio can (`plan/studio.ts:studioRunnable`:
+ * new MC, changes to its own drafts), and an answer is priced from its own chat. Absent = the
+ * editor's ✦ Write tab.
+ */
+export interface StudioScope {
+  runnable: (plan: Plan) => boolean;
+  chat: Pick<Chat, 'drafts'>;
 }
 
 export interface PlanCardProps {
@@ -49,6 +60,8 @@ export interface PlanCardProps {
   onReadAgain: () => void;
   /** A New plan's MC or LQ flipped before Go (DESIGN § 4, decision 4a); absent on Paper 1 (MC only). */
   onKind?: (qtype: 'mc' | 'lq') => void;
+  /** The full-screen studio's card; absent = the ✦ Write tab's. */
+  studio?: StudioScope;
 }
 
 /**
@@ -57,8 +70,11 @@ export interface PlanCardProps {
  * readings and their costs) or a question back (one button per reading). After Go it stays as
  * one line saying what was done; a newer message or a failed read leaves it "Not done".
  */
-export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose, onSomethingElse, onStop, onReadAgain, onKind }: PlanCardProps) {
-  const m = useMessages(PLAN_MESSAGES);
+export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose, onSomethingElse, onStop, onReadAgain, onKind, studio }: PlanCardProps) {
+  const words = useMessages(PLAN_MESSAGES);
+  const m = studio ? draftNamed(words) : words;
+  const runs = studio?.runnable ?? runnable;
+  const chat = studio?.chat;
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
   const lang = useUiLanguage();
@@ -68,7 +84,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
   const notes = notesOffered && useMyNotes;
   const p = turn.plan;
   const plan = p?.plan;
-  const goCost = useCost(plan ? planJob(plan, { language, text: p?.text }) : null);
+  const goCost = useCost(plan ? planJob(plan, { language, text: p?.text, ...(chat ? { chat } : {}) }) : null);
   if (!p) return null;
   // What reading the message cost, from Mentor's receipts (k-0876 step 4); never while it reads.
   const readCost = p.readCredits && p.state !== 'reading' ? (
@@ -134,7 +150,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
           <ul className={p.others.length ? 'mt-2 flex flex-col gap-1' : 'hidden'}>
             {p.others.map((other, i) => (
               <li key={i}>
-                <Choice plan={other} label={say(other)} language={language} disabled={busy || !runnable(other)} onPick={() => onChoose(i)} attr={{ 'data-plan-choice': String(i) }} />
+                <Choice plan={other} label={say(other)} language={language} chat={chat} disabled={busy || !runs(other)} onPick={() => onChoose(i)} attr={{ 'data-plan-choice': String(i) }} />
               </li>
             ))}
           </ul>
@@ -145,7 +161,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
     );
 
   const details = detailsOf(plan, where, notes, m);
-  const can = runnable(plan);
+  const can = runs(plan);
   const notYet = notYetWords(plan, m);
   return (
     <div className="self-stretch text-[13px]" data-chat-ai data-plan-card data-plan-state="waiting" data-plan-kind={plan.kind}>
@@ -205,7 +221,7 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
           <ul className="mt-2 flex flex-col gap-1 border-t border-line pt-2" aria-label={m.notThatTitle} data-plan-others>
             {p.others.map((other, i) => (
               <li key={i}>
-                <Choice plan={other} label={say(other)} language={language} disabled={busy || !runnable(other)} onPick={() => onChoose(i)} attr={{ 'data-plan-choice': String(i) }} />
+                <Choice plan={other} label={say(other)} language={language} chat={chat} disabled={busy || !runs(other)} onPick={() => onChoose(i)} attr={{ 'data-plan-choice': String(i) }} />
               </li>
             ))}
             <li>
@@ -221,9 +237,9 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
 }
 
 /** One reading as a button, with its cost ("~9"). */
-function Choice({ plan, label, language, disabled, onPick, attr }: { plan: Plan; label: string; language: LanguageMode; disabled: boolean; onPick: () => void; attr: Record<string, string> }) {
+function Choice({ plan, label, language, chat, disabled, onPick, attr }: { plan: Plan; label: string; language: LanguageMode; chat?: Pick<Chat, 'drafts'>; disabled: boolean; onPick: () => void; attr: Record<string, string> }) {
   const c = useMessages(STUDIO_CHAT_MESSAGES);
-  const cost = useCost(planJob(plan, { language, text: '' }));
+  const cost = useCost(planJob(plan, { language, text: '', ...(chat ? { chat } : {}) }));
   return (
     <button
       type="button"
