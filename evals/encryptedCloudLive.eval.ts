@@ -23,6 +23,7 @@ import {
   type VaultMemo,
 } from '@/encryptedCloud/manage';
 import { confirmOnWebsite, createVault, unlockVault, unlockVaultByCode } from '@/encryptedCloud/setup';
+import { approveComputer, joinByApproval } from '@/encryptedCloud/pairing';
 import { encryptedCloudSource, type EncryptedCloudSource } from '@/encryptedCloud/source';
 import { memoryStateStore, type KeptState, type VaultStateStore } from '@/encryptedCloud/state';
 import { memoryShelf, tsVaultCore, type KeptVault, type KeyShelf } from '@/encryptedCloud/tsCore';
@@ -868,5 +869,401 @@ describe.skipIf(STAGE5 !== 'run' && STAGE5 !== 'dry')(`Encrypted cloud phase 5 $
     }
     // Three website confirmations in all (forgot_password, rekey, delete): a resumed run asked for none again.
     if (dry) expect(confirmations).toBe(3);
+  }, 60 * 60_000);
+});
+
+// ── Phase 7 (k-0864): adding a computer by approval, live ─────────────────────────────
+
+/**
+ * Adding a computer by approval, live (k-0864, DESIGN.md § 8 step 9; esv1 § 11.4; Mentor docs/VAULT.md § 14).
+ * Skipped unless `K0864_LIVE` names a stage. Sign-ins: `K0858_LIVE=link` (A, B, C; three Allows).
+ *
+ *   K0864_LIVE=dry    the whole run against the fake Mentor, no browser and no website.
+ *   K0864_LIVE=run    A creates a vault (website confirmation 1) and B joins it by password, then C, a computer
+ *                     with no key, asks to join and the harness plays the teacher between the screens:
+ *                     a wrong code typed on A, "Not mine" on A, a wrong code typed on C, a pairing left to time
+ *                     out on Mentor's 10 minutes, then A and B answering the same request at once (A's answer
+ *                     held until B's is ready too, then sent first): A approves, B is told it was taken, C
+ *                     joins and syncs papers both ways. Last, Start over (website confirmation 2).
+ *
+ * The timeout step proves Mentor's own 10 minutes: once both sides wait for a code, their own clocks are set
+ * back two minutes (`skew`), so Mentor's refusal comes first. The computers' own clocks are pairing.test.ts's.
+ * Each finished step goes to `k0864.json` (mode 600, beside the tokens) with the password and every computer's
+ * key and index state, so a stopped run resumes without a second create confirmation.
+ */
+
+const STAGE7 = process.env.K0864_LIVE ?? '';
+const PHASE7_FILE = `${DIR}/k0864.json`;
+
+interface Phase7 {
+  vaultId: string | null;
+  tag: string;
+  password: string;
+  kept: Partial<Record<Name, KeptVault | null>>;
+  state: Partial<Record<Name, KeptState | null>>;
+  devices: Partial<Record<Name, string>>;
+  done: string[];
+}
+
+const deferred7 = <T,>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+const never7 = <T,>() => new Promise<T>(() => {});
+const otherCode = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+
+describe.skipIf(STAGE7 !== 'run' && STAGE7 !== 'dry')(`Encrypted cloud phase 7 ${STAGE7 === 'dry' ? 'rehearsal (fake Mentor)' : 'live'} (k-0864)`, () => {
+  it('runs the phase 7 checks', async () => {
+    const dry = STAGE7 === 'dry';
+    const server = dry ? fakeVaultServer() : null;
+    const api = server?.api ?? API;
+    const tokens: Tokens = dry ? { A: 'token-A', B: 'token-B', C: 'token-C' } : readTokens();
+    if (!tokens.A || !tokens.B || !tokens.C) throw new Error('No sign-in for every computer: run K0858_LIVE=link (A, B, C).');
+    const showCode = (start: ConfirmStart) => say(`CONFIRM ${start.code} → ${start.url} (until ${start.expiresAt})`);
+
+    const run: Phase7 =
+      !dry && existsSync(PHASE7_FILE)
+        ? JSON.parse(readFileSync(PHASE7_FILE, 'utf8'))
+        : { vaultId: null, tag: Date.now().toString(36), password: `p7-${crypto.randomUUID()}-經濟`, kept: {}, state: {}, devices: {}, done: [] };
+    const save = () => {
+      if (dry) return;
+      mkdirSync(DIR, { recursive: true, mode: 0o700 });
+      writeFileSync(PHASE7_FILE, JSON.stringify(run, null, 1), { mode: 0o600 });
+      chmodSync(PHASE7_FILE, 0o600);
+    };
+    save();
+    say(`P7 ${run.done.length ? `resumes after: ${run.done.join(', ')}` : 'starts'} (tag ${run.tag})`);
+
+    // Every computer's clock, set back (ms) only in the timeout step, once both sides wait for a code.
+    let skew = 0;
+    const clockNow = () => Date.now() - skew;
+    const logs: Record<Name, string[]> = { A: [], B: [], C: [] };
+    const transports: { close(): Promise<void> }[] = [];
+    // A and B's answers to one request, held until both are ready, then A's sent first (the two-approvers step).
+    let answerGate: { arrived: Map<Name, () => void>; all: () => void } | null = null;
+
+    async function computerFor(name: Name) {
+      let send: NetFetch;
+      if (server) send = server.fetchFor(tokens[name]!);
+      else {
+        const t = await browserTransport(name === 'B' ? 'http://localhost:3000' : 'http://tauri.localhost');
+        transports.push(t);
+        send = t.send;
+      }
+      const door = cutDoor(send, logs[name]);
+      const gated: NetFetch = async (url, req) => {
+        if (answerGate && name !== 'C' && req.method === 'POST' && /\/vault\/pair\/[0-9a-f]+\/answer$/.test(url)) {
+          const go = deferred7<void>();
+          answerGate.arrived.set(name, go.resolve);
+          if (answerGate.arrived.size === 2) answerGate.all();
+          await go.promise;
+        }
+        return door(url, req);
+      };
+      const shelf: KeyShelf = {
+        get: () => run.kept[name] ?? null,
+        set: (kept) => {
+          run.kept[name] = kept;
+          save();
+        },
+      };
+      const state: VaultStateStore = {
+        load: async () => structuredClone(run.state[name] ?? null),
+        save: async (next) => {
+          run.state[name] = structuredClone(next);
+          save();
+        },
+        clear: async () => {
+          run.state[name] = null;
+          save();
+        },
+      };
+      const core = tsVaultCore({ shelf, clock: () => (performance.now() - skew) / 1000 });
+      const vaultApi = createVaultApi({ api, token: async () => tokens[name]!, core, send: gated });
+      const deviceName = () => `P7 ${name}`;
+      let made: { source: EncryptedCloudSource; kit: ReturnType<typeof computer> } | null = null;
+      const live = () => {
+        if (!made) {
+          const source = encryptedCloudSource({ api: vaultApi, core, state, base: { clear: async () => {} }, deviceName });
+          made = { source, kit: computer(new MemoryCloud(), name, undefined, () => source) };
+        }
+        return made;
+      };
+      const deps: ManageDeps = {
+        api: vaultApi,
+        core,
+        source: () => live().source,
+        hold: (work) => work(),
+        confirm: async (action) => {
+          const out = await confirmOnWebsite({ api: vaultApi, core, state }, action, showCode, { timeoutMs: 15 * 60_000 });
+          say(`${name} ${action} confirmation: ${out.status}`);
+          return out.status === 'approved' ? out.token : null;
+        },
+        remember: { load: () => ({ checkedAt: null, off: false, rekey: null }), save: () => {} },
+        deviceName,
+      };
+      return { name, core, api: vaultApi, state, setup: { api: vaultApi, core, state }, deps, kit: () => live().kit, source: () => live().source, cloud: { core, api: vaultApi, deviceName } as CloudDeps };
+    }
+    type Machine = Awaited<ReturnType<typeof computerFor>>;
+
+    async function step(id: string, work: () => Promise<void>) {
+      if (run.done.includes(id)) return say(`P7 · ${id}: done in an earlier run`);
+      say(`P7 ▶ ${id}`);
+      await work();
+      run.done.push(id);
+      save();
+      say(`P7 ✓ ${id}`);
+    }
+    const intervalMs = dry ? 5 : undefined;
+
+    /**
+     * One pairing, C asking and `approvers` answering, the harness as the teacher between the screens:
+     * it reads code A on C and types it on the approver (or `typeOnA` of it), then code N back on C.
+     */
+    async function pairing(
+      C: Machine,
+      approvers: Machine[],
+      opts: { typeOnA?: (shown: string) => string | 'not_mine'; typeOnN?: (shown: string) => string; hang?: boolean; onBothWaiting?: () => void } = {},
+    ) {
+      const onN = deferred7<string>();
+      const onA = deferred7<string>();
+      const pairId = deferred7<string>();
+      let waitingA = false;
+      let waitingN = false;
+      const both = () => {
+        if (waitingA && waitingN) opts.onBothWaiting?.();
+      };
+      const ac = new AbortController();
+      const options = { signal: ac.signal, now: clockNow, ...(intervalMs ? { intervalMs } : {}) };
+      const joined = joinByApproval(
+        { api: C.api, core: C.core, state: C.state },
+        {
+          deviceName: 'P7 C',
+          onWaiting: (id) => pairId.resolve(id),
+          codeN: async (codeA) => {
+            onN.resolve(codeA);
+            if (opts.hang) {
+              waitingN = true;
+              both();
+              return never7<string>();
+            }
+            const shown = await onA.promise;
+            return opts.typeOnN ? opts.typeOnN(shown) : shown;
+          },
+        },
+        options,
+      );
+      // C can end before it opens a request (Mentor's 429 `rate_limited` after five starts in an hour):
+      // fail the step with C's outcome, never wait for a request that will not come.
+      const id = await Promise.race([
+        pairId.promise,
+        joined.then((early) => {
+          throw new Error(`C ended before opening a request: ${JSON.stringify(early)}`);
+        }),
+      ]);
+      const approved = Promise.all(
+        approvers.map((X) =>
+          approveComputer(
+            { api: X.api, core: X.core, freshen: async () => void (await X.source().accepted()) },
+            {
+              codeA: async () => {
+                const shown = await onN.promise;
+                if (opts.hang) {
+                  waitingA = true;
+                  both();
+                  return never7<string>();
+                }
+                return opts.typeOnA ? opts.typeOnA(shown) : shown;
+              },
+              onCodeN: (code) => onA.resolve(code),
+            },
+            options,
+          ),
+        ),
+      );
+      const out = { pairId: id, approved: await approved, joined: await joined };
+      ac.abort();
+      return out;
+    }
+
+    try {
+      const A = await computerFor('A');
+      const B = await computerFor('B');
+      const C = await computerFor('C');
+      const live = async (X: Machine) => (await X.api.getVault()).devices.filter((d) => !d.removed).length;
+      const bundlesSince = (name: Name, from: number) => logs[name].slice(from).filter((l) => /^POST \/vault\/pair\/[0-9a-f]+\/bundle/.test(l)).length;
+
+      // 0. A vault on A (website confirmation 1 of 2) with one paper, and B joined by password.
+      await step('setup', async () => {
+        if (!run.kept.A) {
+          const check = await checkVault(A.cloud);
+          say(`A checkVault: ${check}`);
+          if (check === 'exists') throw new Error('This account already has a vault this run holds no key for: Start over first (not done by this run).');
+          say('NEXT: website confirmation 1 of 2 (create)');
+          const ok = await confirmOnWebsite(A.setup, 'create', showCode, { timeoutMs: 15 * 60_000 });
+          say(`A create confirmation: ${ok.status}`);
+          expect(ok.status).toBe('approved');
+          if (ok.status !== 'approved') return;
+          const made = await createVault(A.setup, { password: run.password, deviceName: 'P7 A', confirm: ok.token });
+          say(`A create: ${JSON.stringify(made)}`);
+          expect(made.status).toBe('created');
+        }
+        run.vaultId = (await A.core.status()).vaultId ?? null;
+        run.devices.A = (await A.core.status()).deviceId ?? undefined;
+        save();
+        if (!(await B.core.status()).kept) {
+          const joinedB = await unlockVault(B.setup, { password: run.password, deviceName: 'P7 B' });
+          say(`B unlock: ${JSON.stringify(joinedB)}`);
+          expect(joinedB.status).toBe('unlocked');
+        }
+        run.devices.B = (await B.core.status()).deviceId ?? undefined;
+        save();
+        const doc = paper(`P7-${run.tag}-第七階段`);
+        await A.kit().store.save(doc);
+        expect((await A.kit().sync()).counts.uploaded).toBe(1);
+        expect((await B.kit().sync()).status).toBe('ok');
+        say(`vault ${run.vaultId}: A and B on it, one paper from A`);
+      });
+      await A.kit().sync();
+      await B.kit().sync();
+      expect(await checkVault(A.cloud)).toBe('exists');
+      expect((await C.core.status()).kept && !run.done.includes('two-approvers')).toBe(false);
+
+      // After a pairing that must leave nothing: C holds no key, the vault has no new computer, no request is open.
+      const nothingLeft = async (before: number) => {
+        expect((await C.core.status()).kept).toBe(false);
+        expect(await live(A)).toBe(before);
+        expect(await A.api.pairOpen()).toBeNull();
+      };
+
+      // 1. A wrong code typed on A: one attempt, nothing sent, both sides end.
+      await step('wrong-code-on-a', async () => {
+        const before = await live(A);
+        const from = logs.A.length;
+        const out = await pairing(C, [A], { typeOnA: otherCode });
+        say(`wrong code on A: A ${JSON.stringify(out.approved[0])}, C ${JSON.stringify(out.joined)}`);
+        expect(out.approved[0]).toEqual({ status: 'wrong_code' });
+        expect(out.joined).toEqual({ status: 'stopped', reason: 'code_mismatch' });
+        expect(bundlesSince('A', from)).toBe(0);
+        await nothingLeft(before);
+        say('wrong code on A: nothing sent (no bundle), C kept nothing, no computer added');
+      });
+
+      // 2. "Not mine" on A: both sides end, nothing sent.
+      await step('not-mine', async () => {
+        const before = await live(A);
+        const from = logs.A.length;
+        const out = await pairing(C, [A], { typeOnA: () => 'not_mine' });
+        say(`not mine: A ${JSON.stringify(out.approved[0])}, C ${JSON.stringify(out.joined)}`);
+        expect(out.approved[0]).toEqual({ status: 'not_mine' });
+        expect(out.joined).toEqual({ status: 'stopped', reason: 'not_mine' });
+        expect(bundlesSince('A', from)).toBe(0);
+        await nothingLeft(before);
+        say('not mine: C is told, nothing sent, nothing added');
+      });
+
+      // 3. A wrong code typed on C: the box was sent but never opened; Mentor drops it; A says unfinished.
+      await step('wrong-code-on-c', async () => {
+        const before = await live(A);
+        const from = logs.A.length;
+        const out = await pairing(C, [A], { typeOnN: otherCode });
+        say(`wrong code on C: A ${JSON.stringify(out.approved[0])}, C ${JSON.stringify(out.joined)}`);
+        expect(out.joined).toEqual({ status: 'wrong_code' });
+        expect(out.approved[0]).toEqual({ status: 'unfinished' });
+        expect(bundlesSince('A', from)).toBe(1);
+        const row = await C.api.pairStatus(out.pairId);
+        say(`wrong code on C: Mentor's row ${JSON.stringify({ status: row.status, reason: row.cancelReason, box: row.box === null ? null : 'held' })}`);
+        expect(row).toMatchObject({ status: 'cancelled', cancelReason: 'code_mismatch', box: null });
+        await nothingLeft(before);
+        say('wrong code on C: the box never opened and Mentor dropped it; A says the key left but C never joined');
+      });
+
+      // 4. Timeout: both sides wait for a code; Mentor's 10 minutes end it (their own clocks set back 2 minutes).
+      await step('timeout', async () => {
+        const before = await live(A);
+        const started = Date.now();
+        const out = await pairing(C, [A], {
+          hang: true,
+          onBothWaiting: () => {
+            skew = 120_000;
+            say('timeout: both sides wait for a code; their clocks set back 2 minutes, Mentor ends it at 10');
+            if (server) server.advance(601_000);
+          },
+        });
+        skew = 0;
+        say(`timeout after ${Math.round((Date.now() - started) / 1000)} s: A ${JSON.stringify(out.approved[0])}, C ${JSON.stringify(out.joined)}`);
+        expect(out.approved[0]).toEqual({ status: 'expired' });
+        expect(out.joined).toEqual({ status: 'expired' });
+        const late = await C.api.pairStatus(out.pairId).then(
+          (r) => `200 ${r.status}`,
+          (e) => `${e?.status ?? '?'} ${e?.code ?? String(e)}`,
+        );
+        say(`timeout: Mentor on that pairing now: ${late}`);
+        expect(late).toMatch(/pair_expired|expired/);
+        if (!dry) expect(Date.now() - started).toBeGreaterThanOrEqual(9.5 * 60_000);
+        await nothingLeft(before);
+        say('timeout: Mentor ended it at 10 minutes; both sides said so; nothing added');
+      });
+
+      // 5. Two approvers: A and B answer the same request; A's reaches Mentor first. C joins from A.
+      await step('two-approvers', async () => {
+        const before = await live(A);
+        const all = deferred7<void>();
+        answerGate = { arrived: new Map(), all: all.resolve };
+        void all.promise.then(async () => {
+          answerGate!.arrived.get('A')!();
+          await new Promise((r) => setTimeout(r, 300));
+          answerGate!.arrived.get('B')!();
+        });
+        const out = await pairing(C, [A, B]);
+        answerGate = null;
+        say(`two approvers: A ${JSON.stringify(out.approved[0])}, B ${JSON.stringify(out.approved[1])}, C ${JSON.stringify(out.joined)}`);
+        expect(out.approved[0]).toEqual({ status: 'joined' });
+        expect(out.approved[1]).toEqual({ status: 'taken' });
+        expect(out.joined).toMatchObject({ status: 'joined', vaultId: run.vaultId });
+        if (out.joined.status !== 'joined') return;
+        run.devices.C = out.joined.deviceId;
+        save();
+        expect(await C.core.status()).toMatchObject({ kept: true, vaultId: run.vaultId, deviceId: out.joined.deviceId });
+        expect(await live(A)).toBe(before + 1);
+        const row = await C.api.pairStatus(out.pairId);
+        expect(row).toMatchObject({ status: 'done', box: null });
+        say('two approvers: Mentor took A\'s answer, told B it was taken; C joined with no password; the box is gone');
+      });
+
+      // 6. C syncs: A's paper arrives, C's own goes up and reaches A and B; A's list shows C.
+      await step('c-syncs', async () => {
+        const first = await C.kit().sync();
+        say(`C first sync: ${first.status}, downloaded ${first.counts.downloaded}, uploaded ${first.counts.uploaded}`);
+        expect(first.status).toBe('ok');
+        expect((await titles(C.kit())).live).toContain(`P7-${run.tag}-第七階段`);
+        const doc = paper(`P7-FromC-${run.tag}`);
+        await C.kit().store.save(doc);
+        expect((await C.kit().sync()).counts.uploaded).toBe(1);
+        await A.kit().sync();
+        await B.kit().sync();
+        expect((await titles(A.kit())).live).toContain(`P7-FromC-${run.tag}`);
+        expect((await titles(B.kit())).live).toContain(`P7-FromC-${run.tag}`);
+        const list = await overview(A.deps);
+        const rows = list.computers.map((c) => `${c.name ?? '?'}${c.thisComputer ? ' (here)' : ''}${c.removed ? ' removed' : ''}`).join(', ');
+        say(`computers: ${rows}`);
+        expect(list.computers.find((c) => c.deviceId === run.devices.C)).toMatchObject({ name: 'P7 C', removed: false });
+        say('C syncs: A\'s paper arrived, C\'s paper reached A and B; A lists "P7 C"');
+      });
+
+      // 7. Start over (website confirmation 2 of 2): the test vault goes.
+      await step('start-over', async () => {
+        say('NEXT: website confirmation 2 of 2 (delete: type the code shown)');
+        const out = await startOver(A.deps, { withProof: true, forgetHere: () => A.core.forget() });
+        expect(out).toBe('deleted');
+        expect(await checkVault(A.cloud)).toBe('none');
+        say('Start over: the test vault is deleted');
+      });
+      say('P7 ALL PASSED');
+    } finally {
+      for (const name of ['A', 'B', 'C'] as const) if (logs[name].length) say(`P7 ${name} requests:\n  ${logs[name].filter((l) => !l.startsWith('GET /vault/confirm')).join('\n  ')}`);
+      for (const t of transports) await t.close();
+    }
   }, 60 * 60_000);
 });
