@@ -237,6 +237,29 @@ describe('validateItem through the pipeline (normalise first)', async () => {
     expect(through('每支筆售5元。', 'Each pen costs 5 dollars.', 'toEn')).not.toContain('money:warn');
   });
 
+  it('money follows the paper: a whole number keeps "$", million / billion takes 百萬元／億元 with no "$" (u-jnv1)', () => {
+    const money = (source: string, output: string, kind: SlotKind = 'part') => through(source, output, 'toZh', kind).filter((c) => c.startsWith('money'));
+    // A whole number, however large, keeps its "$".
+    expect(money('The flat is worth $3 000 000.', '該單位價值$3 000 000。')).toEqual([]);
+    expect(money('The flat is worth $3 000 000.', '該單位價值3 000 000元。')).toEqual(['money:warn']);
+    expect(money('The flat is worth $3 000 000.', '該單位價值300萬元。')).toEqual(['money:warn']);
+    expect(money('The flat is worth $3 000 000.', '該單位價值$300萬。')).toEqual(['money:warn']);
+    // Million / billion: 百萬元／億元, and a "$" kept before them is flagged.
+    expect(money('The government spends $3 billion.', '政府耗資30億元。')).toEqual([]);
+    expect(money('The government spends $3 billion.', '政府耗資$30億元。')).toEqual(['money:warn']);
+    expect(money('The government spends $3 billion.', '政府耗資$30億。')).toEqual(['money:warn']);
+    expect(money('Nominal GDP is $400 million.', '名義本地生產總值為400百萬元。')).toEqual([]);
+    expect(money('Nominal GDP is $400 million.', '名義本地生產總值為$400百萬元。')).toEqual(['money:warn']);
+    expect(money('Nominal GDP is $400 million.', '名義本地生產總值為$400 百萬元。')).toEqual(['money:warn']);
+    expect(money('Assets ($ million)', '資產（$百萬元）', 'tableCell')).toEqual(['money:warn']);
+    // Both in one sentence: each rule on its own amount.
+    const both = 'It spends $3 billion, or $500 per person.';
+    expect(money(both, '它耗資30億元，即每人$500。')).toEqual([]);
+    expect(money(both, '它耗資$30億元，即每人$500。')).toEqual(['money:warn']);
+    expect(money(both, '它耗資30億元，即每人500元。')).toEqual(['money:warn']);
+    expect(money(both, '它耗資$30億元，即每人500元。')).toEqual(['money:warn', 'money:warn']);
+  });
+
   it('keeps an abbreviation rendered through its glossary term', () => {
     expect(through('GDP rises.', '本地生產總值上升。')).toEqual([]);
     expect(through('Real GDP falls.', '實質本地生產總值下降。')).toEqual([]);

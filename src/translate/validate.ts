@@ -158,23 +158,37 @@ function symbolKept(token: string, source: string, output: string, glossary: Glo
 
 /** A "$" that is not HK$ or US$ (conventions.ts writes those as 港元 / 美元). */
 const DOLLAR = /(?<![A-Za-z])\$/g;
-/** "$3 billion", "($ million)": HKDSE papers write 30億元 / （百萬元）, so these are left to the
- *  wording check (style.zhMoney) and not counted here. */
+/** "$3 billion", "($ million)": an amount in a scale word. */
 const SCALED_DOLLAR = /^\s*[\d.,  ]*\s*(?:thousand|million|billion|trillion)\b/i;
+/** "$30億", "$400 百萬元", "$百萬元": a "$" before a Chinese scale amount. */
+const ZH_SCALED_DOLLAR = /\$\s?(?:[\d.,  ]*\d\s*)?(?:[十百千]?[萬億]|兆)/g;
 
 /**
- * Prompt rule 9: a plain "$" amount keeps its "$" ($5 → $5, 價格 ($)), as HKDSE 中文 papers
- * print it (DSE2024/P1/Q1: $8 000 000). Returns the first source amount the 中文 lost (as "$5"),
- * or null when every plain "$" is still there.
+ * Prompt rule 9, as HKDSE 中文 papers print money (u-0xkl, u-jnv1): a whole number keeps its "$"
+ * ($5, $8 000 000: DSE2024/P1/Q1; 價格 ($)), never 元; an amount in million / billion drops it
+ * (30億元, 400百萬元: DSE2012/P1/Q34, the wording check's style.zhMoney). HK$ / US$ are the
+ * conventions' (500港元). A "$" left before 億 / 百萬 counts as neither kept nor right.
  */
-function dollarsKept(source: string, output: string): string | null {
+function moneyIssues(source: string, output: string): CheckedIssue[] {
   const s = foldWidth(source);
-  const plainDollars = [...s.matchAll(DOLLAR)].filter((m) => !SCALED_DOLLAR.test(s.slice((m.index ?? 0) + 1)));
-  if (!plainDollars.length) return null;
-  const outDollars = (foldWidth(output).match(/\$/g) ?? []).length;
-  if (outDollars >= plainDollars.length) return null;
-  const first = plainDollars[0].index ?? 0;
-  return s.slice(first).match(/^\$\s?[\d.,  ]*\d|^\$/)?.[0] ?? '$';
+  const o = foldWidth(output);
+  const dollars = [...s.matchAll(DOLLAR)];
+  const scaled = dollars.filter((m) => SCALED_DOLLAR.test(s.slice((m.index ?? 0) + 1)));
+  const whole = dollars.filter((m) => !scaled.includes(m));
+  const zhScaled = o.match(ZH_SCALED_DOLLAR) ?? [];
+  const issues: CheckedIssue[] = [];
+  const kept = (o.match(/\$/g) ?? []).length - zhScaled.length;
+  if (whole.length && kept < whole.length) {
+    const amount = s.slice(whole[0].index ?? 0).match(/^\$\s?[\d.,  ]*\d|^\$/)?.[0] ?? '$';
+    issues.push({ code: 'money', severity: 'warn', message: '“$” not kept',
+      fix: `Keep “$” before the number, as HKDSE papers print it: ${amount} stays ${amount}, never 元 or 港元.` });
+  }
+  const [wrong] = zhScaled;
+  if (scaled.length && wrong) {
+    issues.push({ code: 'money', severity: 'warn', message: '“$” before 百萬元／億元',
+      fix: `Write an amount in millions or billions with no “$”, as HKDSE papers do: ${wrong.trim()} → ${wrong.replace(/^\$\s?/, '').trim()}元 ($3 billion → 30億元, $400 million → 400百萬元).` });
+  }
+  return issues;
 }
 
 function sameMultiset(a: readonly string[], b: readonly string[]): boolean {
@@ -322,11 +336,7 @@ function checkFacts(
       fix: `${reversed.found} means “${reversed.means}”, the opposite of the English. Keep the English meaning.` });
   }
   if (toZh) {
-    const kept = dollarsKept(source, out);
-    if (kept) {
-      add({ code: 'money', severity: 'warn', message: '“$” not kept',
-        fix: `Keep “$” before the number, as HKDSE papers print it: ${kept} stays ${kept}, never 元 or 港元.` });
-    }
+    moneyIssues(source, out).forEach(add);
     const consumed = consumedSymbols(source, out);
     const lost = codec.latinSymbols.filter((t) => !consumed.has(t) && !symbolKept(t, source, out, glossary));
     if (lost.length) {

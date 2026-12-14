@@ -641,9 +641,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
-- **Translating into 中文 keeps "$".** A price such as $5 stays $5 in the 中文, as HKDSE papers print it, instead of
-  becoming 5元; if the AI still writes 元, it is asked once more, and a line it gets wrong again is marked to check.
-  <!-- zh: **翻譯成中文時保留「$」。** 例如 $5 在中文版仍寫作 $5，與 HKDSE 試卷一致，不再變成「5元」；若 AI 仍寫成「元」，會再要求它修正一次，仍然錯誤的句子會標示為需要檢查。 -->
+- **Translating into 中文 writes money as HKDSE papers do.** An amount written as a number keeps "$" ($5 stays $5,
+  $3 000 000 stays $3 000 000) instead of becoming 元, and an amount in millions or billions becomes 百萬元 or 億元
+  with no "$" ($3 billion → 30億元). If the AI gets it wrong, it is asked once more, and a line still wrong is
+  marked to check.
+  <!-- zh: **翻譯成中文時，金額寫法與 HKDSE 試卷一致。** 以數字寫出的金額保留「$」（$5 仍是 $5，$3 000 000 仍是 $3 000 000），不再變成「元」；以百萬或十億為單位的金額則寫成百萬元或億元，前面不加「$」（$3 billion → 30億元）。若 AI 寫錯，會再要求它修正一次，仍然錯誤的句子會標示為需要檢查。 -->
 - **Numbers and symbols are copied when you translate.** **Translate paper** and **Translate this question** now copy
   lines with no words to translate (a table cell of numbers, an option such as $5 or 12.5%) into the other language
   as they are, so the 中文 or English edition no longer has blank cells to fill in by hand. Empty lines stay empty,
