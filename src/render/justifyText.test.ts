@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { exportDocxBuffer } from '@/export/docx';
 import { questionClipboardHtml } from '@/export/clipboard';
@@ -210,7 +210,13 @@ describe('Justify text: the .docx', () => {
     expect((await parts(paper())).settings).not.toContain('doNotExpandShiftReturn');
   });
 
+  afterEach(() => vi.useRealTimers());
+
   it('exports an untouched or switched-off document byte for byte as before', async () => {
+    // Every export stamps docProps/custom.xml with the clock (DSEconExported, whole
+    // seconds). Pin only Date so both exports get one timestamp; nothing is skipped.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'));
     const worksheet = buildAcceptanceWorksheet();
     const plain = await parts(worksheet);
     const off = await parts(withJustifyText(on(worksheet), false));
@@ -219,6 +225,7 @@ describe('Justify text: the .docx', () => {
       expect(await off.read(name), name).toBe(await plain.read(name));
     }
     expect(plain.document + plain.styles).not.toContain('<w:jc w:val="both"/>');
+    expect(await plain.read('docProps/custom.xml')).toContain('2026-12-14T00:00:00Z');
   });
 
   it('leaves the header, the title and the cover parts alone', async () => {
