@@ -861,3 +861,20 @@ u [data-tab] {
   outline: 1px dashed var(--color-hud-focus, #6b8afd);
   outline-offset: 1px;
 }
+
+/* A diagram with words missing in the paper's language draws twice on the page being edited
+   (k-0894, Preview.tsx `DiagramNodeView`): the editor's copy with faint "加入中文" placeholders
+   (`data-print-hide`, so print and Preview drop it) and the printed copy, shown only where the
+   page prints: print, Preview and a read-only paper view. Its own rule, not `data-print-only`,
+   which is `display: inline` for text and would collapse the picture's box. */
+[data-diagram-print] {
+  display: none;
+}
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-diagram-print] {
+  display: block !important;
+}
+@media print {
+  #print-root [data-diagram-print] {
+    display: block !important;
+  }
+}

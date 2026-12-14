@@ -1,5 +1,5 @@
 import type { Diagram, DiagramAxis } from './diagram';
-import { isRichTextEmpty } from './text';
+import { isSymbolOnly } from './symbols';
 import { mapSame, patch, type Side, type SlotKind } from './textSlots';
 import type { BiText, LanguageMode, RichText } from './types';
 
@@ -88,28 +88,78 @@ export function mapDiagramTexts(d: Diagram, fn: TextFn): Diagram {
   });
 }
 
+const other = (side: Side): Side => (side === 'en' ? 'zh' : 'en');
+const hasWords = (runs: RichText | undefined): boolean => (runs ?? []).some((run) => run.text.trim() !== '');
+
 /**
- * What a diagram label draws on a one-language paper: its own side, or the other side when
- * its own is empty (`render/diagram.ts:pickSides`). An editor opened on the words the
- * teacher sees starts from this, not from the stored side alone (k-0873).
+ * Whether a diagram word empty on one side draws the other side instead (k-0894, u-7vhh):
+ * only a symbol ("D", "X", "E₀", "AD", "2021", `model/symbols.ts:isSymbolOnly`), which a
+ * 中文 paper prints the same as an English one. Words never cross: an English-only
+ * "Households" prints nothing on a 中文 paper, and a 中文-only 住戶 nothing on an English one.
+ */
+export const crossesLanguages = (runs: RichText | undefined): boolean => hasWords(runs) && isSymbolOnly(runs ?? []);
+
+/**
+ * What a diagram word draws on a one-language paper (`render/diagram.ts:pickSides`): its own
+ * side, else the other side when that is a symbol (`crossesLanguages`), else nothing. An
+ * editor opened on the words the teacher sees starts from this, not from the stored side
+ * alone (k-0873).
  */
 export function shownSide(text: BiText | undefined, side: Side): RichText {
   if (!text) return [];
   const own = text[side] ?? [];
-  return isRichTextEmpty(own) ? (text[side === 'en' ? 'zh' : 'en'] ?? []) : own;
+  if (hasWords(own)) return own;
+  const theirs = text[other(side)] ?? [];
+  return crossesLanguages(theirs) ? theirs : [];
 }
 
 /**
- * One side of a diagram label, edited where only that side shows (k-0873).
+ * One side of a diagram word, edited where only that side shows (k-0873, k-0894).
  *
- * A diagram label falls back: an English paper draws the 中文 side when the English is empty
- * (`pickSides`), and the AI writes "X" into both sides (`diagramGen/text.ts:phrase`). So
- * emptying the one side on screen used to leave the other drawing in its place: the teacher
- * deleted "X" and "X" stayed, on the page, in print and in Word. Emptying the shown side in
- * a one-language view therefore removes the label, both sides. With both sides on screen
+ * Emptying the shown side leaves the other language's words alone (u-7vhh): a 中文 paper no
+ * longer draws them. A symbol is the exception. The AI writes "X" into both sides
+ * (`diagramGen/text.ts:phrase`), and an empty side draws the other side's symbol
+ * (`shownSide`), so deleting "X" from one side alone left it on the page, in print and in
+ * Word. Emptying a side whose other side is a symbol removes both. With both sides on screen
  * (bilingual) each box is its own, so only that side changes.
  */
 export function editShownSide(text: BiText, side: Side, next: RichText, language: LanguageMode): BiText {
-  if (language !== 'bilingual' && isRichTextEmpty(next)) return { en: [], zh: [] };
+  if (language !== 'bilingual' && !hasWords(next) && crossesLanguages(text[other(side)])) return { en: [], zh: [] };
   return { ...text, [side]: next };
+}
+
+/**
+ * The colour a placeholder run carries (`withPlaceholders`). Not a hex colour, so no stored
+ * run can ever hold it; `render/diagram.ts` draws such a run faint and marked
+ * `data-placeholder`.
+ */
+export const DIAGRAM_PLACEHOLDER = 'placeholder';
+
+/** A word the paper's language would leave blank while the other side has words: the gap
+ *  the editor marks with a placeholder and "Make a 中文 version" fills. */
+function isMissing(text: BiText, side: Side): boolean {
+  return !hasWords(text[side]) && hasWords(text[other(side)]) && !crossesLanguages(text[other(side)]);
+}
+
+/**
+ * The diagram as the editor shows it (k-0894): every word missing in the paper's language
+ * (`isMissing`) drawn as a faint `placeholder` ("加入中文") instead of blank, so the teacher
+ * can see and fill it. Editor-only: never stored, never printed, never exported. Identity
+ * preserving: a diagram with nothing missing, or a bilingual paper, comes back unchanged.
+ */
+export function withPlaceholders(d: Diagram, language: LanguageMode, placeholder: string): Diagram {
+  if (language === 'bilingual') return d;
+  return mapDiagramTexts(d, (_segment, text) =>
+    isMissing(text, language) ? { ...text, [language]: [{ text: placeholder, color: DIAGRAM_PLACEHOLDER }] } : text,
+  );
+}
+
+/** How many of a diagram's words have no `side` yet while the other side has words. */
+export function missingWords(d: Diagram, side: Side): number {
+  let count = 0;
+  mapDiagramTexts(d, (_segment, text) => {
+    if (isMissing(text, side)) count += 1;
+    return text;
+  });
+  return count;
 }

@@ -38,6 +38,14 @@ function blockScope(slots: readonly TextSlot[], blockId: string, questionId: str
 }
 
 /**
+ * One figure's words for the AI door (k-0894, the figure bar's "Make a 中文 version"): the
+ * block, else its question, else the paper.
+ */
+export function figureScope(ws: Worksheet, blockId: string, questionId?: string): AiScope {
+  return blockScope(collectTexts(ws), blockId, questionId) ?? (questionId === undefined ? { kind: 'paper' } : { kind: 'questions', ids: [questionId] });
+}
+
+/**
  * What the AI door acts on, from the editor's selection, finest first: a swept cell range
  * (its table), the selected page text, a selected picture or figure, the multi-selection,
  * the selected question, the selected layout element, else the whole paper. Pure.

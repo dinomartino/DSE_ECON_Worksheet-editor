@@ -22,6 +22,8 @@ import { DiagramTemplatePopover } from './DiagramTemplatePicker';
 import { FlowCanvas } from './FlowCanvas';
 import { ForumCanvas } from './ForumCanvas';
 import { DiagramWordsFields } from './DiagramWordsFields';
+import { useDiagramPlaceholder } from './diagramPlaceholder';
+import { withPlaceholders } from '@/model/diagramText';
 
 /**
  * The diagram block's panel: **everything except the drawing** — the canvas owns the
@@ -64,9 +66,11 @@ export function DiagramEditor({ block, onChange }: Props) {
    * every keystroke in the fields below, and the thumbnail depends only on the geometry
    * and the fonts.
    */
+  const placeholder = useDiagramPlaceholder(language);
   const preview = useMemo(
     () =>
-      diagramSvg(diagram, {
+      // Missing words show the canvas's faint "加入中文" too (k-0894).
+      diagramSvg(withPlaceholders(diagram, language, placeholder), {
         widthPx: block.widthPx,
         heightPx: block.heightPx,
         language,
@@ -74,7 +78,7 @@ export function DiagramEditor({ block, onChange }: Props) {
         // The thumbnail opens the canvas, so it shows what the canvas shows.
         answers: 'show',
       }),
-    [diagram, block.widthPx, block.heightPx, language, fonts],
+    [diagram, block.widthPx, block.heightPx, language, fonts, placeholder],
   );
 
   const elementCount =

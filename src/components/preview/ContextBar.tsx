@@ -1,6 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { figureScope } from '@/assist/scope';
+import { openAi } from '@/assist/menuStore';
+import { missingWords } from '@/model/diagramText';
+import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import {
   CELL_SHADES,
   cellsInRange,
@@ -507,6 +511,46 @@ function FigureRow({
       )}
       {/* ✦ Recreate as diagram / Restore picture (k-0670): develop builds only, it says itself. */}
       <RecreateBarButtons block={block} />
+      {block.kind === 'diagram' && <MakeVersionButton block={block} />}
+    </>
+  );
+}
+
+/**
+ * "✦ Make a 中文 version" (k-0894, u-7vhh): a one-language paper draws only its own words,
+ * so a diagram typed in English shows blanks on a 中文 paper. This fills them in one step:
+ * ✦ Translate for this figure alone, which writes only the missing side. Shown only while
+ * words are missing, and only where the AI door is (`openAi`).
+ */
+function MakeVersionButton({ block }: { block: DiagramBlock }) {
+  const m = useMessages(CONTEXT_BAR_MESSAGES);
+  const language = useWorksheetStore((s) => s.mode.language);
+  const missing = useMemo(
+    () => (language === 'bilingual' ? 0 : missingWords(block.diagram, language)),
+    [block.diagram, language],
+  );
+  if (!OWN_KEY_AI_ENABLED || language === 'bilingual' || missing === 0) return null;
+  const zh = language === 'zh';
+  return (
+    <>
+      <span className={DIVIDER} aria-hidden />
+      <button
+        type="button"
+        data-print-hide
+        title={zh ? m.makeChineseVersionTitle(missing) : m.makeEnglishVersionTitle(missing)}
+        className={`${TOOLBAR_BTN} ${TOOLBAR_IDLE}`}
+        onClick={(event) => {
+          const state = useWorksheetStore.getState();
+          const box = event.currentTarget.getBoundingClientRect();
+          openAi({
+            scope: figureScope(state.worksheet, block.id, state.selectedQuestionId),
+            preselect: zh ? 'translate.fillZh' : 'translate.fillEn',
+            anchor: { x: box.left, y: box.bottom + 6 },
+          });
+        }}
+      >
+        {zh ? m.makeChineseVersion : m.makeEnglishVersion}
+      </button>
     </>
   );
 }
