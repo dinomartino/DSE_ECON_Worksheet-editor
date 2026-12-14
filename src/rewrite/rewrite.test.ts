@@ -313,3 +313,35 @@ describe('accepting', () => {
     expect(applyRewrite(applied.worksheet, result.proposal.changes)).toEqual({ worksheet: applied.worksheet, applied: 0 });
   });
 });
+
+describe('formatted options (k-0893)', () => {
+  const formatted = () => {
+    const ws = paperOf(DEMAND);
+    const q = ws.questions[0] as import('@/model/types').McqQuestion;
+    q.options[1].text = { en: [{ text: 'Its demand ', italic: true, fontSize: 16 }, { text: 'falls', bold: true, fontSize: 16 }, { text: '.', fontSize: 16 }], zh: [] };
+    return ws;
+  };
+
+  it('a Modify that rewrites other options leaves a formatted option exactly as it was', () => {
+    const ws = formatted();
+    const q = firstQ(ws);
+    const before = JSON.stringify((ws.questions[0] as import('@/model/types').McqQuestion).options[1].text);
+    const { codecs } = buildRequest(q, FOCUS, preset, signal);
+    const result = proposalOf(q, parseRewriteReply(reply([{ id: 'A', en: 'New A.' }]))!, codecs, FOCUS, null);
+    if (result.kind !== 'proposal') throw new Error(result.kind);
+    const applied = applyRewrite(ws, result.proposal.changes);
+    expect(JSON.stringify((applied.worksheet.questions[0] as import('@/model/types').McqQuestion).options[1].text)).toBe(before);
+  });
+
+  it('a rewritten formatted option keeps its bold, italic and size', () => {
+    const ws = formatted();
+    const q = firstQ(ws);
+    const { codecs } = buildRequest(q, FOCUS, preset, signal);
+    const result = proposalOf(q, parseRewriteReply(reply([{ id: 'B', en: '<s1><i>Its supply </i><b>rises</b>.</s1>' }]))!, codecs, FOCUS, null);
+    if (result.kind !== 'proposal') throw new Error(result.kind);
+    const runs = ((applyRewrite(ws, result.proposal.changes).worksheet.questions[0] as import('@/model/types').McqQuestion).options[1].text.en);
+    expect(runs.find((r) => r.text.includes('rises'))).toMatchObject({ bold: true });
+    expect(runs.find((r) => r.text.includes('Its supply'))).toMatchObject({ italic: true });
+    expect(runs.every((r) => r.fontSize === 16)).toBe(true);
+  });
+});
