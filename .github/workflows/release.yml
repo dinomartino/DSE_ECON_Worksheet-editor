@@ -71,6 +71,10 @@ jobs:
           # job or repository variable might carry (src/ai/mentorOrigin.ts; next.config.ts
           # also refuses a release with it set).
           NEXT_PUBLIC_MENTOR_ORIGIN: ''
+          # `next build` type-checks the whole project in its own process: about 2.5 GB by
+          # v1.0.0-beta.2, past Node's default heap on the macOS runners, where both Mac
+          # builds died "JavaScript heap out of memory" (k-0885). A ceiling, not a target.
+          NODE_OPTIONS: --max-old-space-size=6144
           # Updater signing: without these, latest.json carries no signature and
           # installed apps refuse the update.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
