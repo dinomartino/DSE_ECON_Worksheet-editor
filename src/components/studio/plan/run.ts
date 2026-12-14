@@ -1,7 +1,7 @@
 import { chatQuestionNow, openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
 import { openRewrite, useRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { CHAT_COUNTS } from '../chat/chatTypes';
+import { CHAT_COUNTS, type AiTurn } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
 import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
@@ -80,9 +80,18 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       closeTargets();
       const count = CHAT_COUNTS.find((c) => c === plan.count);
       if (plan.qtype === 'mc' && count) paper.setSettings({ count });
-      if (plan.like && isDraft(plan.like) && plan.qtype === 'mc') return void paper.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [] }, text, quiet);
-      if (plan.like && isQuestion(plan.like)) addPaperReference(plan.like.questionId, plan.qtype);
-      return void paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count }, text, quiet);
+      // The level the words asked for ("for my weaker students", k-0908): MC only, an LQ's words carry it.
+      const level = plan.qtype === 'mc' && (plan.level === 'easier' || plan.level === 'harder') ? { level: plan.level } : {};
+      if (plan.like && isDraft(plan.like) && plan.qtype === 'mc') return void paper.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [], ...level }, text, quiet);
+      // "Like Q3" puts Q3 in the box as a reference for this run (k-0908): it leaves with the message.
+      const added = plan.like && isQuestion(plan.like) ? addPaperReference(plan.like.questionId, plan.qtype) : undefined;
+      const ran = paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count, ...level }, text, quiet);
+      if (!added) return;
+      // MC: the run took the references as it was sent (`chatStore.ts` turnRefs), so the chip goes now.
+      // LQ (`longChat.ts` reads the box for each LQ it writes): once the run is over.
+      if (plan.qtype === 'mc') usePaperChat.getState().removeReference(added.refId);
+      else void ran.finally(() => dropPlanReference(added));
+      return;
     }
     case 'change': {
       const t = plan.target;
@@ -146,17 +155,32 @@ function changeQuestion(questionId: string, how: ChangeHow, text: string): void 
   chat.send();
 }
 
-/** "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it. */
-function addPaperReference(questionId: string, kind: 'mc' | 'lq'): void {
+/**
+ * "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it. Its chat and
+ * reference id when this added it; undefined when it was in the box already (the teacher's own).
+ */
+function addPaperReference(questionId: string, kind: 'mc' | 'lq'): { chatId: string; refId: string; turns: number } | undefined {
   const ws = useWorksheetStore.getState().worksheet;
   const entry = [...paperEntries(ws, kind), ...paperEntries(ws, kind === 'mc' ? 'lq' : 'mc')].find((e) => e.questionId === questionId);
-  if (!entry) return;
+  if (!entry) return undefined;
   const store = usePaperChat.getState();
+  const chat = activePaperChat();
+  const at = { chatId: chat.id, turns: chat.turns.length };
   const long = mineLongReference(ws, questionId, entry.label);
-  if (long) {
-    store.addLongReference(long.example, long.keyPoint);
-    return;
-  }
+  if (long) return store.addLongReference(long.example, long.keyPoint) ? { ...at, refId: long.example.id } : undefined;
   const ref = mineReference(ws, questionId, entry.label, entry.number);
-  if (ref) store.addReference(ref.source, ref.keyPoint, ref.item);
+  return ref && store.addReference(ref.source, ref.keyPoint, ref.item) ? { ...at, refId: ref.source.id } : undefined;
+}
+
+/**
+ * An LQ "like Q3" run is over (k-0908): the Q3 reference it put in the box leaves, as the message
+ * did at Go. Kept when the reply failed or was stopped, so Try again writes like Q3 again; and
+ * left alone once the teacher is in another chat.
+ */
+function dropPlanReference(added: { chatId: string; refId: string; turns: number }): void {
+  const chat = activePaperChat();
+  if (chat.id !== added.chatId) return;
+  const replies = chat.turns.slice(added.turns).filter((t): t is AiTurn => t.role === 'ai');
+  if (replies.some((t) => t.error || t.notes.some((n) => n.kind === 'stopped'))) return;
+  usePaperChat.getState().removeReference(added.refId);
 }

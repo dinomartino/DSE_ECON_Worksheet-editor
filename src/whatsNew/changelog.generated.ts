@@ -707,6 +707,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **"Something for my weaker students, like Q2" now writes an easier question.** The ✦ chat reads who the questions are
+  for ("weaker students", "my top class", 能力較弱, 尖子班) and "easier", "harder", 淺一點 or 難少少 as the level of new MC,
+  and the plan says so ("Write 1 easier MC like Q2"); ⚙'s level is left as you set it. After Go, the "like Q2" reference
+  the chat added leaves the message box with your message; a reference you picked yourself stays.
+  <!-- zh: **「幫能力較弱的學生出一題似第 2 題」現在會擬寫較易的題目。** ✦ 對話會把題目的對象（例如「能力較弱的學生」、「尖子班」）及「易啲」、「難啲」、「淺一點」、「難少少」等字眼讀作新 MC 的程度，計劃亦會註明（例如「仿照第 2 題擬寫 1 條較易的新 MC」）；⚙ 的程度設定維持不變。按「開始」後，對話為「似第 2 題」加入的參考題會連同你的訊息一起從訊息框清除；你自己加入的參考題則會保留。 -->
 - **A PDF now looks exactly like Preview.** Export → PDF used to print the page you were editing, so a question the
   pointer happened to rest on (or had selected) could come out inside a grey box. The PDF is now made from the paper as
   Preview shows it, with nothing from editing on it. Exam papers' options and statements also print at the same indent

@@ -36,6 +36,9 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
     case 'new': {
       const like = plan.like ? targetWords(plan.like, m) : undefined;
       if (plan.qtype === 'lq') return like ? m.newLqLike(plan.count, like) : m.newLq(plan.count);
+      // The level the words asked for (k-0908). An LQ has no level setting: its words carry it.
+      const level = plan.level === 'easier' ? m.levelEasier : plan.level === 'harder' ? m.levelHarder : undefined;
+      if (level) return like ? m.newMcLevelLike(plan.count, level, like) : m.newMcLevel(plan.count, level);
       return like ? m.newMcLike(plan.count, like) : m.newMc(plan.count);
     }
     case 'change': {

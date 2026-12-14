@@ -4,7 +4,7 @@ import { READ_TIMEOUT_MS } from '../chat/engine';
 import type { ListedItem } from './paperList';
 import { buildPlanRead, routePlanRead } from './readJev';
 import { buildIntentRequest, readIntent } from './readMain';
-import { countOf, marksOf, readRules, type Item, type NumContext, type NumPlan, type Reading } from './rules';
+import { countOf, levelOf, marksOf, readRules, type Item, type NumContext, type NumPlan, type Reading } from './rules';
 import type { PaperItem, Plan, ReadContext, Reader, ReadResult, RulesRead, Target } from './types';
 
 /**
@@ -88,7 +88,7 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
       const make = (like?: Target): Plan => {
         const likeMc = like ? ctx.items.find((i) => sameTarget(i.target, like))?.mc : undefined;
         const qtype = ctx.paper === 'paper1' ? 'mc' : (p.qkind ?? (likeMc === undefined ? undefined : likeMc ? 'mc' : 'lq') ?? ctx.kind ?? (ctx.cursorLq ? 'lq' : 'mc'));
-        return { kind: 'new', qtype, count: p.count ?? 1, ...(like ? { like } : {}), ...(qtype === 'lq' && p.marks ? { marks: p.marks } : {}) };
+        return { kind: 'new', qtype, count: p.count ?? 1, ...(like ? { like } : {}), ...(qtype === 'lq' && p.marks ? { marks: p.marks } : {}), ...(p.level ? { level: p.level } : {}) };
       };
       if (p.like === undefined) return [make()];
       return targetsOf(p.like, ctx).map(make);
@@ -126,15 +126,17 @@ function toResult(r: Reading, ctx: ReadContext): ReadResult {
   return { route: 'ask', choices: read.others, about: uniqTargets(read.others.flatMap(targetsIn)), by: r.by };
 }
 
-/** A new plan from Jev or the main read keeps the count, type and marks the words said. */
+/** A new plan from Jev or the main read keeps the count, type, marks and level the words said. */
 function withWords(r: Reading, local: Reading, text: string): Reading {
   const guess = local.plan?.kind === 'new' ? local.plan : undefined;
+  // "For my weaker students" (k-0908): the level is the words', whoever read the plan.
+  const level = levelOf(text);
   const fill = (p: NumPlan): NumPlan => {
     if (p.kind !== 'new') return p;
     const count = p.count ?? countOf(text);
     const qkind = p.qkind ?? guess?.qkind;
     const marks = p.marks ?? marksOf(text);
-    return { ...p, ...(count !== undefined ? { count } : {}), ...(qkind ? { qkind } : {}), ...(marks ? { marks } : {}) };
+    return { ...p, ...(count !== undefined ? { count } : {}), ...(qkind ? { qkind } : {}), ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
   };
   return { ...r, ...(r.plan ? { plan: fill(r.plan) } : {}), others: r.others.map(fill) };
 }

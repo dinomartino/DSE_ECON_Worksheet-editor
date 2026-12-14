@@ -707,7 +707,7 @@ export function refine(
       ? { figureSet: { bases } }
       : {};
   if (refinement.kind === 'another') {
-    return writeDrafts({ ...request, count: 1 }, deps, hooks, { avoid: [target, ...others], ...figure });
+    return writeDrafts({ ...request, count: 1, ...(refinement.level ? { level: refinement.level } : {}) }, deps, hooks, { avoid: [target, ...others], ...figure });
   }
   const how = refinement.kind === 'change' ? 'change' : refinement.kind;
   return writeDrafts(

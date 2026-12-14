@@ -16,6 +16,11 @@ export const PLAN_MESSAGES = defineMessages({
   newMc: { en: (n: number) => (n === 1 ? 'Write 1 new MC' : `Write ${n} new MC`), zh: (n: number) => `擬寫 ${n} 條新 MC` },
   newLq: { en: (n: number) => (n === 1 ? 'Write a new LQ' : `Write ${n} new LQs`), zh: (n: number) => `擬寫 ${n} 條新 LQ` },
   newMcLike: { en: (n: number, like: string) => `Write ${n} new MC like ${like}`, zh: (n: number, like: string) => `仿照${like}擬寫 ${n} 條新 MC` },
+  /** An MC plan at the level the words asked for (k-0908: "for my weaker students"); `level` is `levelEasier` / `levelHarder`. */
+  newMcLevel: { en: (n: number, level: string) => `Write ${n} ${level} MC`, zh: (n: number, level: string) => `擬寫 ${n} 條${level}的新 MC` },
+  newMcLevelLike: { en: (n: number, level: string, like: string) => `Write ${n} ${level} MC like ${like}`, zh: (n: number, level: string, like: string) => `仿照${like}擬寫 ${n} 條${level}的新 MC` },
+  levelEasier: { en: 'easier', zh: '較易' },
+  levelHarder: { en: 'harder', zh: '較難' },
   newLqLike: { en: (n: number, like: string) => `Write ${n === 1 ? 'a new LQ' : `${n} new LQs`} like ${like}`, zh: (n: number, like: string) => `仿照${like}擬寫 ${n} 條新 LQ` },
   draftInto: { en: (q: string) => `Draft ${q}`, zh: (q: string) => `擬寫${q}` },
   harder: { en: (q: string) => `Make ${q} harder`, zh: (q: string) => `把${q}改難` },
