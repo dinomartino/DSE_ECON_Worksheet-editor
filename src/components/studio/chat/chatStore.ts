@@ -1000,6 +1000,17 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             return;
           }
           if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none);
+          // LQ drafts (k-0906): changed by their own engine, one after another, a version each.
+          const longIds = job.draftIds.filter((id) => active().longDrafts?.some((d) => d.id === id));
+          if (longIds.length && long && job.how !== 'another') {
+            for (const [i, id] of longIds.entries()) {
+              quietUser = opts?.quiet === true || i > 0;
+              await long.changeLong(id, words, job.how, job.parts);
+              const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
+              if (!last || last.error || last.notes.some((n) => n.kind === 'stopped')) break;
+            }
+            return;
+          }
           const how = job.how === 'reword' || job.how === 'focus' ? 'change' : job.how;
           return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another' } : refinementFor({ how, parts: [...job.parts] }, words), words);
         } finally {

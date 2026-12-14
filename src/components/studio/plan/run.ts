@@ -14,20 +14,21 @@ import { uiLanguage } from '@/i18n/language';
 
 const isQuestion = (t: Target): t is Extract<Target, { kind: 'question' }> => t.kind === 'question';
 const isDraft = (t: Target): t is Extract<Target, { kind: 'draft' }> => t.kind === 'draft';
+const isLong = (t: Target): t is Extract<Target, { kind: 'longDraft' }> => t.kind === 'longDraft';
 
 /**
- * Whether Go can run this plan in this build. Not yet: a change to a long-question draft (its
- * engine writes new ones only; added to the paper, it is a question the chat can change), and a
- * plan that mixes the paper's questions with drafts where one engine can't take both.
+ * Whether Go can run this plan in this build. Not yet: a plan that mixes the paper's questions
+ * with drafts, or MC drafts with LQ drafts, where one engine can't take both; New explanation and
+ * Improve wording on an LQ draft. A change to an LQ draft runs (k-0906), as an MC draft's does.
  */
 export function runnable(plan: Plan): boolean {
   switch (plan.kind) {
     case 'new':
       return true;
     case 'change':
-      return plan.target.kind !== 'longDraft';
+      return true;
     case 'rewrite':
-      return plan.targets.length > 0 && (plan.targets.every(isQuestion) || plan.targets.every(isDraft));
+      return plan.targets.length > 0 && (plan.targets.every(isQuestion) || plan.targets.every(isDraft) || plan.targets.every(isLong));
     case 'explanation':
       // MC only (`write.explanation`), all on the paper or all drafts (each a new version).
       if (plan.targets.every(isDraft)) return plan.targets.length > 0;
@@ -36,7 +37,7 @@ export function runnable(plan: Plan): boolean {
       if (plan.targets.every(isDraft)) return plan.targets.length > 0;
       return plan.targets.every(isQuestion) && quickVerbOffered('check.wording', plan.targets.map((t) => t.questionId));
     case 'answer':
-      return plan.targets.some((t) => t.kind !== 'longDraft');
+      return plan.targets.length > 0;
   }
 }
 
@@ -62,9 +63,9 @@ export function runsInOpenThread(plan: Plan): boolean {
  * - New: the paper chat writes them (MC, or LQs one after another); "like Q3" adds Q3 as a reference first, as
  *   ＋ Reference → This paper does; "like Q16 (draft)" is one more like that draft.
  * - Change: a paper question in the question chat (Draft when it is empty, else Modify); an MC
- *   draft in the paper chat (its new version).
+ *   or LQ draft in the paper chat (its new version; an LQ's by the LQ engine, k-0906).
  * - Rewrite: paper questions in the rewrite engine (Reword, or the words as the new focus); MC
- *   drafts in the paper chat, one new version each.
+ *   drafts, or LQ drafts, in the paper chat, one new version each.
  * - New explanation / Improve wording: their ✦ AI tool on the paper questions; a draft's new
  *   version with its explanation (or language) changed as the words say.
  * - Answer: a short reply in the paper chat, nothing changed (`answer.ts`).
@@ -86,17 +87,19 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
     }
     case 'change': {
       const t = plan.target;
-      if (isDraft(t)) {
+      if (!isQuestion(t)) {
+        // An MC draft gets its new version in the paper chat; an LQ draft too, by its own engine (k-0906).
         closeTargets();
         return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: plan.how, parts: plan.parts }, text, quiet);
       }
-      if (isQuestion(t)) changeQuestion(t.questionId, plan.how, text);
+      changeQuestion(t.questionId, plan.how, text);
       return;
     }
     case 'rewrite': {
-      if (plan.targets.every(isDraft)) {
+      if (plan.targets.every(isDraft) || plan.targets.every(isLong)) {
         closeTargets();
-        return void paper.runPlanned({ kind: 'change', draftIds: plan.targets.map((t) => t.draftId), how: plan.how, parts: plan.parts }, text, quiet);
+        const drafts = plan.targets as Array<Exclude<Target, { kind: 'question' }>>;
+        return void paper.runPlanned({ kind: 'change', draftIds: drafts.map((t) => t.draftId), how: plan.how, parts: plan.parts }, text, quiet);
       }
       const ids = plan.targets.filter(isQuestion).map((t) => t.questionId);
       if (!runsInOpenThread(plan)) {

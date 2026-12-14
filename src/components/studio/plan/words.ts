@@ -65,7 +65,6 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
 
 /** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
 export function notYetWords(plan: Plan, m: M): string {
-  if (plan.kind === 'change' && plan.target.kind === 'longDraft') return m.notYetLongDraft;
   if (plan.kind === 'explanation' && plan.targets.filter((t) => t.kind === 'question').length > 1) return m.notYetOneExplanation;
   return m.notYet;
 }

@@ -18,3 +18,13 @@ export function lqDraftJob(sides: number, examples = 5): CreditJob {
     feature: 'studio.write',
   };
 }
+
+/**
+ * What a change to an LQ draft costs (k-0906, `change.ts`): one write, no pick and no real long
+ * questions; the draft itself goes in (about what it came out as) with the rules and the change
+ * rules, and the changed question comes out.
+ */
+export function lqChangeJob(sides: number): CreditJob {
+  const n = Math.max(1, sides);
+  return { inputTokens: 2300 + 1500 * n, outputTokens: 600 + 1500 * n, feature: 'studio.write' };
+}

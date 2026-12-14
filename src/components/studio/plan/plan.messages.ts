@@ -57,7 +57,6 @@ export const PLAN_MESSAGES = defineMessages({
   droppedWhat: { en: (what: string) => `Not done: ${what}`, zh: (what: string) => `沒有進行：${what}` },
   notYet: { en: 'The chat can’t do this one yet.', zh: '對話暫時未能做到這一項。' },
   notYetOneExplanation: { en: 'New explanation takes one question of the paper at a time: ask for each one.', zh: '重寫解釋每次只可處理試卷上的一條題目：請逐條提出。' },
-  notYetLongDraft: { en: 'Add this LQ to the paper first; then the chat can change it.', zh: '請先把這條 LQ 加入試卷，對話才可以修改它。' },
   // A plan's details (DESIGN § 4): notes, MC or LQ, LQs one after another.
   withNotes: { en: 'with your notes', zh: '參考你的筆記' },
   kindTitle: { en: 'Write MC or LQ (⚙ New questions: Auto decides from your words, the section at the cursor and your references)', zh: '擬寫 MC 或 LQ（⚙ 新題目：自動，按你的字眼、游標所在部分及參考題決定）' },
