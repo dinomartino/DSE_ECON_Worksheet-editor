@@ -1,5 +1,6 @@
 'use client';
 
+import { SpentLine } from '@/components/ai/SpentLine';
 import { errorActions, runErrorAction } from '@/components/ai/errorActions';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { Button } from '@/components/ui';
@@ -108,6 +109,7 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
           </p>
         ) : null}
         {body}
+        {turn.status !== 'working' && <SpentLine credits={turn.spent} className="mt-1" />}
       </div>
     </div>
   );

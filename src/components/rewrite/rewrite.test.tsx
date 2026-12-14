@@ -174,6 +174,26 @@ describe('the dialog', () => {
     expect(reopened.phase === 'review' && reopened.entries[0].status).toBe('open');
   });
 
+  it('a run asks Mentor\'s notes with the focus and the questions (k-0876 step 4), and says what it cost under its cards', async () => {
+    const { ws, q1 } = paper();
+    useWorksheetStore.getState().replaceWorksheet(ws);
+    const text = reply([{ id: 'stem1', en: 'Which of the following will raise the supply of rice?' }]);
+    const client = scriptedClient([{ text, finish: 'stop', dialect: 'openai-jsonSchema', model: 'fake', ms: 1, charged: 2.5 }]);
+    setRewriteEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    openRewrite([q1.id]);
+    useRewrite.getState().setFocus('supply instead of demand');
+    useRewrite.getState().run();
+    await settle();
+    const state = useRewrite.getState().state;
+    expect(state.phase === 'review' && state.spent).toBe(2.5);
+    // "Use my notes" is on by default: the request carries what to search the notes with.
+    expect(client.requests[0].grounding?.query).toContain('supply instead of demand');
+    expect(client.requests[0].grounding?.query).toContain('raise the demand for rice');
+    const html = renderChat();
+    expect(html).toContain('data-rewrite-footer');
+    expect(html).toContain('Used 2.5 credits');
+  });
+
   it('Keep original writes nothing; Try again sends the try not taken and replaces the proposal', async () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);

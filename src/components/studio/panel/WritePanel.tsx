@@ -44,7 +44,7 @@ import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { AttachedQuestion, AttachedQuestions } from './AttachedComposer';
 import { QuestionThread } from './QuestionThread';
 import { RewriteThread } from './RewriteThread';
-import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, stopReading, usePlanFlow, waitingPlan } from './planFlow';
+import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, setPlanKind, stopReading, usePlanFlow, waitingPlan } from './planFlow';
 import { emptyNow, PlanCard } from '../plan/PlanCard';
 import { usePlanLine } from '../plan/PlanLine';
 import { PLAN_MESSAGES } from '../plan/plan.messages';
@@ -118,7 +118,7 @@ export function WritePanel() {
   const kind = kinds && mine?.settings.kind === 'lq' ? 'lq' : 'mc';
   // A chat left on LQ, opened on Paper 1: back to MC.
   useEffect(() => {
-    if (!kinds && mine?.settings.kind === 'lq') setChatKind('mc');
+    if (!kinds && mine?.settings.kind === 'lq') setChatKind(undefined);
   }, [kinds, mine?.settings.kind]);
   const running = run !== undefined;
   // The review tools (k-0598): a develop build on the desktop only.
@@ -299,6 +299,7 @@ export function WritePanel() {
                   busy={planBusy}
                   onGo={() => goPlan(turn.id)}
                   onChoose={(i) => choosePlan(turn.id, i)}
+                  {...(kinds ? { onKind: (qtype: 'mc' | 'lq') => setPlanKind(turn.id, qtype) } : {})}
                   onSomethingElse={() => {
                     dropPlan(turn.id);
                     setHint({ text: planM.sayAnother, at: Date.now() });
@@ -330,7 +331,8 @@ export function WritePanel() {
         onRemoveReference={(id) => store.removeReference(id)}
         onSettings={(patch) => {
           const { kind: next, ...rest } = patch;
-          if (next) setChatKind(next);
+          // Auto is no pin (`kind: undefined`), so the key's presence is the change.
+          if ('kind' in patch) setChatKind(next);
           if (Object.keys(rest).length) store.setSettings(rest);
         }}
         suggestions={kind === 'lq' ? [] : suggestions}
@@ -405,7 +407,7 @@ function keptThread(turn: AiTurn): React.ReactNode {
   const thread = turn.thread;
   if (!thread) return null;
   if (thread.kind === 'question') return <QuestionThread key={turn.id} session={thread} current={false} />;
-  return <RewriteThread key={turn.id} run={{ current: false, ids: thread.ids, request: thread.request, entries: thread.entries, error: thread.error }} />;
+  return <RewriteThread key={turn.id} run={{ current: false, ids: thread.ids, request: thread.request, entries: thread.entries, error: thread.error, spent: thread.spent, grounded: thread.grounded }} />;
 }
 
 /**

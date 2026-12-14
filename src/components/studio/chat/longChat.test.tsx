@@ -24,6 +24,7 @@ import type { AiTurn, Chat } from './chatTypes';
 import { ChatTurns } from './ChatTurns';
 import { Composer } from './Composer';
 import { LONG_CHAT_MESSAGES } from './long.messages';
+import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { setLongEnv } from './longEngine';
 
 /**
@@ -36,6 +37,7 @@ import { setLongEnv } from './longEngine';
  */
 
 const EN = LONG_CHAT_MESSAGES;
+const STUDIO = STUDIO_CHAT_MESSAGES;
 const pack = buildLqPack();
 const manifest = parseManifest(JSON.parse(pack['manifest.json'])) as Manifest;
 
@@ -141,6 +143,30 @@ describe('LQ in the ✦ Write chat: the composer (k-0827)', () => {
   it('the full-screen studio (no kinds) stays MC whatever the chat says', () => {
     setup([]);
     expect(composer({ kinds: false })).not.toContain(EN.summary.en(EN.summaryAny.en, 'English'));
+  });
+  it('⚙ New questions (k-0876 step 4): Auto says so before the MC settings and writes the LQ rows too; MC pins MC', () => {
+    setup([]);
+    store().setSettings({ kind: undefined });
+    const auto = composer();
+    expect(auto).toContain(EN.summaryAuto.en('1 question · Same level · English'));
+    expect(auto).toContain(STUDIO.placeholder.en);
+    store().setSettings({ kind: 'mc' });
+    const mc = composer();
+    expect(mc).toContain('1 question · Same level · English');
+    expect(mc).not.toContain(EN.summaryAuto.en(''));
+    // The full-screen studio (no kinds): MC, no Auto.
+    store().setSettings({ kind: undefined });
+    expect(composer({ kinds: false })).not.toContain(EN.summaryAuto.en(''));
+  });
+
+  it('a New plan run as LQ writes them one after another, each its own reply; ⚙\'s pin is left as it was', async () => {
+    setup([PICK, DRAFT(), PICK, DRAFT()]);
+    store().setSettings({ kind: undefined });
+    await store().runPlanned({ kind: 'new', qtype: 'lq', count: 2 }, 'Gains from trade', { quiet: true });
+    expect(chat().longDrafts).toHaveLength(2);
+    // The words were above the plan card already: none of the runs repeats them.
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(0);
+    expect(chat().settings.kind).toBeUndefined();
   });
 });
 

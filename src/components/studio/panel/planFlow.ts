@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
+import { spentClient } from '@/ai/spent';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { useQuestionChat } from '@/components/questionChat/chatStore';
 import { useRewrite } from '@/components/rewrite/rewriteStore';
@@ -84,9 +85,9 @@ export function planTargets(plan: Plan): Target[] {
     case 'new':
       return plan.like ? [plan.like] : [];
     case 'change':
-    case 'explanation':
       return [plan.target];
     case 'rewrite':
+    case 'explanation':
     case 'wording':
     case 'answer':
       return plan.targets;
@@ -125,11 +126,23 @@ export function readContext(text: string, attached: Attached, chat: Chat = activ
     ...(selected && !chips.some((c) => sameTarget(c, selected)) ? { selected } : {}),
     focus: focusOf(chat, items),
     refs: chat.refs.filter((r) => r.who === 'you').length + (chat.longRefs ?? []).length,
-    ...(chat.settings.kind ? { kind: chat.settings.kind } : {}),
+    ...(kindOf(chat) ? { kind: kindOf(chat) } : {}),
     paper: recipe.paper === 'paper1' ? 'paper1' : 'other',
     cursorLq: cursorItem ? !cursorItem.mc : false,
     items,
   };
+}
+
+/**
+ * MC or LQ as the read leans before the words say (decision 4a): ⚙'s pin, else (Auto) the
+ * references' kind when they are all one kind. The words, a "like Q3" and Paper 1 still win in
+ * the reader; with neither, the section at the cursor decides (`cursorLq`).
+ */
+function kindOf(chat: Chat): 'mc' | 'lq' | undefined {
+  if (chat.settings.kind) return chat.settings.kind;
+  const mc = chat.refs.some((r) => r.who === 'you');
+  const lq = (chat.longRefs ?? []).length > 0;
+  return mc === lq ? undefined : lq ? 'lq' : 'mc';
 }
 
 function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
@@ -173,6 +186,9 @@ export function sendPlanned(text: string, attached: Attached): boolean {
     runPlan(plan, ctx.text, { quiet: true });
     return true;
   }
+  // Sure, but not something Go can run here (an LQ draft to change, a tool not offered): its card
+  // says so with the other readings. Reading it again would spend credits for the same answer.
+  if (rules.sure && rules.plan) return addPlanTurn(ctx, { plan: rules.plan, others: rules.others, by: 'rules', state: 'waiting' }) !== undefined;
   const turnId = addPlanTurn(ctx, { others: [], by: 'rules', state: 'reading' });
   if (!turnId) return false;
   void read(turnId, ctx);
@@ -236,9 +252,13 @@ async function read(turnId: string, ctx: ReadContext): Promise<void> {
       store.setPlan(turnId, { state: 'dropped' }, { error: resolved.error });
       return;
     }
-    const result: ReadResult = await hookup.reader.read(ctx, resolved.deps, controller.signal);
+    // What the read cost, from Mentor's receipts (k-0876 step 4): on the card under its words.
+    let spent = 0;
+    const counted = { ...resolved.deps, client: spentClient(resolved.deps.client, (credits) => (spent += credits)) };
+    const result: ReadResult = await hookup.reader.read(ctx, counted, controller.signal);
     if (controller.signal.aborted) return;
-    const patch: Partial<SavedPlan> = result.route === 'plan' ? { plan: result.plan, others: result.others, by: result.by, state: 'waiting' } : { others: result.choices, about: result.about, by: result.by, state: 'waiting' };
+    const paid = spent > 0 ? { readCredits: spent } : {};
+    const patch: Partial<SavedPlan> = result.route === 'plan' ? { plan: result.plan, others: result.others, by: result.by, state: 'waiting', ...paid } : { others: result.choices, about: result.about, by: result.by, state: 'waiting', ...paid };
     const current = activePaperChat().turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
     if (!current?.plan) return;
     const next = { ...current.plan, ...patch };
@@ -293,6 +313,17 @@ export function choosePlan(turnId: string, index: number): void {
   const next: SavedPlan = { ...p, state: 'chosen', chosenAt: index };
   usePaperChat.getState().setPlan(turnId, { state: 'chosen', chosenAt: index }, { said: saidFor(next) });
   runPlan(plan, p.text, { quiet: true });
+}
+
+/** A New plan's MC or LQ flipped on its card before Go (decision 4a); its words follow. */
+export function setPlanKind(turnId: string, qtype: 'mc' | 'lq'): void {
+  const turn = activePaperChat().turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
+  const p = turn?.plan;
+  if (!p?.plan || p.plan.kind !== 'new' || p.state !== 'waiting' || p.plan.qtype === qtype) return;
+  const { marks: _marks, ...rest } = p.plan;
+  const plan: Plan = qtype === 'lq' ? { ...p.plan, qtype } : { ...rest, qtype };
+  void _marks;
+  usePaperChat.getState().setPlan(turnId, { plan }, { said: saidFor({ ...p, plan }) });
 }
 
 /** "Something else… (type it)": the card is dropped and the box is the teacher's again. */

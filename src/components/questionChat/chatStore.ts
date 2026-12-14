@@ -14,6 +14,7 @@ import type { Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { isLongRef, type BriefRef } from '@/components/studio/longReference';
 import { notesClient } from '@/settings/grounding';
+import { spentClient } from '@/ai/spent';
 import { lookupCode } from '@/syllabus';
 import type { RewriteMode } from '@/rewrite/types';
 import {
@@ -87,6 +88,8 @@ export interface AiTurn {
   followed?: string[];
   /** Notes grounding (k-0806): how many of Mentor's note passages the reply was written with; absent = none. */
   grounded?: number;
+  /** What the reply actually cost (k-0876 step 4): credits from Mentor's receipts; absent on an own key. */
+  spent?: number;
 }
 
 export type ChatTurn = TeacherTurn | AiTurn;
@@ -456,12 +459,18 @@ export const useQuestionChat = create<Store>((set, get) => {
       return patchTurn(turnId, { status: 'error', error: resolved.error });
     }
     let result: ChatResult;
+    // What the reply cost, from Mentor's receipts (k-0876 step 4): on the turn as it ends.
+    let spent = 0;
+    const counted = spentClient(resolved.deps.client, (credits) => {
+      spent += credits;
+    });
+    const withSpent = <P extends Partial<AiTurn>>(patch: P): P => (spent > 0 ? { ...patch, spent } : patch);
     // Notes grounding (k-0806): only where the account may and "Use my notes" is on (k-0812); else the client is unchanged.
     const tally = groundingTally();
     const grounded = (keyPoint?: string) => {
       const line = keyPoint ? keyPointLine(keyPoint, question.paperSides[0] ?? 'en') : undefined;
       const search = chatGrounding(mode === 'modify' && question.rewrite ? 'modify' : 'draft', ask, question, keyPoint ? { code: keyPoint, line } : undefined);
-      return { ...resolved.deps, client: notesClient(resolved.deps.client, search, tally.seen) };
+      return { ...resolved.deps, client: notesClient(counted, search, tally.seen) };
     };
     try {
       if (ask.quick) {
@@ -480,16 +489,16 @@ export const useQuestionChat = create<Store>((set, get) => {
     } catch (error) {
       if (controller !== own) return;
       controller = null;
-      if (own.signal.aborted || (isAiError(error) && error.info.kind === 'cancelled')) return patchTurn(turnId, { status: 'stopped' });
-      return patchTurn(turnId, { status: 'error', error: isAiError(error) ? error.info : aiErrorInfo('badOutput', resolved.deps.preset.id) });
+      if (own.signal.aborted || (isAiError(error) && error.info.kind === 'cancelled')) return patchTurn(turnId, withSpent({ status: 'stopped' }));
+      return patchTurn(turnId, withSpent({ status: 'error', error: isAiError(error) ? error.info : aiErrorInfo('badOutput', resolved.deps.preset.id) }));
     }
     if (controller !== own) return;
     controller = null;
-    if (own.signal.aborted) return patchTurn(turnId, { status: 'stopped' });
+    if (own.signal.aborted) return patchTurn(turnId, withSpent({ status: 'stopped' }));
     // A new proposal takes the waiting one's place: only the newest is ever accepted.
     if (result.kind === 'proposal' && pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
     const passages = tally.passages();
-    patchTurn(turnId, { status: 'done', result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) });
+    patchTurn(turnId, withSpent({ status: 'done' as const, result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) }));
   }
 
   const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;

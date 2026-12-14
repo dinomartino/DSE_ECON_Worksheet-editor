@@ -89,9 +89,15 @@ export function Composer({
   const { count, level, language, marks, parts } = chat.settings;
   // k-0840: our LQ topic set in ⚙ (one this build knows); none = the AI picks it per request.
   const topic = topicOfCode(chat.settings.topic) ? chat.settings.topic : undefined;
+  // ⚙ New questions (k-0876 step 4, decision 4a): Auto (no pin) reads MC or LQ from the words, the
+  // section at the cursor and the references; MC or LQ pins it. Paper 1: MC only, no row.
+  const pin: ChatKind | undefined = kinds ? chat.settings.kind : 'mc';
+  const kind: ChatKind = pin === 'lq' ? 'lq' : 'mc';
   // One whole LQ (k-0827); a draft chip is about an MC draft, so the message goes as MC.
-  const kind: ChatKind = kinds && chat.settings.kind === 'lq' ? 'lq' : 'mc';
   const long = kind === 'lq' && !draft;
+  // The rows for MC, for LQ, or (Auto) both.
+  const mcRows = pin !== 'lq';
+  const lqRows = kinds && pin !== 'mc';
   const levelWord = level === 'harder' ? q.levelHarder : level === 'easier' ? q.levelEasier : m.levelSameLong;
   const langWord = language === 'en' ? q.langEn : language === 'zh' ? q.langZh : q.langBoth;
   const refsSent = mine.length + longRefs.length;
@@ -171,16 +177,27 @@ export function Composer({
       {kinds && (
         <>
           <span className="text-ink-muted">{l.type}</span>
-          <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-kind>
-            {(['mc', 'lq'] as ChatKind[]).map((k) => (
-              <button key={k} type="button" className={seg(kind === k)} aria-pressed={kind === k} onClick={() => onSettings({ kind: k })} data-chat-kind-option={k}>
-                {k === 'mc' ? l.typeMc : l.typeLq}
-              </button>
-            ))}
+          <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5" data-chat-kind={pin ?? 'auto'}>
+            {(['auto', 'mc', 'lq'] as const).map((k) => {
+              const on = (pin ?? 'auto') === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  className={seg(on)}
+                  aria-pressed={on}
+                  title={k === 'auto' ? l.typeAutoTitle : undefined}
+                  onClick={() => onSettings({ kind: k === 'auto' ? undefined : k })}
+                  data-chat-kind-option={k}
+                >
+                  {k === 'auto' ? l.typeAuto : k === 'mc' ? l.typeMc : l.typeLq}
+                </button>
+              );
+            })}
           </div>
         </>
       )}
-      {kind === 'lq' ? (
+      {lqRows && (
         <>
           {/* k-0840: one of our LQ topics, or the AI's pick (the default); named in the paper's language. */}
           <label htmlFor={topicId} className="text-ink-muted">
@@ -224,7 +241,8 @@ export function Composer({
             ))}
           </div>
         </>
-      ) : (
+      )}
+      {mcRows && (
         <>
           <span className="text-ink-muted">{q.count}</span>
           <div className="flex w-max gap-0.5 rounded-lg bg-surface-sunken p-0.5">
@@ -253,7 +271,7 @@ export function Composer({
         ))}
       </div>
       <span />
-      <span className="text-[11.5px] leading-snug text-ink-subtle">{kind === 'lq' ? l.lqNote : m.settingsNote}</span>
+      <span className="text-[11.5px] leading-snug text-ink-subtle">{kind === 'lq' ? l.lqNote : lqRows ? l.autoNote : m.settingsNote}</span>
     </div>
   );
 
@@ -282,7 +300,9 @@ export function Composer({
         title: m.settings,
         summary: long
           ? l.summary([...(topic ? [topicName(topic, sidesOf(language))] : []), marks ? l.summaryMarks(marks) : l.summaryAny, ...(parts ? [l.summaryParts(parts)] : [])].join(' · '), langWord)
-          : m.settingsSummary(count, levelWord, langWord),
+          : lqRows
+            ? l.summaryAuto(m.settingsSummary(count, levelWord, langWord))
+            : m.settingsSummary(count, levelWord, langWord),
         panel,
       }}
       job={planLine !== undefined ? null : long ? lqDraftJob(sides) : studioJob({ questions: count, sides })}

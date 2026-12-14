@@ -26,10 +26,12 @@ export const PLAN_MESSAGES = defineMessages({
   changeParts: { en: (q: string, parts: string) => `Change ${q}'s ${parts}`, zh: (q: string, parts: string) => `修改${q}的${parts}` },
   rewrite: { en: (qs: string) => `Rewrite ${qs}, one card each`, zh: (qs: string) => `改寫${qs}，每題一張卡` },
   rewordMany: { en: (qs: string) => `Reword ${qs}, one card each`, zh: (qs: string) => `把${qs}換個說法，每題一張卡` },
-  explanation: { en: (q: string) => `Write a new explanation for ${q}`, zh: (q: string) => `為${q}重寫解釋` },
+  explanation: { en: (qs: string, n: number) => (n === 1 ? `Write a new explanation for ${qs}` : `Write new explanations for ${qs}`), zh: (qs: string, n: number) => (n === 1 ? `為${qs}重寫解釋` : `分別為${qs}重寫解釋`) },
   wording: { en: (qs: string) => `Improve the wording of ${qs}`, zh: (qs: string) => `改善${qs}的字眼` },
   answer: { en: (qs: string) => `Answer about ${qs}; nothing changes`, zh: (qs: string) => `解答有關${qs}的問題，不作修改` },
   answerNone: { en: 'Answer your question; nothing changes', zh: '解答你的問題，不作修改' },
+  /** The answer's words when none came back (it is kept in the chat as said). */
+  noAnswer: { en: 'No answer came back. Try again, or ask it another way.', zh: '未能取得回答。請再試，或換個問法。' },
 
   // The parts a change touches, as words.
   partStem: { en: 'stem', zh: '題幹' },
@@ -54,6 +56,13 @@ export const PLAN_MESSAGES = defineMessages({
   wentWhat: { en: (what: string) => `Done: ${what}`, zh: (what: string) => `已進行：${what}` },
   droppedWhat: { en: (what: string) => `Not done: ${what}`, zh: (what: string) => `沒有進行：${what}` },
   notYet: { en: 'The chat can’t do this one yet.', zh: '對話暫時未能做到這一項。' },
+  notYetOneExplanation: { en: 'New explanation takes one question of the paper at a time: ask for each one.', zh: '重寫解釋每次只可處理試卷上的一條題目：請逐條提出。' },
+  notYetLongDraft: { en: 'Add this LQ to the paper first; then the chat can change it.', zh: '請先把這條 LQ 加入試卷，對話才可以修改它。' },
+  // A plan's details (DESIGN § 4): notes, MC or LQ, LQs one after another.
+  withNotes: { en: 'with your notes', zh: '參考你的筆記' },
+  kindTitle: { en: 'Write MC or LQ (⚙ New questions: Auto decides from your words, the section at the cursor and your references)', zh: '擬寫 MC 或 LQ（⚙ 新題目：自動，按你的字眼、游標所在部分及參考題決定）' },
+  lqOneByOne: { en: 'one after another', zh: '逐條擬寫' },
+  lqAtMost: { en: (n: number) => `at most ${n} at a time`, zh: (n: number) => `每次最多 ${n} 條` },
   tryAgain: { en: 'Try again', zh: '再試一次' },
   stopReading: { en: 'Stop', zh: '停止' },
   switched: { en: (what: string) => `You chose: ${what}`, zh: (what: string) => `你選了：${what}` },

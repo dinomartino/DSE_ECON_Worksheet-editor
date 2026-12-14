@@ -469,6 +469,23 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
   });
 });
 
+describe('what a reply cost (k-0876 step 4)', () => {
+  it('each call\'s charge from Mentor\'s receipt is on the reply and under it; an own key shows nothing', async () => {
+    const { full } = setup([]);
+    const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+    const client = scriptedClient([() => ({ text: MODIFY, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, charged: 6.25 })]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    openQuestionChat(full.id, 'modify');
+    await say('Make it harder');
+    expect(lastAi()).toMatchObject({ status: 'done', spent: 6.25 });
+    expect(renderPane()).toContain('Used 6.3 credits');
+    const own = scriptedClient([MODIFY]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client: own, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    await say('Make it easier');
+    expect(lastAi().spent).toBeUndefined();
+  });
+});
+
 describe('notes grounding (k-0806)', () => {
   const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
   function grounded(text: string, receipt?: { status: 'used' | 'off'; passages: number }) {

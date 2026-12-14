@@ -4,17 +4,21 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { CHAT_COUNTS } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
-import { closeTargets, setChatKind, usePaperChat } from '../panel/paperChat';
-import { runQuickVerb } from '../panel/quickVerbs';
+import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
+import { quickVerbOffered, runQuickVerb } from '../panel/quickVerbs';
+import { answerAbout } from './answer';
+import { PLAN_MESSAGES } from './plan.messages';
 import type { ChangeHow, Plan, Target } from './types';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
 
 const isQuestion = (t: Target): t is Extract<Target, { kind: 'question' }> => t.kind === 'question';
 const isDraft = (t: Target): t is Extract<Target, { kind: 'draft' }> => t.kind === 'draft';
 
 /**
- * Whether Go can run this plan in this build. Not yet (step 4): an answer about the paper's own
- * questions, a change to a long-question draft (its engine writes new ones only), Improve wording
- * of drafts.
+ * Whether Go can run this plan in this build. Not yet: a change to a long-question draft (its
+ * engine writes new ones only; added to the paper, it is a question the chat can change), and a
+ * plan that mixes the paper's questions with drafts where one engine can't take both.
  */
 export function runnable(plan: Plan): boolean {
   switch (plan.kind) {
@@ -25,11 +29,14 @@ export function runnable(plan: Plan): boolean {
     case 'rewrite':
       return plan.targets.length > 0 && (plan.targets.every(isQuestion) || plan.targets.every(isDraft));
     case 'explanation':
-      return plan.target.kind !== 'longDraft';
+      // MC only (`write.explanation`), all on the paper or all drafts (each a new version).
+      if (plan.targets.every(isDraft)) return plan.targets.length > 0;
+      return plan.targets.every(isQuestion) && quickVerbOffered('write.explanation', plan.targets.map((t) => t.questionId));
     case 'wording':
-      return plan.targets.some(isQuestion);
+      if (plan.targets.every(isDraft)) return plan.targets.length > 0;
+      return plan.targets.every(isQuestion) && quickVerbOffered('check.wording', plan.targets.map((t) => t.questionId));
     case 'answer':
-      return plan.targets.some(isDraft);
+      return plan.targets.some((t) => t.kind !== 'longDraft');
   }
 }
 
@@ -52,14 +59,15 @@ export function runsInOpenThread(plan: Plan): boolean {
  * can decide"; their feature tags unchanged). `quiet`: the teacher's words are already in the
  * chat above the plan card, so a paper-chat run adds only its reply.
  *
- * - New: the paper chat writes them (MC, or one LQ); "like Q3" adds Q3 as a reference first, as
+ * - New: the paper chat writes them (MC, or LQs one after another); "like Q3" adds Q3 as a reference first, as
  *   ＋ Reference → This paper does; "like Q16 (draft)" is one more like that draft.
  * - Change: a paper question in the question chat (Draft when it is empty, else Modify); an MC
  *   draft in the paper chat (its new version).
  * - Rewrite: paper questions in the rewrite engine (Reword, or the words as the new focus); MC
  *   drafts in the paper chat, one new version each.
- * - New explanation / Improve wording: their ✦ AI tool on the paper questions.
- * - Answer: about a draft, in the paper chat (the paper's own questions: step 4).
+ * - New explanation / Improve wording: their ✦ AI tool on the paper questions; a draft's new
+ *   version with its explanation (or language) changed as the words say.
+ * - Answer: a short reply in the paper chat, nothing changed (`answer.ts`).
  */
 export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}): void {
   if (!runnable(plan)) return;
@@ -67,14 +75,14 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
   const quiet = { quiet: opts.quiet === true };
   switch (plan.kind) {
     case 'new': {
-      // New questions are the paper chat's: what is open goes into its timeline first.
+      // New questions are the paper chat's: what is open goes into its timeline first. The plan's
+      // MC or LQ runs as read (Auto, or flipped on the card); ⚙'s pin stays as the teacher left it.
       closeTargets();
-      setChatKind(plan.qtype);
       const count = CHAT_COUNTS.find((c) => c === plan.count);
       if (plan.qtype === 'mc' && count) paper.setSettings({ count });
-      if (plan.like && isDraft(plan.like)) return void paper.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [] }, text, quiet);
+      if (plan.like && isDraft(plan.like) && plan.qtype === 'mc') return void paper.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [] }, text, quiet);
       if (plan.like && isQuestion(plan.like)) addPaperReference(plan.like.questionId, plan.qtype);
-      return void paper.runPlanned({ kind: 'new' }, text, quiet);
+      return void paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count }, text, quiet);
     }
     case 'change': {
       const t = plan.target;
@@ -101,20 +109,23 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       rewrite.setMode('focus');
       return rewrite.run();
     }
-    case 'explanation': {
-      const t = plan.target;
-      if (isQuestion(t)) return runQuickVerb('write.explanation', [t.questionId]);
-      if (!isDraft(t)) return;
-      closeTargets();
-      return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: 'change', parts: ['explanation'] }, text, quiet);
+    case 'explanation':
+    case 'wording': {
+      // The paper's questions: their ✦ AI tool, as the quick buttons run it. Drafts: a new version
+      // each, the explanation (or the language) changed as the words say.
+      const drafts = plan.targets.filter(isDraft);
+      if (drafts.length) {
+        closeTargets();
+        return void paper.runPlanned({ kind: 'change', draftIds: drafts.map((t) => t.draftId), how: 'change', parts: [plan.kind === 'explanation' ? 'explanation' : 'language'] }, text, quiet);
+      }
+      return runQuickVerb(plan.kind === 'explanation' ? 'write.explanation' : 'check.wording', plan.targets.filter(isQuestion).map((t) => t.questionId));
     }
-    case 'wording':
-      return runQuickVerb('check.wording', plan.targets.filter(isQuestion).map((t) => t.questionId));
     case 'answer': {
-      const draft = plan.targets.find(isDraft);
-      if (!draft) return;
+      const read = answerAbout(plan.targets, activePaperChat());
+      if (!read) return;
       closeTargets();
-      return void paper.send(text, draft.draftId, quiet);
+      const none = resolveMessages(PLAN_MESSAGES, uiLanguage()).noAnswer;
+      return void paper.runPlanned({ kind: 'answer', about: read.about, target: read.target, none }, text, quiet);
     }
   }
 }
