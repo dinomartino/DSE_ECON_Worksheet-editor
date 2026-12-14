@@ -41,9 +41,8 @@ import { nowOf, type Now } from './nowLine';
 import { useWritePanel } from './writePanelState';
 import { chatQuestionNow, nextMode, paneSessionFor, pendingTurn, useQuestionChat, type ChatSession } from '@/components/questionChat/chatStore';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
-import { QuestionComposer } from './QuestionComposer';
+import { AttachedQuestion, AttachedQuestions } from './AttachedComposer';
 import { QuestionThread } from './QuestionThread';
-import { RewriteComposer } from './RewriteComposer';
 import { RewriteThread } from './RewriteThread';
 import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 
@@ -54,10 +53,12 @@ import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
  * after it), each with Accept / Reject. Accept puts it into the paper there, one ⌘Z to take it
  * back out. An empty chat opens on the paper's topics, offering the first one with no question.
  *
- * One chat for every AI writing tool (k-0827): the composer's first chip says what the AI works
- * on. ＋ New (MC or LQ in ⚙) writes new questions; a question (Draft / Modify this question from
- * any door, step 3) is drafted into or changed in place; several (Rewrite selected questions,
- * step 4) get one card each and Accept all. Their turns sit in the same timeline after the paper
+ * One chat for every AI writing tool (k-0827), with one composer (k-0876 step 2,
+ * `chat/ComposerFrame.tsx`): a door attaches its question(s) as a chip; until the chat reads every
+ * request first (step 3) what is attached still decides what Send does. Nothing attached (＋ New,
+ * MC or LQ in ⚙) writes new questions; one question (Draft / Modify this question from any door)
+ * is drafted into or changed in place; several (Rewrite selected questions) get one card each
+ * and Accept all. Their turns sit in the same timeline after the paper
  * chat's turns as they were when they opened, and the chip's ✕ gives it back to ＋ New.
  */
 export function WritePanel() {
@@ -272,9 +273,9 @@ export function WritePanel() {
         )}
       </div>
       {rewriteOn && rewriteState.phase !== 'idle' ? (
-        <RewriteComposer ids={rewriteState.ids} />
+        <AttachedQuestions ids={rewriteState.ids} />
       ) : question ? (
-        <QuestionComposer session={question} selectedId={selectedId} onAddReference={() => setPicker(true)} />
+        <AttachedQuestion session={question} selectedId={selectedId} onAddReference={() => setPicker(true)} />
       ) : (
       <Composer
         chat={mine}

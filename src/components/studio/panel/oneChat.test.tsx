@@ -262,3 +262,59 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(html).not.toContain('data-rewrite-accept');
   });
 });
+
+describe('one composer for every door (k-0876 step 2)', () => {
+  /** The parts of the one frame, once each: what a composer must show whatever is attached. */
+  const frame = (html: string) => ({
+    composers: html.split('data-chat-composer').length - 1,
+    box: html.split('data-chat-input').length - 1,
+    send: html.split('data-chat-send').length - 1,
+    credits: html.split('data-chat-ai-status').length - 1,
+  });
+  const one = { composers: 1, box: 1, send: 1, credits: 1 };
+  const chipOf = (html: string) => html.match(/<span[^>]*data-chat-target[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? '';
+
+  it('nothing attached, one question, or several: the same frame, and a door only attaches what it opened on', () => {
+    const { ws, full, empty } = setup([]);
+    expect(frame(panel())).toEqual(one);
+
+    // Modify this question: the chip says the question is attached, not what will be done to it.
+    openQuestionChat(full.id, 'modify');
+    let html = panel();
+    expect(frame(html)).toEqual(one);
+    expect(chipOf(html)).toContain(W.attached.en('Question 1'));
+    expect(html).toContain('data-target-mode="modify"');
+    // What it offers sits above the box with the composer's other suggestions.
+    expect(html).toMatch(/data-quick-actions[\s\S]*data-quick="reword"[\s\S]*data-chat-input/);
+
+    // Draft this question: the same chip, ⚙ and ＋ Reference for its settings, no suggestions.
+    useQuestionChat.getState().close();
+    openQuestionChat(empty.id, 'draft');
+    html = panel();
+    expect(frame(html)).toEqual(one);
+    expect(chipOf(html)).toContain(W.attached.en('Question 2'));
+    expect(html).toContain('data-draft-add-ref');
+    expect(html).toContain('data-chat-settings');
+    expect(html).not.toContain('data-quick-actions');
+
+    // Rewrite selected questions: each one a chip after "Attached:", one ✕ for all of them.
+    useQuestionChat.getState().close();
+    const second: McqQuestion = { ...full, id: `${full.id}-2` };
+    useWorksheetStore.getState().replaceWorksheet({ ...ws, questions: [full, second, empty] });
+    openRewrite([full.id, second.id]);
+    html = panel();
+    expect(frame(html)).toEqual(one);
+    expect(html).toContain(W.attachedMany.en);
+    expect(html).toContain(`data-rewrite-chip="${full.id}"`);
+    expect(html).toContain(`data-rewrite-chip="${second.id}"`);
+    expect(html.split('data-rewrite-close').length - 1).toBe(1);
+    useRewrite.getState().close();
+  });
+
+  it('中文: the attached chip in the interface language', () => {
+    const zh = resolveMessages(W, 'zh-HK');
+    expect(zh.attached('第 3 題')).toBe('已附上第 3 題');
+    expect(zh.attachedMany).toBe('已附上：');
+    expect(zh.detach('第 3 題')).toContain('移除第 3 題');
+  });
+});

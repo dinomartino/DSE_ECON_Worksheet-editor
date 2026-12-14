@@ -21,7 +21,7 @@ import { REWRITE_MESSAGES } from './messages';
  * Undo), Try again and Keep original. Nothing is written without Accept.
  *
  * Since k-0827 step 4 it runs in the ✦ Write chat, not a dialog: the questions are the
- * composer's target (`studio/panel/RewriteComposer.tsx`), each run a thread in the timeline
+ * composer's attached chip (`studio/panel/AttachedComposer.tsx`), each run a thread in the timeline
  * (`studio/panel/RewriteThread.tsx`) at its `anchor`; a run replaced by the next request or
  * closed stays there (`past`, in memory only, without buttons). One target at a time: opening a
  * question's Draft / Modify ends this, and opening this ends that.

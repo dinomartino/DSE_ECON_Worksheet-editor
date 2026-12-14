@@ -78,6 +78,9 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   settingsSummary: { en: (count: number, level: string, language: string) => `${count === 1 ? '1 question' : `${count} questions`} · ${level} · ${language}`, zh: (count: number, level: string, language: string) => `${count} 題 · ${level} · ${language}` },
   levelSameLong: { en: 'Same level', zh: '相同程度' },
   settingsNote: { en: 'None of this is required: you can also say it (“make 5, in Chinese”).', zh: '以上都不是必須的：你也可以直接說（「擬 5 題，用中文」）。' },
+  // A suggestion's cost beside its words (k-0876 step 2): "Reword ~7".
+  suggestionCost: { en: (credits: string) => `~${credits}`, zh: (credits: string) => `約 ${credits}` },
+  suggestionsLabel: { en: 'Suggestions', zh: '建議' },
   send: { en: 'Send', zh: '傳送' },
   stop: { en: 'Stop', zh: '停止' },
   likeThis: { en: (n: number) => `Write ${n} like this.`, zh: (n: number) => `仿照這題擬 ${n} 題。` },

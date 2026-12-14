@@ -86,4 +86,9 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
     zh: (n: number, accepted: number) => `改寫了 ${n} 條題目：接受了 ${accepted} 條`,
   },
   changedMeta: { en: (n: number) => `${n} question${n === 1 ? '' : 's'} changed`, zh: (n: number) => `改了 ${n} 條題目` },
+  // The one composer (k-0876 step 2): what a door attached, as context.
+  attached: { en: (where: string) => `${where} attached`, zh: (where: string) => `已附上${where}` },
+  detach: { en: (where: string) => `Take ${where} away: the chat writes new questions again`, zh: (where: string) => `移除${where}：對話回到擬寫新題目` },
+  attachedMany: { en: 'Attached:', zh: '已附上：' },
+  detachMany: { en: 'Take these questions away: the chat writes new questions again', zh: '移除這些題目：對話回到擬寫新題目' },
 });
