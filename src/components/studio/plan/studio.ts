@@ -134,8 +134,10 @@ export function createStudioPlans(store: Store): StudioPlans {
       case 'new': {
         const count = CHAT_COUNTS.find((c) => c === plan.count);
         if (count) s.setSettings({ count });
-        if (plan.like && isDraft(plan.like)) return void s.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [] }, text, quiet);
-        return void s.runPlanned({ kind: 'new', qtype: 'mc', count: plan.count }, text, quiet);
+        // The level the words asked for ("for my weaker students", k-0908), this request only.
+        const level = plan.level === 'easier' || plan.level === 'harder' ? { level: plan.level } : {};
+        if (plan.like && isDraft(plan.like)) return void s.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [], ...level }, text, quiet);
+        return void s.runPlanned({ kind: 'new', qtype: 'mc', count: plan.count, ...level }, text, quiet);
       }
       case 'change':
         if (isDraft(plan.target)) void s.runPlanned({ kind: 'change', draftIds: [plan.target.draftId], how: plan.how, parts: plan.parts }, text, quiet);

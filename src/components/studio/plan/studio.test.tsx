@@ -170,6 +170,16 @@ describe('the studio reads first (k-0905)', () => {
     expect(s.chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
   });
 
+  it('"for my weaker students": the studio writes that request easier, ⚙ left as set (k-0908)', async () => {
+    const s = setup();
+    const ctx = s.plans.readContext('write 2 MC on price elasticity for my weaker students', undefined)!;
+    expect(reader.rules(ctx).plan).toMatchObject({ kind: 'new', qtype: 'mc', level: 'easier' });
+    expect(s.plans.send('write 2 MC on price elasticity for my weaker students', undefined)).toBe(true);
+    await idle(s);
+    expect(s.calls.writes.map((w) => w.level)).toEqual(['easier']);
+    expect(s.chat().settings.level).toBe('same');
+  });
+
   it('a newer message drops the waiting card; Stop drops the reading one; Not that runs the other reading', async () => {
     const s = setup();
     await withDrafts(s);
