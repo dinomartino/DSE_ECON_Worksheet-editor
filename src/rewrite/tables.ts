@@ -52,8 +52,10 @@ const size = (t: TableBlock) => ({ rows: t.rows.length, columns: columnCountOf(t
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
 /** Why these ops cannot be written to the table, or null when they can. Pure: the table is not changed. */
-export function checkTableOps(table: TableBlock, view: TableView, ops: readonly TableOp[], sides: readonly Side[]): string | null {
+export function checkTableOps(table: TableBlock, view: TableView, ops: readonly TableOp[], paperSides: readonly Side[]): string | null {
   if (!ops.length) return null;
+  // A new cell speaks the languages this table is written in (a figure beside it may carry more).
+  const sides = paperSides.filter((side) => table.rows.some((row) => row.cells.some((cell) => !isRichTextEmpty(cell.text[side]))));
   if (ops.length > MAX_TABLE_OPS) return `${view.key}: more than ${MAX_TABLE_OPS} changes`;
   if (view.merged) return `${view.key}: has merged cells, so rows and columns stay`;
   let rows = table.rows.length;

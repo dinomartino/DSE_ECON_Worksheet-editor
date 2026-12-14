@@ -28,6 +28,10 @@ a version heading is edited afterwards.
   explanation that quoted it), or to add or remove a row or column, and the table changes with the rest of the question:
   you see each cell before and after, and one Accept (and one Undo) writes it all.
   <!-- zh: **AI 現在可以修改表格。** 請「修改此題」更改表格儲存格內的數字或文字（以及引用該數字的答案或解說），或增減一行、一欄，表格會連同題目其餘部分一併更改：你可看到每個儲存格更改前後的內容，按一次接受（及一次還原）即可全部寫入。 -->
+- **The AI can now change a diagram too.** Ask Modify this question to rename a curve or an axis, move or redraw a curve
+  ("demand falls"), draw the shift to a second curve, add or remove a curve, change an axis scale, or change the numbers of a pie
+  or bar chart. Each change is listed before you accept it, and one Accept (and one Undo) writes it with the rest.
+  <!-- zh: **AI 現在也可以修改圖表。** 請「修改此題」重新命名曲線或坐標軸、移動或重繪曲線（例如「需求下降」）、畫出移至第二條曲線的平移、加入或刪除曲線、更改坐標軸刻度，或更改圓餅圖及棒型圖的數字。每項更改在接受前都會列出，按一次接受（及一次還原）即可連同其餘更改一併寫入。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the

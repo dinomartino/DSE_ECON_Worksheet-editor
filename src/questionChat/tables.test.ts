@@ -116,6 +116,17 @@ describe('a table in Modify', () => {
     expect(client.requests).toHaveLength(2);
   });
 
+  it('a new row speaks the languages the table is written in, not the paper\'s other ones', async () => {
+    const t = table(DATA);
+    t.rows[0].cells[0].text = { en: [{ text: 'Year' }], zh: [{ text: '年份' }] };
+    const both = setup(t);
+    expect(both.cq.sides).toEqual(['en', 'zh']);
+    // The table is English only: a new row in English is whole, whatever else the paper says.
+    const cells = [{ en: '2025', zh: '' }, { en: '14', zh: '' }, { en: '80', zh: '' }];
+    expect(await run(both.cq, [reply({ tables: [{ id: 'T1', ops: [{ op: 'addRow', at: 3, cells }] }] })])).toEqual({ kind: 'failed' });
+    expect(((await run(setup().cq, [reply({ tables: [{ id: 'T1', ops: [{ op: 'addRow', at: 3, cells }] }] })])) as { kind: string }).kind).toBe('proposal');
+  });
+
   it('rejects an unknown table, and a reshape of a table with merged cells', async () => {
     expect(await run(setup().cq, [reply({ tables: [{ id: 'T7', ops: [{ op: 'removeRow', at: 0, cells: [] }] }] })])).toEqual({ kind: 'failed' });
     const t = table(DATA);

@@ -1,4 +1,4 @@
-import { findTableBlock } from '@/model/edits';
+import { findDiagramBlock, findTableBlock } from '@/model/edits';
 import { computeNumbering } from '@/model/numbering';
 import { isBiTextEmpty, isRichTextEmpty, plain } from '@/model/text';
 import type { Side, SlotKind, TextSlot } from '@/model/textSlots';
@@ -6,6 +6,7 @@ import { collectTexts } from '@/model/textWalk';
 import type { ContentBlock, Question, Worksheet } from '@/model/types';
 import { slotInScope } from '@/translate/plan';
 import type { TranslateScope } from '@/translate/types';
+import { diagramViewOf } from './diagrams';
 import { tableViewOf } from './tables';
 import type { RewriteField, RewriteKeyLine, RewriteQuestion } from './types';
 
@@ -91,6 +92,16 @@ export interface CollectOptions {
   figureFields?: boolean;
 }
 
+/** The figures a question holds with words in them, in the order its slots reach them (G1, G2 …). */
+export function diagramKeysOf(slots: readonly TextSlot[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const slot of slots) {
+    const id = slot.diagramPath !== undefined && !slot.unprinted ? slot.blockIds.at(-1) : undefined;
+    if (id && !keys.has(id)) keys.set(id, `G${keys.size + 1}`);
+  }
+  return keys;
+}
+
 /** The tables a question holds, in the order its slots reach them (T1, T2 …). */
 export function tableKeysOf(slots: readonly TextSlot[]): Map<string, string> {
   const keys = new Map<string, string>();
@@ -128,7 +139,18 @@ export function rewriteQuestions(
     let statements = 0;
     let keys = 0;
     const tables = opts.figureFields ? tableKeysOf(own) : new Map<string, string>();
+    const figures = opts.figureFields ? diagramKeysOf(own) : new Map<string, string>();
+    const figureTexts = new Map<string, number>();
     for (const slot of own) {
+      const figureId = opts.figureFields && slot.diagramPath !== undefined && !slot.unprinted ? slot.blockIds.at(-1) : undefined;
+      if (figureId && figures.has(figureId) && !isBiTextEmpty(slot.text)) {
+        const g = figures.get(figureId)!;
+        const n = (figureTexts.get(g) ?? 0) + 1;
+        figureTexts.set(g, n);
+        const shown = (plain(slot.text.en) || plain(slot.text.zh)).replace(/\s+/g, ' ').trim().slice(0, 28);
+        fields.push({ key: `${g}t${n}`, kind: 'diagram', slotKind: slot.kind, label: `${g} · ${shown}`, path: slot.path, ...(slot.target ? { target: slot.target } : {}), text: slot.text });
+        continue;
+      }
       if (opts.figureFields && slot.target?.kind === 'tableCell' && !slot.unprinted && !isBiTextEmpty(slot.text)) {
         const table = findTableBlock(ws, slot.target.blockId);
         const cellId = slot.target.cellId;
@@ -179,6 +201,7 @@ export function rewriteQuestions(
       sides: [...sides],
       ...(question.type === 'mcq' ? { answer: LETTERS[question.answerIndex] ?? '' } : {}),
       table,
+      ...(opts.figureFields && figures.size ? { diagrams: [...figures].flatMap(([blockId, key]) => { const view = diagramViewOf(findDiagramBlock(ws, blockId), key); return view ? [view] : []; }) } : {}),
       ...(opts.figureFields && tables.size ? { tables: [...tables].flatMap(([blockId, key]) => { const view = tableViewOf(findTableBlock(ws, blockId), key); return view ? [view] : []; }) } : {}),
       key: opts.keyFields ? [] : keyLines(own),
     });

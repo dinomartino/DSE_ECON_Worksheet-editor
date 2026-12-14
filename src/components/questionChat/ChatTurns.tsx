@@ -363,6 +363,8 @@ function fieldLabel(field: Pick<RewriteField, 'kind' | 'label' | 'slotKind'>, m:
       return m.statement(field.label);
     case 'part':
       return field.label ? m.part(field.label) : m.stem;
+    case 'diagram':
+      return field.label.replace(/^G(\d+) · (.*)$/, (_all, g: string, what: string) => m.figureText(g, what));
     case 'cell':
       return field.label.replace(/^T(\d+) · (\d+), (\d+)$/, (_all, t: string, r: string, c: string) => m.cell(t, r, c));
     case 'key': {
@@ -427,6 +429,20 @@ function ChangeList({ proposal, fields, sides, m }: { proposal: ModifyProposal; 
         {(proposal.tables ?? []).map((t) => (
           <li key={t.key} className="text-[13px] font-medium text-ink" data-table-change={t.key}>
             {m.tableReshaped(t.key.replace('T', ''), `${t.before.rows} × ${t.before.columns}`, `${t.after.rows} × ${t.after.columns}`)}
+          </li>
+        ))}
+        {(proposal.diagrams ?? []).map((g) => (
+          <li key={g.key} className="space-y-0.5 text-[13px] text-ink" data-diagram-change={g.key}>
+            {g.lines.map((line, i) => (
+              <p key={i} lang={sides[0] === 'zh' ? 'zh-HK' : 'en'} className="font-medium">
+                {m.figureOp(g.key.replace('G', ''), sides[0] === 'zh' ? line.zh : line.en)}
+              </p>
+            ))}
+            {g.looks.map((look) => (
+              <p key={look} className="text-[12px] text-ink-subtle">
+                {look}
+              </p>
+            ))}
           </li>
         ))}
       </ol>

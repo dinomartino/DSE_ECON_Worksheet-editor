@@ -148,6 +148,8 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   cell: { en: (table: string, row: string, column: string) => `Table ${table}, row ${row}, column ${column}`, zh: (table: string, row: string, column: string) => `表 ${table}，第 ${row} 行第 ${column} 欄` },
   marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
   answerKey: { en: (letter: string) => `Answer: ${letter}`, zh: (letter: string) => `答案：${letter}` },
+  figureText: { en: (figure: string, what: string) => `Figure ${figure}: ${what}`, zh: (figure: string, what: string) => `圖 ${figure}：${what}` },
+  figureOp: { en: (figure: string, what: string) => `Figure ${figure}: ${what}`, zh: (figure: string, what: string) => `圖 ${figure}：${what}` },
   tableReshaped: { en: (table: string, from: string, to: string) => `Table ${table}: ${from} rows × columns → ${to}`, zh: (table: string, from: string, to: string) => `表 ${table}：${from}（行 × 欄）→ ${to}` },
   answerMoves: { en: (from: string, to: string) => `Answer: ${from} → ${to}`, zh: (from: string, to: string) => `答案：${from} → ${to}` },
   explanation: { en: 'Explanation', zh: '解說' },

@@ -6,7 +6,8 @@ import type { ContentBlock, McqOption, McqQuestion, Question, QuestionPart, Stru
 import { applyPolishEdits } from '@/polish/apply';
 import { applyMarks } from '@/rewrite/marks';
 import { applyTableOps, tableBaseline } from '@/rewrite/tables';
-import { findTableBlock, replaceBlockById } from '@/model/edits';
+import { findDiagramBlock, findTableBlock, replaceBlockById } from '@/model/edits';
+import { applyDiagramOps, diagramBaseline, diagramViewOf } from '@/rewrite/diagrams';
 import { baselineOf, isFigure } from './context';
 import type { DraftProposal, ModifyProposal } from './types';
 
@@ -101,6 +102,8 @@ export function applyModify(ws: Worksheet, proposal: ModifyProposal): ApplyResul
   // A table is reshaped only while it is as it was read; its cell words are guarded one by one below.
   const reshaped = (proposal.tables ?? []).map((change) => ({ change, table: findTableBlock(ws, change.blockId) }));
   if (reshaped.some(({ change, table }) => !table || tableBaseline(table) !== change.baseline)) return { worksheet: ws, applied: false };
+  const figures = (proposal.diagrams ?? []).map((change) => ({ change, block: findDiagramBlock(ws, change.blockId) }));
+  if (figures.some(({ change, block }) => !block || diagramBaseline(block) !== change.baseline)) return { worksheet: ws, applied: false };
   const texts = applyPolishEdits(ws, proposal.changes);
   if (texts.applied !== proposal.changes.length) return { worksheet: ws, applied: false };
   const marks = applyMarks(texts.worksheet, proposal.questionId, proposal.marks);
@@ -111,7 +114,13 @@ export function applyModify(ws: Worksheet, proposal: ModifyProposal): ApplyResul
     if (!now) return { worksheet: ws, applied: false };
     shapedWs = replaceBlockById(shapedWs, change.blockId, applyTableOps(now, change.ops));
   }
-  const edits = { worksheet: shapedWs, applied: texts.applied + marks.applied + reshaped.length };
+  for (const { change } of figures) {
+    const now = findDiagramBlock(shapedWs, change.blockId);
+    const view = diagramViewOf(findDiagramBlock(ws, change.blockId), '');
+    if (!now || !view) return { worksheet: ws, applied: false };
+    shapedWs = replaceBlockById(shapedWs, change.blockId, { ...now, diagram: applyDiagramOps(view, now.diagram, change.ops) });
+  }
+  const edits = { worksheet: shapedWs, applied: texts.applied + marks.applied + reshaped.length + figures.length };
   if (!proposal.answer) return { worksheet: edits.worksheet, applied: edits.applied > 0 };
   if (q.type !== 'mcq') return { worksheet: ws, applied: false };
   const from = LETTERS.indexOf(proposal.answer.from);

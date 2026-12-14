@@ -4,6 +4,7 @@ import type { Glossary } from '@/glossary/types';
 import type { DraftSize } from '@/lqDraft/size';
 import type { Side } from '@/model/textSlots';
 import type { MarkChange } from '@/rewrite/marks';
+import type { DiagramChange } from '@/rewrite/diagrams';
 import type { TableChange } from '@/rewrite/tables';
 import type { RewriteChange, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
 
@@ -61,6 +62,8 @@ export interface ModifyProposal {
   marks: MarkChange[];
   /** Rows and columns added or removed (k-0887); a table's cell words are in `changes`. Absent = none. */
   tables?: TableChange[];
+  /** Figures moved, reshaped, added to or removed from (k-0887); a figure's words are in `changes`. Absent = none. */
+  diagrams?: DiagramChange[];
   summary: { en: string; zh: string };
   warnings: RewriteWarning[];
   termFixes: Array<{ from: string; to: string }>;

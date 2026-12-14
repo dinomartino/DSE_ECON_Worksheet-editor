@@ -2,6 +2,7 @@ import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side, SlotKind, TextPath } from '@/model/textSlots';
 import type { BiText, Question, TableBlock } from '@/model/types';
+import type { DiagramView } from './diagrams';
 import type { EditTarget } from '@/render/ir';
 
 /**
@@ -16,11 +17,12 @@ export type RewriteMode = 'focus' | 'reword';
 /** `key`: a teacher-only text (answer, explanation, marking point), editable only when the
  *  collector is asked for it (`keyFields`, Modify this question, u-x2xl); Rewrite question sends
  *  them as read-only `key` lines instead. */
-export type RewriteFieldKind = 'stem' | 'part' | 'statement' | 'option' | 'key' | 'cell';
+export type RewriteFieldKind = 'stem' | 'part' | 'statement' | 'option' | 'key' | 'cell' | 'diagram';
 
 /**
  * `cell` (k-0887): the text of one table cell, only when the collector is asked for `figureFields`
- * (Modify this question). Its key is "T<table>r<row>c<column>", each counted from 1.
+ * (Modify this question). Its key is "T<table>r<row>c<column>", each counted from 1. `diagram`: a text
+ * printed in a figure (curve name, axis title, point name, a pie slice or bar's name), key "G<figure>t<n>".
  */
 
 /** One printed text the AI may rewrite: a paragraph of the stem or a part, a statement, an option. */
@@ -71,6 +73,8 @@ export interface RewriteQuestion {
   answer?: string;
   /** Modify (k-0887): each table the AI may add or remove rows and columns of, by key "T1" … */
   tables?: TableView[];
+  /** Modify (k-0887): each figure of the question the AI may change, by key "G1" … */
+  diagrams?: DiagramView[];
   /** Read-only context: a table in the question, cells split by " | ". */
   table: Partial<Record<Side, string[]>>;
   /** The answer, marking scheme and explanation, read-only. Empty when the teacher wrote none. */
