@@ -217,6 +217,26 @@ describe('validateItem through the pipeline (normalise first)', async () => {
     expect(through('Rice has an elastic demand.', '米的需求缺乏彈性。')).not.toContain('polarity:warn');
   });
 
+  it('flags "$" written as 元: HKDSE 中文 papers keep "$5" (u-0xkl)', () => {
+    expect(through('Each pen costs $5.', '每支筆售5元。')).toContain('money:warn');
+    expect(through('Each pen costs $5.', '每支筆售5港元。')).toContain('money:warn');
+    expect(through('Each pen costs $5.', '每支筆售$5。')).toEqual([]);
+    expect(through('Each pen costs $5.', '每支筆售＄5。')).toEqual([]);
+    // Every plain "$" counts: one kept and one lost is still a loss.
+    expect(through('The price rises from $5 to $8.', '價格由$5上升至8元。')).toContain('money:warn');
+    expect(through('The price rises from $5 to $8.', '價格由$5上升至$8。')).toEqual([]);
+    // A unit in brackets too: Price ($) → 價格 ($).
+    expect(through('Price ($)', '價格（元）', 'toZh', 'axisTitle')).toContain('money:warn');
+    expect(through('Price ($)', '價格 ($)', 'toZh', 'axisTitle')).toEqual([]);
+    // HK$ / US$ follow conventions.ts (500港元), and millions / billions are the wording
+    // check's (30億元, DSE2012/P1/Q34): neither is counted here.
+    expect(through('It costs HK$500.', '它售500港元。')).not.toContain('money:warn');
+    expect(through('The government spends $3 billion.', '政府耗資30億元。')).not.toContain('money:warn');
+    expect(through('Assets ($ million)', '資產（百萬元）', 'toZh', 'tableCell')).not.toContain('money:warn');
+    // Only toZh: the English side is not this check's.
+    expect(through('每支筆售5元。', 'Each pen costs 5 dollars.', 'toEn')).not.toContain('money:warn');
+  });
+
   it('keeps an abbreviation rendered through its glossary term', () => {
     expect(through('GDP rises.', '本地生產總值上升。')).toEqual([]);
     expect(through('Real GDP falls.', '實質本地生產總值下降。')).toEqual([]);

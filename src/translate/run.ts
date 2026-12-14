@@ -94,7 +94,8 @@ export function repairNotesFor(pass: Pass): string[] | null {
   const failing = pass.issues.filter((i) => i.severity === 'fail');
   const simplified = pass.issues.filter((i) => i.code === 'simplified');
   const terms = pass.terms.filter((t) => t.severity === 'warn');
-  const reversed = pass.issues.filter((i) => i.code === 'polarity');
+  // A reversed meaning, or "$" written as 元: wrong on its own, so worth one repair.
+  const reversed = pass.issues.filter((i) => i.code === 'polarity' || i.code === 'money');
   if (!failing.length && !simplified.length && !terms.length && !reversed.length && !pass.error) return null;
   const notes = [
     ...failing.map((i) => i.fix),

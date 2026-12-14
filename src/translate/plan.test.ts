@@ -110,8 +110,9 @@ describe('planFromSlots', () => {
     expect(planFromSlots('ws', [both], { kind: 'paths', paths: [both.path] }, options({ retranslate: 'zh' })).copies).toEqual([]);
   });
 
-  it('defaults symbol copies to the side this edition prints alone', () => {
-    expect(defaultTranslateOptions({ language: 'zh', version: 'student' }, true).copySymbols).toEqual({ toZh: true, toEn: false });
+  it('defaults symbol copies on in a one-language edition, off in bilingual (u-0xkl)', () => {
+    expect(defaultTranslateOptions({ language: 'zh', version: 'student' }, true).copySymbols).toEqual({ toZh: true, toEn: true });
+    expect(defaultTranslateOptions({ language: 'en', version: 'student' }, true).copySymbols).toEqual({ toZh: true, toEn: true });
     expect(defaultTranslateOptions({ language: 'bilingual', version: 'student' }, false).copySymbols).toEqual({ toZh: false, toEn: false });
   });
 

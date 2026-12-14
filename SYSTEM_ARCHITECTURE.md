@@ -3511,8 +3511,10 @@ Pure modules with injected dependencies; types in `src/translate/types.ts`.
 
 - **Plan** (`src/translate/plan.ts`): slots from the walker are filtered by scope, role,
   `unprinted` and diagram labels; the missing side sets the direction (never the editor
-  mode). Symbol-only text is never sent — copied only when the edition prints that side
-  alone, never for diagram text, never over an existing target on re-translate. One
+  mode). Symbol-only text is never sent — copied as-is into the missing side in a
+  one-language edition (so the other edition has no blank cells, u-0xkl), never in bilingual
+  (it stacks both sides and would print the copy twice), never for diagram text (it falls
+  back), never over an existing target on re-translate. One
   exception: a diagram area or free label that is exactly `DWL` or `TR`
   (`WORDED_SYMBOLS`, `wordedLabel`) is planned as a `worded` copy whose 中文 `writesFor`
   takes from the glossary (效率損失, 總收入, or the teacher's choice); it counts as a gap. Jobs
@@ -3532,7 +3534,10 @@ Pure modules with injected dependencies; types in `src/translate/types.ts`.
   token or a listed diagram label (SRAS, MSC); acronyms Chinese writes out (US, WTO, GDP,
   PPF, R&D) are not symbols. "Demand is (price) inelastic" as 富(價格)彈性, or "elastic" as
   缺乏彈性, is a `polarity` warn that unticks the row and sends it to repair: the glossary
-  holds only the noun phrases. Hong Kong punctuation, forms and CJK–Latin spacing:
+  holds only the noun phrases. A plain "$" the 中文 lost (5元 for $5, 價格（元）for Price ($))
+  is a `money` warn sent to repair the same way: HKDSE 中文 papers keep "$" (DSE2024/P1/Q1);
+  HK$/US$ (conventions) and "$3 billion"/"$ million" (30億元, the wording check's
+  `style.zhMoney`) are not counted. Hong Kong punctuation, forms and CJK–Latin spacing:
   `src/translate/normalize.ts`; Simplified detection by S→T pairs that are never valid
   Traditional and never one-to-many: `src/translate/simplified.ts`.
 - **Prompt** (`src/translate/promptText.ts` words, `src/translate/prompt.ts` assembly): a

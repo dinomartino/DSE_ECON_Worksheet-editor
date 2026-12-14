@@ -206,7 +206,7 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Deny form** — a known wrong or non-HK rendering of a glossary term (市場失靈 for market
   failure), fixed deterministically; never itself a glossary variant.
 - **Symbol-only** — text with no words to translate (E₀, $14 000, MC = MR, AD); never sent
-  to a model, copied only when that side prints alone. `src/model/symbols.ts:isSymbolOnly`
+  to a model; copied as-is into the missing side in a one-language edition, never in bilingual. `src/model/symbols.ts:isSymbolOnly`
 - **Question studio** — the page (and engine) that writes new MC questions from a syllabus
   key point and shows them as drafts to review before Add. `docs/design/question-studio.md`
   · `src/questionStudio/run.ts:writeDrafts` · `src/components/studio/QuestionStudioScreen.tsx:QuestionStudioScreen`

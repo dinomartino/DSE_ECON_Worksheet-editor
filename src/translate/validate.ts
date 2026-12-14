@@ -156,6 +156,27 @@ function symbolKept(token: string, source: string, output: string, glossary: Glo
   });
 }
 
+/** A "$" that is not HK$ or US$ (conventions.ts writes those as 港元 / 美元). */
+const DOLLAR = /(?<![A-Za-z])\$/g;
+/** "$3 billion", "($ million)": HKDSE papers write 30億元 / （百萬元）, so these are left to the
+ *  wording check (style.zhMoney) and not counted here. */
+const SCALED_DOLLAR = /^\s*[\d.,  ]*\s*(?:thousand|million|billion|trillion)\b/i;
+
+/**
+ * Prompt rule 9: a plain "$" amount keeps its "$" ($5 → $5, 價格 ($)), as HKDSE 中文 papers
+ * print it (DSE2024/P1/Q1: $8 000 000). Returns the first source amount the 中文 lost (as "$5"),
+ * or null when every plain "$" is still there.
+ */
+function dollarsKept(source: string, output: string): string | null {
+  const s = foldWidth(source);
+  const plainDollars = [...s.matchAll(DOLLAR)].filter((m) => !SCALED_DOLLAR.test(s.slice((m.index ?? 0) + 1)));
+  if (!plainDollars.length) return null;
+  const outDollars = (foldWidth(output).match(/\$/g) ?? []).length;
+  if (outDollars >= plainDollars.length) return null;
+  const first = plainDollars[0].index ?? 0;
+  return s.slice(first).match(/^\$\s?[\d.,  ]*\d|^\$/)?.[0] ?? '$';
+}
+
 function sameMultiset(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && [...a].sort().join('\u0000') === [...b].sort().join('\u0000');
 }
@@ -301,6 +322,11 @@ function checkFacts(
       fix: `${reversed.found} means “${reversed.means}”, the opposite of the English. Keep the English meaning.` });
   }
   if (toZh) {
+    const kept = dollarsKept(source, out);
+    if (kept) {
+      add({ code: 'money', severity: 'warn', message: '“$” not kept',
+        fix: `Keep “$” before the number, as HKDSE papers print it: ${kept} stays ${kept}, never 元 or 港元.` });
+    }
     const consumed = consumedSymbols(source, out);
     const lost = codec.latinSymbols.filter((t) => !consumed.has(t) && !symbolKept(t, source, out, glossary));
     if (lost.length) {

@@ -109,7 +109,7 @@ export type IssueCode =
   | 'missingKey' | 'duplicateKey' | 'empty' | 'untranslated' | 'unbalanced' | 'unknownStyle'
   | 'blanks' | 'breaks' | 'scripts' | 'derived' | 'wordingDigits' | 'simplified' | 'latinInZh'
   | 'emphasis' | 'styles' | 'numbers' | 'symbols' | 'duration' | 'colon' | 'combination' | 'length'
-  | 'polarity';
+  | 'polarity' | 'money';
 export interface Issue { code: IssueCode; severity: 'fail' | 'warn' | 'note'; message: string }
 export interface JobResult {
   key: string;

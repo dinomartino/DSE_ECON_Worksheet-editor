@@ -641,6 +641,14 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **Translating into 中文 keeps "$".** A price such as $5 stays $5 in the 中文, as HKDSE papers print it, instead of
+  becoming 5元; if the AI still writes 元, it is asked once more, and a line it gets wrong again is marked to check.
+  <!-- zh: **翻譯成中文時保留「$」。** 例如 $5 在中文版仍寫作 $5，與 HKDSE 試卷一致，不再變成「5元」；若 AI 仍寫成「元」，會再要求它修正一次，仍然錯誤的句子會標示為需要檢查。 -->
+- **Numbers and symbols are copied when you translate.** **Translate paper** and **Translate this question** now copy
+  lines with no words to translate (a table cell of numbers, an option such as $5 or 12.5%) into the other language
+  as they are, so the 中文 or English edition no longer has blank cells to fill in by hand. Empty lines stay empty,
+  text you already wrote is kept, and the bilingual edition is unchanged so nothing prints twice.
+  <!-- zh: **翻譯時會複製數字和符號。** **翻譯整份試卷** 及 **翻譯此題** 現在會把沒有文字要翻譯的內容（只有數字的表格儲存格、$5 或 12.5% 之類的選項）照樣複製到另一語言，中文版或英文版不再留下要你逐格填回的空格。空白的仍保持空白，你已寫好的文字不會被改動；雙語版維持不變，不會重複印出。 -->
 - **A table in an AI-written MC keeps its headings over the right columns.** When the table's top-left corner was
   empty, the headings could move one column to the left; now the corner stays empty. If a table still comes back
   with rows of different lengths, the draft's checks show it as a problem instead of "No problems found".

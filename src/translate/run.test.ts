@@ -89,6 +89,24 @@ describe('runTranslation', () => {
     expect(outcome.results.get('t2')).toMatchObject({ status: 'ready', passes: 1 });
   });
 
+  it('sends "$" written as 元 to the repair pass; the kept "$" is what is written (u-0xkl)', async () => {
+    const plan = planOf([{ jobs: [{ key: 't1', source: 'Each pen costs $5.', kind: 'option' }] }]);
+    const client = scriptedClient([reply([['t1', '每支筆售5元。']]), reply([['t1', '每支筆售$5。']])]);
+    const result = (await run(plan, depsFor(client))).results.get('t1')!;
+    expect(client.requests).toHaveLength(2);
+    expect(payloadOf(client.requests[1]).groups[0].items[0].fix).toEqual([
+      'Keep “$” before the number, as HKDSE papers print it: $5 stays $5, never 元 or 港元.',
+    ]);
+    expect(result).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '每支筆售$5。' }] });
+  });
+
+  it('a "$" still lost after the repair pass is written but flagged for a look', async () => {
+    const plan = planOf([{ jobs: [{ key: 't1', source: 'Each pen costs $5.' }] }]);
+    const client = scriptedClient([reply([['t1', '每支筆售5元。']]), reply([['t1', '每支筆售5元。']])]);
+    const result = (await run(plan, depsFor(client))).results.get('t1')!;
+    expect(result).toMatchObject({ status: 'flagged', issues: [{ code: 'money', severity: 'warn', message: '“$” not kept' }] });
+  });
+
   it('retries a lost blank once, then fails the row: never applied', async () => {
     const source = [{ text: 'Output falls by ' }, { text: ' '.repeat(12), underline: true }, { text: '.' }];
     const plan = planOf([{ jobs: [{ key: 't1', source }] }]);
