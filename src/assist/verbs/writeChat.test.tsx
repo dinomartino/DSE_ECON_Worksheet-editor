@@ -183,11 +183,11 @@ describe('it only opens the ✦ Write chat, with what is selected as the target'
     await run({ kind: 'paper' });
     expect(useQuestionChat.getState().session).toBeNull();
     expect(useWritePanel.getState().openRequest).toBe(asked + 1);
-    expect(panel()).toContain('New · ');
+    expect(panel()).toContain('data-paper-composer');
     await run(qs(full.id, other.id));
     await run({ kind: 'paper' });
     expect(useRewrite.getState().state.phase).toBe('idle');
-    expect(panel()).toContain('New · ');
+    expect(panel()).toContain('data-paper-composer');
   });
 });
 

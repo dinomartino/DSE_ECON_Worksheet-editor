@@ -17,7 +17,28 @@
     "Two on elasticity",
     "Question 3: changed",
     "Rewrote 2 questions: 1 accepted"
-   ]
+   ],
+   "plans": {
+    "opens": true,
+    "turns": [
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "p8"
+    ],
+    "plansKept": [
+     true,
+     true,
+     true
+    ],
+    "shows": [
+     "Done: Make Q2 harder",
+     "What would you like me to do with Q3?",
+     "Not done: Write 1 new MC like Q1"
+    ]
+   }
   }
  ]
 }

@@ -112,6 +112,14 @@ a version heading is edited afterwards.
   above the box (Reword, Change the focus, Harder, Easier, New explanation, Improve wording) each show about how
   many credits one click uses.
   <!-- zh: **每個 ✦ 擬題入口都用同一個訊息框。** 「擬寫／修改這條題目」、題目的 ✦ AI、⌘K 及「改寫所選題目」現在都開啟同一個訊息框：你由哪條題目進入，會顯示為 **已附上第 3 題**（選了幾條題目則在 **已附上：** 後逐一列出），按 **✕** 可移除。訊息框上方的現成要求（換個說法、改變考核重點、較難、較易、重寫解釋、改善字眼）都會顯示按一下約用多少點數。 -->
+- **The ✦ Write chat reads your message first and says what it will do.** Under the box, as you type, it shows
+  what Send will do and about how many credits (for example "→ Make Q2 harder · ~7"), with **Not right?** for
+  the other readings. When your words are unclear, it reads them first (under 1 credit, a little more if it
+  needs a closer look) and then shows a plan, "Write 1 new MC like Q1", with **Go** and its cost: nothing is
+  written until you press Go, and **Not that** lists the other readings. A message like "Q2" on its own gets a
+  question back, one button per choice. Plans name questions by the numbers on the page, and a draft by the
+  number it would get. The "＋ New · after Q4" chip is gone: where new questions go is in the plan.
+  <!-- zh: **✦ 擬題對話會先讀你的訊息，再說明會做甚麼。** 輸入時，訊息框下方會顯示按傳送後會做甚麼及約用多少點數（例如「→ 把第 2 題改難 · 約 7」），按 **不對？** 可看其他理解。如果意思不清楚，對話會先讀你的訊息（少於 1 點，需要細讀時會多一點），然後列出計劃，例如「仿照第 1 題擬寫 1 條新 MC」，附 **開始** 按鈕及所需點數：按「開始」前不會擬寫任何內容，**不是這個** 會列出其他理解。只輸入「第 2 題」之類的訊息時，對話會反問你想做甚麼，每個選擇一個按鈕。計劃按頁面上的題號稱呼題目，初稿則按它加入後的題號。「＋ 新題目 · 加在第 4 題之後」的標籤已移除：新題目加在哪裏會寫在計劃中。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and

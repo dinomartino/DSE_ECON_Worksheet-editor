@@ -1,0 +1,346 @@
+import '@/registry';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PRESETS } from '@/ai/providers';
+import { aiErrorInfo } from '@/ai/errors';
+import { AiError } from '@/ai/types';
+import { createMcqQuestion, createParagraphBlock, createWorksheet } from '@/model/factories';
+import type { BiText, McqQuestion, Worksheet } from '@/model/types';
+import { scriptedClient } from '@/translate/testKit';
+import type { AiTurn, Chat } from '../chat/chatTypes';
+import type { PaperItem, Plan, ReadContext, ReadResult, Reader, RulesRead, Target } from '../plan/types';
+
+// A server render reads zustand's initial state; read the live ones so setState shows.
+const liveStore = vi.hoisted(() => async <T extends object>(importOriginal: () => Promise<T>, key: keyof T) => {
+  const real = await importOriginal();
+  const store = real[key] as unknown as { getState(): unknown };
+  const live = (select: (s: unknown) => unknown) => select(store.getState());
+  return { ...real, [key]: Object.assign(live, store) };
+});
+vi.mock('@/store/worksheetStore', (importOriginal) => liveStore(importOriginal, 'useWorksheetStore' as never));
+vi.mock('@/components/questionChat/chatStore', (importOriginal) => liveStore(importOriginal, 'useQuestionChat' as never));
+vi.mock('@/components/studio/panel/paperChat', (importOriginal) => liveStore(importOriginal, 'usePaperChat' as never));
+vi.mock('@/components/studio/panel/writePanelState', (importOriginal) => liveStore(importOriginal, 'useWritePanel' as never));
+vi.mock('@/components/rewrite/rewriteStore', (importOriginal) => liveStore(importOriginal, 'useRewrite' as never));
+vi.mock('@/components/studio/panel/planFlow', (importOriginal) => liveStore(importOriginal, 'usePlanFlow' as never));
+
+const { useWorksheetStore } = await import('@/store/worksheetStore');
+const { setQuestionChatEnv, useQuestionChat, openQuestionChat } = await import('@/components/questionChat/chatStore');
+const { activePaperChat, usePaperChat } = await import('./paperChat');
+const { WritePanel } = await import('./WritePanel');
+const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
+const { usePlanLine } = await import('../plan/PlanLine');
+const { PLAN_MESSAGES } = await import('../plan/plan.messages');
+const { WRITE_PANEL_MESSAGES } = await import('./panel.messages');
+const { resolveMessages } = await import('@/i18n/catalogue');
+const { readChat } = await import('../chat/chatStorage');
+const { useRewrite } = await import('@/components/rewrite/rewriteStore');
+
+/**
+ * Read first (k-0876 step 3): the ✦ Write tab reads every message before it spends anything,
+ * through the reader worker's engine (`plan/types.ts`'s `Reader`, a fake here: the chat's side is
+ * tested against the contract only, never the reader's implementation).
+ */
+
+const P = resolveMessages(PLAN_MESSAGES, 'en');
+const W = resolveMessages(WRITE_PANEL_MESSAGES, 'en');
+const bi = (en: string): BiText => ({ en: en ? [{ text: en }] : [], zh: [] });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const q = (id: string, number: string): Target => ({ kind: 'question', questionId: id, number });
+const NEW_ONE: Plan = { kind: 'new', qtype: 'mc', count: 1 };
+
+function setup() {
+  const base = createMcqQuestion();
+  const full: McqQuestion = { ...base, blocks: [createParagraphBlock(bi('Which is a free good?'))], options: base.options.map((o, i) => ({ ...o, text: bi(['Air', 'Water', 'Rice', 'Land'][i]) })) };
+  const second: McqQuestion = { ...createMcqQuestion(), blocks: [createParagraphBlock(bi('Which is a public good?'))] };
+  const ws: Worksheet = { ...createWorksheet(), questions: [full, second] };
+  useWorksheetStore.getState().replaceWorksheet(ws);
+  useWorksheetStore.setState({ readOnly: false, selectedQuestionId: undefined, mode: { ...useWorksheetStore.getState().mode, language: 'en' } });
+  usePaperChat.getState().deletePaperChats(ws.id);
+  usePaperChat.getState().openPaper(ws.id);
+  useQuestionChat.setState({ session: null, past: [], text: '', quick: null });
+  // The paper chat's runs are the engines' own tests: here, only what Go asked of them.
+  const runs: Array<{ job: unknown; text: string; quiet?: boolean }> = [];
+  usePaperChat.setState({
+    runPlanned: async (job, text, opts) => {
+      runs.push({ job, text, quiet: opts?.quiet });
+    },
+  });
+  return { ws, full, second, runs };
+}
+
+/** The paper list as the reader worker's `paperList` gives it: printed numbers, page order. */
+const items = (shown: Worksheet): PaperItem[] => shown.questions.map((x, i) => ({ target: q(x.id, String(i + 1)), mc: true, empty: false, text: '' }));
+
+interface Fake {
+  rules?: (ctx: ReadContext) => RulesRead;
+  read?: (ctx: ReadContext, signal: AbortSignal) => Promise<ReadResult>;
+}
+function hook(fake: Fake = {}) {
+  const seen: { ctx: ReadContext[]; reads: number } = { ctx: [], reads: 0 };
+  const reader: Reader = {
+    rules: (ctx) => {
+      seen.ctx.push(ctx);
+      return fake.rules?.(ctx) ?? { sure: false, others: [] };
+    },
+    read: async (ctx, _deps, signal) => {
+      seen.reads += 1;
+      return fake.read ? fake.read(ctx, signal) : { route: 'ask', choices: [], about: [], by: 'jev' };
+    },
+    readJob: () => null,
+  };
+  setPaperChatReader({ reader, items, resolve: async () => ({ ok: true, deps: { client: {} as never, preset: PRESETS.mentor, jev: true } }) });
+  return seen;
+}
+
+const aiTurns = (chat: Chat = activePaperChat()) => chat.turns.filter((t): t is AiTurn => t.role === 'ai');
+const lastPlan = () => aiTurns().at(-1)!;
+
+const savedRunPlanned = usePaperChat.getState().runPlanned;
+beforeEach(() => {
+  setPaperChatReader(undefined);
+  usePlanFlow.setState({ reading: undefined });
+});
+afterEach(() => {
+  setPaperChatReader(undefined);
+  usePaperChat.setState({ runPlanned: savedRunPlanned });
+  setQuestionChatEnv(null);
+  useQuestionChat.getState().close();
+  useQuestionChat.setState({ past: [] });
+  useRewrite.getState().close();
+  useRewrite.setState({ past: [] });
+});
+
+describe('read first: the hookup (k-0876 step 3)', () => {
+  it('no reader set: the old send path, nothing read', () => {
+    setup();
+    expect(readsFirst()).toBe(false);
+    expect(sendPlanned('make Q2 harder', {})).toBe(false);
+    expect(activePaperChat().turns).toHaveLength(0);
+  });
+
+  it('the context: the paper list, the chips, the page selection, the references, Paper 1 or not', () => {
+    const { full, second } = setup();
+    hook();
+    useWorksheetStore.setState({ selectedQuestionId: second.id });
+    const ctx = readContext('  harder  ', { questionIds: [full.id] })!;
+    expect(ctx.items.map((i) => i.target)).toEqual([q(full.id, '1'), q(second.id, '2')]);
+    expect(ctx.attached).toEqual([q(full.id, '1')]);
+    expect(ctx.selected).toEqual(q(second.id, '2'));
+    expect(ctx).toMatchObject({ text: '  harder  ', refs: 0, focus: [], paper: 'other', cursorLq: false });
+    // The selected question is not a hint as well when it is attached.
+    expect(readContext('x', { questionIds: [second.id] })!.selected).toBeUndefined();
+  });
+});
+
+describe('read first: Send (k-0876 step 3)', () => {
+  it('a sure plan runs at once: the words once in the chat, a done line, the paper chat runs it quietly; nothing is read', async () => {
+    const { runs } = setup();
+    const seen = hook({ rules: () => ({ sure: true, plan: NEW_ONE, others: [] }) });
+    expect(sendPlanned('one more MC on elasticity', {})).toBe(true);
+    await settle();
+    const turns = activePaperChat().turns;
+    expect(turns.map((t) => t.role)).toEqual(['user', 'ai']);
+    expect(turns[0]).toMatchObject({ role: 'user', text: 'one more MC on elasticity' });
+    expect(lastPlan().plan).toMatchObject({ state: 'went', by: 'rules', plan: NEW_ONE });
+    expect(lastPlan().notes).toEqual([{ kind: 'reply', text: P.wentWhat(P.newMc(1)), draftNo: 0 }]);
+    expect(runs).toEqual([{ job: { kind: 'new' }, text: 'one more MC on elasticity', quiet: true }]);
+    expect(seen.reads).toBe(0);
+  });
+
+  it('not sure: reads first, then a plan card waits for Go; Go runs it, and the next message reads with what it worked on in focus', async () => {
+    const { full, runs } = setup();
+    const change: Plan = { kind: 'change', target: q(full.id, '1'), how: 'harder', parts: [] };
+    const seen = hook({ read: async () => ({ route: 'plan', plan: NEW_ONE, others: [change], by: 'jev' }) });
+    expect(sendPlanned('a pie-chart version', {})).toBe(true);
+    expect(lastPlan().plan?.state).toBe('reading');
+    expect(usePlanFlow.getState().reading?.turnId).toBe(lastPlan().id);
+    await settle();
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', plan: NEW_ONE, others: [change], by: 'jev' });
+    expect((lastPlan().notes[0] as { text: string }).text).toBe(P.newMc(1));
+    expect(usePlanFlow.getState().reading).toBeUndefined();
+    expect(waitingPlan(activePaperChat())?.turnId).toBe(lastPlan().id);
+    expect(runs).toHaveLength(0);
+    goPlan(lastPlan().id);
+    expect(lastPlan().plan?.state).toBe('went');
+    expect(runs).toEqual([{ job: { kind: 'new' }, text: 'a pie-chart version', quiet: true }]);
+    // Go twice runs once.
+    goPlan(lastPlan().id);
+    expect(runs).toHaveLength(1);
+    expect(seen.reads).toBe(1);
+    // A done New plan with no drafts yet puts nothing in focus; a change puts its question there.
+    sendPlanned('next', {});
+    expect(seen.ctx.at(-1)!.focus).toEqual([]);
+  });
+
+  it('Not that: another reading is chosen and run; Something else drops the card', async () => {
+    const { full, runs } = setup();
+    const draftChange: Plan = { kind: 'change', target: { kind: 'draft', draftId: 'd1', number: '3' }, how: 'easier', parts: [] };
+    const seen = hook({ read: async () => ({ route: 'plan', plan: { kind: 'change', target: q(full.id, '1'), how: 'harder', parts: [] }, others: [draftChange], by: 'main' }) });
+    sendPlanned('easier please', {});
+    await settle();
+    choosePlan(lastPlan().id, 0);
+    expect(lastPlan().plan).toMatchObject({ state: 'chosen', chosenAt: 0 });
+    expect((lastPlan().notes[0] as { text: string }).text).toBe(P.wentWhat(P.easier(P.qDraft('3'))));
+    expect(runs).toEqual([{ job: { kind: 'change', draftIds: ['d1'], how: 'easier', parts: [] }, text: 'easier please', quiet: true }]);
+    sendPlanned('again', {});
+    // What the chosen reading worked on is the next message's focus.
+    expect(seen.ctx.at(-1)!.focus).toEqual([draftChange.target]);
+    await settle();
+    dropPlan(lastPlan().id);
+    expect(lastPlan().plan?.state).toBe('dropped');
+  });
+
+  it('a question back: one button per reading; a choice runs it; a newer message drops a card still waiting', async () => {
+    const { full, runs } = setup();
+    const choices: Plan[] = [
+      { kind: 'change', target: q(full.id, '1'), how: 'change', parts: [] },
+      { kind: 'new', qtype: 'mc', count: 1, like: q(full.id, '1') },
+    ];
+    hook({ read: async () => ({ route: 'ask', choices, about: [q(full.id, '1')], by: 'jev' }) });
+    sendPlanned('Q1', {});
+    await settle();
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', others: choices, about: [q(full.id, '1')] });
+    expect(lastPlan().plan?.plan).toBeUndefined();
+    const first = lastPlan().id;
+    sendPlanned('Q1 again', {});
+    expect(aiTurns().find((t) => t.id === first)?.plan?.state).toBe('dropped');
+    await settle();
+    choosePlan(lastPlan().id, 1);
+    expect(lastPlan().plan?.state).toBe('chosen');
+    // "One more like Q1": Q1 added as a reference, then new questions.
+    expect(activePaperChat().refs.map((r) => r.who)).toEqual(['you']);
+    expect(runs.at(-1)).toEqual({ job: { kind: 'new' }, text: 'Q1 again', quiet: true });
+  });
+
+  it('a read that fails: the card says so with the error and Try again; Try again reads the same words with the same chips', async () => {
+    const { full } = setup();
+    let fail = true;
+    const seen = hook({
+      read: async () => {
+        if (fail) throw new AiError(aiErrorInfo('quota', 'mentor'));
+        return { route: 'plan', plan: NEW_ONE, others: [], by: 'main' };
+      },
+    });
+    sendPlanned('something', { questionIds: [full.id] });
+    await settle();
+    expect(lastPlan().plan?.state).toBe('dropped');
+    expect(lastPlan().error?.kind).toBe('quota');
+    fail = false;
+    readAgain(lastPlan().id);
+    expect(lastPlan().error).toBeUndefined();
+    await settle();
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', plan: NEW_ONE, attached: [q(full.id, '1')] });
+    expect(seen.reads).toBe(2);
+  });
+
+  it('Stop while reading: the read is cut off and the card dropped; nothing more is spent', async () => {
+    setup();
+    let aborted = false;
+    hook({
+      read: (_ctx, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    });
+    sendPlanned('hmm', {});
+    await settle();
+    stopReading();
+    await settle();
+    expect(aborted).toBe(true);
+    expect(lastPlan().plan?.state).toBe('dropped');
+    expect(lastPlan().error).toBeUndefined();
+    expect(usePlanFlow.getState().reading).toBeUndefined();
+  });
+
+  it('a sure change of the question already open runs in its own thread, as before: no plan turn in the paper chat', async () => {
+    const { full } = setup();
+    const client = scriptedClient([]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    openQuestionChat(full.id, 'modify');
+    hook({ rules: (ctx) => ({ sure: true, plan: { kind: 'change', target: ctx.attached[0], how: 'change', parts: [] }, others: [] }) });
+    expect(sendPlanned('use a different good', { questionIds: [full.id] })).toBe(true);
+    expect(activePaperChat().turns).toHaveLength(0);
+    expect(useQuestionChat.getState().session?.turns[0]).toMatchObject({ who: 'teacher', text: 'use a different good' });
+  });
+
+  it('saved plan turns read back as written', async () => {
+    setup();
+    hook({ read: async () => ({ route: 'plan', plan: NEW_ONE, others: [], by: 'jev' }) });
+    sendPlanned('pie chart', {});
+    await settle();
+    const chat = activePaperChat();
+    expect(readChat(JSON.parse(JSON.stringify(chat)))?.turns).toEqual(chat.turns);
+  });
+});
+
+describe('read first: on screen (k-0876 step 3)', () => {
+  const panel = () => renderToStaticMarkup(<WritePanel />);
+
+  it('no "＋ New · after Qn" chip; the credits row says nothing is spent until Send', () => {
+    setup();
+    hook();
+    const html = panel();
+    expect(html).not.toContain('data-chat-target');
+    expect(html).toContain('data-plan-line="empty"');
+    expect(html).toContain(P.lineEmpty);
+  });
+
+  it('a waiting plan card: the sentence, where it goes, Go and Not that; the Now line waits for you', async () => {
+    setup();
+    hook({ read: async () => ({ route: 'plan', plan: NEW_ONE, others: [{ kind: 'answer', targets: [] }], by: 'jev' }) });
+    sendPlanned('pie chart', {});
+    let html = panel();
+    expect(html).toContain('data-plan-state="reading"');
+    expect(html).toContain(W.nowReading);
+    await settle();
+    html = panel();
+    expect(html).toContain('data-plan-state="waiting"');
+    expect(html).toContain(P.newMc(1));
+    expect(html).toContain('data-plan-details');
+    expect(html).toContain('data-plan-go');
+    expect(html).toContain('data-plan-not-that');
+    expect(html).toContain(W.nowPlan(P.newMc(1)));
+    expect(html).toContain(P.lineWaiting);
+    goPlan(lastPlan().id);
+    html = panel();
+    expect(html).toContain('data-plan-state="went"');
+    expect(html).toContain(P.wentWhat(P.newMc(1)));
+  });
+
+  it('a question back shows one button per reading, and a plan Go cannot run yet says so', async () => {
+    const { full } = setup();
+    hook({ read: async () => ({ route: 'ask', choices: [{ kind: 'explanation', target: q(full.id, '1') }, { kind: 'answer', targets: [q(full.id, '1')] }], about: [q(full.id, '1')], by: 'jev' }) });
+    sendPlanned('Q1', {});
+    await settle();
+    let html = panel();
+    expect(html).toContain(P.askAbout(P.q('1')));
+    expect(html.match(/data-plan-choice=/g)).toHaveLength(2);
+    // Answering about the paper's own questions is step 4: its button is there, greyed.
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="1"/);
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'answer', targets: [q(full.id, '1')] }, others: [], by: 'jev' }) });
+    sendPlanned('why is A right?', {});
+    await settle();
+    html = panel();
+    expect(html).toContain(P.notYet);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+  });
+
+  it('the plan line as the teacher types: the sure plan, or "I’ll read this first"', () => {
+    const { full } = setup();
+    hook({ rules: (ctx) => (ctx.text.includes('Q1') ? { sure: true, plan: { kind: 'change', target: q(full.id, '1'), how: 'harder', parts: [] }, others: [NEW_ONE] } : { sure: false, others: [] }) });
+    const Probe = ({ text }: { text: string }) => <>{usePlanLine(text, {}, 'en', () => {})}</>;
+    const sure = renderToStaticMarkup(<Probe text="make Q1 harder" />);
+    expect(sure).toContain('data-plan-line="sure"');
+    expect(sure).toContain(P.lineSure(P.harder(P.q('1'))));
+    expect(sure).toContain('data-plan-not-right');
+    const unsure = renderToStaticMarkup(<Probe text="a pie chart" />);
+    expect(unsure).toContain('data-plan-line="read"');
+    expect(unsure).toContain(P.lineRead);
+    setPaperChatReader(undefined);
+    expect(renderToStaticMarkup(<Probe text="make Q1 harder" />)).toBe('');
+  });
+});

@@ -8,6 +8,7 @@ import type { Level, SourceQuestion, StudioDraft } from '@/questionStudio/types'
 import type { TurnPart } from '@/questionStudio/understand';
 import type { KeyPick } from './engine';
 import type { ChatTurn as QuestionThreadTurn, PanelBrief as QuestionThreadBrief } from '@/components/questionChat/chatStore';
+import type { Plan, ReadBy, Target } from '../plan/types';
 import type { ReviewEntry as RewriteThreadEntry, RewriteRequest as RewriteThreadRequest } from '@/components/rewrite/rewriteStore';
 
 /**
@@ -172,6 +173,36 @@ export interface AiTurn {
    * build keeps the turn, this field included, when it saves the chat again).
    */
   thread?: SavedThread;
+  /**
+   * What the chat read in a message and would do (k-0876 step 3, DESIGN.md § 3): a plan card with
+   * Go / Not that, or a question back with one button per reading. Kept like a thread: no steps,
+   * a `reply` note in words for a build before k-0876, which keeps this field when it saves.
+   */
+  plan?: SavedPlan;
+}
+
+/** A plan card or a question back as the chat keeps it (k-0876 step 3). */
+export interface SavedPlan {
+  /** The words it was read from; Go runs them. */
+  text: string;
+  /** What was attached when it was read (the chips), so Go works on the same questions. */
+  attached: Target[];
+  /** The plan read; absent = a question back (`others` are its buttons). */
+  plan?: Plan;
+  others: Plan[];
+  /** The questions a question back is unsure between. */
+  about?: Target[];
+  by: ReadBy;
+  /**
+   * - `reading`: Send is reading the message;
+   * - `waiting`: the card waits for Go (or a choice);
+   * - `went`: Go ran `plan`; `chosen`: the teacher picked `others[chosenAt]` instead;
+   * - `dropped`: a newer message came first, or the read failed.
+   */
+  state: 'reading' | 'waiting' | 'went' | 'chosen' | 'dropped';
+  chosenAt?: number;
+  /** Credits the read itself cost, from Mentor's receipts (absent on an own key or for the rules). */
+  readCredits?: number;
 }
 
 /** A closed question or rewrite thread as the chat keeps it (k-0876 step 1): plain data, nothing to run. */

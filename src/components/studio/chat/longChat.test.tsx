@@ -112,7 +112,6 @@ const composer = (over: Partial<Parameters<typeof Composer>[0]> = {}) =>
       onSettings={() => {}}
       suggestions={[]}
       kinds
-      target="New · after Q1"
       {...over}
     />,
   );
@@ -126,12 +125,11 @@ afterEach(() => {
 });
 
 describe('LQ in the ✦ Write chat: the composer (k-0827)', () => {
-  it('⚙ on LQ: the summary says LQ and the total, the target chip shows, the box asks what it should test, Send waits for words or a reference', () => {
+  it('⚙ on LQ: the summary says LQ and the total, no "＋ New" target chip (k-0876 step 3), the box asks what it should test, Send waits for words or a reference', () => {
     setup([]);
     const html = composer();
     expect(html).toContain(EN.summary.en(EN.summaryAny.en, 'English'));
-    expect(html).toContain('data-chat-target');
-    expect(html).toContain('New · after Q1');
+    expect(html).not.toContain('data-chat-target');
     expect(html).toContain(EN.placeholder.en);
     expect(html).toMatch(/data-chat-send[^>]*disabled|disabled[^>]*data-chat-send/);
     store().setSettings({ marks: 10 });

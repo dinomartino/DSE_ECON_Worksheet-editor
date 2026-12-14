@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { studioJob } from '@/ai/credits';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
@@ -53,7 +53,7 @@ export function Composer({
   suggestions,
   hint,
   kinds = false,
-  target,
+  planLine,
 }: {
   chat: Chat;
   running: boolean;
@@ -62,8 +62,8 @@ export function Composer({
   text: string;
   onText: (text: string) => void;
   onClearDraft: () => void;
-  /** `asNew`: the teacher took the guessed chip away (k-0535): write new ones. */
-  onSend: (text: string, opts?: { asNew?: boolean }) => void;
+  /** `asNew`: the teacher took the guessed chip away (k-0535): write new ones. `suggestion`: a clicked suggestion, which runs as it says (k-0876 decision 1a). */
+  onSend: (text: string, opts?: { asNew?: boolean; suggestion?: boolean }) => void;
   onStop: () => void;
   onAddReference: () => void;
   onRemoveReference: (id: string) => void;
@@ -73,8 +73,11 @@ export function Composer({
   hint?: { text: string; at: number };
   /** ⚙ offers MC or LQ (k-0827: the editor's ✦ Write tab); absent = MC only (the full-screen studio). */
   kinds?: boolean;
-  /** What the AI works on (k-0827), shown as the first chip: "＋ New · after Q4". */
-  target?: string;
+  /**
+   * The plan line on the credits row (k-0876 step 3: the ✦ Write tab reads first). Given, it
+   * replaces the cost of a new request and the guessed-draft chip: the plan says what and how much.
+   */
+  planLine?: ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
@@ -100,10 +103,10 @@ export function Composer({
   // The guess the teacher took away (its kind and drafts): hidden while the words still read so.
   const [offFor, setOffFor] = useState<string>();
   const guess = useMemo(() => {
-    if (draft || long || !text.trim() || chat.drafts.length === 0) return undefined;
+    if (planLine !== undefined || draft || long || !text.trim() || chat.drafts.length === 0) return undefined;
     const read = readLocally(text, briefsOf(chat), { recent: recentOf(chat) });
     return read.sure && read.kind !== 'new' && read.kind !== 'unsure' && read.drafts.length ? read : undefined;
-  }, [draft, long, text, chat]);
+  }, [planLine, draft, long, text, chat]);
   const guessKey = guess ? `${guess.kind}:${guess.drafts.join(',')}` : undefined;
   const guessOff = guessKey !== undefined && guessKey === offFor;
   const shownGuess = guessOff ? undefined : guess;
@@ -135,14 +138,9 @@ export function Composer({
     setOffFor(undefined);
   };
 
-  const hasChips = mine.length > 0 || longRefs.length > 0 || draft || shownGuess || (target && !draft);
+  const hasChips = mine.length > 0 || longRefs.length > 0 || draft || shownGuess;
   const chips = hasChips ? (
     <>
-      {target && !draft && (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[11.5px] font-medium text-accent-ink" data-chat-target>
-          <span className="truncate">＋ {target}</span>
-        </span>
-      )}
       {mine.map((r) => (
         <ReferenceBadge key={r.source.id} source={r.source} language={language} onRemove={() => onRemoveReference(r.source.id)} removeLabel={m.removeReference(r.source.label)} />
       ))}
@@ -263,7 +261,9 @@ export function Composer({
   const oneMore = studioJob({ questions: 1, sides });
   return (
     <ComposerFrame
-      suggestions={{ label: m.suggestionsLabel, attr: 'data-chat-suggestions', items: suggestions.map((s, i) => ({ id: `s${i + 1}`, label: s, job: oneMore, onPick: () => onSend(s) })) }}
+      // The paper chat's own composer (new questions, drafts), for the checks: since k-0876 step 3 no "＋ New" chip says so.
+      attrs={{ 'data-paper-composer': '' }}
+      suggestions={{ label: m.suggestionsLabel, attr: 'data-chat-suggestions', items: suggestions.map((s, i) => ({ id: `s${i + 1}`, label: s, job: oneMore, onPick: () => onSend(s, { suggestion: true }) })) }}
       chips={chips}
       box={{
         text,
@@ -285,7 +285,8 @@ export function Composer({
           : m.settingsSummary(count, levelWord, langWord),
         panel,
       }}
-      job={long ? lqDraftJob(sides) : studioJob({ questions: count, sides })}
+      job={planLine !== undefined ? null : long ? lqDraftJob(sides) : studioJob({ questions: count, sides })}
+      status={planLine}
     />
   );
 }

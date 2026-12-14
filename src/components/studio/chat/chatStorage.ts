@@ -4,7 +4,7 @@ import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type SavedThread, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -52,7 +52,7 @@ function isRef(x: unknown): x is ChatRef {
 function isTurn(x: unknown): x is Turn {
   if (!isObj(x) || !isStr(x.id)) return false;
   if (x.role === 'user') return isStr(x.text) && Array.isArray(x.refs);
-  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds) && (x.thread === undefined || isThread(x.thread));
+  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds) && (x.thread === undefined || isThread(x.thread)) && (x.plan === undefined || isPlan(x.plan));
   return false;
 }
 
@@ -71,6 +71,21 @@ function isThread(x: unknown): x is SavedThread {
     return x.entries === undefined || (Array.isArray(x.entries) && x.entries.every((e) => isObj(e) && isStr(e.questionId) && isStr(e.status) && isObj(e.result)));
   }
   return false;
+}
+
+const PLAN_KINDS = ['new', 'change', 'rewrite', 'explanation', 'wording', 'answer'];
+const PLAN_STATES = ['reading', 'waiting', 'went', 'chosen', 'dropped'];
+const isTarget = (t: unknown) => isObj(t) && isStr(t.number) && ((t.kind === 'question' && isStr(t.questionId)) || ((t.kind === 'draft' || t.kind === 'longDraft') && isStr(t.draftId)));
+const isPlanData = (p: unknown) => isObj(p) && PLAN_KINDS.includes(p.kind as string);
+
+/**
+ * A plan card or question back (k-0876 step 3), enough to show it and run it. A damaged one drops
+ * its own turn only. Absent on every chat saved before step 3.
+ */
+function isPlan(x: unknown): x is SavedPlan {
+  if (!isObj(x) || !isStr(x.text) || !PLAN_STATES.includes(x.state as string) || !Array.isArray(x.attached) || !x.attached.every(isTarget)) return false;
+  if (x.plan !== undefined && !isPlanData(x.plan)) return false;
+  return Array.isArray(x.others) && x.others.every(isPlanData) && (x.about === undefined || (Array.isArray(x.about) && x.about.every(isTarget)));
 }
 
 /**

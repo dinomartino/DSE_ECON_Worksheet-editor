@@ -36,6 +36,7 @@ export function ChatTurns({
   longCard,
   between,
   threadCard,
+  planCard,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -58,6 +59,11 @@ export function ChatTurns({
    * shown (the full-screen studio keeps none); its words-only note is for older builds.
    */
   threadCard?: (turn: AiTurn) => ReactNode;
+  /**
+   * A read message's plan card or question back (k-0876 step 3), drawn in its turn's place.
+   * Absent = its words-only note (the full-screen studio, and builds before step 3).
+   */
+  planCard?: (turn: AiTurn) => ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -80,6 +86,8 @@ export function ChatTurns({
             </div>
           ) : turn.thread ? (
             threadCard?.(turn) ?? null
+          ) : turn.plan && planCard ? (
+            planCard(turn)
           ) : (
             <Fragment>
               <AiReply

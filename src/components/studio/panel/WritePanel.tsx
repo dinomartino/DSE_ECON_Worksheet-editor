@@ -44,6 +44,11 @@ import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { AttachedQuestion, AttachedQuestions } from './AttachedComposer';
 import { QuestionThread } from './QuestionThread';
 import { RewriteThread } from './RewriteThread';
+import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, stopReading, usePlanFlow, waitingPlan } from './planFlow';
+import { emptyNow, PlanCard } from '../plan/PlanCard';
+import { usePlanLine } from '../plan/PlanLine';
+import { PLAN_MESSAGES } from '../plan/plan.messages';
+import { planWords } from '../plan/words';
 import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 
 /**
@@ -128,14 +133,29 @@ export function WritePanel() {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
   }, [turnsKey]);
 
-  if (!mine) return null;
-
-  const send = (words: string, opts?: { asNew?: boolean }) => {
-    void usePaperChat.getState().send(words.trim(), draftChip?.id, opts);
+  // Read first (k-0876 step 3): what Send would do, on the credits row, as the teacher types.
+  const sent = () => {
     setText('');
     setHint(undefined);
     useWritePanel.getState().setAsk(undefined);
   };
+  const attached = draftChip ? { draftId: draftChip.id } : {};
+  const planLine = usePlanLine(text, attached, mine?.settings.language ?? paperLanguage, sent);
+  const reading = usePlanFlow((s) => s.reading);
+  const planM = useMessages(PLAN_MESSAGES);
+
+  if (!mine) return null;
+
+  const send = (words: string, opts?: { asNew?: boolean; suggestion?: boolean }) => {
+    // With a reader, every typed message is read before anything is spent; a clicked suggestion runs as it says (1a).
+    if (readsFirst() && !opts?.suggestion) {
+      if (sendPlanned(words, attached)) sent();
+      return;
+    }
+    void usePaperChat.getState().send(words.trim(), draftChip?.id, opts?.asNew ? { asNew: true } : undefined);
+    sent();
+  };
+  const waiting = waitingPlan(mine);
   /** The number an LQ draft would print as, or the question it became. */
   const numberOf = (draftId: string, added: boolean): string | undefined => {
     if (!added) return numbers.get(`${GHOST_PREFIX}${draftId}`) || undefined;
@@ -176,12 +196,14 @@ export function WritePanel() {
           }
         : {}),
       ...(runningHere ? { writing: { long: kind === 'lq' } } : {}),
+      ...(waiting ? { plan: { reading: reading?.turnId === waiting.turnId, ...(waiting.plan.plan ? { sentence: planWords(waiting.plan.plan, planM, emptyNow) } : {}) } } : {}),
       drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length,
       used: mine.turns.length > 0,
     },
     m,
   );
   const busy = running || now.tone === 'run';
+  const planBusy = running || reading !== undefined || (question?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false) || (rewriteOn && rewriteState.phase === 'running');
   // Nothing New chat would file: no turns or references, and nothing said in what is open.
   const blank = mine.turns.length === 0 && mine.refs.length === 0 && (mine.longRefs ?? []).length === 0 && (question?.turns.length ?? 0) === 0 && !(rewriteOn && rewriteState.phase !== 'idle' && rewriteState.phase !== 'ask');
   const pastList = pastChatsOf(chats, worksheet.id).filter((c) => c.id !== mine.id);
@@ -203,7 +225,7 @@ export function WritePanel() {
         }
         onClose={() => useWritePanel.getState().requestClose()}
       />
-      <NowLine now={now} onStop={() => (now.stop === 'rewrite' ? useRewrite.getState().stop() : now.stop === 'question' ? useQuestionChat.getState().stop() : store.stop())} />
+      <NowLine now={now} onStop={() => (now.stop === 'read' ? stopReading() : now.stop === 'rewrite' ? useRewrite.getState().stop() : now.stop === 'question' ? useQuestionChat.getState().stop() : store.stop())} />
       {pastOpen && !busy && pastList.length === 0 && (
         <p className="shrink-0 border-b border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted" data-history-none>
           {m.historyNone}
@@ -236,7 +258,7 @@ export function WritePanel() {
             worksheet={worksheet}
             language={paperLanguage}
             count={mine.settings.count}
-            onWrite={(words) => send(words)}
+            onWrite={(words) => send(words, { suggestion: true })}
             onPick={() => setPicker(true)}
             onDescribe={() => setHint({ text: m.describeHint, at: Date.now() })}
           />
@@ -267,6 +289,24 @@ export function WritePanel() {
               }}
               between={threads ? (at) => threadsAt(at, at === mine.turns.length) : undefined}
               threadCard={keptThread}
+              planCard={(turn) => (
+                <PlanCard
+                  key={turn.id}
+                  turn={turn}
+                  language={mine.settings.language}
+                  where={where}
+                  reading={reading?.turnId === turn.id}
+                  busy={planBusy}
+                  onGo={() => goPlan(turn.id)}
+                  onChoose={(i) => choosePlan(turn.id, i)}
+                  onSomethingElse={() => {
+                    dropPlan(turn.id);
+                    setHint({ text: planM.sayAnother, at: Date.now() });
+                  }}
+                  onStop={stopReading}
+                  onReadAgain={() => readAgain(turn.id)}
+                />
+              )}
             />
             <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
           </>
@@ -296,7 +336,7 @@ export function WritePanel() {
         suggestions={kind === 'lq' ? [] : suggestions}
         hint={hint}
         kinds={kinds}
-        target={m.targetNew(where)}
+        planLine={planLine}
       />
       )}
       {question ? (

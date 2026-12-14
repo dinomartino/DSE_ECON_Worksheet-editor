@@ -1,0 +1,173 @@
+[
+  {
+    "v": 1,
+    "id": "p2",
+    "createdAt": "2026-12-14T10:00:00.000Z",
+    "updatedAt": "2026-12-14T10:00:00.000Z",
+    "refs": [],
+    "turns": [
+      {
+        "id": "p3",
+        "role": "user",
+        "text": "Make Q2 harder",
+        "refs": []
+      },
+      {
+        "id": "p4",
+        "role": "ai",
+        "steps": [],
+        "notes": [
+          {
+            "kind": "reply",
+            "text": "Done: Make Q2 harder",
+            "draftNo": 0
+          }
+        ],
+        "draftIds": [],
+        "plan": {
+          "text": "Make Q2 harder",
+          "attached": [],
+          "plan": {
+            "kind": "change",
+            "target": {
+              "kind": "question",
+              "questionId": "q2",
+              "number": "2"
+            },
+            "how": "harder",
+            "parts": []
+          },
+          "others": [],
+          "by": "rules",
+          "state": "went"
+        }
+      },
+      {
+        "id": "p5",
+        "role": "user",
+        "text": "Q3",
+        "refs": []
+      },
+      {
+        "id": "p6",
+        "role": "ai",
+        "steps": [],
+        "notes": [
+          {
+            "kind": "reply",
+            "text": "What would you like me to do with Q3?",
+            "draftNo": 0
+          }
+        ],
+        "draftIds": [],
+        "plan": {
+          "text": "Q3",
+          "attached": [],
+          "others": [
+            {
+              "kind": "change",
+              "target": {
+                "kind": "question",
+                "questionId": "q3",
+                "number": "3"
+              },
+              "how": "change",
+              "parts": []
+            },
+            {
+              "kind": "explanation",
+              "target": {
+                "kind": "question",
+                "questionId": "q3",
+                "number": "3"
+              }
+            }
+          ],
+          "about": [
+            {
+              "kind": "question",
+              "questionId": "q3",
+              "number": "3"
+            }
+          ],
+          "by": "jev",
+          "state": "waiting"
+        }
+      },
+      {
+        "id": "p7",
+        "role": "user",
+        "text": "a pie-chart version",
+        "refs": []
+      },
+      {
+        "id": "p8",
+        "role": "ai",
+        "steps": [],
+        "notes": [
+          {
+            "kind": "reply",
+            "text": "Not done: Write 1 new MC like Q1",
+            "draftNo": 0
+          }
+        ],
+        "draftIds": [],
+        "plan": {
+          "text": "a pie-chart version",
+          "attached": [
+            {
+              "kind": "question",
+              "questionId": "q1",
+              "number": "1"
+            }
+          ],
+          "plan": {
+            "kind": "new",
+            "qtype": "mc",
+            "count": 1,
+            "like": {
+              "kind": "question",
+              "questionId": "q1",
+              "number": "1"
+            }
+          },
+          "others": [
+            {
+              "kind": "change",
+              "target": {
+                "kind": "question",
+                "questionId": "q1",
+                "number": "1"
+              },
+              "how": "change",
+              "parts": [
+                "table"
+              ]
+            },
+            {
+              "kind": "answer",
+              "targets": [
+                {
+                  "kind": "question",
+                  "questionId": "q1",
+                  "number": "1"
+                }
+              ]
+            }
+          ],
+          "by": "main",
+          "state": "dropped"
+        }
+      }
+    ],
+    "drafts": [],
+    "picks": [],
+    "settings": {
+      "count": 1,
+      "level": "same",
+      "language": "en"
+    },
+    "lastText": "",
+    "paper": "k0876-plans"
+  }
+]

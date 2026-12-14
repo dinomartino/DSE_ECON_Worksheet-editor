@@ -9,10 +9,11 @@ import type { StudioEnv } from '@/questionStudio/session';
 import type { Refinement, StudioDraft, StudioOutcome, StudioRequest } from '@/questionStudio/types';
 import { CHATS_KEY, localChatStorage, readChat } from './chatStorage';
 import { createChatStore } from './chatStore';
-import { summaryOf, type AiTurn, type Chat, type SavedThread } from './chatTypes';
+import { summaryOf, type AiTurn, type Chat, type SavedPlan, type SavedThread } from './chatTypes';
 import betaChats from '@/test/corpus/paper-chats-v1.0.0-beta.1.json';
 import releaseReads from '@/test/corpus/paper-chats-release-reads.json';
 import threadSample from '@/test/corpus/paper-chat-threads-k0876.json';
+import planSample from '@/test/corpus/paper-chat-plans-k0876.json';
 import type { PickInput, StudioEngine, WriteHooks } from './engine';
 import { computerPick } from './engine';
 import { localPick } from './localPick';
@@ -401,6 +402,89 @@ describe('chats saved by a published build (k-0876 step 1)', () => {
     expect(chat.turns).toEqual(raw.turns);
     expect(chat.turns.map((t) => (t.role === 'ai' ? t.thread?.kind : 'user'))).toEqual(['user', 'question', 'rewrite']);
     expect(summaryOf(chat)).toMatchObject({ title: 'Two on elasticity', changed: 2 });
+  });
+});
+
+describe('plan turns: read first (k-0876 step 3)', () => {
+  const plan: SavedPlan = { text: 'pie chart', attached: [], others: [], by: 'rules', state: 'reading' };
+
+  it('addPlan puts the words and a plan turn in the open chat; setPlan moves it on, with words for an older build and the read\'s error', () => {
+    const { useChat, chat, store } = setup();
+    useChat.getState().openPaper('paper-1');
+    const id = useChat.getState().addPlan('pie chart', plan, 'Reading your message…')!;
+    expect(chat().turns.map((t) => t.role)).toEqual(['user', 'ai']);
+    expect(chat().turns[0]).toMatchObject({ role: 'user', text: 'pie chart' });
+    expect(chat().turns[1]).toMatchObject({ id, plan, notes: [{ kind: 'reply', text: 'Reading your message…', draftNo: 0 }] });
+    useChat.getState().setPlan(id, { state: 'waiting', plan: { kind: 'new', qtype: 'mc', count: 1 } }, { said: 'Write 1 new MC' });
+    expect((chat().turns[1] as AiTurn).plan).toMatchObject({ state: 'waiting', plan: { kind: 'new' }, text: 'pie chart' });
+    expect((chat().turns[1] as AiTurn).notes).toEqual([{ kind: 'reply', text: 'Write 1 new MC', draftNo: 0 }]);
+    const error = aiErrorInfo('network', 'mentor');
+    useChat.getState().setPlan(id, { state: 'dropped' }, { error });
+    expect((chat().turns[1] as AiTurn).error).toEqual(error);
+    useChat.getState().setPlan(id, { state: 'reading' }, { error: null });
+    expect((chat().turns[1] as AiTurn).error).toBeUndefined();
+    // A turn that is no plan is never touched.
+    useChat.getState().setPlan(chat().turns[0].id, { state: 'went' });
+    expect(chat().turns[0]).toMatchObject({ role: 'user', text: 'pie chart' });
+    const saved = (JSON.parse(store.data.get(CHATS_KEY) ?? '[]') as unknown[]).map(readChat).find((c) => c?.id === chat().id)!;
+    expect(saved.turns).toEqual(chat().turns);
+  });
+
+  it('runPlanned: new questions or a draft changed as read, the words not repeated when quiet', async () => {
+    const { useChat, chat, calls } = setup();
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().addPlan('Write MC on elasticity', plan, '');
+    await useChat.getState().runPlanned({ kind: 'new' }, 'Write MC on elasticity', { quiet: true });
+    expect(calls.writes).toHaveLength(1);
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+    expect(chat().drafts).toHaveLength(3);
+    const draft = chat().drafts[0];
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'harder', parts: [] }, 'harder', { quiet: true });
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'harder' });
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+    // A typed change with its parts; not quiet: the words are the teacher's bubble.
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'change', parts: ['options'] }, 'make the options about rice instead of wheat', {});
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'change', text: 'make the options about rice instead of wheat', parts: ['options'] });
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(2);
+    // Quiet is for one run only: a plain send after it shows its words.
+    await useChat.getState().send('Write 1 MC on supply', undefined, { asNew: true });
+    expect(chat().turns.filter((t) => t.role === 'user').at(-1)).toMatchObject({ text: 'Write 1 MC on supply' });
+  });
+
+  it('readChat drops only the turn of a damaged plan, never the chat', () => {
+    const base = { v: 1, id: 'x', createdAt: 'a', updatedAt: 'a', refs: [], drafts: [], settings: {} };
+    const ai = (p: unknown, id: string) => ({ id, role: 'ai', steps: [], notes: [], draftIds: [], plan: p });
+    const chat = readChat({
+      ...base,
+      turns: [
+        { id: 'u', role: 'user', text: 'hi', refs: [] },
+        ai(plan, 'good'),
+        ai({ ...plan, state: 'later' }, 'bad-state'),
+        ai({ ...plan, attached: [{ kind: 'question' }] }, 'bad-target'),
+        ai({ ...plan, plan: { kind: 'someday' } }, 'bad-kind'),
+        ai({ ...plan, others: 'x' }, 'bad-others'),
+      ],
+    })!;
+    expect(chat.turns.map((t) => t.id)).toEqual(['u', 'good']);
+  });
+
+  it('v1.0.0-beta.1 opens a chat with plan turns, keeps each plan untouched for its next save, and shows their words', () => {
+    const sample = (planSample as unknown[]).map(readChat)[0]!;
+    for (const release of releaseReads.releases) {
+      expect(release.plans, release.tag).toEqual({
+        opens: true,
+        turns: sample.turns.map((t) => t.id),
+        plansKept: [true, true, true],
+        shows: ['Done: Make Q2 harder', 'What would you like me to do with Q3?', 'Not done: Write 1 new MC like Q1'],
+      });
+    }
+  });
+
+  it('this build reads the plan turns as saved', () => {
+    const raw = (planSample as Array<{ turns: unknown[] }>)[0];
+    const chat = readChat(raw)!;
+    expect(chat.turns).toEqual(raw.turns);
+    expect(chat.turns.map((t) => (t.role === 'ai' ? t.plan?.state : 'user'))).toEqual(['user', 'went', 'user', 'waiting', 'user', 'dropped']);
   });
 });
 

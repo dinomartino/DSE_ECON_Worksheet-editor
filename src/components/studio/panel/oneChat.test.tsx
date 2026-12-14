@@ -98,14 +98,14 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(html.indexOf('Two on elasticity')).toBeGreaterThan(-1);
     expect(html.indexOf(`data-question-segment="${empty.id}"`)).toBeGreaterThan(html.indexOf('Two on elasticity'));
     expect(html).toContain(`data-question-draft="${empty.id}"`);
-    // One composer: the question chip in place of "＋ New", and only one.
+    // One composer: the question's, in place of the paper chat's, and only one.
     expect(html).toContain(`data-question-target="${empty.id}"`);
     expect(html.match(/data-chat-composer/g)).toHaveLength(1);
-    expect(html).not.toContain('New · ');
+    expect(html).not.toContain('data-paper-composer');
     // ✕: back to new questions in the same chat.
     useQuestionChat.getState().close();
     const after = panel();
-    expect(after).toContain('New · ');
+    expect(after).toContain('data-paper-composer');
     expect(after).not.toContain('data-question-target');
   });
 
@@ -205,7 +205,7 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(panel()).toContain(W.nowIdle.en);
   });
 
-  it('the Now line says in words what runs or waits, rewrite first, then a question, new questions, drafts; Stop names what it stops', () => {
+  it('the Now line says in words what runs or waits, a read first, rewrite, then a question, new questions, a waiting plan, drafts; Stop names what it stops', () => {
     const m = resolveMessages(W, 'en');
     const base = { drafts: 0, used: false };
     expect(nowOf(base, m)).toEqual({ tone: 'idle', text: m.nowIdle });
@@ -219,6 +219,11 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(nowOf({ ...base, rewrite: { phase: 'review', count: 3, waiting: 1 } }, m)).toEqual({ tone: 'wait', text: m.nowRewriteReview(1) });
     expect(nowOf({ ...base, rewrite: { phase: 'review', count: 3, waiting: 0 } }, m)).toEqual({ tone: 'done', text: m.nowDone });
     expect(resolveMessages(W, 'zh-HK').nowIdle).not.toBe(m.nowIdle);
+    // k-0876 step 3: a message being read comes first; a plan waiting for Go after anything running.
+    expect(nowOf({ ...base, question: q, plan: { reading: true } }, m)).toEqual({ tone: 'run', text: m.nowReading, stop: 'read' });
+    expect(nowOf({ ...base, drafts: 2, plan: { reading: false, sentence: 'Write 1 new MC' } }, m)).toEqual({ tone: 'wait', text: m.nowPlan('Write 1 new MC') });
+    expect(nowOf({ ...base, plan: { reading: false } }, m)).toEqual({ tone: 'wait', text: m.nowAsk });
+    expect(nowOf({ ...base, question: q, plan: { reading: false, sentence: 'x' } }, m)).toEqual({ tone: 'run', text: m.whereModifying('Question 3'), stop: 'question' });
   });
 
   it('✕ Close asks the sidebar to put the chat away and leaves the chat as it is', () => {
@@ -244,7 +249,7 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(html).toContain('rewriting 2 questions');
     expect(html).toContain(`data-rewrite-target="${full.id},${empty.id}"`);
     expect(html.match(/data-chat-composer/g)).toHaveLength(1);
-    expect(html).not.toContain('New · ');
+    expect(html).not.toContain('data-paper-composer');
     expect(html.indexOf('data-rewrite-thread')).toBeGreaterThan(html.indexOf('Two on elasticity'));
     useRewrite.getState().reword();
     await settle();
@@ -256,7 +261,7 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(useWorksheetStore.getState().past.length).toBe(history + 1);
     useRewrite.getState().close();
     html = panel();
-    expect(html).toContain('New · ');
+    expect(html).toContain('data-paper-composer');
     // The run stays in the timeline, its buttons gone.
     expect(html).toContain('data-rewrite-thread');
     expect(html).not.toContain('data-rewrite-accept');

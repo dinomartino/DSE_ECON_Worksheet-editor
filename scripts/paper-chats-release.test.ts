@@ -12,11 +12,12 @@
  *     a chat a newer build saved with kept question and rewrite threads
  *     (`src/test/corpus/paper-chat-threads-k0876.json`): which turns it keeps, whether each kept
  *     thread survives its read untouched (so its own next save writes it back), and what its chat
- *     log shows for them.
+ *     log shows for them; the same for a chat with step 3's plan cards
+ *     (`src/test/corpus/paper-chat-plans-k0876.json`, under `plans`).
  *
  *   git worktree add --detach /tmp/rel v1.0.0-beta.1 && ln -s <repo>/node_modules /tmp/rel/
  *   cp scripts/paper-chats-release.test.ts /tmp/rel/scripts/
- *   cp src/test/corpus/paper-chat-threads-k0876.json /tmp/rel/src/test/corpus/
+ *   cp src/test/corpus/paper-chat-threads-k0876.json src/test/corpus/paper-chat-plans-k0876.json /tmp/rel/src/test/corpus/
  *   cp src/test/corpus/paper-chats-release-reads.json /tmp/rel/src/test/corpus/   (when it exists)
  *   (cd /tmp/rel && RELEASE_PAPER_CHATS=1 npx vitest run scripts/paper-chats-release.test.ts)
  *   cp /tmp/rel/src/test/corpus/paper-chats-*.json src/test/corpus/
@@ -49,6 +50,8 @@ import { scriptedClient } from '@/translate/testKit';
 
 const RELEASES = ['v1.0.0-beta.1'];
 const SAMPLE = 'src/test/corpus/paper-chat-threads-k0876.json';
+/** Plan cards and a question back, as k-0876 step 3 saves them inside AI turns. */
+const PLANS = 'src/test/corpus/paper-chat-plans-k0876.json';
 const RECORD = 'src/test/corpus/paper-chats-release-reads.json';
 
 const memory = () => {
@@ -135,6 +138,24 @@ function reads(): Record<string, unknown> {
   };
 }
 
+/** What this release does with step 3's plan turns: turns kept, each plan untouched, its words shown. */
+function readsPlans(): Record<string, unknown> {
+  if (!existsSync(PLANS)) return { opens: false };
+  const raw = (JSON.parse(readFileSync(PLANS, 'utf8')) as Array<{ turns: Array<{ id: string; plan?: unknown; notes?: Array<{ text: string }> }> }>)[0];
+  const chat = readChat(raw);
+  if (!chat) return { opens: false };
+  const html = renderToStaticMarkup(
+    createElement(ChatTurns, { chat, language: 'en', onJump: () => {}, onRetry: () => {}, onDismiss: () => {}, onChangePick: () => {}, onAnswer: () => {} }),
+  );
+  const plans = raw.turns.filter((t) => t.plan !== undefined);
+  return {
+    opens: true,
+    turns: chat.turns.map((t) => t.id),
+    plansKept: plans.map((t) => isDeepStrictEqual((chat.turns.find((each) => each.id === t.id) as { plan?: unknown } | undefined)?.plan, t.plan)),
+    shows: plans.map((t) => t.notes?.[0]?.text ?? '').filter((words) => words && html.includes(words.replace(/'/g, '&#x27;'))),
+  };
+}
+
 it('records what a release saves and reads in the ✦ Write chat list', async () => {
   if (process.env.RELEASE_PAPER_CHATS !== '1') return;
   const tag = execSync('git describe --tags --exact-match HEAD', { encoding: 'utf8' }).trim();
@@ -145,6 +166,6 @@ it('records what a release saves and reads in the ✦ Write chat list', async ()
   const record = existsSync(RECORD)
     ? (JSON.parse(readFileSync(RECORD, 'utf8')) as { releases: Array<{ tag: string }> })
     : { note: 'Written by scripts/paper-chats-release.test.ts inside each release tag’s own checkout (k-0876). Never edit by hand.', releases: [] };
-  const releases = [...record.releases.filter((r) => r.tag !== tag), { tag, ...reads() }].sort((x, y) => RELEASES.indexOf(x.tag) - RELEASES.indexOf(y.tag));
+  const releases = [...record.releases.filter((r) => r.tag !== tag), { tag, ...reads(), plans: readsPlans() }].sort((x, y) => RELEASES.indexOf(x.tag) - RELEASES.indexOf(y.tag));
   writeFileSync(RECORD, `${JSON.stringify({ ...record, releases }, null, 1)}\n`);
 });

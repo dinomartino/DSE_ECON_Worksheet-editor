@@ -1,0 +1,139 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { localizedErrorMessage } from '@/components/ai/errorCopy';
+import { describe, expect, it } from 'vitest';
+import { studioJob } from '@/ai/credits';
+import { resolveMessages } from '@/i18n/catalogue';
+import { lqDraftJob } from '@/lqDraft/estimate';
+import type { AiTurn, SavedPlan } from '../chat/chatTypes';
+import { planJob } from './cost';
+import { PlanCard, type PlanCardProps } from './PlanCard';
+import { PLAN_MESSAGES } from './plan.messages';
+import { runnable } from './run';
+import type { Plan, Target } from './types';
+import { planWords, targetWords } from './words';
+
+/**
+ * The plan's words, cost and card (k-0876 step 3, DESIGN.md § 3). Hand-made plans: the reader that
+ * makes them is the other worker's (`plan/read.ts`); the chat is tested against `types.ts` only.
+ */
+
+const EN = resolveMessages(PLAN_MESSAGES, 'en');
+const ZH = resolveMessages(PLAN_MESSAGES, 'zh-HK');
+const q = (n: string): Target => ({ kind: 'question', questionId: `q${n}`, number: n });
+const draft = (n: string): Target => ({ kind: 'draft', draftId: `d${n}`, number: n });
+const long = (n: string): Target => ({ kind: 'longDraft', draftId: `l${n}`, number: n });
+
+describe('a plan in one sentence, by the numbers on the page', () => {
+  it('names a question as printed, a draft as the number it would print as', () => {
+    expect(targetWords(q('2'), EN)).toBe('Q2');
+    expect(targetWords(draft('16'), EN)).toBe('Q16 (draft)');
+    expect(targetWords(draft('16'), ZH)).toBe('第 16 題（草稿）');
+  });
+
+  it('says each kind of plan, in English and 中文', () => {
+    const cases: Array<[Plan, string, string]> = [
+      [{ kind: 'new', qtype: 'mc', count: 3 }, 'Write 3 new MC', '擬寫 3 條新 MC'],
+      [{ kind: 'new', qtype: 'mc', count: 1, like: q('5') }, 'Write 1 new MC like Q5', '仿照第 5 題擬寫 1 條新 MC'],
+      [{ kind: 'new', qtype: 'lq', count: 1 }, 'Write a new LQ', '擬寫 1 條新 LQ'],
+      [{ kind: 'change', target: q('2'), how: 'harder', parts: [] }, 'Make Q2 harder', '把第 2 題改難'],
+      [{ kind: 'change', target: q('2'), how: 'change', parts: ['options', 'answer'] }, "Change Q2's options and answer", '修改第 2 題的選項、答案'],
+      [{ kind: 'rewrite', targets: [q('4'), q('5'), q('7')], how: 'reword', parts: [] }, 'Reword Q4, Q5 and Q7, one card each', '把第 4 題、第 5 題、第 7 題換個說法，每題一張卡'],
+      [{ kind: 'explanation', target: q('2') }, 'Write a new explanation for Q2', '為第 2 題重寫解釋'],
+      [{ kind: 'wording', targets: [q('3')] }, 'Improve the wording of Q3', '改善第 3 題的字眼'],
+      [{ kind: 'answer', targets: [q('1')] }, 'Answer about Q1; nothing changes', '解答有關第 1 題的問題，不作修改'],
+    ];
+    for (const [plan, en, zh] of cases) {
+      expect(planWords(plan, EN), en).toBe(en);
+      expect(planWords(plan, ZH), zh).toBe(zh);
+    }
+  });
+
+  it('a change to an empty paper question drafts it', () => {
+    const plan: Plan = { kind: 'change', target: q('3'), how: 'change', parts: [] };
+    expect(planWords(plan, EN, () => true)).toBe('Draft Q3');
+    expect(planWords(plan, EN, () => false)).toBe('Change Q3');
+  });
+});
+
+describe('what a plan costs: the estimates the engines\' own buttons show', () => {
+  it('New: the studio write for that many, or one LQ each; a draft change is one new version; an answer is not priced yet', () => {
+    expect(planJob({ kind: 'new', qtype: 'mc', count: 3 }, { language: 'en' })).toEqual(studioJob({ questions: 3, sides: 1 }));
+    expect(planJob({ kind: 'new', qtype: 'mc', count: 1 }, { language: 'bilingual' })).toEqual(studioJob({ questions: 1, sides: 2 }));
+    expect(planJob({ kind: 'new', qtype: 'lq', count: 1 }, { language: 'zh' })).toEqual(lqDraftJob(1));
+    expect(planJob({ kind: 'change', target: draft('16'), how: 'harder', parts: [] }, { language: 'en' })).toEqual(studioJob({ questions: 1, sides: 1 }));
+    expect(planJob({ kind: 'answer', targets: [q('1')] }, { language: 'en' })).toBeNull();
+    // A paper question that is not on the open paper has nothing to price.
+    expect(planJob({ kind: 'change', target: q('99'), how: 'harder', parts: [] }, { language: 'en' })).toBeNull();
+  });
+
+  it('Go runs only what this build can run: no LQ-draft change, no answer about the paper\'s own questions yet', () => {
+    expect(runnable({ kind: 'change', target: long('9'), how: 'change', parts: [] })).toBe(false);
+    expect(runnable({ kind: 'answer', targets: [q('1')] })).toBe(false);
+    expect(runnable({ kind: 'answer', targets: [draft('16')] })).toBe(true);
+    expect(runnable({ kind: 'rewrite', targets: [q('1'), draft('16')], how: 'reword', parts: [] })).toBe(false);
+    expect(runnable({ kind: 'wording', targets: [q('1')] })).toBe(true);
+  });
+});
+
+describe('the plan card', () => {
+  const turn = (plan: SavedPlan): AiTurn => ({ id: 't', role: 'ai', steps: [], notes: [], draftIds: [], plan });
+  const props = (plan: SavedPlan, over: Partial<PlanCardProps> = {}): PlanCardProps => ({
+    turn: turn(plan),
+    language: 'en',
+    where: 'after Q1',
+    reading: false,
+    busy: false,
+    onGo: () => {},
+    onChoose: () => {},
+    onSomethingElse: () => {},
+    onStop: () => {},
+    onReadAgain: () => {},
+    ...over,
+  });
+  const NEW: Plan = { kind: 'new', qtype: 'mc', count: 1 };
+  const base: SavedPlan = { text: 'pie chart', attached: [], plan: NEW, others: [{ kind: 'change', target: q('1'), how: 'change', parts: [] }], by: 'jev', state: 'waiting' };
+
+  it('waiting: the sentence, where it goes, Go and Not that ▾ (the other readings fold until asked for)', () => {
+    const html = renderToStaticMarkup(<PlanCard {...props(base)} />);
+    expect(html).toContain(EN.cardTitle);
+    expect(html).toContain(EN.newMc(1));
+    expect(html).toContain('after Q1');
+    expect(html).toContain('data-plan-go');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('data-plan-others');
+    // Busy (a run or a read going): Go waits.
+    expect(renderToStaticMarkup(<PlanCard {...props(base, { busy: true })} />)).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+  });
+
+  it('reading: a spinner line with Stop; a reading card left by a reload shows as not done', () => {
+    const reading: SavedPlan = { ...base, plan: undefined, others: [], state: 'reading' };
+    expect(renderToStaticMarkup(<PlanCard {...props(reading, { reading: true })} />)).toContain('data-plan-stop');
+    const stale = renderToStaticMarkup(<PlanCard {...props(reading)} />);
+    expect(stale).toContain('data-plan-state="dropped"');
+    expect(stale).toContain(EN.dropped);
+  });
+
+  it('went or chosen: one line saying what was done', () => {
+    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, state: 'went' })} />)).toContain(EN.wentWhat(EN.newMc(1)));
+    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, state: 'chosen', chosenAt: 0 })} />)).toContain(EN.switched(EN.change('Q1')));
+  });
+
+  it('a failed read: not done, its error and Try again', () => {
+    const failed = { ...turn({ ...base, plan: undefined, others: [], state: 'dropped' }), error: { kind: 'network' as const, provider: 'mentor' as const, message: 'No connection.', fatal: false, actions: [] } };
+    const html = renderToStaticMarkup(<PlanCard {...props(base)} turn={failed} />);
+    expect(html).toContain(localizedErrorMessage(failed.error).replace(/'/g, '&#x27;'));
+    expect(html).toContain('data-plan-retry');
+  });
+
+  it('a question back: what it is unsure about, one button per reading, nothing spent until one is picked', () => {
+    const ask: SavedPlan = { ...base, plan: undefined, about: [q('2')], others: [{ kind: 'change', target: q('2'), how: 'harder', parts: [] }, { kind: 'explanation', target: q('2') }], state: 'waiting' };
+    const html = renderToStaticMarkup(<PlanCard {...props(ask)} />);
+    expect(html).toContain(EN.askAbout('Q2'));
+    expect(html.match(/data-plan-choice=/g)).toHaveLength(2);
+    expect(html).toContain(EN.askNothing);
+    // No readings at all (a long paper, nothing named or in view): it asks for a number.
+    const none = renderToStaticMarkup(<PlanCard {...props({ ...ask, about: [], others: [] })} />);
+    expect(none).toContain(EN.askNumber.replace(/"/g, '&quot;'));
+    expect(none).not.toContain('data-plan-choice');
+  });
+});

@@ -22,6 +22,8 @@ import { AnyReferenceBadge } from '../ReferenceBadge';
 import { quickVerbJob, quickVerbOffered, runQuickVerb, useQuickRun, type QuickVerbId } from './quickVerbs';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { syllabusName } from '../studioView';
+import { readsFirst, sendPlanned } from './planFlow';
+import { usePlanLine } from '../plan/PlanLine';
 
 /**
  * Questions a door attached to the ✦ Write chat (k-0876 step 2, DESIGN.md § 1): one question
@@ -251,6 +253,10 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
         : questionDraftJob(question.mc, question.paperSides.length, question.rewrite ? questionText(question.rewrite) : '')
       : null;
   const verbs = useVerbSuggestions(ids, QUESTION_VERBS, working);
+  // The plan line (k-0876 step 3) for typed words; an armed tool, Change the focus and an empty Draft keep their own cost.
+  const attached = useMemo(() => ({ questionIds: ids }), [ids]);
+  const planLine = usePlanLine(text, attached, language, () => store.setText(''));
+  const lined = planLine !== undefined && !armed && !focusing && !(empty && !text.trim());
   const items: Suggestion[] =
     offersQuick && !focusing
       ? [
@@ -314,11 +320,23 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
         focusKey: `${session.questionId}|${session.opened}|${focusing}`,
         focusOnMount: true,
       }}
-      send={{ onSend: () => store.send(), can: canSend, label: sendWord }}
+      send={{
+        onSend: () => {
+          // Typed words are read first (k-0876 step 3); Change the focus and an empty Draft say what already.
+          if (readsFirst() && !focusing && text.trim()) {
+            if (sendPlanned(text, attached)) store.setText('');
+            return;
+          }
+          store.send();
+        },
+        can: canSend,
+        label: sendWord,
+      }}
       stop={{ running: working, onStop: store.stop, label: m.stop }}
       reference={drafts ? { onAdd: onAddReference, label: c.addReference, title: c.addReferenceTitle, disabled: working, attrs: { 'data-draft-add-ref': '' } } : undefined}
       settings={drafts && question ? { title: m.settings, summary: settingsLine(brief, question.mc, m), panel: <QuestionSettings brief={brief} mc={question.mc} language={language} /> } : undefined}
-      job={job}
+      job={lined ? null : job}
+      status={lined ? planLine : undefined}
     />
   );
 }
@@ -341,6 +359,9 @@ export function AttachedQuestions({ ids }: { ids: string[] }) {
   const canSend = !running && questions.length > 0 && !short;
   const job = jobFor(questions);
   const verbs = useVerbSuggestions(ids, ['check.wording'], running);
+  const language = useWorksheetStore((s) => s.mode.language);
+  const attached = useMemo(() => ({ questionIds: ids }), [ids]);
+  const planLine = usePlanLine(focus, attached, language, () => useRewrite.getState().setFocus(''));
   const items: Suggestion[] = [{ id: 'reword', label: `✦ ${m.reword}`, title: m.rewordHelp, job, onPick: () => store.reword(), disabled: running || questions.length === 0 }, ...verbs];
   return (
     <ComposerFrame
@@ -372,6 +393,11 @@ export function AttachedQuestions({ ids }: { ids: string[] }) {
       }}
       send={{
         onSend: () => {
+          // Read first (k-0876 step 3): "reword them" or "make Q4 harder too" is not always a new focus.
+          if (readsFirst()) {
+            if (sendPlanned(focus, attached)) store.setFocus('');
+            return;
+          }
           store.setMode('focus');
           store.run();
         },
@@ -380,7 +406,8 @@ export function AttachedQuestions({ ids }: { ids: string[] }) {
       }}
       stop={{ running, onStop: store.stop, label: m.stop }}
       notes={false}
-      job={job}
+      job={planLine !== undefined ? null : job}
+      status={planLine}
     />
   );
 }
