@@ -2261,19 +2261,30 @@ what the exporter reads. Entering clears the question selection; the edit hint (
 
 ### PDF is a print of the sheets, chosen in Export
 
-One Export button; the dialog picks `.docx`, PDF or `.json`. PDF puts the page in the
-chosen mode, waits for `#print-root` to settle, then prints (`editor/printPdf.ts`).
-Language, version and paper version stay as the editor's view; the "Include" flags are
-lifted after the print. PDF prints the question paper (one version per print) or the
-answer key: the page first switches to that view (`documentView`, § the answer key) and
-stays there. Both / Other apps are disabled in the dialog with the reason, not hidden.
+One Export button; the dialog picks `.docx`, PDF or `.json`. **A PDF never prints the page
+being edited** (k-0892, u-0eo5: a question the pointer rested on came out in the editor's
+grey hover box on the Mac). Every PDF is a print job (`editor/printJob.tsx`, below): the
+paper, or its key, drawn afresh as Preview draws it (read-only `Preview` / `AnswerKeyPreview`,
+no edit context, so no selection, caret, engaged answer lines or ✦ Write drafts), inside an
+`inert` box that takes Preview's CSS (`[data-print-job] #print-root`, beside
+`.print-preview`), so nothing on it can be hovered or focused while the engine prints.
+Fixing a leak by hiding one more class in print CSS is the wrong layer: the Mac's print
+painted the hover tint through `#print-root [data-question-id] { background: none !important }`.
+A read-only `Preview` must draw what the editor's does: it takes the document's list
+indents from `ListIndentsContext`, not only from the edit context (it drew a Paper 1's
+options 12pt off). `editor/printPdf.ts:printWorksheetPdf` sets the editor's view (language,
+version and paper version stay, as before) and hands the job over; the "Include" flags go to
+the job's sheets only, never to the editor's mode. PDF prints the question paper (one version
+per print) or the answer key: the page switches to that view (`documentView`, § the answer
+key) and stays there once the job is done. Both / Other apps are disabled in the dialog with
+the reason, not hidden. Browser proof: `scripts/pdf-export-state-verify.mjs`.
 
 The two platforms end differently. **Web:** `window.print()`, the teacher picks Save as
-PDF (a browser cannot write a file silently); flags lift on `afterprint`. **Desktop:** the
-save sheet first (a cancel keeps the dialog, as `.json` does; name = the `.docx` name with
-`.pdf`), then the same prepared page goes to the shell's `print_to_pdf` (§ Desktop shell,
-Printing) — no print sheet; flags lift when it resolves, and the status line offers the
-reveal. If the command fails, the print sheet opens instead and the error line says why.
+PDF (a browser cannot write a file silently); the page comes back on `afterprint` (or the
+first input after the call). **Desktop:** the save sheet first (a cancel keeps the dialog,
+as `.json` does; name = the `.docx` name with `.pdf`), then the job's sheets go to the
+shell's `print_to_pdf` (§ Desktop shell, Printing) — no print sheet; the page comes back
+when it resolves, scrolled where it was, and the status line offers the reveal. If the command fails, the print sheet opens instead and the error line says why.
 Both use print media CSS, so there is still one description of the printed page.
 WebKit's print keeps screen-width breakpoints, so hidden chrome can be wider than the
 paper and WebKit shrinks the whole document to fit. Print CSS clips `overflow-x` on every
@@ -2284,14 +2295,13 @@ The `.docx` answer key may take other saved documents' keys into the same file (
 include", § the answer key, folded away since k-0299 step C); its PDF and the question
 paper are this document's alone.
 
-**A document that is not open (Export → Whole set, k-0299 step C).** The page holds one
-document, so to print another one the page shows it instead for the length of one print:
-`editor/printJob.tsx` puts a `PrintJob` (a paper in a mode, or the set's `SetKeyPreview`)
+**The print job (k-0299 step C; every PDF since k-0892).** The page holds one document,
+so for the length of one print the page shows the job instead: `editor/printJob.tsx` puts a
+`PrintJob` (a paper in a mode, a paper's key, the set's `SetKeyPreview`, a coverage report)
 in place of the editor's sheets, read-only, waits for *its* `#print-root` to settle, prints
 it (desktop: `savePdf` to a free path in the chosen folder, one after another; web: one
 `window.print()` per click, from the dialog's list) and gives the page back on resolve or
-`afterprint`. Nothing is edited, saved or put in the undo history, and the editor's own
-mode is untouched. There is still one `#print-root`: the job replaces the editor's sheets
+`afterprint`. Nothing is edited, saved or put in the undo history. There is still one `#print-root`: the job replaces the editor's sheets
 rather than sitting beside them. The whole set's key on screen is one `#print-root` holding
 a stack per paper (`AnswerKeyPreview` `part`: no id, transform or zoom of its own; pages
 numbered on), and print CSS zeroes each part's gap. A browser can write no PDF bytes, so

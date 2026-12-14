@@ -4,7 +4,7 @@ import { OWN_KEY_AI_ENABLED } from '@/platform/ownKeyAi';
 import { useCallback, useEffect, useState } from 'react';
 import type { LanguageMode, OutputMode, VersionMode } from '@/model/types';
 import { useWorksheetStore, type DocumentView } from '@/store/worksheetStore';
-import { downloadWorksheetFile } from '@/storage';
+import { downloadWorksheetFile, worksheetTitle } from '@/storage';
 import { isDesktop, revealFile, revealLabel } from '@/platform';
 import { Button, IconButton, Segmented } from '@/components/ui';
 import { WatermarkButton } from '@/components/watermark/WatermarkButton';
@@ -15,8 +15,8 @@ import { AppMark } from '@/components/ui/AppMark';
 import { DocumentName } from './DocumentName';
 import { ExportDialog } from './ExportDialog';
 import { withOpenOrigin } from './exportOrigin';
-import { browserPrintDeps, printWorksheetPdf } from './printPdf';
-import { browserJobDeps, printJobPdf, usePrintJob, type PrintJob } from './printJob';
+import { printWorksheetPdf } from './printPdf';
+import { browserJobDeps, browserPrintDeps, printJobPdf, usePrintJob, type PrintJob } from './printJob';
 import { EXPORT_MESSAGES } from './ExportDialog.messages';
 import { isWholeSet, useSetMembers, useSetPapers } from './setMembers';
 import type { FolderTarget } from '@/platform';
@@ -45,7 +45,6 @@ import { uiLanguage, useMessages } from '@/i18n/language';
 import { TOOLBAR_MESSAGES } from './Toolbar.messages';
 import { useShortcutLabel } from '@/components/ui/useShortcutLabel';
 import { requestSetup, useEditorRequests } from './editorRequests';
-import { hideGhostsForPrint } from '@/components/studio/panel/writePanelState';
 import { openCommandPalette } from './CommandPalette';
 import { COMMAND_PALETTE_MESSAGES } from './CommandPalette.messages';
 import type { ExportFormat, ExportWhat } from './exportSession';
@@ -240,10 +239,10 @@ export function Toolbar({
    * PDF, from the Export dialog once it has closed.
    *
    * There is no server to render on, so this drives the engine's own print — whose
-   * "Save as PDF" destination every desktop platform provides — over the real paginated
-   * sheets. The PDF is produced from exactly what is on screen and cannot drift from
-   * it, which a separate PDF renderer would. `printWorksheetPdf` sets the `@page` box
-   * and the print mode first.
+   * "Save as PDF" destination every desktop platform provides — over real paginated
+   * sheets: the paper (or its key) drawn as Preview shows it, read-only, for the length of
+   * the print (`printWorksheetPdf`, k-0892). Never the page being edited: a hovered or
+   * selected question, a caret or a ✦ Write draft is not on those sheets (u-0eo5).
    *
    * Desktop hands over the `file` its save sheet chose: the page is printed straight
    * to it and reported like a `.docx`, with the reveal. Should that fail, the print
@@ -251,17 +250,14 @@ export function Toolbar({
    */
   const handlePrint = (printMode: OutputMode, file?: string, view: DocumentView = 'paper') => {
     setError(undefined);
-    // PDF prints what the page shows, so the page first shows what was asked for: the
-    // paper, or its key. It stays, like the language and version a print switches to.
+    // The page then shows what was printed: the paper, or its key. It stays, like the
+    // language and version a print switches to.
     setDocumentView(view);
     // The key asked for is this paper's, not the Whole set's (k-0299 step C).
     if (view === 'answerKey') useSetMembers.getState().setKeyScope('paper');
-    // The ✦ Write panel's drafts are not in the paper: off the page while it prints (k-0516).
-    const ghostsBack = hideGhostsForPrint();
     const deps = browserPrintDeps(setMode, () => select(undefined));
     // The PDF carries the document's origin id in its hidden metadata (k-0558).
-    printWorksheetPdf(withOpenOrigin(worksheet), printMode, deps, file)
-      .finally(ghostsBack)
+    printWorksheetPdf(withOpenOrigin(worksheet), printMode, deps, file, { view, label: worksheetTitle(worksheet) })
       .then((outcome) => {
         if ('saved' in outcome) flash(m.exportedPdf, revealAction(outcome.saved));
         else if (outcome.fallback !== undefined) {

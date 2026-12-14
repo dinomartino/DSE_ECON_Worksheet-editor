@@ -697,6 +697,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **A PDF now looks exactly like Preview.** Export → PDF used to print the page you were editing, so a question the
+  pointer happened to rest on (or had selected) could come out inside a grey box. The PDF is now made from the paper as
+  Preview shows it, with nothing from editing on it. Exam papers' options and statements also print at the same indent
+  as on screen when you export a whole set.
+  <!-- zh: **PDF 現在與「預覽」完全一樣。** 以往「匯出 → PDF」列印的是正在編輯的頁面，滑鼠剛好停留（或已選取）的題目可能會帶着灰色方框印出。現在 PDF 按「預覽」所見的試卷製作，不會帶有任何編輯狀態。匯出整套試卷時，試卷的選項和陳述亦會以與屏幕上相同的縮排列印。 -->
 - **The watermark now shows on the paper's picture on the home screen.** A paper with a watermark used to look
   plain on the start screen's cards even though the editor, print, PDF and Word all carried it. The card now draws
   it the same way, faint behind the first page; papers without one, or with it turned off, look as before.
