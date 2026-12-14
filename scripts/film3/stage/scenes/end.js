@@ -15,6 +15,10 @@
 //
 // REELS: no window. The mark with its dot landing on the act's first frame (the bell) and, under it, the key line and
 // the trial line: all three up by 0.55 s, so the key line and the trial line are each held ≥ 3 s of the 3.72.
+//
+// HERO CARD (v2, `params.card`; k-0860 v2 S13): no window, no fold. The title's lockup (scenes/title.js, the act before it)
+// keeps its mark where the title put it and the name gives way to the key line: the dot lands on the act's first frame (the
+// chime), "AI is now in the editor" sets over the hit and the trial line comes in half a bar later (cue end.trial).
 import { BAR, PULSE, CUTS } from '../../timeline.mjs';
 import { asset } from '../../assets.mjs';
 import { cueOr, cutOf } from '../lib/cues.js';
@@ -255,17 +259,48 @@ function reelsUpdate(ctx, t) {
   place(ctx.group, { scale: lerp(1, 1.05, ramp(t, 0, ctx.dur, 0.6)) });
 }
 
+// ---- hero card (v2) -------------------------------------------------------------------------------------------------
+function cardSetup(ctx) {
+  const { lib } = ctx;
+  const { h, C } = lib;
+  h('div', { style: { position: 'absolute', inset: '0', background: C.desk } }, ctx.el);
+  const cy = ctx.params.centreY ?? 540; // the title's centre line (scenes/title.js, the same param): the mark stays where the title put it
+  ctx.group = h('div', { style: { position: 'absolute', inset: '0', transformOrigin: `960px ${cy}px` } }, ctx.el);
+  const box = h('div', { style: { position: 'absolute', inset: '0' } }, ctx.group);
+  ctx.lock = lib.lockup(box, { cx: lib.END_CARD.cx, top: 0, size: SIZE, en: lib.END_CARD.en, zh: lib.END_CARD.zh, copy: ctx.copy.ai });
+  const topY = cy - ctx.lock.bottom / 2;
+  box.style.transform = `translateY(${topY.toFixed(2)}px)`;
+  ctx.free = tagline(lib, ctx, lib.END_CARD.cx, topY + ctx.lock.bottom + lib.END_CARD.tagline.gap, lib.END_CARD.tagline.w);
+  ctx.shock = lib.shockRing(ctx.el, [960, topY + SIZE / 2], { peak: 0.4 });
+}
+
+function cardUpdate(ctx, t) {
+  const { lib } = ctx;
+  const { prog, outSoft } = lib.ease;
+  // The splash, a dot-landing before the hit: the finished tile on frame 0, the dot popping on it (as the title does).
+  ctx.lock.mark.at(lib.SPLASH_PHASES.dot[0] + (t + 0.02) * 1000);
+  ctx.lock.wordAt(outSoft(prog(t, -0.1, 0.8)));
+  ctx.free.show(t, { at: cueOr(ctx, 'end.trial', BAR / 2), dur: 0.6 });
+  ctx.shock.pose(t, -0.02);
+  const k = Math.floor((t + 1e-6) / BAR);
+  if (k >= 1) lib.beatMark(ctx.lock.mark, t - k * BAR, PULSE);
+  // The card goes on at the title's own scale (its last frame, params.scale0) and pushes a little further: one slow, constant move.
+  lib.place(ctx.group, { scale: (ctx.params.scale0 ?? 1) + (ctx.params.push ?? 0.03) * ramp(t, 0, ctx.dur, 0.6) });
+}
+
+const CARD = Boolean(ACT?.params?.card); // the hero's v2 card: its sound is the Reels' (the chime on the first frame)
+
 const scene = {
   get events() {
-    if (cutOf() === 'reels') return [{ t: 0, kind: 'chime', label: 'the dot lands on the end line' }];
+    if (cutOf() === 'reels' || CARD) return [{ t: 0, kind: 'chime', label: 'the dot lands on the end line' }];
     const p = plan(cueT);
     return [
       { t: p.fold, kind: 'whoosh', size: 's', label: 'the words fold into lines' },
       { t: p.ai, kind: 'chime', label: 'the dot lands on end.ai: the lockup' },
     ];
   },
-  setup: (ctx) => (ctx.portrait ? reelsSetup(ctx) : heroSetup(ctx)),
-  update: (ctx, t) => (ctx.portrait ? reelsUpdate(ctx, t) : heroUpdate(ctx, t)),
+  setup: (ctx) => (ctx.portrait ? reelsSetup(ctx) : ctx.params.card ? cardSetup(ctx) : heroSetup(ctx)),
+  update: (ctx, t) => (ctx.portrait ? reelsUpdate(ctx, t) : ctx.params.card ? cardUpdate(ctx, t) : heroUpdate(ctx, t)),
 };
 
 export default scene;

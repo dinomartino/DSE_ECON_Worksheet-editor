@@ -18,9 +18,10 @@ const smoother = (x) => {
   return k * k * k * (k * (k * 6 - 15) + 10);
 };
 
-/** A hold's slow push (film 3): the zoom grows PUSH per second while the camera holds a pose, at most PUSH_MAX, so a still crop of the app is never a frozen frame. */
+/** A hold's slow push (film 3): the zoom grows PUSH per second while the camera holds a pose, at most PUSH_MAX, so a still crop of the app is never a frozen frame.
+ *  PUSH_MAX is 8 s of push: the longest hold of the Reels cut (the draft, 7.4 s) never stops moving. */
 const PUSH = 0.01;
-const PUSH_MAX = 0.04;
+const PUSH_MAX = 0.08;
 const push = (secs) => 1 + Math.min(PUSH_MAX, PUSH * Math.max(0, secs));
 
 /**

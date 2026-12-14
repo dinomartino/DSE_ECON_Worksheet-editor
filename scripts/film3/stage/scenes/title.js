@@ -50,7 +50,7 @@ const scene = {
     const { h, C } = lib;
     const P = ctx.portrait;
     h('div', { style: { position: 'absolute', inset: '0', background: C.desk } }, ctx.el);
-    const geo = P ? { cx: 486, size: 400, centreY: 880 } : { cx: 960, size: 360, centreY: 540 };
+    const geo = P ? { cx: 486, size: 400, centreY: 880 } : { cx: 960, size: 360, centreY: ctx.params.centreY ?? 540 }; // v2: the hero's title and end card sit 60 px above the middle (params.centreY) so the end card's trial line clears the safe area
     ctx.geo = geo;
 
     ctx.push = h('div', { style: { position: 'absolute', inset: '0' } }, ctx.el);

@@ -25,6 +25,7 @@
 //   node scripts/film3/capture/ai-<job>.mjs [--out=/tmp/k0860-work/capture/<id>] [--dpr=2] [--port=<n>]
 //        [--think=1.5] [--twice] [--no-video] [--ai=stand-in|live|replay] [--again] [--max-calls=4]
 //        [--max-credits=60] [--budget=400] [--fixture=<file>] [--show-balance=N]
+//        [--paper=<paper-final.json>] [--balance=N] [--bank=<dir>] [--dry-frames]   (v2: see the options' comment in runJob)
 //
 // Stage 3 (k-0860): the answers come from `--ai=`: the job's own made-up `answer()` (stand-in, the default, no
 // credit), the DEV Mentor on this machine (live: paid in dev credits, ledgered, saved to <out>/fixture.json), or a
@@ -51,6 +52,7 @@ import { Recorder, trackNetwork } from '../../film/capture/recorder.mjs';
 import { serveStatic } from '../../film/capture/server.mjs';
 import { virtualTimeScript } from '../../film/capture/vtime.mjs';
 import { makeAi, pollUntil } from './ai-relay.mjs';
+import { ASSETS } from '../paths.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 /** The app under recording: a build's out/ and package.json. This worktree's by default; FILM_APP=<worktree> records another's. */
@@ -95,11 +97,23 @@ export function makeHold() {
     count: 0,
     /** True from release() to close(): a call the page makes meanwhile (the app's next step of the same answer) is not parked. */
     open: false,
+    /** Step mode (v2, a flow of several calls such as the Studio's pick, write and solve): EVERY call is parked until releaseOne(). */
+    steps: false,
     /** In the route handler: park the request until the recording releases it. */
     park() {
-      if (this.open) return Promise.resolve();
+      if (this.open && !this.steps) return Promise.resolve();
       this.count++;
       return new Promise((resolve) => waiting.push(resolve));
+    },
+    /** How many calls are parked right now. */
+    parked: () => waiting.length,
+    /** Step mode: lets the oldest parked call go (the others stay). False when none is parked. */
+    releaseOne() {
+      const resolve = waiting.shift();
+      if (!resolve) return false;
+      this.count = Math.max(0, this.count - 1);
+      resolve();
+      return true;
     },
     /** In the recording: from now on the frame loop waits for the answer to land (inside one frame). */
     release() {
@@ -160,6 +174,44 @@ export async function openApp(browser, url, hold, relay, opts) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
   });
+  // HKEAA's marking scheme is not shown (the user's decision 4, k-0860 v2). The Past paper picker draws a long question as
+  // its Teacher sheet: the exam's question with HKEAA's marking scheme under each part, in the Answer colour (#4A30C2),
+  // plus the scheme's model diagram (a plain picture between two scheme lines). The sheet is drawn into an open shadow
+  // root by setting `innerHTML`; that one setter is wrapped here so every past paper sheet comes out WITHOUT the scheme:
+  // the elements that carry the Answer colour and a picture that follows one are removed from the sheet as it is drawn
+  // (before any frame is painted). The question's own text, tables and pictures stay. Only the AI's own draft card
+  // (`[data-long-draft]`, a marking scheme written by the AI and labelled so) keeps its scheme.
+  // `window.__scheme` counts what was done (sheets drawn, elements removed, ink left = 0) for the job's marks.
+  await ctx.addInitScript(() => {
+    const desc = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'innerHTML');
+    if (!desc || !desc.set) return;
+    const INK = /#4a30c2/i;
+    const stats = (window.__scheme = { sheets: 0, removed: 0, inkLeft: 0, errors: 0 });
+    const isSpacer = (n) => n.tagName === 'P' && !(n.textContent ?? '').trim() && !n.querySelector('img,svg,table');
+    const redact = (root) => {
+      if (root.host?.closest?.('[data-long-draft]')) return;
+      const sheet = root.querySelector('.sheet');
+      if (!sheet) return;
+      stats.sheets += 1;
+      let afterInk = false;
+      const out = [];
+      for (const c of sheet.children) {
+        if (isSpacer(c)) continue;
+        if (INK.test(c.outerHTML)) { out.push(c); afterInk = true; } else if (afterInk && c.querySelector('img,svg,table')) out.push(c);
+        else afterInk = false;
+      }
+      for (const c of out) c.remove();
+      stats.removed += out.length;
+      stats.inkLeft += (root.innerHTML.match(/#4a30c2/gi) ?? []).length;
+    };
+    Object.defineProperty(ShadowRoot.prototype, 'innerHTML', {
+      ...desc,
+      set(value) {
+        desc.set.call(this, value);
+        try { redact(this); } catch { stats.errors += 1; }
+      },
+    });
+  });
   await ctx.addInitScript(
     ([ver, id, name, body, token, bank, lang]) => {
       if (!localStorage.getItem('econ-worksheet-index')) {
@@ -175,7 +227,22 @@ export async function openApp(browser, url, hold, relay, opts) {
     },
     [version, DOC_ID, title, JSON.stringify(doc), TOKEN, `https://${BANK_HOST}/pastpaper-bank/`, opts.language ?? 'en'],
   );
-  await ctx.route((u) => u.hostname === BANK_HOST, (route) => route.fulfill({ status: 404, headers: CORS, body: 'not found' }));
+  // The Past paper bank: `opts.bank` = a folder holding the PUBLIC bank's files (manifest.json, topics/, lq/; capture/fetch-bank.mjs
+  // copies them); the page's `https://bank.test/pastpaper-bank/<file>` is answered from it. Without one the bank is 404 (the
+  // earlier jobs never open it). What was served (and what was asked for but missing) goes to relay.bank / relay.bankMisses.
+  const bankDir = opts.bank ? path.resolve(opts.bank) : null;
+  await ctx.route((u) => u.hostname === BANK_HOST, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (!bankDir) return route.fulfill({ status: 404, headers: CORS, body: 'not found' });
+    const rel = decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/pastpaper-bank\//, '');
+    const file = path.resolve(bankDir, rel);
+    if (!file.startsWith(`${bankDir}${path.sep}`) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      (relay.bankMisses ??= []).push(rel);
+      return route.fulfill({ status: 404, headers: CORS, body: 'not found' });
+    }
+    (relay.bank ??= []).push(rel);
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: fs.readFileSync(file) });
+  });
   await ctx.route((u) => u.hostname === MENTOR, async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname.replace('/api/app/v1', '');
@@ -258,10 +325,11 @@ const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).
 async function take(job, browser, url, dir, name, o) {
   const log = o.log;
   const hold = makeHold();
-  const relay = { generates: [], raws: [], other: [], leaks: [], errors: [] };
-  const doc = { ...job.paper(), id: DOC_ID, name: job.title };
+  const relay = { generates: [], raws: [], other: [], leaks: [], errors: [], bank: [], bankMisses: [] };
+  // --paper=<file>: start from a paper an earlier take ended with (v2 chains its takes: <out>/paper-final.json); else the job's own.
+  const doc = { ...(o.paperFile ? JSON.parse(fs.readFileSync(o.paperFile, 'utf8')) : job.paper()), id: DOC_ID, name: job.title };
   const ai = await makeAi({ ...o.ai, jobId: job.id, take: name, model: MODEL, mentorHost: MENTOR });
-  const s = await openApp(browser, url, hold, relay, { dpr: o.dpr, doc, title: job.title, answer: job.answer, version: o.version, balance: job.balance, language: job.language, mentor: job.mentor, ai });
+  const s = await openApp(browser, url, hold, relay, { dpr: o.dpr, doc, title: job.title, answer: job.answer, version: o.version, balance: o.balance ?? job.balance, language: job.language, mentor: job.mentor, ai, bank: job.bank === false ? null : (o.bank ?? job.bank) });
   const { page } = s;
   // Off camera, the clock following real time: open the paper and let it settle.
   await page.getByRole('button', { name: new RegExp(job.title) }).first().click();
@@ -273,7 +341,7 @@ async function take(job, browser, url, dir, name, o) {
   await page.mouse.move(760, 640);
   await freeze(page, 0.6);
 
-  const r = new Recorder({ ...s, dir, name, dpr: o.dpr, log });
+  const r = new Recorder({ ...s, dir, name, dpr: o.dpr, log, dryRun: Boolean(o.dryFrames) }); // --dry-frames: the whole choreography in virtual time, no screenshots (a logic check, minutes faster)
   r.mouse = { x: 760, y: 640 };
   env.r = r;
   env.at = (key) => { marks[key] = r.frames / 60; return marks[key]; };
@@ -283,9 +351,54 @@ async function take(job, browser, url, dir, name, o) {
     return b;
   };
   marks.screenText = [];
+  marks.bankText = [];
   env.scanText = async (where) => {
-    const hit = await page.evaluate((src) => (document.body.innerText.match(new RegExp(src, 'ig')) ?? []).slice(0, 5), FORBIDDEN.source);
-    if (hit.length) marks.screenText.push({ where, hit });
+    // The app's own words are checked; a Past paper question's words are the exam's (a question may say "develop"), so the
+    // reference cards' text is checked apart and only reported (marks.bankText): a person reads it.
+    const found = await page.evaluate((src) => {
+      const re = () => new RegExp(src, 'ig');
+      const cards = [...document.querySelectorAll('[data-reference-card], [data-paper-card], [data-long-sheet]')];
+      const inCards = cards.map((c) => c.innerText ?? '').join(' ').match(re()) ?? [];
+      const before = cards.map((c) => c.style.display);
+      cards.forEach((c) => { c.style.display = 'none'; });
+      const chrome = document.body.innerText.match(re()) ?? [];
+      cards.forEach((c, i) => { c.style.display = before[i]; });
+      return { chrome: chrome.slice(0, 5), inCards: inCards.slice(0, 5) };
+    }, FORBIDDEN.source);
+    if (found.chrome.length) marks.screenText.push({ where, hit: found.chrome });
+    if (found.inCards.length) marks.bankText.push({ where, hit: found.inCards });
+  };
+  /**
+   * Step mode (v2): for a flow of SEVERAL AI calls (the Studio's pick, write, solve) every call is parked until the recording
+   * lets it go, so each call's waiting is composed and each answer lands on one frame. step() records frames until a call is
+   * parked, then `wait` more seconds (a number, or (feature, now) → seconds; the app's own working state), releases that one call and waits (real time, no virtual
+   * time passes) until the page has drawn its answer: the NEXT call is parked, or `drawn(page)`, or `done(page)` (the run is
+   * over). Then one zero-time frame. marks[`${name}Parked`/`Release`/`Lands`] = clip seconds. Returns true when the run is over.
+   */
+  env.step = async ({ name, wait = 1.3, drawn, done, arriveSecs = 8 }) => {
+    hold.steps = true;
+    let n = 0;
+    while (hold.parked() === 0) {
+      await r.frame();
+      if (done && n % 30 === 0 && (await done(page))) return true; // the run ended without another call
+      if (++n > arriveSecs * 60) throw new Error(`step ${name}: no AI call arrived within ${arriveSecs} s`);
+    }
+    marks[`${name}Parked`] = r.frames / 60;
+    marks[`${name}Feature`] = relay.generates.at(-1)?.feature ?? null;
+    // `wait` may be a function (feature, now) → seconds: the job times a call by what it is (the last call lands on the music's lift).
+    const secs = typeof wait === 'function' ? wait(marks[`${name}Feature`], r.frames / 60) : wait;
+    for (let i = 0, k = Math.round(secs * 60); i < k; i++) await r.frame();
+    marks[`${name}Release`] = r.frames / 60;
+    hold.releaseOne();
+    const limit = ai.mode === 'live' ? 300_000 : ai.mode === 'replay' ? 30_000 : 10_000;
+    const ok = await pollUntil(async () => hold.parked() > 0 || (drawn ? await drawn(page) : false) || (done ? await done(page) : false), limit);
+    if (!ok) marks.landTimedOut = true;
+    await page.evaluate(() => window.__vt.frame(0));
+    await r.frame();
+    marks[`${name}Lands`] = r.frames / 60;
+    marks.replyAt = r.frames;
+    await env.scanText(`step ${name} at ${r.frames}`);
+    return done ? Boolean(await done(page)) : false;
   };
   env.land = async (drawn) => {
     marks.heldRequests = hold.count;
@@ -303,11 +416,29 @@ async function take(job, browser, url, dir, name, o) {
     marks.replyAt = r.frames;
     await env.scanText(`reply at ${r.frames}`);
   };
+  // A picture of the page as it is now (PNG, outside the clip): `<out>/debug-<name>.png`, for a take that fails or a step to look at.
+  env.debugShot = async (n) => {
+    const shot = await r.cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, fromSurface: true });
+    fs.writeFileSync(path.join(path.dirname(dir), `debug-${n}.png`), Buffer.from(shot.data, 'base64'));
+  };
   await env.scanText('start');
   const t0 = Date.now();
   try {
-    await job.record(env);
+    try {
+      await job.record(env);
+    } catch (e) {
+      await env.debugShot('failure').catch(() => {});
+      log(`record() failed at ${(r.frames / 60).toFixed(2)} s: ${String(e?.message ?? e).split('\n')[0]}`);
+      throw e;
+    }
     await env.scanText('end');
+    // The paper as the take leaves it: the next take of a chain starts from it (--paper=<this file>). A stored document only.
+    // The app's save-on-leave (src/components/editor/saveOnLeave.ts) writes what autosave's 1.2 s pause has not written yet: a take that ends
+    // within a second of its last edit still hands the next take the paper as the teacher left it.
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    const finalDoc = await page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC_ID);
+    if (finalDoc) fs.writeFileSync(path.join(path.dirname(dir), 'paper-final.json'), finalDoc);
+    marks.finalBalance = s.credits.balance;
   } finally {
     // What a live take paid for is kept even when the take then fails (a broken step after the answer): the retake
     // replays it (--ai=replay --fixture=<out>/fixture.json) instead of paying again.
@@ -353,6 +484,13 @@ export async function runJob(job) {
   const THINK = Number(opt('think', String(job.think ?? 1.5)));
   const log = (m) => console.log(m);
   const mode = opt('ai', 'stand-in');
+  // v2 options: --paper=<json> start from an earlier take's paper-final.json; --balance=<n> the credits chip of a take with no live call
+  // (stand-in); --bank=<dir> the Past paper bank's files (default: the store's assets/bank, see fetch-bank.mjs); --dry-frames no screenshots.
+  const paperFile = opt('paper') === undefined ? undefined : path.resolve(opt('paper'));
+  const balance = opt('balance') === undefined ? undefined : Number(opt('balance'));
+  const storeBank = path.join(ASSETS, 'bank');
+  const bank = opt('bank') !== undefined ? path.resolve(opt('bank')) : fs.existsSync(path.join(storeBank, 'manifest.json')) ? storeBank : null;
+  const dryFrames = args.includes('--dry-frames');
   const ai = {
     mode,
     again: args.includes('--again'),
@@ -380,12 +518,14 @@ export async function runJob(job) {
     for (const name of args.includes('--twice') ? ['take1', 'take2'] : ['take1']) {
       const dir = path.join(OUT, name);
       fs.rmSync(dir, { recursive: true, force: true });
-      const res = await take(job, browser, server.url, dir, name, { dpr: DPR, think: THINK, version, log, ai });
+      const res = await take(job, browser, server.url, dir, name, { dpr: DPR, think: THINK, version, log, ai, paperFile, balance, bank, dryFrames });
       const { meta, relay, marks, env, seconds, aiSummary } = res;
       fs.writeFileSync(`${dir}.json`, `${JSON.stringify({ ...meta, marks }, null, 1)}\n`);
       log(`${name}: ${meta.frames} frames (${meta.duration}s) in ${seconds.toFixed(0)}s = ${(seconds / meta.frames).toFixed(2)} s/frame`);
       log(`  marks ${JSON.stringify({ ...marks, rects: Object.keys(marks.rects) })}`);
       log(`  AI calls ${relay.generates.length} ${JSON.stringify(relay.generates)}; leaks ${relay.leaks.length}; other ${relay.other.length} ${JSON.stringify(relay.other)}; page errors ${relay.errors.length} ${JSON.stringify(relay.errors.slice(0, 3))}`);
+      if (relay.bank.length || relay.bankMisses.length) log(`  Past paper bank: ${relay.bank.length} files served, ${relay.bankMisses.length} missing ${JSON.stringify(relay.bankMisses.slice(0, 5))}`);
+      if (marks.bankText?.length) log(`  words a person must read (in the exam's own text, not the app's): ${JSON.stringify(marks.bankText)}`);
       if (mode !== 'stand-in') log(`  AI ${mode}: ${JSON.stringify(aiSummary)}`);
       // Spending: a stand-in answered every call, so nothing reached a provider; a live take paid only through the ledger.
       // Any leak, page error or answer that did not land is a failure.

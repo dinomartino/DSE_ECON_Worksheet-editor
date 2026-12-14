@@ -46,25 +46,21 @@ export const MAP = {
 
 const accept = { sound: 'tick', prio: 7, gain_db: -2 }; // Accept is clicked: a soft tick that wins its beat from the footage's own click
 const reply = (degree) => ({ sound: 'plip', prio: 6, degree }); // the answer lands: a soft pitched arrival
-/** The cues of timeline.mjs. null = silent by design (the music's own bar line marks a cut). */
+/** The cues of timeline.mjs (v2, the teacher demo). null = silent by design (the music's own bar line marks a cut; the scenes' own pops and chimes sound). */
 export const CUES = {
   'hook.hit': { reels: { sound: 'hit', prio: 9, variant: 'soft' } }, // frame 0 of the Reels cut: the pain line lands
-  'cold.in': null,
-  'build.in': { hero: { sound: 'plip', prio: 6, degree: 2 } }, // the dot lands in the page
-  'ask.in': { hero: { sound: 'glint', prio: 7 } }, // the dot becomes ✦
-  'breath.in': null, // silent: the lift's riser (inside the bloom file) starts by itself one bar before r1.lift
-  'r1.lift': { sound: 'bloom', prio: 10, variant: 'lift', dip: { depth: 3, ramp: 0.3 } }, // THE LIFT: a one-bar riser into the bar line, the hit, the pad
-  'r1.accept': accept,
-  'r2.in': null, 'r3.in': null, 'r4.in': null, 'r5.in': null,
-  'r2.close': null, // a camera cut on the beat before the question is written (the hero): the click that follows has its tick
-  'r2.reply': reply(0), 'r3.reply': reply(1), 'r4.reply': reply(2), 'r5.reply': reply(0),
-  'r2.accept': accept, 'r3.accept': accept, 'r4.accept': accept, 'r5.accept': accept,
-  'title.in': { sound: 'bloom', prio: 10, variant: 'title' }, // the second lift: the title card
-  'end.in': { hero: { sound: 'chapter', prio: 8, gain_db: -1 }, reels: { sound: 'bell', prio: 9 } }, // the Word file lands / the end line
-  'end.less': { hero: { sound: 'plip', prio: 6, degree: 0 } },
-  'end.more': { hero: { sound: 'plip', prio: 6, degree: 2 } }, // a fifth above "less": the pair rises
-  'end.ai': { hero: { sound: 'bell', prio: 9 } }, // AI is now in the editor
-  'end.trial': { hero: { sound: 'plip', prio: 5, degree: 1, gain_db: -3 } }, // the quietest sound of the film; the bell of end.ai owns its window while that cue is under 1.2 s away
+  'job.in': null, // the film starts on the groove
+  'draft.lift': { sound: 'bloom', prio: 10, variant: 'lift', dip: { depth: 3, ramp: 0.3 } }, // THE LIFT: a one-bar riser into the bar line, the hit, the pad
+  'accept.click': accept, // the hero's act `accept`
+  'draft.accept': accept, // the Reels' act `draft` (Accept is inside it)
+  'change.reply': reply(0), // the proposal lands
+  'change.accept': accept,
+  'long.reply': reply(2), // the long question lands
+  'long.accept': accept,
+  'done.in': { sound: 'bloom', prio: 10, variant: 'title' }, // the second lift: the finished quiz
+  'title.in': null, // the title's own pop sounds (scenes/title.js)
+  'end.in': null, // the end card's own chime sounds (scenes/end.js)
+  'end.trial': { hero: { sound: 'plip', prio: 5, degree: 1, gain_db: -3 } }, // the quietest sound of the film; the bell of the end card owns its window while it is under 1.2 s away
 };
 
 export const SOUNDS = {
@@ -85,14 +81,14 @@ export const DUCKS = {
 
 /** What each sound marks (the reel's legend, REEL.md). */
 export const USED_FOR = {
-  tick: 'a real click you see in the footage, and Accept (cue rN.accept)',
-  plip: 'an arrival: the dot, a reply landing (rN.reply), the end card pair, pitched to a chord tone',
+  tick: 'a real click you see in the footage, and Accept (cues accept.click, change.accept, long.accept)',
+  plip: 'an arrival: a proposal or the long question landing (change.reply, long.reply), the title’s pop, the trial line, pitched to a chord tone',
   air: 'a camera travel or a cut that lands off the music accents (s: cut, m: travel)',
-  glint: 'the dot becoming ✦ (cue ask.in), the chord as a quick arpeggio',
-  chapter: 'the Word file landing on the end card (hero)',
+  glint: 'a drawn stroke (no film 3 v2 scene uses it), the chord as a quick arpeggio',
+  chapter: 'a chapter card (no film 3 v2 scene uses it)',
   hit: 'the Reels cut’s frame 0 (cue hook.hit): the pain line lands',
-  bloom: 'the lifts (cues r1.lift, title.in): a one-bar riser, the hit, the pad',
-  bell: 'AI is now in the editor (end.ai) and the Reels end line (end.in)',
+  bloom: 'the lifts (cues draft.lift, done.in): a one-bar riser, the hit, the pad',
+  bell: 'the end card, AI is now in the editor (scenes/end.js chime)',
 };
 
 /**
@@ -116,7 +112,6 @@ export const RULES = {
   // `clipsOf: <scene>` drops every click the footage placed in that scene.
   drop: [
     { labelHas: 'off frame', why: 'the viewer does not see the click' },
-    { clipsOf: 'build', why: 'the build is a montage of glimpses: the footage\u2019s own clicks are not heard, the music carries it' },
   ],
 };
 

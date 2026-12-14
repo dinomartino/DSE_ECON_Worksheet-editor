@@ -13,7 +13,7 @@
 // Mixkit licence asks for no credit). Bars of 4 beats, BAR = 1.8604 s, bar k starts at 0.153 + k·BAR:
 // the groove to bar 16, THE LIFT at bar 16 (29.9 s), a step down at 24, an extra hit at 28, the breakdown
 // at 32 (59.7 s), the SECOND lift at bar 36 (67.1 s), a dip at 40, steady to 47, thinner 48–50, the last
-// hit at bar 51 (95.0 s). The hero plays the track from its first downbeat; the Reels cut starts at bar 14.
+// hit at bar 51 (95.0 s). The hero plays the track from its first downbeat; the Reels cut starts at bar 9.
 // The grid is a candidate from signal analysis (accuracy about 4 ms); nobody has listened to the bar
 // phase yet: the user confirms it by ear on the first preview with sound.
 export const MUSIC = {
@@ -23,5 +23,5 @@ export const MUSIC = {
   grid: 'audio/grid/digital-clouds.grid.json',
   offset: 0.153, // hero: track second 0.153 = bar 0 (the first downbeat)
   liftBar: 16, // 0.153 + 16 × 1.8604 = 29.9194 s
-  reels: { offset: 26.1986, liftBar: 16 }, // 0.153 + 14 × 1.8604: the window starts on bar 14, so the lift is 3.72 s in
+  reels: { offset: 16.8966, liftBar: 16 }, // 0.153 + 9 × 1.8604: the window starts on bar 9, so the lift is 7 bars (13.0 s) in
 };

@@ -7,6 +7,8 @@
 // CSS px). It lasts until the next shot's `at` (a cut) or `end`. `move: { to: {size, focus, …},
 // at?, dur? }` is the one move (push / pull, inOutSoft, default 4 pulses from the shot's start);
 // the shot drifts too (scale +drift over the shot at constant speed, default 1.5 %, ≤ 3 %), under the move as well.
+// `chain: true` (film 3 v2): the shot goes on from where the previous one's move ended, a pose the camera is already in, so it is
+// no cut and is not held to the size rule (lint checks that the two framings agree and that the move is over).
 // `safe` is a rect that must stay wholly visible (no word cut by an edge): the camera shrinks
 // and slides to keep it in, but never shows ground inside the card (coverage wins; `safeOk`).
 // The dim (medium/wide only) is capped at 0.16 and eases in and out on inOutSoft.
@@ -109,7 +111,14 @@ export function lint(list, src = { w: 1440, h: 900 }) {
     if (!A.safeOk || !B.safeOk) out.push(`shot ${i} (${f(s.at, 2)} s): its safe rect does not fit the ${B.size} frame`);
     if ((s.drift ?? 0) > 0.03) out.push(`shot ${i}: drift ${s.drift} is over 3 %`);
     const prev = list[i - 1];
-    if (prev) {
+    if (prev && s.chain) {
+      // A chained shot goes on from where the previous one's move ended (film 3 v2: a camera that keeps moving across a bar
+      // line is no cut): the framings must agree, and it is not held to the size rule.
+      const end = frame({ ...prev, ...(prev.move?.to ?? {}), focus: prev.move?.to?.focus ?? prev.focus, safe: prev.move?.to?.safe ?? prev.safe }, src);
+      const dq = Math.max(Math.abs(end.pose.c[0] - A.pose.c[0]), Math.abs(end.pose.c[1] - A.pose.c[1]));
+      if (dq > 0.5 || Math.abs(end.pose.s / A.pose.s - 1) > 0.002 || end.size !== A.size) out.push(`chained shot at ${f(s.at, 2)} s does not start where the previous one ends (centre off by ${f(dq, 2)} px, scale ×${f(A.pose.s / end.pose.s, 4)}, ${end.size} → ${A.size})`);
+      if (prev.end !== undefined && prev.move && prev.at + (prev.move.at ?? 0) + (prev.move.dur ?? 4 * PULSE) > s.at + 1e-6) out.push(`chained shot at ${f(s.at, 2)} s: the previous shot's move is still running`);
+    } else if (prev) {
       const pe = prev.move?.to?.size ?? prev.size;
       if (RANK[pe] === RANK[s.size]) out.push(`cut at ${f(s.at, 2)} s: ${pe} → ${s.size} (every cut changes the shot size)`);
     }

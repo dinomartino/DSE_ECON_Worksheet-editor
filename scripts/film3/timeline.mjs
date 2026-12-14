@@ -1,21 +1,21 @@
-// Film 3's timeline (FILM.md §3): pure data, browser-safe (the stage imports it too). Two cuts of
-// one story, the HERO (16:9, 1920×1080, 60 fps, ≈ 88 s) and the REELS cut (9:16, 1080×1920, 30 fps,
-// ≈ 48 s), each a list of acts on the bar lines of the music's verified beat grid (music.mjs).
+// Film 3's timeline (FILM.md §3), v2 "the teacher demo" (STORYBOARD.md, k-0860 v2): pure data, browser-safe (the stage imports it too).
+// Two cuts of one story, the HERO (16:9, 1920×1080, 60 fps, ≈ 88 s) and the REELS cut (9:16, 1080×1920, 30 fps, ≈ 57 s), each a list of
+// acts on the bar lines of the music's verified beat grid (music.mjs).
 //
-// BARS, NOT SECONDS. The track (Digital Clouds, 129 BPM) is built in bars of four beats and a storyboard
-// line names the TRACK bar an act starts on (`bar`: counted from the track's first downbeat, 0.5 is the
-// half-bar line, beat 3). The track's own structure sets the beats of the story: the groove to bar 16,
-// THE LIFT at bar 16 (the first draft lands), a step down at 24, an extra hit at 28, the breakdown at
-// 32, the SECOND lift at bar 36 (the title), a dip at 40 (the end card). Both cuts therefore name the
-// same bar for the same event (the hero's r1 and the Reels' r1 are both bar 16), and a cut's first act is
-// the bar its window starts on (music.mjs `offset`: hero bar 0, Reels bar 14). buildCut() checks it
-// all: the first act is on the window's first bar, bars strictly increase on beat 1 or 3, and the cut
-// ends after its last act starts. To move an act, change its bar here; to swap the track, rewrite
-// the bars from the new grid and music.mjs.
+// THE STORY (one job, one paper, one chat, start to finish): a teacher is one question short for Monday's quiz. They open ✦ Write, say what
+// they need in plain words, point at a real past paper question to write like, and Send. The AI drafts a question in HKDSE format; they accept
+// it, ask for a change, add a long question with its marking scheme, export to Word. Every footage act is the real app (capture/v2-*.mjs):
+// Take A (scenes job … change), Take B (long), Take C (export) play 1:1 under a short caption, the camera only frames them.
 //
-// Time is film seconds. Music time = film time + the cut's offset. Units: pulse (the eighth) for
-// accents and cuts, beat (the quarter), bar. The module exports the HERO's values at top level (so the
-// audio and motion tools read it as film 2's did) and both cuts as CUTS.hero / CUTS.reels.
+// BARS, NOT SECONDS. The track (Digital Clouds, 129 BPM) is built in bars of four beats and an act names the TRACK bar it starts on (`bar`:
+// counted from the track's first downbeat, 0.5 is the half-bar line, beat 3). The track's own structure sets the beats of the story: the groove
+// to bar 16, THE LIFT at bar 16 (the draft lands), a step down at 24, an extra hit at 28, the breakdown at 32, the SECOND lift at bar 36 (the
+// finished quiz), a dip at 40 (the title, the end card). Both cuts name the same bar for the same event, and a cut's first act is the bar its
+// window starts on (music.mjs `offset`: hero bar 0, Reels bar 9). buildCut() checks it all: the first act is on the window's first bar, bars
+// strictly increase on beat 1 or 3, and the cut ends after its last act starts.
+//
+// Time is film seconds. Music time = film time + the cut's offset. Units: pulse (the eighth) for accents and cuts, beat (the quarter), bar.
+// The module exports the HERO's values at top level (so the audio and motion tools read it as film 2's did) and both cuts as CUTS.hero / CUTS.reels.
 import { MUSIC } from './music.mjs';
 import { asset } from './assets.mjs';
 
@@ -52,119 +52,248 @@ export const isCut = (s) => !s?.in || s.in.type === 'cut' || s.in.type === 'matc
 /** Half the transition into scene `s`, in seconds (0 for a cut). */
 export const halfIn = (s) => (isCut(s) ? 0 : ((s.in.pulses ?? 2) * PULSE) / 2);
 
-// ---- the storyboards -------------------------------------------------------------------------
-// An act: { id, bar (track bar it starts on), module (stage/scenes/<module>.js, default the id),
-// params, copy (COPY key, default the id), in (transition into it, default a cut), declare(k) →
-// { cuts, ui, holds, alive } }. k = { from, to, liftT, p(n) (film time n pulses after `from`) };
-// `cuts` = the act's intended hard changes inside it (film s, on pulses), `ui` = clicks in the footage
-// whose response is an instant change, `holds` = [from, to] film s where a still picture is meant,
-// `alive` = [[from, to], …] where a slow drift is meant (tools/motion-check.mjs exempts all of them; a
-// flag elsewhere is a bug). `endBar` = the bar the cut ends on (a half-bar line at most).
-//
-// The story in bars (both cuts share the numbers from bar 14 on):
-//   cold 0–5      the pain: the pile of blank pages, "Forty questions due Monday" (hero only)
-//   build 5–12    glimpses of what is coming, one per bar, the dot lands (hero only)
-//   ask 12–14     the dot becomes ✦, the composer opens (hero only)
-//   breath 14–16  "What if you just asked": the request typed, Send, "Working…" (Reels: hook 14–15, breath 15–16)
-//   r1 16–20      THE LIFT: the draft lands, Accept ("Describe a question, get a draft")
-//   r2 20–24      long questions with their marking schemes     (step down at 24)
-//   r3 24–28      wording that reads like the exam              (extra hit at 28)
-//   r4 28–33      diagrams, the answer drawn on the same axes   (breakdown from 32)
-//   r5 33–36      a new explanation in one tap, the credits chip
-//   title 36–40   "Econ Studio 1.0" on the second lift
-//   end 40–47.5   the Word file, less formatting / more teaching, AI is now in the editor, the trial line (Reels: 38–40, the end line)
-// `stub` acts (scenes/stub.js: the copy on cream with a PLACEHOLDER eyebrow) stand in until a scene is built.
-const AI = asset('ai-write-mc').moments;
+// ---- the footage's own moments (assets.mjs, from each take's marks) -------------------------------------------
+const WR = asset('v2-write').moments; // Take A: clip second = hero second (the take starts on the hero's first frame)
+const LG = asset('v2-long').moments; // Take B: clip second 0 = the first frame of the act `long`
+const EX = asset('v2-export').moments; // Take C: clip second 0 = the first frame of the act `export`
+const FULL = [0, 0, 1440, 900]; // the whole app, CSS px
+/** Instants every `step` s from a to b: a run of small UI changes (a search box filtering its list under the keystrokes) for a scene's `ui`. */
+const run = (a, b, step = 0.1) => Array.from({ length: Math.floor((b - a) / step + 1e-9) + 1 }, (_, i) => r6(a + i * step));
 
-/** The reveal acts' anchor cue `<act>.reply` sits one bar after the act starts (the answer lands on the beat). */
-const REPLY_ACTS = ['r2', 'r3', 'r4', 'r5'];
-/** Each reveal act's footage: the clip whose `reply` moment lands on the act's `<act>.reply` cue. */
-const CLIP_OF = { r2: 'ai-write-lq', r3: 'ai-wording', r4: 'ai-diagram', r5: 'ai-explain' };
-/** Seconds from the act's clip's reply to its moment `m` (assets.mjs; negative before the reply). */
-const after = (act, m) => {
-  const c = asset(CLIP_OF[act]).moments;
-  if (c[m] === undefined) throw new Error(`timeline: the ${CLIP_OF[act]} clip has no moment "${m}" (assets.mjs)`);
-  return c[m] - c.reply;
+/** The panel's framings (source CSS px, the capture's 1440 × 900 viewport): [focus box] + MEDIUM zoom. */
+const F = {
+  composer: { zoom: 2.2, focus: [1041, 700, 399, 160] }, // the box, its chip and settings row
+  dialogFoot: { zoom: 1.2, focus: [160, 280, 1280, 620] }, // the picker's lower two thirds and the panel's "+ Reference" row
+  dialogTop: { zoom: 1.2, focus: [160, 70, 1120, 620] }, // the picker with its title and search row
+  rail: { zoom: 1.9, focus: [161, 470, 480, 340] }, // the picker's topics (Market and Price → Price Ceiling)
+  card: { zoom: 1.4, focus: [867, 144, 396, 473] }, // the picked past paper question
+  cardFoot: { zoom: 1.4, focus: [867, 400, 396, 420] }, // … and the Use as reference button under it
+  steps: { zoom: 1.9, focus: [1041, 250, 399, 160] }, // the Studio's steps in the chat
+  menu: { zoom: 1.5, focus: [549, 300, 360, 480] }, // the question's ✦ AI chip and its menu
+  quick: { zoom: 1.8, focus: [1041, 440, 399, 260] }, // the question chat's quick buttons (Harder)
+  diff: { zoom: 1.75, focus: [1060, 185, 380, 430] }, // the proposal: only the changes, Discard / Accept
 };
-/** `after`, put on the pulse grid at or before the moment: a cut that hides the app's own change lands on the beat just before it. */
-const beatBefore = (act, m) => Math.floor(after(act, m) / PULSE + 1e-6) * PULSE;
-/** Film seconds of an act's reply cue, from the `declare` argument. */
-const replyOf = (k) => r6(k.from + BAR);
-/** The motion check's `ui`: the footage's instant changes (a click's response, the answer landing), film seconds. */
-const uiOf = (act, k, names) => names.map((m) => (Array.isArray(m) ? r6(replyOf(k) + after(act, m[0]) + m[1]) : r6(replyOf(k) + after(act, m)))); // a name, or [name, seconds after it] for a change that settles later
-/** The same for the R1 clip (it is placed so that its reply lands on the lift): the footage's instants at its moments `names`. */
-const uiR1 = (k, names) => names.map((m) => r6(k.liftT + AI[m] - AI.reply));
-/** The moments of the R4 and R5 clips at which the app changes at once (the figure lands, a dialog opens or closes, Accept is clicked). */
-const R4_UI = ['send', 'reply', 'accept', 'close', 'send2', 'reply2', 'accept2', ['accept2', 0.15]]; // the last dialog fades 0.15 s after Accept
-const R5_UI = ['send', 'reply', 'accept', 'done', ['done', 0.13]]; // the card closes just after Done
+const GHOST = { zoom: 1.9, focus: { union: ['ghostHead', 'ghost'], pad: 6 } }; // the draft question on the page
 
+/**
+ * What counts as a frozen picture in an `alive` range (tools/motion-check.mjs: a frame is "still" only under this per-frame change of the 240 × 136
+ * luma, so only repeated frames flag). The tool's default, 0.02, is for generated scenes; the real app under a slow camera (someone typing, the Studio
+ * working, an idle app) and a slow card push move less than that (measured on the finals: 0.003–0.014 per frame at 60 fps, never a repeated frame).
+ */
+const FROZEN = 0.002;
+
+/**
+ * A footage act (scenes/demo.js). `shots` and `heads` name FILM seconds; they are turned into the act's own seconds here. `cuts` = the
+ * camera's hard cuts (every shot after the first that is not a chained move), `ui` = the footage's instant changes (clicks, landings).
+ */
+function demo(k, { clip, at0 = 0, shots, heads, ui = [], ...extra }) {
+  const rel = (t) => (t == null ? t : r6(t - k.from));
+  return {
+    params: {
+      clip, at0,
+      shots: shots.map(({ at, move, ...sh }) => ({ ...sh, at: rel(at), ...(move ? { move: { ...move, ...(move.at !== undefined ? { at: rel(move.at) } : {}) } } : {}) })),
+      heads: heads.map((hd) => ({ ...hd, at: rel(hd.at), out: rel(hd.out) })),
+    },
+    cuts: shots.slice(1).filter((s) => !s.chain).map((s) => r6(s.at)),
+    ui: ui.map(r6),
+    alive: [[k.from, k.to, FROZEN]],
+    ...extra,
+  };
+}
+
+// ---- the storyboards ------------------------------------------------------------------------------------
+// An act: { id, bar (track bar it starts on), module (stage/scenes/<module>.js, default the id), params, copy (COPY key, default the id),
+// in (transition into it, default a cut), declare(k) → { params, cuts, ui, holds, alive } }. k = { from, to, liftT, p(n) (film time n pulses
+// after `from`), at, bar }; `cuts` = the act's intended hard changes inside it (film s, on pulses), `ui` = clicks in the footage whose response is
+// an instant change, `holds` = [from, to] film s where a still picture is meant, `alive` = [[from, to], …] where a slow drift is meant
+// (tools/motion-check.mjs exempts all of them; a flag elsewhere is a bug). `endBar` = the bar the cut ends on (a half-bar line at most).
+//
+// The hero in bars (the music's beats in brackets):
+//   job 0–2         the problem: the real editor, one question on the paper ("Monday's quiz needs one more question")
+//   open 2–3.5      ✦ Write
+//   say 3.5–6       the request typed in plain words
+//   pick 6–11       + Reference → Market and Price → Price Ceiling → HKDSE 2018 Paper 1 Q18, Use as reference
+//   send 11–16      Send: the Studio's steps (it reads the question, picks the key point, writes, checks)   (the draft lands on the LIFT, bar 16)
+//   draft 16–18.5   the draft on the page: a table question in HKDSE format
+//   accept 18.5–20  Accept
+//   change 20–25    ✦ AI → Write with AI… → Harder: only the changes show, Accept          (step down at 24)
+//   long 25–34      a long question with its marking scheme, written like real HKDSE long questions   (extra hit at 28, breakdown from 32)
+//   export 34–36    Export to Word
+//   done 36–40      "Monday's quiz, done": the Word file                                             (the SECOND LIFT, bar 36)
+//   title 40–42.5   Econ Studio 1.0
+//   end 42.5–47.5   AI is now in the editor, the trial line
 const HERO = {
   id: 'hero', W: 1920, H: 1080, FPS: 60, length: 88, endBar: 47.5, track: MUSIC,
   acts: [
-    { id: 'cold', bar: 0, // the pain, then the dot
-      declare: (k) => ({ moves: [[r6(18 * BEAT), r6(19 * BEAT)]], holds: [[r6(18.5 * BEAT), k.to]] }) }, // the desk closes into the dot (beats 18–19; its last half is a slow settle), which then rests on the cream
-    { id: 'build', bar: 5, in: { type: 'match' }, // the cold open's last frame: the cream and the dot, so the cut shows no change
-      declare: (k) => ({ holds: [[k.from, r6(k.from + BAR)], [r6(k.from + 6 * BAR), k.to]], // the dot rests a bar; the closing cream rests a bar
-        moves: [1, 2, 3, 4, 5, 6].map((i) => [r6(k.from + i * BAR), r6(k.from + i * BAR + 0.5)]) }), // each glimpse's iris opens from the dot on its bar line (build.js IRIS)
-      params: { glimpses: [ // the dot rests a bar, then one glimpse of each reveal's payoff per bar (not R1: the lift is its own beat)
-      { clip: 'ai-write-lq', from: ['accept', -0.25], zoom: 2.67, focus: [243, asset('ai-write-lq').rects.result[1] - 3, 610, 404.5] }, // R2: the long question written on the page (the frame's top is the white row 3 px over its box, its foot the white band between parts (b) and (c); the 2 % push takes each edge 4 px in)
-      { clip: 'ai-wording', from: ['card', 0.1], zoom: 3.3, focus: [257, 452, 416, 328] }, // R3: the suggested wording, the words out and in
-      { clip: 'ai-diagram', from: ['reply', -0.1], zoom: 2.9, focus: [269, 223, 642, 372] }, // R4: the figure lands
-      { clip: 'ai-diagram', from: ['reply2', 0.1], zoom: 2.9, focus: [275, 250, 640, 360] }, // R4: the answer drawn on the same axes
-      { clip: 'ai-explain', from: ['reply', -0.1], zoom: 3.2, focus: [253, 462, 440, 337.5] }, // R5: the new explanation lands, the words out and in (the frame's top is the white row, y 460–464, between the 中文 answer line and the old explanation; its foot 26 px under the card)
-    ] } },
-    { id: 'ask', bar: 12, module: 'reveal', copy: 'breath', params: { keys: ['ask'], dot: true, closeFirst: 6, head: { ask: { at: 1.6, out: null } } }, // the dot lands on the chip as a CLOSE on its menu; 6 pulses in, the pull-out to MEDIUM and the question goes up (it stays into `breath`)
-      declare: (k) => ({ cuts: [r6(k.from + 6 * PULSE)], ui: uiR1(k, ['chip']), alive: [[k.from, k.to]] }) }, // the chip's menu opens on the click; the camera drifts under the footage
-    { id: 'breath', bar: 14, module: 'reveal', in: { type: 'match' }, params: { keys: ['ask'], closeAt: 6, head: { ask: { at: -9, out: 6 * PULSE + 0.02 } } }, // the request typed, sent, "Working…": the CLOSE on the composer 6 pulses in (the question is already up: it goes as the CLOSE cuts in); the bar line continues the picture of `ask` (the same headline), so the cut is a match
-      declare: (k) => ({ cuts: [r6(k.from + 6 * PULSE)], ui: uiR1(k, ['send']), alive: [[k.from, k.to]] }) }, // Send is clicked: the chat answers at once
-    { id: 'r1', bar: 16, module: 'reveal', params: { keys: ['head', 'trust'] }, // THE LIFT: the draft lands, Accept (r1.sub waits for the bilingual take)
-      declare: (k) => ({ ui: uiR1(k, ['accept']), alive: [[k.from, k.to]] }) }, // Accept writes the question; the camera drifts under the footage, and after it ends under its last frame
-    { id: 'r2', bar: 20, declare: (k) => ({ cuts: [replyOf(k), r6(replyOf(k) + beatBefore('r2', 'appears'))], ui: uiOf('r2', k, ['send', 'reply', 'accept']), alive: [[k.from, k.to]] }) }, // long questions with their marking schemes: CLOSE → MEDIUM on the reply, → CLOSE on the beat before the question is written
-    { id: 'r3', bar: 24, declare: (k) => ({ cuts: [r6(replyOf(k) + 4 * PULSE)], ui: uiOf('r3', k, ['send', 'reply', 'next', 'accept']), alive: [[k.from, k.to]] }) }, // wording that reads like the exam: MEDIUM → CLOSE 4 pulses after the reply (the card opens in the CLOSE)
-    { id: 'r4', bar: 28, declare: (k) => ({ ui: uiOf('r4', k, R4_UI), alive: [[k.from, k.to]] }) }, // diagrams, then the answer drawn on the same axes
-    { id: 'r5', bar: 33, declare: (k) => ({ ui: uiOf('r5', k, R5_UI), alive: [[k.from, k.to]] }) }, // a new explanation, the credits chip
-    { id: 'title', bar: 36, declare: (k) => ({ alive: [[r6(k.from + 0.4), k.to]] }) }, // Econ Studio 1.0, on the second lift (the name settles, then drifts)
-    { id: 'end', bar: 40, declare: (k) => ({ alive: [[r6(k.from + 5 * BAR), k.to]], holds: [[k.p(33.5), k.p(35.5)]] }) }, // the Word file, less formatting / more teaching, the end card (from end.ai the lockup pushes in); the page rests a beat before it folds (4.5 pulses before end.ai)
+    { id: 'job', bar: 0, module: 'demo', // the editor, one question on the paper: the camera starts wide
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'wide', focus: FULL, drift: 0.025 }] }) },
+    { id: 'open', bar: 2, module: 'demo', // the camera comes to the panel's tab; the click opens ✦ Write
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', zoom: 1.5, focus: [900, 20, 540, 330], drift: 0.006, move: { to: F.composer, at: r6(k.to - 1.2), dur: 1.1 } }],
+        ui: [WR.writeTab] }) },
+    { id: 'say', bar: 3.5, module: 'demo', in: { type: 'match' }, // the camera stays on the box across the bar line (a match cut: only the caption changes); the request is typed, then it pulls back for the picker
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', ...F.composer, drift: 0.006, move: { to: F.dialogFoot, at: r6(k.to - 1.1), dur: 1.0 } }],
+        ui: [WR.composer] }) },
+    { id: 'pick', bar: 6, module: 'demo', // the picker: the topics, the card, Use as reference, the chip in the box
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: k.p(35) }],
+        shots: [
+          { at: k.from, size: 'medium', ...F.dialogFoot, drift: 0.004, move: { to: F.rail, at: WR.addRef + 0.65, dur: 0.9 } },
+          { at: WR.part - 0.03, chain: true, size: 'medium', ...F.rail, drift: 0.004, move: { to: F.card, at: WR.topic + 0.4, dur: 1.0 } },
+          { at: WR.topic + 1.4, chain: true, size: 'medium', ...F.card, drift: 0.004, move: { to: F.cardFoot, at: WR.card + 0.9, dur: 0.8 } },
+          { at: k.p(35), size: 'close', zoom: 2.6, focus: [1064, 735, 353, 100], drift: 0.012 }, // the chip in the box, the Send button
+        ],
+        ui: [WR.addRef, WR.part, WR.topic, WR.card, WR.use] }) },
+    { id: 'send', bar: 11, module: 'demo', // Send: the whole app, then the camera pushes in on the Studio's steps
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 230, 1280, 620], drift: 0.004, move: { to: F.steps, at: WR.send + 0.55, dur: 1.0 } }],
+        ui: [WR.send, WR.call1Lands, WR.call2Lands] }) },
+    { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft lands on the page (the cut hides the app's own change)
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: r6(k.from + 2.4) }, { key: 'head2', at: r6(k.from + 2.6) }],
+        shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004 }],
+        ui: [WR.reply] }) },
+    { id: 'accept', bar: 18.5, module: 'demo', // Accept; the camera leaves for the question's ✦ AI chip as the click lands
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004, move: { to: F.menu, at: r6(k.to - 1.0), dur: 0.9 } }],
+        ui: [WR.accept] }) },
+    { id: 'change', bar: 20, module: 'demo', // ✦ AI → Write with AI… → Harder → the proposal (only the changes) → Accept
+      declare: (k) => demo(k, { clip: 'v2-write', heads: [{ key: 'head', at: k.from, out: WR.modifyLands - 0.1 }, { key: 'head2', at: WR.modifyLands + 0.2 }],
+        shots: [
+          { at: k.from, size: 'medium', ...F.menu, drift: 0.004, move: { to: F.quick, at: WR.menuRow - 0.25, dur: 0.9 } },
+          { at: r6(WR.menuRow + 0.7), chain: true, size: 'medium', ...F.quick, drift: 0.004, move: { to: F.diff, at: WR.harder + 0.6, dur: 0.8 } },
+          { at: r6(WR.harder + 1.5), chain: true, size: 'medium', ...F.diff, drift: 0.01 },
+        ],
+        ui: [WR.chipAI, WR.menuRow, WR.harder, WR.modifyLands, WR.accept2] }) },
+    { id: 'long', bar: 25, module: 'demo', // Take B: a long question like a past paper one, its marking scheme, Accept
+      declare: (k) => demo(k, { clip: 'v2-long', at0: k.from, heads: [{ key: 'head', at: k.from, out: k.snap(k.from + LG.use + 0.1) - 0.05 }, { key: 'head2', at: k.snap(k.from + LG.send + 0.12) + 0.2 }],
+        shots: [
+          { at: k.from, size: 'medium', zoom: 1.5, focus: [1041, 300, 399, 560], drift: 0.004, move: { to: F.dialogTop, at: r6(k.from + LG.addRef - 0.6), dur: 0.55 } },
+          { at: r6(k.from + LG.addRef + 0.05), chain: true, size: 'medium', ...F.dialogTop, drift: 0.004, move: { to: { zoom: 1.5, focus: [442, 400, 837, 360] }, at: r6(k.from + LG.searched + 0.1), dur: 0.9 } },
+          { at: r6(k.from + LG.searched + 1.0), chain: true, size: 'medium', zoom: 1.5, focus: [442, 400, 837, 360], drift: 0.004 },
+          { at: k.snap(k.from + LG.use + 0.1), size: 'close', zoom: 2.6, focus: [1064, 735, 353, 100], drift: 0.012 },
+          { at: k.snap(k.from + LG.send + 0.12), size: 'medium', zoom: 1.5, focus: [1041, 300, 399, 600], drift: 0.012 },
+        ],
+        ui: [LG.settings, LG.kindOpt, LG.addRef, ...run(LG.search, LG.searched), LG.card, LG.use, LG.send, LG.reply, LG.scheme, LG.accept].map((m) => r6(k.from + m)) }) },
+    { id: 'export', bar: 34, module: 'demo', // Take C: Export → .docx → Export .docx
+      declare: (k) => demo(k, { clip: 'v2-export', at0: k.from, heads: [{ key: 'head', at: k.from }],
+        shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 0, 1280, 620], drift: 0.004, move: { to: { zoom: 1.2, focus: [160, 280, 1280, 620] }, at: r6(k.from + EX.docx + 0.1), dur: 0.7 } }],
+        ui: [EX.exportBtn, EX.docx, EX.go, EX.closed].map((m) => r6(k.from + m)) }) },
+    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v2-export-page-1'] }, // THE SECOND LIFT: the finished quiz, the Word file the app made
+      declare: (k) => ({ alive: [[k.from, k.to, FROZEN]] }) },
+    { id: 'title', bar: 40, params: { centreY: 480 }, declare: (k) => ({ alive: [[r6(k.from + 0.4), k.to, FROZEN]] }) }, // Econ Studio 1.0 (the name settles, then the card pushes in)
+    { id: 'end', bar: 42.5, params: { card: true, scale0: 1.06, push: 0.03, centreY: 480 }, // the card: AI is now in the editor, the trial line
+      declare: (k) => ({ alive: [[r6(k.from + 0.3), k.to, FROZEN]] }) },
   ],
   cues: (k) => [
-    { id: 'cold.in', t: k.bar(0), kind: 'accent', note: 'the film starts on the groove: the pain' },
-    { id: 'build.in', t: k.at.build, kind: 'accent', note: 'the build: the dot lands in the page' },
-    { id: 'ask.in', t: k.at.ask, kind: 'accent', note: 'the dot becomes ✦' },
-    { id: 'breath.in', t: k.at.breath, kind: 'accent', note: 'the bar before the lift: "What if you just asked"' },
-    { id: 'r1.lift', t: k.liftT, kind: 'accent', sfx: 'impact', note: 'THE LIFT: the proposal lands as the music lifts (the kit’s bloom leads into the bar)' },
-    { id: 'r1.accept', t: r6(k.liftT + AI.accept - AI.reply), kind: 'click', grid: false, note: 'Accept is clicked' },
-    ...k.reveals({ r2: { close: 'appears' } }),
-    { id: 'title.in', t: k.at.title, kind: 'accent', note: 'the title card on the second lift' },
-    { id: 'end.in', t: k.at.end, kind: 'accent', note: 'the end card: the Word file lands' },
-    { id: 'end.less', t: k.bar(42), kind: 'accent', note: 'Less formatting' },
-    { id: 'end.more', t: k.bar(42.5), kind: 'accent', note: 'More teaching' },
-    { id: 'end.ai', t: k.bar(45), kind: 'accent', note: 'AI is now in the editor: the dot lands on the bell (the fold starts 4.5 pulses before)' },
-    { id: 'end.trial', t: k.bar(45.5), kind: 'accent', note: 'the trial line' },
+    { id: 'job.in', t: k.bar(0), kind: 'accent', note: 'the film starts on the groove: the editor, the problem' },
+    { id: 'draft.lift', t: k.liftT, kind: 'accent', sfx: 'impact', note: 'THE LIFT: the draft lands on the page as the music lifts (the kit’s bloom leads into the bar)' },
+    { id: 'accept.click', t: r6(WR.accept), kind: 'click', grid: false, note: 'Accept on the draft' },
+    { id: 'change.reply', t: r6(WR.modifyLands), kind: 'accent', grid: false, note: 'the proposal lands: only the changes' },
+    { id: 'change.accept', t: r6(WR.accept2), kind: 'click', grid: false, note: 'Accept on the proposal' },
+    { id: 'long.reply', t: r6(k.at.long + LG.reply), kind: 'accent', grid: false, note: 'the long question lands, with its marking scheme' },
+    { id: 'long.accept', t: r6(k.at.long + LG.accept), kind: 'click', grid: false, note: 'Accept on the long question' },
+    { id: 'done.in', t: k.at.done, kind: 'accent', sfx: 'bloom', note: 'THE SECOND LIFT: the finished quiz, the Word file' },
+    { id: 'title.in', t: k.at.title, kind: 'accent', note: 'Econ Studio 1.0 (the title’s own pop sounds)' },
+    { id: 'end.in', t: k.at.end, kind: 'accent', note: 'the end card (its own chime sounds)' },
+    { id: 'end.trial', t: k.bar(43), kind: 'accent', note: 'the trial line' },
   ],
 };
 
+// The Reels cut (9:16, 1080×1920, 30 fps): the same story, one caption at a time, a card on the desk (lib/cardcam.js) with the caption under it.
+// The window starts on bar 9, so the lift is 7 bars (13 s) in. Take A is montaged by `segs` (a cut at every seg boundary, on a pulse); B and C play
+// straight. The camera's keys are in CLIP seconds (the camera follows what the clip is doing); `caps` are in scene seconds (at −1 = up before frame 0).
+/** Camera poses for the Reels card (920 × 905 design px): the card centre in source CSS px and the zoom (design px per CSS px). */
+const RP = {
+  paper: { x: 640, y: 450, zoom: 1.02 },
+  tabs: { x: 1190, y: 200, zoom: 1.6 }, // the top bar's right end and the panel's top: the ✦ Write tab
+  composer: { x: 1240, y: 760, zoom: 2.0 }, // the box, its chip and settings row
+  panelAll: { x: 1110, y: 577, zoom: 1.4 }, // the panel from its steps to its Send button
+  steps: { x: 1110, y: 330, zoom: 1.7 }, // the Studio's steps
+  dialog: { x: 700, y: 450, zoom: 1.02 }, // the picker, whole
+  rail: { x: 500, y: 600, zoom: 1.5 }, // the topics and the cards beside them
+  card: { x: 1065, y: 380, zoom: 1.5 }, // the picked card
+  cardFoot: { x: 1190, y: 640, zoom: 1.5 }, // its Use as reference button
+  ghost: { x: 558, y: 548, zoom: 1.36 }, // the draft on the page (its width 602 CSS px leaves 50 px either side, which the hold's push uses up: Accept never touches the card's edge)
+  menu: { x: 729, y: 540, zoom: 1.3 }, // the question's ✦ AI chip and its menu
+  quick: { x: 1190, y: 560, zoom: 1.6 }, // the question chat's quick buttons
+  diff: { x: 1250, y: 400, zoom: 1.5 }, // the proposal
+  longSettings: { x: 1240, y: 620, zoom: 1.5 }, // the composer's settings popover
+  longList: { x: 860, y: 523, zoom: 1.2 }, // the long question cards and the Use button
+  longPanel: { x: 1240, y: 560, zoom: 1.5 }, // the chat: steps, the draft
+  export: { x: 1100, y: 300, zoom: 1.25 }, // the top bar's Export button
+  exportDialog: { x: 720, y: 450, zoom: 1.25 }, // the Export dialog, whole
+};
+/** A footage act of the Reels (scenes/demo.js, portrait): `segs` in scene seconds on the pulse grid, `keys` and `ui` in clip seconds. */
+function reelsDemo(k, { clip, segs, cam, caps, ui = [], ...extra }) {
+  const filmOf = (c) => {
+    const sg = [...segs].reverse().find((x) => c >= x.from - 1e-9) ?? segs[0];
+    return r6(k.from + sg.at + c - sg.from);
+  };
+  return {
+    params: { clip, segs: segs.map(({ at, from }) => ({ at: r6(at), from })), cam: cam.map((kk) => ({ ...kk, to: kk.to ?? kk.at })), caps },
+    cuts: segs.slice(1).map((x) => r6(k.from + x.at)),
+    ui: ui.map(filmOf),
+    alive: [[k.from, k.to, FROZEN]],
+    ...extra,
+  };
+}
+const P = (n) => r6(n * PULSE); // n pulses, in seconds
+
 const REELS = {
-  id: 'reels', W: 1080, H: 1920, FPS: 30, length: 48, endBar: 40, track: MUSIC.reels,
+  id: 'reels', W: 1080, H: 1920, FPS: 30, length: 58, endBar: 40, track: MUSIC.reels,
   acts: [
-    { id: 'hook', bar: 14, module: 'reveal', params: { keys: ['pain'], captionAt: -1 }, declare: (k) => ({ alive: [[k.from, k.to]] }) }, // the pain line over the request being typed: already up on frame 0; the card's hold push keeps every footage act alive (cardcam.js)
-    { id: 'breath', bar: 15, module: 'reveal', in: { type: 'match' }, params: { keys: ['ask'], captionAt: -1 }, // "What if you just asked": Send, "Working…" (up on the cut: a one-bar act holds it ≥ 1.8 s); the card and the pain line carry across the bar line
-      declare: (k) => ({ ui: uiR1(k, ['send']), alive: [[k.from, k.to]] }) },
-    { id: 'r1', bar: 16, module: 'reveal', params: { keys: ['trust'] }, declare: (k) => ({ ui: uiR1(k, ['accept']), alive: [[k.from, k.to]] }) }, // THE LIFT: the draft lands, Accept
-    { id: 'r2', bar: 20, declare: (k) => ({ ui: uiOf('r2', k, ['send', 'reply', 'accept']), alive: [[k.from, k.to]] }) },
-    { id: 'r3', bar: 24, declare: (k) => ({ ui: uiOf('r3', k, ['send', 'reply', 'next', 'accept']), alive: [[k.from, k.to]] }) },
-    { id: 'r4', bar: 28, declare: (k) => ({ ui: uiOf('r4', k, R4_UI), alive: [[k.from, k.to]] }) },
-    { id: 'r5', bar: 33, declare: (k) => ({ ui: uiOf('r5', k, R5_UI), alive: [[k.from, k.to]] }) },
-    { id: 'title', bar: 36, declare: (k) => ({ alive: [[r6(k.from + 0.4), k.to]] }) }, // the second lift (the name settles, then the card pushes in)
-    { id: 'end', bar: 38, declare: (k) => ({ alive: [[r6(k.from + 0.6), k.to]] }) }, // the end line, the same words as the hero's end card (up by 0.55 s, then the card pushes in)
+    { id: 'hook', bar: 9, module: 'demo', copy: 'job', // the hook: the pain line is up on frame 0; the Write tab is clicked
+      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 3.4 }],
+        cam: [{ at: 3.4, ...RP.paper }, { at: 4.0, to: 4.8, ...RP.tabs }],
+        caps: [{ key: 'head', at: -1 }], ui: [WR.writeTab] }) },
+    { id: 'say', bar: 10.5, module: 'demo', // the request, typed
+      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 6.95 }],
+        cam: [{ at: 6.95, ...RP.composer }], caps: [{ key: 'rhead', at: 0.1 }] }) },
+    { id: 'pick', bar: 12, module: 'demo', // + Reference → Price Ceiling → the card → Use as reference (a montage of Take A's picking)
+      declare: (k) => reelsDemo(k, { clip: 'v2-write',
+        segs: [{ at: 0, from: 10.95 }, { at: P(5), from: 14.35 }, { at: P(9), from: 16.95 }, { at: P(12), from: 18.75 }],
+        cam: [{ at: 10.95, ...RP.composer }, { at: 11.3, to: 11.5, ...RP.dialog }, { at: 14.3, ...RP.rail }, { at: 16.9, ...RP.card }, { at: 18.7, ...RP.cardFoot }],
+        caps: [{ key: 'rhead', at: 0.1 }], ui: [WR.addRef, WR.addRef + 0.15, WR.topic, WR.card, WR.use] }) },
+    { id: 'send', bar: 14, module: 'demo', // Send: the Studio's steps; the lift lands on the next act's first frame
+      declare: (k) => reelsDemo(k, { clip: 'v2-write',
+        segs: [{ at: 0, from: 20.75 }, { at: P(5), from: 22.9 }, { at: P(10), from: r6(WR.reply - P(6)) }],
+        cam: [{ at: 20.75, ...RP.panelAll }, { at: 22.85, ...RP.steps }],
+        caps: [{ key: 'head', at: 0.1 }], ui: [WR.send, WR.call1Lands] }) },
+    { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft, then Accept
+      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: WR.reply }],
+        cam: [{ at: WR.reply, ...RP.ghost }],
+        caps: [{ key: 'head', at: 0.1, out: P(14) }, { key: 'head2', at: P(15) }], ui: [WR.accept] }) },
+    { id: 'change', bar: 20, module: 'demo', // ✦ AI → Write with AI… → Harder → only the changes → Accept
+      declare: (k) => reelsDemo(k, { clip: 'v2-write', segs: [{ at: 0, from: 37.0 }],
+        cam: [{ at: 37.0, ...RP.menu }, { at: 38.1, to: 38.9, ...RP.quick }, { at: 40.3, to: 41.0, ...RP.diff }],
+        caps: [{ key: 'head', at: 0.1, out: r6(WR.modifyLands - 37.0 - 0.1) }, { key: 'head2', at: r6(WR.modifyLands - 37.0 + 0.25) }],
+        ui: [WR.chipAI, WR.menuRow, WR.harder, WR.modifyLands, WR.accept2] }) },
+    { id: 'long', bar: 25, module: 'demo', // Take B, straight: a long question with its marking scheme
+      declare: (k) => reelsDemo(k, { clip: 'v2-long', segs: [{ at: 0, from: 0 }],
+        cam: [{ at: 0, ...RP.longSettings }, { at: 3.0, to: 3.45, ...RP.dialog }, { at: 5.6, to: 6.4, ...RP.longList }, { at: 8.7, to: 8.8, ...RP.composer }, { at: 9.95, to: 10.6, ...RP.longPanel }],
+        caps: [{ key: 'head', at: 0.1, out: LG.use }, { key: 'head2', at: LG.send + 0.25 }],
+        ui: [LG.settings, LG.kindOpt, LG.addRef, ...run(LG.search, LG.searched), LG.card, LG.use, LG.send, LG.reply, LG.scheme, LG.accept],
+        moves: [[r6(k.from + 8.7), r6(k.from + 8.85)]] }) }, // the picker closes and the camera snaps to the composer: a designed fast move
+    { id: 'export', bar: 34, module: 'demo', // Take C: Export → .docx → Export .docx
+      declare: (k) => reelsDemo(k, { clip: 'v2-export', segs: [{ at: 0, from: 0 }],
+        cam: [{ at: 0, ...RP.export }, { at: 0.8, to: 1.3, ...RP.exportDialog }],
+        caps: [{ key: 'head', at: 0.1 }], ui: [EX.exportBtn, EX.docx, EX.go, EX.closed] }) },
+    { id: 'done', bar: 36, module: 'pages', params: { pages: ['v2-export-page-1'] }, // THE SECOND LIFT: the Word file
+      declare: (k) => ({ alive: [[k.from, k.to, FROZEN]] }) },
+    { id: 'end', bar: 38, module: 'end', // the end line, the same words as the hero's end card
+      declare: (k) => ({ alive: [[r6(k.from + 0.3), k.to, FROZEN]] }) },
   ],
   cues: (k) => [
     { id: 'hook.hit', t: 0, kind: 'accent', grid: false, note: 'the kit’s hit on frame 0: the pain line lands (its sound is chosen with the track)' },
-    { id: 'breath.in', t: k.at.breath, kind: 'accent', note: 'the bar before the lift: "What if you just asked"' },
-    { id: 'r1.lift', t: k.liftT, kind: 'accent', sfx: 'impact', note: 'THE LIFT: the proposal lands as the music lifts' },
-    { id: 'r1.accept', t: r6(k.liftT + AI.accept - AI.reply), kind: 'click', grid: false, note: 'Accept is clicked' },
-    ...k.reveals(),
-    { id: 'title.in', t: k.at.title, kind: 'accent', note: 'the title card on the second lift' },
-    { id: 'end.in', t: k.at.end, kind: 'accent', note: 'the end line' },
+    { id: 'draft.lift', t: k.liftT, kind: 'accent', sfx: 'impact', note: 'THE LIFT: the draft lands as the music lifts' },
+    { id: 'draft.accept', t: r6(k.liftT + WR.accept - WR.reply), kind: 'click', grid: false, note: 'Accept on the draft' },
+    { id: 'change.reply', t: r6(k.at.change + WR.modifyLands - 37.0), kind: 'accent', grid: false, note: 'the proposal lands: only the changes' },
+    { id: 'change.accept', t: r6(k.at.change + WR.accept2 - 37.0), kind: 'click', grid: false, note: 'Accept on the proposal' },
+    { id: 'long.reply', t: r6(k.at.long + LG.reply), kind: 'accent', grid: false, note: 'the long question lands, with its marking scheme' },
+    { id: 'long.accept', t: r6(k.at.long + LG.accept), kind: 'click', grid: false, note: 'Accept on the long question' },
+    { id: 'done.in', t: k.at.done, kind: 'accent', sfx: 'bloom', note: 'THE SECOND LIFT: the finished quiz, the Word file' },
+    { id: 'end.in', t: k.at.end, kind: 'accent', note: 'the end line (its own chime sounds)' },
   ],
 };
 
@@ -194,7 +323,7 @@ function buildCut(def) {
   const SCENES = def.acts.map((act, i) => {
     const from = i === 0 ? 0 : g.bar(bars[i]);
     const to = i === def.acts.length - 1 ? DURATION : g.bar(bars[i + 1]);
-    const k = { from, to, liftT, p: (n) => r6(from + n * PULSE) };
+    const k = { from, to, liftT, p: (n) => r6(from + n * PULSE), bar: g.bar, snap: g.snap };
     const { declare, bar, ...rest } = act;
     return { module: act.id, params: {}, in: { type: 'cut' }, ...rest, bars: [bar, i === def.acts.length - 1 ? END_BAR : bars[i + 1]], from, to, ...(declare?.(k) ?? {}) };
   });
@@ -211,20 +340,7 @@ function buildCut(def) {
     return t >= w.start && t < w.end;
   }).map((s) => s.id);
 
-  // The reveal acts' cues: `<act>.in` (the cut) and `<act>.reply` (the answer lands, one bar in). The
-  // `<act>.accept` cues are the clip's own click: the footage's moments (assets.mjs) after the reply.
-  // `extra` = { <act>: { <cue name>: <footage moment> } }: a cut on the beat just before that moment (hero only).
-  const reveals = (extra = {}) => REPLY_ACTS.filter((id) => id in startOf).flatMap((id) => {
-    const reply = r6(startOf[id] + BAR);
-    const m = asset(CLIP_OF[id]).moments;
-    return [
-      { id: `${id}.in`, t: startOf[id], kind: 'accent', note: `${id}: the cut on the bar line` },
-      { id: `${id}.reply`, t: reply, kind: 'accent', note: `${id}: the answer lands on the beat (the footage's reply is placed here)` },
-      ...(m.accept === undefined ? [] : [{ id: `${id}.accept`, t: r6(reply + m.accept - m.reply), kind: 'click', grid: false, note: `${id}: Accept is clicked (the footage's own click)` }]),
-      ...Object.entries(extra[id] ?? {}).map(([name, at]) => ({ id: `${id}.${name}`, t: r6(reply + beatBefore(id, at)), kind: 'accent', note: `${id}: the cut on the beat just before the footage's "${at}"` })),
-    ];
-  });
-  const CUES = def.cues({ liftT, at: startOf, bar: g.bar, reveals }).sort((x, y) => x.t - y.t);
+  const CUES = def.cues({ liftT, at: startOf, bar: g.bar }).sort((x, y) => x.t - y.t);
   const cueAt = (id) => {
     const c = CUES.find((x) => x.id === id);
     if (!c) throw new Error(`no cue ${id}`);
@@ -251,32 +367,34 @@ export const { W, H, FPS, DURATION, END_BAR, AUDIBLE_END, SECTIONS, SCENES, CUES
  */
 export const AXIS_CHAPTER = Object.freeze({ wipe: [-2, 0], draw: [0, 1.5], labelIn: [0.25, 0.5], labelOut: [3.5, 4], back: [2.5, 4], dotOut: [3.5, 4], end: 4 });
 
-// Every on-screen string, en + zh (FILM.md §3). A line never ends in , . ， 。 ; ； (the doctor
-// enforces it); "AI" stays English inside the Chinese; no web address, no model name. "\n" forces a
-// line break. Keys per act id; an act's `copy` field points at another act's lines. The last answers
-// (u-yk0v): end card A, the trial line kept without its number, the Reels end line = the end card.
-const PAIN = { en: 'Forty questions due Monday', zh: '星期一前要出四十題' };
+// Every on-screen string, en + zh (FILM.md §3). A line never ends in , . ， 。 ; ； (the doctor enforces it); "AI" stays English inside the
+// Chinese; no web address, no model name. "\n" forces a line break. Keys per act id; an act's `copy` field points at another act's lines. The
+// Chinese uses the app's own terms: Write = 擬題, Export = 匯出, Accept = 接受, Past papers = 歷屆試題. The last answers (u-yk0v): end card A, the
+// trial line kept without its number.
 export const COPY = {
   chapters: {},
-  cold: { pain: PAIN },
-  hook: { pain: PAIN },
-  breath: { ask: { en: 'What if you just asked', zh: '如果只需要開口問' } },
-  r1: {
-    head: { en: 'Describe a question, get a draft', zh: '描述題目，即得草稿' },
-    sub: { en: 'In English and 中文 together', zh: '中英雙語同步擬好' },
-    trust: { en: 'Nothing changes until you accept', zh: '接受之前不會改動任何內容' },
+  job: { head: { en: 'Monday’s quiz needs one more question', zh: '星期一的小測，還欠一條題目' } },
+  open: { head: { en: 'Open ✦ Write', zh: '打開 ✦ 擬題' } },
+  say: { head: { en: 'Say what you need, in plain words', zh: '用日常說話講出你的需要' }, rhead: { en: 'Say what you need', zh: '講出你的需要' } }, // rhead: the Reels' shorter caption
+  pick: { head: { en: 'Pick a past paper question to write like', zh: '選一條歷屆試題作參考' }, rhead: { en: 'Pick a past paper question', zh: '選一條歷屆試題' } },
+  send: { head: { en: 'It follows real HKDSE questions', zh: '參照真實的 HKDSE 題目' } },
+  draft: {
+    head: { en: 'A full draft, in HKDSE style', zh: '一條完整、HKDSE 風格的題目' },
+    head2: { en: 'HKDSE format is built in', zh: '已內置 HKDSE 格式' },
   },
-  r2: { head: { en: 'Long questions with their marking schemes', zh: '長題目連評卷參考一併擬好' } },
-  r3: { head: { en: 'Wording that reads like the exam', zh: '字眼貼近考試風格' } },
-  r4: {
-    head: { en: 'Diagrams drawn for you', zh: '圖表替你繪製' },
-    sub: { en: 'The answer, drawn on the same axes', zh: '答案直接畫在同一幅圖上' },
+  accept: { head: { en: 'Nothing changes until you accept', zh: '接受之前不會改動任何內容' } },
+  change: {
+    head: { en: 'Not right? Ask for a change', zh: '不合心意？直接要求修改' },
+    head2: { en: 'Only the changes show', zh: '只顯示改動的地方' },
   },
-  r5: { head: { en: 'A new explanation in one tap', zh: '一按重寫解釋' } },
+  long: {
+    head: { en: 'Long questions come with a marking scheme', zh: '長題目連評卷參考一併擬好' },
+    head2: { en: 'Written like real HKDSE long questions', zh: '參照真實的 HKDSE 長題目' },
+  },
+  export: { head: { en: 'Export to Word', zh: '匯出成 Word' } },
+  done: { head: { en: 'Monday’s quiz, done', zh: '星期一的小測，完成' } },
   title: { name: { en: 'Econ Studio 1.0', zh: '經濟備課室 1.0' } },
   end: {
-    less: { en: 'Less formatting', zh: '少排版' },
-    more: { en: 'More teaching', zh: '多教學' },
     ai: { en: 'AI is now in the editor', zh: 'AI 現已加入編輯器' },
     trial: { en: 'New accounts get free trial credits', zh: '新帳戶可獲免費試用點數' },
   },

@@ -19,6 +19,123 @@
 // the held request is released on a frame count, so "Working…" lasts 1.2–1.5 s on screen where the call took 6–12 s.
 // A capture is a script, so a stale clip is one re-run plus a check of its `moments` and `rects`.
 export const ASSETS = {
+  // ---- film 3 v2: the teacher demo (STORYBOARD.md, k-0860 v2). One real ✦ Write session in three takes (capture/v2-*.mjs, the
+  // app of branch develop with the release flags, every ✦ call a real run on Mentor's DEV server, kept in capture/fixtures/v2-*.json
+  // so a take can be re-recorded for free with --ai=replay). Take A → B → C run on one paper ("S5 Price controls quiz"): B starts from
+  // A's last paper (--paper) and C exports B's. The credits chip counts down through the takes (440 → 426), so the numbers on screen
+  // follow on from act to act. Frame numbers are at 60 fps from the take's own marks (tools/take-marks.mjs); clip second = hero second
+  // for A (the take starts on the hero's first frame), B starts on bar 25 and C on bar 34.
+
+  // Take A (46.8 s, 2808 frames, 1440×900 CSS px at 2×): the teacher's quiz has one question and needs one more. Open ✦ Write, say "A price
+  // ceiling question with a table", + Reference → Market and Price → Price Ceiling → HKDSE 2018 Paper 1 Q18, Use as reference, Send. The
+  // Studio reads the reference, picks the key point, writes one draft and checks it by solving it again (3 real calls: studio.pick 6.9,
+  // studio.write 19.9, studio.solve 4.5 credits); the draft lands on the page at the lift, Accept writes it, then ✦ AI → Write with AI… →
+  // Harder (1 real call, feature `rewrite`, 15.3 credits): the proposal shows only the changes, Accept. 46.6 credits in all.
+  'v2-write': {
+    kind: 'clip',
+    path: 'clips/v2-write',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v2-write.mjs --out=<dir> --ai=replay --dpr=2 (the saved answers in capture/fixtures/v2-write.json, free; --ai=live = new runs on dev credits), then copy <dir>/take1 → <store>/clips/v2-write and <dir>/take1.json → <store>/clips/v2-write.json; <dir>/paper-final.json starts Take B',
+    scenes: ['job', 'open', 'say', 'pick', 'send', 'draft', 'accept', 'change', 'hook'], // the hero's acts; `hook` is the Reels' first act
+    moments: {
+      writeTab: 266 / 60, // ✦ Write (the panel's tab) is clicked: the Studio opens
+      composer: 416 / 60, // the message box is clicked
+      typing: [435 / 60, 571 / 60], // "A price ceiling question with a table"
+      addRef: 680 / 60, // "+ Reference": the picker opens
+      part: 776 / 60, // Market and Price (the rail's group)
+      topic: 876 / 60, // Price Ceiling (its topic): the cards filter
+      cardInView: 993 / 60, // the list has scrolled to the card
+      card: 1037 / 60, // HKDSE 2018 Paper 1 Q18 is picked
+      use: 1148 / 60, // "Use as reference": the picker closes, the reference is a chip in the box
+      send: 1256 / 60, // Send is clicked: the Studio starts (its steps)
+      call1Lands: 1390 / 60, // the Studio has read the reference and picked the key point
+      call2Lands: 1559 / 60, // the draft is written
+      reply: 1786 / 60, // the draft is checked and lands on the page: THE LIFT anchors here
+      accept: 2108 / 60, // Accept on the draft
+      chipAI: 2234 / 60, // the question's ✦ AI chip: its menu opens
+      menuRow: 2306 / 60, // "Write with AI…": the chat is on this question
+      harder: 2384 / 60, // "Harder" is clicked: the app asks for a harder version
+      modifyLands: 2464 / 60, // the proposal lands (the app shows its foot)
+      proposalTop: 2528 / 60, // the proposal is read from its top: the changes, in red and blue
+      proposalFoot: 2673 / 60, // its foot: Discard and Accept
+      accept2: 2711 / 60, // Accept on the proposal
+      end: 2808 / 60,
+    },
+    // UI boxes [x, y, w, h], CSS px in the 1440×900 viewport (marks.rects in <path>.json; the scenes read the take's own).
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], q1: [253.1, 262.3, 609.7, 96], writeTab: [1312.3, 55, 87.8, 39.5], panel: [1041, 95.5, 399, 804.5],
+      composer: [1064, 773, 353, 42], pickBtn: [1057, 266.5, 148.8, 34.3], typed: [1064, 773, 353, 42], addRef: [1064, 822, 82.7, 26], picker: [0, 0, 1440, 900],
+      cardList: [442, 132, 837, 638.5], card: [867.5, 144, 395.5, 472.8], useBtn: [1132, 784.5, 127, 31.5], chip: [1171.4, 734.8, 182.8, 23.3],
+      composerRef: [1064, 773, 353, 42], send: [1385, 819, 32, 32], steps: [1057, 265, 367, 99.5], ghost: [257.1, 390.3, 601.7, 316],
+      ghostHead: [251.1, 365.3, 613.7, 17.1], ghostAccept: [807.6, 365.3, 57.2, 17.1], draftCard: [1058, 463.6, 365, 39.3], stepsDone: [1057, 265, 367, 123],
+      q2: [253.1, 319.3, 609.7, 316], chipAI: [867.1, 319, 40.9, 24], menuRow: [553, 616.5, 350, 80.9], qchat: [1057, 458.6, 367, 122], harder: [1271.2, 672.8, 58.7, 24],
+      proposal: [1079, 519.1, 345, 885.9], changeList: [1096, 476.1, 311, 785.9], proposalTop: [1079, 172.6, 345, 885.9], accept2: [1352.3, 573.5, 54.7, 28], q2after: [253.1, 319.3, 609.7, 316],
+    },
+  },
+
+  // Take B (16.1 s, 966 frames): a NEW chat for a long question (✦ Write is open on Take A's paper, three questions by the end). The composer's
+  // settings say LQ; + Reference opens the picker on long questions, the search "price ceiling" finds HKDSE 2012 Paper 2 Q5(a), Use as
+  // reference, Send. One real call (feature `studio.write`, 14.3 credits): a long question of 4 marks with its marking scheme and "Written
+  // like 4 real LQ: …". The teacher opens "Marking scheme ▸" (the AI's own, in the answer colour, "Marked AI-made … its marking scheme is
+  // the AI's, not HKEAA's") and Accepts: the question is Q3 on the page. HKEAA's own marking scheme is never drawn (the picker's sheets
+  // come out of capture/common.mjs without it).
+  'v2-long': {
+    kind: 'clip',
+    path: 'clips/v2-long',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v2-long.mjs --out=<dir> --paper=<Take A\'s paper-final.json> --ai=replay --dpr=2 (the saved answer in capture/fixtures/v2-long.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/v2-long and <dir>/take1.json → <store>/clips/v2-long.json; <dir>/paper-final.json starts Take C',
+    scenes: ['long'],
+    moments: {
+      settings: 44 / 60, // the composer's ⚙ (1 question · Same level · English)
+      kindOpt: 110 / 60, // Question type → LQ
+      addRef: 201 / 60, // + Reference: the picker opens on long questions
+      search: 276 / 60, // the picker's search box
+      searched: 324 / 60, // "price ceiling" is typed
+      cardInView: 406 / 60, // HKDSE 2012 Paper 2 Q5(a) is in view
+      card: 450 / 60, // it is picked
+      use: 519 / 60, // Use as reference
+      send: 591 / 60, // Send
+      reply: 643 / 60, // the long question lands as a draft: its marks, "Written like …"
+      scheme: 736 / 60, // "Marking scheme ▸": the AI's own marking scheme opens
+      accept: 928 / 60, // Accept: the question is on the page
+      end: 966 / 60,
+    },
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], panel: [1041, 95.5, 399, 804.5], composer: [1064, 773, 353, 42], addRef: [1064, 822, 82.7, 26],
+      settings: [1150.7, 822.8, 204.1, 24.5], settingsPop: [1150, 534.1, 80.7, 30], picker: [0, 0, 1440, 900], cardList: [442, 132, 837, 638.5],
+      card: [458, 539.5, 805, 140.8], useBtn: [1132, 784.5, 127, 31.5], chip: [1171.4, 734.8, 201.1, 23.3], composerRef: [1064, 773, 353, 42], send: [1385, 819, 32, 32],
+      working: [1041, 95.5, 399, 804.5], draft: [1057, 421.6, 367, 437.5], draftSheet: [1058, 479.6, 365, 156], examples: [1070, 667.1, 341, 49.5],
+      schemeBtn: [1070, 557.1, 97.4, 16.5], draftOpen: [1057, 334.1, 367, 613.5], accept: [1070, 633.1, 75.5, 32], paperAfter: [161.1, -158, 793.7, 1122.5],
+    },
+  },
+
+  // Take C (4.2 s, 252 frames): the finished quiz (Take B's paper: the teacher's MC, the AI's MC with its table, the AI's long question; 3 questions,
+  // 6 marks, 1 page) goes through the app's own Export dialog as a .docx (Format .docx · Question paper · EN · Student) and "Exported .docx" shows.
+  // The file is the real one: LibreOffice → PDF → pdftoppm at 200 dpi gives page 1 (v2-export-page-1, A4, 1654 × 2339 px), nothing drawn by hand.
+  // No AI call, no credit (the chip is not on screen in this take).
+  'v2-export': {
+    kind: 'clip',
+    path: 'clips/v2-export',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v2-export.mjs --out=<dir> --paper=<Take B\'s paper-final.json> --balance=426.538 --dpr=2 (needs LibreOffice and pdftoppm), then copy <dir>/take1 → <store>/clips/v2-export, <dir>/take1.json → <store>/clips/v2-export.json and <dir>/pages/page-1.png → <store>/images/v2-export-page-1.png',
+    scenes: ['export'],
+    moments: {
+      exportBtn: 44 / 60, // Export… (top right) is clicked: the dialog opens
+      docx: 113 / 60, // Format → .docx
+      go: 170 / 60, // "Export .docx" is clicked: the file is made
+      closed: 193 / 60, // the dialog closes (the picture changes at once: the dimmed paper and the dialog give way to the editor)
+      end: 252 / 60,
+    },
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], exportBtn: [1290.4, 10, 97.6, 34], dialog: [480, 96.8, 480, 706.5], goBtn: [819.7, 756.3, 119.3, 34], toast: [1083, 853, 296, 17.2],
+    },
+  },
+  'v2-export-page-1': {
+    kind: 'image',
+    path: 'images/v2-export-page-1.png',
+    capture: 'node scripts/film3/capture/v2-export.mjs (it renders the exported .docx through LibreOffice; copy <dir>/pages/page-1.png → <store>/images/v2-export-page-1.png)',
+    scenes: ['done'],
+    fileName: 'S5 Price controls quiz (Student) (EN).docx',
+    size: { w: 1654, h: 2339 },
+  },
+
   // R1: ✦ Write drafts an empty MC and Accept writes it. 17.0 s, 60 fps, 1021 frames, 1440×900 CSS px at 2×. A REAL run
   // (1 call, feature `rewrite`, 11.05 credits, 11.8 s of real waiting): the model wrote a combination question (three
   // statements, the options "(1) and (2) only" …, key A, an explanation; English only). The frames up to the reply are
