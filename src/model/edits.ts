@@ -1229,7 +1229,17 @@ function formatThroughRuns(worksheet: Worksheet, target: EditTarget): TextFormat
  * the alignment group alone, and only where they print as a paragraph of their own.
  */
 export function isAlignOnly(target: EditTarget): boolean {
-  return target.kind === 'mcqOption' || target.kind === 'mcqStatement';
+  return target.kind === 'mcqStatement';
+}
+
+/**
+ * An MC option (k-0893): its characters format like a stem's (size, bold, italic, underline,
+ * colour, font, onto the runs, whole field or selected words), while its alignment stays the
+ * question's one `optionAlign` shared by every option. Nothing new is stored: option text was
+ * always runs, and every backend already prints them.
+ */
+export function isOptionTarget(target: EditTarget): boolean {
+  return target.kind === 'mcqOption';
 }
 
 /**
@@ -1316,6 +1326,15 @@ export function applyFormatTarget(
 
     case 'mcqOption':
     case 'mcqStatement': {
+      // An option's characters take the run formats (k-0893); the rest of its patch is
+      // alignment, which belongs to the question (below).
+      if (target.kind === 'mcqOption') {
+        const { align: _align, ...charPatch } = patch;
+        void _align;
+        const formatted = applyFormatThroughRuns(worksheet, target, charPatch);
+        if (!('align' in patch)) return formatted;
+        worksheet = formatted;
+      }
       // Only `align` has a home here, and only justify or left (`OptionAlign`); every
       // other key or value is ignored (`isAlignOnly`).
       if (!('align' in patch)) return worksheet;
@@ -1424,7 +1443,9 @@ export function formatOfTarget(
       const align = (question as { optionAlign?: TextAlign; statementAlign?: TextAlign } | undefined)?.[
         target.kind === 'mcqOption' ? 'optionAlign' : 'statementAlign'
       ];
-      return align ? { align } : undefined;
+      const chars = target.kind === 'mcqOption' ? formatThroughRuns(worksheet, target) : undefined;
+      if (!chars && !align) return undefined;
+      return { ...chars, ...(align ? { align } : {}) };
     }
     case 'coverLine':
       return worksheet.cover

@@ -8,6 +8,7 @@ import {
   formatOfTarget,
   isAlignOnly,
   isFormattable,
+  isOptionTarget,
   nextOptionAlign,
   optionPrintsJustified,
 } from '@/model/edits';
@@ -81,7 +82,9 @@ describe('MC option alignment: the model', () => {
   it('is set and cleared from any option, the same toggle as the stem', () => {
     const { worksheet, question } = paper();
     expect(isFormattable(optionTarget(question))).toBe(true);
-    expect(isAlignOnly(optionTarget(question))).toBe(true);
+    // k-0893: an option now takes the character formats too; only its alignment is shared.
+    expect(isAlignOnly(optionTarget(question))).toBe(false);
+    expect(isOptionTarget(optionTarget(question))).toBe(true);
     expect(formatOfTarget(worksheet, optionTarget(question))).toBeUndefined();
 
     const justified = applyFormatTarget(worksheet, optionTarget(question, 2), { align: 'justify' });
@@ -93,9 +96,11 @@ describe('MC option alignment: the model', () => {
     expect('optionAlign' in cleared.questions[0]).toBe(false);
   });
 
-  it('ignores every format but alignment', () => {
+  it('keeps alignment on the question and character formats on the option (k-0893)', () => {
     const { worksheet, question } = paper();
-    expect(applyFormatTarget(worksheet, optionTarget(question), { bold: true, fontSize: 14 })).toBe(worksheet);
+    const next = applyFormatTarget(worksheet, optionTarget(question), { bold: true, fontSize: 14 });
+    expect('optionAlign' in next.questions[0]).toBe(false);
+    expect((next.questions[0] as McqQuestion).options[1]).toEqual(question.options[1]);
   });
 
   it('stores only justify or left', () => {

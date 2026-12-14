@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fractionRuns, linearFraction } from "@/model/fraction";
 import { cellsInRange, commonCellFormat, formatCells } from "@/model/table";
-import { describeDelete, findTableBlock, formatsThroughRuns, isAlignOnly, isFormattable } from "@/model/edits";
+import { describeDelete, findTableBlock, formatsThroughRuns, isAlignOnly, isOptionTarget, isFormattable } from "@/model/edits";
 import { commonRunFormat, plain, sliceRichText } from "@/model/text";
 import type { BiText, RichText, RunFormat, TextFormat, Worksheet } from "@/model/types";
 import type { TabPreset } from "@/model/tabStops";
@@ -370,6 +370,18 @@ export function PageFormatBars({
   const formatBar = useMemo(() => {
     if (!selectedElement || !isFormattable(selectedElement.target)) return undefined;
     const target = selectedElement.target;
+    if (isOptionTarget(target)) {
+      // k-0893: the stem's bar (size, B/I/U, colour, font on the characters); only the
+      // alignment differs, one Justify toggle for all of the question's options.
+      return {
+        alignOnly: false,
+        justifyOnly: true,
+        paragraph: false,
+        alignable: alignOnlyAlignable(target),
+        range: runRange,
+        caret: runCaret,
+      };
+    }
     if (!isAlignOnly(target)) {
       const paragraph = !formatsThroughRuns(target);
       // A cell's alignment is the context bar's T⇤ T↔ T⇥ (`CellAlign`); a second set of
@@ -437,6 +449,7 @@ export function PageFormatBars({
             onClose={() => onCloseElement()}
             alignable={formatBar.alignable}
             alignOnly={formatBar.alignOnly}
+            justifyOnly={"justifyOnly" in formatBar && formatBar.justifyOnly}
             alignOnlyFor={selectedElement.target.kind === "mcqStatement" ? "statements" : "options"}
             documentJustifies={worksheet.justifyText === true}
             /*
