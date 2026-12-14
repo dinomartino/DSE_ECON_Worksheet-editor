@@ -12,6 +12,8 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   whereModifying: { en: (question: string) => `modifying ${question}`, zh: (question: string) => `修改${question}` },
   whereRewriting: { en: (n: number) => `rewriting ${n} questions`, zh: (n: number) => `改寫 ${n} 條題目` },
   newChat: { en: 'New chat', zh: '新對話' },
+  /** A draft's follow-up by the number it would print as (k-0905); "Make Q5 harder" is the plan's own words. */
+  anotherLikeQ: { en: (q: string) => `Another like ${q}`, zh: (q: string) => `仿照${q}再擬一題` },
   pastChatsLabel: { en: 'Past chats for this paper', zh: '這份試卷的過往對話' },
   deleteAllPaper: { en: 'Delete all chats for this paper', zh: '刪除這份試卷的所有對話' },
   deleteAllPaperAsk: {

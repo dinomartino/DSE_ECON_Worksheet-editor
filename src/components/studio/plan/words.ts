@@ -9,6 +9,12 @@ type M = ReturnType<typeof useMessages<typeof PLAN_MESSAGES>>;
 /** A question by the number the teacher sees: "Q16", or "Q16 (draft)" for a draft on the page. */
 export const targetWords = (t: Target, m: M): string => (t.kind === 'question' ? m.q(t.number) : m.qDraft(t.number));
 
+/**
+ * The words with a draft named as the full-screen studio names it ("draft 2", k-0905): it has no
+ * paper, so no page number (DESIGN.md Decision 8). The ✦ Write tab names it by the page's ("Q16 (draft)").
+ */
+export const draftNamed = (m: M): M => ({ ...m, qDraft: m.draftNo });
+
 /** "Q4, Q5 and Q7" / 「第 4 題、第 5 題、第 7 題」. */
 export const listWords = (items: readonly string[], m: M): string =>
   items.length <= 1 ? (items[0] ?? '') : m.listLast(items.slice(0, -1).join(m.listSep), items[items.length - 1]);

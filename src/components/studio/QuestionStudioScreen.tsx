@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AiStatusChip } from '@/components/ai/AiStatusChip';
 import { PastPaperIcon, PencilIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
@@ -13,7 +13,7 @@ import { summaryOf, type Chat } from './chat/chatTypes';
 import { ChatSaveNotice } from './chat/ChatSaveNotice';
 import { ChatTurns } from './chat/ChatTurns';
 import { Composer } from './chat/Composer';
-import { useChat } from './chat/live';
+import { studioPlans, useChat } from './chat/live';
 import { canvasNeed, PaperCanvas, type CanvasView } from './chat/PaperCanvas';
 import { useDismiss } from './dismiss';
 import { QUESTION_STUDIO_MESSAGES } from './messages';
@@ -21,6 +21,10 @@ import { chatReferences } from './referenceItem';
 import { ReferencePicker } from './ReferencePicker';
 import { ChatNoteBox, ExportReviewButton, TurnNoteBox, useReviewAvailable } from './review/ReviewTools';
 import { Tray } from './Tray';
+import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
+import { PlanCard } from './plan/PlanCard';
+import { PlanLine } from './plan/PlanLine';
+import { PLAN_MESSAGES } from './plan/plan.messages';
 
 /**
  * The Question studio 擬題工作室 (k-0516, the k-0513 redesign): a chat on the left and the
@@ -69,6 +73,10 @@ export function QuestionStudioScreen({
   const running = run !== undefined;
   const runningHere = run?.chatId === chat.id ? run : undefined;
   const draftChip = chat.drafts.find((d) => d.id === aboutDraft);
+  // Read first (k-0905, DESIGN.md Decision 8): the ✦ Write tab's message box and plan card, with no paper.
+  const reading = studioPlans.useReading((s) => s.reading);
+  const planM = useMessages(PLAN_MESSAGES);
+  const busy = running || reading !== undefined;
 
   // The log follows the conversation as it grows.
   const turnsKey = `${chat.id}:${chat.turns.length}:${chat.turns.at(-1)?.role === 'ai' ? JSON.stringify((chat.turns.at(-1) as { steps: unknown[] }).steps.length) : ''}`;
@@ -76,13 +84,22 @@ export function QuestionStudioScreen({
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
   }, [turnsKey]);
 
-  const send = (words: string, opts?: { asNew?: boolean }) => {
-    const said = words.trim() || (chat.drafts.length === 0 ? '' : words);
-    void store.send(said, draftChip?.id, opts);
+  const sent = () => {
     setText('');
     setHint(undefined);
     setAboutDraft(undefined);
   };
+  const send = (words: string, opts?: { asNew?: boolean; suggestion?: boolean }) => {
+    // With a reader, a typed message is read before anything is spent; a clicked suggestion runs as it says (1a).
+    if (readsFirst() && !opts?.suggestion) {
+      if (studioPlans.send(words, draftChip?.id)) sent();
+      return;
+    }
+    const said = words.trim() || (chat.drafts.length === 0 ? '' : words);
+    void store.send(said, draftChip?.id, opts);
+    sent();
+  };
+  const planLine = useStudioPlanLine(text, chat, draftChip?.id, sent);
 
   const accepted = useMemo(() => chat.drafts.filter((d) => d.state === 'accepted'), [chat.drafts]);
   const openDraft = chat.drafts.find((d) => d.state === 'open');
@@ -119,7 +136,7 @@ export function QuestionStudioScreen({
             setHint(undefined);
             setAboutDraft(undefined);
           }}
-          disabled={running}
+          disabled={busy}
           className="max-sm:order-5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
           data-new-chat
         >
@@ -183,6 +200,25 @@ export function QuestionStudioScreen({
                   onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
                   onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
                   noteSlot={review ? (turnId) => <TurnNoteBox chatId={chat.id} turnId={turnId} /> : undefined}
+                  planCard={(turn) => (
+                    <PlanCard
+                      key={turn.id}
+                      turn={turn}
+                      language={chat.settings.language}
+                      where=""
+                      reading={reading?.turnId === turn.id}
+                      busy={busy}
+                      onGo={() => studioPlans.go(turn.id)}
+                      onChoose={(i) => studioPlans.choose(turn.id, i)}
+                      onSomethingElse={() => {
+                        studioPlans.drop(turn.id);
+                        setHint({ text: planM.sayAnother, at: Date.now() });
+                      }}
+                      onStop={studioPlans.stop}
+                      onReadAgain={() => studioPlans.readAgain(turn.id)}
+                      studio={studioPlans.scope(chat)}
+                    />
+                  )}
                 />
               </>
             )}
@@ -195,12 +231,13 @@ export function QuestionStudioScreen({
             onText={setText}
             onClearDraft={() => setAboutDraft(undefined)}
             onSend={send}
-            onStop={() => store.stop()}
+            onStop={() => (reading ? studioPlans.stop() : store.stop())}
             onAddReference={() => setPicker(true)}
             onRemoveReference={(id) => store.removeReference(id)}
             onSettings={(patch) => store.setSettings(patch)}
             suggestions={suggestions}
             hint={hint}
+            planLine={planLine}
           />
         </section>
 
@@ -250,6 +287,33 @@ export function QuestionStudioScreen({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * The plan line under the studio's box (k-0905): the ✦ Write tab's line (`plan/PlanLine.tsx`)
+ * read against the studio's drafts. Undefined with no reader set (the old send path).
+ */
+function useStudioPlanLine(text: string, chat: Chat, draftId: string | undefined, onSent: () => void): ReactNode | undefined {
+  const hookup = usePlanFlow((s) => s.hookup);
+  const reading = studioPlans.useReading((s) => s.reading);
+  const words = useDeferredValue(text.trim());
+  if (!hookup) return undefined;
+  const ctx = words ? studioPlans.readContext(words, draftId, chat) : undefined;
+  const read = ctx ? { rules: hookup.reader.rules(ctx), ctx } : undefined;
+  const waiting = waitingPlan(chat);
+  return (
+    <PlanLine
+      read={read}
+      waiting={waiting?.plan.plan}
+      asking={waiting !== undefined && !waiting.plan.plan && waiting.plan.state === 'waiting'}
+      reading={reading !== undefined}
+      empty={!text.trim()}
+      language={chat.settings.language}
+      sendAs={(plan, others) => (read ? studioPlans.sendAs(read.ctx.text, draftId, plan, others) : false)}
+      onSent={onSent}
+      studio={studioPlans.scope(chat)}
+    />
   );
 }
 

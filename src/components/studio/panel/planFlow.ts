@@ -55,7 +55,8 @@ export function setPaperChatReader(hookup: PaperChatReader | undefined): void {
 
 const words = () => resolveMessages(PLAN_MESSAGES, uiLanguage());
 
-async function liveResolve(): Promise<{ ok: true; deps: ReadDeps } | { ok: false; error: AiErrorInfo }> {
+/** The read's client: Settings' provider, no glossary, never grounded (the full-screen studio reads with it too, k-0905). */
+export async function liveResolve(): Promise<{ ok: true; deps: ReadDeps } | { ok: false; error: AiErrorInfo }> {
   const provider = readAiStatus().provider;
   try {
     const { createRunDeps } = await import('@/translate/deps');
@@ -145,7 +146,8 @@ function kindOf(chat: Chat): 'mc' | 'lq' | undefined {
   return mc === lq ? undefined : lq ? 'lq' : 'mc';
 }
 
-function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
+/** What the last plan worked on (or wrote), among `items`; the full-screen studio's too (k-0905). */
+export function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
   for (let i = chat.turns.length - 1; i >= 0; i--) {
     const turn = chat.turns[i];
     if (turn.role !== 'ai') continue;
@@ -219,9 +221,8 @@ function addPlanTurn(ctx: ReadContext, plan: Omit<SavedPlan, 'text' | 'attached'
   return usePaperChat.getState().addPlan(ctx.text, saved, saidFor(saved));
 }
 
-/** The words a build before k-0876 step 3 shows for a plan turn (its reply note). */
-export function saidFor(p: SavedPlan): string {
-  const m = words();
+/** The words a build before k-0876 step 3 shows for a plan turn (its reply note). `m`: the full-screen studio names drafts its own way (k-0905). */
+export function saidFor(p: SavedPlan, m: ReturnType<typeof words> = words()): string {
   const plan = p.state === 'chosen' && p.chosenAt !== undefined ? p.others[p.chosenAt] : p.plan;
   if (p.state === 'reading') return m.reading;
   if (!plan) return p.state === 'dropped' ? m.dropped : p.state === 'waiting' && p.others.length === 0 ? m.askNumber : m.askWhat;

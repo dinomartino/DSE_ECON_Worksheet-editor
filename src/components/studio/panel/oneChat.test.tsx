@@ -31,6 +31,10 @@ const { WRITE_PANEL_MESSAGES: W } = await import('./panel.messages');
 const { nowOf } = await import('./nowLine');
 const { resolveMessages } = await import('@/i18n/catalogue');
 const { openRewrite, setRewriteEnv, useRewrite } = await import('@/components/rewrite/rewriteStore');
+const { draftFollowUps } = await import('./WritePanel');
+const { STUDIO_CHAT_MESSAGES } = await import('../chat/chat.messages');
+const { PLAN_MESSAGES } = await import('../plan/plan.messages');
+const { studioDraft } = await import('@/questionStudio/fixtures');
 
 /**
  * One ✦ Write chat (k-0827 step 3, u-3s85): Draft / Modify this question are no longer a pane of
@@ -321,5 +325,68 @@ describe('one composer for every door (k-0876 step 2)', () => {
     expect(zh.attached('第 3 題')).toBe('已附上第 3 題');
     expect(zh.attachedMany).toBe('已附上：');
     expect(zh.detach('第 3 題')).toContain('移除第 3 題');
+  });
+});
+
+describe('drafts by the number they print as (k-0905)', () => {
+  const C = resolveMessages(STUDIO_CHAT_MESSAGES, 'en');
+  const P = resolveMessages(PLAN_MESSAGES, 'en');
+  const Wen = resolveMessages(W, 'en');
+  const request = { keyPoint: 'C.ped', points: [], examples: [], strict: false, count: 1, level: 'same', shape: 'any', sides: ['en'], note: '' } as const;
+
+  /** The paper chat with one open draft (its own "Draft 1"), written by its first reply. */
+  function withDraft() {
+    const chat = activePaperChat();
+    const draft = { id: 'dr1', no: 1, entry: { draft: studioDraft('s-dr1'), request }, older: [], state: 'open' as const, turnId: 'a1' };
+    const turns = [
+      { id: 'u1', role: 'user' as const, text: 'One on elasticity', refs: [] },
+      { id: 'a1', role: 'ai' as const, steps: [], notes: [], draftIds: [draft.id] },
+    ];
+    usePaperChat.setState((s) => ({ chats: s.chats.map((c) => (c.id === chat.id ? { ...c, turns, drafts: [draft] } : c)) }));
+    useWritePanel.setState({ open: true });
+    return draft;
+  }
+
+  afterEach(() => useWritePanel.setState({ open: false }));
+
+  it('the suggestions and the jump button name the draft by the page ("Q3"), not "Draft 1"', () => {
+    setup([]);
+    withDraft();
+    // Two questions on the paper, the draft drawn after them: it would print as 3.
+    const html = panel();
+    expect(html).toContain(P.harder(P.q('3')));
+    expect(html).toContain(Wen.anotherLikeQ(P.q('3')));
+    expect(html).toContain(`→ ${P.q('3')}`);
+    expect(html).not.toContain(C.sugHarder(1));
+    expect(html).not.toContain(`→ ${C.jump(1)}`);
+  });
+
+  it('a follow-up runs on that draft as it says, its words the teacher’s bubble; nothing reads them back', async () => {
+    setup([]);
+    const draft = withDraft();
+    const runs: Array<{ job: unknown; text: string; quiet?: boolean }> = [];
+    const saved = usePaperChat.getState().runPlanned;
+    usePaperChat.setState({ runPlanned: async (job, text, opts) => void runs.push({ job, text, quiet: opts?.quiet }) });
+    let cleared = 0;
+    try {
+      const [harder, another] = draftFollowUps(draft, '3', { chat: C, plan: P, panel: Wen }, () => (cleared += 1));
+      if (typeof harder === 'string' || typeof another === 'string') throw new Error('a page number makes follow-ups that run themselves');
+      harder.onPick();
+      another.onPick();
+      expect(runs).toEqual([
+        { job: { kind: 'change', draftIds: [draft.id], how: 'harder', parts: [] }, text: P.harder(P.q('3')), quiet: undefined },
+        { job: { kind: 'change', draftIds: [draft.id], how: 'another', parts: [] }, text: Wen.anotherLikeQ(P.q('3')), quiet: undefined },
+      ]);
+      expect(cleared).toBe(2);
+    } finally {
+      usePaperChat.setState({ runPlanned: saved });
+    }
+  });
+
+  it('no number on the page: the chat’s own "draft 1" words, sent as before; 中文 too', () => {
+    const draft = { id: 'x', no: 1 };
+    expect(draftFollowUps(draft, undefined, { chat: C, plan: P, panel: Wen }, () => {})).toEqual([C.sugHarder(1), C.userAnother(1)]);
+    const zh = { chat: resolveMessages(STUDIO_CHAT_MESSAGES, 'zh-HK'), plan: resolveMessages(PLAN_MESSAGES, 'zh-HK'), panel: resolveMessages(W, 'zh-HK') };
+    expect(draftFollowUps(draft, '5', zh, () => {}).map((s) => (typeof s === 'string' ? s : s.label))).toEqual(['把第 5 題改難', '仿照第 5 題再擬一題']);
   });
 });

@@ -11,6 +11,7 @@ import { referenceByLabel } from '../referenceItem';
 import { RunErrorNotice } from '../StudioError';
 import { SpentLine } from '@/components/ai/SpentLine';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
+import { PLAN_MESSAGES } from '../plan/plan.messages';
 import { topicOfCode } from '@/lqDraft/topic';
 import { LONG_CHAT_MESSAGES } from './long.messages';
 import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
@@ -38,6 +39,7 @@ export function ChatTurns({
   between,
   threadCard,
   planCard,
+  draftNumber,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -65,6 +67,11 @@ export function ChatTurns({
    * Absent = its words-only note (the full-screen studio, and builds before step 3).
    */
   planCard?: (turn: AiTurn) => ReactNode;
+  /**
+   * The number a draft prints as on the page (the ✦ Write tab, k-0905): its jump button says
+   * "→ Q5". Absent, or no number (the full-screen studio has no page): "→ Draft 2".
+   */
+  draftNumber?: (draftId: string) => string | undefined;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -106,6 +113,7 @@ export function ChatTurns({
                 onChangePick={onChangePick}
                 onAnswer={(answer) => onAnswer(turn.id, answer)}
                 onWhich={onWhich && !runningTurn ? (choice) => onWhich(turn.id, choice) : undefined}
+                draftNumber={draftNumber}
               />
               {longCard && turn.id !== runningTurn ? (turn.longIds ?? []).filter((id) => cardAt.get(id) === turn.id).map((id) => <Fragment key={id}>{longCard(id)}</Fragment>) : null}
               {noteSlot && turn.id !== runningTurn ? noteSlot(turn.id) : null}
@@ -223,6 +231,7 @@ function AiReply({
   onChangePick,
   onAnswer,
   onWhich,
+  draftNumber,
 }: {
   turn: AiTurn;
   chat: Chat;
@@ -238,9 +247,16 @@ function AiReply({
   onChangePick: (code: string) => void;
   onAnswer: (answer: 'rewrite' | 'keep') => void;
   onWhich?: (choice: number | 'all' | 'new') => void;
+  draftNumber?: (draftId: string) => string | undefined;
 }) {
   const fm = useMessages(STUDIO_FINDING_MESSAGES);
+  const pm = useMessages(PLAN_MESSAGES);
   const made = turn.draftIds.map((id) => chat.drafts.find((d) => d.id === id)).filter((d) => d !== undefined);
+  /** "Q5" where the draft prints on the page (one number space, k-0905), else its own "Draft 2". */
+  const jumpWords = (d: { id: string; no: number }) => {
+    const n = draftNumber?.(d.id);
+    return n ? pm.q(n) : m.jump(d.no);
+  };
   return (
     <div className="self-stretch text-[13px] leading-relaxed" data-chat-ai aria-busy={running}>
       <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--color-ai,#6a4fd8)]">✦ {m.studio}</div>
@@ -299,7 +315,7 @@ function AiReply({
               data-jump={d.no}
               className="cursor-pointer rounded-lg border border-line bg-surface px-2 py-0.5 text-[12px] text-ink-muted hover:border-accent hover:text-accent-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              → {m.jump(d.no)}
+              → {jumpWords(d)}
             </button>
           ))}
         </div>
