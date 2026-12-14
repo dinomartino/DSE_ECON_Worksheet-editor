@@ -5,6 +5,7 @@ import { paperLanguage } from '@/settings/paperLanguage';
 import { localChatStorage } from './chatStorage';
 import { createChatStore } from './chatStore';
 import { liveEngine } from './engine';
+import { createStudioPlans } from '../plan/studio';
 
 /**
  * The app's one chat studio: the provider and libraries of the studio's live environment
@@ -19,3 +20,6 @@ export const useChat = createChatStore({
   onRun: (info) => useTrialLog.getState().record({ label: MINE, ...info }),
   trace: liveTrace,
 });
+
+/** The studio's read-first flow (k-0905): its messages are read before anything is spent. */
+export const studioPlans = createStudioPlans(useChat);

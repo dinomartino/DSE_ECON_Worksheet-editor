@@ -11,11 +11,11 @@ import { useCreditsAbout } from '../chat/ComposerFrame';
 import { readContext, sendAs, usePlanFlow, waitingPlan, type Attached } from '../panel/planFlow';
 import { usePaperChat } from '../panel/paperChat';
 import { planJob } from './cost';
-import { emptyNow } from './PlanCard';
+import { emptyNow, type StudioScope } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
-import { runnable } from './run';
-import type { Plan, RulesRead } from './types';
-import { notYetWords, planWords } from './words';
+import { runnable as paperRunnable } from './run';
+import type { Plan, ReadContext, RulesRead } from './types';
+import { draftNamed, notYetWords, planWords } from './words';
 
 /**
  * The plan line on the credits row (k-0876 step 3, DESIGN.md § 4, mock 3), read on this computer
@@ -40,29 +40,50 @@ export function usePlanLine(text: string, attached: Attached, language: Language
   const read = hookup && ctx ? { rules: hookup.reader.rules(ctx), ctx } : undefined;
   if (!hookup || !chat) return undefined;
   const waiting = waitingPlan(chat);
-  return <PlanLine read={read} waiting={waiting?.plan.plan} asking={waiting !== undefined && !waiting.plan.plan && waiting.plan.state === 'waiting'} reading={reading !== undefined} empty={!text.trim()} language={language} attached={attached} onSent={onSent} />;
+  return (
+    <PlanLine
+      read={read}
+      waiting={waiting?.plan.plan}
+      asking={waiting !== undefined && !waiting.plan.plan && waiting.plan.state === 'waiting'}
+      reading={reading !== undefined}
+      empty={!text.trim()}
+      language={language}
+      sendAs={(plan, others) => (read ? sendAs(read.ctx.text, attached, plan, others) : false)}
+      onSent={onSent}
+    />
+  );
 }
 
-function PlanLine({
+/**
+ * The line itself, for either chat: the ✦ Write tab's (`usePlanLine`) or the full-screen studio's
+ * (k-0905, `studio`: its drafts named "draft 2", its own runnable plans and answer prices).
+ * `sendAs`: "Not right?" → another reading sent now; true when it went.
+ */
+export function PlanLine({
   read,
   waiting,
   asking,
   reading,
   empty,
   language,
-  attached,
+  sendAs,
   onSent,
+  studio,
 }: {
-  read: { rules: RulesRead; ctx: NonNullable<ReturnType<typeof readContext>> } | undefined;
+  read: { rules: RulesRead; ctx: ReadContext } | undefined;
   waiting: Plan | undefined;
   asking: boolean;
   reading: boolean;
   empty: boolean;
   language: LanguageMode;
-  attached: Attached;
+  sendAs: (plan: Plan, others: Plan[]) => boolean;
   onSent: () => void;
+  studio?: StudioScope;
 }) {
-  const m = useMessages(PLAN_MESSAGES);
+  const words = useMessages(PLAN_MESSAGES);
+  const m = studio ? draftNamed(words) : words;
+  const runnable = studio?.runnable ?? paperRunnable;
+  const chat = studio?.chat;
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const lang = useUiLanguage();
   const status = useAiStatus();
@@ -72,7 +93,7 @@ function PlanLine({
   // Sure, but not something this build runs: Send shows the card saying why, without a read (step 4).
   const notYet = read?.rules.sure && read.rules.plan && !runnable(read.rules.plan) ? read.rules.plan : undefined;
   const readJob = read && !sure && !notYet && hookup ? hookup.reader.readJob(read.ctx, { jev: status.provider === 'mentor' }) : null;
-  const planCredits = useCreditsAbout(sure ? planJob(sure, { language }) : waiting && empty ? planJob(waiting, { language }) : null);
+  const planCredits = useCreditsAbout(sure ? planJob(sure, { language, ...(chat ? { chat } : {}) }) : waiting && empty ? planJob(waiting, { language, ...(chat ? { chat } : {}) }) : null);
   const readCredits = useCreditsAbout(readJob);
   const others = read?.rules.others.filter(runnable) ?? [];
   const cls = 'min-w-0 text-[11.5px] leading-snug text-ink-muted';
@@ -130,7 +151,7 @@ function PlanLine({
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                if (sendAs(read.ctx.text, attached, other, [sure, ...others.filter((o) => o !== other)])) onSent();
+                if (sendAs(other, [sure, ...others.filter((o) => o !== other)])) onSent();
               }}
               className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-plan-line-choice={i}

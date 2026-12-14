@@ -8,6 +8,8 @@ import { defineMessages } from '@/i18n/catalogue';
 export const PLAN_MESSAGES = defineMessages({
   q: { en: (n: string) => `Q${n}`, zh: (n: string) => `第 ${n} 題` },
   qDraft: { en: (n: string) => `Q${n} (draft)`, zh: (n: string) => `第 ${n} 題（草稿）` },
+  /** A draft of the full-screen studio (k-0905): no paper, so no page number; its own "draft 2" (中文 ends on a character: the sentences put the next word straight after it). */
+  draftNo: { en: (n: string) => `draft ${n}`, zh: (n: string) => `第 ${n} 份草稿` },
   /** The last two of a list ("Q4 and Q5" / 「第 4 題、第 5 題」); `words.ts:listWords` joins the rest. */
   listLast: { en: (head: string, last: string) => `${head} and ${last}`, zh: (head: string, last: string) => `${head}、${last}` },
   listSep: { en: ', ', zh: '、' },

@@ -5,6 +5,7 @@ import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
 import { quickVerbJob } from '../panel/quickVerbs';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
+import type { Chat } from '../chat/chatTypes';
 import { activePaperChat } from '../panel/paperChat';
 import { answerJob } from './answer';
 import type { Plan, Target } from './types';
@@ -13,9 +14,10 @@ import type { Plan, Target } from './types';
  * What a plan would spend (k-0876 step 3, DESIGN.md § 3: every path shows the cost before credits
  * are spent): the same estimates the engines' own buttons show, so "Go · about 10" on a card and
  * "Harder ~10" on a suggestion agree. An answer is priced as the answer read it sends
- * (`answer.ts`); null when nothing is known to price.
+ * (`answer.ts`); null when nothing is known to price. `chat`: whose drafts an answer is about (the
+ * full-screen studio's, k-0905); absent = the ✦ Write tab's open chat.
  */
-export function planJob(plan: Plan, opts: { language: LanguageMode; text?: string }): CreditJob | null {
+export function planJob(plan: Plan, opts: { language: LanguageMode; text?: string; chat?: Pick<Chat, 'drafts'> }): CreditJob | null {
   const sides = opts.language === 'bilingual' ? 2 : 1;
   const one = (t: Target): CreditJob | null => {
     if (t.kind === 'draft') return studioJob({ questions: 1, sides });
@@ -48,6 +50,6 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
       return many(plan.targets);
     }
     case 'answer':
-      return answerJob(plan.targets, activePaperChat(), opts.text);
+      return answerJob(plan.targets, opts.chat ?? activePaperChat(), opts.text);
   }
 }

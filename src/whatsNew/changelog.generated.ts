@@ -132,6 +132,12 @@ a version heading is edited afterwards.
   credits"). A Modify or Rewrite you finish stays in the chat, so History brings it back after a reload, and chats
   saved by earlier versions open as they were.
   <!-- zh: **一個 ✦ 擬題對話：先讀你的訊息，再說明會做甚麼。** 所有入口（擬寫或修改這條題目、題目的 ✦ AI、⌘K、用 AI 擬題…、改寫所選題目）都會開啟同一個對話及訊息框；你從哪條題目進入，它就會以 **已附上** 的標籤顯示，按 **✕** 可移除。頂部的 **對話紀錄** 列出這份試卷的對話，**新對話** 會開始一個空白對話，**✕** 會關閉對話（下次會保留）；**現在** 一行會說明正在進行甚麼，並提供 **停止**。輸入時，訊息框下方會顯示按傳送後會做甚麼及約用多少點數（例如「→ 把第 2 題改難 · 約 7」），按 **不對？** 可看其他理解。如果意思不清楚，對話會先讀你的訊息（少於 1 點，需要細讀時會多一點），然後列出計劃，例如「仿照第 1 題擬寫 1 條新 MC」，附 **開始** 按鈕及所需點數：按「開始」前不會擬寫任何內容，**不是這個** 會列出其他理解；只輸入「第 2 題」時，對話會反問你想做甚麼。計劃按頁面上的題號稱呼題目，初稿則按它加入後的題號。對話亦會解答有關試卷題目的問題（例如「第 3 題點解 B 唔啱？」），不會修改任何內容；你也可以用文字要求「重寫解釋」及「改善字眼」（「重寫解釋」每次處理試卷上的一條題目，或多條草稿）。⚙ **新題目** 有 **自動 · MC · LQ**：選「自動」時，會按你的字眼（例如「一條 8 分 LQ」）、你所在的部分及參考題決定，計劃卡上的 **MC | LQ** 切換可在按「開始」前更改。**使用我的筆記** 現在亦適用於改寫；會參考筆記時，計劃卡會註明「參考你的筆記」。使用 DSEcon Mentor 點數時，對話中每個回覆及每次改寫最後都會顯示實際用了多少點數（例如「用了 7.2 點」）。完成的修改或改寫會留在對話中，重新載入後可在對話紀錄找回；舊版本儲存的對話會照原樣開啟。 -->
+- **The Question studio reads your message first too, and the ✦ Write chat names drafts by their page number.** The
+  full-screen Question studio now has the same message box and plan card as the ✦ Write chat: the line under the box
+  says what Send will do ("→ Make draft 2 harder"), and unclear words get a plan with **Go** and **Not that** before
+  anything is written. It writes MC questions and changes its own drafts. In the ✦ Write chat, the buttons under a
+  draft and its jump button use the number it would get on the page: **Make Q7 harder**, **Another like Q7**, **→ Q7**.
+  <!-- zh: **擬題工作室也會先讀你的訊息；✦ 擬題對話按頁面題號稱呼草稿。** 全螢幕的擬題工作室現在有與 ✦ 擬題對話相同的訊息框及計劃卡：訊息框下方會顯示按傳送後會做甚麼（例如「→ 把第 2 份草稿改難」），意思不清楚時會先列出計劃，附 **開始** 及 **不是這個**，才會擬寫。工作室擬寫 MC 題目及修改它自己的草稿。在 ✦ 擬題對話中，草稿下方的按鈕及跳轉按鈕會用它加入後在頁面上的題號：**把第 7 題改難**、**仿照第 7 題再擬一題**、**→ 第 7 題**。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
