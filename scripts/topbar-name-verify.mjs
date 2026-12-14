@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 
 /**
  * The editor's top bar and the start screen with long worksheet names that share their
- * start, at the three devices' widths, in both interface languages (k-0762, u-08p1). The
+ * start, at desktop window sizes, in both interface languages (k-0762, u-08p1). The
  * names are typed through the New worksheet dialog, so what is captured is what a
  * teacher reaches.
  *
@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
  *
  * Writes per `<device>-<lang>`: `-bar.png` (the bar), `-rename.png` (the name's field
  * open), `-home.png` / `-list.png` (the start screen's grid and list), `-tip.png` (the
- * whole name: mouse hover on the Mac, long-press on touch) and `-menu.png` (the ⋯ menu
+ * whole name: mouse hover) and `-menu.png` (the ⋯ menu
  * headed by the name). `--home` skips the bar shots. Prints each card's shown name.
  */
 const args = process.argv.slice(2);
@@ -27,11 +27,11 @@ const NAMES = [
 const OPEN = NAMES[NAMES.length - 1];
 
 const DEVICES = [
-  { id: 'mac', viewport: { width: 1440, height: 900 }, scale: 2, touch: false },
-  { id: 'mac1280', viewport: { width: 1280, height: 800 }, scale: 2, touch: false },
-  { id: 'ipad', viewport: { width: 1180, height: 820 }, scale: 2, touch: true },
-  { id: 'ipadsplit', viewport: { width: 678, height: 820 }, scale: 2, touch: true },
-  { id: 'iphone', viewport: { width: 393, height: 852 }, scale: 3, touch: true },
+  { id: 'mac', viewport: { width: 1440, height: 900 }, scale: 2 },
+  { id: 'mac1280', viewport: { width: 1280, height: 800 }, scale: 2 },
+  { id: 'laptop', viewport: { width: 1366, height: 768 }, scale: 2 },
+  { id: 'narrow', viewport: { width: 1024, height: 700 }, scale: 2 },
+  { id: 'big', viewport: { width: 1920, height: 1080 }, scale: 1 },
 ];
 const LANGS = {
   en: { newWorksheet: 'New worksheet', classroom: /^Classroom worksheet/, name: 'Name', create: /Create worksheet/, dismissHint: 'Dismiss hint', home: 'Econ Studio home', list: 'List', pages: 'Pages', actions: /^Actions for / },
@@ -46,8 +46,6 @@ for (const device of DEVICES) {
     const page = await browser.newPage({
       viewport: device.viewport,
       deviceScaleFactor: device.scale,
-      hasTouch: device.touch,
-      isMobile: device.id === 'iphone',
     });
     page.on('pageerror', (e) => console.log(tag, 'PAGE ERR:', e.message));
     if (lang === 'zh') {
@@ -90,8 +88,6 @@ for (const device of DEVICES) {
     }
 
     await goHome();
-    // A phone's start screen stacks the desk above the list: a tall window shows both.
-    if (device.id === 'iphone') await page.setViewportSize({ width: device.viewport.width, height: 1900 });
     const toNames = async () => {
       await page.evaluate(() => {
         const hit = [...document.querySelectorAll('li')].find((li) => li.textContent?.includes('Unit 3'));
@@ -117,29 +113,15 @@ for (const device of DEVICES) {
     console.log(tag, 'grid', JSON.stringify(await shown()));
     await page.screenshot({ path: `${OUT}/${tag}-home.png` });
 
-    // The whole name: a resting mouse on the Mac, a long-press on touch.
+    // The whole name: a resting mouse.
     const target = card().locator('button').first();
     const box = await target.boundingBox();
     if (box) {
-      if (device.touch) {
-        const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 3, pointerType: 'touch', isPrimary: true, bubbles: true };
-        await target.dispatchEvent('pointerdown', at);
-        await page.waitForTimeout(800);
-        await page.screenshot({ path: `${OUT}/${tag}-tip.png` });
-        console.log(tag, 'tip', JSON.stringify(await page.locator('[data-name-tip]').allTextContents()));
-        await target.dispatchEvent('pointerup', at);
-        await target.dispatchEvent('click', at);
-        await page.waitForTimeout(400);
-        const opened = await page.locator('#print-root .paper').count();
-        console.log(tag, 'long-press opened the document?', opened > 0);
-        if (opened) await goHome();
-      } else {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
-        await page.waitForTimeout(900);
-        await page.screenshot({ path: `${OUT}/${tag}-tip.png` });
-        console.log(tag, 'tip', JSON.stringify(await page.locator('[data-name-tip]').allTextContents()));
-        await page.mouse.move(1, 1);
-      }
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: `${OUT}/${tag}-tip.png` });
+      console.log(tag, 'tip', JSON.stringify(await page.locator('[data-name-tip]').allTextContents()));
+      await page.mouse.move(1, 1);
     }
     await page.mouse.click(1, 1).catch(() => {});
 

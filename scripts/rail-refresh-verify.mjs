@@ -12,8 +12,8 @@ import { chromium } from 'playwright-core';
  * then it checks the rail stops re-cloning once the page is idle (no feedback loop from
  * watching attributes).
  *
- * Layouts: MacBook 1512, iPad 820 portrait (rail floats: opened with Show page rail), iPhone
- * 393; English and 中文 interface.
+ * Layouts: MacBook 1512, small laptop 1366, narrow desktop 1024 (the rail may float:
+ * opened with Show page rail); English and 中文 interface.
  *
  *   node scripts/rail-refresh-verify.mjs [--url=http://localhost:3000] [--out=/tmp/rail-refresh-verify]
  */
@@ -37,9 +37,9 @@ const WORDS = {
   'zh-HK': { setup: /^頁面設定/, tabPage: /^頁面/, defaultOption: /^預設：/, lines: (n) => `${n} 行`, showRail: '顯示頁面列' },
 };
 const LAYOUTS = [
-  { name: 'mac', width: 1512, height: 950, touch: false },
-  { name: 'ipad', width: 820, height: 1180, touch: true },
-  { name: 'iphone', width: 393, height: 852, touch: true },
+  { name: 'mac', width: 1512, height: 950 },
+  { name: 'laptop', width: 1366, height: 768 },
+  { name: 'narrow', width: 1024, height: 700 },
 ];
 
 let failures = 0;
@@ -57,8 +57,6 @@ try {
       console.log(`\n— ${tag} (${layout.width}×${layout.height})`);
       const context = await browser.newContext({
         viewport: { width: layout.width, height: layout.height },
-        hasTouch: layout.touch,
-        isMobile: layout.name === 'iphone',
         deviceScaleFactor: 2,
       });
       await context.addInitScript(

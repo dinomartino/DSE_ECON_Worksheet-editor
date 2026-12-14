@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 /**
- * Set details (k-0299 step B), walked in Chrome at MacBook, iPad and iPhone sizes:
+ * Set details (k-0299 step B), walked in Chrome at MacBook, Windows laptop, big and narrow desktop window sizes:
  *
  *   node scripts/set-details-verify.mjs [--zh] [--port=3117] [--out=/tmp/set-details]
  *
@@ -36,10 +36,10 @@ const W = zh
     };
 
 const SIZES = [
-  { tag: 'macbook', width: 1440, height: 900, touch: false },
-  { tag: 'ipad-landscape', width: 1180, height: 820, touch: true },
-  { tag: 'ipad-portrait', width: 820, height: 1180, touch: true },
-  { tag: 'iphone', width: 390, height: 844, touch: true },
+  { tag: 'macbook', width: 1440, height: 900 },
+  { tag: 'laptop', width: 1366, height: 768 },
+  { tag: 'big', width: 1920, height: 1080 },
+  { tag: 'narrow', width: 1024, height: 700 },
 ];
 const P1 = 'S6 Mock Paper 1';
 const P2 = 'S6 Mock Paper 2';
@@ -57,8 +57,6 @@ for (const size of SIZES) {
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     deviceScaleFactor: 2,
-    hasTouch: size.touch,
-    isMobile: size.tag === 'iphone',
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERR:', e.message));
@@ -69,7 +67,7 @@ for (const size of SIZES) {
       }
     });
   }
-  const tap = (locator) => (size.touch ? locator.tap() : locator.click());
+  const tap = (locator) => locator.click();
   const shot = (name) => page.screenshot({ path: `${OUT}/${zh ? 'zh' : 'en'}-${size.tag}-${name}.png` });
   const L = `${size.tag}:`;
   const dialog = page.getByRole('dialog');

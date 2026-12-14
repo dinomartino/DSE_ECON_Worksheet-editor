@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 /**
  * Lorenz figures (k-0584) in a real Chrome: the frozen v3 chart corpus with its two figures
  * replaced by two Lorenz figures the studio drew live (two economies in two boxes; one box with
- * a key), opened from the start screen at MacBook and iPad widths, English and 中文 paper. The
+ * a key), opened from the start screen at MacBook and narrow-desktop (1024) widths, English and 中文 paper. The
  * page draws square boxes with no axes; selecting a figure opens the diagram editor, which
  * must draw the same. Screenshots go to `--out`.
  *
@@ -30,7 +30,7 @@ const check = (ok, what) => {
   if (!ok) failures += 1;
 };
 const browser = await chromium.launch({ channel: 'chrome' });
-for (const [paper, width] of [['en', 1440], ['zh', 1440], ['en', 820]]) {
+for (const [paper, width] of [['en', 1440], ['zh', 1440], ['en', 1024]]) {
   const context = await browser.newContext({ viewport: { width, height: 1100 }, deviceScaleFactor: 2 });
   await context.addInitScript(
     ([paper, corpus, version]) => {

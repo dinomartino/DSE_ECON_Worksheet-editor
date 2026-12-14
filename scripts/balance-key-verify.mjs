@@ -4,9 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 /**
- * Balance answer key (k-0802) in a browser, on the MacBook (English and 中文), iPad, iPad Split
- * View and iPhone sizes: Setup → Worksheet's Answer key spread (Mac) or ⌘K's search (the
- * others) opens the preview; counts now → after, the questions that move, the ones held and
+ * Balance answer key (k-0802) in a browser, on the MacBook (English and 中文), a 1366×768
+ * laptop and a 1024×700 narrow desktop window: Setup → Worksheet's Answer key spread opens the preview; counts now → after, the questions that move, the ones held and
  * why; Try another arrangement; Apply = one commit (the dialog's Undo and one ⌘Z each put it
  * all back); the explanation's unsure label is listed with Show and ✦ Regenerate explanation,
  * which opens the ✦ Write chat on the question with New explanation ringed (k-0827 step 5; nothing sent). No AI is reached.
@@ -65,11 +64,10 @@ function fixture() {
 const DOC = fixture();
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'zh-HK' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, ui: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, ui: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, ui: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, ui: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, ui: 'zh-HK' },
+  laptop: { viewport: { width: 1366, height: 768 }, ui: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, ui: 'en' },
 };
 const W = {
   en: {
@@ -93,7 +91,7 @@ const check = (name, ok, detail = '') => {
 const browser = await chromium.launch({ channel: 'chrome' });
 
 async function open(device) {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([ui, index, key, body, version]) => {
@@ -124,10 +122,9 @@ async function open(device) {
   return { context, page, errors, leaks };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 try {
@@ -137,19 +134,11 @@ try {
     const { context, page, errors, leaks } = await open(device);
     const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
     const dialog = page.locator('[data-testid="balance-key"]');
-    const viaSetup = !device.touch;
 
     const openDialog = async () => {
-      if (viaSetup) {
-        await press(page.getByRole('button', { name: w.setup }).first(), device.touch);
-        await page.getByTestId('balance-open').waitFor();
-        await press(page.getByTestId('balance-open'), device.touch);
-      } else {
-        await press(page.getByRole('button', { name: w.search }).filter({ visible: true }).first(), device.touch);
-        await page.getByPlaceholder(/./).filter({ visible: true }).last().fill(w.command);
-        await page.waitForTimeout(300);
-        await page.keyboard.press('Enter');
-      }
+      await press(page.getByRole('button', { name: w.setup }).first());
+      await page.getByTestId('balance-open').waitFor();
+      await press(page.getByTestId('balance-open'));
       await dialog.waitFor();
       await page.waitForTimeout(300);
     };
@@ -167,8 +156,8 @@ try {
 
     try {
       // 1. The door and the preview.
-      if (viaSetup) {
-        await press(page.getByRole('button', { name: w.setup }).first(), device.touch);
+      {
+        await press(page.getByRole('button', { name: w.setup }).first());
         const spread = page.getByTestId('balance-spread');
         await spread.waitFor();
         check(`${L} 1 Setup → Worksheet shows the spread now`, (await spread.innerText()).includes(w.now.split(/: |：/)[1]), await spread.innerText());
@@ -176,7 +165,7 @@ try {
         await closeAll();
       }
       await openDialog();
-      check(`${L} 1 the preview opens (${viaSetup ? 'Setup' : '⌘K search'})`, (await dialog.getAttribute('data-step')) === 'preview');
+      check(`${L} 1 the preview opens (Setup)`, (await dialog.getAttribute('data-step')) === 'preview');
       check(`${L} 1 counts now → after`, (await ariaOf('balance-before')) === w.now && (await ariaOf('balance-after')) === w.after, `${await ariaOf('balance-before')} / ${await ariaOf('balance-after')}`);
       const heldText = await page.getByTestId('balance-held').innerText();
       check(`${L} 1 held questions and why`, heldText.includes(w.ladder) && heldText.includes(w.numbers), heldText);
@@ -184,7 +173,7 @@ try {
 
       // 2. Try another arrangement until q1 (the explained one) is among the moves.
       for (let i = 0; i < 12 && (await page.locator('[data-testid="balance-move"][data-question="q1"]').count()) === 0; i++) {
-        await press(page.getByTestId('balance-another'), device.touch);
+        await press(page.getByTestId('balance-another'));
         await page.waitForTimeout(150);
       }
       const q1Row = page.locator('[data-testid="balance-move"][data-question="q1"]');
@@ -194,7 +183,7 @@ try {
       await shot('2-preview');
 
       // 3. Apply: one commit, done step with the review row.
-      await press(page.getByRole('button', { name: w.apply }), device.touch);
+      await press(page.getByRole('button', { name: w.apply }));
       await page.waitForTimeout(400);
       check(`${L} 3 Apply lands, the dialog says so`, (await dialog.getAttribute('data-step')) === 'done');
       const reviewRow = page.locator('[data-testid="balance-review-row"][data-question="q1"]');
@@ -203,14 +192,14 @@ try {
       await shot('3-done');
 
       // 4. The dialog's Undo: back to the very same preview.
-      await press(page.getByTestId('balance-undo'), device.touch);
+      await press(page.getByTestId('balance-undo'));
       await page.waitForTimeout(400);
       check(`${L} 4 Undo puts it all back`, (await dialog.getAttribute('data-step')) === 'preview' && (await ariaOf('balance-before')) === w.now);
 
       // 5. Apply, Done, reopen: already even. Then one ⌘Z: the old spread again.
-      await press(page.getByRole('button', { name: w.apply }), device.touch);
+      await press(page.getByRole('button', { name: w.apply }));
       await page.waitForTimeout(300);
-      await press(page.getByRole('button', { name: w.done, exact: true }).filter({ visible: true }).last(), device.touch);
+      await press(page.getByRole('button', { name: w.done, exact: true }).filter({ visible: true }).last());
       await page.waitForTimeout(400);
       await closeAll();
       const notice = page.getByText(w.review).filter({ visible: true });
@@ -227,17 +216,17 @@ try {
 
       // 6. ✦ Regenerate explanation from the review row: the ✦ Write chat on that question, New explanation armed, nothing sent.
       for (let i = 0; i < 12 && (await page.locator('[data-testid="balance-move"][data-question="q1"]').count()) === 0; i++) {
-        await press(page.getByTestId('balance-another'), device.touch);
+        await press(page.getByTestId('balance-another'));
         await page.waitForTimeout(150);
       }
-      await press(page.getByRole('button', { name: w.apply }), device.touch);
+      await press(page.getByRole('button', { name: w.apply }));
       await page.waitForTimeout(300);
-      await press(page.locator('[data-testid="balance-review-row"][data-question="q1"]').getByTestId('balance-regenerate'), device.touch);
+      await press(page.locator('[data-testid="balance-review-row"][data-question="q1"]').getByTestId('balance-regenerate'));
       await page.waitForTimeout(700);
       // k-0827 step 5: the ✦ Write chat opens on the question with New explanation ringed; one press (not made here) would send.
       const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
       if (await strip.isVisible().catch(() => false)) {
-        await press(strip, device.touch);
+        await press(strip);
         await page.waitForTimeout(400);
       }
       const armed = page.locator('aside [data-write-panel]:has([data-question-target="q1"]) [data-quick="explanation"][data-quick-armed]');

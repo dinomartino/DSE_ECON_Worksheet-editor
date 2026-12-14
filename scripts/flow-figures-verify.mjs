@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
  *   node scripts/flow-figures-verify.mjs [--url=http://localhost:3000] [--out=/tmp/flow-figures-verify]
  *
  * The frozen v4 flow corpus opened from the start screen, English UI with an English paper
- * and 中文 UI with a 中文 paper, at MacBook (1440) and iPad (1180) widths: the page draws the
+ * and 中文 UI with a 中文 paper, at MacBook (1440) and small-laptop (1366) widths: the page draws the
  * money flows dashed with the key; a double-click opens the flow editor, whose Chart panel
  * shows the layout and the key; Flow X shows Dashed line ticked and Path "Loop over the
  * top", and unticking it takes one dash off the drawing; on the stage triangle (grid), a
@@ -72,7 +72,7 @@ const figures = (page) =>
 const CANVAS = 'div.fixed.inset-0.z-50 div.pointer-events-none.absolute.inset-0 > svg';
 const canvasSvg = (page) => page.locator(CANVAS).first();
 
-for (const width of [1440, 1180]) {
+for (const width of [1440, 1366]) {
   for (const ui of ['en', 'zh']) {
     const w = WORDS[ui];
     const tag = `${ui}-${width}`;

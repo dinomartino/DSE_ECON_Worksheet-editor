@@ -5,8 +5,8 @@ import { chromium } from 'playwright-core';
 import { MOCK_MODEL, startMockServer } from './ai-mock-server.mjs';
 
 /**
- * ✦ Regenerate explanation (k-0801) in a browser, on the MacBook (English and 中文), iPad,
- * iPad Split View and iPhone sizes: a question's ✦ Write chat (its ✦ AI chip → Write with AI…, k-0827 step 5) has a
+ * ✦ Regenerate explanation (k-0801) in a browser, on the MacBook (English and 中文), a 1366×768
+ * laptop and a 1024×700 narrow desktop window: a question's ✦ Write chat (its ✦ AI chip → Write with AI…, k-0827 step 5) has a
  * New explanation button after Easier in its quick row (absent on a question with no
  * explanation; the ✦ AI menu has no such row any more); pressing it switches to the teacher version and
  * shows a card per text with the old words out and the new ones in, writing nothing; Accept
@@ -67,11 +67,10 @@ function fixture() {
 const DOC = fixture();
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'zh-HK' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, ui: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, ui: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, ui: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, ui: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, ui: 'zh-HK' },
+  laptop: { viewport: { width: 1366, height: 768 }, ui: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, ui: 'en' },
 };
 const WORDS = {
   en: { row: 'New explanation', none: 'No explanation yet', head: 'new explanations', kicker: 'New explanation', acceptAll: /^Accept all \(2\)$/, content: /^Content/ },
@@ -88,7 +87,7 @@ const mock = await startMockServer(MOCK_PORT);
 const browser = await chromium.launch({ channel: 'chrome' });
 
 async function open(device) {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   const ai = { v: 1, provider: 'custom', models: { custom: MOCK_MODEL }, baseUrls: { custom: `${MOCK}/v1` } };
   await context.addInitScript(
@@ -122,10 +121,9 @@ async function open(device) {
   return { context, page, errors, leaks };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 const pageText = (page) => page.locator('#print-root').innerText();
@@ -134,36 +132,20 @@ try {
   for (const [name, device] of Object.entries(DEVICES)) {
     const w = WORDS[device.ui];
     const L = `[${name}]`;
-    const narrow = device.viewport.width < 800;
     const { context, page, errors, leaks } = await open(device);
     const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
-    const openSidebar = async () => {
-      const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
-      if (await strip.isVisible().catch(() => false)) {
-        await press(strip, device.touch);
-        await page.waitForTimeout(400);
-      }
-    };
     const pick = async (id) => {
-      if (narrow) {
-        // The sidebar folds to a strip on a narrow window (k-0824): open it, then the Content list.
-        await openSidebar();
-        await press(page.locator('[data-sidebar-tab="content"]').first(), true);
-        await page.waitForTimeout(400);
-        // The list shortens long names in the middle (k-0762): match the start.
-        await press(page.locator('aside').getByText(id === 'rq1' ? /^Which of the following is a pu|^下列哪項是公/ : /^Which of the following is a fr|^下列哪項是免/).filter({ visible: true }).first(), true);
-      } else await press(page.locator(`#print-root [data-question-id="${id}"]`).first(), device.touch);
+      await press(page.locator(`#print-root [data-question-id="${id}"]`).first());
       await page.waitForTimeout(700);
     };
-    const chipFor = (id) => page.locator(narrow ? `aside [data-question-ai="${id}"]` : `#print-root [data-question-ai="${id}"]`).first();
+    const chipFor = (id) => page.locator(`#print-root [data-question-ai="${id}"]`).first();
     // k-0827 step 5: no ✦ AI menu row any more. The chip's Write with AI… opens the ✦ Write chat on the question; New explanation is a button in its quick row.
     const openChat = async (id) => {
       await pick(id);
-      await press(chipFor(id), device.touch);
+      await press(chipFor(id));
       await page.waitForTimeout(600);
-      await press(page.locator('[data-verb="write.chat"]'), device.touch);
+      await press(page.locator('[data-verb="write.chat"]'));
       await page.waitForTimeout(700);
-      if (narrow) await openSidebar();
       const chat = page.locator(`aside [data-write-panel]:has([data-question-target="${id}"])`);
       await chat.waitFor();
       return chat;
@@ -176,7 +158,7 @@ try {
     check(`${L} 1 a question with no explanation: the quick row has no New explanation`, quick2.length > 0 && !quick2.includes('explanation'), quick2.join());
     check(`${L} 1 and the ✦ AI menu has no Regenerate explanation row`, (await page.locator('[data-verb="write.explanation"]').count()) === 0);
     await shot('1-no-button');
-    await press(chat2.locator('[data-draft-close]'), device.touch);
+    await press(chat2.locator('[data-draft-close]'));
     await page.waitForTimeout(300);
 
     // 2. The edited question: New explanation in the quick row, after Easier, runnable.
@@ -189,13 +171,12 @@ try {
     const quickBox = await chat.locator('[data-quick-actions]').boundingBox();
     const asideBox = await page.locator('aside').first().boundingBox();
     check(`${L} 2 the quick row fits the sidebar`, Boolean(quickBox && asideBox) && quickBox.x >= asideBox.x - 1 && quickBox.x + quickBox.width <= asideBox.x + asideBox.width + 1, JSON.stringify(quickBox));
-    if (device.touch) check(`${L} 2 the button is a 44 px target`, ((await row.boundingBox())?.height ?? 0) >= 43.5);
-    if (!device.touch) await row.hover();
+    await row.hover();
     await page.waitForTimeout(250);
     await shot('2-quick-row');
 
     // 3. Run: teacher version, cards with old out / new in, nothing written yet.
-    await press(row, device.touch);
+    await press(row);
     const bar = page.getByRole('status', { name: 'AI' });
     await bar.getByText(w.head).first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(700);
@@ -211,7 +192,7 @@ try {
     await shot('3-card');
 
     // 4. Accept all: one commit; stem, options and key unchanged.
-    await press(bar.getByRole('button', { name: w.acceptAll }), device.touch);
+    await press(bar.getByRole('button', { name: w.acceptAll }));
     await page.waitForTimeout(700);
     const text4 = await pageText(page);
     check(`${L} 4 Accept all writes both texts`, text4.includes('Correct: street lighting is non-rival') && text4.includes('Incorrect: option A') && !text4.includes('Old: bread'));

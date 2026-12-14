@@ -4,16 +4,16 @@ import { startMockServer } from './ai-mock-server.mjs';
 import { check, configure, expect, newPage, results, startBankServer } from './studio-verify-kit.mjs';
 
 /**
- * Nothing cut off or overflowing sideways on a narrow screen (k-0833, user u-d57a): on an iPhone
- * (393 px) and in iPad Split View (678 px), in English and 中文, the editor's sidebar (Content,
+ * Nothing cut off or overflowing sideways in a narrow desktop window (k-0833, user u-d57a): at
+ * 1024×700 and 1366×768, in English and 中文, the editor's sidebar (Content,
  * the question's tab, 題庫, ✦ Write, opened from its strip as a teacher does) and the AI Studio
  * screen (its header carries the "AI: own key" chip) are measured. A check fails when any
  * visible element runs past the panel or the window (text shortened with "…" inside its own box
  * is fine; so is a box the teacher can scroll sideways on purpose, which is listed in the detail),
- * or when the page itself scrolls sideways. A Mac (1440) run is the control. The AI is the mock.
+ * or when the page itself scrolls sideways. A MacBook (1440) run is the control. The AI is the mock.
  *
  *   npm run dev -- -p 3133
- *   node scripts/narrow-fit-verify.mjs [--url=http://localhost:3133] [--out=/tmp/narrow-fit] [--only=iphone-en,iphone-zh,split-en,split-zh,mac-en]
+ *   node scripts/narrow-fit-verify.mjs [--url=http://localhost:3133] [--out=/tmp/narrow-fit] [--only=narrow-en,narrow-zh,laptop-en,laptop-zh,mac-en]
  */
 
 const args = process.argv.slice(2);
@@ -28,11 +28,11 @@ configure({ mock: `http://localhost:${MOCK_PORT}`, bank: BANK });
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const LAYOUTS = {
-  'iphone-en': { viewport: { width: 393, height: 852 }, ui: 'en', touch: true },
-  'iphone-zh': { viewport: { width: 393, height: 852 }, ui: 'zh-HK', touch: true },
-  'split-en': { viewport: { width: 678, height: 1024 }, ui: 'en', touch: true },
-  'split-zh': { viewport: { width: 678, height: 1024 }, ui: 'zh-HK', touch: true },
-  'mac-en': { viewport: { width: 1440, height: 900 }, ui: 'en', touch: false },
+  'narrow-en': { viewport: { width: 1024, height: 700 }, ui: 'en' },
+  'narrow-zh': { viewport: { width: 1024, height: 700 }, ui: 'zh-HK' },
+  'laptop-en': { viewport: { width: 1366, height: 768 }, ui: 'en' },
+  'laptop-zh': { viewport: { width: 1366, height: 768 }, ui: 'zh-HK' },
+  'mac-en': { viewport: { width: 1440, height: 900 }, ui: 'en' },
 };
 const ONLY = opt('only', Object.keys(LAYOUTS).join(',')).split(',');
 
@@ -165,10 +165,9 @@ async function fits(page, rootSelector, what) {
 }
 
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
-async function press(page, locator, touch) {
+async function press(page, locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 // ---- the run ----
@@ -180,8 +179,8 @@ const browser = await chromium.launch({ channel: 'chrome' });
 try {
   for (const key of ONLY) {
     const layout = LAYOUTS[key];
-    const { context, page, errors } = await newPage(browser, { ui: layout.ui, paper: 'both', seed, viewport: layout.viewport, bank: BANK, touch: layout.touch });
-    const tap = (locator) => press(page, locator, layout.touch);
+    const { context, page, errors } = await newPage(browser, { ui: layout.ui, paper: 'both', seed, viewport: layout.viewport, bank: BANK });
+    const tap = (locator) => press(page, locator);
 
     await check(`${key}: the start screen fits`, async () => {
       await page.goto(APP, { waitUntil: 'networkidle' });
@@ -255,10 +254,7 @@ try {
       await page.keyboard.type('2');
       await page.waitForTimeout(600);
       await shot(page, `${key}-3b-typing`);
-      // Noted, not judged: iOS Safari zooms in on a field under 16 px when it takes focus, which this
-      // browser does not do (see the run's report).
-      const small = await page.locator(`${PANEL} input, ${PANEL} select, ${PANEL} textarea, #print-root [contenteditable="true"]`).evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(el).fontSize) < 16).length);
-      return [await fits(page, PANEL, 'question tab while typing'), await fits(page, 'body', 'window while typing'), layout.touch ? `${small} field(s) under 16 px` : ''].filter(Boolean).join('; ');
+      return [await fits(page, PANEL, 'question tab while typing'), await fits(page, 'body', 'window while typing')].filter(Boolean).join('; ');
     });
     await check(`${key}: 題庫 fits`, async () => {
       await tab('bank');
@@ -294,7 +290,6 @@ try {
       const out = boxes.filter(([l, r]) => l < 0 || r > layout.viewport.width + 0.5);
       expect(out.length === 0, `AI chip at ${out.map(([l, r]) => `${l}–${r}`).join(', ')} in a ${layout.viewport.width} px window`);
     };
-    const narrowStudio = layout.viewport.width < 768;
     await check(`${key}: the AI Studio fits, header and AI chip in view`, async () => {
       await page.goto(APP, { waitUntil: 'networkidle' });
       await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
@@ -304,9 +299,6 @@ try {
       await shot(page, `${key}-6-studio`);
       const inside = await fits(page, '[data-studio-screen]', 'AI Studio');
       await chipsInView();
-      // One column below 768 px: the chat whole, the paper behind the switch (not a sliver beside it).
-      const chat = await page.locator('[data-chat-column]').boundingBox();
-      if (narrowStudio) expect(chat && Math.round(chat.width) === layout.viewport.width, `the chat is ${Math.round(chat?.width ?? 0)} px in a ${layout.viewport.width} px window`);
       return inside;
     });
     await check(`${key}: the AI Studio's drafts fit`, async () => {
@@ -317,12 +309,6 @@ try {
       await page.waitForTimeout(600);
       await shot(page, `${key}-7-studio-chat`);
       const chatSide = await fits(page, '[data-studio-screen]', 'AI Studio chat after a run');
-      if (narrowStudio) {
-        const drafts = page.locator('[data-studio-pane="drafts"]');
-        expect(/\(1\)|（1）/.test(await drafts.innerText()), `the switch reads "${await drafts.innerText()}"`);
-        await tap(drafts);
-        await page.waitForTimeout(600);
-      }
       const card = await page.locator('[data-chat-draft]').first().boundingBox();
       expect(card && card.width >= Math.min(300, layout.viewport.width - 60), `the draft card is ${Math.round(card?.width ?? 0)} px wide`);
       await shot(page, `${key}-8-studio-drafts`);

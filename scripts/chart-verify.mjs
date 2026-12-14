@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
  *   node scripts/chart-verify.mjs [--url=http://localhost:3000] [--out=/tmp/chart-verify]
  *
  * Opens the frozen v3 chart corpus from the start screen, in English and in 中文, at
- * MacBook and iPad widths: the page draws both charts; selecting the bar chart opens its
+ * MacBook and narrow-desktop (1024) widths: the page draws both charts; selecting the bar chart opens its
  * fields in the panel; a typed figure, + Series and Bar → Line all redraw the page; the
  * fields fit the sidebar (no horizontal overflow). Screenshots go to `--out`. Exits
  * non-zero if a check fails.
@@ -34,7 +34,7 @@ const WORDS = {
 
 const browser = await chromium.launch({ channel: 'chrome' });
 
-for (const [ui, width] of [['en', 1440], ['zh', 1440], ['en', 820], ['zh', 820]]) {
+for (const [ui, width] of [['en', 1440], ['zh', 1440], ['en', 1024], ['zh', 1024]]) {
   const w = WORDS[ui];
   const context = await browser.newContext({ viewport: { width, height: 1000 }, deviceScaleFactor: 2 });
   await context.addInitScript(

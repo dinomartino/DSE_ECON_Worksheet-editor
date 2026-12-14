@@ -11,19 +11,18 @@ import { startBankServer } from './studio-verify-kit.mjs';
  * Mentor's `/ai/generate` reply.
  *
  *   on   `/ai/credits` says `grounding: { status: "on" }`: the switch shows in the 擬題 / Write
- *        composer beside Send, on, the same switch as Draft this question (k-0812); 44 px tall on
- *        touch; on the iPhone it and Send stay in view with the keyboard up. A request sent with
+ *        composer beside Send, on, the same switch as Draft this question (k-0812). A request sent with
  *        it on: the drafting request (`studio.write`) carries `grounding: { query, keyPoints }`,
  *        the pick and the solve carry none, and the reply says "Grounded in your notes (3)".
  *        Switched off: the next request carries no `grounding` at all and no line shows.
  *   none `/ai/credits` has no `grounding` (every teacher today): no switch, nothing sent.
  *   desk `desktop_only`: no switch.
  *
- * Mac (1440) in English and 中文, iPad (1024, touch), Split View (678, touch), iPhone (390,
- * touch). Shots to --out.
+ * Mac (1440) in English and 中文, small laptop (1366×768), narrow desktop window (1024×700).
+ * Shots to --out.
  *
  *   npx next dev -p 3819
- *   node scripts/studio-notes-verify.mjs [--url=http://localhost:3819] [--out=/home/workspace/Outbox/k-0819/shots] [--bank-port=8819] [--only=mac,zh,ipad,split,iphone,none,desk]
+ *   node scripts/studio-notes-verify.mjs [--url=http://localhost:3819] [--out=/home/workspace/Outbox/k-0819/shots] [--bank-port=8819] [--only=mac,zh,laptop,narrow,none,desk]
  */
 
 const args = process.argv.slice(2);
@@ -32,7 +31,7 @@ const APP = opt('url', 'http://localhost:3819');
 const OUT = opt('out', '/home/workspace/Outbox/k-0819/shots');
 const BANK_PORT = Number(opt('bank-port', '8819'));
 const BANK = `http://localhost:${BANK_PORT}/`;
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone,none,desk').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow,none,desk').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -101,13 +100,12 @@ function openAiBody(request) {
 }
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'en', grounding: 'on', send: true },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'zh-HK', grounding: 'on' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, ui: 'zh-HK', grounding: 'on', send: true },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, ui: 'en', grounding: 'on' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, ui: 'zh-HK', grounding: 'on' },
-  none: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'en', grounding: null, send: true },
-  desk: { viewport: { width: 1440, height: 900 }, touch: false, ui: 'en', grounding: 'desktop_only' },
+  mac: { viewport: { width: 1440, height: 900 }, ui: 'en', grounding: 'on', send: true },
+  zh: { viewport: { width: 1440, height: 900 }, ui: 'zh-HK', grounding: 'on' },
+  laptop: { viewport: { width: 1366, height: 768 }, ui: 'zh-HK', grounding: 'on', send: true },
+  narrow: { viewport: { width: 1024, height: 700 }, ui: 'en', grounding: 'on' },
+  none: { viewport: { width: 1440, height: 900 }, ui: 'en', grounding: null, send: true },
+  desk: { viewport: { width: 1440, height: 900 }, ui: 'en', grounding: 'desktop_only' },
 };
 const WORDS = {
   en: { toggle: 'Use my notes', grounded: 'Grounded in your notes (3)' },
@@ -115,7 +113,7 @@ const WORDS = {
 };
 
 async function open(browser, device) {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, paper, ui, token, bank]) => {
@@ -175,18 +173,13 @@ async function open(browser, device) {
   return { context, page, errors, relay };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function openWrite(page, device) {
-  if (device.mobile) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(500);
-  }
-  await press(page.locator('[data-sidebar-tab="write"]').first(), device.touch);
+  await press(page.locator('[data-sidebar-tab="write"]').first());
   const panel = page.locator('[data-write-panel]');
   await panel.waitFor();
   await page.waitForTimeout(800);
@@ -200,9 +193,9 @@ const features = (relay) => relay.generates.map((g) => `${g.feature}${g.groundin
 
 async function send(page, panel, device, text) {
   const box = panel.locator('[data-chat-input]');
-  await press(box, device.touch);
+  await press(box);
   await box.fill(text);
-  await press(panel.locator('[data-chat-send]'), device.touch);
+  await press(panel.locator('[data-chat-send]'));
   await panel.locator('[data-chat-send]').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(800);
 }
@@ -230,25 +223,9 @@ async function run(browser, name) {
     const whole = async () => (await panel.locator('[data-chat-settings-summary]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1).catch(() => false));
     if (device.viewport.width < 640) check(`${L} "+ Reference" and the ⚙ summary stay on one line each`, (await one('[data-add-reference]')) && (await one('[data-chat-settings]')), `${fmt(await panel.locator('[data-add-reference]').boundingBox())} | ${fmt(settings)}`);
     else check(`${L} "+ Reference" stays on one line, the ⚙ summary shows whole`, (await one('[data-add-reference]')) && (await whole()), `${fmt(await panel.locator('[data-add-reference]').boundingBox())} | ${fmt(settings)}`);
-    if (device.touch) check(`${L} touch target ≥ 44 px`, (box?.height ?? 0) >= 44, String(box?.height));
     const panelBox = await panel.boundingBox();
     check(`${L} the switch fits in the panel`, Boolean(box && panelBox) && box.x >= panelBox.x && box.x + box.width <= panelBox.x + panelBox.width + 1, `${fmt(box)} in ${fmt(panelBox)}`);
     await shot('0-toggle');
-    if (device.mobile) {
-      // The iPhone keyboard up: the box focused and the page ~336 px shorter (what iOS leaves visible).
-      await press(panel.locator('[data-chat-input]'), true);
-      const full = device.viewport;
-      await page.setViewportSize({ width: full.width, height: full.height - 336 });
-      await page.waitForTimeout(600);
-      await composerSend.scrollIntoViewIfNeeded();
-      const kb = await toggle.boundingBox();
-      const kbSend = await composerSend.boundingBox();
-      const inView = (b) => Boolean(b) && b.y >= 0 && b.y + b.height <= full.height - 336 + 1;
-      check(`${L} keyboard up: switch and Send both in view, side by side`, inView(kb) && inView(kbSend) && besideOk(kb, kbSend), `${fmt(kb)} | ${fmt(kbSend)}`);
-      await shot('0-keyboard');
-      await page.setViewportSize(full);
-      await page.waitForTimeout(400);
-    }
   } else {
     check(`${L} no "Use my notes" switch (not offered)`, (await page.locator('[data-notes-toggle]').count()) === 0);
     await shot('0-no-toggle');
@@ -268,9 +245,9 @@ async function run(browser, name) {
       await shot('1-grounded');
 
       // Switched off: the next request carries nothing.
-      await press(toggle, device.touch);
+      await press(toggle);
       await page.waitForTimeout(300);
-      check(`${L} tapped: the switch is off`, (await toggle.getAttribute('data-notes-toggle')) === 'off');
+      check(`${L} clicked: the switch is off`, (await toggle.getAttribute('data-notes-toggle')) === 'off');
       const before = relay.generates.length;
       await send(page, panel, device, 'Write 1 more MC on the price elasticity of demand for taxi rides');
       const after = relay.generates.slice(before);

@@ -16,7 +16,7 @@ import { chromium } from 'playwright-core';
  *  - baseline: the default look is unchanged. Classic, Dark and System (OS light and dark) on
  *    `--port` against a build without themes on `--base-port`, screen by screen, pixel for pixel.
  *  - showcase (not run by default): each theme's screens at 1440×900, 2× density, EN and 中文.
- *  - gallery: every theme at 1440×900, 1180×820 and 820×1180, English and 中文 interface:
+ *  - gallery: every theme at 1440×900, 1366×768 and 1024×700, English and 中文 interface:
  *    start screen, editor, a text being edited (format bar), ⌘K, Setup, Export and Settings →
  *    Appearance; each screen's visible chrome text is measured against what it sits on. Every
  *    label of a new theme must clear WCAG AA; Classic and Dark (the default look, which must
@@ -46,7 +46,7 @@ const FIXTURES = ['option-layout-mix.json', 'table-justify-mix.json'].map((file,
 const STILL =
   'nextjs-portal{display:none!important}' +
   '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}';
-const VIEWPORTS = { mac: { width: 1440, height: 900 }, ipadLandscape: { width: 1180, height: 820 }, ipadPortrait: { width: 820, height: 1180 } };
+const VIEWPORTS = { mac: { width: 1440, height: 900 }, laptop: { width: 1366, height: 768 }, narrow: { width: 1024, height: 700 } };
 const WORDS = {
   en: { setup: 'Setup', export: /^Export…/, appearance: 'Appearance', dismissHint: 'Dismiss hint', exportDocx: /^Export \.docx/ },
   zh: { setup: '頁面設定', export: /^匯出…/, appearance: '外觀', dismissHint: '關閉提示' },

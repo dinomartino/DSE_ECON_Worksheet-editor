@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
  * Seeds one saved paper of real past-paper MCQs that keep the EDB topic codes they were
  * published with (as a teacher's older papers hold them), one already carrying an `@mcq:`
  * tag, and one untagged, then checks and photographs, in English and 中文, at MacBook and
- * iPad widths:
+ * narrow desktop (1024) widths:
  *  - the topics page: Mentor's section names, and the "need their MCQ topic" strip;
  *  - section C: MCQ topics, and the EDB code still to be picked;
  *  - section F: Circular Flow (the guide's A) sits here;
@@ -140,7 +140,7 @@ async function openBank(page, w) {
 
 const VIEWPORTS = [
   { name: 'macbook', size: { width: 1440, height: 900 } },
-  { name: 'ipad', size: { width: 820, height: 1180 } },
+  { name: 'narrow', size: { width: 1024, height: 700 } },
 ];
 
 for (const lang of ['en', 'zh']) {
@@ -237,7 +237,7 @@ for (const lang of ['en', 'zh']) {
         expect(start, `no words to find the Elasticity question by (${words.slice(0, 80)})`);
         const target = page.getByText(start).first();
         await target.waitFor({ timeout: 40_000 });
-        // The paginator may still be laying the pages out (iPad width) and redraw the text.
+        // The paginator may still be laying the pages out (narrow window) and redraw the text.
         for (let attempt = 0; ; attempt += 1) {
           try {
             await target.scrollIntoViewIfNeeded({ timeout: 5_000 });

@@ -9,7 +9,7 @@ import { MOCK_MODEL, startMockServer } from './ai-mock-server.mjs';
  * (b)(i)/(b)(ii)) and one MC, then runs ✦ AI → Tag topics:
  *  - mock (default): the canned mock answers each part from its own words; checks part rows,
  *    nothing written before Accept, Accept / Change… / Skip / Undo on one part, Accept all parts,
- *    each part's own list in the stored document, and takes screenshots (EN, 中文, phone width).
+ *    each part's own list in the stored document, and takes screenshots (EN, 中文, narrow desktop width).
  *  - live (`--token=`): signed in to DSEcon Mentor (dev server built with NEXT_PUBLIC_MENTOR_ORIGIN
  *    pointing at it): the real run, the same checks, screenshots named live-parts-*.
  *
@@ -262,7 +262,7 @@ await context.close();
 
 for (const [lang, viewport, name] of [
   ['zh-HK', { width: 1280, height: 900 }, 'zh'],
-  ['en', { width: 390, height: 844 }, 'phone'],
+  ['en', { width: 1024, height: 700 }, 'narrow'],
 ]) {
   const { context: ctx, page: p } = await newPage({ lang, viewport });
   await check(`review in ${name}`, async () => {
@@ -270,7 +270,7 @@ for (const [lang, viewport, name] of [
     expect((await p.locator('[data-ai-tag-part]').count()) === 9, 'not 9 part rows');
     await p.screenshot({ path: join(OUT, `${PREFIX}-04-review-${name}.png`) });
     if (name === 'zh') expect((await p.getByText('按分題建議').count()) >= 1, 'no 中文 part heading');
-    if (name === 'phone') {
+    if (name === 'narrow') {
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow <= 1, `page scrolls sideways by ${overflow}px`);
     }

@@ -9,11 +9,11 @@ import { chromium } from 'playwright-core';
  * its note in the question panel and a dot in Content; ⌘K "Topics" opens Document setup at
  * the row, with the counts by the tags; the 題庫 tab starts on This paper's topics; Set
  * details shows the Topics row and the papers' drift; the saved coverage report says what it
- * counted within (develop builds). Mac (1440), iPad portrait (touch), iPad Split View (678,
- * touch), iPhone (390, touch); English, plus 中文 on the Mac. No AI is called: the coverage
+ * counted within (develop builds). Mac (1440), small laptop (1366×768), narrow desktop window
+ * (1024×700); English, plus 中文 on the Mac. No AI is called: the coverage
  * report is a saved one, seeded with the paper; every provider host is blocked.
  *
- *   node scripts/topic-scope-verify.mjs [--out=/home/workspace/Outbox/k-0689/shots] [--port=3689] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/topic-scope-verify.mjs [--out=/home/workspace/Outbox/k-0689/shots] [--port=3689] [--only=mac,zh,laptop,narrow]
  */
 
 const args = process.argv.slice(2);
@@ -21,7 +21,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/k-0689/shots');
 const PORT = opt('port', '3689');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -109,26 +109,24 @@ if (!(await serving(URL_BASE))) {
 const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
 };
 const WORDS = {
   en: { newWorksheet: 'New worksheet', topics: 'Topics', choose: 'Choose…', compulsory: 'Compulsory Part', all: 'All topics', outside: 'Outside this paper’s topics', tagged: 'Tagged: 2 of 15 sub-topics in scope', bankFilter: 'This paper’s topics', setDetails: 'Set details|Details differ', counted: 'Counted within this paper’s topics: C–E', show: 'Show the sub-topics of', cancel: 'Cancel', aiMenu: 'AI' },
   zh: { newWorksheet: '新增工作紙', topics: '課題範圍', choose: '選擇…', compulsory: '必修部分', all: '全部課題', outside: '在這份試卷的課題範圍以外', tagged: '範圍內 15 個學習要點中，已標籤 2 個', bankFilter: '這份試卷的課題', setDetails: '套卷資料|資料不一致', counted: '只計算這份試卷的課題範圍：C–E', show: '顯示', cancel: '取消', aiMenu: 'AI' },
 };
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function open(device) {
   const zh = device.lang === 'zh';
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   const index = [P1, P2].map((p) => ({ id: p.id, title: p.name, updatedAt: p.updatedAt, set: SET.id }));
   await context.addInitScript(
@@ -168,17 +166,17 @@ async function run(name) {
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
 
   // 1. New worksheet: the Topics row; Choose… opens the picker; Compulsory Part; open topic C.
-  await press(page.getByRole('button', { name: w.newWorksheet }).first(), device.touch);
+  await press(page.getByRole('button', { name: w.newWorksheet }).first());
   const dialog = page.getByRole('dialog').first();
   await dialog.waitFor();
   const scopeField = dialog.locator('[data-topic-scope]');
   check(`${L} 1 New worksheet has a Topics row`, (await scopeField.count()) === 1);
   check(`${L} 1 it starts on all topics`, ((await scopeField.locator('[data-scope-summary]').textContent()) ?? '').includes(w.all));
-  await press(scopeField.locator('[data-scope-toggle]'), device.touch);
-  await press(scopeField.locator('[data-quick="compulsory"]'), device.touch);
+  await press(scopeField.locator('[data-scope-toggle]'));
+  await press(scopeField.locator('[data-quick="compulsory"]'));
   check(`${L} 1 Compulsory Part picks A–J`, ((await scopeField.locator('[data-scope-summary]').textContent()) ?? '').includes(w.compulsory));
-  await press(scopeField.locator('[data-scope-topic="C"] button[aria-expanded]'), device.touch);
-  await press(scopeField.locator('[data-scope-kp="C.ped"] input'), device.touch);
+  await press(scopeField.locator('[data-scope-topic="C"] button[aria-expanded]'));
+  await press(scopeField.locator('[data-scope-kp="C.ped"] input'));
   const summary = (await scopeField.locator('[data-scope-summary]').textContent()) ?? '';
   check(`${L} 1 unticking one sub-topic reads as a count`, summary.includes('C (10/11)'), summary);
   check(`${L} 1 the picker fits the screen`, await fits(scopeField.locator('[data-scope-picker]'), device));
@@ -188,24 +186,16 @@ async function run(name) {
   await page.waitForTimeout(300);
 
   // Open Paper 1 of the set.
-  await press(page.getByRole('button', { name: /S6 Mock Paper 1/ }).first(), device.touch);
+  await press(page.getByRole('button', { name: /S6 Mock Paper 1/ }).first());
   await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
   await page.waitForTimeout(1500);
 
   // 2. Question 2 is tagged J (outside C–E): a dot in Content, the note in its panel.
   const dot = page.locator('[data-outside-scope][role="img"]');
-  // Narrow screens draw the sheet far zoomed out (an open layout problem, STATUS): pick from Content.
-  const narrow = device.viewport.width < 800;
-  if (narrow) {
-    await press(page.locator('[data-sidebar-tab="content"]').first(), device.touch).catch(() => {});
-    if (device.mobile) await press(page.getByRole('button', { name: /^Content/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(400);
-  }
   check(`${L} 2 Content marks the question tagged outside`, (await dot.count()) === 1, String(await dot.count()));
-  if (narrow) await press(page.locator('aside').getByText(/Which of the following is a trade barrier|下列哪項是貿易障礙/).first(), true);
-  else await press(page.locator('#print-root [data-question-id="q2"]').first(), device.touch);
+  await press(page.locator('#print-root [data-question-id="q2"]').first());
   await page.waitForTimeout(700);
-  if (!device.mobile && !narrow) await press(page.locator('[data-sidebar-tab="edit"]').first(), device.touch).catch(() => {});
+  await press(page.locator('[data-sidebar-tab="edit"]').first()).catch(() => {});
   await page.waitForTimeout(500);
   const note = page.locator('aside p[data-outside-scope]').first();
   check(`${L} 2 the question panel says it is outside the paper's topics`, (await note.count()) === 1 && ((await note.textContent()) ?? '').includes(w.outside));
@@ -233,8 +223,8 @@ async function run(name) {
   await page.waitForTimeout(400);
 
   // 4. The 題庫 tab starts on This paper's topics: Paper 2's C question shows, its J and I ones not.
-  if (!device.mobile) {
-    await press(page.locator('[data-sidebar-tab="bank"]').first(), device.touch);
+  {
+    await press(page.locator('[data-sidebar-tab="bank"]').first());
     await page.waitForTimeout(1500);
     const select = page.locator('aside select').first();
     const chosen = await select.evaluate((el) => el.options[el.selectedIndex]?.textContent ?? '');
@@ -247,7 +237,7 @@ async function run(name) {
   // 5. Set details: the Topics row, and the papers' scopes differ.
   const setButton = page.getByRole('button', { name: new RegExp(w.setDetails) }).first();
   if ((await setButton.count()) > 0 && (await setButton.isVisible().catch(() => false))) {
-    await press(setButton, device.touch);
+    await press(setButton);
     await page.waitForTimeout(1200);
     const details = page.locator('[data-set-details]');
     check(`${L} 5 Set details has a Topics row`, (await details.locator('[data-topic-scope]').count()) === 1);
@@ -256,14 +246,14 @@ async function run(name) {
     await shot('5-set-details');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(400);
-  } else check(`${L} 5 the set strip offers Set details`, device.mobile, 'no Set details button');
+  } else check(`${L} 5 the set strip offers Set details`, false, 'no Set details button');
 
   // 6. The saved coverage report (develop builds): counted within the paper's topics.
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+J' : 'Control+J');
   await page.waitForTimeout(700);
   const saved = page.locator('[data-verb="check.syllabus.saved"]');
   if ((await saved.count()) > 0) {
-    await press(saved, device.touch);
+    await press(saved);
     await page.waitForTimeout(1500);
     const scopeLine = page.locator('[data-report-scope]');
     check(`${L} 6 the report says it counted within the paper's topics`, ((await scopeLine.textContent().catch(() => '')) ?? '').includes(w.counted));

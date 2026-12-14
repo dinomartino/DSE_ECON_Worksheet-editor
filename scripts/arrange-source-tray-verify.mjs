@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 /**
  * Arrange 編排's Show source 顯示出處 in the bottom bar (k-0566, user u-ttj3), in a real browser
  * against the built-in bank: the box sits just before Add to 加到 (bank screen) or New worksheet
- * 開新工作紙 (editor's 題庫 tab), the bar stays tidy at MacBook, iPad and Split View widths in
+ * 開新工作紙 (editor's 題庫 tab), the bar stays tidy at MacBook, Windows laptop, big and narrow desktop widths in
  * English and 中文, and with nothing ticked the bar still shows the box for a topic's own button.
  *
  *   node scripts/arrange-source-tray-verify.mjs <out-dir> [--port=3000] [--prefix=after] [--shots-only]
@@ -67,14 +67,13 @@ const trayLayout = (root) =>
     };
   });
 
-// [label, width, height]: MacBook, iPad landscape / portrait, iPad Split View halves, iPhone.
+// [label, width, height]: MacBook, small Windows laptop, big desktop, narrow desktop window.
 const SIZES = [
   ['macbook-1440', 1440, 900],
   ['macbook-1280', 1280, 800],
-  ['ipad-landscape-1180', 1180, 820],
-  ['ipad-portrait-820', 820, 1180],
-  ['ipad-split-half-590', 590, 820],
-  ['ipad-split-third-375', 375, 820],
+  ['laptop-1366', 1366, 768],
+  ['big-1920', 1920, 1080],
+  ['narrow-1024', 1024, 700],
 ];
 
 for (const lang of ['en', 'zh']) {
@@ -100,11 +99,11 @@ for (const lang of ['en', 'zh']) {
       continue;
     }
     const t = await trayLayout('[data-pastpaper-arrange="screen"]');
-    const lines = width >= 1024 ? 1 : width >= 560 ? 2 : 3;
+    const lines = 1;
     if (!t.hasSource || !t.sourceBeforeNext || !t.sourceOneLine || t.overflow || t.lines > lines) bad.push(`${label}: ${JSON.stringify(t)}`);
     await page.screenshot({ path: `${OUT}/${prefix}-bank-ticked-${lang}-${label}.png` });
   }
-  check(bad.length === 0, `${lang} bank: Show source right before Add to, ≤1 line from 1024 px, ≤2 in half Split View, ≤3 at 375, nothing cut off`, bad.join('; '));
+  check(bad.length === 0, `${lang} bank: Show source right before Add to, ≤1 line at every desktop width (1024 up), nothing cut off`, bad.join('; '));
 
   // The editor's 題庫 tab: a topic's New worksheet opens the editor, then Bank → Past papers → Arrange.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -133,7 +132,7 @@ for (const lang of ['en', 'zh']) {
   await tabArr.locator('[data-arrange-topic-check]').first().check();
   await page.waitForTimeout(300);
   const tabBad = [];
-  for (const [label, width, height] of SIZES.slice(0, 4)) {
+  for (const [label, width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${OUT}/${prefix}-tab-ticked-${lang}-${label}.png` });

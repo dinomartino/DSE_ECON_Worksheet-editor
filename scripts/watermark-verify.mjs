@@ -293,7 +293,7 @@ try {
     }
 
 
-    // K. Move and resize on the page: mouse, touch and keys; one undo step per drag; print and Word follow.
+    // K. Move and resize on the page: mouse and keys; one undo step per drag; print and Word follow.
     const boxes = () =>
       page.evaluate(() =>
         [...document.querySelectorAll('#print-root .paper')].map((sheet) => {
@@ -342,25 +342,12 @@ try {
     await page.getByRole('button', { name: w.redo }).first().click();
     await settle();
 
-    // Touch, as on an iPad: Chrome's touch emulation turns these into touch pointer events.
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    const tb = await frame.boundingBox();
-    const tx = tb.x + tb.width / 2;
-    const ty = tb.y + tb.height / 2;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: tx, y: ty }] });
-    for (let i = 1; i <= 8; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: tx + 10 * i, y: ty - 6 * i }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForTimeout(500);
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    const touched = (await boxes())[0];
-    check(`[${tag}] a finger drag moves it too (right and up)`, touched.left > grown.left + 10 && touched.top < grown.top - 6 && touched.width === grown.width, JSON.stringify({ grown, touched }));
-
+    const beforeKey = (await boxes())[0];
     await frame.focus();
     await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(300);
     const keyed = (await boxes())[0];
-    check(`[${tag}] ← moves it a step with the keyboard`, keyed.left < touched.left - 1, JSON.stringify(keyed));
+    check(`[${tag}] ← moves it a step with the keyboard`, keyed.left < beforeKey.left - 1, JSON.stringify(keyed));
 
     await page.emulateMedia({ media: 'print' });
     const printedFrames = await page.evaluate(() => [...document.querySelectorAll('#print-root [data-watermark-adjuster]')].filter((e) => e.getBoundingClientRect().width > 0).length);

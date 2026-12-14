@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
  * verb with its count. The whole paper (k-0764 step 2): ⌘K opens the confirm list (nothing sent), the
  * run groups both pictures before the model diagram and the answer drawings, each question gets a
  * "✦ N to review" mark, the marks survive a reload of the page (kept in IndexedDB, not the file), and a
- * mark opens its question, whose Accept all clears it. English, then 中文; the dialog at iPad, Split View and iPhone widths. With
+ * mark opens its question, whose Accept all clears it. English, then 中文; the dialog at small-laptop (1366) and narrow-desktop (1024) widths. With
  * --release, a second server built with NEXT_PUBLIC_RELEASE_BUILD=1 must show no ⌘K entry.
  *
  * Nothing leaves the machine: Mentor's host is answered by a stand-in, every provider host is
@@ -389,11 +389,11 @@ async function paperRun(lang) {
   await context.close();
 }
 
-/** The dialog at iPad, iPad Split View and iPhone widths: it opens, fits, its buttons inside. */
+/** The dialog at 1366×768 and 1024×700 desktop windows: it opens, fits, its buttons inside. */
 async function widths() {
-  for (const [name, viewport] of [['ipad', { width: 1024, height: 1366 }], ['splitview', { width: 678, height: 1024 }], ['phone', { width: 390, height: 844 }]]) {
+  for (const [name, viewport] of [['laptop', { width: 1366, height: 768 }], ['narrow', { width: 1024, height: 700 }]]) {
     const { context, page } = await open(URL_BASE, 'en', viewport);
-    // At phone width a tap on the page is blocked by the side panel (known since u-w7gs): select through ⌘K's own route.
+    // Open through ⌘K's own route.
     await openFromCommand(page, WORDS.en, 'make diagrams').catch(() => false);
     const dialog = page.getByTestId('make-diagrams');
     await dialog.waitFor({ timeout: 30_000 }).catch(() => {});

@@ -105,6 +105,15 @@ The suite doubled every three months, and almost nothing left it (k-0604 audit).
 - **Budget:** the fast lane stays under **100 CPU-seconds** on Zo (warn at 100, fail at 130;
   local-ci's check is k-0612). Measure with `time npm test` (user + sys).
 
+## Devices: desktop only (u-vhnt, k-0879)
+
+The editor is a **desktop app for macOS and Windows**. Design and check it at desktop window
+sizes only: MacBook 1440×900 / 1512×950, a small Windows laptop 1366×768, 1920×1080, and a
+narrow desktop window about 1024×700, in English and 中文. No iPad, iPhone, Split View or
+touch layouts, and no touch/phone checks in verify scripts, unless the user asks. (The
+workspace-wide "all three devices" rule in `/home/workspace/AGENTS.md` is for Helm's zo.space
+pages, not the editor.) Existing phone/iPad code in the app stays until the user decides.
+
 ## Verifying work
 
 - `npm test` — the fast lane (shared module cache, sampled tables; about a minute).

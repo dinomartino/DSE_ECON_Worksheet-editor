@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
  *   node scripts/answer-colour-verify.mjs [--url=http://localhost:3000] [--out=/tmp/answer-colour-verify]
  *
  * Seeds the frozen v4 corpus (`src/test/corpus/v4-answer-blocks.json`). English at 1440
- * (mouse), then 中文 at iPhone width (390, touch). Needs a running dev server and Chrome.
+ * (mouse), then 中文 at a narrow desktop window (1024×700). Needs a running dev server and Chrome.
  */
 
 const args = process.argv.slice(2);
@@ -39,11 +39,11 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: proce
 try {
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
-    ['zh-iphone', { width: 390, height: 844 }, true],
+    ['zh-narrow', { width: 1024, height: 700 }, true],
   ]) {
     const doc = structuredClone(corpus);
     const key = `econ-worksheet:${doc.id}`;
-    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: zh, isMobile: zh });
+    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2 });
     await context.addInitScript(
       ([version, index, k, body, ui, paper]) => {
         if (!localStorage.getItem(k)) {
@@ -62,7 +62,7 @@ try {
     await page.getByRole('button', { name: /Answer colour verify/ }).first().click();
     await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
     await page.waitForTimeout(1500);
-    const go = async (locator) => (zh ? locator.tap() : locator.click());
+    const go = async (locator) => locator.click();
     const words = zh
       ? { teacher: '教師版', student: '學生版', key: '評卷參考', answer: '答案', points: '評分要點（可選）', setup: '設定', colour: '答案顏色', green: '綠色', stem: '政府徵收從量稅。', more: '價格由 P1 升至 P2：' }
       : { teacher: 'Teacher', student: 'Student', key: 'Marking scheme', answer: 'Answer', points: 'Marking points (optional)', setup: 'Setup', colour: 'Answer colour', green: 'Green', stem: 'The government imposes a per-unit tax.', more: 'Price rises from P1 to P2:' };
