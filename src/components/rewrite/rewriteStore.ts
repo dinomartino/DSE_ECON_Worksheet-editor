@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { aiErrorInfo } from '@/ai/errors';
 import { rewriteJob, type CreditJob } from '@/ai/credits';
-import type { AiErrorInfo } from '@/ai/types';
+import { groundingTally } from '@/ai/grounding';
+import { spentClient } from '@/ai/spent';
+import type { AiErrorInfo, GroundingAsk } from '@/ai/types';
+import { tagKeyPoints } from '@/questionChat/grounding';
+import { notesClient } from '@/settings/grounding';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { collectTexts } from '@/model/textWalk';
@@ -48,7 +52,8 @@ export type RewriteState =
   | { phase: 'idle' }
   | { phase: 'ask'; ids: string[] }
   | { phase: 'running'; ids: string[]; done: number; total: number }
-  | { phase: 'review'; ids: string[]; entries: ReviewEntry[] }
+  /** `spent`: credits from Mentor's receipts (k-0876 step 4); `grounded`: note passages it was written with. */
+  | { phase: 'review'; ids: string[]; entries: ReviewEntry[]; spent?: number; grounded?: number }
   | { phase: 'error'; ids: string[]; error: AiErrorInfo };
 
 /** What a run was asked: the teacher's turn in the timeline. */
@@ -67,6 +72,9 @@ export interface PastRewrite {
   error?: AiErrorInfo;
   anchor?: ChatSession['anchor'];
   stamp: number;
+  /** What the run cost and how many note passages it was written with (k-0876 step 4). */
+  spent?: number;
+  grounded?: number;
 }
 
 /** How many past runs the timeline keeps on screen. */
@@ -104,6 +112,19 @@ const questionN = (n: number) => (uiLanguage() === 'en' ? `Question ${n}` : `第
 /** The questions as the paper holds them now. */
 export function questionsFor(ws: Worksheet, ids: readonly string[]): RewriteQuestion[] {
   return ids.length ? rewriteQuestions(ws, { kind: 'questions', ids: [...ids] }, collectTexts(ws), questionN) : [];
+}
+
+/**
+ * What a run asks Mentor's notes with (k-0876 step 4, as the question chat's Modify does): the
+ * teacher's focus and the questions' words, and the key points their tags name (at most four).
+ * Null when there is nothing to search with. Never shown.
+ */
+export function rewriteGrounding(questions: readonly RewriteQuestion[], request: RewriteRequest): GroundingAsk | null {
+  const words = [request.mode === 'focus' ? request.focus : '', ...questions.map((q) => questionText(q).slice(0, 1200))];
+  const query = words.map((w) => w.trim()).filter(Boolean).join('\n');
+  if (!query) return null;
+  const keyPoints = tagKeyPoints(questions.flatMap((q) => q.question.tags ?? []));
+  return keyPoints.length ? { query, keyPoints } : { query };
 }
 
 /** What a run on these questions costs, about. */
@@ -176,10 +197,17 @@ export const useRewrite = create<Store>((set, get) => {
     }
     // What this run was asked (the box is cleared once it is sent; Try again asks the same).
     const { mode, focus } = get().request ?? get();
+    // What it cost, from Mentor's receipts, and notes grounding as every writing request has it
+    // (k-0876 step 4, DESIGN § 4: only where the account may and "Use my notes" is on).
+    let spent = 0;
+    const tally = groundingTally();
+    const counted = spentClient(resolved.deps.client, (credits) => {
+      spent += credits;
+    });
     const run = await runRewrite(
       questions,
       { mode, focus },
-      resolved.deps,
+      { ...resolved.deps, client: notesClient(counted, rewriteGrounding(questions, { mode, focus }), tally.seen) },
       own.signal,
       (done, total) => {
         if (!only && controller === own) set((s) => (s.state.phase === 'running' ? { state: { ...s.state, done, total } } : s));
@@ -192,6 +220,7 @@ export const useRewrite = create<Store>((set, get) => {
       if (only) patch(only, { busy: false });
       return set({ state: { phase: 'error', ids, error: run.fatal } });
     }
+    const passages = tally.passages();
     const byId = new Map(run.results.map((r) => [r.questionId, r]));
     const fresh = (q: RewriteQuestion): ReviewEntry => ({
       questionId: q.questionId,
@@ -204,9 +233,12 @@ export const useRewrite = create<Store>((set, get) => {
     });
     if (only) {
       const q = questions[0];
-      return patch(only, { ...fresh(q), busy: false, undo: undefined });
+      patch(only, { ...fresh(q), busy: false, undo: undefined });
+      // Try again on one card: its cost adds to the run's.
+      if (spent > 0) set((s) => (s.state.phase === 'review' ? { state: { ...s.state, spent: (s.state.spent ?? 0) + spent } } : s));
+      return;
     }
-    set({ state: { phase: 'review', ids, entries: questions.map(fresh) } });
+    set({ state: { phase: 'review', ids, entries: questions.map(fresh), ...(spent > 0 ? { spent } : {}), ...(passages > 0 ? { grounded: passages } : {}) } });
   }
 
   /** One commit for this entry's changes; false when nothing could be written. */
@@ -253,7 +285,8 @@ export const useRewrite = create<Store>((set, get) => {
             return rest;
           })
         : undefined;
-    const run: PastRewrite = { key: `r${pastSeq}`, paper: paperId, ids: state.ids, request, stamp, ...(anchor ? { anchor } : {}), ...(entries ? { entries } : {}), ...(state.phase === 'error' ? { error: state.error } : {}) };
+    const tally = state.phase === 'review' ? { ...(state.spent ? { spent: state.spent } : {}), ...(state.grounded ? { grounded: state.grounded } : {}) } : {};
+    const run: PastRewrite = { key: `r${pastSeq}`, paper: paperId, ids: state.ids, request, stamp, ...(anchor ? { anchor } : {}), ...(entries ? { entries } : {}), ...(state.phase === 'error' ? { error: state.error } : {}), ...tally };
     return [...past, run].slice(-MAX_PAST_REWRITES);
   };
 

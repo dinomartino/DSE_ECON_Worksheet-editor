@@ -80,7 +80,7 @@ function targetsOf(no: number, ctx: ReadContext): Target[] {
   return known.length ? known : all;
 }
 
-/** A rules plan as the contract's plans: one, or one per question when a number prints twice (or for each MC's explanation). */
+/** A rules plan as the contract's plans: one, or one per question when a number prints twice. */
 export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
   const targets = uniqTargets(p.targets.flatMap((n) => targetsOf(n, ctx)));
   switch (p.kind) {
@@ -98,7 +98,6 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
       if (targets.length > 1) return p.kind === 'rewrite' ? [{ kind: 'rewrite', targets, how: p.how, parts: p.parts }] : targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts }));
       return targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts }));
     case 'explanation':
-      return targets.map((target) => ({ kind: 'explanation', target }));
     case 'wording':
     case 'answer':
       return targets.length ? [{ kind: p.kind, targets }] : [];

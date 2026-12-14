@@ -156,6 +156,11 @@ export interface AiTurn {
   draftIds: string[];
   /** Notes grounding (k-0819): how many of Mentor's note passages the reply was written with; absent = none (an older build ignores it). */
   grounded?: number;
+  /**
+   * What the reply actually cost (k-0876 step 4): credits from DSEcon Mentor's receipts, summed
+   * over its calls. Absent on an own key (no receipts) and before step 4; an older build ignores it.
+   */
+  spent?: number;
   /** Long questions this reply wrote or changed (k-0827), by `LongChatDraft` id. */
   longIds?: string[];
   error?: AiErrorInfo;
@@ -222,6 +227,9 @@ export type SavedThread =
       request: RewriteThreadRequest;
       entries?: RewriteThreadEntry[];
       error?: AiErrorInfo;
+      /** What the run cost (Mentor's receipts) and the note passages it was written with (k-0876 step 4). */
+      spent?: number;
+      grounded?: number;
     };
 
 export interface RewriteAsk {

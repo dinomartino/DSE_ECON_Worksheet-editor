@@ -9,6 +9,7 @@ import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { ReferenceBadge } from '../ReferenceBadge';
 import { referenceByLabel } from '../referenceItem';
 import { RunErrorNotice } from '../StudioError';
+import { SpentLine } from '@/components/ai/SpentLine';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { topicOfCode } from '@/lqDraft/topic';
 import { LONG_CHAT_MESSAGES } from './long.messages';
@@ -303,6 +304,7 @@ function AiReply({
           ))}
         </div>
       )}
+      {!running && <SpentLine credits={turn.spent} className="mt-1" />}
       {turn.error && (
         <p className="mt-1.5 text-[12.5px] text-danger-ink" data-chat-error>
           {localizedErrorMessage(turn.error)}

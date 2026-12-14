@@ -15,7 +15,7 @@ import { emptyNow } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
 import { runnable } from './run';
 import type { Plan, RulesRead } from './types';
-import { planWords } from './words';
+import { notYetWords, planWords } from './words';
 
 /**
  * The plan line on the credits row (k-0876 step 3, DESIGN.md § 4, mock 3), read on this computer
@@ -69,7 +69,9 @@ function PlanLine({
   const [open, setOpen] = useState(false);
   const sure = read?.rules.sure && read.rules.plan && runnable(read.rules.plan) ? read.rules.plan : undefined;
   const hookup = usePlanFlow((s) => s.hookup);
-  const readJob = read && !sure && hookup ? hookup.reader.readJob(read.ctx, { jev: status.provider === 'mentor' }) : null;
+  // Sure, but not something this build runs: Send shows the card saying why, without a read (step 4).
+  const notYet = read?.rules.sure && read.rules.plan && !runnable(read.rules.plan) ? read.rules.plan : undefined;
+  const readJob = read && !sure && !notYet && hookup ? hookup.reader.readJob(read.ctx, { jev: status.provider === 'mentor' }) : null;
   const planCredits = useCreditsAbout(sure ? planJob(sure, { language }) : waiting && empty ? planJob(waiting, { language }) : null);
   const readCredits = useCreditsAbout(readJob);
   const others = read?.rules.others.filter(runnable) ?? [];
@@ -95,6 +97,12 @@ function PlanLine({
       </span>
     );
   }
+  if (notYet)
+    return (
+      <span className={cls} data-plan-line="notyet">
+        <span className="font-medium text-ink">{m.lineSure(planWords(notYet, m, emptyNow))}</span> · {notYetWords(notYet, m)}
+      </span>
+    );
   if (!sure)
     return (
       <span className={cls} data-plan-line="read">

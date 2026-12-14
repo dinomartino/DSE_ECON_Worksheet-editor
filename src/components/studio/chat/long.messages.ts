@@ -10,7 +10,19 @@ import { defineMessages } from '@/i18n/catalogue';
 export const LONG_CHAT_MESSAGES = defineMessages({
   command: { en: '✦ Draft an LQ…', zh: '✦ 草擬 LQ…' },
 
-  type: { en: 'Type', zh: '題目類型' },
+  /** ⚙'s first row (k-0876 step 4, decision 4a): what new questions are; Auto reads it from the words. */
+  type: { en: 'New questions', zh: '新題目' },
+  typeAuto: { en: 'Auto', zh: '自動' },
+  typeAutoTitle: {
+    en: 'MC or LQ from your words ("an 8-mark LQ"), the section at the cursor and your references; the plan shows which before you go',
+    zh: '按你的字眼（例如「一條 8 分 LQ」）、游標所在部分及參考題決定 MC 或 LQ；開始前計劃會顯示是哪一種',
+  },
+  /** ⚙'s summary under Auto: the MC settings, as Auto writes MC unless the words or the page say LQ. */
+  summaryAuto: { en: (rest: string) => `Auto · ${rest}`, zh: (rest: string) => `自動 · ${rest}` },
+  autoNote: {
+    en: 'Auto: MC, or an LQ when your words, the section at the cursor or your references say so. The LQ rows apply to LQs.',
+    zh: '自動：擬寫 MC；當你的字眼、游標所在部分或參考題指向 LQ 時則擬寫 LQ。LQ 的設定只適用於 LQ。',
+  },
   typeMc: { en: 'MC', zh: 'MC' },
   typeLq: { en: 'LQ', zh: 'LQ' },
   marks: { en: 'Marks', zh: '總分' },

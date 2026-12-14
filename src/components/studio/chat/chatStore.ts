@@ -23,7 +23,8 @@ import type { KeyPick, PickOutcome, StudioEngine } from './engine';
 import { longActions, nextDraftNo, type LongActions } from './longChat';
 import type { LongEngine } from './longEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
-import type { TurnPart } from '@/questionStudio/understand';
+import type { DraftBrief, TurnPart } from '@/questionStudio/understand';
+import { spentClient } from '@/ai/spent';
 import type { TraceInput, TraceSink } from '../review/recorder';
 import { outcomeNote, requestNote } from '../review/summary';
 
@@ -152,8 +153,18 @@ export interface ChatState {
   runPlanned(job: PlannedJob, text: string, opts?: { quiet?: boolean }): Promise<void>;
 }
 
-/** What `runPlanned` writes: new questions, or these drafts changed (`another`: one more like the first). */
-export type PlannedJob = { kind: 'new' } | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[] };
+/**
+ * What `runPlanned` does: new questions (MC, or LQs one after another: the plan's type, whatever ⚙
+ * is pinned to), these drafts changed (`another`: one more like the first), or an answer about
+ * questions (`about`: them as the answer read sees them; `target`: the one asked about).
+ */
+export type PlannedJob =
+  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number }
+  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[] }
+  | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string };
+
+/** The most LQs one New plan writes, one after another (each is one whole request). */
+export const MAX_PLANNED_LQS = 3;
 
 export interface ChatDeps {
   env: StudioEnv;
@@ -348,7 +359,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       } catch {
         // Unrecorded, never broken.
       }
-      return { deps: client === resolved.deps.client ? resolved.deps : { ...resolved.deps, client }, compared: resolved.compared };
+      client = spentOn(chatId, turnId, client);
+      return { deps: { ...resolved.deps, client }, compared: resolved.compared };
     }
 
     /**
@@ -360,6 +372,9 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       const client = notesClient(ready.client, ask, seen, STUDIO_GROUNDED_FEATURES);
       return client === ready.client ? ready : { ...ready, client };
     };
+    /** Each call's charge from Mentor's receipt added to the reply's `spent` (k-0876 step 4). */
+    const spentOn = (chatId: string, turnId: string, client: Parameters<typeof spentClient>[0]) =>
+      spentClient(client, (credits) => editTurn(chatId, turnId, (t) => ({ ...t, spent: (t.spent ?? 0) + credits })));
     /** The reply was written with this many of Mentor's note passages (the most any of its drafts used). */
     const noteGrounded = (chatId: string, turnId: string, passages: number) => {
       if (passages > 0) editTurn(chatId, turnId, (t) => ({ ...t, grounded: Math.max(t.grounded ?? 0, passages) }));
@@ -744,6 +759,36 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       });
     }
 
+    /**
+     * A plan's answer about the paper's questions (k-0876 step 4, DESIGN § 3 "Answer"): nothing
+     * changes. The same answer read a draft's question gets (`picks: false`: no key point, no
+     * syllabus), given the questions asked about as the read's "drafts" (state `added`, by their
+     * page numbers). `none`: the words when no answer comes back.
+     */
+    async function answerAbout(text: string, about: readonly DraftBrief[], target: number, none: string) {
+      const chat = active();
+      const chatId = chat.id;
+      const user: Turn = { id: newId(), role: 'user', text, refs: [] };
+      const ai = aiTurn();
+      pushTurns(chatId, user, ai);
+      lastAction.set(ai.id, () => answerAbout(text, about, target, none));
+      await exclusive(chatId, ai.id, 0, async (signal) => {
+        // No read step: its words name drafts, and the plan card above already says what this is.
+        const ready = await resolve(chatId, ai.id, signal);
+        if (!ready) return;
+        const picked = await deps.engine.pick({ text, examples: [], tagged: {}, drafts: [...about], recent: [], target, picks: false }, ready.deps, signal);
+        if (signal.aborted) return;
+        trace(chatId, ai.id, () => ({ t: 'decision', what: 'intent', value: { answer: picked.ok ? (picked.turn ?? null) : picked.error.kind, about: about.map((b) => b.no) } }));
+        if (!picked.ok) {
+          failTurn(chatId, ai.id, picked.error);
+          return;
+        }
+        settle(chatId, ai.id);
+        const reply = picked.turn?.intent === 'ask' ? picked.turn.reply : '';
+        addNote(chatId, ai.id, { kind: 'reply', text: reply || none, draftNo: target });
+      });
+    }
+
     /** Send's own work (`send` sets the quiet flag around it). */
     async function sendNow(text: string, draftId?: string, opts?: { asNew?: boolean }): Promise<void> {
       const words = text.trim();
@@ -817,11 +862,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           settle,
           noteGrounded,
           traced: (chatId, turnId, client, provider) => {
+            let traced = client;
             try {
-              return deps.trace?.on() ? deps.trace.client(chatId, turnId, client, provider) : client;
+              if (deps.trace?.on()) traced = deps.trace.client(chatId, turnId, client, provider);
             } catch {
-              return client;
+              // Unrecorded, never broken.
             }
+            return spentOn(chatId, turnId, traced);
           },
           remember: (turnId, again) => lastAction.set(turnId, again),
         })
@@ -940,9 +987,19 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         try {
           if (job.kind === 'new') {
             const chat = active();
-            if (long && chat.settings.kind === 'lq') return await long.sendLong(words);
-            return await request(words);
+            const lq = long && (job.qtype ?? (chat.settings.kind === 'lq' ? 'lq' : 'mc')) === 'lq';
+            if (!lq || !long) return await request(words);
+            // One whole LQ per request (k-0797): several are written one after another, each its own reply.
+            const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
+            for (let i = 0; i < times; i += 1) {
+              quietUser = opts?.quiet === true || i > 0;
+              await long.sendLong(words);
+              const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
+              if (!last || last.error || last.notes.some((n) => n.kind === 'stopped' || n.kind === 'longFailed')) break;
+            }
+            return;
           }
+          if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none);
           const how = job.how === 'reword' || job.how === 'focus' ? 'change' : job.how;
           return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another' } : refinementFor({ how, parts: [...job.parts] }, words), words);
         } finally {

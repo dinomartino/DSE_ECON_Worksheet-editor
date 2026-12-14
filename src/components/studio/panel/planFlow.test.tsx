@@ -28,7 +28,7 @@ const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { setQuestionChatEnv, useQuestionChat, openQuestionChat } = await import('@/components/questionChat/chatStore');
 const { activePaperChat, usePaperChat } = await import('./paperChat');
 const { WritePanel } = await import('./WritePanel');
-const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
+const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, setPlanKind, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
 const { usePlanLine } = await import('../plan/PlanLine');
 const { PLAN_MESSAGES } = await import('../plan/plan.messages');
 const { WRITE_PANEL_MESSAGES } = await import('./panel.messages');
@@ -144,7 +144,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(turns[0]).toMatchObject({ role: 'user', text: 'one more MC on elasticity' });
     expect(lastPlan().plan).toMatchObject({ state: 'went', by: 'rules', plan: NEW_ONE });
     expect(lastPlan().notes).toEqual([{ kind: 'reply', text: P.wentWhat(P.newMc(1)), draftNo: 0 }]);
-    expect(runs).toEqual([{ job: { kind: 'new' }, text: 'one more MC on elasticity', quiet: true }]);
+    expect(runs).toEqual([{ job: { kind: 'new', qtype: 'mc', count: 1 }, text: 'one more MC on elasticity', quiet: true }]);
     expect(seen.reads).toBe(0);
   });
 
@@ -163,7 +163,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(runs).toHaveLength(0);
     goPlan(lastPlan().id);
     expect(lastPlan().plan?.state).toBe('went');
-    expect(runs).toEqual([{ job: { kind: 'new' }, text: 'a pie-chart version', quiet: true }]);
+    expect(runs).toEqual([{ job: { kind: 'new', qtype: 'mc', count: 1 }, text: 'a pie-chart version', quiet: true }]);
     // Go twice runs once.
     goPlan(lastPlan().id);
     expect(runs).toHaveLength(1);
@@ -210,7 +210,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(lastPlan().plan?.state).toBe('chosen');
     // "One more like Q1": Q1 added as a reference, then new questions.
     expect(activePaperChat().refs.map((r) => r.who)).toEqual(['you']);
-    expect(runs.at(-1)).toEqual({ job: { kind: 'new' }, text: 'Q1 again', quiet: true });
+    expect(runs.at(-1)).toEqual({ job: { kind: 'new', qtype: 'mc', count: 1 }, text: 'Q1 again', quiet: true });
   });
 
   it('a read that fails: the card says so with the error and Try again; Try again reads the same words with the same chips', async () => {
@@ -311,21 +311,23 @@ describe('read first: on screen (k-0876 step 3)', () => {
     expect(html).toContain(P.wentWhat(P.newMc(1)));
   });
 
-  it('a question back shows one button per reading, and a plan Go cannot run yet says so', async () => {
+  it('a question back shows one button per reading, greyed where Go could not run it; a plan Go cannot run yet says so', async () => {
     const { full } = setup();
-    hook({ read: async () => ({ route: 'ask', choices: [{ kind: 'explanation', target: q(full.id, '1') }, { kind: 'answer', targets: [q(full.id, '1')] }], about: [q(full.id, '1')], by: 'jev' }) });
+    hook({ read: async () => ({ route: 'ask', choices: [{ kind: 'explanation', targets: [q(full.id, '1')] }, { kind: 'answer', targets: [q(full.id, '1')] }], about: [q(full.id, '1')], by: 'jev' }) });
     sendPlanned('Q1', {});
     await settle();
     let html = panel();
     expect(html).toContain(P.askAbout(P.q('1')));
     expect(html.match(/data-plan-choice=/g)).toHaveLength(2);
-    // Answering about the paper's own questions is step 4: its button is there, greyed.
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="1"/);
-    hook({ read: async () => ({ route: 'plan', plan: { kind: 'answer', targets: [q(full.id, '1')] }, others: [], by: 'jev' }) });
-    sendPlanned('why is A right?', {});
+    // Q1 has no explanation to regenerate (its ✦ AI tool isn't offered): greyed. Answering about it runs (step 4).
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="0"/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-choice="1"/);
+    // A change to an LQ draft: its engine writes new ones only, so the card says what to do first.
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'change', target: { kind: 'longDraft', draftId: 'L1', number: '3' }, how: 'harder', parts: [] }, others: [], by: 'jev' }) });
+    sendPlanned('make Q3 harder', {});
     await settle();
     html = panel();
-    expect(html).toContain(P.notYet);
+    expect(html).toContain(P.notYetLongDraft);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
   });
 
@@ -342,5 +344,77 @@ describe('read first: on screen (k-0876 step 3)', () => {
     expect(unsure).toContain(P.lineRead);
     setPaperChatReader(undefined);
     expect(renderToStaticMarkup(<Probe text="make Q1 harder" />)).toBe('');
+  });
+});
+
+describe('the rest of the plans (k-0876 step 4)', () => {
+  const panel = () => renderToStaticMarkup(<WritePanel />);
+
+  it('⚙ New questions: Auto leaves MC or LQ to the read; a pin, or references all of one kind, lean it', async () => {
+    setup();
+    hook();
+    expect(readContext('tariffs', {})!.kind).toBeUndefined();
+    usePaperChat.getState().setSettings({ kind: 'lq' });
+    expect(readContext('tariffs', {})!.kind).toBe('lq');
+    usePaperChat.getState().setSettings({ kind: undefined });
+    const { EXAMPLE } = await import('@/questionStudio/fixtures');
+    usePaperChat.getState().addReference(EXAMPLE);
+    expect(readContext('tariffs', {})!.kind).toBe('mc');
+  });
+
+  it('a New plan\'s MC or LQ is flipped on its card before Go; its words follow; Paper 1 has no switch', async () => {
+    setup();
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'mc', count: 2 }, others: [], by: 'jev' }) });
+    sendPlanned('two on tariffs', {});
+    await settle();
+    let html = panel();
+    expect(html).toContain('data-plan-kind-switch');
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-plan-kind-option="mc"/);
+    setPlanKind(lastPlan().id, 'lq');
+    expect(lastPlan().plan?.plan).toEqual({ kind: 'new', qtype: 'lq', count: 2 });
+    expect(lastPlan().notes).toEqual([{ kind: 'reply', text: P.newLq(2), draftNo: 0 }]);
+    html = panel();
+    expect(html).toContain(P.newLq(2));
+    // Two LQs are written one after another.
+    expect(html).toContain(P.lqOneByOne);
+    goPlan(lastPlan().id);
+    // Not after Go.
+    setPlanKind(lastPlan().id, 'mc');
+    expect(lastPlan().plan?.plan).toMatchObject({ qtype: 'lq' });
+  });
+
+  it('what the read cost, from Mentor\'s receipts, is kept on its card and shown under it', async () => {
+    setup();
+    const reader: Reader = {
+      rules: () => ({ sure: false, others: [] }),
+      read: async (_ctx, deps) => {
+        await deps.client.decide!({} as never);
+        return { route: 'plan', plan: NEW_ONE, others: [], by: 'jev' };
+      },
+      readJob: () => null,
+    };
+    const client = { decide: async () => ({ answers: {}, model: 'jev', fallback: false, ms: 1, charged: 0.052 }) } as never;
+    setPaperChatReader({ reader, items, resolve: async () => ({ ok: true, deps: { client, preset: PRESETS.mentor, jev: true } }) });
+    sendPlanned('a pie chart', {});
+    await settle();
+    expect(lastPlan().plan?.readCredits).toBe(0.052);
+    expect(panel()).toContain(P.readCost('0.1'));
+  });
+
+  it('a sure plan Go cannot run here waits on its card with the other readings; nothing is read', async () => {
+    const { full } = setup();
+    const lq: Plan = { kind: 'change', target: { kind: 'longDraft', draftId: 'L1', number: '3' }, how: 'harder', parts: [] };
+    const seen = hook({ rules: () => ({ sure: true, plan: lq, others: [{ kind: 'answer', targets: [q(full.id, '1')] }] }) });
+    expect(sendPlanned('make Q3 harder', {})).toBe(true);
+    await settle();
+    expect(seen.reads).toBe(0);
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', by: 'rules', plan: lq });
+    expect(panel()).toContain(P.notYetLongDraft);
+    // The line under the box said so before Send, not "I'll read this first".
+    const Probe = ({ text }: { text: string }) => <>{usePlanLine(text, {}, 'en', () => {})}</>;
+    const line = renderToStaticMarkup(<Probe text="make Q3 harder" />);
+    expect(line).toContain('data-plan-line="notyet"');
+    expect(line).toContain(P.notYetLongDraft);
+    expect(line).not.toContain(P.lineRead);
   });
 });

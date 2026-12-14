@@ -55,10 +55,17 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
       return m.rewrite(qs);
     }
     case 'explanation':
-      return m.explanation(targetWords(plan.target, m));
+      return m.explanation(listWords(plan.targets.map((t) => targetWords(t, m)), m), plan.targets.length);
     case 'wording':
       return m.wording(listWords(plan.targets.map((t) => targetWords(t, m)), m));
     case 'answer':
       return plan.targets.length ? m.answer(listWords(plan.targets.map((t) => targetWords(t, m)), m)) : m.answerNone;
   }
+}
+
+/** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
+export function notYetWords(plan: Plan, m: M): string {
+  if (plan.kind === 'change' && plan.target.kind === 'longDraft') return m.notYetLongDraft;
+  if (plan.kind === 'explanation' && plan.targets.filter((t) => t.kind === 'question').length > 1) return m.notYetOneExplanation;
+  return m.notYet;
 }

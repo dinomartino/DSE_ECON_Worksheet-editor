@@ -93,9 +93,9 @@ export interface Reading {
 // ── words ────────────────────────────────────────────────────────────────
 
 /** Improve wording, as the quick button and the Check say it. */
-const WORDING = /\b(improve|polish|tidy|check)\b.{0,20}\b(wording|language|english|grammar)\b|\bwording\b.{0,12}\b(better|improve)|改善字眼|改善用字|潤飾|修飾字眼|執下啲字/i;
+const WORDING = /\b(improve|polish|tidy|check)\b.{0,20}\b(wording|language|english|grammar)\b|\bwording\b.{0,12}\b(better|improve)|改善.{0,16}(字眼|用字|英文|中文|語文|文法|文句)|(字眼|用字|英文|文法).{0,4}要?改善|潤飾|修飾字眼|執下啲字/i;
 /** A new explanation: regenerate it, not edit it in words. */
-const EXPLAIN_NEW = /\b(regenerate|new|another|fresh|redo|re-do|write)\b.{0,24}\bexpla[a-z]*ation\b|\bexpla[a-z]*ation\b.{0,16}\b(again|anew|from scratch)\b|重新(寫|生成|整|做)?.{0,4}(解釋|解說|題解)|新(嘅|的)?(解釋|解說)/i;
+const EXPLAIN_NEW = /\b(regenerate|new|another|fresh|redo|re-do|write)\b.{0,24}\bexpla[a-z]*ations?\b|\bexpla[a-z]*ations?\b.{0,16}\b(again|anew|from scratch)\b|\bexpla[a-z]*ations?\b.{0,40}\b(write|give me|make)\s+(a\s+)?(new|fresh)\s+one\b|重新(寫|生成|整|做)?.{0,4}(解釋|解說|題解)|新(嘅|的)?(解釋|解說)/i;
 /** Edit verbs strong enough to outweigh a question mark ("can you make Q2 harder?"). */
 const DOES = /\b(make|change|rewrite|reword|replace|use|add|remove|fix)\b|改|換|加|刪|用/i;
 const MC_WORDS = /\bMCQ?s?\b|multiple[- ]choice|多項選擇|選擇題/i;
@@ -130,6 +130,10 @@ const REWORD = /\b(reword|rephrase|paraphrase|plainer words|simpler words|other 
 /** A new focus (the question chat's Change the focus). */
 const FOCUS = /\b(change|different|another|new|shift) (the )?(focus|key point|angle|concept)\b|\bfocus on (another|a different)\b|換.{0,3}(重點|焦點|考點|角度)/i;
 const ANOTHER = /\b(another|one more)\b|再出|再擬|再寫|多一題/i;
+/** "出一條長題目", "擬兩條 MC": a count of new questions in Chinese (`NEW` holds "出兩題" only). */
+const NEW_ZH = /(出|擬|寫)\s*[0-9一二兩三四五六七八九十]+\s*(條|題|道)/;
+/** "An LQ like Q5", "two MC similar to Q3": new questions of a kind, modelled on one. */
+const KIND_LIKE = /\b(an?|one|two|three|\d{1,2})\s+(MCQ?s?|LQs?|long questions?|structured questions?)\s+(like|similar to|based on|modelled on|modeled on)\b/i;
 
 const EN_COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1 };
 
@@ -212,7 +216,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
   const newWords = text.replace(/\bmore\s+(?!questions?\b|mcq?s?\b|lqs?\b|on\b|about\b|like\b|of\b|ones?\b|please\b|[.,!?]|$)[a-z]+/gi, '');
-  const wantsNew = NEW.test(newWords) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
+  const wantsNew = (NEW.test(newWords) || NEW_ZH.test(text) || KIND_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
   const wording = WORDING.test(text);
   const explainNew = EXPLAIN_NEW.test(text);
 

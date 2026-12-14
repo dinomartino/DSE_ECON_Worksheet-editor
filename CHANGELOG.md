@@ -118,6 +118,16 @@ a version heading is edited afterwards.
   question back, one button per choice. Plans name questions by the numbers on the page, and a draft by the
   number it would get. The "＋ New · after Q4" chip is gone: where new questions go is in the plan.
   <!-- zh: **✦ 擬題對話會先讀你的訊息，再說明會做甚麼。** 輸入時，訊息框下方會顯示按傳送後會做甚麼及約用多少點數（例如「→ 把第 2 題改難 · 約 7」），按 **不對？** 可看其他理解。如果意思不清楚，對話會先讀你的訊息（少於 1 點，需要細讀時會多一點），然後列出計劃，例如「仿照第 1 題擬寫 1 條新 MC」，附 **開始** 按鈕及所需點數：按「開始」前不會擬寫任何內容，**不是這個** 會列出其他理解。只輸入「第 2 題」之類的訊息時，對話會反問你想做甚麼，每個選擇一個按鈕。計劃按頁面上的題號稱呼題目，初稿則按它加入後的題號。「＋ 新題目 · 加在第 4 題之後」的標籤已移除：新題目加在哪裏會寫在計劃中。 -->
+- **The ✦ Write chat answers questions about your paper, and says what each reply cost.** Ask "why is B
+  wrong in Q3?" or "is Q4's key right?" and it answers in the chat without changing anything. "Write a new
+  explanation for Q3" and "polish the English in Q2 and Q4" run New explanation and Improve wording (New
+  explanation takes one question of the paper at a time, or several drafts).
+  ⚙ **New questions** is now **Auto · MC · LQ**: on Auto, your words ("an 8-mark LQ"), the section you are in
+  and your references decide, and a plan card's **MC | LQ** switch lets you change it before Go. Rewriting
+  several questions now uses **Use my notes** too, like every other writing plan, and a plan card says "with
+  your notes" when it will. On DSEcon Mentor credits, each reply in the chat and each rewrite ends with what it
+  actually cost, for example "Used 7.2 credits".
+  <!-- zh: **✦ 擬題對話會解答有關試卷題目的問題，並顯示每個回覆實際用了多少點數。** 你可以問「第 3 題點解 B 唔啱？」或「第 4 題的答案對嗎？」，對話會直接回答，不會修改任何內容。「為第 3 題重寫解釋」及「改善第 2 題和第 4 題的英文」會執行「重寫解釋」及「改善字眼」（「重寫解釋」每次處理試卷上的一條題目，或多條草稿）。⚙ **新題目** 現在有 **自動 · MC · LQ**：選「自動」時，會按你的字眼（例如「一條 8 分 LQ」）、你所在的部分及參考題決定，計劃卡上的 **MC | LQ** 切換可在按「開始」前更改。改寫多條題目現在也會**使用我的筆記**，與其他擬寫計劃一樣；會參考筆記時，計劃卡會註明「參考你的筆記」。使用 DSEcon Mentor 點數時，對話中每個回覆及每次改寫最後都會顯示實際用了多少點數，例如「用了 7.2 點」。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and

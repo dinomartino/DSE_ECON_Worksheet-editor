@@ -81,7 +81,7 @@ export function keepRewriteThread(r: PastRewrite): void {
   if (!chatId) return;
   // An entry's Undo only works in the session that made it: the kept one is history.
   const entries = r.entries?.map(({ undo: _undo, busy: _busy, ...entry }) => (void _undo, void _busy, entry));
-  const thread: SavedThread = { kind: 'rewrite', paper: r.paper, ids: r.ids, request: r.request, ...(entries ? { entries } : {}), ...(r.error ? { error: r.error } : {}) };
+  const thread: SavedThread = { kind: 'rewrite', paper: r.paper, ids: r.ids, request: r.request, ...(entries ? { entries } : {}), ...(r.error ? { error: r.error } : {}), ...(r.spent ? { spent: r.spent } : {}), ...(r.grounded ? { grounded: r.grounded } : {}) };
   const accepted = (r.entries ?? []).filter((e) => e.status === 'accepted').length;
   usePaperChat.getState().keepThread(chatId, r.anchor?.chatId === chatId ? r.anchor.after : undefined, thread, threadWords().threadRewrite(r.ids.length, accepted));
 }
@@ -158,12 +158,13 @@ export function reopenUndone(paper: string, questionIds: ReadonlySet<string>): s
 }
 
 /**
- * MC or LQ for this paper's chat (k-0827). References of either kind stay (u-hojd: a teacher
- * drafting an LQ may follow MC references and the other way round; each reaches the AI in its
- * own shape).
+ * ⚙ New questions for this paper's chat (k-0827; k-0876 step 4, decision 4a): pinned to MC or
+ * LQ, or `undefined` = Auto (the plan reads it from the words, the section at the cursor and the
+ * references). References of either kind stay (u-hojd: a teacher drafting an LQ may follow MC
+ * references and the other way round; each reaches the AI in its own shape).
  */
-export function setChatKind(kind: 'mc' | 'lq'): void {
-  if ((activePaperChat().settings.kind ?? 'mc') !== kind) usePaperChat.getState().setSettings({ kind });
+export function setChatKind(kind: 'mc' | 'lq' | undefined): void {
+  if (activePaperChat().settings.kind !== kind) usePaperChat.getState().setSettings({ kind });
 }
 
 /**

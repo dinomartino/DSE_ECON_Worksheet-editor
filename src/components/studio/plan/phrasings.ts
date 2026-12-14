@@ -43,6 +43,8 @@ export interface RowContext {
   /** ⚙ / ⌘K pinned long questions. */
   lqHint?: boolean;
   paper1?: boolean;
+  /** The cursor is in a section of long questions (Auto leans LQ). */
+  cursorLq?: boolean;
 }
 
 export type WantKind = PlanKind | 'askBack';
@@ -131,6 +133,32 @@ export const PLAN_PHRASINGS: PlanPhrasing[] = [
   { id: 'c-02', text: '把第 2 題改難', page: 'paper', want: { kind: 'change', targets: [2], how: 'harder' }, sure: true },
   { id: 'c-03', text: '第三題調淺啲', page: 'paper', want: { kind: 'change', targets: [3], how: 'easier' }, sure: true },
   { id: 'c-04', text: 'is it fine to say that rice is a normal good?', page: 'paper', ctx: { attached: [1] }, want: { kind: 'answer', targets: [1] }, sure: true },
+  // Step 4 (k-0876): answers, new explanations and Improve wording from words, LQs through Auto.
+  { id: 's-01', text: 'what does Q3 test?', page: 'paper', want: { kind: 'answer', targets: [3] }, sure: true },
+  { id: 's-02', text: 'Q2 考咩？', page: 'paper', want: { kind: 'answer', targets: [2] }, sure: true },
+  { id: 's-03', text: 'is the answer to Q4 correct?', page: 'paper', want: { kind: 'answer', targets: [4] }, sure: true },
+  { id: 's-04', text: 'explain why B is wrong in Q1', page: 'paper', want: { kind: 'answer', targets: [1] }, sure: true },
+  { id: 's-05', text: 'regenerate the explanations of Q1 and Q3', page: 'paper', want: { kind: 'explanation', targets: [1, 3] }, sure: true },
+  { id: 's-06', text: 'Q1\'s explanation is wrong, write a new one', page: 'paper', want: { kind: 'explanation', targets: [1] }, sure: true },
+  { id: 's-07', text: 'write a fresh explanation', page: 'paper', ctx: { attached: [1] }, want: { kind: 'explanation', targets: [1] }, sure: true },
+  { id: 's-08', text: 'polish the English in Q2', page: 'paper', want: { kind: 'wording', targets: [2] }, sure: true },
+  { id: 's-09', text: 'check the wording of Q1 and Q4', page: 'paper', want: { kind: 'wording', targets: [1, 4] }, sure: true },
+  { id: 's-10', text: '改善第一題嘅字眼', page: 'paper', want: { kind: 'wording', targets: [1] }, sure: true },
+  { id: 's-11', text: 'Q2 啲英文要改善', page: 'paper', want: { kind: 'wording', targets: [2] }, sure: true },
+  { id: 's-12', text: 'write a 10-mark question on tariffs', page: 'paper', want: { kind: 'new', qkind: 'lq' }, sure: true },
+  { id: 's-13', text: 'an LQ like Q5', page: 'paper', want: { kind: 'new', like: 5, qkind: 'lq' }, sure: true },
+  { id: 's-14', text: '出一條長題目關於通脹', page: 'paper', want: { kind: 'new', count: 1, qkind: 'lq' }, sure: true },
+  { id: 's-15', text: '8分題 關於最低工資', page: 'paper', want: { kind: 'new', qkind: 'lq' } },
+  { id: 's-16', text: 'write a question on tariffs', page: 'paper', ctx: { lqHint: true }, want: { kind: 'new', qkind: 'lq' }, sure: true },
+  { id: 's-17', text: 'write a question on tariffs', page: 'paper', ctx: { cursorLq: true }, want: { kind: 'new', qkind: 'lq' }, sure: true },
+  { id: 's-18', text: 'write a question on tariffs', page: 'paper', want: { kind: 'new', qkind: 'mc' }, sure: true },
+  { id: 's-19', text: 'polish the English of the second one', page: 'drafts', ctx: { focus: D }, want: { kind: 'wording', targets: [7] }, sure: true },
+  { id: 's-20', text: 'regenerate the explanation of Q6', page: 'drafts', want: { kind: 'explanation', targets: [6] }, sure: true },
+  { id: 's-21', text: 'why is the answer to Q7 B?', page: 'drafts', want: { kind: 'answer', targets: [7] }, sure: true },
+  { id: 's-22', text: 'is Q4 too hard for F.5?', page: 'paper', want: { kind: 'answer', targets: [4] }, sure: true },
+  { id: 's-23', text: '改善第 2 題和第 3 題的英文', page: 'paper', want: { kind: 'wording', targets: [2, 3] }, sure: true },
+  { id: 's-24', text: '為第 1 題和第 2 題寫新的解釋', page: 'paper', want: { kind: 'explanation', targets: [1, 2] }, sure: true },
+  { id: 's-25', text: 'write new explanations for Q1 and Q2', page: 'paper', want: { kind: 'explanation', targets: [1, 2] }, sure: true },
 ];
 
 export const pageOf = (p: Pick<PlanPhrasing, 'page'>): ListedItem[] => (p.page === 'paper' ? PAPER : WITH_DRAFTS);
@@ -147,7 +175,7 @@ export function contextOf(text: string, items: readonly ListedItem[], row: RowCo
     refs: 0,
     ...(row.lqHint ? { kind: 'lq' as const } : {}),
     paper: row.paper1 ? 'paper1' : 'other',
-    cursorLq: false,
+    cursorLq: row.cursorLq === true,
   };
 }
 

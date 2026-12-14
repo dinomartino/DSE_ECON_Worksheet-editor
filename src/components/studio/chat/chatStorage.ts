@@ -76,7 +76,30 @@ function isThread(x: unknown): x is SavedThread {
 const PLAN_KINDS = ['new', 'change', 'rewrite', 'explanation', 'wording', 'answer'];
 const PLAN_STATES = ['reading', 'waiting', 'went', 'chosen', 'dropped'];
 const isTarget = (t: unknown) => isObj(t) && isStr(t.number) && ((t.kind === 'question' && isStr(t.questionId)) || ((t.kind === 'draft' || t.kind === 'longDraft') && isStr(t.draftId)));
-const isPlanData = (p: unknown) => isObj(p) && PLAN_KINDS.includes(p.kind as string);
+/** A plan's questions are there to run it on: one for a change, a list for the rest (a step 3 explanation: one). */
+const isPlanData = (p: unknown) => {
+  if (!isObj(p) || !PLAN_KINDS.includes(p.kind as string)) return false;
+  if (p.kind === 'new') return p.like === undefined || isTarget(p.like);
+  if (p.kind === 'change') return isTarget(p.target);
+  return (Array.isArray(p.targets) && p.targets.every(isTarget)) || (p.kind === 'explanation' && isTarget(p.target));
+};
+
+/**
+ * A plan as this build runs it. Step 3 builds saved a new explanation with one `target`; since
+ * step 4 it is `targets` (several MCs at once), so an older one reads as a list of one.
+ */
+function currentPlan<P>(p: P): P {
+  if (!isObj(p) || p.kind !== 'explanation' || Array.isArray(p.targets) || !isTarget(p.target)) return p;
+  const { target, ...rest } = p;
+  return { ...rest, targets: [target] } as P;
+}
+
+/** A turn whose plan card was saved by a step 3 build, read as this build runs it. */
+function currentTurn<T>(t: T): T {
+  if (!isObj(t) || t.role !== 'ai' || !isObj(t.plan)) return t;
+  const plan = t.plan as unknown as SavedPlan;
+  return { ...t, plan: { ...plan, ...(plan.plan ? { plan: currentPlan(plan.plan) } : {}), others: plan.others.map(currentPlan) } } as T;
+}
 
 /**
  * A plan card or question back (k-0876 step 3), enough to show it and run it. A damaged one drops
@@ -111,12 +134,12 @@ export function readChat(x: unknown): Chat | undefined {
     createdAt: x.createdAt,
     updatedAt: x.updatedAt,
     refs: x.refs.filter(isRef),
-    turns: x.turns.filter(isTurn),
+    turns: x.turns.filter(isTurn).map(currentTurn),
     // Versions saved before k-0530 get their numbers by place (`numbered`).
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
     ...(conceptOf(x.concept) ? { concept: conceptOf(x.concept) } : {}),
-    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}), ...(isLqTag(s.topic) ? { topic: s.topic } : {}) },
+    settings: { count, level, language, ...(s.kind === 'lq' || s.kind === 'mc' ? { kind: s.kind } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}), ...(isLqTag(s.topic) ? { topic: s.topic } : {}) },
     lastText: isStr(x.lastText) ? x.lastText : '',
     ...(isStr(x.paper) && x.paper ? { paper: x.paper } : {}),
     ...longPartsOf(x),

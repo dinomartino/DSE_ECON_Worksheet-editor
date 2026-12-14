@@ -83,11 +83,11 @@ export type Plan =
   | { kind: 'change'; target: Target; how: ChangeHow; parts: TurnPart[] }
   /** Several questions or drafts, one card each ("make them all easier"); `parts` as for a change. */
   | { kind: 'rewrite'; targets: Target[]; how: ChangeHow; parts: TurnPart[] }
-  /** Regenerate one MC's explanation (`write.explanation`). Step 4. */
-  | { kind: 'explanation'; target: Target }
-  /** Improve wording (`check.wording`) on these questions. Step 4. */
+  /** Regenerate these MCs' explanations (`write.explanation`; a draft's in its new version). */
+  | { kind: 'explanation'; targets: Target[] }
+  /** Improve wording (`check.wording`) on these questions; a draft's language in its new version. */
   | { kind: 'wording'; targets: Target[] }
-  /** Nothing changes: a short answer about these. `reply` when the read already wrote it. Step 4 adds the answer call. */
+  /** Nothing changes: a short answer about these (the answer read, `studio.pick` with no syllabus). `reply` when the read already wrote it. */
   | { kind: 'answer'; targets: Target[]; reply?: string };
 
 export type PlanKind = Plan['kind'];
