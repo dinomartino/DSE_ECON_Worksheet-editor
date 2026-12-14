@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useCloudView } from '@/encryptedCloud/cloudView';
 import { useMessages } from '@/i18n/language';
+import { syncFolderOnce } from '@/sync/librarySync';
 import { useSyncView } from '@/sync/syncView';
 import { STORAGE_MESSAGES } from './messages';
 import type { CloudActions } from './cloudActions';
@@ -31,6 +32,8 @@ export default function StorageWithCloud() {
       cloud={useCloudView()}
       cloudActions={actions}
       folderPane={<StorageSectionView view={view} actions={ACTIONS} />}
+      stopFolder={ACTIONS.stop}
+      syncFolder={syncFolderOnce}
       attention={<NeedsAttention items={view.attention} m={m} cloud />}
     />
   );

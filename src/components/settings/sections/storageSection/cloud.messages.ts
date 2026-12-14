@@ -21,10 +21,6 @@ export const CLOUD_MESSAGES = defineMessages({
     zh: '上載到 DSEcon Mentor 前已在這部電腦加密，只有你能查閱。',
   },
   devBadge: { en: 'Preview', zh: '預覽' },
-  oneAtATime: {
-    en: 'One copy at a time: stop the one in use first.',
-    zh: '每次只可用一種副本：請先停用正在使用的一種。',
-  },
   deviceOnly: {
     en: 'Your papers are kept only on this computer.',
     zh: '你的試卷只儲存在這部電腦。',

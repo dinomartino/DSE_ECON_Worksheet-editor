@@ -39,6 +39,9 @@ a version heading is edited afterwards.
   checks the password is strong (or suggests five random words), and a second computer joins with the same
   password.
   <!-- zh: **加密雲端：只有你的電腦能閱讀的試卷副本。** 桌面版（Mac 及 Windows）「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: a cloud storage password can now be 10 characters.** The minimum was 15; it is now 10 (the
+  password must still reach Strong, and the five-word suggestion is unchanged). Passwords already set keep working.
+  <!-- zh: **加密雲端：雲端儲存密碼最少 10 個字元。** 原本最少 15 個，現改為 10 個（密碼強度仍須達到「強」，建議的五個英文字不變）。已設定的密碼照常使用。 -->
 - **Encrypted cloud: computers, password and backup code.** Settings → Storage lists the computers using your
   Encrypted cloud and can remove one. You can change your cloud storage password, set a new one if you forgot it
   (on a computer that is still set up), or, if it may have leaked, change every key: all papers are locked again
@@ -50,6 +53,11 @@ a version heading is edited afterwards.
 - **Encrypted cloud: add a computer without the password.** A computer that's already set up can approve a new
   one: each shows a 6-digit code that you type on the other.
   <!-- zh: **加密雲端：不用密碼加入電腦。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
+- **Switch where your papers are kept in one step.** In Settings → Storage you can now pick any of This device,
+  My own cloud folder and Encrypted cloud while another one is in use. A pop-up says which one is on now and turns
+  it off for you (a folder syncs once more first, so papers from your other computers come along), then the new
+  one's setup opens. Nothing is deleted or moved; if you cancel the setup, your papers stay on this computer.
+  <!-- zh: **一步轉換試卷儲存位置。** 在「設定 → 儲存位置」，即使正在使用其中一種，你現在也可以直接選擇「只在這部電腦」、「我自己的雲端資料夾」或「加密雲端」。彈出視窗會說明現正使用哪一種，並替你關閉它（資料夾會先再同步一次，讓其他電腦的試卷一併帶過來），然後開啟新選擇的設定。不會刪除或搬動任何檔案；如果你取消設定，試卷會保留在這部電腦。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the

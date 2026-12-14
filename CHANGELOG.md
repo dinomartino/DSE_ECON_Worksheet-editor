@@ -51,6 +51,11 @@ a version heading is edited afterwards.
 - **Encrypted cloud: add a computer without the password.** A computer that's already set up can approve a new
   one: each shows a 6-digit code that you type on the other.
   <!-- zh: **加密雲端：不用密碼加入電腦。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
+- **Switch where your papers are kept in one step.** In Settings → Storage you can now pick any of This device,
+  My own cloud folder and Encrypted cloud while another one is in use. A pop-up says which one is on now and turns
+  it off for you (a folder syncs once more first, so papers from your other computers come along), then the new
+  one's setup opens. Nothing is deleted or moved; if you cancel the setup, your papers stay on this computer.
+  <!-- zh: **一步轉換試卷儲存位置。** 在「設定 → 儲存位置」，即使正在使用其中一種，你現在也可以直接選擇「只在這部電腦」、「我自己的雲端資料夾」或「加密雲端」。彈出視窗會說明現正使用哪一種，並替你關閉它（資料夾會先再同步一次，讓其他電腦的試卷一併帶過來），然後開啟新選擇的設定。不會刪除或搬動任何檔案；如果你取消設定，試卷會保留在這部電腦。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the
