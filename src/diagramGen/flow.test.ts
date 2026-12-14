@@ -6,14 +6,16 @@
 import { describe, expect, it } from 'vitest';
 import { compileSpec } from './compile';
 import { describeDiagram } from './describe';
-import { checkFlow, flowLetters } from './flow';
+import { checkFlow, flowLetters, labelsBesideOwnShaft } from './flow';
 import { evaluateSpec } from './run';
 import { DIAGRAM_SPEC_SCHEMA, emptySpec, parseSpec } from './schema';
 import { systemPrompt } from './prompt';
 import type { DiagramSpec, SpecFlow, SpecText } from './types';
 import { serializeWorksheet } from '@/model/migrations';
 import { createDiagramBlock, createMcqQuestion, createWorksheet } from '@/model/factories';
-import { flowChartLayout } from '@/render/diagram';
+import { distToFlowArrow, flowChartLayout } from '@/render/diagram';
+import type { Diagram } from '@/model/diagram';
+import { k0873AsDrawn, X_ARROW, Y_ARROW } from '@/test/k0873Fixture';
 import { dse2021q23 } from '@/test/flowFixtures';
 import { plain } from '@/model/text';
 
@@ -152,6 +154,59 @@ describe('kind "flow" compiles to the editor’s flow chart', () => {
     expect(Math.hypot(first.x1 - second.x2, first.y1 - second.y2)).toBeGreaterThan(5);
     const missing = evaluateSpec(stages(false), { sides: ['en'], key: 'C', mcq: question });
     expect(missing.issues.find((i) => i.code === 'label.missing')?.text).toContain('F');
+  });
+});
+
+describe('a pair’s one label sits beside its own arrow (k-0873)', () => {
+  /** Every arrow with one label in a side-by-side pair: drawn nearer its own shaft than any other of the pair. */
+  const besideOwn = (diagram: Diagram) => {
+    const layout = flowChartLayout(diagram, diagram.flow!, 'en');
+    const key = (a: { from?: string; to?: string }) => [a.from, a.to].sort().join('|');
+    const named = layout.arrows.filter((seg) => !seg.points && (seg.label ? 1 : 0) + (seg.labelBelow ? 1 : 0) === 1);
+    const pairs = named.filter((seg) => layout.arrows.some((o) => o !== seg && !o.points && key(o.arrow) === key(seg.arrow)));
+    return pairs.map((seg) => {
+      const placed = (seg.label ?? seg.labelBelow)!;
+      const at = { x: placed.x, y: placed.y - 4 };
+      const others = layout.arrows.filter((o) => o !== seg && !o.points && key(o.arrow) === key(seg.arrow));
+      return { text: plain(seg.arrow.label?.en ?? seg.arrow.labelBelow?.en ?? []), ok: others.every((o) => distToFlowArrow(at, o) > distToFlowArrow(at, seg)) };
+    });
+  };
+
+  it('the teacher’s chart as the AI drew it: X and Y move under their own arrows, as the teacher did by hand', () => {
+    const drawn = k0873AsDrawn();
+    expect(besideOwn(drawn).map((r) => r.ok)).toEqual([false, false]);
+    const fixed = labelsBesideOwnShaft(drawn);
+    const of = (id: string) => fixed.flow!.arrows.find((a) => a.id === id)!;
+    expect([of(X_ARROW).label, plain(of(X_ARROW).labelBelow!.en)]).toEqual([undefined, 'X']);
+    expect([of(Y_ARROW).label, plain(of(Y_ARROW).labelBelow!.en)]).toEqual([undefined, 'Y']);
+    expect(besideOwn(fixed)).toEqual([{ text: 'X', ok: true }, { text: 'Y', ok: true }]);
+    // Already beside its arrow: nothing to move, the same object back.
+    expect(labelsBesideOwnShaft(fixed)).toBe(fixed);
+  });
+
+  it('whatever ids the compiler makes, every lettered arrow of the stage triangle names its own shaft', () => {
+    // Which shaft of a pair is on top follows how the new box ids sort: run it enough times
+    // to see both orders (2⁻²⁰ that one never shows).
+    for (let run = 0; run < 20; run += 1) {
+      const { diagram } = compileSpec(stages());
+      const placed = besideOwn(diagram!);
+      expect(placed.map((r) => r.text).sort()).toEqual(['E', 'F']);
+      expect(placed.every((r) => r.ok), JSON.stringify(placed)).toBe(true);
+    }
+  });
+
+  it('leaves alone an arrow with both slots filled, a lone arrow and a routed loop', () => {
+    const both = flowSpec({
+      layout: 'grid',
+      nodes: [node('a', 'A', 'A', 0, 0), node('b', 'B', 'B', 1, 0)],
+      arrows: [{ ...arrow('a', 'b', t('$200')), labelBelow: t('raw materials', '原料') }, arrow('b', 'a')],
+    });
+    const compiled = compileSpec(both).diagram!;
+    expect(labelsBesideOwnShaft(compiled)).toBe(compiled);
+    const { diagram: loops } = compileSpec(circular());
+    expect(labelsBesideOwnShaft(loops!)).toBe(loops);
+    const { diagram: chain } = compileSpec(chain2021());
+    expect(labelsBesideOwnShaft(chain!)).toBe(chain);
   });
 });
 

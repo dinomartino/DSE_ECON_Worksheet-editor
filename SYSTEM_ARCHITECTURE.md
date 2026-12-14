@@ -1180,6 +1180,11 @@ Renderer rules:
 - **Every side is cut at its own hard breaks** (`richLines`, fed by `pickSides` — the
   one funnel from `BiText` to drawn lines). Run-aware, so `vertAlign` survives a break.
   `titleRoom` counts lines and `estimateWidth` takes the widest.
+- **A one-language paper draws the other side when a label's own side is empty**
+  (`pickSides`). So an editor showing one side opens on the words drawn
+  (`model/diagramText.ts:shownSide`), and emptying that side removes the label, both
+  sides (`editShownSide`: the two canvas text editors and every `fallsBack`
+  `BiTextField`). Emptying one side used to leave the other drawing in its place (k-0873).
 - **A point's label defaults to `right`** (intersections).
 - **Every piece of diagram text is 10pt** (13⅓px — SVG lays out in CSS px, exports at
   96dpi). The title keeps its underline.

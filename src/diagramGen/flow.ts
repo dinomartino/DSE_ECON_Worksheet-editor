@@ -1,5 +1,7 @@
 import type { Diagram, FlowArrow, FlowChart, FlowNode } from '@/model/diagram';
 import { newId } from '@/model/factories';
+import { isBiTextEmpty } from '@/model/text';
+import { distToFlowArrow, flowChartLayout } from '@/render/diagram';
 import type { Side } from '@/model/textSlots';
 import type { Compiled } from './compile';
 import { phrase, plainOf } from './text';
@@ -107,7 +109,48 @@ export function compileFlow(spec: DiagramSpec): Compiled {
     ...(title ? { title } : {}),
     flow,
   };
-  return { diagram, issues, ...empty };
+  return { diagram: labelsBesideOwnShaft(diagram), issues, ...empty };
+}
+
+/**
+ * A paired arrow's one label goes beside its own shaft (k-0873).
+ *
+ * Two straight arrows joining the same boxes run side by side, and their words sit outside
+ * the whole pair (`render/diagram.ts:flowLayout`): `label` beyond one shaft, `labelBelow`
+ * beyond the other. Which shaft is the upper one follows how the boxes' ids sort, and those
+ * ids are made above, so the model cannot know which slot names its own arrow: "X" over a
+ * pair named the return flow about half the time, which reverses the question (a teacher
+ * moved X and Y under their arrows by hand). Laid out once, a label drawn nearer another
+ * shaft of its pair than its own moves to the other slot. An arrow with both slots filled
+ * keeps them: it names its arrow from both sides.
+ */
+export function labelsBesideOwnShaft(diagram: Diagram): Diagram {
+  const flow = diagram.flow;
+  if (!flow) return diagram;
+  const layout = flowChartLayout(diagram, flow, 'en');
+  const pairKey = (a: FlowArrow) => (a.from && a.to ? [a.from, a.to].sort().join('\u0000') : undefined);
+  let moved = false;
+  const arrows = flow.arrows.map((arrow) => {
+    const above = !isBiTextEmpty(arrow.label);
+    const below = !isBiTextEmpty(arrow.labelBelow);
+    if (above === below) return arrow;
+    const own = layout.arrows.find((seg) => seg.arrow.id === arrow.id);
+    const placed = own && (above ? own.label : own.labelBelow);
+    // A routed loop has its own lanes and points; only straight pairs sit side by side.
+    if (!own || !placed || own.points) return arrow;
+    const partners = layout.arrows.filter(
+      (seg) => seg !== own && !seg.points && pairKey(seg.arrow) !== undefined && pairKey(seg.arrow) === pairKey(arrow),
+    );
+    if (partners.length === 0) return arrow;
+    // Roughly the middle of the label's first line (the layout gives its baseline).
+    const at = { x: placed.x, y: placed.y - 4 };
+    const mine = distToFlowArrow(at, own);
+    if (partners.every((seg) => distToFlowArrow(at, seg) >= mine)) return arrow;
+    moved = true;
+    const { label, labelBelow, ...rest } = arrow;
+    return { ...rest, ...(labelBelow ? { label: labelBelow } : {}), ...(label ? { labelBelow: label } : {}) };
+  });
+  return moved ? { ...diagram, flow: { ...flow, arrows } } : diagram;
 }
 
 /** Every word the chart prints, each label as one string per side. */
