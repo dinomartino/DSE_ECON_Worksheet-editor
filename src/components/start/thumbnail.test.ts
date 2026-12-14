@@ -3,6 +3,7 @@ import { createCoverPage } from '@/model/cover';
 import { createDiagramBlock, createParagraphBlock, createWorksheet } from '@/model/factories';
 import { createPageBreakElement } from '@/model/flow';
 import { bi } from '@/model/text';
+import { WATERMARK_FIRST_PAGE } from '@/model/watermark';
 import type { Worksheet } from '@/model/types';
 import { buildAcceptanceWorksheet, withFlow } from '@/test/fixtures';
 import {
@@ -15,6 +16,59 @@ import {
 } from './thumbnail';
 
 beforeEach(() => clearThumbnailCache());
+
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const markOf = (extra: Record<string, unknown> = {}) => ({
+  src: PIXEL,
+  widthPx: 1,
+  heightPx: 1,
+  on: true,
+  opacity: 0.3,
+  fit: 'margins' as const,
+  ...extra,
+});
+
+describe('thumbnailHtml watermark (k-0886)', () => {
+  it('draws the paper\'s watermark behind page 1, at its opacity', async () => {
+    const worksheet = { ...buildAcceptanceWorksheet(), watermark: markOf() };
+    const html = await thumbnailHtml(worksheet);
+    expect(html).toContain('data-watermark');
+    expect(html).toContain(PIXEL);
+    expect(html).toContain('opacity:0.3');
+  });
+
+  it('draws none for a paper without one, or one that is off', async () => {
+    const plain = await thumbnailHtml(buildAcceptanceWorksheet());
+    expect(plain).not.toContain('data-watermark');
+    const off = await thumbnailHtml({ ...buildAcceptanceWorksheet(), watermark: markOf({ on: false }) });
+    expect(off).not.toContain('data-watermark');
+  });
+
+  it('draws none for a watermark that cannot be drawn', async () => {
+    const html = await thumbnailHtml({
+      ...buildAcceptanceWorksheet(),
+      watermark: markOf({ src: 'https://example.com/x.png' }),
+    });
+    expect(html).not.toContain('data-watermark');
+  });
+
+  it('follows the page\'s own choice for page 1', async () => {
+    const worksheet = buildAcceptanceWorksheet();
+    const hidden = { ...worksheet, watermark: markOf({ pages: { [WATERMARK_FIRST_PAGE]: false } }) };
+    expect(await thumbnailHtml(hidden)).not.toContain('data-watermark');
+    const shown = { ...worksheet, watermark: markOf({ on: false, pages: { [WATERMARK_FIRST_PAGE]: true } }) };
+    expect(await thumbnailHtml(shown)).toContain('data-watermark');
+  });
+
+  it('follows the cover\'s choice when page 1 is the cover', async () => {
+    const worksheet = { ...buildAcceptanceWorksheet(), cover: createCoverPage({ paperStyle: 'mcq', now: new Date('2026-01-01') }) };
+    expect(await thumbnailHtml({ ...worksheet, watermark: markOf() })).toContain('data-watermark');
+    expect(await thumbnailHtml({ ...worksheet, watermark: markOf({ cover: false }) })).not.toContain(
+      'data-watermark',
+    );
+  });
+});
 
 describe('thumbnailHtml', () => {
   it('prints the first question of the acceptance worksheet', async () => {

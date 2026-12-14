@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiError, type AiClient } from '@/ai/types';
-import { createParagraphBlock, createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { createMcqQuestion, createParagraphBlock, createStructuredQuestion, createTableBlock, createWorksheet } from '@/model/factories';
+import { plain } from '@/model/text';
 import { loadGlossary } from '@/glossary/load';
 import { collectTexts, countUntranslated, mapWorksheetTexts } from '@/model/textWalk';
 import type { TextPath } from '@/model/textSlots';
-import type { OutputMode, RichText, Worksheet } from '@/model/types';
+import type { McqQuestion, OutputMode, RichText, Worksheet } from '@/model/types';
 import { writeSecret } from '@/platform/secrets';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -330,6 +331,62 @@ describe('rowNotes', () => {
     expect(needsLook(result({}))).toBe(false);
     expect(needsLook(result({ status: 'flagged' }))).toBe(true);
     expect(needsLook(result({ defaultAccepted: false }))).toBe(true);
+  });
+});
+
+describe('Lines with no words to translate are copied, not left blank (u-0xkl)', () => {
+  const t = (en: string, zh = ''): { en: RichText; zh: RichText } => ({ en: en ? [{ text: en }] : [], zh: zh ? [{ text: zh }] : [] });
+  const EN_EDITION: OutputMode = { language: 'en', version: 'student' };
+
+  /** An MC question: stem, options "$5" / "" (empty) / words / "12.5%", and a table whose
+   *  number-only cells sit beside a header with words and a cell the teacher already wrote. */
+  function mcWithTable(): Worksheet {
+    const q = createMcqQuestion();
+    const table = createTableBlock(2, 2);
+    const cells = [t('Price ($)'), t('Quantity'), t('14 000'), t('$85', '老師的')];
+    table.rows.forEach((row, r) => row.cells.forEach((cell, c) => { cell.text = cells[r * 2 + c]; }));
+    const options = [t('$5'), t(''), t('The price rises.'), t('12.5%')].map((text, i) => ({ ...q.options[i], text }));
+    return { ...createWorksheet(), questions: [{ ...q, blocks: [{ ...createParagraphBlock(), text: t('The price is $5 per unit.') }, table], options }] };
+  }
+  const zhOf = (path: string) => collectTexts(store().worksheet).find((s) => s.path === path)!.text.zh;
+  const pathOf = (en: string) => collectTexts(store().worksheet).find((s) => plain(s.text.en) === en)!.path;
+  const sent = (client: ReturnType<typeof scriptedClient>) => client.requests.flatMap((req) => payloadOf(req).groups.flatMap((g) => g.items.map((i) => i.text)));
+
+  for (const scope of ['paper', 'question'] as const) {
+    it(`Translate ${scope === 'paper' ? 'paper' : 'this question'} copies "$5", "14 000" and "12.5%" as-is; empty stays empty; the teacher's 中文 is kept`, async () => {
+      load(mcWithTable());
+      const client = scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, `中文${i.text.replace(/[A-Za-z .()]/g, '')}`]))]);
+      const q = store().worksheet.questions[0].id;
+      const where = scope === 'paper' ? ctx(EN_EDITION) : ctx(EN_EDITION, { kind: 'questions', ids: [q] });
+      const outcome = await translateVerb('zh', false, depsWith(client)).run(where, io());
+      if (outcome.kind !== 'inserted') throw new Error(outcome.kind);
+      // Only lines with words reach the model.
+      expect(sent(client).sort()).toEqual(['Price ($)', 'Quantity', 'The price is $5 per unit.', 'The price rises.'].sort());
+      expect(zhOf(pathOf('$5'))).toEqual([{ text: '$5' }]);
+      expect(zhOf(pathOf('14 000'))).toEqual([{ text: '14 000' }]);
+      expect(zhOf(pathOf('12.5%'))).toEqual([{ text: '12.5%' }]);
+      expect(zhOf(pathOf('$85'))).toEqual([{ text: '老師的' }]);
+      const options = store().worksheet.questions[0].type === 'mcq' ? (store().worksheet.questions[0] as McqQuestion).options : [];
+      expect(options[1].text).toEqual({ en: [], zh: [] });
+    });
+  }
+
+  it('the bilingual edition still copies nothing: it stacks both sides and would print "$5" twice', async () => {
+    load(mcWithTable());
+    const client = scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, `中文${i.text.replace(/[A-Za-z .()]/g, '')}`]))]);
+    const outcome = await translateVerb('zh', false, depsWith(client)).run(ctx(BILINGUAL), io());
+    if (outcome.kind !== 'inserted') throw new Error(outcome.kind);
+    expect(zhOf(pathOf('$5'))).toEqual([]);
+    expect(zhOf(pathOf('14 000'))).toEqual([]);
+  });
+
+  it('Re-translate never copies a number over 中文 the teacher wrote', async () => {
+    load(mcWithTable());
+    const client = scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, `中文${i.text.replace(/[A-Za-z .()]/g, '')}`]))]);
+    const q = store().worksheet.questions[0].id;
+    const outcome = await translateVerb('zh', true, depsWith(client)).run(ctx(EN_EDITION, { kind: 'questions', ids: [q] }), io());
+    if (outcome.kind !== 'inserted' && outcome.kind !== 'nothing') throw new Error(outcome.kind);
+    expect(zhOf(pathOf('$85'))).toEqual([{ text: '老師的' }]);
   });
 });
 

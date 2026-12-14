@@ -29,13 +29,13 @@ describe('own-key AI switch (k-0597, k-0666)', () => {
     expect(await real({ NEXT_PUBLIC_BUILD_BRANCH: 'k0666-own-key-channel' })).toBe(true);
   });
 
-  it('is off in a release build', async () => {
-    expect(await real({ NEXT_PUBLIC_RELEASE_BUILD: '1' })).toBe(false);
-    expect(await real({ NEXT_PUBLIC_RELEASE_BUILD: '1', NEXT_PUBLIC_BUILD_BRANCH: 'develop' })).toBe(false);
+  it('is on in a release build', async () => {
+    expect(await real({ NEXT_PUBLIC_RELEASE_BUILD: '1' })).toBe(true);
+    expect(await real({ NEXT_PUBLIC_RELEASE_BUILD: '1', NEXT_PUBLIC_BUILD_BRANCH: 'develop' })).toBe(true);
   });
 
-  it('is off in a plain build made from main', async () => {
-    expect(await real({ NEXT_PUBLIC_BUILD_BRANCH: 'main' })).toBe(false);
+  it('is on in a plain build made from main', async () => {
+    expect(await real({ NEXT_PUBLIC_BUILD_BRANCH: 'main' })).toBe(true);
   });
 
   describe('with the switch off', () => {

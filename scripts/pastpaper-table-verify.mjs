@@ -3,11 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 /**
  * Past paper tables sized to their words (user u-zhww), walked in a real browser against the
- * built-in bank: the cards (desktop and phone width), the question inserted in a paper, the
+ * built-in bank: the cards (MacBook 1512×950 and a narrow 1024×700 window), the question inserted in a paper, the
  * Width buttons on the table bar, My bank's copy and the `.docx` the Export dialog writes.
  *
- *   node scripts/pastpaper-table-verify.mjs <out-dir> [--port=3000] [--label=after] [--phone]
+ *   node scripts/pastpaper-table-verify.mjs <out-dir> [--port=3000] [--label=after] [--narrow]
  *
+ * The editor / Word / My bank part runs at the 1512 size only.
  * Prints each table's width as a share of its paper; run once on the old build as `before`.
  */
 
@@ -15,9 +16,9 @@ const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? '/tmp/pastpaper-table-verify';
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 const label = args.find((a) => a.startsWith('--label='))?.slice(8) ?? 'after';
-const phone = args.includes('--phone');
+const narrow = args.includes('--narrow');
 mkdirSync(OUT, { recursive: true });
-const tag = `${label}-${phone ? 'phone' : 'desktop'}`;
+const tag = `${label}-${narrow ? 'narrow' : 'desktop'}`;
 
 let failures = 0;
 const check = (ok, what, detail = '') => {
@@ -28,8 +29,8 @@ const check = (ok, what, detail = '') => {
 const SAMPLES = ['DSE2025/P1/Q34', 'DSE2024/P1/Q23', 'CE2010/P2/Q47', 'CE1993/P2/Q39', 'DSE2021/P1/Q16'];
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage(
-  phone
-    ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+  narrow
+    ? { viewport: { width: 1024, height: 700 }, deviceScaleFactor: 2 }
     : { viewport: { width: 1512, height: 950 }, deviceScaleFactor: 2, acceptDownloads: true },
 );
 page.on('pageerror', (e) => console.log('PAGE ERR:', e.message));
@@ -76,7 +77,7 @@ if (label === 'after') {
   check(shares['DSE2025/P1/Q34'][0] < 0.8, 'DSE2025 P1 Q34: the balance sheet sized to its words', String(shares['DSE2025/P1/Q34']));
 }
 
-if (!phone) {
+if (!narrow) {
   // Into a new Paper 1 and My bank; the editor's table bar; the Word file.
   for (const source of ['DSE2025/P1/Q34', 'DSE2024/P1/Q23']) {
     const card = await findCard(source);

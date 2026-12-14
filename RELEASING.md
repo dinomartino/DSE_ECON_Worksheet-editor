@@ -81,6 +81,8 @@ that version has no section or **Unreleased** still has entries.
 
 ```bash
 npm run typecheck && npm run test:full   # the full lane (isolated, every table whole) is the release gate
+npm run build                            # the web build, with its bundle check
+node scripts/release-leak-check.mjs --build --browser   # the release-flag build: the cloud code in, the AI showing (below)
 npm version patch                    # or: minor | major
 git push --follow-tags origin HEAD:main
 ```
@@ -97,26 +99,65 @@ gh release edit vX.Y.Z --draft=false --latest --notes-file /tmp/notes.md
 "Release" means the whole sequence including this step; a release instruction is
 already the sign-off on the version.
 
-**What a release hides.** (A plain build made from `main` hides the own-key ✦ AI too: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, read as `buildChannel.ts:MAIN_BUILD`, k-0666.) The rules-only checks stay (k-0693): the toolbar's door reads **Check** and lists only `assist/paused.ts:RELEASE_VERBS` (the EDB term check), and the import review keeps Check import without its ✦ AI row. The Release workflow builds with `NEXT_PUBLIC_RELEASE_BUILD=1`
-(`src/platform/buildChannel.ts`), and nothing else sets it: a feature that is built and on
-`develop` but not shipped hides itself in that build and shows in every other one (`npm run
-dev`, CI, a desktop preview). Today that is the Question studio (k-0499): the release has no
-Library row for it, and its CHANGELOG line is held back (`docs/design/question-studio.md` §
-The trial switch). Nothing to flip at release time; to ship the studio, follow that section
-before tagging.
+**What a release hides.** Since 1.0.0 (k-0859) the AI ships in every build: the own-key ✦ AI
+(`platform/ownKeyAi.ts:OWN_KEY_AI_ENABLED`), Recreate / Make diagrams / Draw from the answer
+(`diagramRecreate/available.ts:RECREATE_AVAILABLE`), the Question studio
+(`questionStudio/trial.ts:studioDefaultOn`) and Your AI app (`mcp/flag.ts:MCP_ENABLED`) are `true`, and with
+them Settings → AI (the DSEcon Mentor sign-in and credits, your own key), which a release did not have before.
+Encrypted cloud ships too, on Mac and Windows (k-0885; u-538g, u-khnd, u-6oh4): `encryptedCloud/flag.ts`
+and the Rust `vault_app.rs:VAULT_ENABLED` are `true` in every build, and it needs Mentor Production's vault
+(`ENCRYPTED_CLOUD` flag, `VAULT_SEAL_KEY`, `VAULT_PEPPER`, CORS on the production R2 bucket).
+What still hides itself is built and on `develop` but not shipped, and only the Release workflow's
+`NEXT_PUBLIC_RELEASE_BUILD=1` (`src/platform/buildChannel.ts:RELEASE_BUILD`) or a plain build made from `main`
+(`MAIN_BUILD`: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, k-0666) turns it off:
+
+- **The studio's review tools and Export for review** (`components/studio/review/available.ts`) and
+  **Export for troubleshooting** (`devReport/available.ts`): develop builds on the desktop only.
+- **The Question studio trial kit** and its Trial label (`questionStudio/trial.ts:trialKitAvailable`): the
+  maker's tool, never in front of teachers.
+- **Three verbs stay paused in every build** (`assist/paused.ts:PAUSED_VERBS`: Write answers, Create from
+  source, Check quality) until their AI is good enough; remove an id to bring one back.
+
+To hide the AI again, set the four constants back to `!RELEASE_BUILD && !MAIN_BUILD` (the tests that pin
+them are named in `docs/STATUS.md`).
+
+**The leak check** (`scripts/release-leak-check.mjs`). A release is checked on the build teachers get, not on
+`develop`'s: `--build` builds with the Release workflow's flags (`NEXT_PUBLIC_RELEASE_BUILD=1`, no
+`NEXT_PUBLIC_MENTOR_ORIGIN`), and the check fails if any Encrypted cloud *code* (its error codes and server
+paths) is missing from `out/`: the cloud ships (k-0885), so a build that dropped it is wrong. It looks for code, not words: every catalogue, the cloud's
+and the trial kit's included, stays in every bundle, and a runtime switch hides the screens. So `--browser`
+opens the built app in Chrome with every outside request refused and looks at what a teacher sees: the
+Library lists the Question studio, Settings → AI offers the sign-in, no Settings tab says trial kit or
+Development tools, and a worksheet's toolbar has the AI door. `--expect-leaks` is the check's own proof: run on
+a plain `npm run build` it must *find* the develop-only screens, or the check cannot see them. Exit 0 = clean.
 
 ### Beta
 
 ```bash
-npm version prerelease --preid beta  # → v1.3.0-beta.1
+npm version 1.3.0-beta.1             # the first beta of a version: name it → v1.3.0-beta.1
+npm version prerelease --preid beta  # the next one: 1.3.0-beta.1 → 1.3.0-beta.2
 git push --follow-tags origin HEAD:main
 ```
+
+**Name the first beta; do not ask npm to work it out.** From a stable version, `npm version
+prerelease --preid beta` bumps the patch first (0.11.2 → `0.11.3-beta.0`), never `1.0.0-beta.1`. Run
+the same gate as a release (typecheck, `test:full`, the build, the leak check) on the commit you tag.
 
 A hyphenated tag is published as a *prerelease*. The updater endpoint is
 `releases/latest/download/latest.json`, and GitHub's `latest` **excludes prereleases** —
 so a `-beta.N` build never reaches anyone on a stable install. Beta testers download and
 install the `.dmg`/`.exe` from the prerelease page by hand. Ship it for real by cutting a
 normal version afterwards.
+
+- **Leave `## Unreleased` open.** Close the changelog once, at the real release. A closed beta section
+  sits under a version heading that nobody edits afterwards, so the final version's notes would hold only
+  what came after the beta. An installed beta finds no section for its version and shows no What's new.
+- **Publish the draft as a prerelease, never as latest:** `gh release edit vX.Y.Z-beta.N --draft=false
+  --prerelease --latest=false`. (A draft is visible to people with write access only.)
+- **Merge `main` back into `develop` after a beta too.** The real release fast-forwards `main` to
+  `develop` (`git merge --ff-only`), which fails while `main` holds a version commit `develop` lacks.
+- A beta installs over a stable *Econ Studio* (same app, same saved worksheets); the updater never steps
+  down, so going back means installing the older `.dmg` by hand.
 
 ## Checking the draft
 
@@ -126,6 +167,8 @@ Assets that must be there before you publish:
 - `Econ.Studio_aarch64.app.tar.gz` and `Econ.Studio_x64.app.tar.gz`, each with its `.sig`
 - `Econ.Studio_<version>_x64-setup.exe` + `.sig`
 - `latest.json`
+- `SHA256SUMS-macos-latest-aarch64-apple-darwin.txt`, `…-x86_64-apple-darwin.txt` and
+  `SHA256SUMS-windows-latest.txt` (from the first release after k-0858)
 
 GitHub turns the space in `Econ Studio` into a dot. Up to 0.5.0 the product was
 `Econ Worksheet`; the Windows installer removes that copy on update
@@ -162,6 +205,28 @@ apps will not update. Fix the secrets and re-run the workflow rather than publis
 
 Open the `.dmg` on a Mac you have never built on: it should launch with no Gatekeeper
 warning. That is the notarisation working.
+
+### Checking a download (build attestations)
+
+Each job also asks GitHub for a **build attestation** of its installers (`actions/attest-build-provenance`,
+k-0858, Encrypted cloud PLAN § 8 phase 5): a signed record that the file was built by
+`.github/workflows/release.yml` from the tag's commit of this public repository. Anyone can check a
+download, with no account of ours:
+
+```sh
+gh attestation verify Econ.Studio_1.0.0_aarch64.dmg -R dinomartino/DSE_ECON_Worksheet-editor
+```
+
+It exits 0 when the attestation checks out. In a terminal it prints the workflow and the commit; in a
+script it prints nothing, so add `--format json` to see them (1.0.0-beta.1 showed `release.yml` at the
+tag and its commit for all five installers). The `SHA256SUMS-*.txt` assets list the same files'
+SHA-256 for anyone without `gh` (`shasum -a 256 <file>` on a Mac, `Get-FileHash <file>` on
+Windows); the names inside them are the build's own (`Econ Studio_<version>_aarch64.dmg`,
+`Econ Studio.app.tar.gz` for both Macs), not the dotted asset names, so compare the hash, not the
+name. Both steps are `continue-on-error`: a release is never held back by them, so check that
+the attestations exist (`gh attestation verify` on one `.dmg` and the `.exe`) before publishing,
+and re-run the job if one is missing. A macOS `.dmg` is checked as GitHub uploaded it; the
+`.app` inside is notarised separately by Apple.
 
 ## First install, for teachers
 

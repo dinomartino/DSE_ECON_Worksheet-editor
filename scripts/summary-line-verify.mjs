@@ -5,12 +5,12 @@ import { startBankServer } from './studio-verify-kit.mjs';
 
 /**
  * The ⚙ options summary in the ✦ Write (擬題) composer (u-nrvk, after k-0819): shown in full on a
- * wide window (Mac sidebar, iPad), wrapping if it must (a 中文 word never split); shortened with "…" on one
- * line only on a narrow window (phone, narrow Split View). A width rule (Tailwind `sm`, a media
+ * wide window (Mac sidebar, laptop), wrapping if it must (a 中文 word never split); shortened with "…" on one
+ * line only below 640 px (not reachable on a desktop window, so not checked here). A width rule (Tailwind `sm`, a media
  * query), never a device check. "Use my notes" is offered so the row is at its fullest.
  *
  * The panel is 399 px wide at every window size, so the rule is the window's: "…" below 640 px.
- * Mac 1440, iPad landscape 1180, iPad portrait 820, iPhone 393, each in English and 中文.
+ * Mac 1440, small laptop 1366, narrow desktop window 1024, each in English and 中文.
  *
  *   npx next dev -p 3841
  *   node scripts/summary-line-verify.mjs [--url=http://localhost:3841] [--out=/home/workspace/Outbox/u-nrvk/shots] [--bank-port=8841]
@@ -80,15 +80,14 @@ const credits = {
 
 /** `full`: the summary must show whole (wide panel); else it must stay one line with "…" when it doesn't fit. */
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, full: true },
-  ipadLandscape: { viewport: { width: 1180, height: 820 }, touch: true, full: true },
-  ipadPortrait: { viewport: { width: 820, height: 1180 }, touch: true, full: true },
-  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, full: false },
+  mac: { viewport: { width: 1440, height: 900 }, full: true },
+  laptop: { viewport: { width: 1366, height: 768 }, full: true },
+  narrow: { viewport: { width: 1024, height: 700 }, full: true },
 };
 const LANGS = ['en', 'zh-HK'];
 
 async function open(browser, device, ui) {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, paper, ui, token, bank]) => {
@@ -128,10 +127,9 @@ async function open(browser, device, ui) {
   return { context, page, errors, leaks };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 const fmt = (b) => (b ? `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}×${Math.round(b.height)}` : 'none');
@@ -140,11 +138,7 @@ async function run(browser, name, ui) {
   const device = DEVICES[name];
   const L = `[${name} ${ui === 'en' ? 'EN' : '中'} ${device.viewport.width}]`;
   const { context, page, errors, leaks } = await open(browser, device, ui);
-  if (device.mobile) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(500);
-  }
-  await press(page.locator('[data-sidebar-tab="write"]').first(), device.touch);
+  await press(page.locator('[data-sidebar-tab="write"]').first());
   const panel = page.locator('[data-write-panel]');
   await panel.waitFor();
   await page.waitForTimeout(800);

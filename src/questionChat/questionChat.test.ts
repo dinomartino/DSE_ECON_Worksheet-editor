@@ -127,6 +127,43 @@ describe('Draft', () => {
     expect(client.requests[0].system).toContain('one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape');
   });
 
+  describe('LQ size (u-28of)', () => {
+    const short = {
+      stem: { en: 'The government sets a maximum rent. Explain one effect on the quantity of flats rented.', zh: '' },
+      statements: [],
+      options: [],
+      answer: 0,
+      explanation: { en: '', zh: '' },
+      parts: [{ stem: { en: 'Explain one effect.', zh: '' }, marks: 3, answer: { en: 'Shortage.', zh: '' }, points: [{ text: { en: 'Shortage', zh: '' }, marks: 3 }] }],
+      summary: { en: 'Short.', zh: '短題。' },
+    };
+    const paper2 = { paper: 'HKDSE Economics Paper 2', marks: { min: 8, max: 12 } };
+
+    it('a picked LQ of 2–3 marks sets the size when ⚙ is Any: the brief says "2–3" and one part, the paper\'s usual 8–12 is not sent, and a 3-mark draft is not flagged', async () => {
+      const q = createStructuredQuestion();
+      const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+      const { client, deps: d } = deps([JSON.stringify(short)]);
+      const references = [{ label: 'My mock · Q2', kind: 'lq' as const, marks: 2, parts: 1, text: { en: 'A tax on rice. Explain one effect. Marking scheme: …' } }];
+      const brief = { level: 'same' as const, form: 'any' as const, references, size: { marks: { min: 2, max: 3 }, parts: { min: 1, max: 1 } } };
+      await draftOnce(cq, ask(''), { ...paper2, brief }, d, new AbortController().signal);
+      const sent = payload(client);
+      expect(sent.marks).toBeUndefined();
+      expect(sent.brief).toMatchObject({ marks: '2–3', parts: 1 });
+      expect(sent.brief.references[0]).toMatchObject({ kind: 'lq', marks: 2, parts: 1 });
+      expect(client.requests[0].system).toContain('Either may be a range such as "2–3": the size of the long questions the teacher picked');
+    });
+
+    it('typed words still win: the paper\'s usual range is sent only as a guide, and the rules say a short task needs fewer marks and parts', async () => {
+      const q = createStructuredQuestion();
+      const cq = readChatQuestion(paperOf(q), q.id, 'en')!;
+      const { client, deps: d } = deps([JSON.stringify(short)]);
+      await draftOnce(cq, ask('rent control, one part, 3 marks'), paper2, d, new AbortController().signal);
+      expect(payload(client)).toMatchObject({ marks: '8–12', message: 'rent control, one part, 3 marks' });
+      expect(client.requests[0].system).toContain('a guide only: a short task needs fewer marks and parts');
+      expect(client.requests[0].system).toContain('Follow the teacher when they ask for other marks or another number of parts');
+    });
+  });
+
   it('asks again when a draft fails a hard check, and gives up after the second', async () => {
     const q = createMcqQuestion();
     const cq = readChatQuestion(paperOf(q), q.id, 'en')!;

@@ -35,21 +35,21 @@ describe('Settings → Storage location', () => {
     await import('./index');
     expect(settingsSections({ desktop: false }).map((s) => s.id)).not.toContain('storage');
     const desktop = settingsSections({ desktop: true });
-    // A develop build names it for the three choices (Encrypted cloud, k-0857); the release half is below.
+    // Named for the three choices (Encrypted cloud, k-0857); a release build too, below (k-0885).
     expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Storage', zh: '儲存位置' } });
     expect(typeof (await desktop.at(-1)!.load()).default).toBe('function');
   });
 
-  it('a release build keeps it Sync folder: Encrypted cloud is not in 1.0.0 (u-y26t)', async () => {
+  it('a release build names it Storage too: Encrypted cloud ships with 1.0.0 (k-0885, u-538g)', async () => {
     vi.stubEnv('NEXT_PUBLIC_RELEASE_BUILD', '1');
     vi.resetModules();
     try {
       const fresh = await import('@/settings/sections');
       await import('./index');
       const desktop = fresh.settingsSections({ desktop: true });
-      expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Sync folder', zh: '同步資料夾' } });
+      expect(desktop.at(-1)).toMatchObject({ id: 'storage', label: { en: 'Storage', zh: '儲存位置' } });
       const { ENCRYPTED_CLOUD_ENABLED } = await import('@/encryptedCloud/flag');
-      expect(ENCRYPTED_CLOUD_ENABLED).toBe(false);
+      expect(ENCRYPTED_CLOUD_ENABLED).toBe(true);
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

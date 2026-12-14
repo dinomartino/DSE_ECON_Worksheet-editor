@@ -61,7 +61,30 @@ pub fn run() {
       vault_app::vault_open_paper,
       vault_app::vault_accept_index,
       vault_app::vault_seal_next_index,
-      vault_app::vault_request_proof
+      vault_app::vault_request_proof,
+      vault_app::vault_code_unlock_proof,
+      vault_app::vault_unlock_by_code,
+      vault_app::vault_open_device_names,
+      vault_app::vault_adopt_records,
+      vault_app::vault_check_password,
+      vault_app::vault_reseal_records,
+      vault_app::vault_new_password_wrap,
+      vault_app::vault_adopt_password_wrap,
+      vault_app::vault_new_backup_code,
+      vault_app::vault_begin_rekey,
+      vault_app::vault_rekey_seal_paper,
+      vault_app::vault_rekey_device_names,
+      vault_app::vault_rekey_seal_index,
+      vault_app::vault_commit_rekey,
+      vault_app::vault_cancel_rekey,
+      vault_app::vault_pair_begin,
+      vault_app::vault_pair_reveal,
+      vault_app::vault_pair_check_code,
+      vault_app::vault_pair_finish,
+      vault_app::vault_pair_answer,
+      vault_app::vault_pair_open_reveal,
+      vault_app::vault_pair_approve,
+      vault_app::vault_pair_cancel
     ])
     .manage(close_guard::CloseGuard::default())
     .manage(library::LibraryState::default())

@@ -89,6 +89,36 @@ describe('runTranslation', () => {
     expect(outcome.results.get('t2')).toMatchObject({ status: 'ready', passes: 1 });
   });
 
+  it('sends "$" written as 元 to the repair pass; the kept "$" is what is written (u-0xkl)', async () => {
+    const plan = planOf([{ jobs: [{ key: 't1', source: 'Each pen costs $5.', kind: 'option' }] }]);
+    const client = scriptedClient([reply([['t1', '每支筆售5元。']]), reply([['t1', '每支筆售$5。']])]);
+    const result = (await run(plan, depsFor(client))).results.get('t1')!;
+    expect(client.requests).toHaveLength(2);
+    expect(payloadOf(client.requests[1]).groups[0].items[0].fix).toEqual([
+      'Keep “$” before the number, as HKDSE papers print it: $5 stays $5, never 元 or 港元.',
+    ]);
+    expect(result).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '每支筆售$5。' }] });
+  });
+
+  it('sends a "$" kept before 百萬元 to the repair pass with the paper\'s form (u-jnv1)', async () => {
+    const plan = planOf([{ jobs: [{ key: 't1', source: 'Nominal GDP is $400 million.' }] }]);
+    const client = scriptedClient([reply([['t1', '名義本地生產總值為$400百萬元。']]), reply([['t1', '名義本地生產總值為400百萬元。']])]);
+    const result = (await run(plan, depsFor(client))).results.get('t1')!;
+    expect(client.requests).toHaveLength(2);
+    expect(payloadOf(client.requests[1]).groups[0].items[0].fix).toEqual([
+      'Write an amount in millions or billions with no “$”, as HKDSE papers do: $400 百萬 → 400 百萬元 ($3 billion → 30 億元, $400 million → 400 百萬元).',
+    ]);
+    // The paper's space before 百萬元 is written even when the reply leaves it out (u-soxn).
+    expect(result).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '名義本地生產總值為400 百萬元。' }] });
+  });
+
+  it('a "$" still lost after the repair pass is written but flagged for a look', async () => {
+    const plan = planOf([{ jobs: [{ key: 't1', source: 'Each pen costs $5.' }] }]);
+    const client = scriptedClient([reply([['t1', '每支筆售5元。']]), reply([['t1', '每支筆售5元。']])]);
+    const result = (await run(plan, depsFor(client))).results.get('t1')!;
+    expect(result).toMatchObject({ status: 'flagged', issues: [{ code: 'money', severity: 'warn', message: '“$” not kept' }] });
+  });
+
   it('retries a lost blank once, then fails the row: never applied', async () => {
     const source = [{ text: 'Output falls by ' }, { text: ' '.repeat(12), underline: true }, { text: '.' }];
     const plan = planOf([{ jobs: [{ key: 't1', source }] }]);

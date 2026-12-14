@@ -503,19 +503,21 @@ u [data-tab] {
  * the class.
  *
  * `.paper-view [data-sheet-stack]` takes the same rules: a read-only page in a dialog (the
- * anonymised copy's preview, `AnonymisedCopyPreview.tsx`), printed as it will print.
+ * anonymised copy's preview, `AnonymisedCopyPreview.tsx`), printed as it will print. So does
+ * `[data-print-job] #print-root`: the sheets every PDF is printed from (`printJob.tsx`, k-0892)
+ * are Preview's, never the page being edited.
  *
  * Consequently a control added later needs `data-print-hide` exactly once and it is
  * correct in both — which is the same reason the print path uses a hide-everything
  * default rather than a blocklist.
  */
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-print-hide],
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) .paper-page-number,
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-screen-only] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-print-hide],
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) .paper-page-number,
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-screen-only] {
   display: none !important;
 }
 
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-print-only] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-print-only] {
   display: inline !important;
 }
 
@@ -528,41 +530,41 @@ u [data-tab] {
  * a double-click on the page was landing in the sidebar and selecting its text. The
  * root absorbs the gesture instead, which is what "the page is a picture" should mean.
  */
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) {
   cursor: default !important;
   user-select: none !important;
 }
 
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) * {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) * {
   cursor: default !important;
   user-select: none !important;
   pointer-events: none !important;
 }
 
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-question-id],
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [role="textbox"] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-question-id],
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [role="textbox"] {
   background: none !important;
   box-shadow: none !important;
   outline: none !important;
   text-decoration: none !important;
 }
 
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-question-id]::before {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-question-id]::before {
   display: none !important;
 }
 
 /* Dimming is region-focus chrome; on paper every region prints alike. */
-:is(.print-preview, .paper-view) .paper-region-idle {
+:is(.print-preview, .paper-view, [data-print-job]) .paper-region-idle {
   opacity: 1 !important;
   filter: none !important;
 }
 
-:is(.print-preview, .paper-view) .paper-region-wake {
+:is(.print-preview, .paper-view, [data-print-job]) .paper-region-wake {
   display: none !important;
 }
 
 /* An author's prompt is not the question. Keeps its box so nothing reflows. */
-:is(.print-preview #print-root, .paper-view [data-sheet-stack]) [data-empty-placeholder] {
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-empty-placeholder] {
   visibility: hidden !important;
 }
 
@@ -860,4 +862,21 @@ u [data-tab] {
 .rich-text-editable [data-fraction-chip]:focus-visible {
   outline: 1px dashed var(--color-hud-focus, #6b8afd);
   outline-offset: 1px;
+}
+
+/* A diagram with words missing in the paper's language draws twice on the page being edited
+   (k-0894, Preview.tsx `DiagramNodeView`): the editor's copy with faint "加入中文" placeholders
+   (`data-print-hide`, so print and Preview drop it) and the printed copy, shown only where the
+   page prints: print, Preview and a read-only paper view. Its own rule, not `data-print-only`,
+   which is `display: inline` for text and would collapse the picture's box. */
+[data-diagram-print] {
+  display: none;
+}
+:is(.print-preview #print-root, .paper-view [data-sheet-stack], [data-print-job] #print-root) [data-diagram-print] {
+  display: block !important;
+}
+@media print {
+  #print-root [data-diagram-print] {
+    display: block !important;
+  }
 }

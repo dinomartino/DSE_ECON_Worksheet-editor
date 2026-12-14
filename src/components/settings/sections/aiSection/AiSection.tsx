@@ -26,7 +26,7 @@ import { TrialKitBlock } from "./TrialKitBlock";
 
 /** The chat stores come with it: loaded when Settings → AI is shown, not with the app's settings. */
 const ChatHistoryBlock = lazy(() => import("./ChatHistoryBlock"));
-import { useStudioTrial } from "@/questionStudio/trial";
+import { trialKitAvailable, useStudioTrial } from "@/questionStudio/trial";
 import { AI_SECTION_MESSAGES } from "./messages";
 
 /**
@@ -167,7 +167,8 @@ export default function AiSection({
     getKey: (url) => void openExternal(url),
   };
 
-  const trialOn = useStudioTrial();
+  // The trial kit is the maker's tool (develop builds only): no "Development tools" row for a teacher.
+  const trialOn = useStudioTrial() && trialKitAvailable();
   return (
     <AiSectionView
       env={env}

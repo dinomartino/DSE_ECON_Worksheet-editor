@@ -1,5 +1,6 @@
 import type { BiDraft } from '@/generate/types';
 import { hasSide, questionText } from '@/lqDraft/exampleText';
+import { partsOf } from '@/lqDraft/size';
 import type { LqExample } from '@/lqDraft/types';
 import type { Side } from '@/model/textSlots';
 import type { SourceQuestion } from '@/questionStudio/types';
@@ -53,5 +54,11 @@ export function referenceOfSource(source: SourceQuestion, sides: readonly Side[]
 
 /** A real long question found for the key point (k-0797's finder): its words and its scheme. */
 export function referenceOfExample(example: LqExample, sides: readonly Side[]): ReferenceText {
-  return { label: example.label, kind: 'lq', text: inSides(sides, (side) => (hasSide(example.question, side) ? questionText(example.question, side) : '')) };
+  return {
+    label: example.label,
+    kind: 'lq',
+    ...(example.marks > 0 ? { marks: example.marks } : {}),
+    parts: partsOf(example),
+    text: inSides(sides, (side) => (hasSide(example.question, side) ? questionText(example.question, side) : '')),
+  };
 }

@@ -78,6 +78,9 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   settingsSummary: { en: (count: number, level: string, language: string) => `${count === 1 ? '1 question' : `${count} questions`} · ${level} · ${language}`, zh: (count: number, level: string, language: string) => `${count} 題 · ${level} · ${language}` },
   levelSameLong: { en: 'Same level', zh: '相同程度' },
   settingsNote: { en: 'None of this is required: you can also say it (“make 5, in Chinese”).', zh: '以上都不是必須的：你也可以直接說（「擬 5 題，用中文」）。' },
+  // A suggestion's cost beside its words (k-0876 step 2): "Reword ~7".
+  suggestionCost: { en: (credits: string) => `~${credits}`, zh: (credits: string) => `約 ${credits}` },
+  suggestionsLabel: { en: 'Suggestions', zh: '建議' },
   send: { en: 'Send', zh: '傳送' },
   stop: { en: 'Stop', zh: '停止' },
   likeThis: { en: (n: number) => `Write ${n} like this.`, zh: (n: number) => `仿照這題擬 ${n} 題。` },
@@ -101,6 +104,12 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   pickMenuTitle: { en: 'Write on another key point', zh: '改用另一個學習要點' },
   pickSearch: { en: 'Search key points…', zh: '搜尋學習要點…' },
   pickMenuNote: { en: 'Changing it rewrites nothing until you ask.', zh: '更改後不會自動重寫，除非你要求。' },
+  // k-0840: an LQ's pick is one of the Past paper bank's LQ topics.
+  stepTopic: { en: 'Topic', zh: '課題' },
+  sameAsDraftTopic: { en: 'the draft’s own topic', zh: '沿用草稿的課題' },
+  changeTopicTitle: { en: 'Choose another topic (never required)', zh: '選取另一個課題（不是必須的）' },
+  pickTopicMenuTitle: { en: 'Write on another topic', zh: '改用另一個課題' },
+  pickTopicSearch: { en: 'Search topics…', zh: '搜尋課題…' },
   stepRefsRun: { en: 'Finding real HKDSE questions to write like…', zh: '正在找真實 HKDSE 試題作參考…' },
   stepRefsDone: {
     en: (n: number, labels: string) => (n === 0 ? 'Writing from the key point alone' : `Chose ${n} real HKDSE question${n === 1 ? '' : 's'} to write like: ${labels}`),
@@ -157,6 +166,7 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   noteStopped: { en: 'Stopped. Nothing was kept from this request.', zh: '已停止。這次要求沒有保留任何內容。' },
   noteNoPick: { en: 'I couldn’t tell which key point this is. Say a little more, or choose one with Change.', zh: '我未能判斷這是哪個學習要點。請多說一點，或按「更改」選取。' },
   notePickChanged: { en: (name: string) => `Key point changed to ${name}.`, zh: (name: string) => `學習要點已改為 ${name}。` },
+  notePickChangedTopic: { en: (name: string) => `Topic changed to ${name}.`, zh: (name: string) => `課題已改為 ${name}。` },
   stepUnderstandRun: { en: 'Reading your message with the drafts…', zh: '正在對照草稿理解你的訊息…' },
   stepUnderstandDone: {
     en: (what: string) => what,
@@ -180,6 +190,7 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
     zh: '撰寫時參考了你在 DSEcon Mentor 上的教學筆記。筆記只留在 Mentor。',
   },
   askRewrite: { en: 'The drafts here were written on the old key point.', zh: '這裏的草稿是按原來的學習要點擬寫的。' },
+  askRewriteTopic: { en: 'The draft here was written on the old topic.', zh: '這裏的草稿是按原來的課題擬寫的。' },
   rewriteThem: { en: 'Rewrite them', zh: '重寫' },
   keepThem: { en: 'Keep them', zh: '保留' },
   answeredRewrite: { en: 'Rewriting them on the new key point.', zh: '按新的學習要點重寫。' },

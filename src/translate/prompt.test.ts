@@ -12,7 +12,7 @@ import { evaluateItem, finalize } from './run';
 import type { Chunk, Direction, TranslationJob } from './types';
 import { decodeWire, encodeRuns } from './wire';
 
-const RENDERED_SHA = '42c7bcc2aae927a1224729fd7a0a0dc3c62c184bd92c2baf36a6e137f575b1d0';
+const RENDERED_SHA = 'b8034f60f4e745f2d155d8b788f0d8736d3abfd018abbabb8298fbad2f353f12';
 
 function rendered(): string {
   return [
@@ -24,7 +24,7 @@ function rendered(): string {
 describe('prompt', () => {
   it('is pinned: a change needs a new PROMPT_VERSION and an eval run', () => {
     const sha = createHash('sha256').update(rendered()).digest('hex');
-    expect(PROMPT_VERSION).toBe('e2.5');
+    expect(PROMPT_VERSION).toBe('e2.8');
     expect(sha, 'prompt changed: bump PROMPT_VERSION and re-run npm run eval:translate').toBe(RENDERED_SHA);
   });
 

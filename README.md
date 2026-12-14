@@ -9,9 +9,9 @@ and Traditional Chinese (Hong Kong usage), and export a **native Microsoft Word 
 that stays fully editable in Word — live numbering, real styles, real tables, per-script
 fonts.
 
-It runs on your computer, in the browser or as a desktop app. No account, no server of ours
-and no database: papers are saved on the computer, and the desktop app can also keep them in
-a cloud folder you choose. The AI features are optional and run only when clicked; what they
+It runs on your computer, in the browser or as a desktop app. No account needed: papers are
+saved on the computer, and the desktop app can also keep a copy in a cloud folder you choose
+or in the Encrypted cloud, which only your own computers can read. The AI features are optional and run only when clicked; what they
 send, and to whom, is under [Privacy and AI](#privacy-and-ai).
 
 ```bash
@@ -270,7 +270,15 @@ Two conventions worth knowing:
 **Papers stay on the computer.** The web app keeps them in the browser's storage, the
 desktop app as files in its own data folder. On the desktop you can also choose a cloud
 folder (iCloud Drive, OneDrive, Google Drive or Dropbox) to have them on another computer:
-that copy goes to the cloud company you chose, never to us. No paper is encrypted at rest.
+that copy goes to the cloud company you chose, never to us.
+
+**Encrypted cloud (desktop, Mac and Windows; optional).** Settings → Storage can also keep a
+copy on DSEcon Mentor, but only after the app has locked each paper on your computer with a
+**cloud storage password** you choose. The key stays in the computer's keychain (Keychain on
+Mac, Credential Manager on Windows); Mentor stores the locked papers with their sizes, times
+and computer ids, and cannot open a paper or a computer's name. Nobody, us included, can
+recover the papers without your password or the backup code you print. The format is public
+(`docs/design/encrypted-cloud.md`). Your local copy stays the main one.
 
 **What else goes over the network, without your paper:** the past-paper bank downloads its
 files from GitHub (`raw.githubusercontent.com`, or jsDelivr as a fallback), and the desktop
@@ -278,9 +286,8 @@ app checks GitHub Releases for updates. Send feedback opens a GitHub issue (or a
 your note filled in; nothing is sent until you submit it there, and it never carries the
 paper's content.
 
-**AI features run only when you click them, and they do send text.** In the builds on GitHub
-Releases (built from `main`) they are hidden for now; a `develop` build, or `npm run dev` from
-source, has them. Depending on what you set up in **Settings → AI**:
+**AI features run only when you click them, and they do send text.** Depending on what you
+set up in **Settings → AI**:
 
 - **Your own key** (Gemini, DeepSeek, Qwen, OpenRouter, OpenAI, Anthropic or a custom
   OpenAI-compatible endpoint): the text goes straight from the app to that provider, under
@@ -292,11 +299,12 @@ source, has them. Depending on what you set up in **Settings → AI**:
   Tokyo), which passes it to Google Gemini on Google's paid service, under which Google does
   not use it to improve its products. Questions you ask it to tag by topic, and your question
   studio messages with short summaries of the drafts on screen, also go to TypeSafe (in the
-  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost),
-  never the text. This is a server of ours in between, and the text is readable there while it
-  is processed: it is not end-to-end encrypted. On dseconmentor.com it is open only to admin
-  accounts for now.
-- **Your AI app** (desktop, `develop` builds: "Let my AI app use Econ Studio"): the AI app you
+  US), which doesn't train on them. Mentor keeps a usage record (when, which feature, cost)
+  and your credit balance and purchases, never the text. This is a server of ours in between,
+  and the text is readable there while it is processed: it is not end-to-end encrypted. New
+  accounts get free trial credits; more credits are bought on dseconmentor.com in your
+  browser, never inside this app. Mentor's privacy page on dseconmentor.com has the details.
+- **Your AI app** (desktop: "Let my AI app use Econ Studio"): the AI app you
   connect (Claude Desktop, Antigravity or Codex) can read and edit your papers while the switch
   is on, and sends what it reads to its own AI provider, under that app's terms.
 

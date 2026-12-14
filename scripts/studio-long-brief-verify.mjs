@@ -7,8 +7,7 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
  * A long brief in the studio chat (k-0813, u-5bx3): a 3,000-character brief pasted into the
  * chat box stays whole (no 600 cap), the box grows and then scrolls, the composer stays on
  * screen, Send carries every character to the AI, and the 20,000 limit shows its message in
- * English and 中文. Mac, Mac 中文, iPad (both ways), Split View, iPhone and iPhone with the
- * keyboard up (a short window: what an iPhone shows above its keyboard). Mock AI only.
+ * English and 中文. Mac, Mac 中文, a 1366×768 laptop, a 1024×700 narrow window and a 1920×1080 screen. Mock AI only.
  *
  *   npm run dev -- -p 3813
  *   node scripts/studio-long-brief-verify.mjs [--url=http://localhost:3813] [--out=/tmp/k0813] [--mock-port=8813] [--bank-port=8814]
@@ -51,11 +50,9 @@ function stringsIn(text) {
 const DEVICES = [
   { name: 'mac', viewport: { width: 1512, height: 950 } },
   { name: 'mac-zh', viewport: { width: 1512, height: 950 }, ui: 'zh-HK' },
-  { name: 'ipad-portrait', viewport: { width: 820, height: 1180 } },
-  { name: 'ipad-landscape', viewport: { width: 1180, height: 820 } },
-  { name: 'split-view', viewport: { width: 507, height: 820 } },
-  { name: 'iphone', viewport: { width: 390, height: 844 } },
-  { name: 'iphone-keyboard', viewport: { width: 390, height: 470 } },
+  { name: 'laptop', viewport: { width: 1366, height: 768 } },
+  { name: 'narrow', viewport: { width: 1024, height: 700 } },
+  { name: 'big', viewport: { width: 1920, height: 1080 } },
 ];
 
 const bankServer = await startBankServer(BANK_PORT);
@@ -85,12 +82,11 @@ try {
       const send = await page.locator('[data-chat-send]').boundingBox();
       expect(send && send.y + send.height <= device.viewport.height, 'Send is off screen');
       expect((await page.locator('[data-chat-limit]').count()) === 0, 'the limit message shows below the limit');
-      if (device.viewport.width < 640) expect(m.font === '16px', `the box's text is ${m.font} on a phone (iOS zooms under 16px)`);
       await page.screenshot({ path: `${OUT}/${device.name}-long.png` });
       return `box ${empty}→${m.h}px of ${m.full}, ${m.font}`;
     });
 
-    if (device.name === 'mac' || device.name === 'mac-zh' || device.name === 'iphone') {
+    if (device.name === 'mac' || device.name === 'mac-zh' || device.name === 'narrow') {
       await check(`${device.name}: at 20,000 characters the box says so and takes no more`, async () => {
         await box.fill(brief(20_000));
         await box.press('End');

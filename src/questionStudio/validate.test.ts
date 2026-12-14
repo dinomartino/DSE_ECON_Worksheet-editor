@@ -82,6 +82,14 @@ describe('cleanMcq', () => {
 });
 
 describe('shapeFindings', () => {
+  // Live run k-0827: a table whose heading row lost its corner cell passed every check ("No problems found").
+  it('names a stem table whose rows have different numbers of cells, in the language it is in', () => {
+    const ragged = 'Output per unit of resources:\nLaptops (units) | Printers (units)\nCountry X | 6 | 18\nCountry Y | 5 | 20\nWhat are the gains?';
+    const even = 'Output per unit of resources:\n | Laptops (units) | Printers (units)\nCountry X | 6 | 18\nCountry Y | 5 | 20\nWhat are the gains?';
+    expect(shapeFindings(base({ stem: t(ragged, even.replace('Output', '產量')) }), ['en', 'zh']).map((f) => [f.id, f.params])).toEqual([['shape.tableRagged', { side: 'en' }]]);
+    expect(ids(base({ stem: t(even) }))).toEqual([]);
+    expect(ids(base({ stem: t(even, ragged) }), ['en', 'zh'])).toEqual(['shape.tableRagged']);
+  });
   it('passes a plain draft and a combination draft', () => {
     expect(ids(base())).toEqual([]);
     expect(ids(base({ statements: [t('A'), t('B')], options: [t('(1) only'), t('(2) only'), t('(1) and (2)'), t('neither (1) nor (2)')] }))).toEqual([]);

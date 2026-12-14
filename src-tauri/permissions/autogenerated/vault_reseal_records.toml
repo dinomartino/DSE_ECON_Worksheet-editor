@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-reseal-records"
+description = "Enables the vault_reseal_records command without any pre-configured scope."
+commands.allow = ["vault_reseal_records"]
+
+[[permission]]
+identifier = "deny-vault-reseal-records"
+description = "Denies the vault_reseal_records command without any pre-configured scope."
+commands.deny = ["vault_reseal_records"]

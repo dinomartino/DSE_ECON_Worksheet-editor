@@ -100,4 +100,27 @@ describe('syncNotices', () => {
     expect(cloud.every(isCloudReason)).toBe(true);
     expect(['root-missing', 'io', undefined].some(isCloudReason)).toBe(false);
   });
+
+  it('a key changed on another computer (k-0858) offers Open Storage, where the new password is typed', () => {
+    const opened = vi.fn();
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    syncNotices(opened).onStatus({ state: 'unavailable', reason: 'relock' });
+    const action = notices()[0].actions?.[0];
+    expect(action?.label).toBe(m.openCloudStorage);
+    action?.run();
+    expect(opened).toHaveBeenCalledTimes(1);
+    resetNoticesForTest();
+    syncNotices(opened).onStatus({ state: 'unavailable', reason: 'offline' });
+    expect(notices()[0].actions).toBeUndefined();
+  });
+
+  it('Mentor lost the key that seals its records (k-0858, Mentor docs/VAULT.md § 13): its own words, and Open Storage', () => {
+    const m = resolveMessages(SYNC_MESSAGES, 'en');
+    expect(isCloudReason('reseal')).toBe(true);
+    expect(reasonText(m, 'reseal')).toBe(m.cloudReseal);
+    expect(reasonText(m, 'reseal')).not.toBe(reasonText(m, 'relock'));
+    syncNotices(vi.fn()).onStatus({ state: 'unavailable', reason: 'reseal' });
+    expect(notices()[0].details).toEqual([m.cloudReseal]);
+    expect(notices()[0].actions?.[0].label).toBe(m.openCloudStorage);
+  });
 });

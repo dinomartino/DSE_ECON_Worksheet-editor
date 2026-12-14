@@ -1,9 +1,10 @@
 import type { LanguageMode } from '@/model/types';
+import { isLqTag } from '@/model/topicSchemes';
 import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -51,8 +52,63 @@ function isRef(x: unknown): x is ChatRef {
 function isTurn(x: unknown): x is Turn {
   if (!isObj(x) || !isStr(x.id)) return false;
   if (x.role === 'user') return isStr(x.text) && Array.isArray(x.refs);
-  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds);
+  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds) && (x.thread === undefined || isThread(x.thread)) && (x.plan === undefined || isPlan(x.plan));
   return false;
+}
+
+/**
+ * A kept question or rewrite thread (k-0876 step 1), enough to show it. A damaged one drops its
+ * own turn only (the rest of the chat opens). Absent on every chat saved before k-0876.
+ */
+function isThread(x: unknown): x is SavedThread {
+  if (!isObj(x)) return false;
+  if (x.kind === 'question') {
+    if (!isStr(x.questionId) || !isStr(x.worksheetId) || (x.opened !== 'draft' && x.opened !== 'modify') || !Array.isArray(x.turns)) return false;
+    return x.turns.every((t) => isObj(t) && isStr(t.id) && ((t.who === 'teacher' && isStr(t.text)) || (t.who === 'ai' && isStr(t.status) && isObj(t.ask))));
+  }
+  if (x.kind === 'rewrite') {
+    if (!isStr(x.paper) || !Array.isArray(x.ids) || !x.ids.every(isStr) || !isObj(x.request) || !isStr(x.request.mode)) return false;
+    return x.entries === undefined || (Array.isArray(x.entries) && x.entries.every((e) => isObj(e) && isStr(e.questionId) && isStr(e.status) && isObj(e.result)));
+  }
+  return false;
+}
+
+const PLAN_KINDS = ['new', 'change', 'rewrite', 'explanation', 'wording', 'answer'];
+const PLAN_STATES = ['reading', 'waiting', 'went', 'chosen', 'dropped'];
+const isTarget = (t: unknown) => isObj(t) && isStr(t.number) && ((t.kind === 'question' && isStr(t.questionId)) || ((t.kind === 'draft' || t.kind === 'longDraft') && isStr(t.draftId)));
+/** A plan's questions are there to run it on: one for a change, a list for the rest (a step 3 explanation: one). */
+const isPlanData = (p: unknown) => {
+  if (!isObj(p) || !PLAN_KINDS.includes(p.kind as string)) return false;
+  if (p.kind === 'new') return p.like === undefined || isTarget(p.like);
+  if (p.kind === 'change') return isTarget(p.target);
+  return (Array.isArray(p.targets) && p.targets.every(isTarget)) || (p.kind === 'explanation' && isTarget(p.target));
+};
+
+/**
+ * A plan as this build runs it. Step 3 builds saved a new explanation with one `target`; since
+ * step 4 it is `targets` (several MCs at once), so an older one reads as a list of one.
+ */
+function currentPlan<P>(p: P): P {
+  if (!isObj(p) || p.kind !== 'explanation' || Array.isArray(p.targets) || !isTarget(p.target)) return p;
+  const { target, ...rest } = p;
+  return { ...rest, targets: [target] } as P;
+}
+
+/** A turn whose plan card was saved by a step 3 build, read as this build runs it. */
+function currentTurn<T>(t: T): T {
+  if (!isObj(t) || t.role !== 'ai' || !isObj(t.plan)) return t;
+  const plan = t.plan as unknown as SavedPlan;
+  return { ...t, plan: { ...plan, ...(plan.plan ? { plan: currentPlan(plan.plan) } : {}), others: plan.others.map(currentPlan) } } as T;
+}
+
+/**
+ * A plan card or question back (k-0876 step 3), enough to show it and run it. A damaged one drops
+ * its own turn only. Absent on every chat saved before step 3.
+ */
+function isPlan(x: unknown): x is SavedPlan {
+  if (!isObj(x) || !isStr(x.text) || !PLAN_STATES.includes(x.state as string) || !Array.isArray(x.attached) || !x.attached.every(isTarget)) return false;
+  if (x.plan !== undefined && !isPlanData(x.plan)) return false;
+  return Array.isArray(x.others) && x.others.every(isPlanData) && (x.about === undefined || (Array.isArray(x.about) && x.about.every(isTarget)));
 }
 
 /**
@@ -78,12 +134,12 @@ export function readChat(x: unknown): Chat | undefined {
     createdAt: x.createdAt,
     updatedAt: x.updatedAt,
     refs: x.refs.filter(isRef),
-    turns: x.turns.filter(isTurn),
+    turns: x.turns.filter(isTurn).map(currentTurn),
     // Versions saved before k-0530 get their numbers by place (`numbered`).
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
     ...(conceptOf(x.concept) ? { concept: conceptOf(x.concept) } : {}),
-    settings: { count, level, language, ...(s.kind === 'lq' ? { kind: 'lq' as const } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}) },
+    settings: { count, level, language, ...(s.kind === 'lq' || s.kind === 'mc' ? { kind: s.kind } : {}), ...(typeof s.marks === 'number' && s.marks > 0 ? { marks: s.marks } : {}), ...(typeof s.parts === 'number' && s.parts > 0 ? { parts: s.parts } : {}), ...(isLqTag(s.topic) ? { topic: s.topic } : {}) },
     lastText: isStr(x.lastText) ? x.lastText : '',
     ...(isStr(x.paper) && x.paper ? { paper: x.paper } : {}),
     ...longPartsOf(x),
@@ -109,12 +165,18 @@ function isLongDraft(x: unknown): x is LongChatDraft {
   );
 }
 
+/** A draft's own-question labels (k-0827 live run): strings only, absent when none. */
+const ownOf = (own: unknown): { own?: string[] } => {
+  const labels = Array.isArray(own) ? own.filter(isStr) : [];
+  return labels.length ? { own: labels } : {};
+};
+
 const isLongRef = (x: unknown): x is LongRef => isObj(x) && x.who === 'you' && isObj(x.example) && isStr(x.example.id) && isStr(x.example.label) && isObj(x.example.question);
 
 /** The long-question parts of a chat (k-0827), each list only when it holds something valid. */
 function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longDrafts'> {
   const refs = Array.isArray(x.longRefs) ? x.longRefs.filter(isLongRef) : [];
-  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}) })) : [];
+  const drafts = Array.isArray(x.longDrafts) ? x.longDrafts.filter(isLongDraft).map(({ text, topic, own, ...d }) => ({ ...d, older: d.older.filter(isLqDraft), ...(isStr(text) ? { text } : {}), ...(isLqTag(topic) ? { topic } : {}), ...ownOf(own) })) : [];
   return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 

@@ -51,10 +51,10 @@ copy of the printed figure (`run.ts:isPartialFigure`, `completeNote`; the scene'
 the printed parts), with the note "the figure on the paper was only partly drawn…" (`completed`).
 A picture of blank axes alone (no curves, no words) is not copied at all (`triage.ts:blankAxes`).
 
-## Doors (develop builds only)
+## Doors (every build since 1.0.0, k-0859)
 
-`makeOn()` = Recreate's `RECREATE_AVAILABLE` (off in release and `main` builds) and the Question
-studio switch. The question's ✦ AI chip (Create → Make diagrams for this question, with the count
+`makeOn()` = Recreate's `RECREATE_AVAILABLE` (on in every build since 1.0.0; it was develop builds only
+before) and the Question studio switch. The question's ✦ AI chip (Create → Make diagrams for this question, with the count
 and the estimate before the click) and ⌘K for the selected question. The paper's ✦ AI menu (Create
 → Make diagrams for the whole paper, with the count) and ⌘K for the whole paper (step 2); in the
 paper's menu the one-question row stays greyed with "pick a question first".
@@ -98,14 +98,10 @@ answer on a partly printed figure is priced as the diagram maker's call. Measure
 questions came within ±30% of the estimate; most of the rest cost less than it said. A fatal error (no credits, monthly cap, no key) stops the run; finished proposals
 stay, and Continue makes only what is left, never repeating a paid call.
 
-## Draft CHANGELOG line
+## CHANGELOG line
 
-Added when it ships (it stays out of `CHANGELOG.md` until then, as k-0654's):
-
-```
-- **✦ Make diagrams for a question or the whole paper**: one click reads the question with its answers and marking points and makes the diagrams it needs — editable copies of its pictures, a figure the words name but the paper lacks, the answer drawn in red on the figure, and model answer diagrams for "with the aid of a diagram". For the whole paper you first see the list and the cost, and can leave questions out. Each diagram is a proposal you accept, edit or discard; nothing changes before you accept, and the ones you haven't decided on stay on your computer for 7 days.
-<!-- zh: **✦ 為一題或整份試卷製作圖表**：一按即可按題目、答案及評分要點製作所需圖表——把圖片轉為可編輯圖表、補回文字提及而試卷欠缺的圖、在圖上以紅色繪製答案，以及為「試以圖解釋」繪製參考答案圖表。為整份試卷製作時，會先顯示清單及所需點數，你可略過個別題目。每個圖表都只是建議，你可接受、編輯或捨棄；接受之前不會有任何改動，未決定的圖表會在你的電腦上保留 7 天。 -->
-```
+Held out of `CHANGELOG.md` until it shipped (as k-0654's). **It is in `CHANGELOG.md` now** (k-0859, "✦ Make diagrams
+for a question or the whole paper", with its 繁體中文), under Unreleased → Added.
 
 ## Steps
 

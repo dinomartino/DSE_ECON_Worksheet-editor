@@ -150,6 +150,23 @@ export function Sidebar({
     [],
   );
 
+  // The chat's ✕ Close (k-0876): back to the tab it was opened from, and out of the way where the
+  // panel floats over the page. The chat itself stays as it is.
+  const beforeWrite = useRef<Tab>('content');
+  useEffect(() => {
+    if (shown !== 'write') beforeWrite.current = shown;
+  }, [shown]);
+  useEffect(
+    () =>
+      useWritePanel.subscribe((state, previous) => {
+        if (state.closeRequest !== previous.closeRequest) {
+          setTab(beforeWrite.current);
+          stepAsideRef.current?.();
+        }
+      }),
+    [],
+  );
+
   // ✦ AI → Draft / Modify this question… (u-cq0j, k-0808) and Rewrite selected questions… (k-0827
   // step 4): the ✦ Write chat opens on them, in any view. The chip's ✕ gives it back to ＋ New in
   // the same chat, so the tab stays.

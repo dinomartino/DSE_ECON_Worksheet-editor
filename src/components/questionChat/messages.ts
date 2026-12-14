@@ -33,11 +33,9 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   partsN: { en: (n: number) => (n === 1 ? '1 part' : `${n} parts`), zh: (n: number) => `${n} 個分題` },
 
   // Draft this question in the ✦ Write tab (u-cq0j).
-  paneCloseTitle: { en: 'Stop drafting this question', zh: '停止擬寫這條題目' },
   draftThatOne: { en: (where: string) => `Draft ${where} instead`, zh: (where: string) => `改為擬寫${where}` },
 
   // Modify this question in the ✦ Write tab, and its quick actions (k-0808).
-  paneCloseTitleModify: { en: 'Stop modifying this question', zh: '停止修改這條題目' },
   modifyThatOne: { en: (where: string) => `Modify ${where} instead`, zh: (where: string) => `改為修改${where}` },
   introModifyKeeps: {
     en: 'EDB terms and your chosen wordings are kept. Pictures, tables and charts stay.',
@@ -144,8 +142,13 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   option: { en: (letter: string) => `Option ${letter}`, zh: (letter: string) => `選項 ${letter}` },
   statement: { en: (n: string) => `Statement ${n}`, zh: (n: string) => `陳述 ${n}` },
   part: { en: (label: string) => `Part ${label}`, zh: (label: string) => `分題 ${label}` },
+  // k-0887: a table cell a Modify proposal changes (numbers from 1).
+  cell: { en: (table: string, row: string, column: string) => `Table ${table}, row ${row}, column ${column}`, zh: (table: string, row: string, column: string) => `表 ${table}，第 ${row} 行第 ${column} 欄` },
   marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
   answerKey: { en: (letter: string) => `Answer: ${letter}`, zh: (letter: string) => `答案：${letter}` },
+  figureText: { en: (figure: string, what: string) => `Figure ${figure}: ${what}`, zh: (figure: string, what: string) => `圖 ${figure}：${what}` },
+  figureOp: { en: (figure: string, what: string) => `Figure ${figure}: ${what}`, zh: (figure: string, what: string) => `圖 ${figure}：${what}` },
+  tableReshaped: { en: (table: string, from: string, to: string) => `Table ${table}: ${from} rows × columns → ${to}`, zh: (table: string, from: string, to: string) => `表 ${table}：${from}（行 × 欄）→ ${to}` },
   answerMoves: { en: (from: string, to: string) => `Answer: ${from} → ${to}`, zh: (from: string, to: string) => `答案：${from} → ${to}` },
   explanation: { en: 'Explanation', zh: '解說' },
   modelAnswer: { en: 'Answer', zh: '答案' },

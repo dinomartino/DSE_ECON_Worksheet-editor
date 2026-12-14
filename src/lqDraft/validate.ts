@@ -5,6 +5,7 @@ import type { Side } from '@/model/textSlots';
 import { checkNearCopy, type CorpusIndex } from '@/questionStudio/nearCopy';
 import { schemeOf } from './build';
 import type { BiDraft, CheckedDraft, DraftNote, GroupDraft, LqDraft, PartDraft, PointDraft, SchemeDraft, SubPartDraft } from './types';
+import { distance, rangeText, requestSize, type DraftSize } from './size';
 
 /**
  * What the model returned, read and checked (k-0797). Hard failures mean nothing can be built
@@ -135,8 +136,10 @@ export function draftTotal(draft: LqDraft): number {
 
 export interface DraftCheckContext {
   sides: readonly Side[];
-  /** The total asked; undefined = Any (8–12, not checked). */
+  /** The total asked; undefined = Any (not checked, unless `size` says otherwise). */
   marks?: number;
+  /** The size the request asked for (u-28of, `./size.ts:requestSize`); wins over `marks`. */
+  size?: DraftSize;
   glossary: Glossary | null;
   /** The bank's and the teacher's questions (`questionStudio/corpus.ts`); null skips the check. */
   corpus: CorpusIndex | null;
@@ -173,9 +176,13 @@ export function checkDraft(raw: LqDraft, ctx: DraftCheckContext): CheckedDraft {
     part.subParts.forEach((sub, j) => leaf(`${letter}(${ROMAN[j] ?? j + 1})`, sub.text, sub.marks, sub.scheme));
   });
 
-  if (!fails.length && ctx.marks !== undefined) {
+  const size = ctx.size ?? requestSize({ marks: ctx.marks });
+  if (!fails.length && size.marks) {
     const total = draftTotal(draft);
-    if (total !== ctx.marks) notes.push({ code: 'total', detail: `Totals ${total} marks (asked for ${ctx.marks})` });
+    if (distance(total, size.marks) > 0) notes.push({ code: 'total', detail: `Totals ${total} marks (asked for ${rangeText(size.marks)})` });
+  }
+  if (!fails.length && size.parts && distance(draft.parts.length, size.parts) > 0) {
+    notes.push({ code: 'parts', detail: `${draft.parts.length} parts (asked for ${rangeText(size.parts)})` });
   }
 
   if (ctx.corpus) {

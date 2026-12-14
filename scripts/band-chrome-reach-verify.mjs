@@ -9,20 +9,17 @@ import { chromium, webkit } from 'playwright-core';
  * the pointer to it left the field and the ✕ vanished (`display: none`) before it could be
  * clicked. This walks the pointer from the field to its ✕ in small steps and checks every step
  * still hovers the field, then clicks; the same for the row ✕. Keyboard: a selected chip goes
- * on Delete / Backspace (and an open field's Backspace still types). Touch: a tap selects the
- * chip (the "Page n of N" one by its number), its ✕ shows as a 44 px target above the field
- * that covers none of its text, and a tap on it removes the field; an unselected field's ✕
- * takes no tap. Every removal is undone by one Undo.
+ * on Delete / Backspace (and an open field's Backspace still types). Every removal is undone by one Undo.
  *
  * The affix `+` never covers text (u-xgk9): after a right-margin "Page n of N" it sits in the
  * margin and is reached the same way; with no room (two fill-ins side by side) it is not shown
- * on hover; a selected field shows its empty sides as inline `+`s, the touch screen's route.
+ * on hover.
  *
- * Mac 1440 (EN, 中), iPad 1180 (touch, EN), iPad 820 (touch, 中), iPhone 393 (touch, EN, 中).
+ * Mac 1440 (EN, 中), small laptop 1366×768 (EN), narrow desktop window 1024×700 (EN, 中).
  * No AI and no network beyond the dev server.
  *
  *   node scripts/band-chrome-reach-verify.mjs [--port=3828] [--out=/tmp/band-chrome-reach]
- *     [--only=mac,zh,ipad,ipad820,iphone,iphonezh] [--engine=chromium|webkit]
+ *     [--only=mac,zh,laptop,narrow,narrowzh] [--engine=chromium|webkit]
  *
  * Needs a dev server of this checkout on `--port` (`npx next dev -p 3828`).
  */
@@ -31,7 +28,7 @@ const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const OUT = opt('out', '/tmp/band-chrome-reach');
 const URL_BASE = opt('url', `http://localhost:${opt('port', '3828')}`);
-const ONLY = opt('only', 'mac,zh,ipad,ipad820,iphone,iphonezh').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow,narrowzh').split(',');
 const ENGINE = opt('engine', 'chromium');
 mkdirSync(OUT, { recursive: true });
 
@@ -85,12 +82,11 @@ function paper() {
 }
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
-  ipad820: { viewport: { width: 820, height: 1180 }, touch: true, lang: 'zh' },
-  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
-  iphonezh: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
+  narrowzh: { viewport: { width: 1024, height: 700 }, lang: 'zh' },
 };
 const WORDS = {
   en: { removeField: 'Remove field', removeRow: 'Remove this row' },
@@ -101,7 +97,7 @@ const browser = ENGINE === 'webkit' ? await webkit.launch() : await chromium.lau
 
 async function open(device) {
   const doc = paper();
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, ...(ENGINE === 'chromium' && device.mobile ? { isMobile: true } : {}) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, index, key, body, ui]) => {
@@ -160,7 +156,7 @@ const geometry = (page, id, label) =>
  */
 const chromeOverText = (page) =>
   page.evaluate((footer) => {
-    // A selected field's ✕ may sit above it, over the row above (as on a touch screen); its
+    // A selected field's ✕ may sit above it, over the row above; its
     // chrome is checked against its own text only. Hover chrome is checked against all text.
     const root = document.querySelector(footer);
     const chromeSel = '[data-affix-plus], [data-field-remove]';
@@ -269,8 +265,7 @@ async function run(name) {
   const { context, page, errors, leaks } = await open(device);
 
   const title = page.getByRole('button', { name: new RegExp(TITLE) }).first();
-  if (device.touch) await title.tap();
-  else await title.click();
+  await title.click();
   await page.waitForSelector('#print-root [data-page-index="0"]', { timeout: 60_000 });
   await page.waitForTimeout(1500);
 
@@ -286,229 +281,153 @@ async function run(name) {
   await page.waitForTimeout(400);
   check(`${L} footer open for editing, its fields and three rows`, (await fieldCount(page, 'f-page')) === 1 && (await fieldCount(page, 'f-name')) === 1 && (await fieldCount(page, 'f-fill1')) === 1 && (await rowCount(page)) === 3);
 
-  if (!device.touch) {
-    // 1. Pointer from "Page n of N" to its ✕: every step keeps the field hovered, and the click lands.
-    await page.mouse.move(5, 5);
-    const g0 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 1 the field's ✕ is hidden until the field is hovered`, g0 && !g0.shown, JSON.stringify(g0));
-    await page.mouse.move(g0.field.cx, g0.field.cy);
-    await page.waitForTimeout(300);
-    const g1 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 1 hovering the field shows its ✕ (${g1?.remove})`, g1?.shown && g1.button, JSON.stringify(g1));
-    check(`${L} 1 the ✕ sits outside the field's text (the reported layout)`, g1?.button && (g1.button.right <= g1.field.left + 1 || g1.button.left >= g1.field.right - 1), JSON.stringify(g1));
-    const lost = await walk(page, { x: g1.field.cx, y: g1.field.cy }, { x: g1.button.cx, y: g1.button.cy }, field('f-page'));
-    check(`${L} 1 every step from the field to the ✕ keeps the field hovered`, lost === undefined, JSON.stringify(lost));
-    const g2 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 1 on arrival the ✕ is still shown`, g2?.shown, JSON.stringify(g2));
-    check(`${L} 1 the ✕ is what is under the pointer`, await hits(page, g1.button.cx, g1.button.cy, `${field('f-page')} button[aria-label="${w.removeField}"]`));
-    await shotAround(page, join(OUT, `${name}-1-pointer-on-x.png`), g1.field);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(600);
-    check(`${L} 1 clicking it removes the field`, (await fieldCount(page, 'f-page')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-    check(`${L} 1 one Undo brings it back`, (await fieldCount(page, 'f-page')) === 1);
+  // 1. Pointer from "Page n of N" to its ✕: every step keeps the field hovered, and the click lands.
+  await page.mouse.move(5, 5);
+  const g0 = await geometry(page, 'f-page', w.removeField);
+  check(`${L} 1 the field's ✕ is hidden until the field is hovered`, g0 && !g0.shown, JSON.stringify(g0));
+  await page.mouse.move(g0.field.cx, g0.field.cy);
+  await page.waitForTimeout(300);
+  const g1 = await geometry(page, 'f-page', w.removeField);
+  check(`${L} 1 hovering the field shows its ✕ (${g1?.remove})`, g1?.shown && g1.button, JSON.stringify(g1));
+  check(`${L} 1 the ✕ sits outside the field's text (the reported layout)`, g1?.button && (g1.button.right <= g1.field.left + 1 || g1.button.left >= g1.field.right - 1), JSON.stringify(g1));
+  const lost = await walk(page, { x: g1.field.cx, y: g1.field.cy }, { x: g1.button.cx, y: g1.button.cy }, field('f-page'));
+  check(`${L} 1 every step from the field to the ✕ keeps the field hovered`, lost === undefined, JSON.stringify(lost));
+  const g2 = await geometry(page, 'f-page', w.removeField);
+  check(`${L} 1 on arrival the ✕ is still shown`, g2?.shown, JSON.stringify(g2));
+  check(`${L} 1 the ✕ is what is under the pointer`, await hits(page, g1.button.cx, g1.button.cy, `${field('f-page')} button[aria-label="${w.removeField}"]`));
+  await shotAround(page, join(OUT, `${name}-1-pointer-on-x.png`), g1.field);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  check(`${L} 1 clicking it removes the field`, (await fieldCount(page, 'f-page')) === 0);
+  await undo(page);
+  await page.waitForTimeout(600);
+  check(`${L} 1 one Undo brings it back`, (await fieldCount(page, 'f-page')) === 1);
 
-    // 1b. The same for "Name: …", whose ✕ sits just past its end.
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(250);
-    const n0 = await geometry(page, 'f-name', w.removeField);
-    await page.mouse.move(n0.field.cx, n0.field.cy);
-    await page.waitForTimeout(300);
-    const n1 = await geometry(page, 'f-name', w.removeField);
-    const lostName = n1?.button ? await walk(page, { x: n1.field.right - 4, y: n1.field.cy }, { x: n1.button.cx, y: n1.button.cy }, field('f-name')) : { missing: true };
-    check(`${L} 1b every step from "Name" to its ✕ (${n1?.remove}) keeps the field hovered`, lostName === undefined, JSON.stringify(lostName));
-    check(`${L} 1b on arrival its ✕ is shown and under the pointer`, (await geometry(page, 'f-name', w.removeField))?.shown && n1?.button && (await hits(page, n1.button.cx, n1.button.cy, `${field('f-name')} button[aria-label="${w.removeField}"]`)));
-    await shotAround(page, join(OUT, `${name}-1b-pointer-on-name-x.png`), n1.field);
+  // 1b. The same for "Name: …", whose ✕ sits just past its end.
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+  const n0 = await geometry(page, 'f-name', w.removeField);
+  await page.mouse.move(n0.field.cx, n0.field.cy);
+  await page.waitForTimeout(300);
+  const n1 = await geometry(page, 'f-name', w.removeField);
+  const lostName = n1?.button ? await walk(page, { x: n1.field.right - 4, y: n1.field.cy }, { x: n1.button.cx, y: n1.button.cy }, field('f-name')) : { missing: true };
+  check(`${L} 1b every step from "Name" to its ✕ (${n1?.remove}) keeps the field hovered`, lostName === undefined, JSON.stringify(lostName));
+  check(`${L} 1b on arrival its ✕ is shown and under the pointer`, (await geometry(page, 'f-name', w.removeField))?.shown && n1?.button && (await hits(page, n1.button.cx, n1.button.cy, `${field('f-name')} button[aria-label="${w.removeField}"]`)));
+  await shotAround(page, join(OUT, `${name}-1b-pointer-on-name-x.png`), n1.field);
 
-    // 1c. The `+` never covers text (u-xgk9). After "Page n of N" at the right margin it goes into
-    //     the margin, is reached and picks the wording after the number.
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(250);
-    const p0 = await plusOf(page, 'f-page', 'suffix');
-    await page.mouse.move((p0.field.left + p0.field.right) / 2, (p0.field.top + p0.field.bottom) / 2);
-    await page.waitForTimeout(300);
-    const p1 = await plusOf(page, 'f-page', 'suffix');
-    check(`${L} 1c "Page n of N"'s + after it sits in the margin, shown on hover`, p1?.room === 'out' && p1.shown && p1.box.left >= p1.field.right - 0.5, JSON.stringify(p1));
-    const over1 = await chromeOverText(page);
-    check(`${L} 1c hovering it: no + or ✕ covers any text (${over1.shown.join(' ')})`, over1.hits.length === 0, over1.hits.join(' | '));
-    const lostPlus = await walk(page, { x: p1.field.right - 3, y: p1.ink.cy }, { x: p1.ink.cx, y: p1.ink.cy }, field('f-page'));
-    check(`${L} 1c every step from it to its + keeps the field hovered`, lostPlus === undefined, JSON.stringify(lostPlus));
-    await shotAround(page, join(OUT, `${name}-1c-plus-margin.png`), p1.field);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(400);
-    check(`${L} 1c clicking it selects the wording after the number`, await sideSelected(page, 'f-page', 'suffix'));
-    const lines = await page.evaluate((sel) => new Set([...document.querySelector(sel).getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size, field('f-page'));
-    check(`${L} 1c selected, "+Page n of N+" stays on one line (no + wrapped past the margin)`, lines === 1, String(lines));
-    // Selecting another field is what leaves this one unselected (Escape does not clear a band field).
-    await page.locator(field('f-class')).getByText('Class').click();
-    await page.waitForTimeout(300);
+  // 1c. The `+` never covers text (u-xgk9). After "Page n of N" at the right margin it goes into
+  //     the margin, is reached and picks the wording after the number.
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+  const p0 = await plusOf(page, 'f-page', 'suffix');
+  await page.mouse.move((p0.field.left + p0.field.right) / 2, (p0.field.top + p0.field.bottom) / 2);
+  await page.waitForTimeout(300);
+  const p1 = await plusOf(page, 'f-page', 'suffix');
+  check(`${L} 1c "Page n of N"'s + after it sits in the margin, shown on hover`, p1?.room === 'out' && p1.shown && p1.box.left >= p1.field.right - 0.5, JSON.stringify(p1));
+  const over1 = await chromeOverText(page);
+  check(`${L} 1c hovering it: no + or ✕ covers any text (${over1.shown.join(' ')})`, over1.hits.length === 0, over1.hits.join(' | '));
+  const lostPlus = await walk(page, { x: p1.field.right - 3, y: p1.ink.cy }, { x: p1.ink.cx, y: p1.ink.cy }, field('f-page'));
+  check(`${L} 1c every step from it to its + keeps the field hovered`, lostPlus === undefined, JSON.stringify(lostPlus));
+  await shotAround(page, join(OUT, `${name}-1c-plus-margin.png`), p1.field);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  check(`${L} 1c clicking it selects the wording after the number`, await sideSelected(page, 'f-page', 'suffix'));
+  const lines = await page.evaluate((sel) => new Set([...document.querySelector(sel).getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size, field('f-page'));
+  check(`${L} 1c selected, "+Page n of N+" stays on one line (no + wrapped past the margin)`, lines === 1, String(lines));
+  // Selecting another field is what leaves this one unselected (Escape does not clear a band field).
+  await page.locator(field('f-class')).getByText('Class').click();
+  await page.waitForTimeout(300);
 
-    // An unseen + takes no click from the paper beside the field.
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(250);
-    const pIdle = await plusOf(page, 'f-page', 'suffix');
-    check(`${L} 1c an unseen + takes no click from the paper beside the field`, pIdle && !(await hits(page, pIdle.ink.cx, pIdle.ink.cy, `${field('f-page')} [data-affix-plus]`)), JSON.stringify(pIdle));
+  // An unseen + takes no click from the paper beside the field.
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+  const pIdle = await plusOf(page, 'f-page', 'suffix');
+  check(`${L} 1c an unseen + takes no click from the paper beside the field`, pIdle && !(await hits(page, pIdle.ink.cx, pIdle.ink.cy, `${field('f-page')} [data-affix-plus]`)), JSON.stringify(pIdle));
 
-    // 1d. The first of two fill-ins has no room after it: hovering shows no + there and no ✕
-    //     over the next line; selecting it shows both its + inline, and the one after picks that side.
-    const f0 = await plusOf(page, 'f-fill1', 'suffix');
-    await page.mouse.move((f0.field.left + f0.field.right) / 2, (f0.field.top + f0.field.bottom) / 2);
-    await page.waitForTimeout(300);
-    const f1 = await plusOf(page, 'f-fill1', 'suffix');
-    check(`${L} 1d no room after the first fill-in: its + is not shown on hover`, f1?.room === 'none' && !f1.shown, JSON.stringify(f1));
-    const over2 = await chromeOverText(page);
-    check(`${L} 1d hovering it: no + or ✕ covers any text (${over2.shown.join(' ')})`, over2.hits.length === 0, over2.hits.join(' | '));
-    await shotAround(page, join(OUT, `${name}-1d-fill-hover.png`), f1.field);
-    await page.locator(field('f-fill1')).getByText('Name:').click();
-    await page.waitForTimeout(400);
-    const inline = await page.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      const boxes = [...el.querySelectorAll('[role="textbox"]')];
-      return { affix: el.querySelectorAll('[data-affix-plus]').length, last: boxes.at(-1)?.textContent };
-    }, field('f-fill1'));
-    check(`${L} 1d selected, its empty side is an inline + (nothing positioned)`, inline.affix === 0 && inline.last === '+', JSON.stringify(inline));
-    const over3 = await chromeOverText(page);
-    check(`${L} 1d selected: no chrome covers its own text (${over3.shown.join(' ')})`, over3.hits.length === 0, over3.hits.join(' | '));
-    await shotAround(page, join(OUT, `${name}-1d-fill-selected.png`), f1.field);
-    await page.locator(field('f-fill1')).locator('[role="textbox"]').last().click();
-    await page.waitForTimeout(400);
-    check(`${L} 1d clicking the inline + picks the wording after the line`, await sideSelected(page, 'f-fill1', 'suffix'));
-    await page.locator(field('f-class')).getByText('Class').click();
-    await page.waitForTimeout(300);
+  // 1d. The first of two fill-ins has no room after it: hovering shows no + there and no ✕
+  //     over the next line; selecting it shows both its + inline, and the one after picks that side.
+  const f0 = await plusOf(page, 'f-fill1', 'suffix');
+  await page.mouse.move((f0.field.left + f0.field.right) / 2, (f0.field.top + f0.field.bottom) / 2);
+  await page.waitForTimeout(300);
+  const f1 = await plusOf(page, 'f-fill1', 'suffix');
+  check(`${L} 1d no room after the first fill-in: its + is not shown on hover`, f1?.room === 'none' && !f1.shown, JSON.stringify(f1));
+  const over2 = await chromeOverText(page);
+  check(`${L} 1d hovering it: no + or ✕ covers any text (${over2.shown.join(' ')})`, over2.hits.length === 0, over2.hits.join(' | '));
+  await shotAround(page, join(OUT, `${name}-1d-fill-hover.png`), f1.field);
+  await page.locator(field('f-fill1')).getByText('Name:').click();
+  await page.waitForTimeout(400);
+  const inline = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const boxes = [...el.querySelectorAll('[role="textbox"]')];
+    return { affix: el.querySelectorAll('[data-affix-plus]').length, last: boxes.at(-1)?.textContent };
+  }, field('f-fill1'));
+  check(`${L} 1d selected, its empty side is an inline + (nothing positioned)`, inline.affix === 0 && inline.last === '+', JSON.stringify(inline));
+  const over3 = await chromeOverText(page);
+  check(`${L} 1d selected: no chrome covers its own text (${over3.shown.join(' ')})`, over3.hits.length === 0, over3.hits.join(' | '));
+  await shotAround(page, join(OUT, `${name}-1d-fill-selected.png`), f1.field);
+  await page.locator(field('f-fill1')).locator('[role="textbox"]').last().click();
+  await page.waitForTimeout(400);
+  check(`${L} 1d clicking the inline + picks the wording after the line`, await sideSelected(page, 'f-fill1', 'suffix'));
+  await page.locator(field('f-class')).getByText('Class').click();
+  await page.waitForTimeout(300);
 
-    // 2. The same walk to the row ✕ in the margin.
-    const rowSel = `${FOOTER} [data-band-row]`;
-    const row = await page.evaluate((sel) => {
-      const el = document.querySelectorAll(sel)[1];
-      const r = el.getBoundingClientRect();
-      const b = el.querySelector('[data-row-remove] button, :scope > span > button')?.getBoundingClientRect();
-      return { left: r.left, top: r.top, bottom: r.bottom, right: r.right, b: b && { cx: b.left + b.width / 2, cy: b.top + b.height / 2 } };
-    }, rowSel);
-    const rowStart = { x: row.left + 6, y: (row.top + row.bottom) / 2 };
-    const lostRow = row.b ? await walk(page, rowStart, { x: row.b.cx, y: row.b.cy }, rowSel) : { missing: true };
-    check(`${L} 2 every step from the row to its ✕ keeps the row hovered`, lostRow === undefined, JSON.stringify(lostRow));
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(600);
-    check(`${L} 2 clicking the row ✕ removes that row`, (await rowCount(page)) === 2 && (await fieldCount(page, 'f-class')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-    check(`${L} 2 one Undo brings it back`, (await rowCount(page)) === 3);
+  // 2. The same walk to the row ✕ in the margin.
+  const rowSel = `${FOOTER} [data-band-row]`;
+  const row = await page.evaluate((sel) => {
+    const el = document.querySelectorAll(sel)[1];
+    const r = el.getBoundingClientRect();
+    const b = el.querySelector('[data-row-remove] button, :scope > span > button')?.getBoundingClientRect();
+    return { left: r.left, top: r.top, bottom: r.bottom, right: r.right, b: b && { cx: b.left + b.width / 2, cy: b.top + b.height / 2 } };
+  }, rowSel);
+  const rowStart = { x: row.left + 6, y: (row.top + row.bottom) / 2 };
+  const lostRow = row.b ? await walk(page, rowStart, { x: row.b.cx, y: row.b.cy }, rowSel) : { missing: true };
+  check(`${L} 2 every step from the row to its ✕ keeps the row hovered`, lostRow === undefined, JSON.stringify(lostRow));
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  check(`${L} 2 clicking the row ✕ removes that row`, (await rowCount(page)) === 2 && (await fieldCount(page, 'f-class')) === 0);
+  await undo(page);
+  await page.waitForTimeout(600);
+  check(`${L} 2 one Undo brings it back`, (await rowCount(page)) === 3);
 
-    // 3. Keyboard: a selected chip goes on Delete (Backspace in 中); an open one types.
-    const key = device.lang === 'zh' ? 'Backspace' : 'Delete';
-    await page.locator(field('f-name')).getByText('Name').click();
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(300);
-    const g3 = await geometry(page, 'f-name', w.removeField);
-    check(`${L} 3 a click selects the chip and its ✕ stays shown off hover`, g3?.selected && g3.shown, JSON.stringify(g3));
-    await shotAround(page, join(OUT, `${name}-3-selected.png`), g3.field);
-    await page.keyboard.press(key);
-    await page.waitForTimeout(600);
-    check(`${L} 3 ${key} removes the selected chip`, (await fieldCount(page, 'f-name')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-    check(`${L} 3 one Undo brings it back`, (await fieldCount(page, 'f-name')) === 1);
-    await page.locator(field('f-name')).getByText('Name').click();
-    await page.waitForTimeout(200);
-    await page.locator(field('f-name')).getByText('Name').click();
-    await page.waitForTimeout(300);
-    await page.keyboard.press('End');
-    await page.keyboard.press('Backspace');
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(500);
-    const text = await page.locator(field('f-name')).innerText().catch(() => '');
-    check(`${L} 3 Backspace in an open field types (deletes a letter), the field stays`, (await fieldCount(page, 'f-name')) === 1 && text.includes('Name: ___________') && !text.includes('Name: ____________'), JSON.stringify(text));
+  // 3. Keyboard: a selected chip goes on Delete (Backspace in 中); an open one types.
+  const key = device.lang === 'zh' ? 'Backspace' : 'Delete';
+  await page.locator(field('f-name')).getByText('Name').click();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  const g3 = await geometry(page, 'f-name', w.removeField);
+  check(`${L} 3 a click selects the chip and its ✕ stays shown off hover`, g3?.selected && g3.shown, JSON.stringify(g3));
+  await shotAround(page, join(OUT, `${name}-3-selected.png`), g3.field);
+  await page.keyboard.press(key);
+  await page.waitForTimeout(600);
+  check(`${L} 3 ${key} removes the selected chip`, (await fieldCount(page, 'f-name')) === 0);
+  await undo(page);
+  await page.waitForTimeout(600);
+  check(`${L} 3 one Undo brings it back`, (await fieldCount(page, 'f-name')) === 1);
+  await page.locator(field('f-name')).getByText('Name').click();
+  await page.waitForTimeout(200);
+  await page.locator(field('f-name')).getByText('Name').click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  const text = await page.locator(field('f-name')).innerText().catch(() => '');
+  check(`${L} 3 Backspace in an open field types (deletes a letter), the field stays`, (await fieldCount(page, 'f-name')) === 1 && text.includes('Name: ___________') && !text.includes('Name: ____________'), JSON.stringify(text));
 
-    // 4. Selecting "Page n of N" by its number shows its ✕; Delete removes it.
-    await page.locator(`${field('f-page')} [data-band-value]`).first().click();
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(300);
-    const g4 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 4 clicking the page number selects the chip, its ✕ shown`, g4?.selected && g4.shown, JSON.stringify(g4));
-    await page.keyboard.press(key);
-    await page.waitForTimeout(600);
-    check(`${L} 4 ${key} removes it`, (await fieldCount(page, 'f-page')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-  } else {
-    // 1. Touch: the unselected field's ✕ takes no tap; a tap on the number selects the chip.
-    const g0 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 1 no ✕ shown before a tap`, g0 && !g0.shown, JSON.stringify(g0));
-    await page.locator(`${field('f-page')} [data-band-value]`).first().tap();
-    await page.waitForTimeout(400);
-    const g1 = await geometry(page, 'f-page', w.removeField);
-    check(`${L} 1 a tap on "Page n of N" selects the chip and shows its ✕`, g1?.selected && g1.shown, JSON.stringify(g1));
-    check(`${L} 1 the ✕ is a 44 px target on screen (${g1?.button?.w.toFixed(0)} × ${g1?.button?.h.toFixed(0)})`, g1?.button && g1.button.w >= 43.5 && g1.button.h >= 43.5, JSON.stringify(g1?.button));
-    check(`${L} 1 it covers none of the field (sits above it)`, g1?.button && g1.button.bottom <= g1.field.top + 0.5, JSON.stringify(g1));
-    check(`${L} 1 it is on screen`, g1?.button && g1.button.top >= 0 && g1.button.left >= 0 && g1.button.right <= device.viewport.width, JSON.stringify(g1?.button));
-    const other = await geometry(page, 'f-name', w.removeField);
-    check(`${L} 1 the other field's ✕ stays hidden`, other && !other.shown, JSON.stringify(other));
-    await shotAround(page, join(OUT, `${name}-1-touch-selected.png`), { left: Math.min(g1.field.left, g1.button.left), right: Math.max(g1.field.right, g1.button.right), top: g1.button.top, bottom: g1.field.bottom }, 60);
-    await page.touchscreen.tap(g1.button.cx, g1.button.cy);
-    await page.waitForTimeout(600);
-    check(`${L} 1 a tap on the ✕ removes the field`, (await fieldCount(page, 'f-page')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-    check(`${L} 1 one Undo brings it back`, (await fieldCount(page, 'f-page')) === 1);
-
-    // 1c. A tap on the number selects the chip: both its empty sides are inline +s, covering
-    //     nothing, and a tap on the one after the number picks that side.
-    await page.locator(`${field('f-page')} [data-band-value]`).first().tap();
-    await page.waitForTimeout(400);
-    const tin = await page.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      return { affix: el.querySelectorAll('[data-affix-plus]').length, boxes: [...el.querySelectorAll('[role="textbox"]')].map((b) => b.textContent) };
-    }, field('f-page'));
-    check(`${L} 1c selected "Page n of N": its + are inline, nothing positioned over it`, tin.affix === 0 && tin.boxes.join('') === '++', JSON.stringify(tin));
-    const tlines = await page.evaluate((sel) => new Set([...document.querySelector(sel).getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size, field('f-page'));
-    check(`${L} 1c it stays on one line (no + wrapped past the margin)`, tlines === 1, String(tlines));
-    const tover = await chromeOverText(page);
-    check(`${L} 1c no chrome covers its text (${tover.shown.join(' ')})`, tover.hits.length === 0, tover.hits.join(' | '));
-    const tb = await page.evaluate((sel) => {
-      const r = [...document.querySelector(sel).querySelectorAll('[role="textbox"]')].at(-1).getBoundingClientRect();
-      const f = document.querySelector(sel).getBoundingClientRect();
-      return { left: Math.min(r.left, f.left), right: r.right, top: f.top, bottom: f.bottom };
-    }, field('f-page'));
-    await shotAround(page, join(OUT, `${name}-1c-touch-plus.png`), { ...tb, top: tb.top - 50 }, 40);
-    await page.locator(field('f-page')).locator('[role="textbox"]').last().tap();
-    await page.waitForTimeout(400);
-    check(`${L} 1c a tap on the + after the number picks that side`, await sideSelected(page, 'f-page', 'suffix'));
-
-    // 2. The ✕ of a selected chip stays while it is open for typing, and a tap on it still lands.
-    await page.locator(field('f-name')).getByText('Name').tap();
-    await page.waitForTimeout(300);
-    await page.locator(field('f-name')).getByText('Name').tap();
-    await page.waitForTimeout(400);
-    const g2 = await geometry(page, 'f-name', w.removeField);
-    const open = await page.evaluate((sel) => Boolean(document.querySelector(sel)?.querySelector('[contenteditable="true"]')), field('f-name'));
-    check(`${L} 2 a second tap opens the field and its ✕ stays`, open && g2?.shown, JSON.stringify({ open, g2 }));
-    await page.touchscreen.tap(g2.button.cx, g2.button.cy);
-    await page.waitForTimeout(600);
-    check(`${L} 2 a tap on the ✕ of the open field removes it`, (await fieldCount(page, 'f-name')) === 0);
-    await undo(page);
-    await page.waitForTimeout(600);
-    check(`${L} 2 one Undo brings it back`, (await fieldCount(page, 'f-name')) === 1);
-
-    // 3. The row ✕ shows without hover and takes a tap.
-    const rowX = await page.evaluate((sel) => {
-      const b = document.querySelectorAll(sel)[1]?.querySelector('[data-row-remove] button')?.getBoundingClientRect();
-      const s = b && getComputedStyle(b.parentElement ? document.querySelectorAll(sel)[1].querySelector('[data-row-remove]') : document.body);
-      return b && { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, shown: Number(s.opacity) > 0.9 };
-    }, `${FOOTER} [data-band-row]`);
-    check(`${L} 3 the row ✕ is shown on a touch screen, 44 px wide`, rowX?.shown && rowX.w >= 43.5, JSON.stringify(rowX));
-    if (rowX) {
-      await page.touchscreen.tap(rowX.cx, rowX.cy);
-      await page.waitForTimeout(600);
-      check(`${L} 3 a tap on it removes that row`, (await rowCount(page)) === 2 && (await fieldCount(page, 'f-class')) === 0);
-      await undo(page);
-      await page.waitForTimeout(600);
-      check(`${L} 3 one Undo brings it back`, (await rowCount(page)) === 3);
-    }
-  }
+  // 4. Selecting "Page n of N" by its number shows its ✕; Delete removes it.
+  await page.locator(`${field('f-page')} [data-band-value]`).first().click();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  const g4 = await geometry(page, 'f-page', w.removeField);
+  check(`${L} 4 clicking the page number selects the chip, its ✕ shown`, g4?.selected && g4.shown, JSON.stringify(g4));
+  await page.keyboard.press(key);
+  await page.waitForTimeout(600);
+  check(`${L} 4 ${key} removes it`, (await fieldCount(page, 'f-page')) === 0);
+  await undo(page);
+  await page.waitForTimeout(600);
 
   // Editing chrome only: none of it reaches print.
   await page.emulateMedia({ media: 'print' });

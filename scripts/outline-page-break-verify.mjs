@@ -9,11 +9,11 @@ import { chromium, webkit } from 'playwright-core';
  * own Start on a new page. Its chip selects the break on the page and scrolls to its marker (the
  * sidebar then shows the break's panel, as for a question row), Delete/Backspace removes it,
  * the row's × removes it in one step, and one Undo brings it back each time.
- * Mac (1440), iPad (1180 and 820, touch) and iPhone (393, touch), each in English and 中文.
+ * Mac (1440×900), Windows laptop (1366×768) and a narrow desktop window (1024×700), each in English and 中文.
  * No AI and no network beyond the dev server.
  *
  *   node scripts/outline-page-break-verify.mjs [--port=3189] [--out=/tmp/outline-page-break]
- *     [--only=mac,mac-zh,ipad,ipad-zh,ipad820,ipad820-zh,iphone,iphone-zh] [--engine=chromium|webkit]
+ *     [--only=mac,mac-zh,laptop,laptop-zh,narrow,narrow-zh] [--engine=chromium|webkit]
  *
  * Needs a dev server of this checkout on `--port` (`npx next dev -p 3189`).
  */
@@ -78,10 +78,9 @@ function paper() {
 const browser = ENGINE === 'webkit' ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const SIZES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false },
-  ipad: { viewport: { width: 1180, height: 820 }, touch: true },
-  ipad820: { viewport: { width: 820, height: 1180 }, touch: true },
-  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true },
+  mac: { viewport: { width: 1440, height: 900 } },
+  laptop: { viewport: { width: 1366, height: 768 } },
+  narrow: { viewport: { width: 1024, height: 700 } },
 };
 const DEVICES = Object.fromEntries(
   Object.entries(SIZES).flatMap(([name, size]) => [
@@ -99,8 +98,6 @@ async function open(device) {
   const doc = paper();
   const context = await browser.newContext({
     viewport: device.viewport,
-    hasTouch: device.touch,
-    isMobile: Boolean(device.mobile),
     deviceScaleFactor: 2,
   });
   context.setDefaultTimeout(20_000);
@@ -176,14 +173,13 @@ const markerInView = (page, id) =>
     return r.bottom > 0 && r.top < window.innerHeight;
   }, id);
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 const undo = (page) => page.keyboard.press('ControlOrMeta+z');
-const toContent = async (page, w, touch) => {
-  await press(page.getByRole('tab', { name: new RegExp(`^${w.content}`) }).first(), touch);
+const toContent = async (page, w) => {
+  await press(page.getByRole('tab', { name: new RegExp(`^${w.content}`) }).first());
   await page.waitForTimeout(300);
 };
 
@@ -194,13 +190,13 @@ async function run(name) {
   const { context, page, errors, leaks } = await open(device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
 
-  await press(page.getByRole('button', { name: new RegExp(TITLE) }).first(), device.touch);
+  await press(page.getByRole('button', { name: new RegExp(TITLE) }).first());
   await page.waitForSelector('#print-root [data-page-index="0"]', { timeout: 60_000 });
   // A narrow window opens the editor with the sidebar closed, the page first (u-tctp): the
   // teacher shows it from its strip, over the page.
   const strip = page.locator('[data-side-panel-place="strip"] > div > button');
   if (await strip.count()) {
-    await press(strip.first(), device.touch);
+    await press(strip.first());
     await page.waitForSelector('[data-side-panel-place="floating"]');
   }
   await page.waitForSelector('[data-outline-page-break]', { timeout: 30_000 }).catch(() => {});
@@ -219,11 +215,6 @@ async function run(name) {
   const order = await listOrder(page);
   check(`${L} 0 in the list between the questions: 1, b1, 2, b2, b3, 3, 4`, order.join(',') === '1,b1,2,b2,b3,3,4', order.join(','));
   check(`${L} 0 q3's own "start on a new page" has no row (3 rows only)`, start.length === 3);
-  check(
-    `${L} 0 targets ≥ 44 px (chip, ×)`,
-    start.every((r) => r.select.h >= 43.5 && r.remove.w >= 43.5 && r.remove.h >= 43.5),
-    JSON.stringify(start.map((r) => [r.select, r.remove])),
-  );
   const width = device.viewport.width;
   const offScreen = start.filter((r) => r.select.left < 0 || r.select.right > width);
   check(`${L} 0 the chip is on screen`, offScreen.length === 0, JSON.stringify(offScreen.map((r) => r.select)));
@@ -232,7 +223,7 @@ async function run(name) {
 
   // 1. The chip selects the break on the page and brings its marker into view; the sidebar
   //    shows the break's panel, as it does for a question row; back on Content the row is lit.
-  await press(page.locator('[data-outline-page-break="b2"] [data-outline-page-break-select]'), device.touch);
+  await press(page.locator('[data-outline-page-break="b2"] [data-outline-page-break-select]'));
   await page.waitForTimeout(1200);
   const picked = await markers(page);
   check(`${L} 1 the chip selects that break on the page`, picked.find((m) => m.id === 'b2')?.selected && picked.filter((m) => m.selected).length === 1, JSON.stringify(picked));
@@ -241,7 +232,7 @@ async function run(name) {
   const panel = await page.getByRole('tab', { selected: true }).first().innerText().catch(() => '');
   check(`${L} 1 the sidebar shows the break's panel`, panel.trim() === w.row, panel);
   await shot('2-selected-page');
-  await toContent(page, w, device.touch);
+  await toContent(page, w);
   const lit = await rows(page);
   check(`${L} 1 its row shows selected`, lit.find((r) => r.id === 'b2')?.selected && lit.filter((r) => r.selected).length === 1, JSON.stringify(lit.map((r) => [r.id, r.selected])));
   await page.locator('[data-outline-page-break="b2"]').scrollIntoViewIfNeeded();
@@ -258,8 +249,8 @@ async function run(name) {
   check(`${L} 2 one Undo brings it back`, ids(await rows(page)) === 'b1,b2,b3' && ids(await markers(page)) === 'b1,b2,b3', ids(await rows(page)));
 
   // 3. The row's × removes it in one step; one Undo brings it back.
-  await toContent(page, w, device.touch);
-  await press(page.locator('[data-outline-page-break="b1"] [data-outline-page-break-remove]'), device.touch);
+  await toContent(page, w);
+  await press(page.locator('[data-outline-page-break="b1"] [data-outline-page-break-remove]'));
   await page.waitForTimeout(800);
   check(`${L} 3 × removes that break: row and marker`, ids(await rows(page)) === 'b2,b3' && ids(await markers(page)) === 'b2,b3', `${ids(await rows(page))} / ${ids(await markers(page))}`);
   check(`${L} 3 no question removed`, (await questionCount(page)) === questions0);

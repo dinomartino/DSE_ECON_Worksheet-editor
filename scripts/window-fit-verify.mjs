@@ -18,13 +18,13 @@ import { chromium, webkit } from 'playwright-core';
  * window, scrolling it (programmatically and with the wheel/trackpad) leaves it at 0, the shell's
  * top and bottom are the window's, and the shell itself is not scrolled. A failure lists any
  * `absolute` element that escaped.
- * Mac (1440) EN and 中文, iPad portrait (touch), iPad Split View (678, touch), iPhone (390, touch).
+ * Mac (1440) EN and 中文, small laptop (1366×768), narrow desktop window (1024×700) EN and 中文.
  * WebKit by default (the desktop app's engine); --engine=chromium for Chrome.
  *
  * Nothing leaves the machine: Mentor's host is answered by a stand-in and every provider host is
  * blocked.
  *
- *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,ipad,split,iphone]
+ *   node scripts/window-fit-verify.mjs [--out=/home/workspace/Outbox/u-jngs/shots] [--port=3817] [--engine=webkit|chromium] [--only=mac,zh,laptop,narrow,narrow-zh]
  *
  * Starts `next dev` itself when the URL is not serving.
  */
@@ -35,7 +35,7 @@ const OUT = opt('out', '/home/workspace/Outbox/u-jngs/shots');
 const PORT = opt('port', '3817');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ENGINE = opt('engine', 'webkit');
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow,narrow-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -125,17 +125,16 @@ await ensureServer(URL_BASE, PORT);
 const browser = ENGINE === 'chromium' ? await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' }) : await webkit.launch();
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  // WebKit takes no isMobile; the iPhone is its size and touch there.
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
+  'narrow-zh': { viewport: { width: 1024, height: 700 }, lang: 'zh' },
 };
 
 async function open(device) {
   const doc = paper();
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, ...(ENGINE === 'chromium' && device.mobile ? { isMobile: true } : {}) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, index, key, body, ui, token]) => {
@@ -223,10 +222,9 @@ async function fits(page, L, where, wheelAt) {
   check(`${L} ${where}: the shell itself is not scrolled`, f.shellScrolled === 0, `shell scrollTop ${f.shellScrolled}`);
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function run(name) {
@@ -234,7 +232,6 @@ async function run(name) {
   const L = `[${name}]`;
   const { context, page, errors, relay } = await open(device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${ENGINE}-${name}-${step}.png`) });
-  const narrow = device.viewport.width < 800;
 
   // 1. The start screen.
   await fits(page, L, '1 start screen');
@@ -247,30 +244,17 @@ async function run(name) {
   await shot('2-editor');
 
   // 3. Modify the second question in the ✦ Write tab, its chat grown well past the window.
-  if (narrow) {
-    // A narrow window folds the sidebar to a strip (k-0824): open it, then pick from the Content list.
-    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
-    if (await strip.isVisible().catch(() => false)) {
-      await press(strip, true);
-      await page.waitForTimeout(400);
-    }
-    await press(page.locator('[data-sidebar-tab="content"]').first(), true);
-    await page.waitForTimeout(400);
-    await press(page.locator('aside').getByText(/Saturday/).filter({ visible: true }).first(), true);
-    await page.waitForTimeout(400);
-    const edit = page.locator('[data-sidebar-tab="edit"]').first();
-    if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, true);
-  } else await press(page.locator('#print-root [data-question-id="q2"]').first(), device.touch);
+  await press(page.locator('#print-root [data-question-id="q2"]').first());
   await page.waitForTimeout(700);
-  await press(page.locator(narrow ? 'aside [data-question-ai="q2"]' : '#print-root [data-question-ai="q2"]').first(), device.touch);
+  await press(page.locator('#print-root [data-question-ai="q2"]').first());
   await page.waitForTimeout(600);
-  await press(page.locator('[data-verb="write.chat"]'), device.touch);
+  await press(page.locator('[data-verb="write.chat"]'));
   // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
   const pane = page.locator('aside [data-write-panel]:has([data-question-chat="q2"])');
   await pane.waitFor();
   for (let n = 1; n <= TURNS; n += 1) {
     await pane.locator('[data-chat-input]').fill(device.lang === 'zh' ? `第 ${n} 次：改寫題幹，令它更清楚，保持答案不變` : `Try ${n}: reword the stem so it reads more clearly, keep the key`);
-    await press(pane.locator('[data-chat-send]'), device.touch);
+    await press(pane.locator('[data-chat-send]'));
     await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
     await page.waitForTimeout(300);
   }
@@ -279,7 +263,7 @@ async function run(name) {
   await shot('3-long-chat');
 
   // 4. Accept the last proposal (the user's state in the report).
-  await press(pane.locator('[data-proposal="modify"]').last().locator('[data-chat-accept]'), device.touch);
+  await press(pane.locator('[data-proposal="modify"]').last().locator('[data-chat-accept]'));
   await page.waitForTimeout(800);
   await fits(page, L, '4 after Accept', pane);
   await shot('4-accepted');

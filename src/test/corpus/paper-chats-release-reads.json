@@ -1,0 +1,44 @@
+{
+ "note": "Written by scripts/paper-chats-release.test.ts inside each release tag’s own checkout (k-0876). Never edit by hand.",
+ "releases": [
+  {
+   "tag": "v1.0.0-beta.1",
+   "opens": true,
+   "turns": [
+    "u0",
+    "cmxmzhxta2qu2g",
+    "cmxmzhxth3uqec"
+   ],
+   "threadsKept": [
+    true,
+    true
+   ],
+   "shows": [
+    "Two on elasticity",
+    "Question 3: changed",
+    "Rewrote 2 questions: 1 accepted"
+   ],
+   "plans": {
+    "opens": true,
+    "turns": [
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "p8"
+    ],
+    "plansKept": [
+     true,
+     true,
+     true
+    ],
+    "shows": [
+     "Done: Make Q2 harder",
+     "What would you like me to do with Q3?",
+     "Not done: Write 1 new MC like Q1"
+    ]
+   }
+  }
+ ]
+}

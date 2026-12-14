@@ -40,6 +40,13 @@ export const VAULT_ERROR_CODES = [
   'index_own_commit_missing',
   'index_foreign_writer',
   'index_device_regression',
+  'pair_bad_point',
+  'pair_commit_mismatch',
+  'pair_bad_code_format',
+  'pair_wrong_code',
+  'pair_no_session',
+  'pair_expired',
+  'pair_bad_bundle',
 ] as const;
 
 export type VaultErrorCode = (typeof VAULT_ERROR_CODES)[number];

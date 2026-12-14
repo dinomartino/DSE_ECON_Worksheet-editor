@@ -154,3 +154,56 @@ export async function unlockVault(deps: SetupDeps, input: { password: string; de
   await deps.state.clear();
   return { status: 'unlocked', vaultId: unlocked.vaultId };
 }
+
+export type CodeUnlockOutcome = UnlockOutcome | { status: 'mistyped' } | { status: 'no_code' };
+
+/**
+ * A computer joining by the backup code (PLAN § 4 "Forgot your cloud storage password?" on a
+ * computer with no key; esv1 § 5.4). A typo is caught by the check digits before anything is sent.
+ * The screen then asks for a new password at once (`manage.ts` `forgotPassword`): a code always
+ * leads to one.
+ */
+export async function unlockVaultByCode(deps: SetupDeps, input: { code: string; deviceName: string }): Promise<CodeUnlockOutcome> {
+  const { api, core } = deps;
+  let info;
+  try {
+    info = await api.unlockInfo();
+  } catch (error) {
+    if (error instanceof VaultApiError && error.code === 'no_vault') return { status: 'no_vault' };
+    throw error;
+  }
+  if (info.locked) return { status: 'locked' };
+  if (!info.hasCode) return { status: 'no_code' };
+  let proof: string;
+  try {
+    proof = await core.codeUnlockProof({ code: input.code, info: { vaultId: info.vaultId, generation: info.generation } });
+  } catch (error) {
+    if (error instanceof VaultError && (error.code === 'bad_code_format' || error.code === 'noncanonical_code' || error.code === 'bad_code_check')) {
+      return { status: 'mistyped' };
+    }
+    throw error;
+  }
+  let wrap: string;
+  try {
+    wrap = (await api.unlockCode(proof)).wrap;
+  } catch (error) {
+    if (error instanceof VaultApiError) {
+      if (error.code === 'wrong_proof') return { status: 'wrong', triesLeft: error.triesLeft };
+      if (error.code === 'rate_limited') return { status: 'rate_limited', retryAfterSeconds: error.retryAfterSeconds };
+      if (error.code === 'unlock_locked') return { status: 'locked' };
+      if (error.code === 'no_code') return { status: 'no_code' };
+    }
+    throw error;
+  }
+  let unlocked;
+  try {
+    unlocked = await core.unlockByCode({ wrap, deviceName: input.deviceName });
+  } catch (error) {
+    if (error instanceof VaultError && error.code === 'wrong_code') return { status: 'wrong', triesLeft: null };
+    throw error;
+  }
+  await api.registerDevice(unlocked.deviceId, unlocked.deviceRecord);
+  await core.keep();
+  await deps.state.clear();
+  return { status: 'unlocked', vaultId: unlocked.vaultId };
+}

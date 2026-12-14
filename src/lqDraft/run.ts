@@ -1,6 +1,7 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
 import { buildDraftRequest } from './prompt';
+import { requestSize } from './size';
 import type { LqDraftDeps, LqDraftOutcome, LqDraftRequest } from './types';
 import { checkDraft, parseDraftReply, type DraftCheckContext } from './validate';
 
@@ -43,7 +44,7 @@ export async function draftLongQuestion(
       error = aiErrorInfo('badOutput', provider);
       continue;
     }
-    const checked = checkDraft(raw, { sides: request.sides, marks: request.marks, glossary: deps.glossary, corpus: checks.corpus });
+    const checked = checkDraft(raw, { sides: request.sides, size: requestSize(request), glossary: deps.glossary, corpus: checks.corpus });
     if (checked.fails.length) return { ok: false, fails: checked.fails, model };
     return { ok: true, draft: checked.draft, notes: checked.notes, model, usage };
   }

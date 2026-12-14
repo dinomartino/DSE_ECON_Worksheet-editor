@@ -15,7 +15,7 @@ import { chromium } from 'playwright-core';
  *     Insert stores `fraction` runs and the page draws numerator over denominator; a tap on
  *     it in the open field opens Edit fraction.
  *
- * Screens at MacBook (1440×900) and iPad (1180×820, landscape) widths, English and 中文
+ * Screens at MacBook (1440×900) and Windows laptop (1366×768) widths, English and 中文
  * interface, into --out.
  *
  *   node scripts/issue8-verify.mjs [--url=http://localhost:3000] [--out=/tmp/issue8-verify]
@@ -233,8 +233,8 @@ try {
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
     ['zh-mac', { width: 1440, height: 900 }, true],
-    ['en-ipad', { width: 1180, height: 820 }, false],
-    ['zh-ipad', { width: 1180, height: 820 }, true],
+    ['en-laptop', { width: 1366, height: 768 }, false],
+    ['zh-laptop', { width: 1366, height: 768 }, true],
   ]) {
     const { page, context, errors, stored } = await openDoc({ ...size, zh });
     await openField(page, 'the price elasticity is 2');
@@ -251,7 +251,7 @@ try {
     await page.keyboard.press('Shift+ArrowLeft');
     await page.keyboard.press('Control+Equal');
     await page.keyboard.press('End');
-    // "Q2": the 2 by the dialog's X₂ (a touch screen's way): caret after it.
+    // "Q2": the 2 by the dialog's X₂ (the dialog's own way): caret after it.
     for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowLeft');
     await dialog.getByRole('button', { name: /^X₂/ }).click();
     await dialog.getByRole('textbox').nth(1).click();

@@ -1,6 +1,6 @@
 import { answerSpaceFor } from '@/generate/recipe';
 import { toRuns } from '@/generate/validate';
-import { draftQuestion as lqQuestion } from '@/lqDraft/build';
+import { draftParts } from '@/lqDraft/build';
 import type { PartDraft } from '@/lqDraft/types';
 import { MAX_CHART_CATEGORIES, MAX_CHART_SERIES, MAX_STAKEHOLDERS, type ForumSlot } from '@/model/diagram';
 import { createSourceOf, essayDiscussLine, essayNote, strategyTableOf, withSourceReference } from '@/model/drq';
@@ -165,7 +165,7 @@ export interface DrqBuildOptions {
 function pointParts(parts: readonly DrqPartDraft[], opts: DrqBuildOptions): QuestionPart[] {
   if (!parts.length) return [];
   const lq: PartDraft[] = parts.map(({ text, marks, scheme, subParts }) => ({ text, marks, scheme, subParts }));
-  const built = lqQuestion({ stem: { en: '', zh: '' }, parts: lq }, { answerSpace: opts.answerSpace }).parts;
+  const built = draftParts(lq, { answerSpace: opts.answerSpace });
   return built.map((part, i) => ({ ...part, blocks: withSourceReference(part.blocks, parts[i].sources) }));
 }
 

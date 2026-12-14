@@ -40,6 +40,8 @@ function implode(chars: Ch[], runs: RichText, before: RichText): Normalized {
 const FULL: Record<string, string> = { ',': '，', ';': '；', ':': '：', '?': '？', '!': '！' };
 const HALF: Record<string, string> = { '，': ',', '。': '.', '：': ':', '；': ';', '？': '?', '！': '!', '、': ',' };
 const LATIN_EDGE = /[A-Za-z0-9$%]/;
+/** Money in millions / billions, which HKDSE papers space from the number: 30 億元, 400 百萬元. */
+const MONEY_SCALES = ['百萬元', '億元'];
 
 /** Index of the nearest non-space neighbour, skipping ASCII spaces. */
 function neighbour(chars: Ch[], index: number, step: 1 | -1): Ch | undefined {
@@ -96,17 +98,26 @@ export function normalizeZh(runs: RichText, opts: { keepSpaces?: boolean } = {})
   }
 
   // One spacing rule: no typed space between a CJK character and a Latin letter, a digit
-  // or another CJK character.
+  // or another CJK character. One exception, money as HKDSE papers print it: a number and
+  // 百萬元 / 億元 take one space (30 億元, 1 500 百萬元), added where it is missing.
   if (opts.keepSpaces) return implode(chars, runs, runs);
+  const money = (i: number) => MONEY_SCALES.some((word) => [...word].every((ch, k) => chars[i + k]?.ch === ch));
   chars = chars.filter((c, i) => {
     if (c.ch !== ' ' || c.fixed) return true;
     const prev = chars[i - 1];
     const next = chars[i + 1];
     if (!prev || !next || prev.ch === ' ' || next.ch === ' ') return true;
+    if (/\d/.test(prev.ch) && money(i + 1)) return true;
     const cjk = [isCjk(prev.ch), isCjk(next.ch)];
     return !((cjk[0] && (cjk[1] || LATIN_EDGE.test(next.ch))) || (cjk[1] && LATIN_EDGE.test(prev.ch)));
   });
-  return implode(chars, runs, runs);
+  const spaced: Ch[] = [];
+  chars.forEach((c, i) => {
+    const prev = chars[i - 1];
+    if (prev && !prev.fixed && !c.fixed && /\d/.test(prev.ch) && money(i)) spaced.push({ ch: ' ', run: c.run, fixed: false });
+    spaced.push(c);
+  });
+  return implode(spaced, runs, runs);
 }
 
 export function normalizeEn(runs: RichText): Normalized {

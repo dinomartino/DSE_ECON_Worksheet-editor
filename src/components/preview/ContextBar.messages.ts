@@ -17,6 +17,17 @@ export const CONTEXT_BAR_MESSAGES = defineMessages({
   },
   fullWidthTable: { en: 'Full width', zh: '全寬' },
   fullWidthTableTitle: { en: 'Stretch the table across the whole text column', zh: '把表格伸展至整個文字欄的闊度' },
+  // k-0894: fill a figure's missing words in the paper's language, one figure at a time.
+  makeChineseVersion: { en: '✦ Make a 中文 version', zh: '✦ 製作中文版' },
+  makeEnglishVersion: { en: '✦ Make an English version', zh: '✦ 製作英文版' },
+  makeChineseVersionTitle: {
+    en: (n: number) => `${n} ${n === 1 ? 'label has' : 'labels have'} no 中文 yet. Translate them with ✦ AI; the English words and the drawing stay as they are.`,
+    zh: (n: number) => `有 ${n} 個標籤尚未有中文。以 ✦ AI 翻譯；英文字詞及圖形保持不變。`,
+  },
+  makeEnglishVersionTitle: {
+    en: (n: number) => `${n} ${n === 1 ? 'label has' : 'labels have'} no English yet. Translate them with ✦ AI; the 中文 words and the drawing stay as they are.`,
+    zh: (n: number) => `有 ${n} 個標籤尚未有英文。以 ✦ AI 翻譯；中文字詞及圖形保持不變。`,
+  },
   cellCount: { en: (n: number) => ` · ${n} cells`, zh: (n: number) => ` · ${n} 格` },
   alignCellLeft: { en: 'Align cell text left', zh: '儲存格文字靠左對齊' },
   alignCellCenter: { en: 'Center cell text', zh: '儲存格文字置中' },

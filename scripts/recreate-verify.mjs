@@ -352,12 +352,12 @@ async function run(lang) {
 }
 
 /**
- * The proposal at iPhone width: the two figures stack, the buttons fit. Opened from ⌘K: at
- * 390 wide a tap on the page is blocked by the side panel (the phone-width editor fault known
+ * The proposal at a narrow desktop window (1024×700): the buttons fit. Opened from ⌘K (kept from
+ * the old narrow-width run; the page's side panel can cover the page there, a fault known
  * since u-w7gs), which is not this feature's.
  */
-async function phone() {
-  const { context, page } = await open(URL_BASE, 'en', DRAWN, { width: 390, height: 844 });
+async function narrowWindow() {
+  const { context, page } = await open(URL_BASE, 'en', DRAWN, { width: 1024, height: 700 });
   await page.keyboard.press('Control+k');
   await page.waitForTimeout(600);
   await page.keyboard.type('recreate');
@@ -367,12 +367,12 @@ async function phone() {
   await dialog.waitFor({ timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(600);
   const box = (await dialog.count()) ? await dialog.boundingBox() : null;
-  check('[phone] the proposal opens and fits the screen width', box !== null && box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+  check('[narrow] the proposal opens and fits the screen width', box !== null && box.x >= 0 && box.x + box.width <= 1024, JSON.stringify(box));
   for (const name of [WORDS.en.discard, WORDS.en.replace]) {
     const b = await page.getByRole('button', { name, exact: true }).boundingBox().catch(() => null);
-    check(`[phone] "${name}" is wholly inside the dialog`, b !== null && box !== null && b.x >= box.x && b.x + b.width <= box.x + box.width, JSON.stringify(b));
+    check(`[narrow] "${name}" is wholly inside the dialog`, b !== null && box !== null && b.x >= box.x && b.x + b.width <= box.x + box.width, JSON.stringify(b));
   }
-  await page.screenshot({ path: join(OUT, '8-phone-proposal.png') });
+  await page.screenshot({ path: join(OUT, '8-narrow-proposal.png') });
   await context.close();
 }
 
@@ -395,7 +395,7 @@ async function release() {
 try {
   await run('en');
   await run('zh');
-  await phone();
+  await narrowWindow();
   if (RELEASE) await release();
 } catch (e) {
   console.log(`FAIL  script error: ${e.message}`);

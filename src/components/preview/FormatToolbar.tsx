@@ -121,6 +121,11 @@ interface Props {
    * and of the alignments only Justify is offered, as one toggle (`nextOptionAlign`).
    */
   alignOnly?: boolean;
+  /**
+   * The full character bar, but alignment is the question's one Justify toggle, as for an
+   * `alignOnly` target (an MC option, k-0893).
+   */
+  justifyOnly?: boolean;
   /** What an `alignOnly` Justify aligns: the question's options (default) or its statements. */
   alignOnlyFor?: 'options' | 'statements';
   /**
@@ -242,6 +247,7 @@ export function FormatToolbar({
   onReset,
   alignable = true,
   alignOnly = false,
+  justifyOnly = false,
   alignOnlyFor = 'options',
   documentJustifies = false,
   onClose,
@@ -535,7 +541,7 @@ export function FormatToolbar({
         </button>
       )}
 
-      {alignable && alignOnly && (
+      {alignable && (alignOnly || justifyOnly) && (
         <button
           type="button"
           aria-label={alignOnlyFor === 'statements' ? m.justifyStatements : m.justifyOptions}
@@ -548,7 +554,7 @@ export function FormatToolbar({
         </button>
       )}
 
-      {alignable && !alignOnly && (
+      {alignable && !alignOnly && !justifyOnly && (
         <>
           <span className="mx-0.5 h-5 w-px bg-hud-divider" aria-hidden />
           {ALIGNMENTS.map((option) => (

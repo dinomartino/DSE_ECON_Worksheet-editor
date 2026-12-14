@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-pair-begin"
+description = "Enables the vault_pair_begin command without any pre-configured scope."
+commands.allow = ["vault_pair_begin"]
+
+[[permission]]
+identifier = "deny-vault-pair-begin"
+description = "Denies the vault_pair_begin command without any pre-configured scope."
+commands.deny = ["vault_pair_begin"]

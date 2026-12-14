@@ -9,10 +9,9 @@ import { chromium } from 'playwright-core';
  * the Worksheet tab no longer holds them; the Paper plan tab does, and its Topics picker opens
  * and fits the screen; ⌘K "Topics", "Target" and "Classes" open Setup on that tab at the row;
  * the toolbar summary ("Set a target in Setup") opens it too; a target typed there is saved with
- * the paper. Mac (1440), 中文 Mac, iPad portrait (touch), iPad Split View (678, touch), iPhone
- * (390, touch, full-screen dialog). No AI is called; every provider host is blocked.
+ * the paper. Mac (1440), 中文 Mac, small laptop (1366×768), narrow desktop (1024×700). No AI is called; every provider host is blocked.
  *
- *   node scripts/paper-plan-verify.mjs [--out=/home/workspace/Outbox/k-0760/after] [--port=3760] [--only=mac,zh,ipad,split,iphone] [--before]
+ *   node scripts/paper-plan-verify.mjs [--out=/home/workspace/Outbox/k-0760/after] [--port=3760] [--only=mac,zh,laptop,narrow] [--before]
  *
  * `--before` only takes the Worksheet tab's pictures (the build before the tab existed).
  */
@@ -23,7 +22,7 @@ const BEFORE = args.includes('--before');
 const OUT = opt('out', `/home/workspace/Outbox/k-0760/${BEFORE ? 'before' : 'after'}`);
 const PORT = opt('port', '3760');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -81,26 +80,24 @@ if (!(await serving(URL_BASE))) {
 const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
 };
 const WORDS = {
   en: { worksheet: 'Worksheet', plan: 'Paper plan', topics: 'Topics', target: 'Target', classes: 'Classes', openSetup: 'Open Setup', setTarget: 'Set a target in Setup', marks: 'Marks' },
   zh: { worksheet: '工作紙', plan: '試卷規劃', topics: '課題範圍', target: '目標', classes: '班別', openSetup: '開啟頁面設定', setTarget: '在頁面設定中設定目標', marks: '總分' },
 };
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function open(device) {
   const zh = device.lang === 'zh';
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   const index = [{ id: PAPER.id, title: PAPER.name, updatedAt: PAPER.updatedAt }];
   await context.addInitScript(
@@ -151,7 +148,7 @@ async function run(name) {
   const { context, page, errors, leaks } = await open(device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
 
-  await press(page.getByRole('button', { name: /S5 Uniform Test/ }).first(), device.touch);
+  await press(page.getByRole('button', { name: /S5 Uniform Test/ }).first());
   await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
   await page.waitForTimeout(1500);
 
@@ -180,7 +177,7 @@ async function run(name) {
   // 2. The Paper plan tab: Topics with its counts, Target, Classes.
   const planTab = dialog.getByRole('tab', { name: new RegExp(w.plan) });
   check(`${L} 2 Setup has a Paper plan tab`, (await planTab.count()) === 1);
-  await press(planTab, device.touch);
+  await press(planTab);
   await page.waitForTimeout(500);
   check(`${L} 2 it holds Topics with the counts`, (await scopeRow.count()) === 1 && (await scopeRow.locator('[data-scope-counts]').count()) === 1);
   check(`${L} 2 Target and Classes`, (await dialog.locator('input[type="date"]').count()) === 1 && ((await dialog.textContent()) ?? '').includes(w.target));
@@ -189,7 +186,7 @@ async function run(name) {
   await shot('2-plan-tab');
 
   // 3. The Topics picker opens inside the tab.
-  await press(scopeRow.locator('[data-scope-toggle]'), device.touch);
+  await press(scopeRow.locator('[data-scope-toggle]'));
   await page.waitForTimeout(400);
   check(`${L} 3 Choose… opens the picker`, (await scopeRow.locator('[data-scope-picker]').count()) === 1);
   check(`${L} 3 the picker fits the screen`, await fits(scopeRow.locator('[data-scope-picker]'), device));
@@ -225,13 +222,13 @@ async function run(name) {
   // 6. The toolbar summary (where the toolbar shows) opens Paper plan.
   const summary = page.locator(`button[title*="${w.setTarget}"]`).first();
   if ((await summary.count()) > 0 && (await summary.isVisible().catch(() => false))) {
-    await press(summary, device.touch);
+    await press(summary);
     await page.waitForTimeout(700);
     check(`${L} 6 the toolbar summary opens Setup on Paper plan`, (await openTab(page)).startsWith(w.plan), await openTab(page));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     // And the toolbar's Setup button still opens on Worksheet.
-    await press(page.getByRole('button', { name: w.worksheet === '工作紙' ? '頁面設定' : 'Setup', exact: true }).first(), device.touch);
+    await press(page.getByRole('button', { name: w.worksheet === '工作紙' ? '頁面設定' : 'Setup', exact: true }).first());
     await page.waitForTimeout(700);
     check(`${L} 6 the Setup button still opens on Worksheet`, (await openTab(page)).startsWith(w.worksheet), await openTab(page));
     await page.keyboard.press('Escape');

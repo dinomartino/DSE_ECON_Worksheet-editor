@@ -33,6 +33,20 @@ describe('normalizeZh', () => {
     expect(zh('MC = MR')).toBe('MC = MR');
   });
 
+  it('spaces money in 百萬元 / 億元 as HKDSE papers print it, and nothing else (u-soxn)', () => {
+    expect(zh('政府耗資30億元。')).toBe('政府耗資30 億元。');
+    expect(zh('政府耗資30 億元。')).toBe('政府耗資30 億元。');
+    expect(zh('名義本地生產總值為400百萬元，增加1 500百萬元')).toBe('名義本地生產總值為400 百萬元，增加1 500 百萬元');
+    expect(zh('約5.5億元')).toBe('約5.5 億元');
+    // The general rule stands: no space for other units, a scale without 元, or a heading's unit.
+    expect(zh('增加1.5百萬')).toBe('增加1.5百萬');
+    expect(zh('450 億')).toBe('450億');
+    expect(zh('2025 年，$5 元')).toBe('2025年，$5元');
+    expect(zh('資產（百萬元）')).toBe('資產（百萬元）');
+    // A teacher's own spacing (Improve wording) is still left as typed.
+    expect(plain(normalizeZh([{ text: '耗資30億元' }], { keepSpaces: true }).runs)).toBe('耗資30億元');
+  });
+
   it('never touches subscripts or blanks, and keeps run boundaries', () => {
     const runs: RichText = [
       { text: '價格由P' },

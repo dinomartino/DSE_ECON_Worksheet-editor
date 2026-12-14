@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appSettings } from '@/settings/store';
-import { STUDIO_TRIAL_SETTINGS, applyTrialRequest, readTrialRequest, setStudioTrial, studioDefaultOn, studioTrialOn } from './trial';
+import { STUDIO_TRIAL_SETTINGS, applyTrialRequest, readTrialRequest, setStudioTrial, studioDefaultOn, studioTrialOn, trialKitAvailable } from './trial';
 
 afterEach(() => {
   appSettings.reset(STUDIO_TRIAL_SETTINGS);
@@ -28,9 +28,19 @@ describe('the trial switch', () => {
     expect(studioTrialOn()).toBe(true);
   });
 
-  it('hides it in a release build unless it was turned on, whichever way the build is asked', () => {
-    expect(studioDefaultOn(true)).toBe(false);
+  it('shows it in a release build too, whichever way the build is asked', () => {
+    expect(studioDefaultOn(true)).toBe(true);
     expect(studioDefaultOn(false)).toBe(true);
+  });
+
+  // Added with the flip (k-0859, u-87hs "hide the trial kit block from teachers"): the studio ships in every
+  // build, its trial kit is the maker's tool and stays in develop builds.
+  it('offers the trial kit in a develop build only: a release build and a build made from main hide it', () => {
+    expect(trialKitAvailable()).toBe(true); // these tests run as a develop build
+    expect(trialKitAvailable(false, false)).toBe(true);
+    expect(trialKitAvailable(true, false)).toBe(false);
+    expect(trialKitAvailable(false, true)).toBe(false);
+    expect(trialKitAvailable(true, true)).toBe(false);
   });
 
   it('reads ?studio=trial and ?studio=off, and hands back the address without it', () => {
@@ -85,14 +95,14 @@ describe('in a release build (the Release workflow sets the flag)', () => {
     return { appSettings: store.appSettings, ...trial };
   };
 
-  it('is hidden on a first launch: no one has to ask for it to be hidden', async () => {
+  it('is shown on a first launch: no one has to ask for it to be shown', async () => {
     const t = await releaseModules();
-    expect(t.studioDefaultOn()).toBe(false);
-    expect(t.studioTrialOn()).toBe(false);
-    expect(t.STUDIO_TRIAL_SETTINGS.defaults({ desktop: true })).toEqual({ on: false });
+    expect(t.studioDefaultOn()).toBe(true);
+    expect(t.studioTrialOn()).toBe(true);
+    expect(t.STUDIO_TRIAL_SETTINGS.defaults({ desktop: true })).toEqual({ on: true });
   });
 
-  it('is still turned on by ?studio=trial and off by ?studio=off, and Reset goes back to hidden', async () => {
+  it('is still turned on by ?studio=trial and off by ?studio=off, and Reset goes back to shown', async () => {
     const t = await releaseModules();
     expect(t.applyTrialRequest(addressOf('?studio=trial'))).toBe(true);
     expect(t.studioTrialOn()).toBe(true);
@@ -100,7 +110,17 @@ describe('in a release build (the Release workflow sets the flag)', () => {
     expect(t.studioTrialOn()).toBe(false);
     t.setStudioTrial(true);
     t.appSettings.reset(t.STUDIO_TRIAL_SETTINGS);
+    expect(t.studioTrialOn()).toBe(true);
+  });
+
+  // Added with the flip (k-0859): the test above sets the switch on before its Reset, which can no longer
+  // tell Reset from nothing. From an explicit off, Reset is what brings the shown default back.
+  it('Reset brings the shown default back from an explicit off', async () => {
+    const t = await releaseModules();
+    t.setStudioTrial(false);
     expect(t.studioTrialOn()).toBe(false);
+    t.appSettings.reset(t.STUDIO_TRIAL_SETTINGS);
+    expect(t.studioTrialOn()).toBe(true);
   });
 });
 

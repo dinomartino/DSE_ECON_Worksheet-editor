@@ -1,9 +1,8 @@
-import { MAIN_BUILD, RELEASE_BUILD } from '@/platform/buildChannel';
-
 /**
- * ✦ Recreate as diagram is built and on `develop` only (k-0670, as k-0666's own-key ✦ AI):
- * hidden in a release build and in any build made from `main`. Inside a develop build it
- * also follows the Question studio's switch (`questionStudio/trial.ts`), like ✦ Draw the
- * answer. Shipping it = making this `true`, plus the dialog's doors stay as they are.
+ * ✦ Recreate as diagram (k-0670, as k-0666's own-key ✦ AI): shipped with 1.0.0 (k-0859, the
+ * user's "go with default first", u-87hs), so on in every build. Before that it was on in
+ * `develop` builds only and hidden in a release build and in any build made from `main`
+ * (`platform/buildChannel.ts`). Inside any build it also follows the Question studio's switch
+ * (`questionStudio/trial.ts`), like ✦ Draw the answer. Hiding it again = change this to `false`.
  */
-export const RECREATE_AVAILABLE: boolean = !RELEASE_BUILD && !MAIN_BUILD;
+export const RECREATE_AVAILABLE: boolean = true;

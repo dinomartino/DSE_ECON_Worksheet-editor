@@ -1180,6 +1180,11 @@ Renderer rules:
 - **Every side is cut at its own hard breaks** (`richLines`, fed by `pickSides` — the
   one funnel from `BiText` to drawn lines). Run-aware, so `vertAlign` survives a break.
   `titleRoom` counts lines and `estimateWidth` takes the widest.
+- **A one-language paper draws the other side when a label's own side is empty**
+  (`pickSides`). So an editor showing one side opens on the words drawn
+  (`model/diagramText.ts:shownSide`), and emptying that side removes the label, both
+  sides (`editShownSide`: the two canvas text editors and every `fallsBack`
+  `BiTextField`). Emptying one side used to leave the other drawing in its place (k-0873).
 - **A point's label defaults to `right`** (intersections).
 - **Every piece of diagram text is 10pt** (13⅓px — SVG lays out in CSS px, exports at
   96dpi). The title keeps its underline.
@@ -2256,19 +2261,30 @@ what the exporter reads. Entering clears the question selection; the edit hint (
 
 ### PDF is a print of the sheets, chosen in Export
 
-One Export button; the dialog picks `.docx`, PDF or `.json`. PDF puts the page in the
-chosen mode, waits for `#print-root` to settle, then prints (`editor/printPdf.ts`).
-Language, version and paper version stay as the editor's view; the "Include" flags are
-lifted after the print. PDF prints the question paper (one version per print) or the
-answer key: the page first switches to that view (`documentView`, § the answer key) and
-stays there. Both / Other apps are disabled in the dialog with the reason, not hidden.
+One Export button; the dialog picks `.docx`, PDF or `.json`. **A PDF never prints the page
+being edited** (k-0892, u-0eo5: a question the pointer rested on came out in the editor's
+grey hover box on the Mac). Every PDF is a print job (`editor/printJob.tsx`, below): the
+paper, or its key, drawn afresh as Preview draws it (read-only `Preview` / `AnswerKeyPreview`,
+no edit context, so no selection, caret, engaged answer lines or ✦ Write drafts), inside an
+`inert` box that takes Preview's CSS (`[data-print-job] #print-root`, beside
+`.print-preview`), so nothing on it can be hovered or focused while the engine prints.
+Fixing a leak by hiding one more class in print CSS is the wrong layer: the Mac's print
+painted the hover tint through `#print-root [data-question-id] { background: none !important }`.
+A read-only `Preview` must draw what the editor's does: it takes the document's list
+indents from `ListIndentsContext`, not only from the edit context (it drew a Paper 1's
+options 12pt off). `editor/printPdf.ts:printWorksheetPdf` sets the editor's view (language,
+version and paper version stay, as before) and hands the job over; the "Include" flags go to
+the job's sheets only, never to the editor's mode. PDF prints the question paper (one version
+per print) or the answer key: the page switches to that view (`documentView`, § the answer
+key) and stays there once the job is done. Both / Other apps are disabled in the dialog with
+the reason, not hidden. Browser proof: `scripts/pdf-export-state-verify.mjs`.
 
 The two platforms end differently. **Web:** `window.print()`, the teacher picks Save as
-PDF (a browser cannot write a file silently); flags lift on `afterprint`. **Desktop:** the
-save sheet first (a cancel keeps the dialog, as `.json` does; name = the `.docx` name with
-`.pdf`), then the same prepared page goes to the shell's `print_to_pdf` (§ Desktop shell,
-Printing) — no print sheet; flags lift when it resolves, and the status line offers the
-reveal. If the command fails, the print sheet opens instead and the error line says why.
+PDF (a browser cannot write a file silently); the page comes back on `afterprint` (or the
+first input after the call). **Desktop:** the save sheet first (a cancel keeps the dialog,
+as `.json` does; name = the `.docx` name with `.pdf`), then the job's sheets go to the
+shell's `print_to_pdf` (§ Desktop shell, Printing) — no print sheet; the page comes back
+when it resolves, scrolled where it was, and the status line offers the reveal. If the command fails, the print sheet opens instead and the error line says why.
 Both use print media CSS, so there is still one description of the printed page.
 WebKit's print keeps screen-width breakpoints, so hidden chrome can be wider than the
 paper and WebKit shrinks the whole document to fit. Print CSS clips `overflow-x` on every
@@ -2279,14 +2295,13 @@ The `.docx` answer key may take other saved documents' keys into the same file (
 include", § the answer key, folded away since k-0299 step C); its PDF and the question
 paper are this document's alone.
 
-**A document that is not open (Export → Whole set, k-0299 step C).** The page holds one
-document, so to print another one the page shows it instead for the length of one print:
-`editor/printJob.tsx` puts a `PrintJob` (a paper in a mode, or the set's `SetKeyPreview`)
+**The print job (k-0299 step C; every PDF since k-0892).** The page holds one document,
+so for the length of one print the page shows the job instead: `editor/printJob.tsx` puts a
+`PrintJob` (a paper in a mode, a paper's key, the set's `SetKeyPreview`, a coverage report)
 in place of the editor's sheets, read-only, waits for *its* `#print-root` to settle, prints
 it (desktop: `savePdf` to a free path in the chosen folder, one after another; web: one
 `window.print()` per click, from the dialog's list) and gives the page back on resolve or
-`afterprint`. Nothing is edited, saved or put in the undo history, and the editor's own
-mode is untouched. There is still one `#print-root`: the job replaces the editor's sheets
+`afterprint`. Nothing is edited, saved or put in the undo history. There is still one `#print-root`: the job replaces the editor's sheets
 rather than sitting beside them. The whole set's key on screen is one `#print-root` holding
 a stack per paper (`AnswerKeyPreview` `part`: no id, transform or zoom of its own; pages
 numbered on), and print CSS zeroes each part's gap. A browser can write no PDF bytes, so
@@ -3511,8 +3526,10 @@ Pure modules with injected dependencies; types in `src/translate/types.ts`.
 
 - **Plan** (`src/translate/plan.ts`): slots from the walker are filtered by scope, role,
   `unprinted` and diagram labels; the missing side sets the direction (never the editor
-  mode). Symbol-only text is never sent — copied only when the edition prints that side
-  alone, never for diagram text, never over an existing target on re-translate. One
+  mode). Symbol-only text is never sent — copied as-is into the missing side in a
+  one-language edition (so the other edition has no blank cells, u-0xkl), never in bilingual
+  (it stacks both sides and would print the copy twice), never for diagram text (it falls
+  back), never over an existing target on re-translate. One
   exception: a diagram area or free label that is exactly `DWL` or `TR`
   (`WORDED_SYMBOLS`, `wordedLabel`) is planned as a `worded` copy whose 中文 `writesFor`
   takes from the glossary (效率損失, 總收入, or the teacher's choice); it counts as a gap. Jobs
@@ -3532,7 +3549,12 @@ Pure modules with injected dependencies; types in `src/translate/types.ts`.
   token or a listed diagram label (SRAS, MSC); acronyms Chinese writes out (US, WTO, GDP,
   PPF, R&D) are not symbols. "Demand is (price) inelastic" as 富(價格)彈性, or "elastic" as
   缺乏彈性, is a `polarity` warn that unticks the row and sends it to repair: the glossary
-  holds only the noun phrases. Hong Kong punctuation, forms and CJK–Latin spacing:
+  holds only the noun phrases. Money follows the paper (u-0xkl, u-jnv1): a whole number keeps
+  "$" ($3 000 000, 價格 ($); DSE2024/P1/Q1), an amount in million / billion takes 百萬元／億元
+  with no "$" (30 億元; DSE2012/P1/Q34, the wording check's `style.zhMoney`; `normalizeZh` writes that
+  one space, the only exception to its no-space rule between Chinese and digits). A lost "$" on a
+  whole number (5元, 價格（元）) or a "$" before 百萬元／億元 ($30億元) is a `money` warn sent to
+  repair the same way; HK$/US$ are the conventions' (500港元). Hong Kong punctuation, forms and CJK–Latin spacing:
   `src/translate/normalize.ts`; Simplified detection by S→T pairs that are never valid
   Traditional and never one-to-many: `src/translate/simplified.ts`.
 - **Prompt** (`src/translate/promptText.ts` words, `src/translate/prompt.ts` assembly): a
@@ -3615,13 +3637,14 @@ The engine is `src/generate/`, pure over injected deps like `src/translate/run.t
 
 ## AI question studio (k-0499)
 
-**Not shipped: shown in every develop build, hidden in a release build** — the engine
-(`src/questionStudio/`) and its page (`src/components/studio/`) are built and tested; a
-develop build (`npm run dev`, a build on develop or in CI, a desktop preview) shows the studio
-with nothing to turn on, a release build (the `v*` tag's, `NEXT_PUBLIC_RELEASE_BUILD=1` from
-`release.yml`, read once in `src/platform/buildChannel.ts`) hides it until the user ships it.
-`trial.ts` holds the switch: a setting on that computer (`?studio=trial` / `?studio=off`)
-overrides the build's default. Design: `docs/design/question-studio.md`.
+**Shipped with 1.0.0 (k-0859): shown in every build** — the engine
+(`src/questionStudio/`) and its page (`src/components/studio/`) are built and tested; before
+1.0.0 a release build (the `v*` tag's, `NEXT_PUBLIC_RELEASE_BUILD=1` from `release.yml`, read
+once in `src/platform/buildChannel.ts`) hid it and a develop build showed it. The user shipped it
+without finishing the trial (u-87hs), so `trial.ts:studioDefaultOn` is `true` everywhere; a
+setting on that computer (`?studio=trial` / `?studio=off`) still overrides it. The trial kit (the
+settings block that logs the trial's arms) is the part that stays out of a release:
+`trial.ts:trialKitAvailable`, develop builds only. Design: `docs/design/question-studio.md`.
 
 Writes new multiple-choice questions from a syllabus key point, in the manner of real HKDSE
 questions (the teacher's picks, written close to on purpose with no near-copy limit against them
@@ -4092,8 +4115,9 @@ Nothing in `src/` reads `process.env` or the filesystem at runtime. Two build-ti
 constants are inlined by Next when it builds, so a build carries them and nothing reads them
 later: `NODE_ENV` (`whatsNew/notes.ts:SHOW_UNRELEASED`) and `NEXT_PUBLIC_RELEASE_BUILD`
 (`platform/buildChannel.ts:RELEASE_BUILD`, `1` only in the Release workflow, so a feature
-built but not shipped can hide itself in a release and nowhere else). New on-page chrome
-needs `data-print-hide`, or it appears in the PDF.
+built but not shipped can hide itself in a release and nowhere else: Encrypted cloud, the
+studio review, the troubleshooting export and the trial kit do; the AI doors stopped doing so
+at 1.0.0, k-0859). New on-page chrome needs `data-print-hide`, or it appears in the PDF.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on every PR and push to
 `main`. A `v*` tag runs `release.yml`, which builds the three desktop targets into one
@@ -4300,7 +4324,7 @@ releases vendor it per target with `scripts/fetch-onnxruntime.mjs` → `ORT_LIB_
 local builds fall back to `ort`'s `download-binaries` (same file and hash). The Windows
 archive carries DirectML: `build.rs` links its system libraries and delay-loads their DLLs.
 
-**Your AI app (local MCP, k-0759; develop builds only, `src/mcp/flag.ts:MCP_ENABLED`).** The
+**Your AI app (local MCP, k-0759; on in every build at 1.0.0 if the Mac beta check passes, k-0859; one switch, `src/mcp/flag.ts:MCP_ENABLED`).** The
 teacher's own AI app (Claude Desktop or Code, Antigravity, Codex) launches this binary with
 `--mcp` (`src-tauri/src/main.rs`, before Tauri starts): `mcp/bridge.rs` speaks MCP over stdio and
 carries each tool call to the running window over a Unix socket in a 0700 folder under app data

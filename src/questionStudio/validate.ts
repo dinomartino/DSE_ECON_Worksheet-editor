@@ -22,6 +22,7 @@ import { scanLimited } from './guard';
 import { lintDraft } from './lint';
 import { checkNearCopy, EMPTY_CORPUS, type CorpusDoc, type CorpusIndex } from './nearCopy';
 import { checkNumbers } from './numbers';
+import { raggedStemTable } from './stemTable';
 import { CHANGE_ASPECTS, type ChangeAspect, type CheckRow, type DraftChange, type DraftStatus, type Finding, type Shape, type StudioDraft } from './types';
 
 /**
@@ -224,6 +225,8 @@ export function shapeFindings(draft: McqDraft, sides: readonly Side[], optionFig
     if (texts.some((t) => !t)) out.push({ id: 'shape.optionEmpty', params: { side } });
     else if (new Set(texts).size !== texts.length) out.push({ id: 'shape.optionsSame', params: { side } });
   }
+  // A table that lost a cell draws its headings over the wrong columns (k-0827 live run).
+  for (const side of sides) if (raggedStemTable(draft.stem[side])) out.push({ id: 'shape.tableRagged', params: { side } });
   const n = draft.statements.length;
   if (n === 1 || n > 4) out.push({ id: 'shape.statementCount', params: { count: n } });
   if (draft.statements.some((s) => emptySides(s, sides).length)) out.push({ id: 'shape.statementEmpty' });

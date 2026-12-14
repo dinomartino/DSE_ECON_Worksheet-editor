@@ -11,6 +11,8 @@ import {
   setFlowLayout,
 } from '@/model/flowEdits';
 import { bi, emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
+import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
+import { useDiagramPlaceholder } from './diagramPlaceholder';
 import type { BiText, DiagramBlock, FontPair, LanguageMode } from '@/model/types';
 import {
   diagramSize,
@@ -165,16 +167,21 @@ export function FlowCanvas({
   const stageRef = useRef<HTMLDivElement>(null);
 
   // The shared projection: these are the rectangles the SVG below actually drew.
-  const layout = useMemo(() => flowChartLayout(diagram, flow, language), [diagram, flow, language]);
+  // A word missing in the paper's language draws as a faint "加入中文" to double-click
+  // (k-0894): the drawing and its hit boxes both come from this copy; edits address the
+  // stored chart by id.
+  const placeholder = useDiagramPlaceholder(language);
+  const shown = useMemo(() => withPlaceholders(diagram, language, placeholder), [diagram, language, placeholder]);
+  const layout = useMemo(() => flowChartLayout(shown, shown.flow ?? flow, language), [shown, flow, language]);
   const svg = useMemo(
     () =>
-      diagramSvg(diagram, {
+      diagramSvg(shown, {
         widthPx: layout.width,
         heightPx: layout.height,
         language,
         fonts,
       }),
-    [diagram, layout, language, fonts],
+    [shown, layout, language, fonts],
   );
 
   const commit = useCallback(
@@ -876,7 +883,10 @@ function FlowTextEditor({
 }) {
   const m = useMessages(FLOW_CANVAS_MESSAGES);
   const side: 'en' | 'zh' = language === 'zh' ? 'zh' : 'en';
-  const [draft, setDraft] = useState(() => serializeRuns(value[side]));
+  // The words on screen: a one-language paper draws the other side when this one is
+  // empty, so the field opens on what the teacher sees, not on a blank (k-0873).
+  const [seed] = useState(() => serializeRuns(language === 'bilingual' ? value[side] : shownSide(value, side)));
+  const [draft, setDraft] = useState(seed);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -884,7 +894,9 @@ function FlowTextEditor({
     inputRef.current?.select();
   }, []);
 
-  const commit = () => onCommit({ ...value, [side]: parseRuns(draft) });
+  // Untouched: nothing changes (the seed may be the other side's words). Emptied: the
+  // label goes, both sides, or the other would draw in its place (k-0873).
+  const commit = () => onCommit(draft === seed ? value : editShownSide(value, side, parseRuns(draft), language));
 
   return (
     <div

@@ -715,13 +715,13 @@ async function run(engine, browserType) {
     await page.keyboard.press('Escape');
   });
 
-  await check(engine, 'phone width: the setup card fits', async () => {
+  await check(engine, 'narrow desktop window (1024×700): the setup card fits', async () => {
     await page.keyboard.press('Escape');
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1024, height: 700 });
     await page.waitForTimeout(300);
     await page.locator('[data-ai-door]').click().catch(() => undefined);
     await card.waitFor({ timeout: 3000 }).catch(() => undefined);
-    await shot('12-phone');
+    await shot('12-narrow');
   });
 
   await browser.close();

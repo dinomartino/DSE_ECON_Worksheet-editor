@@ -25,7 +25,7 @@ Add. Release 1 is MC only (the published bank is MC only: no DRQs, no schemes).
 | 4 | Always review before insert: drafts wait; nothing lands until Add. | `insert.ts:studioBuilds` is the only way in |
 | 5 | AI-made label, screen only, until the teacher presses Checked. | `Question.aiMade`, `AiMadeNote.tsx`, `AiMadeChip.tsx` (§ The AI-made label) |
 | 6 | **6a:** the blind solve is the same provider, a fresh request. | `run.ts:writeDrafts`, `prompt.ts:buildSolveRequest` |
-| 7 | **7a:** not shipped until a trial (about 20 of the user's requests plus 30 invented briefs on their key); shown in every develop build, hidden in a release build (u-z4n3). | `trial.ts` (the switch), `platform/buildChannel.ts`, `trialBriefs.ts`, `trialLog.ts`, `trialScore.ts` (§ The trial kit) |
+| 7 | **7a:** not shipped until a trial (about 20 of the user's requests plus 30 invented briefs on their key); shown in every develop build, hidden in a release build (u-z4n3). **Shipped with 1.0.0 without finishing the trial** (k-0859, u-87hs "go with default first"): shown in every build; the trial kit stays in develop builds. | `trial.ts` (the switch), `platform/buildChannel.ts`, `trialBriefs.ts`, `trialLog.ts`, `trialScore.ts` (§ The trial kit) |
 | 8 | Gemini for the trial; it needs a VPN in Hong Kong, so the UI's error says so. | package 2 |
 
 ## What is sent
@@ -166,29 +166,28 @@ as the Past paper screen is (header, columns, a tray at the foot):
   exactly the actions the error names; Gemini that cannot be reached says it needs a VPN in
   Hong Kong (`errorNote`: network, "didn't answer", timeout; also for the ✦ doors).
 
-**The trial switch** (`trial.ts`, decision 7a; u-z4n3): the studio is shown by a develop
-build from the first launch and hidden by a release build. What decides is a build-time
-constant, `RELEASE_BUILD` (`platform/buildChannel.ts`): `NEXT_PUBLIC_RELEASE_BUILD=1`, which
-only `.github/workflows/release.yml` sets (the workflow a `v*` tag runs, so nobody has to
-remember anything at release time). A setting on the computer, `econgen.settings.questionStudio`,
-overrides the build's default once it has been given:
+**The trial switch** (`trial.ts`, decision 7a; u-z4n3; shipped in k-0859): until 1.0.0 the studio
+was shown by a develop build from the first launch and hidden by a release build, decided by the
+build-time constant `RELEASE_BUILD` (`platform/buildChannel.ts`: `NEXT_PUBLIC_RELEASE_BUILD=1`, which
+only `.github/workflows/release.yml` sets). It ships with 1.0.0 (the user's "go with default first",
+u-87hs, without finishing the trial), so every build now reads the same default, **shown**:
+`studioDefaultOn` is `STUDIO_SHIPPED || !release`, with `STUDIO_SHIPPED = true` (set it to `false` to
+hide the studio in a release build again). A setting on the computer, `econgen.settings.questionStudio`,
+still overrides the default once it has been given:
 
 | Build | Before any setting | `?studio=trial` | `?studio=off` | "Turn the trial off" on the page |
 |---|---|---|---|---|
-| `npm run dev`, `npm run desktop:dev` | shown | shown | hidden | not offered |
-| `npm run build` on develop or in CI, a local `.dmg` (`DESKTOP-PREVIEW.md` way B), a CI desktop preview (way C) | shown | shown | hidden | not offered |
-| a release: the Release workflow's build for a `v*` tag | **hidden** | shown | hidden | offered (only after `?studio=trial`) |
+| any build: `npm run dev`, `npm run desktop:dev`, a build on develop or in CI, a desktop preview, a release | shown | shown | hidden | not offered |
 
 "Hidden" is no Library row, no screen, no ✦ Write like this, nothing about it for a teacher.
-The off button is left out of a develop build because the desktop app has no address bar to
-bring the studio back once hidden. Nothing is written to the settings by looking: only a
-`?studio=` request (or the button in a release build) stores a value, and resetting the
-setting goes back to the build's default (`trial.test.ts` covers both builds by loading the
-module with the flag set).
-**Shipping it**: make `studioDefaultOn` return `true` (drop its `RELEASE_BUILD` check) and
-add the CHANGELOG line below; the page's off button then goes away by itself, and the flag in
-`release.yml` stays, since it is the general "release build" fact. **Captures**: a film or site screenshot taken from a develop build shows the Library row;
-build with `NEXT_PUBLIC_RELEASE_BUILD=1 npm run build` to capture what teachers see.
+The off button is not offered (the desktop app has no address bar to bring the studio back once
+hidden). Nothing is written to the settings by looking: only a `?studio=` request stores a value,
+and resetting the setting goes back to the default (`trial.test.ts` loads the module with the
+release flag set and reads the same default). **The trial kit** (Settings → AI → Question studio
+trial) is the maker's tool, not for teachers: it stays in develop builds only
+(`trial.ts:trialKitAvailable`; a release build and a build made from `main` never draw it).
+**Captures**: a film or site screenshot taken from a develop build also shows the trial kit and the
+develop-only tools; build with `NEXT_PUBLIC_RELEASE_BUILD=1 npm run build` to capture what teachers see.
 
 ## The chat screen (k-0516, the k-0513 redesign; user u-6060, u-2ouc, u-lm1c, u-fwvn)
 
@@ -250,8 +249,8 @@ kept on this computer; the Trial kit in Settings → AI. **No topic picker anywh
   `ReferencePicker.tsx` (the bank by topic or year, search, drawn as printed with diagrams, "only
   with a diagram or table").
 - **Trial kit**: Settings → AI → Question studio trial (`settings/sections/aiSection/TrialKitBlock.tsx`,
-  shown only while the studio is on), opens `TrialView` in its own dialog; "Turn the trial off" is
-  there in a release build.
+  shown only while the studio is on and only in a develop build, `trial.ts:trialKitAvailable`), opens
+  `TrialView` in its own dialog. "Turn the trial off" is no longer offered: the studio is on in every build.
 - **Seam** `chat/engine.ts:StudioEngine` (`pick`, `write`, `refine`): the only calls the screen makes.
 - **Browser proof** `scripts/studio-chat-verify.mjs` (mock AI with pick and diagram replies, an
   invented bank with a pictured question): the whole flow, saved chats across a reload, the bank's
@@ -508,16 +507,15 @@ u-uugw).
 4. **Shown on develop** (done, u-z4n3): the default is on in a develop build and off in a
    release build; `platform/buildChannel.ts`, the flag in `release.yml`, `trial.ts`, the
    gate section of the retired the studio-verify script (`--release` for a release build's).
+   **Shipped** with 1.0.0 (k-0859): on in every build, the trial kit in develop builds only.
 
 5. **Quality** (done, u-bd41): real references by default, strict reference mode, DSE counts
    in the key point list, the two extra marks and the arms in the trial kit (§ Quality).
 
-Draft CHANGELOG line, to add when the studio ships. It stays out of `CHANGELOG.md` while a
-release hides the studio, because the release body is copied from Unreleased (a feature a
-release hides has none, as `check.syllabus` on main): "Write new multiple-choice questions with AI — Library
-→ Question studio: pick any past-paper question or one of your own, or say what you need; the AI picks the syllabus key point, writes
-drafts (with diagrams) as you watch, and adds the ones you accept. Or open ✦ Write beside a paper:
-the drafts appear on the page where they would go, and Accept puts each one in."
+The CHANGELOG line was held out of `CHANGELOG.md` while a release hid the studio, because the
+release body is copied from Unreleased (a feature a release hides has none). **It is in
+`CHANGELOG.md` now** (k-0859, "Write new questions with AI", with its 繁體中文), under Unreleased →
+Added, next to the AI headline.
 
 ## Engine v2 (k-0514, user u-6060, u-lm1c): the AI picks the key point, pictures go with the reference
 

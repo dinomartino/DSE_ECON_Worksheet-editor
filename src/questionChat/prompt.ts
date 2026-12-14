@@ -4,7 +4,9 @@ import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import { isRichTextEmpty, plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
+import { exactly, rangeText, type SizeRange } from '@/lqDraft/size';
 import { codecKey, glossaryLines, type Codecs } from '@/rewrite/prompt';
+import { diagramPayload } from '@/rewrite/diagrams';
 import { marksOf } from '@/rewrite/marks';
 import type { RewriteQuestion } from '@/rewrite/types';
 import { encodeRuns } from '@/translate/wire';
@@ -23,7 +25,7 @@ import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types'
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c3';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c6';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -45,15 +47,16 @@ const SHARED_RULES = [
 export const MODIFY_RULES = [
   `${MODIFY_MARKER} A teacher is editing one HKDSE Economics question with you in a chat. "message" is what they ask now; "history" is what was said before, oldest first. Change the question as the message asks, and nothing else.`,
   'Rules:',
-  '1. One for one: return texts only for the ids given; never add, drop, merge, split or move a text. You cannot add or remove a part, option or statement, change the kind of question, or draw a figure. When the message asks for that, do what you can and say in "summary" what you could not do (the teacher can use "Draft this question" to have it written whole again).',
+  '1. One for one: return texts only for the ids given; never add, drop, merge, split or move a text. You cannot add or remove a part, option or statement, change the kind of question, or draw a new figure from nothing (a table you can change, see rule 5; a figure that is already there, see rule 9). When the message asks for that, do what you can and say in "summary" what you could not do (the teacher can use "Draft this question" to have it written whole again).',
   '2. "draft", when present, is the version you proposed last, which the teacher has not accepted. A message usually refines it: start from it and keep its changes unless the message says otherwise.',
   '3. Return each text that should differ from "question" (the question as it is on the paper) with its "id" and the whole new text in every language it has ("" for a language it does not have). Leave out a text that stays as it is.',
   '4. Keep the inline tags: <b> bold (e.g. <b>NOT</b>), <i>, <u>, <sub>, <sup>, <s1>…<s9>, <blank/> for a blank line to fill, <br/>.',
-  '5. "table" lines are context only (a table in the question, cells split by "|"): it is not changed, so the question must still fit it. Never return it.',
+  '5. A table in the question: its cells are fields with the role "cell", id "T1r2c3" = table 1, row 2, column 3 (from 1). Change a cell\'s number or words like any text, and whole: when you change a number, change every text of the question that states it (stem, statements, options, answer, explanation, marking points) so the question still holds together, and keep a table\'s units and its row and column headings unless the message changes them. "tables" lists each table\'s size ("id": "T1", "rows", "columns", "merged"); to add or remove rows or columns, return in "tables" its "ops", each {"op": "addRow" | "removeRow" | "addColumn" | "removeColumn", "at": a place counted from 0, "cells": [...]}: addRow and addColumn insert before place "at" (the current count adds at the end) and give one {"en","zh"} cell for every column (addRow) or row (addColumn), in order, in plain text without tags; a remove names the place removed and gives "cells": []. The ops run in order, each on the table the earlier ones left. Keep every table a full grid with at least one row and one column; leave a table with "merged": true to its cell texts. A table without cell fields has no words to change. "table" lines are the same table as text, for reading only. Return "tables": [] when no table changes shape.',
   '6. Texts with the role "answer", "explanation", "rationale", "schemePoint", "schemeLevel" or "schemeEc" are the teacher\'s answer and marking scheme, never printed for students. Change them when the message asks, and whenever your change to the question would make them wrong.',
   '7. A multiple-choice question keeps exactly one correct option. Return "answer" as the letter that is correct in your version; move it only when the message asks or your change needs it. For a long question, "answer" is "".',
   '8. "marks" (long questions) lists the marks of each part or sub-part ("of": "part", "subPart") and of each marking point ("of": "point"). Return in "marks" each one that should change, with its "id" and the new whole number; leave out the rest ([] for none). Change marks when the message asks or your change needs it, and keep a leaf\'s marking points adding up to its marks.',
-  ...SHARED_RULES.map((rule, i) => `${i + 9}. ${rule}`),
+  '9. A figure in the question ("diagrams": a graph with axes, a pie chart, a bar or line chart, or a flow chart): its words are fields with the role "diagram" (a curve\'s name, an axis title, a point\'s name…); change them like any text, and write subscripts with <sub> (D<sub>1</sub>). Its geometry is changed with "diagrams": [{"id": "G1", "ops": [...]}]. Positions are x from 0 (left) to 1 (right), y from 0 (bottom) to 1 (top). Each op is {"op", "id", "x", "y", "value", "values", "points", "label"} and gives every key (0, [] or {"en":"","zh":""} when unused). The ops: "moveCurve" (id "c1", x and y = how far it moves, e.g. x -0.15 moves it left: use it when the curve itself changes, as for "demand falls": the same curve, drawn further left); "shiftCurve" (id, x, y: adds a new curve beside it with the shift arrow and the new equilibrium, as a textbook shows a shift: use it when the message asks to draw the shift, keeping the original; give the new curve\'s name in "label" (D<sub>2</sub>) or leave it empty for the editor\'s own D<sub>1</sub>; the new equilibrium\'s name is not yours to set); "setCurve" (id, "points" = the whole line from left to right, 2 to 8 points: use it to change a curve\'s slope or shape); "addCurve" ("points", "label" = its name in each language); "movePoint" (id "p1", x and y = where it goes; a point marked "followsCurves" follows its curves and cannot be moved: move the curve); "remove" (id of a curve or point); "axisMax" (id "x" or "y", value = what the end of the axis stands for); "setSlice" (id "s1", value: a pie slice\'s number); "setSeries" (id "r1", "values" = one number for each category, in order: a bar or line chart\'s series). A curve marked "derived" is defined by another: change that one instead (a "shift" copy may be moved). Ops run in order on the figure the earlier ones left. Change a figure only as far as the message asks, keep its curves and points meeting where they did unless the message moves them, and when a figure\'s picture changes, change every text of the question that describes it (stem, options, answer, explanation) so they still agree. Return "diagrams": [] when no figure\'s geometry changes.',
+  ...SHARED_RULES.map((rule, i) => `${i + 10}. ${rule}`),
 ].join('\n');
 
 export const DRAFT_RULES = [
@@ -64,10 +67,10 @@ export const DRAFT_RULES = [
   '2. "notes", when present, are the words the teacher has already put in the question: build on them.',
   '3. "figures" is how many pictures, tables or diagrams the question already has; they stay where they are, after the stem. "table" lines are a table in it (cells split by "|"). Write the question so it fits them, and never describe a picture you cannot see.',
   '4. "draft", when present, is the version you proposed last, which the teacher has not accepted. A message usually refines it: start from it and keep what the message does not ask to change.',
-  '5. "marks", when present, is the usual total for a long question on this paper; follow the teacher when they ask for other marks or another number of parts.',
+  '5. "marks", when present, is the usual total for a long question on this paper, a guide only: a short task needs fewer marks and parts, and one part is the whole task under the stem. Follow the teacher when they ask for other marks or another number of parts.',
   '6. "**bold**" is the only markup, for a word the student must not miss (**NOT**, **TWO**). Pitch the question at HKDSE (S4–S6).',
   '7. When the message cannot be done as asked (another type of question, say), write the closest question you can and say so in "summary".',
-  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. "references" are questions the teacher picked, each with its "kind": "mc" (stem, options and key) or "lq" (a long question with its parts, marks and marking scheme). One of this question\'s own kind shows the idea to test and the style and shape to follow; one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape. Never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
+  '8. "brief", when present, is what the teacher set for this question; the message wins where the two differ. "keyPoint": the syllabus key point it tests. "level": "easier" or "harder" than a typical HKDSE question, or "same". "form" (mc): "plain" has no statements, "combination" has two to four. "marks" (long): the total, exactly; "parts": how many parts. Either may be a range such as "2–3": the size of the long questions the teacher picked, to stay within (it wins over rule 5). "references" are questions the teacher picked, each with its "kind": "mc" (stem, options and key) or "lq" (a long question with its parts, marks and marking scheme). One of this question\'s own kind shows the idea to test and the style and shape to follow; one of the other kind (an MC for a long question, a long question for an MC) shows the idea, the context and the data to test, while this question keeps its own kind and shape. Never copy their scenario, names, numbers or sentences. When "message" is empty, write the question from "brief" (a new version when "draft" is present).',
   ...SHARED_RULES.map((rule, i) => `${i + 9}. ${rule}`),
 ].join('\n');
 
@@ -105,9 +108,58 @@ export const MODIFY_SCHEMA: JsonSchema = {
         additionalProperties: false,
       },
     },
+    tables: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          ops: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { op: { type: 'string', enum: ['addRow', 'removeRow', 'addColumn', 'removeColumn'] }, at: { type: 'integer' }, cells: { type: 'array', items: BI } },
+              required: ['op', 'at', 'cells'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['id', 'ops'],
+        additionalProperties: false,
+      },
+    },
+    diagrams: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          ops: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: ['moveCurve', 'shiftCurve', 'setCurve', 'addCurve', 'movePoint', 'remove', 'axisMax', 'setSlice', 'setSeries'] },
+                id: { type: 'string' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                value: { type: 'number' },
+                values: { type: 'array', items: { type: 'number' } },
+                points: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false } },
+                label: BI,
+              },
+              required: ['op', 'id', 'x', 'y', 'value', 'values', 'points', 'label'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['id', 'ops'],
+        additionalProperties: false,
+      },
+    },
     summary: BI,
   },
-  required: ['fields', 'answer', 'marks', 'summary'],
+  required: ['fields', 'answer', 'marks', 'tables', 'diagrams', 'summary'],
   additionalProperties: false,
 };
 
@@ -140,7 +192,7 @@ export const DRAFT_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
-const MODIFY_SHAPE_HINT = 'Reply with JSON only: {"fields":[{"id":"stem1","en":"…","zh":"…"}],"answer":"C","marks":[{"id":"m1","marks":3}],"summary":{"en":"…","zh":"…"}}';
+const MODIFY_SHAPE_HINT = 'Reply with JSON only: {"fields":[{"id":"stem1","en":"…","zh":"…"}],"answer":"C","marks":[{"id":"m1","marks":3}],"tables":[{"id":"T1","ops":[{"op":"addRow","at":3,"cells":[{"en":"…","zh":"…"}]}]}],"diagrams":[{"id":"G1","ops":[{"op":"moveCurve","id":"c1","x":-0.15,"y":0,"value":0,"values":[],"points":[],"label":{"en":"","zh":""}}]}],"summary":{"en":"…","zh":"…"}}';
 const DRAFT_SHAPE_HINT =
   'Reply with JSON only: {"stem":{"en":"…","zh":"…"},"statements":[],"options":[{"en":"…","zh":"…"}],"answer":0,"explanation":{"en":"…","zh":"…"},' +
   '"parts":[{"stem":{"en":"…","zh":"…"},"marks":2,"answer":{"en":"…","zh":"…"},"points":[{"text":{"en":"…","zh":"…"},"marks":1}]}],"summary":{"en":"…","zh":"…"}}';
@@ -177,15 +229,19 @@ export function buildModifyPayload(q: RewriteQuestion, ask: ChatAsk, codecs: Cod
         }
         return entry;
       }),
+      ...(q.diagrams?.length ? { diagrams: q.diagrams.map(diagramPayload) } : {}),
+      ...(q.tables?.length ? { tables: q.tables.map((t) => ({ id: t.key, rows: t.rows, columns: t.columns, merged: t.merged })) } : {}),
       ...(Object.keys(q.table).length ? { table: q.table } : {}),
       ...(marks.length ? { marks: marks.map((m) => ({ id: m.key, of: m.of, where: m.where, marks: m.marks })) } : {}),
     },
     ...(glossary.length ? { glossary } : {}),
-    ...(previous && (previous.changes.length || previous.answer || previous.marks.length)
+    ...(previous && (previous.changes.length || previous.answer || previous.marks.length || previous.tables?.length || previous.diagrams?.length)
       ? {
           draft: {
             texts: previous.changes.map((c) => ({ id: c.key, ...Object.fromEntries(q.sides.map((side) => [side, plain(c.after[side])])) })),
             ...(previous.answer ? { answer: previous.answer.to } : {}),
+            ...(previous.diagrams?.length ? { diagrams: previous.diagrams.map((g) => ({ id: g.key, ops: g.ops.map((o) => ({ op: o.op, id: o.id, x: Number.isNaN(o.x) ? 0 : o.x, y: Number.isNaN(o.y) ? 0 : o.y, value: Number.isNaN(o.value) ? 0 : o.value, values: o.values, points: o.points, label: { en: plain(o.label.en), zh: plain(o.label.zh) } })) })) } : {}),
+            ...(previous.tables?.length ? { tables: previous.tables.map((t) => ({ id: t.key, ops: t.ops.map((o) => ({ op: o.op, at: o.at, cells: o.cells.map((c) => ({ en: plain(c.en), zh: plain(c.zh) })) })) })) } : {}),
             ...(previous.marks.length ? { marks: previous.marks.map((m) => ({ id: m.key, marks: m.to })) } : {}),
           },
         }
@@ -260,15 +316,20 @@ export interface DraftSetting {
   brief?: DraftBrief;
 }
 
+/** A size as sent: one number, or "2–3". */
+const sizeValue = (range: SizeRange | undefined): number | string | undefined => (range ? (exactly(range) ?? rangeText(range)) : undefined);
+
 /** The brief as sent: only what says something (a "same"/"any" choice is left out). */
 export function briefPayload(brief: DraftBrief, mc: boolean) {
   return {
     ...(brief.keyPoint ? { keyPoint: brief.keyPoint } : {}),
     ...(brief.level !== 'same' ? { level: brief.level } : {}),
     ...(mc && brief.form !== 'any' ? { form: brief.form } : {}),
-    ...(!mc && brief.marks ? { marks: brief.marks } : {}),
-    ...(!mc && brief.parts ? { parts: brief.parts } : {}),
-    ...(brief.references.length ? { references: brief.references.map((r) => ({ label: r.label, kind: r.kind ?? 'mc', ...r.text })) } : {}),
+    ...(!mc && (brief.marks || brief.size?.marks) ? { marks: brief.marks ?? sizeValue(brief.size?.marks) } : {}),
+    ...(!mc && (brief.parts || brief.size?.parts) ? { parts: brief.parts ?? sizeValue(brief.size?.parts) } : {}),
+    ...(brief.references.length
+      ? { references: brief.references.map((r) => ({ label: r.label, kind: r.kind ?? 'mc', ...(r.marks ? { marks: r.marks } : {}), ...(r.parts ? { parts: r.parts } : {}), ...r.text })) }
+      : {}),
   };
 }
 
@@ -283,7 +344,7 @@ export function buildDraftPayload(cq: ChatQuestion, ask: ChatAsk, setting: Draft
     type: cq.mc ? 'mc' : 'long',
     paper: setting.paper,
     languages: cq.paperSides,
-    ...(!cq.mc && setting.marks && !setting.brief?.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
+    ...(!cq.mc && setting.marks && !setting.brief?.marks && !setting.brief?.size?.marks ? { marks: `${setting.marks.min}–${setting.marks.max}` } : {}),
     ...(notes.length ? { notes } : {}),
     ...(cq.figures ? { figures: cq.figures } : {}),
     ...(Object.keys(table).length ? { table } : {}),

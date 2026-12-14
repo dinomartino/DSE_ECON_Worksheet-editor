@@ -1,0 +1,71 @@
+import type { useMessages } from '@/i18n/language';
+import type { TurnPart } from '@/questionStudio/understand';
+import { PLAN_MESSAGES } from './plan.messages';
+import type { Plan, Target } from './types';
+
+type M = ReturnType<typeof useMessages<typeof PLAN_MESSAGES>>;
+
+/** A question by the number the teacher sees: "Q16", or "Q16 (draft)" for a draft on the page. */
+export const targetWords = (t: Target, m: M): string => (t.kind === 'question' ? m.q(t.number) : m.qDraft(t.number));
+
+/** "Q4, Q5 and Q7" / 「第 4 題、第 5 題、第 7 題」. */
+export const listWords = (items: readonly string[], m: M): string =>
+  items.length <= 1 ? (items[0] ?? '') : m.listLast(items.slice(0, -1).join(m.listSep), items[items.length - 1]);
+
+const PART_WORDS: Record<TurnPart, keyof M> = {
+  stem: 'partStem',
+  options: 'partOptions',
+  statements: 'partStatements',
+  answer: 'partAnswer',
+  explanation: 'partExplanation',
+  diagram: 'partDiagram',
+  table: 'partTable',
+  numbers: 'partNumbers',
+  language: 'partLanguage',
+};
+
+const partsWords = (parts: readonly TurnPart[], m: M): string => listWords(parts.map((p) => m[PART_WORDS[p]] as string), m);
+
+/**
+ * What a plan does, in one sentence (k-0876 step 3, DESIGN.md § 3): the plan card's first line,
+ * the plan line under the box ("→ Make Q2 harder"), a choice in "Not that" and the question back.
+ * `empty`: whether a paper question has no words yet (a change to it drafts it).
+ */
+export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () => false): string {
+  switch (plan.kind) {
+    case 'new': {
+      const like = plan.like ? targetWords(plan.like, m) : undefined;
+      if (plan.qtype === 'lq') return like ? m.newLqLike(plan.count, like) : m.newLq(plan.count);
+      return like ? m.newMcLike(plan.count, like) : m.newMc(plan.count);
+    }
+    case 'change': {
+      const q = targetWords(plan.target, m);
+      if (plan.target.kind === 'question' && empty(plan.target)) return m.draftInto(q);
+      if (plan.how === 'harder') return m.harder(q);
+      if (plan.how === 'easier') return m.easier(q);
+      if (plan.how === 'reword') return m.reword(q);
+      if (plan.how === 'focus') return m.focus(q);
+      return plan.parts.length ? m.changeParts(q, partsWords(plan.parts, m)) : m.change(q);
+    }
+    case 'rewrite': {
+      const qs = listWords(plan.targets.map((t) => targetWords(t, m)), m);
+      if (plan.how === 'reword') return m.rewordMany(qs);
+      if (plan.how === 'harder') return m.harder(qs);
+      if (plan.how === 'easier') return m.easier(qs);
+      return m.rewrite(qs);
+    }
+    case 'explanation':
+      return m.explanation(listWords(plan.targets.map((t) => targetWords(t, m)), m), plan.targets.length);
+    case 'wording':
+      return m.wording(listWords(plan.targets.map((t) => targetWords(t, m)), m));
+    case 'answer':
+      return plan.targets.length ? m.answer(listWords(plan.targets.map((t) => targetWords(t, m)), m)) : m.answerNone;
+  }
+}
+
+/** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
+export function notYetWords(plan: Plan, m: M): string {
+  if (plan.kind === 'change' && plan.target.kind === 'longDraft') return m.notYetLongDraft;
+  if (plan.kind === 'explanation' && plan.targets.filter((t) => t.kind === 'question').length > 1) return m.notYetOneExplanation;
+  return m.notYet;
+}

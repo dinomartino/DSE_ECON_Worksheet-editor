@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 /**
- * Shots and measured gaps for the long-question gap (k-0835), on Mac, iPad and iPhone sizes.
+ * Shots and measured gaps for the long-question gap (k-0835), on Mac, small laptop and narrow desktop window sizes.
  *
  *   node scripts/lq-gap-verify.mjs --url=http://localhost:3135 [--out=/tmp/lq-gap] [--tag=after]
  *
@@ -21,9 +21,9 @@ mkdirSync(OUT, { recursive: true });
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const PAPERS = ['lq-gap-answer-lines', 'lq-gap-mixed', 'lq-gap-paper1'];
 const DEVICES = [
-  { tag: 'mac', viewport: { width: 1512, height: 950 }, touch: false },
-  { tag: 'ipad', viewport: { width: 1024, height: 1366 }, touch: true },
-  { tag: 'iphone', viewport: { width: 393, height: 852 }, touch: true, mobile: true },
+  { tag: 'mac', viewport: { width: 1512, height: 950 } },
+  { tag: 'laptop', viewport: { width: 1366, height: 768 } },
+  { tag: 'narrow', viewport: { width: 1024, height: 700 } },
 ];
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -35,8 +35,6 @@ for (const paper of PAPERS) {
     const context = await browser.newContext({
       viewport: device.viewport,
       deviceScaleFactor: 2,
-      hasTouch: device.touch,
-      isMobile: Boolean(device.mobile),
     });
     await context.addInitScript(
       ([version, indexJson, key, body]) => {

@@ -29,7 +29,7 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS } = await import('./chatStore');
 const { QuestionThread } = await import('@/components/studio/panel/QuestionThread');
-const { QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/QuestionComposer');
+const { AttachedQuestion: QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/AttachedComposer');
 const { buildCommands } = await import('@/components/editor/commands');
 
 /**
@@ -365,6 +365,33 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(asked[0]).toContain('DSE2018/P2/Q3');
   });
 
+  it('LQ size (u-28of): with ⚙ on Any, the picked short LQs set the size ("2–3", one part) and the finder looks for that size', async () => {
+    const lq: StructuredQuestion = { ...createStructuredQuestion(), tags: ['C.intervention'], parts: [] };
+    const { client } = setup(['not json']);
+    useWorksheetStore.getState().replaceWorksheet({ ...createWorksheet(), questions: [lq] });
+    const asked: unknown[] = [];
+    setQuestionChatEnv({
+      resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }),
+      examples: async (_keyPoints, marks) => {
+        asked.push(marks);
+        return [];
+      },
+    });
+    openQuestionChat(lq.id, 'draft');
+    const short = (n: number, marks: number) => ({ id: `mine:d/s${n}`, from: 'mine', label: `Short ${n}`, marks, question: { ...createStructuredQuestion(), blocks: [createParagraphBlock(bi(`Explain effect ${n}.`))], parts: [], marks } });
+    const store = useQuestionChat.getState();
+    store.setBrief({ keyPoint: 'C.intervention', marks: undefined, parts: undefined, examples: true });
+    expect(store.addRef(short(1, 2) as never)).toBe(true);
+    expect(useQuestionChat.getState().addRef(short(2, 3) as never)).toBe(true);
+    await say('');
+    await settle();
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.brief).toMatchObject({ marks: '2–3', parts: 1 });
+    expect(sent.brief.references.map((r: { marks?: number; parts?: number }) => [r.marks, r.parts])).toEqual([[2, 1], [3, 1]]);
+    expect(sent.marks).toBeUndefined();
+    expect(asked).toEqual([{ min: 2, max: 3 }]);
+  });
+
   it('a long question: its marks and parts are the settings, and real long questions on its key point go as examples, never itself', async () => {
     const lq: StructuredQuestion = {
       ...createStructuredQuestion(),
@@ -439,6 +466,23 @@ describe('Draft this question in the ✦ Write tab (u-cq0j)', () => {
     expect(html).not.toContain('data-draft-settings');
     expect(html).toContain('data-quick="focus"');
     expect(html).toContain('data-quick="reword"');
+  });
+});
+
+describe('what a reply cost (k-0876 step 4)', () => {
+  it('each call\'s charge from Mentor\'s receipt is on the reply and under it; an own key shows nothing', async () => {
+    const { full } = setup([]);
+    const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+    const client = scriptedClient([() => ({ text: MODIFY, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, charged: 6.25 })]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    openQuestionChat(full.id, 'modify');
+    await say('Make it harder');
+    expect(lastAi()).toMatchObject({ status: 'done', spent: 6.25 });
+    expect(renderPane()).toContain('Used 6.3 credits');
+    const own = scriptedClient([MODIFY]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client: own, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    await say('Make it easier');
+    expect(lastAi().spent).toBeUndefined();
   });
 });
 

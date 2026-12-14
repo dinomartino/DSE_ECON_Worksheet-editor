@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import type { AiErrorInfo } from '@/ai/types';
 import { errorActions, runErrorAction } from '@/components/ai/errorActions';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
+import { SpentLine } from '@/components/ai/SpentLine';
+import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { Button } from '@/components/ui';
 import { SparkleIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
@@ -16,7 +18,7 @@ import { questionsFor, useRewrite, type ReviewEntry, type RewriteRequest, type R
 /** A run as the timeline draws it: the one going on (`state`), or a past one. */
 export type RewriteRun =
   | { current: true; ids: string[]; state: Exclude<RewriteState, { phase: 'idle' }>; request?: RewriteRequest }
-  | { current: false; ids: string[]; request: RewriteRequest; entries?: ReviewEntry[]; error?: AiErrorInfo };
+  | { current: false; ids: string[]; request: RewriteRequest; entries?: ReviewEntry[]; error?: AiErrorInfo; spent?: number; grounded?: number };
 
 /**
  * ✦ Rewrite selected questions in the ✦ Write chat's timeline (k-0827 step 4; a dialog before):
@@ -73,7 +75,24 @@ export function RewriteThread({ run }: { run: RewriteRun }) {
         </div>
       )}
       {run.current ? <Live state={run.state} m={m} /> : <Past entries={run.entries} error={run.error} m={m} />}
+      <RunFooter {...(run.current ? (run.state.phase === 'review' ? { spent: run.state.spent, grounded: run.state.grounded } : {}) : { spent: run.spent, grounded: run.grounded })} />
     </section>
+  );
+}
+
+/** What a run was written with and cost (k-0876 step 4): Mentor's note passages, and its receipts. */
+function RunFooter({ spent, grounded }: { spent?: number; grounded?: number }) {
+  const c = useMessages(STUDIO_CHAT_MESSAGES);
+  if (!spent && !grounded) return null;
+  return (
+    <div className="-mt-1 flex flex-col gap-0.5" data-rewrite-footer>
+      {grounded ? (
+        <p className="text-[12px] leading-snug text-ink-subtle" data-grounded={grounded} title={c.groundedTitle}>
+          {c.groundedInNotes(grounded)}
+        </p>
+      ) : null}
+      <SpentLine credits={spent} />
+    </div>
   );
 }
 

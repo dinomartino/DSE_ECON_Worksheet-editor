@@ -62,8 +62,8 @@ afterEach(() => {
 });
 
 describe('hidden before launch (u-myrs)', () => {
-  it('a release build defaults the switch off; with it off no door and no dialog is drawn', () => {
-    expect(studioDefaultOn(true)).toBe(false);
+  it('a release build defaults the switch on; with it off no door and no dialog is drawn', () => {
+    expect(studioDefaultOn(true)).toBe(true);
     const { ws, q, figureId } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
     const doors = () =>

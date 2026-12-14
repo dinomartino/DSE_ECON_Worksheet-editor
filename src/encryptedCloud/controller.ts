@@ -3,16 +3,23 @@ import { MENTOR } from '@/ai/mentorOrigin';
 import { isDesktop, openExternal } from '@/platform';
 import { deleteSecret, readSecret, writeSecret } from '@/platform/secrets';
 import { desktopVaultCore } from '@/platform/vaultCore';
-import { cloudTarget, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
+import { cloudTarget, librarySync, setCloudTarget, type CloudTarget } from '@/sync/librarySync';
 import { createBaseStore } from '@/sync/persistentBase';
+import { SYNC_MESSAGES } from '@/sync/messages';
 import { subscribeSyncView } from '@/sync/syncView';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
+import { useAppDialogs } from '@/store/appDialogs';
+import { dismiss, notify } from '@/store/notices';
 import pkg from '../../package.json';
-import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmStart, type VaultApi } from './api';
+import { VaultApiError, VaultNetworkError, createVaultApi, type ConfirmAction, type ConfirmStart, type VaultApi } from './api';
 import { setCloudView } from './cloudView';
 import type { VaultCore } from './core';
+import { approveComputer, joinByApproval, type ApproveHooks, type ApproveOutcome, type JoinHooks, type JoinOutcome } from './pairing';
 import { ENCRYPTED_CLOUD_ENABLED } from './flag';
 import { browserFetch } from './net';
-import { confirmOnWebsite, createVault, unlockVault, type CreateOutcome, type UnlockOutcome } from './setup';
+import * as manage from './manage';
+import { confirmOnWebsite, createVault, unlockVault, unlockVaultByCode, type CodeUnlockOutcome, type CreateOutcome, type UnlockOutcome } from './setup';
 import { encryptedCloudSource, type EncryptedCloudSource } from './source';
 import { createStateStore, type VaultStateStore } from './state';
 
@@ -241,5 +248,210 @@ export async function turnOffHere(deps: CloudDeps = liveDeps()): Promise<void> {
     await deps.core.forget();
     await deleteSecret('ai:vault').catch(() => undefined);
     setCloudView({ on: false, papers: null, computers: null, refusal: null });
+  }
+}
+
+// ── Phase 5 (k-0858): after setup ────────────────────────────────────────────────────
+
+/** Shows the website confirmation's code and page (the same inline step as setup). */
+export type ShowConfirm = (start: ConfirmStart) => void;
+
+const remember = manage.localRememberStore();
+
+/** The live source (sync's own when it runs), else one made for this: the base is the cloud's. */
+async function liveSource(deps: CloudDeps): Promise<EncryptedCloudSource> {
+  if (current) return current;
+  const target = cloudTarget() ?? (await keptCloudTarget(deps));
+  if (!target) throw new Error('Encrypted cloud is off on this computer.');
+  return target.source(createBaseStore(target.sourceId)) as EncryptedCloudSource;
+}
+
+async function manageDeps(show: ShowConfirm, signal: AbortSignal | undefined, deps: CloudDeps = liveDeps()): Promise<manage.ManageDeps> {
+  const source = await liveSource(deps);
+  return {
+    api: deps.api,
+    core: deps.core,
+    source: () => source,
+    // Sync pauses (the scheduler's suspend) so nothing else commits an index meanwhile.
+    hold: (work) => {
+      const running = librarySync();
+      return running && cloudTarget() ? running.suspend(work) : work();
+    },
+    confirm: async (action: ConfirmAction) => {
+      const out = await confirmOnWebsite({ api: deps.api, core: deps.core, state: deferredState(deps) }, action, show, { signal });
+      return out.status === 'approved' ? out.token : null;
+    },
+    remember,
+    deviceName: deps.deviceName,
+  };
+}
+
+const noConfirm: ShowConfirm = () => {
+  throw new Error('This step needs no website confirmation.');
+};
+
+export async function cloudOverview(): Promise<manage.CloudOverview> {
+  return manage.overview(await manageDeps(noConfirm, undefined));
+}
+
+export async function changeCloudPassword(input: { current: string; next: string }): Promise<manage.PasswordOutcome> {
+  return manage.changePassword(await manageDeps(noConfirm, undefined), input);
+}
+
+export async function forgotCloudPassword(input: { next: string }, show: ShowConfirm, signal: AbortSignal): Promise<manage.PasswordOutcome> {
+  return manage.forgotPassword(await manageDeps(show, signal), input);
+}
+
+export async function makeBackupCode(): Promise<manage.PendingCode> {
+  return manage.newBackupCode(await manageDeps(noConfirm, undefined));
+}
+
+export async function removeBackupCode(): Promise<void> {
+  return manage.removeBackupCode(await manageDeps(noConfirm, undefined));
+}
+
+export async function removeCloudComputer(deviceId: string): Promise<void> {
+  return manage.removeComputer(await manageDeps(noConfirm, undefined), deviceId);
+}
+
+export async function changeCloudKey(
+  input: { password: string; withCode: boolean; progress?: (done: number, total: number) => void },
+  show: ShowConfirm,
+  signal: AbortSignal,
+) {
+  return manage.changeKey(await manageDeps(show, signal), input);
+}
+
+/** After a key change made on another computer (sync stopped with `relock`). */
+export async function unlockCloudAgain(input: { password: string } | { code: string }): Promise<manage.UnlockAgainOutcome> {
+  const out = await manage.unlockAgain(await manageDeps(noConfirm, undefined), input);
+  if (out.status === 'unlocked') librarySync()?.trigger();
+  return out;
+}
+
+/** A computer joining by the backup code; the screen asks for a new password next (`forgotCloudPassword`). */
+export async function unlockByCodeAndTurnOn(input: { code: string }, deps: CloudDeps = liveDeps()): Promise<CodeUnlockOutcome> {
+  const out = await unlockVaultByCode({ api: deps.api, core: deps.core, state: deferredState(deps) }, { code: input.code, deviceName: deps.deviceName() });
+  if (out.status === 'unlocked') await turnOn(deps);
+  return out;
+}
+
+/**
+ * A new computer joining with no password (k-0864, esv1 § 11.4): code A shown, code N typed, the key received.
+ * On `joined` sync is turned on, as after a password unlock.
+ */
+export async function joinByApprovalAndTurnOn(hooks: Omit<JoinHooks, 'deviceName'>, signal: AbortSignal, deps: CloudDeps = liveDeps()): Promise<JoinOutcome> {
+  const out = await joinByApproval(
+    {
+      api: deps.api,
+      core: deps.core,
+      state: deferredState(deps),
+      clearBase: async () => {
+        const status = await deps.core.status();
+        if (status.vaultId && status.deviceId) await createBaseStore(cloudSourceId(status.vaultId, status.deviceId)).clear();
+      },
+    },
+    { ...hooks, deviceName: deps.deviceName() },
+    { signal },
+  );
+  if (out.status === 'joined') await turnOn(deps);
+  return out;
+}
+
+/** A set-up computer approving a new one: answers the account's open request (k-0864). */
+export function approveCloudComputer(hooks: ApproveHooks, signal: AbortSignal, deps: CloudDeps = liveDeps()): Promise<ApproveOutcome> {
+  return approveComputer(
+    {
+      api: deps.api,
+      core: deps.core,
+      // Accept Mentor's head just before answering; a failure here makes the flow say needs_sync.
+      freshen: async () => {
+        const d = await manageDeps(noConfirm, undefined, deps);
+        await d.hold(async () => {
+          await d.source().accepted();
+        });
+      },
+    },
+    hooks,
+    { signal },
+  );
+}
+
+/**
+ * Start over: the vault deleted on Mentor (website confirmation), then this computer forgets it.
+ * `withProof`: from Settings on a set-up computer; false from the unlock step (no key here).
+ */
+export async function startOverCloud(input: { withProof: boolean }, show: ShowConfirm, signal: AbortSignal, deps: CloudDeps = liveDeps()) {
+  const confirm = async (action: ConfirmAction) => {
+    const out = await confirmOnWebsite({ api: deps.api, core: deps.core, state: deferredState(deps) }, action, show, { signal });
+    return out.status === 'approved' ? out.token : null;
+  };
+  return manage.startOver({ api: deps.api, confirm }, { withProof: input.withProof, forgetHere: () => turnOffHere(deps) });
+}
+
+/** Mentor lost VAULT_SEAL_KEY (its docs/VAULT.md § 13): give it back the records it held. */
+export async function resealCloud(input: { password: string }, show: ShowConfirm, signal: AbortSignal): Promise<manage.ResealOutcome> {
+  const out = await manage.resealVault(await manageDeps(show, signal), input);
+  if (out.status === 'done') librarySync()?.trigger();
+  return out;
+}
+
+export async function checkCloudRecords(): Promise<manage.RecordsCheck> {
+  return manage.checkRecords(await manageDeps(noConfirm, undefined));
+}
+
+export async function cloudRememberDue(deps: CloudDeps = liveDeps()): Promise<boolean> {
+  return manage.rememberDue({ core: deps.core, remember });
+}
+
+export async function checkCloudRemember(password: string, deps: CloudDeps = liveDeps()) {
+  const out = await manage.checkRemember({ core: deps.core, remember }, password);
+  if (out !== 'wrong') dismiss(CLOUD_NOTICE_IDS.remember);
+  return out;
+}
+
+export async function skipCloudRemember(forever: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
+  await manage.skipRemember({ core: deps.core, remember }, forever);
+  dismiss(CLOUD_NOTICE_IDS.remember);
+}
+
+export async function setCloudRememberOn(on: boolean, deps: CloudDeps = liveDeps()): Promise<void> {
+  return manage.setRememberOn({ core: deps.core, remember }, on);
+}
+
+// ── Reminders while the app is open (k-0858) ─────────────────────────────────────────
+
+export const CLOUD_NOTICE_IDS = { remember: 'cloud-remember', records: 'cloud-records' } as const;
+
+let checks: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * From EditorHost when the app starts: a little after the first sync, and then once a day, the
+ * records check (esv1 § 8.2) and the 30-day "Check you still remember it" (PLAN § 3.6), each a
+ * notice that opens Settings → Storage, where the check itself happens. Quiet when the cloud is off
+ * here or anything fails (offline, signed out): the next day tries again.
+ */
+export function scheduleCloudChecks(options: { firstAfterMs?: number; everyMs?: number } = {}): void {
+  if (!ENCRYPTED_CLOUD_ENABLED || !isDesktop() || checks) return;
+  const run = () => void runCloudChecks().catch(() => undefined);
+  setTimeout(run, options.firstAfterMs ?? 90_000);
+  checks = setInterval(run, options.everyMs ?? 24 * 60 * 60 * 1000);
+}
+
+export async function runCloudChecks(deps: CloudDeps = liveDeps()): Promise<void> {
+  if (!cloudTarget()) return;
+  const text = resolveMessages(SYNC_MESSAGES, uiLanguage());
+  const open = () => useAppDialogs.getState().openSettings({ section: 'storage' });
+  const records = await checkCloudRecords().catch(() => null);
+  if (records && (!records.password || !records.code)) {
+    notify({
+      id: CLOUD_NOTICE_IDS.records,
+      tone: 'warning',
+      body: !records.password ? text.cloudRecordsMismatch : text.cloudCodeMismatch,
+      actions: [{ label: text.openCloudStorage, run: open, primary: true }],
+    });
+  }
+  if (await cloudRememberDue(deps).catch(() => false)) {
+    notify({ id: CLOUD_NOTICE_IDS.remember, tone: 'info', body: text.cloudRememberDue, actions: [{ label: text.openCloudStorage, run: open }] });
   }
 }

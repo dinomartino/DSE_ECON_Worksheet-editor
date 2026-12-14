@@ -6,7 +6,7 @@ use sha2_011::{Digest, Sha256};
 
 use super::{bytes::u32_be, Key32, ObjectId, VaultId};
 
-/// The 14 labels of § 3.2. Case-sensitive ASCII, no 0x00.
+/// The 17 labels of § 3.2 (the last three are the pairing's, § 11.4). Case-sensitive ASCII, no 0x00.
 pub mod label {
     pub const PASSWORD_WRAP_KEY: &str = "password wrap key";
     pub const PASSWORD_WRAP_COMMIT: &str = "password wrap commit";
@@ -22,6 +22,9 @@ pub mod label {
     pub const DK_WRAP_COMMIT: &str = "dk wrap commit";
     pub const UPLOAD_KEY: &str = "upload key";
     pub const UPLOAD_COMMIT: &str = "upload commit";
+    pub const PAIR_CODE: &str = "pair code";
+    pub const PAIR_BUNDLE_KEY: &str = "pair bundle key";
+    pub const PAIR_BUNDLE_COMMIT: &str = "pair bundle commit";
 }
 
 /// `KDF(ikm, label, context)` = HKDF-SHA-256 with a salt of 32 zero bytes and

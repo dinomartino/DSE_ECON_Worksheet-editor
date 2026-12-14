@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-adopt-records"
+description = "Enables the vault_adopt_records command without any pre-configured scope."
+commands.allow = ["vault_adopt_records"]
+
+[[permission]]
+identifier = "deny-vault-adopt-records"
+description = "Denies the vault_adopt_records command without any pre-configured scope."
+commands.deny = ["vault_adopt_records"]

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 /**
- * A mock set from New worksheet (k-0311), walked in Chrome at MacBook, iPad and iPhone sizes:
+ * A mock set from New worksheet (k-0311), walked in Chrome at MacBook, Windows laptop, big and narrow desktop window sizes:
  *
  *   node scripts/mock-set-verify.mjs [--zh] [--port=3117] [--out=/tmp/mock-set]
  *
@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
  * the preview names both papers → Create mock set. Then: Paper 1 opens, the strip lists a blank
  * Paper 2; home shows one frame, Paper 2 marked Blank; Paper 2 opens from its card. Also: Just
  * this paper still makes one paper with no set, and a classroom worksheet is never offered a
- * set. Touch sizes use a touch context. Screenshots go to --out. Exits 1 on any failed check.
+ * set. Screenshots go to --out. Exits 1 on any failed check.
  */
 
 const args = process.argv.slice(2);
@@ -33,10 +33,10 @@ const W = zh
     };
 
 const SIZES = [
-  { tag: 'macbook', width: 1440, height: 900, touch: false },
-  { tag: 'ipad-landscape', width: 1180, height: 820, touch: true },
-  { tag: 'ipad-portrait', width: 820, height: 1180, touch: true },
-  { tag: 'iphone', width: 390, height: 844, touch: true },
+  { tag: 'macbook', width: 1440, height: 900 },
+  { tag: 'laptop', width: 1366, height: 768 },
+  { tag: 'big', width: 1920, height: 1080 },
+  { tag: 'narrow', width: 1024, height: 700 },
 ];
 
 const failures = [];
@@ -51,8 +51,6 @@ for (const size of SIZES) {
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     deviceScaleFactor: 2,
-    hasTouch: size.touch,
-    isMobile: size.tag === 'iphone',
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERR:', e.message));
@@ -63,7 +61,7 @@ for (const size of SIZES) {
       }
     });
   }
-  const tap = (locator) => (size.touch ? locator.tap() : locator.click());
+  const tap = (locator) => locator.click();
   const shot = (name) => page.screenshot({ path: `${OUT}/${zh ? 'zh' : 'en'}-${size.tag}-${name}.png` });
   const label = `${size.tag}:`;
   await page.goto(URL, { waitUntil: 'networkidle' });

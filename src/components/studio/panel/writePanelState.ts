@@ -15,9 +15,12 @@ export interface WritePanelState {
   printing: boolean;
   /** Bumped by ✦ AI → Write new questions… (k-0687): the sidebar opens its ✦ Write tab. */
   openRequest: number;
+  /** Bumped by the chat's ✕ Close (k-0876): the sidebar goes back to the tab before ✦ Write, and steps aside where it floats. */
+  closeRequest: number;
   setOpen(open: boolean): void;
   setAsk(draftId: string | undefined): void;
   requestOpen(): void;
+  requestClose(): void;
 }
 
 export const useWritePanel = create<WritePanelState>((set) => ({
@@ -25,9 +28,11 @@ export const useWritePanel = create<WritePanelState>((set) => ({
   placed: {},
   printing: false,
   openRequest: 0,
+  closeRequest: 0,
   setOpen: (open) => set({ open }),
   setAsk: (ask) => set({ ask }),
   requestOpen: () => set((s) => ({ openRequest: s.openRequest + 1 })),
+  requestClose: () => set((s) => ({ closeRequest: s.closeRequest + 1 })),
 }));
 
 /**

@@ -7,8 +7,8 @@ import { chromium } from 'playwright-core';
  * CHECK.md § 4.3 on 資料 ▾ / Source ▾ and the "Explain + diagram" and "Essay + EC" buttons).
  *
  * Every case starts by clicking the stem's text on the page (which opens the field), then
- * presses a panel control ONCE: mouse clicks at MacBook width (1440), touch taps at iPad
- * width (1180, touch screen), English and 中文 interface.
+ * presses a panel control ONCE: mouse clicks at MacBook width (1440) and at a small Windows
+ * laptop width (1366×768), English and 中文 interface.
  *
  *  - Source ▾ and Diagram ▾ open their menus;
  *  - Add text adds a block;
@@ -50,8 +50,8 @@ const check = (name, ok, detail = '') => {
 const chromePath = process.env.CHROME ?? '/opt/google/chrome/chrome';
 const browser = await chromium.launch({ channel: 'chrome', executablePath: chromePath });
 
-async function open({ width, height, zh, touch }) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch });
+async function open({ width, height, zh }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   await context.addInitScript(
     ([version, index, key, body, ui]) => {
       if (!localStorage.getItem(key)) {
@@ -73,39 +73,38 @@ async function open({ width, height, zh, touch }) {
   return { page, context, errors };
 }
 
-/** Click (or tap) the stem's words on the page, so a field is open and focused. */
-async function typeOnPage(page, touch) {
+/** Click the stem's words on the page, so a field is open and focused. */
+async function typeOnPage(page) {
   const words = page.locator('#print-root').getByText(STEM).first();
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (touch) await words.tap();
-    else await words.click();
+    await words.click();
     await page.waitForTimeout(300);
     if (await page.evaluate(() => document.activeElement?.isContentEditable === true)) return;
   }
   throw new Error('the stem field did not open');
 }
 
-/** One press, as a teacher makes it: a mouse click or a finger tap. */
-const press = (locator, touch) => (touch ? locator.tap() : locator.click());
+/** One press, as a teacher makes it: a mouse click. */
+const press = (locator) => locator.click();
 
 const blocks = (page) =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key)).questions[0].blocks.length, KEY);
 
 try {
-  for (const [label, size, zh, touch] of [
-    ['en-mac-mouse', { width: 1440, height: 900 }, false, false],
-    ['zh-mac-mouse', { width: 1440, height: 900 }, true, false],
-    ['en-ipad-touch', { width: 1180, height: 820 }, false, true],
-    ['zh-ipad-touch', { width: 1180, height: 820 }, true, true],
+  for (const [label, size, zh] of [
+    ['en-mac-mouse', { width: 1440, height: 900 }, false],
+    ['zh-mac-mouse', { width: 1440, height: 900 }, true],
+    ['en-laptop-mouse', { width: 1366, height: 768 }, false],
+    ['zh-laptop-mouse', { width: 1366, height: 768 }, true],
   ]) {
     const w = zh ? WORDS.zh : WORDS.en;
-    const { page, context, errors } = await open({ ...size, zh, touch });
+    const { page, context, errors } = await open({ ...size, zh });
     const panel = page.locator('aside').last();
 
     for (const [name, pattern] of [['Source ▾', w.source], ['Diagram ▾', w.diagram]]) {
-      await typeOnPage(page, touch);
+      await typeOnPage(page);
       const trigger = panel.getByRole('button', { name: pattern }).first();
-      await press(trigger, touch);
+      await press(trigger);
       await page.waitForTimeout(400);
       // Source ▾ opens a menu; Diagram ▾ the template picker. Either says so on its trigger.
       const items = await page.getByRole('menuitem').count();
@@ -116,24 +115,24 @@ try {
       await page.waitForTimeout(200);
     }
 
-    await typeOnPage(page, touch);
+    await typeOnPage(page);
     const before = await blocks(page);
-    await press(panel.getByRole('button', { name: w.text }).first(), touch);
+    await press(panel.getByRole('button', { name: w.text }).first());
     await page.waitForTimeout(1800);
     check(`${label}: Add text adds a block on the first press`, (await blocks(page)) === before + 1, `${before} → ${await blocks(page)}`);
     await page.keyboard.press('Control+Z');
     await page.waitForTimeout(400);
 
-    await typeOnPage(page, touch);
-    await press(panel.getByRole('button', { name: w.scheme }).first(), touch);
+    await typeOnPage(page);
+    await press(panel.getByRole('button', { name: w.scheme }).first());
     await page.waitForTimeout(700);
     const essay = panel.getByRole('button', { name: w.essay }).first();
     const shown = await essay.isVisible().catch(() => false);
     check(`${label}: Scheme opens the marking scheme on the first press`, shown);
     if (shown) {
-      await typeOnPage(page, touch);
+      await typeOnPage(page);
       await essay.scrollIntoViewIfNeeded();
-      await press(essay, touch);
+      await press(essay);
       await page.waitForTimeout(1800);
       const filled = await page.evaluate((key) => {
         const part = JSON.parse(localStorage.getItem(key)).questions[0].parts[0];
@@ -158,13 +157,13 @@ try {
         { once: true, capture: true },
       );
     });
-    await typeOnPage(page, touch);
+    await typeOnPage(page);
     await page.evaluate(() => {
       document.addEventListener('focusout', () => {}, { once: true });
     });
     const source = panel.getByRole('button', { name: w.source }).first();
     const at = await source.boundingBox();
-    await press(source, touch);
+    await press(source);
     await page.waitForTimeout(400);
     const moved = await page.evaluate(() => document.querySelector('[data-verify-shim]') !== null);
     const items = await page.getByRole('menuitem').count();

@@ -28,7 +28,7 @@ const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { useAppDialogs } = await import('@/store/appDialogs');
 const { setRewriteEnv, useRewrite, openRewrite } = await import('./rewriteStore');
 const { RewriteThread } = await import('@/components/studio/panel/RewriteThread');
-const { RewriteComposer } = await import('@/components/studio/panel/RewriteComposer');
+const { AttachedQuestions: RewriteComposer } = await import('@/components/studio/panel/AttachedComposer');
 const { openQuestionChat, useQuestionChat } = await import('@/components/questionChat/chatStore');
 const { QuestionAiChip } = await import('./QuestionAiChip');
 const { buildCommands } = await import('@/components/editor/commands');
@@ -174,6 +174,26 @@ describe('the dialog', () => {
     expect(reopened.phase === 'review' && reopened.entries[0].status).toBe('open');
   });
 
+  it('a run asks Mentor\'s notes with the focus and the questions (k-0876 step 4), and says what it cost under its cards', async () => {
+    const { ws, q1 } = paper();
+    useWorksheetStore.getState().replaceWorksheet(ws);
+    const text = reply([{ id: 'stem1', en: 'Which of the following will raise the supply of rice?' }]);
+    const client = scriptedClient([{ text, finish: 'stop', dialect: 'openai-jsonSchema', model: 'fake', ms: 1, charged: 2.5 }]);
+    setRewriteEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    openRewrite([q1.id]);
+    useRewrite.getState().setFocus('supply instead of demand');
+    useRewrite.getState().run();
+    await settle();
+    const state = useRewrite.getState().state;
+    expect(state.phase === 'review' && state.spent).toBe(2.5);
+    // "Use my notes" is on by default: the request carries what to search the notes with.
+    expect(client.requests[0].grounding?.query).toContain('supply instead of demand');
+    expect(client.requests[0].grounding?.query).toContain('raise the demand for rice');
+    const html = renderChat();
+    expect(html).toContain('data-rewrite-footer');
+    expect(html).toContain('Used 2.5 credits');
+  });
+
   it('Keep original writes nothing; Try again sends the try not taken and replaces the proposal', async () => {
     const { ws, q1 } = paper();
     useWorksheetStore.getState().replaceWorksheet(ws);
@@ -267,9 +287,13 @@ describe('the dialog', () => {
     await settle();
     expect(useRewrite.getState().state.phase).toBe('error');
     expect(renderChat()).toContain('role="alert"');
-    useRewrite.getState().back();
-    expect(useRewrite.getState().state).toEqual({ phase: 'ask', ids: [q1.id] });
+    // Fixed, the error's Try again (`run()`, RewriteThread) sends the same request on the same questions.
     expect(useRewrite.getState().mode).toBe('reword');
+    const client = env([reply([{ id: 'stem1', en: 'Which of the following will raise the supply of rice?' }])]);
+    useRewrite.getState().run();
+    await settle();
+    expect(useRewrite.getState().state).toMatchObject({ phase: 'review', ids: [q1.id] });
+    expect(JSON.parse(client.requests[0].turns[0].content)).toMatchObject({ task: 'reword' });
   });
 });
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-new-backup-code"
+description = "Enables the vault_new_backup_code command without any pre-configured scope."
+commands.allow = ["vault_new_backup_code"]
+
+[[permission]]
+identifier = "deny-vault-new-backup-code"
+description = "Denies the vault_new_backup_code command without any pre-configured scope."
+commands.deny = ["vault_new_backup_code"]

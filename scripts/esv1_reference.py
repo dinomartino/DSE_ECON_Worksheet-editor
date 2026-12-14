@@ -819,6 +819,279 @@ def accept_index(
 
 
 # ---------------------------------------------------------------------------------------
+# Adding a computer by approval: pairing (spec § 11.4, k-0864)
+# ---------------------------------------------------------------------------------------
+#
+# N is the new computer, A the approver (holds VK). Mentor relays every message; nothing it
+# relays is trusted until the teacher's two typed codes vouch for it. Every function here
+# takes its random bytes as arguments, so the vectors can fix them; real ones come from the OS.
+
+# P-256 (FIPS 186-5 / SP 800-186 § 3.2.1.3; the constants below are copied from it).
+P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+PAIR_VERSION = 1
+PAIR_KEY_LEN = 65  # uncompressed SEC 1: 04 || X || Y
+BUNDLE_MAGIC = b"ESPB"
+BUNDLE_LEN = 264
+BOX_LEN = 32 + NONCE + BUNDLE_LEN + TAG  # 324
+PAIR_LIFETIME_S = 600  # 10 minutes from the start, on each computer's own monotonic clock
+FLAG_ANCHOR = 0x01
+FLAG_RECORD = 0x02
+JSON_SAFE = 1 << 53
+
+
+def p256_scalar(rand32: bytes) -> int | None:
+    """§ 11.4: 32 random bytes, big-endian; 0 or >= the group order means draw again (None)."""
+    assert len(rand32) == 32
+    d = int.from_bytes(rand32, "big")
+    return d if 0 < d < P256_N else None
+
+
+def p256_check(pub: bytes) -> tuple[int, int]:
+    """Full public-key validation (SP 800-56A Rev. 3 § 5.6.2.3.3) of an uncompressed key:
+    exactly 65 bytes, 0x04, X and Y below p, on the curve. The identity has no such encoding,
+    and the cofactor is 1, so a point that passes has the full order. Done by hand here so the
+    rule doesn't depend on a library's leniency; the library checks again when it loads it."""
+    if len(pub) != PAIR_KEY_LEN or pub[0] != 0x04:
+        raise Esv1Error("pair_bad_point")
+    x = int.from_bytes(pub[1:33], "big")
+    y = int.from_bytes(pub[33:65], "big")
+    if x >= P256_P or y >= P256_P:
+        raise Esv1Error("pair_bad_point")
+    if (y * y - (x * x * x - 3 * x + P256_B)) % P256_P != 0:
+        raise Esv1Error("pair_bad_point")
+    return x, y
+
+
+def p256_public(d: int) -> bytes:
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    nums = ec.derive_private_key(d, ec.SECP256R1()).public_key().public_numbers()
+    return b"\x04" + nums.x.to_bytes(32, "big") + nums.y.to_bytes(32, "big")
+
+
+def p256_z(d: int, pub: bytes) -> bytes:
+    """SP 800-56A Rev. 3 § 5.7.1.2 (ECC CDH): Z = the X coordinate of d * pub, 32 bytes."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    x, y = p256_check(pub)
+    peer = ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+    return ec.derive_private_key(d, ec.SECP256R1()).exchange(ec.ECDH(), peer)
+
+
+def pair_commitment(vault_id: bytes, gen: int, pair_id: bytes, new_device_id: bytes, yn: bytes) -> bytes:
+    return sha256(b"esv1 pair commit\x00" + u8(PAIR_VERSION) + vault_id + u32(gen) + pair_id + new_device_id + yn)
+
+
+def pair_transcript(vault_id: bytes, gen: int, pair_id: bytes, new_device_id: bytes, c: bytes, ya: bytes, approver_device_id: bytes, yn: bytes) -> bytes:
+    body = u8(PAIR_VERSION) + vault_id + u32(gen) + pair_id + new_device_id + c + ya + approver_device_id + yn
+    assert len(body) == 1 + 16 + 4 + 16 + 16 + 32 + 65 + 16 + 65
+    return sha256(b"esv1 pair transcript\x00" + body)
+
+
+def pair_codes(z: bytes, th: bytes) -> tuple[str, str, bytes]:
+    """(code A, code N, S). Code A is shown on N and typed on A; code N the other way."""
+    s = kdf(z, "pair code", th)
+    a = int.from_bytes(s[0:8], "big") % 1_000_000
+    n = int.from_bytes(s[8:16], "big") % 1_000_000
+    return f"{a:06d}", f"{n:06d}", s
+
+
+def read_pair_code(text: str) -> str:
+    """A typed code: ASCII spaces dropped, then exactly six ASCII digits. Anything else
+    (full-width digits included: the page converts those as the teacher types) is
+    pair_bad_code_format, which is not an attempt."""
+    t = text.replace(" ", "")
+    if len(t) != 6 or any(ch not in "0123456789" for ch in t):
+        raise Esv1Error("pair_bad_code_format")
+    return t
+
+
+def build_bundle(vault_id: bytes, gen: int, vk: bytes, anchor: tuple[int, bytes] | None, record: bytes | None) -> bytes:
+    flags = (FLAG_ANCHOR if anchor else 0) | (FLAG_RECORD if record else 0)
+    out = BUNDLE_MAGIC + u8(PAIR_VERSION) + u8(flags) + bytes(2) + vault_id + u32(gen) + vk
+    out += (u64(anchor[0]) + anchor[1]) if anchor else bytes(40)
+    out += record if record else bytes(PW_RECORD_LEN)
+    assert len(out) == BUNDLE_LEN
+    return out
+
+
+def seal_box(z: bytes, th: bytes, bundle: bytes, iv: bytes) -> bytes:
+    return kdf(z, "pair bundle commit", th) + iv + gcm_seal(kdf(z, "pair bundle key", th), iv, bundle, th)
+
+
+def check_bundle_record(rec: bytes, vault_id: bytes, gen: int) -> None:
+    """The approver's copy of the password record: § 4.5 steps 2-6 (no password here)."""
+    try:
+        if rec[0:4] != PW_MAGIC or rec[4] != FORMAT_VERSION or rec[5] != KDF_ARGON2ID or rec[6:8] != b"\x00\x00":
+            raise Esv1Error("bad_record")
+        if rec[8:24] != vault_id or struct.unpack(">I", rec[24:28])[0] != gen:
+            raise Esv1Error("wrong_vault")
+        check_settings(*struct.unpack(">III", rec[28:40]))
+    except Esv1Error:
+        raise Esv1Error("pair_bad_bundle") from None
+
+
+def open_box(z: bytes, th: bytes, box: bytes, vault_id: bytes, gen: int) -> dict:
+    """§ 11.4 'Receiving the bundle', in order."""
+    if len(box) != BOX_LEN:
+        raise Esv1Error("bad_record")
+    if not ct_eq(box[0:32], kdf(z, "pair bundle commit", th)):
+        raise Esv1Error("commit_mismatch")
+    b = gcm_open(kdf(z, "pair bundle key", th), box[32:44], box[44:], th)
+    if b[0:4] != BUNDLE_MAGIC:
+        raise Esv1Error("bad_magic")
+    if b[4] == 0:
+        raise Esv1Error("bad_version")
+    if b[4] > PAIR_VERSION:
+        raise Esv1Error("newer_version")
+    flags = b[5]
+    if b[6:8] != b"\x00\x00" or flags & ~(FLAG_ANCHOR | FLAG_RECORD):
+        raise Esv1Error("bad_record")
+    if not ct_eq(b[8:24], vault_id):
+        raise Esv1Error("wrong_vault")
+    if struct.unpack(">I", b[24:28])[0] != gen:
+        raise Esv1Error("pair_bad_bundle")
+    rev = struct.unpack(">Q", b[60:68])[0]
+    anchor_sha = b[68:100]
+    if flags & FLAG_ANCHOR:
+        if not (1 <= rev < JSON_SAFE):
+            raise Esv1Error("pair_bad_bundle")
+    elif rev != 0 or anchor_sha != bytes(32):
+        raise Esv1Error("pair_bad_bundle")
+    rec = b[100:264]
+    if flags & FLAG_RECORD:
+        check_bundle_record(rec, vault_id, gen)
+    elif rec != bytes(PW_RECORD_LEN):
+        raise Esv1Error("pair_bad_bundle")
+    return {
+        "vaultId": b[8:24],
+        "generation": gen,
+        "vk": b[28:60],
+        "anchor": (rev, anchor_sha) if flags & FLAG_ANCHOR else None,
+        "record": rec if flags & FLAG_RECORD else None,
+    }
+
+
+class PairNew:
+    """The new computer's side (§ 11.4). Every refusal except pair_bad_code_format ends the
+    pairing; so does running past 600 s. Steps out of order are pair_no_session."""
+
+    def __init__(self, vault_id: bytes, gen: int, pair_id: bytes, new_device_id: bytes, rand32: bytes):
+        d = p256_scalar(rand32)
+        assert d is not None, "draw again"
+        self.vault_id, self.gen, self.pair_id, self.dev = vault_id, gen, pair_id, new_device_id
+        self.d, self.yn = d, p256_public(d)
+        self.c = pair_commitment(vault_id, gen, pair_id, new_device_id, self.yn)
+        self.step = "begun"  # -> revealed -> code_ok -> (done)
+
+    def _live(self, want: str, at: float) -> None:
+        if self.step != want:
+            raise Esv1Error("pair_no_session")
+        if at >= PAIR_LIFETIME_S:
+            self.step = "ended"
+            raise Esv1Error("pair_expired")
+
+    def _end(self, code: str):
+        self.step = "ended"
+        raise Esv1Error(code)
+
+    def reveal(self, ya: bytes, approver_device_id: bytes, at: float = 0) -> tuple[bytes, str]:
+        self._live("begun", at)
+        try:
+            p256_check(ya)
+        except Esv1Error:
+            self._end("pair_bad_point")
+        if ct_eq(ya, self.yn):
+            self._end("pair_bad_point")
+        if len(approver_device_id) != 16:
+            self._end("bad_record")
+        self.z = p256_z(self.d, ya)
+        self.th = pair_transcript(self.vault_id, self.gen, self.pair_id, self.dev, self.c, ya, approver_device_id, self.yn)
+        self.code_a, self.code_n, _ = pair_codes(self.z, self.th)
+        self.step = "revealed"
+        return self.yn, self.code_a
+
+    def check_code(self, text: str, at: float = 0) -> None:
+        typed = read_pair_code(text)
+        self._live("revealed", at)
+        self.step = "ended"  # spent before the comparison: one attempt
+        if not ct_eq(typed.encode(), self.code_n.encode()):
+            raise Esv1Error("pair_wrong_code")
+        self.step = "code_ok"
+
+    def receive(self, box: bytes, at: float = 0) -> dict:
+        self._live("code_ok", at)
+        self.step = "ended"
+        return open_box(self.z, self.th, box, self.vault_id, self.gen)
+
+
+class PairApprover:
+    """The approver's side (§ 11.4): a set-up computer holding VK `vk` of generation `gen`."""
+
+    def __init__(self, vault_id: bytes, gen: int, vk: bytes, device_id: bytes):
+        self.vault_id, self.gen, self.vk, self.dev = vault_id, gen, vk, device_id
+        self.step = "idle"
+
+    def _live(self, want: str, at: float) -> None:
+        if self.step != want:
+            raise Esv1Error("pair_no_session")
+        if at >= PAIR_LIFETIME_S:
+            self.step = "ended"
+            raise Esv1Error("pair_expired")
+
+    def _end(self, code: str):
+        self.step = "ended"
+        raise Esv1Error(code)
+
+    def answer(self, pair_id: bytes, vault_id: bytes, gen: int, new_device_id: bytes, commitment: bytes, rand32: bytes) -> bytes:
+        """Starts this side's clock. The request's fields are kept and never read again. Any pairing
+        in progress ends first, even if this answer is refused."""
+        self.step = "ended"
+        if len(pair_id) != 16 or len(vault_id) != 16 or len(new_device_id) != 16 or len(commitment) != 32:
+            raise Esv1Error("bad_record")
+        if not ct_eq(vault_id, self.vault_id):
+            raise Esv1Error("wrong_vault")
+        if gen < self.gen:
+            raise Esv1Error("old_generation")
+        if gen > self.gen:
+            raise Esv1Error("unknown_generation")
+        d = p256_scalar(rand32)
+        assert d is not None, "draw again"
+        self.pair_id, self.new_dev, self.c = pair_id, new_device_id, commitment
+        self.d, self.ya = d, p256_public(d)
+        self.step = "answered"
+        return self.ya
+
+    def open_reveal(self, yn: bytes, at: float = 0) -> None:
+        self._live("answered", at)
+        if len(yn) != PAIR_KEY_LEN:
+            self._end("pair_bad_point")
+        if not ct_eq(pair_commitment(self.vault_id, self.gen, self.pair_id, self.new_dev, yn), self.c):
+            self._end("pair_commit_mismatch")
+        try:
+            p256_check(yn)
+        except Esv1Error:
+            self._end("pair_bad_point")
+        if ct_eq(yn, self.ya):
+            self._end("pair_bad_point")
+        self.z = p256_z(self.d, yn)
+        self.th = pair_transcript(self.vault_id, self.gen, self.pair_id, self.new_dev, self.c, self.ya, self.dev, yn)
+        self.code_a, self.code_n, _ = pair_codes(self.z, self.th)
+        self.step = "revealed"
+
+    def approve(self, text: str, iv: bytes, anchor: tuple[int, bytes] | None, record: bytes | None, at: float = 0) -> tuple[bytes, str]:
+        typed = read_pair_code(text)
+        self._live("revealed", at)
+        self.step = "ended"  # spent before the comparison: one attempt
+        if not ct_eq(typed.encode(), self.code_a.encode()):
+            raise Esv1Error("pair_wrong_code")
+        box = seal_box(self.z, self.th, build_bundle(self.vault_id, self.gen, self.vk, anchor, record), iv)
+        return box, self.code_n
+
+
+# ---------------------------------------------------------------------------------------
 # Self-test against the standards' own vectors (RFC 5869 A.1, RFC 9106 § 5.3)
 # ---------------------------------------------------------------------------------------
 
@@ -1320,6 +1593,406 @@ def gen_vectors() -> dict[str, dict]:
 # --- verify -------------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------------------
+# pairing.json (spec § 11.4, k-0864): generated once, beside the frozen files
+# ---------------------------------------------------------------------------------------
+
+
+def _first_scalar(name: str) -> tuple[bytes, int]:
+    """The first det() draw of `name` (with a counter) that is a valid scalar."""
+    i = 0
+    while True:
+        b = det(f"{name} {i}", 32)
+        d = p256_scalar(b)
+        if d is not None:
+            return b, d
+        i += 1
+
+
+def _off_curve_point(seed: str) -> bytes:
+    """65 bytes, 0x04, X and Y below p, not on the curve."""
+    x = int.from_bytes(det(seed + " x", 32), "big") % P256_P
+    y = int.from_bytes(det(seed + " y", 32), "big") % P256_P
+    if (y * y - (x * x * x - 3 * x + P256_B)) % P256_P == 0:
+        y = (y + 1) % P256_P
+    return b"\x04" + x.to_bytes(32, "big") + y.to_bytes(32, "big")
+
+
+def gen_pairing_vectors(dirpath: Path) -> dict:
+    frozen = {n: json.loads((dirpath / n).read_text("utf-8")) for n in ("password-wrap.json", "index.json")}
+    records = {v["name"]: bytes.fromhex(v["recordHex"]) for v in frozen["password-wrap.json"]["valid"]}
+    ix_objects = {n: unb64(s) for n, s in frozen["index.json"]["objects"].items()}
+
+    def exchange(name: str, gen: int, vk: bytes, anchor_name: str | None, anchor_rev: int, record: bytes | None, seed: str | None = None) -> dict:
+        seed = seed or name
+        pair_id, new_dev = det(f"pair id {seed}", 16), det(f"new device {seed}", 16)
+        approver_dev = V_DEV_A
+        n_rand, _ = _first_scalar(f"pair new {seed}")
+        a_rand, _ = _first_scalar(f"pair approver {seed}")
+        anchor = (anchor_rev, sha256(ix_objects[anchor_name])) if anchor_name else None
+        iv = det(f"pair box iv {seed}", 12)
+        nside = PairNew(V_VAULT, gen, pair_id, new_dev, n_rand)
+        aside = PairApprover(V_VAULT, gen, vk, approver_dev)
+        ya = aside.answer(pair_id, V_VAULT, gen, new_dev, nside.c, a_rand)
+        yn, code_a = nside.reveal(ya, approver_dev)
+        aside.open_reveal(yn)
+        box, code_n = aside.approve(code_a, iv, anchor, record)
+        nside.check_code(code_n)
+        got = nside.receive(box)
+        assert got["vk"] == vk and got["anchor"] == anchor and got["record"] == record
+        _, _, s = pair_codes(nside.z, nside.th)
+        return {
+            "name": name,
+            "generation": gen,
+            "vkHex": vk.hex(),
+            "pairIdHex": pair_id.hex(),
+            "newDeviceIdHex": new_dev.hex(),
+            "approverDeviceIdHex": approver_dev.hex(),
+            "newRandomHex": n_rand.hex(),
+            "newPublicHex": yn.hex(),
+            "commitmentHex": nside.c.hex(),
+            "approverRandomHex": a_rand.hex(),
+            "approverPublicHex": ya.hex(),
+            "transcriptHex": nside.th.hex(),
+            "zHex": nside.z.hex(),
+            "codeBytesHex": s.hex(),
+            "codeA": code_a,
+            "codeN": code_n,
+            "anchor": {"revision": anchor[0], "sha256Hex": anchor[1].hex(), "indexObject": anchor_name} if anchor else None,
+            "passwordRecordHex": record.hex() if record else None,
+            "bundleHex": build_bundle(V_VAULT, gen, vk, anchor, record).hex(),
+            "boxIvHex": iv.hex(),
+            "boxHex": box.hex(),
+            "_z": nside.z,
+            "_th": nside.th,
+        }
+
+    ex = [
+        exchange("honest", 1, V_VK1, "r3", 3, records["provisional-default-256MiB"]),
+        exchange("no-anchor-no-record", 1, V_VK1, None, 0, None),
+        exchange("generation-2", 2, V_VK2, "k6", 6, records["chinese-passphrase-generation-2"]),
+    ]
+    # Codes with leading zeros pin the six-digit padding: search seeds until both start with 0.
+    i = 0
+    while True:
+        e = exchange("leading-zeros", 1, V_VK1, None, 0, None, seed=f"leading-zeros {i}")
+        if e["codeA"][0] == "0" and e["codeN"][0] == "0":
+            break
+        i += 1
+    ex.append(e)
+    by = {e["name"]: e for e in ex}
+    h = by["honest"]
+    hz, hth = h["_z"], h["_th"]
+
+    # Mentor's own key pair, for the swaps.
+    m_rand, m_d = _first_scalar("pair mentor")
+    ym = p256_public(m_d)
+    h_pair, h_dev, h_yn, h_ya = (bytes.fromhex(h[k]) for k in ("pairIdHex", "newDeviceIdHex", "newPublicHex", "approverPublicHex"))
+    off = _off_curve_point("pair off curve")
+    c_off = pair_commitment(V_VAULT, 1, h_pair, h_dev, off)
+    c_ym = pair_commitment(V_VAULT, 1, h_pair, h_dev, ym)
+    c_ya = pair_commitment(V_VAULT, 1, h_pair, h_dev, h_ya)
+    c_other_pair = pair_commitment(V_VAULT, 1, det("pair id other", 16), h_dev, h_yn)
+    # Towards the approver: its codes with Mentor's committed key in place of N's.
+    th_a_swap = pair_transcript(V_VAULT, 1, h_pair, h_dev, c_ym, h_ya, V_DEV_A, ym)
+    code_a_swap = pair_codes(p256_z(p256_scalar(bytes.fromhex(h["approverRandomHex"])), ym), th_a_swap)[0]
+    assert code_a_swap != h["codeA"]
+    # Towards N: its codes with Mentor's key in place of A's, and the box Mentor would send.
+    z_n_swap = p256_z(p256_scalar(bytes.fromhex(h["newRandomHex"])), ym)
+    th_n_swap = pair_transcript(V_VAULT, 1, h_pair, h_dev, bytes.fromhex(h["commitmentHex"]), ym, V_DEV_A, h_yn)
+    code_a_n_swap, code_n_swap, _ = pair_codes(z_n_swap, th_n_swap)
+    assert code_n_swap != h["codeN"]
+    fake_vk = det("mentor's own vault key", 32)
+    fake_box = seal_box(z_n_swap, th_n_swap, build_bundle(V_VAULT, 1, fake_vk, None, None), det("pair fake box iv", 12))
+
+    def wrong(code: str) -> str:
+        return f"{(int(code) + 1) % 1_000_000:06d}"
+
+    def box_with(bundle: bytes, tag: str) -> str:
+        return seal_box(hz, hth, bundle, det("pair box iv " + tag, 12)).hex()
+
+    hbox = bytes.fromhex(h["boxHex"])
+    hb = bytes.fromhex(h["bundleHex"])
+
+    def flip(b: bytes, off_: int, x: int = 1) -> bytes:
+        buf = bytearray(b)
+        buf[off_] ^= x
+        return bytes(buf)
+
+    def put(b: bytes, off_: int, data: bytes) -> bytes:
+        return b[:off_] + data + b[off_ + len(data):]
+
+    rec = records["provisional-default-256MiB"]
+    weak = put(rec, 28, u32(32 * 1024))
+    approver, new = [], []
+
+    def A(name, why, steps, exchange_name="honest", held_generation=None):
+        approver.append({"name": name, "why": why, "exchange": exchange_name, **({"heldGeneration": held_generation} if held_generation else {}), "steps": steps})
+
+    def N(name, why, steps, exchange_name="honest"):
+        new.append({"name": name, "why": why, "exchange": exchange_name, "steps": steps})
+
+    ok_answer = {"call": "answer", "expect": "ok"}
+    ok_reveal = {"call": "openReveal", "expect": "ok"}
+    A("honest", "the whole approver side: the box and code N equal the exchange's", [ok_answer, ok_reveal, {"call": "approve", "expect": "ok"}])
+    A("reveal-not-committed", "a valid key that isn't the one committed to", [ok_answer, {"call": "openReveal", "newPublicHex": ym.hex(), "expect": "pair_commit_mismatch"}, {"call": "approve", "expect": "pair_no_session"}])
+    A("commitment-from-another-pair", "a commitment replayed from another pairing id", [{"call": "answer", "commitmentHex": c_other_pair.hex(), "expect": "ok"}, {"call": "openReveal", "expect": "pair_commit_mismatch"}])
+    A("commitment-names-another-device", "the request's device id isn't the one committed to", [{"call": "answer", "newDeviceIdHex": det("new device other", 16).hex(), "expect": "ok"}, {"call": "openReveal", "expect": "pair_commit_mismatch"}])
+    A("committed-key-off-the-curve", "commitment passes, then full validation refuses the point", [{"call": "answer", "commitmentHex": c_off.hex(), "expect": "ok"}, {"call": "openReveal", "newPublicHex": off.hex(), "expect": "pair_bad_point"}])
+    A("revealed-key-64-bytes", "not 65 bytes: refused before the commitment", [ok_answer, {"call": "openReveal", "newPublicHex": h_yn[:64].hex(), "expect": "pair_bad_point"}])
+    A("reflected-key", "the approver's own key sent back, committed properly", [{"call": "answer", "commitmentHex": c_ya.hex(), "expect": "ok"}, {"call": "openReveal", "newPublicHex": h_ya.hex(), "expect": "pair_bad_point"}])
+    A("key-swap-towards-approver", "Mentor commits to its own key; the teacher types the code N really shows", [
+        {"call": "answer", "commitmentHex": c_ym.hex(), "expect": "ok"},
+        {"call": "openReveal", "newPublicHex": ym.hex(), "expect": "ok", "expectCodeA": code_a_swap},
+        {"call": "approve", "expect": "pair_wrong_code"},
+        {"call": "approve", "code": code_a_swap, "expect": "pair_no_session"},
+    ])
+    A("wrong-code-then-right", "one attempt", [ok_answer, ok_reveal, {"call": "approve", "code": wrong(h["codeA"]), "expect": "pair_wrong_code"}, {"call": "approve", "expect": "pair_no_session"}])
+    A("bad-formats-are-not-attempts", "format errors don't spend the attempt", [ok_answer, ok_reveal] + [{"call": "approve", "code": c, "expect": "pair_bad_code_format"} for c in ("41802", "4180277", "41802a", "４１８０２７", "", "418-027", "\t418027")] + [{"call": "approve", "code": h["codeA"][:3] + " " + h["codeA"][3:], "expect": "ok"}])
+    A("expired-at-approve", "600 s after the answer", [ok_answer, ok_reveal, {"call": "approve", "at": 600, "expect": "pair_expired"}, {"call": "approve", "expect": "pair_no_session"}])
+    A("just-in-time", "599 s is still alive", [ok_answer, {"call": "openReveal", "at": 599, "expect": "ok"}, {"call": "approve", "at": 599, "expect": "ok"}])
+    A("expired-at-open-reveal", "600 s after the answer", [ok_answer, {"call": "openReveal", "at": 600, "expect": "pair_expired"}])
+    A("approve-before-reveal", "steps out of order", [ok_answer, {"call": "approve", "expect": "pair_no_session"}])
+    A("request-for-another-vault", "a planted vault", [{"call": "answer", "vaultIdHex": det("another vault", 16).hex(), "expect": "wrong_vault"}])
+    A("request-older-generation", "the request names generation 1, the approver holds 2", [{"call": "answer", "generation": 1, "expect": "old_generation"}], exchange_name="generation-2")
+    A("request-newer-generation", "the request names generation 2, the approver holds 1", [{"call": "answer", "generation": 2, "expect": "unknown_generation"}])
+    A("commitment-31-bytes", "field lengths", [{"call": "answer", "commitmentHex": bytes.fromhex(h["commitmentHex"])[:31].hex(), "expect": "bad_record"}])
+
+    ok_nreveal = {"call": "reveal", "expect": "ok"}
+    ok_check = {"call": "checkCode", "expect": "ok"}
+    N("honest", "the whole new-computer side", [ok_nreveal, ok_check, {"call": "receive", "expect": "ok"}])
+    for nm, key, why in [
+        ("approver-key-off-the-curve", off, "an invalid-curve point"),
+        ("approver-key-compressed", b"\x02" + h_ya[1:33], "33-byte compressed keys are refused"),
+        ("approver-key-hybrid-prefix", b"\x06" + h_ya[1:], "prefix 06"),
+        ("approver-key-x-is-p", b"\x04" + P256_P.to_bytes(32, "big") + h_ya[33:], "X out of range"),
+        ("approver-key-y-is-p", h_ya[:33] + P256_P.to_bytes(32, "big"), "Y out of range"),
+        ("approver-key-all-zero", bytes(65), "no 04 prefix"),
+        ("approver-key-04-then-zeros", b"\x04" + bytes(64), "(0, 0) is not on the curve"),
+        ("approver-key-y-negated", h_ya[:33] + (P256_P - int.from_bytes(h_ya[33:], "big")).to_bytes(32, "big"), "the other point with this X: valid, and it changes the codes"),
+        ("approver-key-reflected", h_yn, "N's own key sent back"),
+    ]:
+        if nm == "approver-key-y-negated":
+            z2 = p256_z(p256_scalar(bytes.fromhex(h["newRandomHex"])), key)
+            ca2, cn2, _ = pair_codes(z2, pair_transcript(V_VAULT, 1, h_pair, h_dev, bytes.fromhex(h["commitmentHex"]), key, V_DEV_A, h_yn))
+            assert cn2 != h["codeN"]
+            N(nm, why, [{"call": "reveal", "approverPublicHex": key.hex(), "expect": "ok", "expectCodeA": ca2}, {"call": "checkCode", "expect": "pair_wrong_code"}])
+        else:
+            N(nm, why, [{"call": "reveal", "approverPublicHex": key.hex(), "expect": "pair_bad_point"}, {"call": "checkCode", "expect": "pair_no_session"}])
+    N("approver-device-id-15-bytes", "field length", [{"call": "reveal", "approverDeviceIdHex": V_DEV_A[:15].hex(), "expect": "bad_record"}])
+    N("key-swap-towards-new", "Mentor plays the approver with its own key and vault key; the teacher types the code the real approver shows", [
+        {"call": "reveal", "approverPublicHex": ym.hex(), "expect": "ok", "expectCodeA": code_a_n_swap},
+        {"call": "checkCode", "expect": "pair_wrong_code"},
+        {"call": "receive", "boxHex": fake_box.hex(), "expect": "pair_no_session"},
+    ])
+    N("wrong-code-then-right", "one attempt", [ok_nreveal, {"call": "checkCode", "code": wrong(h["codeN"]), "expect": "pair_wrong_code"}, {"call": "checkCode", "expect": "pair_no_session"}])
+    N("bad-formats-are-not-attempts", "format errors don't spend the attempt", [ok_nreveal] + [{"call": "checkCode", "code": c, "expect": "pair_bad_code_format"} for c in ("12345", "1234567", "12345x", "１２３４５６", "")] + [ok_check, {"call": "receive", "expect": "ok"}])
+    N("check-before-reveal", "steps out of order", [{"call": "checkCode", "expect": "pair_no_session"}])
+    N("receive-before-check", "the box is never looked at before code N passes", [ok_nreveal, {"call": "receive", "expect": "pair_no_session"}])
+    N("expired-at-check", "600 s after the start", [ok_nreveal, {"call": "checkCode", "at": 600, "expect": "pair_expired"}])
+    N("expired-at-receive", "600 s after the start", [ok_nreveal, ok_check, {"call": "receive", "at": 600, "expect": "pair_expired"}])
+    N("expired-at-reveal", "600 s after the start", [{"call": "reveal", "at": 600, "expect": "pair_expired"}])
+
+    def recv(name, why, box: bytes, expect: str, exchange_name="honest"):
+        N(name, why, [ok_nreveal, ok_check, {"call": "receive", "boxHex": box.hex() if isinstance(box, bytes) else box, "expect": expect}, {"call": "receive", "expect": "pair_no_session"}], exchange_name)
+
+    recv("box-commitment-flipped", "the key commitment", flip(hbox, 0), "commit_mismatch")
+    recv("box-iv-flipped", "IV", flip(hbox, 32), "auth_failed")
+    recv("box-ciphertext-flipped", "ciphertext", flip(hbox, 100), "auth_failed")
+    recv("box-tag-flipped", "tag", flip(hbox, BOX_LEN - 1), "auth_failed")
+    recv("box-323-bytes", "length", hbox[:-1], "bad_record")
+    recv("box-325-bytes", "length", hbox + b"\x00", "bad_record")
+    recv("box-replayed-from-another-pairing", "the no-anchor exchange's box", bytes.fromhex(by["no-anchor-no-record"]["boxHex"]), "commit_mismatch")
+    recv("bundle-magic-espw", "sealed properly, wrong magic", bytes.fromhex(box_with(put(hb, 0, b"ESPW"), "magic")), "bad_magic")
+    recv("bundle-version-0", "", bytes.fromhex(box_with(put(hb, 4, b"\x00"), "v0")), "bad_version")
+    recv("bundle-version-2", "", bytes.fromhex(box_with(put(hb, 4, b"\x02"), "v2")), "newer_version")
+    recv("bundle-reserved", "", bytes.fromhex(box_with(put(hb, 7, b"\x01"), "reserved")), "bad_record")
+    recv("bundle-unknown-flag", "flag bit 2", bytes.fromhex(box_with(put(hb, 5, bytes([hb[5] | 4])), "flag")), "bad_record")
+    recv("bundle-another-vault", "", bytes.fromhex(box_with(put(hb, 8, det("another vault", 16)), "vault")), "wrong_vault")
+    recv("bundle-another-generation", "generation 2 in a generation-1 pairing", bytes.fromhex(box_with(put(hb, 24, u32(2)), "gen")), "pair_bad_bundle")
+    recv("bundle-anchor-flag-set-revision-0", "", bytes.fromhex(box_with(put(hb, 60, u64(0)), "anchor0")), "pair_bad_bundle")
+    recv("bundle-anchor-revision-2-to-the-53", "beyond a JSON integer", bytes.fromhex(box_with(put(hb, 60, u64(JSON_SAFE)), "anchor53")), "pair_bad_bundle")
+    recv("bundle-anchor-flag-clear-revision-set", "", bytes.fromhex(box_with(put(hb, 5, bytes([hb[5] & ~FLAG_ANCHOR])), "anchorclear")), "pair_bad_bundle")
+    nb = bytes.fromhex(by["no-anchor-no-record"]["bundleHex"])
+    nz, nth = by["no-anchor-no-record"]["_z"], by["no-anchor-no-record"]["_th"]
+
+    def nbox(b: bytes, tag: str) -> bytes:
+        return seal_box(nz, nth, b, det("pair box iv " + tag, 12))
+
+    recv("bundle-anchor-clear-sha-set", "anchor flag clear, revision 0, SHA-256 not zero", nbox(put(nb, 68, b"\x01"), "shaset"), "pair_bad_bundle", "no-anchor-no-record")
+    recv("bundle-record-clear-bytes-set", "record flag clear, record bytes not zero", nbox(put(nb, 100, b"ESPW"), "recset"), "pair_bad_bundle", "no-anchor-no-record")
+    recv("bundle-record-another-vault", "", bytes.fromhex(box_with(put(hb, 108, det("another vault", 16)), "recvault")), "pair_bad_bundle")
+    recv("bundle-record-another-generation", "", bytes.fromhex(box_with(put(hb, 124, u32(2)), "recgen")), "pair_bad_bundle")
+    recv("bundle-record-weak-settings", "32 MiB", bytes.fromhex(box_with(put(hb, 100, weak), "recweak")), "pair_bad_bundle")
+    recv("bundle-record-bad-magic", "", bytes.fromhex(box_with(put(hb, 100, b"ESCW"), "recmagic")), "pair_bad_bundle")
+
+    sha = {n: sha256(o).hex() for n, o in ix_objects.items()}
+    nd = h["newDeviceIdHex"]
+
+    def anchored(name, anchor_obj, rev, steps):
+        return {"name": name, "state": {"deviceIdHex": nd, "revision": rev, "sha256Hex": sha[anchor_obj], "lastGeneration": 1}, "steps": steps}
+
+    anchors = [
+        anchored("anchor-then-the-same-index", "r3", 3, [{"object": "r3", "serverRevision": 3, "intermediates": [], "expect": "ok"}]),
+        anchored("anchor-then-an-older-index", "r3", 3, [{"object": "r2", "serverRevision": 2, "intermediates": [], "expect": "index_rollback"}]),
+        anchored("anchor-then-a-fork-at-its-revision", "r3", 3, [{"object": "r3-fork", "serverRevision": 3, "intermediates": [], "expect": "index_fork"}]),
+        anchored("anchor-then-a-newer-index-that-chains", "r3", 3, [{"object": "r4", "serverRevision": 4, "intermediates": [], "expect": "ok"}]),
+        anchored("anchor-then-a-newer-index-that-doesnt-chain", "r3", 3, [{"object": "r4-badprev", "serverRevision": 4, "intermediates": [], "expect": "index_chain_break"}]),
+        anchored("anchor-then-a-walk", "r1", 1, [{"object": "r4", "serverRevision": 4, "intermediates": ["r2", "r3"], "expect": "ok"}]),
+        anchored("anchor-then-history-pruned-minutes-later", "r1", 1, [{"object": "r4", "serverRevision": 4, "intermediates": None, "daysSinceLastAccept": 0, "expect": "index_chain_break"}]),
+    ]
+    q = P256_N
+    scalars = [
+        {"randomHex": bytes(32).hex(), "result": "drawAgain"},
+        {"randomHex": (1).to_bytes(32, "big").hex(), "result": "ok"},
+        {"randomHex": (q - 1).to_bytes(32, "big").hex(), "result": "ok"},
+        {"randomHex": q.to_bytes(32, "big").hex(), "result": "drawAgain"},
+        {"randomHex": (q + 1).to_bytes(32, "big").hex(), "result": "drawAgain"},
+        {"randomHex": "ff" * 32, "result": "drawAgain"},
+    ]
+    publics = [{"scalarHex": (k).to_bytes(32, "big").hex(), "publicHex": p256_public(k).hex()} for k in (1, 2, q - 1)]
+    codes = [
+        {"input": "418027", "result": "418027"},
+        {"input": "418 027", "result": "418027"},
+        {"input": " 0 0 0 0 0 0 ", "result": "000000"},
+        {"input": "41802", "expectError": "pair_bad_code_format"},
+        {"input": "4180270", "expectError": "pair_bad_code_format"},
+        {"input": "418-027", "expectError": "pair_bad_code_format"},
+        {"input": "４１８０２７", "expectError": "pair_bad_code_format"},
+        {"input": "418 027", "expectError": "pair_bad_code_format"},
+        {"input": "\t418027", "expectError": "pair_bad_code_format"},
+        {"input": "", "expectError": "pair_bad_code_format"},
+    ]
+    for e in ex:
+        del e["_z"], e["_th"]
+    return {
+        "vaultIdHex": V_VAULT.hex(),
+        "vk1Hex": V_VK1.hex(),
+        "vk2Hex": V_VK2.hex(),
+        "description": "Adding a computer by approval (spec § 11.4, k-0864): honest exchanges with every intermediate, then must-fail runs of each side, scalar and code reading rules, and index scenarios from an anchor (objects from index.json). See README.md § pairing.json.",
+        "approverDeviceIdHex": V_DEV_A.hex(),
+        "exchanges": ex,
+        "approverRuns": approver,
+        "newRuns": new,
+        "scalars": scalars,
+        "publicKeys": publics,
+        "codes": codes,
+        "anchorScenarios": anchors,
+    }
+
+
+def _run_pair(side: str, run: dict, exs: dict) -> int:
+    e = exs[run["exchange"]]
+    H = lambda k: bytes.fromhex(e[k])  # noqa: E731
+    vk = V_VK1 if e["generation"] == 1 else V_VK2
+    anchor = (e["anchor"]["revision"], bytes.fromhex(e["anchor"]["sha256Hex"])) if e["anchor"] else None
+    record = H("passwordRecordHex") if e["passwordRecordHex"] else None
+    count = 0
+    if side == "new":
+        s = PairNew(V_VAULT, e["generation"], H("pairIdHex"), H("newDeviceIdHex"), H("newRandomHex"))
+        assert s.yn == H("newPublicHex") and s.c == H("commitmentHex")
+    else:
+        g = run.get("heldGeneration", e["generation"])
+        s = PairApprover(V_VAULT, g, V_VK1 if g == 1 else V_VK2, H("approverDeviceIdHex"))
+    for st in run["steps"]:
+        call, at = st["call"], st.get("at", 0)
+        try:
+            if call == "reveal":
+                yn, code_a = s.reveal(bytes.fromhex(st.get("approverPublicHex", e["approverPublicHex"])), bytes.fromhex(st.get("approverDeviceIdHex", e["approverDeviceIdHex"])), at)
+                assert code_a == st.get("expectCodeA", e["codeA"]), (run["name"], code_a)
+                if "approverPublicHex" not in st:
+                    assert s.th == H("transcriptHex") and s.z == H("zHex")
+            elif call == "checkCode":
+                s.check_code(st.get("code", e["codeN"]), at)
+            elif call == "receive":
+                out = s.receive(bytes.fromhex(st.get("boxHex", e["boxHex"])), at)
+                assert out["vk"] == vk and out["anchor"] == anchor and out["record"] == record, run["name"]
+            elif call == "answer":
+                ya = s.answer(
+                    bytes.fromhex(st.get("pairIdHex", e["pairIdHex"])), bytes.fromhex(st.get("vaultIdHex", e.get("vaultIdHex", V_VAULT.hex()))),
+                    st.get("generation", e["generation"]), bytes.fromhex(st.get("newDeviceIdHex", e["newDeviceIdHex"])),
+                    bytes.fromhex(st.get("commitmentHex", e["commitmentHex"])), H("approverRandomHex"),
+                )
+                assert ya == H("approverPublicHex")
+            elif call == "openReveal":
+                s.open_reveal(bytes.fromhex(st.get("newPublicHex", e["newPublicHex"])), at)
+                assert s.code_a == st.get("expectCodeA", e["codeA"]), run["name"]
+            elif call == "approve":
+                box, code_n = s.approve(st.get("code", e["codeA"]), H("boxIvHex"), anchor, record, at)
+                assert box == H("boxHex") and code_n == e["codeN"], run["name"]
+            else:
+                raise AssertionError(call)
+            got = "ok"
+        except Esv1Error as err:
+            got = err.code
+        assert got == st["expect"], f"{side} {run['name']} {call}: expected {st['expect']}, got {got}"
+        count += 1
+    return count
+
+
+def verify_pairing(dirpath: Path) -> int:
+    data = json.loads((dirpath / "pairing.json").read_text("utf-8"))
+    if data != json.loads(json.dumps(gen_pairing_vectors(dirpath))):
+        raise AssertionError("pairing.json: the frozen file differs from what this implementation generates")
+    count = 0
+    exs = {e["name"]: e for e in data["exchanges"]}
+    for e in data["exchanges"]:
+        H = lambda k: bytes.fromhex(e[k])  # noqa: E731
+        n, a = p256_scalar(H("newRandomHex")), p256_scalar(H("approverRandomHex"))
+        assert p256_public(n) == H("newPublicHex") and p256_public(a) == H("approverPublicHex")
+        assert pair_commitment(V_VAULT, e["generation"], H("pairIdHex"), H("newDeviceIdHex"), H("newPublicHex")) == H("commitmentHex")
+        th = pair_transcript(V_VAULT, e["generation"], H("pairIdHex"), H("newDeviceIdHex"), H("commitmentHex"), H("approverPublicHex"), H("approverDeviceIdHex"), H("newPublicHex"))
+        assert th == H("transcriptHex")
+        assert p256_z(n, H("approverPublicHex")) == p256_z(a, H("newPublicHex")) == H("zHex")
+        ca, cn, s = pair_codes(H("zHex"), th)
+        assert (ca, cn, s) == (e["codeA"], e["codeN"], H("codeBytesHex"))
+        count += 1
+    for run in data["approverRuns"]:
+        count += _run_pair("approver", run, exs)
+    for run in data["newRuns"]:
+        count += _run_pair("new", run, exs)
+    for v in data["scalars"]:
+        d = p256_scalar(bytes.fromhex(v["randomHex"]))
+        assert (d is None) == (v["result"] == "drawAgain")
+        count += 1
+    for v in data["publicKeys"]:
+        assert p256_public(int(v["scalarHex"], 16)).hex() == v["publicHex"]
+        count += 1
+    for v in data["codes"]:
+        if "expectError" in v:
+            _expect_fail(lambda: read_pair_code(v["input"]), v["expectError"], repr(v["input"]))
+        else:
+            assert read_pair_code(v["input"]) == v["result"]
+        count += 1
+    ix = json.loads((dirpath / "index.json").read_text("utf-8"))
+    objs = {n: unb64(s) for n, s in ix["objects"].items()}
+    for sc in data["anchorScenarios"]:
+        s0 = sc["state"]
+        rd = Reader(V_VAULT, 1, V_VK1)
+        st = IndexState(s0["deviceIdHex"], s0["revision"], s0["sha256Hex"], 1, 0, {}, None)
+        for step in sc["steps"]:
+            inter = None if step["intermediates"] is None else [objs[n] for n in step["intermediates"]]
+            try:
+                _, notes = accept_index(rd, st, objs[step["object"]], step["serverRevision"], inter, step.get("daysSinceLastAccept", 0), None)
+                got = "ok" + "".join(":" + n for n in notes)
+            except Esv1Error as err:
+                got = err.code
+            assert got == step["expect"], f"{sc['name']}: expected {step['expect']}, got {got}"
+            count += 1
+    wp = dirpath / "wycheproof" / "ecdh_secp256r1_ecpoint_test.json"
+    if wp.exists():
+        w = json.loads(wp.read_text("utf-8"))
+        for t in w["testGroups"][0]["tests"]:
+            try:
+                got = ("ok", p256_z(int(t["private"], 16), bytes.fromhex(t["public"])).hex())
+            except Esv1Error as err:
+                got = (err.code, None)
+            want = ("ok", t["shared"]) if t["result"] == "valid" else ("pair_bad_point", None)
+            assert got == want, f"wycheproof tcId {t['tcId']}: {got} != {want}"
+            count += 1
+    return count
+
+
 def _reader(v: dict | None) -> Reader:
     v = v or {}
     g = v.get("generation", 1)
@@ -1455,6 +2128,8 @@ def main() -> int:
     g.add_argument("dir", type=Path)
     v = sub.add_parser("verify")
     v.add_argument("dir", type=Path)
+    gp = sub.add_parser("generate-pairing")
+    gp.add_argument("dir", type=Path)
     a = ap.parse_args()
     if a.cmd == "selftest":
         selftest()
@@ -1468,9 +2143,19 @@ def main() -> int:
         for n, data in files.items():
             (a.dir / n).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", "utf-8")
         print(f"wrote {len(files)} files to {a.dir}")
+    elif a.cmd == "generate-pairing":
+        out = a.dir / "pairing.json"
+        if out.exists():
+            print(f"refusing: frozen vector file exists ({out})", file=sys.stderr)
+            return 1
+        data = gen_pairing_vectors(a.dir)
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", "utf-8")
+        print(f"wrote {out}")
     elif a.cmd == "verify":
         selftest()
         n = verify(a.dir)
+        if (a.dir / "pairing.json").exists():
+            n += verify_pairing(a.dir)
         print(f"verify ok: {n} vector checks in {a.dir}")
     return 0
 

@@ -4,6 +4,8 @@ import { checkDraft, draftOf } from '@/generate/validate';
 import { markChanges, marksOf } from '@/rewrite/marks';
 import { parseRewriteReply } from '@/rewrite/prompt';
 import { proposalOf, rewordChecks, rewriteOne } from '@/rewrite/run';
+import { checkDiagramOps, diagramChangeOf, parseDiagramOps, type DiagramChange } from '@/rewrite/diagrams';
+import { checkTableOps, parseTableOps, tableChangeOf, type TableChange } from '@/rewrite/tables';
 import type { RewriteMode, RewriteQuestion } from '@/rewrite/types';
 import { buildDraftRequest, buildModifyRequest, parseObject, summaryOf, type DraftSetting } from './prompt';
 import type { ChatAsk, ChatDeps, ChatQuestion, ChatResult, DraftProposal, ModifyProposal } from './types';
@@ -27,6 +29,38 @@ function marksIn(x: unknown): Array<{ id: string; marks: number }> {
 
 const cancelled = (deps: ChatDeps): AiError => new AiError({ kind: 'cancelled', provider: deps.preset.id, message: 'Stopped.', fatal: false, actions: [] });
 
+/**
+ * The reply's table changes, checked against the tables as read. `error` names the first op that
+ * cannot be written (an unknown table, a place outside it, a ragged row, a merged table, an empty
+ * language, a table left with no row): the whole reply is then asked again, never half written.
+ */
+export function tablesOf(q: RewriteQuestion, raw: unknown): { tables: TableChange[]; error?: string } {
+  const byKey = parseTableOps(raw);
+  const tables: TableChange[] = [];
+  for (const [key, ops] of byKey) {
+    const view = q.tables?.find((t) => t.key === key);
+    if (!view) return { tables: [], error: `${key}: no such table` };
+    const error = checkTableOps(view.table, view, ops, q.sides);
+    if (error) return { tables: [], error };
+    tables.push(tableChangeOf(view, view.table, ops));
+  }
+  return { tables };
+}
+
+/** The reply's figure changes, checked against the figures as read; `error` as `tablesOf`. */
+export function diagramsOf(q: RewriteQuestion, raw: unknown): { diagrams: DiagramChange[]; error?: string } {
+  const byKey = parseDiagramOps(raw);
+  const diagrams: DiagramChange[] = [];
+  for (const [key, ops] of byKey) {
+    const view = q.diagrams?.find((d) => d.key === key);
+    if (!view) return { diagrams: [], error: `${key}: no such figure` };
+    const error = checkDiagramOps(view, ops, q.sides);
+    if (error) return { diagrams: [], error };
+    diagrams.push(diagramChangeOf(view, ops, q.sides));
+  }
+  return { diagrams };
+}
+
 /** Modify: the question's texts changed as asked, one for one, and the key when it moved. */
 export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDeps, signal: AbortSignal, previous?: ModifyProposal): Promise<ChatResult> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -40,12 +74,18 @@ export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDep
     const object = parseObject(result.text);
     const summary = summaryOf(object?.summary);
     const marks = markChanges(marksOf(q.question), marksIn(object?.marks));
+    const shaped = tablesOf(q, object?.tables);
+    if (shaped.error) continue;
+    const tables = shaped.tables;
+    const drawn = diagramsOf(q, object?.diagrams);
+    if (drawn.error) continue;
+    const diagrams = drawn.diagrams;
     // The key is the teacher's to move here: it is a change, not a warning.
     const read = proposalOf(q, { ...raw, keyFits: 'none', keyWhy: { en: '', zh: '' }, summary }, built.codecs, { mode: 'focus' }, deps.glossary);
     const moved = q.answer && /^[A-H]$/.test(raw.answer) && raw.answer !== q.answer && LETTERS.indexOf(raw.answer) < (q.question.type === 'mcq' ? q.question.options.length : 0);
     const answer = moved ? { from: q.answer!, to: raw.answer } : undefined;
     if (read.kind === 'failed') continue;
-    if (read.kind === 'unchanged' && !answer && !marks.length) return { kind: 'unchanged', summary };
+    if (read.kind === 'unchanged' && !answer && !marks.length && !tables.length && !diagrams.length) return { kind: 'unchanged', summary };
     const base = read.kind === 'proposal' ? read.proposal : { changes: [], warnings: [], termFixes: [] };
     // A follow-up to a Reword is still a Reword (k-0808): its numbers and option order are checked against the question as it stands.
     const reword = previous?.quick === 'reword';
@@ -56,6 +96,8 @@ export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDep
       changes: base.changes,
       ...(answer ? { answer } : {}),
       marks,
+      ...(tables.length ? { tables } : {}),
+      ...(diagrams.length ? { diagrams } : {}),
       summary,
       warnings: [...base.warnings.filter((w) => w.code !== 'key'), ...(reword ? rewordChecks(q, printed) : [])],
       termFixes: base.termFixes,

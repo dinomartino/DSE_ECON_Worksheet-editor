@@ -4,15 +4,15 @@ The user (u-vf2s): "If there is a PDF import and we know that that is a diagram,
 that picture … to ask AI to recreate the diagram with our app editable version."
 
 No choice here needed the user: each follows k-0654's rules (proposal first, develop builds
-only, failures shown) or the task's own words. Code map: `docs/CODEMAP.md` § diagramRecreate.
+only until 1.0.0, failures shown) or the task's own words. Code map: `docs/CODEMAP.md` § diagramRecreate.
 
 ## What it does
 
 **Doors.** (1) The figure bar: select a picture on the page → "✦ Recreate as diagram" beside the
 position buttons. (2) ⌘K "✦ Recreate a picture as a diagram": a picker of the paper's pictures
 (straight to the run when there is one). (3) ✦ AI → Create → "Recreate pictures as diagrams"
-(counted), the same picker. Only in a develop build (`RELEASE_BUILD` and `MAIN_BUILD` hide them,
-as k-0666), only with the Question studio switch on, never in a read-only paper. Any picture
+(counted), the same picker. Every build since 1.0.0 (k-0859: `RECREATE_AVAILABLE` is `true`; `RELEASE_BUILD` and `MAIN_BUILD`
+hid them before, as k-0666), only with the Question studio switch on, never in a read-only paper. Any picture
 that is a block of its own in a stem, a part, an option, an answer or a stimulus; not one inside
 a figure row or a grid of figures (those keep one kind).
 

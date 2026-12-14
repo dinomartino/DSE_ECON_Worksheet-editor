@@ -7,6 +7,7 @@ import { useMessages } from "@/i18n/language";
 import {
   setStudioTrial,
   studioDefaultOn,
+  trialKitAvailable,
   useStudioTrial,
 } from "@/questionStudio/trial";
 import { AI_SECTION_MESSAGES } from "./messages";
@@ -18,21 +19,22 @@ const TrialView = lazy(() => import("@/components/studio/TrialView").then((mod) 
  * Settings → AI → "Question studio trial" (k-0516): the trial kit used to be the studio's
  * second tab; it lives here now, so the studio screen is only about writing. The kit is three
  * columns (briefs, drafts, report), too wide for the settings dialog, so it opens in a large
- * dialog of its own over Settings. Shown only while the studio trial is on.
+ * dialog of its own over Settings. Shown only while the studio trial is on, and only in a develop
+ * build: it is the maker's tool, hidden from teachers in a release build (`trialKitAvailable`, k-0859).
  */
 /** `on` overrides the stored switch (tests; server rendering reads the default). */
 export function TrialKitBlock({ on: forced }: { on?: boolean }) {
   const stored = useStudioTrial();
   const on = forced ?? stored;
   const [open, setOpen] = useState(false);
-  if (!on) return null;
+  if (!on || !trialKitAvailable()) return null;
   return (
     <TrialKitBlockView
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
-      // Only where the studio is opt-in (a release build): in a develop build it is part of the
-      // app, and the desktop app has no address bar to bring it back once hidden.
+      // Only where the studio is opt-in. Since 1.0.0 it is on by default in every build, so this
+      // is `undefined` today (and the desktop app has no address bar to bring it back once hidden).
       onTurnOff={studioDefaultOn() ? undefined : () => setStudioTrial(false)}
     />
   );

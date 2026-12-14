@@ -4,13 +4,13 @@ import type { VaultCore } from './core';
 import type { NetFetch, NetResponse } from './net';
 
 /**
- * Mentor's vault API (Mentor `docs/VAULT.md`, OpenAPI tag `vault`, 1.14.0), as the editor calls it.
+ * Mentor's vault API (Mentor `docs/VAULT.md`, OpenAPI tag `vault`, 1.17.0), as the editor calls it.
  * Changing routes carry `X-Vault-Proof`: the MAC is made by the core (`requestProof`) over the exact
  * body bytes sent, with a single-use nonce from the last answer's `nextNonce` (or `POST /vault/nonce`).
  * A spent or expired nonce (`proof_nonce`) is replaced once and the request sent again.
  */
 
-export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish';
+export type ConfirmAction = 'create' | 'forgot_password' | 'delete' | 'unlock_reset' | 'republish' | 'rekey' | 'reseal';
 
 export interface VaultTries {
   hour: number;
@@ -51,6 +51,24 @@ export interface VaultInfo {
   locked: boolean;
   usage: { bytes: number; quotaBytes: number | null; objects: number };
   devices: { deviceId: string; name: string; generation: number; lastSeenAt: string; removed: boolean }[];
+  /** Mentor can open the records it keeps (false after a lost `VAULT_SEAL_KEY`, Mentor docs/VAULT.md § 13). */
+  recordsReadable?: boolean;
+}
+
+/** The switch-over of a full key change (Mentor `POST /vault/rekey`, docs/VAULT.md § 12; esv1 § 11.3). */
+export interface RekeyBody {
+  generation: number;
+  expectRevision: number;
+  indexObjectId: string;
+  index: { revision: number };
+  objects: { objectId: string; revision: number }[];
+  proofKey: string;
+  passwordWrap: string;
+  passwordProof: string;
+  codeWrap: string | null;
+  codeProof: string | null;
+  devices: { deviceId: string; name: string }[];
+  deviceId: string | null;
 }
 
 export interface UnlockInfoResponse {
@@ -92,6 +110,36 @@ export interface ConfirmStart {
 
 export type ConfirmState = 'pending' | 'approved' | 'denied' | 'used' | 'expired';
 
+/** k-0864: one pairing as Mentor shows it to one side (docs/VAULT.md § 14). Each side sees what the other posted. */
+export interface PairingView {
+  pairId: string;
+  status: 'open' | 'answered' | 'revealed' | 'sealed' | 'done' | 'cancelled' | 'replaced' | 'expired';
+  generation: number;
+  expiresAt: string;
+  /** To the new computer: the approver's key (base64) and device id. */
+  answer: { key: string; deviceId: string } | null;
+  /** To the approver: the new computer's key (base64). */
+  reveal: { key: string } | null;
+  /** To the new computer: the sealed box (base64, 324 bytes). */
+  box: string | null;
+  cancelReason: string | null;
+}
+
+/** k-0864: the open request, as an approver lists it (`GET /vault/pair`). */
+export interface PairRequestView {
+  pairId: string;
+  vaultId: string;
+  generation: number;
+  deviceId: string;
+  commitment: string;
+  status: string;
+  requester: { platform: string; label: string | null; appVersion: string | null; signedInAt: string | null };
+  requestedAt: string;
+  expiresAt: string;
+}
+
+export type PairCancelReason = 'cancelled' | 'not_mine' | 'code_mismatch' | 'bad_message' | 'expired';
+
 export interface CommitBody {
   expectRevision: number;
   revision?: number;
@@ -125,6 +173,40 @@ export interface VaultApi {
   index(query?: { after?: number; revision?: number }): Promise<IndexList>;
   objectLink(objectId: string): Promise<{ revision: number; size: number; url: string }>;
   deleteObject(objectId: string): Promise<void>;
+  // k-0858
+  /** PUT /vault/password: with `currentProof` (Change) or a `forgot_password` confirmation (Forgot). */
+  setPassword(body: { passwordWrap: string; passwordProof: string; currentProof?: string }, confirm?: string): Promise<void>;
+  setCode(body: { codeWrap: string; codeProof: string }): Promise<void>;
+  deleteCode(): Promise<void>;
+  /** POST /vault/unlock/code: the code wrap for a right code proof (same tries as the password). */
+  unlockCode(proof: string, confirm?: string): Promise<{ wrap: string; generation: number }>;
+  /** POST /vault/records: the exact current records, for a computer holding the key. */
+  records(): Promise<{ passwordWrap: string; codeWrap: string | null }>;
+  removeDevice(deviceId: string): Promise<void>;
+  /** DELETE /vault (Start over): the `delete` confirmation; the proof key only when this computer has it. */
+  deleteVault(confirm: string, withProof: boolean): Promise<void>;
+  rekey(body: RekeyBody, confirm: string): Promise<{ generation: number; indexRevision: number }>;
+  /**
+   * POST /vault/reseal (Mentor docs/VAULT.md § 13): after Mentor lost `VAULT_SEAL_KEY`, the records it held,
+   * with the `reseal` confirmation and the current password's proof instead of the (unreadable) proof key.
+   */
+  reseal(body: { generation: number; proofKey: string; passwordWrap: string; currentProof: string }, confirm: string): Promise<void>;
+  // k-0864: adding a computer by approval (Mentor docs/VAULT.md § 14)
+  /** N: a new request (replaces this vault's open one). */
+  pairStart(body: { pairId: string; vaultId: string; generation: number; deviceId: string; commitment: string }): Promise<PairingView>;
+  /** A: this vault's open request, if any. */
+  pairOpen(): Promise<PairRequestView | null>;
+  /** Either side: the pairing as this side may see it. */
+  pairStatus(pairId: string): Promise<PairingView>;
+  /** A: the answer (proof key). */
+  pairAnswer(pairId: string, body: { key: string; deviceId: string }): Promise<PairingView>;
+  /** N: its key, checked against the commitment by Mentor. */
+  pairReveal(pairId: string, key: string): Promise<PairingView>;
+  /** A: the sealed box (proof key). */
+  pairBundle(pairId: string, box: string): Promise<PairingView>;
+  pairCancel(pairId: string, reason: PairCancelReason): Promise<PairingView>;
+  /** N: joined and registered (proof key, now held). */
+  pairDone(pairId: string): Promise<PairingView>;
   /** PUT sealed bytes to a presigned URL with the grant's headers. */
   putBlob(grant: UploadGrant, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   /** GET a presigned URL; null for 404 (withheld or gone). */
@@ -213,6 +295,12 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     return v;
   };
 
+  const readPairing = (body: Record<string, unknown>): PairingView => {
+    const p = body.pairing as PairingView | undefined;
+    if (!p || typeof p.pairId !== 'string' || typeof p.status !== 'string') throw new VaultApiError(500, 'bad_answer');
+    return { ...p, answer: p.answer ?? null, reveal: p.reveal ?? null, box: p.box ?? null, cancelReason: p.cancelReason ?? null };
+  };
+
   return {
     async getVault() {
       return readVault(await call('GET', '/vault'));
@@ -269,6 +357,70 @@ export function createVaultApi(options: VaultApiOptions): VaultApi {
     },
     async deleteObject(objectId) {
       await call('DELETE', `/vault/objects/${objectId}`, { proof: true });
+    },
+    async setPassword(body, confirm) {
+      await call('PUT', '/vault/password', { body, proof: true, ...(confirm ? { confirm } : {}) });
+    },
+    async setCode(body) {
+      await call('PUT', '/vault/code', { body, proof: true });
+    },
+    async deleteCode() {
+      await call('DELETE', '/vault/code', { proof: true });
+    },
+    async unlockCode(proof, confirm) {
+      const b = await call('POST', '/vault/unlock/code', { body: { proof }, ...(confirm ? { confirm } : {}) });
+      if (typeof b.wrap !== 'string' || typeof b.generation !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return { wrap: b.wrap, generation: b.generation };
+    },
+    async records() {
+      const b = await call('POST', '/vault/records', { body: {}, proof: true });
+      if (typeof b.passwordWrap !== 'string' || (b.codeWrap !== null && typeof b.codeWrap !== 'string')) {
+        throw new VaultApiError(500, 'bad_answer');
+      }
+      return { passwordWrap: b.passwordWrap, codeWrap: b.codeWrap as string | null };
+    },
+    async removeDevice(deviceId) {
+      await call('DELETE', `/vault/devices/${deviceId}`, { proof: true });
+    },
+    async deleteVault(confirm, withProof) {
+      await call('DELETE', '/vault', { confirm, proof: withProof });
+      nonce = null;
+    },
+    async rekey(body, confirm) {
+      const b = await call('POST', '/vault/rekey', { body, proof: true, confirm });
+      if (typeof b.generation !== 'number' || typeof b.indexRevision !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return { generation: b.generation, indexRevision: b.indexRevision };
+    },
+    async reseal(body, confirm) {
+      await call('POST', '/vault/reseal', { body, confirm });
+    },
+    async pairStart(body) {
+      return readPairing(await call('POST', '/vault/pair', { body }));
+    },
+    async pairOpen() {
+      const b = await call('GET', '/vault/pair');
+      const r = b.request as PairRequestView | null | undefined;
+      if (r === null || r === undefined) return null;
+      if (typeof r.pairId !== 'string' || typeof r.commitment !== 'string' || typeof r.generation !== 'number') throw new VaultApiError(500, 'bad_answer');
+      return r;
+    },
+    async pairStatus(pairId) {
+      return readPairing(await call('GET', `/vault/pair/${pairId}`));
+    },
+    async pairAnswer(pairId, body) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/answer`, { body, proof: true }));
+    },
+    async pairReveal(pairId, key) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/reveal`, { body: { key } }));
+    },
+    async pairBundle(pairId, box) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/bundle`, { body: { box }, proof: true }));
+    },
+    async pairCancel(pairId, reason) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/cancel`, { body: { reason } }));
+    },
+    async pairDone(pairId) {
+      return readPairing(await call('POST', `/vault/pair/${pairId}/done`, { body: {}, proof: true }));
     },
     async putBlob(grant, bytes) {
       const res = await send(grant.url, { method: 'PUT', headers: grant.headers, body: bytes });

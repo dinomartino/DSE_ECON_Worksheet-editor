@@ -7,9 +7,9 @@ import { chromium } from 'playwright-core';
  * a cover and a watermark, Document setup → Cover (Cover options: **Watermark on the cover**) and
  * Page → Watermark (**Print it on the cover**) show the tick, ticked; unticking it stores `watermark.cover: false`, the cover
  * sheet loses its watermark and every body sheet keeps it; the Page tab's tick follows.
- * Mac (1440), 中文 Mac, iPad portrait (834, touch), iPhone (390, touch). No AI is called.
+ * Mac (1440), 中文 Mac, small laptop (1366×768), narrow desktop window (1024×700). No AI is called.
  *
- *   node scripts/cover-watermark-verify.mjs <seed.json> [--out=…] [--port=3176] [--only=mac,zh,ipad,iphone] [--before]
+ *   node scripts/cover-watermark-verify.mjs <seed.json> [--out=…] [--port=3176] [--only=mac,zh,laptop,narrow] [--before]
  *
  * `<seed.json>`: a saved worksheet with a cover and a watermark (`serializeWorksheet`).
  * `--before` only takes the pictures (the build before the tick existed).
@@ -25,7 +25,7 @@ if (!SEED) {
 const BEFORE = args.includes('--before');
 const OUT = opt('out', `/tmp/cover-watermark/${BEFORE ? 'before' : 'after'}`);
 const URL_BASE = opt('url', `http://localhost:${opt('port', '3176')}`);
-const ONLY = opt('only', 'mac,zh,ipad,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -39,10 +39,10 @@ const check = (name, ok, detail = '') => {
 
 const BLOCKED = ['generativelanguage.googleapis.com', 'api.deepseek.com', 'dashscope-intl.aliyuncs.com', 'openrouter.ai', 'api.openai.com', 'api.anthropic.com', 'dseconmentor.com', 'www.dseconmentor.com'];
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 834, height: 1194 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
 };
 const WORDS = {
   en: { openSetup: 'Open Setup', cover: 'Cover', page: 'Page', onCover: 'Print it on the cover', coverOptions: 'Watermark on the cover' },
@@ -51,14 +51,13 @@ const WORDS = {
 
 const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function open(device) {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   const index = [{ id: PAPER.id, title: NAME, updatedAt: PAPER.updatedAt }];
   await context.addInitScript(
@@ -112,7 +111,7 @@ async function run(name) {
   const { context, page, errors, leaks } = await open(device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
 
-  await press(page.getByRole('button', { name: new RegExp(NAME) }).first(), device.touch);
+  await press(page.getByRole('button', { name: new RegExp(NAME) }).first());
   await page.waitForSelector('#print-root [data-cover-page]', { timeout: 60_000 });
   await page.waitForTimeout(1500);
 
@@ -123,7 +122,7 @@ async function run(name) {
   await openSetup(page, w.openSetup);
   const dialog = page.getByRole('dialog').first();
   await dialog.waitFor();
-  await press(dialog.getByRole('tab', { name: new RegExp(`^${w.cover}`) }), device.touch);
+  await press(dialog.getByRole('tab', { name: new RegExp(`^${w.cover}`) }));
   await page.waitForTimeout(500);
   const coverTick = dialog.getByRole('checkbox', { name: w.coverOptions });
   const examiner = dialog.getByRole('checkbox').last();
@@ -131,7 +130,7 @@ async function run(name) {
   await page.waitForTimeout(300);
   await shot('1-cover-tab');
   if (BEFORE) {
-    await press(dialog.getByRole('tab', { name: new RegExp(`^${w.page}`) }), device.touch);
+    await press(dialog.getByRole('tab', { name: new RegExp(`^${w.page}`) }));
     await page.waitForTimeout(500);
     await dialog.getByTestId('watermark-field').scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
@@ -148,7 +147,7 @@ async function run(name) {
   check(`${L} 1 it fits the screen`, Boolean(box) && box.x >= 0 && box.x + box.width <= device.viewport.width);
 
   // 2. Untick it: stored as cover: false, nothing else.
-  await press(coverTick, device.touch);
+  await press(coverTick);
   await page.waitForTimeout(1500);
   check(`${L} 2 unticked`, !(await coverTick.isChecked()));
   const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').watermark, `econ-worksheet:${PAPER.id}`);
@@ -156,7 +155,7 @@ async function run(name) {
   await shot('2-cover-tab-off');
 
   // 3. Page → Watermark shows the same choice.
-  await press(dialog.getByRole('tab', { name: new RegExp(`^${w.page}`) }), device.touch);
+  await press(dialog.getByRole('tab', { name: new RegExp(`^${w.page}`) }));
   await page.waitForTimeout(500);
   const pageTick = dialog.getByTestId('watermark-field').getByRole('checkbox', { name: w.onCover });
   await pageTick.scrollIntoViewIfNeeded();

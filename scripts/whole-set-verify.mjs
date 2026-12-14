@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import JSZip from 'jszip';
 
 /**
- * The whole set (k-0299 step C), walked in Chrome at MacBook, iPad and iPhone sizes:
+ * The whole set (k-0299 step C), walked in Chrome at MacBook, small-laptop and narrow-desktop sizes:
  *
  *   node scripts/whole-set-verify.mjs [--zh] [--port=3117] [--out=/tmp/whole-set]
  *
@@ -41,10 +41,9 @@ const W = zh
     };
 
 const SIZES = [
-  { tag: 'macbook', width: 1440, height: 900, touch: false },
-  { tag: 'ipad-landscape', width: 1180, height: 820, touch: true },
-  { tag: 'ipad-portrait', width: 820, height: 1180, touch: true },
-  { tag: 'iphone', width: 390, height: 844, touch: true },
+  { tag: 'macbook', width: 1440, height: 900 },
+  { tag: 'laptop', width: 1366, height: 768 },
+  { tag: 'narrow', width: 1024, height: 700 },
 ];
 const only = args.find((a) => a.startsWith('--size='))?.slice(7);
 const P1 = 'S6 Mock 2026-27 Paper 1';
@@ -63,8 +62,6 @@ for (const size of SIZES.filter((s) => !only || s.tag === only)) {
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     deviceScaleFactor: 2,
-    hasTouch: size.touch,
-    isMobile: size.tag === 'iphone',
     acceptDownloads: true,
   });
   const page = await context.newPage();
@@ -87,11 +84,9 @@ for (const size of SIZES.filter((s) => !only || s.tag === only)) {
       window.localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: 'zh-HK', paper: 'en' }));
     }
   }, zh);
-  const tap = (locator) => (size.touch ? locator.tap() : locator.click());
-  // The iPhone editor's side panel covers the page (known, k-0200 D): controls on the page
-  // are there but under it, so they are pressed directly.
-  const press = (locator) => (size.tag === 'iphone' ? locator.dispatchEvent('click') : tap(locator));
-  const present = size.tag === 'iphone' ? { state: 'attached' } : {};
+  const tap = (locator) => locator.click();
+  const press = tap;
+  const present = {};
   const shot = (name) => page.screenshot({ path: `${OUT}/${zh ? 'zh' : 'en'}-${size.tag}-${name}.png` });
   const L = `${size.tag}:`;
   const dialog = page.getByRole('dialog');

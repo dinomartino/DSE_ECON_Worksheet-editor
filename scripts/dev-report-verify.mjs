@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core';
  *   npm run dev -- -p 3264
  *   node scripts/dev-report-verify.mjs [--url=http://localhost:3264] [--out=/tmp/dev-report-verify]
  *
- * English at 1440 (mouse), then 中文 at iPhone width (390, touch). Seeds the v4 corpus
+ * English at 1440, then 中文 at a narrow desktop window (1024×700). Seeds the v4 corpus
  * (`src/test/corpus/v4-answer-blocks.json`), which has pictures.
  */
 
@@ -36,7 +36,7 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: proce
 async function open(label, size, zh, devSwitch) {
   const doc = structuredClone(corpus);
   const key = `econ-worksheet:${doc.id}`;
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: zh, isMobile: zh, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, acceptDownloads: true });
   await context.addInitScript(
     ([version, index, k, body, ui, paper, dev]) => {
       // The anchor download, so the test can catch the file (no native Save As sheet).
@@ -83,24 +83,21 @@ try {
 
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
-    ['zh-iphone', { width: 390, height: 844 }, true],
+    ['zh-narrow', { width: 1024, height: 700 }, true],
   ]) {
     const { page, context, errors, doc } = await open(label, size, zh, true);
     const w = words(zh);
-    const go = async (locator) => (zh ? locator.tap() : locator.click());
+    const go = async (locator) => locator.click();
 
     // A few things to log: the Teacher view, a question selected.
     await go(page.getByText(w.teacher, { exact: true }).first());
     await page.waitForTimeout(500);
-    // The phone-width editor's side panel covers the page (known, not this tool's): no page tap there.
-    if (!zh) {
-      await go(page.locator('#print-root .paper [data-question-id], #print-root .paper [data-flow-id]').first());
-      await page.waitForTimeout(500);
-      await page.keyboard.press('Escape');
-    }
+    await go(page.locator('#print-root .paper [data-question-id], #print-root .paper [data-flow-id]').first());
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
 
-    // ⌘K finds it (desktop keyboard only).
-    if (!zh) {
+    // ⌘K finds it.
+    {
       await page.keyboard.press('ControlOrMeta+k');
       await page.locator('[data-command-palette] input').fill('troubleshoot');
       await page.waitForTimeout(300);

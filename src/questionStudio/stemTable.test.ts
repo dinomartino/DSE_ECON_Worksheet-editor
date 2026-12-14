@@ -94,6 +94,23 @@ describe('a table in a draft (k-0531)', () => {
     expect(stemBlocks({ en: 'Either A | or B, which is right?', zh: '' }).map((b) => b.kind)).toEqual(['paragraph']);
   });
 
+  // Live run k-0827: an example's table with an empty corner is shown to the model as " | Laptops | Printers"
+  // (source.ts:tableLines); the model wrote its own the same way, and the leading pipe was taken for a
+  // Markdown edge, so the corner went and every heading moved one column left.
+  it('a heading line that starts with a pipe (the empty corner, as the examples show it) keeps its empty first cell', () => {
+    const stem = 'The following table shows the output per unit of resources in Country X and Country Y.\n | Laptops (units) | Printers (units)\nCountry X | 6 | 18\nCountry Y | 5 | 20\nWhat will be the total gains from trade of Country X?';
+    const table = stemBlocks({ en: stem, zh: '' }).find((b): b is TableBlock => b.kind === 'table')!;
+    expect(table.rows.map((row) => row.cells.map((cell) => plain(cell.text.en)))).toEqual([
+      ['', 'Laptops (units)', 'Printers (units)'],
+      ['Country X', '6', '18'],
+      ['Country Y', '5', '20'],
+    ]);
+    // The examples' own format reads back the same way; Markdown's outer pipes still go.
+    expect(cellsOf(' | Laptops | Printers')).toEqual(['', 'Laptops', 'Printers']);
+    expect(cellsOf('| | Laptops | Printers |')).toEqual(['', 'Laptops', 'Printers']);
+    expect(cellsOf('| 1 | 10 |')).toEqual(['1', '10']);
+  });
+
   it('a stem with no table, or English and 中文 laid out differently, stays one paragraph as before', () => {
     expect(stemBlocks(bi('A plain stem.', '一個題幹。')).map((b) => b.kind)).toEqual(['paragraph']);
     const odd = stemBlocks(bi('Price | Qd\n10 | 5\n12 | 4\nWhich?', '價格 10 時需求量 5。哪一項？'));

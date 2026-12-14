@@ -9,7 +9,7 @@ import { seed, startBank } from './ref-scope-fixture.mjs';
  * u-wtop), in a browser: the paper's topics under "In this paper's topics" (本試卷課題), Not
  * yet on those no question in the paper is tagged with, every other topic under "Other
  * topics"; a paper on all topics keeps the old list. Both sides (Past papers, My questions),
- * MacBook, iPad (full and Split View) and iPhone widths, English and 中文.
+ * MacBook (1440×900), Windows laptop (1366×768) and narrow desktop window (1024×700) widths, English and 中文.
  *
  * The Past paper bank is invented here from the editor's own 72 MCQ topics
  * (`src/model/mcqTopics.ts`), so the rail is as long as the real one. The AI is the mock.
@@ -42,8 +42,8 @@ async function openPicker(page, name) {
   await page.waitForTimeout(800);
   const tab = page.locator('[data-sidebar-tab="write"]');
   if (!(await tab.isVisible())) {
-    // Narrow windows fold the sidebar behind a button.
-    const toggle = page.locator('[data-sidebar-toggle], [data-inspector-toggle], button[aria-controls="inspector"]').first();
+    // Narrow windows fold the sidebar into a strip (u-tctp): its Show arrow opens it over the page.
+    const toggle = page.locator('[data-side-panel-place="strip"] > div > button').first();
     if (await toggle.count()) await toggle.click();
   }
   await tab.click();
@@ -54,16 +54,15 @@ async function openPicker(page, name) {
 const pastRail = (page) => page.locator('[data-reference-rail] [data-pastpaper-topics]');
 const firstIds = (page, scope) => page.locator(`${scope} [data-pastpaper-paper-topics] [data-pastpaper-topic]`).evaluateAll((els) => els.map((e) => e.dataset.pastpaperTopic));
 async function railOpen(page, scope) {
-  // Phone width: the rail is one bar; open its list.
+  // A narrow rail may be one bar; open its list.
   const bar = page.locator(`${scope} [data-pastpaper-topic-bar]`);
   if (await bar.isVisible()) await bar.click();
 }
 
 const VIEWS = [
   { key: 'mac', viewport: { width: 1440, height: 900 } },
-  { key: 'ipad', viewport: { width: 1180, height: 820 } },
-  { key: 'ipad-split', viewport: { width: 678, height: 820 } },
-  { key: 'iphone', viewport: { width: 390, height: 844 } },
+  { key: 'laptop', viewport: { width: 1366, height: 768 } },
+  { key: 'narrow', viewport: { width: 1024, height: 700 } },
 ];
 
 const bank = await startBank(BANK_PORT, BANK);
@@ -92,9 +91,9 @@ try {
         const opened = await page.locator('[data-reference-card]', { hasText: /Quota|配額/ }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
         expect(opened, 'the Quota topic did not open');
         await shot(page, `after-past-${tag}-picked`);
-        return `${ids.length} first, ${gaps} Not yet; tapping Quota opens its questions`;
+        return `${ids.length} first, ${gaps} Not yet; clicking Quota opens its questions`;
       });
-      if (view.key === 'mac' || view.key === 'iphone') {
+      if (view.key === 'mac' || view.key === 'narrow') {
         await check(`${tag}: My questions rail on a scoped paper`, async () => {
           await page.keyboard.press('Escape');
           await picker(page).waitFor({ state: 'detached' }).catch(() => {});

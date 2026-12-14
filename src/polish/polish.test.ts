@@ -98,6 +98,18 @@ describe('reading the reply', () => {
     expect(a.after.zh).toBe(q.fields[1].text.zh);
   });
 
+  // Live run k-0827 (Rewrite, the same decoding): a blank written as spaces collapsed on the page.
+  it('reads a blank the AI wrote as a run of spaces as a blank, never as spaces the page collapses', () => {
+    const { q, codecs } = setup();
+    const [item] = parsePolishReply(polishReplyOf([{ q: 'q1', answer: 'B', fields: [
+      { id: 'q1.stem1', en: 'Suppose the price of Good X rises. Its quantity demanded will            .', zh: '' },
+    ] }]))!;
+    const [stem] = changesOf(q, item, codecs);
+    const blank = stem.after.en.find((r) => r.underline && /^ {4,}$/.test(r.text));
+    expect(blank).toBeDefined();
+    expect(stem.after.en.map((r) => (r === blank ? '_' : r.text)).join('')).toBe('Suppose the price of Good X rises. Its quantity demanded will _.');
+  });
+
   it('drops a text that comes back the same, an unknown id, and a language the text lacks', () => {
     const { q, codecs } = setup({ ...ELASTIC, options: [['Its quantity demanded falls.', ''], ...ELASTIC.options.slice(1)] });
     const [item] = parsePolishReply(polishReplyOf([{ q: 'q1', answer: 'B', fields: [

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { isRichTextEmpty } from '@/model/text';
+import { editShownSide } from '@/model/diagramText';
 import { fieldNeedsFill } from '@/model/textWalk';
 import { sameRuns, type Side } from '@/model/textSlots';
 import type { BiText, RichText } from '@/model/types';
@@ -37,7 +38,9 @@ import { BITEXT_MESSAGES } from './BiTextField.messages';
  * Which boxes are visible follows the selected language mode: English-only shows
  * just the EN box, 中文-only just the 中文 box, bilingual shows both. Switching mode
  * only changes visibility — the hidden language's content is never cleared, because
- * the value object is always patched rather than replaced.
+ * the value object is always patched rather than replaced. One exception: diagram text
+ * (`translate.fallsBack`) whose shown side is emptied in a one-language view loses both
+ * sides, because the page draws the hidden side in an emptied one's place (k-0873).
  *
  * In bilingual mode each box carries a small EN/中文 tag. Without it the two
  * side-by-side boxes are indistinguishable when both happen to be empty, which
@@ -149,8 +152,12 @@ export function BiTextField({
       <RichTextEditable
         id={`${id}-${side}`}
         value={(value[side] ?? []) as RichText}
-        // Patching keeps the hidden language's runs intact (§5.2).
-        onChange={(next) => onChange({ ...value, [side]: next })}
+        // Patching keeps the hidden language's runs intact (§5.2), except where the page
+        // draws the hidden side in place of an emptied one (diagram text): there emptying
+        // the shown side removes the label, or it would never leave the page (k-0873).
+        onChange={(next) =>
+          onChange(translate?.fallsBack ? editShownSide(value, side, next, language) : { ...value, [side]: next })
+        }
         className={INPUT_CLASS}
         style={{ minHeight }}
         lang={langTag}

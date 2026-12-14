@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
- * Encrypted cloud is develop-only (k-0857; u-y26t: 1.0.0 ships without it). The app reaches its code
- * only through two `import()` calls behind `ENCRYPTED_CLOUD_ENABLED`, and a release or `main` build
- * swaps exactly those two for `notInThisBuild.ts` (`next.config.ts`), so the code isn't bundled.
+ * Encrypted cloud ships with 1.0.0, on Mac and Windows (k-0885; u-538g, u-khnd, u-6oh4; this reversed
+ * u-y26t). The app still reaches its code only through two `import()` calls behind
+ * `ENCRYPTED_CLOUD_ENABLED`, so turning it off again stays one line in `flag.ts`.
  */
 
 const SRC = join(__dirname, '..');
@@ -29,19 +29,16 @@ function shipped(dir: string): string[] {
 }
 
 describe('Encrypted cloud in a release build', () => {
-  it('the flag is on in a develop build, off in a release build and in a build from main', async () => {
+  it('the flag is on in a develop build, in a release build and in a build from main (k-0885)', async () => {
     expect(await flagWith({})).toBe(true);
-    expect(await flagWith({ NEXT_PUBLIC_RELEASE_BUILD: '1' })).toBe(false);
-    expect(await flagWith({ NEXT_PUBLIC_BUILD_BRANCH: 'main' })).toBe(false);
+    expect(await flagWith({ NEXT_PUBLIC_RELEASE_BUILD: '1' })).toBe(true);
+    expect(await flagWith({ NEXT_PUBLIC_BUILD_BRANCH: 'main' })).toBe(true);
   });
 
-  it('next.config.ts swaps both entry points for the stub, which has what their importers use', async () => {
+  it('next.config.ts no longer swaps the entry points for a stub: a release bundles the cloud (k-0885)', () => {
     const config = readFileSync(join(SRC, '..', 'next.config.ts'), 'utf8');
-    for (const entry of ENTRIES) expect(config).toContain(`'${entry}': CLOUD_STUB`);
-    expect(config).toContain("const CLOUD_STUB = './src/encryptedCloud/notInThisBuild.ts'");
-    const stub = await import('./notInThisBuild');
-    expect(await stub.keptCloudTarget()).toBeUndefined();
-    expect(stub.default()).toBeNull();
+    for (const entry of ENTRIES) expect(config).not.toContain(`'${entry}'`);
+    expect(config).not.toContain('notInThisBuild');
   });
 
   it('the app imports its code only by those two specifiers, behind the flag', () => {

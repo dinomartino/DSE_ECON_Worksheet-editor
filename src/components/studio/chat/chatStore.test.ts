@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aiErrorInfo } from '@/ai/errors';
+import type { AiClient, CompletionResult } from '@/ai/types';
+import type { DraftBrief } from '@/questionStudio/understand';
 import { presetFor } from '@/ai/providers';
 import { EXAMPLE, okOutcome, studioDraft, usageOf } from '@/questionStudio/fixtures';
 import { createParagraphBlock, createPart, createStructuredQuestion } from '@/model/factories';
@@ -9,7 +11,11 @@ import type { StudioEnv } from '@/questionStudio/session';
 import type { Refinement, StudioDraft, StudioOutcome, StudioRequest } from '@/questionStudio/types';
 import { CHATS_KEY, localChatStorage, readChat } from './chatStorage';
 import { createChatStore } from './chatStore';
-import type { AiTurn, Chat } from './chatTypes';
+import { summaryOf, type AiTurn, type Chat, type SavedPlan, type SavedThread } from './chatTypes';
+import betaChats from '@/test/corpus/paper-chats-v1.0.0-beta.1.json';
+import releaseReads from '@/test/corpus/paper-chats-release-reads.json';
+import threadSample from '@/test/corpus/paper-chat-threads-k0876.json';
+import planSample from '@/test/corpus/paper-chat-plans-k0876.json';
 import type { PickInput, StudioEngine, WriteHooks } from './engine';
 import { computerPick } from './engine';
 import { localPick } from './localPick';
@@ -27,13 +33,21 @@ interface Calls {
   refines: Array<{ refinement: Refinement; target: StudioDraft }>;
 }
 
-function setup(over: { write?: (request: StudioRequest, hooks: WriteHooks) => Promise<StudioOutcome>; references?: StudioEnv['references'] } = {}) {
+function setup(
+  over: {
+    write?: (request: StudioRequest, hooks: WriteHooks) => Promise<StudioOutcome>;
+    references?: StudioEnv['references'];
+    /** The engine's pick in place of the computer's (it may call the client). */
+    pick?: StudioEngine['pick'];
+    client?: AiClient;
+  } = {},
+) {
   const calls: Calls = { picks: [], writes: [], refines: [] };
   let n = 0;
   const engine: StudioEngine = {
-    pick: async (input) => {
+    pick: async (input, deps, signal) => {
       calls.picks.push(input);
-      return computerPick(input);
+      return over.pick ? over.pick(input, deps, signal) : computerPick(input);
     },
     write: async (request, _deps, hooks) => {
       calls.writes.push(request);
@@ -46,7 +60,7 @@ function setup(over: { write?: (request: StudioRequest, hooks: WriteHooks) => Pr
     },
   };
   const env: StudioEnv = {
-    resolve: async () => ({ ok: true, deps: { client: {} as never, preset, glossary: null, corpus: EMPTY_CORPUS }, compared: { past: 10, mine: 0 } }),
+    resolve: async () => ({ ok: true, deps: { client: over.client ?? ({} as never), preset, glossary: null, corpus: EMPTY_CORPUS }, compared: { past: 10, mine: 0 } }),
     references: over.references ?? (async () => []),
   };
   const store = memory();
@@ -324,6 +338,248 @@ describe('paper chats: the editor ✦ Write panel (k-0516 B)', () => {
     expect(store.data.has('econgen.paperChats.v1')).toBe(true);
     expect(store.data.has(CHATS_KEY)).toBe(false);
     expect(localChatStorage(store, 'econgen.paperChats.v1').load()[0].paper).toBe('p');
+  });
+});
+
+describe('kept question and rewrite threads (k-0876 step 1)', () => {
+  const question = (id: string, text: string): SavedThread => ({ kind: 'question', questionId: id, worksheetId: 'paper-1', opened: 'modify', turns: [{ id: `${id}t`, who: 'teacher', text }] });
+  const rewrite: SavedThread = { kind: 'rewrite', paper: 'paper-1', ids: ['q1', 'q2'], request: { mode: 'reword', focus: '' } };
+
+  it('keepThread puts a thread after that many turns, after threads already kept there, and saves it', async () => {
+    const { useChat, chat, store } = setup();
+    useChat.getState().openPaper('paper-1');
+    await useChat.getState().send('Write 3 MC questions on price elasticity of demand');
+    const id = chat().id;
+    useChat.getState().keepThread(id, 0, question('a', 'first'), 'Question 1: changed');
+    useChat.getState().keepThread(id, 0, rewrite, 'Rewrote 2 questions: 0 accepted');
+    useChat.getState().keepThread(id, undefined, question('b', 'last'), 'Question 2: nothing changed');
+    const turns = chat().turns;
+    expect(turns.map((t) => (t.role === 'ai' && t.thread ? t.thread.kind : t.role))).toEqual(['question', 'rewrite', 'user', 'ai', 'question']);
+    expect((turns[4] as AiTurn).notes).toEqual([{ kind: 'reply', text: 'Question 2: nothing changed', draftNo: 0 }]);
+    // A thread for a chat that is gone is dropped.
+    useChat.getState().keepThread('nope', 0, rewrite, '');
+    expect(useChat.getState().chats.some((c) => c.turns.length > 5)).toBe(false);
+    const saved = (JSON.parse(store.data.get(CHATS_KEY) ?? '[]') as unknown[]).map(readChat).find((c) => c?.id === id)!;
+    expect(saved.turns).toEqual(turns);
+  });
+
+  it('readChat drops only the turn of a damaged thread, never the chat', () => {
+    const base = { v: 1, id: 'x', createdAt: 'a', updatedAt: 'a', refs: [], drafts: [], settings: {} };
+    const ai = (thread: unknown, id: string) => ({ id, role: 'ai', steps: [], notes: [], draftIds: [], thread });
+    const chat = readChat({
+      ...base,
+      turns: [
+        { id: 'u', role: 'user', text: 'hi', refs: [] },
+        ai(question('a', 'ok'), 'good'),
+        ai({ kind: 'question', questionId: 'a' }, 'no-turns'),
+        ai({ kind: 'rewrite', paper: 'p', ids: [3], request: { mode: 'reword' } }, 'bad-ids'),
+        ai({ kind: 'later', anything: true }, 'unknown-kind'),
+        ai(rewrite, 'good-rewrite'),
+      ],
+    })!;
+    expect(chat.turns.map((t) => t.id)).toEqual(['u', 'good', 'good-rewrite']);
+  });
+});
+
+describe('chats saved by a published build (k-0876 step 1)', () => {
+  it('every chat v1.0.0-beta.1 saved opens: its drafts, its long question, its question back', () => {
+    // Written by v1.0.0-beta.1's own code (scripts/paper-chats-release.test.ts); frozen.
+    const chats = (betaChats as unknown[]).map(readChat);
+    expect(chats.every((c) => c !== undefined)).toBe(true);
+    const mc = chats.find((c) => c?.paper === 'release-paper-mc')!;
+    const lq = chats.find((c) => c?.paper === 'release-paper-lq')!;
+    expect(mc.turns).toHaveLength(8);
+    expect(mc.drafts.map((d) => [d.state, d.older.length])).toEqual([['added', 0], ['open', 0], ['open', 2]]);
+    expect(mc.turns.some((t) => t.role === 'ai' && t.ask?.kind === 'which')).toBe(true);
+    expect(lq.longDrafts).toHaveLength(1);
+    expect(summaryOf(mc)).toMatchObject({ title: 'Write 3 MC questions on price elasticity of demand', drafts: 3, added: 1, changed: 0 });
+    // Nothing of an old chat is a kept thread.
+    expect(chats.flatMap((c) => c!.turns).some((t) => t.role === 'ai' && t.thread)).toBe(false);
+  });
+
+  it('v1.0.0-beta.1 opens a chat with kept threads, keeps each thread untouched for its next save, and shows their words', () => {
+    expect(releaseReads.releases.map((r) => r.tag)).toEqual(['v1.0.0-beta.1']);
+    const sample = (threadSample as unknown[]).map(readChat)[0]!;
+    for (const release of releaseReads.releases) {
+      expect(release, release.tag).toMatchObject({ opens: true, turns: sample.turns.map((t) => t.id), threadsKept: [true, true] });
+      expect(release.shows, release.tag).toEqual(['Two on elasticity', 'Question 3: changed', 'Rewrote 2 questions: 1 accepted']);
+    }
+  });
+
+  it('this build reads the kept threads as saved', () => {
+    const raw = (threadSample as Array<{ turns: unknown[] }>)[0];
+    const chat = readChat(raw)!;
+    expect(chat.turns).toEqual(raw.turns);
+    expect(chat.turns.map((t) => (t.role === 'ai' ? t.thread?.kind : 'user'))).toEqual(['user', 'question', 'rewrite']);
+    expect(summaryOf(chat)).toMatchObject({ title: 'Two on elasticity', changed: 2 });
+  });
+});
+
+describe('plan turns: read first (k-0876 step 3)', () => {
+  const plan: SavedPlan = { text: 'pie chart', attached: [], others: [], by: 'rules', state: 'reading' };
+
+  it('addPlan puts the words and a plan turn in the open chat; setPlan moves it on, with words for an older build and the read\'s error', () => {
+    const { useChat, chat, store } = setup();
+    useChat.getState().openPaper('paper-1');
+    const id = useChat.getState().addPlan('pie chart', plan, 'Reading your message…')!;
+    expect(chat().turns.map((t) => t.role)).toEqual(['user', 'ai']);
+    expect(chat().turns[0]).toMatchObject({ role: 'user', text: 'pie chart' });
+    expect(chat().turns[1]).toMatchObject({ id, plan, notes: [{ kind: 'reply', text: 'Reading your message…', draftNo: 0 }] });
+    useChat.getState().setPlan(id, { state: 'waiting', plan: { kind: 'new', qtype: 'mc', count: 1 } }, { said: 'Write 1 new MC' });
+    expect((chat().turns[1] as AiTurn).plan).toMatchObject({ state: 'waiting', plan: { kind: 'new' }, text: 'pie chart' });
+    expect((chat().turns[1] as AiTurn).notes).toEqual([{ kind: 'reply', text: 'Write 1 new MC', draftNo: 0 }]);
+    const error = aiErrorInfo('network', 'mentor');
+    useChat.getState().setPlan(id, { state: 'dropped' }, { error });
+    expect((chat().turns[1] as AiTurn).error).toEqual(error);
+    useChat.getState().setPlan(id, { state: 'reading' }, { error: null });
+    expect((chat().turns[1] as AiTurn).error).toBeUndefined();
+    // A turn that is no plan is never touched.
+    useChat.getState().setPlan(chat().turns[0].id, { state: 'went' });
+    expect(chat().turns[0]).toMatchObject({ role: 'user', text: 'pie chart' });
+    const saved = (JSON.parse(store.data.get(CHATS_KEY) ?? '[]') as unknown[]).map(readChat).find((c) => c?.id === chat().id)!;
+    expect(saved.turns).toEqual(chat().turns);
+  });
+
+  it('runPlanned: new questions or a draft changed as read, the words not repeated when quiet', async () => {
+    const { useChat, chat, calls } = setup();
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().addPlan('Write MC on elasticity', plan, '');
+    await useChat.getState().runPlanned({ kind: 'new' }, 'Write MC on elasticity', { quiet: true });
+    expect(calls.writes).toHaveLength(1);
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+    expect(chat().drafts).toHaveLength(3);
+    const draft = chat().drafts[0];
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'harder', parts: [] }, 'harder', { quiet: true });
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'harder' });
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+    // A typed change with its parts; not quiet: the words are the teacher's bubble.
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'change', parts: ['options'] }, 'make the options about rice instead of wheat', {});
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'change', text: 'make the options about rice instead of wheat', parts: ['options'] });
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(2);
+    // Quiet is for one run only: a plain send after it shows its words.
+    await useChat.getState().send('Write 1 MC on supply', undefined, { asNew: true });
+    expect(chat().turns.filter((t) => t.role === 'user').at(-1)).toMatchObject({ text: 'Write 1 MC on supply' });
+  });
+
+  it('readChat drops only the turn of a damaged plan, never the chat', () => {
+    const base = { v: 1, id: 'x', createdAt: 'a', updatedAt: 'a', refs: [], drafts: [], settings: {} };
+    const ai = (p: unknown, id: string) => ({ id, role: 'ai', steps: [], notes: [], draftIds: [], plan: p });
+    const chat = readChat({
+      ...base,
+      turns: [
+        { id: 'u', role: 'user', text: 'hi', refs: [] },
+        ai(plan, 'good'),
+        ai({ ...plan, state: 'later' }, 'bad-state'),
+        ai({ ...plan, attached: [{ kind: 'question' }] }, 'bad-target'),
+        ai({ ...plan, plan: { kind: 'someday' } }, 'bad-kind'),
+        ai({ ...plan, others: 'x' }, 'bad-others'),
+      ],
+    })!;
+    expect(chat.turns.map((t) => t.id)).toEqual(['u', 'good']);
+  });
+
+  it('v1.0.0-beta.1 opens a chat with plan turns, keeps each plan untouched for its next save, and shows their words', () => {
+    const sample = (planSample as unknown[]).map(readChat)[0]!;
+    for (const release of releaseReads.releases) {
+      expect(release.plans, release.tag).toEqual({
+        opens: true,
+        turns: sample.turns.map((t) => t.id),
+        plansKept: [true, true, true],
+        shows: ['Done: Make Q2 harder', 'What would you like me to do with Q3?', 'Not done: Write 1 new MC like Q1'],
+      });
+    }
+  });
+
+  it('this build reads the plan turns as saved; a step 3 new explanation (one `target`) reads as a list of one (step 4)', () => {
+    const raw = (planSample as Array<{ turns: unknown[] }>)[0];
+    const chat = readChat(raw)!;
+    // Since step 4 an explanation plan names `targets` (several MCs at once): the only change.
+    const asList = (p: Record<string, unknown>) => (p.kind === 'explanation' && 'target' in p ? (({ target, ...rest }) => ({ ...rest, targets: [target] }))(p) : p);
+    const upgraded = JSON.parse(JSON.stringify(raw.turns), (key, value) => (value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'explanation' ? asList(value) : value));
+    expect(JSON.stringify(raw.turns)).toContain('"kind":"explanation","target"');
+    expect(chat.turns).toEqual(upgraded);
+    expect(chat.turns.map((t) => (t.role === 'ai' ? t.plan?.state : 'user'))).toEqual(['user', 'went', 'user', 'waiting', 'user', 'dropped']);
+  });
+});
+
+describe('the rest of the plans (k-0876 step 4)', () => {
+  const brief = (no: number): DraftBrief => ({ no, stem: `Stem ${no}`, statements: [], options: ['A', 'B', 'C', 'D'], answer: 'B', table: false, diagram: false, state: 'added', explanation: 'Because…' });
+  const answered = (reply: string): StudioEngine['pick'] => async () => ({ ok: true, picks: [], usage: usageOf(), model: 'm', turn: { intent: 'ask', drafts: [3], how: 'change', parts: [], reply } });
+
+  it('an answer about the paper\'s questions: the answer read (no key point, no syllabus), its reply in the chat, nothing written', async () => {
+    const { useChat, chat, lastAi, calls } = setup({ pick: answered('B is right: demand falls as the price rises.') });
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().addPlan('why B?', { text: 'why B?', attached: [], others: [], by: 'rules', state: 'went' }, '');
+    await useChat.getState().runPlanned({ kind: 'answer', about: [brief(3), brief(4)], target: 3, none: 'No answer.' }, 'why B?', { quiet: true });
+    expect(calls.picks).toHaveLength(1);
+    expect(calls.picks[0]).toMatchObject({ text: 'why B?', examples: [], drafts: [brief(3), brief(4)], recent: [], target: 3, picks: false });
+    expect(calls.writes).toHaveLength(0);
+    // The words were above the plan card already: one user turn in all.
+    expect(chat().turns.filter((t) => t.role === 'user')).toHaveLength(1);
+    expect(lastAi().notes).toEqual([{ kind: 'reply', text: 'B is right: demand falls as the price rises.', draftNo: 3 }]);
+    expect(lastAi().steps).toEqual([]);
+    expect(chat().drafts).toHaveLength(0);
+    expect(useChat.getState().run).toBeUndefined();
+  });
+
+  it('an answer that comes back as no answer says so in the words it was given', async () => {
+    const { useChat, lastAi } = setup({ pick: answered('') });
+    useChat.getState().openPaper('paper-1');
+    await useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: 'No answer came back.' }, 'why B?');
+    expect(lastAi().notes).toEqual([{ kind: 'reply', text: 'No answer came back.', draftNo: 3 }]);
+  });
+
+  it('what a reply actually cost: each call\'s charge from Mentor\'s receipt, summed on the turn and saved; none on an own key', async () => {
+    const charges = [1.25, 3.5];
+    const client = { complete: async () => ({ text: '', finish: 'stop', dialect: 'gemini-jsonSchema', model: 'm', ms: 1, charged: charges.shift() }) as CompletionResult } as unknown as AiClient;
+    const pick: StudioEngine['pick'] = async (input, deps) => {
+      await deps.client.complete({} as never);
+      await deps.client.complete({} as never);
+      return answered('Yes.')(input, deps, new AbortController().signal);
+    };
+    const { useChat, chat, lastAi, store } = setup({ pick, client });
+    useChat.getState().openPaper('paper-1');
+    await useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: '' }, 'is Q3 fine?');
+    expect(lastAi().spent).toBe(4.75);
+    const saved = (JSON.parse(store.data.get(CHATS_KEY) ?? '[]') as unknown[]).map(readChat).find((c) => c?.id === chat().id)!;
+    expect((saved.turns.at(-1) as AiTurn).spent).toBe(4.75);
+    // An own key: no receipts, nothing on the turn.
+    const own = { complete: async () => ({ text: '', finish: 'stop', dialect: 'gemini-jsonSchema', model: 'm', ms: 1 }) as CompletionResult } as unknown as AiClient;
+    const second = setup({ pick, client: own });
+    second.useChat.getState().openPaper('paper-2');
+    await second.useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: '' }, 'is Q3 fine?');
+    expect(second.lastAi().spent).toBeUndefined();
+  });
+
+  it('new questions run as the plan read them: MC whatever ⚙ is pinned to (the card can flip it)', async () => {
+    const { useChat, calls } = setup();
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().setSettings({ kind: 'lq' });
+    await useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 3 }, 'Write MC on elasticity');
+    expect(calls.writes).toHaveLength(1);
+  });
+
+  it('⚙ New questions: Auto is no pin; MC and LQ pins are kept when saved', () => {
+    const { useChat, chat } = setup();
+    useChat.getState().openPaper('paper-1');
+    const read = () => readChat(JSON.parse(JSON.stringify(chat())))!;
+    expect(chat().settings.kind).toBeUndefined();
+    useChat.getState().setSettings({ kind: 'mc' });
+    expect(read().settings.kind).toBe('mc');
+    useChat.getState().setSettings({ kind: 'lq' });
+    expect(read().settings.kind).toBe('lq');
+    useChat.getState().setSettings({ kind: undefined });
+    expect(read().settings.kind).toBeUndefined();
+  });
+
+  it('a damaged plan (no questions to run it on) drops only its own turn', () => {
+    const { useChat, chat } = setup();
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().addPlan('x', { text: 'x', attached: [], others: [], by: 'jev', state: 'waiting', plan: { kind: 'wording', targets: [] } }, '');
+    const raw = JSON.parse(JSON.stringify(chat()));
+    raw.turns[1].plan.plan = { kind: 'explanation' };
+    const back = readChat(raw)!;
+    expect(back.turns.map((t) => t.role)).toEqual(['user']);
   });
 });
 

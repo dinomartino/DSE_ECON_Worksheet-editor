@@ -9,7 +9,9 @@ import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { ReferenceBadge } from '../ReferenceBadge';
 import { referenceByLabel } from '../referenceItem';
 import { RunErrorNotice } from '../StudioError';
+import { SpentLine } from '@/components/ai/SpentLine';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
+import { topicOfCode } from '@/lqDraft/topic';
 import { LONG_CHAT_MESSAGES } from './long.messages';
 import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
 import { keyPointName, PickLine } from './PickLine';
@@ -34,6 +36,8 @@ export function ChatTurns({
   noteSlot,
   longCard,
   between,
+  threadCard,
+  planCard,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -51,6 +55,16 @@ export function ChatTurns({
   longCard?: (draftId: string) => ReactNode;
   /** What else the timeline holds after `at` of these turns (k-0827 step 3: a question's Draft / Modify), called for 0…turns.length. */
   between?: (at: number) => ReactNode;
+  /**
+   * A kept question or rewrite thread (k-0876 step 1), drawn in its turn's place. Absent = not
+   * shown (the full-screen studio keeps none); its words-only note is for older builds.
+   */
+  threadCard?: (turn: AiTurn) => ReactNode;
+  /**
+   * A read message's plan card or question back (k-0876 step 3), drawn in its turn's place.
+   * Absent = its words-only note (the full-screen studio, and builds before step 3).
+   */
+  planCard?: (turn: AiTurn) => ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -71,6 +85,10 @@ export function ChatTurns({
               {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
               {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
             </div>
+          ) : turn.thread ? (
+            threadCard?.(turn) ?? null
+          ) : turn.plan && planCard ? (
+            planCard(turn)
           ) : (
             <Fragment>
               <AiReply
@@ -118,7 +136,11 @@ function stepWords(step: Step, m: M, l: L): string {
     case 'read':
       return m.stepRead(step.labels.join(', '));
     case 'refs':
-      if (step.long) return step.state === 'run' ? l.stepFindRun : l.stepFindDone(step.labels.length, step.labels.join(', '));
+      if (step.long) {
+        if (step.state === 'run') return l.stepFindRun;
+        const found = l.stepFindDone(step.labels.length, step.labels.join(', '));
+        return step.own?.length ? `${found} · ${l.stepFindOwn(step.own.join(', '))}` : found;
+      }
       return step.state === 'run' ? m.stepRefsRun : m.stepRefsDone(step.labels.length, step.labels.join(', '));
     case 'write':
       if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;
@@ -170,7 +192,7 @@ function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMe
     case 'noPick':
       return m.noteNoPick;
     case 'pickChanged':
-      return m.notePickChanged(keyPointName(note.code, language));
+      return topicOfCode(note.code) ? m.notePickChangedTopic(keyPointName(note.code, language)) : m.notePickChanged(keyPointName(note.code, language));
     case 'kept':
       return m.answeredKeep;
     case 'reply':
@@ -251,7 +273,7 @@ function AiReply({
       {turn.ask?.kind === 'which' && <WhichAskView ask={turn.ask} m={m} onWhich={onWhich} />}
       {turn.ask?.kind === 'rewrite' && (
         <div className="mt-1.5" data-chat-ask>
-          <p className="text-ink">{m.askRewrite}</p>
+          <p className="text-ink">{topicOfCode(turn.ask.code) ? m.askRewriteTopic : m.askRewrite}</p>
           {turn.ask.answer ? (
             <p className="mt-1 text-[12px] text-ink-muted">{turn.ask.answer === 'rewrite' ? m.answeredRewrite : m.answeredKeep}</p>
           ) : (
@@ -282,6 +304,7 @@ function AiReply({
           ))}
         </div>
       )}
+      {!running && <SpentLine credits={turn.spent} className="mt-1" />}
       {turn.error && (
         <p className="mt-1.5 text-[12.5px] text-danger-ink" data-chat-error>
           {localizedErrorMessage(turn.error)}

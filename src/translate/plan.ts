@@ -43,8 +43,10 @@ export function slotInScope(slot: TextSlot, scope: TranslateScope): boolean {
   }
 }
 
-/** Both directions, diagram labels on; teacher text from the remembered setting; symbol
- *  copies on only for the side this edition prints alone. */
+/** Both directions, diagram labels on; teacher text from the remembered setting. Symbol-only
+ *  text (numbers, $14 000, a lone letter) is copied as-is into the missing side in a one-language
+ *  edition, so the other edition is not left blank (u-0xkl); never in bilingual, which stacks
+ *  both sides and would print it twice. */
 export function defaultTranslateOptions(
   mode: OutputMode,
   includeTeacherText: boolean,
@@ -54,7 +56,7 @@ export function defaultTranslateOptions(
     directions: { toZh: true, toEn: true },
     includeTeacher: includeTeacherText,
     includeDiagramLabels: true,
-    copySymbols: { toZh: mode.language === 'zh', toEn: mode.language === 'en' },
+    copySymbols: { toZh: mode.language !== 'bilingual', toEn: mode.language !== 'bilingual' },
     ...(retranslate ? { retranslate } : {}),
   };
 }

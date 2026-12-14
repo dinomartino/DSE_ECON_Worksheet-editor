@@ -13,7 +13,7 @@ import { MAX_EXAMPLES, type LongReference, type Refinement, type SourceQuestion,
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
-import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, Step, Turn } from './chatTypes';
+import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, SavedPlan, SavedThread, Step, Turn } from './chatTypes';
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
@@ -23,6 +23,8 @@ import type { KeyPick, PickOutcome, StudioEngine } from './engine';
 import { longActions, nextDraftNo, type LongActions } from './longChat';
 import type { LongEngine } from './longEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
+import type { DraftBrief, TurnPart } from '@/questionStudio/understand';
+import { spentClient } from '@/ai/spent';
 import type { TraceInput, TraceSink } from '../review/recorder';
 import { outcomeNote, requestNote } from '../review/summary';
 
@@ -98,7 +100,8 @@ export interface ChatState {
    * The teacher's message. `draftId`: about that draft (the composer's chip). `asNew`: the
    * teacher took the composer's guess away: write new ones, no reading.
    */
-  send(text: string, draftId?: string, opts?: { asNew?: boolean }): Promise<void>;
+  /** `quiet`: the words are already in the chat (a plan card's Go): add only the reply. */
+  send(text: string, draftId?: string, opts?: { asNew?: boolean; quiet?: boolean }): Promise<void>;
   /** The answer to "Which draft do you mean?": a draft number, every draft offered, or new ones. */
   answerWhich(turnId: string, choice: number | 'all' | 'new'): Promise<void>;
   /** A quick change on one draft (the card's Harder / Easier / Another). */
@@ -125,7 +128,43 @@ export interface ChatState {
   retry(turnId: string): Promise<void>;
   /** The error notice closed: the reply keeps its line, the notice is not raised again. */
   dismissError(turnId: string): void;
+  /**
+   * A closed question or rewrite thread kept in chat `chatId` (k-0876 step 1): a turn after that
+   * many of its turns (after any thread already kept there), saved with the chat. `said` is the
+   * words a build before k-0876 shows for it. Nothing when the chat is gone.
+   */
+  keepThread(chatId: string, after: number | undefined, thread: SavedThread, said: string): void;
+  /**
+   * A message the chat read before acting (k-0876 step 3): the teacher's words and a turn holding
+   * the plan card or question back, in the open chat; `said` is its words for an older build.
+   * Returns the turn's id (undefined when no chat is open).
+   */
+  addPlan(text: string, plan: SavedPlan, said: string): string | undefined;
+  /**
+   * A plan card's state, after Go, a choice, or the read's answer. `said`: its words for an older
+   * build; `error`: the read failed (null clears it, for Try again).
+   */
+  setPlan(turnId: string, patch: Partial<SavedPlan>, opts?: { said?: string; error?: AiErrorInfo | null }): void;
+  /**
+   * A read plan's paper-chat part, run as read (k-0876 step 3): new questions (MC, or one LQ when
+   * ⚙ says LQ), or drafts changed / one more like a draft, with no read of its own. `quiet`: the
+   * words are already above the plan card.
+   */
+  runPlanned(job: PlannedJob, text: string, opts?: { quiet?: boolean }): Promise<void>;
 }
+
+/**
+ * What `runPlanned` does: new questions (MC, or LQs one after another: the plan's type, whatever ⚙
+ * is pinned to), these drafts changed (`another`: one more like the first), or an answer about
+ * questions (`about`: them as the answer read sees them; `target`: the one asked about).
+ */
+export type PlannedJob =
+  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number }
+  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[] }
+  | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string };
+
+/** The most LQs one New plan writes, one after another (each is one whole request). */
+export const MAX_PLANNED_LQS = 3;
 
 export interface ChatDeps {
   env: StudioEnv;
@@ -249,7 +288,16 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       }
     };
 
-    const pushTurns = (chatId: string, ...turns: Turn[]) => edit(chatId, (c) => ({ ...c, turns: [...c.turns, ...turns] }));
+    /**
+     * Set while a plan card's Go runs its words (k-0876 step 3): the teacher's bubble is already
+     * above the card, so the run adds only its reply.
+     */
+    let quietUser = false;
+    const pushTurns = (chatId: string, ...turns: Turn[]) => {
+      const shown = quietUser ? turns.filter((t) => t.role !== 'user') : turns;
+      quietUser = false;
+      edit(chatId, (c) => ({ ...c, turns: [...c.turns, ...shown] }));
+    };
 
     /** The examples with their pictures read (the engine sends them to a provider that reads pictures). Never throws. */
     const withPictures = async (given: readonly Source[], sides: readonly Side[]): Promise<Source[]> => {
@@ -311,7 +359,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       } catch {
         // Unrecorded, never broken.
       }
-      return { deps: client === resolved.deps.client ? resolved.deps : { ...resolved.deps, client }, compared: resolved.compared };
+      client = spentOn(chatId, turnId, client);
+      return { deps: { ...resolved.deps, client }, compared: resolved.compared };
     }
 
     /**
@@ -323,6 +372,9 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       const client = notesClient(ready.client, ask, seen, STUDIO_GROUNDED_FEATURES);
       return client === ready.client ? ready : { ...ready, client };
     };
+    /** Each call's charge from Mentor's receipt added to the reply's `spent` (k-0876 step 4). */
+    const spentOn = (chatId: string, turnId: string, client: Parameters<typeof spentClient>[0]) =>
+      spentClient(client, (credits) => editTurn(chatId, turnId, (t) => ({ ...t, spent: (t.spent ?? 0) + credits })));
     /** The reply was written with this many of Mentor's note passages (the most any of its drafts used). */
     const noteGrounded = (chatId: string, turnId: string, passages: number) => {
       if (passages > 0) editTurn(chatId, turnId, (t) => ({ ...t, grounded: Math.max(t.grounded ?? 0, passages) }));
@@ -707,6 +759,60 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       });
     }
 
+    /**
+     * A plan's answer about the paper's questions (k-0876 step 4, DESIGN § 3 "Answer"): nothing
+     * changes. The same answer read a draft's question gets (`picks: false`: no key point, no
+     * syllabus), given the questions asked about as the read's "drafts" (state `added`, by their
+     * page numbers). `none`: the words when no answer comes back.
+     */
+    async function answerAbout(text: string, about: readonly DraftBrief[], target: number, none: string) {
+      const chat = active();
+      const chatId = chat.id;
+      const user: Turn = { id: newId(), role: 'user', text, refs: [] };
+      const ai = aiTurn();
+      pushTurns(chatId, user, ai);
+      lastAction.set(ai.id, () => answerAbout(text, about, target, none));
+      await exclusive(chatId, ai.id, 0, async (signal) => {
+        // No read step: its words name drafts, and the plan card above already says what this is.
+        const ready = await resolve(chatId, ai.id, signal);
+        if (!ready) return;
+        const picked = await deps.engine.pick({ text, examples: [], tagged: {}, drafts: [...about], recent: [], target, picks: false }, ready.deps, signal);
+        if (signal.aborted) return;
+        trace(chatId, ai.id, () => ({ t: 'decision', what: 'intent', value: { answer: picked.ok ? (picked.turn ?? null) : picked.error.kind, about: about.map((b) => b.no) } }));
+        if (!picked.ok) {
+          failTurn(chatId, ai.id, picked.error);
+          return;
+        }
+        settle(chatId, ai.id);
+        const reply = picked.turn?.intent === 'ask' ? picked.turn.reply : '';
+        addNote(chatId, ai.id, { kind: 'reply', text: reply || none, draftNo: target });
+      });
+    }
+
+    /** Send's own work (`send` sets the quiet flag around it). */
+    async function sendNow(text: string, draftId?: string, opts?: { asNew?: boolean }): Promise<void> {
+      const words = text.trim();
+      const chat = active();
+      // ⚙ says LQ (k-0827): one whole long question; a draft chip is about an MC draft and goes on below.
+      if (long && chat.settings.kind === 'lq' && !draftId) return long.sendLong(words);
+      const chip = draftId ? chat.drafts.find((d) => d.id === draftId && editable(d)) : undefined;
+      if (!words) {
+        // An empty message with a reference (of either kind, u-hojd): "N more like this".
+        if (chip || (!chat.refs.some((r) => r.who === 'you') && !(chat.longRefs ?? []).length)) return;
+        return request(words);
+      }
+      if (opts?.asNew || chat.drafts.length === 0) return request(words);
+      const local = readLocally(words, briefsOf(chat), { ...(chip ? { chip: chip.no } : {}), recent: recentOf(chat) });
+      // Clear: act now, no reading request.
+      if (local.sure && (local.kind === 'edit' || local.kind === 'another')) {
+        const ids = local.drafts.map((n) => chat.drafts.find((d) => d.no === n && editable(d))?.id).filter((id): id is string => id !== undefined);
+        if (ids.length) return changeDrafts(local.kind === 'another' ? ids.slice(0, 1) : ids, local.kind === 'another' ? { kind: 'another' } : refinementFor(local, words), words);
+      }
+      // A clear question about one draft needs only the answer: asked as if the chip were set.
+      const about = chip?.no ?? (local.sure && local.kind === 'ask' && local.drafts.length === 1 ? local.drafts[0] : undefined);
+      return request(words, { local, ...(about !== undefined ? { chip: about } : {}) });
+    }
+
     /** Draft(s) changed with no reading request (the card's buttons, the chip, clear words), as one exchange. */
     async function changeDrafts(draftIds: readonly string[], refinement: Refinement, said: string) {
       const chat = active();
@@ -756,11 +862,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           settle,
           noteGrounded,
           traced: (chatId, turnId, client, provider) => {
+            let traced = client;
             try {
-              return deps.trace?.on() ? deps.trace.client(chatId, turnId, client, provider) : client;
+              if (deps.trace?.on()) traced = deps.trace.client(chatId, turnId, client, provider);
             } catch {
-              return client;
+              // Unrecorded, never broken.
             }
+            return spentOn(chatId, turnId, traced);
           },
           remember: (turnId, again) => lastAction.set(turnId, again),
         })
@@ -862,27 +970,66 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       tryAgainLong: async (draftId) => long?.tryAgainLong(draftId),
 
       send: async (text, draftId, opts) => {
-        const words = text.trim();
         if (running()) return;
+        // Every path below pushes its turns before its first await: the flag is taken by that push.
+        quietUser = opts?.quiet === true;
+        try {
+          return await sendNow(text, draftId, opts);
+        } finally {
+          quietUser = false;
+        }
+      },
+
+      runPlanned: async (job, text, opts) => {
+        if (running()) return;
+        const words = text.trim();
+        quietUser = opts?.quiet === true;
+        try {
+          if (job.kind === 'new') {
+            const chat = active();
+            const lq = long && (job.qtype ?? (chat.settings.kind === 'lq' ? 'lq' : 'mc')) === 'lq';
+            if (!lq || !long) return await request(words);
+            // One whole LQ per request (k-0797): several are written one after another, each its own reply.
+            const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
+            for (let i = 0; i < times; i += 1) {
+              quietUser = opts?.quiet === true || i > 0;
+              await long.sendLong(words);
+              const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
+              if (!last || last.error || last.notes.some((n) => n.kind === 'stopped' || n.kind === 'longFailed')) break;
+            }
+            return;
+          }
+          if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none);
+          const how = job.how === 'reword' || job.how === 'focus' ? 'change' : job.how;
+          return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another' } : refinementFor({ how, parts: [...job.parts] }, words), words);
+        } finally {
+          quietUser = false;
+        }
+      },
+
+      addPlan: (text, plan, said) => {
         const chat = active();
-        // ⚙ says LQ (k-0827): one whole long question; a draft chip is about an MC draft and goes on below.
-        if (long && chat.settings.kind === 'lq' && !draftId) return long.sendLong(words);
-        const chip = draftId ? chat.drafts.find((d) => d.id === draftId && editable(d)) : undefined;
-        if (!words) {
-          // An empty message with a reference (of either kind, u-hojd): "N more like this".
-          if (chip || (!chat.refs.some((r) => r.who === 'you') && !(chat.longRefs ?? []).length)) return;
-          return request(words);
-        }
-        if (opts?.asNew || chat.drafts.length === 0) return request(words);
-        const local = readLocally(words, briefsOf(chat), { ...(chip ? { chip: chip.no } : {}), recent: recentOf(chat) });
-        // Clear: act now, no reading request.
-        if (local.sure && (local.kind === 'edit' || local.kind === 'another')) {
-          const ids = local.drafts.map((n) => chat.drafts.find((d) => d.no === n && editable(d))?.id).filter((id): id is string => id !== undefined);
-          if (ids.length) return changeDrafts(local.kind === 'another' ? ids.slice(0, 1) : ids, local.kind === 'another' ? { kind: 'another' } : refinementFor(local, words), words);
-        }
-        // A clear question about one draft needs only the answer: asked as if the chip were set.
-        const about = chip?.no ?? (local.sure && local.kind === 'ask' && local.drafts.length === 1 ? local.drafts[0] : undefined);
-        return request(words, { local, ...(about !== undefined ? { chip: about } : {}) });
+        if (!chat) return undefined;
+        const user: Turn = { id: newId(), role: 'user', text, refs: refLabels(chat) };
+        const ai: AiTurn = { id: newId(), role: 'ai', steps: [], notes: [{ kind: 'reply', text: said, draftNo: 0 }], draftIds: [], plan };
+        edit(chat.id, (c) => ({ ...c, turns: [...c.turns, user, ai] }));
+        return ai.id;
+      },
+
+      setPlan: (turnId, patch, opts = {}) => {
+        const chat = get().chats.find((c) => c.turns.some((t) => t.id === turnId));
+        if (!chat) return;
+        const { said, error } = opts;
+        edit(chat.id, (c) => ({
+          ...c,
+          turns: c.turns.map((t) => {
+            if (t.id !== turnId || t.role !== 'ai' || !t.plan) return t;
+            const next: AiTurn = { ...t, plan: { ...t.plan, ...patch }, ...(said !== undefined ? { notes: [{ kind: 'reply' as const, text: said, draftNo: 0 }] } : {}) };
+            if (error === null) delete next.error;
+            else if (error) next.error = error;
+            return next;
+          }),
+        }));
       },
 
       answerWhich: async (turnId, choice) => {
@@ -1013,6 +1160,17 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       stop: () => controller?.abort(),
 
       dismissError: (turnId) => editTurn(active().id, turnId, (t) => ({ ...t, errorSeen: true })),
+
+      keepThread: (chatId, after, thread, said) => {
+        if (!get().chats.some((c) => c.id === chatId)) return;
+        const turn: AiTurn = { id: newId(), role: 'ai', steps: [], notes: [{ kind: 'reply', text: said, draftNo: 0 }], draftIds: [], thread };
+        edit(chatId, (c) => {
+          let at = Math.min(Math.max(after ?? c.turns.length, 0), c.turns.length);
+          // Threads kept at the same place before this one stay first: they closed first.
+          while (at < c.turns.length && c.turns[at].role === 'ai' && (c.turns[at] as AiTurn).thread) at += 1;
+          return { ...c, turns: [...c.turns.slice(0, at), turn, ...c.turns.slice(at)] };
+        });
+      },
 
       retry: async (turnId) => {
         const again = lastAction.get(turnId);

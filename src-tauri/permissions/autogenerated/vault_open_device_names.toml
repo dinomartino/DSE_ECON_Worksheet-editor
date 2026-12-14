@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-open-device-names"
+description = "Enables the vault_open_device_names command without any pre-configured scope."
+commands.allow = ["vault_open_device_names"]
+
+[[permission]]
+identifier = "deny-vault-open-device-names"
+description = "Denies the vault_open_device_names command without any pre-configured scope."
+commands.deny = ["vault_open_device_names"]

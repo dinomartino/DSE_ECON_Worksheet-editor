@@ -5,13 +5,19 @@ What it is
     A decrypter (not a sealer) for format `esv1`, as written in docs/design/encrypted-cloud.md.
     It opens objects (spec 6.5), password wraps (4.1, 4.5), backup codes and code wraps (5.2, 5.4),
     computer names (7), key names (3.4), the strict index JSON and its checks (8.2, 8.4), and the
-    rollback / fork / chain-walk rules for accepting an index (8.5). Errors are the spec's codes (9),
+    rollback / fork / chain-walk rules for accepting an index (8.5), and (added 2026-12-12) the pairing
+    of 11.4 for both sides: PairNew (the new computer) and PairApprover (the approver): ECDH on P-256,
+    commit then reveal, the two 6-digit codes, the ESPB bundle and its sealed box, the 11.4.1 public-key
+    checks done here by hand, the 11.4.4 checks in the listed order. `verify` also checks pairing.json
+    and the 355 Wycheproof ECDH tests; `selftest` adds the 11.4.4 rules no vector exercises. Errors are the spec's codes (9),
     reported in the spec's order. Sealing exists only as clearly marked TEST-ONLY helpers used by
     `verify`, to prove that valid vectors re-seal byte for byte.
 
 Provenance
     Written from the spec and the frozen vectors in vectors/esv1/ alone, 2026-12-10, task k-0814.
     It was written without reading scripts/esv1_reference.py or any other implementation.
+    The pairing (11.4) was added the same way: written from the spec and the vectors alone, 2026-12-12,
+    task k-0864, without reading scripts/esv1_reference.py, src-tauri/ or src/ (any implementation).
 
 How to run (always with -I)
     /root/.venvs/esv1/bin/python -I scripts/vault-decrypt.py selftest
@@ -28,7 +34,8 @@ How to run (always with -I)
         document. Exit status 1 and an error code on stderr when anything is wrong.
 
 Libraries
-    Python standard library; cryptography 51.x (AES-256-GCM; HKDF only as a cross-check in selftest);
+    Python standard library; cryptography 51.x (AES-256-GCM; ECDH and public-key derivation on P-256,
+    the point checks themselves are done here; HKDF only as a cross-check in selftest);
     argon2-cffi 25.x (argon2.low_level: Argon2id, version 0x13, the reference C code).
     HKDF and HMAC are done with hmac/hashlib from the standard library.
 """
@@ -48,6 +55,7 @@ import unicodedata
 
 from argon2.low_level import Type, hash_secret_raw
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
@@ -664,6 +672,319 @@ def accept_index(state, reader, data, server_revision, intermediates, days_since
     return "ok:" + note if note else "ok"
 
 
+# ---------------------------------------------------------------- pairing (11.4, k-0864)
+#
+# Adding a computer by approval: ECDH on P-256, commit then reveal, two 6-digit codes, the ESPB bundle
+# in a sealed box. Both sides: PairNew (the new computer N) and PairApprover (the approver A).
+# Python cannot truly wipe memory; "wiped" below means the references are dropped.
+
+# P-256 domain parameters as given in NIST SP 800-186 section 3.2.1.3 (= FIPS 186-4 D.1.2.3, SEC 2
+# secp256r1). They were typed from that standard, not copied from any implementation, and are
+# cross-checked in selftest (G is on the curve, G is the public key of scalar 1, and n is the
+# boundary of the scalar vectors).
+P256_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+P256_A = P256_P - 3
+P256_B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+P256_GX = 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296
+P256_GY = 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5
+
+PAIR_LIFETIME = 600          # seconds (11.4.4)
+PAIR_DIGITS = "0123456789"   # ASCII only: str.isdigit() would accept other scripts
+
+
+def pair_check_point(raw):
+    """11.4.1: exactly 65 bytes 04 || X || Y, X and Y below p, on the curve. -> (x, y) or pair_bad_point.
+
+    P-256's cofactor is 1, so a point that passes is never the identity and has order n (SP 800-56A
+    Rev. 3 5.6.2.3.3 steps 1 and 4 then hold without further work)."""
+    raw = bytes(raw)
+    if len(raw) != 65 or raw[0] != 4:
+        fail("pair_bad_point", "length or prefix")
+    x = int.from_bytes(raw[1:33], "big")
+    y = int.from_bytes(raw[33:65], "big")
+    if x >= P256_P or y >= P256_P:
+        fail("pair_bad_point", "coordinate not below p")
+    if (y * y - (x * x * x + P256_A * x + P256_B)) % P256_P != 0:
+        fail("pair_bad_point", "not on the curve")
+    return x, y
+
+
+def pair_scalar_ok(raw32):
+    """11.4.1: a drawn 32-byte value, big-endian, is a private key unless it is 0 or n and above."""
+    s = int.from_bytes(raw32, "big")
+    return 1 <= s < P256_N
+
+
+def pair_draw_scalar(rand):
+    """Draw 32 bytes from `rand` until they are a valid scalar. Returns the integer."""
+    while True:
+        raw = rand(32)
+        if len(raw) == 32 and pair_scalar_ok(raw):
+            return int.from_bytes(raw, "big")
+
+
+def pair_public(scalar):
+    """The uncompressed SEC 1 public key (65 bytes) of a private scalar."""
+    from cryptography.hazmat.primitives import serialization
+    key = ec.derive_private_key(scalar, ec.SECP256R1())
+    return key.public_key().public_bytes(serialization.Encoding.X962,
+                                         serialization.PublicFormat.UncompressedPoint)
+
+
+def pair_ecdh(scalar, peer_raw, own_public=None):
+    """ECC CDH (SP 800-56A Rev. 3 5.7.1.2, cofactor 1): the 32-byte X coordinate, leading zeros kept.
+
+    The peer key gets 11.4.1's full validation first, here, and is refused when equal to the receiver's
+    own public key (`own_public`, when given)."""
+    x, y = pair_check_point(peer_raw)
+    if own_public is not None and bytes(peer_raw) == bytes(own_public):
+        fail("pair_bad_point", "the receiver's own key")
+    peer = ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+    z = ec.derive_private_key(scalar, ec.SECP256R1()).exchange(ec.ECDH(), peer)
+    assert len(z) == 32
+    return z
+
+
+def pair_commitment(vault_id, g, pair_id, new_device_id, yn):
+    return sha256(b"esv1 pair commit" + b"\x00" + u8(1) + vault_id + u32(g) + pair_id + new_device_id + yn)
+
+
+def pair_transcript(vault_id, g, pair_id, new_device_id, c, ya, approver_device_id, yn):
+    return sha256(b"esv1 pair transcript" + b"\x00" + u8(1) + vault_id + u32(g) + pair_id + new_device_id
+                  + c + ya + approver_device_id + yn)
+
+
+def pair_codes(z, th):
+    """-> (S, code A, code N); each code is six ASCII digits, leading zeros kept."""
+    s = kdf(z, "pair code", th)
+    return (s, "%06d" % (int.from_bytes(s[0:8], "big") % 1000000),
+            "%06d" % (int.from_bytes(s[8:16], "big") % 1000000))
+
+
+def pair_read_code(text):
+    """11.4.4: drop ASCII spaces, then exactly six ASCII digits, else pair_bad_code_format."""
+    if not isinstance(text, str):
+        fail("pair_bad_code_format")
+    t = text.replace(" ", "")
+    if len(t) != 6 or any(ch not in PAIR_DIGITS for ch in t):
+        fail("pair_bad_code_format")
+    return t
+
+
+def pair_build_bundle(vault_id, g, vk, anchor, record):
+    """11.4.2: the 264-byte ESPB. `anchor` is (revision, sha256 bytes) or None; `record` is 164 bytes or None."""
+    flags = (1 if anchor else 0) | (2 if record else 0)
+    rev, sha = anchor if anchor else (0, b"\x00" * 32)
+    rec = record if record else b"\x00" * 164
+    b = (b"ESPB" + b"\x01" + u8(flags) + b"\x00\x00" + vault_id + u32(g) + vk + u64(rev) + sha + rec)
+    assert len(b) == 264 and len(vk) == 32 and len(sha) == 32 and len(rec) == 164
+    return b
+
+
+def pair_seal_box(z, th, bundle, iv):
+    """11.4.1: box = commitment (32) || IV (12) || AES-256-GCM(bundle key, IV, bundle, AAD = TH)."""
+    return (kdf(z, "pair bundle commit", th) + iv
+            + AESGCM(kdf(z, "pair bundle key", th)).encrypt(iv, bundle, th))
+
+
+def pair_parse_bundle(bundle, vault_id, g):
+    """11.4.4 'Receive', from the magic on. -> dict(vk, anchor, record). Order as listed there."""
+    if bundle[0:4] != b"ESPB":
+        fail("bad_magic")
+    if bundle[4] == 0:
+        fail("bad_version")
+    if bundle[4] > 1:
+        fail("newer_version")
+    flags = bundle[5]
+    if bundle[6:8] != b"\x00\x00" or flags & ~3:
+        fail("bad_record", "reserved or unknown flag")
+    if not ct_eq(bundle[8:24], vault_id):
+        fail("wrong_vault")
+    if int.from_bytes(bundle[24:28], "big") != g:
+        fail("pair_bad_bundle", "generation")
+    rev = int.from_bytes(bundle[60:68], "big")
+    sha = bundle[68:100]
+    rec = bundle[100:264]
+    if flags & 1:
+        if not (1 <= rev <= 2 ** 53 - 1):
+            fail("pair_bad_bundle", "anchor revision")
+    elif rev != 0 or sha != b"\x00" * 32:
+        fail("pair_bad_bundle", "anchor clear but not zero")
+    if flags & 2:
+        m = int.from_bytes(rec[28:32], "big")
+        t = int.from_bytes(rec[32:36], "big")
+        p = int.from_bytes(rec[36:40], "big")
+        if (rec[0:4] != b"ESPW" or rec[4] != 1 or rec[5] != 1 or rec[6:8] != b"\x00\x00"
+                or not ct_eq(rec[8:24], vault_id) or int.from_bytes(rec[24:28], "big") != g
+                or not (FLOOR_M <= m <= CEIL_M and FLOOR_T <= t <= CEIL_T and MIN_P <= p <= MAX_P)):
+            fail("pair_bad_bundle", "password record")
+    elif rec != b"\x00" * 164:
+        fail("pair_bad_bundle", "record clear but not zero")
+    return dict(vk=bundle[28:60], anchor=(rev, sha) if flags & 1 else None, record=rec if flags & 2 else None)
+
+
+def pair_join_state(result, new_device_id, g, now_accepted=None):
+    """11.4.5: the index state N starts with. With an anchor: revision, SHA-256, lastGeneration = g,
+    myLastCommit 0, no maxSeen, no pending. Without: no state at all. Minimum generation g either way."""
+    if result["anchor"] is None:
+        return IndexState(new_device_id, min_generation=g)
+    rev, sha = result["anchor"]
+    return IndexState(new_device_id, revision=rev, sha256=sha, last_generation=g, min_generation=g)
+
+
+def _pair_now(now):
+    return time.monotonic() if now is None else now
+
+
+class _PairBase:
+    """What both sides share: a start time, a step state, and 'end the pairing on any refusal'."""
+
+    def _end(self):
+        self.state = None
+        self.k = self.ya = self.yn = self.z = self.th = self.codes = self.vk_copy = None
+        self.pair_id = self.new_device_id = self.c = self.approver_device_id = self.g = self.vault_id = None
+        self.start = None
+
+    def _expired(self, now):
+        return _pair_now(now) - self.start >= PAIR_LIFETIME
+
+    def _refuse(self, code, detail=""):
+        self._end()
+        fail(code, detail)
+
+    def _need(self, state, now):
+        """'pair_no_session' (changes nothing), then 'pair_expired' (ends the pairing)."""
+        if self.state != state:
+            fail("pair_no_session")
+        if self._expired(now):
+            self._refuse("pair_expired")
+
+    def _try_code(self, text, now, state, mine):
+        """Approve (A) and check the code (N): format, no session, expired, spend, compare."""
+        code = pair_read_code(text)                       # not an attempt, changes nothing
+        self._need(state, now)
+        self.state = "spent"                              # the attempt is spent before it is compared
+        if not ct_eq(code.encode("ascii"), mine.encode("ascii")):
+            self._refuse("pair_wrong_code")
+        return code
+
+
+class PairNew(_PairBase):
+    """The new computer N. `rand(n)` is the OS random source (the vectors replace it)."""
+
+    def __init__(self, rand=os.urandom):
+        self.rand = rand
+        self._end()
+
+    def begin(self, vault_id, g, now=None):
+        """Step 1. Ends any pairing in progress on N. -> the request (pairId, vaultId, g, newDeviceId, C)."""
+        self._end()
+        self.vault_id, self.g = vault_id, g
+        self.pair_id, self.new_device_id = self.rand(16), self.rand(16)
+        self.k = pair_draw_scalar(self.rand)
+        self.yn = pair_public(self.k)
+        self.c = pair_commitment(vault_id, g, self.pair_id, self.new_device_id, self.yn)
+        self.start = _pair_now(now)
+        self.state = "started"
+        return dict(pairId=self.pair_id, vaultId=vault_id, generation=g, newDeviceId=self.new_device_id,
+                    commitment=self.c)
+
+    def reveal(self, ya, approver_device_id, now=None):
+        """Step 3. -> (Yn to send, code A to show)."""
+        self._need("started", now)
+        try:
+            z = pair_ecdh(self.k, ya, own_public=self.yn)
+        except EsvError as e:
+            self._refuse(e.code)
+        if len(approver_device_id) != 16:
+            self._refuse("bad_record")
+        th = pair_transcript(self.vault_id, self.g, self.pair_id, self.new_device_id, self.c, ya,
+                             approver_device_id, self.yn)
+        self.z, self.th = z, th
+        s, code_a, code_n = pair_codes(z, th)
+        self.codes = (code_a, code_n)
+        self.state = "revealed"
+        return self.yn, code_a
+
+    def check_code(self, text, now=None):
+        """Step 6: the teacher types code N."""
+        self._try_code(text, now, "revealed", self.codes[1] if self.codes else "")
+        self.state = "matched"
+
+    def receive(self, box, now=None):
+        """Step 7. -> dict(vk, generation, anchor, record, newDeviceId). The pairing ends (ok or not)."""
+        self._need("matched", now)
+        try:
+            if len(box) != 324:
+                fail("bad_record", "box length")
+            if not ct_eq(box[0:32], kdf(self.z, "pair bundle commit", self.th)):
+                fail("commit_mismatch")
+            bundle = gcm_open(kdf(self.z, "pair bundle key", self.th), box[32:44], box[44:324], self.th)
+            res = pair_parse_bundle(bundle, self.vault_id, self.g)
+        except EsvError as e:
+            self._refuse(e.code)
+        res.update(generation=self.g, newDeviceId=self.new_device_id)
+        self._end()
+        return res
+
+
+class PairApprover(_PairBase):
+    """The approver A. `holder` = dict(vaultId, generation, vk, anchor, record) of what A holds."""
+
+    def __init__(self, holder, device_id, rand=os.urandom):
+        self.holder, self.device_id, self.rand = holder, device_id, rand
+        self._end()
+
+    def answer(self, pair_id, vault_id, g, new_device_id, c, now=None):
+        """Step 2. First ends any pairing in progress (even if this is then refused).
+        -> (Ya, approverDeviceId)."""
+        self._end()
+        if len(pair_id) != 16 or len(vault_id) != 16 or len(new_device_id) != 16 or len(c) != 32:
+            fail("bad_record")
+        if not ct_eq(vault_id, self.holder["vaultId"]):
+            fail("wrong_vault")
+        if g < self.holder["generation"]:
+            fail("old_generation")
+        if g > self.holder["generation"]:
+            fail("unknown_generation")
+        self.pair_id, self.vault_id, self.g, self.new_device_id, self.c = pair_id, vault_id, g, new_device_id, c
+        self.k = pair_draw_scalar(self.rand)
+        self.ya = pair_public(self.k)
+        self.start = _pair_now(now)
+        self.state = "answered"
+        return self.ya, self.device_id
+
+    def open_reveal(self, yn, now=None):
+        """Step 4. -> code A (the teacher reads it off N, not off A; returned here for the tests)."""
+        self._need("answered", now)
+        if len(yn) != 65:
+            self._refuse("pair_bad_point")
+        if not ct_eq(self.c, pair_commitment(self.vault_id, self.g, self.pair_id, self.new_device_id, yn)):
+            self._refuse("pair_commit_mismatch")
+        try:
+            z = pair_ecdh(self.k, yn, own_public=self.ya)
+        except EsvError as e:
+            self._refuse(e.code)
+        th = pair_transcript(self.vault_id, self.g, self.pair_id, self.new_device_id, self.c, self.ya,
+                             self.device_id, yn)
+        self.z, self.th, self.yn = z, th, yn
+        s, code_a, code_n = pair_codes(z, th)
+        self.codes = (code_a, code_n)
+        self.state = "revealed"
+        return code_a
+
+    def approve(self, text, now=None):
+        """Step 5: the teacher types code A on A. -> (box, code N to show). The pairing ends."""
+        self._try_code(text, now, "revealed", self.codes[0] if self.codes else "")
+        h = self.holder
+        bundle = pair_build_bundle(h["vaultId"], h["generation"], h["vk"], h.get("anchor"), h.get("record"))
+        box = pair_seal_box(self.z, self.th, bundle, self.rand(12))
+        code_n = self.codes[1]
+        self._end()
+        return box, code_n
+
+
 # ================================================================ TEST-ONLY sealing helpers
 # Used only by `verify`, to prove valid records and objects re-seal byte for byte with the
 # vector's own salt / IV / N / DK. Nothing here is used when opening.
@@ -724,7 +1045,7 @@ def t_encode_code(secret):
 # ================================================================ selftest
 
 def selftest():
-    """RFC 5869 Appendix A.1 and RFC 9106 5.3. Returns a list of failure strings."""
+    """RFC 5869 Appendix A.1, RFC 9106 5.3 and the pairing self-tests (11.4). Returns a list of failure strings."""
     bad = []
     # RFC 5869 A.1 (HKDF-SHA-256, basic test case)
     ikm = bytes.fromhex("0b" * 22)
@@ -763,6 +1084,118 @@ def selftest():
     # the plain high-level call, no K and X, must at least be deterministic and 32 bytes
     if len(argon2id(b"p", b"saltsalt", 8, 1, 1)) != 32:
         bad.append("argon2id length")
+    bad += _selftest_pairing()
+    return bad
+
+
+def _selftest_pairing():
+    """Pairing (11.4): curve constants, a full random round trip, and the 11.4.4 rules no vector exercises."""
+    bad = []
+
+    def expect(name, fn, code=None):
+        r = _run(fn)
+        if code is None:
+            if r[0] != "ok":
+                bad.append("pairing %s: expected ok, got %r" % (name, r))
+        elif r != ("err", code):
+            bad.append("pairing %s: expected %s, got %r" % (name, code, r))
+        return r
+
+    # curve constants: G is on the curve, G is the public key of scalar 1, n is the group order's boundary
+    g_raw = b"\x04" + P256_GX.to_bytes(32, "big") + P256_GY.to_bytes(32, "big")
+    if pair_public(1) != g_raw or _run(lambda: pair_check_point(g_raw))[0] != "ok":
+        bad.append("pairing: P-256 G constants")
+    if pair_public(P256_N - 1)[1:33] != P256_GX.to_bytes(32, "big"):
+        bad.append("pairing: P-256 n constant ((n-1)G must have G's X)")
+    if pair_scalar_ok(P256_N.to_bytes(32, "big")) or not pair_scalar_ok((P256_N - 1).to_bytes(32, "big")):
+        bad.append("pairing: scalar range")
+
+    vault, g, vk = os.urandom(16), 3, os.urandom(32)
+    sha = os.urandom(32)
+    rec = t_seal_espw(vk=vk, pk=os.urandom(32), vault_id=vault, gen=g, m=262144, t=3, p=4,
+                      salt=os.urandom(32), iv=os.urandom(12))
+    holder = dict(vaultId=vault, generation=g, vk=vk, anchor=(7, sha), record=rec)
+    adev = os.urandom(16)
+
+    def pair(rand_a=os.urandom):
+        n, a = PairNew(), PairApprover(holder, adev, rand=rand_a)
+        req = n.begin(vault, g, now=0)
+        ya, _ = a.answer(req["pairId"], req["vaultId"], req["generation"], req["newDeviceId"],
+                         req["commitment"], now=0)
+        yn, code_a = n.reveal(ya, adev, now=1)
+        if a.open_reveal(yn, now=1) != code_a:
+            bad.append("pairing: the two sides compute different code A")
+        return n, a, code_a
+
+    # full round trip with real randomness
+    n, a, code_a = pair()
+    box, code_n = a.approve(" %s %s " % (code_a[:3], code_a[3:]), now=2)
+    expect("check code N", lambda: n.check_code(code_n, now=3))
+    r = expect("receive", lambda: n.receive(box, now=4))
+    if r[0] == "ok":
+        o = r[1]
+        if (o["vk"], o["generation"], o["anchor"], o["record"]) != (vk, g, (7, sha), rec):
+            bad.append("pairing: round trip returned other values")
+    expect("pairing over after receive", lambda: n.receive(box, now=4), "pair_no_session")
+    expect("pairing over after approve", lambda: a.approve(code_a, now=2), "pair_no_session")
+
+    # an answer on A ends any earlier pairing, even when the answer is refused
+    n, a, code_a = pair()
+    expect("refused answer", lambda: a.answer(os.urandom(16), os.urandom(16), g, os.urandom(16),
+                                              os.urandom(32), now=0), "wrong_vault")
+    expect("approve after a refused answer", lambda: a.approve(code_a, now=1), "pair_no_session")
+    n, a, code_a = pair()
+    expect("short pairId answer", lambda: a.answer(b"x", vault, g, os.urandom(16), os.urandom(32)), "bad_record")
+    expect("open reveal after refused answer", lambda: a.open_reveal(n.yn, now=1), "pair_no_session")
+    # ... and an accepted second answer replaces the first: the first one's reveal no longer fits
+    n1, a, _ = pair()
+    n2 = PairNew()
+    req2 = n2.begin(vault, g, now=0)
+    a.answer(req2["pairId"], req2["vaultId"], g, req2["newDeviceId"], req2["commitment"], now=0)
+    expect("a replaced pairing's reveal", lambda: a.open_reveal(n1.yn, now=1), "pair_commit_mismatch")
+    # N's new request ends N's earlier one
+    n, a, code_a = pair()
+    n.begin(vault, g, now=0)
+    expect("N's old pairing is gone (check code)", lambda: n.check_code("000000", now=1), "pair_no_session")
+
+    # a step out of order is pair_no_session and changes nothing
+    n = PairNew()
+    expect("N no pairing: reveal", lambda: n.reveal(pair_public(5), adev), "pair_no_session")
+    expect("N no pairing: check", lambda: n.check_code("123456"), "pair_no_session")
+    expect("N no pairing: receive", lambda: n.receive(b"\x00" * 324), "pair_no_session")
+    a = PairApprover(holder, adev)
+    expect("A no pairing: open reveal", lambda: a.open_reveal(pair_public(5)), "pair_no_session")
+    expect("A no pairing: approve", lambda: a.approve("123456"), "pair_no_session")
+    n = PairNew()
+    req = n.begin(vault, g, now=0)
+    a = PairApprover(holder, adev)
+    ya, _ = a.answer(req["pairId"], vault, g, req["newDeviceId"], req["commitment"], now=0)
+    expect("A out of order: approve before reveal", lambda: a.approve("123456", now=1), "pair_no_session")
+    expect("N out of order: check before reveal", lambda: n.check_code("123456", now=1), "pair_no_session")
+    expect("N out of order: receive before reveal", lambda: n.receive(b"\x00" * 324, now=1), "pair_no_session")
+    yn, code_a = n.reveal(ya, adev, now=2)       # N's pairing is still alive after those
+    expect("N second reveal", lambda: n.reveal(ya, adev, now=2), "pair_no_session")
+    expect("N receive before check", lambda: n.receive(b"\x00" * 324, now=2), "pair_no_session")
+    if _run(lambda: a.open_reveal(yn, now=2))[0] != "ok":      # A's pairing is still alive after its stray step
+        bad.append("pairing: A's pairing was changed by an out-of-order step")
+    expect("A second open reveal", lambda: a.open_reveal(yn, now=2), "pair_no_session")
+    box, code_n = a.approve(code_a, now=3)       # still alive after the stray steps
+    expect("N check after stray steps", lambda: n.check_code(code_n, now=3))
+    expect("N receive after stray steps", lambda: n.receive(box, now=3))
+
+    # a bad code format is not an attempt: it changes nothing, and is reported before everything else
+    expect("format with no pairing (A)", lambda: PairApprover(holder, adev).approve("12345"), "pair_bad_code_format")
+    expect("format with no pairing (N)", lambda: PairNew().check_code("１２３４５６"), "pair_bad_code_format")
+    n, a, code_a = pair()
+    expect("format after the lifetime (A)", lambda: a.approve("12 34", now=10 ** 6), "pair_bad_code_format")
+    expect("format 1", lambda: a.approve("abcdef", now=1), "pair_bad_code_format")
+    expect("format 2", lambda: a.approve("1234567", now=1), "pair_bad_code_format")
+    expect("format 3", lambda: a.approve("12 345", now=1), "pair_bad_code_format")
+    expect("right code after formats", lambda: a.approve(code_a, now=599))
+    n, a, code_a = pair()
+    expect("format then expiry order", lambda: a.approve("x", now=600), "pair_bad_code_format")
+    expect("expiry ends it", lambda: a.approve(code_a, now=600), "pair_expired")
+    expect("then no session", lambda: a.approve(code_a, now=600), "pair_no_session")
     return bad
 
 
@@ -1070,12 +1503,213 @@ def verify_walk(d):
     return t
 
 
+def _queue(*chunks):
+    """A fake random source that hands out the given byte strings in order (vectors fix all randomness)."""
+    items = list(chunks)
+
+    def rand(n):
+        b = items.pop(0)
+        assert len(b) == n, "vector random of %d bytes asked for %d" % (len(b), n)
+        return b
+    return rand
+
+
+def _opt_hex(s):
+    return _hexb(s) if s else None
+
+
+def _exchange_holder(ex, held_generation=None):
+    anc = ex.get("anchor")
+    return dict(vaultId=None, generation=held_generation or ex["generation"], vk=_hexb(ex["vkHex"]),
+                anchor=(anc["revision"], _hexb(anc["sha256Hex"])) if anc else None,
+                record=_opt_hex(ex.get("passwordRecordHex")))
+
+
+def verify_pairing(d):
+    t = Tally("pairing.json")
+    v = _load(d, "pairing.json")
+    vault = _hexb(v["vaultIdHex"])
+    vks = {1: _hexb(v["vk1Hex"]), 2: _hexb(v["vk2Hex"])}
+    idx = _load(d, "index.json")
+    objs = {k: base64.b64decode(b) for k, b in idx["objects"].items()}
+    approver_dev = _hexb(v["approverDeviceIdHex"])
+    exch = {e["name"]: e for e in v["exchanges"]}
+
+    # ---- every value of each honest exchange, computed from the two random scalars
+    for e in v["exchanges"]:
+        n = e["name"]
+        g = e["generation"]
+        pid, ndev = _hexb(e["pairIdHex"]), _hexb(e["newDeviceIdHex"])
+        adev = _hexb(e["approverDeviceIdHex"])
+        nr, ar = _hexb(e["newRandomHex"]), _hexb(e["approverRandomHex"])
+        t.check(n + " scalars valid", pair_scalar_ok(nr) and pair_scalar_ok(ar), True, False)
+        yn, ya = pair_public(int.from_bytes(nr, "big")), pair_public(int.from_bytes(ar, "big"))
+        t.check(n + " Yn", yn.hex() == e["newPublicHex"], e["newPublicHex"], yn.hex())
+        t.check(n + " Ya", ya.hex() == e["approverPublicHex"], e["approverPublicHex"], ya.hex())
+        c = pair_commitment(vault, g, pid, ndev, yn)
+        t.check(n + " C", c.hex() == e["commitmentHex"], e["commitmentHex"], c.hex())
+        th = pair_transcript(vault, g, pid, ndev, c, ya, adev, yn)
+        t.check(n + " TH", th.hex() == e["transcriptHex"], e["transcriptHex"], th.hex())
+        z1 = pair_ecdh(int.from_bytes(nr, "big"), ya, own_public=yn)
+        z2 = pair_ecdh(int.from_bytes(ar, "big"), yn, own_public=ya)
+        t.check(n + " Z from N", z1.hex() == e["zHex"], e["zHex"], z1.hex())
+        t.check(n + " Z from A", z2.hex() == e["zHex"], e["zHex"], z2.hex())
+        s, ca, cn = pair_codes(z1, th)
+        t.check(n + " S", s.hex() == e["codeBytesHex"], e["codeBytesHex"], s.hex())
+        t.check(n + " code A", ca == e["codeA"], e["codeA"], ca)
+        t.check(n + " code N", cn == e["codeN"], e["codeN"], cn)
+        anc = e.get("anchor")
+        if anc:
+            t.check(n + " anchor names its index object",
+                    sha256(objs[anc["indexObject"]]).hex() == anc["sha256Hex"], anc["sha256Hex"], "differs")
+        h = _exchange_holder(e)
+        bundle = pair_build_bundle(vault, g, h["vk"], h["anchor"], h["record"])
+        t.check(n + " bundle", bundle.hex() == e["bundleHex"], e["bundleHex"], bundle.hex())
+        box = pair_seal_box(z1, th, bundle, _hexb(e["boxIvHex"]))
+        t.check(n + " box", box.hex() == e["boxHex"] and len(box) == 324, e["boxHex"], box.hex())
+        r = _run(lambda: pair_parse_bundle(bundle, vault, g))
+        t.check(n + " bundle parses", r[0] == "ok", "ok", r)
+        t.check(n + " vk is the generation's", h["vk"] == vks[g], True, False)
+
+    # ---- approverRuns
+    for run in v["approverRuns"]:
+        e = exch[run["exchange"]]
+        h = _exchange_holder(e, run.get("heldGeneration"))
+        if "heldGeneration" not in run and h["generation"] != e["generation"]:
+            pass
+        h["vaultId"] = vault
+        h["vk"] = vks[h["generation"]]
+        rand = _queue(_hexb(e["approverRandomHex"]), _hexb(e["boxIvHex"]))
+        a = PairApprover(h, approver_dev, rand=rand)
+        for i, st in enumerate(run["steps"]):
+            label = "A %s step %d %s" % (run["name"], i, st["call"])
+            now = st.get("at", 0)
+            call = st["call"]
+            if call == "answer":
+                fn = lambda: a.answer(_hexb(st.get("pairIdHex", e["pairIdHex"])),
+                                      _hexb(st.get("vaultIdHex", v["vaultIdHex"])),
+                                      st.get("generation", e["generation"]),
+                                      _hexb(st.get("newDeviceIdHex", e["newDeviceIdHex"])),
+                                      _hexb(st.get("commitmentHex", e["commitmentHex"])), now=0)
+            elif call == "openReveal":
+                fn = lambda: a.open_reveal(_hexb(st.get("newPublicHex", e["newPublicHex"])), now=now)
+            elif call == "approve":
+                fn = lambda: a.approve(st.get("code", e["codeA"]), now=now)
+            else:
+                t.check(label, False, "a known call", call)
+                continue
+            r = _run(fn)
+            want = st["expect"]
+            if want != "ok":
+                t.expect_err(label, r, want)
+            elif r[0] != "ok":
+                t.check(label, False, "ok", r)
+            elif call == "answer":
+                t.check(label, r[1] == (_hexb(e["approverPublicHex"]), approver_dev), "Ya, device id", r[1])
+            elif call == "openReveal":
+                w = st.get("expectCodeA", e["codeA"])
+                t.check(label, r[1] == w, w, r[1])
+            else:
+                t.check(label, r[1] == (_hexb(e["boxHex"]), e["codeN"]), "box and code N", "differs")
+
+    # ---- newRuns
+    for run in v["newRuns"]:
+        e = exch[run["exchange"]]
+        rand = _queue(_hexb(e["pairIdHex"]), _hexb(e["newDeviceIdHex"]), _hexb(e["newRandomHex"]))
+        nc = PairNew(rand=rand)
+        req = nc.begin(vault, e["generation"], now=0)
+        t.check("N %s begin" % run["name"],
+                req["commitment"].hex() == e["commitmentHex"] and req["newDeviceId"].hex() == e["newDeviceIdHex"],
+                e["commitmentHex"], req["commitment"].hex())
+        for i, st in enumerate(run["steps"]):
+            label = "N %s step %d %s" % (run["name"], i, st["call"])
+            now = st.get("at", 0)
+            call = st["call"]
+            if call == "reveal":
+                fn = lambda: nc.reveal(_hexb(st.get("approverPublicHex", e["approverPublicHex"])),
+                                       _hexb(st.get("approverDeviceIdHex", e["approverDeviceIdHex"])), now=now)
+            elif call == "checkCode":
+                fn = lambda: nc.check_code(st.get("code", e["codeN"]), now=now)
+            elif call == "receive":
+                fn = lambda: nc.receive(_hexb(st.get("boxHex", e["boxHex"])), now=now)
+            else:
+                t.check(label, False, "a known call", call)
+                continue
+            r = _run(fn)
+            want = st["expect"]
+            if want != "ok":
+                t.expect_err(label, r, want)
+            elif r[0] != "ok":
+                t.check(label, False, "ok", r)
+            elif call == "reveal":
+                w = st.get("expectCodeA", e["codeA"])
+                t.check(label, r[1] == (_hexb(e["newPublicHex"]), w), w, r[1])
+            elif call == "receive":
+                got, anc = r[1], e.get("anchor")
+                ok = (got["vk"] == _hexb(e["vkHex"]) and got["generation"] == e["generation"]
+                      and got["newDeviceId"].hex() == e["newDeviceIdHex"]
+                      and got["anchor"] == ((anc["revision"], _hexb(anc["sha256Hex"])) if anc else None)
+                      and got["record"] == _opt_hex(e.get("passwordRecordHex")))
+                t.check(label, ok, "the exchange's VK, generation, anchor and record", "differs")
+            else:
+                t.check(label, True, "", "")
+
+    # ---- scalars, public keys, codes
+    for s in v["scalars"]:
+        want = s["result"] == "ok"
+        t.check("scalar %s" % s["randomHex"][:8] + ".." + s["randomHex"][-4:],
+                pair_scalar_ok(_hexb(s["randomHex"])) == want, s["result"], not want)
+    for p in v["publicKeys"]:
+        got = pair_public(int.from_bytes(_hexb(p["scalarHex"]), "big")).hex()
+        t.check("public key %s" % p["scalarHex"][-4:], got == p["publicHex"], p["publicHex"], got)
+    for c in v["codes"]:
+        r = _run(lambda: pair_read_code(c["input"]))
+        if "expectError" in c:
+            t.expect_err("code %r" % c["input"], r, c["expectError"])
+        else:
+            t.check("code %r" % c["input"], r == ("ok", c["result"]), c["result"], r)
+
+    # ---- anchor scenarios: N's state after joining, through the 8.5 acceptance code
+    h = exch["honest"]
+    for sc in v["anchorScenarios"]:
+        s = sc["state"]
+        # some scenarios anchor at another revision (r1): the join state for each is built the same way
+        st = pair_join_state(dict(anchor=(s["revision"], _hexb(s["sha256Hex"]))), _hexb(h["newDeviceIdHex"]), 1)
+        t.check("anchor %s state is what joining makes" % sc["name"],
+                (set(s) == {"deviceIdHex", "revision", "sha256Hex", "lastGeneration"}
+                 and (st.device_id.hex(), st.revision, st.sha256.hex(), st.last_generation, st.my_last_commit,
+                      st.max_seen, st.pending, st.min_generation)
+                 == (s["deviceIdHex"], s["revision"], s["sha256Hex"], s["lastGeneration"], 0, {}, None, 1)),
+                s, "differs")
+    _run_scenarios(t, v["anchorScenarios"], objs, vault, vks)
+    # no anchor: no state at all
+    ns = pair_join_state(dict(anchor=None), b"\x01" * 16, 1)
+    t.check("no anchor: no index state", ns.revision is None and ns.sha256 is None and ns.last_generation is None,
+            "empty", "has state")
+
+    # ---- Wycheproof: the curve library itself
+    w = _load(d, os.path.join("wycheproof", "ecdh_secp256r1_ecpoint_test.json"))
+    count = 0
+    for grp in w["testGroups"]:
+        for tc in grp["tests"]:
+            count += 1
+            label = "wycheproof tc%d (%s)" % (tc["tcId"], tc["comment"])
+            priv = int.from_bytes(_hexb(tc["private"]), "big")
+            r = _run(lambda: pair_ecdh(priv, _hexb(tc["public"])))
+            if tc["result"] == "valid":
+                t.check(label, r == ("ok", _hexb(tc["shared"])), tc["shared"], r)
+            else:
+                t.expect_err(label, r, "pair_bad_point")
+    t.check("wycheproof count", count == w["numberOfTests"] == 355, 355, count)
+    return t
+
+
 def verify(d):
     t0 = time.time()
     bad = selftest()
     print("selftest             %s" % ("pass" if not bad else "FAIL " + "; ".join(bad)))
     failed = bool(bad)
-    for fn in (verify_primitives, verify_objects, verify_password, verify_code, verify_names, verify_index, verify_walk):
+    for fn in (verify_primitives, verify_objects, verify_password, verify_code, verify_names, verify_index, verify_walk, verify_pairing):
         t = fn(d)
         print(t.line())
         for m in t.msgs:

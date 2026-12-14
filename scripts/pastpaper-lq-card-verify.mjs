@@ -15,16 +15,15 @@ import { mkdirSync, readFileSync } from 'node:fs';
  * topic needs no change here); `--draw` names an excerpt whose part asks for a diagram of the
  * student's own (real packs: basic-supply-demand:DSE2015/P2/Q11(d)), checked for blank axes.
  *
- * At 1440 (EN and 中), 820 (touch, iPad), 390 (touch, iPhone): every drawn card's "(n marks)"
+ * At 1440×900 (EN and 中), 1366×768 and 1024×700 (desktop windows): every drawn card's "(n marks)"
  * clear of its words; the card's paper within its frame and nothing wider than the screen; the
- * Marking scheme button folded, then the teacher version (longer, answers in), 44 px under a
- * finger; a long card's bar staying at the top while it scrolls by; on the phone the view and
- * MC | LQ switches side by side. At 1440 EN: two picks → Answer space ticked → New Paper 2: the
+ * Marking scheme button folded, then the teacher version (longer, answers in); a long card's
+ * bar staying at the top while it scrolls by. At 1440 EN: two picks → Answer space ticked → New Paper 2: the
  * saved paper has dotted lines on its leaves (and blank axes on `--draw`'s part), its key the
  * HKEAA preset, and the Marking scheme view shows the Marks column; then the editor's 題庫 tab
  * at its 400 px with a card's scheme open. With `--notation` (an excerpt whose plain-text
  * scheme carries HKEAA's "@2; max: 4", u-6yzr; real packs: types-of-market-structures:CE2010/P1/Q4),
- * at 1440 and 390: its open scheme shows "n@" / "max: m" in the marks column, and no answer
+ * at 1440 and 1024: its open scheme shows "n@" / "max: m" in the marks column, and no answer
  * line still ends in the raw notation. Screenshots in <out-dir>.
  */
 
@@ -107,31 +106,24 @@ async function openBank(page, zh) {
   return screen;
 }
 
-async function openTopic(page, screen, id, zh, phone) {
+async function openTopic(page, screen, id, zh) {
   const label = titleOf(id)[zh ? 'zh' : 'en'];
-  if (phone) await screen.locator('[data-pastpaper-topic-bar]').click();
   const find = screen.locator('[data-pastpaper-topics] input[type="search"]');
   await find.fill(label);
   await screen.locator('[data-pastpaper-topics] li').getByText(label, { exact: true }).first().click();
   await find.fill('').catch(() => {});
-  if (phone && (await screen.locator('[data-pastpaper-topic-bar]').getAttribute('aria-expanded')) === 'true') await screen.locator('[data-pastpaper-topic-bar]').click();
   await page.waitForTimeout(2000);
 }
 
-async function walk({ width, height, touch, zh }) {
+async function walk({ width, height, zh }) {
   const name = `${width}${zh ? '-zh' : ''}`;
-  const phone = width < 768;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch && width < 500 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const screen = await openBank(page, zh);
 
-  if (phone) {
-    const [view, kind] = await Promise.all([screen.locator('[data-pastpaper-view-switch]').boundingBox(), screen.locator('[data-pastpaper-kind-switch]').boundingBox()]);
-    check(view && kind && Math.abs(view.y - kind.y) < 2, `[${name}] By topic… and MC | LQ side by side on the phone`, JSON.stringify({ view, kind }));
-  }
-  await openTopic(page, screen, topicId, zh, phone);
+  await openTopic(page, screen, topicId, zh);
   const cards = screen.locator('article[data-pastpaper-card]');
   check((await cards.count()) > 0, `[${name}] the topic's long questions are shown`);
   await page.screenshot({ path: `${OUT}/${name}-01-cards.png` });
@@ -146,10 +138,6 @@ async function walk({ width, height, touch, zh }) {
   const card = cards.filter({ has: page.locator('[data-pastpaper-scheme-button]:not([disabled])') }).first();
   const button = card.locator('[data-pastpaper-scheme-button]');
   check((await button.getAttribute('aria-expanded')) === 'false', `[${name}] the marking scheme is folded at first`);
-  if (touch) {
-    const box = await button.boundingBox();
-    check(box && box.height >= 44, `[${name}] the Marking scheme button is 44 px tall under a finger`, JSON.stringify(box));
-  }
   const textOf = () =>
     card.locator('[data-pastpaper-sheet]').evaluate((sheet) => [...sheet.querySelectorAll('div')].find((d) => d.shadowRoot)?.shadowRoot.textContent ?? '');
   const before = await textOf();
@@ -246,15 +234,15 @@ async function insertFlow(page, screen, name) {
 }
 
 /** `--notation`'s card: the plain-text scheme's notation in the marks column, none left at a line's end. */
-async function notationCheck({ width, height, touch }) {
+async function notationCheck({ width, height }) {
   const [topic, key] = [notation.slice(0, notation.indexOf(':')), notation.slice(notation.indexOf(':') + 1)];
   const name = `${width}-notation`;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch && width < 500 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const screen = await openBank(page, false);
-  await openTopic(page, screen, topic, false, width < 768);
+  await openTopic(page, screen, topic, false);
   const card = screen.locator(`article[data-pastpaper-card="${key}"]`);
   check((await card.count()) === 1, `[${name}] the card ${key} is shown`);
   await card.locator('[data-pastpaper-scheme-button]').click();
@@ -291,13 +279,13 @@ async function notationCheck({ width, height, touch }) {
 }
 
 if (notation) {
-  await notationCheck({ width: 1440, height: 900, touch: false });
-  await notationCheck({ width: 390, height: 844, touch: true });
+  await notationCheck({ width: 1440, height: 900 });
+  await notationCheck({ width: 1024, height: 700 });
 }
-await walk({ width: 1440, height: 900, touch: false, zh: false });
-await walk({ width: 1440, height: 900, touch: false, zh: true });
-await walk({ width: 820, height: 1180, touch: true, zh: false });
-await walk({ width: 390, height: 844, touch: true, zh: true });
+await walk({ width: 1440, height: 900, zh: false });
+await walk({ width: 1440, height: 900, zh: true });
+await walk({ width: 1366, height: 768, zh: false });
+await walk({ width: 1024, height: 700, zh: true });
 await browser.close();
 console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

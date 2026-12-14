@@ -1,0 +1,883 @@
+[
+  {
+    "v": 1,
+    "id": "cmxmzjf5g1vtqm",
+    "createdAt": "2026-12-14T08:02:55.732Z",
+    "updatedAt": "2026-12-14T08:02:55.757Z",
+    "refs": [],
+    "turns": [
+      {
+        "id": "cmxmzjf5g2ho4r",
+        "role": "user",
+        "text": "One LQ on comparative advantage",
+        "refs": []
+      },
+      {
+        "id": "cmxmzjf5g3l33i",
+        "role": "ai",
+        "steps": [
+          {
+            "kind": "pick",
+            "state": "done",
+            "picks": [
+              {
+                "code": "@lq:in-trade",
+                "reason": "It asks about trade.",
+                "reasonZh": "題目關於貿易。"
+              }
+            ],
+            "by": "ai"
+          },
+          {
+            "kind": "refs",
+            "state": "done",
+            "labels": [
+              "HKDSE 2091 Paper 2 Q7",
+              "HKCEE 2090 Paper 1 Q9"
+            ],
+            "long": true
+          },
+          {
+            "kind": "write",
+            "state": "done",
+            "count": 1,
+            "long": true
+          }
+        ],
+        "notes": [
+          {
+            "kind": "longReady",
+            "draftNo": 1,
+            "notes": 0
+          }
+        ],
+        "draftIds": [],
+        "longIds": [
+          "cmxmzjf65481k6"
+        ]
+      }
+    ],
+    "drafts": [],
+    "picks": [],
+    "settings": {
+      "count": 1,
+      "level": "same",
+      "language": "en",
+      "kind": "lq"
+    },
+    "lastText": "One LQ on comparative advantage",
+    "paper": "release-paper-lq",
+    "longDrafts": [
+      {
+        "id": "cmxmzjf65481k6",
+        "no": 1,
+        "text": "One LQ on comparative advantage",
+        "draft": {
+          "stem": {
+            "en": "Country A and Country B produce rice and cloth.",
+            "zh": ""
+          },
+          "parts": [
+            {
+              "text": {
+                "en": "State one gain from trade.",
+                "zh": ""
+              },
+              "marks": 1,
+              "scheme": {
+                "groups": [
+                  {
+                    "heading": {
+                      "en": "",
+                      "zh": ""
+                    },
+                    "each": 0,
+                    "take": 0,
+                    "max": 0,
+                    "points": [
+                      {
+                        "text": {
+                          "en": "Lower prices",
+                          "zh": ""
+                        },
+                        "marks": 1,
+                        "alternatives": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              "subParts": []
+            },
+            {
+              "text": {
+                "en": "Explain which country should export cloth.",
+                "zh": ""
+              },
+              "marks": 4,
+              "scheme": {
+                "groups": [
+                  {
+                    "heading": {
+                      "en": "",
+                      "zh": ""
+                    },
+                    "each": 0,
+                    "take": 0,
+                    "max": 0,
+                    "points": [
+                      {
+                        "text": {
+                          "en": "Cost of cloth in A",
+                          "zh": ""
+                        },
+                        "marks": 1,
+                        "alternatives": []
+                      },
+                      {
+                        "text": {
+                          "en": "Cost of cloth in B",
+                          "zh": ""
+                        },
+                        "marks": 1,
+                        "alternatives": []
+                      },
+                      {
+                        "text": {
+                          "en": "B has the lower cost",
+                          "zh": ""
+                        },
+                        "marks": 2,
+                        "alternatives": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              "subParts": []
+            }
+          ]
+        },
+        "older": [],
+        "notes": [],
+        "topic": "@lq:in-trade",
+        "keyPoints": [
+          "J.trade"
+        ],
+        "sides": [
+          "en"
+        ],
+        "examples": [
+          "HKDSE 2091 Paper 2 Q7",
+          "HKCEE 2090 Paper 1 Q9"
+        ],
+        "state": "open",
+        "turnId": "cmxmzjf5g3l33i"
+      }
+    ]
+  },
+  {
+    "v": 1,
+    "id": "cmxmzjf2z1hs12",
+    "createdAt": "2026-12-14T08:02:55.643Z",
+    "updatedAt": "2026-12-14T08:02:55.719Z",
+    "refs": [],
+    "turns": [
+      {
+        "id": "cmxmzjf2z26w5l",
+        "role": "user",
+        "text": "Write 3 MC questions on price elasticity of demand",
+        "refs": []
+      },
+      {
+        "id": "cmxmzjf2z3mks1",
+        "role": "ai",
+        "steps": [
+          {
+            "kind": "pick",
+            "state": "done",
+            "picks": [
+              {
+                "code": "C.ped",
+                "reason": "",
+                "basis": {
+                  "kind": "words",
+                  "hit": "Price elasticity of demand"
+                }
+              }
+            ],
+            "by": "computer"
+          },
+          {
+            "kind": "refs",
+            "state": "done",
+            "labels": []
+          },
+          {
+            "kind": "write",
+            "state": "done",
+            "count": 3
+          },
+          {
+            "kind": "check",
+            "state": "done"
+          }
+        ],
+        "notes": [
+          {
+            "kind": "written",
+            "ok": 3,
+            "look": 0,
+            "failed": 0
+          }
+        ],
+        "draftIds": [
+          "cmxmzjf4m4t85e",
+          "cmxmzjf4m5j670",
+          "cmxmzjf4m6zssx"
+        ]
+      },
+      {
+        "id": "cmxmzjf4q7oabi",
+        "role": "user",
+        "text": "",
+        "refs": [],
+        "draftNo": 3,
+        "how": "harder"
+      },
+      {
+        "id": "cmxmzjf4q8lh9l",
+        "role": "ai",
+        "steps": [
+          {
+            "kind": "pick",
+            "state": "done",
+            "picks": [
+              {
+                "code": "C.ped",
+                "reason": ""
+              }
+            ],
+            "by": "draft"
+          },
+          {
+            "kind": "change",
+            "state": "done",
+            "draftNo": 3,
+            "how": "harder"
+          }
+        ],
+        "notes": [
+          {
+            "kind": "changed",
+            "draftNo": 3,
+            "version": 2
+          }
+        ],
+        "draftIds": [
+          "cmxmzjf4m6zssx"
+        ]
+      },
+      {
+        "id": "cmxmzjf4w9fb0n",
+        "role": "user",
+        "text": "change the options",
+        "refs": []
+      },
+      {
+        "id": "cmxmzjf4wag2yi",
+        "role": "ai",
+        "steps": [
+          {
+            "kind": "understand",
+            "state": "done",
+            "intent": "edit",
+            "drafts": [
+              3
+            ],
+            "by": "computer"
+          },
+          {
+            "kind": "pick",
+            "state": "done",
+            "picks": [
+              {
+                "code": "C.ped",
+                "reason": ""
+              }
+            ],
+            "by": "draft"
+          },
+          {
+            "kind": "change",
+            "state": "done",
+            "draftNo": 3,
+            "how": "change"
+          }
+        ],
+        "notes": [
+          {
+            "kind": "changed",
+            "draftNo": 3,
+            "version": 3
+          }
+        ],
+        "draftIds": [
+          "cmxmzjf4m6zssx"
+        ]
+      },
+      {
+        "id": "cmxmzjf52bcriw",
+        "role": "user",
+        "text": "make draft 7 harder",
+        "refs": []
+      },
+      {
+        "id": "cmxmzjf52cevb3",
+        "role": "ai",
+        "steps": [
+          {
+            "kind": "understand",
+            "state": "done",
+            "intent": "unsure",
+            "drafts": [
+              2,
+              3
+            ],
+            "by": "computer"
+          }
+        ],
+        "notes": [],
+        "draftIds": [],
+        "ask": {
+          "kind": "which",
+          "text": "make draft 7 harder",
+          "wanted": "edit",
+          "options": [
+            2,
+            3
+          ],
+          "how": "harder",
+          "parts": []
+        }
+      }
+    ],
+    "drafts": [
+      {
+        "id": "cmxmzjf4m4t85e",
+        "no": 1,
+        "entry": {
+          "draft": {
+            "id": "d1",
+            "draft": {
+              "kind": "mcq",
+              "stem": {
+                "en": "A cafe raises the price of a milk tea from $20 to $25, and the cups sold each day fall from 400 to 300. Over this range, demand for the milk tea is",
+                "zh": "一間茶餐廳把奶茶的價格由 $20 提高至 $25，每日售出的杯數由 400 杯減至 300 杯。在這個範圍內，奶茶的需求"
+              },
+              "statements": [],
+              "options": [
+                {
+                  "en": "price elastic.",
+                  "zh": "富有價格彈性。"
+                },
+                {
+                  "en": "price inelastic.",
+                  "zh": "缺乏價格彈性。"
+                },
+                {
+                  "en": "unit elastic.",
+                  "zh": "屬單一價格彈性。"
+                },
+                {
+                  "en": "perfectly inelastic.",
+                  "zh": "完全缺乏價格彈性。"
+                }
+              ],
+              "answerIndex": 2,
+              "explanation": {
+                "en": "Price rises by 25% and quantity falls by 25%, so the elasticity is 1. A and B need a different ratio; D needs no change in quantity.",
+                "zh": "價格上升 25%，需求量下降 25%，彈性為 1。A 和 B 需要不同的比率；D 要求需求量不變。"
+              }
+            },
+            "angle": "unit elasticity from a table of prices",
+            "status": "ok",
+            "checks": [
+              {
+                "id": "shape",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "key",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "numbers",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "terms",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "syllabus",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "lint",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "style",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "copy",
+                "state": "pass",
+                "findings": [],
+                "value": 4
+              }
+            ],
+            "attempt": 1,
+            "version": 1,
+            "made": {
+              "by": "ai",
+              "how": "write",
+              "at": "2026-12-14T08:02:55.702Z"
+            }
+          },
+          "request": {
+            "keyPoint": "C.ped",
+            "points": [],
+            "examples": [],
+            "strict": false,
+            "count": 3,
+            "level": "same",
+            "shape": "any",
+            "sides": [
+              "en"
+            ],
+            "note": "Write 3 MC questions on price elasticity of demand"
+          }
+        },
+        "older": [],
+        "state": "added",
+        "turnId": "cmxmzjf2z3mks1"
+      },
+      {
+        "id": "cmxmzjf4m5j670",
+        "no": 2,
+        "entry": {
+          "draft": {
+            "id": "d2",
+            "draft": {
+              "kind": "mcq",
+              "stem": {
+                "en": "A cafe raises the price of a milk tea from $20 to $25, and the cups sold each day fall from 400 to 300. Over this range, demand for the milk tea is",
+                "zh": "一間茶餐廳把奶茶的價格由 $20 提高至 $25，每日售出的杯數由 400 杯減至 300 杯。在這個範圍內，奶茶的需求"
+              },
+              "statements": [],
+              "options": [
+                {
+                  "en": "price elastic.",
+                  "zh": "富有價格彈性。"
+                },
+                {
+                  "en": "price inelastic.",
+                  "zh": "缺乏價格彈性。"
+                },
+                {
+                  "en": "unit elastic.",
+                  "zh": "屬單一價格彈性。"
+                },
+                {
+                  "en": "perfectly inelastic.",
+                  "zh": "完全缺乏價格彈性。"
+                }
+              ],
+              "answerIndex": 2,
+              "explanation": {
+                "en": "Price rises by 25% and quantity falls by 25%, so the elasticity is 1. A and B need a different ratio; D needs no change in quantity.",
+                "zh": "價格上升 25%，需求量下降 25%，彈性為 1。A 和 B 需要不同的比率；D 要求需求量不變。"
+              }
+            },
+            "angle": "unit elasticity from a table of prices",
+            "status": "ok",
+            "checks": [
+              {
+                "id": "shape",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "key",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "numbers",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "terms",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "syllabus",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "lint",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "style",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "copy",
+                "state": "pass",
+                "findings": [],
+                "value": 4
+              }
+            ],
+            "attempt": 1,
+            "version": 1,
+            "made": {
+              "by": "ai",
+              "how": "write",
+              "at": "2026-12-14T08:02:55.702Z"
+            }
+          },
+          "request": {
+            "keyPoint": "C.ped",
+            "points": [],
+            "examples": [],
+            "strict": false,
+            "count": 3,
+            "level": "same",
+            "shape": "any",
+            "sides": [
+              "en"
+            ],
+            "note": "Write 3 MC questions on price elasticity of demand"
+          }
+        },
+        "older": [],
+        "state": "open",
+        "turnId": "cmxmzjf2z3mks1"
+      },
+      {
+        "id": "cmxmzjf4m6zssx",
+        "no": 3,
+        "entry": {
+          "draft": {
+            "id": "r5",
+            "draft": {
+              "kind": "mcq",
+              "stem": {
+                "en": "A cafe raises the price of a milk tea from $20 to $25, and the cups sold each day fall from 400 to 300. Over this range, demand for the milk tea is",
+                "zh": "一間茶餐廳把奶茶的價格由 $20 提高至 $25，每日售出的杯數由 400 杯減至 300 杯。在這個範圍內，奶茶的需求"
+              },
+              "statements": [],
+              "options": [
+                {
+                  "en": "price elastic.",
+                  "zh": "富有價格彈性。"
+                },
+                {
+                  "en": "price inelastic.",
+                  "zh": "缺乏價格彈性。"
+                },
+                {
+                  "en": "unit elastic.",
+                  "zh": "屬單一價格彈性。"
+                },
+                {
+                  "en": "perfectly inelastic.",
+                  "zh": "完全缺乏價格彈性。"
+                }
+              ],
+              "answerIndex": 2,
+              "explanation": {
+                "en": "Price rises by 25% and quantity falls by 25%, so the elasticity is 1. A and B need a different ratio; D needs no change in quantity.",
+                "zh": "價格上升 25%，需求量下降 25%，彈性為 1。A 和 B 需要不同的比率；D 要求需求量不變。"
+              }
+            },
+            "angle": "unit elasticity from a table of prices",
+            "status": "ok",
+            "checks": [
+              {
+                "id": "shape",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "key",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "numbers",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "terms",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "syllabus",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "lint",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "style",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "copy",
+                "state": "pass",
+                "findings": [],
+                "value": 4
+              }
+            ],
+            "attempt": 1,
+            "version": 3,
+            "made": {
+              "by": "ai",
+              "how": "change",
+              "said": "change the options",
+              "at": "2026-12-14T08:02:55.716Z"
+            }
+          },
+          "request": {
+            "keyPoint": "C.ped",
+            "points": [],
+            "examples": [],
+            "strict": false,
+            "count": 3,
+            "level": "same",
+            "shape": "any",
+            "sides": [
+              "en"
+            ],
+            "note": "Write 3 MC questions on price elasticity of demand"
+          }
+        },
+        "older": [
+          {
+            "id": "d3",
+            "draft": {
+              "kind": "mcq",
+              "stem": {
+                "en": "A cafe raises the price of a milk tea from $20 to $25, and the cups sold each day fall from 400 to 300. Over this range, demand for the milk tea is",
+                "zh": "一間茶餐廳把奶茶的價格由 $20 提高至 $25，每日售出的杯數由 400 杯減至 300 杯。在這個範圍內，奶茶的需求"
+              },
+              "statements": [],
+              "options": [
+                {
+                  "en": "price elastic.",
+                  "zh": "富有價格彈性。"
+                },
+                {
+                  "en": "price inelastic.",
+                  "zh": "缺乏價格彈性。"
+                },
+                {
+                  "en": "unit elastic.",
+                  "zh": "屬單一價格彈性。"
+                },
+                {
+                  "en": "perfectly inelastic.",
+                  "zh": "完全缺乏價格彈性。"
+                }
+              ],
+              "answerIndex": 2,
+              "explanation": {
+                "en": "Price rises by 25% and quantity falls by 25%, so the elasticity is 1. A and B need a different ratio; D needs no change in quantity.",
+                "zh": "價格上升 25%，需求量下降 25%，彈性為 1。A 和 B 需要不同的比率；D 要求需求量不變。"
+              }
+            },
+            "angle": "unit elasticity from a table of prices",
+            "status": "ok",
+            "checks": [
+              {
+                "id": "shape",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "key",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "numbers",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "terms",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "syllabus",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "lint",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "style",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "copy",
+                "state": "pass",
+                "findings": [],
+                "value": 4
+              }
+            ],
+            "attempt": 1,
+            "version": 1,
+            "made": {
+              "by": "ai",
+              "how": "write",
+              "at": "2026-12-14T08:02:55.702Z"
+            }
+          },
+          {
+            "id": "r4",
+            "draft": {
+              "kind": "mcq",
+              "stem": {
+                "en": "A cafe raises the price of a milk tea from $20 to $25, and the cups sold each day fall from 400 to 300. Over this range, demand for the milk tea is",
+                "zh": "一間茶餐廳把奶茶的價格由 $20 提高至 $25，每日售出的杯數由 400 杯減至 300 杯。在這個範圍內，奶茶的需求"
+              },
+              "statements": [],
+              "options": [
+                {
+                  "en": "price elastic.",
+                  "zh": "富有價格彈性。"
+                },
+                {
+                  "en": "price inelastic.",
+                  "zh": "缺乏價格彈性。"
+                },
+                {
+                  "en": "unit elastic.",
+                  "zh": "屬單一價格彈性。"
+                },
+                {
+                  "en": "perfectly inelastic.",
+                  "zh": "完全缺乏價格彈性。"
+                }
+              ],
+              "answerIndex": 2,
+              "explanation": {
+                "en": "Price rises by 25% and quantity falls by 25%, so the elasticity is 1. A and B need a different ratio; D needs no change in quantity.",
+                "zh": "價格上升 25%，需求量下降 25%，彈性為 1。A 和 B 需要不同的比率；D 要求需求量不變。"
+              }
+            },
+            "angle": "unit elasticity from a table of prices",
+            "status": "ok",
+            "checks": [
+              {
+                "id": "shape",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "key",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "numbers",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "terms",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "syllabus",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "lint",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "style",
+                "state": "pass",
+                "findings": []
+              },
+              {
+                "id": "copy",
+                "state": "pass",
+                "findings": [],
+                "value": 4
+              }
+            ],
+            "attempt": 1,
+            "version": 2,
+            "made": {
+              "by": "ai",
+              "how": "harder",
+              "at": "2026-12-14T08:02:55.708Z"
+            }
+          }
+        ],
+        "state": "open",
+        "turnId": "cmxmzjf2z3mks1"
+      }
+    ],
+    "picks": [
+      {
+        "code": "C.ped",
+        "reason": "",
+        "basis": {
+          "kind": "words",
+          "hit": "Price elasticity of demand"
+        }
+      }
+    ],
+    "settings": {
+      "count": 3,
+      "level": "same",
+      "language": "en"
+    },
+    "lastText": "Write 3 MC questions on price elasticity of demand",
+    "paper": "release-paper-mc"
+  }
+]

@@ -24,6 +24,12 @@ describe('pickerScope (k-0768)', () => {
     expect(pickerScope(paper(undefined), PAST)).toBeUndefined();
   });
 
+  it('an empty paper has reached nothing: every in-scope topic is Not yet (k-0882)', () => {
+    const scope = pickerScope(paper(['C.ped', 'C.equilibrium']), PAST)!;
+    expect([...scope.gaps].sort()).toEqual(['basic-supply-demand', 'elasticity']);
+    expect([...pickerScope(paper(['C.ped', 'C.equilibrium']), PAST, 'mc')!.gaps].sort()).toEqual(['basic-supply-demand', 'elasticity']);
+  });
+
   it('is nothing when none of the rail is in scope', () => {
     expect(pickerScope(paper(['J']), PAST)).toBeUndefined();
   });

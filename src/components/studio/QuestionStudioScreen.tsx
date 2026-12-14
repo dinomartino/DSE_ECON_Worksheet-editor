@@ -6,6 +6,7 @@ import { PastPaperIcon, PencilIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import type { WorksheetSummary } from '@/storage';
+import { trialKitAvailable } from '@/questionStudio/trial';
 import { notify } from '@/store/notices';
 import { STUDIO_CHAT_MESSAGES } from './chat/chat.messages';
 import { summaryOf, type Chat } from './chat/chatTypes';
@@ -27,7 +28,8 @@ import { Tray } from './Tray';
  * what they need); the AI reads it, picks the key point itself (u-lm1c: no topic picker, a
  * Change link afterwards), writes drafts that stream onto the paper, and the teacher accepts
  * or rejects each before Add. Chats are kept on this computer (Chats ▾). The Trial kit lives
- * in Settings → AI. Shown in a develop build, hidden in a release build (`trial.ts`).
+ * in Settings → AI. Shown in every build since 1.0.0 (k-0859); the Trial label and the kit stay
+ * in develop builds (`trialKitAvailable` in `trial.ts`).
  */
 export function QuestionStudioScreen({
   summaries,
@@ -59,6 +61,8 @@ export function QuestionStudioScreen({
   const [picker, setPicker] = useState(false);
   const [focus, setFocus] = useState<{ id: string; at: number }>();
   const [view, setView] = useState<CanvasView>('paper');
+  // Below 768 px (iPhone, iPad Split View) chat and paper take turns in one column (k-0833).
+  const [pane, setPane] = useState<'chat' | 'drafts'>('chat');
   // The review tools (k-0598): a develop build on the desktop only.
   const review = useReviewAvailable();
   const log = useRef<HTMLDivElement>(null);
@@ -87,19 +91,26 @@ export function QuestionStudioScreen({
   return (
     <div className="zone-light flex h-full min-h-0 flex-col bg-surface text-ink" data-studio-screen data-print-hide>
       <ChatSaveNotice store={useChat} />
-      <header className="flex h-12 shrink-0 items-center gap-3 whitespace-nowrap border-b border-line bg-surface px-4">
+      {/* A phone (k-0833): Home, the title and ⚙ on one line, the chat controls on the next; the
+          AI chip stays under the message box, where the same chip already is. */}
+      <header className="flex h-12 shrink-0 items-center gap-3 whitespace-nowrap border-b border-line bg-surface px-4 max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:px-3 max-sm:py-1.5">
         <button
           type="button"
           onClick={onHome}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="max-sm:order-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[13px] text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           ← {q.home}
         </button>
-        <h1 className="truncate text-[14px] font-semibold text-ink">{q.title}</h1>
-        <span title={q.trialTitle} className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
-          {q.trial}
-        </span>
-        <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
+        <h1 className="truncate text-[14px] font-semibold text-ink max-sm:order-2 max-sm:min-w-0 max-sm:flex-1">{q.title}</h1>
+        <span className="hidden max-sm:order-4 max-sm:block max-sm:basis-full" aria-hidden />
+        {trialKitAvailable() ? (
+          <span title={q.trialTitle} className="max-sm:order-5 shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
+            {q.trial}
+          </span>
+        ) : null}
+        <div className="flex shrink-0 max-sm:order-5">
+          <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -109,20 +120,42 @@ export function QuestionStudioScreen({
             setAboutDraft(undefined);
           }}
           disabled={running}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
+          className="max-sm:order-5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
           data-new-chat
         >
           ＋ {m.newChat}
         </button>
-        <span className="flex-1" />
-        {review && <ExportReviewButton chat={chat} chats={chats} list="studio" disabled={running} />}
-        <AiStatusChip where="header" />
-        {settings}
+        <span className="flex-1 max-sm:hidden" />
+        {review && (
+          <div className="flex shrink-0 max-sm:order-5">
+            <ExportReviewButton chat={chat} chats={chats} list="studio" disabled={running} />
+          </div>
+        )}
+        <AiStatusChip where="header" className="max-sm:hidden" />
+        <div className="flex shrink-0 max-sm:order-3">{settings}</div>
       </header>
+
+      {/* Below 768 px there is no room for the paper beside the chat: a switch between them. */}
+      <div className="hidden shrink-0 border-b border-line bg-surface px-3 py-1.5 max-md:flex" role="group" aria-label={q.paneLabel} data-studio-panes>
+        <div className="flex w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5">
+          {(['chat', 'drafts'] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={pane === p}
+              onClick={() => setPane(p)}
+              data-studio-pane={p}
+              className={`min-h-11 flex-1 cursor-pointer rounded-md px-3 text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${pane === p ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}
+            >
+              {p === 'chat' ? q.paneChat : q.paneDrafts(chat.drafts.filter((d) => d.state !== 'rejected').length)}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         <section
-          className="flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none"
+          className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none max-md:w-full! max-md:border-r-0 ${pane === 'chat' ? '' : 'max-md:hidden'}`}
           style={{ width: chatWidth(canvasNeed(view === 'compare' && chatReferences(chat).length > 0 ? 'compare' : 'paper')) }}
           aria-label={m.chats}
           data-chat-column
@@ -140,7 +173,10 @@ export function QuestionStudioScreen({
                   chat={chat}
                   runningTurn={runningHere?.turnId}
                   language={chat.settings.language}
-                  onJump={(id) => setFocus({ id, at: Date.now() })}
+                  onJump={(id) => {
+                    setFocus({ id, at: Date.now() });
+                    setPane('drafts');
+                  }}
                   onRetry={(turnId) => void store.retry(turnId)}
                   onDismiss={(turnId) => store.dismissError(turnId)}
                   onChangePick={(code) => store.changePick(code)}
@@ -168,35 +204,40 @@ export function QuestionStudioScreen({
           />
         </section>
 
-        <PaperCanvas
-          chat={chat}
-          run={runningHere}
-          items={items}
-          language={chat.settings.language}
-          focus={focus}
-          onAccept={(d) => store.setDraftState(d.id, d.state === 'accepted' ? 'open' : 'accepted')}
-          onReject={(d) => store.setDraftState(d.id, d.state === 'rejected' ? 'open' : 'rejected')}
-          onChange={(d, how) => void store.change(d.id, how)}
-          onAsk={(d) => setAboutDraft(d.id)}
-          onShowVersion={(d, id) => store.showVersion(d.id, id)}
-          onEdit={(d, edit) => store.editDraft(d.id, edit)}
-          onUndoEdit={(d) => store.undoEdit(d.id)}
-          onShowReference={() => setPicker(true)}
-          view={view}
-          onView={setView}
-          footer={
-            <Tray
-              items={accepted.map((d) => d.entry)}
-              busyRun={running}
-              onDelivered={(from) => store.delivered(accepted.filter((d) => from.includes(d.entry)).map((d) => d.id))}
-              onClear={() => accepted.forEach((d) => store.setDraftState(d.id, 'open'))}
-              summaries={summaries}
-              onOpenWorksheet={onOpenWorksheet}
-              onOpenDocument={onOpenDocument}
-              onError={onError}
-            />
-          }
-        />
+        <div className={`flex min-h-0 min-w-0 flex-1 ${pane === 'drafts' ? '' : 'max-md:hidden'}`}>
+          <PaperCanvas
+            chat={chat}
+            run={runningHere}
+            items={items}
+            language={chat.settings.language}
+            focus={focus}
+            onAccept={(d) => store.setDraftState(d.id, d.state === 'accepted' ? 'open' : 'accepted')}
+            onReject={(d) => store.setDraftState(d.id, d.state === 'rejected' ? 'open' : 'rejected')}
+            onChange={(d, how) => void store.change(d.id, how)}
+            onAsk={(d) => {
+              setAboutDraft(d.id);
+              setPane('chat');
+            }}
+            onShowVersion={(d, id) => store.showVersion(d.id, id)}
+            onEdit={(d, edit) => store.editDraft(d.id, edit)}
+            onUndoEdit={(d) => store.undoEdit(d.id)}
+            onShowReference={() => setPicker(true)}
+            view={view}
+            onView={setView}
+            footer={
+              <Tray
+                items={accepted.map((d) => d.entry)}
+                busyRun={running}
+                onDelivered={(from) => store.delivered(accepted.filter((d) => from.includes(d.entry)).map((d) => d.id))}
+                onClear={() => accepted.forEach((d) => store.setDraftState(d.id, 'open'))}
+                summaries={summaries}
+                onOpenWorksheet={onOpenWorksheet}
+                onOpenDocument={onOpenDocument}
+                onError={onError}
+              />
+            }
+          />
+        </div>
       </div>
 
       <ReferencePicker

@@ -206,17 +206,17 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Deny form** — a known wrong or non-HK rendering of a glossary term (市場失靈 for market
   failure), fixed deterministically; never itself a glossary variant.
 - **Symbol-only** — text with no words to translate (E₀, $14 000, MC = MR, AD); never sent
-  to a model, copied only when that side prints alone. `src/model/symbols.ts:isSymbolOnly`
+  to a model; copied as-is into the missing side in a one-language edition, never in bilingual. `src/model/symbols.ts:isSymbolOnly`
 - **Question studio** — the page (and engine) that writes new MC questions from a syllabus
   key point and shows them as drafts to review before Add. `docs/design/question-studio.md`
   · `src/questionStudio/run.ts:writeDrafts` · `src/components/studio/QuestionStudioScreen.tsx:QuestionStudioScreen`
 - **Strict reference** — a picked question the studio writes close to on purpose (same concept, stem and option pattern, new scenario and figures) with no near-copy limit against it; off = a style only. `src/questionStudio/brief.ts:referenceMode`
 - **Style reference** — a real HKDSE question the studio adds by itself (3–5, none picked) so drafts read like DSE; never copied (the 30% limit holds). `src/questionStudio/references.ts:findReferences`
 - **Arm** — a way of writing the trial's briefs, to compare: key point alone, with real questions, or strict. `src/questionStudio/trialLog.ts:ARMS`
-- **Trial switch** — what shows the studio at all: on in a develop build, off in a release build
-  (the studio is not shipped until the trial passes), and a setting on the computer that
-  `?studio=trial` / `?studio=off` give once. `src/questionStudio/trial.ts:studioDefaultOn`
-  · `src/platform/buildChannel.ts:RELEASE_BUILD`
+- **Trial switch** — what shows the studio at all: on in every build since 1.0.0 (it was off in a
+  release build until then), and a setting on the computer that `?studio=trial` /
+  `?studio=off` give once. The trial kit's block in Settings → AI is for develop builds only.
+  `src/questionStudio/trial.ts:studioDefaultOn` · `src/questionStudio/trial.ts:trialKitAvailable`
 - **Write like this** (✦ 擬類似題目) — the button on a bank question that opens the studio with it
   as the example to write like. `src/components/studio/openStudio.ts:writeLikeThis`
 - **Brief** — everything sent to the provider for one writing request, built on the computer
@@ -237,3 +237,16 @@ Words this repository uses in its own way. One line each, with where the thing l
   mostly numbers (table cells) never count. `src/questionStudio/nearCopy.ts:checkNearCopy`
 - **Blind solve** — a fresh request that answers a draft from its text alone, with no key; a
   different answer makes the draft "Look". `src/questionStudio/prompt.ts:buildSolveRequest`
+- **Plan** (計劃) — what the ✦ Write chat will do with a typed message, read before anything is
+  spent (k-0876): New, Change, Rewrite, New explanation, Improve wording or Answer, on targets
+  named by the numbers on the page. Sure → it runs at once and the line under the box said so;
+  unsure → a plan card waits for Go (or a question back). Saved inside an AI turn as `SavedPlan`.
+  `src/components/studio/plan/types.ts:Plan` · `src/components/studio/plan/read.ts:reader` ·
+  `src/components/studio/panel/planFlow.ts:sendPlanned` · `src/components/studio/plan/PlanCard.tsx:PlanCard`
+- **Attached** — the questions a door (Draft / Modify this question, Write with AI… on a
+  selection) puts on the ✦ Write composer as chips: context for the read, never a mode; ✕ drops
+  them. Not the same as a reference (a question to write like). `src/components/studio/panel/planFlow.ts:Attached` ·
+  `src/components/studio/panel/AttachedComposer.tsx:AttachedQuestion`
+- **Auto** (自動, ⚙ New questions) — MC or LQ decided per plan from the words, the section at the
+  cursor and the references; absent `ChatSettings.kind`. ⚙ can pin MC or LQ; the plan card can flip
+  it before Go. `src/components/studio/panel/planFlow.ts:kindOf`

@@ -6,7 +6,7 @@ import { normalizeRuns, plain } from '@/model/text';
 import { sameRuns, type Side } from '@/model/textSlots';
 import type { BiText, McqQuestion, RichText } from '@/model/types';
 import { normalizeEn, normalizeZh, traditionalize } from '@/translate/normalize';
-import { decodeWire } from '@/translate/wire';
+import { decodeWire, spacesAsBlanks } from '@/translate/wire';
 import { numbersMoved, orderMoved, questionWith } from './guard';
 import { buildRequest, codecKey, parsePolishReply, questionChars, type Codecs, type RawPolishItem } from './prompt';
 import type { PolishChange, PolishDeps, PolishField, PolishOutcome, PolishQuestion, PolishQuestionResult } from './types';
@@ -55,7 +55,7 @@ function decodeSide(raw: string, field: PolishField, side: Side, codecs: Codecs)
   if (!codec) return null;
   // A label the paper prints is dropped, unless the teacher's own text starts that way.
   const strip = STRIP[field.kind].test(plain(field.text[side])) ? raw.trim() : raw.trim().replace(STRIP[field.kind], '');
-  const decoded = decodeWire(strip, codec, side, field.kind);
+  const decoded = decodeWire(spacesAsBlanks(strip), codec, side, field.kind);
   if (!decoded.ok) return null;
   return normalizeRuns(tidyRuns(decoded.runs, side));
 }

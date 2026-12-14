@@ -23,7 +23,10 @@ export type KdfLabel =
   | 'dk wrap key'
   | 'dk wrap commit'
   | 'upload key'
-  | 'upload commit';
+  | 'upload commit'
+  | 'pair code'
+  | 'pair bundle key'
+  | 'pair bundle commit';
 
 const ZERO_SALT = new Uint8Array(32);
 

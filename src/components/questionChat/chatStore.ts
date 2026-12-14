@@ -6,12 +6,15 @@ import { PAPER_NAME } from '@/generate/prompt';
 import { recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
+import { draftSize } from '@/lqDraft/size';
+import type { MarksTarget } from '@/lqDraft/examples';
 import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
 import type { Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { isLongRef, type BriefRef } from '@/components/studio/longReference';
 import { notesClient } from '@/settings/grounding';
+import { spentClient } from '@/ai/spent';
 import { lookupCode } from '@/syllabus';
 import type { RewriteMode } from '@/rewrite/types';
 import {
@@ -85,6 +88,8 @@ export interface AiTurn {
   followed?: string[];
   /** Notes grounding (k-0806): how many of Mentor's note passages the reply was written with; absent = none. */
   grounded?: number;
+  /** What the reply actually cost (k-0876 step 4): credits from Mentor's receipts; absent on an own key. */
+  spent?: number;
 }
 
 export type ChatTurn = TeacherTurn | AiTurn;
@@ -168,7 +173,7 @@ export function pastOf(session: ChatSession, key: string): PastSession {
 export interface QuestionChatEnv {
   resolve(): Promise<{ ok: true; deps: ChatDeps } | { ok: false; error: AiErrorInfo }>;
   /** Real long questions on these key points (k-0797's finder: the Past paper bank's and the teacher's own), never `exclude`. */
-  examples?(keyPoints: string[], marks: number | undefined, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
+  examples?(keyPoints: string[], marks: MarksTarget, opts: { signal: AbortSignal; exclude: ReadonlySet<string> }): Promise<LqExample[]>;
 }
 
 export const liveQuestionChatEnv: QuestionChatEnv = {
@@ -353,6 +358,14 @@ interface Store {
   close(): void;
 }
 
+/** u-28of: with ⚙'s total or parts on Any, the size of the long questions the teacher picked (never the finder's). */
+function sizeOfPicked(panel: PanelBrief, longRefs: readonly LqExample[]): Pick<DraftBrief, 'size'> {
+  if (!longRefs.length || (panel.marks && panel.parts)) return {};
+  const { marks, parts } = draftSize('', {}, longRefs);
+  const size = { ...(marks && !panel.marks ? { marks } : {}), ...(parts && !panel.parts ? { parts } : {}) };
+  return Object.keys(size).length ? { size } : {};
+}
+
 /**
  * The settings as the request takes them: the key point named, the references as words, and
  * for a long question with a key point, real long questions on it (k-0797's finder; none when
@@ -367,7 +380,7 @@ async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksh
     try {
       // A long question the teacher picked is not found again.
       const exclude = new Set([`mine:${ws.id}/${question.questionId}`, ...picked.filter(isLongRef).map((ref) => ref.id)]);
-      const found = await env.examples([panel.keyPoint], panel.marks, { signal, exclude });
+      const found = await env.examples([panel.keyPoint], panel.marks ?? sizeOfPicked(panel, picked.filter(isLongRef)).size?.marks, { signal, exclude });
       for (const example of found) {
         references.push(referenceOfExample(example, sides));
         followed.push(example.label);
@@ -383,6 +396,7 @@ async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksh
     ...(panel.keyPoint ? { keyPoint: keyPointLine(panel.keyPoint, sides[0] ?? 'en') } : {}),
     ...(!question.mc && panel.marks ? { marks: panel.marks } : {}),
     ...(!question.mc && panel.parts ? { parts: panel.parts } : {}),
+    ...(!question.mc ? sizeOfPicked(panel, picked.filter(isLongRef)) : {}),
   };
   return { brief, followed };
 }
@@ -445,12 +459,18 @@ export const useQuestionChat = create<Store>((set, get) => {
       return patchTurn(turnId, { status: 'error', error: resolved.error });
     }
     let result: ChatResult;
+    // What the reply cost, from Mentor's receipts (k-0876 step 4): on the turn as it ends.
+    let spent = 0;
+    const counted = spentClient(resolved.deps.client, (credits) => {
+      spent += credits;
+    });
+    const withSpent = <P extends Partial<AiTurn>>(patch: P): P => (spent > 0 ? { ...patch, spent } : patch);
     // Notes grounding (k-0806): only where the account may and "Use my notes" is on (k-0812); else the client is unchanged.
     const tally = groundingTally();
     const grounded = (keyPoint?: string) => {
       const line = keyPoint ? keyPointLine(keyPoint, question.paperSides[0] ?? 'en') : undefined;
       const search = chatGrounding(mode === 'modify' && question.rewrite ? 'modify' : 'draft', ask, question, keyPoint ? { code: keyPoint, line } : undefined);
-      return { ...resolved.deps, client: notesClient(resolved.deps.client, search, tally.seen) };
+      return { ...resolved.deps, client: notesClient(counted, search, tally.seen) };
     };
     try {
       if (ask.quick) {
@@ -469,16 +489,16 @@ export const useQuestionChat = create<Store>((set, get) => {
     } catch (error) {
       if (controller !== own) return;
       controller = null;
-      if (own.signal.aborted || (isAiError(error) && error.info.kind === 'cancelled')) return patchTurn(turnId, { status: 'stopped' });
-      return patchTurn(turnId, { status: 'error', error: isAiError(error) ? error.info : aiErrorInfo('badOutput', resolved.deps.preset.id) });
+      if (own.signal.aborted || (isAiError(error) && error.info.kind === 'cancelled')) return patchTurn(turnId, withSpent({ status: 'stopped' }));
+      return patchTurn(turnId, withSpent({ status: 'error', error: isAiError(error) ? error.info : aiErrorInfo('badOutput', resolved.deps.preset.id) }));
     }
     if (controller !== own) return;
     controller = null;
-    if (own.signal.aborted) return patchTurn(turnId, { status: 'stopped' });
+    if (own.signal.aborted) return patchTurn(turnId, withSpent({ status: 'stopped' }));
     // A new proposal takes the waiting one's place: only the newest is ever accepted.
     if (result.kind === 'proposal' && pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
     const passages = tally.passages();
-    patchTurn(turnId, { status: 'done', result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) });
+    patchTurn(turnId, withSpent({ status: 'done' as const, result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) }));
   }
 
   const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;
