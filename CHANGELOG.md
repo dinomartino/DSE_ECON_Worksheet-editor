@@ -135,7 +135,7 @@ a version heading is edited afterwards.
   says what Send will do ("→ Make draft 2 harder"), and unclear words get a plan with **Go** and **Not that** before
   anything is written. It writes MC questions and changes its own drafts. In the ✦ Write chat, the buttons under a
   draft and its jump button use the number it would get on the page: **Make Q7 harder**, **Another like Q7**, **→ Q7**.
-  <!-- zh: **擬題工作室也會先讀你的訊息；✦ 擬題對話按頁面題號稱呼草稿。** 全螢幕的擬題工作室現在有與 ✦ 擬題對話相同的訊息框及計劃卡：訊息框下方會顯示按傳送後會做甚麼（例如「→ 把第 2 份草稿改難」），意思不清楚時會先列出計劃，附 **開始** 及 **不是這個**，才會擬寫。工作室擬寫 MC 題目及修改它自己的草稿。在 ✦ 擬題對話中，草稿下方的按鈕及跳轉按鈕會用它加入後在頁面上的題號：**把第 7 題改難**、**仿照第 7 題再擬一題**、**→ 第 7 題**。 -->
+  <!-- zh: **擬題工作室也會先讀你的訊息；✦ 擬題對話按頁面題號稱呼草稿。** 全屏幕的擬題工作室現在有與 ✦ 擬題對話相同的訊息框及計劃卡：訊息框下方會顯示按傳送後會做甚麼（例如「→ 把第 2 份草稿改難」），意思不清楚時會先列出計劃，附 **開始** 及 **不是這個**，才會擬寫。工作室擬寫 MC 題目及修改它自己的草稿。在 ✦ 擬題對話中，草稿下方的按鈕及跳轉按鈕會用它加入後在頁面上的題號：**把第 7 題改難**、**仿照第 7 題再擬一題**、**→ 第 7 題**。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
