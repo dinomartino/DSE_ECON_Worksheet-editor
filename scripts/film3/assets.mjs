@@ -19,6 +19,101 @@
 // the held request is released on a frame count, so "Working…" lasts 1.2–1.5 s on screen where the call took 6–12 s.
 // A capture is a script, so a stale clip is one re-run plus a check of its `moments` and `rects`.
 export const ASSETS = {
+  // ---- film 3 v3: the same teacher demo on the one ✦ chat (k-0860 v3, Outbox/k-0860/v3/STORYBOARD.md; develop 8c13046e with k-0905..k-0908).
+  // Take A (46.9 s, 2814 frames, 1440×900 CSS px at 2×): open ✦ Write (the empty chat), "A price ceiling question with a table", + Reference →
+  // HKDSE 2018 Paper 1 Q18, Send: the chat reads the request first (studio.pick 3.96 credits) and shows its plan card; Go: the Studio picks (7.37),
+  // writes (20.75) and checks by solving again (4.96); the draft lands on the lift; Accept (Q2); the reference chip's ✕; "make Q2 harder" (its
+  // plan under the box before Send; feature `rewrite`, 18.75): only the changes, Accept. 5 real calls on the dev Mentor, 55.8 credits (ledger
+  // Outbox/k-0860/v3/credits-ledger-v3.jsonl). The chat it leaves (localStorage) starts Take B (--chats=).
+  'v3-write': {
+    kind: 'clip',
+    path: 'clips/v3-write',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v3-write.mjs --out=<dir> --ai=replay --dpr=2 --no-video (the saved answers in capture/fixtures/v3-write.json, free; --ai=live = new runs on dev credits), then copy <dir>/take1 → <store>/clips/v3-write and <dir>/take1.json → <store>/clips/v3-write.json; <dir>/paper-final.json and <dir>/chats-final.json start Take B',
+    scenes: ['job', 'open', 'say', 'pick', 'plan', 'send', 'draft', 'accept', 'change', 'hook'],
+    moments: {
+      writeTab: 266 / 60, // ✦ Write is clicked: the one chat opens empty
+      composer: 416 / 60, // the message box is clicked
+      typing: [435 / 60, 571 / 60], // "A price ceiling question with a table"
+      addRef: 639 / 60, // + Reference: the picker opens
+      part: 717 / 60, // Market and Price
+      topic: 799 / 60, // Price Ceiling
+      cardInView: 901 / 60, // the list has scrolled to the card
+      card: 939 / 60, // HKDSE 2018 Paper 1 Q18 is picked
+      use: 996 / 60, // Use as reference: the chip is in the box
+      send: 1070 / 60, // Send: the chat reads the request (the intent read)
+      readLands: 1150 / 60, // the plan card: Write 1 new MC · at the end · Go · about 39
+      go: 1352 / 60, // Go: the Studio starts
+      call1Lands: 1462 / 60, // the key point is picked
+      call2Lands: 1607 / 60, // the draft is written
+      reply: 1786 / 60, // the draft is checked and lands on the page: THE LIFT anchors here
+      accept: 2108 / 60, // Accept on the draft: it is Q2
+      chipX: 2216 / 60, // the past paper reference chip's ✕
+      composer2: 2285 / 60, // the box is clicked again
+      typing2: [2304 / 60, 2354 / 60], // "make Q2 harder"
+      send2: 2456 / 60, // Send (the plan was under the box before it)
+      modifyLands: 2536 / 60, // the proposal lands: only the changes
+      proposalTop: 2600 / 60, // read from its top
+      proposalFoot: 2745 / 60, // its foot: Accept
+      accept2: 2783 / 60, // Accept on the proposal
+      end: 2814 / 60,
+    },
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], q1: [253.1, 262.3, 609.7, 96], writeTab: [1312.3, 55, 87.8, 39.5], panel: [1041, 95.5, 399, 804.5], composer: [1064, 764, 353, 42], pickBtn: [1057, 320.5, 148.8, 34.3], typed: [1064, 744.2, 353, 42], addRef: [1064, 797.7, 82.7, 26], line: [1053, 872.2, 283.2, 15.8], picker: [0, 0, 1440, 900], cardList: [442, 132, 837, 638.5], card: [867.5, 144, 395.5, 472.8], useBtn: [1132, 784.5, 127, 31.5], chip: [1053, 705.9, 182.8, 23.3], composerRef: [1064, 744.2, 353, 42], send: [1385, 794.7, 32, 32], lineRef: [1053, 872.2, 283.2, 15.8], planCard: [1057, 270.3, 367, 169.4], go: [1070, 377.1, 103.2, 30.8], notThat: [1181.2, 376.1, 79.5, 32.8], steps: [1057, 348.6, 367, 99.5], ghost: [257.1, 390.3, 601.7, 316], ghostHead: [251.1, 365.3, 613.7, 17.1], ghostAccept: [807.6, 365.3, 57.2, 17.1], draftCard: [1058, 562, 365, 39.3], stepsDone: [1057, 343.6, 367, 123], spent: [1057, 529.2, 367, 15.8], q2: [253.1, 319.3, 609.7, 316], chipX: [1216.8, 731.4, 16, 12], line2: [1146.3, 868.1, 193.6, 15.8], proposal: [1079, 81.3, 345, 801.4], changeList: [1096, 124.3, 311, 701.4], proposalTop: [1079, 200.3, 345, 801.4], accept2: [1352.3, 543.6, 54.7, 28], q2after: [253.1, 319.3, 609.7, 316],
+    },
+  },
+
+  // v3 Take B (16.9 s, 1014 frames): the same chat, reopened from Take A's (--chats=). "write an 8-mark LQ on price ceilings": ⚙ Auto reads LQ
+  // before Send ("→ Write a new LQ · ~31"); 2 real calls (studio.pick 3.83, studio.write 14.07 credits = 17.9): an 8-mark LQ on a rent ceiling for
+  // subdivided units, "Written like 3 real LQ: HKDSE 2018 Paper 2 Q10(d), (e), HKCEE 2007 Paper 1 Q9(c), HKCEE 2001 Paper 1 Q9(b)"; the AI's own
+  // marking scheme opens (the card says it is the AI's, not HKEAA's); Accept: Q3. The clip is a free replay of that live run (its check fixed).
+  'v3-long': {
+    kind: 'clip',
+    path: 'clips/v3-long',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v3-long.mjs --out=<dir> --paper=<Take A\'s paper-final.json> --chats=<Take A\'s chats-final.json> --ai=replay --dpr=2 --no-video (the saved answers in capture/fixtures/v3-long.json, free; --ai=live = a new run on dev credits), then copy <dir>/take1 → <store>/clips/v3-long and <dir>/take1.json → <store>/clips/v3-long.json; <dir>/paper-final.json starts Take C',
+    scenes: ['long'],
+    moments: {
+      box: 80 / 60, // the box is clicked (the same chat, Take A's turns above)
+      typed: 247 / 60, // "write an 8-mark LQ on price ceilings" is typed: "→ Write a new LQ · ~31" under the box
+      send: 387 / 60, // Send
+      call1Lands: 479 / 60, // the LQ topic is picked
+      reply: 577 / 60, // the long question lands: 8 marks, "Written like 3 real LQ"
+      scheme: 687 / 60, // "Marking scheme ▸": the AI's own scheme opens
+      accept: 872 / 60, // Accept: it is Q3
+      end: 1014 / 60,
+    },
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], panel: [1041, 95.5, 399, 804.5], composer: [1041, 744, 399, 156], box: [1064, 764, 353, 42], planLine: [1146.3, 868.1, 189.5, 15.8], composerTyped: [1041, 744, 399, 156], send: [1385, 814.5, 32, 32], working: [1041, 95.5, 399, 804.5], draft: [1057, 747.9, 367, 597], draftSheet: [1058, 802.9, 365, 332], schemeBtn: [1070, 577.4, 97.4, 16.5], draftOpen: [1057, 178.4, 367, 1013], accept: [1070, 621.9, 75.5, 32], paperAfter: [161.1, -214, 793.7, 1122.5],
+    },
+  },
+
+  // v3 Take C (4.2 s, 252 frames): capture/v2-export.mjs (unchanged but for a longer download wait) on Take B's paper: 3 questions, 10 marks,
+  // 1 page; the dialog also says "2 questions are AI-made and not checked yet. Q2–Q3". The .docx is the app's own: LibreOffice → PDF → pdftoppm
+  // at 200 dpi gives v3-export-page-1. No AI call.
+  'v3-export': {
+    kind: 'clip',
+    path: 'clips/v3-export',
+    capture: 'FILM_APP=<a release-flag build of develop> node scripts/film3/capture/v2-export.mjs --out=<dir> --paper=<v3 Take B\'s paper-final.json> --balance=205.907 --dpr=2 --no-video (needs LibreOffice and pdftoppm), then copy <dir>/take1 → <store>/clips/v3-export, <dir>/take1.json → <store>/clips/v3-export.json and <dir>/pages/page-1.png → <store>/images/v3-export-page-1.png',
+    scenes: ['export'],
+    moments: {
+      exportBtn: 44 / 60, // Export… is clicked: the dialog opens
+      docx: 113 / 60, // Format → .docx
+      go: 170 / 60, // "Export .docx": the file is made
+      closed: 193 / 60, // the dialog closes (measured on the frames, as in v2)
+      end: 252 / 60,
+    },
+    rects: {
+      paper: [161.1, 111, 793.7, 1122.5], exportBtn: [1290.4, 10, 97.6, 34], dialog: [480, 96.8, 480, 706.5], goBtn: [819.7, 756.3, 119.3, 34], toast: [1083, 853, 296, 17.2],
+    },
+  },
+  'v3-export-page-1': {
+    kind: 'image',
+    path: 'images/v3-export-page-1.png',
+    capture: 'node scripts/film3/capture/v2-export.mjs on v3 Take B\'s paper (copy <dir>/pages/page-1.png → <store>/images/v3-export-page-1.png)',
+    scenes: ['done'],
+    fileName: 'S5 Price controls quiz (Student) (EN).docx',
+    size: { w: 1654, h: 2339 },
+  },
+
   // ---- film 3 v2: the teacher demo (STORYBOARD.md, k-0860 v2). One real ✦ Write session in three takes (capture/v2-*.mjs, the
   // app of branch develop with the release flags, every ✦ call a real run on Mentor's DEV server, kept in capture/fixtures/v2-*.json
   // so a take can be re-recorded for free with --ai=replay). Take A → B → C run on one paper ("S5 Price controls quiz"): B starts from

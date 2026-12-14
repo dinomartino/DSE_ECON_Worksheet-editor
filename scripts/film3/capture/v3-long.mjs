@@ -191,7 +191,8 @@ await runJob({
     await r.hold(0.5);
     // The sheet is drawn in a shadow root (innerText does not reach it): the scheme is open when its lines are in the sheet's text.
     marks.schemeText = await draft.first().evaluate((el) => [...el.querySelectorAll('*')].map((e) => e.shadowRoot?.textContent ?? '').join(' ').replace(/\s+/g, ' '));
-    marks.schemeOpen = marks.schemeText.includes('Queuing');
+    // Open = the toggle now says it hides the scheme (the app's own label), not a word from any one answer.
+    marks.schemeOpen = /Hide marking scheme/i.test(await page.locator('aside [data-long-scheme]').first().innerText().catch(() => ''));
     marks.schemeText = marks.schemeText.replace(/^.*\}\s*/, '').slice(0, 300);
     await rect('draftOpen', draft);
     await shot('b-03-lq-card-scheme.png');

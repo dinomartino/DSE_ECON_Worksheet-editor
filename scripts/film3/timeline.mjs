@@ -57,8 +57,6 @@ const WR = asset('v3-write').moments; // Take A: clip second = hero second (the 
 const LG = asset('v3-long').moments; // Take B: clip second 0 = the first frame of the act `long`
 const EX = asset('v3-export').moments; // Take C: clip second 0 = the first frame of the act `export`
 const FULL = [0, 0, 1440, 900]; // the whole app, CSS px
-/** Instants every `step` s from a to b: a run of small UI changes (a search box filtering its list under the keystrokes) for a scene's `ui`. */
-const run = (a, b, step = 0.1) => Array.from({ length: Math.floor((b - a) / step + 1e-9) + 1 }, (_, i) => r6(a + i * step));
 
 /** The panel's framings (source CSS px, the capture's 1440 × 900 viewport): [focus box] + MEDIUM zoom. */
 const F = {
@@ -141,7 +139,7 @@ const HERO = {
     { id: 'pick', bar: 5.5, module: 'demo', // the picker: the topics, the card, Use as reference, the chip in the box
       declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from, out: k.snap(WR.use + 0.2) }],
         shots: [
-          { at: k.from, size: 'medium', ...F.dialogFoot, drift: 0.004, move: { to: F.rail, at: WR.addRef + 0.65, dur: 0.9 } },
+          { at: k.from, size: 'medium', ...F.dialogFoot, drift: 0.004, move: { to: F.rail, at: WR.addRef + 0.4, dur: 0.8 } },
           { at: WR.part - 0.03, chain: true, size: 'medium', ...F.rail, drift: 0.004, move: { to: F.card, at: WR.topic + 0.4, dur: 1.0 } },
           { at: WR.topic + 1.4, chain: true, size: 'medium', ...F.card, drift: 0.004, move: { to: F.cardFoot, at: WR.card + 0.9, dur: 0.8 } },
           { at: k.snap(WR.use + 0.2), size: 'close', zoom: 2.4, focus: [1045, 690, 385, 145], drift: 0.012 }, // the chip in the box, the Send button
@@ -150,11 +148,11 @@ const HERO = {
     { id: 'plan', bar: 9.5, module: 'demo', // v3: Send; the chat reads the request and shows its plan card (Write 1 new MC · Go · about N); Go
       declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'medium', zoom: 1.2, focus: [160, 230, 1280, 620], drift: 0.004, move: { to: F.plan, at: WR.readLands + 0.1, dur: 0.9 } }],
-        ui: [WR.send, WR.readLands, WR.go] }) },
+        ui: [WR.send, WR.readLands] }) }, // Go (22.53 s) falls just after the bar: the next act's
     { id: 'send', bar: 12, module: 'demo', // after Go: the Studio's steps (it reads the question, picks the key point, writes, checks)
       declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from }],
         shots: [{ at: k.from, size: 'medium', ...F.plan, drift: 0.004, move: { to: F.steps, at: WR.go + 0.5, dur: 1.0 } }],
-        ui: [WR.go, WR.call1Lands, WR.call2Lands, WR.call3Lands] }) },
+        ui: [WR.go, WR.call1Lands, WR.call2Lands] }) },
     { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft lands on the page (the cut hides the app's own change)
       declare: (k) => demo(k, { clip: 'v3-write', heads: [{ key: 'head', at: k.from, out: r6(k.from + 2.4) }, { key: 'head2', at: r6(k.from + 2.6) }],
         shots: [{ at: k.from, size: 'medium', ...GHOST, drift: 0.004 }],

@@ -48,7 +48,7 @@ const accept = { sound: 'tick', prio: 7, gain_db: -2 }; // Accept is clicked: a 
 const reply = (degree) => ({ sound: 'plip', prio: 6, degree }); // the answer lands: a soft pitched arrival
 /** The cues of timeline.mjs (v2, the teacher demo). null = silent by design (the music's own bar line marks a cut; the scenes' own pops and chimes sound). */
 export const CUES = {
-  'hook.hit': { reels: { sound: 'hit', prio: 9, variant: 'soft' } }, // frame 0 of the Reels cut: the pain line lands
+  'hook.hit': { reels: { sound: 'hit', prio: 9, variant: 'soft', gain_db: -3 } }, // frame 0 of the Reels cut: the pain line lands (v3: 3 dB softer, it sat on the track's first peak and woke the limiter)
   'job.in': null, // the film starts on the groove
   'draft.lift': { sound: 'bloom', prio: 10, variant: 'lift', dip: { depth: 3, ramp: 0.3 } }, // THE LIFT: a one-bar riser into the bar line, the hit, the pad
   'accept.click': accept, // the hero's act `accept`
@@ -64,7 +64,7 @@ export const CUES = {
 };
 
 export const SOUNDS = {
-  tick: { rel_lu: -19, pick: 'cycle', panX: 0.2 },
+  tick: { rel_lu: -20, pick: 'cycle', panX: 0.2 }, // v3: 1 LU softer (-19 in v2): the v3 takes put Send clicks in quieter bars, where -19 came within 5 dB of the music's peak
   plip: { rel_lu: -12, pick: 'degree' },
   air: { rel_lu: -17 },
   glint: { rel_lu: -12, pick: 'chord' },
@@ -109,9 +109,11 @@ export const RULES = {
   runGap: 0.4,
   doubleGap: 0.15, // s: a click this soon after a click is the second half of a double-click
   // Events that say nothing the music does not: matched on scene + label prefix, or a label part.
-  // `clipsOf: <scene>` drops every click the footage placed in that scene.
+  // `clipsOf: <scene>` drops every click the footage placed in that scene; `cut: 'hero' | 'reels'` limits a rule to one cut.
   drop: [
     { labelHas: 'off frame', why: 'the viewer does not see the click' },
+    // v3: the Reels' change act puts this click on a loud bar 1.3 s before the proposal's plip, and the two woke the limiter
+    { cut: 'reels', scene: 'change', label: 'Send', why: 'Reels: the proposal’s plip, 1.3 s later, marks the change; the Send click on a loud bar woke the limiter' },
   ],
 };
 

@@ -81,7 +81,7 @@ export function select(events, cutId = 'hero') {
       else if (!/^(accent|clip)$/.test(String(e.sfx ?? e.kind)) && e.kind !== 'key') drop(e, `${e.sfx ?? e.kind}: silent in the kit`);
       continue;
     }
-    const rule = RULES.drop.find((r) => (r.clipsOf ? e.source === 'clip' && e.scene === r.clipsOf : r.scene ? r.scene === e.scene && String(e.label ?? '').startsWith(r.label) : String(e.label ?? '').includes(r.labelHas)));
+    const rule = RULES.drop.find((r) => (!r.cut || r.cut === cutId) && (r.clipsOf ? e.source === 'clip' && e.scene === r.clipsOf : r.scene ? r.scene === e.scene && String(e.label ?? '').startsWith(r.label) : String(e.label ?? '').includes(r.labelHas)));
     if (rule) { drop(e, rule.why); continue; }
     if (k.sound === 'tick' && e.source !== 'cue') {
       const inRun = keys.some((t) => t < e.t && e.t - t < RULES.runGap) && keys.some((t) => t > e.t && t - e.t < RULES.runGap);
