@@ -46,7 +46,7 @@ describe('StorageChoices', () => {
     const zh = html(NONE, OFF, undefined, 'zh-HK');
     expect(zh).toContain('只在這部電腦');
     expect(zh).toContain('我自己的雲端資料夾');
-    expect(zh).toContain('加密雲端（我們無法閱讀）');
+    expect(zh).toContain('加密雲端（我們無法查閱）');
   });
 
   it('a folder in use: its pane, and the cloud waits until it is stopped', () => {

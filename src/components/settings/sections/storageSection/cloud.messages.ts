@@ -9,16 +9,16 @@ export const CLOUD_MESSAGES = defineMessages({
   // § 1: the three choices
   whereTitle: { en: 'Where your papers are kept', zh: '試卷儲存位置' },
   choiceDevice: { en: 'This device', zh: '只在這部電腦' },
-  choiceDeviceHint: { en: 'Only on this computer. Free, and only you can read it.', zh: '只存於這部電腦，免費，只有你能閱讀。' },
+  choiceDeviceHint: { en: 'Only on this computer. Free, and only you can read it.', zh: '只存於這部電腦，免費，只有你能查閱。' },
   choiceFolder: { en: 'My own cloud folder', zh: '我自己的雲端資料夾' },
   choiceFolderHint: {
     en: 'A folder in your iCloud Drive, OneDrive, Google Drive or Dropbox. You and that company can read it.',
-    zh: '你的 iCloud Drive、OneDrive、Google Drive 或 Dropbox 內的資料夾。你和該公司都能閱讀。',
+    zh: '你的 iCloud Drive、OneDrive、Google Drive 或 Dropbox 內的資料夾。你和該公司都能查閱。',
   },
-  choiceCloud: { en: "Encrypted cloud (we can't read it)", zh: '加密雲端（我們無法閱讀）' },
+  choiceCloud: { en: "Encrypted cloud (we can't read it)", zh: '加密雲端（我們無法查閱）' },
   choiceCloudHint: {
     en: 'Locked on this computer before it is uploaded to DSEcon Mentor. Only you can read it.',
-    zh: '上載到 DSEcon Mentor 前已在這部電腦上鎖，只有你能閱讀。',
+    zh: '上載到 DSEcon Mentor 前已在這部電腦加密，只有你能查閱。',
   },
   devBadge: { en: 'Preview', zh: '預覽' },
   oneAtATime: {
@@ -34,7 +34,7 @@ export const CLOUD_MESSAGES = defineMessages({
   explainTitle: { en: 'Encrypted cloud', zh: '加密雲端' },
   explainWhat: {
     en: 'Your papers are locked on this computer with a cloud storage password you choose, then a copy is uploaded, so your other computers can have them too.',
-    zh: '你的試卷會先在這部電腦用你設定的雲端儲存密碼上鎖，再上載一份副本，讓你的其他電腦也可使用。',
+    zh: '你的試卷會先在這部電腦用你設定的雲端儲存密碼加密，再上載一份副本，讓你的其他電腦也可使用。',
   },
   explainCant: {
     en: 'Nobody, including DSEcon Mentor support, can reset your cloud storage password or recover the cloud copy.',
@@ -46,7 +46,7 @@ export const CLOUD_MESSAGES = defineMessages({
   },
   explainSchool: {
     en: "On a computer your school manages, the school's IT can read what is on it.",
-    zh: '如這部電腦由學校管理，學校的 IT 人員可以閱讀電腦上的內容。',
+    zh: '如這部電腦由學校管理，學校的 IT 人員可以查閱電腦上的內容。',
   },
   explainContinue: { en: 'Sign in with DSEcon Mentor', zh: '以 DSEcon Mentor 登入' },
   cancel: { en: 'Cancel', zh: '取消' },
@@ -288,7 +288,7 @@ export const CLOUD_MESSAGES = defineMessages({
   },
   keyChangeAll: {
     en: 'Every paper in the cloud is locked again with a new key and uploaded again.',
-    zh: '雲端上的每份試卷都會用新金鑰重新上鎖並重新上載。',
+    zh: '雲端上的每份試卷都會用新金鑰重新加密並重新上載。',
   },
   keyChangePassword: {
     en: 'You choose a new cloud storage password. The old one stops working.',
@@ -309,12 +309,12 @@ export const CLOUD_MESSAGES = defineMessages({
   keyChangeStart: { en: 'Choose a new password', zh: '設定新密碼' },
   relocking: {
     en: (done: number, total: number) => `Re-locking papers: ${done} of ${total}`,
-    zh: (done: number, total: number) => `正在重新上鎖試卷：${done} / ${total}`,
+    zh: (done: number, total: number) => `正在重新加密試卷：${done} / ${total}`,
   },
   relockingStart: { en: 'Starting the key change…', zh: '正在開始更換金鑰…' },
   keyChangeDone: {
     en: 'Done. Your papers in the cloud are locked with a new key.',
-    zh: '完成。雲端上的試卷已用新金鑰上鎖。',
+    zh: '完成。雲端上的試卷已用新金鑰加密。',
   },
   keyChangeDoneCode: {
     en: 'Print your new backup code. The old one no longer works.',
@@ -569,7 +569,7 @@ export const CLOUD_MESSAGES = defineMessages({
   addNotMine: { en: 'Not mine', zh: '不是我的電腦' },
   addWarning: {
     en: 'Only approve a computer that is in front of you. It will be able to read every paper in your Encrypted cloud. DSEcon Mentor never asks for this code.',
-    zh: '只批准你面前的電腦。獲批准的電腦可以閱讀你加密雲端內的所有試卷。DSEcon Mentor 永遠不會向你索取這個號碼。',
+    zh: '只批准你面前的電腦。獲批准的電腦可以查閱你加密雲端內的所有試卷。DSEcon Mentor 永遠不會向你索取這個號碼。',
   },
   addApprovedTitle: { en: 'Approved.', zh: '已批准。' },
   addApprovedBody: { en: 'Now type this code on the new computer:', zh: '現在在新電腦輸入這個號碼：' },
