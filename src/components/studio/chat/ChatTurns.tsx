@@ -35,6 +35,7 @@ export function ChatTurns({
   noteSlot,
   longCard,
   between,
+  threadCard,
 }: {
   chat: Chat;
   runningTurn?: string;
@@ -52,6 +53,11 @@ export function ChatTurns({
   longCard?: (draftId: string) => ReactNode;
   /** What else the timeline holds after `at` of these turns (k-0827 step 3: a question's Draft / Modify), called for 0…turns.length. */
   between?: (at: number) => ReactNode;
+  /**
+   * A kept question or rewrite thread (k-0876 step 1), drawn in its turn's place. Absent = not
+   * shown (the full-screen studio keeps none); its words-only note is for older builds.
+   */
+  threadCard?: (turn: AiTurn) => ReactNode;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
@@ -72,6 +78,8 @@ export function ChatTurns({
               {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
               {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
             </div>
+          ) : turn.thread ? (
+            threadCard?.(turn) ?? null
           ) : (
             <Fragment>
               <AiReply

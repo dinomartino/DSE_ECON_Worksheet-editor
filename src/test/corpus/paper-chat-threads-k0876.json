@@ -1,0 +1,432 @@
+[
+  {
+    "v": 1,
+    "id": "cmxmzhxt21ljj0",
+    "createdAt": "2026-12-14T08:01:46.598Z",
+    "updatedAt": "2026-12-14T08:01:46.613Z",
+    "refs": [],
+    "turns": [
+      {
+        "id": "u0",
+        "role": "user",
+        "text": "Two on elasticity",
+        "refs": []
+      },
+      {
+        "id": "cmxmzhxta2qu2g",
+        "role": "ai",
+        "steps": [],
+        "notes": [
+          {
+            "kind": "reply",
+            "text": "Question 3: changed",
+            "draftNo": 0
+          }
+        ],
+        "draftIds": [],
+        "thread": {
+          "kind": "question",
+          "questionId": "1LkGv1_MLy",
+          "worksheetId": "k0876-paper",
+          "opened": "draft",
+          "turns": [
+            {
+              "id": "t1",
+              "who": "teacher",
+              "text": "demand for rice"
+            },
+            {
+              "id": "t2",
+              "who": "ai",
+              "mode": "draft",
+              "ask": {
+                "message": "demand for rice",
+                "history": []
+              },
+              "status": "done",
+              "baseline": "{\"id\":\"1LkGv1_MLy\",\"type\":\"mcq\",\"blocks\":[{\"kind\":\"paragraph\",\"id\":\"8ZWX_ML5_p\",\"text\":{\"en\":[],\"zh\":[]}}],\"marks\":1,\"options\":[{\"id\":\"Go8Zf-Tj_x\",\"text\":{\"en\":[],\"zh\":[]}},{\"id\":\"hoqO27ghwM\",\"text\":{\"en\":[],\"zh\":[]}},{\"id\":\"0cRF5EbKGx\",\"text\":{\"en\":[],\"zh\":[]}},{\"id\":\"gwmO7vyLiZ\",\"text\":{\"en\":[],\"zh\":[]}}],\"answerIndex\":0}",
+              "question": {
+                "questionId": "1LkGv1_MLy",
+                "mc": true,
+                "where": "Question 3",
+                "paperSides": [
+                  "en"
+                ],
+                "rewrite": null,
+                "printedChars": 0,
+                "figures": 0
+              },
+              "result": {
+                "kind": "proposal",
+                "proposal": {
+                  "kind": "draft",
+                  "questionId": "1LkGv1_MLy",
+                  "draft": {
+                    "kind": "mcq",
+                    "stem": {
+                      "en": "Which of the following will raise the demand for rice?",
+                      "zh": ""
+                    },
+                    "statements": [],
+                    "options": [
+                      {
+                        "en": "A rise in income.",
+                        "zh": ""
+                      },
+                      {
+                        "en": "A fall in the price of rice.",
+                        "zh": ""
+                      },
+                      {
+                        "en": "A rise in the cost of rice.",
+                        "zh": ""
+                      },
+                      {
+                        "en": "A subsidy to farmers.",
+                        "zh": ""
+                      }
+                    ],
+                    "answerIndex": 0,
+                    "explanation": {
+                      "en": "Rice is a normal good.",
+                      "zh": ""
+                    }
+                  },
+                  "summary": {
+                    "en": "Wrote a demand question.",
+                    "zh": "擬寫了需求題。"
+                  }
+                }
+              },
+              "outcome": "accepted"
+            }
+          ],
+          "brief": {
+            "level": "same",
+            "form": "any",
+            "refs": [],
+            "examples": true
+          }
+        }
+      },
+      {
+        "id": "cmxmzhxth3uqec",
+        "role": "ai",
+        "steps": [],
+        "notes": [
+          {
+            "kind": "reply",
+            "text": "Rewrote 2 questions: 1 accepted",
+            "draftNo": 0
+          }
+        ],
+        "draftIds": [],
+        "thread": {
+          "kind": "rewrite",
+          "paper": "k0876-paper",
+          "ids": [
+            "UZPocISOBf",
+            "d-cWS3_cl5"
+          ],
+          "request": {
+            "mode": "reword",
+            "focus": ""
+          },
+          "entries": [
+            {
+              "questionId": "UZPocISOBf",
+              "where": "Question 1",
+              "mc": true,
+              "fields": [
+                {
+                  "key": "stem1",
+                  "kind": "stem",
+                  "label": "Stem",
+                  "path": "q:UZPocISOBf/blocks/b:FARL7FFFtL",
+                  "target": {
+                    "kind": "blockText",
+                    "blockId": "FARL7FFFtL"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Which is a free good?"
+                      }
+                    ],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "A",
+                  "kind": "option",
+                  "label": "A",
+                  "path": "q:UZPocISOBf/option:Vvubwc-yez/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "UZPocISOBf",
+                    "optionId": "Vvubwc-yez"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Air"
+                      }
+                    ],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "B",
+                  "kind": "option",
+                  "label": "B",
+                  "path": "q:UZPocISOBf/option:MwDm6XBIt9/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "UZPocISOBf",
+                    "optionId": "MwDm6XBIt9"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Water"
+                      }
+                    ],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "C",
+                  "kind": "option",
+                  "label": "C",
+                  "path": "q:UZPocISOBf/option:LnhbqwYCYX/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "UZPocISOBf",
+                    "optionId": "LnhbqwYCYX"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Rice"
+                      }
+                    ],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "D",
+                  "kind": "option",
+                  "label": "D",
+                  "path": "q:UZPocISOBf/option:oDBOLNV2-P/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "UZPocISOBf",
+                    "optionId": "oDBOLNV2-P"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Land"
+                      }
+                    ],
+                    "zh": []
+                  }
+                }
+              ],
+              "sides": [
+                "en"
+              ],
+              "result": {
+                "kind": "proposal",
+                "questionId": "UZPocISOBf",
+                "proposal": {
+                  "questionId": "UZPocISOBf",
+                  "changes": [
+                    {
+                      "path": "q:UZPocISOBf/blocks/b:FARL7FFFtL",
+                      "target": {
+                        "kind": "blockText",
+                        "blockId": "FARL7FFFtL"
+                      },
+                      "key": "stem1",
+                      "kind": "stem",
+                      "label": "Stem",
+                      "before": {
+                        "en": [
+                          {
+                            "text": "Which is a free good?"
+                          }
+                        ],
+                        "zh": []
+                      },
+                      "after": {
+                        "en": [
+                          {
+                            "text": "Which of these is a free good?"
+                          }
+                        ],
+                        "zh": []
+                      },
+                      "sides": [
+                        "en"
+                      ]
+                    }
+                  ],
+                  "summary": {
+                    "en": "Reworded.",
+                    "zh": ""
+                  },
+                  "warnings": [],
+                  "termFixes": []
+                }
+              },
+              "status": "accepted"
+            },
+            {
+              "questionId": "d-cWS3_cl5",
+              "where": "Question 2",
+              "mc": true,
+              "fields": [
+                {
+                  "key": "stem1",
+                  "kind": "stem",
+                  "label": "Stem",
+                  "path": "q:d-cWS3_cl5/blocks/b:IQeYrvksim",
+                  "target": {
+                    "kind": "blockText",
+                    "blockId": "IQeYrvksim"
+                  },
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Which is a public good?"
+                      }
+                    ],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "A",
+                  "kind": "option",
+                  "label": "A",
+                  "path": "q:d-cWS3_cl5/option:qrh2kmb6O6/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "d-cWS3_cl5",
+                    "optionId": "qrh2kmb6O6"
+                  },
+                  "text": {
+                    "en": [],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "B",
+                  "kind": "option",
+                  "label": "B",
+                  "path": "q:d-cWS3_cl5/option:TWozcXMWeD/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "d-cWS3_cl5",
+                    "optionId": "TWozcXMWeD"
+                  },
+                  "text": {
+                    "en": [],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "C",
+                  "kind": "option",
+                  "label": "C",
+                  "path": "q:d-cWS3_cl5/option:HIHVDwULnp/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "d-cWS3_cl5",
+                    "optionId": "HIHVDwULnp"
+                  },
+                  "text": {
+                    "en": [],
+                    "zh": []
+                  }
+                },
+                {
+                  "key": "D",
+                  "kind": "option",
+                  "label": "D",
+                  "path": "q:d-cWS3_cl5/option:_u-RP9xfh5/text",
+                  "target": {
+                    "kind": "mcqOption",
+                    "questionId": "d-cWS3_cl5",
+                    "optionId": "_u-RP9xfh5"
+                  },
+                  "text": {
+                    "en": [],
+                    "zh": []
+                  }
+                }
+              ],
+              "sides": [
+                "en"
+              ],
+              "result": {
+                "kind": "proposal",
+                "questionId": "d-cWS3_cl5",
+                "proposal": {
+                  "questionId": "d-cWS3_cl5",
+                  "changes": [
+                    {
+                      "path": "q:d-cWS3_cl5/blocks/b:IQeYrvksim",
+                      "target": {
+                        "kind": "blockText",
+                        "blockId": "IQeYrvksim"
+                      },
+                      "key": "stem1",
+                      "kind": "stem",
+                      "label": "Stem",
+                      "before": {
+                        "en": [
+                          {
+                            "text": "Which is a public good?"
+                          }
+                        ],
+                        "zh": []
+                      },
+                      "after": {
+                        "en": [
+                          {
+                            "text": "Which of these is a public good?"
+                          }
+                        ],
+                        "zh": []
+                      },
+                      "sides": [
+                        "en"
+                      ]
+                    }
+                  ],
+                  "summary": {
+                    "en": "Reworded.",
+                    "zh": ""
+                  },
+                  "warnings": [],
+                  "termFixes": []
+                }
+              },
+              "status": "open"
+            }
+          ]
+        }
+      }
+    ],
+    "drafts": [],
+    "picks": [],
+    "settings": {
+      "count": 1,
+      "level": "same",
+      "language": "en"
+    },
+    "lastText": "",
+    "paper": "k0876-paper"
+  }
+]

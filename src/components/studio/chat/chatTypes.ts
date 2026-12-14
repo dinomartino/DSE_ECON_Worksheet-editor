@@ -7,6 +7,8 @@ import type { SheetDraft } from '@/questionStudio/session';
 import type { Level, SourceQuestion, StudioDraft } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
 import type { KeyPick } from './engine';
+import type { ChatTurn as QuestionThreadTurn, PanelBrief as QuestionThreadBrief } from '@/components/questionChat/chatStore';
+import type { ReviewEntry as RewriteThreadEntry, RewriteRequest as RewriteThreadRequest } from '@/components/rewrite/rewriteStore';
 
 /**
  * The chat studio's data (k-0516). A chat is one conversation: the reference questions, what
@@ -163,7 +165,33 @@ export interface AiTurn {
    * (k-0535) which draft a message means, with a button per draft, all of them, or new ones.
    */
   ask?: RewriteAsk | WhichAsk;
+  /**
+   * A closed Draft / Modify this question or Rewrite selected questions thread, kept in the chat
+   * where it opened (k-0876 step 1), so History reopens it. Such a turn has no steps; its one
+   * `reply` note says in words what happened, which is all a build before k-0876 can show (that
+   * build keeps the turn, this field included, when it saves the chat again).
+   */
+  thread?: SavedThread;
 }
+
+/** A closed question or rewrite thread as the chat keeps it (k-0876 step 1): plain data, nothing to run. */
+export type SavedThread =
+  | {
+      kind: 'question';
+      questionId: string;
+      worksheetId: string;
+      opened: 'draft' | 'modify';
+      turns: QuestionThreadTurn[];
+      brief?: QuestionThreadBrief;
+    }
+  | {
+      kind: 'rewrite';
+      paper: string;
+      ids: string[];
+      request: RewriteThreadRequest;
+      entries?: RewriteThreadEntry[];
+      error?: AiErrorInfo;
+    };
 
 export interface RewriteAsk {
   kind: 'rewrite';
@@ -234,16 +262,38 @@ export interface ChatSummary {
   like?: string;
   drafts: number;
   added: number;
+  /** Questions of the paper a kept thread changed (k-0876): each accepted Draft / Modify or rewrite. */
+  changed: number;
 }
+
+/** What a kept thread was about, in the teacher's own words when it has any, else its note (k-0876). */
+const threadTitle = (turn: AiTurn): string => {
+  const thread = turn.thread;
+  if (!thread) return '';
+  const said = thread.kind === 'question' ? thread.turns.map((t) => (t.who === 'teacher' ? t.text : '')).find((t) => t.trim()) : thread.request.focus;
+  if (said?.trim()) return said.trim();
+  const note = turn.notes.find((n) => n.kind === 'reply');
+  return note?.kind === 'reply' ? note.text : '';
+};
+
+/** How many questions a kept thread changed in the paper. */
+const threadChanged = (turn: AiTurn): number => {
+  const thread = turn.thread;
+  if (!thread) return 0;
+  if (thread.kind === 'question') return thread.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted') ? 1 : 0;
+  return (thread.entries ?? []).filter((e) => e.status === 'accepted').length;
+};
 
 export const summaryOf = (chat: Chat): ChatSummary => {
   const first = chat.turns.find((t): t is UserTurn => t.role === 'user');
+  const threads = chat.turns.filter((t): t is AiTurn => t.role === 'ai' && t.thread !== undefined);
   return {
     id: chat.id,
     updatedAt: chat.updatedAt,
-    title: first?.text ?? '',
+    title: first?.text ?? threads.map(threadTitle).find(Boolean) ?? '',
     like: first?.refs[0] ?? chat.refs.find((r) => r.who === 'you')?.source.label,
     drafts: chat.drafts.length + (chat.longDrafts?.length ?? 0),
     added: chat.drafts.filter((d) => d.state === 'added').length + (chat.longDrafts?.filter((d) => d.state === 'added').length ?? 0),
+    changed: threads.reduce((n, t) => n + threadChanged(t), 0),
   };
 };

@@ -4,7 +4,7 @@ import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type SavedThread, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -52,7 +52,24 @@ function isRef(x: unknown): x is ChatRef {
 function isTurn(x: unknown): x is Turn {
   if (!isObj(x) || !isStr(x.id)) return false;
   if (x.role === 'user') return isStr(x.text) && Array.isArray(x.refs);
-  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds);
+  if (x.role === 'ai') return Array.isArray(x.steps) && Array.isArray(x.notes) && Array.isArray(x.draftIds) && (x.thread === undefined || isThread(x.thread));
+  return false;
+}
+
+/**
+ * A kept question or rewrite thread (k-0876 step 1), enough to show it. A damaged one drops its
+ * own turn only (the rest of the chat opens). Absent on every chat saved before k-0876.
+ */
+function isThread(x: unknown): x is SavedThread {
+  if (!isObj(x)) return false;
+  if (x.kind === 'question') {
+    if (!isStr(x.questionId) || !isStr(x.worksheetId) || (x.opened !== 'draft' && x.opened !== 'modify') || !Array.isArray(x.turns)) return false;
+    return x.turns.every((t) => isObj(t) && isStr(t.id) && ((t.who === 'teacher' && isStr(t.text)) || (t.who === 'ai' && isStr(t.status) && isObj(t.ask))));
+  }
+  if (x.kind === 'rewrite') {
+    if (!isStr(x.paper) || !Array.isArray(x.ids) || !x.ids.every(isStr) || !isObj(x.request) || !isStr(x.request.mode)) return false;
+    return x.entries === undefined || (Array.isArray(x.entries) && x.entries.every((e) => isObj(e) && isStr(e.questionId) && isStr(e.status) && isObj(e.result)));
+  }
   return false;
 }
 

@@ -13,7 +13,7 @@ import { MAX_EXAMPLES, type LongReference, type Refinement, type SourceQuestion,
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
-import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, Step, Turn } from './chatTypes';
+import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, SavedThread, Step, Turn } from './chatTypes';
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
@@ -125,6 +125,12 @@ export interface ChatState {
   retry(turnId: string): Promise<void>;
   /** The error notice closed: the reply keeps its line, the notice is not raised again. */
   dismissError(turnId: string): void;
+  /**
+   * A closed question or rewrite thread kept in chat `chatId` (k-0876 step 1): a turn after that
+   * many of its turns (after any thread already kept there), saved with the chat. `said` is the
+   * words a build before k-0876 shows for it. Nothing when the chat is gone.
+   */
+  keepThread(chatId: string, after: number | undefined, thread: SavedThread, said: string): void;
 }
 
 export interface ChatDeps {
@@ -1013,6 +1019,17 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       stop: () => controller?.abort(),
 
       dismissError: (turnId) => editTurn(active().id, turnId, (t) => ({ ...t, errorSeen: true })),
+
+      keepThread: (chatId, after, thread, said) => {
+        if (!get().chats.some((c) => c.id === chatId)) return;
+        const turn: AiTurn = { id: newId(), role: 'ai', steps: [], notes: [{ kind: 'reply', text: said, draftNo: 0 }], draftIds: [], thread };
+        edit(chatId, (c) => {
+          let at = Math.min(Math.max(after ?? c.turns.length, 0), c.turns.length);
+          // Threads kept at the same place before this one stay first: they closed first.
+          while (at < c.turns.length && c.turns[at].role === 'ai' && (c.turns[at] as AiTurn).thread) at += 1;
+          return { ...c, turns: [...c.turns.slice(0, at), turn, ...c.turns.slice(at)] };
+        });
+      },
 
       retry: async (turnId) => {
         const again = lastAction.get(turnId);

@@ -74,6 +74,12 @@ a version heading is edited afterwards.
   another question on the page shows it as a dashed chip; tap it to work on that one instead. The chip's **✕** takes
   you back to writing new questions in the same chat, and the question's replies stay in the conversation.
   <!-- zh: **在同一個 ✦ 擬題對話中擬寫及修改題目。** 「擬寫這條題目」及「修改這條題目」不再開啟獨立面板，而是開啟 ✦ 擬題分頁的對話，訊息框的第一個標籤就是該題（例如「擬寫第 3 題」），游標已在訊息框內。擬寫的設定（課題重點、程度、MC 形式或 LQ 分數及分題）放在 ⚙ 內，按 **＋ 參考題** 可加入最多三條要仿照的題目。題目有內容後，訊息框上方會有快速按鈕：**換個說法**、**改變考核重點**、**較難**及**較易**。在試卷上選取另一條題目時，它會以虛線標籤顯示，按一下即可改為處理該題。按標籤上的 **✕** 便回到在同一對話中撰寫新題目，該題的回覆仍會留在對話中。 -->
+- **The ✦ Write chat always shows where you are.** At the top of the chat, **History** lists this paper's
+  chats, **New chat** starts a clean one, and **✕** closes the chat (it is kept as it is for next time). A line
+  under them says in words what is happening now: writing, a proposal waiting for you, drafts to look at, or
+  nothing yet, with **Stop** while the AI works. A Modify or Rewrite you finish now stays in the chat where you
+  did it, so History brings it back after you reload. Chats saved by earlier versions open as they were.
+  <!-- zh: **✦ 擬題對話時刻顯示你正在做甚麼。** 對話頂部有 **對話紀錄**（列出這份試卷的對話）、**新對話**（開始一段全新對話）及 **✕**（關閉對話，下次打開時保持原樣）。下面一行會用文字說明現在的情況：正在擬寫、有建議等你決定、有初稿待你查看，或尚未開始；AI 工作時可按 **停止**。完成的修改或改寫會留在進行時的對話中，重新載入後亦可從對話紀錄找回。以前版本儲存的對話照樣打開。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
