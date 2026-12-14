@@ -18,7 +18,7 @@ import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/works
 import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
-import type { ChatDraft } from '../chat/chatTypes';
+import { summaryOf, type AiTurn, type Chat, type ChatDraft } from '../chat/chatTypes';
 import { ChatSaveNotice } from '../chat/ChatSaveNotice';
 import { ChatTurns } from '../chat/ChatTurns';
 import { Composer } from '../chat/Composer';
@@ -34,11 +34,12 @@ import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
 import { LongDraftCard } from './LongDraftCard';
-import { acceptDrafts, setChatKind, usePaperChat } from './paperChat';
+import { acceptDrafts, reopenChat, setChatKind, startNewChat, usePaperChat } from './paperChat';
 import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
+import { nowOf, type Now } from './nowLine';
 import { useWritePanel } from './writePanelState';
-import { chatQuestionNow, nextMode, paneSessionFor, pastFor, useQuestionChat, type ChatSession } from '@/components/questionChat/chatStore';
+import { chatQuestionNow, nextMode, paneSessionFor, pendingTurn, useQuestionChat, type ChatSession } from '@/components/questionChat/chatStore';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { QuestionComposer } from './QuestionComposer';
 import { QuestionThread } from './QuestionThread';
@@ -85,8 +86,6 @@ export function WritePanel() {
   const q = useMessages(QUESTION_CHAT_MESSAGES);
   // The question the chat works on (k-0827 step 3), and the ones it worked on before, in this paper.
   const question = useQuestionChat((s) => paneSessionFor(s.session, worksheet.id));
-  const pastAll = useQuestionChat((s) => s.past);
-  const past = useMemo(() => pastFor(pastAll, worksheet.id), [pastAll, worksheet.id]);
   const selectedId = useWorksheetStore((s) => s.selectedQuestionId);
   // Several questions to rewrite (k-0827 step 4), and the runs before.
   const rewriteState = useRewrite((s) => s.state);
@@ -94,8 +93,6 @@ export function WritePanel() {
   const rewriteRequest = useRewrite((s) => s.request);
   const rewriteAnchor = useRewrite((s) => s.anchor);
   const rewriteStamp = useRewrite((s) => s.stamp);
-  const rewritePastAll = useRewrite((s) => s.past);
-  const rewritePast = useMemo(() => rewritePastAll.filter((r) => r.paper === worksheet.id), [rewritePastAll, worksheet.id]);
 
   // The panel is open: the page draws the drafts; this paper's chat is the one shown.
   useEffect(() => {
@@ -124,7 +121,7 @@ export function WritePanel() {
   const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added');
 
   const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
-  const rewriteTick = rewriteOn ? `${rewriteState.phase}:${rewritePast.length}` : '';
+  const rewriteTick = rewriteOn ? rewriteState.phase : '';
   const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}:${questionTick}:${rewriteTick}` : '';
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
@@ -148,39 +145,77 @@ export function WritePanel() {
   const openDraft = mine.drafts.find(acceptable);
   const suggestions = !running && openDraft ? [c.sugHarder(openDraft.no), c.userAnother(openDraft.no)] : [];
   /**
-   * What sits after `at` of this chat's turns (k-0827): the question chats and rewrite runs that
-   * opened there, in the order they opened; one anchored in another chat (or nowhere) at the end.
+   * What sits after `at` of this chat's turns (k-0827): the open question chat or rewrite run, where
+   * it opened; one anchored in another chat (or nowhere) at the end. Closed ones are turns of the
+   * chat itself since k-0876 (`threadCard`).
    */
   const threadsAt = (at: number, last: boolean) => {
     const here = (anchor: { chatId: string; after: number } | undefined) => (anchor?.chatId === mine.id ? Math.min(anchor.after, mine.turns.length) === at : last);
     const items: Array<{ stamp: number; key: string; node: React.ReactNode }> = [];
-    for (const p of past) if (p.anchor ? p.anchor.chatId === mine.id && here(p.anchor) : last) items.push({ stamp: p.stamp ?? 0, key: p.key, node: <QuestionThread key={p.key} session={p} current={false} /> });
-    for (const r of rewritePast) if (r.anchor ? r.anchor.chatId === mine.id && here(r.anchor) : last) items.push({ stamp: r.stamp, key: r.key, node: <RewriteThread key={r.key} run={{ current: false, ids: r.ids, request: r.request, entries: r.entries, error: r.error }} /> });
     if (question && here(question.anchor)) items.push({ stamp: question.stamp ?? Number.MAX_SAFE_INTEGER, key: 'question', node: <QuestionThread key="question" session={question} current /> });
     if (rewriteOn && rewriteState.phase !== 'idle' && here(rewriteAnchor))
       items.push({ stamp: rewriteStamp, key: 'rewrite', node: <RewriteThread key="rewrite" run={{ current: true, ids: rewriteState.ids, state: rewriteState, request: rewriteRequest }} /> });
     if (items.length === 0) return null;
     return <>{items.sort((a, b) => a.stamp - b.stamp).map((item) => item.node)}</>;
   };
-  const threads = past.length > 0 || question !== null || rewritePast.length > 0 || rewriteOn;
+  const threads = question !== null || rewriteOn;
+  const now = nowOf(
+    {
+      ...(rewriteOn && rewriteState.phase !== 'idle'
+        ? { rewrite: { phase: rewriteState.phase, count: rewriteState.ids.length, waiting: rewriteState.phase === 'review' ? rewriteState.entries.filter((e) => e.status === 'open').length : 0 } }
+        : {}),
+      ...(question
+        ? {
+            question: {
+              where: chatQuestionNow(question.questionId)?.where ?? '',
+              mode: nextMode(question, chatQuestionNow(question.questionId)),
+              working: question.turns.some((t) => t.who === 'ai' && t.status === 'working'),
+              waiting: pendingTurn(question) !== undefined,
+            },
+          }
+        : {}),
+      ...(runningHere ? { writing: { long: kind === 'lq' } } : {}),
+      drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length,
+      used: mine.turns.length > 0,
+    },
+    m,
+  );
+  const busy = running || now.tone === 'run';
+  // Nothing New chat would file: no turns or references, and nothing said in what is open.
+  const blank = mine.turns.length === 0 && mine.refs.length === 0 && (mine.longRefs ?? []).length === 0 && (question?.turns.length ?? 0) === 0 && !(rewriteOn && rewriteState.phase !== 'idle' && rewriteState.phase !== 'ask');
+  const pastList = pastChatsOf(chats, worksheet.id).filter((c) => c.id !== mine.id);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-write-panel>
       <ChatSaveNotice store={usePaperChat} />
-      <WhereBar
+      <ChatHeader
         worksheet={worksheet}
-        doing={rewriteOn && rewriteState.phase !== 'idle' ? m.whereRewriting(rewriteState.ids.length) : question ? (nextMode(question, chatQuestionNow(question.questionId)) === 'draft' ? m.whereDrafting : m.whereModifying)(chatQuestionNow(question.questionId)?.where ?? '') : undefined}
-        onNewChat={mine.turns.length > 0 && !running ? () => store.newChat() : undefined}
-        past={pastChatsOf(chats, worksheet.id).length > 0 ? { open: pastOpen, disabled: running, onToggle: () => setPastOpen((v) => !v) } : undefined}
+        chat={mine}
+        history={{ open: pastOpen && !busy, disabled: busy, onToggle: () => setPastOpen((v) => !v) }}
+        onNewChat={
+          busy || blank
+            ? undefined
+            : () => {
+                startNewChat();
+                setPastOpen(false);
+              }
+        }
+        onClose={() => useWritePanel.getState().requestClose()}
       />
-      {pastOpen && !running && pastChatsOf(chats, worksheet.id).length > 0 && (
+      <NowLine now={now} onStop={() => (now.stop === 'rewrite' ? useRewrite.getState().stop() : now.stop === 'question' ? useQuestionChat.getState().stop() : store.stop())} />
+      {pastOpen && !busy && pastList.length === 0 && (
+        <p className="shrink-0 border-b border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted" data-history-none>
+          {m.historyNone}
+        </p>
+      )}
+      {pastOpen && !busy && pastList.length > 0 && (
         <PastChatsList
           chats={chats}
           paper={worksheet.id}
           activeId={mine.id}
           total={chats.filter((each) => each.turns.length > 0).length}
           onOpen={(id) => {
-            store.openChat(id);
+            reopenChat(id);
             setPastOpen(false);
           }}
           onDelete={(id) => {
@@ -230,6 +265,7 @@ export function WritePanel() {
                 return draft ? <LongDraftCard draft={draft} number={numberOf(id, draft.state === 'added')} worksheet={worksheet} language={mine.settings.language} busy={running} readOnly={readOnly} onJump={jumpTo} /> : null;
               }}
               between={threads ? (at) => threadsAt(at, at === mine.turns.length) : undefined}
+              threadCard={keptThread}
             />
             <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
           </>
@@ -323,33 +359,72 @@ function useWhere(worksheet: Worksheet): string {
   return anchor ? m.whereAfter(anchor) : section ? m.whereIn(section) : m.whereEnd;
 }
 
-/** "Writing for Mock 2026 · Paper 1 · after Q14": where Accept puts a draft; "· drafting Question 3" while a question is the target. */
-function WhereBar({ worksheet, doing, onNewChat, past }: { worksheet: Worksheet; doing?: string; onNewChat?: () => void; past?: { open: boolean; disabled: boolean; onToggle: () => void } }) {
+/** A kept question or rewrite thread (k-0876 step 1), as it was when it closed: nothing in it runs again. */
+function keptThread(turn: AiTurn): React.ReactNode {
+  const thread = turn.thread;
+  if (!thread) return null;
+  if (thread.kind === 'question') return <QuestionThread key={turn.id} session={thread} current={false} />;
+  return <RewriteThread key={turn.id} run={{ current: false, ids: thread.ids, request: thread.request, entries: thread.entries, error: thread.error }} />;
+}
+
+/**
+ * The chat's header (k-0876 step 1, DESIGN.md § 2): its title and the paper, 🕘 History, ＋ New
+ * chat (greyed while a reply runs or the chat is still blank) and ✕ Close, which puts the panel
+ * away and keeps the chat as it is. `data-write-where` names the bar for the browser checks, as
+ * the where bar it replaced did.
+ */
+function ChatHeader({
+  worksheet,
+  chat,
+  history,
+  onNewChat,
+  onClose,
+}: {
+  worksheet: Worksheet;
+  chat: Chat;
+  history: { open: boolean; disabled: boolean; onToggle: () => void };
+  onNewChat?: () => void;
+  onClose: () => void;
+}) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
-  const anchor = useWhere(worksheet);
-  const where = doing ?? anchor;
+  const s = summaryOf(chat);
+  const title = s.title || (s.like ? c.likeTitle(s.like) : m.newChat);
   const name = documentName(worksheet) ?? c.untitled;
+  const button =
+    'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50';
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-2 text-[12px]" title={m.whereHint} data-write-where>
-      <span className="min-w-0 flex-1 truncate text-ink-muted">
-        {m.writingFor} <span className="font-semibold text-ink">{name}</span> · <span className="font-medium text-ink">{where}</span>
+    <div className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-1 text-[12px]" data-write-where data-chat-header>
+      <span className="min-w-0 flex-1 truncate pl-1" title={`${title} · ${name}`} data-chat-title>
+        <span className="font-semibold text-ink">{title}</span>
+        <span className="text-ink-muted"> · {name}</span>
       </span>
-      {past && (
-        <button
-          type="button"
-          onClick={past.onToggle}
-          disabled={past.disabled}
-          aria-expanded={past.open && !past.disabled}
-          className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-md px-2 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-          data-write-past-chats
-        >
-          {m.pastChats} {past.open && !past.disabled ? '▴' : '▾'}
-        </button>
-      )}
-      {onNewChat && (
-        <button type="button" onClick={onNewChat} className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-md px-2 text-[12px] text-ink-muted hover:bg-surface-hover hover:text-ink" data-write-new-chat>
-          ＋ {m.newChat}
+      <button type="button" onClick={history.onToggle} disabled={history.disabled} aria-expanded={history.open} title={m.historyTitle} className={button} data-write-past-chats>
+        {m.history} {history.open ? '▴' : '▾'}
+      </button>
+      <button type="button" onClick={onNewChat} disabled={!onNewChat} title={m.newChatTitle} className={button} data-write-new-chat>
+        ＋ {m.newChat}
+      </button>
+      <button type="button" onClick={onClose} title={m.closeTitle} aria-label={m.close} className={`${button} w-11 justify-center px-0`} data-write-close>
+        ✕
+      </button>
+    </div>
+  );
+}
+
+/** "Now: drafting Question 3", in plain words (k-0876 step 1), with Stop while something runs. */
+function NowLine({ now, onStop }: { now: Now; onStop: () => void }) {
+  const m = useMessages(WRITE_PANEL_MESSAGES);
+  const dot = now.tone === 'run' ? 'bg-accent shadow-[0_0_0_3px_var(--color-accent-soft)]' : now.tone === 'wait' ? 'bg-warn-ink' : now.tone === 'done' ? 'bg-ok' : 'bg-ink-subtle';
+  return (
+    <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-1 text-[12px] text-ink-muted" role="status" data-chat-now={now.tone}>
+      <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+      <span className="min-w-0 flex-1 truncate" title={now.text}>
+        <span className="font-semibold text-ink">{m.nowLabel}:</span> {now.text}
+      </span>
+      {now.stop && (
+        <button type="button" onClick={onStop} className="inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-md border border-line-strong bg-surface px-2 text-[12px] text-ink hover:bg-surface-hover pointer-coarse:min-h-11" data-chat-now-stop>
+          {m.nowStop}
         </button>
       )}
     </div>

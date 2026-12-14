@@ -54,6 +54,7 @@ export function PastChatsList({
               </span>
               <span className="block truncate text-[11.5px] text-ink-muted">
                 {new Date(s.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {c.chatMeta(s.drafts, s.added)}
+                {s.changed > 0 && ` · ${m.changedMeta(s.changed)}`}
               </span>
             </button>
             {asking === chat.id ? (

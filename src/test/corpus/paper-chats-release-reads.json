@@ -1,0 +1,23 @@
+{
+ "note": "Written by scripts/paper-chats-release.test.ts inside each release tag’s own checkout (k-0876). Never edit by hand.",
+ "releases": [
+  {
+   "tag": "v1.0.0-beta.1",
+   "opens": true,
+   "turns": [
+    "u0",
+    "cmxmzhxta2qu2g",
+    "cmxmzhxth3uqec"
+   ],
+   "threadsKept": [
+    true,
+    true
+   ],
+   "shows": [
+    "Two on elasticity",
+    "Question 3: changed",
+    "Rewrote 2 questions: 1 accepted"
+   ]
+  }
+ ]
+}

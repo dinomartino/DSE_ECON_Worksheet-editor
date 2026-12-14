@@ -9,7 +9,10 @@ import type { StudioEnv } from '@/questionStudio/session';
 import type { Refinement, StudioDraft, StudioOutcome, StudioRequest } from '@/questionStudio/types';
 import { CHATS_KEY, localChatStorage, readChat } from './chatStorage';
 import { createChatStore } from './chatStore';
-import type { AiTurn, Chat } from './chatTypes';
+import { summaryOf, type AiTurn, type Chat, type SavedThread } from './chatTypes';
+import betaChats from '@/test/corpus/paper-chats-v1.0.0-beta.1.json';
+import releaseReads from '@/test/corpus/paper-chats-release-reads.json';
+import threadSample from '@/test/corpus/paper-chat-threads-k0876.json';
 import type { PickInput, StudioEngine, WriteHooks } from './engine';
 import { computerPick } from './engine';
 import { localPick } from './localPick';
@@ -324,6 +327,80 @@ describe('paper chats: the editor ✦ Write panel (k-0516 B)', () => {
     expect(store.data.has('econgen.paperChats.v1')).toBe(true);
     expect(store.data.has(CHATS_KEY)).toBe(false);
     expect(localChatStorage(store, 'econgen.paperChats.v1').load()[0].paper).toBe('p');
+  });
+});
+
+describe('kept question and rewrite threads (k-0876 step 1)', () => {
+  const question = (id: string, text: string): SavedThread => ({ kind: 'question', questionId: id, worksheetId: 'paper-1', opened: 'modify', turns: [{ id: `${id}t`, who: 'teacher', text }] });
+  const rewrite: SavedThread = { kind: 'rewrite', paper: 'paper-1', ids: ['q1', 'q2'], request: { mode: 'reword', focus: '' } };
+
+  it('keepThread puts a thread after that many turns, after threads already kept there, and saves it', async () => {
+    const { useChat, chat, store } = setup();
+    useChat.getState().openPaper('paper-1');
+    await useChat.getState().send('Write 3 MC questions on price elasticity of demand');
+    const id = chat().id;
+    useChat.getState().keepThread(id, 0, question('a', 'first'), 'Question 1: changed');
+    useChat.getState().keepThread(id, 0, rewrite, 'Rewrote 2 questions: 0 accepted');
+    useChat.getState().keepThread(id, undefined, question('b', 'last'), 'Question 2: nothing changed');
+    const turns = chat().turns;
+    expect(turns.map((t) => (t.role === 'ai' && t.thread ? t.thread.kind : t.role))).toEqual(['question', 'rewrite', 'user', 'ai', 'question']);
+    expect((turns[4] as AiTurn).notes).toEqual([{ kind: 'reply', text: 'Question 2: nothing changed', draftNo: 0 }]);
+    // A thread for a chat that is gone is dropped.
+    useChat.getState().keepThread('nope', 0, rewrite, '');
+    expect(useChat.getState().chats.some((c) => c.turns.length > 5)).toBe(false);
+    const saved = (JSON.parse(store.data.get(CHATS_KEY) ?? '[]') as unknown[]).map(readChat).find((c) => c?.id === id)!;
+    expect(saved.turns).toEqual(turns);
+  });
+
+  it('readChat drops only the turn of a damaged thread, never the chat', () => {
+    const base = { v: 1, id: 'x', createdAt: 'a', updatedAt: 'a', refs: [], drafts: [], settings: {} };
+    const ai = (thread: unknown, id: string) => ({ id, role: 'ai', steps: [], notes: [], draftIds: [], thread });
+    const chat = readChat({
+      ...base,
+      turns: [
+        { id: 'u', role: 'user', text: 'hi', refs: [] },
+        ai(question('a', 'ok'), 'good'),
+        ai({ kind: 'question', questionId: 'a' }, 'no-turns'),
+        ai({ kind: 'rewrite', paper: 'p', ids: [3], request: { mode: 'reword' } }, 'bad-ids'),
+        ai({ kind: 'later', anything: true }, 'unknown-kind'),
+        ai(rewrite, 'good-rewrite'),
+      ],
+    })!;
+    expect(chat.turns.map((t) => t.id)).toEqual(['u', 'good', 'good-rewrite']);
+  });
+});
+
+describe('chats saved by a published build (k-0876 step 1)', () => {
+  it('every chat v1.0.0-beta.1 saved opens: its drafts, its long question, its question back', () => {
+    // Written by v1.0.0-beta.1's own code (scripts/paper-chats-release.test.ts); frozen.
+    const chats = (betaChats as unknown[]).map(readChat);
+    expect(chats.every((c) => c !== undefined)).toBe(true);
+    const mc = chats.find((c) => c?.paper === 'release-paper-mc')!;
+    const lq = chats.find((c) => c?.paper === 'release-paper-lq')!;
+    expect(mc.turns).toHaveLength(8);
+    expect(mc.drafts.map((d) => [d.state, d.older.length])).toEqual([['added', 0], ['open', 0], ['open', 2]]);
+    expect(mc.turns.some((t) => t.role === 'ai' && t.ask?.kind === 'which')).toBe(true);
+    expect(lq.longDrafts).toHaveLength(1);
+    expect(summaryOf(mc)).toMatchObject({ title: 'Write 3 MC questions on price elasticity of demand', drafts: 3, added: 1, changed: 0 });
+    // Nothing of an old chat is a kept thread.
+    expect(chats.flatMap((c) => c!.turns).some((t) => t.role === 'ai' && t.thread)).toBe(false);
+  });
+
+  it('v1.0.0-beta.1 opens a chat with kept threads, keeps each thread untouched for its next save, and shows their words', () => {
+    expect(releaseReads.releases.map((r) => r.tag)).toEqual(['v1.0.0-beta.1']);
+    const sample = (threadSample as unknown[]).map(readChat)[0]!;
+    for (const release of releaseReads.releases) {
+      expect(release, release.tag).toMatchObject({ opens: true, turns: sample.turns.map((t) => t.id), threadsKept: [true, true] });
+      expect(release.shows, release.tag).toEqual(['Two on elasticity', 'Question 3: changed', 'Rewrote 2 questions: 1 accepted']);
+    }
+  });
+
+  it('this build reads the kept threads as saved', () => {
+    const raw = (threadSample as Array<{ turns: unknown[] }>)[0];
+    const chat = readChat(raw)!;
+    expect(chat.turns).toEqual(raw.turns);
+    expect(chat.turns.map((t) => (t.role === 'ai' ? t.thread?.kind : 'user'))).toEqual(['user', 'question', 'rewrite']);
+    expect(summaryOf(chat)).toMatchObject({ title: 'Two on elasticity', changed: 2 });
   });
 });
 

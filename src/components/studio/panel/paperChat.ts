@@ -6,16 +6,19 @@ import { liveEnv, useTrialLog } from '@/questionStudio/live';
 import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
-import { setSessionAnchor, useQuestionChat } from '@/components/questionChat/chatStore';
-import { useRewrite } from '@/components/rewrite/rewriteStore';
+import { chatQuestionNow, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
+import { resolveMessages } from '@/i18n/catalogue';
+import { uiLanguage } from '@/i18n/language';
+import { useRewrite, type PastRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
-import type { Chat } from '../chat/chatTypes';
+import type { Chat, SavedThread } from '../chat/chatTypes';
 import { liveEngine } from '../chat/engine';
 import { longAcceptable } from '../chat/longChat';
 import { liveLongEngine } from '../chat/longEngine';
 import { acceptable } from './ghosts';
+import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
 
 export { acceptable, useWritePanel };
@@ -47,6 +50,57 @@ setSessionAnchor((worksheetId) => {
   const s = usePaperChat.getState();
   const chat = s.chats.find((c) => c.id === s.activeId);
   return chat && chat.paper === worksheetId ? { chatId: chat.id, after: chat.turns.length } : undefined;
+});
+
+/** The paper's chat a thread with no anchor belongs to: the open one if it is that paper's, else its newest. */
+function chatFor(worksheetId: string): string | undefined {
+  const s = usePaperChat.getState();
+  const open = s.chats.find((c) => c.id === s.activeId);
+  if (open?.paper === worksheetId) return open.id;
+  return s.chats.filter((c) => c.paper === worksheetId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.id;
+}
+
+const threadWords = () => resolveMessages(WRITE_PANEL_MESSAGES, uiLanguage());
+
+/** A closed question chat, kept where it opened (k-0876 step 1). */
+export function keepQuestionThread(p: PastSession): void {
+  const chatId = p.anchor?.chatId ?? chatFor(p.worksheetId);
+  if (!chatId) return;
+  const { key: _key, anchor, stamp: _stamp, ...rest } = p;
+  void _key;
+  void _stamp;
+  const thread: SavedThread = { kind: 'question', ...rest };
+  const where = [...p.turns].reverse().find((t): t is Extract<typeof t, { who: 'ai' }> => t.who === 'ai' && t.question !== undefined)?.question?.where ?? chatQuestionNow(p.questionId)?.where ?? '';
+  const accepted = p.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted');
+  usePaperChat.getState().keepThread(chatId, anchor?.chatId === chatId ? anchor.after : undefined, thread, threadWords().threadQuestion(where, accepted));
+}
+
+/** A rewrite run that was replaced or closed, kept where it opened (k-0876 step 1). */
+export function keepRewriteThread(r: PastRewrite): void {
+  const chatId = r.anchor?.chatId ?? chatFor(r.paper);
+  if (!chatId) return;
+  // An entry's Undo only works in the session that made it: the kept one is history.
+  const entries = r.entries?.map(({ undo: _undo, busy: _busy, ...entry }) => (void _undo, void _busy, entry));
+  const thread: SavedThread = { kind: 'rewrite', paper: r.paper, ids: r.ids, request: r.request, ...(entries ? { entries } : {}), ...(r.error ? { error: r.error } : {}) };
+  const accepted = (r.entries ?? []).filter((e) => e.status === 'accepted').length;
+  usePaperChat.getState().keepThread(chatId, r.anchor?.chatId === chatId ? r.anchor.after : undefined, thread, threadWords().threadRewrite(r.ids.length, accepted));
+}
+
+// Every thread the question and rewrite stores close goes into the chat it opened in, once.
+const kept = new Set<string>();
+useQuestionChat.subscribe((s, prev) => {
+  if (s.past === prev.past) return;
+  for (const p of s.past) if (!prev.past.includes(p) && !kept.has(`q:${p.key}`)) {
+    kept.add(`q:${p.key}`);
+    keepQuestionThread(p);
+  }
+});
+useRewrite.subscribe((s, prev) => {
+  if (s.past === prev.past) return;
+  for (const r of s.past) if (!prev.past.includes(r) && !kept.has(`r:${r.key}`)) {
+    kept.add(`r:${r.key}`);
+    keepRewriteThread(r);
+  }
 });
 
 
@@ -118,10 +172,27 @@ export function setChatKind(kind: 'mc' | 'lq'): void {
  * ＋ New (its turns stay in the timeline).
  */
 export function openLongChat(): void {
-  if (useQuestionChat.getState().session) useQuestionChat.getState().close();
-  if (useRewrite.getState().state.phase !== 'idle') useRewrite.getState().close();
+  closeTargets();
   const paper = useWorksheetStore.getState().worksheet.id;
   usePaperChat.getState().openPaper(paper);
   setChatKind('lq');
   useWritePanel.getState().requestOpen();
+}
+
+/** An open question chat or rewrite run is closed: it goes into the chat's timeline where it opened (k-0876). */
+export function closeTargets(): void {
+  if (useQuestionChat.getState().session) useQuestionChat.getState().close();
+  if (useRewrite.getState().state.phase !== 'idle') useRewrite.getState().close();
+}
+
+/** ＋ New chat (k-0876 step 1): what is open goes into this chat first, then a blank chat for the paper. */
+export function startNewChat(): void {
+  closeTargets();
+  usePaperChat.getState().newChat();
+}
+
+/** A chat from History made the open one again (k-0876 step 1), after what is open now is kept in this one. */
+export function reopenChat(id: string): void {
+  closeTargets();
+  usePaperChat.getState().openChat(id);
 }
