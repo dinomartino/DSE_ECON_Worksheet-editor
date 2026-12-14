@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
  *
  *   node scripts/drq-panel-verify.mjs [--url=http://localhost:3000] [--out=/tmp/drq-panel-verify] [--theme=dark]
  *
- * For English at MacBook width (1440) and 中文 at iPad width (820):
+ * For English at MacBook width (1440) and 中文 at a narrow desktop window (1024×700):
  * 1. A new worksheet, Question → Structured, then the panel's "Start a DRQ": the page
  *    shows Sources A–D and parts (a)–(e); the panel shows four source cards and five parts.
  * 2. Clicking Source B's caption on the page: the "where am I" line names Source B, and
@@ -142,9 +142,9 @@ async function checkField(page, where) {
 
 const browser = await chromium.launch({ channel: 'chrome' });
 
-for (const [ui, width] of [['en', 1440], ['zh', 820]]) {
+for (const [ui, width] of [['en', 1440], ['zh', 1024]]) {
   const w = WORDS[ui];
-  const context = await browser.newContext({ viewport: { width, height: ui === 'zh' ? 1180 : 950 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width, height: ui === 'zh' ? 700 : 950 }, deviceScaleFactor: 2 });
   await context.addInitScript(
     ([ui, version, theme]) => {
       window.localStorage.setItem('econ-worksheet-last-seen-version', version);
@@ -249,9 +249,9 @@ for (const [ui, width] of [['en', 1440], ['zh', 820]]) {
   await checkField(page, `${ui} ${width}, part (a)'s line`);
 
   // 6. A cell of Source A's table on the page → its table box in the panel is marked.
-  // The format toolbar from step 5 can sit over the cell at iPad width: away with it first.
+  // The format toolbar from step 5 can sit over the cell at a narrow window: away with it first.
   await page.keyboard.press('Escape');
-  // At iPad width the page fits at under 20%, too small to hit a cell: zoom in first.
+  // At a narrow window the page may fit at under 20%, too small to hit a cell: zoom in first.
   const zoomIn = page.getByRole('button', { name: ui === 'en' ? 'Zoom in' : '放大', exact: true });
   for (let i = 0; i < 24 && (await zoomIn.isEnabled()) && (await page.locator('#print-root td').first().boundingBox()).height < 22; i += 1) {
     await zoomIn.click();

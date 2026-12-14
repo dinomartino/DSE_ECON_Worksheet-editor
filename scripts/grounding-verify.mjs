@@ -21,14 +21,13 @@ import { chromium } from 'playwright-core';
  * `desktop_only`), never in Settings; starts on, on a fresh device and on one with a notes setting
  * saved without a value; when the teacher turns it off the same Draft sends no `grounding` and
  * shows no line, Draft an LQ shows it off too, and it is still off after a reload. It sits on
- * the button's row with ≥ 8 px to spare, 44 px tall on touch, and on the iPhone both stay in
- * view with the keyboard up (the page ~336 px shorter).
+ * the button's row with ≥ 8 px to spare.
  *
  * The real gate (SUPER_ADMIN, the desktop app's Origin) is Mentor's; this checks only that the
- * editor follows `/ai/credits`. Mac (1440) in English and 中文, iPad (1024), Split View (678) and
- * iPhone (390), touch. Shots to --out.
+ * editor follows `/ai/credits`. Mac (1440×900) in English and 中文, a Windows laptop (1366×768), a big
+ * desktop (1920×1080) and a narrow desktop window (1024×700, English and 中文). Shots to --out.
  *
- *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0812/shots] [--port=3806] [--only=mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh]
+ *   node scripts/grounding-verify.mjs [--out=/home/workspace/Outbox/k-0812/shots] [--port=3806] [--only=mac,zh,laptop,big,narrow,narrow-zh]
  */
 
 const args = process.argv.slice(2);
@@ -36,7 +35,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/k-0812/shots');
 const PORT = opt('port', '3806');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,ipad-1180,ipad-820,split,iphone,iphone-zh').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,big,narrow,narrow-zh').split(',');
 mkdirSync(OUT, { recursive: true });
 
 const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -133,14 +132,12 @@ await ensureServer(URL_BASE, PORT);
 const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
-  'ipad-1180': { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
-  'ipad-820': { viewport: { width: 820, height: 1180 }, touch: true, lang: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en' },
-  'iphone-zh': { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'zh' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  big: { viewport: { width: 1920, height: 1080 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
+  'narrow-zh': { viewport: { width: 1024, height: 700 }, lang: 'zh' },
 };
 const WORDS = {
   en: { draft: 'Draft this question…', grounded: 'Grounded in your notes (3)', on: 'Your teaching notes on DSEcon Mentor guide', desk: 'works in the desktop app only', toggle: 'Use my notes', send: 'Draft' },
@@ -149,7 +146,7 @@ const WORDS = {
 
 async function open(device, grounding, notesSeed = null) {
   const doc = paper();
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, index, key, body, ui, token, notesSeed]) => {
@@ -210,32 +207,17 @@ async function open(device, grounding, notesSeed = null) {
   return { context, page, errors, relay };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 async function openDraft(page, device) {
-  const narrow = device.viewport.width < 800;
-  if (narrow) {
-    // A narrow window folds the sidebar to a strip (k-0824): open it, then pick from the Content list.
-    const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
-    if (await strip.isVisible().catch(() => false)) {
-      await press(strip, true);
-      await page.waitForTimeout(400);
-    }
-    await press(page.locator('[data-sidebar-tab="content"]').first(), true);
-    await page.waitForTimeout(400);
-    await press(page.locator('aside').getByText(/^Untitled question|^未命名題目/).filter({ visible: true }).first(), true);
-    await page.waitForTimeout(400);
-    const edit = page.locator('[data-sidebar-tab="edit"]').first();
-    if ((await edit.getAttribute('aria-selected')) !== 'true') await press(edit, true);
-  } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch);
+  await press(page.locator('#print-root [data-question-id="eq"]').first());
   await page.waitForTimeout(700);
-  await press(page.locator(narrow ? 'aside [data-question-ai="eq"]' : '#print-root [data-question-ai="eq"]').first(), device.touch);
+  await press(page.locator('#print-root [data-question-ai="eq"]').first());
   await page.waitForTimeout(700);
-  await press(page.locator('[data-verb="write.chat"]'), device.touch);
+  await press(page.locator('[data-verb="write.chat"]'));
   // The ✦ Write chat with the question as its target (k-0827 step 3: no pane of its own).
   const pane = page.locator('aside [data-write-panel]:has([data-question-draft="eq"])');
   await pane.waitFor();
@@ -271,36 +253,20 @@ async function run(name, grounding, flip = false, seed = null) {
     const box = await toggle.boundingBox();
     const sendBox = await send.boundingBox();
     check(`${L} beside ${w.send}, on its row, not crowding it (≥ 8 px)`, besideOk(box, sendBox), `${fmt(box)} | ${fmt(sendBox)}`);
-    if (device.touch) check(`${L} touch target ≥ 44 px`, (box?.height ?? 0) >= 44, String(box?.height));
     const paneBox = await pane.boundingBox();
-    if (!device.mobile) check(`${L} the switch fits in the pane`, box !== null && paneBox !== null && box.x >= paneBox.x && box.x + box.width <= paneBox.x + paneBox.width + 1, `${fmt(box)} in ${fmt(paneBox)}`);
+    check(`${L} the switch fits in the pane`, box !== null && paneBox !== null && box.x >= paneBox.x && box.x + box.width <= paneBox.x + paneBox.width + 1, `${fmt(box)} in ${fmt(paneBox)}`);
     await send.scrollIntoViewIfNeeded();
     await shot('0-toggle');
-    if (device.mobile) {
-      // The iPhone keyboard up: the box focused and the page ~336 px shorter (what iOS leaves visible).
-      await press(pane.locator('[data-chat-input]'), true);
-      const full = device.viewport;
-      await page.setViewportSize({ width: full.width, height: full.height - 336 });
-      await page.waitForTimeout(600);
-      await send.scrollIntoViewIfNeeded();
-      const kb = await toggle.boundingBox();
-      const kbSend = await send.boundingBox();
-      const inView = (b) => Boolean(b) && b.y >= 0 && b.y + b.height <= full.height - 336 + 1;
-      check(`${L} keyboard up: switch and ${w.send} both in view, side by side`, inView(kb) && inView(kbSend) && besideOk(kb, kbSend), `${fmt(kb)} | ${fmt(kbSend)}`);
-      await shot('0-keyboard');
-      await page.setViewportSize(full);
-      await page.waitForTimeout(400);
-    }
     if (flip) {
-      await press(toggle, device.touch);
+      await press(toggle);
       await page.waitForTimeout(300);
-      check(`${L} tapped: the switch is off`, (await toggle.getAttribute('data-notes-toggle')) === 'off');
+      check(`${L} clicked: the switch is off`, (await toggle.getAttribute('data-notes-toggle')) === 'off');
       await shot('0-toggle-off');
     }
   } else {
     check(`${L} no "${w.toggle}" switch (not offered)`, (await page.locator('[data-notes-toggle]').count()) === 0);
   }
-  await press(send, device.touch);
+  await press(send);
   await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(600);
   check(`${L} one AI call`, relay.generates.length === 1, String(relay.generates.length));
@@ -332,12 +298,7 @@ async function run(name, grounding, flip = false, seed = null) {
 
   // Draft an LQ: the same switch (one stored value) beside its Draft button.
   await page.keyboard.press('Escape').catch(() => {});
-  const narrow = device.viewport.width < 800;
-  if (device.mobile) {
-    await press(page.getByRole('button', { name: /^(Content|內容)/ }).first(), true).catch(() => {});
-    await page.waitForTimeout(400);
-    await press(page.locator('aside').getByText(/Untitled question|未命名題目/).first(), true).catch(() => {});
-  } else await press(page.locator('#print-root [data-question-id="eq"]').first(), device.touch).catch(() => {});
+  await press(page.locator('#print-root [data-question-id="eq"]').first()).catch(() => {});
   await page.waitForTimeout(500);
   // k-0827 step 5: Draft an LQ… is no ✦ AI menu row any more: ⌘K finds it (the page's selection does not matter to it).
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
@@ -349,9 +310,10 @@ async function run(name, grounding, flip = false, seed = null) {
   check(`${L} ⌘K finds Draft an LQ…`, (await lqCommand.count()) === 1);
   await lqCommand.click();
   await page.waitForTimeout(600);
-  if (narrow) {
+  {
+    // A narrow window may fold the sidebar to a strip (k-0824): open it.
     const strip = page.locator('[data-side-panel-place="strip"] > div > button').first();
-    if (await strip.isVisible().catch(() => false)) await press(strip, device.touch);
+    if (await strip.isVisible().catch(() => false)) await press(strip);
   }
   // k-0827: Draft an LQ is the ✦ Write chat with ⚙ on LQ (no dialog): the same switch beside its Send.
   // Since k-0827 step 3 the question's own composer is already there: wait for its chip to give way to ＋ New.
@@ -370,7 +332,6 @@ async function run(name, grounding, flip = false, seed = null) {
       const tb = await lqToggle.boundingBox();
       const send = await composer.locator('[data-chat-send]').boundingBox();
       check(`${L} Draft an LQ: just before Send, not crowding it`, besideOk(tb, send, 4), `${fmt(tb)} | ${fmt(send)}`);
-      if (device.touch) check(`${L} Draft an LQ: touch target ≥ 44 px`, (tb?.height ?? 0) >= 44, String(tb?.height));
       const cb = await composer.boundingBox();
       check(`${L} Draft an LQ: the switch is inside the composer`, Boolean(tb && cb) && tb.x >= cb.x && tb.x + tb.width <= cb.x + cb.width + 1, `${fmt(tb)} in ${fmt(cb)}`);
     } else check(`${L} Draft an LQ: no switch`, (await lqToggle.count()) === 0);

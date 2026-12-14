@@ -11,11 +11,10 @@ import { chromium } from 'playwright-core';
  * the box.
  *
  * For a part's stem, the question's stem, an MC option, a DRQ source's text and a marking
- * point (Teacher view), English at 1440 with a mouse and 中文 at iPad width (1180) with
- * touch:
- *  - mouse: click in, click a word, double-click a word, drag-select released past the
+ * point (Teacher view), English at 1440 and 中文 at a narrow desktop window (1024×700),
+ * both with a mouse:
+ *  - click in, click a word, double-click a word, drag-select released past the
  *    box's edge, Shift+arrows — the bar stays each time; Esc hides it;
- *  - touch: tap in, tap another word — the bar stays; a tap on blank paper hides it;
  *  - a click on blank paper hides it; a click on another box moves it there.
  * A marking point takes no formatting, so it has no bar; there the check is that a second
  * click or a double-click keeps the point open and the page's selection alive.
@@ -79,11 +78,11 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: chrom
 try {
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
-    ['zh-ipad', { width: 1180, height: 820 }, true],
+    ['zh-narrow', { width: 1024, height: 700 }, true],
   ]) {
     const doc = seed();
     const key = `econ-worksheet:${doc.id}`;
-    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: zh });
+    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2 });
     await context.addInitScript(
       ([version, index, k, body, ui]) => {
         if (!localStorage.getItem(k)) {
@@ -145,7 +144,6 @@ try {
       const paper = await page.locator('#print-root .paper').first().boundingBox();
       return { x: paper.x + 30, y: paper.y + paper.height - 60 };
     };
-    const tap = (p) => page.touchscreen.tap(p.x, p.y);
     const click = (p) => page.mouse.click(p.x, p.y);
 
     const targets = [
@@ -156,15 +154,15 @@ try {
     ];
 
     const run = async (name, text, [first, middle, last]) => {
-      const go = zh ? tap : click;
-      const verb = zh ? 'tap' : 'click';
+      const go = click;
+      const verb = 'click';
       await go(await wordAt(text, first));
       check(`${label}: ${name}: the first ${verb} shows the bar`, await barShown());
       await go(await wordAt(text, middle));
       check(`${label}: ${name}: a second ${verb}, on a word in the same box, keeps it`, await barShown());
       await go(await wordAt(text, last));
       check(`${label}: ${name}: a third keeps it`, await barShown());
-      if (!zh) {
+      {
         const w = await wordAt(text, middle);
         await page.mouse.dblclick(w.x, w.y);
         const word = await selectedWords();
@@ -187,28 +185,25 @@ try {
         const shifted = await selectedWords();
         check(`${label}: ${name}: Shift+arrows select and keep it`, (await barShown()) && shifted.length === 5, `selected "${shifted}"`);
         const subject = await bar.first().textContent({ timeout: 2000 }).catch(() => '');
-        check(`${label}: ${name}: the bar names the selected words`, /selected text/.test(subject ?? ''), subject);
+        check(`${label}: ${name}: the bar names the selected words`, /selected text|已選文字/.test(subject ?? ''), subject);
         await page.keyboard.press('Escape');
         check(`${label}: ${name}: Esc ends editing and hides it`, !(await barShown()));
-      } else {
-        await tap(await blank());
-        check(`${label}: ${name}: a tap on blank paper hides it`, !(await barShown()));
       }
     };
 
     for (const [name, text, words] of targets) await run(name, text, words);
     // A screen with the bar up after a second click inside a box.
     {
-      const go = zh ? tap : click;
+      const go = click;
       await go(await wordAt(TEXT.partStem.en[0].text, 'Explain'));
       await go(await wordAt(TEXT.partStem.en[0].text, 'shortage'));
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/second-click-${label}.png` });
       // Another box: the bar follows.
       await go(await wordAt(TEXT.option.en[0].text, 'whole'));
-      check(`${label}: a ${zh ? 'tap' : 'click'} on another box moves the bar there`, await barShown());
+      check(`${label}: a click on another box moves the bar there`, await barShown());
       await go(await blank());
-      check(`${label}: a ${zh ? 'tap' : 'click'} on blank paper hides it`, !(await barShown()));
+      check(`${label}: a click on blank paper hides it`, !(await barShown()));
     }
 
     // Marking points print in the Teacher view.
@@ -224,7 +219,7 @@ try {
      */
     if (pointShown) {
       const pt = TEXT.point.en[0].text;
-      const go = zh ? tap : click;
+      const go = click;
       const openHere = () =>
         page.evaluate((t) => {
           const a = document.activeElement;
@@ -235,11 +230,11 @@ try {
       const selectedKey = () => page.evaluate(() => document.querySelectorAll('#print-root [contenteditable="true"]').length);
       await go(await wordAt(pt, 'Quantity'));
       await page.waitForTimeout(300);
-      check(`${label}: marking point: the first ${zh ? 'tap' : 'click'} opens it`, (await openHere()) && !(await pageForgot()));
+      check(`${label}: marking point: the first click opens it`, (await openHere()) && !(await pageForgot()));
       await go(await wordAt(pt, 'exceeds'));
       await page.waitForTimeout(300);
-      check(`${label}: marking point: a second ${zh ? 'tap' : 'click'} keeps it open and selected`, (await openHere()) && (await selectedKey()) === 1 && !(await pageForgot()));
-      if (!zh) {
+      check(`${label}: marking point: a second click keeps it open and selected`, (await openHere()) && (await selectedKey()) === 1 && !(await pageForgot()));
+      {
         const w = await wordAt(pt, 'supplied');
         await page.mouse.dblclick(w.x, w.y);
         await page.waitForTimeout(300);

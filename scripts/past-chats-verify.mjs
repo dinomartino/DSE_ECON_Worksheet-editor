@@ -5,9 +5,9 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
 
 /**
  * Past chats in the ✦ Write panel (k-0817): a paper with three saved chats opens on the newest;
- * "Past chats" lists them (newest first, the open one marked), a tap reopens one, the control is
+ * "Past chats" lists them (newest first, the open one marked), a click reopens one, the control is
  * off while a run goes, delete asks first and lands on the paper's newest. Checked on a Mac
- * (EN and 中文), an iPad, iPad Split View and an iPhone: rows and buttons at least 44 px, nothing
+ * (EN and 中文), a small Windows laptop (1366×768) and a narrow desktop window (1024×700): rows and buttons at least 44 px, nothing
  * wider than the window. Also Delete all chats for this paper (confirm, count, blank chat after)
  * and Settings → AI → Delete all chat history on this computer (both saved lists and the
  * picture store emptied, the panel left on a blank chat). The AI is the mock; nothing real is reached.
@@ -132,11 +132,10 @@ const CHATS = [
 const seeded = { ...seed, 'econgen.paperChats.v1': JSON.stringify(CHATS) };
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, ui: 'en', touch: false },
-  zh: { viewport: { width: 1440, height: 900 }, ui: 'zh-HK', touch: false },
-  ipad: { viewport: { width: 1024, height: 1366 }, ui: 'en', touch: true },
-  split: { viewport: { width: 678, height: 1024 }, ui: 'en', touch: true },
-  iphone: { viewport: { width: 390, height: 844 }, ui: 'en', touch: true },
+  mac: { viewport: { width: 1440, height: 900 }, ui: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, ui: 'zh-HK' },
+  laptop: { viewport: { width: 1366, height: 768 }, ui: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, ui: 'en' },
 };
 
 const bankServer = await startBankServer(BANK_PORT);
@@ -182,7 +181,7 @@ try {
       expect(row <= 0, `list ${row}px too wide`);
     });
 
-    await check(tag('a tap reopens an earlier chat and closes the list'), async () => {
+    await check(tag('a click reopens an earlier chat and closes the list'), async () => {
       await list.locator('[data-past-chat="c2"] button').first().click();
       await list.waitFor({ state: 'detached' });
       const text = await page.locator('[data-write-panel]').innerText();
@@ -218,6 +217,9 @@ try {
     }
 
     await check(tag('Delete all chats for this paper asks with the count, then leaves a blank chat'), async () => {
+      // History is a toggle: after the ＋ New chat run above the list is closed, so open it first.
+      if ((await list.count()) === 0) await button.click();
+      await list.waitFor();
       const n = await list.locator('[data-past-chat]').count();
       await list.locator('[data-past-chats-delete-all]').click();
       const confirm = list.locator('[data-past-chats-confirm]');
@@ -229,7 +231,8 @@ try {
       await shot(page, `${name}-5-delete-all-ask`);
       await confirm.locator('[data-past-chats-delete-all-go]').click();
       await page.locator('[data-write-opener]').waitFor();
-      expect((await button.count()) === 0, 'Past chats still offered');
+      // History always shows since k-0876 step 1 (user-approved design): it stays offered on a blank chat.
+      expect((await button.count()) === 1, 'History button missing on a blank chat');
       const left = await page.evaluate(() => JSON.parse(localStorage.getItem('econgen.paperChats.v1') ?? '[]').length);
       expect(left === 0, `${left} saved`);
     });
@@ -288,7 +291,8 @@ try {
       await openPaper(page);
       await openWrite(page);
       await page.locator('[data-write-opener]').waitFor({ timeout: 10_000 });
-      expect((await page.locator('[data-write-past-chats]').count()) === 0, 'Past chats offered after deleting everything');
+      // History always shows since k-0876 step 1: still there, with nothing saved to list.
+      expect((await page.locator('[data-write-past-chats]').count()) === 1, 'History button missing after deleting everything');
     });
 
     await check(tag('nothing reached a real provider, and no errors'), async () => {

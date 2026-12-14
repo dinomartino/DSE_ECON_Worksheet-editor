@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
  *    (HKEAA style): build-key-<device>-<lang>.png, checking the headings, "[Mark the FIRST
  *    point only.]" and "The maximum mark for content is 12 marks." print.
  *
- *   node scripts/drq-build-verify.mjs [--out=/tmp/drq-build-verify] [--url=http://localhost:3000] [--zh] [--device=mac|ipad|ipad-portrait]
+ *   node scripts/drq-build-verify.mjs [--out=/tmp/drq-build-verify] [--url=http://localhost:3000] [--zh] [--device=mac|laptop|narrow]
  */
 
 const args = process.argv.slice(2);
@@ -24,8 +24,8 @@ const URL_BASE = opt('url', 'http://localhost:3000');
 const DEVICE = opt('device', 'mac');
 const VIEWPORTS = {
   mac: { width: 1512, height: 982 },
-  ipad: { width: 1180, height: 820 },
-  'ipad-portrait': { width: 820, height: 1180 },
+  laptop: { width: 1366, height: 768 },
+  narrow: { width: 1024, height: 700 },
 };
 const zh = args.includes('--zh');
 const tag = `${DEVICE}-${zh ? 'zh' : 'en'}`;

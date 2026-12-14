@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
  *
  *   node scripts/pastpaper-lq-verify.mjs <out-dir> [--port=3000] [--source=/pastpaper-bank/]
  *
- * At 1440 (EN and 中), 820 (touch, iPad) and 390 (touch, iPhone): the MC | LQ switch appears
+ * At 1440 (EN and 中), 1366×768 (EN) and 1024×700 (中): the MC | LQ switch appears
  * because the list has an `lq` block; LQ lists the five LQ topics; Market structures shows its
  * two excerpts with part-aware sources and marks; Marks ≤ 3 narrows; a search of every topic
  * finds a part's words; Q4(a) and Q4(b), (c) both go into a New Paper 2 as two questions; the
@@ -33,9 +33,9 @@ check(Array.isArray(manifest.lq?.topics), 'the made-up list has an lq block');
 
 const browser = await chromium.launch({ channel: 'chrome' });
 
-async function walk({ width, height, touch, zh }) {
+async function walk({ width, height, zh }) {
   const name = `${width}${zh ? '-zh' : ''}`;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch && width < 500 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -63,9 +63,7 @@ async function walk({ width, height, touch, zh }) {
   await page.waitForTimeout(800);
   check((await screen.locator('[data-pastpaper-kind="lq"]').getAttribute('aria-checked')) === 'true', `[${name}] LQ is on`);
 
-  // The topic: Market structures (folded behind the bar at phone width).
-  const phone = width < 768;
-  if (phone) await screen.locator('[data-pastpaper-topic-bar]').click();
+  // The topic: Market structures.
   const topicName = zh ? '市場結構' : 'Types of Market Structures';
   const openTopic = async (label) => {
     const find = screen.locator('[data-pastpaper-topics] input[type="search"]');
@@ -74,7 +72,6 @@ async function walk({ width, height, touch, zh }) {
     await find.fill('').catch(() => {});
   };
   await openTopic(topicName);
-  if (phone && (await screen.locator('[data-pastpaper-topic-bar]').getAttribute('aria-expanded')) === 'true') await screen.locator('[data-pastpaper-topic-bar]').click();
   await page.waitForTimeout(1500);
   const cards = screen.locator('article[data-pastpaper-card]');
   const keys = await cards.evaluateAll((all) => all.map((c) => c.getAttribute('data-pastpaper-card')));
@@ -145,10 +142,10 @@ async function walk({ width, height, touch, zh }) {
   await context.close();
 }
 
-await walk({ width: 1440, height: 900, touch: false, zh: false });
-await walk({ width: 1440, height: 900, touch: false, zh: true });
-await walk({ width: 820, height: 1180, touch: true, zh: false });
-await walk({ width: 390, height: 844, touch: true, zh: true });
+await walk({ width: 1440, height: 900, zh: false });
+await walk({ width: 1440, height: 900, zh: true });
+await walk({ width: 1366, height: 768, zh: false });
+await walk({ width: 1024, height: 700, zh: true });
 await browser.close();
 console.log(failures === 0 ? 'all passed' : `${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

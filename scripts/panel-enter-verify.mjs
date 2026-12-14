@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
  * teacher got blank lines).
  *
  * In part (a)'s scheme (two points, (1) each), English and 中文 interface, at 1440 and at
- * iPad width (1180):
+ * laptop width (1366×768):
  *  - Enter mid-text splits there: "Demand | rises" → "Demand" + " rises", same mark;
  *  - Enter at the end, then typing, writes into a new point (caret moved);
  *  - Enter on that new point once emptied removes it (as on the page);
@@ -69,7 +69,7 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: chrom
 try {
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
-    ['zh-ipad', { width: 1180, height: 820 }, true],
+    ['zh-laptop', { width: 1366, height: 768 }, true],
   ]) {
     const doc = seed();
     const key = `econ-worksheet:${doc.id}`;

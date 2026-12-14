@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
  * Seeds the frozen v4 corpus (`src/test/corpus/v4-answer-blocks.json`: an essay answered with
  * text, a table and a picture; a part answered with text, a paragraph, a table and two
  * diagrams; a sub-part answered with a figure grid; a part with the old text + one model
- * diagram). English at 1440 (mouse), then 中文 at iPad width (1180, touch):
+ * diagram). English at 1440, then 中文 at a small laptop (1366×768):
  *  - the Student view shows no trace of any answer; the Teacher view shows every block;
  *  - the right panel's teacher area offers the answer as one list ("Answer", u-7vm4) with the stem's Add row and
  *    lists the old model diagram as a block; Add → Text gives a row whose text is typed on the
@@ -50,11 +50,11 @@ const browser = await chromium.launch({ channel: 'chrome', executablePath: chrom
 try {
   for (const [label, size, zh] of [
     ['en-mac', { width: 1440, height: 900 }, false],
-    ['zh-ipad', { width: 1180, height: 820 }, true],
+    ['zh-laptop', { width: 1366, height: 768 }, true],
   ]) {
     const doc = structuredClone(corpus);
     const key = `econ-worksheet:${doc.id}`;
-    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: zh });
+    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2 });
     await context.addInitScript(
       ([version, index, k, body, ui, paper]) => {
         if (!localStorage.getItem(k)) {
@@ -78,7 +78,7 @@ try {
       ? { table: '總收入（元）', more: '價格由 P1 升至 P2：', student: '學生版', teacher: '教師版', group: '答案', addText: '加入文字', typed: '在面板輸入的答案。', stem: '政府徵收從量稅。' }
       : { table: 'Total revenue ($)', more: 'Price rises from P1 to P2:', student: 'Student', teacher: 'Teacher', group: 'Answer', addText: 'Add text', typed: 'Typed in the panel.', stem: 'The government imposes a per-unit tax.' };
     const pageText = () => page.locator('#print-root').innerText();
-    const go = async (locator) => (zh ? locator.tap() : locator.click());
+    const go = async (locator) => locator.click();
 
     if (OLD) {
       const bar = page.getByRole('status').filter({ hasText: zh ? /較新版本|新版本/ : /newer version/i });

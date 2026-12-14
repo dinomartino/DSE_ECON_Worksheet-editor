@@ -10,7 +10,7 @@ import { seed, startBank } from './ref-scope-fixture.mjs';
  * policy and holds an MC on elasticity, an MC on fiscal policy and a long question whose part
  * is on intervention. So the MC tab marks the intervention topics Not yet, and the LQ tab marks
  * the elasticity and fiscal-policy topics; neither tab's chips are the other's. Past papers
- * (歷屆試題) on every width, My questions on MacBook and iPhone; English and 中文.
+ * (歷屆試題) on every width (1440×900, 1366×768, 1024×700), My questions on MacBook and the narrow window; English and 中文.
  *
  *   npm run dev -- -p 3293
  *   node scripts/ref-lq-gap-verify.mjs [--url=http://localhost:3293] [--out=/tmp/ref-lq-gap] [--before]
@@ -77,10 +77,8 @@ async function kind(page, k) {
 
 const VIEWS = [
   { key: 'mac', viewport: { width: 1440, height: 900 } },
-  { key: 'ipad-1180', viewport: { width: 1180, height: 820 } },
-  { key: 'ipad-820', viewport: { width: 820, height: 1180 } },
-  { key: 'split-678', viewport: { width: 678, height: 820 } },
-  { key: 'iphone-393', viewport: { width: 393, height: 852 } },
+  { key: 'laptop-1366', viewport: { width: 1366, height: 768 } },
+  { key: 'narrow-1024', viewport: { width: 1024, height: 700 } },
 ];
 
 const bank = await startBank(BANK_PORT, BANK);
@@ -109,8 +107,6 @@ try {
         return `Not yet: ${ids.join(', ')}`;
       });
       await check(`${tag}: Past papers, LQ tab`, async () => {
-        // A phone's open rail list covers the switch: close it first.
-        if (view.key.startsWith('iphone')) await railOpen(page, '[data-reference-rail]', false);
         await kind(page, 'lq');
         await page.locator('[data-reference-rail] [data-pastpaper-topic^="lq:"]').first().waitFor({ state: 'attached', timeout: 15_000 });
         await railOpen(page, '[data-reference-rail]');
@@ -125,16 +121,14 @@ try {
         expect(lqGaps.every((g) => g.title === TITLES.lq[lang]), `LQ title ${lqGaps[0]?.title}`);
         return `Not yet: ${ids.join(', ')}`;
       });
-      if (view.key === 'mac' || view.key.startsWith('iphone')) {
+      if (view.key === 'mac' || view.key.startsWith('narrow')) {
         await check(`${tag}: My questions, LQ tab and MC tab`, async () => {
-          if (view.key.startsWith('iphone')) await railOpen(page, '[data-reference-rail]', false);
           await picker(page).locator('[data-picker-source="mine"]').click();
           await page.locator('[data-my-rail] [data-pastpaper-topics]').waitFor();
           await page.waitForTimeout(1200);
           await railOpen(page, '[data-my-rail]');
           await shot(page, `mine-lq-${tag}`);
           const lqGaps = await gapsIn(page, '[data-my-rail]');
-          if (view.key.startsWith('iphone')) await railOpen(page, '[data-my-rail]', false);
           await kind(page, 'mc');
           await page.locator('[data-my-rail] [data-pastpaper-topics]').waitFor();
           await page.waitForTimeout(800);

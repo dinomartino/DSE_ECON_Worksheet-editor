@@ -8,21 +8,21 @@ import JSZip from 'jszip';
  * browser against the built-in past paper bank: the tray's box and format picker, a new
  * worksheet made with them (EN and 中文), the source on the page, in the `.docx` and in the
  * printed PDF, Setup → Page changing the format and turning it off, the editor's Past papers
- * tab, and the same at phone width. One format per run:
+ * tab, and the same at a narrow desktop window (1024×700). One format per run:
  *
- *   node scripts/pastpaper-source-verify.mjs <out-dir> [--port=3000] [--phone] [--format=full|short|shortRoman]
+ *   node scripts/pastpaper-source-verify.mjs <out-dir> [--port=3000] [--narrow] [--format=full|short|shortRoman]
  */
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? '/tmp/pastpaper-source-verify';
 const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
-const phone = args.includes('--phone');
+const narrow = args.includes('--narrow');
 const FORMATS = ['full', 'short', 'shortRoman'];
 const format = args.find((a) => a.startsWith('--format='))?.slice(9) ?? 'full';
 if (!FORMATS.includes(format)) throw new Error(`--format must be one of ${FORMATS.join(', ')}`);
 // Setup → Page then changes it to the next one, to prove the page follows.
 const nextFormat = FORMATS[(FORMATS.indexOf(format) + 1) % FORMATS.length];
-const tag = `${phone ? 'iphone' : 'macbook'}-${format}`;
+const tag = `${narrow ? 'narrow' : 'macbook'}-${format}`;
 mkdirSync(OUT, { recursive: true });
 
 let failures = 0;
@@ -46,8 +46,8 @@ const ALL_LABELS = (language) => FORMATS.flatMap((f) => LABELS[f][language]);
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const context = await browser.newContext(
-  phone
-    ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, acceptDownloads: true }
+  narrow
+    ? { viewport: { width: 1024, height: 700 }, deviceScaleFactor: 2, acceptDownloads: true }
     : { viewport: { width: 1512, height: 950 }, deviceScaleFactor: 2, acceptDownloads: true },
 );
 const page = await context.newPage();
@@ -168,7 +168,7 @@ for (const language of ['en', 'zh']) {
     await picker.selectOption(format);
   } else check((await picker.inputValue()) === format, `${language}: the format was remembered`, await picker.inputValue());
   await tray.screenshot({ path: `${OUT}/${tag}-tray-${language}.png` });
-  if (phone) await page.screenshot({ path: `${OUT}/${tag}-bank-screen.png` });
+  if (narrow) await page.screenshot({ path: `${OUT}/${tag}-bank-screen.png` });
   await tray.locator('select:has(option[value="new:classroom"])').selectOption('new:classroom');
   await tray.getByRole('button', { name: 'Add', exact: true }).click();
   await page.locator('#print-root').waitFor({ timeout: 30_000 });
@@ -186,7 +186,7 @@ for (const language of ['en', 'zh']) {
     check(placedWell(placed), `${language}: ${placed.label} is on its own line above its question, at the number's left edge`, JSON.stringify(placed));
   }
 
-  if (!phone) {
+  {
     const xml = await exportDocx(language, 'on');
     for (const label of LABEL[language]) check(xml.includes(label), `${language}: the .docx prints ${label}`);
     const paragraphs = xml.match(/<w:p[ >](?:(?!<\/w:p>).)*<\/w:p>/g) ?? [];
@@ -231,14 +231,14 @@ for (const language of ['en', 'zh']) {
   await firstQuestion.scrollIntoViewIfNeeded().catch(() => {});
   await page.locator('#print-root').first().scrollIntoViewIfNeeded().catch(() => {});
   if (format === 'full') await page.screenshot({ path: `${OUT}/${tag.replace(/-full$/, '')}-worksheet-off-${language}.png` });
-  if (!phone) {
+  {
     const xml = await exportDocx(language, 'off');
     check(!ALL_LABELS(language).some((label) => xml.includes(label)), `${language}: off, the .docx prints no source`);
   }
 }
 
 // The editor's 題庫 tab → Past papers: the box names this paper once it has sourced questions.
-if (!phone) {
+{
   await page.getByRole('tab', { name: /題庫|Bank/ }).first().click().catch(() => {});
   await page.getByRole('button', { name: /Question bank|題庫/ }).first().click().catch(() => {});
   await page.waitForTimeout(800);

@@ -948,7 +948,7 @@ Invariants:
 - `scripts/template-gallery.mjs` — every diagram template screenshotted (en / zh / bilingual) into a folder; `--app` also seeds them into the running app and shoots the sheets and the picker
 - `scripts/relation-drag.mjs` — drags one curve or point per retrofitted template on the real canvas, before/after shots, and the Shade menu on the tax diagram
 - `scripts/cover-verify.mjs` · `scripts/lq-verify.mjs` — the three backends agree
-- `scripts/dev-report-verify.mjs` — Export for troubleshooting in Chrome (menu, ⌘K, the zip read back; en desktop + 中文 iPhone; absent without the switch)
+- `scripts/dev-report-verify.mjs` — Export for troubleshooting in Chrome (menu, ⌘K, the zip read back; en 1440 + 中文 narrow desktop 1024×700; absent without the switch)
 - `scripts/cover-fixtures.test.ts` · `scripts/lq-fixtures.test.ts` · `scripts/q6-sample.test.ts`
 - `scripts/sync-version.mjs` — `package.json` → `src-tauri/tauri.conf.json` + `Cargo.toml`
 - `scripts/sync-changelog.mjs` — `CHANGELOG.md` → `src/whatsNew/changelog.generated.ts`

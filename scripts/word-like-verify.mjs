@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 /**
  * Prove in a real browser the Word-like follow-ups of k-0201, on
  * `test-fixtures/manual/word-typing-mix.json`, in English and 繁體中文 interfaces, at MacBook
- * (1512×950), iPad (820×1180) and iPhone (390×844) sizes:
+ * (1512×950), Windows laptop (1366×768) and narrow desktop window (1024×700) sizes:
  *
  *  - save: ⌘S and Ctrl+S save at once (before autosave would), the bar says "Saved" for a moment,
  *    and the browser's own "Save page as…" never runs, with a text open on the page or not;
@@ -15,7 +15,7 @@ import { chromium } from 'playwright-core';
  *  - paste: Word's HTML pasted into a text keeps bold, italic, underline and sub/superscript and
  *    drops fonts, sizes and colours; pasted MC questions bring the "Make these into questions"
  *    bar, which takes the text back and adds the questions in one undo; a pasted picture goes
- *    into the selected question (real ⌘V / Ctrl+V on the system clipboard; MacBook and iPad);
+ *    into the selected question (real ⌘V / Ctrl+V on the system clipboard; MacBook, laptop and narrow window);
  *  - command: ⌘K / Ctrl+K (and the top bar's 🔍) opens the command search, also with a text open;
  *    "font" opens Setup at Fonts, "page break" adds a Page break, "table" opens the Insert menu's
  *    size grid, "print" opens Export on PDF, in both languages; Esc closes it;
@@ -96,8 +96,8 @@ const WORDS = {
 const PICTURE = new URL('../src-tauri/icons/64x64.png', import.meta.url).pathname;
 const SIZES = {
   mac: { width: 1512, height: 950 },
-  ipad: { width: 820, height: 1180 },
-  iphone: { width: 390, height: 844 },
+  laptop: { width: 1366, height: 768 },
+  narrow: { width: 1024, height: 700 },
 };
 
 const chromePath = process.env.CHROME ?? '/opt/google/chrome/chrome';
@@ -107,7 +107,6 @@ const browser = await chromium.launch({ channel: 'chrome', ...(chromePath ? { ex
 async function openFixture(ui, size) {
   const context = await browser.newContext({
     viewport: SIZES[size],
-    hasTouch: size !== 'mac',
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   await context.addInitScript(
@@ -154,14 +153,7 @@ async function verifySave(ui, size) {
     });
     const status = page.locator('[data-save-state]');
 
-    // On an iPhone the sidebar lies over the page (k-0197), so the text is typed where the page
-    // shows; an iPhone rarely has a keyboard, so there the keys are proved with nothing open.
-    const stemShows = await page.evaluate((key) => {
-      const el = document.querySelector(`#print-root [data-field-key="${key}"][data-field-side="en"]`);
-      const r = el?.getBoundingClientRect();
-      return Boolean(r && el.contains(document.elementFromPoint(r.x + 4, r.y + r.height / 2)));
-    }, `blockText:${STEM_ID}`);
-    for (const chord of stemShows ? ['Control+s', 'Meta+s'] : []) {
+    for (const chord of ['Control+s', 'Meta+s']) {
       const marker = `Saved by ${chord} ${Math.random().toString(36).slice(2, 6)}`;
       // A text typed into the stem: one click, type, and save while the field is still open.
       const stem = page.locator(`#print-root [data-field-key="blockText:${STEM_ID}"][data-field-side="en"]`).first();
@@ -188,7 +180,7 @@ async function verifySave(ui, size) {
     await page.waitForTimeout(200);
     check(`[${tag}] Ctrl+S with nothing open says "${w.saved}" too`, (await status.innerText()).trim() === w.saved);
     const keys = await page.evaluate(() => window.__saveKeys);
-    const presses = stemShows ? 3 : 1;
+    const presses = 3;
     check(`[${tag}] the browser never had ⌘S / Ctrl+S (${keys.length} presses)`, keys.length === presses && keys.every(Boolean), JSON.stringify(keys));
     await page.screenshot({ path: `${OUT}/save-${tag}.png` });
     check(`[${tag}] no page errors`, errors.length === 0, errors.join(' | '));
@@ -209,7 +201,7 @@ async function verifyInsert(ui, size) {
     const rail = page.getByRole('button', { name: w.rail });
     check(`[${tag}] the rail's second menu is "${w.insert}"`, (await rail.count()) === 1, String(await rail.count()));
 
-    // Select Q2: its row in the Content list (the page is covered by the sidebar on an iPhone).
+    // Select Q2: its row in the Content list.
     const q2Row = page.locator('button:not([aria-label])').filter({ hasText: 'Which of the following' }).first();
     await q2Row.click();
     await page.waitForTimeout(300);
@@ -478,7 +470,7 @@ async function verifySample(ui, size) {
 
   // 1. An empty desk: the welcome offers it.
   {
-    const context = await browser.newContext({ viewport: SIZES[size], hasTouch: size !== 'mac' });
+    const context = await browser.newContext({ viewport: SIZES[size] });
     await context.addInitScript(([version, language]) => {
       if (!window.localStorage.getItem('econ-worksheet-last-seen-version')) {
         window.localStorage.setItem('econ-worksheet-last-seen-version', version);
@@ -521,7 +513,7 @@ async function verifySample(ui, size) {
   // 2. An empty paper: its empty state offers it too, opening the sample as another document.
   {
     const empty = { ...document_, id: 'empty-paper', name: 'Empty paper', questions: [], layout: [], flow: [] };
-    const context = await browser.newContext({ viewport: SIZES[size], hasTouch: size !== 'mac' });
+    const context = await browser.newContext({ viewport: SIZES[size] });
     await context.addInitScript(([version, language, body]) => {
       if (!window.localStorage.getItem('econ-worksheet:empty-paper')) {
         window.localStorage.setItem('econ-worksheet-last-seen-version', version);
@@ -541,7 +533,7 @@ async function verifySample(ui, size) {
       const offer = page.locator('#print-root [data-open-sample]');
       check(`[${tag}] an empty paper offers "${w.open}"`, (await offer.count()) === 1);
       await page.screenshot({ path: `${OUT}/sample-empty-state-${tag}.png` });
-      await offer.click({ force: size === 'iphone' });
+      await offer.click();
       await page.waitForTimeout(2500);
       const docs = await sampleIn(page);
       check(`[${tag}] … which opens the sample beside it`, docs.some((d) => d.name === w.name && d.questions === 4) && docs.some((d) => d.name === 'Empty paper'), JSON.stringify(docs));
@@ -558,7 +550,7 @@ try {
       console.log(`\n— ${ui} · ${size}`);
       if (wants('save')) await verifySave(ui, size);
       if (wants('insert')) await verifyInsert(ui, size);
-      if (wants('paste') && size !== 'iphone') await verifyPaste(ui, size);
+      if (wants('paste')) await verifyPaste(ui, size);
       if (wants('command')) await verifyCommands(ui, size);
       if (wants('sample')) await verifySample(ui, size);
     }

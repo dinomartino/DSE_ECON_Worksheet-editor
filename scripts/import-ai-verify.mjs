@@ -15,7 +15,7 @@ import { uiFontProblems } from './ui-font-kit.mjs';
  * Check import, then Also ask the AI) to show what the teacher saw.
  *
  *   npm run build && node scripts/import-ai-verify.mjs --file=/path/paper.docx --out=/tmp/k0501 \
- *     [--name=p1] [--mode=clean|found|region] [--lang=en|zh-HK] [--width=1440] [--delay=1500] [--before] [--root=out]
+ *     [--name=p1] [--mode=clean|found|region] [--lang=en|zh-HK] [--width=1440|1366|1024] [--delay=1500] [--before] [--root=out]
  *
  * Point --file and --out outside the repo when the paper is real.
  */
@@ -65,8 +65,7 @@ const check = (ok, what) => {
   if (!ok) failed = true;
 };
 try {
-  const touch = WIDTH < 1000;
-  const context = await browser.newContext({ viewport: { width: WIDTH, height: touch ? (WIDTH < 500 ? 844 : 1180) : 900 }, deviceScaleFactor: 2, hasTouch: touch, isMobile: WIDTH < 500 });
+  const context = await browser.newContext({ viewport: { width: WIDTH, height: WIDTH < 1200 ? 700 : 900 }, deviceScaleFactor: 2 });
   const ai = MODE === 'region' ? { v: 1, provider: 'gemini' } : { v: 1, provider: 'custom', models: { custom: 'mock' }, baseUrls: { custom: MOCK } };
   await context.addInitScript(
     ([version, settings, provider, lang]) => {

@@ -4,15 +4,15 @@ import { chromium, webkit } from 'playwright-core';
 
 /**
  * Browser proof of the visible page break (k-0818, user u-1vqe): every page break the teacher
- * inserted shows as a "Page break" marker in the gap above the sheet it opens; clicking (or
- * tapping) it selects the break, Delete/Backspace removes it, the × removes it in one step,
+ * inserted shows as a "Page break" marker in the gap above the sheet it opens; clicking it
+ * selects the break, Delete/Backspace removes it, the × removes it in one step,
  * and one Undo brings it back each time. The marker is editing chrome: none in Print preview,
  * hidden when printing, no layout shift, and not drawn for a question's own Start on a new page.
- * Mac (1440), 中文 Mac, iPad (1024, touch), Split View (678, touch), iPhone (390, touch).
+ * Mac (1440), 中文 Mac, small laptop (1366×768), narrow desktop (1024×700).
  * No AI and no network beyond the dev server.
  *
  *   node scripts/page-break-marker-verify.mjs [--port=3188] [--out=/tmp/page-break-marker]
- *     [--only=mac,zh,ipad,split,iphone] [--engine=chromium|webkit]
+ *     [--only=mac,zh,laptop,narrow] [--engine=chromium|webkit]
  *
  * Needs a dev server of this checkout on `--port` (`npx next dev -p 3188`).
  */
@@ -21,7 +21,7 @@ const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const OUT = opt('out', '/tmp/page-break-marker');
 const URL_BASE = opt('url', `http://localhost:${opt('port', '3188')}`);
-const ONLY = opt('only', 'mac,zh,ipad,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,narrow').split(',');
 const ENGINE = opt('engine', 'chromium');
 mkdirSync(OUT, { recursive: true });
 
@@ -78,11 +78,10 @@ function paper() {
 const browser = ENGINE === 'webkit' ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1024, height: 1366 }, touch: true, lang: 'en' },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 390, height: 844 }, touch: true, mobile: true, lang: 'en' },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  narrow: { viewport: { width: 1024, height: 700 }, lang: 'en' },
 };
 const WORDS = {
   en: { marker: 'Page break', remove: 'Remove page break', preview: 'Preview' },
@@ -91,7 +90,7 @@ const WORDS = {
 
 async function open(device) {
   const doc = paper();
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, ...(ENGINE === 'chromium' && device.mobile ? { isMobile: true } : {}) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, index, key, body, ui]) => {
@@ -149,10 +148,9 @@ const questionCount = (page) => page.evaluate(() => new Set([...document.querySe
 const sheetTops = (page) => page.evaluate(() => [...document.querySelectorAll('#print-root .paper')].map((el) => Math.round(el.getBoundingClientRect().top)));
 const ids = (list) => list.map((m) => m.id).join(',');
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 const undo = (page) => page.keyboard.press('ControlOrMeta+z');
 
@@ -163,13 +161,12 @@ async function run(name) {
   const { context, page, errors, leaks } = await open(device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
 
-  await press(page.getByRole('button', { name: new RegExp(TITLE) }).first(), device.touch);
+  await press(page.getByRole('button', { name: new RegExp(TITLE) }).first());
   await page.waitForSelector('#print-root [data-page-index="0"]', { timeout: 60_000 });
   await page.waitForSelector('[data-page-break-marker]', { timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(1500);
 
-  // The sheet fits the page column at every width (u-tctp): at 678 px (Split View) the side
-  // panels used to leave it 2 px on screen, and this script skipped the taps there.
+  // The sheet fits the page column at every width (u-tctp).
   const sheetWidth = await page.evaluate(() => document.querySelector('#print-root .paper')?.getBoundingClientRect().width ?? 0);
   const columnWidth = await page.evaluate(() => document.querySelector('main')?.clientWidth ?? 0);
   check(`${L} the sheet fits its column, wide enough to edit (${Math.round(sheetWidth)} px)`, sheetWidth >= 200 && sheetWidth <= columnWidth, `sheet ${Math.round(sheetWidth)} column ${columnWidth}`);
@@ -183,7 +180,6 @@ async function run(name) {
   check(`${L} 0 q3's own "start on a new page" opens sheet 5 with no marker`, sheets0 === 5 && !start.some((m) => m.page === 4), `sheets ${sheets0}`);
   check(`${L} 0 each dashed line lies in the gap between sheets`, start.every((m) => m.inGap), JSON.stringify(start.map((m) => m.inGap)));
   check(`${L} 0 the label reads "${w.marker}"`, (await page.locator('[data-page-break-marker="b1"]').innerText()).trim() === w.marker);
-  check(`${L} 0 tap targets ≥ 44 px on screen (select, ×)`, start.every((m) => m.select.h >= 43.5 && m.remove.w >= 43.5 && m.remove.h >= 43.5), JSON.stringify(start.map((m) => [m.select, m.remove])));
   check(`${L} 0 every marker is data-print-hide`, start.every((m) => m.printHidden));
   await page.locator('[data-page-break-marker="b1"]').scrollIntoViewIfNeeded();
   await page.evaluate(() => {
@@ -195,14 +191,14 @@ async function run(name) {
   await page.waitForTimeout(300);
   await shot('1-marker');
 
-  // 1. Click/tap selects it.
-  await press(page.locator('[data-page-break-marker="b1"] [data-page-break-select]'), device.touch);
+  // 1. Click selects it.
+  await press(page.locator('[data-page-break-marker="b1"] [data-page-break-select]'));
   await page.waitForTimeout(300);
   const picked = await markers(page);
   check(`${L} 1 clicking the marker selects that break only`, picked.find((m) => m.id === 'b1')?.selected && picked.filter((m) => m.selected).length === 1, JSON.stringify(picked.map((m) => [m.id, m.selected])));
   await shot('2-selected');
 
-  // 2. Delete removes it (keyboard: Mac, and an iPad's hardware keyboard), one Undo restores it.
+  // 2. Delete removes it (keyboard), one Undo restores it.
   await page.keyboard.press(name === 'zh' ? 'Backspace' : 'Delete');
   await page.waitForTimeout(800);
   const gone = await markers(page);
@@ -213,7 +209,7 @@ async function run(name) {
   check(`${L} 2 one Undo brings it back`, ids(await markers(page)) === 'b1,b2,b3' && (await sheetCount(page)) === sheets0, ids(await markers(page)));
 
   // 3. The × removes it in one step; one Undo restores it.
-  await press(page.locator('[data-page-break-marker="b2"] [data-page-break-remove]'), device.touch);
+  await press(page.locator('[data-page-break-marker="b2"] [data-page-break-remove]'));
   await page.waitForTimeout(800);
   const removed = await markers(page);
   check(`${L} 3 × removes that break`, ids(removed) === 'b1,b3', ids(removed));
@@ -223,7 +219,7 @@ async function run(name) {
   check(`${L} 3 one Undo brings it back`, ids(await markers(page)) === 'b1,b2,b3', ids(await markers(page)));
 
   // 4. The empty page between two breaks: its × removes the break that opened it.
-  await press(page.locator('[data-page-break-marker="b3"] [data-page-break-remove]'), device.touch);
+  await press(page.locator('[data-page-break-marker="b3"] [data-page-break-remove]'));
   await page.waitForTimeout(800);
   check(`${L} 4 × on the empty page's break removes the empty page`, ids(await markers(page)) === 'b1,b2' && (await sheetCount(page)) === sheets0 - 1, `${ids(await markers(page))} sheets ${await sheetCount(page)}`);
   await undo(page);
@@ -242,7 +238,7 @@ async function run(name) {
     check(`${L} 5 not shown when printing`, printed.every((m) => !m.visible), JSON.stringify(printed.map((m) => m.visible)));
     await page.emulateMedia({ media: 'screen' });
     const previewSwitch = page.getByRole('radio', { name: w.preview }).or(page.getByRole('button', { name: w.preview, exact: true })).first();
-    await press(previewSwitch, false);
+    await press(previewSwitch);
     await page.waitForTimeout(800);
     check(`${L} 5 none in Print preview`, (await markers(page)).length === 0, ids(await markers(page)));
     await shot('3-print-preview');

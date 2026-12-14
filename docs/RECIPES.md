@@ -269,7 +269,7 @@ list in Language & terms): add `within: '<tab id>'`. The dialog draws it under i
 sub-heading (`label`, then `description`) after the tab's pane, or the tab's pane places it
 (`placesParts`, read `SettingsSectionProps.parts`). Its id still deep-links: `openSettings({ section:
 '<part id>' })` opens the tab scrolled to it. A tab shows when its own pane or any part is
-available. Prefer a part over a new tab: six tabs is the most the iPhone strip holds well.
+available. Prefer a part over a new tab: six tabs is the most the tab strip holds well at a narrow desktop window (1024 px).
 
 Changing a field's meaning: bump `version` and add `migrate`. A write keeps keys this build
 does not know, so an older build never erases a newer one's settings.
@@ -401,9 +401,10 @@ measurement probe carries it, and hiding it repacks the sheets (scope to `#print
 Seed the shot — an empty document hides exactly the crowding this is meant to catch.
 
 Narrow screens: `node scripts/narrow-fit-verify.mjs --url=http://localhost:<port>` measures
-the editor's sidebar tabs and the AI Studio at iPhone 393 and Split View 678 in both
-languages (anything past its panel or the window fails). A script that drives the sidebar
-at those widths opens it as a teacher does: the strip's Show arrow
+the editor's sidebar tabs and the AI Studio at desktop sizes (narrow window 1024×700 up to
+1920×1080) in both languages (anything past its panel or the window fails). The editor is
+desktop only: check desktop window sizes, never iPad/iPhone/touch (`AGENTS.md` → Devices). A
+script that drives the sidebar at a narrow width opens it as a teacher does: the strip's Show arrow
 (`[data-side-panel-place="strip"] > div > button`), then the Content tab (k-0833).
 
 After any UI work, open an exported `.docx` in Word: it is the load-bearing output.

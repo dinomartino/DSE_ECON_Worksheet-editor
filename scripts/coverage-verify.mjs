@@ -106,8 +106,8 @@ const expect = (cond, message) => {
   if (!cond) throw new Error(message);
 };
 
-async function newPage(browser, { width = 1280, height = 800, ui = 'en', touch = false, docs = [[doc, TITLE]], open = TITLE } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch && width < 500 });
+async function newPage(browser, { width = 1280, height = 800, ui = 'en', docs = [[doc, TITLE]], open = TITLE } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const ai = { v: 1, provider: 'custom', models: { custom: MOCK_MODEL }, baseUrls: { custom: `${MOCK_ORIGIN}/v1` } };
   await context.addInitScript(
     ([index, bodies, version, settings, lang]) => {
@@ -364,9 +364,9 @@ for (const engineName of ENGINES) {
       await context.close();
     });
 
-    for (const [width, height, ui, touch] of [[1180, 820, 'zh-HK', true], [820, 1180, 'en', true], [390, 844, 'zh-HK', true]]) {
+    for (const [width, height, ui] of [[1366, 768, 'zh-HK'], [1920, 1080, 'en'], [1024, 700, 'zh-HK']]) {
       await check(engineName, `report at ${width} (${ui})`, async () => {
-        const { context, page } = await newPage(browser, { width, height, ui, touch });
+        const { context, page } = await newPage(browser, { width, height, ui });
         await runCoverage(page);
         const dialog = page.getByRole('dialog', { name: /Syllabus coverage|課程覆蓋/ });
         const box = await dialog.boundingBox();

@@ -21,15 +21,12 @@ import { chromium } from 'playwright-core';
  *     sheet (the question above, a header too) nor does the review mark's hit area;
  *   - each is wholly visible (every corner is the label's: not clipped, nothing over it) and in
  *     the window; it does not meet the ✦ AI chip or its hit area, nor the other label;
- *   - the page column does not scroll sideways; on touch the review mark's target is 44 px wide and
- *     44 px tall where the room above allows, else as tall as that room (up to the text above);
- *     the run prints each such known limit;
- *   - a click on the first line's words (and on the number) reaches the text; the review mark
+ *   - the page column does not scroll sideways;  *   - a click on the first line's words (and on the number) reaches the text; the review mark
  *     opens its question; a click on the AI-made label selects its question;
  *   - in print (media print) none of them is drawn.
- * Devices: Mac 1440 EN / 中, iPad 1180 (EN) / 820 (中), Split View 678, iPhone 393.
+ * Devices: Mac 1440×900 EN / 中, Windows laptop 1366×768 (EN), narrow desktop window 1024×700 (中).
  *
- *   node scripts/question-top-marks-verify.mjs [--out=/home/workspace/Outbox/k-0847/after] [--port=3847] [--only=mac,zh,ipad,ipad820,split,iphone] [--margins=normal,narrow]
+ *   node scripts/question-top-marks-verify.mjs [--out=/home/workspace/Outbox/k-0847/after] [--port=3847] [--only=mac,zh,laptop,win1024] [--margins=normal,narrow]
  *
  * Nothing leaves the machine: every AI host is blocked and a check fails if a request escaped.
  * The review marks come from proposals seeded in IndexedDB (`econ-make-diagrams`), as a run would
@@ -41,7 +38,7 @@ const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.sl
 const OUT = opt('out', '/home/workspace/Outbox/k-0847/after');
 const PORT = opt('port', '3847');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
-const ONLY = opt('only', 'mac,zh,ipad,ipad820,split,iphone').split(',');
+const ONLY = opt('only', 'mac,zh,laptop,win1024').split(',');
 const MARGINS = opt('margins', 'normal,narrow').split(',');
 mkdirSync(OUT, { recursive: true });
 
@@ -161,18 +158,16 @@ await ensureServer(URL_BASE, PORT);
 const browser = await chromium.launch({ channel: 'chrome', executablePath: process.env.CHROME ?? '/opt/google/chrome/chrome' });
 
 const DEVICES = {
-  mac: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'en' },
-  zh: { viewport: { width: 1440, height: 900 }, touch: false, lang: 'zh' },
-  ipad: { viewport: { width: 1180, height: 820 }, touch: true, lang: 'en' },
-  ipad820: { viewport: { width: 820, height: 1180 }, touch: true, lang: 'zh', listPick: true },
-  split: { viewport: { width: 678, height: 1024 }, touch: true, lang: 'en' },
-  iphone: { viewport: { width: 393, height: 852 }, touch: true, mobile: true, lang: 'en', listPick: true },
+  mac: { viewport: { width: 1440, height: 900 }, lang: 'en' },
+  zh: { viewport: { width: 1440, height: 900 }, lang: 'zh' },
+  laptop: { viewport: { width: 1366, height: 768 }, lang: 'en' },
+  win1024: { viewport: { width: 1024, height: 700 }, lang: 'zh' },
 };
 
 async function open(device, narrowMargins) {
   const zh = device.lang === 'zh';
   const doc = paper(narrowMargins);
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2, hasTouch: device.touch, isMobile: Boolean(device.mobile) });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: 2 });
   context.setDefaultTimeout(20_000);
   await context.addInitScript(
     ([version, index, key, body, ui, id, kept]) => {
@@ -212,10 +207,9 @@ async function open(device, narrowMargins) {
   return { context, page, errors, leaks };
 }
 
-async function press(locator, touch) {
+async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
-  if (touch) await locator.tap();
-  else await locator.click();
+  await locator.click();
 }
 
 /**
@@ -338,21 +332,7 @@ async function run(name, narrowMargins) {
     await box.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(300);
     const words = at === 'part' ? box.getByText(/Explain whether the wine|解釋在這個情況下/).first() : at === 'stem' ? box.getByText(/David is a wine|大衛是香港/).first() : box.locator('span.absolute.font-medium').first();
-    if (at === 'number' && device.listPick) {
-      const row = page.locator('aside').getByText(/David is a wine|大衛是香港/).locator('visible=true').first();
-      const show = page.getByRole('button', { name: /^(Show sidebar|顯示側欄)$/ }).locator('visible=true').first();
-      if (!(await row.isVisible().catch(() => false)) && (await show.count())) await press(show, true);
-      await page.waitForTimeout(400);
-      if (!(await row.isVisible().catch(() => false))) await press(page.getByRole('button', { name: /^(Content|內容)/ }).locator('visible=true').first(), true).catch(() => {});
-      await page.waitForTimeout(400);
-      await press(row, true);
-      await page.waitForTimeout(600);
-      const hide = page.getByRole('button', { name: /^(Hide sidebar|隱藏側欄)$/ }).locator('visible=true').first();
-      if (device.mobile && (await hide.count())) await press(hide, true);
-      await page.waitForTimeout(400);
-      await box.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await page.waitForTimeout(300);
-    } else if (at !== 'none') {
+    if (at !== 'none') {
       const wb = await words.boundingBox();
       if (!wb) {
         check(`${L} ${step}: found the question`, false, 'no box');
@@ -361,11 +341,10 @@ async function run(name, narrowMargins) {
       // The first line's first and last words: where the labels used to sit (left and right).
       const pts = at === 'number' ? [{ x: wb.x + wb.width / 2, y: wb.y + wb.height / 2 }] : [{ x: wb.x + Math.min(wb.width - 4, wb.width * 0.95), y: wb.y + Math.min(3, wb.height / 4) }, { x: wb.x + Math.min(40, wb.width / 3), y: wb.y + Math.min(3, wb.height / 4) }];
       for (const pt of pts.reverse()) {
-        if (device.touch) await page.touchscreen.tap(pt.x, pt.y);
-        else await page.mouse.click(pt.x, pt.y);
+        await page.mouse.click(pt.x, pt.y);
         await page.waitForTimeout(500);
         const dialog = (await page.getByRole('dialog').count()) > 0;
-        // A tap on the number has a label just above it: a finger there must not be drawn to it.
+        // A click on the number has a label just above it: a pointer there must not be drawn to it.
         check(at === 'number' ? `${L} ${step}: a click on the question number selects it, not a label` : `${L} ${step}: a click on the first line's top edge (${Math.round(pt.x - wb.x)} px in) reaches the text, not a label`, !dialog);
         if (dialog) {
           await shot(`${step}-dialog-instead`);
@@ -409,15 +388,6 @@ async function run(name, narrowMargins) {
       if (m.chip) check(`${L} ${step}: ${what} does not meet the ✦ AI chip or its hit area`, !meet(x.r, m.chip.hit) && !meet(x.hit, m.chip.r), `${JSON.stringify(x.r)} chip ${JSON.stringify(m.chip.hit)}`);
     }
     if (m.made && m.review) check(`${L} ${step}: the two labels do not meet`, !meet(m.made.r, m.review.hit), `${JSON.stringify(m.made.r)} / ${JSON.stringify(m.review.hit)}`);
-    // On touch: 44 px wide, and 44 px tall where the room above allows; where it does not (one
-    // blank line between questions on a zoomed-out page) it takes all of it, up to the text above.
-    if (m.review && device.touch) {
-      const w = m.review.hit.right - m.review.hit.left;
-      const h = m.review.hit.bottom - m.review.hit.top;
-      check(`${L} ${step}: the review mark's hit area is ≥ 44 px wide on screen`, w >= 43.5, `${w.toFixed(1)} wide`);
-      check(`${L} ${step}: the review mark's hit area is 44 px tall, or reaches the text above`, h >= 43.5 || m.review.shortOfAbove <= 2.5, `${h.toFixed(1)} tall, ${m.review.shortOfAbove.toFixed(1)} px short of the text above`);
-      if (h < 43.5) console.log(`      (${L} ${step}: known limit: the review mark's touch target is ${w.toFixed(0)} × ${h.toFixed(1)} px: the free room above the box is that tall)`);
-    }
     if (at !== 'none' && at !== 'number') check(`${L} ${step}: the ✦ AI chip is shown`, Boolean(m.chip));
     check(`${L} ${step}: the page column does not scroll sideways`, !m.sideways, m.sideways);
     if (m.review) console.log(`      (${L} ${step}: review ${m.review.r.width.toFixed(0)} × ${m.review.r.height.toFixed(0)}, hit ${(m.review.hit.right - m.review.hit.left).toFixed(0)} × ${(m.review.hit.bottom - m.review.hit.top).toFixed(0)}; label ${m.made ? `${m.made.r.width.toFixed(0)} × ${m.made.r.height.toFixed(0)}` : '—'})`);
@@ -441,17 +411,16 @@ async function run(name, narrowMargins) {
   const made = page.locator('#print-root [data-question-id="lq"] [data-testid="ai-made-chip"]').first();
   await made.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
-  // By its place on screen, as a finger or a pointer would (old develop let the pointer through it).
+  // By its place on screen, as a pointer would (old develop let the pointer through it).
   const mb = await made.boundingBox();
-  if (mb && device.touch) await page.touchscreen.tap(mb.x + mb.width / 2, mb.y + mb.height / 2);
-  else if (mb) await page.mouse.click(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  if (mb) await page.mouse.click(mb.x + mb.width / 2, mb.y + mb.height / 2);
   await page.waitForTimeout(500);
   check(`${L} a click on the AI-made label selects its question`, (await page.locator('#print-root [data-question-id="lq"]').first().getAttribute('aria-current')) === 'true');
 
   // The review mark opens its question's cards.
   const mark = page.locator('#print-root [data-testid="make-review-mark"][data-question="tq"]').first();
   if (await mark.count()) {
-    await press(mark, device.touch);
+    await press(mark);
     await page.waitForTimeout(800);
     check(`${L} the review mark opens its question (the mark gives way to its dialog)`, (await page.locator('#print-root [data-testid="make-review-mark"][data-question="tq"]').count()) === 0 && (await page.getByRole('dialog').count()) > 0);
     await shot('7-review-opened');

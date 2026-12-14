@@ -14,7 +14,7 @@ import { check, configure, expect, newPage, results } from './studio-verify-kit.
  *   - a part with `C.ped` only (an older key-point tag)                      → Elasticity
  *   - a part with `E.efficiency` only (shared by two LQ topics)              → still to pick (General)
  *
- * Every width (MacBook 1440, iPad 1180 and 820, iPad Split View 678, iPhone 393), English and 中文
+ * Every width (MacBook 1440×900, Windows laptop 1366×768, narrow desktop window 1024×700), English and 中文
  * (the paper's language too: topic names follow the paper, k-0500):
  * ✦ Write → reference picker → My questions → LQ lists those topics by name in the interface
  * paper's language, each with its question, no MCQ-only topic (Per-unit tax) on the LQ side, and the
@@ -37,10 +37,8 @@ configure({ mock: `http://localhost:${MOCK_PORT}`, bank: BANK });
 
 const VIEWS = [
   { key: 'mac', viewport: { width: 1440, height: 900 } },
-  { key: 'ipad', viewport: { width: 1180, height: 820 } },
-  { key: 'ipad-portrait', viewport: { width: 820, height: 1180 } },
-  { key: 'ipad-split', viewport: { width: 678, height: 820 } },
-  { key: 'iphone', viewport: { width: 393, height: 852 }, phone: true },
+  { key: 'laptop', viewport: { width: 1366, height: 768 } },
+  { key: 'narrow', viewport: { width: 1024, height: 700 } },
 ];
 
 // ---- the teacher's long questions ----
@@ -111,7 +109,7 @@ async function openPicker(page) {
   await page.locator('[data-reference-picker]').waitFor();
 }
 
-/** The rail's topic entries: id and visible name, in order (the phone's rail is a bar: opened first). */
+/** The rail's topic entries: id and visible name, in order (a narrow rail may be a bar: opened first). */
 async function railTopics(page) {
   const bar = page.locator('[data-my-rail] [data-pastpaper-topic-bar]');
   if ((await bar.isVisible()) && (await bar.getAttribute('aria-expanded')) !== 'true') {
@@ -168,7 +166,6 @@ try {
         expect(!ids.some((id) => id?.startsWith('@mcq:')), `an MCQ topic on the LQ rail: ${ids.join(', ')}`);
         expect(!topics.some((t) => /Per-unit tax|從量稅/.test(t.text)), 'an MCQ-only topic on the LQ rail');
         // Each question's card names its LQ topic (the shared-code one: still to pick).
-        if (view.phone) await page.locator('[data-my-rail] [data-pastpaper-topic=""]').first().click();
         const cards = await page.locator('[data-my-card]').evaluateAll((els) => els.map((el) => el.textContent.replace(/\s+/g, ' ')));
         const lines = { 'salaries tax|薪俸稅': '@lq:tax', 'maximum rent|最高租金': '@lq:government-intervention', 'quits her job|辭職': '@lq:opportunity-cost', 'bus fares|巴士車費': '@lq:elasticity' };
         for (const [text, id] of Object.entries(lines)) {
@@ -179,7 +176,7 @@ try {
       });
 
       await check(`${tag}: picking Tax shows its one long question`, async () => {
-        await railTopics(page); // the phone's rail shut when All topics was picked
+        await railTopics(page); // the rail may shut when a topic was picked
         await page.locator('[data-my-rail] [data-pastpaper-topic="@lq:tax"]').first().click();
         await page.waitForTimeout(800);
         await shot(page, `mine-lq-${tag}-tax`);

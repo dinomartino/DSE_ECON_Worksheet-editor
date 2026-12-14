@@ -7,7 +7,7 @@ import { check, configure, expect, results, startBankServer } from './studio-ver
  * chat with three drafts, then messages the computer can't place. An edit Jev is sure of starts
  * at once (one `/ai/decide` call, feature `studio.read`, no main-model read); an unclear one
  * asks "Which draft do you mean?" at once; a new request goes to the main model's read
- * directly (its words already say new). English at desktop width, 中文 at iPhone width.
+ * directly (its words already say new). English at desktop width, 中文 at a narrow desktop window (1024×700).
  *
  *   (Mentor dev on :3567 with HOSTED_AI=on and TYPESAFE_API_KEY)
  *   NEXT_PUBLIC_MENTOR_ORIGIN=http://localhost:3567 npx next dev -p 3560 &
@@ -92,7 +92,7 @@ const SCRIPTS = {
     fresh: 'write one on price ceilings',
   },
   zh: {
-    viewport: { width: 393, height: 852 },
+    viewport: { width: 1024, height: 700 },
     edit: { text: '有個表嗰題啲數字改細啲', draft: 2 },
     unclear: '改深少少',
     fresh: '出一題關於最高限價',

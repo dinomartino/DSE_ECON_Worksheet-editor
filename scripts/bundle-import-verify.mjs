@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
  *     [--out=/tmp/bundle-shots] [--zh] [--url=http://localhost:3657]
  *
  * The PDFs are any two-paper file; `src/import/fixtures/twoPapers.ts` makes invented ones.
- * Screenshots the link screen at 1440, 820 (touch) and 390 (touch) wide; exits 1 on a failed check.
+ * Screenshots the link screen at 1440×900, 1366×768 and 1024×700 (desktop windows); exits 1 on a failed check.
  */
 
 const args = process.argv.slice(2);
@@ -38,12 +38,12 @@ const check = (ok, what) => {
 
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  for (const [width, touch] of [
-    [1440, false],
-    [820, true],
-    [390, true],
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [1024, 700],
   ]) {
-    const context = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 1000 }, deviceScaleFactor: 2, hasTouch: touch, isMobile: width < 500 });
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
     await context.addInitScript((zh) => {
       window.localStorage.setItem('econ-worksheet-last-seen-version', '999.0.0');
       if (zh) window.localStorage.setItem('econgen.settings.language', JSON.stringify({ v: 1, ui: 'zh-HK', paper: 'en' }));
