@@ -98,8 +98,8 @@ describe('reading a message with the drafts (k-0535): ~40 real phrasings', () =>
     expect(decide(local, { intent: 'new', drafts: [], how: 'change', parts: [], reply: '' }).kind).toBe('unsure');
   });
 
-  it('no drafts: always new; added drafts are never targets', () => {
-    expect(readLocally('make draft 2 harder', [])).toMatchObject({ kind: 'new', sure: true });
+  it('no drafts: no longer "new, sure" (k-0876: the chat reads first); added drafts are never targets', () => {
+    expect(readLocally('make draft 2 harder', [])).toMatchObject({ kind: 'new', sure: false });
     const added = PAGE.map((d) => (d.no === 3 ? { ...d, state: 'added' as const } : d));
     expect(readLocally('make the last question harder', added, { recent: [] }).drafts).toEqual([2]);
     expect(readLocally('make draft 3 harder', added, { recent: [] }).kind).toBe('unsure');

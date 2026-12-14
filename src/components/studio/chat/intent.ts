@@ -94,36 +94,37 @@ export const editable = (d: Pick<ChatDraft, 'state'> | Pick<DraftBrief, 'state'>
 // ── words ────────────────────────────────────────────────────────────────
 
 const ZH_NUM: Record<string, number> = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
-const EN_ORD: Record<string, number> = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5, sixth: 6, '6th': 6 };
+export const EN_ORD: Record<string, number> = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5, sixth: 6, '6th': 6 };
 
-const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : s.length === 2 && s[0] === '十' ? 10 + (ZH_NUM[s[1]] ?? 0) : ZH_NUM[s] ?? NaN);
+export const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : s.length === 2 && s[0] === '十' ? 10 + (ZH_NUM[s[1]] ?? 0) : ZH_NUM[s] ?? NaN);
 
-const HARDER = /\b(harder|more difficult|tougher|more challenging|too easy|too simple)\b|更難|難啲|難一點|難一些|難些|太易|太容易|太簡單|太淺|深啲|深一點|加深|難度高啲/i;
-const EASIER = /\b(easier|simpler|less difficult|too hard|too difficult)\b|更易|易啲|容易啲|容易一點|簡單啲|簡單一點|太難|太深|淺啲|淺一點|降低難度/i;
-const EDIT = /\b(change|changes|make|fix|edit|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
-const NEW = /\b(new|more|write|give me|generate|create|another)\b|再出|再擬|再寫|再嚟|再來|多[幾一兩三]?題|出\s*[0-9一二兩三四五]*\s*題|新題|另外|另一題/i;
-const LIKE = /\b(like|similar to|based on)\b|似|一樣|咁嘅|這樣的|像|仿照|仿/i;
-const QUESTION = /[?？]|^\s*(why|what|which|how|is|are|does|do|can|could|would|should|explain)\b|\b(explain|why)\b|點解|為什麼|為何|係咪|是不是|是否|嗎|解釋下|咩意思/i;
-const ALL = /\b(all|every|each|both|them|all of them)\b|全部|所有|每一?題|兩題都|三題都|五題都|佢哋|它們/i;
-const LAST = /\b(the )?(last|latest|final|bottom)( one| question| draft| mc| q)?\b|最後(一|嗰|那|個|的)?題|最尾|最新(嗰|那|的)?題/i;
-const THIS = /\b(this|that) (one|question|draft|mc)\b|\bit\b|\bthe above\b|上面(嗰|那|的|呢)?題|上面那道|上一題|呢題|呢條|這題|這道題|嗰題|那題|此題/i;
-const WITH_TABLE = /(the one|the question|the draft|one) with (a |the )?table|有表(格)?(嗰|那|的)題|表格(嗰|那|的)題/i;
-const WITH_DIAGRAM = /(the one|the question|the draft|one) with (a |the )?(diagram|graph|chart|figure|curve)|有圖(嗰|那|的)題|有圖表(嗰|那|的)題|圖(嗰|那)題/i;
+export const HARDER = /\b(harder|more difficult|tougher|more challenging|too easy|too simple)\b|更難|難啲|難一點|難一些|難些|太易|太容易|太簡單|太淺|深啲|深一點|加深|難度高啲/i;
+export const EASIER = /\b(easier|simpler|less difficult|too hard|too difficult)\b|更易|易啲|容易啲|容易一點|簡單啲|簡單一點|太難|太深|淺啲|淺一點|降低難度/i;
+export const EDIT = /\b(change|changes|make|fix|edit|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
+export const NEW = /\b(new|more|write|give me|generate|create|another)\b|再出|再擬|再寫|再嚟|再來|多[幾一兩三]?題|出\s*[0-9一二兩三四五]*\s*題|新題|另外|另一題/i;
+export const LIKE = /\b(like|similar to|based on)\b|似|一樣|咁嘅|這樣的|像|仿照|仿/i;
+export const QUESTION = /[?？]|^\s*(why|what|which|how|is|are|does|do|can|could|would|should|explain)\b|\b(explain|why)\b|點解|為什麼|為何|係咪|是不是|是否|嗎|解釋下|咩意思/i;
+export const ALL = /\b(all|every|each|both|them|all of them)\b|全部|所有|每一?題|兩題都|三題都|五題都|佢哋|它們/i;
+export const LAST = /\b(the )?(last|latest|final|bottom)( one| question| draft| mc| q)?\b|最後(一|嗰|那|個|的)?題|最尾|最新(嗰|那|的)?題/i;
+export const THIS = /\b(this|that) (one|question|draft|mc)\b|\bit\b|\bthe above\b|上面(嗰|那|的|呢)?題|上面那道|上一題|呢題|呢條|這題|這道題|嗰題|那題|此題/i;
+export const WITH_TABLE = /(the one|the question|the draft|one) with (a |the )?table|有表(格)?(嗰|那|的)題|表格(嗰|那|的)題/i;
+export const WITH_DIAGRAM = /(the one|the question|the draft|one) with (a |the )?(diagram|graph|chart|figure|curve)|有圖(嗰|那|的)題|有圖表(嗰|那|的)題|圖(嗰|那)題/i;
 
-const PARTS: Array<[TurnPart, RegExp]> = [
+export const PARTS: Array<[TurnPart, RegExp]> = [
   ['options', /\b(options?|choices?|distractors?)\b|選項|干擾|答案選擇/i],
   ['diagram', /\b(diagram|graph|curve|chart|figure|axis|axes)\b|圖|曲線|座標|軸/i],
   ['table', /\btable\b|表格|表/i],
   ['statements', /\bstatements?\b|陳述|敍述|\(\d\)/i],
   ['numbers', /\b(numbers?|figures?|values?|prices?|quantit(y|ies))\b|數字|數值|價格|數量/i],
   ['answer', /\b(answer|key)\b|答案/i],
-  ['explanation', /\b(explanation|explain why)\b|解釋|題解/i],
+  // Misspelt too ("explaination", the teacher's export, k-0876).
+  ['explanation', /\b(explanation|explain why)\b|\bexpla[a-z]*ation\b|解釋|題解|解說/i],
   ['language', /\b(chinese|english|translate)\b|中文|英文|翻譯/i],
   ['stem', /\b(stem|wording|scenario|context)\b|題幹|情境|字眼/i],
 ];
 
 /** Draft numbers written out ("draft 2", "drafts 2 and 3", "Q2", "第二題", "#3", "2號"). */
-function namedNumbers(text: string): number[] {
+export function namedNumbers(text: string): number[] {
   const out: number[] = [];
   // Ordinals ("the second one") are kept as negative places, mapped to page order later.
   const add = (n: number) => Number.isInteger(n) && n !== 0 && !out.includes(n) && out.push(n);
@@ -147,7 +148,8 @@ export function readLocally(textIn: string, drafts: readonly DraftBrief[], opts:
   const harder = HARDER.test(text);
   const easier = EASIER.test(text);
   const how: TurnIntent['how'] = harder && !easier ? 'harder' : easier && !harder ? 'easier' : 'change';
-  if (drafts.length === 0) return out('new', [], true);
+  // No drafts is no longer "new questions, sure" (k-0876, u-cf9g): the chat reads first.
+  if (drafts.length === 0) return out('new', [], false);
 
   const nos = drafts.map((d) => d.no);
   const live = drafts.filter(editable);

@@ -1,0 +1,149 @@
+import type { ListedItem } from './paperList';
+import type { PlanKind, ReadContext, Target } from './types';
+
+/**
+ * Real phrasings of a message to the ✦ chat (k-0876 step 3), on a paper, with what each should
+ * become. `rules.test.ts` runs every row through the reader's rules; rows the rules aren't sure
+ * of go through the recorded reads (`phrasings.jev.json`, `phrasings.main.json`, made live by
+ * `evals/intentPlanRecord.eval.ts`), as `read.ts:reader.read` would.
+ *
+ * Rows say questions by their printed numbers; `ctxOf` makes the contract's `ReadContext`.
+ *
+ * The export rows (x-) replay the teacher's 14 Dec export: the pie-chart MC written by the chat
+ * and added as Q2, then "rewrite explanation", "Q2", "rewrite explaination of Q2".
+ */
+
+const q = (no: number): Target => ({ kind: 'question', questionId: `q${no}`, number: String(no) });
+const mc = (no: number, text: string, extra: Partial<ListedItem> = {}): ListedItem => ({ target: q(no), mc: true, empty: false, text, ...extra });
+const draft = (no: number, text: string, extra: Partial<ListedItem> = {}): ListedItem => ({ target: { kind: 'draft', draftId: `d${no}`, number: String(no) }, mc: true, empty: false, text, ...extra });
+
+/** The paper as the export left it: Q2 is the chat's pie-chart MC, now added. No drafts. */
+export const PAPER: ListedItem[] = [
+  mc(1, 'The price of good X rises from $10 to $12 and the quantity demanded falls from 100 to 90 units…', { keyPoint: 'C.ped' }),
+  mc(2, 'The pie chart below shows how a household spends its monthly income of $20 000. If the price of…', { keyPoint: 'C.ped', figure: true }),
+  mc(3, 'The table shows the supply schedule of good Y. | Price ($) | 4 | 6 | 8 | | Quantity supplied | 20…', { keyPoint: 'C.pes', table: true }),
+  mc(4, 'Refer to the diagram. The government imposes a unit tax on good Z. Which of the following are…', { keyPoint: 'E.tax', figure: true }),
+  { target: q(5), mc: false, empty: true, text: '' },
+];
+
+/** The same paper with three drafts on the page after Q5 (they would print as Q6–Q8). */
+export const WITH_DRAFTS: ListedItem[] = [
+  ...PAPER,
+  draft(6, 'Which of the following is an example of an external cost?', { keyPoint: 'E.ext' }),
+  draft(7, 'The table shows the total cost of firm Z at different outputs. | Output | 0 | 1 | 2 | | Total co…', { keyPoint: 'D.cost', table: true }),
+  draft(8, 'Refer to the diagram. The government sets a price ceiling at P1. Which of the following…', { keyPoint: 'E.ceiling', figure: true }),
+];
+
+/** A row's context, by printed numbers. */
+export interface RowContext {
+  attached?: number[];
+  /** The dashed page selection. */
+  hint?: number;
+  focus?: number[];
+  /** ⚙ / ⌘K pinned long questions. */
+  lqHint?: boolean;
+  paper1?: boolean;
+}
+
+export type WantKind = PlanKind | 'askBack';
+
+export interface PlanPhrasing {
+  id: string;
+  text: string;
+  page: 'paper' | 'drafts';
+  ctx?: RowContext;
+  want: {
+    kind: WantKind;
+    targets?: number[];
+    like?: number;
+    count?: number;
+    qkind?: 'mc' | 'lq';
+    how?: 'harder' | 'easier';
+    /** A part the change must touch. */
+    part?: string;
+    /** askBack: readings that must be among the buttons, as `kind:numbers` ("change:2"). */
+    offers?: string[];
+  };
+  /** The rules alone are sure (shown under the box before Send, no read). */
+  sure?: true;
+}
+
+const D = [6, 7, 8];
+
+export const PLAN_PHRASINGS: PlanPhrasing[] = [
+  // The export (one chat, the pie-chart MC added as Q2, the chat's focus on it).
+  { id: 'x-01', text: 'rewrite explanation', page: 'paper', ctx: { focus: [2] }, want: { kind: 'change', targets: [2], part: 'explanation' }, sure: true },
+  { id: 'x-02', text: 'Q2', page: 'paper', ctx: { focus: [2] }, want: { kind: 'askBack', offers: ['change:2', 'answer:2'] } },
+  { id: 'x-03', text: 'rewrite explaination of Q2', page: 'paper', ctx: { focus: [2] }, want: { kind: 'change', targets: [2], part: 'explanation' }, sure: true },
+  { id: 'x-04', text: 'rewrite explanation', page: 'paper', want: { kind: 'askBack', offers: ['change:2'] } },
+  // No default action: with no drafts a message is read, not written as new questions.
+  { id: 'n-01', text: 'price elasticity of supply with a diagram', page: 'paper', want: { kind: 'new' } },
+  { id: 'n-02', text: 'write 3 MC on price ceilings', page: 'paper', want: { kind: 'new', count: 3, qkind: 'mc' }, sure: true },
+  { id: 'n-03', text: 'an 8-mark LQ on externalities', page: 'paper', want: { kind: 'new', qkind: 'lq' } },
+  { id: 'n-04', text: '出兩題關於最低工資', page: 'paper', want: { kind: 'new', count: 2 }, sure: true },
+  { id: 'n-05', text: 'one more like Q3', page: 'paper', want: { kind: 'new', like: 3 }, sure: true },
+  { id: 'n-06', text: 'follow 2025 Q5\'s style while changing Q3', page: 'paper', want: { kind: 'change', targets: [3] }, sure: true },
+  { id: 'n-07', text: 'write 2 on tariffs', page: 'paper', ctx: { paper1: true }, want: { kind: 'new', count: 2, qkind: 'mc' }, sure: true },
+  { id: 'n-08', text: 'on externalities, 8 marks', page: 'paper', ctx: { lqHint: true }, want: { kind: 'new', qkind: 'lq' } },
+  // Paper questions by their numbers.
+  { id: 'p-01', text: 'make Q3 harder', page: 'paper', want: { kind: 'change', targets: [3], how: 'harder' }, sure: true },
+  { id: 'p-02', text: 'Q4 太易', page: 'paper', want: { kind: 'change', targets: [4], how: 'harder' }, sure: true },
+  { id: 'p-03', text: 'reword Q1, Q3 and Q4', page: 'paper', want: { kind: 'rewrite', targets: [1, 3, 4] }, sure: true },
+  { id: 'p-04', text: 'regenerate Q1\'s explanation', page: 'paper', want: { kind: 'explanation', targets: [1] }, sure: true },
+  { id: 'p-05', text: 'is Q1\'s key right?', page: 'paper', want: { kind: 'answer', targets: [1] }, sure: true },
+  { id: 'p-06', text: 'improve the wording of Q3', page: 'paper', want: { kind: 'wording', targets: [3] }, sure: true },
+  { id: 'p-07', text: 'make Q9 harder', page: 'paper', want: { kind: 'askBack' } },
+  { id: 'p-08', text: 'Q5', page: 'paper', want: { kind: 'askBack', offers: ['change:5'] } },
+  { id: 'p-09', text: 'draft Q5 on monopoly pricing', page: 'paper', want: { kind: 'change', targets: [5] }, sure: true },
+  { id: 'p-10', text: '第二題點解答案係B？', page: 'paper', want: { kind: 'answer', targets: [2] }, sure: true },
+  { id: 'p-11', text: 'Q2 的 pie chart 改成 bar chart', page: 'paper', want: { kind: 'change', targets: [2], part: 'diagram' }, sure: true },
+  { id: 'p-12', text: 'make 第四題 harder', page: 'paper', want: { kind: 'change', targets: [4], how: 'harder' }, sure: true },
+  { id: 'p-13', text: 'Q3 and Q4', page: 'paper', want: { kind: 'askBack', offers: ['rewrite:3,4'] } },
+  { id: 'p-14', text: '重新寫第一題的解釋', page: 'paper', want: { kind: 'explanation', targets: [1] }, sure: true },
+  // Attached chips, the page selection.
+  { id: 'a-01', text: 'why C?', page: 'paper', ctx: { attached: [1] }, want: { kind: 'answer', targets: [1] }, sure: true },
+  { id: 'a-02', text: 'make it harder', page: 'paper', ctx: { attached: [4] }, want: { kind: 'change', targets: [4], how: 'harder' }, sure: true },
+  // Two attached: the rules are sure only with exactly one (DESIGN § 3), so it is read.
+  { id: 'a-03', text: 'use simpler words', page: 'paper', ctx: { attached: [1, 3] }, want: { kind: 'rewrite', targets: [1, 3] } },
+  { id: 'a-04', text: 'make this harder', page: 'paper', ctx: { hint: 3 }, want: { kind: 'change', targets: [3], how: 'harder' } },
+  { id: 'a-05', text: 'the numbers are too easy to work out', page: 'paper', ctx: { attached: [3] }, want: { kind: 'change', targets: [3] }, sure: true },
+  // Drafts on the page, by the numbers they would print as.
+  { id: 'd-01', text: 'make it harder', page: 'drafts', ctx: { focus: D }, want: { kind: 'askBack', offers: ['change:6', 'change:7', 'change:8'] } },
+  { id: 'd-02', text: 'make it harder', page: 'drafts', ctx: { focus: [7] }, want: { kind: 'change', targets: [7], how: 'harder' }, sure: true },
+  { id: 'd-03', text: 'the one with the table: use bigger numbers', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [7] }, sure: true },
+  { id: 'd-04', text: '改返啲選項', page: 'drafts', ctx: { focus: [6] }, want: { kind: 'change', targets: [6], part: 'options' }, sure: true },
+  { id: 'd-05', text: 'give me two more like the first one', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', like: 6, count: 2 }, sure: true },
+  { id: 'd-06', text: 'the second one is too wordy', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [7] } },
+  { id: 'd-07', text: 'now do the same on unit tax', page: 'drafts', ctx: { focus: D }, want: { kind: 'new' } },
+  { id: 'd-08', text: 'make them all easier', page: 'drafts', ctx: { focus: D }, want: { kind: 'rewrite', targets: D, how: 'easier' }, sure: true },
+  { id: 'd-09', text: '最後一題太難', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [8], how: 'easier' }, sure: true },
+  { id: 'd-10', text: '再出一題似第三題', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', like: 3 }, sure: true },
+  { id: 'd-11', text: 'can you explain the answer to Q8', page: 'drafts', ctx: { focus: D }, want: { kind: 'answer', targets: [8] }, sure: true },
+  { id: 'd-12', text: '呢題係咪太長？', page: 'drafts', ctx: { focus: [7] }, want: { kind: 'answer', targets: [7] }, sure: true },
+  { id: 'd-13', text: 'the stem is too long', page: 'drafts', ctx: { focus: D }, want: { kind: 'askBack', offers: ['change:6', 'change:7', 'change:8'] } },
+  { id: 'd-14', text: 'write 3 more on price ceilings', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', count: 3 }, sure: true },
+  { id: 'd-15', text: 'Q7 太多字', page: 'drafts', want: { kind: 'change', targets: [7] } },
+  { id: 'd-16', text: 'the one with the diagram should shift supply, not demand', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [8], part: 'diagram' }, sure: true },
+  { id: 'd-17', text: 'why is (2) wrong?', page: 'drafts', ctx: { attached: [4] }, want: { kind: 'answer', targets: [4] }, sure: true },
+  { id: 'd-18', text: '幫我出兩題 MC 關於外部成本', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', count: 2, qkind: 'mc' }, sure: true },
+];
+
+export const pageOf = (p: Pick<PlanPhrasing, 'page'>): ListedItem[] => (p.page === 'paper' ? PAPER : WITH_DRAFTS);
+
+/** The contract's context for a row: each printed number as the target on its page. */
+export function contextOf(text: string, items: readonly ListedItem[], row: RowContext = {}): ReadContext {
+  const at = (n: number) => items.find((i) => i.target.number === String(n))?.target ?? q(n);
+  return {
+    text,
+    items,
+    attached: (row.attached ?? []).map(at),
+    focus: (row.focus ?? []).map(at),
+    ...(row.hint !== undefined ? { selected: at(row.hint) } : {}),
+    refs: 0,
+    ...(row.lqHint ? { kind: 'lq' as const } : {}),
+    paper: row.paper1 ? 'paper1' : 'other',
+    cursorLq: false,
+  };
+}
+
+export const ctxOf = (p: PlanPhrasing): ReadContext => contextOf(p.text, pageOf(p), p.ctx);
