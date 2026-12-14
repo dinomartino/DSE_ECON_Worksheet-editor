@@ -82,7 +82,7 @@ export const CLOUD_MESSAGES = defineMessages({
   chooseTitle: { en: 'Choose a cloud storage password', zh: '設定雲端儲存密碼' },
   chooseBody: {
     en: 'This password locks your Encrypted cloud copy and is used for nothing else. Pick a new one: not your Google password, not one you use anywhere else. Nobody, including DSEcon Mentor support, can reset it.',
-    zh: '這個密碼只用來鎖上你的「加密雲端」副本，不作其他用途。請設定一個新密碼：不要用你的 Google 密碼，也不要用你在其他地方用過的密碼。任何人，包括 DSEcon Mentor 客服，都無法重設這個密碼。',
+    zh: '這個密碼只用來加密你的「加密雲端」副本，不作其他用途。請設定一個新密碼：不要用你的 Google 密碼，也不要用你在其他地方用過的密碼。任何人，包括 DSEcon Mentor 客服，都無法重設這個密碼。',
   },
   tick: {
     en: 'This is a new password, not my Google password or one I use elsewhere',
@@ -156,7 +156,7 @@ export const CLOUD_MESSAGES = defineMessages({
     en: 'The one you chose when you turned on Encrypted cloud, not your DSEcon Mentor or Google password.',
     zh: '即你開啟「加密雲端」時設定的密碼，不是你的 DSEcon Mentor 或 Google 密碼。',
   },
-  unlocking: { en: 'Unlocking… (about a second)', zh: '正在解鎖…（約一秒）' },
+  unlocking: { en: 'Unlocking… (about a second)', zh: '正在解密…（約一秒）' },
   wrong: {
     en: (n: number) =>
       `That isn't your cloud storage password. ${n} ${n === 1 ? 'try' : 'tries'} left this hour. (Your DSEcon Mentor sign-in is fine.)`,
@@ -176,7 +176,7 @@ export const CLOUD_MESSAGES = defineMessages({
   },
   locked: {
     en: 'Too many wrong tries today, so DSEcon Mentor has locked new unlocks. Sign in on the DSEcon Mentor website to unlock it again.',
-    zh: '今天輸錯太多次，DSEcon Mentor 已暫停解鎖。請在 DSEcon Mentor 網站登入以重新開放。',
+    zh: '今天輸錯太多次，DSEcon Mentor 已暫停解密。請在 DSEcon Mentor 網站登入以重新開放。',
   },
   noVault: {
     en: 'Your account has no Encrypted cloud yet. Choose a cloud storage password to make one.',
@@ -276,11 +276,11 @@ export const CLOUD_MESSAGES = defineMessages({
   keyChangeTitle: { en: 'Change the key', zh: '更換金鑰' },
   keyChangeLeaked: {
     en: "An old copy of your password's record may survive in backups, so a new password alone is not enough. A full key change locks everything again with a new key.",
-    zh: '舊的密碼記錄可能仍保留在備份中，所以只更改密碼並不足夠。完整更換金鑰會用新金鑰重新鎖上所有內容。',
+    zh: '舊的密碼記錄可能仍保留在備份中，所以只更改密碼並不足夠。完整更換金鑰會用新金鑰重新加密所有內容。',
   },
   keyChangeCodeSeen: {
     en: 'Anyone who has seen your backup code could unlock the cloud copy. A full key change makes that code useless.',
-    zh: '任何看過你備用復原碼的人都可能解鎖雲端副本。完整更換金鑰後，那組復原碼便會失效。',
+    zh: '任何看過你備用復原碼的人都可能解密雲端副本。完整更換金鑰後，那組復原碼便會失效。',
   },
   keyChangeRemoved: {
     en: 'A computer you removed knew the old keys. A full key change makes them useless.',
