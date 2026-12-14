@@ -649,6 +649,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **A blank paper now shows "Not yet" in the reference picker.** When you pick a reference question from the Past
+  paper bank or My questions, the topic badge says **Not yet** for topics your paper hasn't covered. On a paper with
+  no questions yet it showed nothing; now every topic in the paper's scope is marked.
+  <!-- zh: **空白試卷在參考題目選擇器中也會顯示「未有」。** 從歷屆試題或「我的題目」揀參考題目時，課題標籤會為試卷尚未涵蓋的課題顯示「未有」。試卷還沒有任何題目時，以往完全不顯示；現在試卷範圍內的每個課題都會標示。 -->
 - **Translating into 中文 writes money as HKDSE papers do.** An amount written as a number keeps "$" ($5 stays $5,
   $3 000 000 stays $3 000 000) instead of becoming 元, and an amount in millions or billions becomes 百萬元 or 億元
   with no "$" and a space before it, as the papers print it ($3 billion → 30 億元). If the AI gets it wrong, it is
