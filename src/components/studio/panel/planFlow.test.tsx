@@ -206,11 +206,68 @@ describe('read first: Send (k-0876 step 3)', () => {
     sendPlanned('Q1 again', {});
     expect(aiTurns().find((t) => t.id === first)?.plan?.state).toBe('dropped');
     await settle();
+    // What was in the box when the run was sent (the paper chat takes its references then).
+    const sentWith: string[][] = [];
+    const runPlanned = usePaperChat.getState().runPlanned;
+    usePaperChat.setState({ runPlanned: async (job, text, opts) => (sentWith.push(activePaperChat().refs.map((r) => r.who)), runPlanned(job, text, opts)) });
     choosePlan(lastPlan().id, 1);
     expect(lastPlan().plan?.state).toBe('chosen');
-    // "One more like Q1": Q1 added as a reference, then new questions.
-    expect(activePaperChat().refs.map((r) => r.who)).toEqual(['you']);
+    // "One more like Q1": Q1 added as a reference, then new questions; since k-0908 the chip leaves the box with the message.
+    expect(sentWith).toEqual([['you']]);
+    expect(activePaperChat().refs).toEqual([]);
     expect(runs.at(-1)).toEqual({ job: { kind: 'new', qtype: 'mc', count: 1 }, text: 'Q1 again', quiet: true });
+  });
+
+  it('k-0908: Go on "like Q1" for weaker students writes easier; the Q1 reference Go added leaves the box with the message, one the teacher picked stays', async () => {
+    const { full, second, runs } = setup();
+    const like: Plan = { kind: 'new', qtype: 'mc', count: 1, like: q(full.id, '1'), level: 'easier' };
+    hook({ read: async () => ({ route: 'plan', plan: like, others: [], by: 'main' }) });
+    sendPlanned('something for my weaker students, like Q1', {});
+    await settle();
+    expect((lastPlan().notes[0] as { text: string }).text).toBe(P.newMcLevelLike(1, P.levelEasier, P.q('1')));
+    goPlan(lastPlan().id);
+    expect(runs.at(-1)).toEqual({ job: { kind: 'new', qtype: 'mc', count: 1, level: 'easier' }, text: 'something for my weaker students, like Q1', quiet: true });
+    // Gone at Go, with the message (the reply keeps what it was sent with: chatStore.test.ts).
+    expect(activePaperChat().refs).toEqual([]);
+    // The teacher's own reference to Q2 was there first: Go's "like Q2" leaves it in the box.
+    const { mineReference } = await import('../myQuestions');
+    const ws = useWorksheetStore.getState().worksheet;
+    const mine = mineReference(ws, second.id, 'Q2', 2)!;
+    expect(usePaperChat.getState().addReference(mine.source, mine.keyPoint)).toBe(true);
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'mc', count: 1, like: q(second.id, '2') }, others: [], by: 'main' }) });
+    sendPlanned('one more like Q2, please', {});
+    await settle();
+    goPlan(lastPlan().id);
+    await settle();
+    expect(activePaperChat().refs.map((r) => r.source.id)).toEqual([mine.source.id]);
+  });
+
+  it('k-0908: Go on an easier one like a draft asks for one more like it at that level', async () => {
+    const { runs } = setup();
+    const d: Target = { kind: 'draft', draftId: 'd1', number: '3' };
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'mc', count: 1, like: d, level: 'easier' }, others: [], by: 'main' }) });
+    sendPlanned('an easier one like Q3 (draft)', {});
+    await settle();
+    goPlan(lastPlan().id);
+    expect(runs.at(-1)).toEqual({ job: { kind: 'change', draftIds: ['d1'], how: 'another', parts: [], level: 'easier' }, text: 'an easier one like Q3 (draft)', quiet: true });
+  });
+
+  it('k-0908: an LQ "like Q1" run that fails keeps its reference, so Try again writes like Q1 again', async () => {
+    const { full } = setup();
+    usePaperChat.setState({
+      runPlanned: async () => {
+        // The reply failed: its AI turn carries the error.
+        const chat = activePaperChat();
+        const failed: AiTurn = { id: 'failed', role: 'ai', steps: [], notes: [], draftIds: [], error: aiErrorInfo('network', 'mentor') };
+        usePaperChat.setState({ chats: usePaperChat.getState().chats.map((c) => (c.id === chat.id ? { ...c, turns: [...c.turns, failed] } : c)) });
+      },
+    });
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'lq', count: 1, like: q(full.id, '1') }, others: [], by: 'main' }) });
+    sendPlanned('one more like Q1', {});
+    await settle();
+    goPlan(lastPlan().id);
+    await settle();
+    expect(activePaperChat().refs.map((r) => r.who)).toEqual(['you']);
   });
 
   it('a read that fails: the card says so with the error and Try again; Try again reads the same words with the same chips', async () => {
