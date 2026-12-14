@@ -141,7 +141,7 @@ const HERO = {
         shots: [
           { at: k.from, size: 'medium', ...F.dialogFoot, drift: 0.004, move: { to: F.rail, at: WR.addRef + 0.4, dur: 0.8 } },
           { at: WR.part - 0.03, chain: true, size: 'medium', ...F.rail, drift: 0.004, move: { to: F.card, at: WR.topic + 0.4, dur: 1.0 } },
-          { at: WR.topic + 1.4, chain: true, size: 'medium', ...F.card, drift: 0.004, move: { to: F.cardFoot, at: WR.card + 0.9, dur: 0.8 } },
+          { at: WR.topic + 1.4, chain: true, size: 'medium', ...F.card, drift: 0.004, move: { to: F.cardFoot, at: WR.card + 0.1, dur: 0.55 } }, // v3: Use is clicked 0.95 s after the card, so the camera is there first
           { at: k.snap(WR.use + 0.2), size: 'close', zoom: 2.4, focus: [1045, 690, 385, 145], drift: 0.012 }, // the chip in the box, the Send button
         ],
         ui: [WR.addRef, WR.part, WR.topic, WR.card, WR.use] }) },
@@ -215,6 +215,7 @@ const RP = {
   tabs: { x: 1190, y: 200, zoom: 1.6 }, // the top bar's right end and the panel's top: the ✦ Write tab
   composer: { x: 1240, y: 790, zoom: 1.9 }, // the box, its chip, settings row and the line under it
   plan: { x: 1240, y: 355, zoom: 1.6 }, // v3: the plan card and its Go button
+  go: { x: 1240, y: 372, zoom: 2.3 }, // v3: a punch-in on the plan card (CSS 1057–1423 × 292–439, measured on Take A's frame 1330), Go near its centre
   panelAll: { x: 1110, y: 577, zoom: 1.4 }, // the panel from its steps to its Send button
   steps: { x: 1240, y: 420, zoom: 1.7 }, // the Studio's steps
   dialog: { x: 700, y: 450, zoom: 1.02 }, // the picker, whole
@@ -260,12 +261,12 @@ const REELS = {
     { id: 'pick', bar: 12, module: 'demo', // + Reference → Price Ceiling → the card → Use as reference (a montage of Take A's picking)
       declare: (k) => reelsDemo(k, { clip: 'v3-write',
         segs: [{ at: 0, from: 10.3 }, { at: P(5), from: 13.0 }, { at: P(9), from: 15.3 }, { at: P(12), from: 16.0 }],
-        cam: [{ at: 10.3, ...RP.composer }, { at: 10.7, to: 10.9, ...RP.dialog }, { at: 12.95, ...RP.rail }, { at: 15.25, ...RP.card }, { at: 15.95, ...RP.cardFoot }],
+        cam: [{ at: 10.3, ...RP.composer }, { at: 10.7, to: 10.9, ...RP.dialog }, { at: 12.95, ...RP.rail }, { at: 15.25, ...RP.card }, { at: 16.0, ...RP.cardFoot }],
         caps: [{ key: 'rhead', at: 0.1 }], ui: [WR.addRef, WR.addRef + 0.15, WR.topic, WR.card, WR.use] }) },
     { id: 'send', bar: 14, module: 'demo', copy: 'plan', // v3: the plan card (Write 1 new MC · Go · about N), then Go and the Studio's first step; the lift lands on the next act's first frame
       declare: (k) => reelsDemo(k, { clip: 'v3-write',
         segs: [{ at: 0, from: r6(WR.readLands - 0.2) }, { at: P(9), from: r6(WR.go - 0.35) }],
-        cam: [{ at: r6(WR.readLands - 0.2), ...RP.plan }, { at: r6(WR.go + 0.4), to: r6(WR.go + 1.0), ...RP.steps }],
+        cam: [{ at: r6(WR.readLands - 0.2), ...RP.plan }, { at: r6(WR.go - 0.35), ...RP.go }, { at: r6(WR.go + 0.4), to: r6(WR.go + 1.0), ...RP.steps }],
         caps: [{ key: 'head', at: 0.1 }], ui: [WR.readLands, WR.go] }) },
     { id: 'draft', bar: 16, module: 'demo', // THE LIFT: the draft, then Accept
       declare: (k) => reelsDemo(k, { clip: 'v3-write', segs: [{ at: 0, from: WR.reply }],
@@ -278,7 +279,7 @@ const REELS = {
         ui: [WR.composer2, WR.send2, WR.modifyLands, WR.accept2] }) },
     { id: 'long', bar: 25, module: 'demo', // v3 Take B, straight: the same chat, the LQ request, the card and its marking scheme
       declare: (k) => reelsDemo(k, { clip: 'v3-long', segs: [{ at: 0, from: 0 }],
-        cam: [{ at: 0, ...RP.longPanel }, { at: r6(LG.box - 0.5), to: r6(LG.box), ...RP.composer }, { at: r6(LG.send + 0.3), to: r6(LG.send + 0.9), ...RP.longPanel }],
+        cam: [{ at: 0, ...RP.longPanel }, { at: r6(LG.box - 0.5), to: r6(LG.box), ...RP.composer }, { at: r6(LG.send + 0.3), to: r6(LG.send + 0.9), ...RP.longPanel }, { at: r6(LG.accept + 0.2), to: r6(LG.end), ...RP.longPanel, zoom: 1.56 }],
         caps: [{ key: 'same', at: 0.1, out: r6(LG.reply - 0.1) }, { key: 'head', at: r6(LG.reply + 0.25) }],
         ui: [LG.box, LG.send, LG.call1Lands, LG.reply, LG.scheme, LG.accept] }) },
     { id: 'export', bar: 34, module: 'demo', // Take C: Export → .docx → Export .docx

@@ -1,4 +1,4 @@
-# Film 3: the Econ Studio 1.0.0 promo (k-0860), v2 "the teacher demo"
+# Film 3: the Econ Studio 1.0.0 promo (k-0860), v3 "the teacher demo" on chat v2
 
 One story, two cuts, built on film 2's engine (a copy, not a second timeline inside film 2):
 
@@ -15,6 +15,14 @@ question with its marking scheme and exports the quiz to Word. Every footage act
 approved the plan (`Outbox/k-0860/v2/STORYBOARD.md`, "All as recommended" on its 8 decisions, 2026-12-12). Both finals are rendered and checked
 (§ 8). **Nothing is posted, scheduled or uploaded.** The plan, its 13 stills and the music shortlists are in `Outbox/k-0860/` (outside the public
 repo); this file is the engineer's bible.
+
+**Status (v3, 2026-12-14).** The user asked for the same film on the new ✦ chat (k-0876 chat v2; u-ny8f, u-mvny, u-gahn "go straight
+to filming"). **v3 = v2 with the chat shots replaced**: same story, music, bars, lifts, captions' look, title and end card. New: the one chat
+opens (`open`), the AI reads the request and shows a **plan card with Go and the cost** (new act `plan`, bars 9.5–12, the picker 2.5 s shorter),
+"Used n credits" after the draft, "make Q2 harder" **typed in the same chat** (its plan shows under the box before Send), and the long question
+**asked in the same chat** (Auto reads LQ from the words). Takes `v3-write` / `v3-long` / `v3-export` on a release-flag build of develop 8c13046e:
+**73.7 dev credits** of 150, ledger `Outbox/k-0860/v3/credits-ledger-v3.jsonl`. Shot list `Outbox/k-0860/v3/STORYBOARD.md`; finals
+`Outbox/k-0860/v3/final/`. The v2 rows below say `v2-*` where v3 uses the matching `v3-*` take; § 6 lists both.
 
 ## 1. The spine
 
@@ -76,14 +84,15 @@ Hero 88.4 s, Reels 57.7 s. `module` = `stage/scenes/<module>.js` (all footage ac
 | Act | Hero bars (s) | Reels bars (s) | What the viewer sees | Footage |
 |---|---|---|---|---|
 | `job` / `hook` | 0–2 (0–3.7) | 9–10.5 (0–2.8) | "Monday's quiz needs one more question": the real editor, one question on the paper; the camera starts wide (hero) | `v2-write` |
-| `open` | 2–3.5 (3.7–6.5) | | the camera comes to the panel's tab; ✦ Write opens | `v2-write` |
-| `say` | 3.5–6 (6.5–11.2) | 10.5–12 (2.8–5.6) | the composer close up: the request typed in plain words ("A price ceiling question with a table") | `v2-write` |
-| `pick` | 6–11 (11.2–20.5) | 12–14 (5.6–9.3) | + Reference → Market and Price → Price Ceiling → the past paper question (HKDSE 2018 Paper 1 Q18) → Use as reference. Reels: a four-cut montage of the same steps | `v2-write` |
-| `send` | 11–16 (20.5–29.8) | 14–16 (9.3–13.0) | Send; the camera pushes in on the Studio's steps (it reads the question, picks the key point, writes, checks) | `v2-write` |
+| `open` | 2–3.5 (3.7–6.5) | | the camera comes to the panel's tab; ✦ Write opens (v3: the one chat, its title, History, ＋ New chat, ✕) | `v3-write` |
+| `say` | 3.5–5.5 (6.5–10.2) (v2: 3.5–6) | 10.5–12 (2.8–5.6) | the composer close up: the request typed in plain words ("A price ceiling question with a table") | `v2-write` |
+| `pick` | 5.5–9.5 (10.2–17.7) (v2: 6–11) | 12–14 (5.6–9.3) | + Reference → Market and Price → Price Ceiling → the past paper question (HKDSE 2018 Paper 1 Q18) → Use as reference. Reels: a four-cut montage of the same steps | `v2-write` |
+| `plan` (v3) | 9.5–12 (17.7–22.3) | in `send` | Send; the AI reads the request; the plan card "Write 1 new MC · Go · about N" ("It shows the plan and the cost first") | `v3-write` |
+| `send` | 12–16 (22.3–29.8) (v2: 11–16) | 14–16 (9.3–13.0) | Go; the camera pushes in on the Studio's steps (it reads the question, picks the key point, writes, checks) | `v3-write` |
 | `draft` | 16–18.5 (29.8–34.4) | 16–20 (13.0–20.5) | **the lift**: the draft lands on the page (a table MC in HKDSE format; "A full draft, in HKDSE style", then "HKDSE format is built in"). Reels: the draft, then Accept | `v2-write` |
 | `accept` | 18.5–20 (34.4–37.2) | | Accept ("Nothing changes until you accept"); the camera leaves for the question's ✦ AI chip | `v2-write` |
-| `change` | 20–25 (37.2–46.5) | 20–25 (20.5–29.8) | ✦ AI → Write with AI… → Harder → the proposal shows only the changes → Accept | `v2-write` |
-| `long` | 25–34 (46.5–63.3) | 25–34 (29.8–46.5) | a new chat, Question type LQ, + Reference → HKDSE 2012 Paper 2 Q5(a) (the question only) → Send → the draft: parts with marks and the AI's own marking scheme → Accept ("Long questions come with a marking scheme", "Written like real HKDSE long questions") | `v2-long` |
+| `change` | 20–25 (37.2–46.5) | 20–25 (20.5–29.8) | v3: the reference chip's ✕, then "make Q2 harder" typed in the same chat ("→ Make Q2 harder · ~12" under the box) → Send → the proposal shows only the changes → Accept (v2: ✦ AI → Write with AI… → Harder) | `v3-write` |
+| `long` | 25–34 (46.5–63.3) | 25–34 (29.8–46.5) | v3: the same chat, "write an 8-mark LQ on price ceilings" ("→ Write a new LQ · ~31"), "Same chat: it knows it's a long question" → the LQ card and the AI's own scheme → Accept. v2: a new chat, Question type LQ, + Reference → HKDSE 2012 Paper 2 Q5(a) (the question only) → Send → the draft: parts with marks and the AI's own marking scheme → Accept ("Long questions come with a marking scheme", "Written like real HKDSE long questions") | `v2-long` |
 | `export` | 34–36 (63.3–67.0) | 34–36 (46.5–50.2) | Export → Word → the dialog (3 questions · 6 marks) → Export .docx | `v2-export` |
 | `done` | 36–40 (67.0–74.4) | 36–38 (50.2–54.0) | **the second lift**: the Word file the app made, page 1, in a generic document window, "Monday's quiz, done" | `v2-export-page-1` |
 | `title` | 40–42.5 (74.4–79.1) | | "Econ Studio 1.0": the mark, the name settles, the card pushes in | film 2's mark |
@@ -131,6 +140,9 @@ store, `FILM_STORE` only the footage, `FILM_OUT` every output. Scenes load by re
 
 | Asset | Status |
 |---|---|
+| `v3-write` (v3 Take A, 2814 frames, 46.9 s; hero `job` to `change`) | five real calls, 55.8 credits (`studio.pick` read 4.0, pick 7.4, write 20.8, solve 5.0, `rewrite` 18.7): v2's paper and request, the reference chip, Send, the plan card, Go, the draft ("Used 33 credits"), Accept, the chip's ✕, "make Q2 harder", the proposal, Accept; saves the chat (`chats-final.json`) for Take B |
+| `v3-long` (v3 Take B, 1014 frames, 16.9 s; `long`) | two real calls, 17.9 credits (pick 3.8, write 14.1): Take A's chat restored, the LQ request, the card (8 marks, written like 3 real LQs), the scheme, Accept. The store copy is a free replay of the live run |
+| `v3-export` (v3 Take C, 252 frames; `export`) + `v3-export-page-1` | no AI: `v2-export.mjs` on Take B's paper; the dialog says "2 questions are AI-made and not checked yet. Q2–Q3" |
 | `v2-write` (Take A, 2808 frames, 46.8 s at 60 fps; hero acts `job` to `change`, the Reels' hook to change) | four real calls on the dev Mentor, 46.6 credits (`studio.pick` 6.9, `studio.write` 19.9, `studio.solve` 4.5, `rewrite` 15.3): the teacher's paper (one MC about a price floor, invented), the request, the reference (HKDSE 2018 Paper 1 Q18), Send, the draft, Accept, ✦ AI → Harder, the proposal, Accept. The last recording is a free replay of the live run with the tail retimed |
 | `v2-long` (Take B, 966 frames, 16.1 s; `long`) | one real call (`studio.write`, 14.3 credits): a new chat, Question type LQ, the reference (HKDSE 2012 Paper 2 Q5(a)), Send, the draft with its marking scheme, Accept. It starts from Take A's paper (a free replay) |
 | `v2-export` (Take C, 252 frames, 4.2 s; `export`) | no AI call, no credit: Export → Word → the dialog, from Take B's paper |
@@ -148,7 +160,8 @@ are only ever parsed as JSON. **Waiting is composed**: each AI call is parked un
 shows 1.5–2.5 s where the calls took 6–30 s, and the last answer lands on the music's lift. `standIn: true` in `assets.mjs` marks a take with made-up answers:
 none has it, the doctor warns about it and `render.mjs` refuses a FINAL video while one exists.
 
-The captures: `capture/v2-write.mjs` (Take A), `v2-long.mjs` (B), `v2-export.mjs` (C), shared `v2-common.mjs` (the paper, the request, the references,
+v3's captures: `capture/v3-write.mjs` (Take A, `--out`, saves the chat), `v3-long.mjs` (`--chats=` seeds Take A's real chat), `v3-common.mjs`; Take C is `v2-export.mjs`.
+v2's captures: `capture/v2-write.mjs` (Take A), `v2-long.mjs` (B), `v2-export.mjs` (C), shared `v2-common.mjs` (the paper, the request, the references,
 page helpers) and the harness `common.mjs` (also the v1 jobs'); each prints its usage in its header, `--out` keeps the take in scratch until it is copied into
 the store, `--dry-frames` rehearses a take without screenshots.
 
