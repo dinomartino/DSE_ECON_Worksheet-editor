@@ -33,11 +33,9 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   partsN: { en: (n: number) => (n === 1 ? '1 part' : `${n} parts`), zh: (n: number) => `${n} 個分題` },
 
   // Draft this question in the ✦ Write tab (u-cq0j).
-  paneCloseTitle: { en: 'Stop drafting this question', zh: '停止擬寫這條題目' },
   draftThatOne: { en: (where: string) => `Draft ${where} instead`, zh: (where: string) => `改為擬寫${where}` },
 
   // Modify this question in the ✦ Write tab, and its quick actions (k-0808).
-  paneCloseTitleModify: { en: 'Stop modifying this question', zh: '停止修改這條題目' },
   modifyThatOne: { en: (where: string) => `Modify ${where} instead`, zh: (where: string) => `改為修改${where}` },
   introModifyKeeps: {
     en: 'EDB terms and your chosen wordings are kept. Pictures, tables and charts stay.',

@@ -287,9 +287,13 @@ describe('the dialog', () => {
     await settle();
     expect(useRewrite.getState().state.phase).toBe('error');
     expect(renderChat()).toContain('role="alert"');
-    useRewrite.getState().back();
-    expect(useRewrite.getState().state).toEqual({ phase: 'ask', ids: [q1.id] });
+    // Fixed, the error's Try again (`run()`, RewriteThread) sends the same request on the same questions.
     expect(useRewrite.getState().mode).toBe('reword');
+    const client = env([reply([{ id: 'stem1', en: 'Which of the following will raise the supply of rice?' }])]);
+    useRewrite.getState().run();
+    await settle();
+    expect(useRewrite.getState().state).toMatchObject({ phase: 'review', ids: [q1.id] });
+    expect(JSON.parse(client.requests[0].turns[0].content)).toMatchObject({ task: 'reword' });
   });
 });
 
