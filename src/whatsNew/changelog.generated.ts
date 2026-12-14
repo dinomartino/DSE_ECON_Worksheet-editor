@@ -649,6 +649,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The watermark now shows on the paper's picture on the home screen.** A paper with a watermark used to look
+  plain on the start screen's cards even though the editor, print, PDF and Word all carried it. The card now draws
+  it the same way, faint behind the first page; papers without one, or with it turned off, look as before.
+  <!-- zh: **首頁試卷縮圖現在也會顯示浮水印。** 設有浮水印的試卷，以往在首頁卡片上看起來沒有浮水印，但編輯器、列印、PDF 和 Word 都有。現在卡片會以相同方式在第一頁後方淡淡地顯示；沒有浮水印或已關閉的試卷則維持原樣。 -->
 - **A blank paper now shows "Not yet" in the reference picker.** When you pick a reference question from the Past
   paper bank or My questions, the topic badge says **Not yet** for topics your paper hasn't covered. On a paper with
   no questions yet it showed nothing; now every topic in the paper's scope is marked.
