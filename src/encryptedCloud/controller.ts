@@ -306,10 +306,6 @@ export async function makeBackupCode(): Promise<manage.PendingCode> {
   return manage.newBackupCode(await manageDeps(noConfirm, undefined));
 }
 
-export async function removeBackupCode(): Promise<void> {
-  return manage.removeBackupCode(await manageDeps(noConfirm, undefined));
-}
-
 export async function removeCloudComputer(deviceId: string): Promise<void> {
   return manage.removeComputer(await manageDeps(noConfirm, undefined), deviceId);
 }

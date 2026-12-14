@@ -23,7 +23,6 @@ export type ManageFlow =
   | { k: 'key'; why: KeyChangeWhy; withCode: boolean }
   /** `required`: setup's own step (u-3ray), no way to skip. */
   | { k: 'sheet'; required?: boolean }
-  | { k: 'removeCode' }
   | { k: 'startOver' };
 
 /** A step to open at once (after a backup code joined this computer, or after setup), keyed so it can repeat. */
@@ -514,36 +513,6 @@ export function CloudManage({
         onSkip={close}
       />
     );
-  else if (flow?.k === 'removeCode')
-    card = (
-      <div className={CARD}>
-        <h4 className="text-[13px] font-semibold text-ink">{m.backupRemoveTitle}</h4>
-        <p className={LINE}>{m.backupRemoveBody}</p>
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <Button
-            variant="dangerTinted"
-            disabled={busy}
-            className={ROW_BUTTON}
-            onClick={() => {
-              setBusy(true);
-              actions.removeBackupCode().then(
-                () => {
-                  close();
-                  setSaved({ tone: 'ok', text: m.backupRemoved });
-                  load();
-                },
-                () => setSaved({ tone: 'problem', text: m.backupFailed }),
-              ).finally(() => setBusy(false));
-            }}
-          >
-            {m.backupRemoveConfirm}
-          </Button>
-          <Button variant="subtle" disabled={busy} className={ROW_BUTTON} onClick={close}>
-            {m.cancel}
-          </Button>
-        </div>
-      </div>
-    );
 
   const warnings = records ? recordsWarnings(records, m) : [];
   const locked = flow !== null;
@@ -624,9 +593,6 @@ export function CloudManage({
               <Button size="sm" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'key', why: 'codeSeen', withCode: true })}>
                 {m.backupSeen}
               </Button>
-              <Button size="sm" variant="danger" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'removeCode' })}>
-                {m.backupRemove}
-              </Button>
             </div>
             <p className="text-[11px] text-ink-muted">{m.backupNewNote}</p>
           </div>
@@ -634,11 +600,6 @@ export function CloudManage({
       </Section>
 
       {saved && <NoticeLine notice={saved} />}
-      {saved?.text === m.backupRemoved && (
-        <Button size="sm" className={ROW_BUTTON} onClick={() => open({ k: 'key', why: 'codeSeen', withCode: false })}>
-          {m.changeKeyNow}
-        </Button>
-      )}
       {card}
 
       <Section title={m.dangerTitle}>

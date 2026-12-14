@@ -32,7 +32,6 @@ const actions: CloudActions = {
   changePassword: never,
   forgotPassword: never,
   makeBackupCode: never,
-  removeBackupCode: never,
   removeComputer: never,
   changeKey: never,
   unlockAgain: never,
@@ -221,6 +220,13 @@ describe('EncryptedCloudPanel', () => {
     const zh = text(html(<RecoverySheet pending={pending} m={resolveMessages(CLOUD_MESSAGES, 'zh-HK')} saves required onSaved={() => {}} />, 'zh-HK'));
     expect(zh).toContain('任何人都無法解密你的雲端副本');
     expect(text(html(<RecoverySheet pending={pending} m={en} saves onSaved={() => {}} onSkip={() => {}} />))).not.toContain(en.sheetRequiredWhy);
+  });
+
+  it('backup code (u-w21i): it can be replaced, never removed, and the words say the old code works until the new one is typed back', () => {
+    expect(en.backupNew).toBe('Replace with a new code');
+    expect(en.backupNewNote).toContain('only then does the old code stop working');
+    expect(resolveMessages(CLOUD_MESSAGES, 'zh-HK').backupNewNote).toContain('核對完成後，舊的復原碼才會失效');
+    expect(Object.keys(en).filter((k) => /^backupRemove/.test(k))).toEqual([]);
   });
 
   it('setup (u-vis5): the password step can\'t finish until the responsibility box is ticked by the teacher', () => {

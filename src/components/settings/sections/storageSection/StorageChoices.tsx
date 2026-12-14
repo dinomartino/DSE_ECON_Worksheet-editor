@@ -49,7 +49,6 @@ export const LIVE_CLOUD_ACTIONS: CloudActions = {
   changePassword: (input) => controller().then((c) => c.changeCloudPassword(input)),
   forgotPassword: (next, show, signal) => controller().then((c) => c.forgotCloudPassword({ next }, show, signal)),
   makeBackupCode: () => controller().then((c) => c.makeBackupCode()),
-  removeBackupCode: () => controller().then((c) => c.removeBackupCode()),
   removeComputer: (deviceId) => controller().then((c) => c.removeCloudComputer(deviceId)),
   changeKey: (input, show, signal) => controller().then((c) => c.changeCloudKey(input, show, signal)),
   unlockAgain: (input) => controller().then((c) => c.unlockCloudAgain(input)),

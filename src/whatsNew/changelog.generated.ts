@@ -15,6 +15,10 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Encrypted cloud: replace your backup code, not remove it.** Settings → Storage no longer has "Remove the backup
+  code", because the code is now required. If your code may have been seen, choose **Replace with a new code**: you
+  print or save the new one and type two groups back, and only then does the old code stop working.
+  <!-- zh: **加密雲端：可以更換備用復原碼，但不能移除。** 「設定 → 儲存」不再有「移除備用復原碼」，因為復原碼現在是必須的。如果你的復原碼可能已被看到，請選擇「以新復原碼取代」：列印或儲存新復原碼，並輸入其中兩組核對，核對完成後，舊的復原碼才會失效。 -->
 - **Encrypted cloud: a backup code is now part of setup.** Setting up Encrypted cloud no longer finishes until you
   have made a backup code and typed two of its groups back. Print it or save it in a password manager. You also tick
   a statement that you are responsible for your cloud storage password and backup code: without the password, the

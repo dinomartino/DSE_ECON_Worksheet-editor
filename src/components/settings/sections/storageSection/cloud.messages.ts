@@ -352,20 +352,12 @@ export const CLOUD_MESSAGES = defineMessages({
   backupNudgeDismiss: { en: 'Not now', zh: '暫時不要' },
   backupPrint: { en: 'Print a backup code', zh: '列印備用復原碼' },
   backupHave: { en: 'A backup code is kept for this Encrypted cloud.', zh: '這個「加密雲端」已有備用復原碼。' },
-  backupNew: { en: 'Print a new backup code', zh: '列印新的備用復原碼' },
-  backupNewNote: { en: 'The old code stops working.', zh: '舊的復原碼會失效。' },
+  backupNew: { en: 'Replace with a new code', zh: '以新復原碼取代' },
+  backupNewNote: {
+    en: 'Use this if your backup code may have been seen. Your old code keeps working until you have typed two groups of the new one back; only then does the old code stop working.',
+    zh: '如果你的備用復原碼可能已被看到，請使用這項。在你輸入新復原碼的其中兩組核對之前，舊的復原碼仍然有效；核對完成後，舊的復原碼才會失效。',
+  },
   backupSeen: { en: 'My backup code may have been seen', zh: '我的備用復原碼可能已被看到' },
-  backupRemove: { en: 'Remove the backup code', zh: '移除備用復原碼' },
-  backupRemoveTitle: { en: 'Remove the backup code?', zh: '移除備用復原碼？' },
-  backupRemoveBody: {
-    en: "Without it, if you forget your cloud storage password and no computer is still set up, the cloud copy can't be recovered.",
-    zh: '移除後，如果你忘記雲端儲存密碼，而且沒有任何電腦仍然設定好，雲端副本便無法救回。',
-  },
-  backupRemoveConfirm: { en: 'Remove', zh: '移除' },
-  backupRemoved: {
-    en: 'The backup code was removed. If someone may have seen it, change the key too.',
-    zh: '備用復原碼已移除。如果它可能已被看到，請同時更換金鑰。',
-  },
   backupFailed: { en: "Couldn't do that. Nothing was changed. Try again.", zh: '未能完成，沒有任何改動。請再試。' },
   sheetTitle: { en: 'Your backup code', zh: '你的備用復原碼' },
   sheetWhat: {

@@ -200,7 +200,7 @@ if (state === 'on' || state === 'paused' || phase5) {
       await dialog.getByRole('button', { name: zh ? '不是我的電腦' : 'Not mine', exact: true }).click();
     }
   }
-  if (state === 'sheet') await click(zh ? '列印新的備用復原碼' : 'Print a new backup code');
+  if (state === 'sheet') await click(zh ? '以新復原碼取代' : 'Replace with a new code');
   if (state === 'removeconfirm') await dialog.getByRole('button', { name: zh ? '移除這部電腦' : 'Remove this computer' }).first().click();
   if (state === 'keychange') {
     await click(zh ? '我的雲端儲存密碼可能已外洩' : 'My cloud storage password may have leaked');
