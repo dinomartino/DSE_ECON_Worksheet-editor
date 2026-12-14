@@ -1,5 +1,6 @@
 import type { useMessages } from '@/i18n/language';
 import type { TurnPart } from '@/questionStudio/understand';
+import { quickVerbWhyNot } from '../panel/quickVerbs';
 import { PLAN_MESSAGES } from './plan.messages';
 import type { Plan, Target } from './types';
 
@@ -68,6 +69,9 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
 
 /** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
 export function notYetWords(plan: Plan, m: M): string {
-  if (plan.kind === 'explanation' && plan.targets.filter((t) => t.kind === 'question').length > 1) return m.notYetOneExplanation;
+  // The paper's questions: why their tool won't run, in its own words (k-0907: several run as one).
+  if (plan.kind === 'explanation' && plan.targets.length && plan.targets.every((t) => t.kind === 'question')) {
+    return quickVerbWhyNot('write.explanation', plan.targets.map((t) => (t as Extract<Target, { kind: 'question' }>).questionId)) ?? m.notYet;
+  }
   return m.notYet;
 }

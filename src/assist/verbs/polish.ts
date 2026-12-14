@@ -8,6 +8,7 @@ import { isDesktop } from '@/platform';
 import { applyPolishEdits, polishQuestions, runPolish, type PolishChange, type PolishOutcome, type PolishQuestion } from '@/polish';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
+import { spentClient } from '@/ai/spent';
 import { createRunDeps } from '@/translate/deps';
 import { assistMessages } from '../text';
 import { registerVerb } from '../registry';
@@ -182,7 +183,9 @@ export const polishVerb: AiVerb = {
     const questions = questionsOf(ctx);
     const resolved = await createRunDeps({ glossary: false });
     if (!resolved.ok) return { kind: 'error', error: depsError(resolved, isDesktop()) };
-    const { client, preset } = resolved.deps;
+    const { preset } = resolved.deps;
+    // What it cost, from the receipts, for the bar (k-0907); an own key has none.
+    const client = spentClient(resolved.deps.client, (credits) => io.spent?.(credits));
     const label = assistMessages().polishing(questions.length);
     const outcome = await runPolish(questions, { client, preset }, io.signal, (done, total) => io.progress(done, total, label));
     return polishFindings(ctx, outcome);

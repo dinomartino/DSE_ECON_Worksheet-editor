@@ -10,6 +10,12 @@ import { detailsOf, PlanCard, type PlanCardProps } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
 import { runnable } from './run';
 import type { Plan, Target } from './types';
+import { answersPaper } from '@/answers/testKit';
+import { bi } from '@/model/text';
+import type { McqQuestion } from '@/model/types';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { quickVerbJob } from '../panel/quickVerbs';
+import '@/assist/verbs/index';
 import { planWords, targetWords } from './words';
 
 /**
@@ -22,6 +28,18 @@ const ZH = resolveMessages(PLAN_MESSAGES, 'zh-HK');
 const q = (n: string): Target => ({ kind: 'question', questionId: `q${n}`, number: n });
 const draft = (n: string): Target => ({ kind: 'draft', draftId: `d${n}`, number: n });
 const long = (n: string): Target => ({ kind: 'longDraft', draftId: `l${n}`, number: n });
+/** A question on the paper `loadTwoMcs` opens (Q2, Q3). */
+const mc = (n: string): Target => ({ kind: 'question', questionId: `Q${n}`, number: n });
+
+/** The answers kit's paper with a second explained MC, Q3 (k-0907). */
+function loadTwoMcs(change3: (q: McqQuestion) => McqQuestion = (q) => q) {
+  const { ws, mcq } = answersPaper();
+  const q2: McqQuestion = { ...mcq, explanation: bi('Old: lights are shared.', '') };
+  const q3 = change3({ ...q2, id: 'Q3', options: q2.options.map((o, i) => ({ id: `P${i}`, text: bi(`Choice ${i}`, '') })), answerIndex: 2, explanation: bi('Old: three.', '') });
+  const store = useWorksheetStore.getState();
+  store.replaceWorksheet({ ...ws, questions: [ws.questions[0], q2, q3], flow: [...ws.flow, { type: 'question', id: 'Q3' }] });
+  store.setMode({ language: 'en', version: 'student' });
+}
 
 describe('a plan in one sentence, by the numbers on the page', () => {
   it('names a question as printed, a draft as the number it would print as', () => {
@@ -177,12 +195,21 @@ describe('the plan card', () => {
     expect(lqHtml).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
   });
 
-  it('step 4: New explanation for several of the paper\'s questions says it takes one at a time (its tool is one-question)', () => {
-    const many: SavedPlan = { ...base, plan: { kind: 'explanation', targets: [q('1'), q('3')] } };
+  it('k-0907: New explanation for several of the paper\'s questions is one Go (one request); one that can\'t be read greys it, naming it and why', () => {
+    loadTwoMcs();
+    const many: SavedPlan = { ...base, plan: { kind: 'explanation', targets: [mc('2'), mc('3')] } };
+    expect(runnable(many.plan!)).toBe(true);
     const html = renderToStaticMarkup(<PlanCard {...props(many)} />);
-    expect(html).toContain(EN.notYetOneExplanation);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(html).not.toContain('one question of the paper at a time');
+    expect(planJob(many.plan!, { language: 'en' })).toEqual(quickVerbJob('write.explanation', ['Q2', 'Q3']));
+
+    loadTwoMcs((q) => ({ ...q, answerIndex: -1 }));
+    expect(runnable(many.plan!)).toBe(false);
+    const greyed = renderToStaticMarkup(<PlanCard {...props(many)} />);
+    expect(greyed).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(greyed).toContain('Question 3: Set the answer first');
     // Several drafts run (a new version each): nothing to say.
-    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'explanation', targets: [draft('16'), draft('17')] } })} />)).not.toContain(EN.notYetOneExplanation);
+    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'explanation', targets: [draft('16'), draft('17')] } })} />)).not.toContain('Set the answer first');
   });
 });

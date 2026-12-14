@@ -300,11 +300,16 @@ export const ASSIST_MESSAGES = defineMessages({
     en: 'No explanation yet: use Write answers & mark scheme',
     zh: '還沒有解釋：請用「撰寫答案及評卷參考」',
   },
+  /** Several MC questions at once (k-0907): the first that can't be read, and why. */
+  regenWhyFor: { en: (where: string, why: string) => `${where}: ${why}`, zh: (where: string, why: string) => `${where}：${why}` },
   sendsRegen: {
-    en: (provider: string) => `Sends this question ${toWithKey(provider)}. Nothing changes until you accept.`,
-    zh: (provider: string) => `${zhSend(provider, '這條題目')}。接受前不會更改任何內容。`,
+    en: (n: number, provider: string) => `Sends ${n === 1 ? 'this question' : `these ${n} questions`} ${toWithKey(provider)}. Nothing changes until you accept.`,
+    zh: (n: number, provider: string) => `${zhSend(provider, n === 1 ? '這條題目' : `這 ${n} 條題目`)}。接受前不會更改任何內容。`,
   },
-  regenRunning: { en: 'Writing the explanation again', zh: '正在重寫解釋' },
+  regenRunning: {
+    en: (n: number) => (n === 1 ? 'Writing the explanation again' : `Writing ${n} explanations again`),
+    zh: (n: number) => (n === 1 ? '正在重寫解釋' : `正在重寫 ${n} 條題目的解釋`),
+  },
   regenKicker: { en: 'New explanation', zh: '新的解釋' },
   regenWhereExplanation: { en: (where: string) => `${where} · Explanation`, zh: (where: string) => `${where} · 解釋` },
   regenWhereRationale: {
