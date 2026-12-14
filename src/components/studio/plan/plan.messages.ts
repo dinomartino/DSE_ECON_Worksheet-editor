@@ -16,6 +16,11 @@ export const PLAN_MESSAGES = defineMessages({
   newMc: { en: (n: number) => (n === 1 ? 'Write 1 new MC' : `Write ${n} new MC`), zh: (n: number) => `擬寫 ${n} 條新 MC` },
   newLq: { en: (n: number) => (n === 1 ? 'Write a new LQ' : `Write ${n} new LQs`), zh: (n: number) => `擬寫 ${n} 條新 LQ` },
   newMcLike: { en: (n: number, like: string) => `Write ${n} new MC like ${like}`, zh: (n: number, like: string) => `仿照${like}擬寫 ${n} 條新 MC` },
+  /** An MC plan at the level the words asked for (k-0908: "for my weaker students"); `level` is `levelEasier` / `levelHarder`. */
+  newMcLevel: { en: (n: number, level: string) => `Write ${n} ${level} MC`, zh: (n: number, level: string) => `擬寫 ${n} 條${level}的新 MC` },
+  newMcLevelLike: { en: (n: number, level: string, like: string) => `Write ${n} ${level} MC like ${like}`, zh: (n: number, level: string, like: string) => `仿照${like}擬寫 ${n} 條${level}的新 MC` },
+  levelEasier: { en: 'easier', zh: '較易' },
+  levelHarder: { en: 'harder', zh: '較難' },
   newLqLike: { en: (n: number, like: string) => `Write ${n === 1 ? 'a new LQ' : `${n} new LQs`} like ${like}`, zh: (n: number, like: string) => `仿照${like}擬寫 ${n} 條新 LQ` },
   draftInto: { en: (q: string) => `Draft ${q}`, zh: (q: string) => `擬寫${q}` },
   harder: { en: (q: string) => `Make ${q} harder`, zh: (q: string) => `把${q}改難` },
@@ -56,8 +61,6 @@ export const PLAN_MESSAGES = defineMessages({
   wentWhat: { en: (what: string) => `Done: ${what}`, zh: (what: string) => `已進行：${what}` },
   droppedWhat: { en: (what: string) => `Not done: ${what}`, zh: (what: string) => `沒有進行：${what}` },
   notYet: { en: 'The chat can’t do this one yet.', zh: '對話暫時未能做到這一項。' },
-  notYetOneExplanation: { en: 'New explanation takes one question of the paper at a time: ask for each one.', zh: '重寫解釋每次只可處理試卷上的一條題目：請逐條提出。' },
-  notYetLongDraft: { en: 'Add this LQ to the paper first; then the chat can change it.', zh: '請先把這條 LQ 加入試卷，對話才可以修改它。' },
   // A plan's details (DESIGN § 4): notes, MC or LQ, LQs one after another.
   withNotes: { en: 'with your notes', zh: '參考你的筆記' },
   kindTitle: { en: 'Write MC or LQ (⚙ New questions: Auto decides from your words, the section at the cursor and your references)', zh: '擬寫 MC 或 LQ（⚙ 新題目：自動，按你的字眼、游標所在部分及參考題決定）' },

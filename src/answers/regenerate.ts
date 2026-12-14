@@ -5,8 +5,8 @@ import { collectTexts } from '@/model/textWalk';
 import type { BiText, OutputMode, Question, Worksheet } from '@/model/types';
 import type { EditTarget } from '@/render/ir';
 import { getQuestionType } from '@/registry';
-import { answerLeaves, answerSides, contextFor } from './plan';
-import type { AnswerPlan, AnswersOutcome, QuestionContext } from './types';
+import { answerLeaves, answerSides, chunkAnswers, contextFor } from './plan';
+import type { AnswerPlan, AnswersOutcome, AnswerTarget, QuestionContext } from './types';
 
 /**
  * ✦ Regenerate explanation (k-0801, user u-bo0y): after a teacher edits a multiple-choice
@@ -18,9 +18,11 @@ import type { AnswerPlan, AnswersOutcome, QuestionContext } from './types';
  * the run: each new text is offered against the old one, and `applyExplanations` writes only
  * those texts, through the registry hook as a `replace` fill: never the stem, the options or
  * the key. Questions reach it only as a `choice` leaf.
+ *
+ * Several questions (k-0907) are one run: each its own `choice` target in one `AnswerPlan`,
+ * chunked as Write answers chunks (so a few questions go as one request), each read, offered
+ * and written as it is when run alone (`readRegenerateMany`).
  */
-
-const KEY = 'a1';
 
 export interface ExplanationText {
   /** 'explanation', or the option id whose rationale this is. */
@@ -34,6 +36,8 @@ export interface ExplanationText {
 
 export interface RegeneratePlan {
   questionId: string;
+  /** Its target's request-local key ("a1"); in a run of several, "a1", "a2"… in order. */
+  key: string;
   /** "Question 3". */
   where: string;
   answers: AnswerPlan;
@@ -47,6 +51,12 @@ export type RegenerateRead =
   /** notChoice: no options to explain (hidden); noKey: no answer set or under two options;
    *  none: no explanation written yet. */
   | { ok: false; reason: 'notChoice' | 'noKey' | 'none' };
+
+/** Several questions in one run (k-0907): each question's own plan, and the one plan sent. */
+export type RegenerateManyRead =
+  | { ok: true; plans: RegeneratePlan[]; answers: AnswerPlan }
+  /** The first question that can't be read, and why (`questionId` '' when none was asked for). */
+  | { ok: false; questionId: string; reason: 'notChoice' | 'noKey' | 'none' };
 
 export interface ExplanationChange {
   text: ExplanationText;
@@ -84,8 +94,8 @@ function textsOf(leaf: ChoiceLeaf): ExplanationText[] {
   return texts;
 }
 
-/** What would be rewritten for `questionId`, or why nothing can be. */
-export function readRegenerate(ws: Worksheet, questionId: string, mode: Pick<OutputMode, 'language'>): RegenerateRead {
+/** What would be rewritten for `questionId`, or why nothing can be. `key`: its target's key. */
+export function readRegenerate(ws: Worksheet, questionId: string, mode: Pick<OutputMode, 'language'>, key = 'a1'): RegenerateRead {
   const question = ws.questions.find((q) => q.id === questionId);
   const leaf = question && choiceLeaf(question);
   if (!leaf) return { ok: false, reason: 'notChoice' };
@@ -103,11 +113,37 @@ export function readRegenerate(ws: Worksheet, questionId: string, mode: Pick<Out
   const answers: AnswerPlan = {
     worksheetId: ws.id,
     sides,
-    targets: new Map([[KEY, { key: KEY, questionId, where: context.where, leaf, needs: { shape: 'choice', options: asked } }]]),
+    targets: new Map([[key, { key, questionId, where: context.where, leaf, needs: { shape: 'choice', options: asked } }]]),
     contexts: new Map([[questionId, context]]),
-    chunks: [{ id: 'c1', targetKeys: [KEY] }],
+    chunks: [{ id: 'c1', targetKeys: [key] }],
   };
-  return { ok: true, plan: { questionId, where: context.where, answers, texts, signature: signatureOf(context, leaf) } };
+  return { ok: true, plan: { questionId, key, where: context.where, answers, texts, signature: signatureOf(context, leaf) } };
+}
+
+/**
+ * Several questions' explanations in one run (k-0907): every question must read (else the first
+ * that doesn't, and why). The plan sent asks for every language any of them asks for; each
+ * question's own plan keeps its own, so `explanationChanges` offers only those.
+ */
+export function readRegenerateMany(ws: Worksheet, questionIds: readonly string[], mode: Pick<OutputMode, 'language'>): RegenerateManyRead {
+  if (questionIds.length === 0) return { ok: false, questionId: '', reason: 'notChoice' };
+  const plans: RegeneratePlan[] = [];
+  for (const [i, questionId] of questionIds.entries()) {
+    const read = readRegenerate(ws, questionId, mode, `a${i + 1}`);
+    if (!read.ok) return { ok: false, questionId, reason: read.reason };
+    plans.push(read.plan);
+  }
+  if (plans.length === 1) return { ok: true, plans, answers: plans[0].answers };
+  const targets: AnswerTarget[] = plans.map((p) => p.answers.targets.get(p.key)!);
+  const contexts = new Map<string, QuestionContext>(plans.flatMap((p) => [...p.answers.contexts]));
+  const answers: AnswerPlan = {
+    worksheetId: ws.id,
+    sides: SIDES.filter((side) => plans.some((p) => p.answers.sides.includes(side))),
+    targets: new Map(targets.map((t) => [t.key, t])),
+    contexts,
+    chunks: chunkAnswers(targets, contexts),
+  };
+  return { ok: true, plans, answers };
 }
 
 const forLetter = (note: string) => /\boption ([A-Z])\b/i.exec(note)?.[1]?.toUpperCase();
@@ -118,14 +154,18 @@ const forLetter = (note: string) => /\boption ([A-Z])\b/i.exec(note)?.[1]?.toUpp
  * (the key's letter is also the explanation's), any other note on the first text.
  */
 export function explanationChanges(plan: RegeneratePlan, outcome: AnswersOutcome): ExplanationChange[] {
-  const result = outcome.results.get(KEY);
+  const result = outcome.results.get(plan.key);
   const fill = result?.fill;
   if (!result || !fill || fill.shape !== 'choice' || result.status === 'failed') return [];
-  const leaf = plan.answers.targets.get(KEY)!.leaf as ChoiceLeaf;
+  const leaf = plan.answers.targets.get(plan.key)!.leaf as ChoiceLeaf;
   const keyId = leaf.options[leaf.answerIndex].id;
   const changes: ExplanationChange[] = [];
+  // Sent with other questions, the reply may hold a language this one doesn't ask for: its old words stay there.
+  const own = (after: BiText, before: BiText): BiText =>
+    SIDES.every((side) => plan.answers.sides.includes(side)) ? after : { en: plan.answers.sides.includes('en') ? after.en : before.en, zh: plan.answers.sides.includes('zh') ? after.zh : before.zh };
   for (const text of plan.texts) {
-    const after = fill.rationales[text.kind === 'explanation' ? keyId : text.id];
+    const written = fill.rationales[text.kind === 'explanation' ? keyId : text.id];
+    const after = written && own(written, text.before);
     if (!after || isBiTextEmpty(after) || same(after, text.before)) continue;
     changes.push({ text, after, notes: [] });
   }

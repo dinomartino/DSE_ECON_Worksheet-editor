@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui';
+import { MIN_NEW_PASSWORD_CODE_POINTS } from '@/vault/password';
 import type { Meter, MeterWarning, Rating } from '@/encryptedCloud/strength';
 import type { Messages } from '@/i18n/catalogue';
 import type { CLOUD_MESSAGES } from './cloud.messages';
@@ -127,6 +128,21 @@ export function StrengthMeter({ rating, m }: { rating: Rating | null; m: M }) {
   );
 }
 
+/** The password step may continue only when every box that applies is ticked (u-vis5: setup also needs the responsibility tick). */
+export function passwordStepReady(x: { strong: boolean; matches: boolean; ticked: boolean; acknowledge: boolean; owned: boolean }): boolean {
+  return x.strong && x.matches && x.ticked && (!x.acknowledge || x.owned);
+}
+
+const OBLIGATION_KEY = 'econgen.cloud.obligationAcceptedAt';
+/** When the teacher accepted their responsibility, on this computer only (u-vis5). */
+export function recordObligationAccepted(): void {
+  try {
+    localStorage.setItem(OBLIGATION_KEY, new Date().toISOString());
+  } catch {
+    // No storage: the tick still gated setup; only the time is not kept.
+  }
+}
+
 export function ChoosePassword({
   actions,
   m,
@@ -135,6 +151,7 @@ export function ChoosePassword({
   title,
   body,
   continueLabel,
+  acknowledge,
 }: {
   actions: Pick<CloudActions, 'meter' | 'suggest'>;
   m: M;
@@ -144,11 +161,14 @@ export function ChoosePassword({
   title?: string;
   body?: React.ReactNode;
   continueLabel?: string;
+  /** Setup only (u-vis5): the teacher must tick that they are responsible for the password and backup code. */
+  acknowledge?: boolean;
 }) {
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [shown, setShown] = useState(false);
   const [ticked, setTicked] = useState(false);
+  const [owned, setOwned] = useState(false);
   const [meter, setMeter] = useState<Meter | null>(null);
   const [suggested, setSuggested] = useState(false);
   const lineId = useId();
@@ -161,7 +181,7 @@ export function ChoosePassword({
   }, [actions]);
   const rating = meter && first ? meter.rate(first) : null;
   const matches = first === second;
-  const ok = rating?.ok === true && matches && ticked;
+  const ok = passwordStepReady({ strong: rating?.ok === true, matches, ticked, acknowledge: acknowledge === true, owned });
   const suggest = async () => {
     const phrase = await actions.suggest().catch(() => null);
     if (!phrase) return;
@@ -192,7 +212,7 @@ export function ChoosePassword({
         {m.passwordNotMentor}
       </p>
       <StrengthMeter rating={rating} m={m} />
-      {first && codePoints(first) < 15 && <p className={LINE}>{m.tooShort(codePoints(first))}</p>}
+      {first && codePoints(first) < MIN_NEW_PASSWORD_CODE_POINTS && <p className={LINE}>{m.tooShort(codePoints(first))}</p>}
       {rating && rating.longEnough && rating.level < 3 && <p className={LINE}>{m.notStrong}</p>}
       {rating?.fullWidth && <p className={LINE}>{m.fullWidth}</p>}
       <div className="flex flex-wrap items-center gap-2">
@@ -207,9 +227,21 @@ export function ChoosePassword({
         <input type="checkbox" checked={ticked} onChange={(event) => setTicked(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-accent" />
         <span>{m.tick}</span>
       </label>
+      {acknowledge && (
+        <>
+          <p role="note" className="rounded-lg bg-warn-soft/70 px-2.5 py-2 text-[12px] leading-snug text-warn-ink">{m.obligationWarning}</p>
+          <label className="flex min-h-[44px] cursor-pointer items-start gap-2 text-[12px] leading-snug text-ink sm:min-h-0">
+            <input type="checkbox" checked={owned} onChange={(event) => setOwned(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-accent" />
+            <span>{m.obligationTick}</span>
+          </label>
+        </>
+      )}
       <p className={LINE}>{m.neverAsk}</p>
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
-        <Button variant="primary" disabled={!ok} onClick={() => onDone(first)}>
+        <Button variant="primary" disabled={!ok} onClick={() => {
+            if (acknowledge) recordObligationAccepted();
+            onDone(first);
+          }}>
           {continueLabel ?? m.continue}
         </Button>
         <Button variant="subtle" onClick={onBack}>

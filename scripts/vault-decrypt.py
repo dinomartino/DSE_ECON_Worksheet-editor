@@ -277,9 +277,9 @@ def password_bytes(text):
 
 
 def password_strength(text):
-    """4.2, only for setting/changing: 'ok' or 'too_short' (15 code points after NFC)."""
+    """4.2, only for setting/changing: 'ok' or 'too_short' (10 code points after NFC)."""
     password_bytes(text)
-    return "ok" if len(unicodedata.normalize("NFC", text)) >= 15 else "too_short"
+    return "ok" if len(unicodedata.normalize("NFC", text)) >= 10 else "too_short"
 
 
 FLOOR_M, FLOOR_T = 65536, 3

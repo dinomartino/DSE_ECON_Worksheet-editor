@@ -1,15 +1,21 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { localizedErrorMessage } from '@/components/ai/errorCopy';
 import { describe, expect, it } from 'vitest';
-import { studioJob } from '@/ai/credits';
+import { addJobs, studioJob } from '@/ai/credits';
 import { resolveMessages } from '@/i18n/catalogue';
-import { lqDraftJob } from '@/lqDraft/estimate';
+import { lqChangeJob, lqDraftJob } from '@/lqDraft/estimate';
 import type { AiTurn, SavedPlan } from '../chat/chatTypes';
 import { planJob } from './cost';
 import { detailsOf, PlanCard, type PlanCardProps } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
 import { runnable } from './run';
 import type { Plan, Target } from './types';
+import { answersPaper } from '@/answers/testKit';
+import { bi } from '@/model/text';
+import type { McqQuestion } from '@/model/types';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { quickVerbJob } from '../panel/quickVerbs';
+import '@/assist/verbs/index';
 import { planWords, targetWords } from './words';
 
 /**
@@ -22,6 +28,18 @@ const ZH = resolveMessages(PLAN_MESSAGES, 'zh-HK');
 const q = (n: string): Target => ({ kind: 'question', questionId: `q${n}`, number: n });
 const draft = (n: string): Target => ({ kind: 'draft', draftId: `d${n}`, number: n });
 const long = (n: string): Target => ({ kind: 'longDraft', draftId: `l${n}`, number: n });
+/** A question on the paper `loadTwoMcs` opens (Q2, Q3). */
+const mc = (n: string): Target => ({ kind: 'question', questionId: `Q${n}`, number: n });
+
+/** The answers kit's paper with a second explained MC, Q3 (k-0907). */
+function loadTwoMcs(change3: (q: McqQuestion) => McqQuestion = (q) => q) {
+  const { ws, mcq } = answersPaper();
+  const q2: McqQuestion = { ...mcq, explanation: bi('Old: lights are shared.', '') };
+  const q3 = change3({ ...q2, id: 'Q3', options: q2.options.map((o, i) => ({ id: `P${i}`, text: bi(`Choice ${i}`, '') })), answerIndex: 2, explanation: bi('Old: three.', '') });
+  const store = useWorksheetStore.getState();
+  store.replaceWorksheet({ ...ws, questions: [ws.questions[0], q2, q3], flow: [...ws.flow, { type: 'question', id: 'Q3' }] });
+  store.setMode({ language: 'en', version: 'student' });
+}
 
 describe('a plan in one sentence, by the numbers on the page', () => {
   it('names a question as printed, a draft as the number it would print as', () => {
@@ -61,16 +79,26 @@ describe('what a plan costs: the estimates the engines\' own buttons show', () =
     expect(planJob({ kind: 'new', qtype: 'mc', count: 1 }, { language: 'bilingual' })).toEqual(studioJob({ questions: 1, sides: 2 }));
     expect(planJob({ kind: 'new', qtype: 'lq', count: 1 }, { language: 'zh' })).toEqual(lqDraftJob(1));
     expect(planJob({ kind: 'change', target: draft('16'), how: 'harder', parts: [] }, { language: 'en' })).toEqual(studioJob({ questions: 1, sides: 1 }));
+    // An LQ draft's change (k-0906): one write with the draft in, no pick and no real LQ, so less than a new LQ.
+    expect(planJob({ kind: 'change', target: long('9'), how: 'harder', parts: [] }, { language: 'bilingual' })).toEqual(lqChangeJob(2));
+    expect(lqChangeJob(1).inputTokens).toBeLessThan(lqDraftJob(1).inputTokens);
+    expect(planJob({ kind: 'rewrite', targets: [long('9'), long('10')], how: 'easier', parts: [] }, { language: 'en' })).toEqual(addJobs(lqChangeJob(1), lqChangeJob(1)));
     expect(planJob({ kind: 'answer', targets: [q('1')] }, { language: 'en' })).toBeNull();
     // A paper question that is not on the open paper has nothing to price.
     expect(planJob({ kind: 'change', target: q('99'), how: 'harder', parts: [] }, { language: 'en' })).toBeNull();
   });
 
-  it('Go runs only what this build can run: no LQ-draft change; answers about the paper\'s own questions too (step 4)', () => {
-    expect(runnable({ kind: 'change', target: long('9'), how: 'change', parts: [] })).toBe(false);
+  it('Go runs only what this build can run: an LQ draft\'s change and answers about it too (k-0906); answers about the paper\'s own questions too (step 4)', () => {
+    expect(runnable({ kind: 'change', target: long('9'), how: 'change', parts: [] })).toBe(true);
+    expect(runnable({ kind: 'rewrite', targets: [long('9'), long('10')], how: 'harder', parts: [] })).toBe(true);
+    expect(runnable({ kind: 'rewrite', targets: [long('9'), draft('16')], how: 'harder', parts: [] })).toBe(false);
     expect(runnable({ kind: 'answer', targets: [q('1')] })).toBe(true);
     expect(runnable({ kind: 'answer', targets: [draft('16')] })).toBe(true);
-    expect(runnable({ kind: 'answer', targets: [long('9')] })).toBe(false);
+    expect(runnable({ kind: 'answer', targets: [long('9')] })).toBe(true);
+    expect(runnable({ kind: 'answer', targets: [] })).toBe(false);
+    // New explanation and Improve wording are MC tools: not on an LQ draft.
+    expect(runnable({ kind: 'explanation', targets: [long('9')] })).toBe(false);
+    expect(runnable({ kind: 'wording', targets: [long('9')] })).toBe(false);
     expect(runnable({ kind: 'rewrite', targets: [q('1'), draft('16')], how: 'reword', parts: [] })).toBe(false);
     // Drafts: a new version each. The paper's questions: only where their ✦ AI tool would run (Q1 is on no paper here).
     expect(runnable({ kind: 'wording', targets: [draft('16'), draft('17')] })).toBe(true);
@@ -159,17 +187,29 @@ describe('the plan card', () => {
     const paid = renderToStaticMarkup(<PlanCard {...props({ ...base, readCredits: 4.75 })} />);
     expect(paid).toContain(EN.readCost('4.8'));
     expect(renderToStaticMarkup(<PlanCard {...props({ ...base, readCredits: 4.75, state: 'went' })} />)).toContain(EN.readCost('4.8'));
-    // An LQ draft can't be changed yet: the card says what to do first.
+    // An LQ draft's change (k-0906): Go runs it, nothing greyed, no "not yet".
     const lqChange: SavedPlan = { ...base, plan: { kind: 'change', target: long('9'), how: 'harder', parts: [] } };
-    expect(renderToStaticMarkup(<PlanCard {...props(lqChange)} />)).toContain(EN.notYetLongDraft);
+    const lqHtml = renderToStaticMarkup(<PlanCard {...props(lqChange)} />);
+    expect(lqHtml).toContain(EN.harder(EN.qDraft('9')));
+    expect(lqHtml).not.toContain(EN.notYet);
+    expect(lqHtml).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
   });
 
-  it('step 4: New explanation for several of the paper\'s questions says it takes one at a time (its tool is one-question)', () => {
-    const many: SavedPlan = { ...base, plan: { kind: 'explanation', targets: [q('1'), q('3')] } };
+  it('k-0907: New explanation for several of the paper\'s questions is one Go (one request); one that can\'t be read greys it, naming it and why', () => {
+    loadTwoMcs();
+    const many: SavedPlan = { ...base, plan: { kind: 'explanation', targets: [mc('2'), mc('3')] } };
+    expect(runnable(many.plan!)).toBe(true);
     const html = renderToStaticMarkup(<PlanCard {...props(many)} />);
-    expect(html).toContain(EN.notYetOneExplanation);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(html).not.toContain('one question of the paper at a time');
+    expect(planJob(many.plan!, { language: 'en' })).toEqual(quickVerbJob('write.explanation', ['Q2', 'Q3']));
+
+    loadTwoMcs((q) => ({ ...q, answerIndex: -1 }));
+    expect(runnable(many.plan!)).toBe(false);
+    const greyed = renderToStaticMarkup(<PlanCard {...props(many)} />);
+    expect(greyed).toMatch(/<button[^>]*disabled=""[^>]*data-plan-go/);
+    expect(greyed).toContain('Question 3: Set the answer first');
     // Several drafts run (a new version each): nothing to say.
-    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'explanation', targets: [draft('16'), draft('17')] } })} />)).not.toContain(EN.notYetOneExplanation);
+    expect(renderToStaticMarkup(<PlanCard {...props({ ...base, plan: { kind: 'explanation', targets: [draft('16'), draft('17')] } })} />)).not.toContain('Set the answer first');
   });
 });

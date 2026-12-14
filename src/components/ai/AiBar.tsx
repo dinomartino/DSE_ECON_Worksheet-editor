@@ -11,6 +11,7 @@ import { BarButton, ErrorBody, RunningBody, Sparkle } from './barParts';
 import { COVERAGE_MESSAGES } from './coverageReport.messages';
 import { CoverageReportDialog } from './CoverageReportDialog';
 import { ItemCard } from './ItemCard';
+import { SpentLine } from './SpentLine';
 import { AI_UI_MESSAGES } from './messages';
 import { watchOtherAiTools } from './oneReview';
 import { markTones, pageTextFor, useMarkClicks, usePageMarks } from './pageMarks';
@@ -160,6 +161,7 @@ export function AiBar() {
           {review && (
             <ReviewBody
               outcome={review.outcome}
+              spent={review.spent}
               items={items}
               position={position}
               undoLive={review.outcome.kind === 'inserted' && worksheet !== null && !!review.outcome.undo?.live()}
@@ -174,8 +176,10 @@ export function AiBar() {
   );
 }
 
-function ReviewBody({
+/** The bar after a run: its summary, what it cost, the chips, ‹ › and its buttons. Exported for tests. */
+export function ReviewBody({
   outcome,
+  spent,
   items,
   position,
   undoLive,
@@ -184,6 +188,8 @@ function ReviewBody({
   onReport,
 }: {
   outcome: ReviewOutcome;
+  /** What the run cost, from the receipts (k-0907). */
+  spent?: number;
   items: readonly ReviewItem[];
   position?: string;
   undoLive: boolean;
@@ -223,6 +229,7 @@ function ReviewBody({
       <span className="min-w-0 max-w-[28rem] truncate" title={outcome.summary}>
         {outcome.summary}
       </span>
+      <SpentLine credits={spent} onBar />
       {tones.map(({ tone, n }) => (
         <button
           key={tone}

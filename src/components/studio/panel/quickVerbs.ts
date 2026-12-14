@@ -56,6 +56,13 @@ export function quickVerbOffered(verbId: QuickVerbId, ids: readonly string[]): b
   return availability !== null && availability.disabledReason === undefined;
 }
 
+/** Why the button for `verbId` is greyed for these questions ("Question 3: Set the answer first"), if it is. */
+export function quickVerbWhyNot(verbId: QuickVerbId, ids: readonly string[]): string | undefined {
+  const verb = isPaused(verbId) ? undefined : verbById(verbId);
+  if (!verb || ids.length === 0) return undefined;
+  return verb.available(contextFor(ids))?.disabledReason;
+}
+
 /** What one press would send, for the cost line. */
 export function quickVerbJob(verbId: QuickVerbId, ids: readonly string[]): CreditJob | null {
   return verbById(verbId)?.estimate?.(contextFor(ids)) ?? null;

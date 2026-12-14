@@ -242,14 +242,6 @@ function randomGroups(): [number, number] {
   return a < b ? [a, b] : [b, a];
 }
 
-/** "Remove the backup code": Mentor drops the record, the index says none. */
-export async function removeBackupCode(d: ManageDeps): Promise<void> {
-  await d.hold(async () => {
-    await d.api.deleteCode();
-    await d.source().commitChange({ codeWrap: { sha256: null } });
-  });
-}
-
 // ── Computers: remove ───────────────────────────────────────────────────────────────
 
 /**

@@ -35,7 +35,7 @@ A teacher who turns on **Encrypted cloud · 加密雲端（我們無法閱讀）
 computers, as today, and gets one extra copy in DSEcon Mentor's storage (Cloudflare R2). The copy is
 encrypted on the computer before it leaves, with keys that never reach Mentor. A random **vault key** (VK)
 encrypts the papers; VK is locked by the **Cloud storage password · 雲端儲存密碼** the teacher chooses
-(and, if they print one, by a **backup code**). This document fixes every byte of that: the keys, the
+(and by a **backup code**, which setup requires the teacher to make and type back, u-3ray; Mentor stores no key for it, so a vault made by an older build can still lack one). This document fixes every byte of that: the keys, the
 records Mentor stores, the encrypted objects in R2, the encrypted index that lists them, and the rules a
 computer follows before it believes anything the server sends.
 
@@ -350,14 +350,15 @@ proof key to send. See *Start over* below.
 
 ### 4.2 Strength rule (only when setting or changing it)
 
-- **At least 15 characters, counted as Unicode code points after NFC.** Pinned here; PLAN § 3.6 left 12 vs
-  15 open. Why 15: NIST SP 800-63B-4 (checked at pages.nist.gov, Password Verifiers) says passwords used as
-  a single-factor authenticator "SHALL" be at least 15 characters, and counts each code point as one
-  character. The Cloud storage password is a single factor, and worse, someone with full control of Mentor
-  can try it offline (§ 4.6), where NIST's online throttling doesn't help. The "Suggest a passphrase" option
-  (five EFF words) is always far longer, and the password is typed rarely, so the cost to teachers is small.
-  A Chinese passphrase counts each character once: 15 Chinese characters are far stronger than 15 Latin
-  letters, and the meter (PLAN § 3.6, phase 4) still has to reach Strong.
+- **At least 10 characters, counted as Unicode code points after NFC.** Changed from 15 to 10 on the
+  user's word (u-apzt, 2026-12-15), after being told the trade-off. **This is below NIST SP 800-63B-4**
+  (checked at pages.nist.gov, Password Verifiers), which says a password used as a single-factor
+  authenticator "SHALL" be at least 15 characters, counting each code point as one character. The Cloud
+  storage password is a single factor, and someone with full control of Mentor can try it offline (§ 4.6),
+  where NIST's online throttling doesn't help; a shorter minimum makes that guessing cheaper. What keeps it
+  bounded: the meter (PLAN § 3.6, phase 4) must still reach **Strong** before a password is accepted, Argon2id
+  runs at the § 4.3 settings, and the "Suggest a passphrase" option (five EFF words) is far longer. A Chinese
+  passphrase counts each character once.
 - No composition rules (NIST says "SHALL NOT").
 - This rule is checked **only** when a password is set or changed (vectors: `newPasswordRule`). Unlocking
   never refuses a password for being short: the rule may change, and a refused unlock would lock teachers
@@ -1173,7 +1174,7 @@ Mentor's routes, limits and table: Mentor's `docs/VAULT.md` § 14.
 
 | Detail | Choice | Why |
 |---|---|---|
-| Minimum password length | **15** code points after NFC, on set/change only | NIST SP 800-63B-4 "SHALL" for single-factor passwords; offline exposure to a hostile operator; passphrases make it easy (§ 4.2) |
+| Minimum password length | **10** code points after NFC, on set/change only; Strong still required | The user's decision (u-apzt, 2026-12-15), below NIST SP 800-63B-4's 15 for single-factor passwords; the Strong meter and Argon2id stay (§ 4.2) |
 | Maximum password length | 1024 bytes after NFC | ≥ 64 characters in any script (NIST asks ≥ 64); bounds hostile input (§ 4.1) |
 | Text normalization | NFC (as the plan), not NFKC | NIST SP 800-63B-4 says NFC; full-width input gets a setup warning instead (§ 4.1) |
 | Argon2id salt input | **vault id ‖ 32-byte salt** | a server can't amortise one guess across vaults by reusing a salt (§ 4.4) |
@@ -1376,7 +1377,7 @@ in this run (no desktop shell on the server); a desktop check on one Mac is stil
   h = 1; the constants in `esv1_reference.py` were checked against it); SEC 1 v2 § 2.3.3–2.3.4 (point encodings);
   SP 800-56C Rev. 2 § 5.1 (the default salt); RFC 5869 § 3.3 (a Diffie-Hellman value needs the extract step);
   RFC 2104 § 2 (a short HMAC key is padded with zeros); Project Wycheproof's ECDH P-256 point tests.
-- Also checked at the source: NIST SP 800-63B-4 Password Verifiers (15 characters single-factor, code
+- Also checked at the source: NIST SP 800-63B-4 Password Verifiers (15 characters single-factor, which we do not follow, § 4.2; code
   points, ≥ 64 allowed, no composition rules); Padmé, Algorithm 1 of the PURBs paper (arXiv 1806.03160).
 
 ## 16. CHANGELOG lines (shipped with 1.0.0)

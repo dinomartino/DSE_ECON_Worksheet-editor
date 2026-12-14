@@ -402,6 +402,16 @@ describe('refine', () => {
     expect(out.drafts[0].draft.stem.en).toBe(D.stem.en);
   });
 
+  it('Another at a level (k-0908: "an easier one like Q16 (draft)") writes one more at it; without one, at the draft\'s', async () => {
+    const drafts = await sheet();
+    const { client, deps } = setup([write(D), solver(), write(D), solver()]);
+    ok(await refine(REQUEST, drafts[0], { kind: 'another', level: 'easier' }, [drafts[1]], deps, hooks()));
+    expect(userOf(client.requests[0]).make).toMatchObject({ count: 1, level: 'easier' });
+    expect(userOf(client.requests[0]).rewrite).toBeUndefined();
+    ok(await refine({ ...REQUEST, level: 'harder' }, drafts[0], { kind: 'another' }, [drafts[1]], deps, hooks()));
+    expect(userOf(client.requests.at(-2)!).make).toMatchObject({ count: 1, level: 'harder' });
+  });
+
   it('a refinement is not blamed for being near the draft it replaces', async () => {
     const drafts = await sheet();
     const { deps } = setup([write(A), solver()]);

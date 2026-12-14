@@ -117,7 +117,8 @@ export function answerSides(mode: Pick<OutputMode, 'language'>, contexts: Iterab
   return (carries ? ['en', 'zh'] : [mode.language]) as Side[];
 }
 
-function chunk(targets: AnswerTarget[], contexts: ReadonlyMap<string, QuestionContext>): AnswerChunk[] {
+/** Targets into requests: at most `CHUNK_TARGETS` each, and about `CHUNK_CHARS` of printed text. */
+export function chunkAnswers(targets: readonly AnswerTarget[], contexts: ReadonlyMap<string, QuestionContext>): AnswerChunk[] {
   const chunks: AnswerChunk[] = [];
   let current: AnswerChunk | null = null;
   let chars = 0;
@@ -158,6 +159,6 @@ export function planAnswers(ws: Worksheet, scope: TranslateScope, mode: Pick<Out
     sides: answerSides(mode, contexts.values()),
     targets: new Map(targets.map((t) => [t.key, t])),
     contexts,
-    chunks: chunk(targets, contexts),
+    chunks: chunkAnswers(targets, contexts),
   };
 }

@@ -16,6 +16,7 @@ import { draftBuild, draftParts, draftQuestion } from './build';
 import { lqDraftJob } from './estimate';
 import { bankExamples, chooseBankRows, chooseOwnRows, findExamples, ownExamples, ownFit, rowScore, TOPIC_FIT, topicFit, type LqBank, type OwnPapers } from './examples';
 import { questionText, schemeText } from './exampleText';
+import { LQ_CHANGE_RULES, changeSize } from './change';
 import { LQ_DRAFT_SCHEMA, LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
 import { draftLongQuestion } from './run';
 import type { LqDraft, LqDraftRequest, LqExample } from './types';
@@ -593,5 +594,52 @@ describe('Our LQ topics (k-0840)', () => {
     // A topic this build does not know falls back to the key point.
     expect(draftQuestion(goodReply(), { topic: '@lq:made-up', keyPoint: 'C.ped', answerSpace: false }).tags).toEqual(['C.ped']);
     expect(draftQuestion(goodReply(), { answerSpace: false }).tags ?? []).toEqual([]);
+  });
+});
+
+describe('changing a draft (k-0906): the chat edits an LQ draft, it does not write a new one', () => {
+  const change = (over: Partial<LqDraftRequest> = {}) => request({ text: 'Make part (c) harder', examples: [], edit: { question: goodReply(), how: 'harder', parts: ['stem'] }, size: changeSize('Make part (c) harder', goodReply()), ...over });
+
+  it('the size kept is the draft\'s own (its total and parts), unless the words state another', () => {
+    expect(changeSize('make it harder', goodReply())).toEqual({ marks: { min: 9, max: 9 }, parts: { min: 3, max: 3 } });
+    expect(changeSize('make it 12 marks', goodReply())).toEqual({ marks: { min: 12, max: 12 }, parts: { min: 3, max: 3 } });
+    expect(changeSize('只要兩個分題', goodReply())).toEqual({ marks: { min: 9, max: 9 }, parts: { min: 2, max: 2 } });
+  });
+
+  it('the request: the whole draft as "change" with how and what to touch, the size kept, no "previous"; the rules say to keep the rest', () => {
+    const req = buildDraftRequest(change(), null, preset, signal());
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload.request).toBe('Make part (c) harder');
+    expect(payload.change).toEqual({ question: goodReply(), how: 'harder', touch: ['stem'] });
+    expect(payload.totalMarks).toBe(9);
+    expect(payload.numberOfParts).toBe(3);
+    expect(payload.previous).toBeUndefined();
+    expect(req.system.startsWith(LQ_DRAFT_TASK_MARKER)).toBe(true);
+    expect(req.system).toContain(LQ_CHANGE_RULES);
+    expect(req.schema).toBe(LQ_DRAFT_SCHEMA);
+    expect(req.feature).toBe('studio.write');
+  });
+
+  it('a plain change names no how and touches nothing in particular; the scheme parts are named as the marking scheme', () => {
+    const plain = JSON.parse(buildDraftRequest(change({ edit: { question: goodReply(), how: 'change', parts: [] } }), null, preset, signal()).turns[0].content);
+    expect(plain.change).toEqual({ question: goodReply() });
+    const scheme = JSON.parse(buildDraftRequest(change({ edit: { question: goodReply(), how: 'change', parts: ['explanation', 'answer', 'options', 'numbers'] } }), null, preset, signal()).turns[0].content);
+    expect(scheme.change.touch).toEqual(['marking scheme', 'numbers']);
+  });
+
+  it('a new draft\'s request is exactly as before: the same system prompt, no "change"', () => {
+    const req = buildDraftRequest(request(), null, preset, signal());
+    expect(req.system).not.toContain(LQ_CHANGE_RULES);
+    expect(JSON.parse(req.turns[0].content).change).toBeUndefined();
+  });
+
+  it('the changed draft comes back checked against the kept size', async () => {
+    const changed = goodReply();
+    changed.parts[2].marks = 5;
+    changed.parts[2].scheme.groups[0].points[1].marks = 3;
+    const client = scriptedClient([replyText(changed)]);
+    const out = await draftLongQuestion(change(), { client, preset, glossary: null }, { corpus: null }, signal());
+    expect(out.ok).toBe(true);
+    if (out.ok) expect(out.notes.map((n) => n.code)).toContain('total');
   });
 });

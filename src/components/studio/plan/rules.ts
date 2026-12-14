@@ -1,3 +1,4 @@
+import type { Level } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
 import { toTraditional } from '@/translate/simplified';
 import { ALL, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
@@ -58,6 +59,8 @@ export interface NumPlan {
   qkind?: ItemKind;
   /** `new`: the marks the words asked for ("an 8-mark LQ"). */
   marks?: number;
+  /** `new`: easier or harder when the words say ("for my weaker students", "淺一點"); absent = ⚙'s level. */
+  level?: Exclude<Level, 'same'>;
   /** `change` / `rewrite`: harder, easier, reword, a new focus, else a change in words. */
   how: How;
   /** `change` / `rewrite`: what it touches, [] when unclear. */
@@ -118,8 +121,32 @@ const EDITING = /\b(changing|changed|rewriting|rewording|editing|fixing|making|r
 export const marksOf = (text: string): number | undefined => Number(text.match(/\b(\d{1,2})\s*-?\s*marks?\b|(\d{1,2})\s*分/i)?.slice(1).find(Boolean) ?? 0) || undefined;
 
 /** "把第 2 題改難", "調淺啲": difficulty said with a change verb (beside `intent.ts`'s HARDER / EASIER). */
-const HARDER_MORE = /改難|改深|調難|調深|加難|整難|整深/;
-const EASIER_MORE = /改易|改淺|改容易|改簡單|調易|調淺|整易|整淺|整簡單/;
+const HARDER_MORE = /改難|改深|調難|調深|加難|整難|整深|難少少|深少少/;
+const EASIER_MORE = /改易|改淺|改容易|改簡單|調易|調淺|整易|整淺|整簡單|易少少|淺少少|容易少少|簡單少少/;
+/**
+ * Who the questions are for (k-0908): "for my weaker students", "能力較弱嘅學生" ask for easier
+ * ones, "my top class", "尖子班" for harder. They set the level (and a change's how), but are no
+ * edit verb on their own ("Q2 for weaker students" still asks back).
+ */
+const PUPILS = String.raw`(?:students?|class(?:es)?|pupils?|learners?|groups?|candidates?|sets?)\b`;
+const WEAKER = new RegExp(String.raw`\b(?:weak(?:er|est)?|less (?:able|capable|strong)|lower[- ]?(?:ability|achieving|band)|low[- ]?(?:ability|achieving|achievers?)|struggling|slower|foundation)\s+(?:\w+\s+)?` + PUPILS + String.raw`|\blow achievers\b|能力(?:較|比較|稍|相對)?(?:弱|低|差|遜)|程度(?:較|比較|稍)?(?:弱|低|淺|差)|(?:較|比較)?(?:弱|差)(?:啲|的|嘅|一點)?(?:學生|同學|班)|基礎班|補底`, 'i');
+const STRONGER = new RegExp(String.raw`\b(?:strong(?:er|est)?|more (?:able|capable)|abler|high(?:er)?[- ]?(?:ability|achieving|band)|top|advanced|gifted|elite|best)\s+(?:\w+\s+)?` + PUPILS + String.raw`|\bhigh achievers\b|能力(?:較|比較|相對)?(?:高|強|好)|程度(?:較|比較)?(?:高|深)|(?:較|比較)?(?:強|好|叻)(?:啲|的|嘅)?(?:學生|同學|班)|尖子|精英班|拔尖`, 'i');
+
+/**
+ * The level the words ask for (k-0908): easier ("easier", "淺一點", "for my weaker students") or
+ * harder ("more challenging", "深啲", "my top class"); undefined when they don't say, or say both.
+ * Harder or easier said outright wins over who it is for ("make Q2 harder for my weaker students").
+ */
+export function levelOf(textIn: string): Exclude<Level, 'same'> | undefined {
+  const text = toTraditional(textIn.normalize('NFKC'));
+  const up = HARDER.test(text) || HARDER_MORE.test(text);
+  const down = EASIER.test(text) || EASIER_MORE.test(text);
+  if (up !== down) return up ? 'harder' : 'easier';
+  if (up) return undefined;
+  const strong = STRONGER.test(text);
+  const weak = WEAKER.test(text);
+  return strong && !weak ? 'harder' : weak && !strong ? 'easier' : undefined;
+}
 /** An option by its letter ("in A", "option B", "(C)", "選項 D", "A 項"): the options. */
 const OPTION_LETTER = /\b(?:in|option|choice)\s*\(?[A-D]\)?(?![A-Za-z])|選項\s*\(?[A-D]\)?|(?<![A-Za-z])\(?[A-D]\)?\s*(?:選項|項|嗰項|那項)/;
 /** An instruction of what a question should say ("say in A that…", "state that…", "mention…"). */
@@ -134,6 +161,8 @@ const ANOTHER = /\b(another|one more)\b|再出|再擬|再寫|多一題/i;
 const NEW_ZH = /(出|擬|寫)\s*[0-9一二兩三四五六七八九十]+\s*(條|題|道)/;
 /** "An LQ like Q5", "two MC similar to Q3": new questions of a kind, modelled on one. */
 const KIND_LIKE = /\b(an?|one|two|three|\d{1,2})\s+(MCQ?s?|LQs?|long questions?|structured questions?)\s+(like|similar to|based on|modelled on|modeled on)\b/i;
+/** "An easier one like Q2", "two harder questions like Q3" (k-0908): new ones at a level, modelled on one. */
+const LEVEL_LIKE = /\b(an?|one|two|three|\d{1,2})\s+(easier|simpler|harder|tougher|more (difficult|challenging))\s+(ones?|questions?|MCQ?s?|LQs?|versions?)\s+(like|similar to|based on|modelled on|modeled on)\b/i;
 
 const EN_COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, a: 1, an: 1 };
 
@@ -206,7 +235,8 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const parts = PARTS.filter(([part, re]) => re.test(text) || (part === 'options' && OPTION_LETTER.test(text))).map(([part]) => part);
   const harder = HARDER.test(text) || HARDER_MORE.test(text);
   const easier = EASIER.test(text) || EASIER_MORE.test(text);
-  const how: How = harder && !easier ? 'harder' : easier && !harder ? 'easier' : FOCUS.test(text) ? 'focus' : REWORD.test(text) && !parts.length ? 'reword' : 'change';
+  const asked = levelOf(text);
+  const how: How = asked ?? (FOCUS.test(text) ? 'focus' : REWORD.test(text) && !parts.length ? 'reword' : 'change');
   const level = harder || easier;
   const verb = level || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
   // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
@@ -216,7 +246,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
   const newWords = text.replace(/\bmore\s+(?!questions?\b|mcq?s?\b|lqs?\b|on\b|about\b|like\b|of\b|ones?\b|please\b|[.,!?]|$)[a-z]+/gi, '');
-  const wantsNew = (NEW.test(newWords) || NEW_ZH.test(text) || KIND_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
+  const wantsNew = (NEW.test(newWords) || NEW_ZH.test(text) || KIND_LIKE.test(text) || LEVEL_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
   const wording = WORDING.test(text);
   const explainNew = EXPLAIN_NEW.test(text);
 
@@ -231,6 +261,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     ...(kind === 'new' && count !== undefined ? { count } : {}),
     ...(kind === 'new' && qkind ? { qkind } : {}),
     ...(kind === 'new' && marks ? { marks } : {}),
+    ...(kind === 'new' && asked ? { level: asked } : {}),
     ...extra,
   });
   const reading = (best: NumPlan | undefined, others: NumPlan[], sure: boolean): Reading => ({

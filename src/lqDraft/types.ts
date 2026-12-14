@@ -12,6 +12,7 @@ import type { BiDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import type { StructuredQuestion } from '@/model/types';
+import type { LqEdit } from './change';
 import type { DraftSize } from './size';
 
 export type { BiDraft };
@@ -111,6 +112,11 @@ export interface LqDraftRequest {
   mcReferences?: Array<{ text: Partial<Record<Side, string>> }>;
   /** The previous try, sent again on Try again so the next one differs. */
   previous?: LqDraft;
+  /**
+   * A change to this draft (k-0906): `text` says what to change, and the reply is the same
+   * question with that change made (`change.ts`). Never sent with `previous`.
+   */
+  edit?: LqEdit;
 }
 
 export interface LqDraftDeps {

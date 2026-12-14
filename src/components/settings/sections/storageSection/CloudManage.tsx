@@ -21,14 +21,31 @@ export type ManageFlow =
   | { k: 'change' }
   | { k: 'forgot'; byCode?: boolean }
   | { k: 'key'; why: KeyChangeWhy; withCode: boolean }
-  | { k: 'sheet' }
-  | { k: 'removeCode' }
+  /** `required`: setup's own step (u-3ray), no way to skip. */
+  | { k: 'sheet'; required?: boolean }
   | { k: 'startOver' };
 
 /** A step to open at once (after a backup code joined this computer, or after setup), keyed so it can repeat. */
 export interface ManageRequest {
   flow: ManageFlow;
   id: number;
+}
+
+/** The "no backup code" nudge is dismissed per computer (u-3ray): the Print button below stays. */
+const NUDGE_KEY = 'econgen.cloud.codeNudgeDismissed';
+function codeNudgeDismissed(): boolean {
+  try {
+    return localStorage.getItem(NUDGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function dismissCodeNudge(): void {
+  try {
+    localStorage.setItem(NUDGE_KEY, '1');
+  } catch {
+    // No storage (private window): the nudge simply comes back next time.
+  }
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -244,7 +261,7 @@ function Computers({
 }
 
 /** Loads a pending backup code and shows its recovery sheet (setup step 3, Print a new backup code). */
-function BackupSheetCard({ actions, m, title, onSaved, onSkip }: { actions: CloudActions; m: M; title?: string; onSaved(): void; onSkip(): void }) {
+function BackupSheetCard({ actions, m, title, required, onSaved, onSkip }: { actions: CloudActions; m: M; title?: string; required?: boolean; onSaved(): void; onSkip(): void }) {
   const [pending, setPending] = useState<PendingCode | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -259,7 +276,7 @@ function BackupSheetCard({ actions, m, title, onSaved, onSkip }: { actions: Clou
   return (
     <div className="space-y-2">
       {title && <p className="text-[12px] font-medium text-ink">{title}</p>}
-      <RecoverySheet pending={pending} m={m} saves onSaved={onSaved} onSkip={onSkip} />
+      <RecoverySheet pending={pending} m={m} saves required={required} onSaved={onSaved} onSkip={onSkip} />
     </div>
   );
 }
@@ -411,6 +428,7 @@ export function CloudManage({
   const [saved, setSaved] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(request?.id);
+  const [nudgeOff, setNudgeOff] = useState(codeNudgeDismissed);
   if (request && request.id !== seen) {
     setSeen(request.id);
     setFlow(request.flow);
@@ -487,42 +505,13 @@ export function CloudManage({
       <BackupSheetCard
         actions={actions}
         m={m}
+        required={flow.required}
         onSaved={() => {
           setSaved({ tone: 'ok', text: m.sheetSaved });
           load();
         }}
         onSkip={close}
       />
-    );
-  else if (flow?.k === 'removeCode')
-    card = (
-      <div className={CARD}>
-        <h4 className="text-[13px] font-semibold text-ink">{m.backupRemoveTitle}</h4>
-        <p className={LINE}>{m.backupRemoveBody}</p>
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <Button
-            variant="dangerTinted"
-            disabled={busy}
-            className={ROW_BUTTON}
-            onClick={() => {
-              setBusy(true);
-              actions.removeBackupCode().then(
-                () => {
-                  close();
-                  setSaved({ tone: 'ok', text: m.backupRemoved });
-                  load();
-                },
-                () => setSaved({ tone: 'problem', text: m.backupFailed }),
-              ).finally(() => setBusy(false));
-            }}
-          >
-            {m.backupRemoveConfirm}
-          </Button>
-          <Button variant="subtle" disabled={busy} className={ROW_BUTTON} onClick={close}>
-            {m.cancel}
-          </Button>
-        </div>
-      </div>
     );
 
   const warnings = records ? recordsWarnings(records, m) : [];
@@ -573,7 +562,20 @@ export function CloudManage({
       </Section>
 
       <Section title={m.backupTitle}>
-        {overview && !hasCode && (
+        {overview && !hasCode && !nudgeOff && !locked && (
+          <div role="alert" className="space-y-2 rounded-lg bg-warn-soft/70 px-2.5 py-2">
+            <p className="text-[12px] leading-snug text-warn-ink">{m.backupNudge}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="primary" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'sheet' })}>
+                {m.backupNudgeMake}
+              </Button>
+              <Button size="sm" variant="subtle" className={ROW_BUTTON} onClick={() => { dismissCodeNudge(); setNudgeOff(true); }}>
+                {m.backupNudgeDismiss}
+              </Button>
+            </div>
+          </div>
+        )}
+        {overview && !hasCode && nudgeOff && (
           <div className="space-y-2">
             <p className={LINE}>{m.backupOffer}</p>
             <Button size="sm" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'sheet' })}>
@@ -591,9 +593,6 @@ export function CloudManage({
               <Button size="sm" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'key', why: 'codeSeen', withCode: true })}>
                 {m.backupSeen}
               </Button>
-              <Button size="sm" variant="danger" className={ROW_BUTTON} disabled={locked} onClick={() => open({ k: 'removeCode' })}>
-                {m.backupRemove}
-              </Button>
             </div>
             <p className="text-[11px] text-ink-muted">{m.backupNewNote}</p>
           </div>
@@ -601,11 +600,6 @@ export function CloudManage({
       </Section>
 
       {saved && <NoticeLine notice={saved} />}
-      {saved?.text === m.backupRemoved && (
-        <Button size="sm" className={ROW_BUTTON} onClick={() => open({ k: 'key', why: 'codeSeen', withCode: false })}>
-          {m.changeKeyNow}
-        </Button>
-      )}
       {card}
 
       <Section title={m.dangerTitle}>

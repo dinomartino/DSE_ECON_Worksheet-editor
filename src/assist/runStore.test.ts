@@ -140,6 +140,27 @@ describe('useAiRun', () => {
     expect(phase.kind === 'error' && phase.error).toMatchObject({ fatal: false, detail: 'boom' });
   });
 
+  it('adds up what the run was charged (io.spent, k-0907) on the review; nothing charged, no spent', async () => {
+    registerVerb(
+      fakeVerb('t.paid', async (_ctx, io) => {
+        io.spent?.(1.25);
+        io.spent?.(2);
+        return { kind: 'findings', summary: 'Two', items: [item('a')] };
+      }),
+    );
+    await useAiRun.getState().startVerb('t.paid');
+    expect(useAiRun.getState().phase).toMatchObject({ kind: 'review', spent: 3.25 });
+    // A card's action keeps it.
+    useAiRun.getState().goTo(0);
+    expect(useAiRun.getState().phase).toMatchObject({ spent: 3.25 });
+
+    useAiRun.getState().dismiss();
+    registerVerb(fakeVerb('t.free', async () => ({ kind: 'nothing', summary: 'Same' })));
+    await useAiRun.getState().startVerb('t.free');
+    expect(useAiRun.getState().phase).toMatchObject({ kind: 'review' });
+    expect(useAiRun.getState().phase).not.toHaveProperty('spent');
+  });
+
   it('maps a returned error outcome to the error phase', async () => {
     registerVerb(fakeVerb('t.ret', async () => ({ kind: 'error', error: errorInfo })));
     await useAiRun.getState().startVerb('t.ret');

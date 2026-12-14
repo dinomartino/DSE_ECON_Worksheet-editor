@@ -35,7 +35,6 @@ export interface CloudActions {
   changePassword(input: { current: string; next: string }): Promise<PasswordOutcome>;
   forgotPassword(next: string, show: Show, signal: AbortSignal): Promise<PasswordOutcome>;
   makeBackupCode(): Promise<PendingCode>;
-  removeBackupCode(): Promise<void>;
   removeComputer(deviceId: string): Promise<void>;
   changeKey(
     input: { password: string; withCode: boolean; progress?: (done: number, total: number) => void },

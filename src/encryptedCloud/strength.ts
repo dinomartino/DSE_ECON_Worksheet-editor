@@ -2,7 +2,7 @@ import { checkNewPassword } from '@/vault/password';
 
 /**
  * The Cloud storage password's strength rule and meter (PLAN § 3.6, esv1 § 4.1–4.2; k-0857).
- * - At least 15 characters (code points after NFC), and the meter must reach **Strong**.
+ * - At least 10 characters (code points after NFC), and the meter must reach **Strong**.
  * - The meter is zxcvbn-ts (MIT) with its common-password and English lists plus our own words
  *   (DSEcon, Mentor, econ, 經濟 … and the teacher's email), run on this computer: nothing is sent.
  *   Loaded only when the password screen asks (`loadMeter`), never in the first bundle.
@@ -34,7 +34,7 @@ export type MeterWarning = (typeof KNOWN_WARNINGS)[number] | 'other';
 
 export interface Rating {
   level: StrengthLevel;
-  /** At least 15 characters (esv1 § 4.2). */
+  /** At least 10 characters (esv1 § 4.2). */
   longEnough: boolean;
   /** Has full-width Latin letters, digits or U+3000 (esv1 § 4.1: warned, not refused). */
   fullWidth: boolean;

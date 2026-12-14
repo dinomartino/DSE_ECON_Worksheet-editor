@@ -15,6 +15,16 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Encrypted cloud: replace your backup code, not remove it.** Settings → Storage no longer has "Remove the backup
+  code", because the code is now required. If your code may have been seen, choose **Replace with a new code**: you
+  print or save the new one and type two groups back, and only then does the old code stop working.
+  <!-- zh: **加密雲端：可以更換備用復原碼，但不能移除。** 「設定 → 儲存」不再有「移除備用復原碼」，因為復原碼現在是必須的。如果你的復原碼可能已被看到，請選擇「以新復原碼取代」：列印或儲存新復原碼，並輸入其中兩組核對，核對完成後，舊的復原碼才會失效。 -->
+- **Encrypted cloud: a backup code is now part of setup.** Setting up Encrypted cloud no longer finishes until you
+  have made a backup code and typed two of its groups back. Print it or save it in a password manager. You also tick
+  a statement that you are responsible for your cloud storage password and backup code: without the password, the
+  code or a computer that is already set up, nobody, including us, can decrypt your cloud copy. If you set it up
+  earlier without a code, Settings → Storage reminds you to make one (you can dismiss the reminder).
+  <!-- zh: **加密雲端：備用復原碼現在是設定的一部分。** 設定「加密雲端」時，必須先製作備用復原碼，並輸入其中兩組核對，才能完成設定。你可以列印復原碼，或存入密碼管理工具。你亦需要自行剔選聲明，確認你有責任妥善保管雲端儲存密碼及備用復原碼：如果沒有密碼、復原碼，也沒有已設定好的電腦，任何人（包括我們）都無法解密你的雲端副本。如果你之前設定時沒有製作復原碼，「設定 → 儲存」會提醒你製作（你可以關閉提醒）。 -->
 - **AI in Econ Studio: sign in and go, or use your own key.** The **✦ AI** button on the toolbar (⌘J, Ctrl+J on
   Windows) opens one menu of AI tools for what you have selected: translate and fill in the other language,
   write new questions or change the ones you have, check a paper's syllabus coverage and wording, suggest
@@ -39,6 +49,9 @@ a version heading is edited afterwards.
   checks the password is strong (or suggests five random words), and a second computer joins with the same
   password.
   <!-- zh: **加密雲端：只有你的電腦能閱讀的試卷副本。** 桌面版（Mac 及 Windows）「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: a cloud storage password can now be 10 characters.** The minimum was 15; it is now 10 (the
+  password must still reach Strong, and the five-word suggestion is unchanged). Passwords already set keep working.
+  <!-- zh: **加密雲端：雲端儲存密碼最少 10 個字元。** 原本最少 15 個，現改為 10 個（密碼強度仍須達到「強」，建議的五個英文字不變）。已設定的密碼照常使用。 -->
 - **Encrypted cloud: computers, password and backup code.** Settings → Storage lists the computers using your
   Encrypted cloud and can remove one. You can change your cloud storage password, set a new one if you forgot it
   (on a computer that is still set up), or, if it may have leaked, change every key: all papers are locked again
@@ -50,6 +63,11 @@ a version heading is edited afterwards.
 - **Encrypted cloud: add a computer without the password.** A computer that's already set up can approve a new
   one: each shows a 6-digit code that you type on the other.
   <!-- zh: **加密雲端：不用密碼加入電腦。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
+- **Switch where your papers are kept in one step.** In Settings → Storage you can now pick any of This device,
+  My own cloud folder and Encrypted cloud while another one is in use. A pop-up says which one is on now and turns
+  it off for you (a folder syncs once more first, so papers from your other computers come along), then the new
+  one's setup opens. Nothing is deleted or moved; if you cancel the setup, your papers stay on this computer.
+  <!-- zh: **一步轉換試卷儲存位置。** 在「設定 → 儲存位置」，即使正在使用其中一種，你現在也可以直接選擇「只在這部電腦」、「我自己的雲端資料夾」或「加密雲端」。彈出視窗會說明現正使用哪一種，並替你關閉它（資料夾會先再同步一次，讓其他電腦的試卷一併帶過來），然後開啟新選擇的設定。不會刪除或搬動任何檔案；如果你取消設定，試卷會保留在這部電腦。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the
@@ -110,14 +128,14 @@ a version heading is edited afterwards.
   new MC like Q1" with **Go** and its cost: nothing is written until you press Go, and **Not that** lists the other
   readings; "Q2" on its own gets a question back. Plans name questions by their numbers on the page, and a draft by
   the number it would get. The chat also answers questions about your paper ("why is B wrong in Q3?") without
-  changing anything, and runs New explanation and Improve wording from your words (New explanation takes one
-  question of the paper at a time, or several drafts). ⚙ **New questions** is **Auto · MC · LQ**: on Auto, your
+  changing anything, and runs New explanation and Improve wording from your words (New explanation for several
+  questions of the paper goes as one request, with one card to compare and Accept all, as for several drafts). ⚙ **New questions** is **Auto · MC · LQ**: on Auto, your
   words ("an 8-mark LQ"), the section you are in and your references decide, and the plan card's **MC | LQ**
   switch changes it before Go. **Use my notes** now covers Rewrite too, and a plan card says "with your notes" when
-  it will. On DSEcon Mentor credits, each chat reply and each rewrite ends with what it actually cost ("Used 7.2
-  credits"). A Modify or Rewrite you finish stays in the chat, so History brings it back after a reload, and chats
+  it will. On DSEcon Mentor credits, each chat reply, each rewrite, and each New explanation or Improve wording
+  ends with what it actually cost ("Used 7.2 credits"). A Modify or Rewrite you finish stays in the chat, so History brings it back after a reload, and chats
   saved by earlier versions open as they were.
-  <!-- zh: **一個 ✦ 擬題對話：先讀你的訊息，再說明會做甚麼。** 所有入口（擬寫或修改這條題目、題目的 ✦ AI、⌘K、用 AI 擬題…、改寫所選題目）都會開啟同一個對話及訊息框；你從哪條題目進入，它就會以 **已附上** 的標籤顯示，按 **✕** 可移除。頂部的 **對話紀錄** 列出這份試卷的對話，**新對話** 會開始一個空白對話，**✕** 會關閉對話（下次會保留）；**現在** 一行會說明正在進行甚麼，並提供 **停止**。輸入時，訊息框下方會顯示按傳送後會做甚麼及約用多少點數（例如「→ 把第 2 題改難 · 約 7」），按 **不對？** 可看其他理解。如果意思不清楚，對話會先讀你的訊息（少於 1 點，需要細讀時會多一點），然後列出計劃，例如「仿照第 1 題擬寫 1 條新 MC」，附 **開始** 按鈕及所需點數：按「開始」前不會擬寫任何內容，**不是這個** 會列出其他理解；只輸入「第 2 題」時，對話會反問你想做甚麼。計劃按頁面上的題號稱呼題目，初稿則按它加入後的題號。對話亦會解答有關試卷題目的問題（例如「第 3 題點解 B 唔啱？」），不會修改任何內容；你也可以用文字要求「重寫解釋」及「改善字眼」（「重寫解釋」每次處理試卷上的一條題目，或多條草稿）。⚙ **新題目** 有 **自動 · MC · LQ**：選「自動」時，會按你的字眼（例如「一條 8 分 LQ」）、你所在的部分及參考題決定，計劃卡上的 **MC | LQ** 切換可在按「開始」前更改。**使用我的筆記** 現在亦適用於改寫；會參考筆記時，計劃卡會註明「參考你的筆記」。使用 DSEcon Mentor 點數時，對話中每個回覆及每次改寫最後都會顯示實際用了多少點數（例如「用了 7.2 點」）。完成的修改或改寫會留在對話中，重新載入後可在對話紀錄找回；舊版本儲存的對話會照原樣開啟。 -->
+  <!-- zh: **一個 ✦ 擬題對話：先讀你的訊息，再說明會做甚麼。** 所有入口（擬寫或修改這條題目、題目的 ✦ AI、⌘K、用 AI 擬題…、改寫所選題目）都會開啟同一個對話及訊息框；你從哪條題目進入，它就會以 **已附上** 的標籤顯示，按 **✕** 可移除。頂部的 **對話紀錄** 列出這份試卷的對話，**新對話** 會開始一個空白對話，**✕** 會關閉對話（下次會保留）；**現在** 一行會說明正在進行甚麼，並提供 **停止**。輸入時，訊息框下方會顯示按傳送後會做甚麼及約用多少點數（例如「→ 把第 2 題改難 · 約 7」），按 **不對？** 可看其他理解。如果意思不清楚，對話會先讀你的訊息（少於 1 點，需要細讀時會多一點），然後列出計劃，例如「仿照第 1 題擬寫 1 條新 MC」，附 **開始** 按鈕及所需點數：按「開始」前不會擬寫任何內容，**不是這個** 會列出其他理解；只輸入「第 2 題」時，對話會反問你想做甚麼。計劃按頁面上的題號稱呼題目，初稿則按它加入後的題號。對話亦會解答有關試卷題目的問題（例如「第 3 題點解 B 唔啱？」），不會修改任何內容；你也可以用文字要求「重寫解釋」及「改善字眼」（試卷上幾條題目的「重寫解釋」會一次過傳送，在同一張卡比較及「全部接受」，與多條草稿一樣）。⚙ **新題目** 有 **自動 · MC · LQ**：選「自動」時，會按你的字眼（例如「一條 8 分 LQ」）、你所在的部分及參考題決定，計劃卡上的 **MC | LQ** 切換可在按「開始」前更改。**使用我的筆記** 現在亦適用於改寫；會參考筆記時，計劃卡會註明「參考你的筆記」。使用 DSEcon Mentor 點數時，對話中每個回覆、每次改寫，以及每次「重寫解釋」或「改善字眼」最後都會顯示實際用了多少點數（例如「用了 7.2 點」）。完成的修改或改寫會留在對話中，重新載入後可在對話紀錄找回；舊版本儲存的對話會照原樣開啟。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
@@ -139,6 +157,13 @@ a version heading is edited afterwards.
   writes another and keeps the first as an older version. An LQ reference can be the one it follows. ✦ AI → **Draft an
   LQ…** now opens this chat.
   <!-- zh: **在 ✦ 擬題對話中草擬 LQ。** 「草擬 LQ」對話框已移除：在 **✦ 擬題** 分頁要求擬寫 LQ（或把 ⚙ 新題目設為 **LQ**，可選總分或「不限」），再說明題目要考核甚麼。AI 會選出學習要點、搜尋該課題的真實長題目，並撰寫一整條 LQ，包括分題、分數及評卷參考。它會在對話中以卡片顯示，並以虛線草稿顯示在試卷上將放入的位置；按 **接受** 便放入試卷（⌘Z 可取消），按 **再試一次** 會另擬一條，並把第一條保留為舊版本。LQ 參考題亦可作為依循的題目。✦ AI →「**草擬 LQ…**」現在會開啟這個對話。 -->
+- **Change an LQ draft and ask about it in the ✦ Write chat.** An LQ the chat drafted no longer has to go into the
+  paper before you can change it: ask "make it harder", "use new numbers" or "make it 8 marks" and the same card gets
+  a new version, keeping the case, parts and marks you didn't ask to change, with its marking scheme rewritten to
+  fit (the earlier version stays). It costs less than writing a new LQ. The chat also answers questions about an LQ
+  draft, such as "why is part (b) worth 4 marks?" or "what would a full answer look like?", from its parts and
+  marking scheme, without changing it.
+  <!-- zh: **在 ✦ 擬題對話中修改 LQ 草稿及提問。** 對話擬寫的 LQ 不再需要先加入試卷才可修改：輸入「改難啲」、「換過啲數字」或「改成 8 分」，同一張卡便會出現新版本，你沒有要求更改的個案、分題及分數都會保留，評卷參考亦會相應改寫（舊版本會保留）。所用點數比擬寫一條新 LQ 少。對話亦會按 LQ 草稿的分題及評卷參考，解答「點解 (b) 有 4 分？」或「完整答案會是怎樣？」等問題，不會修改草稿。 -->
 - **An LQ drafted in the ✦ Write chat is on one of the Past paper bank's LQ topics.** The AI now files each request
   under one of the LQ topics My questions and the **題庫** use (Elasticity, Tax, Government Intervention…), looks for
   real long questions in that topic first, and the card names the topic in the paper's language. To choose it
@@ -693,6 +718,11 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **"Something for my weaker students, like Q2" now writes an easier question.** The ✦ chat reads who the questions are
+  for ("weaker students", "my top class", 能力較弱, 尖子班) and "easier", "harder", 淺一點 or 難少少 as the level of new MC,
+  and the plan says so ("Write 1 easier MC like Q2"); ⚙'s level is left as you set it. After Go, the "like Q2" reference
+  the chat added leaves the message box with your message; a reference you picked yourself stays.
+  <!-- zh: **「幫能力較弱的學生出一題似第 2 題」現在會擬寫較易的題目。** ✦ 對話會把題目的對象（例如「能力較弱的學生」、「尖子班」）及「易啲」、「難啲」、「淺一點」、「難少少」等字眼讀作新 MC 的程度，計劃亦會註明（例如「仿照第 2 題擬寫 1 條較易的新 MC」）；⚙ 的程度設定維持不變。按「開始」後，對話為「似第 2 題」加入的參考題會連同你的訊息一起從訊息框清除；你自己加入的參考題則會保留。 -->
 - **A PDF now looks exactly like Preview.** Export → PDF used to print the page you were editing, so a question the
   pointer happened to rest on (or had selected) could come out inside a grey box. The PDF is now made from the paper as
   Preview shows it, with nothing from editing on it. Exam papers' options and statements also print at the same indent

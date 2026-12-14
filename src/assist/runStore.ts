@@ -21,8 +21,11 @@ export const hasItems = (outcome: ReviewOutcome): outcome is ItemOutcome =>
 export type AiRunPhase =
   | { kind: 'idle' }
   | { kind: 'running'; verbId: string; label: string; done: number; total: number }
-  /** `runId` names the run: a card's action replaces `outcome`, never the run. */
-  | { kind: 'review'; verbId: string; runId: number; outcome: ReviewOutcome; index: number }
+  /**
+   * `runId` names the run: a card's action replaces `outcome`, never the run. `spent`: the
+   * credits its requests were charged (`VerbIO.spent`, k-0907), absent when none were.
+   */
+  | { kind: 'review'; verbId: string; runId: number; outcome: ReviewOutcome; index: number; spent?: number }
   | { kind: 'error'; verbId: string; error: AiErrorInfo };
 
 export interface AiRunState {
@@ -185,11 +188,16 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
     controller = own;
     const label = verb.label(ctx);
     set({ phase: { kind: 'running', verbId, label, done: 0, total: 0 } });
+    // What this run's requests were charged, even after Stop: the credits are gone either way.
+    let spent = 0;
     const io = {
       signal: own.signal,
       progress: (done: number, total: number, progressLabel?: string) => {
         if (controller !== own) return;
         set({ phase: { kind: 'running', verbId, label: progressLabel ?? label, done, total } });
+      },
+      spent: (credits: number) => {
+        if (Number.isFinite(credits) && credits > 0) spent += credits;
       },
     };
     let outcome: VerbOutcome;
@@ -210,7 +218,7 @@ export const useAiRun: UseBoundStore<StoreApi<AiRunState>> = create<AiRunState>(
     if (outcome.kind === 'report' && outcome.fresh) void keepCoverageReport(outcome.record);
     runs += 1;
     forgetAccepted();
-    set({ phase: { kind: 'review', verbId, runId: runs, outcome, index: 0 } });
+    set({ phase: { kind: 'review', verbId, runId: runs, outcome, index: 0, ...(spent > 0 ? { spent } : {}) } });
   },
 
   stop: () => controller?.abort(),

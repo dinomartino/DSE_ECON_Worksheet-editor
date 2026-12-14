@@ -559,6 +559,70 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(calls.writes).toHaveLength(1);
   });
 
+  it('a New plan\'s level (k-0908: "for my weaker students") writes that request at it; ⚙ stays as set, and Try again keeps it', async () => {
+    let fail = true;
+    const { useChat, chat, calls } = setup({
+      write: async () => {
+        if (fail) {
+          fail = false;
+          return { ok: false, error: aiErrorInfo('network', 'gemini'), usage: usageOf() };
+        }
+        return okOutcome([studioDraft('lv1')]);
+      },
+    });
+    useChat.getState().openPaper('paper-1');
+    useChat.getState().setSettings({ level: 'harder' });
+    await useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 1, level: 'easier' }, 'Write 1 MC on elasticity for weaker students');
+    expect(calls.writes.at(-1)?.level).toBe('easier');
+    expect(chat().settings.level).toBe('harder');
+    const failed = [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai')!;
+    expect(failed.error).toBeDefined();
+    await useChat.getState().retry(failed.id);
+    expect(calls.writes.at(-1)?.level).toBe('easier');
+    // No level in the plan: ⚙'s.
+    await useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 1 }, 'Write 1 MC on supply');
+    expect(calls.writes.at(-1)?.level).toBe('harder');
+  });
+
+  it('a planned New run keeps the references it was sent with (k-0908): the "like Q2" chip can leave the box at Go, and Try again sends it again', async () => {
+    let fail = true;
+    const { useChat, chat, calls } = setup({
+      write: async () => {
+        if (fail) {
+          fail = false;
+          return { ok: false, error: aiErrorInfo('network', 'gemini'), usage: usageOf() };
+        }
+        return okOutcome([studioDraft('lk1')]);
+      },
+    });
+    useChat.getState().openPaper('paper-1');
+    expect(useChat.getState().addReference(EXAMPLE, 'C.ped')).toBe(true);
+    const ran = useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 1 }, 'one more like Q2');
+    // Go takes the plan's reference out of the box straight after it sent the run.
+    useChat.getState().removeReference(EXAMPLE.id);
+    await ran;
+    expect(chat().refs).toEqual([]);
+    expect(calls.picks.at(-1)?.examples.map((e) => e.id)).toEqual([EXAMPLE.id]);
+    expect(calls.writes.at(-1)?.examples.map((e) => e.id)).toEqual([EXAMPLE.id]);
+    const failed = [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai')!;
+    expect(failed.error).toBeDefined();
+    expect(chat().turns.find((t) => t.role === 'user')).toMatchObject({ refs: [EXAMPLE.label] });
+    await useChat.getState().retry(failed.id);
+    expect(calls.writes.at(-1)?.examples.map((e) => e.id)).toEqual([EXAMPLE.id]);
+    expect(chat().drafts).toHaveLength(1);
+  });
+
+  it('one more like a draft at the plan\'s level (k-0908) asks the engine for Another at it', async () => {
+    const { useChat, chat, calls } = setup();
+    useChat.getState().openPaper('paper-1');
+    await useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 1 }, 'Write MC on elasticity');
+    const draft = chat().drafts[0];
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'another', parts: [], level: 'easier' }, 'an easier one like Q3 (draft)');
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'another', level: 'easier' });
+    await useChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how: 'another', parts: [] }, 'one more like Q3 (draft)');
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'another' });
+  });
+
   it('⚙ New questions: Auto is no pin; MC and LQ pins are kept when saved', () => {
     const { useChat, chat } = setup();
     useChat.getState().openPaper('paper-1');

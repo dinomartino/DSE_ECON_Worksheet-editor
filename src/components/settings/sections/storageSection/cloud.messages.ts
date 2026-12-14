@@ -21,10 +21,6 @@ export const CLOUD_MESSAGES = defineMessages({
     zh: '上載到 DSEcon Mentor 前已在這部電腦加密，只有你能查閱。',
   },
   devBadge: { en: 'Preview', zh: '預覽' },
-  oneAtATime: {
-    en: 'One copy at a time: stop the one in use first.',
-    zh: '每次只可用一種副本：請先停用正在使用的一種。',
-  },
   deviceOnly: {
     en: 'Your papers are kept only on this computer.',
     zh: '你的試卷只儲存在這部電腦。',
@@ -39,6 +35,10 @@ export const CLOUD_MESSAGES = defineMessages({
   explainCant: {
     en: 'Nobody, including DSEcon Mentor support, can reset your cloud storage password or recover the cloud copy.',
     zh: '任何人，包括 DSEcon Mentor 客服，都無法重設你的雲端儲存密碼，也無法救回雲端副本。',
+  },
+  explainCode: {
+    en: 'Setup ends with a backup code you print or save. You cannot finish without it.',
+    zh: '設定的最後一步，是列印或儲存一組備用復原碼。未有復原碼，便無法完成設定。',
   },
   explainAi: {
     en: 'AI tools still send the text you ask them to work on, as they do today.',
@@ -88,6 +88,14 @@ export const CLOUD_MESSAGES = defineMessages({
     en: 'This is a new password, not my Google password or one I use elsewhere',
     zh: '這是新密碼，不是我的 Google 密碼，也不是我在其他地方用過的密碼',
   },
+  obligationWarning: {
+    en: 'Read this before you continue: this Encrypted cloud is zero-knowledge. If you lose the password and the backup code and have no computer still set up, nobody can decrypt your cloud copy, including DSEcon Mentor. It cannot be recovered.',
+    zh: '請先閱讀：這個「加密雲端」不會讓任何人代為解密。如果你遺失了密碼和備用復原碼，又沒有任何已設定的電腦，任何人（包括 DSEcon Mentor）都無法解密你的雲端副本，亦無法救回。',
+  },
+  obligationTick: {
+    en: "I understand that I'm responsible for keeping my cloud storage password and backup code safe. If I lose both and have no set-up computer, nobody, including DSEcon Mentor, can open my cloud copy, and it can't be recovered.",
+    zh: '我明白我有責任妥善保管雲端儲存密碼及備用復原碼。如兩者都遺失，又沒有已設定的電腦，任何人（包括 DSEcon Mentor）都無法開啟我的雲端副本，亦無法救回。',
+  },
   neverAsk: { en: 'We will never ask for this on a website or by message.', zh: '我們絕不會在網站或訊息中要求你提供這個密碼。' },
   suggest: { en: 'Suggest a passphrase', zh: '建議一組密碼短語' },
   suggestNote: {
@@ -97,8 +105,8 @@ export const CLOUD_MESSAGES = defineMessages({
   show: { en: 'Show', zh: '顯示' },
   hide: { en: 'Hide', zh: '隱藏' },
   tooShort: {
-    en: (n: number) => `At least 15 characters (${n} so far).`,
-    zh: (n: number) => `最少 15 個字元（現有 ${n} 個）。`,
+    en: (n: number) => `At least 10 characters (${n} so far).`,
+    zh: (n: number) => `最少 10 個字元（現有 ${n} 個）。`,
   },
   notStrong: { en: 'It must reach Strong.', zh: '強度必須達到「強」。' },
   noMatch: { en: "The two don't match.", zh: '兩次輸入不相同。' },
@@ -336,27 +344,29 @@ export const CLOUD_MESSAGES = defineMessages({
     en: 'If you ever forget your cloud storage password and have no computer still set up, this code is the only other way in.',
     zh: '如果你忘記了雲端儲存密碼，而且沒有任何電腦仍然設定好，這組復原碼便是唯一的另一個途徑。',
   },
+  backupNudge: {
+    en: 'This Encrypted cloud has no backup code. If you forget the password and no computer is still set up, nobody can decrypt the cloud copy, including us. Make a backup code now.',
+    zh: '這個「加密雲端」還沒有備用復原碼。如果你忘記密碼，而且沒有任何電腦仍然設定好，任何人都無法解密雲端副本，包括我們。請現在製作一組備用復原碼。',
+  },
+  backupNudgeMake: { en: 'Make a backup code', zh: '製作備用復原碼' },
+  backupNudgeDismiss: { en: 'Not now', zh: '暫時不要' },
   backupPrint: { en: 'Print a backup code', zh: '列印備用復原碼' },
   backupHave: { en: 'A backup code is kept for this Encrypted cloud.', zh: '這個「加密雲端」已有備用復原碼。' },
-  backupNew: { en: 'Print a new backup code', zh: '列印新的備用復原碼' },
-  backupNewNote: { en: 'The old code stops working.', zh: '舊的復原碼會失效。' },
+  backupNew: { en: 'Replace with a new code', zh: '以新復原碼取代' },
+  backupNewNote: {
+    en: 'Use this if your backup code may have been seen. Your old code keeps working until you have typed two groups of the new one back; only then does the old code stop working.',
+    zh: '如果你的備用復原碼可能已被看到，請使用這項。在你輸入新復原碼的其中兩組核對之前，舊的復原碼仍然有效；核對完成後，舊的復原碼才會失效。',
+  },
   backupSeen: { en: 'My backup code may have been seen', zh: '我的備用復原碼可能已被看到' },
-  backupRemove: { en: 'Remove the backup code', zh: '移除備用復原碼' },
-  backupRemoveTitle: { en: 'Remove the backup code?', zh: '移除備用復原碼？' },
-  backupRemoveBody: {
-    en: "Without it, if you forget your cloud storage password and no computer is still set up, the cloud copy can't be recovered.",
-    zh: '移除後，如果你忘記雲端儲存密碼，而且沒有任何電腦仍然設定好，雲端副本便無法救回。',
-  },
-  backupRemoveConfirm: { en: 'Remove', zh: '移除' },
-  backupRemoved: {
-    en: 'The backup code was removed. If someone may have seen it, change the key too.',
-    zh: '備用復原碼已移除。如果它可能已被看到，請同時更換金鑰。',
-  },
   backupFailed: { en: "Couldn't do that. Nothing was changed. Try again.", zh: '未能完成，沒有任何改動。請再試。' },
   sheetTitle: { en: 'Your backup code', zh: '你的備用復原碼' },
   sheetWhat: {
     en: 'If you ever forget your cloud storage password and have no computer still set up, this code is the only other way in.',
     zh: '如果你忘記了雲端儲存密碼，而且沒有任何電腦仍然設定好，這組復原碼便是唯一的另一個途徑。',
+  },
+  sheetRequiredWhy: {
+    en: 'This step is required. Without the password, this code or a computer that is already set up, nobody can decrypt your cloud copy, including us. Print the code or save it in a password manager, then type two groups back to finish.',
+    zh: '這一步必須完成。如果沒有密碼、這組復原碼，也沒有已設定好的電腦，任何人都無法解密你的雲端副本，包括我們。請列印復原碼，或存入密碼管理工具，然後輸入其中兩組以完成設定。',
   },
   sheetKeep: {
     en: 'Print it and keep the paper somewhere safe. Anyone who has it and your DSEcon Mentor sign-in can open your Encrypted cloud.',

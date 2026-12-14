@@ -405,8 +405,8 @@ export function EncryptedCloudPanel({
       );
       if (signal.aborted || out.status === 'cancelled') return;
       if (out.status === 'created') {
-        // Setup step 3: the backup code is suggested (and can be skipped) once the cloud is on.
-        setRequest({ flow: { k: 'sheet' }, id: Date.now() });
+        // Setup step 3: the backup code is required (u-3ray); no skip.
+        setRequest({ flow: { k: 'sheet', required: true }, id: Date.now() });
         return;
       }
       if (out.status === 'exists') {
@@ -601,6 +601,7 @@ export function EncryptedCloudPanel({
           <ul className="list-disc space-y-1 pl-4 text-[12px] leading-snug text-ink-muted marker:text-ink-subtle">
             <li className="text-ink">{m.explainWhat}</li>
             <li>{m.explainCant}</li>
+            <li>{m.explainCode}</li>
             <li>{m.explainAi}</li>
             <li>{m.explainSchool}</li>
           </ul>
@@ -631,7 +632,7 @@ export function EncryptedCloudPanel({
       return (
         <div className="space-y-3">
           {problem && <Problem>{problem}</Problem>}
-          <ChoosePassword actions={actions} m={m} onDone={(password) => void create(password)} onBack={cancel} />
+          <ChoosePassword actions={actions} m={m} acknowledge onDone={(password) => void create(password)} onBack={cancel} />
         </div>
       );
     case 'confirm':
