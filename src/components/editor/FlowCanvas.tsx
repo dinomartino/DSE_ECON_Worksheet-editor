@@ -11,6 +11,7 @@ import {
   setFlowLayout,
 } from '@/model/flowEdits';
 import { bi, emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
+import { editShownSide, shownSide } from '@/model/diagramText';
 import type { BiText, DiagramBlock, FontPair, LanguageMode } from '@/model/types';
 import {
   diagramSize,
@@ -876,7 +877,10 @@ function FlowTextEditor({
 }) {
   const m = useMessages(FLOW_CANVAS_MESSAGES);
   const side: 'en' | 'zh' = language === 'zh' ? 'zh' : 'en';
-  const [draft, setDraft] = useState(() => serializeRuns(value[side]));
+  // The words on screen: a one-language paper draws the other side when this one is
+  // empty, so the field opens on what the teacher sees, not on a blank (k-0873).
+  const [seed] = useState(() => serializeRuns(language === 'bilingual' ? value[side] : shownSide(value, side)));
+  const [draft, setDraft] = useState(seed);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -884,7 +888,9 @@ function FlowTextEditor({
     inputRef.current?.select();
   }, []);
 
-  const commit = () => onCommit({ ...value, [side]: parseRuns(draft) });
+  // Untouched: nothing changes (the seed may be the other side's words). Emptied: the
+  // label goes, both sides, or the other would draw in its place (k-0873).
+  const commit = () => onCommit(draft === seed ? value : editShownSide(value, side, parseRuns(draft), language));
 
   return (
     <div

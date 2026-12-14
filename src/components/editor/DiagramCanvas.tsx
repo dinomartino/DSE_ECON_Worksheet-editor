@@ -38,6 +38,7 @@ import {
 } from '@/model/diagramDraw';
 import { nextEquilibriumName, pointTitle, withPointLabel } from '@/model/diagramShift';
 import { emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
+import { editShownSide, shownSide } from '@/model/diagramText';
 import type { BiText, DiagramBlock, FontPair, LanguageMode, VersionMode } from '@/model/types';
 import { areaPolygon, isAnchoredArea } from '@/model/diagramAreas';
 import {
@@ -1765,7 +1766,10 @@ function TextEditor({
   // Which side is being edited: the one the canvas is currently showing. Editing the
   // English of a diagram displayed in Chinese would retype text that is not on screen.
   const side: 'en' | 'zh' = language === 'zh' ? 'zh' : 'en';
-  const [draft, setDraft] = useState(() => serializeRuns(value[side]));
+  // The words on screen: a one-language paper draws the other side when this one is
+  // empty, so the field opens on what the teacher sees, not on a blank (k-0873).
+  const [seed] = useState(() => serializeRuns(language === 'bilingual' ? value[side] : shownSide(value, side)));
+  const [draft, setDraft] = useState(seed);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -1775,7 +1779,9 @@ function TextEditor({
     inputRef.current?.select();
   }, []);
 
-  const commit = () => onCommit({ ...value, [side]: parseRuns(draft) });
+  // Untouched: nothing changes (the seed may be the other side's words). Emptied: the
+  // label goes, both sides, or the other would draw in its place (k-0873).
+  const commit = () => onCommit(draft === seed ? value : editShownSide(value, side, parseRuns(draft), language));
 
   /**
    * Wrap the selected characters in a storage marker — `_{1}` or `^{2}`.

@@ -653,6 +653,12 @@ a version heading is edited afterwards.
   as they are, so the 中文 or English edition no longer has blank cells to fill in by hand. Empty lines stay empty,
   text you already wrote is kept, and the bilingual edition is unchanged so nothing prints twice.
   <!-- zh: **翻譯時會複製數字和符號。** **翻譯整份試卷** 及 **翻譯此題** 現在會把沒有文字要翻譯的內容（只有數字的表格儲存格、$5 或 12.5% 之類的選項）照樣複製到另一語言，中文版或英文版不再留下要你逐格填回的空格。空白的仍保持空白，你已寫好的文字不會被改動；雙語版維持不變，不會重複印出。 -->
+- **A diagram label you delete is gone.** Deleting a label's words on an English-only (or Chinese-only) paper
+  left the other language's copy, which the page then drew in its place, so the label never went away (an AI
+  diagram writes a letter like "X" in both languages). Emptying a label now removes it in both languages, and a
+  label showing the other language's words opens on those words, so you can delete it. In a diagram the AI
+  draws, a letter on one of two arrows running side by side now sits beside its own arrow, not the other one.
+  <!-- zh: **刪除的圖表標示會真正消失。** 在只有英文（或只有中文）的試卷上刪除標示的文字時，另一語言的副本會保留，頁面隨即改為顯示它，令標示無法刪除（AI 繪製的圖表會把「X」之類的字母同時寫入兩種語言）。現在清空標示會把兩種語言一併移除；若標示正顯示另一語言的文字，開啟編輯時亦會顯示這些文字，讓你可以刪除。在 AI 繪製的圖表中，兩條並排箭咀其中一條的字母，現在會放在它自己的箭咀旁，而不是另一條旁邊。 -->
 - **A table in an AI-written MC keeps its headings over the right columns.** When the table's top-left corner was
   empty, the headings could move one column to the left; now the corner stays empty. If a table still comes back
   with rows of different lengths, the draft's checks show it as a problem instead of "No problems found".

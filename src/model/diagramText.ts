@@ -1,6 +1,7 @@
 import type { Diagram, DiagramAxis } from './diagram';
-import { mapSame, patch, type SlotKind } from './textSlots';
-import type { BiText } from './types';
+import { isRichTextEmpty } from './text';
+import { mapSame, patch, type Side, type SlotKind } from './textSlots';
+import type { BiText, LanguageMode, RichText } from './types';
 
 type TextFn = (segment: string, text: BiText, kind: SlotKind) => BiText;
 
@@ -85,4 +86,30 @@ export function mapDiagramTexts(d: Diagram, fn: TextFn): Diagram {
       xTitle: d.chart.xTitle && fn('chart/xTitle', d.chart.xTitle, 'axisTitle'),
     }),
   });
+}
+
+/**
+ * What a diagram label draws on a one-language paper: its own side, or the other side when
+ * its own is empty (`render/diagram.ts:pickSides`). An editor opened on the words the
+ * teacher sees starts from this, not from the stored side alone (k-0873).
+ */
+export function shownSide(text: BiText | undefined, side: Side): RichText {
+  if (!text) return [];
+  const own = text[side] ?? [];
+  return isRichTextEmpty(own) ? (text[side === 'en' ? 'zh' : 'en'] ?? []) : own;
+}
+
+/**
+ * One side of a diagram label, edited where only that side shows (k-0873).
+ *
+ * A diagram label falls back: an English paper draws the 中文 side when the English is empty
+ * (`pickSides`), and the AI writes "X" into both sides (`diagramGen/text.ts:phrase`). So
+ * emptying the one side on screen used to leave the other drawing in its place: the teacher
+ * deleted "X" and "X" stayed, on the page, in print and in Word. Emptying the shown side in
+ * a one-language view therefore removes the label, both sides. With both sides on screen
+ * (bilingual) each box is its own, so only that side changes.
+ */
+export function editShownSide(text: BiText, side: Side, next: RichText, language: LanguageMode): BiText {
+  if (language !== 'bilingual' && isRichTextEmpty(next)) return { en: [], zh: [] };
+  return { ...text, [side]: next };
 }
