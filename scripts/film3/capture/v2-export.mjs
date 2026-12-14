@@ -71,7 +71,7 @@ await runJob({
     await r.hold(0.3);
     const go = dialog.getByRole('button', { name: /^Export \.docx/ });
     await rect('goBtn', go);
-    const download = page.waitForEvent('download');
+    const download = page.waitForEvent('download', { timeout: 180_000 }) // real time: the take's frames run first (a loaded machine needs more than the 20 s default);
     await clickAtSure(r, B.go, go.first(), { dur: 0.5, label: 'Export .docx' });
     marks.go = lastEvent();
     await r.hold(0.4);
