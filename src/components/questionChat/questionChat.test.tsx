@@ -29,7 +29,7 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS } = await import('./chatStore');
 const { QuestionThread } = await import('@/components/studio/panel/QuestionThread');
-const { QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/QuestionComposer');
+const { AttachedQuestion: QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/AttachedComposer');
 const { buildCommands } = await import('@/components/editor/commands');
 
 /**

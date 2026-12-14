@@ -78,6 +78,12 @@ a version heading is edited afterwards.
   nothing yet, with **Stop** while the AI works. A Modify or Rewrite you finish now stays in the chat where you
   did it, so History brings it back after you reload. Chats saved by earlier versions open as they were.
   <!-- zh: **✦ 擬題對話時刻顯示你正在做甚麼。** 對話頂部有 **對話紀錄**（列出這份試卷的對話）、**新對話**（開始一段全新對話）及 **✕**（關閉對話，下次打開時保持原樣）。下面一行會用文字說明現在的情況：正在擬寫、有建議等你決定、有初稿待你查看，或尚未開始；AI 工作時可按 **停止**。完成的修改或改寫會留在進行時的對話中，重新載入後亦可從對話紀錄找回。以前版本儲存的對話照樣打開。 -->
+- **One message box for every ✦ Write door.** Draft or Modify this question, a question's ✦ AI, ⌘K and Rewrite
+  selected questions now all open the same message box: the question you came from shows as **Question 3
+  attached** (or each selected question after **Attached:**), with **✕** to take it away. The ready-made requests
+  above the box (Reword, Change the focus, Harder, Easier, New explanation, Improve wording) each show about how
+  many credits one click uses.
+  <!-- zh: **每個 ✦ 擬題入口都用同一個訊息框。** 「擬寫／修改這條題目」、題目的 ✦ AI、⌘K 及「改寫所選題目」現在都開啟同一個訊息框：你由哪條題目進入，會顯示為 **已附上第 3 題**（選了幾條題目則在 **已附上：** 後逐一列出），按 **✕** 可移除。訊息框上方的現成要求（換個說法、改變考核重點、較難、較易、重寫解釋、改善字眼）都會顯示按一下約用多少點數。 -->
 - **One ✦ AI row for writing: Write with AI….** The ✦ AI menu's writing tools are now one row that opens the
   **✦ Write** chat on what you selected: nothing selected → new questions; one question → draft it (or change it
   if it has words); several → rewrite them. ⌘K still finds **Draft this question**, **Modify this question** and
