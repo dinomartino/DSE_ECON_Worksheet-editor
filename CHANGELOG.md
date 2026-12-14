@@ -13,6 +13,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Encrypted cloud: a backup code is now part of setup.** Setting up Encrypted cloud no longer finishes until you
+  have made a backup code and typed two of its groups back. Print it or save it in a password manager. You also tick
+  a statement that you are responsible for your cloud storage password and backup code: without the password, the
+  code or a computer that is already set up, nobody, including us, can decrypt your cloud copy. If you set it up
+  earlier without a code, Settings → Storage reminds you to make one (you can dismiss the reminder).
+  <!-- zh: **加密雲端：備用復原碼現在是設定的一部分。** 設定「加密雲端」時，必須先製作備用復原碼，並輸入其中兩組核對，才能完成設定。你可以列印復原碼，或存入密碼管理工具。你亦需要自行剔選聲明，確認你有責任妥善保管雲端儲存密碼及備用復原碼：如果沒有密碼、復原碼，也沒有已設定好的電腦，任何人（包括我們）都無法解密你的雲端副本。如果你之前設定時沒有製作復原碼，「設定 → 儲存」會提醒你製作（你可以關閉提醒）。 -->
 - **AI in Econ Studio: sign in and go, or use your own key.** The **✦ AI** button on the toolbar (⌘J, Ctrl+J on
   Windows) opens one menu of AI tools for what you have selected: translate and fill in the other language,
   write new questions or change the ones you have, check a paper's syllabus coverage and wording, suggest

@@ -35,7 +35,7 @@ A teacher who turns on **Encrypted cloud · 加密雲端（我們無法閱讀）
 computers, as today, and gets one extra copy in DSEcon Mentor's storage (Cloudflare R2). The copy is
 encrypted on the computer before it leaves, with keys that never reach Mentor. A random **vault key** (VK)
 encrypts the papers; VK is locked by the **Cloud storage password · 雲端儲存密碼** the teacher chooses
-(and, if they print one, by a **backup code**). This document fixes every byte of that: the keys, the
+(and by a **backup code**, which setup requires the teacher to make and type back, u-3ray; Mentor stores no key for it, so a vault made by an older build can still lack one). This document fixes every byte of that: the keys, the
 records Mentor stores, the encrypted objects in R2, the encrypted index that lists them, and the rules a
 computer follows before it believes anything the server sends.
 

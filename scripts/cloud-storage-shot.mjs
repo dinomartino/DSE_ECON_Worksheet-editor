@@ -35,7 +35,7 @@ const port = args.find((a) => a.startsWith('--port='))?.slice(7) ?? '3000';
 
 const join = state.startsWith('join');
 const hasVault = state === 'unlock' || join;
-const phase5 = ['addbutton', 'addwaiting', 'addrequest', 'addapproved', 'addwrong', 'addnotmine', 'addneedssync', 'manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal', 'resealnorecord'].includes(state);
+const phase5 = ['addbutton', 'addwaiting', 'addrequest', 'addapproved', 'addwrong', 'addnotmine', 'addneedssync', 'manage', 'sheet', 'keychange', 'relock', 'remember', 'records', 'removeconfirm', 'reseal', 'resealnorecord', 'nocode'].includes(state);
 const approved = !['signin'].includes(state);
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -99,12 +99,26 @@ await page.addInitScript(
       };
     }
     if (state.startsWith('join')) window.__econCloudActionsOverride = pairing;
+    if (state === 'requiredsheet') {
+      // u-3ray: setup's own step. A fake create turns the cloud on; the required sheet follows.
+      window.__econCloudActionsOverride = {
+        create: async () => {
+          window.__econCloudView.set({ on: true, papers: 0, computers: 1, refusal: null });
+          window.__econSyncView.set({ status: { state: 'idle', lastSyncedAt: Date.now() }, attention: [] });
+          return { status: 'created' };
+        },
+        overview: async () => ({ generation: 1, hasCode: false, computers: [{ deviceId: 'd1', name: 'Ms Chan MacBook Air', lastSeenAt: new Date().toISOString(), removed: false, thisComputer: true, moved: true }] }),
+        checkRecords: async () => ({ password: true, code: true }),
+        rememberDue: async () => false,
+        makeBackupCode: async () => ({ code: 'K7Q2-M9XD-4TRH-WNV8-5BCF-3GJP-2YZA', askGroups: [1, 5], save: async () => 'saved' }),
+      };
+    }
     if (phase5) {
       window.__econCloudActionsOverride = {
         ...pairing,
         overview: async () => ({
           generation: 2,
-          hasCode: true,
+          hasCode: state !== 'nocode',
           computers: [
             { deviceId: 'd1', name: 'Ms Chan MacBook Air', lastSeenAt: new Date().toISOString(), removed: false, thisComputer: true, moved: true },
             { deviceId: 'd2', name: 'School PC, Room 3B', lastSeenAt: '2026-11-28T08:00:00Z', removed: false, thisComputer: false, moved: false },
@@ -235,7 +249,12 @@ if (state === 'on' || state === 'paused' || phase5) {
       else {
         await dialog.getByRole('button', { name: zh ? '建議一組密碼短語' : 'Suggest a passphrase' }).click();
         await page.waitForTimeout(400);
-        await dialog.getByRole('checkbox').check();
+        await dialog.getByRole('checkbox').first().check();
+        await dialog.getByRole('checkbox').nth(1).check();
+        if (state === 'requiredsheet') {
+          await dialog.getByRole('button', { name: zh ? '繼續' : 'Continue' }).click();
+          await dialog.getByText(zh ? '你的備用復原碼' : 'Your backup code').first().waitFor({ timeout: 15_000 });
+        }
         if (state === 'confirm') {
           await dialog.getByRole('button', { name: zh ? '繼續' : 'Continue' }).click();
           await dialog.getByText('R4TN-8WQK').waitFor();
@@ -250,7 +269,7 @@ await page.evaluate(() => {
   const target = document.querySelector('[role="dialog"] [role="alert"], [role="dialog"] fieldset ~ *:last-child');
   target?.scrollIntoView({ block: 'center' });
 });
-const anchors = { addbutton: zh ? '加入電腦' : 'Add a computer', addwaiting: zh ? '正在等待請求' : 'Waiting for a request', addrequest: zh ? '有電腦要求加入' : 'A computer asks to join', addapproved: zh ? '已批准' : 'Approved.', addwrong: zh ? '這不是新電腦' : "That isn't the code", addnotmine: zh ? '請求已停止' : 'Request stopped', addneedssync: zh ? '未能與加密雲端同步' : "can't sync with Encrypted cloud", sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", resealnorecord: zh ? '重新開始' : 'Start over', remember: zh ? '確認你仍記得' : 'Check you still remember' };
+const anchors = { addbutton: zh ? '加入電腦' : 'Add a computer', addwaiting: zh ? '正在等待請求' : 'Waiting for a request', addrequest: zh ? '有電腦要求加入' : 'A computer asks to join', addapproved: zh ? '已批准' : 'Approved.', addwrong: zh ? '這不是新電腦' : "That isn't the code", addnotmine: zh ? '請求已停止' : 'Request stopped', addneedssync: zh ? '未能與加密雲端同步' : "can't sync with Encrypted cloud", requiredsheet: zh ? '你的備用復原碼' : 'Your backup code', nocode: zh ? '備用復原碼' : 'backup code', sheet: zh ? '你的備用復原碼' : 'Your backup code', keychange: zh ? '正在重新上鎖' : 'Re-locking', removeconfirm: zh ? '從「加密雲端」移除' : 'Remove this computer from', relock: zh ? '同步已停止' : 'Sync stopped', reseal: zh ? '無法開啟你的' : "can't open your", resealnorecord: zh ? '重新開始' : 'Start over', remember: zh ? '確認你仍記得' : 'Check you still remember' };
 if (anchors[state]) await dialog.getByText(anchors[state]).first().scrollIntoViewIfNeeded();
 await page.waitForTimeout(200);
 await page.screenshot({ path: OUT });

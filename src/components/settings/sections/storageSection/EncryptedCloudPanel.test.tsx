@@ -12,6 +12,7 @@ import type { PairRequestView } from '@/encryptedCloud/api';
 import { AddComputerCard, type AddScreen } from './CloudManage';
 import { approveEnd, approveFlow, joinEnd, joinFlow, shownPairCode, stepAfterCheck, typedPairCode, changePasswordFlow, checkOnly, codeJoinFlow, keyChangeFlow, recordsWarnings, rememberFlow, resealFlow, startOverFlow, typeBackFlow, unlockAgainFlow } from './cloudFlows';
 import { EncryptedCloudPanel, StrengthMeter, type CloudActions, type CloudStep } from './EncryptedCloudPanel';
+import { passwordStepReady } from './cloudParts';
 import { RecoverySheet } from './RecoverySheet';
 
 /** Settings → Storage → Encrypted cloud (k-0857): each step's words, PLAN § 3.6 word for word. */
@@ -210,6 +211,31 @@ describe('EncryptedCloudPanel', () => {
     expect(text(markup)).toContain('Group 6');
     expect(markup).toMatch(/type="password"/);
     expect(text(markup)).toContain(en.sheetSkip);
+  });
+
+  it('setup (u-3ray): the required recovery sheet explains why and offers no skip; the optional one still does', () => {
+    const pending: PendingCode = { code: 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ23-4567', askGroups: [1, 5], save: async () => 'saved' };
+    const required = text(html(<RecoverySheet pending={pending} m={en} saves required onSaved={() => {}} onSkip={() => {}} />));
+    expect(required).toContain(en.sheetRequiredWhy);
+    expect(required).not.toContain(en.sheetSkip);
+    const zh = text(html(<RecoverySheet pending={pending} m={resolveMessages(CLOUD_MESSAGES, 'zh-HK')} saves required onSaved={() => {}} />, 'zh-HK'));
+    expect(zh).toContain('任何人都無法解密你的雲端副本');
+    expect(text(html(<RecoverySheet pending={pending} m={en} saves onSaved={() => {}} onSkip={() => {}} />))).not.toContain(en.sheetRequiredWhy);
+  });
+
+  it('setup (u-vis5): the password step can\'t finish until the responsibility box is ticked by the teacher', () => {
+    const base = { strong: true, matches: true, ticked: true, acknowledge: true };
+    expect(passwordStepReady({ ...base, owned: false })).toBe(false);
+    expect(passwordStepReady({ ...base, owned: true })).toBe(true);
+    expect(passwordStepReady({ ...base, owned: true, ticked: false })).toBe(false);
+    // Changing a password later has no such box.
+    expect(passwordStepReady({ ...base, acknowledge: false, owned: false })).toBe(true);
+    // Shown unticked and with its warning, in both languages, only on setup's step.
+    const setup = panel({ kind: 'choose' });
+    expect(text(setup)).toContain(en.obligationTick);
+    expect(setup).not.toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*>/);
+    expect(setup).toMatch(/<button[^>]*disabled=""[^>]*>Continue<\/button>/);
+    expect(text(panel({ kind: 'choose' }, {}, 'zh-HK'))).toContain('我明白我有責任妥善保管雲端儲存密碼及備用復原碼');
   });
 
   it('type-back: a mismatch names the two groups to look at, then the right groups save', async () => {
