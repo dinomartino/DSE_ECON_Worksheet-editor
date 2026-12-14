@@ -24,6 +24,10 @@ a version heading is edited afterwards.
   OpenAI, Anthropic and more, or Ollama on your own computer) and choose which one each job uses. AI runs only
   when you press a button, and Settings → AI says what is sent and where.
   <!-- zh: **Econ Studio 的 AI：登入即用，或使用你自己的 API key。** 工具列的 **✦ AI** 按鈕（⌘J，Windows 用 Ctrl+J）會按你選取的內容列出 AI 工具：翻譯及補上另一語言、擬寫新題目或修改現有題目、檢查試卷的課程覆蓋和用詞、為題目建議課題，以及把圖片重繪為可編輯的圖表。在「設定 → AI」**以 DSEcon Mentor 登入**，毋須自行尋找 API key：新帳戶可獲免費試用點數，之後按用量付費，同一處亦可**購買點數**。你也可以使用自己的 API key（Google Gemini、DeepSeek、Qwen、OpenAI、Anthropic 等，或你電腦上的 Ollama），並選擇每項工作使用哪一個。AI 只會在你按下按鈕時運行，「設定 → AI」會說明傳送了甚麼內容及傳送到哪裏。 -->
+- **The AI can now change a table.** Ask Modify this question to change a number or a word in a table's cells (and the answer or
+  explanation that quoted it), or to add or remove a row or column, and the table changes with the rest of the question:
+  you see each cell before and after, and one Accept (and one Undo) writes it all.
+  <!-- zh: **AI 現在可以修改表格。** 請「修改此題」更改表格儲存格內的數字或文字（以及引用該數字的答案或解說），或增減一行、一欄，表格會連同題目其餘部分一併更改：你可看到每個儲存格更改前後的內容，按一次接受（及一次還原）即可全部寫入。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the

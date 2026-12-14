@@ -6,6 +6,7 @@ import { collectTexts } from '@/model/textWalk';
 import type { ContentBlock, Question, Worksheet } from '@/model/types';
 import { slotInScope } from '@/translate/plan';
 import type { TranslateScope } from '@/translate/types';
+import { tableViewOf } from './tables';
 import type { RewriteField, RewriteKeyLine, RewriteQuestion } from './types';
 
 /**
@@ -83,6 +84,18 @@ export interface CollectOptions {
    * read-only `key` lines: Modify this question (u-x2xl), where the teacher may ask for them.
    */
   keyFields?: boolean;
+  /**
+   * Every printed table cell with words as a field (kind `cell`, k-0887): Modify this question may
+   * change a table's numbers and text. Rewrite question keeps tables read-only context.
+   */
+  figureFields?: boolean;
+}
+
+/** The tables a question holds, in the order its slots reach them (T1, T2 …). */
+export function tableKeysOf(slots: readonly TextSlot[]): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const slot of slots) if (slot.target?.kind === 'tableCell' && !keys.has(slot.target.blockId)) keys.set(slot.target.blockId, `T${keys.size + 1}`);
+  return keys;
 }
 
 export function rewriteQuestions(
@@ -114,7 +127,19 @@ export function rewriteQuestions(
     let parts = 0;
     let statements = 0;
     let keys = 0;
+    const tables = opts.figureFields ? tableKeysOf(own) : new Map<string, string>();
     for (const slot of own) {
+      if (opts.figureFields && slot.target?.kind === 'tableCell' && !slot.unprinted && !isBiTextEmpty(slot.text)) {
+        const table = findTableBlock(ws, slot.target.blockId);
+        const cellId = slot.target.cellId;
+        const row = table?.rows.findIndex((r) => r.cells.some((c) => c.id === cellId)) ?? -1;
+        const column = row >= 0 ? table!.rows[row].cells.findIndex((c) => c.id === cellId) : -1;
+        if (row >= 0) {
+          const key = tables.get(slot.target.blockId) ?? 'T0';
+          fields.push({ key: `${key}r${row + 1}c${column + 1}`, kind: 'cell', slotKind: 'tableCell', label: `${key} · ${row + 1}, ${column + 1}`, path: slot.path, target: slot.target, text: slot.text });
+          continue;
+        }
+      }
       if (opts.keyFields && slot.role === 'teacher' && !slot.unprinted && KEY_KINDS.has(slot.kind) && !isBiTextEmpty(slot.text)) {
         fields.push({ key: `k${(keys += 1)}`, kind: 'key', slotKind: slot.kind, label: slot.label ?? '', path: slot.path, ...(slot.target ? { target: slot.target } : {}), text: slot.text });
         continue;
@@ -154,6 +179,7 @@ export function rewriteQuestions(
       sides: [...sides],
       ...(question.type === 'mcq' ? { answer: LETTERS[question.answerIndex] ?? '' } : {}),
       table,
+      ...(opts.figureFields && tables.size ? { tables: [...tables].flatMap(([blockId, key]) => { const view = tableViewOf(findTableBlock(ws, blockId), key); return view ? [view] : []; }) } : {}),
       key: opts.keyFields ? [] : keyLines(own),
     });
   }

@@ -23,7 +23,7 @@ import type { RewriteChange, RewriteDeps, RewriteField, RewriteProposal, Rewrite
 const PART_LABEL = /^\s*[(（](?:[a-h]|[ivx]{1,4})[)）]\s*/i;
 /** A teacher-only text prints no label of its own: nothing to strip. */
 const NOTHING = /(?!)/;
-const STRIP: Record<RewriteField['kind'], RegExp> = { stem: STEM_NUMBER, part: PART_LABEL, statement: STATEMENT_NUMBER, option: OPTION_LETTER, key: NOTHING };
+const STRIP: Record<RewriteField['kind'], RegExp> = { stem: STEM_NUMBER, part: PART_LABEL, statement: STATEMENT_NUMBER, option: OPTION_LETTER, key: NOTHING, cell: NOTHING };
 
 /** One side of the model's text back to runs, or null when it cannot be read. */
 function decodeSide(raw: string, field: RewriteField, side: Side, codecs: Codecs): RichText | null {
@@ -32,7 +32,7 @@ function decodeSide(raw: string, field: RewriteField, side: Side, codecs: Codecs
   // A label the paper prints is dropped, unless the teacher's own text starts that way.
   const text = STRIP[field.kind].test(plain(field.text[side])) ? raw.trim() : raw.trim().replace(STRIP[field.kind], '');
   if (!text) return null;
-  const decoded = decodeWire(spacesAsBlanks(text), codec, side, field.kind === 'key' ? (field.slotKind ?? 'answer') : field.kind);
+  const decoded = decodeWire(spacesAsBlanks(text), codec, side, field.kind === 'key' || field.kind === 'cell' ? (field.slotKind ?? (field.kind === 'cell' ? 'tableCell' : 'answer')) : field.kind);
   if (!decoded.ok) return null;
   return normalizeRuns(tidyRuns(decoded.runs, side));
 }

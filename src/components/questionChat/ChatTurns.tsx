@@ -363,6 +363,8 @@ function fieldLabel(field: Pick<RewriteField, 'kind' | 'label' | 'slotKind'>, m:
       return m.statement(field.label);
     case 'part':
       return field.label ? m.part(field.label) : m.stem;
+    case 'cell':
+      return field.label.replace(/^T(\d+) · (\d+), (\d+)$/, (_all, t: string, r: string, c: string) => m.cell(t, r, c));
     case 'key': {
       const what =
         field.slotKind === 'explanation' || field.slotKind === 'rationale'
@@ -420,6 +422,11 @@ function ChangeList({ proposal, fields, sides, m }: { proposal: ModifyProposal; 
             <span className="tabular-nums">
               <del className="rounded-sm bg-danger-soft text-danger-ink">{m.marks(c.from)}</del> → <ins className="rounded-sm bg-accent-soft text-accent-ink no-underline">{m.marks(c.to)}</ins>
             </span>
+          </li>
+        ))}
+        {(proposal.tables ?? []).map((t) => (
+          <li key={t.key} className="text-[13px] font-medium text-ink" data-table-change={t.key}>
+            {m.tableReshaped(t.key.replace('T', ''), `${t.before.rows} × ${t.before.columns}`, `${t.after.rows} × ${t.after.columns}`)}
           </li>
         ))}
       </ol>

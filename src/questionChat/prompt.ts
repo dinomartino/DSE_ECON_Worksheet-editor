@@ -24,7 +24,7 @@ import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types'
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c4';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c5';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -46,11 +46,11 @@ const SHARED_RULES = [
 export const MODIFY_RULES = [
   `${MODIFY_MARKER} A teacher is editing one HKDSE Economics question with you in a chat. "message" is what they ask now; "history" is what was said before, oldest first. Change the question as the message asks, and nothing else.`,
   'Rules:',
-  '1. One for one: return texts only for the ids given; never add, drop, merge, split or move a text. You cannot add or remove a part, option or statement, change the kind of question, or draw a figure. When the message asks for that, do what you can and say in "summary" what you could not do (the teacher can use "Draft this question" to have it written whole again).',
+  '1. One for one: return texts only for the ids given; never add, drop, merge, split or move a text. You cannot add or remove a part, option or statement, change the kind of question, or draw a figure (a table you can change, see rule 5). When the message asks for that, do what you can and say in "summary" what you could not do (the teacher can use "Draft this question" to have it written whole again).',
   '2. "draft", when present, is the version you proposed last, which the teacher has not accepted. A message usually refines it: start from it and keep its changes unless the message says otherwise.',
   '3. Return each text that should differ from "question" (the question as it is on the paper) with its "id" and the whole new text in every language it has ("" for a language it does not have). Leave out a text that stays as it is.',
   '4. Keep the inline tags: <b> bold (e.g. <b>NOT</b>), <i>, <u>, <sub>, <sup>, <s1>…<s9>, <blank/> for a blank line to fill, <br/>.',
-  '5. "table" lines are context only (a table in the question, cells split by "|"): it is not changed, so the question must still fit it. Never return it.',
+  '5. A table in the question: its cells are fields with the role "cell", id "T1r2c3" = table 1, row 2, column 3 (from 1). Change a cell\'s number or words like any text, and whole: when you change a number, change every text of the question that states it (stem, statements, options, answer, explanation, marking points) so the question still holds together, and keep a table\'s units and its row and column headings unless the message changes them. "tables" lists each table\'s size ("id": "T1", "rows", "columns", "merged"); to add or remove rows or columns, return in "tables" its "ops", each {"op": "addRow" | "removeRow" | "addColumn" | "removeColumn", "at": a place counted from 0, "cells": [...]}: addRow and addColumn insert before place "at" (the current count adds at the end) and give one {"en","zh"} cell for every column (addRow) or row (addColumn), in order, in plain text without tags; a remove names the place removed and gives "cells": []. The ops run in order, each on the table the earlier ones left. Keep every table a full grid with at least one row and one column; leave a table with "merged": true to its cell texts. A table without cell fields has no words to change. "table" lines are the same table as text, for reading only. Return "tables": [] when no table changes shape.',
   '6. Texts with the role "answer", "explanation", "rationale", "schemePoint", "schemeLevel" or "schemeEc" are the teacher\'s answer and marking scheme, never printed for students. Change them when the message asks, and whenever your change to the question would make them wrong.',
   '7. A multiple-choice question keeps exactly one correct option. Return "answer" as the letter that is correct in your version; move it only when the message asks or your change needs it. For a long question, "answer" is "".',
   '8. "marks" (long questions) lists the marks of each part or sub-part ("of": "part", "subPart") and of each marking point ("of": "point"). Return in "marks" each one that should change, with its "id" and the new whole number; leave out the rest ([] for none). Change marks when the message asks or your change needs it, and keep a leaf\'s marking points adding up to its marks.',
@@ -106,9 +106,29 @@ export const MODIFY_SCHEMA: JsonSchema = {
         additionalProperties: false,
       },
     },
+    tables: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          ops: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { op: { type: 'string', enum: ['addRow', 'removeRow', 'addColumn', 'removeColumn'] }, at: { type: 'integer' }, cells: { type: 'array', items: BI } },
+              required: ['op', 'at', 'cells'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['id', 'ops'],
+        additionalProperties: false,
+      },
+    },
     summary: BI,
   },
-  required: ['fields', 'answer', 'marks', 'summary'],
+  required: ['fields', 'answer', 'marks', 'tables', 'summary'],
   additionalProperties: false,
 };
 
@@ -141,7 +161,7 @@ export const DRAFT_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
-const MODIFY_SHAPE_HINT = 'Reply with JSON only: {"fields":[{"id":"stem1","en":"…","zh":"…"}],"answer":"C","marks":[{"id":"m1","marks":3}],"summary":{"en":"…","zh":"…"}}';
+const MODIFY_SHAPE_HINT = 'Reply with JSON only: {"fields":[{"id":"stem1","en":"…","zh":"…"}],"answer":"C","marks":[{"id":"m1","marks":3}],"tables":[{"id":"T1","ops":[{"op":"addRow","at":3,"cells":[{"en":"…","zh":"…"}]}]}],"summary":{"en":"…","zh":"…"}}';
 const DRAFT_SHAPE_HINT =
   'Reply with JSON only: {"stem":{"en":"…","zh":"…"},"statements":[],"options":[{"en":"…","zh":"…"}],"answer":0,"explanation":{"en":"…","zh":"…"},' +
   '"parts":[{"stem":{"en":"…","zh":"…"},"marks":2,"answer":{"en":"…","zh":"…"},"points":[{"text":{"en":"…","zh":"…"},"marks":1}]}],"summary":{"en":"…","zh":"…"}}';
@@ -178,15 +198,17 @@ export function buildModifyPayload(q: RewriteQuestion, ask: ChatAsk, codecs: Cod
         }
         return entry;
       }),
+      ...(q.tables?.length ? { tables: q.tables.map((t) => ({ id: t.key, rows: t.rows, columns: t.columns, merged: t.merged })) } : {}),
       ...(Object.keys(q.table).length ? { table: q.table } : {}),
       ...(marks.length ? { marks: marks.map((m) => ({ id: m.key, of: m.of, where: m.where, marks: m.marks })) } : {}),
     },
     ...(glossary.length ? { glossary } : {}),
-    ...(previous && (previous.changes.length || previous.answer || previous.marks.length)
+    ...(previous && (previous.changes.length || previous.answer || previous.marks.length || previous.tables?.length)
       ? {
           draft: {
             texts: previous.changes.map((c) => ({ id: c.key, ...Object.fromEntries(q.sides.map((side) => [side, plain(c.after[side])])) })),
             ...(previous.answer ? { answer: previous.answer.to } : {}),
+            ...(previous.tables?.length ? { tables: previous.tables.map((t) => ({ id: t.key, ops: t.ops.map((o) => ({ op: o.op, at: o.at, cells: o.cells.map((c) => ({ en: plain(c.en), zh: plain(c.zh) })) })) })) } : {}),
             ...(previous.marks.length ? { marks: previous.marks.map((m) => ({ id: m.key, marks: m.to })) } : {}),
           },
         }

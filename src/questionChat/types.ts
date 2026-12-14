@@ -4,6 +4,7 @@ import type { Glossary } from '@/glossary/types';
 import type { DraftSize } from '@/lqDraft/size';
 import type { Side } from '@/model/textSlots';
 import type { MarkChange } from '@/rewrite/marks';
+import type { TableChange } from '@/rewrite/tables';
 import type { RewriteChange, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
 
 /**
@@ -58,6 +59,8 @@ export interface ModifyProposal {
   answer?: { from: string; to: string };
   /** LQ: marks of parts, sub-parts and marking points that change. */
   marks: MarkChange[];
+  /** Rows and columns added or removed (k-0887); a table's cell words are in `changes`. Absent = none. */
+  tables?: TableChange[];
   summary: { en: string; zh: string };
   warnings: RewriteWarning[];
   termFixes: Array<{ from: string; to: string }>;

@@ -41,7 +41,7 @@ export function readChatQuestion(
   if (!numbered) return null;
   const slots = collectTexts(ws);
   const scope = { kind: 'questions' as const, ids: [questionId] };
-  const rewrite = rewriteQuestions(ws, scope, slots, questionLabel, { keyFields: true })[0] ?? null;
+  const rewrite = rewriteQuestions(ws, scope, slots, questionLabel, { keyFields: true, figureFields: true })[0] ?? null;
   const printed = (rewrite?.fields ?? []).filter((f) => f.kind !== 'key');
   const chars = (side: Side) => printed.reduce((n, f) => n + plain(f.text[side]).trim().length, 0);
   return {
