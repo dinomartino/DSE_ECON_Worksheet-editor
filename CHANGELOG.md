@@ -37,6 +37,9 @@ a version heading is edited afterwards.
   checks the password is strong (or suggests five random words), and a second computer joins with the same
   password.
   <!-- zh: **加密雲端：只有你的電腦能閱讀的試卷副本。** 桌面版（Mac 及 Windows）「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: a cloud storage password can now be 10 characters.** The minimum was 15; it is now 10 (the
+  password must still reach Strong, and the five-word suggestion is unchanged). Passwords already set keep working.
+  <!-- zh: **加密雲端：雲端儲存密碼最少 10 個字元。** 原本最少 15 個，現改為 10 個（密碼強度仍須達到「強」，建議的五個英文字不變）。已設定的密碼照常使用。 -->
 - **Encrypted cloud: computers, password and backup code.** Settings → Storage lists the computers using your
   Encrypted cloud and can remove one. You can change your cloud storage password, set a new one if you forgot it
   (on a computer that is still set up), or, if it may have leaked, change every key: all papers are locked again

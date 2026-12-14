@@ -87,7 +87,7 @@ ARGON2_DEFAULT = (256 * 1024, 3, 4)  # (m KiB, t, p): frozen 2026-12-10 after ph
 SALT_LEN = 32
 
 PASSWORD_MAX_BYTES = 1024
-PASSWORD_MIN_CODE_POINTS = 15  # only when a password is set or changed (spec § 4.2)
+PASSWORD_MIN_CODE_POINTS = 10  # only when a password is set or changed (spec § 4.2)
 
 KEY_MAX_BYTES = 1024
 
@@ -1381,12 +1381,12 @@ def gen_vectors() -> dict[str, dict]:
     pwbad("password-1025-bytes", rec_floor, "a" * 1025, "bad_password_text", "longer than 1024 bytes after NFC")
     pwbad("empty-password", rec_floor, "", "bad_password_text", "empty")
     rules = [
-        {"password": "fourteen chars", "result": "too_short"},
-        {"password": "fifteen chars!!", "result": "ok"},
-        {"password": "經濟科密碼十四個中文字字字字", "result": "too_short"},
-        {"password": "經濟科密碼十五個中文字字字字字", "result": "ok"},
-        {"password": "Cafe\u0301 Cafe\u0301 1234", "result": "too_short", "note": "16 code points as typed, 14 after NFC: NFC first, then count"},
-        {"password": "\U0001F469\u200d\U0001F3EB teach econ!!!", "result": "ok", "note": "each code point counts once (NIST SP 800-63B-4): the ZWJ emoji is 3"},
+        {"password": "nine char", "result": "too_short"},
+        {"password": "ten chars!", "result": "ok"},
+        {"password": "經濟科密碼九個中文", "result": "too_short"},
+        {"password": "經濟科密碼十個中文字", "result": "ok"},
+        {"password": "Cafe\u0301 Cafe\u0301", "result": "too_short", "note": "11 code points as typed, 9 after NFC: NFC first, then count"},
+        {"password": "\U0001F469\u200d\U0001F3EB econ!!!", "result": "ok", "note": "each code point counts once (NIST SP 800-63B-4): the ZWJ emoji is 3"},
     ]
     files["password-wrap.json"] = {
         **common,

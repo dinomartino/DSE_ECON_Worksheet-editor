@@ -22,7 +22,7 @@ export const KDF_CEILING = { memoryKiB: 1_048_576, passes: 16, maxLanes: 16 } as
 /** The settings of every new password wrap (§ 4.3): frozen 2026-12-10 from phase 2's timing (u-q6g4). */
 export const DEFAULT_KDF_SETTINGS: KdfSettings = { memoryKiB: 262_144, passes: 3, lanes: 4 };
 export const MAX_PASSWORD_BYTES = 1024;
-export const MIN_NEW_PASSWORD_CODE_POINTS = 15;
+export const MIN_NEW_PASSWORD_CODE_POINTS = 10;
 
 /** § 4.1: valid Unicode (checked before NFC), NFC, UTF-8, 1 to 1024 bytes. Nothing is trimmed. */
 export function passwordBytes(text: string): Uint8Array<ArrayBuffer> {
@@ -33,7 +33,7 @@ export function passwordBytes(text: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** § 4.2: at least 15 code points after NFC. Only when a password is set or changed, never to unlock. */
+/** § 4.2: at least 10 code points after NFC (u-apzt; NIST asks 15). Only when a password is set or changed, never to unlock. */
 export function checkNewPassword(text: string): 'ok' | 'too_short' {
   passwordBytes(text);
   const count = Array.from(text.normalize('NFC')).length;

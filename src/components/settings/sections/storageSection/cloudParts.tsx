@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui';
+import { MIN_NEW_PASSWORD_CODE_POINTS } from '@/vault/password';
 import type { Meter, MeterWarning, Rating } from '@/encryptedCloud/strength';
 import type { Messages } from '@/i18n/catalogue';
 import type { CLOUD_MESSAGES } from './cloud.messages';
@@ -192,7 +193,7 @@ export function ChoosePassword({
         {m.passwordNotMentor}
       </p>
       <StrengthMeter rating={rating} m={m} />
-      {first && codePoints(first) < 15 && <p className={LINE}>{m.tooShort(codePoints(first))}</p>}
+      {first && codePoints(first) < MIN_NEW_PASSWORD_CODE_POINTS && <p className={LINE}>{m.tooShort(codePoints(first))}</p>}
       {rating && rating.longEnough && rating.level < 3 && <p className={LINE}>{m.notStrong}</p>}
       {rating?.fullWidth && <p className={LINE}>{m.fullWidth}</p>}
       <div className="flex flex-wrap items-center gap-2">

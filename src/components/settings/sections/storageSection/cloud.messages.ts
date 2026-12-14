@@ -97,8 +97,8 @@ export const CLOUD_MESSAGES = defineMessages({
   show: { en: 'Show', zh: '顯示' },
   hide: { en: 'Hide', zh: '隱藏' },
   tooShort: {
-    en: (n: number) => `At least 15 characters (${n} so far).`,
-    zh: (n: number) => `最少 15 個字元（現有 ${n} 個）。`,
+    en: (n: number) => `At least 10 characters (${n} so far).`,
+    zh: (n: number) => `最少 10 個字元（現有 ${n} 個）。`,
   },
   notStrong: { en: 'It must reach Strong.', zh: '強度必須達到「強」。' },
   noMatch: { en: "The two don't match.", zh: '兩次輸入不相同。' },
