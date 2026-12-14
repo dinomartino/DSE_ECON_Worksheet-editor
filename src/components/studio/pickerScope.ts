@@ -21,7 +21,8 @@ import { typeIdOf, type RefKind } from './longReference';
  *   row is in when any of that section is (as `inTopicScope` reads a question tagged "C").
  * - **Not yet:** every in-scope key point it names is untagged on the paper. Only from key
  *   points: a topic known by its letter alone is never called a gap. Nothing is marked
- *   while no in-scope key point is tagged at all (every topic would be).
+ *   while no in-scope key point is tagged at all (every topic would be), unless the paper
+ *   has no questions at all: then every in-scope topic is not yet reached (k-0882).
  * - **Per kind (k-0849, u-7cem):** given the picker's MC | LQ tab, only the paper's questions
  *   of that kind count (MC = `mcq`, LQ = `structured`, read through every part's tags), so a
  *   long question's topic never takes Not yet off an MC topic, nor the other way round.
@@ -69,7 +70,8 @@ export function pickerScope(
   const counted = kind ? worksheet.questions.filter((question: Question) => question.type === typeIdOf(kind)) : worksheet.questions;
   const report = scopeTagReport(worksheet, counted.map((question: Question, i) => ({ question, number: i + 1 })));
   const untagged = new Set(report?.untagged ?? []);
-  const anyTagged = (report?.tagged.length ?? 0) > 0;
+  // A paper with no questions at all has reached nothing: every topic is Not yet (k-0882, u-u1sn).
+  const anyTagged = (report?.tagged.length ?? 0) > 0 || worksheet.questions.length === 0;
   const ids = new Set<string>();
   const gaps = new Set<string>();
   for (const entry of topics) {
