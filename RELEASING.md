@@ -82,7 +82,7 @@ that version has no section or **Unreleased** still has entries.
 ```bash
 npm run typecheck && npm run test:full   # the full lane (isolated, every table whole) is the release gate
 npm run build                            # the web build, with its bundle check
-node scripts/release-leak-check.mjs --build --browser   # the release-flag build: no cloud code, the AI showing (below)
+node scripts/release-leak-check.mjs --build --browser   # the release-flag build: the cloud code in, the AI showing (below)
 npm version patch                    # or: minor | major
 git push --follow-tags origin HEAD:main
 ```
@@ -104,12 +104,13 @@ already the sign-off on the version.
 (`diagramRecreate/available.ts:RECREATE_AVAILABLE`), the Question studio
 (`questionStudio/trial.ts:studioDefaultOn`) and Your AI app (`mcp/flag.ts:MCP_ENABLED`) are `true`, and with
 them Settings → AI (the DSEcon Mentor sign-in and credits, your own key), which a release did not have before.
+Encrypted cloud ships too, on Mac and Windows (k-0885; u-538g, u-khnd, u-6oh4): `encryptedCloud/flag.ts`
+and the Rust `vault_app.rs:VAULT_ENABLED` are `true` in every build, and it needs Mentor Production's vault
+(`ENCRYPTED_CLOUD` flag, `VAULT_SEAL_KEY`, `VAULT_PEPPER`, CORS on the production R2 bucket).
 What still hides itself is built and on `develop` but not shipped, and only the Release workflow's
 `NEXT_PUBLIC_RELEASE_BUILD=1` (`src/platform/buildChannel.ts:RELEASE_BUILD`) or a plain build made from `main`
 (`MAIN_BUILD`: `next.config.ts` sets `NEXT_PUBLIC_BUILD_BRANCH` from git / `GITHUB_REF_NAME`, k-0666) turns it off:
 
-- **Encrypted cloud** (`encryptedCloud/flag.ts:ENCRYPTED_CLOUD_ENABLED`): off, and `next.config.ts` also
-  swaps its two entry points for an empty stub, so none of its code is in the bundle (u-y26t: not in 1.0.0).
 - **The studio's review tools and Export for review** (`components/studio/review/available.ts`) and
   **Export for troubleshooting** (`devReport/available.ts`): develop builds on the desktop only.
 - **The Question studio trial kit** and its Trial label (`questionStudio/trial.ts:trialKitAvailable`): the
@@ -122,14 +123,13 @@ them are named in `docs/STATUS.md`).
 
 **The leak check** (`scripts/release-leak-check.mjs`). A release is checked on the build teachers get, not on
 `develop`'s: `--build` builds with the Release workflow's flags (`NEXT_PUBLIC_RELEASE_BUILD=1`, no
-`NEXT_PUBLIC_MENTOR_ORIGIN`), and the check fails if any Encrypted cloud *code* (its error codes, server
-paths, key-function and format names) is in `out/`. It looks for code, not words: every catalogue, the cloud's
+`NEXT_PUBLIC_MENTOR_ORIGIN`), and the check fails if any Encrypted cloud *code* (its error codes and server
+paths) is missing from `out/`: the cloud ships (k-0885), so a build that dropped it is wrong. It looks for code, not words: every catalogue, the cloud's
 and the trial kit's included, stays in every bundle, and a runtime switch hides the screens. So `--browser`
 opens the built app in Chrome with every outside request refused and looks at what a teacher sees: the
-Library lists the Question studio, Settings → AI offers the sign-in, no Settings tab says Encrypted cloud,
-trial kit or Development tools, and a worksheet's toolbar has the AI door. `--expect-leaks` is the check's own
-proof: run on a plain `npm run build` it must *find* the cloud code and the develop-only screens, or the check
-cannot see them. Exit 0 = clean.
+Library lists the Question studio, Settings → AI offers the sign-in, no Settings tab says trial kit or
+Development tools, and a worksheet's toolbar has the AI door. `--expect-leaks` is the check's own proof: run on
+a plain `npm run build` it must *find* the develop-only screens, or the check cannot see them. Exit 0 = clean.
 
 ### Beta
 
