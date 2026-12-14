@@ -68,7 +68,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN)('k-0887 audit, live', () => {
     }
     const dir = path.resolve(process.env.EVAL_OUT ?? '/tmp/k0887');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, 'audit-before.json'), JSON.stringify({ charged, out }, null, 2));
+    writeFileSync(path.join(dir, 'audit-live.json'), JSON.stringify({ charged, out }, null, 2));
     console.log('charged', charged);
   });
 });

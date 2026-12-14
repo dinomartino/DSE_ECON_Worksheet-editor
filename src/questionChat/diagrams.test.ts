@@ -107,6 +107,15 @@ describe('a figure in Modify', () => {
     expect(await run(cq, [reply(g(...ops))])).toEqual({ kind: 'failed' });
   });
 
+  it('names the curve a shift draws when the op gives a name', async () => {
+    const { ws, figure, cq } = setup();
+    const p = await proposalOf(cq, g(op({ op: 'shiftCurve', id: 'c1', x: -0.15, label: { en: 'D2', zh: 'D2' } })));
+    const after = diagramOf(applyModify(ws, p).worksheet, figure);
+    expect(plain(after.curves.at(-1)!.label?.en)).toBe('D2');
+    const plainShift = await proposalOf(cq, g(op({ op: 'shiftCurve', id: 'c1', x: -0.15 })));
+    expect(plain(diagramOf(applyModify(ws, plainShift).worksheet, figure).curves.at(-1)!.label?.en)).toBe('D1');
+  });
+
   it('redraws a curve, adds one, moves a free point and sets an axis scale', async () => {
     const { ws, figure, cq } = setup();
     const p = await proposalOf(

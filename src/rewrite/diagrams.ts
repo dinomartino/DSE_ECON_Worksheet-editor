@@ -203,8 +203,7 @@ export function checkDiagramOps(view: DiagramView, ops: readonly DiagramOp[], pa
         } else {
           const shifted = shiftCurve(d, curve.id, { x: op.x, y: op.y }, newId);
           if (!shifted) return `${here}: cannot be shifted`;
-          d = shifted.diagram;
-          // The copy can be moved or removed by the ops after it: it is named by the next free "c" number.
+          d = withName(shifted.diagram, shifted.curveId, op.label);
         }
         break;
       }
@@ -268,6 +267,12 @@ export function checkDiagramOps(view: DiagramView, ops: readonly DiagramOp[], pa
   return null;
 }
 
+/** The new curve of a shift takes the name the op gives it, when it gives one; else the editor's own (D → D₁). */
+function withName(d: Diagram, curveId: string, label: BiText): Diagram {
+  if (isRichTextEmpty(label.en) && isRichTextEmpty(label.zh)) return d;
+  return { ...d, curves: d.curves.map((c) => (c.id === curveId ? { ...c, label: { en: label.en, zh: label.zh } } : c)) };
+}
+
 function pointsError(points: readonly DiagramPoint[]): string | null {
   if (points.length < 2 || points.length > MAX_CURVE_POINTS) return `needs 2 to ${MAX_CURVE_POINTS} points`;
   if (points.some((p) => !inUnit(p.x) || !inUnit(p.y))) return 'every point needs x and y between 0 and 1';
@@ -296,7 +301,7 @@ export function applyDiagramOps(view: DiagramView, diagram: Diagram, ops: readon
         break;
       case 'shiftCurve': {
         const shifted = shiftCurve(d, real(op.id), { x: op.x, y: op.y }, newId);
-        if (shifted) d = shifted.diagram;
+        if (shifted) d = withName(shifted.diagram, shifted.curveId, op.label);
         break;
       }
       case 'setCurve':
