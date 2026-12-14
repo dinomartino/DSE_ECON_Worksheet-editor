@@ -18,6 +18,7 @@ import { NewerVersionNotice } from '@/components/editor/NewerVersionNotice';
 import { PaperSetStrip } from '@/components/editor/PaperSetStrip';
 import { KeyScopeSwitch, useWholeSetKey } from '@/components/editor/KeyScopeSwitch';
 import { PrintJobView, usePrintJob } from '@/components/editor/printJob';
+import { sheetsSettled } from '@/components/editor/printPdf';
 import { SetKeyPreview } from '@/components/preview/SetKeyPreview';
 import { AiHost } from '@/components/ai/AiHost';
 import { BalanceKeyHost } from '@/components/balanceKey/BalanceKeyDialog';
@@ -88,7 +89,7 @@ export function EditorApp({
   // The Marking scheme view: the page shows the answer key (`AnswerKeyPreview`).
   const keyView = useWorksheetStore((s) => s.documentView === 'answerKey');
   // The Marking scheme view's Whole set (k-0299 step C), and a document printed for
-  // Export → Whole set, shown in the page's place for one print (`printJob.tsx`).
+  // Every PDF's sheets, shown in the page's place for one print (`printJob.tsx`).
   const wholeSetKey = useWholeSetKey();
   const printJob = usePrintJob((s) => s.job);
   const setPrintPreview = useWorksheetStore((s) => s.setPrintPreview);
@@ -154,6 +155,23 @@ export function EditorApp({
   const duplicateMany = useWorksheetStore((s) => s.duplicateMany);
 
   const scrollerRef = useRef<HTMLElement>(null);
+  // A print shows its own sheets in the page's place; the page comes back scrolled where it was.
+  // Read as the job is set, before its sheets replace the page's (which would clamp the scroll).
+  useEffect(() => {
+    let top: number | undefined;
+    return usePrintJob.subscribe((state, prev) => {
+      const scroller = scrollerRef.current;
+      if (!scroller) return;
+      if (state.job && !prev.job) top = scroller.scrollTop;
+      else if (!state.job && prev.job && top !== undefined) {
+        const back = top;
+        top = undefined;
+        void sheetsSettled().then(() => {
+          scroller.scrollTop = back;
+        });
+      }
+    });
+  }, []);
   // Not in print preview: it teaches an interaction that mode removes. Gives way to the
   // 題庫 review bar, which takes the foot of the page.
   const hint = useEditHint(printPreview || bankReviewing);

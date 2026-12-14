@@ -4,7 +4,7 @@ import { OWN_KEY_AI_ENABLED } from "@/platform/ownKeyAi";
 import { fractionAt, hasFraction, textSegments } from "@/model/fraction";
 import { QuestionTopMarks } from "./QuestionTopMarks";
 import { QuestionAiChip } from "@/components/rewrite/QuestionAiChip";
-import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BAND_ROW_TWIPS,
   bandsHeight,
@@ -886,8 +886,16 @@ export const listIndentTwips = (
   'statement:0': scheme.statement,
 });
 
-/** The fallback for a ctx-less render; the editor always supplies the document's own. */
+/** The fallback for a node drawn outside a sheet stack (no `Preview` around it). */
 const DEFAULT_INDENT_TWIPS = listIndentTwips(DEFAULT_LIST_INDENTS);
+
+/**
+ * The document's own list geometry, for every node a `Preview` draws — the read-only page
+ * too (a PDF's sheets, a measuring copy), not only the page being typed on, which also has
+ * it in its ctx. Without it a read-only exam paper drew its lists at the default indents
+ * and printed unlike the page it came from (k-0892).
+ */
+const ListIndentsContext = createContext<Record<string, { left: number; hanging: number }>>(DEFAULT_INDENT_TWIPS);
 
 /** Twips to points, the unit the preview lays the paper out in. */
 const TWIPS_PER_PT = 20;
@@ -1200,14 +1208,14 @@ function TextNodeView({
   language: LanguageMode;
   ctx?: EditContext;
 }) {
+  // The document's own geometry (the exam paper differs, § `listIndentScheme`).
+  const sheetIndents = useContext(ListIndentsContext);
   // An answer field shows what prints until it is engaged (§ `answerField`).
   const active = engaged(node, ctx);
   // A line made only to be typed in prints nothing, so until then it is not drawn.
   if (node.editOnly && !active) return null;
   const silent = Boolean(ctx) && answerField(node) && !active;
-  // The document's own geometry when a ctx supplies it (the exam paper differs);
-  // the default scheme otherwise (§ `listIndentScheme`).
-  const indentMap = ctx?.listIndents ?? DEFAULT_INDENT_TWIPS;
+  const indentMap = ctx?.listIndents ?? sheetIndents;
   const listIndent = node.listRef
     ? (indentMap[`${node.listRef.definition}:${node.listRef.level}`] ??
       indentMap['question:0'])
@@ -7925,6 +7933,7 @@ export function Preview({
   });
 
   return (
+    <ListIndentsContext.Provider value={listIndents}>
     <div
       ref={containerRef}
       // `flow-root` keeps the sheets' scale-reclaiming negative margin inside this box.
@@ -8489,5 +8498,6 @@ export function Preview({
       )}
 
     </div>
+    </ListIndentsContext.Provider>
   );
 }

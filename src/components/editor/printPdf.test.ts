@@ -1,61 +1,49 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createWorksheet } from '@/model/factories';
 import type { OutputMode } from '@/model/types';
-import type { PdfPage } from '@/platform';
+import { pdfPageBox, pdfPrintMode, printWorksheetPdf } from './printPdf';
+import type { PrintJob } from './printJob';
 
-const printPage = vi.fn<() => Promise<void>>();
-const savePdf = vi.fn<(path: string, page: PdfPage) => Promise<void>>();
-vi.mock('@/platform', () => ({
-  printPage: () => printPage(),
-  savePdf: (path: string, page: PdfPage) => savePdf(path, page),
-}));
-
-const { pdfPageBox, pdfPrintMode, printWorksheetPdf } = await import('./printPdf');
-
-/** Fake browser: records calls in order, and lets a test fire window events. */
+/**
+ * k-0892 (u-0eo5): the open paper's PDF is no longer the page being edited, put into print
+ * state and printed. It is a print job: the paper (or its key) drawn read-only, as Preview
+ * shows it, in the page's place for one print (`printJob.tsx`; its own tests pin the print's
+ * steps). Here: what the editor does around it, and which job it hands over.
+ */
 function harness() {
   const log: string[] = [];
-  const handlers = new Map<string, Set<() => void>>();
   const deps = {
-    setMode: vi.fn((patch: Partial<OutputMode>) => log.push(`mode ${JSON.stringify(patch)}`)),
-    deselect: vi.fn(() => log.push('deselect')),
-    root: { style: { setProperty: (name: string, value: string) => log.push(`${name}=${value}`) } },
-    settled: vi.fn(async () => void log.push('settled')),
-    sheetCount: () => 3,
-    listen: (type: string, handler: () => void) => {
-      if (!handlers.has(type)) handlers.set(type, new Set());
-      handlers.get(type)!.add(handler);
-      return () => handlers.get(type)!.delete(handler);
-    },
+    setMode: vi.fn((patch: Partial<OutputMode>) => void log.push(`mode ${JSON.stringify(patch)}`)),
+    deselect: vi.fn(() => void log.push('deselect')),
+    print: vi.fn(async (job: PrintJob, file?: string) => {
+      log.push(`print ${job.kind}${file ? ` ${file}` : ''}`);
+      return file ? { saved: file } : { printed: true as const };
+    }),
   };
-  const fire = (type: string) => [...(handlers.get(type) ?? [])].forEach((handler) => handler());
-  const listening = () => [...handlers.values()].reduce((sum, set) => sum + set.size, 0);
-  return { log, deps, fire, listening };
+  return { log, deps };
 }
 
 const EN_STUDENT: OutputMode = { language: 'en', version: 'student' };
+const FILE = '/Users/t/Documents/Econ Worksheets/Paper (Student) (EN).pdf';
 
 describe('printWorksheetPdf', () => {
-  beforeEach(() => {
-    printPage.mockReset();
-    savePdf.mockReset();
-  });
-
-  it('sets the @page box and the mode, waits for the sheets, then prints once', async () => {
+  it('deselects, sets the view, then hands the paper over as a print job', async () => {
     const { log, deps } = harness();
-    printPage.mockImplementation(async () => void log.push('print'));
-    await printWorksheetPdf(createWorksheet(), { language: 'zh', version: 'teacher' }, deps);
-    expect(printPage).toHaveBeenCalledTimes(1);
+    const worksheet = createWorksheet();
+    const outcome = await printWorksheetPdf(worksheet, { language: 'zh', version: 'teacher' }, deps, undefined, { label: 'Quiz 1' });
+    expect(outcome).toEqual({ printed: true });
     expect(log).toEqual([
-      '--print-size=A4',
-      '--print-orientation=portrait',
       'deselect',
-      `mode ${JSON.stringify(pdfPrintMode({ language: 'zh', version: 'teacher' }))}`,
-      'settled',
-      'print',
+      `mode ${JSON.stringify({ language: 'zh', version: 'teacher', omitCover: undefined, omitAnswerSpace: undefined })}`,
+      'print paper',
     ]);
-    // Language and version stay: no restore without an omit flag.
-    expect(deps.setMode).toHaveBeenCalledTimes(1);
+    expect(deps.print).toHaveBeenCalledTimes(1);
+    expect(deps.print.mock.calls[0][0]).toEqual({
+      kind: 'paper',
+      worksheet,
+      mode: pdfPrintMode({ language: 'zh', version: 'teacher' }),
+      label: 'Quiz 1',
+    });
   });
 
   it('clears a flag left by an earlier print rather than inheriting it', () => {
@@ -64,92 +52,45 @@ describe('printWorksheetPdf', () => {
     expect('omitAnswerSpace' in mode && mode.omitAnswerSpace).toBe(undefined);
   });
 
-  it('lifts the "Include" flags on afterprint (the browser path)', async () => {
-    const { deps, fire, listening } = harness();
-    printPage.mockImplementation(async () => fire('afterprint')); // a blocking window.print
-    await printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitCover: true }, deps);
-    expect(deps.setMode).toHaveBeenLastCalledWith({ omitCover: undefined, omitAnswerSpace: undefined });
-    expect(deps.setMode).toHaveBeenCalledTimes(2);
-    expect(listening()).toBe(0);
-  });
-
-  it('lifts them on the first input when no afterprint ever comes, after the print call returns', async () => {
-    const { deps, fire, listening } = harness();
-    printPage.mockResolvedValue(undefined);
-    await printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitAnswerSpace: true }, deps);
-    expect(deps.setMode).toHaveBeenCalledTimes(1); // still printing
-    fire('pointerdown');
-    expect(deps.setMode).toHaveBeenLastCalledWith({ omitCover: undefined, omitAnswerSpace: undefined });
-    fire('keydown');
-    expect(deps.setMode).toHaveBeenCalledTimes(2);
-    expect(listening()).toBe(0);
-  });
-
-  it('a refused print (missing desktop permission) restores and rejects', async () => {
-    const { deps, listening } = harness();
-    printPage.mockRejectedValue('webview.print not allowed');
-    await expect(
-      printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitCover: true }, deps),
-    ).rejects.toBe('webview.print not allowed');
-    expect(deps.setMode).toHaveBeenLastCalledWith({ omitCover: undefined, omitAnswerSpace: undefined });
-    expect(listening()).toBe(0);
-  });
-});
-
-describe('printWorksheetPdf to a file (desktop)', () => {
-  const FILE = '/Users/t/Documents/Econ Worksheets/Paper (Student) (EN).pdf';
-
-  beforeEach(() => {
-    printPage.mockReset();
-    savePdf.mockReset();
-  });
-
-  it('prepares the page the same way, then saves instead of printing', async () => {
-    const { log, deps } = harness();
-    savePdf.mockImplementation(async (path) => void log.push(`save ${path}`));
-    const outcome = await printWorksheetPdf(createWorksheet(), EN_STUDENT, deps, FILE);
-    expect(outcome).toEqual({ saved: FILE });
-    expect(printPage).not.toHaveBeenCalled();
-    expect(log).toEqual([
-      '--print-size=A4',
-      '--print-orientation=portrait',
-      'deselect',
-      `mode ${JSON.stringify(pdfPrintMode(EN_STUDENT))}`,
-      'settled',
-      `save ${FILE}`,
-    ]);
-    expect(savePdf.mock.calls[0][1]).toEqual(pdfPageBox(createWorksheet(), 3));
-  });
-
-  it('lifts the "Include" flags once the file is written — no afterprint to wait for', async () => {
-    const { deps, listening } = harness();
-    let finish: () => void = () => undefined;
-    savePdf.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
-    const pending = printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitCover: true }, deps, FILE);
-    await vi.waitFor(() => expect(savePdf).toHaveBeenCalled());
-    expect(deps.setMode).toHaveBeenCalledTimes(1); // still writing
-    finish();
-    await pending;
-    expect(deps.setMode).toHaveBeenLastCalledWith({ omitCover: undefined, omitAnswerSpace: undefined });
-    expect(listening()).toBe(0);
-  });
-
-  it('falls back to the print sheet when the engine cannot write the file', async () => {
-    const { deps, fire, listening } = harness();
-    savePdf.mockRejectedValue(new Error('ICoreWebView2_7 not supported'));
-    printPage.mockImplementation(async () => fire('afterprint'));
-    const outcome = await printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitCover: true }, deps, FILE);
-    expect(outcome).toEqual({ printed: true, fallback: 'ICoreWebView2_7 not supported' });
-    expect(printPage).toHaveBeenCalledTimes(1);
-    expect(deps.setMode).toHaveBeenLastCalledWith({ omitCover: undefined, omitAnswerSpace: undefined });
-    expect(listening()).toBe(0);
-  });
-
-  it('prints without a file, as on the web', async () => {
+  it('the "Include" flags go to the print\'s sheets, never to the editor\'s view', async () => {
     const { deps } = harness();
-    printPage.mockResolvedValue(undefined);
-    expect(await printWorksheetPdf(createWorksheet(), EN_STUDENT, deps)).toEqual({ printed: true });
-    expect(savePdf).not.toHaveBeenCalled();
+    await printWorksheetPdf(createWorksheet(), { ...EN_STUDENT, omitCover: true, omitAnswerSpace: true, variant: 'B' }, deps);
+    // The view keeps the language, version and paper version the print used.
+    expect(deps.setMode).toHaveBeenCalledTimes(1);
+    expect(deps.setMode).toHaveBeenCalledWith({
+      language: 'en',
+      version: 'student',
+      variant: 'B',
+      omitCover: undefined,
+      omitAnswerSpace: undefined,
+    });
+    const job = deps.print.mock.calls[0][0];
+    expect(job.kind === 'paper' && job.mode).toEqual({
+      language: 'en',
+      version: 'student',
+      variant: 'B',
+      omitCover: true,
+      omitAnswerSpace: true,
+    });
+  });
+
+  it('the Marking scheme view prints the paper\'s key in the print\'s language', async () => {
+    const { deps } = harness();
+    const worksheet = createWorksheet();
+    await printWorksheetPdf(worksheet, { language: 'zh', version: 'teacher' }, deps, undefined, { view: 'answerKey', label: 'Quiz 1' });
+    expect(deps.print.mock.calls[0][0]).toEqual({ kind: 'key', worksheet, language: 'zh', label: 'Quiz 1' });
+  });
+
+  it('desktop: the chosen file goes to the job, and its outcome comes back', async () => {
+    const { log, deps } = harness();
+    expect(await printWorksheetPdf(createWorksheet(), EN_STUDENT, deps, FILE)).toEqual({ saved: FILE });
+    expect(log.at(-1)).toBe(`print paper ${FILE}`);
+  });
+
+  it('a failed print rejects with its cause', async () => {
+    const { deps } = harness();
+    deps.print.mockRejectedValueOnce('webview.print not allowed');
+    await expect(printWorksheetPdf(createWorksheet(), EN_STUDENT, deps)).rejects.toBe('webview.print not allowed');
   });
 });
 
