@@ -75,6 +75,12 @@ export interface AiVerb {
 export interface VerbIO {
   signal: AbortSignal;
   progress(done: number, total: number, label?: string): void;
+  /**
+   * Credits a request was charged, from DSEcon Mentor's receipt (`spentClient`): the bar says
+   * what the run cost, as a chat reply's footer does (k-0907). A verb that never calls it shows
+   * no cost line; an own key has no receipts.
+   */
+  spent?(credits: number): void;
 }
 
 /** How a reviewed thing shows on the page and in the bar. */

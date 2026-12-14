@@ -69,7 +69,8 @@ describe('write.explanation', () => {
     // Not on the whole paper's menu, nor on a long question.
     expect(verb.available(ctx({ kind: 'paper' }))).toBeNull();
     expect(verb.available(ctx(one('Q1')))).toBeNull();
-    expect(verb.available(ctx({ kind: 'questions', ids: ['Q1', 'Q2'] }))).toEqual({ disabledReason: 'Select one MC question' });
+    // Several (k-0907): the MC questions among them, here Q2 alone.
+    expect(verb.available(ctx({ kind: 'questions', ids: ['Q1', 'Q2'] }))).toEqual({});
 
     load((q) => ({ ...q, explanation: undefined, options: q.options.map((o) => ({ ...o, rationale: undefined })) }));
     // Write answers is paused for teachers, so the row points at Modify this question.
@@ -195,5 +196,107 @@ describe('write.explanation: notes grounding (k-0806)', () => {
       const outcome = await run();
       expect(outcome.summary).toBe('2 new explanations: compare each with the old one, then Accept');
     }
+  });
+});
+
+/** Q2 as `load` leaves it, and Q3: a second MC keyed C, explained (k-0907). */
+function loadTwo(change3: (q: McqQuestion) => McqQuestion = (q) => q) {
+  load();
+  const ws = store().worksheet;
+  const q3: McqQuestion = change3({
+    ...q2(),
+    id: 'Q3',
+    options: q2().options.map((o, i) => ({ id: `P${i}`, text: bi(`Choice ${i}`, '') })),
+    answerIndex: 2,
+    explanation: bi('Old: three.', ''),
+  });
+  store().replaceWorksheet({ ...ws, questions: [...ws.questions, q3], flow: [...ws.flow, { type: 'question', id: 'Q3' }] });
+  store().setMode({ language: 'en', version: 'student' });
+}
+const q3 = () => store().worksheet.questions.find((q) => q.id === 'Q3') as McqQuestion;
+const both: VerbContext['scope'] = { kind: 'questions', ids: ['Q2', 'Q3'] };
+
+describe('write.explanation on several questions (k-0907: one request, one review)', () => {
+  beforeEach(() => {
+    resetAiRunForTest();
+    useAiMenu.getState().close();
+    loadTwo();
+  });
+  afterEach(() => {
+    resetAiRunForTest();
+    setPausedForTest(null);
+    registerVerb(makeRegenerateExplanationVerb());
+  });
+
+  it('is offered when every MC among them can be read; otherwise greyed, naming the question and why', () => {
+    install();
+    const verb = verbById('write.explanation')!;
+    expect(verb.available(ctx(both))).toEqual({});
+    expect(verb.sendsLine?.(ctx(both), 'Google Gemini')).toBe('Sends these 2 questions to Google Gemini with your key. Nothing changes until you accept.');
+    expect(verb.estimate!(ctx(both))!.outputTokens).toBeGreaterThan(verb.estimate!(ctx(one()))!.outputTokens);
+    loadTwo((q) => ({ ...q, answerIndex: -1 }));
+    expect(verb.available(ctx(both))).toEqual({ disabledReason: 'Question 3: Set the answer first' });
+    expect(verb.available(ctx(one()))).toEqual({});
+  });
+
+  it('sends them in one request and shows every new text as a card; Accept all writes them in one commit', async () => {
+    const client = install();
+    const before = store().worksheet;
+    useAiMenu.getState().close();
+    await useAiRun.getState().startVerb('write.explanation', undefined, both);
+    const phase = useAiRun.getState().phase;
+    if (phase.kind !== 'review' || phase.outcome.kind !== 'findings') throw new Error(JSON.stringify(phase));
+    const outcome = phase.outcome;
+    expect(client.requests).toHaveLength(1);
+    expect(store().worksheet).toBe(before);
+    expect(outcome.summary).toBe('3 new explanations: compare each with the old one, then Accept');
+    expect(outcome.items.map((i) => [i.where, i.questionId, i.diff?.[0].after])).toEqual([
+      ['Question 2 · Explanation', 'Q2', 'Why B.'],
+      ['Question 2 · Option A', 'Q2', 'Why A.'],
+      ['Question 3 · Explanation', 'Q3', 'Why C.'],
+    ]);
+    expect(new Set(outcome.items.map((i) => i.id)).size).toBe(3);
+
+    // One card on Q3 alone.
+    useAiRun.getState().act(2);
+    expect(plain(q3().explanation!.en)).toBe('Why C.');
+    expect(plain(q2().explanation!.en)).toBe('Old: lights are shared.');
+    const after = useAiRun.getState().phase;
+    if (after.kind !== 'review' || after.outcome.kind !== 'findings') throw new Error('not findings');
+    expect(after.outcome.applyAll?.label).toBe('Accept all (2)');
+
+    const history = store().past.length;
+    after.outcome.applyAll!.run();
+    expect(store().past.length).toBe(history + 1);
+    expect(plain(q2().explanation!.en)).toBe('Why B.');
+    expect(plain(q2().options[0].rationale!.en)).toBe('Why A.');
+    store().undo();
+    expect(plain(q2().explanation!.en)).toBe('Old: lights are shared.');
+    expect(plain(q3().explanation!.en)).toBe('Why C.');
+  });
+
+  it('the bar says what the one request cost, from the receipt; nothing on an own key', async () => {
+    const own = install();
+    const charged = { ...own, complete: async (req: Parameters<typeof own.complete>[0]) => ({ ...(await own.complete(req)), charged: 4.2 }) };
+    registerVerb(makeRegenerateExplanationVerb(async () => ({ ok: true, deps: { client: charged, preset: { ...presetFor('gemini'), concurrency: 1 }, model: 'fake', glossary: null } })));
+    await useAiRun.getState().startVerb('write.explanation', undefined, both);
+    expect(useAiRun.getState().phase).toMatchObject({ kind: 'review', spent: 4.2 });
+    resetAiRunForTest();
+    install();
+    await useAiRun.getState().startVerb('write.explanation', undefined, both);
+    expect(useAiRun.getState().phase).not.toHaveProperty('spent');
+  });
+
+  it('a question the AI could not write is a card saying why; the others are still offered', async () => {
+    const client = scriptedClient([(req) => cannedReply(req, (item) => (item.key === 'a2' ? { ...item, rationales: [] } : item))]);
+    registerVerb(makeRegenerateExplanationVerb(async () => ({ ok: true, deps: { client, preset: { ...presetFor('gemini'), concurrency: 1 }, model: 'fake', glossary: null } })));
+    await useAiRun.getState().startVerb('write.explanation', undefined, both);
+    const phase = useAiRun.getState().phase;
+    if (phase.kind !== 'review' || phase.outcome.kind !== 'findings') throw new Error(JSON.stringify(phase));
+    const items = phase.outcome.items;
+    expect(items.filter((i) => i.questionId === 'Q2')).toHaveLength(2);
+    const failed = items.filter((i) => i.tone === 'failed');
+    expect(failed.map((i) => [i.where, i.questionId, i.action])).toEqual([['Question 3', 'Q3', undefined]]);
+    expect(failed[0].notes.length).toBeGreaterThan(0);
   });
 });

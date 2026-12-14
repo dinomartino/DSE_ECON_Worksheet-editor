@@ -101,6 +101,17 @@ describe('check.wording (Improve wording)', () => {
     expect(c.notes.at(-1)).toBe('A number changed (−10% +20%), so this change is not offered.');
   });
 
+  it('the bar says what it cost, from the receipts (k-0907); nothing on an own key (no receipts)', async () => {
+    const own = reply();
+    fake.client = { ...own, complete: async (req) => ({ ...(await own.complete(req)), charged: 1.5 }) };
+    await run();
+    expect(useAiRun.getState().phase).toMatchObject({ kind: 'review', spent: 1.5 });
+    resetAiRunForTest();
+    fake.client = reply();
+    await run();
+    expect(useAiRun.getState().phase).not.toHaveProperty('spent');
+  });
+
   it('Accept writes one text in one commit; the bar counts what is left', async () => {
     const outcome = await run();
     const path = collectTexts(store().worksheet).find((s) => s.kind === 'stem')!.path;

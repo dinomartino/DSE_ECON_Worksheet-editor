@@ -4,7 +4,7 @@ import { bi, plain } from '@/model/text';
 import type { McqQuestion, Worksheet } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
 import { buildRequest } from './prompt';
-import { applyExplanations, changeIsOpen, explanationChanges, readRegenerate, type RegeneratePlan } from './regenerate';
+import { applyExplanations, changeIsOpen, explanationChanges, readRegenerate, readRegenerateMany, type RegeneratePlan } from './regenerate';
 import { runAnswers } from './run';
 import { answersPaper, cannedReply, payloadOf } from './testKit';
 import type { ReplyItem } from './validate';
@@ -143,5 +143,82 @@ describe('explanationChanges and applyExplanations', () => {
     // The explanation the teacher retyped is kept; option A's rationale still goes in.
     expect(result.applied).toBe(1);
     expect(plain((result.worksheet.questions[1] as McqQuestion).explanation!.en)).toBe('Teacher typed a new one.');
+  });
+});
+
+/** Q2 as above, and Q3: a second MC keyed C, its explanation only (k-0907). */
+function twoMcs(zh3 = false): Worksheet {
+  const { ws } = paper();
+  const q2 = ws.questions.find((q) => q.id === 'Q2') as McqQuestion;
+  const q3: McqQuestion = {
+    ...q2,
+    id: 'Q3',
+    options: q2.options.map((o, i) => ({ id: `P${i}`, text: bi(`Choice ${i}`, '') })),
+    answerIndex: 2,
+    explanation: bi('Old: three.', zh3 ? '舊：三。' : ''),
+  };
+  return { ...ws, questions: [...ws.questions, q3], flow: [...ws.flow, { type: 'question', id: 'Q3' }] };
+}
+
+describe('readRegenerateMany (k-0907: New explanation for several paper questions)', () => {
+  const many = (ws: Worksheet, ids: string[], mode: { language: 'en' | 'zh' | 'bilingual' } = EN) => {
+    const read = readRegenerateMany(ws, ids, mode);
+    if (!read.ok) throw new Error(read.reason);
+    return read;
+  };
+
+  it('reads every question as its own target, all in one request', () => {
+    const ws = twoMcs();
+    const { plans, answers } = many(ws, ['Q2', 'Q3']);
+    expect(plans.map((p) => [p.questionId, p.key, p.texts.map((t) => t.kind)])).toEqual([
+      ['Q2', 'a1', ['explanation', 'rationale']],
+      ['Q3', 'a2', ['explanation']],
+    ]);
+    expect(answers.chunks).toEqual([{ id: 'c1', targetKeys: ['a1', 'a2'] }]);
+    const payload = payloadOf(buildRequest(answers, answers.chunks[0], null, presetFor('gemini'), new AbortController().signal));
+    expect(payload.questions.map((q) => q.items.map((i) => i.key))).toEqual([['a1'], ['a2']]);
+  });
+
+  it('one question is the same read as before', () => {
+    const { ws } = paper();
+    const { plans, answers } = many(ws, ['Q2']);
+    expect(plans).toEqual([planOf(ws)]);
+    expect(answers).toEqual(planOf(ws).answers);
+  });
+
+  it('says which question cannot be read, and why', () => {
+    const ws = twoMcs();
+    const unkeyed = { ...ws, questions: ws.questions.map((q) => (q.id === 'Q3' ? { ...(q as McqQuestion), answerIndex: -1 } : q)) };
+    expect(readRegenerateMany(unkeyed, ['Q2', 'Q3'], EN)).toEqual({ ok: false, questionId: 'Q3', reason: 'noKey' });
+    expect(readRegenerateMany(ws, ['Q1', 'Q2'], EN)).toEqual({ ok: false, questionId: 'Q1', reason: 'notChoice' });
+    expect(readRegenerateMany(ws, [], EN)).toEqual({ ok: false, questionId: '', reason: 'notChoice' });
+  });
+
+  it('one run, one request; each question gets its own cards and is written alone', async () => {
+    const ws = twoMcs();
+    const { plans, answers } = many(ws, ['Q2', 'Q3']);
+    const client = scriptedClient([(req) => cannedReply(req)]);
+    const outcome = await runAnswers(answers, { client, preset: { ...presetFor('gemini'), concurrency: 4 }, model: 'fake', glossary: null }, new AbortController().signal);
+    expect(client.requests).toHaveLength(1);
+    const [two, three] = plans.map((p) => explanationChanges(p, outcome));
+    expect(two.map((c) => plain(c.after.en))).toEqual(['Why B.', 'Why A.']);
+    expect(three.map((c) => [c.text.kind, plain(c.after.en)])).toEqual([['explanation', 'Why C.']]);
+    const { worksheet, applied } = applyExplanations(ws, plans[1], three);
+    expect(applied).toBe(1);
+    expect(plain((worksheet.questions.find((q) => q.id === 'Q3') as McqQuestion).explanation!.en)).toBe('Why C.');
+    expect(worksheet.questions.find((q) => q.id === 'Q2')).toBe(ws.questions.find((q) => q.id === 'Q2'));
+  });
+
+  it('asks for a language one question has, but only that question gets it', async () => {
+    const ws = twoMcs(true);
+    const { plans, answers } = many(ws, ['Q2', 'Q3']);
+    expect(answers.sides).toEqual(['en', 'zh']);
+    expect(plans.map((p) => p.answers.sides)).toEqual([['en'], ['en', 'zh']]);
+    const client = scriptedClient([(req) => cannedReply(req)]);
+    const outcome = await runAnswers(answers, { client, preset: presetFor('gemini'), model: 'fake', glossary: null }, new AbortController().signal);
+    const [two, three] = plans.map((p) => explanationChanges(p, outcome));
+    // Q2 is English only: its new texts stay English only, as a run on Q2 alone writes them.
+    expect(two.map((c) => plain(c.after.zh))).toEqual(['', '']);
+    expect(plain(three[0].after.zh)).toBe('C的原因。');
   });
 });
