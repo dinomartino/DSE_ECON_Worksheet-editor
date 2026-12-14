@@ -106,9 +106,10 @@ describe('runTranslation', () => {
     const result = (await run(plan, depsFor(client))).results.get('t1')!;
     expect(client.requests).toHaveLength(2);
     expect(payloadOf(client.requests[1]).groups[0].items[0].fix).toEqual([
-      'Write an amount in millions or billions with no “$”, as HKDSE papers do: $400百萬 → 400百萬元 ($3 billion → 30億元, $400 million → 400百萬元).',
+      'Write an amount in millions or billions with no “$”, as HKDSE papers do: $400 百萬 → 400 百萬元 ($3 billion → 30 億元, $400 million → 400 百萬元).',
     ]);
-    expect(result).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '名義本地生產總值為400百萬元。' }] });
+    // The paper's space before 百萬元 is written even when the reply leaves it out (u-soxn).
+    expect(result).toMatchObject({ status: 'ready', passes: 2, runs: [{ text: '名義本地生產總值為400 百萬元。' }] });
   });
 
   it('a "$" still lost after the repair pass is written but flagged for a look', async () => {

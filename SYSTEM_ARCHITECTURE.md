@@ -3541,7 +3541,8 @@ Pure modules with injected dependencies; types in `src/translate/types.ts`.
   缺乏彈性, is a `polarity` warn that unticks the row and sends it to repair: the glossary
   holds only the noun phrases. Money follows the paper (u-0xkl, u-jnv1): a whole number keeps
   "$" ($3 000 000, 價格 ($); DSE2024/P1/Q1), an amount in million / billion takes 百萬元／億元
-  with no "$" (30億元; DSE2012/P1/Q34, the wording check's `style.zhMoney`). A lost "$" on a
+  with no "$" (30 億元; DSE2012/P1/Q34, the wording check's `style.zhMoney`; `normalizeZh` writes that
+  one space, the only exception to its no-space rule between Chinese and digits). A lost "$" on a
   whole number (5元, 價格（元）) or a "$" before 百萬元／億元 ($30億元) is a `money` warn sent to
   repair the same way; HK$/US$ are the conventions' (500港元). Hong Kong punctuation, forms and CJK–Latin spacing:
   `src/translate/normalize.ts`; Simplified detection by S→T pairs that are never valid

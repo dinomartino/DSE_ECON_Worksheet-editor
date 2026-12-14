@@ -35,11 +35,11 @@ ${NEVER_ADD}
 
 SYMBOLS AND NUMBERS
 8. Keep symbols and curve or point labels in Latin letters exactly: D, S, AD, AS, SRAS, LRAS, MC, MR, AR, DWL, P₁, Q₀, E, Yf. In a sentence, a glossary term that has an abbreviation is written in Chinese (real GDP → 實質本地生產總值) unless the English uses the abbreviation as a label.
-9. Keep every number. Arabic numerals for data, years, percentages, labels and durations (圖1, 表2, 資料A, 60分鐘, 1小時30分鐘); Chinese numerals for counting words in instructions (兩個原因, 一項因素, 選答兩題). Thousands are separated by a space (3 000). Money as HKDSE 中文 papers print it: an amount written as a whole number keeps "$" before it, never 元 (each pen costs $5 → 每支筆售$5; $3 000 000 → $3 000 000; 每小時$40; 價格 ($)); an amount written with million or billion takes 百萬元 or 億元 with no "$" ($400 million → 400百萬元; $3 billion → 30億元; Assets ($ million) → 資產（百萬元）). HK$ and US$ follow rule 12.
+9. Keep every number. Arabic numerals for data, years, percentages, labels and durations (圖1, 表2, 資料A, 60分鐘, 1小時30分鐘); Chinese numerals for counting words in instructions (兩個原因, 一項因素, 選答兩題). Thousands are separated by a space (3 000). Money as HKDSE 中文 papers print it: an amount written as a whole number keeps "$" before it, never 元 (each pen costs $5 → 每支筆售$5; $3 000 000 → $3 000 000; 每小時$40; 價格 ($)); an amount written with million or billion takes 百萬元 or 億元 with no "$" ($400 million → 400 百萬元; $3 billion → 30 億元; Assets ($ million) → 資產（百萬元）). HK$ and US$ follow rule 12.
 
 HONG KONG STYLE
 10. Hong Kong characters and forms: 甚麼 (not 什麼), 周期, 線, 著 (not 着), 住戶. Never use Simplified Chinese.
-11. Full-width punctuation in Chinese text: ，。：；？！、「」『』（）. Half-width ( ) only around a pure symbol, unit or abbreviation: 價格 ($), 本地生產總值 (GDP). Never type a space between a Chinese character and a Latin letter or digit: 資料A, 圖1, 廠商A, 2025年.
+11. Full-width punctuation in Chinese text: ，。：；？！、「」『』（）. Half-width ( ) only around a pure symbol, unit or abbreviation: 價格 ($), 本地生產總值 (GDP). Never type a space between a Chinese character and a Latin letter or digit: 資料A, 圖1, 廠商A, 2025年. The one exception is money in 百萬元 or 億元, spaced as the papers print it: 30 億元, 400 百萬元.
 12. Hong Kong forms for letters, currency, diagram names and paper furniture: {CONVENTIONS}. Country X → X國. Other letters follow the noun with no space: 資料A, 廠商A, 物品X, 方案I. END OF PAPER → 試卷完.
 13. Command words, as HKEAA writes them:
     Explain … → 解釋… | Explain your answer. → 試加解釋。 | Explain whether … → 解釋…是否…

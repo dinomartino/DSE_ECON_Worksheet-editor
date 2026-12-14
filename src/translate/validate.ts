@@ -166,7 +166,7 @@ const ZH_SCALED_DOLLAR = /\$\s?(?:[\d.,  ]*\d\s*)?(?:[十百千]?[萬億]|兆)/g
 /**
  * Prompt rule 9, as HKDSE 中文 papers print money (u-0xkl, u-jnv1): a whole number keeps its "$"
  * ($5, $8 000 000: DSE2024/P1/Q1; 價格 ($)), never 元; an amount in million / billion drops it
- * (30億元, 400百萬元: DSE2012/P1/Q34, the wording check's style.zhMoney). HK$ / US$ are the
+ * (30 億元, 400 百萬元: DSE2012/P1/Q34, the wording check's style.zhMoney; normalize.ts keeps the space). HK$ / US$ are the
  * conventions' (500港元). A "$" left before 億 / 百萬 counts as neither kept nor right.
  */
 function moneyIssues(source: string, output: string): CheckedIssue[] {
@@ -186,7 +186,7 @@ function moneyIssues(source: string, output: string): CheckedIssue[] {
   const [wrong] = zhScaled;
   if (scaled.length && wrong) {
     issues.push({ code: 'money', severity: 'warn', message: '“$” before 百萬元／億元',
-      fix: `Write an amount in millions or billions with no “$”, as HKDSE papers do: ${wrong.trim()} → ${wrong.replace(/^\$\s?/, '').trim()}元 ($3 billion → 30億元, $400 million → 400百萬元).` });
+      fix: `Write an amount in millions or billions with no “$”, as HKDSE papers do: ${wrong.trim()} → ${wrong.replace(/^\$\s?/, '').trim().replace(/(\d)\s*(?=[十百千]?[萬億])/, '$1 ')}元 ($3 billion → 30 億元, $400 million → 400 百萬元).` });
   }
   return issues;
 }
