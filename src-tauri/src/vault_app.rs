@@ -43,15 +43,10 @@ use crate::vault_keychain::{Shelf, SystemShelf};
 
 type Res<T> = Result<T, String>;
 
-/// u-y26t: nothing of Encrypted cloud in a release build. The Release workflow compiles with
-/// `NEXT_PUBLIC_RELEASE_BUILD=1`; then every command answers `off` before touching state or keychain.
-const fn enabled_for(flag: Option<&str>) -> bool {
-    match flag {
-        Some(f) => !matches!(f.as_bytes(), b"1"),
-        None => true,
-    }
-}
-const VAULT_ENABLED: bool = enabled_for(option_env!("NEXT_PUBLIC_RELEASE_BUILD"));
+/// Encrypted cloud ships with 1.0.0 on Mac and Windows (k-0885; u-538g, u-khnd, u-6oh4), so the
+/// commands run in every build, a release (`NEXT_PUBLIC_RELEASE_BUILD=1`) included. While 1.0.0 was to
+/// ship without it (u-y26t) a release build compiled this to `false`; `false` turns every command off.
+const VAULT_ENABLED: bool = true;
 
 /// DK wrap bytes of an object header: offsets 60..152 (§ 6.1).
 const WRAP_FROM: usize = 60;
@@ -2390,12 +2385,9 @@ mod tests {
     }
 
     #[test]
-    fn the_release_flag_turns_the_commands_off() {
-        assert!(!enabled_for(Some("1")));
-        assert!(enabled_for(None));
-        assert!(enabled_for(Some("0")));
-        assert!(enabled_for(Some("")));
-        assert!(VAULT_ENABLED, "a dev build has the vault on");
+    fn the_commands_run_in_every_build_release_included() {
+        // k-0885: no build flag turns the vault off any more (run under NEXT_PUBLIC_RELEASE_BUILD=1 too).
+        assert!(VAULT_ENABLED, "every build has the vault on");
     }
 
     #[test]

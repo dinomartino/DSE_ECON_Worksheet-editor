@@ -44,25 +44,9 @@ function buildBranch(): string {
 
 const branch = buildBranch();
 
-// Encrypted cloud is develop-only (k-0857; u-y26t: 1.0.0 ships without it). Its flag is off in a
-// release or `main` build, and here its two entry points are swapped for an empty stub, so none of
-// its code is in what teachers install (`src/encryptedCloud/notInThisBuild.ts`).
-const CLOUD_STUB = './src/encryptedCloud/notInThisBuild.ts';
-const cloudOff = RELEASE_BUILD || branch === 'main';
-
 const nextConfig: NextConfig = {
   output: 'export',
   env: { NEXT_PUBLIC_BUILD_SHA: buildSha(), NEXT_PUBLIC_BUILD_BRANCH: branch },
-  ...(cloudOff
-    ? {
-        turbopack: {
-          resolveAlias: {
-            '@/encryptedCloud/controller': CLOUD_STUB,
-            '@/components/settings/sections/storageSection/StorageWithCloud': CLOUD_STUB,
-          },
-        },
-      }
-    : {}),
   // next/image has no optimiser without a server; the app ships its own <img> paths.
   images: { unoptimized: true },
 };

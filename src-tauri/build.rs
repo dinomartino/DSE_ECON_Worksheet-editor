@@ -54,9 +54,6 @@ fn ensure_ocr_models() {
 
 fn main() {
   ensure_ocr_models();
-  // Encrypted cloud is off in release builds (`vault_app.rs`, u-y26t).
-  println!("cargo:rerun-if-env-changed=NEXT_PUBLIC_RELEASE_BUILD");
-
   // ONNX Runtime is linked statically (ort-sys). pyke's archives carry the CoreML provider on
   // Apple silicon and DirectML on Windows; ort-sys 2.0.0-rc.10 does not name those system
   // libraries when the archive comes from ORT_LIB_LOCATION (CI), so name them here.

@@ -32,6 +32,24 @@ a version heading is edited afterwards.
   ("demand falls"), draw the shift to a second curve, add or remove a curve, change an axis scale, or change the numbers of a pie
   or bar chart. Each change is listed before you accept it, and one Accept (and one Undo) writes it with the rest.
   <!-- zh: **AI 現在也可以修改圖表。** 請「修改此題」重新命名曲線或坐標軸、移動或重繪曲線（例如「需求下降」）、畫出移至第二條曲線的平移、加入或刪除曲線、更改坐標軸刻度，或更改圓餅圖及棒型圖的數字。每項更改在接受前都會列出，按一次接受（及一次還原）即可連同其餘更改一併寫入。 -->
+- **Encrypted cloud: a copy of your papers that only your computers can read.** In the desktop app (Mac and
+  Windows), Settings → **Storage** now offers a third place for a copy of your papers: **Encrypted cloud (we
+  can't read it)**. Your papers are locked on your computer with a **cloud storage password** you choose before
+  a copy goes to DSEcon Mentor, so only your own computers can read it. Setup explains what nobody can recover,
+  checks the password is strong (or suggests five random words), and a second computer joins with the same
+  password.
+  <!-- zh: **加密雲端：只有你的電腦能閱讀的試卷副本。** 桌面版（Mac 及 Windows）「設定 → 儲存位置」新增第三個存放試卷副本的地方：**加密雲端（我們無法閱讀）**。試卷會先在你的電腦用你設定的**雲端儲存密碼**上鎖，才把副本上載到 DSEcon Mentor，所以只有你自己的電腦能閱讀。設定時會說明哪些內容無人能救回、檢查密碼是否夠強（或建議五個隨機英文字），第二部電腦以同一密碼加入。 -->
+- **Encrypted cloud: computers, password and backup code.** Settings → Storage lists the computers using your
+  Encrypted cloud and can remove one. You can change your cloud storage password, set a new one if you forgot it
+  (on a computer that is still set up), or, if it may have leaked, change every key: all papers are locked again
+  under a new password and your other computers ask for it once. A **backup code** you print (and type back to
+  check) lets a new computer in when nobody remembers the password. Every 30 days the app can check you still
+  remember the password, on this computer only. **Start over** deletes the cloud copy when it can't be opened
+  any more.
+  <!-- zh: **加密雲端：電腦、密碼與備用復原碼。** 「設定 → 儲存位置」列出使用你加密雲端的電腦，並可移除其中一部。你可以更改雲端儲存密碼；忘記密碼時，可在仍然設定好的電腦上設定新密碼；如密碼可能已外洩，可更換所有金鑰：全部試卷以新密碼重新上鎖，其他電腦會要求你輸入一次新密碼。列印（並輸入其中兩組核對）的**備用復原碼**，讓新電腦在沒有人記得密碼時仍可加入。程式每 30 日可在這部電腦上檢查你是否仍記得密碼，不會傳送任何資料。無法再開啟雲端副本時，可用**重新開始**刪除它。 -->
+- **Encrypted cloud: add a computer without the password.** A computer that's already set up can approve a new
+  one: each shows a 6-digit code that you type on the other.
+  <!-- zh: **加密雲端：不用密碼加入電腦。** 已設定好的電腦可以批准新電腦：兩部電腦各自顯示一個 6 位數號碼，請在另一部電腦輸入。 -->
 - **Write new questions with AI.** In **Library → Question studio**, pick any past-paper question or one of your
   own as the example, or just say what you need: the AI picks the syllabus key point, writes MC drafts (with
   diagrams) as you watch, and adds the ones you accept. Beside a paper, the **✦ Write** tab does the same on the
@@ -663,6 +681,10 @@ a version heading is edited afterwards.
   <!-- zh: **擬題工作室的學習要點清單以試卷語言顯示課題名稱。** 英文試卷顯示英文課題名稱，中文試卷顯示中文名稱；按鈕仍使用程式介面語言。 -->
 
 ### Fixed
+- **The watermark now shows on the paper's picture on the home screen.** A paper with a watermark used to look
+  plain on the start screen's cards even though the editor, print, PDF and Word all carried it. The card now draws
+  it the same way, faint behind the first page; papers without one, or with it turned off, look as before.
+  <!-- zh: **首頁試卷縮圖現在也會顯示浮水印。** 設有浮水印的試卷，以往在首頁卡片上看起來沒有浮水印，但編輯器、列印、PDF 和 Word 都有。現在卡片會以相同方式在第一頁後方淡淡地顯示；沒有浮水印或已關閉的試卷則維持原樣。 -->
 - **A blank paper now shows "Not yet" in the reference picker.** When you pick a reference question from the Past
   paper bank or My questions, the topic badge says **Not yet** for topics your paper hasn't covered. On a paper with
   no questions yet it showed nothing; now every topic in the paper's scope is marked.

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * The release-bundle leak check (k-0859; asked for in the 1.0.0 readiness notes, § 4): what a
- * teacher installs must hold the AI that ships and none of what does not. Run it on the exact
+ * teacher installs must hold what ships (the AI; Encrypted cloud since k-0885) and none of what does not. Run it on the exact
  * commit that is about to be tagged (`RELEASING.md` → the gate), with the Release workflow's flags:
  *
  *   node scripts/release-leak-check.mjs --build --browser
@@ -17,17 +17,17 @@ import { fileURLToPath } from 'node:url';
  *   --out=<dir>  the build to check (default `out`)
  *   --chrome=<path>  Chrome's binary (default $CHROME, then /opt/google/chrome/chrome, then Playwright's `chrome`)
  *   --expect-leaks   the check's own proof: on a build that is NOT a release build (a plain `npm run
- *                build`), the cloud markers must be found and the browser must see the develop-only
- *                chrome. It fails when they are not: a check that cannot see them proves nothing.
+ *                build`), the browser must see the develop-only chrome. It fails when it does not: a
+ *                check that cannot see it proves nothing.
  *
  * Two parts, because the two halves of "hidden" differ:
- *  1. Code. Encrypted cloud (u-y26t: not in 1.0.0) is not only switched off in a release build:
- *     `next.config.ts` swaps its two entry points for an empty stub, so none of its code is in
- *     `out/`. The markers below are code (error codes and the server's paths): they must not be found
- *     in any file. Interface *text* is no marker: every catalogue stays in the
- *     bundle (Encrypted cloud's words, the trial kit's) and a runtime switch hides the screens.
- *  2. The rendered app (`--browser`). Settings → every tab shows no Encrypted cloud, no trial kit and
- *     no Development tools; the Library lists the Question studio; a worksheet's toolbar has the ✦ AI
+ *  1. Code. Encrypted cloud ships with 1.0.0 (k-0885, u-538g; it was held out under u-y26t, when
+ *     `next.config.ts` swapped its entry points for a stub). The markers below are its code (error codes
+ *     and the server's paths): every one must be in `out/`, so a stub or a lost import that drops the
+ *     cloud from what teachers install fails here. Interface *text* is no marker: every catalogue stays
+ *     in the bundle (the trial kit's too) and a runtime switch hides the screens.
+ *  2. The rendered app (`--browser`). Settings → every tab shows no trial kit and no Development
+ *     tools; the Library lists the Question studio; a worksheet's toolbar has the ✦ AI
  *     door and Settings → AI offers the sign-in. Nothing leaves this computer: every request that is
  *     not to the local server is refused.
  *
@@ -53,10 +53,8 @@ const stop = (message) => {
 
 /**
  * Code of Encrypted cloud (`src/encryptedCloud`, `src/vault`): string literals that survive the minifier
- * (class and function names do not, so `EncryptedCloudSource` or `argon2` would prove nothing). Each one is
- * found in a develop build, which `--expect-leaks` checks, so a marker the build stops carrying cannot
- * stay in this list unnoticed. Pick distinctive ones: a word another feature could use would fail a release
- * for no reason.
+ * (class and function names do not, so `EncryptedCloudSource` or `argon2` would prove nothing). Each one
+ * must be found in every build, release and develop (k-0885: the cloud ships).
  */
 const CLOUD_CODE = [
   ['/vault/unlock', "the vault server's unlock path"],
@@ -76,8 +74,8 @@ const CLOUD_CODE = [
   ['bad_code_check', 'a backup-code error code'],
 ];
 
-/** Words that must not be on any teacher-visible screen of a release build. */
-const NOT_FOR_TEACHERS = /Encrypted cloud|Question studio trial|Open the trial kit|Development tools|Export for troubleshooting/i;
+/** Words that must not be on any teacher-visible screen of a release build (Encrypted cloud ships, k-0885). */
+const NOT_FOR_TEACHERS = /Question studio trial|Open the trial kit|Development tools|Export for troubleshooting/i;
 
 if (has('build')) {
   console.log('building with the Release workflow\'s flags (NEXT_PUBLIC_RELEASE_BUILD=1)…');
@@ -106,12 +104,7 @@ const where = (needle, only) => [...contents].filter(([f, text]) => (!only || f.
 
 for (const [marker, what] of CLOUD_CODE) {
   const found = where(marker);
-  if (EXPECT_LEAKS) check(found.length > 0, `${marker}: ${what} IS found (${found.length} files): the check can see it`);
-  else check(found.length === 0, `${marker}: ${what} is not in the build${found.length ? ` (found in ${found.slice(0, 3).join(', ')})` : ''}`);
-}
-if (!EXPECT_LEAKS) {
-  const pages = where('Encrypted cloud', '.html');
-  check(pages.length === 0, `no prerendered page says "Encrypted cloud"${pages.length ? ` (${pages.join(', ')})` : ''}`);
+  check(found.length > 0, `${marker}: ${what} is in the build (${found.length} files): Encrypted cloud ships`);
 }
 
 // ---- 2. the rendered app ----
@@ -155,7 +148,7 @@ async function browserWalk() {
     const studioRows = await page.getByRole('button', { name: /Question studio/ }).count();
     check(studioRows > 0, `the start screen's Library lists the Question studio (${studioRows})`);
 
-    // Settings, every tab: no cloud, no trial kit, no Development tools.
+    // Settings, every tab: no trial kit, no Development tools.
     await page.keyboard.press('Control+Comma');
     const dialog = page.getByRole('dialog').first();
     await dialog.waitFor({ timeout: 15_000 });

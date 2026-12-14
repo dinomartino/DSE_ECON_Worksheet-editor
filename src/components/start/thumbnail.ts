@@ -1,7 +1,14 @@
 import { answerColourCss } from '@/model/answerColour';
 import { COVER_GRID, COVER_PANEL } from '@/model/cover';
 import { cssFontFamilies } from '@/model/fonts';
-import { contentWidth, pageDimensions, pageSetupOf } from '@/model/page';
+import { contentWidth, pageDimensions, pageSetupOf, twipsToMm } from '@/model/page';
+import {
+  WATERMARK_FIRST_PAGE,
+  coverWatermark,
+  watermarkBox,
+  watermarkOf,
+  watermarkOpacity,
+} from '@/model/watermark';
 import { answerGraphBox, answerGraphSvgDataUrl } from '@/render/answerGraph';
 import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import { diagramSvgDataUrl } from '@/render/diagram';
@@ -96,7 +103,7 @@ export function thumbnailShowsCover(worksheet: Worksheet): boolean {
  */
 const THUMBNAIL_CSS =
   ':host{all:initial;display:block}' +
-  '.page{position:relative;box-sizing:border-box;overflow:hidden;background:#ffffff;' +
+  '.page{position:relative;isolation:isolate;box-sizing:border-box;overflow:hidden;background:#ffffff;' +
   'color:#111111;color-scheme:light;text-align:left}' +
   '.page *{line-height:max(12pt,calc(12em / 11))}' +
   '.page p,.page h1,.page h2,.page h3,.page ul,.page ol,.page li{margin-block:0}' +
@@ -338,6 +345,41 @@ function coverHtml(cover: CoverRenderNode, language: LanguageMode, page: Thumbna
 }
 
 /**
+ * The watermark layer for page 1, or '' when that page carries none: the markup of the
+ * preview's `WatermarkLayer` (behind the page's lines, above its white), placed by the same
+ * `watermarkBox` and `watermarkOpacity`, so the card and the page cannot disagree.
+ *
+ * Whether page 1 carries it is the paper's rule (§ `sheetWatermarks`): the cover follows
+ * `coverWatermark`; a body page takes its own choice, stored under `WATERMARK_FIRST_PAGE`
+ * or its first flow item, else the paper's switch. A choice stored under an item further
+ * down the page is not read: the card never paginates.
+ */
+function watermarkHtml(worksheet: Worksheet, mode: OutputMode): string {
+  const mark = watermarkOf(worksheet);
+  if (!mark) return '';
+  let on: boolean;
+  if (worksheet.cover) on = coverWatermark(mark);
+  else {
+    const first = renderWorksheet(worksheet, mode).items[0];
+    const firstId = first && (first.type === 'question' ? first.question.questionId : first.layout.elementId);
+    const pages = mark.pages ?? {};
+    const chosen = [WATERMARK_FIRST_PAGE, firstId].find(
+      (key) => key !== undefined && typeof pages[key] === 'boolean',
+    );
+    on = chosen === undefined ? mark.on : pages[chosen];
+  }
+  if (!on) return '';
+  const box = watermarkBox(mark, pageSetupOf(worksheet));
+  const mm = (twips: number) => `${twipsToMm(twips)}mm`;
+  return (
+    '<div data-watermark aria-hidden="true" style="position:absolute;inset:0;z-index:-1;pointer-events:none">' +
+    `<img alt="" src="${escapeHtml(mark.src)}" style="position:absolute;max-width:none;` +
+    `left:${mm(box.left)};top:${mm(box.top)};width:${mm(box.width)};height:${mm(box.height)};` +
+    `opacity:${watermarkOpacity(mark)}"></div>`
+  );
+}
+
+/**
  * The first page as self-contained HTML: a `<style>` plus one `.page` box at true size
  * (`thumbnailPage`), margins as padding, clipped at one page. Meant for a shadow root;
  * it carries no script and no event handlers. Async so a later rasterising step can
@@ -361,7 +403,7 @@ export async function thumbnailHtml(worksheet: Worksheet): Promise<string> {
   return (
     `<style>${THUMBNAIL_CSS}</style>` +
     `<div class="page" lang="${mode.language === 'zh' ? 'zh-HK' : 'en'}" style="${pageCss}">` +
-    `<div class="content">${content}</div></div>`
+    `${watermarkHtml(worksheet, mode)}<div class="content">${content}</div></div>`
   );
 }
 

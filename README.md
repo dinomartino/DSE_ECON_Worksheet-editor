@@ -9,9 +9,9 @@ and Traditional Chinese (Hong Kong usage), and export a **native Microsoft Word 
 that stays fully editable in Word — live numbering, real styles, real tables, per-script
 fonts.
 
-It runs on your computer, in the browser or as a desktop app. No account, no server of ours
-and no database: papers are saved on the computer, and the desktop app can also keep them in
-a cloud folder you choose. The AI features are optional and run only when clicked; what they
+It runs on your computer, in the browser or as a desktop app. No account needed: papers are
+saved on the computer, and the desktop app can also keep a copy in a cloud folder you choose
+or in the Encrypted cloud, which only your own computers can read. The AI features are optional and run only when clicked; what they
 send, and to whom, is under [Privacy and AI](#privacy-and-ai).
 
 ```bash
@@ -270,7 +270,15 @@ Two conventions worth knowing:
 **Papers stay on the computer.** The web app keeps them in the browser's storage, the
 desktop app as files in its own data folder. On the desktop you can also choose a cloud
 folder (iCloud Drive, OneDrive, Google Drive or Dropbox) to have them on another computer:
-that copy goes to the cloud company you chose, never to us. No paper is encrypted at rest.
+that copy goes to the cloud company you chose, never to us.
+
+**Encrypted cloud (desktop, Mac and Windows; optional).** Settings → Storage can also keep a
+copy on DSEcon Mentor, but only after the app has locked each paper on your computer with a
+**cloud storage password** you choose. The key stays in the computer's keychain (Keychain on
+Mac, Credential Manager on Windows); Mentor stores the locked papers with their sizes, times
+and computer ids, and cannot open a paper or a computer's name. Nobody, us included, can
+recover the papers without your password or the backup code you print. The format is public
+(`docs/design/encrypted-cloud.md`). Your local copy stays the main one.
 
 **What else goes over the network, without your paper:** the past-paper bank downloads its
 files from GitHub (`raw.githubusercontent.com`, or jsDelivr as a fallback), and the desktop
