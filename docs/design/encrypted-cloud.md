@@ -1345,6 +1345,14 @@ copies of Z; this is § 13 item 8's memory caveat. A thief with the teacher's si
 or replace a pairing in progress, and the requester line A shows comes from that sign-in: availability is
 Mentor's and the sign-in holder's (§ 1.3), and the codes still protect VK.
 
+**The pairing, live** (k-0864 step 9, 2026-12-14): the TypeScript core, flows and Mentor's dev relay, three
+sign-ins of one account as A, B and C (`evals/encryptedCloudLive.eval.ts`, `K0864_LIVE=run`). Every outcome
+matched § 11.4.4: a wrong code typed on A sent nothing; "Not mine" ended both sides; a wrong code typed on C
+left the box unopened and Mentor wiped it, A saying the key had left; a pairing left waiting ended on Mentor's
+600 s with both sides told; two approvers answering one request, the first answer won, the second was told it
+was taken, and C joined with no password and synced both ways. The Rust core runs the same vectors but was not
+in this run (no desktop shell on the server); a desktop check on one Mac is still to come.
+
 ---
 
 ## 15. Standards checked for this spec (read in full on 2026-12-09, not from memory)
