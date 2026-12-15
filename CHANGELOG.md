@@ -12,6 +12,13 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Fixed
+- **Encrypted cloud: "Suggest a passphrase" always gives five clear words.** About one suggestion in 400 used a
+  word that has a hyphen of its own, such as "drop-down" or "t-shirt", so it looked like six words and was easy
+  to misread when you typed it on another computer. Those words are no longer suggested. A passphrase you
+  already use is not affected.
+  <!-- zh: **加密雲端：「建議一組密碼短語」一定是清楚的五個字。** 以前約每 400 個建議中有一個用了本身已有連字號的字，例如 "drop-down" 或 "t-shirt"，看起來像六個字，在另一部電腦輸入時容易看錯。現在不會再建議這些字。你已在使用的密碼短語不受影響。 -->
+
 ## 1.0.0 — 2026-12-15
 
 ### Added

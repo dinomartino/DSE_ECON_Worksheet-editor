@@ -21,6 +21,18 @@ describe('passphrase', () => {
     expect(suggestPassphrase((count) => Uint32Array.from({ length: count }, () => draws[n++ % 5]))).toBe('abacus-zoom-abdomen-abdominal-abide');
   });
 
+  it('list words that hold the separator are drawn again, so a suggestion is always five words (k-0916)', () => {
+    // EFF's list itself has four hyphenated entries; CI once drew drop-down and split into six.
+    const hyphenated = EFF_WORDS.filter((w) => w.includes('-'));
+    expect(hyphenated).toEqual(['drop-down', 'felt-tip', 't-shirt', 'yo-yo']);
+    const at = hyphenated.map((w) => EFF_WORDS.indexOf(w));
+    // Every hyphenated index first, each followed by a plain word; then one more plain word.
+    const queue = [at[0], 0, at[1], 7775, at[2], 1, at[3], 2, 3];
+    const phrase = suggestPassphrase((count) => Uint32Array.from({ length: count }, () => queue.shift() ?? 4));
+    expect(phrase).toBe('abacus-zoom-abdomen-abdominal-abide');
+    expect(phrase.split('-')).toHaveLength(5);
+  });
+
   it('draws in the uneven top of the 32-bit range are dropped, not folded in', () => {
     const limit = Math.floor(0x1_0000_0000 / 7776) * 7776;
     const queue = [limit, 0xffff_ffff, 5];

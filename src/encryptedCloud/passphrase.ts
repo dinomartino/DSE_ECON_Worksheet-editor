@@ -5,7 +5,14 @@ import { EFF_WORDS } from './effWords';
  * with the operating system's random numbers (never `Math.random`, `src/vault/noMathRandom.test.ts`
  * covers `src/vault`; this file keeps the same rule) and without bias (rejection sampling).
  * Shown for the teacher to keep or change; never stored or sent.
+ *
+ * The words are joined with `-`, and EFF's list has four entries that hold one (drop-down,
+ * felt-tip, t-shirt, yo-yo). Those are drawn again, so a suggestion always reads as exactly
+ * five words, the same five when typed on another computer (k-0916). The other 7,772 words
+ * stay equally likely: 5 × log2(7772) ≈ 64.6 bits, as before.
  */
+
+export const PASSPHRASE_SEPARATOR = '-';
 
 export const PASSPHRASE_WORDS = 5;
 
@@ -31,5 +38,11 @@ export function suggestPassphrase(random: RandomWords = systemWords, words: read
     }
     return pool[at++];
   };
-  return Array.from({ length: PASSPHRASE_WORDS }, () => words[unbiasedIndex(words.length, draw)]).join('-');
+  const pick = () => {
+    for (;;) {
+      const word = words[unbiasedIndex(words.length, draw)];
+      if (!word.includes(PASSPHRASE_SEPARATOR)) return word;
+    }
+  };
+  return Array.from({ length: PASSPHRASE_WORDS }, pick).join(PASSPHRASE_SEPARATOR);
 }
