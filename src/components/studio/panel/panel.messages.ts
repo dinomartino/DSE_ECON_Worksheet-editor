@@ -40,6 +40,15 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
     en: (n: number, topic: string) => `Write ${n} MC question${n === 1 ? '' : 's'} on ${topic} for this paper.`,
     zh: (n: number, topic: string) => `為本卷擬 ${n} 條關於「${topic}」的 MC 題。`,
   },
+  quizGap: {
+    en: (topic: string, keyPoint: string) => `This paper is on ${topic}, with no question on ${keyPoint} yet.`,
+    zh: (topic: string, keyPoint: string) => `本卷集中考「${topic}」，但還沒有關於「${keyPoint}」的題目。`,
+  },
+  quizMore: { en: (topic: string) => `This paper is on ${topic}. Add more on it?`, zh: (topic: string) => `本卷集中考「${topic}」。要再加題目嗎？` },
+  moreAsk: {
+    en: (n: number, topic: string) => `Write ${n} more MC question${n === 1 ? '' : 's'} on ${topic} for this paper.`,
+    zh: (n: number, topic: string) => `為本卷再擬 ${n} 條關於「${topic}」的 MC 題。`,
+  },
   pickReference: { en: 'Pick a reference…', zh: '選參考題…' },
   describe: { en: 'Describe what you need', zh: '描述你需要的題目' },
   describeHint: { en: 'e.g. Write 3 MC questions on price elasticity of demand', zh: '例如：擬 3 條關於需求的價格彈性的 MC 題' },

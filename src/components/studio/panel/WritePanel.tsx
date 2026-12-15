@@ -9,7 +9,7 @@ import { anchorLabel } from '@/library/tabFilters';
 import { computeNumbering } from '@/model/numbering';
 import { documentName, plain } from '@/model/text';
 import { toRuns } from '@/generate/validate';
-import { topicNamesFor } from '@/model/topics';
+import { topicNamesFor, type TopicNames } from '@/model/topics';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { CHECK_IDS, type Finding } from '@/questionStudio/types';
 import { hasWarning } from '@/questionStudio/validate';
@@ -29,7 +29,7 @@ import { CHECK_LABEL, Chip, StateGlyph, toneOf } from '../parts';
 import { ReferencePicker } from '../ReferencePicker';
 import { ChatNoteBox, ExportReviewButton, TurnNoteBox, useReviewAvailable } from '../review/ReviewTools';
 import { syllabusName } from '../studioView';
-import { paperCoverage } from './coverage';
+import { paperCoverage, type Suggestion } from './coverage';
 import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
@@ -519,7 +519,7 @@ function Opener({
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const coverage = paperCoverage(worksheet);
   const names = topicNamesFor(language, 'wide');
-  const gapName = coverage.gap ? `${coverage.gap.code} · ${syllabusName(coverage.gap, names)}` : undefined;
+  const offer = offerOf(coverage.suggestion, names, m, count);
   const button =
     'cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-[12.5px] text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50';
   return (
@@ -532,7 +532,8 @@ function Opener({
           <div className="mb-1.5 text-[11.5px] font-medium text-ink-muted">{m.coverage}</div>
           <div className="grid grid-cols-10 gap-1">
             {coverage.topics.map(({ topic, count: n }) => {
-              const gap = coverage.gap?.code === topic.code;
+              // The dashed outline marks the offer's topic: an empty one keeps its warning fill, a quiz's own its green.
+              const offered = coverage.suggestion?.topic.code === topic.code;
               return (
                 <span
                   key={topic.code}
@@ -540,7 +541,13 @@ function Opener({
                   data-topic={topic.code}
                   data-count={n}
                   className={`rounded-md py-0.5 text-center text-[11px] font-medium ${
-                    gap ? 'border border-dashed border-warn-ink/60 bg-warn-soft text-warn-ink' : n > 0 ? 'bg-ok-soft text-ok' : 'bg-surface-sunken text-ink-subtle'
+                    offered && n === 0
+                      ? 'border border-dashed border-warn-ink/60 bg-warn-soft text-warn-ink'
+                      : offered
+                        ? 'border border-dashed border-ok/70 bg-ok-soft text-ok'
+                        : n > 0
+                          ? 'bg-ok-soft text-ok'
+                          : 'bg-surface-sunken text-ink-subtle'
                   }`}
                 >
                   {topic.code}
@@ -548,13 +555,13 @@ function Opener({
               );
             })}
           </div>
-          {gapName && (
+          {offer && (
             <>
-              <p className="mt-2.5 text-[12.5px] text-ink" data-write-gap={coverage.gap?.code}>
-                {m.gap(gapName)}
+              <p className="mt-2.5 text-[12.5px] text-ink" data-write-gap={offer.code} data-write-gap-kind={offer.kind}>
+                {offer.line}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" onClick={() => onWrite(m.gapAsk(count, gapName))} className="cursor-pointer rounded-lg bg-cta px-3 py-1.5 text-[12.5px] font-medium text-on-cta hover:bg-cta-hover" data-write-gap-go>
+                <button type="button" onClick={() => onWrite(offer.ask)} className="cursor-pointer rounded-lg bg-cta px-3 py-1.5 text-[12.5px] font-medium text-on-cta hover:bg-cta-hover" data-write-gap-go>
                   ✦ {m.gapWrite(count)}
                 </button>
                 <button type="button" onClick={onPick} className={button}>
@@ -565,7 +572,7 @@ function Opener({
           )}
         </div>
       )}
-      {!gapName && (
+      {!offer && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={onPick} className={`${button} inline-flex items-center gap-1.5`} data-write-pick>
             <PastPaperIcon size={14} /> {m.pickReference}
@@ -577,6 +584,27 @@ function Opener({
       )}
     </div>
   );
+}
+
+/** The opener's offer in words: its line, the ✦ button's request (naming what it offers), the code it is about. */
+function offerOf(
+  suggestion: Suggestion | undefined,
+  names: TopicNames,
+  m: ReturnType<typeof useMessages<typeof WRITE_PANEL_MESSAGES>>,
+  count: number,
+): { kind: Suggestion['kind']; code: string; line: string; ask: string } | undefined {
+  if (!suggestion) return undefined;
+  const topic = `${suggestion.topic.code} · ${syllabusName(suggestion.topic, names)}`;
+  switch (suggestion.kind) {
+    case 'topic':
+      return { kind: 'topic', code: suggestion.topic.code, line: m.gap(topic), ask: m.gapAsk(count, topic) };
+    case 'keyPoint': {
+      const keyPoint = `${suggestion.topic.code} · ${syllabusName(suggestion.keyPoint, names)}`;
+      return { kind: 'keyPoint', code: suggestion.keyPoint.code, line: m.quizGap(topic, keyPoint), ask: m.gapAsk(count, keyPoint) };
+    }
+    case 'more':
+      return { kind: 'more', code: suggestion.topic.code, line: m.quizMore(topic), ask: m.moreAsk(count, topic) };
+  }
 }
 
 /** Any draft already in the paper (its number is the paper's). */
