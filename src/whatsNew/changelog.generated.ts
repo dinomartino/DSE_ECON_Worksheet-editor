@@ -20,6 +20,11 @@ a version heading is edited afterwards.
   where to save and writes the file itself, without the print window. If you saved a blank PDF, open Settings →
   Storage and choose **Replace with a new code** to make a new sheet.
   <!-- zh: **加密雲端：備用復原碼現在可以列印。** 在 1.0.0，備用復原碼頁面的「列印」和「儲存為 PDF」只會得到一張空白頁。現在列印出來的頁面會有復原碼，英文和中文都一樣。在桌面版，「儲存為 PDF」會問你儲存位置，然後直接寫入檔案，不用經過列印視窗。如果你之前儲存了一份空白的 PDF，請打開「設定 → 儲存位置」，選擇「以新復原碼取代」，製作一張新的復原碼頁面。 -->
+- **Encrypted cloud: "Suggest a passphrase" always gives five clear words.** About one suggestion in 400 used a
+  word that has a hyphen of its own, such as "drop-down" or "t-shirt", so it looked like six words and was easy
+  to misread when you typed it on another computer. Those words are no longer suggested. A passphrase you
+  already use is not affected.
+  <!-- zh: **加密雲端：「建議一組密碼短語」一定是清楚的五個字。** 以前約每 400 個建議中有一個用了本身已有連字號的字，例如 "drop-down" 或 "t-shirt"，看起來像六個字，在另一部電腦輸入時容易看錯。現在不會再建議這些字。你已在使用的密碼短語不受影響。 -->
 
 ## 1.0.0 — 2026-12-15
 
