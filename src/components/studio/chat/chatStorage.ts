@@ -382,9 +382,15 @@ export function localChatStorage(
     const held = back.filter((x) => !mineIds.has((x as { id?: unknown }).id as string));
     let count = list.length;
     let problem: SaveReport['problem'];
+    // Each chat is turned into JSON once, not once per try (k-0884): dropping the oldest one at a
+    // time re-wrote the whole list each time, ~1.4 s for 30 chats with their pictures inline.
+    // Same text as `JSON.stringify` of the array; one that cannot be written still throws in its try.
+    const json: string[] = [];
+    const jsonOf = (x: unknown, i: number) => (json[i] ??= JSON.stringify(x));
     for (;;) {
       try {
-        store!.setItem(key, JSON.stringify([...list.slice(0, count), ...held]));
+        const parts = [...list.slice(0, count).map(jsonOf), ...held.map((x, i) => jsonOf(x, list.length + i))];
+        store!.setItem(key, `[${parts.join(',')}]`);
         break;
       } catch (error) {
         problem ??= isQuota(error) ? 'full' : 'error';

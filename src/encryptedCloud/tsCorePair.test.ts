@@ -55,7 +55,8 @@ async function upToCodes(a: VaultCore, n: VaultCore, vaultId: string) {
   return { begun, answered, revealed };
 }
 
-describe('tsVaultCore pairing (k-0864)', () => {
+// Every test makes one or two vaults: real Argon2id at the 64 MiB floor, ~1 s each idle (k-0884).
+describe('tsVaultCore pairing (k-0864)', { timeout: 30_000 }, () => {
   it('a new computer joins by approval', async () => {
     const { a, created, first, paper } = await approver();
     const n = tsVaultCore({ kdf: TEST_KDF });

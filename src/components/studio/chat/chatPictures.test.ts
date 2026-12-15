@@ -26,13 +26,14 @@ import { computerPick } from './engine';
 /** A picture as the bank gives one: `length` characters of base64 PNG, its bytes from `seed`. */
 function picture(seed: number, length = 120_000): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let body = '';
+  // Built as bytes, not one `+=` per character: 90 of these took ~0.5 s of a 5 s budget (k-0884).
+  const body = new Uint8Array(length);
   let x = (seed * 2654435761) >>> 0;
   for (let i = 0; i < length; i += 1) {
     x = (Math.imul(x, 1103515245) + 12345) >>> 0;
-    body += alphabet[x >>> 26];
+    body[i] = alphabet.charCodeAt(x >>> 26);
   }
-  return `data:image/png;base64,${body}`;
+  return `data:image/png;base64,${Buffer.from(body).toString('latin1')}`;
 }
 
 const image = (src: string, srcZh?: string): ContentBlock => ({ kind: 'image', id: `img-${src.length}-${src.charCodeAt(40)}`, src, ...(srcZh ? { srcZh } : {}), widthPx: 300, heightPx: 200 } as ContentBlock);

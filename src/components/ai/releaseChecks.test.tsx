@@ -4,7 +4,7 @@
  * import review's Check import, with no ✦, no "AI" and no AI verb reachable.
  * The setup file turns the switch on for every test; each test here imports afresh with it off.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { OutputMode } from '@/model/types';
 
@@ -21,8 +21,33 @@ const on = () => {
   vi.doMock('@/platform/ownKeyAi', () => ({ OWN_KEY_AI_ENABLED: true }));
 };
 
-afterEach(async () => {
-  (await import('@/assist/menuStore')).useAiMenu.getState().close();
+/**
+ * The tests import the editor's graph inside their 5 s budget; the first one also paid its cold
+ * transform (~11 s idle, k-0884), and an afterEach that outlived its own timeout then reset the
+ * mocks in the middle of the next test. Loading it here once puts that cost in a setup step.
+ */
+beforeAll(async () => {
+  await Promise.all([
+    import('@/assist/paused'),
+    import('@/assist/verbs'),
+    import('@/assist/registry'),
+    import('@/assist/menuStore'),
+    import('./aiMenuModel'),
+    import('./AiButton'),
+    import('./AiMenu'),
+    import('@/i18n/language'),
+    import('@/registry'),
+    import('@/store/worksheetStore'),
+    import('@/test/fixtures'),
+    import('@/components/editor/commands'),
+    import('@/components/import/ImportCheckPanel'),
+    import('@/model/factories'),
+    import('@/model/text'),
+  ]);
+  vi.resetModules();
+}, 120_000); // a cold transform of the editor's module graph: ~11 s idle, several times that on a loaded machine
+
+afterEach(() => {
   if (savedFlag === undefined) delete process.env.NEXT_PUBLIC_RELEASE_BUILD;
   else process.env.NEXT_PUBLIC_RELEASE_BUILD = savedFlag;
   vi.doUnmock('@/platform/ownKeyAi');
@@ -83,6 +108,7 @@ describe('release build: rules-only checks (k-0693)', () => {
   it('the Check door opens the menu; the AI door stays shut', async () => {
     off();
     const { openAi, openChecks, useAiMenu } = await import('@/assist/menuStore');
+    onTestFinished(() => useAiMenu.getState().close());
     openAi();
     expect(useAiMenu.getState().open).toBeNull();
     openChecks();
