@@ -14,6 +14,8 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-15
+
 ### Added
 - **Encrypted cloud: replace your backup code, not remove it.** Settings → Storage no longer has "Remove the backup
   code", because the code is now required. If your code may have been seen, choose **Replace with a new code**: you
