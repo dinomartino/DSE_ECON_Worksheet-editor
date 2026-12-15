@@ -1,0 +1,14 @@
+{
+  "password": "correct horse battery staple",
+  "info": {
+    "vaultId": "a0952e00000000000000000000000000",
+    "generation": 1,
+    "kdf": {
+      "memoryKiB": 262144,
+      "passes": 3,
+      "lanes": 4,
+      "salt": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "again": false
+}
