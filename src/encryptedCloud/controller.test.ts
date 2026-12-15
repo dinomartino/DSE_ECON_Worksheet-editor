@@ -5,6 +5,9 @@ import { cloudSourceId, checkVault, createAndTurnOn, keptCloudTarget, unlockAndT
 import { fakeVaultServer } from './fakeVaultServer';
 import { memoryShelf, tsVaultCore } from './tsCore';
 
+/** Real Argon2id at the 64 MiB floor, ~1 s each idle and several times that under load (k-0884), as in setup.test.ts. */
+const KDF_TIMEOUT = 30_000;
+
 /**
  * The app's Encrypted cloud steps (k-0857) over the reference core and a fake Mentor: what the
  * Storage tab's wizard calls. The desktop half (keychain, state files, the scheduler) is the shell's
@@ -36,7 +39,7 @@ describe('controller', () => {
     expect(a.shelf.get()).not.toBeNull();
     expect(await checkVault(a)).toBe('exists');
     expect(server.log.filter((r) => r.startsWith('POST /vault/index/commit'))).toHaveLength(1);
-  });
+  }, KDF_TIMEOUT);
 
   it('second computer: a wrong password says the tries left and keeps nothing; the right one joins', async () => {
     const server = fakeVaultServer();
@@ -50,7 +53,7 @@ describe('controller', () => {
     expect(right).toMatchObject({ status: 'unlocked' });
     expect(b.shelf.get()).not.toBeNull();
     expect((await b.api.getVault()).devices).toHaveLength(2);
-  });
+  }, KDF_TIMEOUT);
 
   it('the website not allowing it makes nothing', async () => {
     const server = fakeVaultServer();

@@ -77,7 +77,7 @@ describe('password wrap: valid records (spec § 4.4)', () => {
       expect(opened.generation).toBe(r.generation);
       expect(opened.settings).toEqual(r.settings);
       expect(toHex(opened.unlockProof)).toBe(r.unlockProofHex);
-    });
+    }, 30_000); // one Argon2id, up to 256 MiB (~1.3 s idle), timed out at 5 s in a loaded test:full (k-0884)
   }
 
   it('floor-settings: seals again byte for byte, with the listed intermediate keys', async () => {

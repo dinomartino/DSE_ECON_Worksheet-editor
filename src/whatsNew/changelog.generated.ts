@@ -25,6 +25,10 @@ a version heading is edited afterwards.
   to misread when you typed it on another computer. Those words are no longer suggested. A passphrase you
   already use is not affected.
   <!-- zh: **加密雲端：「建議一組密碼短語」一定是清楚的五個字。** 以前約每 400 個建議中有一個用了本身已有連字號的字，例如 "drop-down" 或 "t-shirt"，看起來像六個字，在另一部電腦輸入時容易看錯。現在不會再建議這些字。你已在使用的密碼短語不受影響。 -->
+- **Saving chats on a full computer no longer stalls the window.** When this computer's browser storage was nearly
+  full and pictures could not be kept separately, saving the ✦ Write chats could freeze Econ Studio for a second or
+  more while it worked out how many chats would fit. It now takes a fraction of that time, and keeps the same chats.
+  <!-- zh: **電腦儲存空間將滿時，儲存對話不再令視窗停頓。** 以往當瀏覽器儲存空間將滿，而圖片又未能分開保存時，儲存「✦ 擬題」分頁的對話可能令 Econ Studio 停頓一秒或更久，因為它要計算可以保留多少個對話。現在所需時間大幅縮短，保留的對話亦完全相同。 -->
 
 ## 1.0.0 — 2026-12-15
 
