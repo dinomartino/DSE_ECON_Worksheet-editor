@@ -151,6 +151,9 @@ pub struct CreatedVault {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KdfInfo {
+    /// `memoryKiB`, as TypeScript's `KdfSettings` spells it (camelCase would make it `memoryKib`,
+    /// which nothing sends: k-0921, every desktop password unlock failed in 1.0.0).
+    #[serde(rename = "memoryKiB")]
     pub memory_kib: u32,
     pub passes: u32,
     pub lanes: u32,
@@ -2322,6 +2325,24 @@ mod tests {
         info.kdf.memory_kib = 1024;
         assert_eq!(a.unlock_proof(UnlockProofInput { password: secret(PASSWORD), info, again: false }).unwrap_err(), "weak_kdf_settings");
         assert_eq!(a.create(CreateInput { password: secret(""), device_name: "x".into() }).err().unwrap(), "bad_password_text");
+    }
+
+    /// k-0921: the exact JSON the TypeScript side sends to `vault_unlock_proof` (the fixture is
+    /// pinned on that side by `src/encryptedCloud/vaultBridge.test.ts`). 1.0.0 named the field
+    /// `memoryKib` here and `memoryKiB` there, so every password unlock on the desktop failed
+    /// before it reached Mentor; tests that build these structs in Rust can't see that.
+    #[test]
+    fn the_unlock_proof_input_reads_what_typescript_sends() {
+        let json = include_str!("../../src/test/fixtures/vaultBridge/unlockProofInput.json");
+        let input: UnlockProofInput = serde_json::from_str(json).expect("the TypeScript unlock proof input deserializes");
+        assert_eq!(input.info.kdf.memory_kib, 262_144);
+        assert_eq!((input.info.kdf.passes, input.info.kdf.lanes, input.info.generation), (3, 4, 1));
+        assert!(!input.again);
+        // Change password sends the same `info` (manage.ts `infoFrom` → `vault_new_password_wrap`).
+        let value: serde_json::Value = serde_json::from_str(json).unwrap();
+        let change = serde_json::json!({ "password": "new one", "current": "old one", "info": value["info"] });
+        let change: NewPasswordInput = serde_json::from_value(change).expect("the change-password input deserializes");
+        assert_eq!(change.info.map(|i| i.kdf.memory_kib), Some(262_144));
     }
 
     #[test]

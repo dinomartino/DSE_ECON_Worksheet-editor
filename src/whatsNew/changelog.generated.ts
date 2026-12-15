@@ -15,6 +15,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Fixed
+- **Encrypted cloud: your cloud storage password works again on a computer that was turned off or added.** In
+  1.0.0, typing the right password always said "Something went wrong. Nothing was changed. Try again." The
+  password never left the computer, so no wrong try was counted and your cloud copy was not touched. It now
+  unlocks. Changing your password in Settings → Storage had the same problem and is fixed too.
+  <!-- zh: **加密雲端：在關閉過或新加入的電腦上，雲端儲存密碼再次可用。** 在 1.0.0，即使輸入正確的密碼，也總是顯示「出現問題，沒有任何改動。請再試。」密碼從未離開這部電腦，所以沒有計算為錯誤嘗試，你的雲端副本亦沒有受影響。現在可以正常解鎖。在「設定 → 儲存位置」更改密碼也有同樣問題，現已一併修正。 -->
 - **Encrypted cloud: your backup code now prints.** In 1.0.0, Print and Save as PDF on the backup code sheet gave
   a blank page. The sheet now prints with the code on it, in English and 中文. In the desktop app, Save as PDF asks
   where to save and writes the file itself, without the print window. If you saved a blank PDF, open Settings →
