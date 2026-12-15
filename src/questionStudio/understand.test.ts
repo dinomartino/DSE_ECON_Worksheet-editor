@@ -6,7 +6,7 @@ import { PAGE } from '@/components/studio/chat/intentPhrasings';
 import { refinementFor } from '@/components/studio/chat/chatStore';
 import { EMPTY_CORPUS } from './nearCopy';
 import { PICK_TASK_MARKER } from './pick';
-import { buildUnderstandRequest, parseTurn, TURN_TASK_MARKER, understandTurn } from './understand';
+import { buildUnderstandRequest, LONG_REPLY_MAX, parseTurn, TURN_LONG_RULE, TURN_TASK_MARKER, turnSystemPrompt, understandTurn } from './understand';
 
 const gemini = presetFor('gemini');
 const signal = new AbortController().signal;
@@ -57,6 +57,39 @@ describe('parseTurn', () => {
     expect(parseTurn('{"picks":[{"code":"C.ped","reason":"x"}]}', [1])).toBeUndefined();
     expect(parseTurn('not json', [1])).toBeUndefined();
     expect(parseTurn(turn({ intent: 'dance' }), [1])).toBeUndefined();
+  });
+});
+
+describe('a long-question draft in the answer read (k-0906)', () => {
+  const stem = `A small economy trades rice and cloth.\n${'(a) Explain why the country gains from trade. (4 marks)\n'.repeat(20)}`;
+  const lq = { no: 5, stem, statements: [], options: [], answer: '', table: false, diagram: false, state: 'open' as const, long: true as const, explanation: 'Marking scheme:\n'.padEnd(1500, 'x') };
+
+  it('marked long, told what its stem and explanation are, with room for the parts and the scheme; the reply may be longer', () => {
+    const req = buildUnderstandRequest({ text: 'why is (b) worth 4 marks?', examples: [], drafts: [lq], recent: [], target: 5, picks: false }, gemini, signal);
+    const sent = (payload(req.turns[0].content).drafts as Array<Record<string, string | boolean>>)[0];
+    expect(sent.long).toBe(true);
+    expect((sent.stem as string).length).toBe(stem.length);
+    expect((sent.explanation as string).length).toBe(1500);
+    expect(req.system).toContain(TURN_LONG_RULE);
+    expect(req.maxOutputTokens).toBeGreaterThan(buildUnderstandRequest({ text: 'x', examples: [], drafts: PAGE, recent: [], target: 1, picks: false }, gemini, signal).maxOutputTokens);
+    const long = 'A full answer. '.repeat(120);
+    expect(parseTurn(JSON.stringify({ intent: 'ask', drafts: [5], how: 'change', parts: [], reply: long }), [5], LONG_REPLY_MAX)!.reply.length).toBeGreaterThan(1200);
+    expect(parseTurn(JSON.stringify({ intent: 'ask', drafts: [5], how: 'change', parts: [], reply: long }), [5])!.reply.length).toBe(1200);
+  });
+
+  it('MC drafts alone: the request is exactly as before (no long rule, no long flag, the same room)', () => {
+    const req = buildUnderstandRequest({ text: 'why is (2) wrong?', examples: [], drafts: PAGE, recent: [], target: 3, picks: false }, gemini, signal);
+    expect(req.system).toBe(turnSystemPrompt(false));
+    expect(req.system).not.toContain(TURN_LONG_RULE);
+    expect(req.turns[0].content).not.toContain('"long"');
+    expect(req.maxOutputTokens).toBe(2048);
+  });
+
+  it('the engine keeps the longer answer about an LQ draft', async () => {
+    const reply = 'The scheme gives 2 marks for each of two reasons. '.repeat(40);
+    const client = scriptedClient([JSON.stringify({ intent: 'ask', drafts: [5], how: 'change', parts: [], reply, picks: [] })]);
+    const out = await understandTurn({ text: 'why 4 marks?', examples: [], drafts: [lq], recent: [], target: 5, picks: false }, { client, preset: gemini }, signal);
+    expect(out.ok && out.read?.reply.length).toBeGreaterThan(1200);
   });
 });
 

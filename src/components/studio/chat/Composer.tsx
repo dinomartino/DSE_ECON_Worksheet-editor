@@ -19,6 +19,12 @@ import { LONG_CHAT_MESSAGES } from './long.messages';
 import { keyPointName } from './PickLine';
 import { briefsOf, readLocally, recentOf } from './intent';
 
+/** A suggestion that runs itself rather than sending its words. */
+export interface ChatSuggestion {
+  label: string;
+  onPick: () => void;
+}
+
 const seg = (on: boolean) =>
   `cursor-pointer rounded-md px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`;
 /** A number segment (Marks, Parts): narrower, so ⚙'s eight totals fit its 340 px panel (u-28of). */
@@ -68,7 +74,8 @@ export function Composer({
   onAddReference: () => void;
   onRemoveReference: (id: string) => void;
   onSettings: (patch: Partial<ChatSettings>) => void;
-  suggestions: string[];
+  /** Words sent as they are (`onSend`), or a follow-up that runs itself (the ✦ Write tab's by page number, k-0905). */
+  suggestions: Array<string | ChatSuggestion>;
   /** An example shown as the placeholder (✎ Describe); a new `at` puts the caret in the box. */
   hint?: { text: string; at: number };
   /** ⚙ offers MC or LQ (k-0827: the editor's ✦ Write tab); absent = MC only (the full-screen studio). */
@@ -281,7 +288,7 @@ export function Composer({
     <ComposerFrame
       // The paper chat's own composer (new questions, drafts), for the checks: since k-0876 step 3 no "＋ New" chip says so.
       attrs={{ 'data-paper-composer': '' }}
-      suggestions={{ label: m.suggestionsLabel, attr: 'data-chat-suggestions', items: suggestions.map((s, i) => ({ id: `s${i + 1}`, label: s, job: oneMore, onPick: () => onSend(s, { suggestion: true }) })) }}
+      suggestions={{ label: m.suggestionsLabel, attr: 'data-chat-suggestions', items: suggestions.map((s, i) => (typeof s === 'string' ? { id: `s${i + 1}`, label: s, job: oneMore, onPick: () => onSend(s, { suggestion: true }) } : { id: `s${i + 1}`, label: s.label, job: oneMore, onPick: s.onPick })) }}
       chips={chips}
       box={{
         text,

@@ -21,7 +21,7 @@ import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { summaryOf, type AiTurn, type Chat, type ChatDraft } from '../chat/chatTypes';
 import { ChatSaveNotice } from '../chat/ChatSaveNotice';
 import { ChatTurns } from '../chat/ChatTurns';
-import { Composer } from '../chat/Composer';
+import { Composer, type ChatSuggestion } from '../chat/Composer';
 import { findingText } from '../findings';
 import { STUDIO_FINDING_MESSAGES } from '../findings.messages';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
@@ -66,6 +66,30 @@ import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
  * and Accept all. Their turns sit in the same timeline after the paper
  * chat's turns as they were when they opened, and the chip's ✕ gives it back to ＋ New.
  */
+/**
+ * An open draft's follow-ups under the box (k-0905, one number space). Where it prints on the page
+ * they name it so ("Make Q5 harder", "Another like Q5") and run on that draft as they say
+ * (decision 1a), never read back from their words; with no number on the page, the chat's own
+ * "draft 2" words, sent as before. `onRun`: the box is cleared.
+ */
+export function draftFollowUps(
+  draft: Pick<ChatDraft, 'id' | 'no'>,
+  number: string | undefined,
+  words: { chat: ReturnType<typeof useMessages<typeof STUDIO_CHAT_MESSAGES>>; plan: ReturnType<typeof useMessages<typeof PLAN_MESSAGES>>; panel: ReturnType<typeof useMessages<typeof WRITE_PANEL_MESSAGES>> },
+  onRun: () => void,
+): Array<string | ChatSuggestion> {
+  if (!number) return [words.chat.sugHarder(draft.no), words.chat.userAnother(draft.no)];
+  const q = words.plan.q(number);
+  const run = (how: 'harder' | 'another', label: string): ChatSuggestion => ({
+    label,
+    onPick: () => {
+      void usePaperChat.getState().runPlanned({ kind: 'change', draftIds: [draft.id], how, parts: [] }, label);
+      onRun();
+    },
+  });
+  return [run('harder', words.plan.harder(q)), run('another', words.panel.anotherLikeQ(q))];
+}
+
 export function WritePanel() {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
@@ -164,7 +188,7 @@ export function WritePanel() {
     return n === undefined ? undefined : String(n);
   };
   const openDraft = mine.drafts.find(acceptable);
-  const suggestions = !running && openDraft ? [c.sugHarder(openDraft.no), c.userAnother(openDraft.no)] : [];
+  const suggestions = !running && openDraft ? draftFollowUps(openDraft, numberOf(openDraft.id, false), { chat: c, plan: planM, panel: m }, sent) : [];
   /**
    * What sits after `at` of this chat's turns (k-0827): the open question chat or rewrite run, where
    * it opened; one anchored in another chat (or nowhere) at the end. Closed ones are turns of the
@@ -289,6 +313,7 @@ export function WritePanel() {
               }}
               between={threads ? (at) => threadsAt(at, at === mine.turns.length) : undefined}
               threadCard={keptThread}
+              draftNumber={(id) => numberOf(id, mine.drafts.find((d) => d.id === id)?.state === 'added')}
               planCard={(turn) => (
                 <PlanCard
                   key={turn.id}

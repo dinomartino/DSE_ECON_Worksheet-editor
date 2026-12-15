@@ -15,7 +15,6 @@ import {
   newBackupCode,
   overview,
   rememberDue,
-  removeBackupCode,
   removeComputer,
   resealVault,
   sameGroup,
@@ -165,8 +164,15 @@ describe('Encrypted cloud: the backup code (esv1 § 11.2, § 5)', () => {
     expect(await checkRecords(deps)).toEqual({ password: true, code: true });
     expect(await a.core.checkPassword(NEW_PASSWORD)).toBe('ok');
 
-    await removeBackupCode(deps);
-    expect(server.vault()!.hasCode).toBe(false);
+    // Replace (u-w21i): the old code keeps working until the new one is typed back; then only the new one does.
+    const next = await newBackupCode(deps);
+    const nextGroups = next.code.split('-');
+    expect(await next.save(['0000', '0000'])).toBe('mismatch');
+    expect((await unlockVaultByCode({ api, core: tsVaultCore({ kdf: TEST_KDF }), state: memoryStateStore() }, { code: pending.code, deviceName: 'D' })).status).toBe('unlocked');
+    expect(await next.save([nextGroups[next.askGroups[0]], nextGroups[next.askGroups[1]]])).toBe('saved');
+    expect(server.vault()!.hasCode).toBe(true);
+    expect((await unlockVaultByCode({ api, core: tsVaultCore({ kdf: TEST_KDF }), state: memoryStateStore() }, { code: pending.code, deviceName: 'E' })).status).not.toBe('unlocked');
+    expect((await unlockVaultByCode({ api, core: tsVaultCore({ kdf: TEST_KDF }), state: memoryStateStore() }, { code: next.code, deviceName: 'F' })).status).toBe('unlocked');
     expect(await checkRecords(deps)).toEqual({ password: true, code: true });
   }, 90_000);
 

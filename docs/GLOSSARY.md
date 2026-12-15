@@ -237,3 +237,16 @@ Words this repository uses in its own way. One line each, with where the thing l
   mostly numbers (table cells) never count. `src/questionStudio/nearCopy.ts:checkNearCopy`
 - **Blind solve** — a fresh request that answers a draft from its text alone, with no key; a
   different answer makes the draft "Look". `src/questionStudio/prompt.ts:buildSolveRequest`
+- **Plan** (計劃) — what the ✦ Write chat will do with a typed message, read before anything is
+  spent (k-0876): New, Change, Rewrite, New explanation, Improve wording or Answer, on targets
+  named by the numbers on the page. Sure → it runs at once and the line under the box said so;
+  unsure → a plan card waits for Go (or a question back). Saved inside an AI turn as `SavedPlan`.
+  `src/components/studio/plan/types.ts:Plan` · `src/components/studio/plan/read.ts:reader` ·
+  `src/components/studio/panel/planFlow.ts:sendPlanned` · `src/components/studio/plan/PlanCard.tsx:PlanCard`
+- **Attached** — the questions a door (Draft / Modify this question, Write with AI… on a
+  selection) puts on the ✦ Write composer as chips: context for the read, never a mode; ✕ drops
+  them. Not the same as a reference (a question to write like). `src/components/studio/panel/planFlow.ts:Attached` ·
+  `src/components/studio/panel/AttachedComposer.tsx:AttachedQuestion`
+- **Auto** (自動, ⚙ New questions) — MC or LQ decided per plan from the words, the section at the
+  cursor and the references; absent `ChatSettings.kind`. ⚙ can pin MC or LQ; the plan card can flip
+  it before Go. `src/components/studio/panel/planFlow.ts:kindOf`

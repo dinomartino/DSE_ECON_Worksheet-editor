@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { levelFromScore, loadMeter, wordsOfEmail } from './strength';
 
-/** The Cloud storage password rule (esv1 § 4.2: ≥ 15 code points) and the meter (PLAN § 3.6). */
+/** The Cloud storage password rule (esv1 § 4.2: ≥ 10 code points) and the meter (PLAN § 3.6). */
 describe('strength', () => {
   it('maps zxcvbn scores to the four plain steps', () => {
     expect([0, 1, 2, 3, 4].map(levelFromScore)).toEqual([0, 0, 1, 2, 3]);
@@ -11,7 +11,7 @@ describe('strength', () => {
     const meter = await loadMeter();
     expect(meter.rate('password123456789').ok).toBe(false);
     expect(meter.rate('password123456789').warning).not.toBeNull();
-    expect(meter.rate('Tr0ub4dor&3').longEnough).toBe(false);
+    expect(meter.rate('Tr0ub4d&3').longEnough).toBe(false);
     const good = meter.rate('lantern-gravel-oyster-thimble-cobalt');
     expect(good).toMatchObject({ longEnough: true, level: 3, ok: true });
     // Our own words and the teacher's email count against it.

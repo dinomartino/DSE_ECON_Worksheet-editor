@@ -45,9 +45,9 @@ pub enum NewPasswordRule {
     TooShort,
 }
 
-pub const MIN_NEW_PASSWORD_CHARS: usize = 15;
+pub const MIN_NEW_PASSWORD_CHARS: usize = 10;
 
-/// § 4.2, only when a password is set or changed (never on unlock): at least 15 code points
+/// § 4.2, only when a password is set or changed (never on unlock): at least 10 code points
 /// after NFC. The text rules of § 4.1 run first.
 pub fn check_new_password(typed: &str) -> Result<NewPasswordRule> {
     let text = password_text(typed)?;

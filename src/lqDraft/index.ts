@@ -5,6 +5,7 @@ export { draftBuild, draftQuestion, schemeOf, type BuildOptions } from './build'
 export { checkDraft, draftTotal, parseDraftReply } from './validate';
 export { questionText, schemeText } from './exampleText';
 export { LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
-export { lqDraftJob } from './estimate';
+export { lqChangeJob, lqDraftJob } from './estimate';
 export { draftSize, requestSize, typedSize, exactly, type DraftSize, type SizeRange } from './size';
 export { LQ_TOPIC_KEYS, TOPIC_PICK_TASK_MARKER, buildTopicPickRequest, parseTopicPicks, pickLqTopic, topicKeyPoints, topicName, topicOfBankId, topicOfCode, topicOfTags, topicTags, topicsOfKeyPoints, type TopicPick } from './topic';
+export { changeSize, LQ_CHANGE_RULES, type LqChangeHow, type LqEdit } from './change';

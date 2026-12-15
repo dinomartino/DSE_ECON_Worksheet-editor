@@ -4,7 +4,6 @@ import { defineMessages } from '@/i18n/catalogue';
 export const WRITE_PANEL_MESSAGES = defineMessages({
   tab: { en: 'Write', zh: '擬題' },
   tabTitle: { en: 'Write questions for this paper with AI', zh: '用 AI 為這份試卷擬題' },
-  writingFor: { en: 'Writing for', zh: '擬題給' },
   whereAfter: { en: (anchor: string) => `after ${anchor}`, zh: (anchor: string) => `加在 ${anchor} 之後` },
   whereIn: { en: (section: string) => `in ${section}`, zh: (section: string) => `加到 ${section}` },
   whereEnd: { en: 'at the end', zh: '加在最後' },
@@ -12,9 +11,9 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   whereDrafting: { en: (question: string) => `drafting ${question}`, zh: (question: string) => `擬寫${question}` },
   whereModifying: { en: (question: string) => `modifying ${question}`, zh: (question: string) => `修改${question}` },
   whereRewriting: { en: (n: number) => `rewriting ${n} questions`, zh: (n: number) => `改寫 ${n} 條題目` },
-  whereHint: { en: 'Click a question on the page to write after it.', zh: '按頁面上的題目，新題目就會加在它之後。' },
   newChat: { en: 'New chat', zh: '新對話' },
-  pastChats: { en: 'Past chats', zh: '過往對話' },
+  /** A draft's follow-up by the number it would print as (k-0905); "Make Q5 harder" is the plan's own words. */
+  anotherLikeQ: { en: (q: string) => `Another like ${q}`, zh: (q: string) => `仿照${q}再擬一題` },
   pastChatsLabel: { en: 'Past chats for this paper', zh: '這份試卷的過往對話' },
   deleteAllPaper: { en: 'Delete all chats for this paper', zh: '刪除這份試卷的所有對話' },
   deleteAllPaperAsk: {

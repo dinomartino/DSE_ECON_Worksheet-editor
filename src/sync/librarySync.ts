@@ -17,6 +17,7 @@ import { createBaseStore, type PersistentBaseStore } from './persistentBase';
 import type { SyncReport } from './run';
 import { createScheduler, type Scheduler, type SchedulerEnv, type SyncStatus, type Timing } from './scheduler';
 import { syncNotices } from './syncNotices';
+import { syncOnce, type SyncOnce } from './syncOnce';
 import { setSyncView, syncView, type AttentionItem } from './syncView';
 import type { SyncSource } from './types';
 
@@ -279,6 +280,15 @@ export function stopSyncing(): Promise<void> {
       await ensureRunning();
     }
   });
+}
+
+/**
+ * Settings → Storage's Switch, from the folder (k-0903, u-g0n1): one whole sync, waited for, so
+ * papers another computer put in the folder reach this computer before it stops (`syncOnce.ts`).
+ */
+export function syncFolderOnce(): Promise<SyncOnce> {
+  if (cloud) return Promise.resolve({ status: 'failed', reason: 'no-location' });
+  return syncOnce(running?.scheduler);
 }
 
 /** Settings → Sync now. */

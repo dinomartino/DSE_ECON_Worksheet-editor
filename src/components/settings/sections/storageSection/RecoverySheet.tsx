@@ -53,14 +53,17 @@ export function RecoverySheet({
   saves,
   onSaved,
   onSkip,
+  required = false,
 }: {
   pending: PendingCode;
   m: M;
   saves: boolean;
   /** Typed back and (for a new code) saved. */
   onSaved(): void;
-  /** Setup step 3 only: leave without a code. */
+  /** Leave without a code (not offered while `required`). */
   onSkip?: () => void;
+  /** Setup (u-3ray): the code must be made and typed back before setup is done; no way to skip, and why. */
+  required?: boolean;
 }) {
   const groups = pending.code.split('-');
   const [a, b] = pending.askGroups;
@@ -105,6 +108,7 @@ export function RecoverySheet({
     <div className={CARD}>
       <h3 className="text-[13px] font-semibold text-ink">{m.sheetTitle}</h3>
       <p className={LINE}>{m.sheetWhat}</p>
+      {required && <p className="rounded-lg bg-warn-soft/70 px-2.5 py-2 text-[12px] leading-snug text-warn-ink">{m.sheetRequiredWhy}</p>}
       <ol
         aria-label={m.sheetTitle}
         className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-line bg-surface px-3 py-3 font-mono text-[18px] font-semibold tracking-[0.12em] text-ink sm:grid-cols-4"
@@ -166,7 +170,7 @@ export function RecoverySheet({
             <Button type="submit" variant="primary" disabled={!first || !second || busy} className="max-sm:min-h-[44px]">
               {saves ? m.sheetSave : m.sheetCheck}
             </Button>
-            {onSkip && (
+            {onSkip && !required && (
               <Button variant="subtle" disabled={busy} onClick={onSkip} className="max-sm:min-h-[44px]">
                 {m.sheetSkip}
               </Button>

@@ -416,7 +416,8 @@ export interface SentSummary {
 
 /** A change the teacher asks of one draft. */
 export type Refinement =
-  | { kind: 'another' }
+  /** `level`: one more at this level (k-0908, "an easier one like Q16 (draft)"); absent = the draft's own. */
+  | { kind: 'another'; level?: Level }
   | { kind: 'harder' }
   | { kind: 'easier' }
   /**

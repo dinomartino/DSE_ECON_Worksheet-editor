@@ -9,7 +9,7 @@ import { STUDIO_GROUNDED_FEATURES, studioGrounding } from '@/questionStudio/grou
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { notesClient } from '@/settings/grounding';
 import { sidesOf, withReferences, type Compared, type RunInfo, type StudioEnv } from '@/questionStudio/session';
-import { MAX_EXAMPLES, type LongReference, type Refinement, type SourceQuestion, type StudioDeps, type StudioDraft, type StudioOutcome, type StudioRequest } from '@/questionStudio/types';
+import { MAX_EXAMPLES, type Level, type LongReference, type Refinement, type SourceQuestion, type StudioDeps, type StudioDraft, type StudioOutcome, type StudioRequest } from '@/questionStudio/types';
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
@@ -159,8 +159,10 @@ export interface ChatState {
  * questions (`about`: them as the answer read sees them; `target`: the one asked about).
  */
 export type PlannedJob =
-  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number }
-  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[] }
+  /** `level`: the plan's (k-0908, "for my weaker students"), this request only; absent = ⚙'s. MC only: an LQ's words carry it. */
+  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level }
+  /** `level`: with `another`, one more at the plan's level (k-0908). */
+  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; level?: Level }
   | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string };
 
 /** The most LQs one New plan writes, one after another (each is one whole request). */
@@ -230,6 +232,15 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
   return create<ChatState>((set, get) => {
     let controller: AbortController | undefined;
     const lastAction = new Map<string, () => Promise<void>>();
+    /** A New plan's level for its reply (k-0908), by AI turn: that request only, Try again too; ⚙ is left as set. */
+    const turnLevels = new Map<string, Level>();
+    /**
+     * A planned New run's references, by AI turn, as they were when it was sent (k-0908): the
+     * "like Q2" a plan put in the box leaves it at Go, with the message, while this reply (and
+     * its Try again) still writes like Q2. Other replies read the box as before.
+     */
+    const turnRefs = new Map<string, ChatRef[]>();
+    const mineOf = (chat: Chat | undefined, turnId: string): ChatRef[] => turnRefs.get(turnId) ?? (chat?.refs ?? []).filter((r) => r.who === 'you');
 
     const active = (): Chat => get().chats.find((c) => c.id === get().activeId) ?? get().chats[0];
     /** What a save reported: a problem raised (kept closed if the teacher closed the same one), or cleared. */
@@ -324,8 +335,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     /** What the user's turn and the reply's read step list: the references of both kinds. */
     const refLabels = (chat: Chat): string[] => [...chat.refs.filter((r) => r.who === 'you').map((r) => r.source.label), ...(chat.longRefs ?? []).map((r) => r.example.label)];
 
-    const requestFor = (chat: Chat, text: string, picks: KeyPick[]): StudioRequest => {
-      const mine = chat.refs.filter((r) => r.who === 'you').map((r) => r.source);
+    const requestFor = (chat: Chat, text: string, picks: KeyPick[], level: Level = chat.settings.level, sent?: readonly ChatRef[]): StudioRequest => {
+      const mine = (sent ?? chat.refs.filter((r) => r.who === 'you')).map((r) => r.source);
       const long = longRefsOf(chat);
       return {
         keyPoint: picks[0]?.code ?? '',
@@ -335,7 +346,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         ...(long.length ? { longReferences: long } : {}),
         strict: mine.length > 0,
         count: chat.settings.count,
-        level: chat.settings.level,
+        level,
         shape: 'any',
         sides: sidesOf(chat.settings.language),
         note: text,
@@ -448,7 +459,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     async function writeOn(chatId: string, turnId: string, text: string, signal: AbortSignal, replace = false) {
       const chat = get().chats.find((c) => c.id === chatId);
       if (!chat) return;
-      const asked = requestFor(chat, text, chat.picks);
+      const asked = requestFor(chat, text, chat.picks, turnLevels.get(turnId), turnRefs.get(turnId));
       if (!asked.keyPoint) {
         addNote(chatId, turnId, { kind: 'noPick' });
         return;
@@ -526,7 +537,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
     /** Step 1 then 2 of a new request, inside a reply: the AI picks the key point, then writes on it. */
     async function pickAndWrite(chatId: string, turnId: string, text: string, signal: AbortSignal) {
-      const mine = (get().chats.find((c) => c.id === chatId)?.refs ?? []).filter((r) => r.who === 'you');
+      const mine = mineOf(get().chats.find((c) => c.id === chatId), turnId);
       setStep(chatId, turnId, { kind: 'pick', state: 'run', picks: [], by: 'ai' });
       const ready = await resolve(chatId, turnId, signal);
       if (!ready) return;
@@ -743,17 +754,20 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     }
 
     /** A new message: its turns, then pick → write (no drafts yet, or "write new ones"), or read → act. */
-    async function request(text: string, reading?: Reading) {
+    async function request(text: string, reading?: Reading, level?: Level, sent?: ChatRef[]) {
       const chat = active();
       const chatId = chat.id;
-      const user: Turn = { id: newId(), role: 'user', text, refs: refLabels(chat), ...(reading?.chip !== undefined ? { draftNo: reading.chip } : {}) };
+      const labels = sent ? [...sent.map((r) => r.source.label), ...(chat.longRefs ?? []).map((r) => r.example.label)] : refLabels(chat);
+      const user: Turn = { id: newId(), role: 'user', text, refs: labels, ...(reading?.chip !== undefined ? { draftNo: reading.chip } : {}) };
       const ai = aiTurn();
       pushTurns(chatId, user, ai);
-      lastAction.set(ai.id, () => request(text, reading));
+      if (level) turnLevels.set(ai.id, level);
+      if (sent) turnRefs.set(ai.id, sent);
+      lastAction.set(ai.id, () => request(text, reading, level, sent));
       // While the message is read nothing is drawn as new: the placeholders come once it says "new".
       await exclusive(chatId, ai.id, reading ? 0 : chat.settings.count, async (signal) => {
         // A message being read shows the reference only once it turns out to be a new request.
-        if (refLabels(chat).length && !reading) setStep(chatId, ai.id, { kind: 'read', state: 'done', labels: refLabels(chat) });
+        if (labels.length && !reading) setStep(chatId, ai.id, { kind: 'read', state: 'done', labels });
         if (reading) await readAndAct(chatId, ai.id, text, reading, signal);
         else await pickAndWrite(chatId, ai.id, text, signal);
       });
@@ -988,7 +1002,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           if (job.kind === 'new') {
             const chat = active();
             const lq = long && (job.qtype ?? (chat.settings.kind === 'lq' ? 'lq' : 'mc')) === 'lq';
-            if (!lq || !long) return await request(words);
+            // The references as sent (k-0908): Go takes a plan's "like Q2" out of the box straight after.
+            if (!lq || !long) return await request(words, undefined, job.level, chat.refs.filter((r) => r.who === 'you'));
             // One whole LQ per request (k-0797): several are written one after another, each its own reply.
             const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
             for (let i = 0; i < times; i += 1) {
@@ -1000,8 +1015,19 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             return;
           }
           if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none);
+          // LQ drafts (k-0906): changed by their own engine, one after another, a version each.
+          const longIds = job.draftIds.filter((id) => active().longDrafts?.some((d) => d.id === id));
+          if (longIds.length && long && job.how !== 'another') {
+            for (const [i, id] of longIds.entries()) {
+              quietUser = opts?.quiet === true || i > 0;
+              await long.changeLong(id, words, job.how, job.parts);
+              const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
+              if (!last || last.error || last.notes.some((n) => n.kind === 'stopped')) break;
+            }
+            return;
+          }
           const how = job.how === 'reword' || job.how === 'focus' ? 'change' : job.how;
-          return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another' } : refinementFor({ how, parts: [...job.parts] }, words), words);
+          return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another', ...(job.level ? { level: job.level } : {}) } : refinementFor({ how, parts: [...job.parts] }, words), words);
         } finally {
           quietUser = false;
         }

@@ -1,5 +1,6 @@
 import type { useMessages } from '@/i18n/language';
 import type { TurnPart } from '@/questionStudio/understand';
+import { quickVerbWhyNot } from '../panel/quickVerbs';
 import { PLAN_MESSAGES } from './plan.messages';
 import type { Plan, Target } from './types';
 
@@ -7,6 +8,12 @@ type M = ReturnType<typeof useMessages<typeof PLAN_MESSAGES>>;
 
 /** A question by the number the teacher sees: "Q16", or "Q16 (draft)" for a draft on the page. */
 export const targetWords = (t: Target, m: M): string => (t.kind === 'question' ? m.q(t.number) : m.qDraft(t.number));
+
+/**
+ * The words with a draft named as the full-screen studio names it ("draft 2", k-0905): it has no
+ * paper, so no page number (DESIGN.md Decision 8). The ✦ Write tab names it by the page's ("Q16 (draft)").
+ */
+export const draftNamed = (m: M): M => ({ ...m, qDraft: m.draftNo });
 
 /** "Q4, Q5 and Q7" / 「第 4 題、第 5 題、第 7 題」. */
 export const listWords = (items: readonly string[], m: M): string =>
@@ -36,6 +43,9 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
     case 'new': {
       const like = plan.like ? targetWords(plan.like, m) : undefined;
       if (plan.qtype === 'lq') return like ? m.newLqLike(plan.count, like) : m.newLq(plan.count);
+      // The level the words asked for (k-0908). An LQ has no level setting: its words carry it.
+      const level = plan.level === 'easier' ? m.levelEasier : plan.level === 'harder' ? m.levelHarder : undefined;
+      if (level) return like ? m.newMcLevelLike(plan.count, level, like) : m.newMcLevel(plan.count, level);
       return like ? m.newMcLike(plan.count, like) : m.newMc(plan.count);
     }
     case 'change': {
@@ -65,7 +75,9 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
 
 /** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
 export function notYetWords(plan: Plan, m: M): string {
-  if (plan.kind === 'change' && plan.target.kind === 'longDraft') return m.notYetLongDraft;
-  if (plan.kind === 'explanation' && plan.targets.filter((t) => t.kind === 'question').length > 1) return m.notYetOneExplanation;
+  // The paper's questions: why their tool won't run, in its own words (k-0907: several run as one).
+  if (plan.kind === 'explanation' && plan.targets.length && plan.targets.every((t) => t.kind === 'question')) {
+    return quickVerbWhyNot('write.explanation', plan.targets.map((t) => (t as Extract<Target, { kind: 'question' }>).questionId)) ?? m.notYet;
+  }
   return m.notYet;
 }
