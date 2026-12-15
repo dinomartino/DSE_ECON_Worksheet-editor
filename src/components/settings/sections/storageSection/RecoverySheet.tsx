@@ -3,9 +3,38 @@
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui';
 import type { PendingCode } from '@/encryptedCloud/manage';
-import { printPage } from '@/platform';
+import { chooseSavePath, isDesktop, PDF_FILTERS, printPage, savePdf } from '@/platform';
 import { CARD, INPUT, LINE, NoticeLine, type M } from './cloudParts';
 import { typeBackFlow, type Notice } from './cloudFlows';
+import {
+  mountRecoverySheet,
+  printRecoverySheet,
+  RECOVERY_PDF_PAGE,
+  RECOVERY_PRINT_CLASS,
+  RECOVERY_PRINT_CSS,
+  recoverySheetLines,
+  saveRecoverySheetPdf,
+  type SheetPdfDeps,
+} from './recoveryPrint';
+
+/** The page's side of the sheet's print and PDF (`recoveryPrint.ts` holds the steps). */
+function sheetDeps(code: string, m: M): SheetPdfDeps {
+  const lines = recoverySheetLines(code, { title: m.sheetPageTitle, what: m.sheetWhat, keep: m.sheetKeep });
+  return {
+    mount: () => mountRecoverySheet(document, lines, RECOVERY_PRINT_CSS, RECOVERY_PRINT_CLASS),
+    settle: async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await document.fonts?.ready;
+    },
+    print: printPage,
+    listen: (type, handler) => {
+      window.addEventListener(type, handler, { capture: true });
+      return () => window.removeEventListener(type, handler, { capture: true });
+    },
+    choosePath: () => chooseSavePath(`${m.sheetPdfFile}.pdf`, PDF_FILTERS),
+    savePdf: (path) => savePdf(path, RECOVERY_PDF_PAGE),
+  };
+}
 
 /**
  * The recovery sheet (k-0858; PLAN § 4 setting up, step 3): the backup code in its seven groups, what
@@ -14,39 +43,6 @@ import { typeBackFlow, type Notice } from './cloudFlows';
  * code is saved only once typed back (a new code); false when Mentor already holds it (the key
  * change), where the type-back is only a check.
  */
-
-const PRINT_CLASS = 'econ-recovery-print';
-
-/** A minimal print: a sheet laid over the page for the print dialog, then taken away again. Never the Settings dialog. */
-export async function printSheet(code: string, m: M): Promise<void> {
-  const style = document.createElement('style');
-  style.textContent = `@media screen { .${PRINT_CLASS} { display: none; } }
-@media print { body > *:not(.${PRINT_CLASS}) { display: none !important; } .${PRINT_CLASS} { display: block !important; padding: 24mm 18mm; color: #000; background: #fff; font-family: system-ui, sans-serif; } }`;
-  const sheet = document.createElement('div');
-  sheet.className = PRINT_CLASS;
-  const title = document.createElement('h1');
-  title.textContent = m.sheetPageTitle;
-  title.style.cssText = 'font-size: 18pt; margin: 0 0 8mm;';
-  const what = document.createElement('p');
-  what.textContent = m.sheetWhat;
-  what.style.cssText = 'font-size: 12pt; margin: 0 0 8mm;';
-  const big = document.createElement('p');
-  big.textContent = code;
-  big.style.cssText = 'font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20pt; letter-spacing: 0.08em; margin: 0 0 8mm;';
-  const keep = document.createElement('p');
-  keep.textContent = m.sheetKeep;
-  keep.style.cssText = 'font-size: 11pt;';
-  sheet.append(title, what, big, keep);
-  document.head.append(style);
-  document.body.append(sheet);
-  try {
-    await printPage();
-  } finally {
-    sheet.remove();
-    style.remove();
-  }
-}
-
 export function RecoverySheet({
   pending,
   m,
@@ -81,11 +77,19 @@ export function RecoverySheet({
     return () => clearTimeout(timer);
   }, [note, checked]);
 
-  const print = (hint: boolean) => {
-    printSheet(pending.code, m).then(
-      () => hint && setNote({ tone: 'ok', text: m.sheetPdfHint }),
-      () => setNote({ tone: 'problem', text: m.sheetPrintFailed }),
-    );
+  const print = () => {
+    printRecoverySheet(sheetDeps(pending.code, m)).catch(() => setNote({ tone: 'problem', text: m.sheetPrintFailed }));
+  };
+  // Desktop: the file is written straight away, no print panel (k-0917). Web: the print panel's Save as PDF.
+  const pdf = () => {
+    const deps = sheetDeps(pending.code, m);
+    const done = isDesktop()
+      ? saveRecoverySheetPdf(deps).then((out) => {
+          if ('saved' in out) setNote({ tone: 'ok', text: m.sheetPdfSaved(out.saved.split(/[\\/]/).pop() ?? out.saved) });
+          else if ('printed' in out) setNote({ tone: 'ok', text: m.sheetPdfHint });
+        })
+      : printRecoverySheet(deps).then(() => setNote({ tone: 'ok', text: m.sheetPdfHint }));
+    done.catch(() => setNote({ tone: 'problem', text: m.sheetPrintFailed }));
   };
   const copy = () => {
     navigator.clipboard.writeText(pending.code).then(
@@ -123,10 +127,10 @@ export function RecoverySheet({
       <p className={LINE}>{m.sheetKeep}</p>
       <p className="rounded-lg bg-warn-soft/70 px-2.5 py-2 text-[12px] leading-snug text-warn-ink">{m.sheetWarning}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="md" className="max-sm:min-h-[44px]" onClick={() => print(false)}>
+        <Button variant="primary" size="md" className="max-sm:min-h-[44px]" onClick={print}>
           {m.sheetPrint}
         </Button>
-        <Button size="md" className="max-sm:min-h-[44px]" onClick={() => print(true)}>
+        <Button size="md" className="max-sm:min-h-[44px]" onClick={pdf}>
           {m.sheetPdf}
         </Button>
         <Button size="md" className="max-sm:min-h-[44px]" onClick={copy}>

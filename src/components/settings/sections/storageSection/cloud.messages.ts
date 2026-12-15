@@ -379,6 +379,12 @@ export const CLOUD_MESSAGES = defineMessages({
   sheetPrint: { en: 'Print', zh: '列印' },
   sheetPdf: { en: 'Save as PDF', zh: '儲存為 PDF' },
   sheetPdfHint: { en: 'In the print window, choose Save as PDF.', zh: '在列印視窗中選擇「儲存為 PDF」。' },
+  /** The desktop's suggested file name, without `.pdf` (k-0917): Save as PDF writes the file itself there. */
+  sheetPdfFile: { en: 'Encrypted cloud backup code', zh: '加密雲端備用復原碼' },
+  sheetPdfSaved: {
+    en: (name: string) => `Saved ${name}. Check that the code is in it.`,
+    zh: (name: string) => `已儲存「${name}」。請打開檔案，確認復原碼在內。`,
+  },
   sheetCopy: { en: 'Copy', zh: '複製' },
   sheetCopied: { en: 'Copied.', zh: '已複製。' },
   sheetCopyFailed: { en: "Couldn't copy it.", zh: '未能複製。' },

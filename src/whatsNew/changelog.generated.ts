@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Fixed
+- **Encrypted cloud: your backup code now prints.** In 1.0.0, Print and Save as PDF on the backup code sheet gave
+  a blank page. The sheet now prints with the code on it, in English and 中文. In the desktop app, Save as PDF asks
+  where to save and writes the file itself, without the print window. If you saved a blank PDF, open Settings →
+  Storage and choose **Replace with a new code** to make a new sheet.
+  <!-- zh: **加密雲端：備用復原碼現在可以列印。** 在 1.0.0，備用復原碼頁面的「列印」和「儲存為 PDF」只會得到一張空白頁。現在列印出來的頁面會有復原碼，英文和中文都一樣。在桌面版，「儲存為 PDF」會問你儲存位置，然後直接寫入檔案，不用經過列印視窗。如果你之前儲存了一份空白的 PDF，請打開「設定 → 儲存位置」，選擇「以新復原碼取代」，製作一張新的復原碼頁面。 -->
+
 ## 1.0.0 — 2026-12-15
 
 ### Added
