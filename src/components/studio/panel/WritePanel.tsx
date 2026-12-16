@@ -276,7 +276,8 @@ export function WritePanel() {
           }}
         />
       )}
-      <div ref={log} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" role="log" aria-live="polite">
+      {/* `relative`: anything `absolute` in the chat scrolls and clips with it, never pokes out below the window (k-0930). */}
+      <div ref={log} className="scroll-slim relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" role="log" aria-live="polite">
         {mine.turns.length === 0 && !threads ? (
           <Opener
             worksheet={worksheet}

@@ -35,8 +35,10 @@ export function Turn({ turn, m, past = false }: { turn: ChatTurn; m: M; past?: b
   if (turn.who === 'teacher') {
     return (
       <div className="flex justify-end" data-turn="teacher">
-        {/* The paper chat's own request bubble (k-0827): one look for every turn in the timeline. */}
-        <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink">
+        {/* The paper chat's own request bubble (k-0827): one look for every turn in the timeline.
+            `relative` holds its `sr-only` label: with no positioned box nearer than the app shell,
+            the label sat at its unscrolled place below the window in a long chat (u-jngs, k-0930). */}
+        <p className="relative max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink">
           <span className="sr-only">{m.you}: </span>
           {turn.quick ? (
             <span data-quick={turn.quick}>

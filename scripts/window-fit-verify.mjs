@@ -18,6 +18,18 @@ import { chromium, webkit } from 'playwright-core';
  * window, scrolling it (programmatically and with the wheel/trackpad) leaves it at 0, the shell's
  * top and bottom are the window's, and the shell itself is not scrolled. A failure lists any
  * `absolute` element that escaped.
+ *
+ * k-0930: the same strip came back after an Accept, and now no scrolling undid it. u-jngs made the
+ * shell the label's containing block, so the label stretched the shell instead of the document;
+ * the shell's `overflow: hidden` is still a scroll box that code can move, and a click on a
+ * question's words on the page (the teacher looking at what Accept changed) made `Preview.tsx`
+ * centre the question with `scrollIntoView`, which scrolled the shell by the paper column's offset
+ * (~27 px: the top bar half gone, an empty strip under everything). So the modified question is
+ * the last of fifteen, at the bottom of the last page, and after Accept the run clicks questions
+ * on the page, Discards a proposal, gets an unreadable answer and Tries again, then plants something below the
+ * window and centres a question again (the shell must clip it without scrolling, `overflow: clip`),
+ * and scrolls a shell forced back to `overflow: hidden` (an older WebKit: it must snap back to 0).
+ * Each time: the top bar sits at y = 0 and nothing hangs below the window inside the shell.
  * Mac (1440) EN and 中文, small laptop (1366×768), narrow desktop window (1024×700) EN and 中文.
  * WebKit by default (the desktop app's engine); --engine=chromium for Chrome.
  *
@@ -52,9 +64,10 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures += 1;
 };
 
-// --- the paper: two MC questions with words -------------------------------------------------------
+// --- the paper: fifteen MC questions with words, the one modified last ------------------------------
 
 const t = (en, zh = en) => ({ en: [{ text: en }], zh: [{ text: zh }] });
+const FILLERS = Array.from({ length: 13 }, (_, i) => `f${i + 3}`);
 function paper() {
   const base = JSON.parse(readFileSync(new URL('../src/test/corpus/v4-answer-blocks.json', import.meta.url), 'utf8'));
   const mc = (id, stem, options) => ({
@@ -70,13 +83,12 @@ function paper() {
     id: DOC_ID,
     questions: [
       mc('q1', ['Which of the following is a free good?', '下列哪項是免費物品？'], [['Air on a mountain', '山上的空氣'], ['Tap water', '自來水'], ['A public park', '公園'], ['A textbook', '課本']]),
+      // k-0930: thirteen more before the modified one, so it is the last question, at the bottom of the last page.
+      ...FILLERS.map((id) => mc(id, ['It is difficult for a painter to practise division of labour in painting. Which of the following best explains this?', '畫家難以在繪畫中實行分工。下列哪項最能解釋？'], [['The painter cannot save time on training.', '畫家不能節省訓練時間。'], ['The work requires personal creativity.', '工作需要個人創意。'], ['The painter needs few tools.', '畫家需要的工具不多。'], ['The market for paintings is small.', '畫作的市場細小。']])),
       mc('q2', ['Chloe has three options for her Saturday afternoons. Which factor would LEAST likely affect her cost-benefit analysis?', '小欣星期六下午有三個選擇。下列哪項最不可能影響她的成本效益分析？'], [['The hourly wage rises.', '時薪上升。'], ['The rescue centre moves far away.', '動物救援中心遷往偏遠地方。'], ['A new coach joins the class.', '新教練加入訓練班。'], ['A service certificate is offered.', '提供服務證書。']]),
     ],
     layout: [],
-    flow: [
-      { type: 'question', id: 'q1' },
-      { type: 'question', id: 'q2' },
-    ],
+    flow: ['q1', ...FILLERS, 'q2'].map((id) => ({ type: 'question', id })),
   };
 }
 
@@ -149,7 +161,8 @@ async function open(device) {
     },
     [APP_VERSION, JSON.stringify([{ id: doc.id, title: TITLE, updatedAt: doc.updatedAt }]), `econ-worksheet:${doc.id}`, JSON.stringify(doc), device.lang === 'zh' ? 'zh-HK' : 'en', TOKEN],
   );
-  const relay = { generates: 0, leaks: [] };
+  // `failing`: every AI answer is unreadable meanwhile (a Try again to press, k-0930).
+  const relay = { generates: 0, leaks: [], failing: false };
   await context.route((url) => url.hostname === MENTOR, (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.replace('/api/app/v1', '');
@@ -158,11 +171,13 @@ async function open(device) {
     if (path === '/ai/credits') return route.fulfill(json(CREDITS));
     if (path === '/ai/generate') {
       relay.generates += 1;
+      // Unreadable answers until Try again shows (the client retries one by itself).
+      const unreadable = relay.failing;
       let body = {};
       try {
         body = JSON.parse(req.postData() ?? '{}');
       } catch {}
-      const response = { candidates: [{ content: { role: 'model', parts: [{ text: modifyReply(relay.generates) }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4200, candidatesTokenCount: 600 } };
+      const response = { candidates: [{ content: { role: 'model', parts: [{ text: unreadable ? 'not an answer' : modifyReply(relay.generates) }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4200, candidatesTokenCount: 600 } };
       const receipt = { requestId: `req_${relay.generates}`, model: 'gemini-4-hydrogen', charged: 9, balance: 8778, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
       return route.fulfill(json({ response, mentor: receipt }));
@@ -201,10 +216,22 @@ const facts = (page) =>
       const r = el.getBoundingClientRect();
       if (r.bottom > window.innerHeight + 0.5) escaped.push(`<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 40)}">${(el.textContent ?? '').slice(0, 20)}</> at ${Math.round(r.top)}`);
     }
-    return { inner: window.innerHeight, height: se.scrollHeight, scrolledTo, top: box ? box.top : NaN, bottom: box ? box.bottom : NaN, shellScrolled: shell ? Math.round(shell.scrollTop) : NaN, escaped };
+    // k-0930: the app's own top (the top bar's row) is at the window's top, and nothing inside the
+    // shell reaches below the window (read with the shell as a scroll box for a moment: with
+    // `overflow: clip` it reports no overflow at all).
+    const first = shell ? [...shell.children].find((c) => c.getBoundingClientRect().height > 0) : null;
+    const appTop = first ? first.getBoundingClientRect().top : NaN;
+    let below = NaN;
+    if (shell) {
+      const was = shell.style.overflow;
+      shell.style.overflow = 'hidden';
+      below = shell.scrollHeight - shell.clientHeight;
+      shell.style.overflow = was;
+    }
+    return { inner: window.innerHeight, height: se.scrollHeight, scrolledTo, top: box ? box.top : NaN, bottom: box ? box.bottom : NaN, shellScrolled: shell ? Math.round(shell.scrollTop) : NaN, appTop, below, escaped };
   });
 
-async function fits(page, L, where, wheelAt) {
+async function fits(page, L, where, wheelAt, opts = {}) {
   if (wheelAt) {
     const box = await wheelAt.boundingBox().catch(() => null);
     if (box) {
@@ -220,6 +247,14 @@ async function fits(page, L, where, wheelAt) {
   check(`${L} ${where}: the shell fills the window exactly`, Math.abs(f.top) < 0.5 && Math.abs(f.bottom - f.inner) < 0.5, `shell ${f.top}–${f.bottom}, window ${f.inner}`);
   // The overflow the shell now clips must not have moved into the shell itself.
   check(`${L} ${where}: the shell itself is not scrolled`, f.shellScrolled === 0, `shell scrollTop ${f.shellScrolled}`);
+  check(`${L} ${where}: the top bar sits at the window's top`, Math.abs(f.appTop) < 0.5, `top ${f.appTop}`);
+  if (!opts.planted) check(`${L} ${where}: nothing inside the shell hangs below the window`, f.below === 0, `${f.below} px below`);
+}
+
+/** Clicks a question's words on the page, as a teacher looking at what changed: `Preview.tsx` centres it. */
+async function clickQuestion(page, id) {
+  await page.locator(`#print-root [data-question-id="${id}"] p`).first().click({ position: { x: 30, y: 6 } });
+  await page.waitForTimeout(1200);
 }
 
 async function press(locator) {
@@ -267,6 +302,67 @@ async function run(name) {
   await page.waitForTimeout(800);
   await fits(page, L, '4 after Accept', pane);
   await shot('4-accepted');
+
+  // 5 (k-0930). The teacher looks at the change: a click on the accepted question's words, and on another.
+  await clickQuestion(page, 'q2');
+  await fits(page, L, '5 the accepted question clicked on the page', pane);
+  await shot('5-accepted-clicked');
+  await clickQuestion(page, 'f8');
+  await fits(page, L, '5 another question clicked on the page', pane);
+
+  // 6. Discard a new proposal; an unreadable answer, then Try again; a click on the page after each.
+  const ask = async (text) => {
+    // The "Question n updated" notice can sit over Send.
+    for (const close of await page.locator('[data-notice] button[aria-label="Dismiss notification"], [data-notice] button[aria-label="關閉通知"]').all()) await close.click({ timeout: 2000 }).catch(() => {});
+    await pane.locator('[data-chat-input]').fill(text);
+    await press(pane.locator('[data-chat-send]'));
+    await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+    await page.waitForTimeout(500);
+  };
+  await clickQuestion(page, 'q2');
+  await ask(device.lang === 'zh' ? '再改寫題幹' : 'Reword the stem again');
+  await press(pane.locator('[data-proposal="modify"]').last().locator('[data-chat-discard]'));
+  await page.waitForTimeout(600);
+  await clickQuestion(page, 'q2');
+  await fits(page, L, '6 after Discard', pane);
+  relay.failing = true;
+  await ask(device.lang === 'zh' ? '再改一次' : 'Once more');
+  await shot('6-unreadable');
+  const tryAgain = pane.getByRole('button', { name: device.lang === 'zh' ? '再試一次' : 'Try again' }).last();
+  check(`${L} 6 an unreadable answer offers Try again`, (await tryAgain.count()) === 1);
+  relay.failing = false;
+  await press(tryAgain);
+  await page.locator('[data-turn="ai"][data-status="working"]').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  await fits(page, L, '6 after Try again', pane);
+  await shot('6-try-again');
+  await clickQuestion(page, 'q2');
+  await fits(page, L, '6 after Try again, the question clicked', pane);
+
+  // 7. Whatever pokes out next: something planted far below the window inside the shell, and a
+  // question centred again. The shell clips it without scrolling; forced back to `overflow: hidden`
+  // (an engine without `clip`), a scroll of it snaps back to 0.
+  await page.evaluate(() => {
+    const plant = document.createElement('div');
+    plant.setAttribute('data-k0930-plant', '');
+    plant.style.cssText = 'position:absolute;left:0;top:calc(100% + 300px);width:10px;height:10px';
+    document.querySelector('[data-app-shell]').appendChild(plant);
+  });
+  await clickQuestion(page, 'f5');
+  await fits(page, L, '7 something below the window, a question centred', pane, { planted: true });
+  const snapped = await page.evaluate(async () => {
+    const shell = document.querySelector('[data-app-shell]');
+    shell.style.overflow = 'hidden';
+    shell.scrollTop = 200;
+    const moved = shell.scrollTop;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const after = shell.scrollTop;
+    shell.style.overflow = '';
+    document.querySelector('[data-k0930-plant]')?.remove();
+    return { moved, after };
+  });
+  check(`${L} 7 a shell that can scroll (no \`clip\`) snaps back to 0`, snapped.moved > 0 && snapped.after === 0, JSON.stringify(snapped));
+  await fits(page, L, '7 after the plant is gone', pane);
 
   check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
   check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0, relay.leaks.join(' '));

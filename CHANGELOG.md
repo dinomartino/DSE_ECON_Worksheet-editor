@@ -20,6 +20,11 @@ a version heading is edited afterwards.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
 ### Fixed
+- **The window no longer slides up after you accept a change from the ✦ Write chat.** After a long chat, clicking a
+  question on the page (for example to look at the change you just accepted) could push the whole window up: the
+  top bar was half hidden, an empty strip appeared at the bottom, and only quitting the app brought it back. The
+  window now always stays in place.
+  <!-- zh: **在 ✦ 擬題對話中接受修改後，整個視窗不會再向上移。** 對話較長時，按一下頁面上的題目（例如查看剛接受的修改），整個視窗可能會向上移：頂部工具列被遮住一半，底部出現一條空白，只有關閉程式再開才能還原。現在視窗會一直保持原位。 -->
 - **✦ Write chat: after Go, the message box is empty again.** A reference you added (for example HKDSE 2018 Paper 1
   Q18, or one of your own questions) used to stay in the box after Go, so it went into your next request too. It now
   leaves with your message; the reply still writes like it, and Try again uses it again.

@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type UIEvent } from 'react';
 import { UpdateBanner } from '@/components/editor/UpdateBanner';
 import { AppSettingsHost } from '@/components/settings/AppSettingsHost';
 import { NoticeLayer } from '@/components/ui/NoticeLayer';
@@ -162,6 +162,19 @@ const noSubscribe = () => () => {};
  * the iPad) the two are equal. `100vh` stays for engines without `dvh` (macOS 12.0–12.2).
  */
 const APP_HEIGHT = 'h-screen supports-[height:100dvh]:h-dvh';
+
+/**
+ * The shell is never scrolled, by anyone (k-0930). `overflow: hidden` still makes it a scroll
+ * box that code can move: a `scrollIntoView({ block: 'center' })` on the page (`Preview.tsx`'s
+ * selected question) scrolled it by the gap between the paper column's middle and the
+ * window's whenever anything poked out below it, half the top bar went off the top, and no
+ * trackpad could bring it back. `overflow: clip` (Safari 16+, every Chromium we ship) clips the
+ * same without being a scroll box; on an older WebKit it stays `hidden`, and this puts it back.
+ */
+function keepShellUnscrolled(event: UIEvent<HTMLDivElement>) {
+  const shell = event.currentTarget;
+  if (shell.scrollTop !== 0 || shell.scrollLeft !== 0) shell.scrollTo(0, 0);
+}
 
 export function EditorHost() {
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -335,9 +348,10 @@ export function EditorHost() {
   // positioned ancestor (a screen-reader label, `sr-only`, in a long chat): otherwise its
   // `overflow: hidden` does not clip them, they keep their unscrolled place far below the window
   // and the window itself scrolls past the app (u-jngs). It is the window's box, so nothing
-  // moves. Print keeps it static, as before.
+  // moves. Print keeps it static, as before. It clips without being a scroll box where the
+  // engine can, and snaps back where it cannot (`keepShellUnscrolled`, k-0930).
   return (
-    <div data-app-shell className={`relative flex ${APP_HEIGHT} flex-col overflow-hidden print:static print:overflow-visible`}>
+    <div data-app-shell className={`relative flex ${APP_HEIGHT} flex-col overflow-hidden supports-[overflow:clip]:overflow-clip print:static print:overflow-visible`} onScroll={keepShellUnscrolled}>
       {/* Raises the desktop "update ready" notice; draws nothing itself. */}
       <UpdateBanner />
       {/* App Settings: the start screen and the editor both reach it. */}
