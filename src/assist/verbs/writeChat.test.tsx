@@ -273,14 +273,15 @@ describe('quick buttons in the chat (k-0827 step 5, u-ilht "2a")', () => {
     expect(panel()).not.toContain('data-quick-actions');
   });
 
-  it('several questions: Improve wording beside Reword, no New explanation', () => {
+  it('several questions: New explanation and Improve wording beside Reword (k-0901: several MC are one request since k-0907)', () => {
     const { ws, full, other } = paper();
     load(ws);
     useRewrite.getState().open([full.id, other.id]);
     const html = panel();
     expect(html).toContain('data-quick="reword"');
+    expect(html).toContain('data-quick="explanation"');
     expect(html).toContain('data-quick="wording"');
-    expect(html).not.toContain('data-quick="explanation"');
+    expect(html.indexOf('data-quick="reword"')).toBeLessThan(html.indexOf('data-quick="explanation"'));
   });
 
   it('each runs its own tool at once on the chat\'s question(s), not the page\'s selection; the floating panel is told to step aside', async () => {

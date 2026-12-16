@@ -612,6 +612,41 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(chat().drafts).toHaveLength(1);
   });
 
+  it('Go takes every chip out of the box (k-0901: a past-paper reference stayed): the MC run still writes like both kinds, Try again too', async () => {
+    let fail = true;
+    const { useChat, chat, calls } = setup({
+      write: async () => {
+        if (fail) {
+          fail = false;
+          return { ok: false, error: aiErrorInfo('network', 'gemini'), usage: usageOf() };
+        }
+        return okOutcome([studioDraft('cl1')]);
+      },
+    });
+    useChat.getState().openPaper('paper-1');
+    const past = { ...EXAMPLE, id: 'DSE2018/P1/Q18', label: 'HKDSE 2018 Paper 1 Q18' };
+    expect(useChat.getState().addReference(past, 'C.ped')).toBe(true);
+    // An LQ reference in the box too (only ⚙'s LQ chats add them; set here directly).
+    const lq = { example: { id: 'mine:p/q9', from: 'mine' as const, label: 'My mock · Q9', question: createStructuredQuestion(), marks: 8 }, who: 'you' as const };
+    useChat.setState({ chats: useChat.getState().chats.map((c) => (c.id === chat().id ? { ...c, longRefs: [lq] } : c)) });
+    const ran = useChat.getState().runPlanned({ kind: 'new', qtype: 'mc', count: 1 }, 'a price ceiling question with a table');
+    useChat.getState().clearReferences();
+    expect(chat().refs).toEqual([]);
+    expect(chat().longRefs).toBeUndefined();
+    await ran;
+    expect(chat().turns.find((t) => t.role === 'user')).toMatchObject({ refs: [past.label, lq.example.label] });
+    expect(calls.picks.at(-1)?.examples.map((e) => e.id)).toEqual([past.id]);
+    expect(calls.picks.at(-1)?.longReferences?.map((r) => r.label)).toEqual([lq.example.label]);
+    expect(calls.writes.at(-1)?.longReferences?.map((r) => r.label)).toEqual([lq.example.label]);
+    const failed = [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai')!;
+    expect(failed.error).toBeDefined();
+    await useChat.getState().retry(failed.id);
+    expect(calls.writes.at(-1)?.examples.map((e) => e.id)).toEqual([past.id]);
+    expect(calls.writes.at(-1)?.longReferences?.map((r) => r.label)).toEqual([lq.example.label]);
+    expect(chat().drafts).toHaveLength(1);
+    expect(chat().refs).toEqual([]);
+  });
+
   it('one more like a draft at the plan\'s level (k-0908) asks the engine for Another at it', async () => {
     const { useChat, chat, calls } = setup();
     useChat.getState().openPaper('paper-1');

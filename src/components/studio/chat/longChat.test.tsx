@@ -565,6 +565,80 @@ describe('LQ in the ✦ Write chat: the teacher\'s references', () => {
   });
 });
 
+describe('LQ in the ✦ Write chat: Go takes the box\'s chips with the message (k-0901)', () => {
+  const settled = async () => {
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+  const bankLq = () => (manifest.lq ? parseTopic(JSON.parse(pack[manifest.lq.topics[0].file]), manifest.lq.topics[0])!.items[0] : undefined)!;
+  const mineLq = () => ({ id: 'mine:paper/q9', from: 'mine' as const, label: 'My mock · Q9', question: bankLq().question as StructuredQuestion, marks: 8 });
+  const NEW_LQ: Plan = { kind: 'new', qtype: 'lq', count: 1 };
+
+  it('an LQ and an MC reference in the box: Go empties the box, the run writes like both; a failed run\'s Try again sends them again', async () => {
+    const NO_PARTS = JSON.stringify({ stem: { en: 'x', zh: '' }, parts: [] });
+    const { client } = setup([NO_PARTS, DRAFT()]);
+    expect(store().addLongReference(mineLq(), 'J.trade')).toBe(true);
+    expect(store().addReference(EXAMPLE, 'J.trade')).toBe(true);
+    runPlan(NEW_LQ, '', { quiet: true });
+    // Gone from the box at Go, as the message is sent.
+    expect(chat().refs).toEqual([]);
+    expect(chat().longRefs).toBeUndefined();
+    await settled();
+    expect(lastAi().error?.kind).toBe('badOutput');
+    expect(lastAi().steps.find((s) => s.kind === 'read')).toMatchObject({ labels: ['My mock · Q9', EXAMPLE.label] });
+    const first = JSON.parse(client.requests[0].turns[0].content);
+    expect(first.examples[0]).toMatchObject({ from: 'teacher', marks: 8, picked: true });
+    expect(first.mcReferences).toHaveLength(1);
+    await store().retry(lastAi().id);
+    await settled();
+    expect(client.requests).toHaveLength(2);
+    const again = JSON.parse(client.requests[1].turns[0].content);
+    expect(again.examples[0]).toEqual(first.examples[0]);
+    expect(again.mcReferences).toEqual(first.mcReferences);
+    expect(chat().longDrafts).toHaveLength(1);
+    expect(chat().refs).toEqual([]);
+  });
+
+  it('"one more like Q1 (draft)" on an LQ draft: that draft is the LQ written like (picked, first), on its topic with no pick request', async () => {
+    const { client } = setup([PICK, DRAFT(), DRAFT('Another case.')]);
+    await store().send('Gains from trade');
+    const model = longDraft();
+    expect(client.requests).toHaveLength(2);
+    const plan: Plan = { kind: 'new', qtype: 'lq', count: 1, like: { kind: 'longDraft', draftId: model.id, number: '1' } };
+    expect(runnable(plan)).toBe(true);
+    runPlan(plan, 'one more like Q1 (draft)', { quiet: true });
+    await settled();
+    // No pick request: the draft's topic.
+    expect(client.requests).toHaveLength(3);
+    expect(lastAi().steps.find((s) => s.kind === 'pick')).toMatchObject({ by: 'draft', picks: [{ code: model.topic }] });
+    const payload = JSON.parse(client.requests[2].turns[0].content);
+    expect(payload.change).toBeUndefined();
+    expect(payload.examples[0]).toMatchObject({ from: 'teacher', marks: 5, picked: true });
+    expect(JSON.stringify(payload.examples[0])).toContain('Explain which country should export cloth.');
+    expect(payload.examples.filter((e: { picked?: boolean }) => e.picked)).toHaveLength(1);
+    // A second, new draft; the one it was written like is unchanged.
+    expect(chat().longDrafts).toHaveLength(2);
+    expect(longDraft(0)).toEqual(model);
+    expect(longDraft(1).draft.stem.en).toBe('Another case.');
+    expect(lastAi().steps.find((s) => s.kind === 'read')).toMatchObject({ labels: ['Q1 (draft)'] });
+  });
+
+  it('New explanation and Improve wording on an LQ draft: one change request each, touching the marking scheme or the language', async () => {
+    const { client } = setup([PICK, DRAFT(), DRAFT(), DRAFT()]);
+    await store().send('Gains from trade');
+    const target = { kind: 'longDraft' as const, draftId: longDraft().id, number: '1' };
+    runPlan({ kind: 'explanation', targets: [target] }, 'new explanation for Q1 (draft)', { quiet: true });
+    await settled();
+    const explained = JSON.parse(client.requests[2].turns[0].content);
+    expect(explained.change).toMatchObject({ touch: ['marking scheme'] });
+    expect(explained.change.how).toBeUndefined();
+    runPlan({ kind: 'wording', targets: [target] }, 'improve the wording of Q1 (draft)', { quiet: true });
+    await settled();
+    expect(JSON.parse(client.requests[3].turns[0].content).change).toMatchObject({ touch: ['language'] });
+    expect(longDraft().older).toHaveLength(2);
+    expect(lastAi().notes).toEqual([{ kind: 'changed', draftNo: 1, version: 3 }]);
+  });
+});
+
 describe('LQ in the ✦ Write chat: notes grounding (k-0806)', () => {
   const used = (text: string) => () => ({ text, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, grounding: { status: 'used' as const, passages: 4 } });
 

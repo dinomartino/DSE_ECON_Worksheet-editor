@@ -1,11 +1,12 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { changeSize, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { changeSize, draftQuestion, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
 import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
 import { referenceOfSource } from '@/questionChat/references';
+import { questionMarks } from '@/model/marks';
 import type { KeyPick } from './engine';
 import type { LongEngine } from './longEngine';
 
@@ -43,11 +44,32 @@ export interface LongContext {
   remember(turnId: string, again: () => Promise<void>): void;
 }
 
+/**
+ * The references a planned New run was sent with (k-0901): taken out of the box at Go, so the
+ * run (and its Try again) reads them from here. `topic`: "one more like Q3 (draft)" on an LQ
+ * draft, written on that draft's topic with no pick request.
+ */
+export interface SentRefs {
+  refs: ChatRef[];
+  longRefs: LongRef[];
+  topic?: string;
+}
+
+/**
+ * An LQ draft as a long question to write like (k-0901, "one more like Q3 (draft)"): its question
+ * and scheme as Accept would put it on the paper, the teacher's own, under `label` (the plan's name for it).
+ */
+export function longRefOfDraft(draft: LongChatDraft, label: string): LongRef {
+  const question = draftQuestion(draft.draft, { keyPoint: draft.keyPoints[0], ...(draft.topic ? { topic: draft.topic } : {}), answerSpace: false });
+  const example: LqExample = { id: `draft:${draft.id}`, from: 'mine', label, question, marks: questionMarks(question), ...(draft.topic ? { topic: draft.topic } : {}) };
+  return { example, who: 'you', ...(draft.keyPoints[0] ? { keyPoint: draft.keyPoints[0] } : {}) };
+}
+
 export interface LongActions {
   /** False when already there or the chat holds `MAX_EXAMPLES` references. */
   addLongReference(example: LqExample, keyPoint?: string): boolean;
   /** A new LQ request in the open chat. Empty words write one like the LQ reference (none: nothing). */
-  sendLong(text: string): Promise<void>;
+  sendLong(text: string, sent?: SentRefs): Promise<void>;
   /** Another try at an LQ draft: a new version of its card. */
   tryAgainLong(draftId: string): Promise<void>;
   /** The teacher's key point for the newest LQ (never required): asks before writing again. */
@@ -112,11 +134,11 @@ export function longActions(ctx: LongContext): LongActions {
    * Pick (unless known), find, write. `target`: Try again on that draft (a new version, the
    * last one sent); else a new draft from the chat's request and LQ references.
    */
-  async function write(chatId: string, turnId: string, text: string, signal: AbortSignal, target?: LongChatDraft) {
+  async function write(chatId: string, turnId: string, text: string, signal: AbortSignal, target?: LongChatDraft, sent?: SentRefs) {
     const chat = ctx.chat(chatId);
     if (!chat) return;
-    const refs = target ? [] : (chat.longRefs ?? []);
-    const mcRefs = target ? (mcOf.get(target.id) ?? []) : mcRefsOf(chat);
+    const refs = target ? [] : (sent?.longRefs ?? chat.longRefs ?? []);
+    const mcRefs = target ? (mcOf.get(target.id) ?? []) : (sent?.refs ?? mcRefsOf(chat));
     const marks = target ? target.marks : chat.settings.marks;
     const parts = target ? target.parts : chat.settings.parts;
     // u-28of: the size is the teacher's typed words, else ⚙, else their picked LQs' shape; Any alone is no size.
@@ -133,14 +155,15 @@ export function longActions(ctx: LongContext): LongActions {
     let topic = target ? target.topic : undefined;
     let keyPoints = target?.keyPoints ?? [];
     let picks: KeyPick[] = target ? [{ code: topic ?? keyPoints[0] ?? '', reason: '', reasonZh: '' }] : [];
-    const setTopic = !target ? chat.settings.topic : undefined;
+    // ⚙'s topic, else (one more like an LQ draft, k-0901) that draft's.
+    const setTopic = !target ? (chat.settings.topic ?? sent?.topic) : undefined;
     const refTopic = refs.map((r) => r.example.topic ?? topicOfTags(r.keyPoint ? [r.keyPoint] : []) ?? topicOfTags(tagsOf(r))).find(Boolean) ?? mcRefs.map((r) => topicOfTags(r.keyPoint ? [r.keyPoint] : [])).find(Boolean);
     if (target) {
       ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: target.pickChanged ? 'you' : 'draft' });
     } else if (setTopic && topicOfCode(setTopic)) {
       // The teacher set the topic in ⚙: no request for it.
       picks = [{ code: setTopic, reason: '', reasonZh: '' }];
-      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: 'you' });
+      ctx.setStep(chatId, turnId, { kind: 'pick', state: 'done', picks, by: chat.settings.topic ? 'you' : 'draft' });
     } else if (!text.trim() && refTopic) {
       // "One like my reference": its own topic, no request for it.
       picks = [{ code: refTopic, reason: '', reasonZh: '' }];
@@ -284,21 +307,21 @@ export function longActions(ctx: LongContext): LongActions {
       return true;
     },
 
-    async sendLong(text) {
+    async sendLong(text, sent) {
       if (ctx.running()) return;
       const chat = ctx.active();
-      // References of either kind (u-hojd): an LQ may follow MC references too.
-      const labels = [...(chat.longRefs ?? []).map((r) => r.example.label), ...mcRefsOf(chat).map((r) => r.source.label)];
+      // References of either kind (u-hojd): an LQ may follow MC references too. As sent, when a plan took them out of the box (k-0901).
+      const labels = [...(sent?.longRefs ?? chat.longRefs ?? []).map((r) => r.example.label), ...(sent?.refs ?? mcRefsOf(chat)).map((r) => r.source.label)];
       const words = text.trim();
       if (!words && labels.length === 0) return;
       const chatId = chat.id;
       const user: Turn = { id: ctx.newId(), role: 'user', text: words, refs: labels };
       const ai = ctx.aiTurn();
       ctx.pushTurns(chatId, user, ai);
-      ctx.remember(ai.id, () => actions.sendLong(text));
+      ctx.remember(ai.id, () => actions.sendLong(text, sent));
       await ctx.exclusive(chatId, ai.id, 0, async (signal) => {
         if (labels.length) ctx.setStep(chatId, ai.id, { kind: 'read', state: 'done', labels });
-        await write(chatId, ai.id, words, signal);
+        await write(chatId, ai.id, words, signal, undefined, sent);
       });
     },
 

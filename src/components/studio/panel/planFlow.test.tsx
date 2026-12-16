@@ -218,7 +218,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(runs.at(-1)).toEqual({ job: { kind: 'new', qtype: 'mc', count: 1 }, text: 'Q1 again', quiet: true });
   });
 
-  it('k-0908: Go on "like Q1" for weaker students writes easier; the Q1 reference Go added leaves the box with the message, one the teacher picked stays', async () => {
+  it('k-0908: Go on "like Q1" for weaker students writes easier; the Q1 reference Go added leaves the box with the message, and since k-0901 one the teacher picked too', async () => {
     const { full, second, runs } = setup();
     const like: Plan = { kind: 'new', qtype: 'mc', count: 1, like: q(full.id, '1'), level: 'easier' };
     hook({ read: async () => ({ route: 'plan', plan: like, others: [], by: 'main' }) });
@@ -229,7 +229,8 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(runs.at(-1)).toEqual({ job: { kind: 'new', qtype: 'mc', count: 1, level: 'easier' }, text: 'something for my weaker students, like Q1', quiet: true });
     // Gone at Go, with the message (the reply keeps what it was sent with: chatStore.test.ts).
     expect(activePaperChat().refs).toEqual([]);
-    // The teacher's own reference to Q2 was there first: Go's "like Q2" leaves it in the box.
+    // The teacher's own reference to Q2 was there first: since k-0901 every chip goes with the message
+    // (a past-paper reference such as HKDSE 2018 Q18 stayed in the box after Go).
     const { mineReference } = await import('../myQuestions');
     const ws = useWorksheetStore.getState().worksheet;
     const mine = mineReference(ws, second.id, 'Q2', 2)!;
@@ -239,7 +240,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     await settle();
     goPlan(lastPlan().id);
     await settle();
-    expect(activePaperChat().refs.map((r) => r.source.id)).toEqual([mine.source.id]);
+    expect(activePaperChat().refs).toEqual([]);
   });
 
   it('k-0908: Go on an easier one like a draft asks for one more like it at that level', async () => {
@@ -252,7 +253,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     expect(runs.at(-1)).toEqual({ job: { kind: 'change', draftIds: ['d1'], how: 'another', parts: [], level: 'easier' }, text: 'an easier one like Q3 (draft)', quiet: true });
   });
 
-  it('k-0908: an LQ "like Q1" run that fails keeps its reference, so Try again writes like Q1 again', async () => {
+  it('k-0908: an LQ "like Q1" run that fails: since k-0901 the box still empties at Go (Try again sends what the run was sent with: longChat.test.tsx k-0901)', async () => {
     const { full } = setup();
     usePaperChat.setState({
       runPlanned: async () => {
@@ -267,7 +268,7 @@ describe('read first: Send (k-0876 step 3)', () => {
     await settle();
     goPlan(lastPlan().id);
     await settle();
-    expect(activePaperChat().refs.map((r) => r.who)).toEqual(['you']);
+    expect(activePaperChat().refs).toEqual([]);
   });
 
   it('a read that fails: the card says so with the error and Try again; Try again reads the same words with the same chips', async () => {

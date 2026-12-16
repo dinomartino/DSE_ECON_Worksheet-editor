@@ -1,7 +1,7 @@
 import { chatQuestionNow, openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
 import { openRewrite, useRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { CHAT_COUNTS, type AiTurn } from '../chat/chatTypes';
+import { CHAT_COUNTS } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
 import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
@@ -9,6 +9,7 @@ import { quickVerbOffered, runQuickVerb } from '../panel/quickVerbs';
 import { answerAbout } from './answer';
 import { PLAN_MESSAGES } from './plan.messages';
 import type { ChangeHow, Plan, Target } from './types';
+import { targetWords } from './words';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 
@@ -18,8 +19,9 @@ const isLong = (t: Target): t is Extract<Target, { kind: 'longDraft' }> => t.kin
 
 /**
  * Whether Go can run this plan in this build. Not yet: a plan that mixes the paper's questions
- * with drafts, or MC drafts with LQ drafts, where one engine can't take both; New explanation and
- * Improve wording on an LQ draft. A change to an LQ draft runs (k-0906), as an MC draft's does.
+ * with drafts, or MC drafts with LQ drafts, where one engine can't take both. A change to an LQ
+ * draft runs (k-0906), as an MC draft's does; so do its New explanation (its marking scheme) and
+ * Improve wording (k-0901).
  */
 export function runnable(plan: Plan): boolean {
   switch (plan.kind) {
@@ -30,11 +32,11 @@ export function runnable(plan: Plan): boolean {
     case 'rewrite':
       return plan.targets.length > 0 && (plan.targets.every(isQuestion) || plan.targets.every(isDraft) || plan.targets.every(isLong));
     case 'explanation':
-      // MC only (`write.explanation`), all on the paper or all drafts (each a new version).
-      if (plan.targets.every(isDraft)) return plan.targets.length > 0;
+      // The paper's MC (`write.explanation`), or all MC drafts or all LQ drafts (each a new version).
+      if (plan.targets.every(isDraft) || plan.targets.every(isLong)) return plan.targets.length > 0;
       return plan.targets.every(isQuestion) && quickVerbOffered('write.explanation', plan.targets.map((t) => t.questionId));
     case 'wording':
-      if (plan.targets.every(isDraft)) return plan.targets.length > 0;
+      if (plan.targets.every(isDraft) || plan.targets.every(isLong)) return plan.targets.length > 0;
       return plan.targets.every(isQuestion) && quickVerbOffered('check.wording', plan.targets.map((t) => t.questionId));
     case 'answer':
       return plan.targets.length > 0;
@@ -84,14 +86,13 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       // The level the words asked for ("for my weaker students", k-0908): MC only, an LQ's words carry it.
       const level = plan.qtype === 'mc' && (plan.level === 'easier' || plan.level === 'harder') ? { level: plan.level } : {};
       if (plan.like && isDraft(plan.like) && plan.qtype === 'mc') return void paper.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [], ...level }, text, quiet);
-      // "Like Q3" puts Q3 in the box as a reference for this run (k-0908): it leaves with the message.
-      const added = plan.like && isQuestion(plan.like) ? addPaperReference(plan.like.questionId, plan.qtype) : undefined;
-      const ran = paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count, ...level }, text, quiet);
-      if (!added) return;
-      // MC: the run took the references as it was sent (`chatStore.ts` turnRefs), so the chip goes now.
-      // LQ (`longChat.ts` reads the box for each LQ it writes): once the run is over.
-      if (plan.qtype === 'mc') usePaperChat.getState().removeReference(added.refId);
-      else void ran.finally(() => dropPlanReference(added));
+      // "Like Q3" puts Q3 in the box as a reference for this run (k-0908). "Like Q3 (draft)" on an
+      // LQ draft sends that draft as the LQ to write like (k-0901). Every chip of the box goes with
+      // the message: the run keeps them as sent (`chatStore.ts` turnRefs), the box is emptied.
+      if (plan.like && isQuestion(plan.like)) addPaperReference(plan.like.questionId, plan.qtype);
+      const likeLong = plan.like && isLong(plan.like) ? { likeLong: { draftId: plan.like.draftId, label: targetWords(plan.like, resolveMessages(PLAN_MESSAGES, uiLanguage())) } } : {};
+      void paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count, ...level, ...likeLong }, text, quiet);
+      usePaperChat.getState().clearReferences();
       return;
     }
     case 'change': {
@@ -124,8 +125,9 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
     case 'explanation':
     case 'wording': {
       // The paper's questions: their ✦ AI tool, as the quick buttons run it. Drafts: a new version
-      // each, the explanation (or the language) changed as the words say.
-      const drafts = plan.targets.filter(isDraft);
+      // each, the explanation (or the language) changed as the words say; an LQ draft's by the LQ
+      // engine (k-0901), where the explanation is its marking scheme (`lqDraft/change.ts` TOUCH).
+      const drafts = plan.targets.filter((t): t is Exclude<Target, { kind: 'question' }> => isDraft(t) || isLong(t));
       if (drafts.length) {
         closeTargets();
         return void paper.runPlanned({ kind: 'change', draftIds: drafts.map((t) => t.draftId), how: 'change', parts: [plan.kind === 'explanation' ? 'explanation' : 'language'] }, text, quiet);
@@ -158,32 +160,17 @@ function changeQuestion(questionId: string, how: ChangeHow, text: string): void 
   chat.send();
 }
 
-/**
- * "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it. Its chat and
- * reference id when this added it; undefined when it was in the box already (the teacher's own).
- */
-function addPaperReference(questionId: string, kind: 'mc' | 'lq'): { chatId: string; refId: string; turns: number } | undefined {
+/** "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it (the run takes it out of the box again at Go). */
+function addPaperReference(questionId: string, kind: 'mc' | 'lq'): void {
   const ws = useWorksheetStore.getState().worksheet;
   const entry = [...paperEntries(ws, kind), ...paperEntries(ws, kind === 'mc' ? 'lq' : 'mc')].find((e) => e.questionId === questionId);
-  if (!entry) return undefined;
+  if (!entry) return;
   const store = usePaperChat.getState();
-  const chat = activePaperChat();
-  const at = { chatId: chat.id, turns: chat.turns.length };
   const long = mineLongReference(ws, questionId, entry.label);
-  if (long) return store.addLongReference(long.example, long.keyPoint) ? { ...at, refId: long.example.id } : undefined;
+  if (long) {
+    store.addLongReference(long.example, long.keyPoint);
+    return;
+  }
   const ref = mineReference(ws, questionId, entry.label, entry.number);
-  return ref && store.addReference(ref.source, ref.keyPoint, ref.item) ? { ...at, refId: ref.source.id } : undefined;
-}
-
-/**
- * An LQ "like Q3" run is over (k-0908): the Q3 reference it put in the box leaves, as the message
- * did at Go. Kept when the reply failed or was stopped, so Try again writes like Q3 again; and
- * left alone once the teacher is in another chat.
- */
-function dropPlanReference(added: { chatId: string; refId: string; turns: number }): void {
-  const chat = activePaperChat();
-  if (chat.id !== added.chatId) return;
-  const replies = chat.turns.slice(added.turns).filter((t): t is AiTurn => t.role === 'ai');
-  if (replies.some((t) => t.error || t.notes.some((n) => n.kind === 'stopped'))) return;
-  usePaperChat.getState().removeReference(added.refId);
+  if (ref) store.addReference(ref.source, ref.keyPoint, ref.item);
 }

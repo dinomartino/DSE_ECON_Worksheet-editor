@@ -88,7 +88,7 @@ describe('what a plan costs: the estimates the engines\' own buttons show', () =
     expect(planJob({ kind: 'change', target: q('99'), how: 'harder', parts: [] }, { language: 'en' })).toBeNull();
   });
 
-  it('Go runs only what this build can run: an LQ draft\'s change and answers about it too (k-0906); answers about the paper\'s own questions too (step 4)', () => {
+  it('Go runs only what this build can run: an LQ draft\'s change, answers, New explanation and Improve wording too (k-0906, k-0901); answers about the paper\'s own questions too (step 4)', () => {
     expect(runnable({ kind: 'change', target: long('9'), how: 'change', parts: [] })).toBe(true);
     expect(runnable({ kind: 'rewrite', targets: [long('9'), long('10')], how: 'harder', parts: [] })).toBe(true);
     expect(runnable({ kind: 'rewrite', targets: [long('9'), draft('16')], how: 'harder', parts: [] })).toBe(false);
@@ -96,9 +96,11 @@ describe('what a plan costs: the estimates the engines\' own buttons show', () =
     expect(runnable({ kind: 'answer', targets: [draft('16')] })).toBe(true);
     expect(runnable({ kind: 'answer', targets: [long('9')] })).toBe(true);
     expect(runnable({ kind: 'answer', targets: [] })).toBe(false);
-    // New explanation and Improve wording are MC tools: not on an LQ draft.
-    expect(runnable({ kind: 'explanation', targets: [long('9')] })).toBe(false);
-    expect(runnable({ kind: 'wording', targets: [long('9')] })).toBe(false);
+    // New explanation (its marking scheme) and Improve wording on LQ drafts too (k-0901), by the LQ engine; never MC and LQ drafts at once.
+    expect(runnable({ kind: 'explanation', targets: [long('9')] })).toBe(true);
+    expect(runnable({ kind: 'wording', targets: [long('9'), long('10')] })).toBe(true);
+    expect(runnable({ kind: 'explanation', targets: [long('9'), draft('16')] })).toBe(false);
+    expect(runnable({ kind: 'wording', targets: [long('9'), draft('16')] })).toBe(false);
     expect(runnable({ kind: 'rewrite', targets: [q('1'), draft('16')], how: 'reword', parts: [] })).toBe(false);
     // Drafts: a new version each. The paper's questions: only where their ✦ AI tool would run (Q1 is on no paper here).
     expect(runnable({ kind: 'wording', targets: [draft('16'), draft('17')] })).toBe(true);

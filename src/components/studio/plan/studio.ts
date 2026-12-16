@@ -137,7 +137,10 @@ export function createStudioPlans(store: Store): StudioPlans {
         // The level the words asked for ("for my weaker students", k-0908), this request only.
         const level = plan.level === 'easier' || plan.level === 'harder' ? { level: plan.level } : {};
         if (plan.like && isDraft(plan.like)) return void s.runPlanned({ kind: 'change', draftIds: [plan.like.draftId], how: 'another', parts: [], ...level }, text, quiet);
-        return void s.runPlanned({ kind: 'new', qtype: 'mc', count: plan.count, ...level }, text, quiet);
+        void s.runPlanned({ kind: 'new', qtype: 'mc', count: plan.count, ...level }, text, quiet);
+        // The box's reference chips go with the message (k-0901): the run keeps what it was sent with.
+        s.clearReferences();
+        return;
       }
       case 'change':
         if (isDraft(plan.target)) void s.runPlanned({ kind: 'change', draftIds: [plan.target.draftId], how: plan.how, parts: plan.parts }, text, quiet);

@@ -102,8 +102,10 @@ const chip = 'inline-flex items-center gap-1 rounded-full border px-1.5 py-px te
 const AI = 'border-[#cfc3f2] bg-[#f4f0fd] text-[#5b3fc4]';
 
 /**
- * One AI draft on the page: faded, in a dashed violet frame, its head floating in the gap
- * above it (it takes no height: the paginator measures the question alone). Never printed.
+ * One AI draft on the page: faded, in a dashed violet frame, its head in a strip of its own
+ * above it. The strip takes height (k-0901): a head floating in the gap above covered the
+ * question before's last lines (Q2's option D) wherever that gap was shorter than the head.
+ * So the draft sits a strip lower until Accept, and may break a page a little earlier. Never printed.
  */
 function GhostFrame({ ghost, number, children }: { ghost: Ghost; number: string; children: ReactNode }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
@@ -122,65 +124,67 @@ function GhostFrame({ ghost, number, children }: { ghost: Ghost; number: string;
       <span className={`${chip} ${AI}`}>{ghost.status === 'writing' ? m.writing : ghost.status === 'changing' ? m.changing : m.writing}</span>
     );
   return (
-    <div
-      data-print-hide
-      data-ai-ghost={ghost.draftId ?? ghost.id}
-      data-ai-ghost-status={ghost.status}
-      className="relative rounded-[3px] bg-[#7c5cd6]/[0.035] outline-dashed outline-[1.5px] outline-offset-[5px] outline-[#8b6fe0]"
-    >
-      <div aria-hidden className="pointer-events-none select-none opacity-75">
-        {children}
-      </div>
-      <div className="absolute -top-[25px] left-[-6px] right-[-6px] flex items-center gap-1.5 font-sans" data-ai-ghost-head>
-        <span className={`${chip} ${AI}`}>
-          ✦ {m.aiDraft}
-          {number && ` · ${m.wouldBe(number)}`}
-        </span>
-        {statusChip}
-        <span className="flex-1" />
-        {ghost.keyCheck && ghost.keyCheck.state !== 'ok' && (
-          <span
-            className={`${chip} ${ghost.keyCheck.state === 'differs' ? 'border-danger/40 bg-danger-soft text-danger-ink' : 'border-warn-ink/30 bg-warn-soft text-warn-ink'}`}
-            title={keyCheckWords(ghost.keyCheck, c).title}
-            data-ghost-key-check={ghost.keyCheck.state}
-          >
-            {keyCheckWords(ghost.keyCheck, c).label}
+    <div data-print-hide className="pt-7" data-ai-ghost-strip>
+      <div
+        data-print-hide
+        data-ai-ghost={ghost.draftId ?? ghost.id}
+        data-ai-ghost-status={ghost.status}
+        className="relative rounded-[3px] bg-[#7c5cd6]/[0.035] outline-dashed outline-[1.5px] outline-offset-[5px] outline-[#8b6fe0]"
+      >
+        <div aria-hidden className="pointer-events-none select-none opacity-75">
+          {children}
+        </div>
+        <div className="absolute -top-[25px] left-[-6px] right-[-6px] flex items-center gap-1.5 font-sans" data-ai-ghost-head>
+          <span className={`${chip} ${AI}`}>
+            ✦ {m.aiDraft}
+            {number && ` · ${m.wouldBe(number)}`}
           </span>
-        )}
-        {ghost.key && <span className={`${chip} border-line bg-surface text-ink`}>{q.key(ghost.key)}</span>}
-        {ready && ghost.draftId && (
-          <>
-            {!ghost.long && (
-            <button
-              type="button"
-              title={m.askTitle}
-              onClick={() => setAsk(ghost.draftId)}
-              className={`${chip} cursor-pointer border-line bg-surface text-ink-muted hover:text-ink`}
-              data-ghost-ask
+          {statusChip}
+          <span className="flex-1" />
+          {ghost.keyCheck && ghost.keyCheck.state !== 'ok' && (
+            <span
+              className={`${chip} ${ghost.keyCheck.state === 'differs' ? 'border-danger/40 bg-danger-soft text-danger-ink' : 'border-warn-ink/30 bg-warn-soft text-warn-ink'}`}
+              title={keyCheckWords(ghost.keyCheck, c).title}
+              data-ghost-key-check={ghost.keyCheck.state}
             >
-              {m.ask}
-            </button>
-            )}
-            <button
-              type="button"
-              title={m.rejectTitle}
-              onClick={() => ghost.draftId && usePaperChat.getState().setDraftState(ghost.draftId, 'rejected')}
-              className={`${chip} cursor-pointer border-line bg-surface text-ink hover:border-line-strong `}
-              data-ghost-reject
-            >
-              ✕ {c.reject}
-            </button>
-            <button
-              type="button"
-              title={m.acceptTitle}
-              onClick={() => ghost.draftId && acceptDrafts([ghost.draftId])}
-              className={`${chip} cursor-pointer border-ok bg-ok text-white hover:opacity-90`}
-              data-ghost-accept
-            >
-              ✓ {c.accept}
-            </button>
-          </>
-        )}
+              {keyCheckWords(ghost.keyCheck, c).label}
+            </span>
+          )}
+          {ghost.key && <span className={`${chip} border-line bg-surface text-ink`}>{q.key(ghost.key)}</span>}
+          {ready && ghost.draftId && (
+            <>
+              {!ghost.long && (
+              <button
+                type="button"
+                title={m.askTitle}
+                onClick={() => setAsk(ghost.draftId)}
+                className={`${chip} cursor-pointer border-line bg-surface text-ink-muted hover:text-ink`}
+                data-ghost-ask
+              >
+                {m.ask}
+              </button>
+              )}
+              <button
+                type="button"
+                title={m.rejectTitle}
+                onClick={() => ghost.draftId && usePaperChat.getState().setDraftState(ghost.draftId, 'rejected')}
+                className={`${chip} cursor-pointer border-line bg-surface text-ink hover:border-line-strong `}
+                data-ghost-reject
+              >
+                ✕ {c.reject}
+              </button>
+              <button
+                type="button"
+                title={m.acceptTitle}
+                onClick={() => ghost.draftId && acceptDrafts([ghost.draftId])}
+                className={`${chip} cursor-pointer border-ok bg-ok text-white hover:opacity-90`}
+                data-ghost-accept
+              >
+                ✓ {c.accept}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

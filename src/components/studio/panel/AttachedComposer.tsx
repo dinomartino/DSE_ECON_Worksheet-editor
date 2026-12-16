@@ -342,8 +342,8 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
 }
 
 /**
- * Several attached questions (Rewrite selected questions, k-0827 step 4): Reword and Improve
- * wording offered, sent at once; what is typed is Change the focus (what they should test
+ * Several attached questions (Rewrite selected questions, k-0827 step 4): Reword, New
+ * explanation and Improve wording offered, sent at once; what is typed is Change the focus (what they should test
  * instead, a few words at least). Send runs it on every one of them; while it runs, Send is Stop.
  */
 export function AttachedQuestions({ ids }: { ids: string[] }) {
@@ -358,7 +358,8 @@ export function AttachedQuestions({ ids }: { ids: string[] }) {
   const short = focus.trim().length < 3;
   const canSend = !running && questions.length > 0 && !short;
   const job = jobFor(questions);
-  const verbs = useVerbSuggestions(ids, ['check.wording'], running);
+  // New explanation too (k-0901): several MC run as one request (k-0907).
+  const verbs = useVerbSuggestions(ids, QUESTION_VERBS, running);
   const language = useWorksheetStore((s) => s.mode.language);
   const attached = useMemo(() => ({ questionIds: ids }), [ids]);
   const planLine = usePlanLine(focus, attached, language, () => useRewrite.getState().setFocus(''));

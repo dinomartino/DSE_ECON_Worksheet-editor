@@ -13,14 +13,14 @@ import { MAX_EXAMPLES, type Level, type LongReference, type Refinement, type Sou
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
-import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, Note, SavedPlan, SavedThread, Step, Turn } from './chatTypes';
+import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, LongRef, Note, SavedPlan, SavedThread, Step, Turn } from './chatTypes';
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
 import { firstVersion, showing, undoEdit, withAiVersion, withEdit } from './versions';
 import type { LiveState, SourceQuestion as Source, StudioEvent } from '@/questionStudio/types';
 import type { KeyPick, PickOutcome, StudioEngine } from './engine';
-import { longActions, nextDraftNo, type LongActions } from './longChat';
+import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs } from './longChat';
 import type { LongEngine } from './longEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
 import type { DraftBrief, TurnPart } from '@/questionStudio/understand';
@@ -92,6 +92,8 @@ export interface ChatState {
   /** False when already there or `MAX_EXAMPLES` reached. */
   addReference(source: SourceQuestion, keyPoint?: string, item?: PastPaperItem): boolean;
   removeReference(id: string): void;
+  /** Every reference chip leaves the box (k-0901: Go on a New plan; the run keeps what it was sent with). */
+  clearReferences(): void;
   /** A long question to write like (k-0827); false when already there or 3 references are picked. Only with `deps.long`. */
   addLongReference: LongActions['addLongReference'];
   /** Another try at an LQ draft: a new version of its card (k-0827). */
@@ -160,7 +162,8 @@ export interface ChatState {
  */
 export type PlannedJob =
   /** `level`: the plan's (k-0908, "for my weaker students"), this request only; absent = ⚙'s. MC only: an LQ's words carry it. */
-  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level }
+  /** `likeLong`: "one more like Q3 (draft)" on an LQ draft (k-0901): that draft goes as the LQ to write like, under the plan's name for it. */
+  | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level; likeLong?: { draftId: string; label: string } }
   /** `level`: with `another`, one more at the plan's level (k-0908). */
   | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; level?: Level }
   | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string };
@@ -235,12 +238,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     /** A New plan's level for its reply (k-0908), by AI turn: that request only, Try again too; ⚙ is left as set. */
     const turnLevels = new Map<string, Level>();
     /**
-     * A planned New run's references, by AI turn, as they were when it was sent (k-0908): the
-     * "like Q2" a plan put in the box leaves it at Go, with the message, while this reply (and
-     * its Try again) still writes like Q2. Other replies read the box as before.
+     * A planned New run's references, by AI turn, as they were when it was sent (k-0908; every
+     * chip, k-0901): they leave the box at Go, with the message, while this reply (and its Try
+     * again) still writes like them. Other replies read the box as before.
      */
-    const turnRefs = new Map<string, ChatRef[]>();
-    const mineOf = (chat: Chat | undefined, turnId: string): ChatRef[] => turnRefs.get(turnId) ?? (chat?.refs ?? []).filter((r) => r.who === 'you');
+    const turnRefs = new Map<string, SentRefs>();
+    const mineOf = (chat: Chat | undefined, turnId: string): ChatRef[] => turnRefs.get(turnId)?.refs ?? (chat?.refs ?? []).filter((r) => r.who === 'you');
+    const longOf = (chat: Chat | undefined, turnId?: string): LongRef[] => (turnId ? turnRefs.get(turnId)?.longRefs : undefined) ?? chat?.longRefs ?? [];
 
     const active = (): Chat => get().chats.find((c) => c.id === get().activeId) ?? get().chats[0];
     /** What a save reported: a problem raised (kept closed if the teacher closed the same one), or cleared. */
@@ -330,14 +334,36 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
      * `longRefs` are only filled where ⚙ offers LQ): each one's words with its parts, marks and
      * scheme, in both languages (the request keeps the paper's), and its key point as a hint.
      */
-    const longRefsOf = (chat: Chat | undefined): LongReference[] =>
-      (chat?.longRefs ?? []).map((r) => ({ label: r.example.label, text: referenceOfExample(r.example, ['en', 'zh']).text, ...(r.keyPoint ? { keyPoint: r.keyPoint } : {}) }));
+    const longRefsOf = (refs: readonly LongRef[]): LongReference[] =>
+      refs.map((r) => ({ label: r.example.label, text: referenceOfExample(r.example, ['en', 'zh']).text, ...(r.keyPoint ? { keyPoint: r.keyPoint } : {}) }));
     /** What the user's turn and the reply's read step list: the references of both kinds. */
     const refLabels = (chat: Chat): string[] => [...chat.refs.filter((r) => r.who === 'you').map((r) => r.source.label), ...(chat.longRefs ?? []).map((r) => r.example.label)];
 
-    const requestFor = (chat: Chat, text: string, picks: KeyPick[], level: Level = chat.settings.level, sent?: readonly ChatRef[]): StudioRequest => {
-      const mine = (sent ?? chat.refs.filter((r) => r.who === 'you')).map((r) => r.source);
-      const long = longRefsOf(chat);
+    /**
+     * What a planned New run is sent with (k-0901): the box's chips of both kinds, and "one more
+     * like Q3 (draft)" on an LQ draft as the first LQ the teacher picked (its shape and topic too).
+     */
+    const sentOf = (chat: Chat, likeLong?: { draftId: string; label: string }): SentRefs => {
+      const refs = chat.refs.filter((r) => r.who === 'you');
+      const box = chat.longRefs ?? [];
+      const draft = likeLong ? chat.longDrafts?.find((d) => d.id === likeLong.draftId) : undefined;
+      if (!draft || !likeLong) return { refs, longRefs: [...box] };
+      const like = longRefOfDraft(draft, likeLong.label);
+      const longRefs = [like, ...box.filter((r) => r.example.id !== like.example.id)].slice(0, Math.max(1, MAX_EXAMPLES - refs.length));
+      return { refs, longRefs, ...(draft.topic ? { topic: draft.topic } : {}) };
+    };
+    /** The box's chips leave it (k-0901): what a run was sent with is in `turnRefs`. The studio's own picks stay. */
+    const clearBox = (chatId: string) =>
+      edit(chatId, (c) => {
+        if (!c.refs.some((r) => r.who === 'you') && !(c.longRefs ?? []).length) return c;
+        const { longRefs: _was, ...rest } = c;
+        void _was;
+        return { ...rest, refs: c.refs.filter((r) => r.who !== 'you') };
+      });
+
+    const requestFor = (chat: Chat, text: string, picks: KeyPick[], level: Level = chat.settings.level, sent?: SentRefs): StudioRequest => {
+      const mine = (sent?.refs ?? chat.refs.filter((r) => r.who === 'you')).map((r) => r.source);
+      const long = longRefsOf(sent?.longRefs ?? chat.longRefs ?? []);
       return {
         keyPoint: picks[0]?.code ?? '',
         ...(picks[1] ? { alsoKeyPoints: [picks[1].code] } : {}),
@@ -549,7 +575,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         {
           text,
           examples: await withPictures(mine.map((r) => r.source), sidesOf(chatNow?.settings.language ?? 'en')),
-          ...(longRefsOf(chatNow).length ? { longReferences: longRefsOf(chatNow) } : {}),
+          ...(longOf(chatNow, turnId).length ? { longReferences: longRefsOf(longOf(chatNow, turnId)) } : {}),
           tagged,
           ...(current.length ? { current } : {}),
           ...(currentConcept ? { currentConcept } : {}),
@@ -619,7 +645,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         {
           text,
           examples: onlyRead ? [] : await withPictures(mine.map((r) => r.source), sidesOf(chat.settings.language)),
-          ...(!onlyRead && longRefsOf(chat).length ? { longReferences: longRefsOf(chat) } : {}),
+          ...(!onlyRead && longOf(chat).length ? { longReferences: longRefsOf(longOf(chat)) } : {}),
           tagged,
           ...(current.length ? { current } : {}),
           ...(chat.concept ? { currentConcept: chat.concept } : {}),
@@ -754,10 +780,10 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
     }
 
     /** A new message: its turns, then pick → write (no drafts yet, or "write new ones"), or read → act. */
-    async function request(text: string, reading?: Reading, level?: Level, sent?: ChatRef[]) {
+    async function request(text: string, reading?: Reading, level?: Level, sent?: SentRefs) {
       const chat = active();
       const chatId = chat.id;
-      const labels = sent ? [...sent.map((r) => r.source.label), ...(chat.longRefs ?? []).map((r) => r.example.label)] : refLabels(chat);
+      const labels = sent ? [...sent.refs.map((r) => r.source.label), ...sent.longRefs.map((r) => r.example.label)] : refLabels(chat);
       const user: Turn = { id: newId(), role: 'user', text, refs: labels, ...(reading?.chip !== undefined ? { draftNo: reading.chip } : {}) };
       const ai = aiTurn();
       pushTurns(chatId, user, ai);
@@ -980,6 +1006,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           void _was;
           return { ...rest, refs: c.refs.filter((r) => r.source.id !== id), ...(longRefs.length ? { longRefs } : {}) };
         }),
+      clearReferences: () => clearBox(active().id),
       addLongReference: (example, keyPoint) => long?.addLongReference(example, keyPoint) ?? false,
       tryAgainLong: async (draftId) => long?.tryAgainLong(draftId),
 
@@ -1002,13 +1029,14 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           if (job.kind === 'new') {
             const chat = active();
             const lq = long && (job.qtype ?? (chat.settings.kind === 'lq' ? 'lq' : 'mc')) === 'lq';
-            // The references as sent (k-0908): Go takes a plan's "like Q2" out of the box straight after.
-            if (!lq || !long) return await request(words, undefined, job.level, chat.refs.filter((r) => r.who === 'you'));
+            // The references as sent (k-0908), every chip of the box (k-0901): Go takes them out of the box straight after (`clearReferences`).
+            const sent = sentOf(chat, job.likeLong);
+            if (!lq || !long) return await request(words, undefined, job.level, sent);
             // One whole LQ per request (k-0797): several are written one after another, each its own reply.
             const times = Math.min(MAX_PLANNED_LQS, Math.max(1, job.count ?? 1));
             for (let i = 0; i < times; i += 1) {
               quietUser = opts?.quiet === true || i > 0;
-              await long.sendLong(words);
+              await long.sendLong(words, sent);
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
               if (!last || last.error || last.notes.some((n) => n.kind === 'stopped' || n.kind === 'longFailed')) break;
             }

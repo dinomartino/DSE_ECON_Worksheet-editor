@@ -19,6 +19,8 @@ import { copyMessages } from '@/components/translate/text';
 import { editTargetKey } from '@/model/edits';
 import { plain } from '@/model/text';
 import { collectTexts } from '@/model/textWalk';
+import { computeNumbering } from '@/model/numbering';
+import type { Worksheet } from '@/model/types';
 import { tagKeyPoints } from '@/questionChat/grounding';
 import type { Side } from '@/model/textSlots';
 import { notesClient } from '@/settings/grounding';
@@ -81,7 +83,20 @@ function availability(ctx: VerbContext): VerbAvailability | null {
   if (read.ok) return {};
   const why = whyNot(read.reason);
   if (ids.length === 1) return { disabledReason: why };
-  return { disabledReason: assistMessages().regenWhyFor(contextFor(read.questionId, collectTexts(ctx.worksheet)).where, why) };
+  return { disabledReason: assistMessages().regenWhyFor(shownWhere(ctx.worksheet)(read.questionId, contextFor(read.questionId, collectTexts(ctx.worksheet)).where), why) };
+}
+
+/**
+ * A question as the greyed reason and the cards name it, in the interface's language (k-0901:
+ * 「第 3 題」 in 中文, where the text walk's label is always "Question 3"). Its own label when unnumbered.
+ */
+function shownWhere(ws: Worksheet): (questionId: string, fallback: string) => string {
+  const numbers = computeNumbering(ws).byQuestionId;
+  const m = assistMessages();
+  return (questionId, fallback) => {
+    const numbered = numbers.get(questionId);
+    return numbered ? m.questionN(numbered.number) : fallback;
+  };
 }
 
 function planOf(ctx: VerbContext): { plans: RegeneratePlan[]; answers: AnswerPlan } | null {
@@ -155,11 +170,11 @@ function accept(offered: readonly Offered[]): number {
 }
 
 /** A question the AI wrote nothing for, in a run of several: a card saying why, nothing to accept. */
-function failedItem(plan: RegeneratePlan, notes: readonly string[]): ReviewItem {
-  return { id: `explanation-failed-${plan.key}`, tone: 'failed', kicker: assistMessages().regenKicker, questionId: plan.questionId, where: plan.where, notes: [...notes] };
+function failedItem(plan: RegeneratePlan, notes: readonly string[], where: string): ReviewItem {
+  return { id: `explanation-failed-${plan.key}`, tone: 'failed', kicker: assistMessages().regenKicker, questionId: plan.questionId, where, notes: [...notes] };
 }
 
-function reviewItem({ plan, change }: Offered, index: number): ReviewItem {
+function reviewItem({ plan, change }: Offered, index: number, where: string): ReviewItem {
   const m = assistMessages();
   const { text, after } = change;
   return {
@@ -168,7 +183,7 @@ function reviewItem({ plan, change }: Offered, index: number): ReviewItem {
     kicker: m.regenKicker,
     targetKey: editTargetKey(text.target),
     questionId: plan.questionId,
-    where: text.kind === 'explanation' ? m.regenWhereExplanation(plan.where) : m.regenWhereRationale(plan.where, text.letter),
+    where: text.kind === 'explanation' ? m.regenWhereExplanation(where) : m.regenWhereRationale(where, text.letter),
     diff: SIDES.filter((side) => text.before[side].length > 0 || after[side].length > 0).map((side) => ({
       side,
       before: plain(text.before[side]),
@@ -244,14 +259,15 @@ export function makeRegenerateExplanationVerb(deps: () => Promise<AnswerDepsResu
       if (failed.length === plans.length) return { kind: 'nothing', summary: m.regenNothing(failed[0].result!.notes[0] ?? '') };
       const changes: Offered[] = plans.flatMap((plan) => explanationChanges(plan, outcome).map((change) => ({ plan, change })));
       // In a run of several, a question that came back with nothing says why on its own card.
-      const failures = plans.length > 1 ? failed.map((r) => failedItem(r.plan, r.result!.notes)) : [];
+      const shown = shownWhere(ctx.worksheet);
+      const failures = plans.length > 1 ? failed.map((r) => failedItem(r.plan, r.result!.notes, shown(r.plan.questionId, r.plan.where))) : [];
       if (changes.length === 0) return { kind: 'nothing', summary: failed.length ? m.regenNothing(failed[0].result!.notes[0] ?? '') : m.regenSame };
       const bar = barOf(changes, true);
       const passages = tally.passages();
       return {
         kind: 'findings',
         summary: passages > 0 ? `${bar.summary} · ${m.groundedInNotes(passages)}` : bar.summary,
-        items: [...changes.map((change, index) => reviewItem(change, index)), ...failures],
+        items: [...changes.map((change, index) => reviewItem(change, index, shown(change.plan.questionId, change.plan.where))), ...failures],
         ...(bar.applyAll ? { applyAll: bar.applyAll } : {}),
         ...(bar.dismissLabel ? { dismissLabel: bar.dismissLabel } : {}),
         refresh: () => barOf(changes, false),

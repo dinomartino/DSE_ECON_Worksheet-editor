@@ -13,6 +13,22 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Fixed
+- **✦ Write chat: after Go, the message box is empty again.** A reference you added (for example HKDSE 2018 Paper 1
+  Q18, or one of your own questions) used to stay in the box after Go, so it went into your next request too. It now
+  leaves with your message; the reply still writes like it, and Try again uses it again.
+  <!-- zh: **✦ 擬題對話：按「開始」後，訊息框會再次清空。** 你加入的參考題目（例如 HKDSE 2018 Paper 1 Q18，或你自己的題目）以往在按「開始」後仍留在訊息框，會一併用於下一個要求。現在它會連同你的訊息一起送出；回覆仍會仿照它擬寫，「再試一次」亦會再用它。 -->
+- **A draft on the page no longer covers the question above it.** The small tags over a draft (AI draft, Key,
+  Ask, Reject, Accept) could sit on the last lines of the question before it, such as its option D. They now have
+  their own space above the draft until you accept it.
+  <!-- zh: **頁面上的草稿不會再遮住上一題。** 草稿上方的小標籤（AI 草稿、答案、提問、不要、接受）以往可能蓋住上一題的最後幾行，例如選項 D。現在接受草稿之前，這些標籤會在草稿上方有自己的位置。 -->
+- **New explanation for several questions names them in 中文.** With the app in 中文, the reason it can't run and its
+  cards now say 「第 3 題」, not "Question 3".
+  <!-- zh: **為多條題目「重寫解釋」時，以中文標示題號。** 程式介面設為中文時，不能執行的原因和結果卡片現在會寫「第 3 題」，而不是 "Question 3"。 -->
+- **More of the ✦ Write chat works on long questions and on several questions.** Ask for a new explanation (a new
+  marking scheme) or better wording for an LQ draft, as for an MC draft. "One more like Q3 (draft)" on an LQ draft
+  writes a new LQ modelled on that draft, on its topic. And when you attach several questions, New explanation is
+  offered beside Reword and Improve wording.
+  <!-- zh: **✦ 擬題對話可以處理更多長題目及多條題目的要求。** 你可以像 MC 草稿一樣，要求為 LQ 草稿重寫解釋（新的評分準則）或改善字眼。對 LQ 草稿說「再出一題似第 3 題（草稿）」，會以該草稿為範本，在同一課題擬寫一條新的 LQ。附加多條題目時，「換個說法」及「改善字眼」旁邊亦會提供「重寫解釋」。 -->
 - **Encrypted cloud: your cloud storage password works again on a computer that was turned off or added.** In
   1.0.0, typing the right password always said "Something went wrong. Nothing was changed. Try again." The
   password never left the computer, so no wrong try was counted and your cloud copy was not touched. It now

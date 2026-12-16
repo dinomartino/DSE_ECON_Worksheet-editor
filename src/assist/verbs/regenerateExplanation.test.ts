@@ -5,6 +5,7 @@ import { menuGroups } from '@/components/ai/aiMenuModel';
 import { bi, plain } from '@/model/text';
 import type { McqQuestion } from '@/model/types';
 import { NOTES_SETTINGS } from '@/settings/grounding';
+import { LANGUAGE_SETTINGS } from '@/settings/language';
 import { appSettings } from '@/settings/store';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { scriptedClient } from '@/translate/testKit';
@@ -298,5 +299,26 @@ describe('write.explanation on several questions (k-0907: one request, one revie
     const failed = items.filter((i) => i.tone === 'failed');
     expect(failed.map((i) => [i.where, i.questionId, i.action])).toEqual([['Question 3', 'Q3', undefined]]);
     expect(failed[0].notes.length).toBeGreaterThan(0);
+  });
+
+  it('中文 interface: the greyed reason and the cards name the question 「第 3 題」, never "Question 3" (k-0901)', async () => {
+    appSettings.write(LANGUAGE_SETTINGS, { ui: 'zh-HK' });
+    try {
+      const client = scriptedClient([(req) => cannedReply(req, (item) => (item.key === 'a2' ? { ...item, rationales: [] } : item))]);
+      registerVerb(makeRegenerateExplanationVerb(async () => ({ ok: true, deps: { client, preset: { ...presetFor('gemini'), concurrency: 1 }, model: 'fake', glossary: null } })));
+      await useAiRun.getState().startVerb('write.explanation', undefined, both);
+      const phase = useAiRun.getState().phase;
+      if (phase.kind !== 'review' || phase.outcome.kind !== 'findings') throw new Error(JSON.stringify(phase));
+      const wheres = phase.outcome.items.map((i) => i.where);
+      expect(wheres).toContain('第 2 題 · 解釋');
+      expect(wheres).toContain('第 3 題');
+      expect(wheres.join(' ')).not.toContain('Question');
+      resetAiRunForTest();
+      loadTwo((q) => ({ ...q, answerIndex: -1 }));
+      const reason = verbById('write.explanation')!.available(ctx(both))?.disabledReason ?? '';
+      expect(reason.startsWith('第 3 題：')).toBe(true);
+    } finally {
+      appSettings.reset(LANGUAGE_SETTINGS);
+    }
   });
 });
