@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
  * runs (`ref-scope-verify.mjs`, k-0768; `ref-picker-phone-verify.mjs`, k-0771): every MCQ
  * topic of `src/model/mcqTopics.ts` with three questions each (and one long question each,
  * k-0849), and four saved papers: two scoped to elasticity, government intervention and fiscal
- * policy, one of them (`rs-mixed`) mixing MC and a long question.
+ * policy, one of them (`rs-mixed`) mixing MC and a long question. Bank keys vary by `bankKey`
+ * (k-0929, `ref-answer-verify.mjs`).
  */
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -24,18 +25,20 @@ export const TOPICS = [...source.matchAll(/\{ key: '([^']+)', en: '([^']*)', zh:
 }));
 const runs = (text) => (text ? [{ text }] : []);
 const bi = (en, zh) => ({ en: runs(en), zh: runs(zh) });
-const question = (topic, n, tag) => ({
+// Keys vary (k-0929): the third question of every third topic has none, so a card can show no answer badge.
+const question = (topic, n, tag, answerIndex) => ({
   id: `pp-${topic.id}-${n}`,
   type: 'mcq',
   blocks: [{ kind: 'paragraph', id: `pp-${topic.id}-${n}-b`, text: bi(`${topic.title.en}: which of the following is correct? (${n})`, `${topic.title.zh}：以下哪項正確？（${n}）`) }],
   marks: 1,
   options: ['A', 'B', 'C', 'D'].map((l, i) => ({ id: `pp-${topic.id}-${n}-o${i}`, text: bi(`Statement ${l}`, `陳述 ${l}`) })),
-  answerIndex: 0,
+  answerIndex,
   tags: [...topic.syllabus.filter((c) => c.includes('.')), tag],
   lineage: { rootId: `pp:${tag}` },
 });
+export const bankKey = (i, n) => (n === 3 && i % 3 === 0 ? -1 : (i + n) % 4);
 const topicDoc = (topic, i) => {
-  const questions = [1, 2, 3].map((n) => question(topic, n, `DSE${2012 + ((i + n) % 13)}/P1/Q${(i % 40) + n}`));
+  const questions = [1, 2, 3].map((n) => question(topic, n, `DSE${2012 + ((i + n) % 13)}/P1/Q${(i % 40) + n}`, bankKey(i, n)));
   return { v: 3, id: `pp-bank-${topic.id}`, kind: 'bank', name: topic.title.en, title: bi(topic.title.en, topic.title.zh), questions, layout: [], flow: questions.map((q) => ({ type: 'question', id: q.id })), createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
 };
 const DOCS = new Map(TOPICS.map((t, i) => [t.id, topicDoc(t, i)]));

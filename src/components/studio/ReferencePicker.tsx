@@ -21,6 +21,7 @@ import { MyQuestionsPane, type MineChoice, type MineLongReference } from './MyQu
 import { longReferenceOf, type RefKind } from './longReference';
 import { ThisPaperPane } from './ThisPaperPane';
 import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
+import { answerLetter } from './ReferenceSheet';
 import { pickerScope } from './pickerScope';
 import { keyPointOfTags } from './studioView';
 
@@ -404,6 +405,8 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                     const made = long ? builtLong.get(entry.key) : built.get(entry.key);
                     if (!doc || !made) return null;
                     const figure = 'source' in made && made.source.hasFigure;
+                    // The bank's key, top right (k-0929, u-ggpx); an MC with none, and every LQ, shows nothing.
+                    const answer = 'source' in made ? answerLetter(made.source) : undefined;
                     const key = entry.key;
                     const on = selected === key;
                     const label = labelOf(item);
@@ -412,7 +415,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                         key={key}
                         type="button"
                         aria-pressed={on}
-                        aria-label={m.cardLabel(label)}
+                        aria-label={answer ? m.cardLabelAnswer(label, answer) : m.cardLabel(label)}
                         data-reference-card={entry.tag}
                         data-figure={figure ? '' : undefined}
                         onClick={() => setSelected(key)}
@@ -428,6 +431,11 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                           {figure && (
                             <span title={m.diagramTitle} className="shrink-0 rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted" data-reference-figure>
                               {m.diagram}
+                            </span>
+                          )}
+                          {answer && (
+                            <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink" data-reference-answer>
+                              {m.answer(answer)}
                             </span>
                           )}
                         </span>

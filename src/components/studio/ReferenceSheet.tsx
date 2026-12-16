@@ -12,6 +12,12 @@ import type { MissingReason } from './referenceItem';
 const FRAME = createWorksheet();
 const LETTERS = 'ABCD';
 
+/** The key as the letter it prints under ("B"), or undefined when the question has none (k-0533, k-0929). */
+export function answerLetter(reference: Pick<SourceQuestion, 'answerIndex'>): string | undefined {
+  const i = reference.answerIndex;
+  return Number.isInteger(i) && i >= 0 && i < 26 ? String.fromCharCode(65 + i) : undefined;
+}
+
 type M = ReturnType<typeof useMessages<typeof REFERENCE_PICKER_MESSAGES>>;
 
 /** Why a reference shows as words only, in the teacher's words (k-0547). */
@@ -47,7 +53,7 @@ export function ReferenceSheet({
   language: LanguageMode;
 }) {
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
-  const key = reference.answerIndex >= 0 ? LETTERS[reference.answerIndex] : undefined;
+  const key = answerLetter(reference);
   const explanation = textOf(reference.explanation, language);
   return (
     <article className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm" data-reference-sheet={reference.id}>

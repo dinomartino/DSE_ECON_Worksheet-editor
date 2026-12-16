@@ -9,6 +9,7 @@ import type { Question } from '@/model/types';
 import { parseTopic, type TopicEntry } from '@/pastpapers/pack';
 import { keepEntries, referenceOf, ReferencePicker } from './ReferencePicker';
 import { ThisPaperPane } from './ThisPaperPane';
+import { REFERENCE_PICKER_MESSAGES } from './picker.messages';
 
 const ENTRY: TopicEntry = { id: 'demand', title: { en: 'Demand', zh: '需求' }, order: 1, file: 'topics/demand.json' };
 
@@ -92,6 +93,28 @@ describe('ReferencePicker', () => {
     expect(out).toContain('我的題目');
     expect(out).toContain('只顯示有圖表的題目');
     expect(out).toContain('用作參考');
+  });
+
+  it('each MC card shows its key top right, in the card label too; a question with no key shows no badge (k-0929, u-ggpx)', () => {
+    const out = html();
+    expect(out.match(/data-reference-answer/g)).toHaveLength(2);
+    expect(out).toContain(REFERENCE_PICKER_MESSAGES.answer.en('B'));
+    expect(out).toContain(`aria-label="${REFERENCE_PICKER_MESSAGES.cardLabelAnswer.en('Source DSE2019/P1/Q15', 'B')}"`);
+    // The badge is the title row's last chip: after the diagram pill, before the sheet.
+    const figuredCard = out.slice(out.indexOf('data-reference-card="DSE2020/P1/Q3"'));
+    expect(figuredCard.indexOf('data-reference-figure')).toBeLessThan(figuredCard.indexOf('data-reference-answer'));
+    expect(figuredCard.indexOf('data-reference-answer')).toBeLessThan(figuredCard.indexOf('data-sheet'));
+    expect(html(true, 'zh-HK')).toContain(REFERENCE_PICKER_MESSAGES.answer.zh('B'));
+    const keyed = fake.items;
+    fake.items = items.map((item, i) => (i === 0 ? { ...item, question: { ...item.question, answerIndex: -1 } } : item));
+    try {
+      const unkeyed = html();
+      expect(unkeyed.match(/data-reference-answer/g)).toHaveLength(1);
+      const plainCard = unkeyed.slice(unkeyed.indexOf('data-reference-card="DSE2019/P1/Q15"'), unkeyed.indexOf('data-reference-card="DSE2020/P1/Q3"'));
+      expect(plainCard).not.toContain('data-reference-answer');
+    } finally {
+      fake.items = keyed;
+    }
   });
 
   it('referenceOf gives the studio source and key point as Write like this does', () => {

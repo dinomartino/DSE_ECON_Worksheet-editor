@@ -34,6 +34,8 @@ export const REFERENCE_PICKER_MESSAGES = defineMessages({
   diagram: { en: '▣ diagram', zh: '▣ 圖' },
   diagramTitle: { en: 'This question has a diagram, table or picture.', zh: '這條題目附有圖、表或圖片。' },
   cardLabel: { en: (label: string) => `Question ${label}`, zh: (label: string) => `題目 ${label}` },
+  /** A past-paper card with its key shown (k-0929): the badge is inside a labelled button, so the label says it too. */
+  cardLabelAnswer: { en: (label: string, letter: string) => `Question ${label}, answer ${letter}`, zh: (label: string, letter: string) => `題目 ${label}，答案 ${letter}` },
   onlyDiagram: { en: 'Only questions with a diagram or table', zh: '只顯示有圖表的題目' },
   selected: { en: (label: string) => `Selected: ${label}`, zh: (label: string) => `已選：${label}` },
   noneSelected: { en: 'Click a question to select it.', zh: '按一下題目即可選取。' },

@@ -12,6 +12,13 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
+### Added
+- **Past paper cards in "Pick a question to write like" show the answer.** Each MC card from the past paper bank
+  now has a small "Answer D" in its top right corner, so you can see the correct answer before you pick it. A
+  question with no answer in the bank shows none. Your own questions and this paper's already show it when you
+  click one.
+  <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
+
 ### Fixed
 - **✦ Write chat: after Go, the message box is empty again.** A reference you added (for example HKDSE 2018 Paper 1
   Q18, or one of your own questions) used to stay in the box after Go, so it went into your next request too. It now
