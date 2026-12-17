@@ -63,11 +63,11 @@ a version heading is edited afterwards.
   more while it worked out how many chats would fit. It now takes a fraction of that time, and keeps the same chats.
   <!-- zh: **電腦儲存空間將滿時，儲存對話不再令視窗停頓。** 以往當瀏覽器儲存空間將滿，而圖片又未能分開保存時，儲存「✦ 擬題」分頁的對話可能令 Econ Studio 停頓一秒或更久，因為它要計算可以保留多少個對話。現在所需時間大幅縮短，保留的對話亦完全相同。 -->
 - **✦ Write: a topic quiz is no longer told to add other topics.** On a paper where nearly every question is on
-  one or two topics (say, a quiz on topic B), the Write panel no longer suggests a question on a topic the quiz
+  one to three topics (say, a quiz on topic B), the Write panel no longer suggests a question on a topic the quiz
   is not about. It suggests a part of the quiz's own topic that no question covers yet, such as "B · Types/stages
   of production", or one more question on that topic. A paper that spans the syllabus still gets the first
   topic it has no question on.
-  <!-- zh: **✦ 擬題：課題測驗不會再被建議加入其他課題。** 如果試卷差不多全部題目都屬於一至兩個課題（例如 B 課題的小測），擬題面板不會再建議你為測驗以外的課題擬題，而會建議該課題中還沒有題目的部分，例如「B · 生產的種類／階段」，或再為該課題加一題。涵蓋整個課程的試卷，仍會建議第一個還沒有題目的課題。 -->
+  <!-- zh: **✦ 擬題：課題測驗不會再被建議加入其他課題。** 如果試卷差不多全部題目都屬於一至三個課題（例如 B 課題的小測），擬題面板不會再建議你為測驗以外的課題擬題，而會建議該課題中還沒有題目的部分，例如「B · 生產的種類／階段」，或再為該課題加一題。涵蓋整個課程的試卷，仍會建議第一個還沒有題目的課題。 -->
 
 ## 1.0.0 — 2026-12-15
 

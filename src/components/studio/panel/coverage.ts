@@ -8,7 +8,7 @@ import { SYLLABUS, type SyllabusKeyPoint, type SyllabusTopic } from '@/syllabus'
  *
  * Two kinds of paper (k-0920, u-w6pn). A **spread** paper (a mock, a mixed test) should span
  * the syllabus, so it is offered its first compulsory topic with no question. A **topic quiz**
- * (nearly every tagged question in one or two topics) is never offered an unrelated topic:
+ * (nearly every tagged question in one to three topics) is never offered an unrelated topic:
  * it is offered a key point of its own topic it does not cover yet, else one more question
  * on it, else nothing. Nothing is offered until enough of the paper is tagged to say.
  */
@@ -32,7 +32,7 @@ export interface PaperCoverage {
   total: number;
   /** A spread paper's first compulsory topic with no question (the `topic` suggestion's). */
   gap?: SyllabusTopic;
-  /** A topic quiz's one or two topics, most questions first; absent on a spread paper. */
+  /** A topic quiz's one to three topics, most questions first; absent on a spread paper. */
   focus?: SyllabusTopic[];
   /** What the opener offers to write, when the paper is tagged enough to say. */
   suggestion?: Suggestion;
@@ -42,14 +42,14 @@ export interface PaperCoverage {
 export const MIN_TAGGED = 3;
 
 /**
- * A paper is a topic quiz when its one or two biggest topics wholly hold at least this share
+ * A paper is a topic quiz when its one, two or three biggest topics wholly hold at least this share
  * of its tagged questions (a question tagged B and C is inside {B, C}, not inside {B}). 80 %
  * lets one stray question in five (a recap question, a slip of the tagger) leave a quiz a
  * quiz, while a real Paper 1 — 45 questions over all ten compulsory topics, the biggest two
  * near a third — is nowhere near it. At the 3-question floor it means all three.
  */
 export const FOCUS_SHARE = 0.8;
-export const FOCUS_MAX_TOPICS = 2;
+export const FOCUS_MAX_TOPICS = 3;
 
 const topicsOf = (question: Question): Set<string> =>
   new Set(derivedTags(question).flatMap((tag) => (/^[A-Z](?:\.|$)/.test(tag) ? [tag.split('.')[0]] : [])));
@@ -82,10 +82,12 @@ export function paperCoverage(worksheet: Pick<Worksheet, 'questions'>): PaperCov
   return { ...base, focus, ...(suggestion ? { suggestion } : {}) };
 }
 
-/** The one or two biggest topics (ties in syllabus order) when they hold the focus share. */
+/** The one to three biggest topics (ties in syllabus order) when they hold the focus share. */
 function focusOf(topics: TopicCount[], tagSets: Array<{ topics: Set<string> }>, tagged: number): SyllabusTopic[] | undefined {
   const ranked = topics.filter((t) => t.count > 0).sort((a, b) => b.count - a.count);
   for (let size = 1; size <= FOCUS_MAX_TOPICS && size <= ranked.length; size += 1) {
+    // A third topic needs two questions: one lone question is a stray, not a topic (B2/A1/C1/D1 is spread).
+    if (size === FOCUS_MAX_TOPICS && size > 2 && ranked[size - 1].count < 2) break;
     const set = ranked.slice(0, size).map((t) => t.topic);
     const codes = new Set(set.map((t) => t.code));
     // Wholly inside: a question that also reaches another topic shows the paper reaching it too.
@@ -99,7 +101,7 @@ function focusOf(topics: TopicCount[], tagSets: Array<{ topics: Set<string> }>, 
  * A topic quiz's next question: in its biggest topic first, the first key point no question
  * carries — offered only once at least MIN_TAGGED of that topic's questions carry a key
  * point of it (a question tagged just "B" may well be on the missing one). Else one more on
- * the topic (a two-topic quiz: the one with fewer questions; level, nothing to offer).
+ * the topic (a multi-topic quiz: the one topic with the fewest questions; if the fewest is shared, nothing to offer).
  */
 function quizSuggestion(focus: SyllabusTopic[], topics: TopicCount[], tagSets: Array<{ keyPoints: Set<string> }>): Suggestion | undefined {
   for (const topic of focus) {
@@ -109,7 +111,9 @@ function quizSuggestion(focus: SyllabusTopic[], topics: TopicCount[], tagSets: A
     if (keyPoint) return { kind: 'keyPoint', topic, keyPoint };
   }
   if (focus.length === 1) return { kind: 'more', topic: focus[0] };
-  // Ranked most first, so the second never has more.
-  const [a, b] = focus.map((topic) => topics.find((t) => t.topic.code === topic.code)?.count ?? 0);
-  return a === b ? undefined : { kind: 'more', topic: focus[1] };
+  // The quiz topic with the fewest questions; a shared fewest (2/2, 2/2/2, 3/1/1) is level: nothing.
+  const counts = focus.map((topic) => ({ topic, count: topics.find((t) => t.topic.code === topic.code)?.count ?? 0 }));
+  const least = Math.min(...counts.map((c) => c.count));
+  const lowest = counts.filter((c) => c.count === least);
+  return lowest.length === 1 ? { kind: 'more', topic: lowest[0].topic } : undefined;
 }

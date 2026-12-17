@@ -85,6 +85,40 @@ describe('the opener’s offer: spread paper or topic quiz', () => {
     expect(three.suggestion?.topic.code).toBe('A');
   });
 
+  // k-0934 (u-vkg5): a quiz may be up to three topics.
+  it('an F+G+H unit test, two questions each, is a quiz: no offer, never topic A', () => {
+    const c = paper(q('F'), q('F'), q('G'), q('G'), q('H'), q('H'));
+    expect(c.focus?.map((t) => t.code)).toEqual(['F', 'G', 'H']);
+    expect(c.gap).toBeUndefined();
+    // Level fewest (2/2/2) is nothing to offer, as 2/2 is for two topics.
+    expect(c.suggestion).toBeUndefined();
+  });
+
+  it('a three-topic quiz offers the unique smallest topic one more; a shared smallest offers nothing', () => {
+    const c = paper(q('F'), q('F'), q('F'), q('G'), q('G'), q('H'), q('H'), q('H'));
+    expect(c.suggestion).toEqual({ kind: 'more', topic: expect.objectContaining({ code: 'G' }) });
+    const tie = paper(q('F'), q('F'), q('F'), q('G'), q('G'), q('H'), q('H'));
+    expect(tie.suggestion).toBeUndefined();
+  });
+
+  it('a three-topic quiz with a missing part offers it, bigger topic first', () => {
+    const c = paper(q('F.national-income'), q('F.price-level'), q('F.unemployment'), q('G.ad'), q('G.as'), q('H.money'), q('H.banks'));
+    expect(c.focus?.map((t) => t.code)).toEqual(['F', 'G', 'H']);
+    expect(c.suggestion?.kind === 'keyPoint' && c.suggestion.keyPoint.code).toBe('F.hk-trends');
+  });
+
+  it('a third topic of one lone question is a stray, not a quiz topic', () => {
+    // 80 % sits inside {B, A, C} but A and C have one question each: spread.
+    expect(paper(q('B.costs'), q('B.factors'), q('A.scarcity'), q('C.ped'), q('D')).focus).toBeUndefined();
+  });
+
+  it('a Paper 1 over all ten topics is not a quiz and is offered its first empty topic', () => {
+    const codes = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+    const c = paper(...codes.flatMap((code) => [q(code), q(code), q(code), q(code)]));
+    expect(c.focus).toBeUndefined();
+    expect(c.suggestion).toEqual({ kind: 'topic', topic: expect.objectContaining({ code: 'J' }) });
+  });
+
   it('a spread paper keeps today’s hint: the first compulsory topic with none', () => {
     const c = paper(q('A.scarcity'), q('B', 'B.ownership'), q('D', 'A'), q('E.equity'), q('F'), q('free tag'));
     expect(c.focus).toBeUndefined();
