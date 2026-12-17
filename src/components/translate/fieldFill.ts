@@ -62,10 +62,12 @@ export function fillButton(input: {
 export const directionFor = (side: Side): Direction => (side === 'zh' ? 'toZh' : 'toEn');
 const other = (side: Side): Side => (side === 'zh' ? 'en' : 'zh');
 
-/** Write only if the field still holds the same source and an empty target. */
+/** Write only if the field still holds the same source, and an empty target or the one
+ *  sent: English words on the 中文 side are replaced (k-0941), an edit made meanwhile never. */
 export function canApplyFill(latest: BiText, sent: BiText, side: Side): boolean {
   const source = other(side);
-  return sameRuns(latest[source] ?? [], sent[source] ?? []) && isRichTextEmpty(latest[side]);
+  const target = isRichTextEmpty(latest[side]) || sameRuns(latest[side] ?? [], sent[side] ?? []);
+  return sameRuns(latest[source] ?? [], sent[source] ?? []) && target;
 }
 
 

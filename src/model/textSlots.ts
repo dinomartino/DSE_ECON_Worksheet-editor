@@ -7,6 +7,7 @@
  */
 import type { EditTarget } from '@/render/ir';
 import type { MarkScheme } from './markSchemeTypes';
+import { isEnglishOnly, isSymbolOnly } from './symbols';
 import { isRichTextEmpty, normalizeRuns } from './text';
 import type { AnswerGraph, BiText, ContentBlock, DiagramBlock, InlineRun, RichText } from './types';
 
@@ -161,10 +162,20 @@ export function sameRuns(a: RichText, b: RichText): boolean {
   return left.length === right.length && left.every((run, i) => sameRun(run, right[i]));
 }
 
-/** The side a one-sided BiText lacks (trimmed-empty rule); null if both or neither. */
+/**
+ * The side a one-sided BiText lacks (trimmed-empty rule); null if both or neither. A 中文
+ * side that holds only English words beside English worth translating counts as missing
+ * (k-0941: a diagram's box labels kept "Firms" on the 中文 side, printed in English on a
+ * 中文 paper, and Fill skipped them). One CJK character makes it real Chinese, kept.
+ */
 export function missingSide(text: BiText): Side | null {
   const noEn = isRichTextEmpty(text.en);
-  const noZh = isRichTextEmpty(text.zh);
+  const noZh = isRichTextEmpty(text.zh) || englishOnZh(text);
   if (noEn === noZh) return null;
   return noEn ? 'en' : 'zh';
 }
+
+/** The 中文 side holds English words and the English side has words to translate from
+ *  (a symbol-only English side has nothing to give). */
+export const englishOnZh = (text: BiText): boolean =>
+  isEnglishOnly(text.zh) && !isRichTextEmpty(text.en) && !isSymbolOnly(text.en);

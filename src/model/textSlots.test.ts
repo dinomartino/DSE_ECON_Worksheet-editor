@@ -89,3 +89,23 @@ describe('missingSide', () => {
     expect(missingSide(bi(' ', ''))).toBeNull();
   });
 });
+
+describe('missingSide: English words on the 中文 side (k-0941)', () => {
+  it('counts a 中文 side of English words as missing', () => {
+    expect(missingSide(bi('Firms', 'Firms'))).toBe('zh');
+    expect(missingSide(bi('Households', 'Consumers'))).toBe('zh');
+  });
+
+  it('keeps real Chinese, even mixed with English', () => {
+    expect(missingSide(bi('Firms', '廠商'))).toBeNull();
+    expect(missingSide(bi('GDP growth', 'GDP 增長'))).toBeNull();
+  });
+
+  it('keeps symbols on the 中文 side, and needs English words to translate from', () => {
+    expect(missingSide(bi('Supply', 'S₁'))).toBeNull();
+    expect(missingSide(bi('GDP', 'GDP'))).toBeNull();
+    expect(missingSide(bi('S₁', 'Supply'))).toBeNull();
+    // Nothing on the English side: still English that is missing, as before.
+    expect(missingSide(bi('', 'Firms'))).toBe('en');
+  });
+});

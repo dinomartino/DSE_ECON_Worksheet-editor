@@ -51,6 +51,13 @@ describe('canApplyFill', () => {
     expect(canApplyFill(t('Supply rises', ''), sent, 'zh')).toBe(false);
     expect(canApplyFill(t('Supply falls', '供應'), sent, 'zh')).toBe(false);
   });
+
+  it('replaces English words on the 中文 side it was sent with, never an edit made meanwhile (k-0941)', () => {
+    const sent = t('Firms', 'Firms');
+    expect(canApplyFill(sent, sent, 'zh')).toBe(true);
+    expect(canApplyFill(t('Firms', '廠商'), sent, 'zh')).toBe(false);
+    expect(canApplyFill(t('Firm', 'Firms'), sent, 'zh')).toBe(false);
+  });
 });
 
 describe('runFieldFill', () => {

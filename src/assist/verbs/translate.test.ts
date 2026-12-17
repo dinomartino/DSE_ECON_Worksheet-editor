@@ -5,7 +5,7 @@ import { plain } from '@/model/text';
 import { loadGlossary } from '@/glossary/load';
 import { collectTexts, countUntranslated, mapWorksheetTexts } from '@/model/textWalk';
 import type { TextPath } from '@/model/textSlots';
-import type { McqQuestion, OutputMode, RichText, Worksheet } from '@/model/types';
+import type { DiagramBlock, McqQuestion, OutputMode, RichText, Worksheet } from '@/model/types';
 import { writeSecret } from '@/platform/secrets';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -419,4 +419,82 @@ describe('fillSummary', () => {
       'Re-translated 3 English texts, 4 not sent (Out of quota)',
     );
   });
+});
+
+describe('English words on a diagram\'s 中文 side are translated, real Chinese kept (k-0941)', () => {
+  const ZH_EDITION: OutputMode = { language: 'zh', version: 'student' };
+  const both = (en: string, zh: string) => ({ en: [{ text: en }], zh: [{ text: zh }] });
+
+  /** The Topic B quiz's Q1: a flow chart whose AI-made boxes kept their English on the 中文
+   *  side, beside one box the teacher wrote in Chinese, and a symbol arrow label. */
+  function quizWithFlow(): Worksheet {
+    const diagram = {
+      x: {}, y: {}, curves: [], points: [], labels: [], arrows: [],
+      flow: {
+        nodes: [
+          { id: 'h', label: both('Households', 'Households'), col: 0, row: 0 },
+          { id: 'f', label: both('Firms', 'Firms'), col: 1, row: 0 },
+          { id: 'g', label: both('Government', '政府'), col: 2, row: 0 },
+        ],
+        arrows: [{ id: 'x', from: 'h', to: 'f', label: both('X', 'X') }],
+      },
+    } as unknown as DiagramBlock['diagram'];
+    const block: DiagramBlock = { kind: 'diagram', id: 'fig', diagram, widthPx: 400, heightPx: 300, altText: { en: [], zh: [] } };
+    return { ...createWorksheet(), questions: [{ ...createStructuredQuestion(), blocks: [block] }] };
+  }
+  const boxes = () =>
+    collectTexts(store().worksheet)
+      .filter((slot) => slot.path.includes('flow/'))
+      .map((slot) => [plain(slot.text.en), plain(slot.text.zh)]);
+  const translator = () => scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, `譯：${i.text}`]))]);
+  const sent = (client: ReturnType<typeof scriptedClient>) => client.requests.flatMap((req) => payloadOf(req).groups.flatMap((g) => g.items.map((i) => i.text)));
+
+  it('the badge counts them and Fill missing 中文 on the whole paper fills them', async () => {
+    load(quizWithFlow());
+    expect(countUntranslated(store().worksheet, ZH_EDITION)).toBe(2);
+    const client = translator();
+    const verb = translateVerb('zh', false, depsWith(client));
+    expect(verb.available(ctx(ZH_EDITION))?.count).toBe(2);
+    const outcome = await verb.run(ctx(ZH_EDITION), io());
+    expect(outcome).toMatchObject({ kind: 'inserted', summary: expect.stringMatching(/^Filled 2 中文 texts/) });
+    expect(sent(client).sort()).toEqual(['Firms', 'Households']);
+    expect(boxes()).toEqual([
+      ['Households', '譯：Households'],
+      ['Firms', '譯：Firms'],
+      ['Government', '政府'],
+      ['X', 'X'],
+    ]);
+    expect(countUntranslated(store().worksheet, ZH_EDITION)).toBe(0);
+  });
+
+  for (const where of ['question', 'diagram'] as const) {
+    it(`重新翻譯中文… on the ${where} replaces them too; Re-translate English leaves both sides alone`, async () => {
+      const paper = quizWithFlow();
+      load(paper);
+      const q = store().worksheet.questions[0].id;
+      const scope: VerbContext['scope'] = where === 'question' ? { kind: 'questions', ids: [q] } : { kind: 'block', blockId: 'fig', questionId: q };
+      const before = boxes();
+      const english = await translateVerb('en', true, depsWith(translator())).run(ctx(ZH_EDITION, scope), io());
+      // Only the teacher's 政府 has 中文 to translate from; English on the 中文 side is no source.
+      if (english.kind !== 'inserted') throw new Error(english.kind);
+      expect(english.items.map((i) => i.source)).toEqual(['政府']);
+      expect(boxes().filter(([en]) => en !== 'Government')).toEqual(before.filter(([en]) => en !== 'Government'));
+
+      load(paper);
+      const client = translator();
+      const verb = translateVerb('zh', true, depsWith(client));
+      expect(verb.available(ctx(ZH_EDITION, scope))).not.toBeNull();
+      const outcome = await verb.run(ctx(ZH_EDITION, scope), io());
+      if (outcome.kind !== 'inserted') throw new Error(outcome.kind);
+      expect(sent(client).sort()).toEqual(['Firms', 'Government', 'Households']);
+      // Re-translate replaces every worded label from its English, the teacher's 中文 included,
+      // as it always has; the symbol X is never sent.
+      expect(boxes()).toEqual([
+        ['Households', '譯：Households'],
+        ['Firms', '譯：Firms'],
+        ['Government', '譯：Government'],
+        ['X', 'X'],
+      ]);
+    });
+  }
 });

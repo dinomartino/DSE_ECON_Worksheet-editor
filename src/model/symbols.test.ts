@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSymbolOnly } from './symbols';
+import { isEnglishOnly, isSymbolOnly } from './symbols';
 import { rt } from './text';
 import type { RichText } from './types';
 
@@ -48,5 +48,19 @@ describe('isSymbolOnly', () => {
   ];
   it('words, blanks and whitespace are not', () => {
     for (const [label, runs] of words) expect(isSymbolOnly(runs), label).toBe(false);
+  });
+});
+
+describe('isEnglishOnly (k-0941)', () => {
+  it('English words with no CJK are', () => {
+    for (const text of ['Firms', 'Households', 'Primary\nproduction', 'Flow of money', 'e.g. tax']) {
+      expect(isEnglishOnly(rt(text)), text).toBe(true);
+    }
+  });
+
+  it('any Chinese, a symbol, a number or a blank is not', () => {
+    for (const text of ['廠商', 'GDP 增長', 'Firms 廠商', 'S₁', 'MC = MR', 'GDP', '$14 000', '2024', 'X', '  ', '']) {
+      expect(isEnglishOnly(text ? rt(text) : []), text).toBe(false);
+    }
   });
 });

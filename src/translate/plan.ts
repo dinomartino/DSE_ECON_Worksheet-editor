@@ -1,6 +1,6 @@
 import { isSymbolOnly } from '@/model/symbols';
 import { isRichTextEmpty, normalizeRuns, plain } from '@/model/text';
-import { missingSide, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
+import { englishOnZh, missingSide, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
 import { collectTexts, wordedLabel } from '@/model/textWalk';
 import type { OutputMode, Worksheet } from '@/model/types';
 import type {
@@ -75,6 +75,8 @@ const noteOf = (slot: TextSlot) =>
 const roleAllowed = (slot: TextSlot, options: TranslateOptions) =>
   slot.role === 'print' || (slot.role === 'teacher' && options.includeTeacher);
 const both = (slot: TextSlot) => !isRichTextEmpty(slot.text.en) && !isRichTextEmpty(slot.text.zh);
+/** Both sides hold their own language: a 中文 side of English words (k-0941) is no example. */
+const translated = (slot: TextSlot) => both(slot) && !englishOnZh(slot.text);
 
 function emptyCounts(): PlanCounts {
   return {
@@ -104,7 +106,8 @@ export function planFromSlots(
     if (slot.fallsBack && !options.includeDiagramLabels) continue;
     if (scope.kind !== 'paper' && both(slot)) counts.replaceable += 1;
     let target = missingSide(slot.text);
-    let replacing = false;
+    // English words on the 中文 side (k-0941) are replaced, like a Re-translate.
+    let replacing = target !== null && !isRichTextEmpty(slot.text[target]);
     if (!target && options.retranslate && scope.kind !== 'paper' && both(slot)) {
       target = options.retranslate;
       replacing = true;
@@ -189,7 +192,7 @@ function contextByGroup(
   for (const slot of slots) {
     const key = groupKeyOf(slot);
     const pairs = out.get(key);
-    if (!pairs || inJobs.has(slot) || slot.unprinted || !roleAllowed(slot, options) || !both(slot)) continue;
+    if (!pairs || inJobs.has(slot) || slot.unprinted || !roleAllowed(slot, options) || !translated(slot)) continue;
     if (slot.fallsBack && !options.includeDiagramLabels) continue;
     const pair = { en: encodeRuns(slot.text.en).wire, zh: encodeRuns(slot.text.zh).wire };
     if (pair.en === pair.zh) continue;

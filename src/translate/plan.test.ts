@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { plain as plainOf } from '@/model/text';
 import type { SlotGroup, TextSlot } from '@/model/textSlots';
 import { CHUNK_CHARS, defaultTranslateOptions, planFromSlots, slotInScope } from './plan';
 import type { TranslateOptions } from './types';
@@ -55,6 +56,23 @@ describe('planFromSlots', () => {
     expect(plan.copies).toEqual([]);
     expect(plan.jobs.size).toBe(0);
     expect(plan.counts.copied).toBe(0);
+  });
+
+  it('fills a 中文 side of English words, replacing it, and never uses it as context (k-0941)', () => {
+    const diagram = { fallsBack: true, kind: 'flowNode' as const };
+    const english = slot('Firms', 'Firms', diagram);
+    const chinese = slot('Households', '住戶', diagram);
+    const pair = slot('Firms and households', 'Firm and household', { kind: 'part' });
+    const plan = planFromSlots('ws', [english, chinese, pair], paper, options());
+    const jobs = [...plan.jobs.values()];
+    expect(jobs.map((j) => [plainOf(j.source), j.direction, j.replacing])).toEqual([
+      ['Firms', 'toZh', true],
+      ['Firms and households', 'toZh', true],
+    ]);
+    expect(jobs[0].slots[0]).toEqual({ path: english.path, side: 'zh', sourceSnapshot: english.text.en, targetSnapshot: english.text.zh });
+    expect(plan.counts.diagramLabels).toBe(1);
+    // Only real Chinese is an example of the paper's wording.
+    expect(plan.chunks[0].groups[0].context).toEqual([{ en: 'Households', zh: '住戶' }]);
   });
 
   it('filters by scope, role, unprinted and diagram labels', () => {

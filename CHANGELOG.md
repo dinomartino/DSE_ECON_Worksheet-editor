@@ -20,6 +20,13 @@ a version heading is edited afterwards.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
 ### Fixed
+- **English words left in the 中文 box are now translated.** Some diagram labels (for example the boxes of a flow
+  chart the AI drew) had English in their 中文 box, so a 中文 paper printed them in English and "Fill missing
+  中文" skipped them because the box was not empty. Fill missing 中文 and Re-translate 中文 now treat a 中文 box that
+  holds only English words as untranslated, in diagrams and every other two-language box, and the count of
+  texts to translate includes them. A box with any Chinese in it is never changed by Fill, and symbols such as
+  "S₁" or "GDP" are left as they are.
+  <!-- zh: **留在中文欄的英文字詞現在會被翻譯。** 部分圖表標籤（例如 AI 繪畫的流程圖方框）的中文欄內是英文，所以中文試卷會印出英文，而「補上缺少的中文」因該欄不是空白而略過它們。現在「補上缺少的中文」和「重新翻譯中文」會把只有英文字詞的中文欄當作未翻譯，圖表和其他所有中英雙語欄位都一樣，待翻譯的數目亦會計算它們。只要欄內有任何中文，「補上缺少的中文」都不會改動；「S₁」、「GDP」等符號亦會保持不變。 -->
 - **The window no longer slides up after you accept a change from the ✦ Write chat.** After a long chat, clicking a
   question on the page (for example to look at the change you just accepted) could push the whole window up: the
   top bar was half hidden, an empty strip appeared at the bottom, and only quitting the app brought it back. The

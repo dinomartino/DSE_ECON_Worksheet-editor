@@ -67,6 +67,16 @@ export function isSymbolOnly(runs: RichText): boolean {
 }
 
 /**
+ * English words with no CJK at all, not a symbol (k-0941): what a 中文 side holds when English
+ * was pasted or left there ("Firms", "Households"). It prints in English on a 中文 paper, so
+ * translation counts that side as missing. Any CJK character means real Chinese: never this.
+ */
+export function isEnglishOnly(runs: RichText): boolean {
+  const all = runs.map((run) => run.text).join('');
+  return /\p{Script=Latin}/u.test(all) && !CJK.test(all) && !isSymbolOnly(runs);
+}
+
+/**
  * Symbols Chinese writes as the EDB term when they name a shaded area or stand alone as a
  * diagram's own text (DWL → 效率損失, TR → 總收入, as the area presets print). Values are EDB
  * glossary keys; the 中文 comes from the glossary, so a teacher's term choice wins.
