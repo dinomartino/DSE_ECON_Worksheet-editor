@@ -1,7 +1,7 @@
 import type { Level } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
 import { toTraditional } from '@/translate/simplified';
-import { ALL, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
+import { ALL, BARE_PLACE, EASIER, EDIT, EN_ORD, HARDER, LAST, LIKE, NEW, num, PARTS, QUESTION, WITH_DIAGRAM, WITH_TABLE } from '../chat/intent';
 
 /**
  * The reader's rules (k-0876 step 3, DESIGN § 3): what a message asks the ✦ chat to do, read on
@@ -260,9 +260,9 @@ export function countOf(text: string): number | undefined {
 /**
  * Page numbers written out: "Q2", "Q2 and Q5", "questions 4, 5 and 7", "第二題", "#3", "2號",
  * "draft 2" (a draft by the number it shows). An ordinal with a question word ("the second
- * question", "the third draft") comes back negative, placed later. A bare ordinal ("the second
- * one") is never a page number (u-n9ez: "…the second one is paying time rate plus equity" read as
- * Q2): `ordinalsOf` gives it, for the drafts or chips in view only.
+ * question", "the third draft", "第二題") comes back negative, placed later. A bare ordinal ("the
+ * second one", "the first", "第二個") names no question at all, among the page, the drafts or the
+ * chips (u-n9ez: "…the second one is paying time rate plus equity" read as Q2; u-ay7u: never).
  */
 export function pageNumbers(text: string): number[] {
   const out: number[] = [];
@@ -276,30 +276,27 @@ export function pageNumbers(text: string): number[] {
     if (nos.length === 2 && /\bto\b|-|–/.test(m[1]) && nos[1] > nos[0] && nos[1] - nos[0] <= 20) for (let n = nos[0]; n <= nos[1]; n += 1) add(n);
     else for (const n of nos) add(n);
   }
-  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|份|個|道|號)/g)) add(num(m[1]));
+  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|道|號)/g)) add(num(m[1]));
   // "第一同第三題", "第一、二題": the numbers before the one 題.
   for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:同|和|及|與|、|,|，)\s*(?:第\s*)?([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|道)/g)) {
     add(num(m[1]));
     add(num(m[2]));
   }
   for (const m of text.matchAll(/(\d+)\s*(?:號)(?:題)?/g)) add(Number(m[1]));
-  for (const o of ordinalsOf(text)) if (!o.bare) add(-o.n);
+  for (const n of ordinalsOf(text)) add(-n);
   return out;
 }
 
 /**
- * Ordinals in the words: "the second question" / "the third draft" (`bare` false: a question by
- * its place), or "the second one" / "the first" (`bare`: only a place among the drafts or chips
- * in view, never a question of the page). "First of all", "the first time" are none.
+ * Ordinals that name a question: with a question word only ("the second question", "the third
+ * draft", "2nd MC"). A bare one ("the second one", "the first", "second") is never a question
+ * (u-n9ez, u-ay7u): the words around it decide, or the AI reads them.
  */
-export function ordinalsOf(text: string): Array<{ n: number; bare: boolean }> {
-  const out: Array<{ n: number; bare: boolean }> = [];
-  for (const m of text.matchAll(/\b(the\s+)?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)(\s+(?:questions?|q|drafts?|mcq?s?|lqs?|long questions?)\b|\s+ones?\b)?/gi)) {
-    const noun = m[3] !== undefined && !/^\s+ones?$/i.test(m[3]);
-    // A bare one needs "the" ("the second one", "the first"), and is no time or step ("the first time", "first of all").
-    if (!noun && (!m[1] || /^\s*(?:time|step|place|thing|of)\b/i.test(text.slice(m.index + m[0].length)))) continue;
-    const n = EN_ORD[m[2].toLowerCase()];
-    if (n && !out.some((o) => o.n === n && o.bare === !noun)) out.push({ n, bare: !noun });
+export function ordinalsOf(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/\b(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\s+(?:questions?|q|drafts?|mcq?s?|lqs?|long questions?)\b/gi)) {
+    const n = EN_ORD[m[1].toLowerCase()];
+    if (n && !out.includes(n)) out.push(n);
   }
   return out;
 }
@@ -348,8 +345,9 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const verb = level || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
   // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
   // named in words: topic words name parts too ("price elasticity of supply" → numbers).
-  const bareInView = (drafts.length > 0 || attached.length > 1) && ordinalsOf(text).some((o) => o.bare);
-  const nosEarly = pageNumbers(text).length > 0 || bareInView || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
+  // A bare place word (`BARE_PLACE`, "the second one"): one of the drafts or chips in view, never which (u-ay7u).
+  const placeInView = (drafts.length > 0 || attached.length > 1) && BARE_PLACE.test(text);
+  const nosEarly = pageNumbers(text).length > 0 || placeInView || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
   const edits = verb || (parts.length > 0 && nosEarly);
   const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
@@ -398,11 +396,10 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const numbered = nos.filter((n) => n > 0);
   // A request for new questions uses ordinals for its own content ("comparing time rate only with
   // the second one, time rate plus equity", u-9cx5 / u-n9ez, 18 Dec: read as Q2): there an ordinal
-  // names a question only as the model, "like the second one". A bare ordinal ("the second one")
-  // is a place among the drafts or chips in view, never among the page's questions.
+  // names a question only as the model, "like the second question". A bare ordinal ("the second one")
+  // names none (`ordinalsOf`).
   const ordinalsOk = !EXPLICIT_NEW.test(text) || ORDINAL_LIKE.test(text);
-  const bareAmong = drafts.length ? drafts : attached.length > 1 ? attached : [];
-  const ordinals = ordinalsOk ? [...nos.filter((n) => n < 0).map((n) => -n), ...(bareAmong.length ? ordinalsOf(text).filter((o) => o.bare).map((o) => o.n) : [])] : [];
+  const ordinals = ordinalsOk ? nos.filter((n) => n < 0).map((n) => -n) : [];
   if (numbered.length) {
     missing = numbered.some((n) => !onPage.includes(n));
     targets = numbered.filter((n) => onPage.includes(n)).sort((a, b) => a - b);
@@ -440,6 +437,9 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     const among = drafts.length ? drafts : onPage;
     targets = among.slice(-1);
     named = targets.length ? 'words' : 'none';
+  } else if (placeInView) {
+    // "The second one" among drafts or chips: one of them, never which (u-ay7u): asked, or read.
+    maybe = attached.length > 1 ? attached : drafts;
   } else {
     // "it", "this one" (`THIS`), or nothing named: what is attached, else the chat's focus.
     if (attached.length) {
@@ -503,6 +503,10 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     // A change named on a question ("add a new option to Q3"): not new questions. The type the
     // words say only: on Paper 1 every new question is MC, which says nothing here (k-0964).
     if (edits && named === 'words' && targets.length && !count && !saysKind) return reading(plan(one ? 'change' : 'rewrite', targets), [plan('new', [])], false);
+    // "The second one is too wordy" (drafts in view): about one of them, never a new question; which is asked or read (u-ay7u).
+    if (placeInView && !EXPLICIT_NEW.test(text) && !LIKE.test(text) && !count) return reading(undefined, [...maybe.map((n) => plan('change', [n])), plan('new', [])], false);
+    // "Two more like the first one": like which is not said (u-ay7u), so never sure.
+    if (placeInView && LIKE.test(text)) return reading(plan('new', []), maybe.map((n) => plan('new', [], { like: n })), false);
     const said = count !== undefined || (qkind !== undefined && !ctx.paper1 && !ctx.lqHint) || /\bnew\b|新題|新嘅題|新的題/i.test(text) || TOPIC.test(text);
     return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], said && !missing);
   }
@@ -527,5 +531,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   if (targets.length === 1 && !missing) return reading(undefined, readingsOf(targets[0]), false);
   if (targets.length > 1 && !missing) return reading(undefined, [plan('rewrite', targets), plan('answer', targets), ...targets.map((n) => plan('change', [n]))].slice(0, MAX_CHOICES), false);
   if (numbered.length && missing) return reading(undefined, candidates.map((n) => plan('change', [n])), false);
+  // "The second one is too wordy": one of the drafts or chips in view, never which, never new (u-ay7u).
+  if (placeInView) return reading(undefined, candidates.map((n) => plan('change', [n])), false);
   return reading(plan('new', []), candidates.length === 1 ? readingsOf(candidates[0]) : [], false);
 }

@@ -291,17 +291,31 @@ describe('a request for a new question is never a question number (u-9cx5, u-n9e
         }
   });
 
-  it('a bare ordinal is no question number; one with a question word is (second question, 第二題)', () => {
-    expect(ordinalsOf('comparing time rate only with the second one is paying time rate plus equity')).toEqual([{ n: 2, bare: true }]);
-    expect(ordinalsOf('the second question')).toEqual([{ n: 2, bare: false }]);
+  it('a bare ordinal never names a question, among the page, the drafts or the chips (u-n9ez, u-ay7u); one with a question word does', () => {
+    expect(ordinalsOf('comparing time rate only with the second one is paying time rate plus equity')).toEqual([]);
+    expect(ordinalsOf('the second question, the third draft')).toEqual([2, 3]);
     expect(ordinalsOf('first of all, the first time')).toEqual([]);
-    // With nothing in view to count among, "the second one" names nothing: the AI reads it.
-    const bare = reader.rules(contextOf('make the second one harder', PAPER));
-    expect(bare.sure).toBe(false);
+    const sureOn = (text: string, ctx: ReadContext) => {
+      const r = reader.rules(ctx);
+      return [...(r.sure && r.plan ? [r.plan] : [])].some((p) => targetsIn(p).length > 0) ? text : '';
+    };
+    // On the page, among drafts just written, among several chips: never sure of a target.
+    for (const [text, ctx] of [
+      ['make the second one harder', contextOf('make the second one harder', PAPER)],
+      ['the second one is too wordy', contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })],
+      ['polish the English of the second one', contextOf('polish the English of the second one', WITH_DRAFTS, { focus: [6, 7, 8] })],
+      ['make the first one harder', contextOf('make the first one harder', PAPER, { attached: [2, 5] })],
+      ['第二個太長', contextOf('第二個太長', WITH_DRAFTS, { focus: [6, 7, 8] })],
+    ] as const) expect(sureOn(text, ctx), text).toBe('');
+    // …and an edit stays an edit: which one is asked (or read), never a new question.
+    const wordy = reader.rules(contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] }));
+    expect(wordy.plan?.kind).not.toBe('new');
+    expect(wordy.others.map((p) => targetsIn(p).map((t) => t.number).join())).toEqual(['6', '7', '8']);
+    expect(reader.rules(contextOf('give me two more like the first one', WITH_DRAFTS, { focus: [6, 7, 8] })).sure).toBe(false);
+    // With a question word it names one.
     expect(reader.rules(contextOf('make the second question harder', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
     expect(reader.rules(contextOf('把第二題改難一點', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
-    // Among drafts just written it still counts ("the second one is too wordy", row d-06).
-    expect(reader.rules(contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).others.concat(reader.rules(contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).plan ?? []).some((p) => 'target' in p && p.target.number === '7')).toBe(true);
+    expect(reader.rules(contextOf('the second draft is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).others.concat(reader.rules(contextOf('the second draft is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).plan ?? []).some((p) => 'target' in p && p.target.number === '7')).toBe(true);
   });
 
   it('an explicit request for new questions wins: no number guess, no draft into the empty question in view, a model only when named', () => {

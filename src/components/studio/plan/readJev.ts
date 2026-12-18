@@ -1,7 +1,7 @@
 import type { DecideAnswer, DecideQuestion, DecideRequest, DecideResult } from '@/ai/types';
 import { TURN_PARTS, type TurnPart } from '@/questionStudio/understand';
 import { ANOTHER_MIN, DRAFT_MAYBE, DRAFT_YES, FLAG_MIN, HOW_MIN, INTENT_MIN, PART_MIN } from '@/questionStudio/jevRead';
-import { MAX_CHOICES, ordinalsOf, pageNumbers, type Item, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
+import { MAX_CHOICES, pageNumbers, type Item, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
 
 /**
  * The read on Jev (k-0876 step 3; k-0567's pre-router widened): when the rules aren't sure, on
@@ -108,12 +108,10 @@ export function candidatesOf(text: string, ctx: NumContext): number[] {
   const add = (n: number | undefined) => n !== undefined && on.has(n) && !out.includes(n) && out.push(n);
   const named = pageNumbers(text);
   for (const n of named) if (n > 0) add(n);
-  // "The third one": among the drafts, else the chips, else the page (the rules' order).
+  // "The third question": among the drafts, else the chips, else the page (the rules' order). A bare "the third one" is none (u-ay7u).
   const drafts = ctx.items.filter((i) => i.draft).map((i) => i.no);
   const among = drafts.length ? drafts : (ctx.attached ?? []).length > 1 ? [...(ctx.attached ?? [])] : ctx.items.map((i) => i.no);
   for (const n of named) if (n < 0) add(among[-n - 1]);
-  // A bare "the second one": a place among the drafts or chips only, never the page's Q2 (u-n9ez).
-  if (drafts.length || (ctx.attached ?? []).length > 1) for (const o of ordinalsOf(text)) if (o.bare) add(among[o.n - 1]);
   for (const n of ctx.attached ?? []) add(n);
   for (const n of ctx.focus ?? []) add(n);
   add(ctx.hint);

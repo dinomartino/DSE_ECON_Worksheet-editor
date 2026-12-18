@@ -33,6 +33,8 @@ export interface TurnIntent {
 export interface LocalRead extends TurnIntent {
   /** Clear enough to act on with no reading request. */
   sure: boolean;
+  /** About one of the drafts in view, though not which ("the second one", u-ay7u): never turned into new drafts. */
+  about?: true;
 }
 
 const LETTERS = 'ABCD';
@@ -124,16 +126,23 @@ export const PARTS: Array<[TurnPart, RegExp]> = [
   ['stem', /\b(stem|wording|scenario|context)\b|題幹|情境|字眼/i],
 ];
 
+/**
+ * A bare place word ("the second one", "the first"): about one of the drafts in view, never
+ * which (u-n9ez, u-ay7u). It is no number: the words are asked about, or read by the AI.
+ */
+export const BARE_PLACE = /\bthe\s+(?:first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\b(?!\s+(?:time|step|place|thing|of|questions?|q|drafts?|mcq?s?|lqs?|long questions?)\b)|第\s*(?:[0-9]+|十?[一二兩三四五六七八九十])\s*(?:個|份)/i;
+
 /** Draft numbers written out ("draft 2", "drafts 2 and 3", "Q2", "第二題", "#3", "2號"). */
 export function namedNumbers(text: string): number[] {
   const out: number[] = [];
-  // Ordinals ("the second one") are kept as negative places, mapped to page order later.
+  // Ordinals with a question word ("the second draft") are kept as negative places, mapped to page
+  // order later. A bare one ("the second one", "the first", "第二個") names no draft (u-n9ez, u-ay7u).
   const add = (n: number) => Number.isInteger(n) && n !== 0 && !out.includes(n) && out.push(n);
   const list = /(?:drafts?|草稿|questions?|\bq|no\.?|#)\s*(\d+(?:\s*(?:,|and|&|、|同|和|及|與|or|\/)\s*\d+)*)/gi;
   for (const m of text.matchAll(list)) for (const d of m[1].match(/\d+/g) ?? []) add(Number(d));
-  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|份|個|道|號)/g)) add(num(m[1]));
+  for (const m of text.matchAll(/第\s*([0-9]+|十?[一二兩三四五六七八九十])\s*(?:題|條|道|號)/g)) add(num(m[1]));
   for (const m of text.matchAll(/(\d+)\s*(?:號)(?:題)?/g)) add(Number(m[1]));
-  for (const m of text.matchAll(/\b(?:the )?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)(?: one| question| draft| mc|\b)/gi)) add(-EN_ORD[m[1].toLowerCase()]);
+  for (const m of text.matchAll(/\b(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\s+(?:questions?|drafts?|mcq?s?|q)\b/gi)) add(-EN_ORD[m[1].toLowerCase()]);
   return out;
 }
 
@@ -196,6 +205,9 @@ export function readLocally(textIn: string, drafts: readonly DraftBrief[], opts:
     return out('unsure', recent.length ? recent : order, false);
   }
 
+  // "The second one": one of the drafts, never which; asked about (or read by the AI), never new drafts.
+  if (!targets.length && BARE_PLACE.test(text)) return { ...out('unsure', order, false), about: true };
+
   if (targets.length) {
     // A number that is not on the page: ask which.
     if (targets.some((n) => !nos.includes(n))) return out('unsure', order, false);
@@ -226,7 +238,7 @@ export function readLocally(textIn: string, drafts: readonly DraftBrief[], opts:
  */
 export function decide(local: LocalRead, ai: TurnRead | undefined): TurnIntent {
   if (ai) {
-    if (ai.intent === 'new' && local.kind === 'edit' && local.drafts.length > 0) return { ...local, kind: 'unsure' };
+    if (ai.intent === 'new' && ((local.kind === 'edit' && local.drafts.length > 0) || local.about)) return { ...local, kind: 'unsure' };
     return { kind: ai.intent, drafts: ai.drafts, how: ai.how, parts: ai.parts.length ? ai.parts : local.parts, ...(ai.reply ? { reply: ai.reply } : {}) };
   }
   return local;
