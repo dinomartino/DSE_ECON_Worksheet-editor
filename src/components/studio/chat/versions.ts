@@ -1,4 +1,4 @@
-import type { StudioDraft, VersionMade } from '@/questionStudio/types';
+import type { Refinement, StudioDraft, VersionMade } from '@/questionStudio/types';
 import type { ChatDraft } from './chatTypes';
 
 /**
@@ -50,10 +50,14 @@ export const madeOf = (version: StudioDraft, no: number): VersionMade => version
 /** A new AI draft: version 1, written by the AI. */
 export const firstVersion = (draft: StudioDraft, at: string, how: VersionMade['how'] = 'write'): StudioDraft => ({ ...draft, version: 1, made: { by: 'ai', how, at } });
 
-/** The AI's change of the version shown: a new version on top, shown. */
-export function withAiVersion(draft: ChatDraft, made: StudioDraft, how: VersionMade['how'], said: string, at: string): ChatDraft {
+/**
+ * The AI's change of the version shown: a new version on top, shown. `ask` (k-0964 C): what was
+ * asked, kept with the version it changed (`from`) so its review can Undo and Try again.
+ */
+export function withAiVersion(draft: ChatDraft, made: StudioDraft, how: VersionMade['how'], said: string, at: string, ask?: Refinement): ChatDraft {
   const base = numbered(draft);
-  const version: StudioDraft = { ...made, version: nextNumber(base), made: { by: 'ai', how, ...(said ? { said: said.slice(0, SAID_MAX) } : {}), at } };
+  const change = ask ? { from: currentNumber(base), ask } : {};
+  const version: StudioDraft = { ...made, version: nextNumber(base), made: { by: 'ai', how, ...(said ? { said: said.slice(0, SAID_MAX) } : {}), at, ...change } };
   return { ...base, older: [...base.older, base.entry.draft], entry: { ...base.entry, draft: version } };
 }
 
@@ -86,4 +90,30 @@ export function undoEdit(draft: ChatDraft): ChatDraft {
   const from = base.entry.draft.made?.by === 'you' ? base.entry.draft.made.from : undefined;
   const target = from === undefined ? undefined : base.older.find((v) => v.version === from);
   return target ? showing(base, target.id) : base;
+}
+
+/**
+ * The AI change under review (k-0964 C): the version shown, made by an AI change with its ask
+ * kept, not yet reviewed, and the version it changed (`before`) still there. Undefined otherwise.
+ */
+export function changeUnderReview(draft: ChatDraft): { after: StudioDraft; before: StudioDraft; ask: Refinement } | undefined {
+  const after = draft.entry.draft;
+  const made = after.made;
+  if (made?.by !== 'ai' || !made.ask || made.reviewed || made.from === undefined) return undefined;
+  const before = draft.older.find((v) => v.version === made.from);
+  return before ? { after, before, ask: made.ask } : undefined;
+}
+
+/** Keep: the change stays shown, its review closed. */
+export function keepChange(draft: ChatDraft): ChatDraft {
+  const made = draft.entry.draft.made;
+  if (!made || made.by !== 'ai') return draft;
+  return { ...draft, entry: { ...draft.entry, draft: { ...draft.entry.draft, made: { ...made, reviewed: true } } } };
+}
+
+/** Undo: the version the change came from is shown again; the change stays in the list, reviewed. Nothing is deleted. */
+export function undoChange(draft: ChatDraft): ChatDraft {
+  const review = changeUnderReview(draft);
+  if (!review) return draft;
+  return showing(keepChange(draft), review.before.id);
 }

@@ -12,7 +12,7 @@ import { localChatStorage } from './chatStorage';
 import { createChatStore } from './chatStore';
 import type { Chat, ChatDraft } from './chatTypes';
 import { computerPick, type StudioEngine } from './engine';
-import { currentNumber, numbered, versionsOf } from './versions';
+import { changeUnderReview, currentNumber, numbered, versionsOf } from './versions';
 
 /** k-0530 (u-xjpd, u-hyt5): the teacher edits a draft by hand, and every version is kept in a list. */
 
@@ -148,5 +148,58 @@ describe('editing a draft in the studio (k-0530)', () => {
     const old = { id: 'x', no: 1, entry: { draft: v2, request: {} as never }, older: [v1], state: 'open', turnId: 't' } as ChatDraft;
     const fixed = numbered(old);
     expect([fixed.older[0].version, fixed.entry.draft.version]).toEqual([1, 2]);
+  });
+});
+
+describe('an AI change, reviewed on its card (k-0964 C)', () => {
+  const ASK = 'rethink option D: something like the definition, but actually wrong';
+  async function changed() {
+    const s = await written();
+    await s.useChat.getState().runPlanned({ kind: 'change', draftIds: [s.first().id], how: 'change', parts: ['options'], options: [3] }, ASK);
+    return s;
+  }
+
+  it('a change in words keeps what it asked, and the version it changed: the review is open', async () => {
+    const { first, calls } = await changed();
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'change', text: ASK, parts: ['options'], options: [3] });
+    expect(first().entry.draft.made).toMatchObject({ by: 'ai', how: 'change', from: 1, ask: { kind: 'change', text: ASK, parts: ['options'], options: [3] } });
+    expect(changeUnderReview(first())).toMatchObject({ before: { version: 1 }, after: { version: 2 } });
+  });
+
+  it('Harder, Easier and Another have no review (nothing was named to keep)', async () => {
+    const { useChat, first } = await written();
+    await useChat.getState().change(first().id, 'harder');
+    expect(first().entry.draft.version).toBe(2);
+    expect(changeUnderReview(first())).toBeUndefined();
+  });
+
+  it('Keep closes the review; the change stays shown, and stays reviewed after a reload', async () => {
+    const { useChat, first, storage } = await changed();
+    useChat.getState().keepChange(first().id);
+    expect(currentNumber(first())).toBe(2);
+    expect(changeUnderReview(first())).toBeUndefined();
+    expect(localChatStorage(storage).load()[0].drafts[0].entry.draft.made).toMatchObject({ reviewed: true, from: 1 });
+  });
+
+  it('Undo shows the version it changed; the change stays in the list; nothing is asked of the AI', async () => {
+    const { useChat, first, calls } = await changed();
+    const refines = calls.refines.length;
+    useChat.getState().undoChange(first().id);
+    expect(currentNumber(first())).toBe(1);
+    expect(versionsOf(first()).map((v) => v.no)).toEqual([2, 1]);
+    expect(versionsOf(first()).find((v) => v.no === 2)?.version.made).toMatchObject({ reviewed: true });
+    expect(changeUnderReview(first())).toBeUndefined();
+    expect(calls.refines.length).toBe(refines);
+  });
+
+  it('Try again asks the same change again, from the version it changed: a new version on top, the last one kept', async () => {
+    const { useChat, first, calls } = await changed();
+    const v1 = versionsOf(first()).find((v) => v.no === 1)!.version;
+    await useChat.getState().tryChangeAgain(first().id);
+    expect(calls.refines.at(-1)?.refinement).toEqual({ kind: 'change', text: ASK, parts: ['options'], options: [3] });
+    expect(calls.refines.at(-1)?.target.id).toBe(v1.id);
+    expect(first().entry.draft).toMatchObject({ version: 3, made: { from: 1, ask: { text: ASK } } });
+    expect(versionsOf(first()).map((v) => v.no)).toEqual([3, 2, 1]);
+    expect(changeUnderReview(first())).toMatchObject({ before: { version: 1 } });
   });
 });

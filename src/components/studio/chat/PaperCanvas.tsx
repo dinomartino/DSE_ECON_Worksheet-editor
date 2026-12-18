@@ -52,6 +52,7 @@ export function PaperCanvas({
   onShowVersion,
   onEdit,
   onUndoEdit,
+  onReview,
   onShowReference,
   view,
   onView,
@@ -70,6 +71,8 @@ export function PaperCanvas({
   onShowVersion: (d: ChatDraft, versionId: string) => void;
   onEdit: (d: ChatDraft, edit: DraftEdit) => Promise<void> | void;
   onUndoEdit: (d: ChatDraft) => void;
+  /** An AI change's review (k-0964 C). */
+  onReview?: (d: ChatDraft, what: 'keep' | 'undo' | 'again') => void;
   onShowReference: () => void;
   /** Paper or Side by side: held by the studio, which sizes the chat to it. */
   view: View;
@@ -129,6 +132,7 @@ export function PaperCanvas({
         onShowVersion={(id) => onShowVersion(d, id)}
         onEdit={(edit) => onEdit(d, edit)}
         onUndoEdit={() => onUndoEdit(d)}
+        {...(onReview ? { review: { onKeep: () => onReview(d, 'keep'), onUndo: () => onReview(d, 'undo'), onAgain: () => onReview(d, 'again') } } : {})}
       />
     </div>
   );
