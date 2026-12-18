@@ -1,5 +1,5 @@
 {
- "_about": "Jev's answers to the studio pre-router (k-0567, src/questionStudio/jevRead.ts), recorded 2026-11-26 through Mentor dev /ai/decide (feature studio.read) by evals/intentRecord.eval.ts, for every phrasing without a chip that the computer is not sure of. Re-record after changing jevRead.ts's questions.",
+ "_about": "Jev's answers to the studio pre-router (k-0567, src/questionStudio/jevRead.ts), recorded 2026-11-26 through Mentor dev /ai/decide (feature studio.read) by evals/intentRecord.eval.ts, for every phrasing without a chip that the computer is not sure of. Re-record after changing jevRead.ts's questions. Rows en-09, en-18, en-21 asked again 2026-12-18 (k-0964). Rows en-09, en-18, en-21 asked again 2026-12-18 (k-0964).",
  "answers": {
   "en-04": {
    "model": "jev-1.14.0",
@@ -889,6 +889,249 @@
     "part_language": {
      "type": "noul",
      "noul": 0.25
+    }
+   }
+  },
+  "en-09": {
+   "model": "jev-1.14.0",
+   "fallback": false,
+   "answers": {
+    "intent": {
+     "type": "choice",
+     "choice": "edit",
+     "confidence": 1,
+     "probabilities": {
+      "edit": 1,
+      "another": 0,
+      "new": 0,
+      "ask": 0
+     }
+    },
+    "all": {
+     "type": "noul",
+     "noul": 0.02
+    },
+    "missing": {
+     "type": "noul",
+     "noul": 0.02
+    },
+    "harder": {
+     "type": "noul",
+     "noul": 0.04
+    },
+    "easier": {
+     "type": "noul",
+     "noul": 0.03
+    },
+    "d1": {
+     "type": "noul",
+     "noul": 0.99
+    },
+    "d2": {
+     "type": "noul",
+     "noul": 0.01
+    },
+    "d3": {
+     "type": "noul",
+     "noul": 0.01
+    },
+    "part_stem": {
+     "type": "noul",
+     "noul": 0.16
+    },
+    "part_options": {
+     "type": "noul",
+     "noul": 0.9
+    },
+    "part_statements": {
+     "type": "noul",
+     "noul": 0.12
+    },
+    "part_answer": {
+     "type": "noul",
+     "noul": 0.44
+    },
+    "part_explanation": {
+     "type": "noul",
+     "noul": 0.18
+    },
+    "part_diagram": {
+     "type": "noul",
+     "noul": 0.09
+    },
+    "part_table": {
+     "type": "noul",
+     "noul": 0.07
+    },
+    "part_numbers": {
+     "type": "noul",
+     "noul": 0.36
+    },
+    "part_language": {
+     "type": "noul",
+     "noul": 0.09
+    }
+   }
+  },
+  "en-18": {
+   "model": "jev-1.14.0",
+   "fallback": false,
+   "answers": {
+    "intent": {
+     "type": "choice",
+     "choice": "ask",
+     "confidence": 1,
+     "probabilities": {
+      "edit": 0,
+      "another": 0,
+      "new": 0,
+      "ask": 1
+     }
+    },
+    "all": {
+     "type": "noul",
+     "noul": 0.02
+    },
+    "missing": {
+     "type": "noul",
+     "noul": 0.03
+    },
+    "harder": {
+     "type": "noul",
+     "noul": 0.03
+    },
+    "easier": {
+     "type": "noul",
+     "noul": 0.04
+    },
+    "d1": {
+     "type": "noul",
+     "noul": 0.01
+    },
+    "d2": {
+     "type": "noul",
+     "noul": 0.01
+    },
+    "d3": {
+     "type": "noul",
+     "noul": 0.99
+    },
+    "part_stem": {
+     "type": "noul",
+     "noul": 0.13
+    },
+    "part_options": {
+     "type": "noul",
+     "noul": 0.21
+    },
+    "part_statements": {
+     "type": "noul",
+     "noul": 0.26
+    },
+    "part_answer": {
+     "type": "noul",
+     "noul": 0.13
+    },
+    "part_explanation": {
+     "type": "noul",
+     "noul": 0.48
+    },
+    "part_diagram": {
+     "type": "noul",
+     "noul": 0.2
+    },
+    "part_table": {
+     "type": "noul",
+     "noul": 0.09
+    },
+    "part_numbers": {
+     "type": "noul",
+     "noul": 0.14
+    },
+    "part_language": {
+     "type": "noul",
+     "noul": 0.09
+    }
+   }
+  },
+  "en-21": {
+   "model": "jev-1.14.0",
+   "fallback": false,
+   "answers": {
+    "intent": {
+     "type": "choice",
+     "choice": "another",
+     "confidence": 1,
+     "probabilities": {
+      "edit": 0,
+      "another": 1,
+      "new": 0,
+      "ask": 0
+     }
+    },
+    "all": {
+     "type": "noul",
+     "noul": 0.02
+    },
+    "missing": {
+     "type": "noul",
+     "noul": 0.05
+    },
+    "harder": {
+     "type": "noul",
+     "noul": 0.04
+    },
+    "easier": {
+     "type": "noul",
+     "noul": 0.03
+    },
+    "d1": {
+     "type": "noul",
+     "noul": 0.97
+    },
+    "d2": {
+     "type": "noul",
+     "noul": 0.09
+    },
+    "d3": {
+     "type": "noul",
+     "noul": 0.06
+    },
+    "part_stem": {
+     "type": "noul",
+     "noul": 0.38
+    },
+    "part_options": {
+     "type": "noul",
+     "noul": 0.29
+    },
+    "part_statements": {
+     "type": "noul",
+     "noul": 0.22
+    },
+    "part_answer": {
+     "type": "noul",
+     "noul": 0.17
+    },
+    "part_explanation": {
+     "type": "noul",
+     "noul": 0.13
+    },
+    "part_diagram": {
+     "type": "noul",
+     "noul": 0.22
+    },
+    "part_table": {
+     "type": "noul",
+     "noul": 0.15
+    },
+    "part_numbers": {
+     "type": "noul",
+     "noul": 0.34
+    },
+    "part_language": {
+     "type": "noul",
+     "noul": 0.07
     }
    }
   }

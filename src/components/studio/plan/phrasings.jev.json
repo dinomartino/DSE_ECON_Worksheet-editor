@@ -1,5 +1,5 @@
 {
- "_about": "Jev's read (k-0876, plan/readJev.ts), recorded 2026-12-14 through Mentor dev /ai/decide (feature studio.read, jev-1.14.0) by evals/intentPlanRecord.eval.ts, for every phrasing the rules are not sure of. Re-record after changing its questions.",
+ "_about": "Jev's read (k-0876, plan/readJev.ts), recorded 2026-12-14 through Mentor dev /ai/decide (feature studio.read, jev-1.14.0) by evals/intentPlanRecord.eval.ts, for every phrasing the rules are not sure of. Re-record after changing its questions. Rows d-05, s-19 asked again 2026-12-18 (k-0964).",
  "answers": {
   "x-02": {
    "model": "jev-1.14.0",
@@ -1230,6 +1230,172 @@
     "part_language": {
      "type": "noul",
      "noul": 0.1
+    }
+   }
+  },
+  "d-05": {
+   "model": "jev-1.14.0",
+   "fallback": false,
+   "answers": {
+    "intent": {
+     "type": "choice",
+     "choice": "like",
+     "confidence": 0.99,
+     "probabilities": {
+      "new": 0.01,
+      "like": 0.99,
+      "change": 0,
+      "explanation": 0,
+      "answer": 0,
+      "wording": 0
+     }
+    },
+    "all": {
+     "type": "noul",
+     "noul": 0.19
+    },
+    "missing": {
+     "type": "noul",
+     "noul": 0.05
+    },
+    "harder": {
+     "type": "noul",
+     "noul": 0.04
+    },
+    "easier": {
+     "type": "noul",
+     "noul": 0.04
+    },
+    "q6": {
+     "type": "noul",
+     "noul": 0.56
+    },
+    "q7": {
+     "type": "noul",
+     "noul": 0.2
+    },
+    "q8": {
+     "type": "noul",
+     "noul": 0.2
+    },
+    "part_stem": {
+     "type": "noul",
+     "noul": 0.33
+    },
+    "part_options": {
+     "type": "noul",
+     "noul": 0.3
+    },
+    "part_statements": {
+     "type": "noul",
+     "noul": 0.18
+    },
+    "part_answer": {
+     "type": "noul",
+     "noul": 0.17
+    },
+    "part_explanation": {
+     "type": "noul",
+     "noul": 0.18
+    },
+    "part_diagram": {
+     "type": "noul",
+     "noul": 0.2
+    },
+    "part_table": {
+     "type": "noul",
+     "noul": 0.19
+    },
+    "part_numbers": {
+     "type": "noul",
+     "noul": 0.23
+    },
+    "part_language": {
+     "type": "noul",
+     "noul": 0.07
+    }
+   }
+  },
+  "s-19": {
+   "model": "jev-1.14.0",
+   "fallback": false,
+   "answers": {
+    "intent": {
+     "type": "choice",
+     "choice": "wording",
+     "confidence": 0.98,
+     "probabilities": {
+      "new": 0,
+      "like": 0,
+      "change": 0.02,
+      "explanation": 0,
+      "answer": 0,
+      "wording": 0.98
+     }
+    },
+    "all": {
+     "type": "noul",
+     "noul": 0.05
+    },
+    "missing": {
+     "type": "noul",
+     "noul": 0.06
+    },
+    "harder": {
+     "type": "noul",
+     "noul": 0.01
+    },
+    "easier": {
+     "type": "noul",
+     "noul": 0.02
+    },
+    "q6": {
+     "type": "noul",
+     "noul": 0.08
+    },
+    "q7": {
+     "type": "noul",
+     "noul": 0.94
+    },
+    "q8": {
+     "type": "noul",
+     "noul": 0.21
+    },
+    "part_stem": {
+     "type": "noul",
+     "noul": 0.89
+    },
+    "part_options": {
+     "type": "noul",
+     "noul": 0.31
+    },
+    "part_statements": {
+     "type": "noul",
+     "noul": 0.21
+    },
+    "part_answer": {
+     "type": "noul",
+     "noul": 0.07
+    },
+    "part_explanation": {
+     "type": "noul",
+     "noul": 0.17
+    },
+    "part_diagram": {
+     "type": "noul",
+     "noul": 0.07
+    },
+    "part_table": {
+     "type": "noul",
+     "noul": 0.14
+    },
+    "part_numbers": {
+     "type": "noul",
+     "noul": 0.11
+    },
+    "part_language": {
+     "type": "noul",
+     "noul": 0.84
     }
    }
   }

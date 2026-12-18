@@ -76,13 +76,20 @@ describe.skipIf(!process.env.K0876_RECORD)('record the chat reads (k-0876)', () 
     mkdirSync(OUT, { recursive: true });
     writeFileSync(path.join(OUT, `costs-${Date.now()}.json`), JSON.stringify({ needMain, costs }, null, 1));
     const at = new Date().toISOString().slice(0, 10);
-    writeFileSync(
+    // Some rows only (K0876_ONLY): the file keeps its note and says which rows were asked again.
+    const about = (file: string, fresh: string) => {
+      const f = path.join(DIR, file);
+      if (!only || !existsSync(f)) return fresh;
+      const old = (JSON.parse(readFileSync(f, 'utf8')) as { _about?: string })._about ?? fresh;
+      return `${old} Rows ${only.join(', ')} asked again ${at} (k-0964).`;
+    };
+    if (!only || costs.some((c) => c.main !== undefined)) writeFileSync(
       path.join(DIR, 'phrasings.main.json'),
-      `${JSON.stringify({ _about: `The main model's intent-only read (k-0876, plan/readMain.ts), recorded ${at} through Mentor dev (feature studio.pick${model ? `, model ${model}` : ''}) by evals/intentPlanRecord.eval.ts, for the phrasings Jev doesn't route. Re-record after changing the prompt.`, replies }, null, 1)}\n`,
+      `${JSON.stringify({ _about: about('phrasings.main.json', `The main model's intent-only read (k-0876, plan/readMain.ts), recorded ${at} through Mentor dev (feature studio.pick${model ? `, model ${model}` : ''}) by evals/intentPlanRecord.eval.ts, for the phrasings Jev doesn't route. Re-record after changing the prompt.`), replies }, null, 1)}\n`,
     );
     writeFileSync(
       path.join(DIR, 'phrasings.jev.json'),
-      `${JSON.stringify({ _about: `Jev's read (k-0876, plan/readJev.ts), recorded ${at} through Mentor dev /ai/decide (feature studio.read${jevModel ? `, ${jevModel}` : ''}) by evals/intentPlanRecord.eval.ts, for every phrasing the rules are not sure of. Re-record after changing its questions.`, answers: jev }, null, 1)}\n`,
+      `${JSON.stringify({ _about: about('phrasings.jev.json', `Jev's read (k-0876, plan/readJev.ts), recorded ${at} through Mentor dev /ai/decide (feature studio.read${jevModel ? `, ${jevModel}` : ''}) by evals/intentPlanRecord.eval.ts, for every phrasing the rules are not sure of. Re-record after changing its questions.`), answers: jev }, null, 1)}\n`,
     );
   }, 1_800_000);
 });
