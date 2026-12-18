@@ -4,7 +4,7 @@ import { spentClient } from '@/ai/spent';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { useQuestionChat } from '@/components/questionChat/chatStore';
 import { useRewrite } from '@/components/rewrite/rewriteStore';
-import { recipeFor } from '@/generate/recipe';
+import { aiLongAnswerSpace, recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { Side } from '@/i18n/catalogue';
@@ -74,7 +74,7 @@ export async function liveResolve(): Promise<{ ok: true; deps: ReadDeps } | { ok
 /** The page as the teacher sees it: the paper with this chat's drafts in place. */
 function shownPaper(chat: Chat): Worksheet {
   const { worksheet, insertAnchorId } = useWorksheetStore.getState();
-  const answerSpace = recipeFor(worksheet).answerSpace;
+  const answerSpace = aiLongAnswerSpace(worksheet);
   return withGhosts(worksheet, ghostsOf(chat, usePaperChat.getState().run, { answerSpace }), insertAnchorId);
 }
 

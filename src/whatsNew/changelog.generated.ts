@@ -15,6 +15,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **A long question the AI drafts comes with answer lines.** When ✦ Write drafts a long question (or Draft this
+  question writes one), each part now gets dotted answer lines under it, scaled to its marks (1 mark → 4 lines,
+  4 marks → 8, 8 marks → 14), on any worksheet, as a long question copied from the past paper bank does. Before,
+  only a Question-Answer Book got them. Change or remove them as any other answer lines. A Paper 1 still gets none.
+  <!-- zh: **AI 擬寫的長題目會附上答題線。** ✦ Write 擬寫長題目（或「擬寫這條題目」寫出長題目）時，每個分題下面都會有點線答題空間，行數按分數而定（1 分 → 4 行，4 分 → 8 行，8 分 → 14 行），在任何工作紙上都會加上，與從歷屆試題庫複製的長題目一樣。以前只有試題答題簿才會加上。答題線可以像其他答題線一樣修改或刪除。Paper 1 仍然不會加上。 -->
+
 - **Past paper cards in "Pick a question to write like" show the answer.** Each MC card from the past paper bank
   now has a small "Answer D" in its top right corner, so you can see the correct answer before you pick it. A
   question with no answer in the bank shows none. Your own questions and this paper's already show it when you
