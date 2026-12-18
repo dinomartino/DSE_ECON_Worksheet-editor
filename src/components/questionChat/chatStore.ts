@@ -3,7 +3,7 @@ import { aiErrorInfo } from '@/ai/errors';
 import { groundingTally } from '@/ai/grounding';
 import { isAiError, type AiErrorInfo } from '@/ai/types';
 import { PAPER_NAME } from '@/generate/prompt';
-import { recipeFor } from '@/generate/recipe';
+import { aiLongAnswerSpace, recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { draftSize } from '@/lqDraft/size';
@@ -213,7 +213,7 @@ export function chatQuestionNow(questionId: string): ChatQuestion | null {
 /** The paper's kind, for a draft's register and a long question's usual marks. */
 export function draftSetting(ws: Worksheet): DraftSetting & { answerSpace: boolean } {
   const recipe = recipeFor(ws);
-  return { paper: PAPER_NAME[recipe.paper], ...(recipe.structured ? { marks: recipe.marks } : {}), answerSpace: recipe.answerSpace };
+  return { paper: PAPER_NAME[recipe.paper], ...(recipe.structured ? { marks: recipe.marks } : {}), answerSpace: aiLongAnswerSpace(ws) };
 }
 
 /** The key point a question's tags name: the question's own, else its parts' (a long question tags per part). */

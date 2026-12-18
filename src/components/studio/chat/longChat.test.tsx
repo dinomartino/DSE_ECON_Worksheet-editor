@@ -7,7 +7,9 @@ import type { CompletionRequest } from '@/ai/types';
 import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES } from '@/lqDraft';
 import type { OwnPapers } from '@/lqDraft/examples';
 import type { BankRow } from '@/library/types';
-import { createWorksheetFrom } from '@/model/newWorksheet';
+import { aiLongAnswerSpace, answerSpaceFor } from '@/generate/recipe';
+import { paperKind } from '@/model/documentShape';
+import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import { EXAMPLE } from '@/questionStudio/fixtures';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
@@ -57,7 +59,7 @@ const DRAFT = (stem = 'Country A and Country B produce rice and cloth.') =>
     ],
   });
 
-function setup(replies: Array<string | ((req: CompletionRequest) => string)>, own: OwnPapers = { rows: async () => [], load: async () => null }) {
+function setup(replies: Array<string | ((req: CompletionRequest) => string)>, own: OwnPapers = { rows: async () => [], load: async () => null }, documentType: DocumentType = 'lqMock') {
   const client = scriptedClient(replies);
   const loaded: string[] = [];
   setLongEnv({
@@ -74,7 +76,7 @@ function setup(replies: Array<string | ((req: CompletionRequest) => string)>, ow
     own,
     corpus: async () => null,
   });
-  const ws = createWorksheetFrom({ documentType: 'lqMock' });
+  const ws = createWorksheetFrom({ documentType });
   useWorksheetStore.getState().replaceWorksheet(ws);
   useWorksheetStore.setState({ readOnly: false, mode: { ...useWorksheetStore.getState().mode, language: 'en' } });
   usePaperChat.getState().deletePaperChats(ws.id);
@@ -438,6 +440,32 @@ describe('LQ in the ✦ Write chat: Accept', () => {
     expect((ghosts[0].question as StructuredQuestion).parts[0].answerSpace).toBeGreaterThan(0);
     store().setDraftState(longDraft().id, 'rejected');
     expect(ghostsOf(chat(), undefined)).toEqual([]);
+  });
+});
+
+describe('LQ in the ✦ Write chat: answer lines by default (k-0969)', () => {
+  const NO_ROOM = { rows: async () => [], load: async () => null };
+
+  it('a classroom worksheet: each part gets dotted lines from its own marks, on the page and on Accept', async () => {
+    const { ws } = setup([PICK, DRAFT()], NO_ROOM, 'classroom');
+    expect(paperKind(ws)).toBe('classroom');
+    await store().send('Gains from trade');
+    const ghost = ghostsOf(chat(), undefined, { answerSpace: aiLongAnswerSpace(ws) })[0].question as StructuredQuestion;
+    expect(ghost.parts.map((p) => p.answerSpace)).toEqual([answerSpaceFor(1), answerSpaceFor(4)]);
+    const result = acceptDrafts([longDraft().id]);
+    if (!result.ok) throw new Error('not added');
+    const added = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === result.ids[0]) as StructuredQuestion;
+    // 1 mark → 4 lines, 4 marks → 8: the Past paper bank's rule (writingRoom.ts) and the seeded sample's.
+    expect(added.parts.map((p) => p.answerSpace)).toEqual([4, 8]);
+    // Still the teacher's: the store's own setter removes them as any others.
+    useWorksheetStore.getState().updateQuestion(added.id, { parts: added.parts.map((p) => ({ ...p, answerSpace: undefined })) } as Partial<StructuredQuestion>);
+    const cleared = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === added.id) as StructuredQuestion;
+    expect(cleared.parts.every((p) => p.answerSpace === undefined)).toBe(true);
+  });
+
+  it('a Paper 1 (answered on a separate sheet) still gets none', () => {
+    expect(aiLongAnswerSpace(createWorksheetFrom({ documentType: 'paper1' }))).toBe(false);
+    for (const documentType of ['classroom', 'lqWorksheet', 'lqMock'] as const) expect(aiLongAnswerSpace(createWorksheetFrom({ documentType }))).toBe(true);
   });
 });
 

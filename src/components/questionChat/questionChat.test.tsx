@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import { createImageBlock, createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
+import { createWorksheetFrom } from '@/model/newWorksheet';
 import { plain } from '@/model/text';
 import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { DRAFT_MARKER, MODIFY_MARKER } from '@/questionChat';
@@ -27,7 +28,7 @@ vi.mock('@/components/questionChat/chatStore', async (importOriginal) => {
 });
 
 const { useWorksheetStore } = await import('@/store/worksheetStore');
-const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS } = await import('./chatStore');
+const { setQuestionChatEnv, useQuestionChat, openQuestionChat, paneSessionFor, chatQuestionNow, MAX_REFS, draftSetting } = await import('./chatStore');
 const { QuestionThread } = await import('@/components/studio/panel/QuestionThread');
 const { AttachedQuestion: QuestionComposer, QuestionSettings, showsDraftSettings } = await import('@/components/studio/panel/AttachedComposer');
 const { buildCommands } = await import('@/components/editor/commands');
@@ -101,6 +102,14 @@ const question = (id: string) => useWorksheetStore.getState().worksheet.question
 afterEach(() => {
   setQuestionChatEnv(null);
   useQuestionChat.getState().close();
+});
+
+describe('Draft this question: answer lines by default (k-0969)', () => {
+  it('a long question drafted on a classroom worksheet gets lines from its marks, as on a booklet; a Paper 1 none', () => {
+    expect(draftSetting(createWorksheetFrom({ documentType: 'classroom' })).answerSpace).toBe(true);
+    expect(draftSetting(createWorksheetFrom({ documentType: 'lqMock' })).answerSpace).toBe(true);
+    expect(draftSetting(createWorksheetFrom({ documentType: 'paper1' })).answerSpace).toBe(false);
+  });
 });
 
 describe('where it is offered', () => {

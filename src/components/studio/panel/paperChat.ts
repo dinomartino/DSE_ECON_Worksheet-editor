@@ -1,4 +1,4 @@
-import { recipeFor } from '@/generate/recipe';
+import { aiLongAnswerSpace } from '@/generate/recipe';
 import { draftBuild } from '@/lqDraft/build';
 import type { QuestionBuild } from '@/store/worksheetStore';
 import { buildsOf, insertIntoOpenPaper, type InsertResult } from '@/questionStudio/deliver';
@@ -113,7 +113,8 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   if (chat.paper !== useWorksheetStore.getState().worksheet.id) return { ok: false, reason: 'otherDocument' };
   const wanted = new Set(ids);
   // MC drafts and long questions (k-0827) alike, in draft order.
-  const answerSpace = recipeFor(useWorksheetStore.getState().worksheet).answerSpace;
+  // k-0969: an AI-drafted LQ gets lines from its marks on every paper but a Paper 1.
+  const answerSpace = aiLongAnswerSpace(useWorksheetStore.getState().worksheet);
   const entries: { id: string; no: number; build: QuestionBuild }[] = [
     ...chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).map((d) => ({ id: d.id, no: d.no, build: buildsOf([d.entry])[0] })),
     ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], ...(d.topic ? { topic: d.topic } : {}), answerSpace }) })),
