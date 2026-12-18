@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
-import { cannedItems, payloadOf } from '@/answers/testKit';
+import { cannedChatItems, chatPayloadOf, type ChatReplyItem } from '@/answers/testKit';
 import { createMcqQuestion, createParagraphBlock, createPart, createStructuredQuestion, createWorksheet } from '@/model/factories';
 import { plain } from '@/model/text';
 import type { BiText, McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { MODIFY_MARKER } from '@/questionChat';
-import { asksForAnswer, namesOption, refinesAnswer } from '@/questionChat/answer';
+import { asksAboutLongAnswer, asksForAnswer, namesOption, refinesAnswer } from '@/questionChat/answer';
 import { scriptedClient } from '@/translate/testKit';
 import { QUESTION_CHAT_MESSAGES } from './messages';
 
@@ -42,9 +42,9 @@ const EN = QUESTION_CHAT_MESSAGES;
 const bi = (en: string): BiText => ({ en: en ? [{ text: en }] : [], zh: [] });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The answer writer's canned reply (`answers/testKit.ts`), with the chat's keyCheck. */
-const answerReply = (keyCheck = '') => (req: CompletionRequest) =>
-  JSON.stringify({ items: cannedItems(payloadOf(req)).map((i) => ({ ...i, keyCheck: i.rationales.length ? keyCheck : '' })) });
+/** The answer chat's canned reply (`answers/testKit.ts`), with keyCheck on an MC. */
+const answerReply = (keyCheck = '', tweak: (item: ChatReplyItem) => ChatReplyItem = (i) => i) => (req: CompletionRequest) =>
+  JSON.stringify({ items: cannedChatItems(chatPayloadOf(req), (i) => tweak({ ...i, keyCheck: i.rationales.length ? keyCheck : '' })) });
 
 function lq(): StructuredQuestion {
   return {
@@ -183,15 +183,18 @@ describe('Write the answer', () => {
     expect(client.requests[0].system).toContain(MODIFY_MARKER);
   });
 
-  it('never over an answer: a question with every answer goes to Modify; a part answered after the card makes it stale', async () => {
+  it('never over an answer: a question with every answer gets no button, and a request about it only changes what the teacher asks, on a card; a part answered after the card makes it stale', async () => {
     const answered = lq();
     answered.parts = answered.parts.map((p) => ({ ...p, answer: bi('Mine.'), scheme: { routes: [{ id: 'r', groups: [{ id: 'g', points: [{ id: `p${p.id}`, text: bi('Mine'), marks: p.marks }] }] }] } }));
-    const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
-    const first = setup([MODIFY], [answered]);
+    // u-ud5k: a long question's answer is changed by the answer engine (its scheme's layout too); the reply changes nothing here.
+    const first = setup([answerReply('', (i) => ({ ...i, change: false }))], [answered]);
     openQuestionChat('LQ', 'modify');
     expect(renderPane()).not.toContain(`✦ ${EN.quickAnswer.en}`);
     await sendScoped('write the answer for Q1', ['answer']);
-    expect(first.client.requests[0].system).toContain(MODIFY_MARKER);
+    expect(first.client.requests[0].system).not.toContain(MODIFY_MARKER);
+    expect(JSON.parse(first.client.requests[0].turns[0].content).mode).toBe('change');
+    expect(lastAi()).toMatchObject({ mode: 'answer', status: 'done', result: { kind: 'unchanged', summary: { en: EN.answerNoChange.en } } });
+    expect(question<StructuredQuestion>('LQ').parts.map((p) => plain(p.answer!.en))).toEqual(['Mine.', 'Mine.']);
     useQuestionChat.getState().close();
 
     setup([answerReply()]);
@@ -270,5 +273,130 @@ describe('Write the answer', () => {
     expect(html).toContain('data-answer-kept-card');
     expect(html).toContain('Answer (a)');
     expect(html).not.toContain('data-chat-accept');
+  });
+});
+
+/** Q5 of the review export (u-ud5k) after Write the answer: (a) 2 marks, (b) 4 marks, flat schemes. */
+function answeredLq(): StructuredQuestion {
+  const flat = (id: string, points: Array<[string, number]>) => ({ routes: [{ id: `r${id}`, groups: [{ id: `g${id}`, points: points.map(([text, marks], i) => ({ id: `${id}${i}`, text: bi(text), marks })) }] }] });
+  return {
+    ...createStructuredQuestion(),
+    id: 'Q5',
+    blocks: [createParagraphBlock(bi('Mr. Lee and his business partner jointly operate a coffee shop as a private limited company.'))],
+    parts: [
+      { ...createPart(), id: 'PA', blocks: [createParagraphBlock(bi("Define 'legal entity'."))], marks: 2, answer: bi('A separate legal status.'), scheme: flat('a', [['Separate legal status', 1], ['Can sue and be sued', 1]]) },
+      { ...createPart(), id: 'PB', blocks: [createParagraphBlock(bi('Give ONE advantage and ONE disadvantage of a private limited company instead of a partnership.'))], marks: 4, answer: bi('Advantage: limited liability. Disadvantage: complicated setup.'), scheme: flat('b', [['Advantage: limited liability', 2], ['Disadvantage: complicated setup', 2]]) },
+    ],
+  };
+}
+
+const pt = (en: string, marks: number) => ({ en, zh: '', marks, alternatives: [] as Array<{ en: string; zh: string }> });
+const PROSE = 'One advantage is limited liability: the owners lose at most what they invested.\nOne disadvantage is a more complicated and costly setup.';
+const grouped = (item: ChatReplyItem): ChatReplyItem =>
+  item.key !== 'a2'
+    ? { ...item, change: false }
+    : {
+        ...item,
+        answerEn: PROSE,
+        scheme: {
+          routes: [{
+            groups: [
+              { heading: { en: 'Advantage:', zh: '' }, each: 0, take: 1, firstOnly: false, max: 2, points: [pt('Limited liability', 2), pt('Easier to raise capital', 2), { ...pt('Continuity', 2), alternatives: [{ en: 'Perpetual succession', zh: '' }] }] },
+              { heading: { en: 'Disadvantage:', zh: '' }, each: 0, take: 1, firstOnly: false, max: 2, points: [pt('Complicated and costly setup', 2), pt('Accounts must be audited', 2)] },
+            ],
+          }],
+        },
+      };
+
+describe('changing a long question\'s answer and its scheme\'s layout (u-ud5k)', () => {
+  it('a request about a long question\'s answer or scheme, options and statements aside (a long question has none)', () => {
+    expect(asksAboutLongAnswer({ message: 'Modify the answer of Part B.', scope: { parts: ['options', 'answer', 'explanation'] } })).toBe(true);
+    expect(asksAboutLongAnswer({ message: 'make (b) any ONE of several advantages, max 2 each', scope: { parts: [] } })).toBe(true);
+    expect(asksAboutLongAnswer({ message: 'make it harder', scope: { parts: [] } })).toBe(false);
+    expect(asksAboutLongAnswer({ message: 'Give (b) a marking scheme with several possible answers' })).toBe(true);
+    expect(asksAboutLongAnswer({ message: '(b) 的評分準則要有多個答案' })).toBe(true);
+    expect(asksAboutLongAnswer({ message: 'change the stem', scope: { parts: ['stem', 'answer'] } })).toBe(false);
+    expect(asksAboutLongAnswer({ message: 'swap option C', scope: { parts: ['options'] } })).toBe(false);
+    expect(refinesAnswer({ parts: ['options', 'answer'] }, 'more options for (b)', false)).toBe(true);
+  });
+
+  it('the review export\'s request: a before-and-after card with the new groups; Accept replaces (b) only, in the teacher version; one Undo restores it', async () => {
+    const { client } = setup([answerReply('', grouped)], [answeredLq()]);
+    openQuestionChat('Q5', 'modify');
+    // The teacher's own words in the export (dictated).
+    await sendScoped(
+      'Modify the answer of Part B. The explanation for limited liability should be the loss of the owner is confined to the amount of their initial investment in the company. And make the answer to be given a pawn. Yeah, with several different options, maximum at 2 marks for each. Yeah, so you should also give more possible answer to that.',
+      ['options', 'answer', 'explanation'],
+    );
+    expect(client.requests).toHaveLength(1);
+    expect(client.requests[0].system).not.toContain(MODIFY_MARKER);
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.mode).toBe('change');
+    expect(sent.questions[0].items[1].current.scheme.routes[0].groups[0].points).toHaveLength(2);
+    expect(lastAi()).toMatchObject({ mode: 'answer', outcome: 'open' });
+    // Nothing changed yet.
+    expect(plain(question<StructuredQuestion>('Q5').parts[1].answer!.en)).toBe('Advantage: limited liability. Disadvantage: complicated setup.');
+
+    const html = renderPane();
+    expect(html).toContain(EN.proposalAnswerChange.en);
+    expect(html).toContain(EN.answerSummaryChangeScheme.en);
+    expect(html).toContain('data-answer-before');
+    expect(html).toContain('data-answer-before-after');
+    expect(html).toContain('data-scheme-group="3"');
+    expect(html).toContain('data-scheme-group="2"');
+    expect(html).toContain('data-scheme-take="1"');
+    expect(html).toContain('Any ONE of the following:');
+    expect(html).toContain('max: 2');
+    expect(html).toContain('Advantage:');
+    expect(html).toContain('Perpetual succession');
+    expect(html).toContain('data-scheme-alternative');
+    expect(html).toContain('data-scheme-total="4"');
+    expect(html).toContain(EN.answerAfterAcceptChange.en);
+    // (a) was not changed: not on the card.
+    expect(html).toContain('data-answer-preview="1"');
+
+    const depth = useWorksheetStore.getState().past.length;
+    useQuestionChat.getState().accept(lastAi().id);
+    const [pa, pb] = question<StructuredQuestion>('Q5').parts;
+    expect(plain(pa.answer!.en)).toBe('A separate legal status.');
+    expect(plain(pb.answer!.en)).toBe(PROSE);
+    expect(pb.scheme!.routes[0].groups.map((g) => [g.take, g.max, g.points.length])).toEqual([[1, 2, 3], [1, 2, 2]]);
+    expect(useWorksheetStore.getState().mode.version).toBe('teacher');
+    expect(useWorksheetStore.getState().past.length).toBe(depth + 1);
+    useQuestionChat.getState().undo(lastAi().id);
+    const back = question<StructuredQuestion>('Q5').parts[1];
+    expect(plain(back.answer!.en)).toBe('Advantage: limited liability. Disadvantage: complicated setup.');
+    expect(back.scheme!.routes[0].groups).toHaveLength(1);
+  });
+
+  it('a follow-up while the change card waits refines it: what the card said, and what the part has', async () => {
+    const { client } = setup([answerReply('', grouped), answerReply('', grouped)], [answeredLq()]);
+    openQuestionChat('Q5', 'modify');
+    await sendScoped('Modify the answer of Part B: several options, max 2 each.', ['answer']);
+    await sendScoped('Add one more disadvantage.', []);
+    expect(client.requests).toHaveLength(2);
+    const sent = JSON.parse(client.requests[1].turns[0].content);
+    expect(sent.mode).toBe('change');
+    expect(sent.questions[0].items[1].previous.scheme.routes[0].groups.map((g: { points: unknown[] }) => g.points.length)).toEqual([3, 2]);
+    expect(sent.questions[0].items[1].current.scheme.routes[0].groups).toHaveLength(1);
+  });
+
+  it('a part whose scheme has levels goes to Modify, as before', async () => {
+    const locked = answeredLq();
+    locked.parts[1] = { ...locked.parts[1], scheme: { ...locked.parts[1].scheme!, levels: [{ id: 'L1', min: 1, max: 4, descriptor: bi('Clear') }] } };
+    const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+    const { client } = setup([MODIFY], [locked]);
+    openQuestionChat('Q5', 'modify');
+    await sendScoped('Modify the answer of Part B.', ['answer']);
+    expect(client.requests[0].system).toContain(MODIFY_MARKER);
+  });
+
+  it('an MC with its explanation: a change to it stays with Modify', async () => {
+    const explained = { ...mc(), explanation: bi('Non-rival.') };
+    const MODIFY = JSON.stringify({ fields: [], answer: '', marks: [], summary: { en: 'No change needed.', zh: '' } });
+    const { client } = setup([MODIFY], [explained]);
+    openQuestionChat('MC', 'modify');
+    await sendScoped('make the explanation shorter', ['explanation']);
+    expect(client.requests[0].system).toContain(MODIFY_MARKER);
   });
 });
