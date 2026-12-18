@@ -3,12 +3,12 @@ import { chatQuestionNow } from '@/components/questionChat/chatStore';
 import { plain } from '@/model/text';
 import type { BiText } from '@/model/types';
 import type { Side } from '@/model/textSlots';
-import { buildUnderstandRequest, type DraftBrief } from '@/questionStudio/understand';
+import { buildUnderstandRequest, type DraftBrief, type TurnRead } from '@/questionStudio/understand';
 import { presetFor } from '@/ai/providers';
 import type { LqDraft } from '@/lqDraft';
 import type { Chat, LongChatDraft } from '../chat/chatTypes';
 import { briefsOf } from '../chat/intent';
-import type { Target } from './types';
+import type { Plan, Target } from './types';
 
 /**
  * An answer about questions, nothing changed (k-0876 step 4, DESIGN.md § 3 "Answer"): what the
@@ -145,4 +145,20 @@ export function answerJob(targets: readonly Target[], chat: Pick<Chat, 'drafts' 
   const req = buildUnderstandRequest({ text: text || '?', examples: [], drafts: read.about, recent: [], target: read.target, picks: false }, preset, new AbortController().signal);
   const input = textTokens(req.system) + textTokens(req.turns.map((t) => t.content).join('\n'));
   return { inputTokens: input, outputTokens: read.about.some((b) => b.long) ? LONG_ANSWER_OUT_TOKENS : ANSWER_OUT_TOKENS, feature: 'studio.pick' };
+}
+
+/**
+ * An answer read that says the words want a change, not an answer (k-0964): the 18 Dec export's
+ * "Help me to modify the option D text too…" was planned as an answer, the read said `edit`
+ * (options, explanation) and the chat showed "No answer came back". The plan the read names
+ * instead, on the question it names (else the first asked about): a change with its parts, or
+ * one more like it. Undefined for an answer (or no read): the reply stands.
+ */
+export function planOfAnswerRead(targets: readonly Target[], about: readonly DraftBrief[], turn: TurnRead | undefined): Plan | undefined {
+  if (!turn || (turn.intent !== 'edit' && turn.intent !== 'another')) return undefined;
+  const brief = about.find((b) => turn.drafts.includes(b.no)) ?? about[0];
+  const target = (brief ? targets.find((t, i) => noOf(t, i) === brief.no) : undefined) ?? targets[0];
+  if (!target) return undefined;
+  if (turn.intent === 'another') return { kind: 'new', qtype: brief?.long ? 'lq' : 'mc', count: 1, like: target };
+  return { kind: 'change', target, how: turn.how, parts: [...turn.parts] };
 }

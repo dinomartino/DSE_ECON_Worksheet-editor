@@ -22,6 +22,13 @@ a version heading is edited afterwards.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
 ### Fixed
+- **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
+  no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
+  the option D text", "rethink option D" and words in quotes (what an option should say) now change that
+  question. When the AI decides that a question you asked is really a change, it shows the change with a Go
+  button instead of "No answer came back". "Check if my explanation is correct" is no longer read as "change
+  the explanation".
+  <!-- zh: **✦ 擬題更能理解「改這個選項」。** 要求修改正在處理的題目的一部分時，不會再擬寫一條新題目或改為回答你：「把選項 D 改成另一個錯誤答案」、「修改選項 D 的字眼」、「重新想想選項 D」，以及引號內的字（選項應寫的內容），現在都會修改該題。若 AI 判斷你的提問其實是要修改，會顯示該修改和「開始」按鈕，而不是「未能取得回答」。「幫我看看我的解釋對不對」亦不會再被當成「修改解釋」。 -->
 - **A paper's preview on the start screen now shows the watermark through its diagrams, as the page does.**
   Before, a diagram in the small preview kept a white background that covered the watermark behind it, while
   the page and the printed paper show the watermark through it.

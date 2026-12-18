@@ -99,14 +99,31 @@ export interface Reading {
 const WORDING = /\b(improve|polish|tidy|check)\b.{0,20}\b(wording|language|english|grammar)\b|\bwording\b.{0,12}\b(better|improve)|改善.{0,16}(字眼|用字|英文|中文|語文|文法|文句)|(字眼|用字|英文|文法).{0,4}要?改善|潤飾|修飾字眼|執下啲字/i;
 /** A new explanation: regenerate it, not edit it in words. */
 const EXPLAIN_NEW = /\b(regenerate|new|another|fresh|redo|re-do|write)\b.{0,24}\bexpla[a-z]*ations?\b|\bexpla[a-z]*ations?\b.{0,16}\b(again|anew|from scratch)\b|\bexpla[a-z]*ations?\b.{0,40}\b(write|give me|make)\s+(a\s+)?(new|fresh)\s+one\b|重新(寫|生成|整|做)?.{0,4}(解釋|解說|題解)|新(嘅|的)?(解釋|解說)/i;
-/** Edit verbs strong enough to outweigh a question mark ("can you make Q2 harder?"). */
-const DOES = /\b(make|change|rewrite|reword|replace|use|add|remove|fix)\b|改|換|加|刪|用/i;
+/**
+ * Edit verbs strong enough to outweigh a question mark ("can you make Q2 harder?") or an
+ * "explain" inside the request ("Help me to modify the option D text … explain of producer
+ * good", the 18 Dec export, k-0964). No adjectives ("correct", "wrong"): "is B correct?" asks.
+ */
+const DOES = /\b(make|change|rewrite|reword|rephrase|replace|use|add|remove|fix|modify|edit|revise|rethink|rework|swap|tweak|alter|amend|shorten|simplify|delete)\b|改|換|加|刪|用/i;
 const MC_WORDS = /\bMCQ?s?\b|multiple[- ]choice|多項選擇|選擇題/i;
 const LQ_WORDS = /\bLQs?\b|long[- ]questions?|structured questions?|長題目?|問答題|\b\d+\s*-?\s*marks?\b|\d+\s*分(題|的|嘅)?/i;
 /** "On a topic": a new request that names what to write about. */
 const TOPIC = /\b(on|about|for|testing|covering)\b\s+\S|關於|有關|講|考/i;
 /** "New numbers", "new options": a change to a question, not new questions. */
-const NEW_PART = /\bnew\s+(numbers?|options?|choices?|values?|figures?|data|table|diagram|graph|stem|wording|explanation|context|scenario|answer|key|statements?)\b/i;
+const NEW_PART = /\bnew\s+(numbers?|options?|choices?|distractors?|values?|figures?|data|table|diagram|graph|stem|wording|explanation|context|scenario|answer|key|statements?)\b/i;
+/**
+ * "Change option D into another wrong answer distractor", "add one more option", "a different
+ * distractor" (k-0964): another of a question's parts, not another question. A part word within
+ * three words of "another" / "one more" / "a different" / "an extra".
+ */
+const ANOTHER_PART = /\b(another|one more|a different|different|an extra|extra)\s+(?:[a-z'-]+\s+){0,3}?(options?|choices?|distractors?|wrong answers?|answers?|keys?|explanations?|stems?|statements?|numbers?|values?|examples?|scenarios?|contexts?|wording)\b|(另一個|另外一個|多一個|再加一個)(錯誤)?(選項|干擾項|答案|解釋|例子|情境)/i;
+/**
+ * The teacher's own reasoning to be checked ("check if my explanation is correct", the 18 Dec
+ * export, k-0964): about their idea, not the question's explanation part.
+ */
+/** Words in double quotes or 「」『』: the question's wording, not the teacher's instruction. */
+const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g;
+const OWN_REASONING =/\b(?:check|see|tell me|confirm|verify)\b[^.?!]{0,24}?\bmy\s+(?:own\s+)?(?:explanation|reasoning|answer|idea|thinking|understanding|logic)\b|\bmy\s+(?:own\s+)?(?:explanation|reasoning|idea|thinking|understanding|logic)\s+(?:is|was)\s+(?:correct|right|ok|okay|valid|sound)\b/gi;
 /** "Same style as Q3": modelled on it. */
 const LIKE_MORE = /\b(same (style|format|type|kind|idea) as|in the same (style|format) as|in the style of|modelled on|modeled on)\b|同.{0,4}一樣|跟.{0,4}(風格|格式)/i;
 /** A yes/no question about a question ("Is Q3 too hard for Form 5?"): answered, even with difficulty words. */
@@ -224,7 +241,12 @@ export const MAX_CHOICES = 6;
 /** The rules' reading of one message. Pure; cheap enough to run on every keystroke. */
 export function readRules(textIn: string, ctx: NumContext): Reading {
   // Simplified Chinese reads as Traditional (the rules hold Traditional words only).
-  const text = toTraditional(textIn.normalize('NFKC')).trim();
+  // Quoted words are what the question should say, not what to do ('option A to be "make them
+  // into"', the 18 Dec export, k-0964: its "them" read as "all of them"): left out of the reading.
+  const text = toTraditional(textIn.normalize('NFKC')).replace(QUOTED, ' ').trim();
+  // The parts are read without the teacher's own reasoning ("check if my explanation is correct").
+  // A "wrong answer" is a distractor: an option, not the key.
+  const partText = text.replace(OWN_REASONING, ' ').replace(/\bwrong answers?\b/gi, 'distractor');
   const items = ctx.items;
   const onPage = items.map((i) => i.no);
   const drafts = items.filter((i) => i.draft).map((i) => i.no);
@@ -232,7 +254,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const focus = uniq((ctx.focus ?? []).filter((n) => onPage.includes(n)));
   const isMc = (n: number) => items.find((i) => i.no === n)?.kind === 'mc';
 
-  const parts = PARTS.filter(([part, re]) => re.test(text) || (part === 'options' && OPTION_LETTER.test(text))).map(([part]) => part);
+  const parts = PARTS.filter(([part, re]) => re.test(partText) || (part === 'options' && OPTION_LETTER.test(partText))).map(([part]) => part);
   const harder = HARDER.test(text) || HARDER_MORE.test(text);
   const easier = EASIER.test(text) || EASIER_MORE.test(text);
   const asked = levelOf(text);
@@ -250,6 +272,10 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const wording = WORDING.test(text);
   const explainNew = EXPLAIN_NEW.test(text);
 
+  /** MC or LQ said in the words (not Paper 1's or ⚙'s: they say nothing about what the message wants). */
+  const saysKind = MC_WORDS.test(text) || LQ_WORDS.test(text);
+  /** Another of a question's parts with an edit verb ("change D into another distractor", k-0964). */
+  const anotherPart = edits && ANOTHER_PART.test(text);
   const qkind: ItemKind | undefined = ctx.paper1 ? 'mc' : MC_WORDS.test(text) ? 'mc' : LQ_WORDS.test(text) || ctx.lqHint ? 'lq' : undefined;
   const count = countOf(text);
   const marks = marksOf(text);
@@ -311,6 +337,11 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   } else if (ALL.test(text) && (edits || asks || wording || explainNew)) {
     targets = attached.length > 1 ? attached : focus.length > 1 ? focus : drafts;
     named = targets.length ? 'words' : 'none';
+    // "Them" with nothing plural in view ("make them shorter", Q16 attached): what is in view.
+    if (!targets.length && (attached.length || focus.length === 1)) {
+      targets = attached.length ? attached : focus;
+      named = 'context';
+    }
   } else if (LAST.test(text) && !/\b(last|latest) (time|reply|message)\b/i.test(text)) {
     const among = drafts.length ? drafts : onPage;
     targets = among.slice(-1);
@@ -361,8 +392,12 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     // One more like a question named: a new one beside it.
     const likeOne = targets.length === 1 && !missing && (LIKE.test(text) || LIKE_MORE.test(text) || (ANOTHER.test(text) && !edits && !TOPIC.test(text)));
     if (likeOne) return reading(plan('new', [], { like: targets[0] }), [plan('change', targets)], named === 'words' || named === 'context');
-    // A change named on a question ("add a new option to Q3"): not new questions.
-    if (edits && named === 'words' && targets.length && !count && !qkind) return reading(plan(one ? 'change' : 'rewrite', targets), [plan('new', [])], false);
+    // Another of a question's parts on the question in view ("change option D into another wrong
+    // answer distractor" with Q16 attached, k-0964): a change to it, never a new question.
+    if (anotherPart && targets.length && !missing && !saysKind) return reading(plan(one ? 'change' : 'rewrite', targets), one ? [plan('answer', targets), plan('new', [], { like: targets[0] })] : [], sureTargets);
+    // A change named on a question ("add a new option to Q3"): not new questions. The type the
+    // words say only: on Paper 1 every new question is MC, which says nothing here (k-0964).
+    if (edits && named === 'words' && targets.length && !count && !saysKind) return reading(plan(one ? 'change' : 'rewrite', targets), [plan('new', [])], false);
     const said = count !== undefined || (qkind !== undefined && !ctx.paper1 && !ctx.lqHint) || /\bnew\b|新題|新嘅題|新的題/i.test(text) || TOPIC.test(text);
     return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], said && !missing);
   }

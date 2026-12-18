@@ -100,7 +100,7 @@ export const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : s.length === 2 
 
 export const HARDER = /\b(harder|more difficult|tougher|more challenging|too easy|too simple)\b|更難|難啲|難一點|難一些|難些|太易|太容易|太簡單|太淺|深啲|深一點|加深|難度高啲/i;
 export const EASIER = /\b(easier|simpler|less difficult|too hard|too difficult)\b|更易|易啲|容易啲|容易一點|簡單啲|簡單一點|太難|太深|淺啲|淺一點|降低難度/i;
-export const EDIT = /\b(change|changes|make|fix|edit|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
+export const EDIT = /\b(change|changes|make|fix|edit|modify|revise|rethink|rework|tweak|alter|amend|rewrite|reword|replace|swap|shorten|lengthen|simplify|remove|delete|drop|add|use|turn|convert|correct|update|adjust|improve|translate|instead|wrong|should be|too long|too short|redo)\b|改|換|轉|調|加|刪|減|增|唔好|不要|用|變成|修正|更正|翻譯|譯|錯|太長|太短|唔啱|不對/i;
 export const NEW = /\b(new|more|write|give me|generate|create|another)\b|再出|再擬|再寫|再嚟|再來|多[幾一兩三]?題|出\s*[0-9一二兩三四五]*\s*題|新題|另外|另一題/i;
 export const LIKE = /\b(like|similar to|based on)\b|似|一樣|咁嘅|這樣的|像|仿照|仿/i;
 export const QUESTION = /[?？]|^\s*(why|what|which|how|is|are|does|do|can|could|would|should|explain)\b|\b(explain|why)\b|點解|為什麼|為何|係咪|是不是|是否|嗎|解釋下|咩意思/i;

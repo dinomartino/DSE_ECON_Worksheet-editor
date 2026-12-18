@@ -23,7 +23,7 @@ import type { KeyPick, PickOutcome, StudioEngine } from './engine';
 import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs } from './longChat';
 import type { LongEngine } from './longEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
-import type { DraftBrief, TurnPart } from '@/questionStudio/understand';
+import type { DraftBrief, TurnPart, TurnRead } from '@/questionStudio/understand';
 import { spentClient } from '@/ai/spent';
 import type { TraceInput, TraceSink } from '../review/recorder';
 import { outcomeNote, requestNote } from '../review/summary';
@@ -166,7 +166,11 @@ export type PlannedJob =
   | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level; likeLong?: { draftId: string; label: string } }
   /** `level`: with `another`, one more at the plan's level (k-0908). */
   | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; level?: Level }
-  | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string };
+  /**
+   * `instead`: when the answer read says the words want a change (k-0964), the plan card to show
+   * in the reply's place (waiting for Go) and its words; undefined keeps the reply (or `none`).
+   */
+  | { kind: 'answer'; about: readonly DraftBrief[]; target: number; none: string; instead?: (read: TurnRead) => { plan: SavedPlan; said: string } | undefined };
 
 /** The most LQs one New plan writes, one after another (each is one whole request). */
 export const MAX_PLANNED_LQS = 3;
@@ -805,13 +809,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
      * syllabus), given the questions asked about as the read's "drafts" (state `added`, by their
      * page numbers). `none`: the words when no answer comes back.
      */
-    async function answerAbout(text: string, about: readonly DraftBrief[], target: number, none: string) {
+    async function answerAbout(text: string, about: readonly DraftBrief[], target: number, none: string, instead?: Extract<PlannedJob, { kind: 'answer' }>['instead']) {
       const chat = active();
       const chatId = chat.id;
       const user: Turn = { id: newId(), role: 'user', text, refs: [] };
       const ai = aiTurn();
       pushTurns(chatId, user, ai);
-      lastAction.set(ai.id, () => answerAbout(text, about, target, none));
+      lastAction.set(ai.id, () => answerAbout(text, about, target, none, instead));
       await exclusive(chatId, ai.id, 0, async (signal) => {
         // No read step: its words name drafts, and the plan card above already says what this is.
         const ready = await resolve(chatId, ai.id, signal);
@@ -825,6 +829,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         }
         settle(chatId, ai.id);
         const reply = picked.turn?.intent === 'ask' ? picked.turn.reply : '';
+        // The read says the words want a change, not an answer (k-0964): its plan card waits for
+        // Go in the reply's place, never "No answer came back" and never a change unasked.
+        const card = !reply && picked.turn ? instead?.(picked.turn) : undefined;
+        if (card) {
+          editTurn(chatId, ai.id, (t) => ({ ...t, plan: card.plan, notes: [{ kind: 'reply', text: card.said, draftNo: 0 }] }));
+          return;
+        }
         addNote(chatId, ai.id, { kind: 'reply', text: reply || none, draftNo: target });
       });
     }
@@ -1042,7 +1053,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             }
             return;
           }
-          if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none);
+          if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none, job.instead);
           // LQ drafts (k-0906): changed by their own engine, one after another, a version each.
           const longIds = job.draftIds.filter((id) => active().longDrafts?.some((d) => d.id === id));
           if (longIds.length && long && job.how !== 'another') {

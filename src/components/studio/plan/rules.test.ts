@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { presetFor } from '@/ai/providers';
 import type { AiClient, CompletionResult, DecideResult } from '@/ai/types';
-import { contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
+import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
 import jevRecorded from './phrasings.jev.json';
 import mainRecorded from './phrasings.main.json';
 import { reader, targetsIn } from './read';
@@ -167,5 +167,48 @@ describe('new questions: MC or LQ, how many (k-0876 contract)', () => {
     const ctx = { ...contextOf('', PAPER), refs: 1 };
     expect(reader.rules(ctx)).toMatchObject({ plan: { kind: 'new', count: 1 }, sure: false });
     expect(reader.rules(contextOf('', PAPER))).toEqual({ sure: false, others: [] });
+  });
+});
+
+describe('the 18 Dec export: changes to a question are never read as new questions or answers (k-0964)', () => {
+  const on16 = { attached: [16], paper1: true };
+  const parts = (text: string, items = BOTTLE_ADDED, row: Parameters<typeof contextOf>[2] = on16) => {
+    const p = reader.rules(contextOf(text, items, row)).plan;
+    return p && 'parts' in p ? p.parts : undefined;
+  };
+
+  it('"another" of a part (distractor, option, wrong answer) is a change; another question is still new', () => {
+    expect(reader.rules(contextOf(BOTTLE_TURNS.optionsAD, BOTTLE_ADDED, on16)).plan).toMatchObject({ kind: 'change', target: { number: '16' } });
+    expect(reader.rules(contextOf('add another option to Q3', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '3' } });
+    expect(reader.rules(contextOf('change option B into a different distractor', PAPER, { attached: [2] })).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
+    expect(reader.rules(contextOf('write another MC on tariffs', PAPER, { paper1: true })).plan).toMatchObject({ kind: 'new' });
+    expect(reader.rules(contextOf('another one like Q3', PAPER)).plan).toMatchObject({ kind: 'new', like: { number: '3' } });
+    expect(reader.rules(contextOf('give me another question', PAPER, { attached: [2] })).plan?.kind).toBe('new');
+  });
+
+  it('a change named on a question is a change on Paper 1 too (its MC pin says nothing about the words)', () => {
+    for (const paper1 of [false, true]) {
+      expect(reader.rules(contextOf('add a new distractor to Q3', PAPER, { paper1 })).plan?.kind, `paper1 ${paper1}`).toBe('change');
+    }
+  });
+
+  it('quoted words are what the question should say, not instructions ("make them into" is no "all of them")', () => {
+    expect(reader.rules(contextOf('change option A to "make them all into new questions"', PAPER, { attached: [1] })).plan).toMatchObject({ kind: 'change', target: { number: '1' } });
+    expect(reader.rules(contextOf('把 A 改成「全部都是新題」', PAPER, { attached: [1] })).plan).toMatchObject({ kind: 'change', target: { number: '1' } });
+  });
+
+  it('modify / revise / rethink are edits, and an "explain" inside the request does not make it a question', () => {
+    expect(reader.rules(contextOf(BOTTLE_TURNS.optionD, BOTTLE_ADDED, on16)).plan).toMatchObject({ kind: 'change', parts: ['options'] });
+    expect(reader.rules(contextOf('revise the stem of Q2', PAPER)).plan).toMatchObject({ kind: 'change', parts: ['stem'] });
+    // Questions stay questions.
+    expect(reader.rules(contextOf('explain why B is wrong in Q1', PAPER)).plan?.kind).toBe('answer');
+    expect(reader.rules(contextOf('is option B correct?', PAPER, { attached: [1] })).plan?.kind).toBe('answer');
+  });
+
+  it('the parts are the question\'s: the teacher\'s own reasoning to check and a "wrong answer" distractor name no explanation or key', () => {
+    expect(parts(BOTTLE_TURNS.recycle, BOTTLE_DRAFT)).toEqual([]);
+    expect(parts(BOTTLE_TURNS.optionsAD)).toEqual(['options']);
+    expect(parts('rewrite the explanation', PAPER, { attached: [1] })).toEqual(['explanation']);
+    expect(parts('change the answer to C', PAPER, { attached: [1] })).toEqual(['answer']);
   });
 });

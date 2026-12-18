@@ -34,6 +34,27 @@ export const WITH_DRAFTS: ListedItem[] = [
   draft(8, 'Refer to the diagram. The government sets a price ceiling at P1. Which of the following…', { keyPoint: 'E.ceiling', figure: true }),
 ];
 
+/**
+ * The 18 Dec export (k-0964): a Paper 1 of 15 MC, the chat's plastic-bottle MC on the page as
+ * draft 16, then added to the paper as Q16. Its teacher dictates ("option dot" is option D).
+ */
+const BOTTLES = 'Used plastic bottles collected for recycling are ________.';
+const FIFTEEN: ListedItem[] = Array.from({ length: 15 }, (_, i) => mc(i + 1, `Paper 1 question ${i + 1}…`));
+export const BOTTLE_DRAFT: ListedItem[] = [...FIFTEEN, draft(16, BOTTLES, { keyPoint: 'A.scarcity' })];
+export const BOTTLE_ADDED: ListedItem[] = [...FIFTEEN, mc(16, BOTTLES, { keyPoint: 'A.scarcity' })];
+
+/** The export's words, verbatim (k-0964). */
+export const BOTTLE_TURNS = {
+  recycle:
+    "What I mean is used plastic bottle and why is economic good? Because people is willing to pay a cost to preserve them. Yeah, something like that.\n\nHelp me to check if my explanation is correct. But yeah, if we want to, make the used plastic bottles as for recycling use, then it will be economic good. Help me to think about the reason why it's this.",
+  optionsAD: 'Help me to change the expression of option A to be "make them into" because they are discarded free of charge, and change "option dot" into another wrong answer distractor, which is "producer good."',
+  optionD: 'Help me to modify the option D text too with a better discrtor explain of producer good.',
+  optionsAD16: 'Help me to modify question 16 the expression of option A to be "make them into" because they are discarded free of charge, and change "option dot" into another wrong answer distractor, which is "producer good."',
+  rethinkDot: "Help me to rethink about the explanation of the distracted option dot for explaining wrongly of the producer good. It should be something like the definition, but it's actually one.",
+  rethinkD: "Help me to rethink about the text of the distracted option D for explaining wrongly of the producer good. It should be something like the definition, but it's actually wrong.",
+  swap: 'Swap option C and option D.',
+} as const;
+
 /** A row's context, by printed numbers. */
 export interface RowContext {
   attached?: number[];
@@ -52,7 +73,8 @@ export type WantKind = PlanKind | 'askBack';
 export interface PlanPhrasing {
   id: string;
   text: string;
-  page: 'paper' | 'drafts';
+  /** `bottleDraft` / `bottleAdded`: the 18 Dec export's Paper 1 (k-0964). */
+  page: 'paper' | 'drafts' | 'bottleDraft' | 'bottleAdded';
   ctx?: RowContext;
   want: {
     kind: WantKind;
@@ -159,9 +181,22 @@ export const PLAN_PHRASINGS: PlanPhrasing[] = [
   { id: 's-23', text: '改善第 2 題和第 3 題的英文', page: 'paper', want: { kind: 'wording', targets: [2, 3] }, sure: true },
   { id: 's-24', text: '為第 1 題和第 2 題寫新的解釋', page: 'paper', want: { kind: 'explanation', targets: [1, 2] }, sure: true },
   { id: 's-25', text: 'write new explanations for Q1 and Q2', page: 'paper', want: { kind: 'explanation', targets: [1, 2] }, sure: true },
+  // The 18 Dec export (k-0964), the teacher's words verbatim: each was a change to the bottle MC
+  // (draft 16, then Q16 with its chip on), read as a new MC (optionsAD) or as an answer (optionD).
+  { id: 'k-01', text: BOTTLE_TURNS.recycle, page: 'bottleDraft', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16] }, sure: true },
+  { id: 'k-02', text: BOTTLE_TURNS.optionsAD, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-03', text: BOTTLE_TURNS.optionsAD, page: 'bottleAdded', ctx: { focus: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-04', text: BOTTLE_TURNS.optionD, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-05', text: BOTTLE_TURNS.optionsAD16, page: 'bottleAdded', ctx: { paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-06', text: BOTTLE_TURNS.rethinkDot, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-07', text: BOTTLE_TURNS.rethinkD, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  { id: 'k-08', text: BOTTLE_TURNS.swap, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  // The same on a Paper 2 (no Paper 1 MC pin): the words decide alike.
+  { id: 'k-09', text: BOTTLE_TURNS.optionsAD, page: 'bottleAdded', ctx: { attached: [16] }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
 ];
 
-export const pageOf = (p: Pick<PlanPhrasing, 'page'>): ListedItem[] => (p.page === 'paper' ? PAPER : WITH_DRAFTS);
+const PAGES: Record<PlanPhrasing['page'], ListedItem[]> = { paper: PAPER, drafts: WITH_DRAFTS, bottleDraft: BOTTLE_DRAFT, bottleAdded: BOTTLE_ADDED };
+export const pageOf = (p: Pick<PlanPhrasing, 'page'>): ListedItem[] => PAGES[p.page];
 
 /** The contract's context for a row: each printed number as the target on its page. */
 export function contextOf(text: string, items: readonly ListedItem[], row: RowContext = {}): ReadContext {

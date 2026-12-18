@@ -33,11 +33,11 @@ function memory() {
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
 }
 
-function setup() {
+function setup(pick?: StudioEngine['pick']) {
   const calls: { writes: StudioRequest[]; refines: Array<{ refinement: Refinement; target: string }> } = { writes: [], refines: [] };
   let n = 0;
   const engine: StudioEngine = {
-    pick: async (input) => computerPick(input),
+    pick: async (input, deps, signal) => (pick ? pick(input, deps, signal) : computerPick(input)),
     write: async (request) => {
       calls.writes.push(request);
       return okOutcome(Array.from({ length: request.count }, () => studioDraft(`d${++n}`)));
@@ -202,6 +202,27 @@ describe('the studio reads first (k-0905)', () => {
     // The answer about draft 1 ran on the studio's chat (no refine, no write).
     expect(s.calls.refines).toHaveLength(0);
     expect(s.calls.writes).toHaveLength(1);
+  });
+
+  it('an answer whose read says it is a change (k-0964): its card waits for Go, and Go changes that draft with the read\'s parts', async () => {
+    // The answer read (no key point) says edit, as the 18 Dec export's did; the first request's pick is the computer's.
+    const s = setup(async (input) =>
+      input.picks === false ? { ok: true, picks: [], usage: { input: 0, output: 0, thinking: 0 }, model: 'm', turn: { intent: 'edit', drafts: [2], how: 'change', parts: ['options'], reply: '' } } : computerPick(input),
+    );
+    await withDrafts(s);
+    const d2 = draftTarget(s.chat(), 2);
+    fakeRead(() => ({ route: 'plan', plan: { kind: 'answer', targets: [d2] }, others: [], by: 'main' }));
+    s.plans.send('modify the option D text of draft 2 with a better distractor explain of producer good', undefined);
+    await settle();
+    s.plans.go(s.aiTurns().at(-1)!.id);
+    await idle(s);
+    const card = s.aiTurns().at(-1)!;
+    expect(card.plan).toMatchObject({ state: 'waiting', by: 'main', plan: { kind: 'change', target: d2, how: 'change', parts: ['options'] } });
+    expect(card.notes.map((n) => n.kind === 'reply' && n.text)).not.toContain(P.noAnswer);
+    expect(s.calls.refines).toHaveLength(0);
+    s.plans.go(card.id);
+    await idle(s);
+    expect(s.calls.refines).toEqual([{ refinement: expect.objectContaining({ kind: 'change', parts: ['options'] }), target: expect.any(String) }]);
   });
 
   it('a plan turn is saved in the studio’s chats as the ✦ Write tab saves its own', async () => {

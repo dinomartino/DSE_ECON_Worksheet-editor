@@ -6,12 +6,13 @@ import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
 import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
 import { quickVerbOffered, runQuickVerb } from '../panel/quickVerbs';
-import { answerAbout } from './answer';
+import { answerAbout, planOfAnswerRead } from './answer';
 import { PLAN_MESSAGES } from './plan.messages';
 import type { ChangeHow, Plan, Target } from './types';
-import { targetWords } from './words';
+import { planWords, targetWords } from './words';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
+import type { TurnRead } from '@/questionStudio/understand';
 
 const isQuestion = (t: Target): t is Extract<Target, { kind: 'question' }> => t.kind === 'question';
 const isDraft = (t: Target): t is Extract<Target, { kind: 'draft' }> => t.kind === 'draft';
@@ -138,8 +139,14 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       const read = answerAbout(plan.targets, activePaperChat());
       if (!read) return;
       closeTargets();
-      const none = resolveMessages(PLAN_MESSAGES, uiLanguage()).noAnswer;
-      return void paper.runPlanned({ kind: 'answer', about: read.about, target: read.target, none }, text, quiet);
+      const m = resolveMessages(PLAN_MESSAGES, uiLanguage());
+      // The read says it is a change after all (k-0964): that plan's card, waiting for Go.
+      const instead = (turn: TurnRead) => {
+        const next = planOfAnswerRead(plan.targets, read.about, turn);
+        if (!next || !runnable(next)) return undefined;
+        return { plan: { text, attached: [...plan.targets], plan: next, others: [plan], by: 'main' as const, state: 'waiting' as const }, said: planWords(next, m) };
+      };
+      return void paper.runPlanned({ kind: 'answer', about: read.about, target: read.target, none: m.noAnswer, instead }, text, quiet);
     }
   }
 }

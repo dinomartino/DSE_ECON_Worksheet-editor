@@ -5,11 +5,12 @@ import { isAiError } from '@/ai/types';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { readAiStatus } from '@/settings/aiSettings';
+import type { TurnRead } from '@/questionStudio/understand';
 import type { ChatState } from '../chat/chatStore';
 import { CHAT_COUNTS, type AiTurn, type Chat, type SavedPlan } from '../chat/chatTypes';
 import { briefsOf, editable } from '../chat/intent';
 import { focusOf, liveResolve, saidFor, usePlanFlow } from '../panel/planFlow';
-import { answerAbout } from './answer';
+import { answerAbout, planOfAnswerRead } from './answer';
 import { START_CHARS, type ListedItem } from './paperList';
 import type { StudioScope } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
@@ -152,10 +153,18 @@ export function createStudioPlans(store: Store): StudioPlans {
         // A new version of each draft, its explanation (or its language) changed as the words say.
         return void s.runPlanned({ kind: 'change', draftIds: plan.targets.filter(isDraft).map((t) => t.draftId), how: 'change', parts: [plan.kind === 'explanation' ? 'explanation' : 'language'] }, text, quiet);
       case 'answer': {
-        const read = answerAbout(plan.targets.filter(isDraft), active());
+        const drafts = plan.targets.filter(isDraft);
+        const read = answerAbout(drafts, active());
         if (!read) return;
         const none = resolveMessages(PLAN_MESSAGES, uiLanguage()).noAnswer;
-        return void s.runPlanned({ kind: 'answer', about: read.about, target: read.target, none }, text, quiet);
+        // The read says it is a change after all (k-0964): that plan's card, waiting for Go.
+        const instead = (turn: TurnRead) => {
+          const next = planOfAnswerRead(drafts, read.about, turn);
+          if (!next || !studioRunnable(next)) return undefined;
+          const saved: SavedPlan = { text, attached: [...drafts], plan: next, others: [plan], by: 'main', state: 'waiting' };
+          return { plan: saved, said: said(saved) };
+        };
+        return void s.runPlanned({ kind: 'answer', about: read.about, target: read.target, none, instead }, text, quiet);
       }
     }
   };

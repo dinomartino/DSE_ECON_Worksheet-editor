@@ -5,7 +5,8 @@ import type { BiText, McqQuestion } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { studioDraft } from '@/questionStudio/fixtures';
 import type { ChatDraft, LongChatDraft } from '../chat/chatTypes';
-import { answerAbout, answerJob, longBrief, paperBrief } from './answer';
+import { answerAbout, answerJob, longBrief, paperBrief, planOfAnswerRead } from './answer';
+import type { DraftBrief, TurnRead } from '@/questionStudio/understand';
 import type { Target } from './types';
 
 /**
@@ -145,5 +146,38 @@ describe('the paper\'s questions as the answer read sees them', () => {
     expect(job.inputTokens).toBeGreaterThan(300);
     expect(job.outputTokens).toBeGreaterThan(0);
     expect(answerJob([q('gone', '1')], { drafts: [] })).toBeNull();
+  });
+});
+
+describe('an answer read that says the words want a change (k-0964)', () => {
+  // The 18 Dec export: "Help me to modify the option D text too…" about Q16, read as an answer;
+  // the answer read said edit, options and explanation.
+  const brief = (no: number, long = false): DraftBrief => ({ no, stem: 'Used plastic bottles…', statements: [], options: ['a', 'b', 'c', 'd'], answer: 'C', table: false, diagram: false, state: 'added', ...(long ? { long: true } : {}) });
+  const read = (over: Partial<TurnRead>): TurnRead => ({ intent: 'edit', drafts: [16], how: 'change', parts: ['options', 'explanation'], reply: '', ...over });
+  const q16 = q('ZjEfO6L49l', '16');
+
+  it('an edit: a change of the question it names, with the read\'s parts and how', () => {
+    expect(planOfAnswerRead([q16], [brief(16)], read({}))).toEqual({ kind: 'change', target: q16, how: 'change', parts: ['options', 'explanation'] });
+    expect(planOfAnswerRead([q16], [brief(16)], read({ how: 'harder', parts: [] }))).toEqual({ kind: 'change', target: q16, how: 'harder', parts: [] });
+  });
+
+  it('of several asked about, the one the read names; a number it doesn\'t know, the first', () => {
+    const q3 = q('a', '3');
+    const q4 = q('b', '4');
+    expect(planOfAnswerRead([q3, q4], [brief(3), brief(4)], read({ drafts: [4] }))).toMatchObject({ kind: 'change', target: q4 });
+    expect(planOfAnswerRead([q3, q4], [brief(3), brief(4)], read({ drafts: [9] }))).toMatchObject({ kind: 'change', target: q3 });
+  });
+
+  it('one more like it: a new question like that one, LQ for an LQ draft', () => {
+    expect(planOfAnswerRead([q16], [brief(16)], read({ intent: 'another' }))).toEqual({ kind: 'new', qtype: 'mc', count: 1, like: q16 });
+    const lq: Target = { kind: 'longDraft', draftId: 'L1', number: '5' };
+    expect(planOfAnswerRead([lq], [brief(5, true)], read({ intent: 'another', drafts: [5] }))).toMatchObject({ kind: 'new', qtype: 'lq', like: lq });
+  });
+
+  it('an answer, a read unsure or none: no plan (the reply, or "no answer", stands)', () => {
+    expect(planOfAnswerRead([q16], [brief(16)], read({ intent: 'ask', reply: 'Because…' }))).toBeUndefined();
+    expect(planOfAnswerRead([q16], [brief(16)], read({ intent: 'unsure' }))).toBeUndefined();
+    expect(planOfAnswerRead([q16], [brief(16)], undefined)).toBeUndefined();
+    expect(planOfAnswerRead([], [], read({}))).toBeUndefined();
   });
 });

@@ -7,7 +7,8 @@ import { AiError } from '@/ai/types';
 import { createMcqQuestion, createParagraphBlock, createWorksheet } from '@/model/factories';
 import type { BiText, McqQuestion, Worksheet } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
-import type { AiTurn, Chat } from '../chat/chatTypes';
+import type { AiTurn, Chat, SavedPlan } from '../chat/chatTypes';
+import type { TurnRead } from '@/questionStudio/understand';
 import type { PaperItem, Plan, ReadContext, ReadResult, Reader, RulesRead, Target } from '../plan/types';
 
 // A server render reads zustand's initial state; read the live ones so setState shows.
@@ -31,6 +32,7 @@ const { WritePanel } = await import('./WritePanel');
 const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, setPlanKind, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
 const { usePlanLine } = await import('../plan/PlanLine');
 const { PLAN_MESSAGES } = await import('../plan/plan.messages');
+const { planWords } = await import('../plan/words');
 const { WRITE_PANEL_MESSAGES } = await import('./panel.messages');
 const { resolveMessages } = await import('@/i18n/catalogue');
 const { readChat } = await import('../chat/chatStorage');
@@ -441,6 +443,23 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     // Not after Go.
     setPlanKind(lastPlan().id, 'mc');
     expect(lastPlan().plan?.plan).toMatchObject({ qtype: 'lq' });
+  });
+
+  it('an answer whose read says it is a change (k-0964): the change waits on its card for Go, never "No answer came back", never run unasked', async () => {
+    const { full, runs } = setup();
+    const target = q(full.id, '1');
+    // The 18 Dec export's words, planned as an answer about the question attached.
+    hook({ rules: () => ({ sure: true, plan: { kind: 'answer', targets: [target] }, others: [] }) });
+    expect(sendPlanned('Help me to modify the option D text too with a better discrtor explain of producer good.', {})).toBe(true);
+    await settle();
+    const job = runs.at(-1)!.job as { kind: string; instead?: (read: TurnRead) => { plan: SavedPlan; said: string } | undefined };
+    expect(job.kind).toBe('answer');
+    const card = job.instead!({ intent: 'edit', drafts: [1], how: 'change', parts: ['options'], reply: '' })!;
+    const change: Plan = { kind: 'change', target, how: 'change', parts: ['options'] };
+    expect(card.plan).toEqual({ text: 'Help me to modify the option D text too with a better discrtor explain of producer good.', attached: [target], plan: change, others: [{ kind: 'answer', targets: [target] }], by: 'main', state: 'waiting' });
+    expect(card.said).toBe(planWords(change, P));
+    // An answer is an answer.
+    expect(job.instead!({ intent: 'ask', drafts: [1], how: 'change', parts: [], reply: 'Because…' })).toBeUndefined();
   });
 
   it('what the read cost, from Mentor\'s receipts, is kept on its card and shown under it', async () => {

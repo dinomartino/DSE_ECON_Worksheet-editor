@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, CompletionResult } from '@/ai/types';
-import type { DraftBrief } from '@/questionStudio/understand';
+import type { DraftBrief, TurnRead } from '@/questionStudio/understand';
 import { presetFor } from '@/ai/providers';
 import { EXAMPLE, okOutcome, studioDraft, usageOf } from '@/questionStudio/fixtures';
 import { createParagraphBlock, createPart, createStructuredQuestion } from '@/model/factories';
@@ -527,6 +527,37 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     useChat.getState().openPaper('paper-1');
     await useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: 'No answer came back.' }, 'why B?');
     expect(lastAi().notes).toEqual([{ kind: 'reply', text: 'No answer came back.', draftNo: 3 }]);
+  });
+
+  it('an answer read that says the words want a change (k-0964): the change\'s plan card waits for Go in the reply\'s place', async () => {
+    // The 18 Dec export: "Help me to modify the option D text too…", planned as an answer about Q16.
+    const edit: StudioEngine['pick'] = async () => ({ ok: true, picks: [], usage: usageOf(), model: 'm', turn: { intent: 'edit', drafts: [16], how: 'change', parts: ['options'], reply: '' } });
+    const { useChat, lastAi, calls } = setup({ pick: edit });
+    useChat.getState().openPaper('paper-1');
+    const target = { kind: 'question' as const, questionId: 'q16', number: '16' };
+    const seen: TurnRead[] = [];
+    const instead = (read: TurnRead) => {
+      seen.push(read);
+      const plan: SavedPlan = { text: 'modify D', attached: [target], plan: { kind: 'change', target, how: read.how, parts: read.parts }, others: [{ kind: 'answer', targets: [target] }], by: 'main', state: 'waiting' };
+      return { plan, said: 'Change Q16 (options)' };
+    };
+    await useChat.getState().runPlanned({ kind: 'answer', about: [brief(16)], target: 16, none: 'No answer came back.', instead }, 'modify D');
+    expect(seen).toEqual([{ intent: 'edit', drafts: [16], how: 'change', parts: ['options'], reply: '' }]);
+    expect(lastAi().plan).toMatchObject({ state: 'waiting', plan: { kind: 'change', target, parts: ['options'] } });
+    expect(lastAi().notes).toEqual([{ kind: 'reply', text: 'Change Q16 (options)', draftNo: 0 }]);
+    // Nothing changed unasked: the change runs only on Go.
+    expect(calls.writes).toHaveLength(0);
+    expect(calls.refines).toHaveLength(0);
+    // An answer still answers; with no plan to offer, "no answer" as before.
+    const again = setup({ pick: answered('Because D is a consumer good.') });
+    again.useChat.getState().openPaper('paper-2');
+    await again.useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: 'No answer came back.', instead }, 'why D?');
+    expect(again.lastAi().notes).toEqual([{ kind: 'reply', text: 'Because D is a consumer good.', draftNo: 3 }]);
+    expect(again.lastAi().plan).toBeUndefined();
+    const none = setup({ pick: edit });
+    none.useChat.getState().openPaper('paper-3');
+    await none.useChat.getState().runPlanned({ kind: 'answer', about: [brief(3)], target: 3, none: 'No answer came back.', instead: () => undefined }, 'modify D');
+    expect(none.lastAi().notes).toEqual([{ kind: 'reply', text: 'No answer came back.', draftNo: 3 }]);
   });
 
   it('what a reply actually cost: each call\'s charge from Mentor\'s receipt, summed on the turn and saved; none on an own key', async () => {
