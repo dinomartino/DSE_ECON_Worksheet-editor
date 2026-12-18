@@ -27,6 +27,36 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
     en: 'HKDSE style: better wording, grammar and structure; each change is a card by its text, and numbers and the key never move',
     zh: '按 HKDSE 風格改善字眼、文法及結構；每項修改會以卡片顯示在原文旁，數字及答案不會更改',
   },
+  // Write the answer (k-0971, u-sz5w): the answers a question lacks, as one card.
+  quickAnswer: { en: 'Write the answer', zh: '撰寫答案' },
+  quickAnswerHelp: {
+    en: 'Writes what this question has no answer for: a model answer and marking points for each part, or an MC’s explanation. Shown as a card; nothing changes until you accept, and an answer you have stays',
+    zh: '為這條題目未有答案的部分撰寫答案：每個分題的建議答案及評分要點，或 MC 的解說。會以卡片顯示；你接受前不會更改任何內容，已有的答案亦不會被取代',
+  },
+  askAnswer: { en: 'Write the answer.', zh: '撰寫答案。' },
+  answerSummary: { en: 'A model answer for the parts that had none. Check it, then accept.', zh: '為未有答案的分題寫了建議答案。請先檢查，再接受。' },
+  answerSummaryScheme: {
+    en: 'A model answer and marking points for the parts that had none. The points add up to each part’s marks. Check them, then accept.',
+    zh: '為未有答案的分題寫了建議答案及評分要點，各分題的要點分數合共等於該分題的分數。請先檢查，再接受。',
+  },
+  answerSummaryMc: { en: 'An explanation of the answer. Check it, then accept.', zh: '為答案寫了解說。請先檢查，再接受。' },
+  answerHasAll: {
+    en: 'This question already has its answers, so nothing was written. To change one, say what to change.',
+    zh: '這條題目已有答案，所以沒有撰寫。如要修改，請說明要改甚麼。',
+  },
+  proposalAnswer: { en: 'Proposed answer', zh: '建議的答案' },
+  answerWhole: { en: 'The question', zh: '整條題目' },
+  answerKept: { en: (parts: string) => `Already answered, left as it is: ${parts}.`, zh: (parts: string) => `已有答案，保持原樣：${parts}。` },
+  answerNotWritten: { en: 'Not written', zh: '未能撰寫' },
+  answerKeyCheck: {
+    en: (key: string, ai: string) => `Your answer is ${key}, but the AI reads ${ai} as correct. The explanation is for ${key}, and the key is not changed: check it.`,
+    zh: (key: string, ai: string) => `你的答案是 ${key}，但 AI 認為 ${ai} 才正確。解說按 ${key} 撰寫，答案不會自動更改，請檢查。`,
+  },
+  answerAfterAccept: {
+    en: 'Accept puts it in the teacher version, where you can edit it. Or say what to change first.',
+    zh: '接受後會放入教師版，你可在那裏修改；亦可先說明要改甚麼。',
+  },
+  answerFollowed: { en: (labels: string) => `Marking points in the style of ${labels}`, zh: (labels: string) => `評分要點參考 ${labels} 的寫法` },
   askHarder: { en: 'Make it harder, on the same topic and in the same form.', zh: '提高難度，課題及形式不變。' },
   askEasier: { en: 'Make it easier, on the same topic and in the same form.', zh: '降低難度，課題及形式不變。' },
   keyPointAiShort: { en: 'AI picks key point', zh: 'AI 選課題重點' },

@@ -9,6 +9,7 @@ import { MARK_CHOICES, PART_CHOICES } from '@/lqDraft/types';
 import { topicNamesFor } from '@/model/topics';
 import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
+import { questionAnswerJob } from '@/answers/propose';
 import { lookupCode } from '@/syllabus';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { chatQuestionNow, nextMode, openQuestionChat, pendingTurn, proposalFits, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from '@/components/questionChat/chatStore';
@@ -249,11 +250,18 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
   const job = armed
     ? quickVerbJob(armed, ids)
     : question
-      ? mode === 'modify' && question.rewrite
+      ? mode === 'answer'
+        ? questionAnswerJob(worksheet, session.questionId, { language }, !question.mc)
+        : mode === 'modify' && question.rewrite
         ? changeJob
         : questionDraftJob(question.mc, question.paperSides.length, question.rewrite ? questionText(question.rewrite) : '')
       : null;
   const verbs = useVerbSuggestions(ids, QUESTION_VERBS, working);
+  // Write the answer (k-0971, u-sz5w): offered while the question lacks an answer, as one card.
+  const answerJob = question && !armed ? questionAnswerJob(worksheet, session.questionId, { language }, !question.mc) : null;
+  const answerItem: Suggestion[] = answerJob
+    ? [{ id: 'answer', label: `✦ ${m.quickAnswer}`, title: m.quickAnswerHelp, job: answerJob, onPick: () => store.writeAnswer(), disabled: working }]
+    : [];
   // The plan line (k-0876 step 3) for typed words; an armed tool, Change the focus and an empty Draft keep their own cost.
   const attached = useMemo(() => ({ questionIds: ids }), [ids]);
   const planLine = usePlanLine(text, attached, language, () => store.setText(''));
@@ -261,13 +269,16 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
   const items: Suggestion[] =
     offersQuick && !focusing
       ? [
+          ...answerItem,
           { id: 'reword', label: `✦ ${m.quickReword}`, title: m.quickRewordHelp, job: changeJob, onPick: () => store.reword(), disabled: working },
           { id: 'focus', label: `✦ ${m.quickFocus}`, title: m.quickFocusHelp, job: changeJob, onPick: () => store.setQuick('focus'), disabled: working },
           { id: 'harder', label: m.quickHarder, title: m.askHarder, job: changeJob, onPick: () => store.send(m.askHarder), disabled: working },
           { id: 'easier', label: m.quickEasier, title: m.askEasier, job: changeJob, onPick: () => store.send(m.askEasier), disabled: working },
           ...verbs,
         ]
-      : [];
+      : focusing
+        ? []
+        : answerItem;
 
   return (
     <ComposerFrame

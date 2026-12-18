@@ -1,4 +1,6 @@
 import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
+import type { ProposedAnswer } from '@/answers/propose';
+import type { AnswerPlan, AnswerWrite } from '@/answers/types';
 import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { DraftSize } from '@/lqDraft/size';
@@ -27,7 +29,8 @@ import type { RewriteChange, RewriteFieldKind, RewriteMode, RewriteQuestion, Rew
  *   moved flagged (never moved), and for Reword a number or the order of the options that moved.
  */
 
-export type ChatMode = 'draft' | 'modify';
+/** `answer` (k-0971): Write the answer, the answers the question lacks (`answers/propose.ts`). */
+export type ChatMode = 'draft' | 'modify' | 'answer';
 
 /** One earlier exchange, sent so a follow-up reads in context. */
 export interface ChatExchange {
@@ -46,6 +49,8 @@ export interface ChatAsk {
   history: ChatExchange[];
   /** The parts the teacher picked on the target chips (k-0964 B): a Modify is cut to them (`scope.ts`). */
   scope?: ChatScope;
+  /** Write the answer's button (k-0971): the answers the question lacks, whatever `message` says. */
+  answer?: true;
 }
 
 /** What a Modify may touch (k-0964 B): these parts ([] = all), the options by index (0 = A; none = all). */
@@ -90,12 +95,41 @@ export interface ModifyProposal {
   outside?: OutsideChange[];
 }
 
-export type ChatProposal = DraftProposal | ModifyProposal;
+/**
+ * Write the answer (k-0971, u-sz5w): the answers the question lacks, each beside where it goes.
+ * Accept writes only into what is still empty (`answers/apply.ts`), never over an answer.
+ */
+export interface AnswerProposal {
+  kind: 'answer';
+  questionId: string;
+  worksheetId: string;
+  /** The plan the run read (a follow-up refines these same targets). */
+  plan: AnswerPlan;
+  answers: ProposedAnswer[];
+  /** What Accept writes, each with its stale guard. */
+  writes: AnswerWrite[];
+  /** Parts that already had their answer, left as they are ('' = the whole question). */
+  kept: string[];
+  /** MC: the AI reads another option as correct. The key is never moved. */
+  keyCheck?: { key: string; ai: string };
+  summary: { en: string; zh: string };
+}
+
+export type ChatProposal = DraftProposal | ModifyProposal | AnswerProposal;
 
 export type ChatResult =
   | { kind: 'proposal'; proposal: ChatProposal }
   /** The AI changed nothing; its words say why (a question it could not do, say). */
-  | { kind: 'unchanged'; summary: { en: string; zh: string }; outside?: boolean }
+  | {
+      kind: 'unchanged';
+      summary: { en: string; zh: string };
+      outside?: boolean;
+      /**
+       * Write the answer's card as a kept thread saves it (k-0971): what it proposed, to show. A
+       * build before it reads the summary alone (it knows no answer proposal).
+       */
+      answered?: Pick<AnswerProposal, 'answers' | 'kept' | 'keyCheck'>;
+    }
   | { kind: 'failed'; error?: AiErrorInfo };
 
 export interface ChatDeps {
