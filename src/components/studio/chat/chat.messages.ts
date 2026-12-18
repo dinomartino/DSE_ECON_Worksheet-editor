@@ -162,6 +162,11 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
     zh: (n: number) => `未能按你的要求重畫草稿 ${n} 的圖表，圖表維持原樣。將指標移到草稿上的「請細閱圖表」可看原因。`,
   },
   noteChanged: { en: (n: number, v: number) => `Draft ${n} is now v${v}. Older versions are kept.`, zh: (n: number, v: number) => `草稿 ${n} 現為第 ${v} 版，舊版本已保留。` },
+  // k-0970: an LQ draft's layout before and after a change, leaf by leaf with its marks.
+  layoutBefore: { en: (total: number) => `Layout before (${total} marks):`, zh: (total: number) => `之前的版面（共 ${total} 分）：` },
+  layoutAfter: { en: (total: number) => `Layout now (${total} marks):`, zh: (total: number) => `現在的版面（共 ${total} 分）：` },
+  layoutItem: { en: (label: string, marks: number) => `${label} ${marks} mark${marks === 1 ? '' : 's'}`, zh: (label: string, marks: number) => `${label} ${marks} 分` },
+  layoutWhole: { en: 'one task, no parts', zh: '一題，不分題' },
   noteAnother: { en: (n: number) => `Added draft ${n}.`, zh: (n: number) => `已加入草稿 ${n}。` },
   noteStopped: { en: 'Stopped. Nothing was kept from this request.', zh: '已停止。這次要求沒有保留任何內容。' },
   noteNoPick: { en: 'I couldn’t tell which key point this is. Say a little more, or choose one with Change.', zh: '我未能判斷這是哪個學習要點。請多說一點，或按「更改」選取。' },

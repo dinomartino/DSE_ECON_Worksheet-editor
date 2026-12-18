@@ -4,6 +4,7 @@ import type { Side } from '@/model/textSlots';
 import { lookupCode } from '@/syllabus';
 import { changePayload, LQ_CHANGE_RULES } from './change';
 import { exampleParts, layoutAsked } from './layout';
+import { layoutTarget, outlineWords } from './layoutEdit';
 import { topicOfCode } from './topic';
 import { hasSide, questionText } from './exampleText';
 import { exactly, partsOf, rangeText, requestSize } from './size';
@@ -159,6 +160,7 @@ export function buildPayload(request: LqDraftRequest, glossary: Glossary | null,
     ...(layoutAsked(asked) ? { layout: layoutAsked(asked) } : {}),
     ...(request.previous && !request.edit ? { previous: previousOf(request.previous) } : {}),
     ...(request.edit ? { change: changePayload(request.edit) } : {}),
+    ...(request.edit && layoutTarget(asked, request.edit.question) ? { layoutTarget: outlineWords(layoutTarget(asked, request.edit.question)!) } : {}),
   };
 }
 

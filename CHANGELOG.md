@@ -42,8 +42,12 @@ a version heading is edited afterwards.
   ✦ Write to copy a past paper part such as HKDSE 2025 Q2(b), with "the first sub-part … the second …", could
   give an empty (a) with (i) and (ii) under it, and asking it to change that did nothing. Now the tasks you describe
   in order become parts (a), (b), …; (i) and (ii) appear only when you ask for them by those labels. "Make it (a)
-  and (b) only" or "no (i)(ii)" on a draft now changes it, each part keeping its words, marks and marking scheme.
-  <!-- zh: **AI 擬寫的長題目會跟你要求的格式：(a) 和 (b)，不再是一個空白的 (a) 下面有 (i) 和 (ii)。** 在 ✦ Write 要求仿照 HKDSE 2025 Q2(b) 這類歷屆試題分題，並寫明「第一個分題……第二個……」時，以前可能得出一個空白的 (a)，下面再分 (i) 和 (ii)；要求修改也改不到。現在你按次序描述的題目會成為分題 (a)、(b)……；只有你明確寫出 (i)、(ii) 時才會有小題。對草稿說「只要 (a) 和 (b)」或「不要 (i)(ii)」現在會改好，每個分題的文字、分數和評卷參考都保留。 -->
+  and (b) only" or "no (i)(ii)" on a draft now changes it, each part keeping its words, marks and marking scheme. You can
+  change the layout of a drafted long question in the chat in general too: remove, swap, move or reorder parts,
+  merge two parts, put parts under one as (i) and (ii) or take them out again (done at once, without asking the
+  AI), or split a part, add one, or give a part new marks (the AI rewrites the words and marking scheme to fit).
+  The reply shows the layout before and after, part by part with its marks.
+  <!-- zh: **AI 擬寫的長題目會跟你要求的格式：(a) 和 (b)，不再是一個空白的 (a) 下面有 (i) 和 (ii)。** 在 ✦ Write 要求仿照 HKDSE 2025 Q2(b) 這類歷屆試題分題，並寫明「第一個分題……第二個……」時，以前可能得出一個空白的 (a)，下面再分 (i) 和 (ii)；要求修改也改不到。現在你按次序描述的題目會成為分題 (a)、(b)……；只有你明確寫出 (i)、(ii) 時才會有小題。對草稿說「只要 (a) 和 (b)」或「不要 (i)(ii)」現在會改好，每個分題的文字、分數和評卷參考都保留。你也可以在對話中改動 AI 擬寫長題目的整體版面：刪除、對調、移動或重新排列分題，合併兩個分題，把分題併入同一題成為 (i) 和 (ii) 或再拆回來（即時完成，不用 AI），或拆分分題、加一個分題、改某分題的分數（由 AI 改寫文字和評卷參考配合）。回覆會逐個分題列出改動前後的版面和分數。 -->
 
 - **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
   write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a

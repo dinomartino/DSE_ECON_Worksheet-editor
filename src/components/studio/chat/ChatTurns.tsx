@@ -13,6 +13,7 @@ import { SpentLine } from '@/components/ai/SpentLine';
 import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import { PLAN_MESSAGES } from '../plan/plan.messages';
 import { topicOfCode } from '@/lqDraft/topic';
+import type { OutlineItem } from '@/lqDraft/layoutEdit';
 import { LONG_CHAT_MESSAGES } from './long.messages';
 import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
 import { keyPointName, PickLine } from './PickLine';
@@ -185,6 +186,28 @@ function readWords(step: Extract<Step, { kind: 'understand' }>, m: M): string {
   }
 }
 
+/** k-0970: a changed LQ draft's layout, before and after (the card shows the new version whole). */
+function LayoutLines({ layout, m }: { layout: { before: OutlineItem[]; after: OutlineItem[] }; m: M }) {
+  const total = (items: readonly OutlineItem[]) => items.reduce((n, i) => n + i.marks, 0);
+  const side = (items: readonly OutlineItem[], head: string, attr: Record<string, true>, strong: boolean) => (
+    <span className={`mt-1 block ${strong ? 'text-ink' : ''}`} {...attr}>
+      <span className="block font-medium">{head}</span>
+      {items.map((i, n) => (
+        <span key={`${i.label}${n}`} className="block pl-3" data-layout-item>
+          {m.layoutItem(i.label || m.layoutWhole, i.marks)}
+          {i.words ? <span className="text-ink-subtle"> · {i.words}</span> : null}
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <span className="mt-0.5 block text-[12px] leading-snug text-ink-muted" data-layout-change>
+      {side(layout.before, m.layoutBefore(total(layout.before)), { 'data-layout-before': true }, false)}
+      {side(layout.after, m.layoutAfter(total(layout.after)), { 'data-layout-after': true }, true)}
+    </span>
+  );
+}
+
 function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMessages): string {
   switch (note.kind) {
     case 'written':
@@ -284,6 +307,7 @@ function AiReply({
       {turn.notes.map((note, i) => (
         <p key={`${note.kind}:${i}`} className={`mt-1 text-ink ${note.kind === 'reply' ? 'whitespace-pre-line' : ''}`} data-note={note.kind}>
           {noteWords(note, m, l, language, fm)}
+          {note.kind === 'changed' && note.layout && <LayoutLines layout={note.layout} m={m} />}
         </p>
       ))}
       {turn.ask?.kind === 'which' && <WhichAskView ask={turn.ask} m={m} onWhich={onWhich} />}

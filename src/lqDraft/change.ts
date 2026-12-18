@@ -1,5 +1,6 @@
 import type { TurnPart } from '@/questionStudio/understand';
 import { lettersAsked, layoutAsked, MAX_PARTS } from './layout';
+import { layoutTarget, outlineParts, withoutPartMarks, writerLayout } from './layoutEdit';
 import { typedSize, type DraftSize } from './size';
 import type { LqDraft } from './types';
 
@@ -29,6 +30,8 @@ export const LQ_CHANGE_RULES = [
   '- Keep every scheme matching its part: when a part, its marks or its data change, rewrite its scheme to fit, in the same HKEAA notation.',
   '- `totalMarks` and `numberOfParts` are the question\'s size now; keep it unless `request` states another.',
   '- `layout`, when given, restructures the question: "parts" = every sub-part (i), (ii) becomes a part of its own, (a), (b), …, with its words, marks and scheme, a lead-in it had going into its first new part; "subParts" = the parts named become sub-parts (i), (ii) of one part under a short shared lead-in. The words, the scheme points and the total marks move with them unchanged unless `request` asks for more.',
+  '- `layoutTarget`, when given, is the layout the question must end with, leaf by leaf in print order, with each one\'s marks ("(b)(ii) 2 marks"; "the whole task" = one part printed under the stem). Move the words and scheme of each part to its new place as they are, and change only what `request` asks beyond that.',
+  '- Splitting a part: share its words, marks and scheme points between the new parts or sub-parts, each with a scheme that awards exactly its marks. Adding a part: write it on the same case, after the others unless `request` says where. New marks for a part: rewrite its scheme to award exactly them.',
   '- `previous` and the rule about it do not apply.',
 ].join('\n');
 
@@ -62,11 +65,22 @@ function layoutParts(text: string, draft: LqDraft): number | undefined {
   return lettersAsked(text) ?? Math.min(MAX_PARTS, leaves);
 }
 
-/** The size a change keeps: what the words state ("make it 12 marks", "only (a) and (b)"), else the draft's own total and parts. */
+/**
+ * The size a change keeps: what the words state ("make it 12 marks", "only (a) and (b)"), else
+ * the layout they ask for (k-0970: the parts and total it ends with: "remove (c)", "merge (a)
+ * and (b)", "(b) 4 marks", "split (b) into two parts", "add a part"), else the draft's own.
+ * A part's marks are not the total: "(b) 4 marks" is read for the layout, not as 4 in all. A
+ * layout read whole wins over a count in the words ("merge (a) and (b) into one part" leaves (c)).
+ */
 export function changeSize(text: string, draft: LqDraft): DraftSize {
-  const typed = typedSize(text);
-  const marks = typed.marks ?? totalOf(draft);
-  const parts = typed.parts ?? layoutParts(text, draft) ?? Math.max(1, draft.parts.length);
+  const typed = typedSize(withoutPartMarks(text));
+  const target = layoutTarget(text, draft);
+  const more = writerLayout(text, draft);
+  const shape = target ? { parts: outlineParts(target), marks: target.reduce((n, i) => n + i.marks, 0) } : undefined;
+  // "split (c) into two parts", "add a part": the count is about that part, not the question.
+  const grown = more.split || more.add ? Math.min(MAX_PARTS, Math.max(1, draft.parts.length) + (more.split ?? 0) + (more.add ?? 0)) : undefined;
+  const parts = shape?.parts ?? grown ?? typed.parts ?? layoutParts(text, draft) ?? Math.max(1, draft.parts.length);
+  // A new part, or one part's new marks the layout cannot place: the total is the writer's.
+  const marks = typed.marks ?? shape?.marks ?? (more.add || more.marks ? 0 : totalOf(draft));
   return { ...(marks > 0 ? { marks: { min: marks, max: marks } } : {}), parts: { min: parts, max: parts } };
 }
-

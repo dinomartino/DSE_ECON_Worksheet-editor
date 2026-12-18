@@ -1,6 +1,6 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { checkDraft, changeSize, draftQuestion, exampleParts, restructureLocally, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftNote, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { checkDraft, changeSize, draftQuestion, exampleParts, layoutLocally, outline, sameOutline, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftNote, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
@@ -265,8 +265,8 @@ export function longActions(ctx: LongContext): LongActions {
    * words state one. A reply that can't be built leaves the draft as it was.
    */
   async function change(chatId: string, turnId: string, target: LongChatDraft, text: string, how: LqChangeHow, parts: readonly TurnPart[], signal: AbortSignal) {
-    // k-0970: "make it (a) and (b) only" on an empty (a) over (i), (ii) is done here: no AI, no credits, marks moved as they are.
-    const local = restructureLocally(target.draft, text);
+    // k-0970: a layout asked alone ("make it (a) and (b) only", "swap (a) and (b)", "remove (c)") is made here: no AI, the words, marks and schemes moved as they are.
+    const local = layoutLocally(target.draft, text);
     if (local) return keepChange(chatId, turnId, target, local);
     const deps = await resolve(chatId, turnId, signal);
     if (!deps) return;
@@ -298,7 +298,7 @@ export function longActions(ctx: LongContext): LongActions {
    */
   function keepChange(chatId: string, turnId: string, target: LongChatDraft, draft: LqDraft, notes?: DraftNote[]) {
     if (!notes) {
-      ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
+      // Made on this computer: no "Wrote the LQ" step, since nothing was written.
       const shape = checkDraft(draft, { sides: target.sides, size: changeSize('', draft), glossary: null, corpus: null }).notes;
       notes = [...shape, ...target.notes.filter((n) => n.code === 'term' || n.code === 'nearCopy')];
     }
@@ -314,7 +314,10 @@ export function longActions(ctx: LongContext): LongActions {
       }),
     }));
     ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [target.id] }));
-    ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: target.no, version });
+    // k-0970: a change of layout shows it before and after, leaf by leaf with marks.
+    const before = outline(target.draft);
+    const after = outline(draft);
+    ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: target.no, version, ...(sameOutline(before, after) ? {} : { layout: { before, after } }) });
   }
 
   const actions: LongActions = {

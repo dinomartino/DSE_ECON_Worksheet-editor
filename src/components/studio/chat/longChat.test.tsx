@@ -951,9 +951,22 @@ describe('LQ layout in the ✦ Write chat (k-0970): (a) and (b), never an empty 
     const sent = client.requests.length;
     await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: [] }, 'make it (a) and (b) only', { quiet: true });
     expect(client.requests.length).toBe(sent);
+    // Made on this computer: no "Wrote the LQ" step.
+    expect(lastAi().steps).toEqual([]);
     expect(longDraft().draft.parts.map((p) => [p.marks, p.subParts.length])).toEqual([[2, 0], [2, 0]]);
     expect(longDraft().older).toHaveLength(1);
-    expect(lastAi().notes).toEqual([{ kind: 'changed', draftNo: 1, version: 2 }]);
+    // u-uepu: the reply shows the layout before and after.
+    expect(lastAi().notes).toEqual([
+      {
+        kind: 'changed',
+        draftNo: 1,
+        version: 2,
+        layout: {
+          before: [{ label: '(a)(i)', marks: 2, words: "Define 'legal entity'." }, { label: '(a)(ii)', marks: 2, words: 'Give ONE advantage and ONE disadvantage…' }],
+          after: [{ label: '(a)', marks: 2, words: "Define 'legal entity'." }, { label: '(b)', marks: 2, words: 'Give ONE advantage and ONE disadvantage…' }],
+        },
+      },
+    ]);
     expect(lastAi().error).toBeUndefined();
     expect(card()).toContain('data-long-version="2"');
   });
@@ -968,5 +981,21 @@ describe('LQ layout in the ✦ Write chat (k-0970): (a) and (b), never an empty 
     expect(payload).toMatchObject({ request: words, layout: 'parts', numberOfParts: 2, totalMarks: 4 });
     expect(longDraft().draft.parts.map((p) => [p.marks, p.subParts.length])).toEqual([[2, 0], [2, 0]]);
     expect(longDraft().older).toHaveLength(1);
+  });
+
+  it('u-uepu: "swap (a) and (b)" is made here, and the reply shows the layout before and after; "(b) 4 marks" goes to the writer with the layout it must end with', async () => {
+    const { client } = setup([PICK, DRAFT(), DRAFT()]);
+    await store().send('Gains from trade');
+    const sent = client.requests.length;
+    await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: [] }, 'swap (a) and (b)', { quiet: true });
+    expect(client.requests.length).toBe(sent);
+    expect(longDraft().draft.parts.map((p) => p.marks)).toEqual([4, 1]);
+    const shown = turns();
+    const plain = shown.replace(/<[^>]+>/g, '|');
+    expect(plain).toContain('Layout before (5 marks):||(a) 1 mark| · State one gain from trade.');
+    expect(plain).toContain('Layout now (5 marks):||(a) 4 marks| · Explain which country should export cloth.');
+    await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: [] }, 'make (b) 3 marks', { quiet: true });
+    const payload = JSON.parse(writes(client)[1].turns[0].content);
+    expect(payload).toMatchObject({ totalMarks: 7, numberOfParts: 2, layoutTarget: ['(a) 4 marks', '(b) 3 marks'] });
   });
 });

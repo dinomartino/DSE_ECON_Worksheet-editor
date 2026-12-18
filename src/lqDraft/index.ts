@@ -9,4 +9,5 @@ export { lqChangeJob, lqDraftJob } from './estimate';
 export { draftSize, requestSize, typedSize, exactly, type DraftSize, type SizeRange } from './size';
 export { LQ_TOPIC_KEYS, TOPIC_PICK_TASK_MARKER, buildTopicPickRequest, parseTopicPicks, pickLqTopic, topicKeyPoints, topicName, topicOfBankId, topicOfCode, topicOfTags, topicTags, topicsOfKeyPoints, type TopicPick } from './topic';
 export { changeSize, LQ_CHANGE_RULES, type LqChangeHow, type LqEdit } from './change';
-export { exampleParts, layoutAsked, liftWrappers, restructureLocally, type LqLayout } from './layout';
+export { exampleParts, layoutAsked, liftWrappers, type LqLayout } from './layout';
+export { applyLayoutEdit, layoutLocally, layoutTarget, outline, readLayoutEdit, sameOutline, type LayoutEdit, type OutlineItem } from './layoutEdit';

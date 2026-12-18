@@ -26,20 +26,20 @@ const ROMAN_LABEL = String.raw`[(（]\s*(?:i{1,3}|iv)\s*[)）]`;
 /** "(i) and (ii)", "(i)(ii)", "(i)/(ii)", "i and ii", "roman numerals", "(i)": sub-parts by their labels. */
 const ROMAN = new RegExp(String.raw`${ROMAN_LABEL}|\bi\s*(?:and|&|/|,)\s*ii\b|\broman\b`, 'i');
 /** The same, said not to be wanted: "no (i)(ii)", "instead of (i) and (ii)", "不要 (i)(ii)". */
-const NO_ROMAN = new RegExp(
+export const NO_SUBS = new RegExp(
   String.raw`(?:\bno\b|\bnot\b|\bwithout\b|\binstead\s+of\b|\brather\s+than\b|\bremove\b|\bdrop\b|\bget\s+rid\s+of\b|\bdon'?t\s+(?:want|need|use)\b|不要|唔要|不用|唔使|沒有|冇|去掉|刪除|刪去|取消)\s*(?:the\s+|any\s+)?(?:sub-?parts?\s*|sub-?questions?\s*|小題\s*)?(?:${ROMAN_LABEL}|\bi\s*(?:and|&|/|,)\s*ii\b)`,
   'i',
 );
 /** Parts by their letters: "(a) and (b)", "(a)(b)", "a and b" after only/just/be/into/to/as. */
 const LETTERS = /[(（]\s*a\s*[)）]\s*(?:and|&|\/|,|、|和|同|及)?\s*[(（]\s*b\s*[)）]|\b(?:only|just|be|into|to|as|parts?)\s+a\s*(?:and|&|\/|,)\s*b\b/i;
 /** "only (a) and (b)", "(a) and (b) only": the plain parts outright, whatever else the words describe. */
-const ONLY_LETTERS = /\b(?:only|just)\s+[(（]?\s*a\s*[)）]?\s*(?:and|&|\/|,)\s*[(（]?\s*b\b|[(（]?\s*a\s*[)）]?\s*(?:and|&|\/|,)\s*[(（]?\s*b\s*[)）]?\s+only\b|只要\s*[(（]?\s*a\s*[)）]?\s*(?:和|同|及|、)?\s*[(（]?\s*b/i;
+export const ONLY_PARTS = /\b(?:only|just)\s+[(（]?\s*a\s*[)）]?\s*(?:and|&|\/|,)\s*[(（]?\s*b\b|[(（]?\s*a\s*[)）]?\s*(?:and|&|\/|,)\s*[(（]?\s*b\s*[)）]?\s+only\b|只要\s*[(（]?\s*a\s*[)）]?\s*(?:和|同|及|、)?\s*[(（]?\s*b/i;
 /** The highest part letter the words list, "(a), (b) and (c)" → 3. */
 const LETTER_LIST = /[(（]\s*([a-e])\s*[)）]|\b([a-e])\b(?=\s*(?:and|&|\/|,|、)\s*\(?[a-e]\b)|(?<=(?:and|&|\/|,|、)\s*)\b([a-e])\b/gi;
 
 /** The layout the words ask for, or undefined when they do not say. */
 export function layoutAsked(text: string): LqLayout | undefined {
-  if (ONLY_LETTERS.test(text) || NO_ROMAN.test(text)) return 'parts';
+  if (ONLY_PARTS.test(text) || NO_SUBS.test(text)) return 'parts';
   if (ROMAN.test(text)) return 'subParts';
   if (LETTERS.test(text)) return 'parts';
   return undefined;
@@ -47,7 +47,7 @@ export function layoutAsked(text: string): LqLayout | undefined {
 
 /** How many parts the words list by letter ("only a and b" → 2); undefined when they list none. */
 export function lettersAsked(text: string): number | undefined {
-  if (!LETTERS.test(text) && !ONLY_LETTERS.test(text)) return undefined;
+  if (!LETTERS.test(text) && !ONLY_PARTS.test(text)) return undefined;
   let most = 0;
   for (const m of text.matchAll(LETTER_LIST)) most = Math.max(most, (m[1] ?? m[2] ?? m[3]).toLowerCase().charCodeAt(0) - 96);
   return most >= 2 ? most : undefined;
@@ -102,31 +102,18 @@ export function shapeReply(raw: LqDraft, opts: { text: string; edit?: LqDraft; t
   return liftWrappers(raw);
 }
 
-/**
- * A follow-up that only asks for the layout ("make it (a) and (b) only", "no (i)(ii)") on a draft
- * whose sub-parts sit under empty parts: done here, no AI, the words, marks and schemes moved as
- * they are. Undefined when the words ask for more than that, or this cannot do it (a part with a
- * lead-in of its own, a count the lifted parts do not meet): the writer is asked instead.
- */
-export function restructureLocally(draft: LqDraft, text: string): LqDraft | undefined {
-  if (layoutAsked(text) !== 'parts' || !layoutOnly(text)) return undefined;
-  if (!draft.parts.some((p) => p.subParts.length) || draft.parts.some((p) => p.subParts.length && !isWrapper(p))) return undefined;
-  const lifted = liftWrappers(draft);
-  if (lifted === draft) return undefined;
-  const count = lettersAsked(text);
-  return count === undefined || count === lifted.parts.length ? lifted : undefined;
-}
-
 /** Words that say nothing but the layout (and the teacher's way of asking). */
 const FILLER = new Set(
   (
     'i id im want wanted would like it its be is are was only just a an the and or with without no not instead of rather than make made change turn please pls can could you me my so that this these to in for on at up out here ' +
     'question questions part parts sub subpart subparts subquestion subquestions layout into as should have has two three four five one single separate separately plain simple ' +
     'but do dont need use remove drop get rid there them they each all actually again then now ok okay just thanks thank yeah yes hey hi format structure shape ' +
-    'empty generate generated made gave give gives write wrote written put instead letters letter roman numerals a b c d e ii iii iv'
+    'empty generate generated made gave give gives write wrote written put instead letters letter roman numerals a b c d e f g h ii iii iv v vi ' +
+    'remove delete drop cut take out rid leave swap switch exchange interchange move place order reorder rearrange sequence merge combine join ' +
+    'first last before after above below ahead behind front start beginning top end bottom together under round around way other new order'
   ).split(' '),
 );
-const ZH_FILLER = /我|想|要|只|改|成|做|變|就|可以|好|吖|啦|呀|唔該|請|把|將|佢|它|題目|分題|小題|部分|和|同|及|不|唔|用|使|沒有|冇|去掉|刪除|刪去|取消|是|係|的|嘅|一|兩|二|個|條|只要|即|樣|咁|而|則/g;
+const ZH_FILLER = /對調|調換|互換|合併|合埋|併成|移到|最前|最後|最尾|前面|後面|之前|之後|次序|順序|排列|刪走|拿走|移除|搬|放|在|喺|先|再|我|想|要|只|改|成|做|變|就|可以|好|吖|啦|呀|唔該|請|把|將|佢|它|題目|分題|小題|部分|和|同|及|不|唔|用|使|沒有|冇|去掉|刪除|刪去|取消|是|係|的|嘅|一|兩|二|個|條|只要|即|樣|咁|而|則/g;
 
 /** Whether the words ask for the layout and nothing else (no content change to make with it). */
 export function layoutOnly(text: string): boolean {

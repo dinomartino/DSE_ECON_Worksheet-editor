@@ -1,6 +1,7 @@
 import type { AiErrorInfo } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
 import type { DraftNote, LqDraft, LqExample } from '@/lqDraft/types';
+import type { OutlineItem } from '@/lqDraft/layoutEdit';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
 import type { SheetDraft } from '@/questionStudio/session';
@@ -114,7 +115,11 @@ export type ChangeHow = 'harder' | 'easier' | 'change' | 'another';
 /** What the AI says after its steps, as codes (the words are the catalogue's). */
 export type Note =
   | { kind: 'written'; ok: number; look: number; failed: number }
-  | { kind: 'changed'; draftNo: number; version: number }
+  /**
+   * `layout` (k-0970): an LQ draft whose layout changed, before and after, leaf by leaf ('' = the
+   * whole task under the stem). Absent = the layout is as it was (and on every older note).
+   */
+  | { kind: 'changed'; draftNo: number; version: number; layout?: { before: OutlineItem[]; after: OutlineItem[] } }
   /** A change to a draft's diagram that could not be drawn (k-0600): the figure is as it was. */
   | { kind: 'figureKept'; draftNo: number }
   | { kind: 'another'; draftNo: number }
