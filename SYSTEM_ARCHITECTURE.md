@@ -3030,7 +3030,16 @@ zones, and the band is entered by double-click, as Word's header is).
 (`editor/railWatch.ts:RAIL_WATCH`), which must include **attributes**: a restyle in place
 (Between 2 → 3 lines rewrites a gap carrier's `margin-top`) adds no node and no text, and
 without it the cards stayed one change behind (k-0845). 152px wide (at 104px a band's
-zones read as one clump).
+zones read as one clump). The clone is scaled to the card's **inner** width (inside its
+1px border), and every border side that would scale below one device pixel is repainted
+in the clone at exactly one device pixel, as a background layer at the same edge in the
+same colour and dotted/dashed/solid style (`editor/thumbHairlines.ts:reinforceHairlines`):
+at ~0.16× a 1px dotted answer row is a third of a device pixel, and WebKit drops most of
+them (k-0976: eleven answer lines showed as two or three). A background takes no room,
+so nothing in the clone moves; thickening the border instead would shrink a bordered
+box's content and could rewrap a table cell. Styles are read from the live sheet, walked
+in step with the fresh clone, before its chrome is stripped. Proof:
+`scripts/thumb-lines-verify.mjs` (every card against its page, Chromium + WebKit).
 
 ### Layout rules
 

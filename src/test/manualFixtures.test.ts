@@ -33,6 +33,7 @@ describe('manual test documents', () => {
       'page-flow-mix.json',
       'question-gap-mix.json',
       'table-justify-mix.json',
+      'thumb-answer-lines.json',
       'word-typing-mix.json',
     ]);
   });
@@ -123,8 +124,22 @@ describe('manual test documents', () => {
     expect(json).toContain('"ec"');
   });
 
+  it('thumb-answer-lines: a no-part LQ with 11 lines, (a) and (b)(i)/(ii), a table, a diagram, long answer spaces (k-0976)', () => {
+    const w = load('thumb-answer-lines');
+    expect(w.questions.map((q) => q.type)).toEqual(['structured', 'structured', 'structured']);
+    const [q1, q2, q3] = w.questions;
+    if (q1.type !== 'structured' || q2.type !== 'structured' || q3.type !== 'structured') throw new Error('structured');
+    expect([q1.parts.length, q1.answerSpace]).toEqual([0, 11]);
+    expect(q2.parts[1].subParts?.map((sub) => sub.answerSpace)).toEqual([5, 5]);
+    expect(q3.parts.map((part) => part.answerSpace)).toEqual([14, 12]); // runs Q3 across pages 2–3
+    const kinds = JSON.stringify(w.questions);
+    expect(kinds).toContain('"kind":"table"');
+    expect(kinds).toContain('"kind":"diagram"');
+    expect(shape('thumb-answer-lines')).toBe('QQQ'); // no forced break: the paginator cuts Q3 itself
+  });
+
   it('every manual document exports a .docx', async () => {
-    for (const name of ['issue-4-repro', 'issue-4-many-breaks', 'key-line-spacing-mix', 'mixed-for-anonymiser', 'option-layout-mix', 'page-flow-mix', 'question-gap-mix', 'table-justify-mix', 'word-typing-mix']) {
+    for (const name of ['issue-4-repro', 'issue-4-many-breaks', 'key-line-spacing-mix', 'mixed-for-anonymiser', 'option-layout-mix', 'page-flow-mix', 'question-gap-mix', 'table-justify-mix', 'thumb-answer-lines', 'word-typing-mix']) {
       const bytes = await exportDocxBuffer(load(name), { language: 'bilingual', version: 'student' });
       expect(bytes.length, name).toBeGreaterThan(2000);
     }

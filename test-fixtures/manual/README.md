@@ -192,3 +192,18 @@ max). Line spacing is left at Single.
 5. EN, 中文 and EN+中 give the same boxes.
 
 `scripts/key-line-spacing-verify.mjs` does 1–5 in Chrome and LibreOffice, in English and 中文.
+
+## `thumb-answer-lines.json` — page thumbnails show every answer line (k-0976)
+
+Three structured questions over three pages: Q1 with no parts and 11 dotted lines; Q2 with a
+table, part (a) and part (b) split into (i)/(ii), each with its own lines; Q3 with a diagram and
+two parts whose 14 + 12 lines run Q3 across pages 2–3.
+
+1. Open it: in the 頁面 / Pages rail, every dotted line on a page is in its card, evenly spaced and
+   dotted, none missing (before k-0976 most vanished, worst in the Mac app).
+2. Add a watermark (Setup → Watermark): it sits at the same place in each card as on its page.
+3. Switch the interface and the paper to 中文: same.
+
+`scripts/thumb-lines-verify.mjs` does 1–3 in Chromium and WebKit, adding a watermark itself,
+and checks the layout of each card against its page as well as the pixels of every line.
+

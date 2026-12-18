@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { reinforceHairlines } from './thumbHairlines';
 
 /**
  * A live thumbnail of one real sheet: a **clone of the rendered sheet** from
@@ -41,6 +42,18 @@ export function PageThumb({
     if (!sheet) return;
 
     const copy = sheet.cloneNode(true) as HTMLElement;
+    // Fit the room *inside* the card. `width` is the card's outer width, and the card's
+    // 1px border sits around this host, so scaling to `width` clipped the right and
+    // bottom edge of every page by a border's worth (k-0976). `clientWidth` is 0 only
+    // before layout, when `width` is the best there is.
+    const scale = (host.clientWidth || width) / sheet.offsetWidth;
+
+    // Answer lines, ruled lines, table rules and the QAB frame are hairlines a 0.16×
+    // shrink takes below one device pixel, where the engine drops most of them (k-0976:
+    // a question with eleven dotted lines showed two or three). Redraw each at one device
+    // pixel, without moving anything (`thumbHairlines.ts`). First, while the clone still
+    // matches the sheet node for node.
+    reinforceHairlines(sheet, copy, scale, window.devicePixelRatio);
 
     // Strip editing chrome the preview draws on the page. These are affordances for a
     // surface you can click; at thumbnail scale they are noise, and the drag grips in
@@ -95,7 +108,7 @@ export function PageThumb({
     // resolved rather than hard-coding `left` here.
     copy.style.textAlign = getComputedStyle(sheet).textAlign;
 
-    copy.style.transform = `scale(${width / sheet.offsetWidth})`;
+    copy.style.transform = `scale(${scale})`;
     copy.style.transformOrigin = 'top left';
 
     host.replaceChildren(copy);
@@ -117,6 +130,9 @@ export function PageThumb({
       <span
         ref={hostRef}
         aria-hidden
+        // Which sheet this card copies, for `scripts/thumb-lines-verify.mjs` (k-0976),
+        // which holds every thumbnail against its page.
+        data-thumb-page={pageIndex}
         className="pointer-events-none absolute inset-0 overflow-hidden"
       />
     </>

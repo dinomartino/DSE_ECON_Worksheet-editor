@@ -372,6 +372,7 @@ Invariants:
 - `src/components/start/fileDrop.ts:planDrop` · `:overlayFor` · `:importSummary` — files dropped on the start screen (web `File`s, desktop paths): one opens/restores (a Word or PDF file opens Import), several import, pure
 - `src/components/start/TrashList.tsx:TrashList` — Restore / Delete forever / Empty Trash
 - `src/components/start/PageThumbnail.tsx:PageThumbnail` · `src/components/start/thumbnail.ts:loadThumbnail` — derived first page
+- `src/components/editor/PageThumb.tsx:PageThumb` · `src/components/editor/railWatch.ts:watchPreview` · `src/components/editor/thumbHairlines.ts:reinforceHairlines` — the editor's page rail: each card a clone of its `#print-root` sheet scaled to the card's inner width, re-cloned when the page settles (attributes too, k-0845); hairlines a ~0.16× shrink would lose (dotted answer rows, ruled lines, table rules) repainted at one device pixel as background layers, nothing moved (k-0976). Proof `scripts/thumb-lines-verify.mjs`, `scripts/rail-refresh-verify.mjs`
 - `src/launch/splash.ts:splashMode` · `src/launch/splash.ts:SPLASH_BOOT_SCRIPT` · `src/launch/splash.ts:SPLASH_HTML` · `src/launch/splash.css` — the launch splash: static in `layout.tsx`, drawn by keyframes, handed off to the start screen's `[data-launch-target]` mark by the inline script
 
 Invariants:

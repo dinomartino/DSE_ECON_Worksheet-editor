@@ -1,0 +1,628 @@
+{
+  "schemaVersion": 1,
+  "id": "tal-001",
+  "title": {
+    "en": [
+      {
+        "text": "Section B: Structured Questions"
+      }
+    ],
+    "zh": [
+      {
+        "text": "乙部：結構式問題"
+      }
+    ]
+  },
+  "instructions": {
+    "en": [
+      {
+        "text": "Answer ALL questions."
+      }
+    ],
+    "zh": [
+      {
+        "text": "回答全部問題。"
+      }
+    ]
+  },
+  "fonts": {
+    "latin": "Times New Roman",
+    "eastAsia": "PMingLiU"
+  },
+  "pageSetup": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "margins": {
+      "top": 1440,
+      "right": 1440,
+      "bottom": 1440,
+      "left": 1440
+    }
+  },
+  "header": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": []
+  },
+  "footer": {
+    "enabled": true,
+    "rule": false,
+    "showOnFirstPage": true,
+    "bands": [
+      {
+        "id": "lqa-002",
+        "zones": {
+          "left": [],
+          "center": [
+            {
+              "kind": "pageNumber",
+              "id": "lqa-003"
+            }
+          ],
+          "right": []
+        }
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "tal-q1",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "tal-q1b",
+          "text": {
+            "en": [
+              {
+                "text": "An agritech company has set up an indoor food factory. It uses genetically modified seeds to grow vegetables. To which type of production does this belong? Explain your answer."
+              }
+            ],
+            "zh": [
+              {
+                "text": "一間農業科技公司設立了室內食物工廠，使用基因改造種子種植蔬菜。這屬於哪一類生產？試加以解釋。"
+              }
+            ]
+          }
+        }
+      ],
+      "marks": 2,
+      "answerSpace": 11,
+      "parts": []
+    },
+    {
+      "id": "tal-q2",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "tal-q2b",
+          "text": {
+            "en": [
+              {
+                "text": "Mr Lee and his business partner jointly operate a coffee shop in the form of a private limited company."
+              }
+            ],
+            "zh": [
+              {
+                "text": "李先生與其業務夥伴以私人有限公司形式合營一間咖啡店。"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "table",
+          "id": "tal-m-006",
+          "rows": [
+            {
+              "id": "tal-m-007",
+              "cells": [
+                {
+                  "id": "tal-m-008",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Policy"
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "政策"
+                      }
+                    ]
+                  },
+                  "align": "center",
+                  "format": {
+                    "bold": true
+                  }
+                },
+                {
+                  "id": "tal-m-009",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "How it works"
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "運作方式"
+                      }
+                    ]
+                  },
+                  "align": "center",
+                  "format": {
+                    "bold": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "tal-m-010",
+              "cells": [
+                {
+                  "id": "tal-m-011",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Minimum wage"
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "最低工資"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "tal-m-012",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "The government sets a legal lowest wage that employers may pay. If it is set above the equilibrium wage, the quantity of labour supplied exceeds the quantity demanded and unemployment results."
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "政府訂定僱主可支付的法定最低工資。若最低工資高於均衡工資，勞工供應量會超過需求量，引致失業。"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "tal-m-013",
+              "cells": [
+                {
+                  "id": "tal-m-014",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Price ceiling"
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "價格上限"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "tal-m-015",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "The government sets a legal highest price that sellers may charge. If it is set below the equilibrium price, the quantity demanded exceeds the quantity supplied and a shortage results."
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "政府訂定賣方可收取的法定最高價格。若價格上限低於均衡價格，需求量會超過供應量，引致短缺。"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "tal-m-016",
+              "cells": [
+                {
+                  "id": "tal-m-017",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Subsidy to producers"
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "生產者補貼"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "tal-m-018",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "The government pays producers a sum for each unit sold. This lowers their cost of production, shifts the supply curve to the right, lowers the price and raises the quantity traded."
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "政府就每單位售出的貨品向生產者付款。這降低生產成本，令供應曲線右移，價格下降，成交量上升。"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "columnWidths": [
+            0.28,
+            0.72
+          ],
+          "headerRows": 1
+        }
+      ],
+      "parts": [
+        {
+          "id": "tal-q2a",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "tal-q2ab",
+              "text": {
+                "en": [
+                  {
+                    "text": "Define 'legal entity'."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋「法人」的意思。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 2,
+          "answerSpace": 4
+        },
+        {
+          "id": "tal-q2c",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "tal-q2cb",
+              "text": {
+                "en": [
+                  {
+                    "text": "Consider the coffee shop."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "考慮該咖啡店。"
+                  }
+                ]
+              }
+            }
+          ],
+          "subParts": [
+            {
+              "id": "tal-q2ci",
+              "blocks": [
+                {
+                  "kind": "paragraph",
+                  "id": "tal-q2cib",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Give ONE advantage of a private limited company over a partnership."
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "寫出私人有限公司相對合夥的一個優點。"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "marks": 2,
+              "answerSpace": 5
+            },
+            {
+              "id": "tal-q2cii",
+              "blocks": [
+                {
+                  "kind": "paragraph",
+                  "id": "tal-q2ciib",
+                  "text": {
+                    "en": [
+                      {
+                        "text": "Give ONE disadvantage of a private limited company over a partnership."
+                      }
+                    ],
+                    "zh": [
+                      {
+                        "text": "寫出私人有限公司相對合夥的一個缺點。"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "marks": 2,
+              "answerSpace": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tal-q3",
+      "type": "structured",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "id": "tal-q3b",
+          "text": {
+            "en": [
+              {
+                "text": "Mr Chan has received a year-end bonus of $500 000. He is considering whether to hold it in cash or buy shares of a listed company."
+              }
+            ],
+            "zh": [
+              {
+                "text": "陳先生獲得 $500 000 年終花紅，正考慮以現金持有或購買上市公司股份。"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "diagram",
+          "id": "tal-m-025",
+          "diagram": {
+            "x": {
+              "title": {
+                "en": [
+                  {
+                    "text": "Quantity"
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "數量"
+                  }
+                ]
+              }
+            },
+            "y": {
+              "title": {
+                "en": [
+                  {
+                    "text": "Price"
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "價格"
+                  }
+                ]
+              }
+            },
+            "curves": [
+              {
+                "id": "tal-m-026",
+                "points": [
+                  {
+                    "x": 0.08,
+                    "y": 0.88
+                  },
+                  {
+                    "x": 0.86,
+                    "y": 0.12
+                  }
+                ],
+                "shape": "straight",
+                "label": {
+                  "en": [
+                    {
+                      "text": "D"
+                    }
+                  ],
+                  "zh": [
+                    {
+                      "text": "D"
+                    }
+                  ]
+                },
+                "labelAt": "end"
+              },
+              {
+                "id": "tal-m-027",
+                "points": [
+                  {
+                    "x": 0.08,
+                    "y": 0.12
+                  },
+                  {
+                    "x": 0.86,
+                    "y": 0.88
+                  }
+                ],
+                "shape": "straight",
+                "label": {
+                  "en": [
+                    {
+                      "text": "S"
+                    }
+                  ],
+                  "zh": [
+                    {
+                      "text": "S"
+                    }
+                  ]
+                },
+                "labelAt": "end"
+              }
+            ],
+            "points": [
+              {
+                "id": "tal-m-028",
+                "at": {
+                  "x": 0.47000000000000003,
+                  "y": 0.5
+                },
+                "labelSide": "right",
+                "dot": true,
+                "dropTo": [
+                  "x",
+                  "y"
+                ],
+                "xTickLabel": {
+                  "en": [
+                    {
+                      "text": "Q"
+                    },
+                    {
+                      "text": "0",
+                      "vertAlign": "subscript"
+                    }
+                  ],
+                  "zh": [
+                    {
+                      "text": "Q"
+                    },
+                    {
+                      "text": "0",
+                      "vertAlign": "subscript"
+                    }
+                  ]
+                },
+                "yTickLabel": {
+                  "en": [
+                    {
+                      "text": "P"
+                    },
+                    {
+                      "text": "0",
+                      "vertAlign": "subscript"
+                    }
+                  ],
+                  "zh": [
+                    {
+                      "text": "P"
+                    },
+                    {
+                      "text": "0",
+                      "vertAlign": "subscript"
+                    }
+                  ]
+                },
+                "anchor": {
+                  "cross": [
+                    "m-026",
+                    "m-027"
+                  ]
+                }
+              }
+            ],
+            "labels": [],
+            "arrows": [],
+            "showOrigin": true,
+            "templateId": "supply-demand"
+          },
+          "widthPx": 200,
+          "heightPx": 185,
+          "altText": {
+            "en": [
+              {
+                "text": "Supply and demand"
+              }
+            ],
+            "zh": [
+              {
+                "text": "供應與需求"
+              }
+            ]
+          }
+        }
+      ],
+      "parts": [
+        {
+          "id": "tal-q3a",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "tal-q3ab",
+              "text": {
+                "en": [
+                  {
+                    "text": "From the viewpoint of Mr Chan, explain ONE advantage and ONE disadvantage of holding cash over holding shares."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "從陳先生的角度，解釋持有現金相對持有股份的一個優點和一個缺點。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 4,
+          "answerSpace": 14
+        },
+        {
+          "id": "tal-q3b2",
+          "blocks": [
+            {
+              "kind": "paragraph",
+              "id": "tal-q3bb",
+              "text": {
+                "en": [
+                  {
+                    "text": "Explain whether the mock examination booklet is a private good or a public good."
+                  }
+                ],
+                "zh": [
+                  {
+                    "text": "解釋模擬試卷是私人物品還是公共物品。"
+                  }
+                ]
+              }
+            }
+          ],
+          "marks": 3,
+          "answerSpace": 12
+        }
+      ]
+    }
+  ],
+  "layout": [],
+  "flow": [
+    {
+      "type": "question",
+      "id": "tal-q1"
+    },
+    {
+      "type": "question",
+      "id": "tal-q2"
+    },
+    {
+      "type": "question",
+      "id": "tal-q3"
+    }
+  ],
+  "createdAt": "2026-12-11T08:30:00.000Z",
+  "updatedAt": "2026-12-11T08:30:00.000Z",
+  "sectionHeadingSize": 12,
+  "name": "Thumbnail answer lines"
+}
