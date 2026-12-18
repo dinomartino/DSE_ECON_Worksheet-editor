@@ -36,7 +36,8 @@ function recordedClient(id: string): AiClient {
 }
 
 const nos = (p: Plan) => targetsIn(p).map((t) => Number(t.number));
-const key = (p: Plan) => `${p.kind}:${p.kind === 'new' ? '' : nos(p).join(',')}`;
+// A button for new questions like a question names it ("new:6", u-xw95); other new questions are "new:".
+const key = (p: Plan) => `${p.kind}:${p.kind === 'new' ? (p.like?.number ?? '') : nos(p).join(',')}`;
 
 function meets(read: ReadResult, want: PlanPhrasing['want']) {
   if (want.kind === 'askBack') {

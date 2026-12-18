@@ -171,7 +171,9 @@ export const PLAN_PHRASINGS: PlanPhrasing[] = [
   { id: 'd-02', text: 'make it harder', page: 'drafts', ctx: { focus: [7] }, want: { kind: 'change', targets: [7], how: 'harder' }, sure: true },
   { id: 'd-03', text: 'the one with the table: use bigger numbers', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [7] }, sure: true },
   { id: 'd-04', text: '改返啲選項', page: 'drafts', ctx: { focus: [6] }, want: { kind: 'change', targets: [6], part: 'options' }, sure: true },
-  { id: 'd-05', text: 'give me two more like the first one', page: 'drafts', ctx: { focus: D }, want: { kind: 'new', like: 6, count: 2 } },
+  // A bare "the first one" never counts on its own (u-ay7u a): Jev picks Q6 but under its bar, so
+  // the teacher gets one tap, "two more like Q6?", not a plan card (u-xw95; the bar stays as it is).
+  { id: 'd-05', text: 'give me two more like the first one', page: 'drafts', ctx: { focus: D }, want: { kind: 'askBack', offers: ['new:6'] } },
   { id: 'd-06', text: 'the second one is too wordy', page: 'drafts', ctx: { focus: D }, want: { kind: 'change', targets: [7] } },
   { id: 'd-07', text: 'now do the same on unit tax', page: 'drafts', ctx: { focus: D }, want: { kind: 'new' } },
   { id: 'd-08', text: 'make them all easier', page: 'drafts', ctx: { focus: D }, want: { kind: 'rewrite', targets: D, how: 'easier' }, sure: true },

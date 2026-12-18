@@ -106,6 +106,11 @@ a version heading is edited afterwards.
   second question", "第二題", "Q2"). A request for a new question is never turned into a change of the question
   that is open, and uses it as a model only when you say so ("like this one").
   <!-- zh: **✦ 擬題不會再把「second」等字誤當作題號。** 要求擬寫新題目，例如「Draft a new long question about wage payment methods, comparing time rate only with the second one, time rate plus equity」，現在會擬寫一條新的長題目。以前「the second one」會被當成第 2 題，於是問你指哪一題，或寫成「仿照第 2 題擬寫新 LQ」。只有連着題目字眼（「the second question」、「第二題」、「Q2」）才算題號。要求擬寫新題目時，不會變成修改正在開啟的題目，亦只會在你說明時（「like this one」）才仿照它。 -->
+- **✦ Write checks which question you mean by "the first one".** With several drafts or several questions
+  attached, "the second one" or "the first one" on its own no longer picks a question by itself: the AI reads
+  which one you mean, and when it is not sure it asks with one button ("two more like Q6?"). "The second
+  question", "第二題" or "Q7" still names a question at once.
+  <!-- zh: **✦ 擬題遇到「the first one」會先確定你指哪一題。** 有幾份草稿或附上幾條題目時，單說「the second one」或「the first one」不會再自行選定一題：由 AI 判斷你指哪一題，未能確定時會以一個按鈕問你（例如「仿照第 6 題再出兩題？」）。說「the second question」、「第二題」或「Q7」仍會即時指明該題。 -->
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
   the option D text", "rethink option D" and words in quotes (what an option should say) now change that
