@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { presetFor } from '@/ai/providers';
 import type { AiClient, CompletionResult, DecideResult } from '@/ai/types';
-import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WAGE_QUIZ, WAGE_TURNS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
+import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, LQ_PAPER, PAPER, PLAN_PHRASINGS, WAGE_QUIZ, WAGE_TURNS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
 import jevRecorded from './phrasings.jev.json';
 import mainRecorded from './phrasings.main.json';
 import { reader, targetsIn } from './read';
@@ -312,5 +312,59 @@ describe('a request for a new question is never a question number (u-9cx5, u-n9e
     expect(reader.rules(contextOf('出一條新嘅長題目，關於工資支付方法', PAPER, { attached: [2] })).plan).not.toHaveProperty('like');
     expect(reader.rules(contextOf('write a new LQ like this one', PAPER, { attached: [2] })).plan).toMatchObject({ kind: 'new', like: { number: '2' } });
     expect(reader.rules(contextOf('write two more like Q3', PAPER)).plan).toMatchObject({ kind: 'new', like: { number: '3' } });
+  });
+});
+
+describe('a long question\'s layout is an edit of it, never a new question (k-0970 follow-up)', () => {
+  const LAYOUT = [
+    'merge (b) and (c)',
+    'combine parts b and c',
+    'split (b) into (i) and (ii)',
+    'divide (a) into two parts',
+    'move (c) before (a)',
+    'put (b) first',
+    'swap (a) and (b)',
+    'reorder the parts: (c), (a), (b)',
+    'remove (c)',
+    'no (i)(ii)',
+    'only (a) and (b)',
+    'give me only (a) and (b)',
+    '合併 (b) 同 (c)',
+    '分拆 (b) 做兩個分題',
+    '對調 (a) 同 (b)',
+    '搬 (c) 去最前',
+    '刪除 (c)',
+    '只要 (a) 同 (b)',
+  ];
+  const noRead = { decide: async () => expect.fail('Jev was asked'), complete: async () => expect.fail('the main read was asked') } as unknown as AiClient;
+  const changeOf = (r: ReturnType<typeof reader.rules>) => (r.sure && r.plan?.kind === 'change' ? r.plan.target.number : undefined);
+
+  it('named, attached, in focus, or selected on the page: a sure change of that question, read by no AI', async () => {
+    for (const text of LAYOUT) {
+      expect(changeOf(reader.rules(contextOf(`Q4: ${text}`, LQ_PAPER))), `Q4: ${text}`).toBe('4');
+      expect(changeOf(reader.rules(contextOf(text, LQ_PAPER, { attached: [4] }))), `${text} (attached)`).toBe('4');
+      expect(changeOf(reader.rules(contextOf(text, LQ_PAPER, { focus: [3] }))), `${text} (focus)`).toBe('3');
+      expect(changeOf(reader.rules(contextOf(text, LQ_PAPER, { hint: 4 }))), `${text} (selected)`).toBe('4');
+      expect(changeOf(reader.rules(contextOf(text, LQ_PAPER, { focus: [5] }))), `${text} (LQ draft)`).toBe('5');
+      const read = await reader.read(contextOf(text, LQ_PAPER, { hint: 4 }), { client: noRead, preset, jev: true }, new AbortController().signal);
+      expect(read, text).toMatchObject({ route: 'plan', plan: { kind: 'change' }, by: 'rules' });
+    }
+  });
+
+  it('bare part labels: an MC in focus gives way to the long question selected; with none in view, which long question is asked', () => {
+    for (const text of LAYOUT) {
+      expect(changeOf(reader.rules(contextOf(text, LQ_PAPER, { focus: [1], hint: 3 }))), `${text} (MC focus, Q3 selected)`).toBe('3');
+      const none = reader.rules(contextOf(text, LQ_PAPER));
+      expect(none.sure, text).toBe(false);
+      expect(none.plan?.kind, text).not.toBe('new');
+      expect(none.others.flatMap((p) => (p.kind === 'change' ? [p.target.number] : [])), text).toEqual(['3', '4', '5']);
+    }
+  });
+
+  it('a new question with that layout stays new; layout words with no part named are as before', () => {
+    expect(reader.rules(contextOf('write a new LQ with only (a) and (b)', LQ_PAPER, { focus: [4] })).plan).toMatchObject({ kind: 'new', qtype: 'lq' });
+    expect(reader.rules(contextOf('出一條新嘅長題目，只要 (a) 同 (b)', LQ_PAPER, { focus: [4] })).plan).toMatchObject({ kind: 'new' });
+    expect(reader.rules(contextOf('write a question that combines elasticity and tax', LQ_PAPER)).plan?.kind).toBe('new');
+    expect(reader.rules(contextOf('put 3 MCs on tariffs on the paper', LQ_PAPER)).plan?.kind).toBe('new');
   });
 });

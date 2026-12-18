@@ -153,6 +153,16 @@ export function optionLettersOf(text: string): number[] {
  * change to it. "a new question", "another MC", "write two questions", "write 2 on tariffs",
  * "two more", "再出一題", "新題".
  */
+/**
+ * A change of a long question's layout (k-0970 follow-up): merge, split, move, swap, reorder,
+ * remove its parts, "no (i)(ii)", "only (a) and (b)". With a part named (a label, "part", 分題)
+ * it is an edit of the question, never a new one (`questionChat/layout.ts` and
+ * `lqDraft/layoutEdit.ts` make it). Words that ask for a new question say so (`EXPLICIT_NEW`).
+ */
+const LAYOUT_VERB =
+  /\b(?:merge|merging|combine|join|split|divide|break\s+up|separate|move|put|place|swap|switch|exchange|re-?order|re-?arrange|reverse|remove|delete|drop|only|no|without|lift|nest|flatten|open\s+out)\b|合併|合埋|併成|分拆|拆開|拆成|分成|對調|調換|互換|搬|移到|移去|放(?:在|喺|去)|刪除|刪去|刪走|去掉|唔要|不要|只要|只留|只有/i;
+/** A part of a long question named: "(b)", "(b)(i)", "（ii）", "part c", "the parts", 分題, 小題. */
+const PART_LABEL = /[(（]\s*(?:[a-h]|i{1,3}|iv|vi?)\s*[)）]|\bparts?\s+[a-h]\b|\b(?:sub-?)?parts\b|分題|小題/;
 const EXPLICIT_NEW = new RegExp(
   [
     String.raw`\b(?:new|another|more|extra|other|similar|different|fresh)\s+(?:(?:easier|harder|simpler|\d{1,2}\s*-?\s*marks?)\s+)?(?:questions?|q|mcq?s?|lqs?|ones?|long questions?|structured questions?)\b`,
@@ -345,7 +355,9 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const asked = levelOf(text);
   const how: How = asked ?? (FOCUS.test(text) ? 'focus' : REWORD.test(text) && !parts.length ? 'reword' : 'change');
   const level = harder || easier;
-  const verb = level || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
+  // A layout change ("merge (b) and (c)", "只要 (a) 同 (b)"): an edit, never new questions (k-0970).
+  const layout = LAYOUT_VERB.test(text) && PART_LABEL.test(text) && !EXPLICIT_NEW.test(text);
+  const verb = level || layout || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
   // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
   // named in words: topic words name parts too ("price elasticity of supply" → numbers).
   const bareInView = (drafts.length > 0 || attached.length > 1) && ordinalsOf(text).some((o) => o.bare);
@@ -354,7 +366,8 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
   const newWords = text.replace(/\bmore\s+(?!questions?\b|mcq?s?\b|lqs?\b|on\b|about\b|like\b|of\b|ones?\b|please\b|[.,!?]|$)[a-z]+/gi, '');
-  const wantsNew = (NEW.test(newWords) || NEW_ZH.test(text) || KIND_LIKE.test(text) || LEVEL_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
+  // A layout change is never new questions ("give me only (a) and (b)"); "a new LQ with only (a) and (b)" is not a layout change.
+  const wantsNew = !layout && (NEW.test(newWords) || NEW_ZH.test(text) || KIND_LIKE.test(text) || LEVEL_LIKE.test(text)) && !EXPLAIN_NEW.test(text) && !NEW_PART.test(text.replace(/\bnew\s+(?:one|ones|question|questions|mc|mcs|lq|lqs)\b/gi, ''));
   const wording = WORDING.test(text);
   const explainNew = EXPLAIN_NEW.test(text);
 
@@ -440,6 +453,16 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     const among = drafts.length ? drafts : onPage;
     targets = among.slice(-1);
     named = targets.length ? 'words' : 'none';
+  } else if (layout && !attached.length && !(focus.length === 1 && !isMc(focus[0]))) {
+    // Part labels with no question named ("merge (b) and (c)"): the long question in focus (the
+    // branch below), else the one selected on the page, else which long question is asked
+    // (k-0970 follow-up). An MC has no (a), (b): its focus gives way to the long question selected.
+    const longs = items.filter((i) => i.kind !== 'mc' && !i.empty).map((i) => i.no);
+    const hint = ctx.hint !== undefined && longs.includes(ctx.hint) ? ctx.hint : undefined;
+    if (hint !== undefined) {
+      targets = [hint];
+      named = 'context';
+    } else maybe = focus.some((n) => longs.includes(n)) ? focus.filter((n) => longs.includes(n)) : longs;
   } else {
     // "it", "this one" (`THIS`), or nothing named: what is attached, else the chat's focus.
     if (attached.length) {
