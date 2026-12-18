@@ -30,6 +30,12 @@ describe('pickerScope (k-0768)', () => {
     expect([...pickerScope(paper(['C.ped', 'C.equilibrium']), PAST, 'mc')!.gaps].sort()).toEqual(['basic-supply-demand', 'elasticity']);
   });
 
+  it('an empty paper marks a topic known by its letter alone too: nothing is reached (k-0967)', () => {
+    const LETTERS = [...PAST, { id: 'types-of-expansion', syllabus: ['B'] }];
+    expect([...pickerScope(paper(['A', 'B']), LETTERS)!.gaps]).toEqual(['scarcity', 'interest', 'types-of-expansion']);
+    expect([...pickerScope(paper(['A']), [{ id: 'lq:interest' }, { id: '@lq:interest' }], 'lq')!.gaps]).toEqual(['lq:interest', '@lq:interest']);
+  });
+
   it('is nothing when none of the rail is in scope', () => {
     expect(pickerScope(paper(['J']), PAST)).toBeUndefined();
   });
@@ -96,9 +102,26 @@ describe('pickerScope (k-0768)', () => {
       expect([...pickerScope(mixed(), PAST)!.gaps]).toEqual(['basic-supply-demand']);
     });
 
-    it('a kind with nothing tagged in scope marks nothing, like a paper with nothing tagged', () => {
+    it('a kind with no questions in the paper has reached nothing: every LQ topic is Not yet (k-0967, u-2zcd)', () => {
       const onlyMc = { ...mixed(), questions: [choiceQuestion('MC', '', ['C.ped'])] };
-      expect([...pickerScope(onlyMc, LQ_PAST, 'lq')!.gaps]).toEqual([]);
+      const lq = pickerScope(onlyMc, LQ_PAST, 'lq')!;
+      expect([...lq.gaps]).toEqual(['lq:elasticity', 'lq:basic-supply-demand', 'lq:price-ceiling']);
+      expect([...pickerScope(onlyMc, [{ id: '@lq:elasticity' }, { id: '@lq:government-intervention' }], 'lq')!.gaps]).toEqual([
+        '@lq:elasticity',
+        '@lq:government-intervention',
+      ]);
+      // The MC tab of the same paper still counts its MC: elasticity is reached.
+      expect([...pickerScope(onlyMc, PAST, 'mc')!.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
+    });
+
+    it('and the other way round: a paper of long questions only leaves every MC topic Not yet', () => {
+      const onlyLq = { ...mixed(), questions: [partedQuestion([{ tags: ['C.ped'] }])] };
+      expect([...pickerScope(onlyLq, PAST, 'mc')!.gaps]).toEqual(['elasticity', 'basic-supply-demand', 'price-ceiling']);
+    });
+
+    it('a kind whose questions carry no in-scope tag still marks nothing, like a paper with nothing tagged', () => {
+      const untaggedLq = { ...mixed(), questions: [choiceQuestion('MC', '', ['C.ped']), partedQuestion([{ tags: ['J.trade'] }])] };
+      expect([...pickerScope(untaggedLq, LQ_PAST, 'lq')!.gaps]).toEqual([]);
     });
 
     it('reads a bank LQ topic through the LQ list, as My questions reads @lq:, when it carries no syllabus codes', () => {

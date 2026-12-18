@@ -20,6 +20,11 @@ a version heading is edited afterwards.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
 ### Fixed
+- **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
+  write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a
+  paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,
+  which never showed it, are marked too when the paper has no questions of that kind.
+  <!-- zh: **未有題目的課題都會顯示「未有」，LQ 分頁亦然。** 在「選一條題目作參考」中，只有 MC 題的試卷，現在於 LQ 分頁會把每個課題標為「未有」（只有長題目的試卷在 MC 分頁亦然），與空白試卷一樣。以往從不顯示的「利息」和「擴張與結合」，在試卷未有該類題目時亦會標示。 -->
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
   the option D text", "rethink option D" and words in quotes (what an option should say) now change that
