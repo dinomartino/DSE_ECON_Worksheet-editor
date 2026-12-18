@@ -20,6 +20,10 @@ a version heading is edited afterwards.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
 ### Fixed
+- **A paper's preview on the start screen now shows the watermark through its diagrams, as the page does.**
+  Before, a diagram in the small preview kept a white background that covered the watermark behind it, while
+  the page and the printed paper show the watermark through it.
+  <!-- zh: **開始畫面的試卷預覽圖，浮水印現在會透過圖表顯示，與頁面一致。** 以前預覽圖中的圖表保留白色背景，遮住後面的浮水印；頁面和列印出來的試卷則會讓浮水印透過圖表顯示。 -->
 - **English words left in the 中文 box are now translated.** Some diagram labels (for example the boxes of a flow
   chart the AI drew) had English in their 中文 box, so a 中文 paper printed them in English and "Fill missing
   中文" skipped them because the box was not empty. Fill missing 中文 and Re-translate 中文 now treat a 中文 box that

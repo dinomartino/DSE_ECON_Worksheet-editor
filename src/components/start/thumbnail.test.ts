@@ -6,11 +6,19 @@ import { bi } from '@/model/text';
 import { WATERMARK_FIRST_PAGE } from '@/model/watermark';
 import type { Worksheet } from '@/model/types';
 import { buildAcceptanceWorksheet, withFlow } from '@/test/fixtures';
+import { createAnswerGraph } from '@/model/answerGraph';
+import { buildFromTemplate } from '@/model/diagramTemplates';
+import { contentWidth, pageSetupOf } from '@/model/page';
+import { escapeHtml } from '@/export/clipboard';
+import { collectAnswerGraphNodes, collectDiagramNodes } from '@/export/diagramImage';
+import { answerGraphBox, answerGraphSvg } from '@/render/answerGraph';
+import { diagramNodeSvg } from '@/render/diagramPage';
 import {
   clearThumbnailCache,
   loadThumbnail,
   thumbnailHtml,
   thumbnailLanguage,
+  thumbnailMode,
   thumbnailPage,
   thumbnailShowsCover,
 } from './thumbnail';
@@ -119,6 +127,39 @@ describe('thumbnailHtml', () => {
     worksheet.questions[0].blocks.push(createDiagramBlock('blank'));
     const html = await thumbnailHtml(worksheet);
     expect(html).toContain('src="data:image/svg+xml');
+  });
+
+  // k-0953 (user u-iwod): the card drew diagrams on their white ground, so the watermark
+  // the card draws behind page 1 was hidden behind them, while the page shows it through.
+  it('draws a diagram as the page does: clear, so the watermark shows through', async () => {
+    const worksheet = { ...buildAcceptanceWorksheet(), watermark: markOf() };
+    const block = { ...createDiagramBlock('blank'), diagram: buildFromTemplate('circular-flow') };
+    worksheet.questions[0].blocks.push(block);
+    const html = await thumbnailHtml(worksheet);
+    const [node] = collectDiagramNodes(worksheet, thumbnailMode(worksheet)).filter((n) => n.blockId === block.id);
+    const page = diagramNodeSvg(node, 'en', worksheet.fonts);
+    expect(html).toContain(`src="${escapeHtml(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(page)}`)}"`);
+    // …and that drawing has no white under it: no ground, the flow boxes see-through.
+    expect(page).not.toContain('fill="#fff"');
+  });
+
+  it('draws a graph answer space clear, as the page does', async () => {
+    const worksheet = { ...buildAcceptanceWorksheet(), watermark: markOf() };
+    const structured = worksheet.questions.find((q) => q.type === 'structured');
+    if (structured?.type !== 'structured') throw new Error('the fixture has a structured question');
+    structured.parts[0].answerGraph = createAnswerGraph();
+    const [node] = collectAnswerGraphNodes(worksheet, thumbnailMode(worksheet));
+    const box = answerGraphBox(node, contentWidth(pageSetupOf(worksheet)));
+    // What `AnswerGraphView` draws on the page.
+    const page = answerGraphSvg(node, {
+      widthPx: box.widthPx,
+      heightPx: box.imageHeightPx,
+      language: 'en',
+      fonts: worksheet.fonts,
+      ground: 'clear',
+    });
+    const html = await thumbnailHtml(worksheet);
+    expect(html).toContain(`src="${escapeHtml(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(page)}`)}"`);
   });
 
   it('shows the Chinese side of a Chinese-only paper, English otherwise', async () => {

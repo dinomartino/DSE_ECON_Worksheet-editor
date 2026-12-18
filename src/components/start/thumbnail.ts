@@ -11,7 +11,8 @@ import {
 } from '@/model/watermark';
 import { answerGraphBox, answerGraphSvgDataUrl } from '@/render/answerGraph';
 import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
-import { diagramSvgDataUrl } from '@/render/diagram';
+import { diagramSvgDataUrl, type DiagramGround } from '@/render/diagram';
+import { diagramNodeSvg } from '@/render/diagramPage';
 import type { CoverGridRender, CoverRenderNode, RenderNode } from '@/render/ir';
 import { renderWorksheet } from '@/render/worksheet';
 import {
@@ -134,25 +135,37 @@ function fontFamily(fonts: FontPair): string {
   return `font-family:${cssFontFamilies(fonts, "'", ',')},serif;`;
 }
 
+const svgDataUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
 /**
  * Diagrams as SVG data URLs rather than the export's canvas-rasterised PNGs: the same
  * `diagramSvg` drawing, but it needs no canvas (so it works in node), costs no decode
  * pass, and an `<img>` scales a vector crisply.
+ *
+ * `ground`: `clear` draws each diagram exactly as the page does (`diagramNodeSvg`, k-0820),
+ * so a watermark behind it shows through: the start screen's card (k-0953, user u-iwod).
+ * `white` (default) for the bank and past-paper previews, which draw no watermark.
  */
-export function diagramImages(worksheet: Worksheet, mode: OutputMode): DiagramImageMap {
+export function diagramImages(
+  worksheet: Worksheet,
+  mode: OutputMode,
+  ground: DiagramGround = 'white',
+): DiagramImageMap {
   const images: DiagramImageMap = new Map();
   for (const node of collectDiagramNodes(worksheet, mode)) {
     try {
       images.set(
         node.blockId,
-        diagramSvgDataUrl(node.diagram, {
-          widthPx: node.widthPx,
-          heightPx: node.heightPx,
-          language: mode.language,
-          fonts: worksheet.fonts,
-          ...(node.answers ? { answers: 'show' as const } : {}),
-          ...(node.inAnswer ? { ink: answerColourCss(worksheet) } : {}),
-        }),
+        ground === 'clear'
+          ? svgDataUrl(diagramNodeSvg(node, mode.language, worksheet.fonts, answerColourCss(worksheet)))
+          : diagramSvgDataUrl(node.diagram, {
+              widthPx: node.widthPx,
+              heightPx: node.heightPx,
+              language: mode.language,
+              fonts: worksheet.fonts,
+              ...(node.answers ? { answers: 'show' as const } : {}),
+              ...(node.inAnswer ? { ink: answerColourCss(worksheet) } : {}),
+            }),
       );
     } catch {
       // One bad figure leaves a gap, not a blank card.
@@ -169,6 +182,8 @@ export function diagramImages(worksheet: Worksheet, mode: OutputMode): DiagramIm
         heightPx: box.imageHeightPx,
         language: mode.language,
         fonts: worksheet.fonts,
+        // Clear, as `AnswerGraphView` draws it on the page.
+        ...(ground === 'clear' ? { ground } : {}),
       }),
     );
   }
@@ -184,7 +199,8 @@ const bodyOf = (html: string) => /<body style="[^"]*">([\s\S]*)<\/body>/.exec(ht
  * same emitter over the same nodes, so it is found verbatim inside the whole.
  */
 function bodyHtml(worksheet: Worksheet, mode: OutputMode): string {
-  const images = diagramImages(worksheet, mode);
+  // Clear, as on the page: the card draws the page's watermark behind them (k-0953).
+  const images = diagramImages(worksheet, mode, 'clear');
   const whole = bodyOf(worksheetClipboardHtml(worksheet, mode, images));
   const pieces: string[] = [];
   let cursor = 0;
