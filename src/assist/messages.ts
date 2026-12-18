@@ -292,9 +292,10 @@ export const ASSIST_MESSAGES = defineMessages({
   regenCommand: { en: '✦ Regenerate explanation', zh: '✦ 重寫解釋' },
   regenPickOne: { en: 'Select one MC question', zh: '請只選取一條 MC 題目' },
   regenNoKey: { en: 'Set the answer first', zh: '請先設定答案' },
+  // Modify can't write an explanation the question doesn't have (k-0971): Write the answer does.
   regenNoneModify: {
-    en: 'No explanation yet: use Modify this question to write one',
-    zh: '還沒有解釋：請用「修改這條題目」撰寫',
+    en: 'No explanation yet: use Write the answer in the ✦ Write tab',
+    zh: '還沒有解釋：請在「✦ 擬題」分頁用「撰寫答案」撰寫',
   },
   regenNoneAnswers: {
     en: 'No explanation yet: use Write answers & mark scheme',

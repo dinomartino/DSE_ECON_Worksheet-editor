@@ -1,4 +1,4 @@
-import { AiError, isAiError, type AiErrorInfo, type AiErrorKind } from '@/ai/types';
+import { AiError, isAiError, type AiErrorInfo, type AiErrorKind, type CompletionRequest } from '@/ai/types';
 import { buildRequest } from './prompt';
 import type { AnswerPlan, AnswerProgress, AnswerResult, AnswersOutcome, AnswerWrite, RunDeps } from './types';
 import { evaluateAnswer, parseAnswersReply, type ReplyItem } from './validate';
@@ -17,12 +17,25 @@ const ROW_MESSAGES: Partial<Record<AiErrorKind, string>> = {
   badOutput: "The reply couldn't be read. Nothing inserted",
 };
 
+/** What a run reads of `RunDeps` (the question chat's `ChatDeps` carry just these). */
+export type AnswerRunDeps = Pick<RunDeps, 'client' | 'preset' | 'glossary'> & Partial<Pick<RunDeps, 'model'>>;
+
+/**
+ * Another caller's request for a chunk (the question chat's Write the answer, k-0971: its own
+ * prompt and shape), and what it reads from each reply beyond the items. Absent = Write answers'.
+ */
+export interface AnswerRunOptions {
+  build?: (plan: AnswerPlan, keys: readonly string[], deps: AnswerRunDeps, signal: AbortSignal) => CompletionRequest;
+  onReply?: (keys: readonly string[], text: string) => void;
+}
+
 interface Run {
   plan: AnswerPlan;
-  deps: RunDeps;
+  deps: AnswerRunDeps;
   signal: AbortSignal;
   results: Map<string, AnswerResult>;
   tick: () => void;
+  opts: AnswerRunOptions;
 }
 
 function settle(run: Run, keys: readonly string[], items: ReplyItem[] | null, error?: string): void {
@@ -37,7 +50,9 @@ function settle(run: Run, keys: readonly string[], items: ReplyItem[] | null, er
 
 async function fetchChunk(run: Run, keys: string[], depth = 0, retried = false): Promise<void> {
   if (run.signal.aborted) throw new AiError({ kind: 'cancelled', provider: run.deps.preset.id, message: 'Stopped.', fatal: false, actions: [] });
-  const request = buildRequest(run.plan, { targetKeys: keys }, run.deps.glossary, run.deps.preset, run.signal);
+  const request = run.opts.build
+    ? run.opts.build(run.plan, keys, run.deps, run.signal)
+    : buildRequest(run.plan, { targetKeys: keys }, run.deps.glossary, run.deps.preset, run.signal);
   const result = await run.deps.client.complete(request);
   const bisect = async (kind: AiErrorKind) => {
     if (keys.length === 1 || depth >= MAX_DEPTH) return settle(run, keys, null, ROW_MESSAGES[kind]);
@@ -49,19 +64,21 @@ async function fetchChunk(run: Run, keys: string[], depth = 0, retried = false):
   if (result.finish === 'safety') return bisect('safety');
   const items = parseAnswersReply(result.text);
   if (!items) return retried ? bisect('badOutput') : fetchChunk(run, keys, depth, true);
+  run.opts.onReply?.(keys, result.text);
   settle(run, keys, items);
 }
 
 /** Never rejects. */
 export async function runAnswers(
   plan: AnswerPlan,
-  deps: RunDeps,
+  deps: AnswerRunDeps,
   signal: AbortSignal,
   onProgress: (p: AnswerProgress) => void = () => {},
+  opts: AnswerRunOptions = {},
 ): Promise<AnswersOutcome> {
   const results = new Map<string, AnswerResult>();
   const total = plan.targets.size;
-  const run: Run = { plan, deps, signal, results, tick: () => onProgress({ done: results.size, total }) };
+  const run: Run = { plan, deps, signal, results, tick: () => onProgress({ done: results.size, total }), opts };
   const queue = [...plan.chunks];
   let fatal: AiErrorInfo | undefined;
   let stopped = false;

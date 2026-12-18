@@ -10,6 +10,7 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   /** The composer's first chip (k-0827): what the AI works on. */
   whereDrafting: { en: (question: string) => `drafting ${question}`, zh: (question: string) => `擬寫${question}` },
   whereModifying: { en: (question: string) => `modifying ${question}`, zh: (question: string) => `修改${question}` },
+  whereAnswering: { en: (question: string) => `writing the answer for ${question}`, zh: (question: string) => `撰寫${question}的答案` },
   whereRewriting: { en: (n: number) => `rewriting ${n} questions`, zh: (n: number) => `改寫 ${n} 條題目` },
   newChat: { en: 'New chat', zh: '新對話' },
   /** A draft's follow-up by the number it would print as (k-0905); "Make Q5 harder" is the plan's own words. */

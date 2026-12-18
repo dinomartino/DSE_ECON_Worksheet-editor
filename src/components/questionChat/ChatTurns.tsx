@@ -11,7 +11,9 @@ import type { BiDraft, ItemDraft } from '@/generate/types';
 import { plain } from '@/model/text';
 import type { Side } from '@/model/textSlots';
 import { diffText } from '@/polish/diff';
-import type { DraftProposal, ModifyProposal } from '@/questionChat';
+import type { ProposedAnswer } from '@/answers/propose';
+import type { BiText } from '@/model/types';
+import type { AnswerProposal, DraftProposal, ModifyProposal } from '@/questionChat';
 import type { MarkChange } from '@/rewrite/marks';
 import type { RewriteChange, RewriteField, RewriteWarning } from '@/rewrite/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -96,6 +98,19 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
       <p className="text-[14px] leading-relaxed text-ink" data-outside-all>
         {m.outsideAll}
       </p>
+    ) : turn.result.answered ? (
+      // Write the answer's card as a kept thread saved it (k-0971): read only.
+      <div className="flex flex-col gap-2" data-answer-kept-card>
+        <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary)}</p>
+        <section className="rounded-xl border border-line bg-surface p-3 sm:p-4">
+          <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{m.proposalAnswer}</h3>
+            {turn.outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
+            {(turn.outcome === 'discarded' || turn.outcome === 'replaced') && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{turn.outcome === 'replaced' ? m.replaced : m.discarded}</span>}
+          </header>
+          <AnswerPreview proposal={turn.result.answered} m={m} />
+        </section>
+      </div>
     ) : (
       <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary) || m.unchanged}</p>
     );
@@ -113,7 +128,7 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
         ) : null}
         {turn.followed?.length ? (
           <p className="mb-1 text-[12px] leading-snug text-ink-subtle" data-followed={turn.followed.length}>
-            {m.followed(turn.followed.join(' · '))}
+            {(turn.mode === 'answer' ? m.answerFollowed : m.followed)(turn.followed.join(' · '))}
           </p>
         ) : null}
         {body}
@@ -136,7 +151,7 @@ function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retr
   );
 }
 
-function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal; m: M; past: boolean }) {
+function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal | AnswerProposal; m: M; past: boolean }) {
   const side = sideOf(useUiLanguage());
   const store = useQuestionChat.getState();
   const pick = (t: { en: string; zh: string }) => (side === 'zh' ? t.zh || t.en : t.en || t.zh);
@@ -158,7 +173,7 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
         className={`rounded-xl border bg-surface p-3 sm:p-4 ${outcome === 'open' ? 'border-accent/40 shadow-sm' : 'border-line'} ${folded ? 'opacity-70' : ''}`}
       >
         <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : m.proposalModify}</h3>
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : proposal.kind === 'answer' ? m.proposalAnswer : m.proposalModify}</h3>
           {outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
           {outcome === 'discarded' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.discarded}</span>}
           {outcome === 'replaced' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.replaced}</span>}
@@ -166,6 +181,8 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
         {!folded &&
           (proposal.kind === 'draft' ? (
             <DraftPreview draft={proposal.draft} sides={sides} m={m} />
+          ) : proposal.kind === 'answer' ? (
+            <AnswerPreview proposal={proposal} m={m} />
           ) : (
             <ChangeList proposal={proposal} fields={turn.question?.rewrite?.fields ?? []} sides={turn.question?.rewrite?.sides ?? sides} m={m} />
           ))}
@@ -188,6 +205,19 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
               ))}
             </ul>
           </div>
+        )}
+        {!folded && proposal.kind === 'answer' && proposal.keyCheck && (
+          <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn-ink" role="note" data-answer-key-check={proposal.keyCheck.ai}>
+            {m.answerKeyCheck(proposal.keyCheck.key, proposal.keyCheck.ai)}
+          </p>
+        )}
+        {!folded && proposal.kind === 'answer' && proposal.kept.length > 0 && (
+          <p className="mt-2 text-[12px] leading-snug text-ink-muted" role="note" data-answer-kept={proposal.kept.length}>
+            {m.answerKept(proposal.kept.map((label) => label || m.answerWhole).join(m.outsideSep))}
+          </p>
+        )}
+        {!past && outcome === 'open' && !changed && proposal.kind === 'answer' && (
+          <p className="mt-2 text-[12px] leading-snug text-ink-subtle">{m.answerAfterAccept}</p>
         )}
         {!folded && proposal.kind === 'modify' && proposal.outside && proposal.outside.length > 0 && (
           <p className="mt-2 text-[12px] leading-snug text-ink-muted" role="note" data-proposal-outside>
@@ -251,6 +281,90 @@ function warningText(w: RewriteWarning, pick: (t: { en: string; zh: string }) =>
     case 'answer':
       return m.warnAnswer(pick(w.why));
   }
+}
+
+// ---- Write the answer (k-0971): each part's answer, marking points and their marks ----
+
+const sidesOf = (text: BiText | undefined): Side[] => (['en', 'zh'] as const).filter((side) => text && plain(text[side]).trim() !== '');
+
+function BiLines({ text, m }: { text: BiText; m: M }) {
+  const sides = sidesOf(text);
+  const both = sides.length > 1;
+  return (
+    <>
+      {sides.map((side) => (
+        <p key={side} lang={side === 'zh' ? 'zh-HK' : 'en'} className="whitespace-pre-wrap break-words text-ink">
+          {both && <span className="mr-1 text-[10px] font-semibold text-ink-subtle">{side === 'zh' ? m.chinese : m.english}</span>}
+          {plain(text[side]).trim()}
+        </p>
+      ))}
+    </>
+  );
+}
+
+function AnswerItem({ answer, m }: { answer: ProposedAnswer; m: M }) {
+  const fill = answer.fill;
+  const label = [answer.label || m.answerWhole, answer.marks !== undefined ? m.marks(answer.marks) : ''].filter(Boolean).join(' · ');
+  const points = fill?.shape === 'written' ? (fill.scheme?.routes[0]?.groups ?? []).flatMap((g) => g.points) : [];
+  return (
+    <li className="space-y-1.5 border-t border-line pt-2 text-[13px] leading-relaxed first:border-t-0 first:pt-0" data-answer-item={answer.status}>
+      {/* An MC's one answer is the question's: no heading of its own. */}
+      {answer.shape === 'written' && <div className="text-[11px] font-semibold text-ink-subtle">{label}</div>}
+      {!fill ? (
+        <p className="text-danger-ink" role="note">
+          {m.answerNotWritten}
+          {answer.notes.length ? `: ${answer.notes.join('; ')}` : ''}
+        </p>
+      ) : fill.shape === 'written' ? (
+        <ul className="list-none space-y-1.5">
+          {fill.answer && (
+            <Row label={m.modelAnswer} m={m}>
+              <BiLines text={fill.answer} m={m} />
+            </Row>
+          )}
+          {points.length > 0 && (
+            <Row label={m.markingPoints} m={m}>
+              <ul className="space-y-1" data-answer-points={points.length}>
+                {points.map((point) => (
+                  <li key={point.id} className="flex gap-2">
+                    <div className="min-w-0 flex-1">
+                      <BiLines text={point.text} m={m} />
+                    </div>
+                    <span className="shrink-0 text-[12px] font-medium text-ink-muted">({point.marks ?? 0})</span>
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
+        </ul>
+      ) : (
+        <ul className="list-none">
+        <Row label={m.explanation} m={m}>
+          {fill.explanation ? (
+            <BiLines text={fill.explanation} m={m} />
+          ) : (
+            Object.entries(fill.rationales).map(([id, text]) => <BiLines key={id} text={text} m={m} />)
+          )}
+        </Row>
+        </ul>
+      )}
+      {fill && answer.notes.length > 0 && (
+        <p className="rounded-md bg-warn-soft px-2 py-1 text-[12px] leading-snug text-warn-ink" role="note" data-answer-notes>
+          {answer.notes.join(' · ')}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function AnswerPreview({ proposal, m }: { proposal: Pick<AnswerProposal, 'answers'>; m: M }) {
+  return (
+    <ol className="list-none space-y-2" data-answer-preview={proposal.answers.length}>
+      {proposal.answers.map((answer) => (
+        <AnswerItem key={answer.key} answer={answer} m={m} />
+      ))}
+    </ol>
+  );
 }
 
 // ---- Draft: the whole question ----
