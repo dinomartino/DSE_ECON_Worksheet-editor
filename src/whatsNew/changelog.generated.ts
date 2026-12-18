@@ -34,6 +34,13 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Fixed
+- **✦ Write no longer mistakes words like "second" for a question number.** Asking for a new question such as
+  "Draft a new long question about wage payment methods, comparing time rate only with the second one, time rate
+  plus equity" now writes a new long question. Before, "the second one" was read as Q2, so it asked which
+  question you meant or wrote "a new LQ like Q2". A place counts as a question only with a question word ("the
+  second question", "第二題", "Q2"). A request for a new question is never turned into a change of the question
+  that is open, and uses it as a model only when you say so ("like this one").
+  <!-- zh: **✦ 擬題不會再把「second」等字誤當作題號。** 要求擬寫新題目，例如「Draft a new long question about wage payment methods, comparing time rate only with the second one, time rate plus equity」，現在會擬寫一條新的長題目。以前「the second one」會被當成第 2 題，於是問你指哪一題，或寫成「仿照第 2 題擬寫新 LQ」。只有連着題目字眼（「the second question」、「第二題」、「Q2」）才算題號。要求擬寫新題目時，不會變成修改正在開啟的題目，亦只會在你說明時（「like this one」）才仿照它。 -->
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
   the option D text", "rethink option D" and words in quotes (what an option should say) now change that

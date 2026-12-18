@@ -115,7 +115,9 @@ describe('Jev\'s read, widened (k-0876)', () => {
     const text = 'now three on tariffs, MC';
     const ctx = num(contextOf(text, PAPER));
     expect(routePlanRead(jevFor(text, ctx, 'new', { new: 0.9 }), text, ctx, readRules(text, ctx))?.plan).toMatchObject({ kind: 'new', qkind: 'mc' });
-    const like = 'same idea as the third one please';
+    // "The third question" (u-n9ez: an ordinal names a question only with a question word; a bare "the third one" is no page number).
+    const like = 'same idea as the third question please';
+    expect(candidatesOf('same idea as the third one please', ctx)).not.toContain(3);
     expect(routePlanRead(jevFor(like, ctx, 'like', { like: 0.8, change: 0.2 }, { q3: 0.9 }), like, ctx, readRules(like, ctx))).toBeUndefined();
     expect(routePlanRead(jevFor(like, ctx, 'like', { like: 0.9 }, { q3: 0.9 }), like, ctx, readRules(like, ctx))?.plan).toMatchObject({ kind: 'new', like: 3 });
   });

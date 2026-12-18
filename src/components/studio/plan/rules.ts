@@ -174,6 +174,10 @@ const OPTION_EXPLANATION = /\bexpla[a-z]*\s+(?:of|for|about|in)\s+(?:the\s+)?(?:
 
 /** Words in double quotes or 「」『』: the question's wording, not the teacher's instruction. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g;
+/** "Like" pointing at the question in view: "like this one", "similar to it", "仿照呢題", "咁嘅". */
+const LIKE_THIS = /\b(?:like|similar to|based on|same as)\s+(?:this|that|it|these|those|the (?:one|question|draft|LQ|MC)s?)\b|(?:仿照|像|似|跟)\s*(?:這|呢|此|那|嗰)|咁嘅|這樣的/i;
+/** "Like the second one", "same as the third question": an ordinal as the model of new questions. */
+const ORDINAL_LIKE = /\b(?:like|similar to|same as|based on|modell?ed on)\s+(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)\b/i;
 /** A quoted span that only names options ("option D", "選項 A"): kept in the reading. */
 const QUOTED_OPTION = /^\s*(?:(?:options?|choices?)\s+[A-D](?:\s*(?:,|and|&|or)\s*[A-D])*|選項\s*[A-D](?:\s*[、和及]\s*[A-D])*)\s*$/i;
 /**
@@ -255,8 +259,10 @@ export function countOf(text: string): number | undefined {
 
 /**
  * Page numbers written out: "Q2", "Q2 and Q5", "questions 4, 5 and 7", "第二題", "#3", "2號",
- * "draft 2" (a draft by the number it shows). Ordinals ("the second one") come back negative,
- * placed later.
+ * "draft 2" (a draft by the number it shows). An ordinal with a question word ("the second
+ * question", "the third draft") comes back negative, placed later. A bare ordinal ("the second
+ * one") is never a page number (u-n9ez: "…the second one is paying time rate plus equity" read as
+ * Q2): `ordinalsOf` gives it, for the drafts or chips in view only.
  */
 export function pageNumbers(text: string): number[] {
   const out: number[] = [];
@@ -277,10 +283,23 @@ export function pageNumbers(text: string): number[] {
     add(num(m[2]));
   }
   for (const m of text.matchAll(/(\d+)\s*(?:號)(?:題)?/g)) add(Number(m[1]));
-  for (const m of text.matchAll(/\b(?:the )?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)(?: one| question| draft| mc|\b)/gi)) {
-    // "the first time", "first of all": not a question.
-    if (/^(?:the )?first\b(?! one| question| draft| mc)/i.test(m[0]) && !/^the /i.test(m[0])) continue;
-    add(-EN_ORD[m[1].toLowerCase()]);
+  for (const o of ordinalsOf(text)) if (!o.bare) add(-o.n);
+  return out;
+}
+
+/**
+ * Ordinals in the words: "the second question" / "the third draft" (`bare` false: a question by
+ * its place), or "the second one" / "the first" (`bare`: only a place among the drafts or chips
+ * in view, never a question of the page). "First of all", "the first time" are none.
+ */
+export function ordinalsOf(text: string): Array<{ n: number; bare: boolean }> {
+  const out: Array<{ n: number; bare: boolean }> = [];
+  for (const m of text.matchAll(/\b(the\s+)?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th)(\s+(?:questions?|q|drafts?|mcq?s?|lqs?|long questions?)\b|\s+ones?\b)?/gi)) {
+    const noun = m[3] !== undefined && !/^\s+ones?$/i.test(m[3]);
+    // A bare one needs "the" ("the second one", "the first"), and is no time or step ("the first time", "first of all").
+    if (!noun && (!m[1] || /^\s*(?:time|step|place|thing|of)\b/i.test(text.slice(m.index + m[0].length)))) continue;
+    const n = EN_ORD[m[2].toLowerCase()];
+    if (n && !out.some((o) => o.n === n && o.bare === !noun)) out.push({ n, bare: !noun });
   }
   return out;
 }
@@ -329,7 +348,8 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const verb = level || EDIT.test(text) || EDITING.test(text) || SAY.test(text);
   // A part named without a verb ("Q3 的 diagram 要 shift supply") is a change only of a question
   // named in words: topic words name parts too ("price elasticity of supply" → numbers).
-  const nosEarly = pageNumbers(text).length > 0 || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
+  const bareInView = (drafts.length > 0 || attached.length > 1) && ordinalsOf(text).some((o) => o.bare);
+  const nosEarly = pageNumbers(text).length > 0 || bareInView || LAST.test(text) || WITH_TABLE.test(text) || WITH_DIAGRAM.test(text) || TABLE_Q.test(text) || FIGURE_Q.test(text);
   const edits = verb || (parts.length > 0 && nosEarly);
   const asks = QUESTION.test(text) && !DOES.test(text) && (!level || YES_NO.test(text));
   // "More challenging", "more concise": a change, not more questions.
@@ -376,7 +396,13 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
 
   const nos = pageNumbers(text);
   const numbered = nos.filter((n) => n > 0);
-  const ordinals = nos.filter((n) => n < 0).map((n) => -n);
+  // A request for new questions uses ordinals for its own content ("comparing time rate only with
+  // the second one, time rate plus equity", u-9cx5 / u-n9ez, 18 Dec: read as Q2): there an ordinal
+  // names a question only as the model, "like the second one". A bare ordinal ("the second one")
+  // is a place among the drafts or chips in view, never among the page's questions.
+  const ordinalsOk = !EXPLICIT_NEW.test(text) || ORDINAL_LIKE.test(text);
+  const bareAmong = drafts.length ? drafts : attached.length > 1 ? attached : [];
+  const ordinals = ordinalsOk ? [...nos.filter((n) => n < 0).map((n) => -n), ...(bareAmong.length ? ordinalsOf(text).filter((o) => o.bare).map((o) => o.n) : [])] : [];
   if (numbered.length) {
     missing = numbered.some((n) => !onPage.includes(n));
     targets = numbered.filter((n) => onPage.includes(n)).sort((a, b) => a - b);
@@ -384,7 +410,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     // Numbering restarts by section: a number printed twice is two questions.
     if (targets.some((n) => onPage.filter((x) => x === n).length > 1)) maybe = targets;
   } else if (ordinals.length) {
-    // "The second one": among the drafts (as before), else among the chips, else the page.
+    // "The second one": among the drafts (as before), else among the chips; "the second question": else the page.
     const among = drafts.length ? drafts : attached.length > 1 ? attached : onPage;
     targets = ordinals.map((o) => among[o - 1]).filter((n): n is number => n !== undefined);
     missing = targets.length < ordinals.length;
@@ -455,10 +481,15 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   }
   // Words that write into the one empty question named ("draft Q5 on monopoly"): drafting into it.
   const empty = targets.length === 1 && !missing && items.find((i) => i.no === targets[0])?.empty;
-  if (empty && FILL.test(text) && !LIKE.test(text) && count === undefined) return reading(plan('change', targets), [plan('new', [])], named === 'words');
+  // "Draft a NEW long question about…" with an empty question only in view writes a new one (u-n9ez): its own number in the words drafts into it.
+  if (empty && FILL.test(text) && !LIKE.test(text) && count === undefined && !(EXPLICIT_NEW.test(text) && named !== 'words')) return reading(plan('change', targets), [plan('new', [])], named === 'words');
   if (wantsNew) {
     // One more like a question named: a new one beside it.
-    const likeOne = targets.length === 1 && !missing && (LIKE.test(text) || LIKE_MORE.test(text) || (ANOTHER.test(text) && !edits && !TOPIC.test(text)));
+    // A question in view only (not named in the words) is the model when "like" points at it
+    // ("like this one", "仿照呢題") or the words name no topic of their own: "…on wage payment
+    // methods. Like the explanation is just like profit sharing" (u-9cx5) is a new LQ, no model.
+    const likeWords = named === 'words' ? LIKE.test(text) : LIKE_THIS.test(text) || (LIKE.test(text) && !TOPIC.test(text));
+    const likeOne = targets.length === 1 && !missing && (likeWords || LIKE_MORE.test(text) || (ANOTHER.test(text) && !edits && !TOPIC.test(text)));
     if (likeOne) return reading(plan('new', [], { like: targets[0] }), [plan('change', targets)], named === 'words' || named === 'context');
     // Another of a question's parts on the question in view ("change option D into another wrong
     // answer distractor" with Q16 attached, k-0964): a change to it, never a new question.
