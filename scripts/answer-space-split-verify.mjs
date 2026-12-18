@@ -9,9 +9,10 @@ import { chromium, webkit } from 'playwright-core';
  * `Preview.tsx` read the first piece (its stem at the foot of one sheet) as an overflow and cut
  * one line per pass until one was left, so every ▲ on Answer lines came straight back to 1.
  *
- *  A. A question with 6 lines after a filler that leaves it the foot of sheet 1: it opens with
- *     6 lines, drawn in two pieces (stem on sheet 1, lines on sheet 2).
- *  B. Select it, ▲ three times in Answer lines: 9 stays 9.
+ *  A. A question with 40 lines (taller than a sheet) after a filler that leaves it the foot of
+ *     sheet 1: it opens with 40 lines, drawn in pieces on more than one sheet. (Until k-0977 this
+ *     was a 6-line question split stem / lines; a question that fits a sheet now moves whole.)
+ *  B. Select it, ▲ three times in Answer lines: 43 stays 43.
  *  C. With room on its sheet (one piece): 1 → ▲ → 2 stays 2.
  *
  * Chromium and WebKit (the desktop app's engine), 1512×949 like the user's Mac.
@@ -129,12 +130,12 @@ for (const engine of ENGINES) {
   try {
     // A + B: split across two sheets.
     {
-      const { context, page, errors } = await open(browser, paper(25, 6));
+      const { context, page, errors } = await open(browser, paper(25, 40));
       const drawn = await pieces(page);
-      check(`${L} A the question opens with its 6 lines`, (await stored(page)) === 6, String(await stored(page)));
-      check(`${L} A it is drawn in two pieces on two sheets`, drawn.length === 2 && drawn[0] !== drawn[1], JSON.stringify(drawn));
+      check(`${L} A the question opens with its 40 lines`, (await stored(page)) === 40, String(await stored(page)));
+      check(`${L} A it is drawn in pieces on more than one sheet`, drawn.length >= 2 && new Set(drawn).size === drawn.length, JSON.stringify(drawn));
       await bump(page, 3);
-      check(`${L} B ▲ three times: 9 lines stay`, (await stored(page)) === 9, String(await stored(page)));
+      check(`${L} B ▲ three times: 43 lines stay`, (await stored(page)) === 43, String(await stored(page)));
       await page.locator('#print-root [data-question-id="lq"]').last().scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(OUT, `${engine}-split.png`) });
       check(`${L} A–B no page errors`, errors.length === 0, errors.join(' | '));

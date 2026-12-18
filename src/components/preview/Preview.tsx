@@ -249,6 +249,7 @@ import {
 } from "./pagination";
 import { keptTogetherOf, startsSheetOf } from "./flowFlags";
 import { bodyEntries, joinedRows, pageNodes } from "./pageNodes";
+import { writingRooms } from "./writingRoom";
 import { PAGE_AI_ITEM, pageAiScope } from "@/components/translate/translateMenu";
 import { collectTexts, slotsForTarget } from "@/model/textWalk";
 import { openAi } from "@/assist/menuStore";
@@ -4481,7 +4482,10 @@ export function usePagination(
             Math.max(0, element.getBoundingClientRect().bottom - top);
           const tops: number[] = [];
           const leads: number[] = [];
+          // Node views only: the box also holds screen chrome that is no node (the AI-made row
+          // above it, the ✦ chip's anchor), which shifted every boundary by one (k-0977).
           for (const node of Array.from(item.children) as HTMLElement[]) {
+            if (node.hasAttribute("data-item-chrome")) continue;
             /*
              * A table drawn from several row pieces is one element for several nodes
              * (`bodyEntries`): each piece ends at its last row's bottom, the last at the
@@ -4778,6 +4782,11 @@ function ProvisionalItem({ id, children }: { id: string; children: React.ReactNo
 // As the sheets draw and break them: a question's answer space one node per line (§ `pageNodes`).
 const itemBodyNodes = (item: RenderedItem) =>
   pageNodes(item.type === "question" ? item.question.nodes : item.layout.nodes);
+/** An item's writing rooms for the packer, or nothing when it has none (§ `writingRooms`). */
+const roomsOf = (nodes: RenderNode[]) => {
+  const rooms = writingRooms(nodes);
+  return rooms.length > 0 ? { rooms } : {};
+};
 const itemBodyId = (item: RenderedItem) =>
   item.type === "question" ? item.question.questionId : item.layout.elementId;
 
@@ -4889,7 +4898,8 @@ const ItemBody = memo(
       >
         {/* On the sheet a split question starts on, once (an MC is never split). Above the box
             (k-0847): AI-made, and the diagrams ✦ Make diagrams left to review (k-0764, which reads
-            its own store); the ✦ AI chip outside the upper-right corner. Screen only. */}
+            its own store); the ✦ AI chip outside the upper-right corner. Screen only. Every child
+            that is not a node view carries `data-item-chrome`, which the probe skips (k-0977). */}
         {(!range || range.from === 0) && (aiMade || (aiDoor && ctx)) && (
           <QuestionTopMarks questionId={item.question.questionId} aiMade={Boolean(aiMade)} review={Boolean(aiDoor && ctx)} />
         )}
@@ -7516,6 +7526,8 @@ export function Preview({
               ? []
               : breakAfterNodes(itemBodyNodes(item)),
         keepsWithNext: !isManualBreak && !fillsPage && keepsWithNext(itemBodyNodes(item)),
+        // A question's words keep with their writing room (k-0977, § `keepRooms`).
+        ...(item.type === "question" ? roomsOf(itemBodyNodes(item)) : {}),
         node: wrap(bodyFor()),
         slice: (range) => wrap(bodyFor(range)),
       });

@@ -1915,10 +1915,10 @@ Measuring lives in the component; the deciding half is pure in
 
 The IR knows keep chains, not questions: a sheet may end after any node without
 `keepNext`, and a chain moves whole only when it does not fit the room left — the rule
-Word applied when the `.docx` still carried the chain. A question whose stem fits under
-the previous one starts on that sheet (it used to move whole to the next sheet while Word
-started it on page 1). The `.docx` now follows the preview's sheets with page breaks of
-its own (next section).
+Word applied when the `.docx` still carried the chain. A question whose first chain fits
+under the previous one starts on that sheet (it used to move whole to the next sheet while
+Word started it on page 1) — except where its writing room says otherwise (next section).
+The `.docx` follows the preview's sheets with page breaks of its own, so it takes both.
 
 - **The break candidates come from `keepNext`**, not from the measured boxes:
   `breakAfterNodes` (`Preview.tsx`) offers any node whose `keepNext` is falsy.
@@ -1933,7 +1933,13 @@ its own (next section).
   heading, or a question's last part, which `keepNext` holds against the next stem. Not
   when that would empty the sheet or the chain would not fit the next one.
 - **Heights are per node**: the probe records each block's cumulative node bottoms
-  (`nodeHeights`), measured below the boundary gap; `breakPoints` joins the two.
+  (`nodeHeights`), measured below the boundary gap; `breakPoints` joins the two. It reads the
+  item box's children as one per node, so screen chrome inside the box that is no node (the
+  AI-made row, the ✦ chip's anchor) carries `data-item-chrome` and is skipped. Before k-0977 it
+  was counted: every question on the editing page measured one node short at each boundary
+  (the AI door draws that row on every question), so a split head ran up to a line or more
+  into the bottom margin, and the editing page broke where the print and `.docx` measuring
+  copies (no chrome) did not.
   Measured in the probe only — a block already split has just a piece on each sheet.
 - **A fragment is a rendering, never a model thing.** `ItemBody` takes a `range` and slices
   its own node array; `composePages` gives a split item to the page it *starts* on and to
@@ -1956,6 +1962,32 @@ its own (next section).
   their measured height through `PackItem.leadAt` (keyed by the piece's node index).
   Preview only — the `.docx` and clipboard always get whole tables.
 - `pagination.test.ts` pins each rule.
+
+### A question keeps its words with its writing room (`components/preview/writingRoom.ts`)
+
+An exam paper never prints a question at the foot of a sheet with its lines on the next, nor
+one dotted line alone at the top of a sheet, and adding a line never moves a question back a
+sheet (k-0977, user u-8k20: their Q8's stem and one line sat at a sheet's foot, eight lines on
+the next; one line more on Q7 sent one line over alone). The keep chain alone allowed both:
+the stem keeps with its first line only, and every line is its own node (`pageNodes`).
+
+- **Units**: `writingRooms` reads a question's `pageNodes` as units, each ending with a run of
+  writing room (dotted lines, ruled lines, blank axes) and starting after the one before. A
+  part-less question is one unit; an LQ one per answered part or sub-part, its stem riding
+  with the first, so (a)'s unit holds the stem and (b)'s starts at its blank line.
+- **A unit one sheet holds is never broken** (`pagination.ts:keepRooms` takes its inner
+  boundaries away before packing): it fits the room left or moves whole. An LQ still breaks
+  between units, (a) | (b) or (i) | (ii), each part keeping its words with its lines.
+- **A unit taller than a sheet** breaks inside its room only: its words keep
+  `MIN_LINES_WITH_WORDS` (3) lines under them, the stem too when those fit a sheet, and no
+  break leaves fewer than `MIN_LINES_CARRIED` (2) lines for the next sheet.
+- **Never back a sheet**, with one exception: the line that makes a unit taller than a sheet
+  lets it start back where its words and three lines fit, rather than leave most of a sheet
+  empty above it. Pinned for every room and count up to a sheet in `writingRoom.test.ts`.
+- The teacher copy keeps the same units (the answer and scheme between the words and the
+  lines ride inside them). A question with no writing room breaks as before; "Keep on one
+  page" (`keptTogether`) already offers no boundary. The `.docx`, the print PDF and the page
+  rail take the sheets as measured, so they agree (`scripts/keep-with-lines-verify.mjs`).
 
 ### A question can ask the page: be kept on one, or start a new one (`render/pageFlow.ts`)
 

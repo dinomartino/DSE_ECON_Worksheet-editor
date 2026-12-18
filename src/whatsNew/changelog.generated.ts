@@ -70,6 +70,16 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Fixed
+- **A question no longer sits at the bottom of a page without its answer lines.** When a question's lines don't
+  fit the space left on a page, the whole question now moves to the next page, as on an exam paper, instead of
+  leaving its question text and a line or two at the bottom. A single answer line never spills onto the next
+  page on its own, and adding a line never moves a question back to the page before. A long question still
+  breaks between its parts, (a) and (b) or (i) and (ii), each part keeping its text with its lines; a question
+  taller than a whole page keeps at least three lines under its text and carries at least two over. The page,
+  the PDF, the Word file and the page thumbnails all break in the same places. Also fixed: on the editing page a
+  question could be drawn into the bottom margin, past where the PDF and Word file ended the page.
+  <!-- zh: **題目不會再留在頁底而沒有答題線。** 如果題目的答題線放不進該頁餘下的空間，整條題目現在會移到下一頁，與試卷一樣，不會只把題目文字和一兩行答題線留在頁底。答題線不會只剩一行獨自跑到下一頁，加一行答題線也不會令題目退回上一頁。長題目仍會在分題之間分頁，即 (a) 與 (b) 或 (i) 與 (ii) 之間，每個分題的文字都與它的答題線放在一起；比一整頁還長的題目，文字下至少保留三行，並至少有兩行延續到下一頁。頁面、PDF、Word 檔案及頁面縮圖都在相同位置分頁。另已修正：在編輯頁面上，題目有時會畫進頁底邊界，超出 PDF 及 Word 檔案該頁的結束位置。 -->
+
 - **Changing a long question's layout in ✦ Write is read straight away.** "Merge (b) and (c)", "split (b)",
   "move (c) first", "swap (a) and (b)", "remove (c)", "no (i)(ii)", "only (a) and (b)" (and 合併, 分拆, 對調,
   搬, 刪除, 只要) now change the question you are working on, or the long question you selected, at once:
