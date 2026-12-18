@@ -34,6 +34,11 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Fixed
+- **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
+  write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a
+  paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,
+  which never showed it, are marked too when the paper has no questions of that kind.
+  <!-- zh: **未有題目的課題都會顯示「未有」，LQ 分頁亦然。** 在「選一條題目作參考」中，只有 MC 題的試卷，現在於 LQ 分頁會把每個課題標為「未有」（只有長題目的試卷在 MC 分頁亦然），與空白試卷一樣。以往從不顯示的「利息」和「擴張與結合」，在試卷未有該類題目時亦會標示。 -->
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
   the option D text", "rethink option D" and words in quotes (what an option should say) now change that

@@ -22,7 +22,8 @@ import { typeIdOf, type RefKind } from './longReference';
  * - **Not yet:** every in-scope key point it names is untagged on the paper. Only from key
  *   points: a topic known by its letter alone is never called a gap. Nothing is marked
  *   while no in-scope key point is tagged at all (every topic would be), unless the paper
- *   has no questions at all: then every in-scope topic is not yet reached (k-0882).
+ *   has no questions (of the tab's kind) at all: then every in-scope topic is not yet
+ *   reached, a letter-alone one too (k-0882; per kind and every topic, k-0967, u-2zcd).
  * - **Per kind (k-0849, u-7cem):** given the picker's MC | LQ tab, only the paper's questions
  *   of that kind count (MC = `mcq`, LQ = `structured`, read through every part's tags), so a
  *   long question's topic never takes Not yet off an MC topic, nor the other way round.
@@ -70,8 +71,10 @@ export function pickerScope(
   const counted = kind ? worksheet.questions.filter((question: Question) => question.type === typeIdOf(kind)) : worksheet.questions;
   const report = scopeTagReport(worksheet, counted.map((question: Question, i) => ({ question, number: i + 1 })));
   const untagged = new Set(report?.untagged ?? []);
-  // A paper with no questions at all has reached nothing: every topic is Not yet (k-0882, u-u1sn).
-  const anyTagged = (report?.tagged.length ?? 0) > 0 || worksheet.questions.length === 0;
+  const anyTagged = (report?.tagged.length ?? 0) > 0;
+  // No questions of the tab's kind = nothing reached: every in-scope topic is Not yet, the LQ tab
+  // of an MC-only paper too (k-0882, u-u1sn; per kind, k-0967, u-2zcd).
+  const none = counted.length === 0;
   const ids = new Set<string>();
   const gaps = new Set<string>();
   for (const entry of topics) {
@@ -87,7 +90,8 @@ export function pickerScope(
     });
     if (fine.length === 0 && !whole) continue;
     ids.add(entry.id);
-    if (anyTagged && fine.length > 0 && fine.every((code) => untagged.has(code))) gaps.add(entry.id);
+    if (none) gaps.add(entry.id);
+    else if (anyTagged && fine.length > 0 && fine.every((code) => untagged.has(code))) gaps.add(entry.id);
   }
   if (ids.size === 0) return undefined;
   return kind ? { ids, gaps, kind } : { ids, gaps };
