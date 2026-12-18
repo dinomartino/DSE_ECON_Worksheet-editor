@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChatIcon, PastPaperIcon, PencilIcon, RefreshIcon } from '@/components/ui/icons';
 import { DraftEditor } from '../chat/DraftEditor';
 import { VersionMenu } from '../chat/VersionMenu';
+import { ChangeReview } from '../chat/ChangeReview';
 import { useMessages } from '@/i18n/language';
 import { anchorLabel } from '@/library/tabFilters';
 import { computeNumbering } from '@/model/numbering';
@@ -673,6 +674,15 @@ function DraftList({ drafts, worksheet, readOnly, busy, numbers }: { drafts: rea
                   </button>
                 )}
               </div>
+              {!readOnly && (
+                <ChangeReview
+                  draft={d}
+                  busy={busy}
+                  onKeep={() => usePaperChat.getState().keepChange(d.id)}
+                  onUndo={() => usePaperChat.getState().undoChange(d.id)}
+                  onAgain={() => void usePaperChat.getState().tryChangeAgain(d.id)}
+                />
+              )}
               {open === d.id && <DraftDetails draft={d} busy={busy} />}
             </li>
           );

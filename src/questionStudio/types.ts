@@ -251,8 +251,12 @@ export interface VersionMade {
   said?: string;
   /** ISO time. */
   at: string;
-  /** An edit: the version it was edited from (Undo edit goes back to it). */
+  /** An edit: the version it was edited from (Undo edit goes back to it). An AI change (k-0964 C): the version it changed (its review's Undo goes back to it). */
   from?: number;
+  /** An AI change (k-0964 C): what was asked, so Try again can ask it again from `from`. */
+  ask?: Refinement;
+  /** An AI change the teacher reviewed (Keep, Undo or Try again): its before/after review is closed. */
+  reviewed?: boolean;
 }
 
 /** A draft's printed text as rich text, field by field (k-0530). */
@@ -425,4 +429,4 @@ export type Refinement =
    * `diagram`, `table`, …; `understand.ts:TURN_PARTS`). Absent = not known. A change with
    * `diagram` is the diagram-spec path's to make (k-0534).
    */
-  | { kind: 'change'; text: string; parts?: readonly string[] };
+  | { kind: 'change'; text: string; parts?: readonly string[]; options?: readonly number[] };

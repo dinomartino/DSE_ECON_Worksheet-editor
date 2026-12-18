@@ -258,6 +258,7 @@ export function QuestionStudioScreen({
             onShowVersion={(d, id) => store.showVersion(d.id, id)}
             onEdit={(d, edit) => store.editDraft(d.id, edit)}
             onUndoEdit={(d) => store.undoEdit(d.id)}
+            onReview={(d, what) => (what === 'keep' ? store.keepChange(d.id) : what === 'undo' ? store.undoChange(d.id) : void store.tryChangeAgain(d.id))}
             onShowReference={() => setPicker(true)}
             view={view}
             onView={setView}

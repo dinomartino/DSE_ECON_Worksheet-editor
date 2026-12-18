@@ -145,10 +145,10 @@ export function createStudioPlans(store: Store): StudioPlans {
         return;
       }
       case 'change':
-        if (isDraft(plan.target)) void s.runPlanned({ kind: 'change', draftIds: [plan.target.draftId], how: plan.how, parts: plan.parts }, text, quiet);
+        if (isDraft(plan.target)) void s.runPlanned({ kind: 'change', draftIds: [plan.target.draftId], how: plan.how, parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) }, text, quiet);
         return;
       case 'rewrite':
-        return void s.runPlanned({ kind: 'change', draftIds: plan.targets.filter(isDraft).map((t) => t.draftId), how: plan.how, parts: plan.parts }, text, quiet);
+        return void s.runPlanned({ kind: 'change', draftIds: plan.targets.filter(isDraft).map((t) => t.draftId), how: plan.how, parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) }, text, quiet);
       case 'explanation':
       case 'wording':
         // A new version of each draft, its explanation (or its language) changed as the words say.

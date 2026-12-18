@@ -6,6 +6,7 @@ import type { Side } from '@/model/textSlots';
 import { supportsImages } from '@/ai/providers';
 import { FIGURE_ATS, type FigureAsk } from '@/diagramGen/figureAt';
 import { briefPayload, sentFigures, type Brief } from './brief';
+import { keeps, type KeepScope } from './keep';
 
 /**
  * The two requests of the question studio: write, and the blind solve. Flat schemas (no
@@ -85,7 +86,7 @@ export const STUDIO_SYSTEM_PROMPT = [
   '6. If "examples" are given,  "make.reference" says how to use them. "style": write NEW questions that test the same concept as the examples (what they ask the student to know or work out, as "syllabus.concept" says when given; not just the same key point) and read like them: the same kind of stem opening, the same way of building options and wrong options, the same register and level (a table or a short passage where they use one), but a new context, new figures, new wording and new options; never reuse a sentence, an option or a number from an example, and never mention it. "pattern": the teacher wants each question very close to its example: question n follows example n (cycling if there are fewer examples than questions); keep its concept (the exact idea it asks about: never move to another idea of the same key point), the pattern of its stem and sentences, the pattern of its options and the slip behind each wrong option, and its difficulty; change the scenario (a different good, firm, market or policy) and the figures, and work out the options and the key again from the new figures; do not mention the example. An example with "figures": n has n pictures attached to this request, in the order of the examples; look at them, they are part of the question (a diagram, a chart or a table image). Its "figureAt" says where each of its pictures is printed, in order ("stem", "stem (1)" = the picture labelled (1) in the stem, "option A" = option A is that picture), and "[picture]" in its words marks the spot (never write "[picture]" in your own question: the editor places your figure). Where your question needs a diagram, rule 14 says how. An example with "figureNotShown" has a picture (or more) you cannot see: make yours so the words carry everything, or give it a diagram by rule 14.',
   '6b. If "longReferences" are given, they are long (structured) questions the teacher picked as references for these MC questions, each with its parts, marks and marking scheme. Read them for the concept they test, the context and the data they use; write MC questions on that (rules 1 to 4: a stem, four options, one key), never a long question, and never copy their scenario, figures or sentences. Rule 13\'s "changes" are only about "examples".',
   '7. Make the questions different from each other: each uses a different slip, context or set of numbers, and no two share a scenario or numbers; with examples or a "syllabus.concept", all of them still test that same concept (vary how it is asked, never what is asked). "angle" says in a few words what this one varies. If "avoid" is given, also differ from those questions in scenario, wording and numbers, not in concept.',
-  '8. If "redo" is given, write one replacement for each entry, in order: the same idea in new wording, with its "problem" fixed. If "rewrite" is given, write one question: that draft changed as "how" says ("harder", "easier", or "change", as "note" asks), still testing the same key point and the same concept unless "note" asks for another.',
+  '8. If "redo" is given, write one replacement for each entry, in order: the same idea in new wording, with its "problem" fixed. If "rewrite" is given, write one question: that draft changed as "how" says ("harder", "easier", or "change", as "note" asks), still testing the same key point and the same concept unless "note" asks for another. If "rewrite" has "only", the teacher asked to change only those parts ("options" lists the option letters): copy every other part of "draft" exactly, word for word, in every language (the same stem, the same statements, the same other options in the same order); "answer" changes only if the change makes the old key wrong, and "explanation" changes only where it no longer fits.',
   '9. Numbers must be right: work out every figure you state and check it against the key before you write it. Use the same numbers in every language ("5 billion" is 50億, "1 million" is 100萬). Use Hong Kong contexts where natural; money as "$" (HK$ only beside another currency).',
   '10. "explanation": two or three short sentences: why the key is right, and why each wrong option is wrong.',
   '11. Write every text in the languages listed in "languages"; a language not listed is "". Chinese is Traditional Chinese as in Hong Kong DSE papers, using the EDB Economics glossary terms in "glossary" exactly. **bold** is the only markup: use it for the negative word of a negative stem (**NOT**, **LEAST**, **INCORRECT**; 中文 **不**, **最不**, **不正確**), as HKEAA papers do, and nowhere else.',
@@ -122,7 +123,8 @@ export interface WriteJob {
   /** Drafts to write again, each with what was wrong. */
   redo: ReadonlyArray<{ problem: string; draft: DraftText }>;
   /** One draft to change as asked. */
-  rewrite?: { how: 'harder' | 'easier' | 'change'; draft: DraftText; note?: string };
+  /** `only`: the parts (and option indices) the change may touch, k-0964 C; the rest stays word for word. */
+  rewrite?: { how: 'harder' | 'easier' | 'change'; draft: DraftText; note?: string; only?: KeepScope };
   /** The editor draws a diagram for a draft whose "figure" says what to draw (k-0534). */
   figures?: boolean;
 }
@@ -144,6 +146,9 @@ const draftPayload = (draft: DraftText, wanted: readonly Side[]) => ({
   ...(draft.figure ? { figures: [{ at: 'stem', note: draft.figure }] } : draft.figureSet?.length ? { figures: draft.figureSet } : {}),
 });
 
+/** The parts a change may touch, as the writer reads them: part names, and option letters. */
+const onlyPayload = (only: KeepScope) => ({ parts: [...only.parts], ...(only.options?.length ? { options: only.options.map((i) => 'ABCD'[i] ?? '?') } : {}) });
+
 /** Output room: about 850 tokens per question per language (the "changes" notes included), plus a thinking allowance, under the cap. */
 export function writeTokens(count: number, sideCount: number, preset: ProviderPreset): number {
   const thinking = preset.family === 'gemini' ? 4096 : 0;
@@ -162,7 +167,7 @@ export function buildWriteRequest(brief: Brief, job: WriteJob, glossary: Glossar
   if (job.avoid.length) payload.avoid = job.avoid.map((d) => draftPayload(d, wanted));
   if (job.redo.length) payload.redo = job.redo.map(({ problem, draft }) => ({ problem, draft: draftPayload(draft, wanted) }));
   if (job.rewrite) {
-    payload.rewrite = { how: job.rewrite.how, draft: draftPayload(job.rewrite.draft, wanted), ...(job.rewrite.note ? { note: job.rewrite.note } : {}) };
+    payload.rewrite = { how: job.rewrite.how, draft: draftPayload(job.rewrite.draft, wanted), ...(job.rewrite.note ? { note: job.rewrite.note } : {}), ...(keeps(job.rewrite.only) ? { only: onlyPayload(job.rewrite.only) } : {}) };
   }
   const images = sentFigures(brief.request.examples, vision).flat();
   return {

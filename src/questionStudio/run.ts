@@ -24,6 +24,8 @@ import { figureWords } from '@/diagramGen/words';
 import type { FigureAsk, FigureAt } from '@/diagramGen/figureAt';
 import type { CheckRow, DraftChange, DraftDiagram, DraftDiagramSet, Finding, Refinement, Stage, StudioEvent, SolveResult, StudioDeps, StudioDraft, StudioOutcome, StudioRequest, Usage } from './types';
 import { MAX_NOTE_CHARS } from './types';
+import { keepNote, keeps, unasked, type KeepScope } from './keep';
+import { TURN_PARTS } from './understand';
 import { cleanMcq, localChecks, parseWriteReply, statusOf, type CheckContext, type RawDraft } from './validate';
 
 /**
@@ -47,7 +49,8 @@ export interface RunHooks {
 /** Changes the teacher asks of one draft, or drafts to differ from (the ones already on the sheet). */
 export interface RunOptions {
   avoid?: readonly StudioDraft[];
-  rewrite?: { how: 'harder' | 'easier' | 'change'; target: StudioDraft; note?: string };
+  /** `only` (k-0964 C): what the change may touch; the rest is checked to stay word for word, and asked for once more if not. */
+  rewrite?: { how: 'harder' | 'easier' | 'change'; target: StudioDraft; note?: string; only?: KeepScope };
   /**
    * The figure to start from (k-0534): `keep` = the spec a follow-up already edited, used as
    * it is when the new words fit it (no request); `base` = the replaced draft's figure, a
@@ -434,13 +437,28 @@ export async function writeDrafts(
     ...emptyJob(brief),
     ...(deps.diagrams ? { figures: true } : {}),
     avoid: (opts.avoid ?? []).map(textOf),
-    ...(opts.rewrite ? { rewrite: { how: opts.rewrite.how, draft: textOf(opts.rewrite.target), ...(opts.rewrite.note ? { note: opts.rewrite.note } : {}) } } : {}),
+    ...(opts.rewrite ? { rewrite: { how: opts.rewrite.how, draft: textOf(opts.rewrite.target), ...(opts.rewrite.note ? { note: opts.rewrite.note } : {}), ...(opts.rewrite.only ? { only: opts.rewrite.only } : {}) } } : {}),
   };
   const first = await write(job);
   if (!first.ok) return { ok: false, error: first.error, usage };
   const wanted = opts.rewrite ? 1 : brief.request.count;
   const slots = assessAll(first.drafts.slice(0, wanted), 1);
   emitDrafts(slots);
+
+  // 1b. A change of some parts only (k-0964 C): anything else it moved is asked for once more,
+  // word for word. The version with less moved stands; what still moved, the card names.
+  const keep = opts.rewrite?.only;
+  const kept = opts.rewrite?.target.draft;
+  const moved = slots[0] && kept && keeps(keep) ? unasked(kept, slots[0].draft, sides, keep) : [];
+  if (moved.length && job.rewrite && kept && !signal.aborted) {
+    total += 1;
+    const again = await write({ ...job, rewrite: { ...job.rewrite, note: [job.rewrite.note, keepNote(moved)].filter(Boolean).join('\n') } }, 'rewrite');
+    const next = again.ok && again.drafts[0] ? assess(again.drafts[0], [], 2) : undefined;
+    if (next && unasked(kept, next.draft, sides, keep).length < moved.length) {
+      slots[0] = next;
+      emitDrafts(slots);
+    }
+  }
 
   const notes: Finding[] = [];
   const finish = (): StudioOutcome => {
@@ -681,13 +699,15 @@ export function refine(
   // What the words touch (k-0535's `parts`): absent = unknown. A change that touches the
   // diagram, or may, edits its spec; one that touches only the words keeps the figure when the
   // new words still fit it.
-  const parts = refinement.kind === 'change' ? (refinement as { parts?: readonly string[] }).parts : undefined;
+  const parts = refinement.kind === 'change' ? refinement.parts : undefined;
+  // k-0964 C: a change of named parts keeps the rest word for word (absent parts = no check).
+  const only: { only?: KeepScope } = refinement.kind === 'change' && parts?.length ? { only: { parts: TURN_PARTS.filter((p) => parts.includes(p)), ...(refinement.options?.length ? { options: refinement.options } : {}) } } : {};
   // A figure the teacher redrew by hand (k-0530) is not its spec any more: a change of the words
   // only keeps that drawing as it is, and asks for no new one. (A change of the diagram itself
   // starts from the spec; the hand-drawn version stays in the draft's version list.)
   const handDrawn = target.diagram?.edited && target.diagram.block ? target.diagram : undefined;
   if (handDrawn && refinement.kind === 'change' && parts && !parts.includes('diagram')) {
-    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } }).then((out) =>
+    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS), ...only } }).then((out) =>
       out.ok ? { ...out, drafts: out.drafts.map((d) => ({ ...d, diagram: handDrawn })) } : out,
     );
   }
@@ -696,7 +716,7 @@ export function refine(
   // for figures); anything else redraws them in one request, from the old ones as a start.
   const set = deps.diagrams ? target.diagramSet : undefined;
   if (set && refinement.kind === 'change' && parts && !parts.includes('diagram')) {
-    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } }).then((out) =>
+    return writeDrafts({ ...request, count: 1 }, { ...deps, diagrams: false }, hooks, { avoid: others, rewrite: { how: 'change', target, note: refinement.text.trim().slice(0, MAX_NOTE_CHARS), ...only } }).then((out) =>
       out.ok ? { ...out, drafts: out.drafts.map((d) => ({ ...d, ...(target.figureSet ? { figureSet: target.figureSet } : {}), diagramSet: set })) } : out,
     );
   }
@@ -714,7 +734,7 @@ export function refine(
     { ...request, count: 1, level: refinement.kind === 'harder' ? 'harder' : refinement.kind === 'easier' ? 'easier' : request.level },
     deps,
     hooks,
-    { avoid: others, rewrite: { how, target, ...(refinement.kind === 'change' ? { note: refinement.text.trim().slice(0, MAX_NOTE_CHARS) } : {}) }, ...figure },
+    { avoid: others, rewrite: { how, target, ...(refinement.kind === 'change' ? { note: refinement.text.trim().slice(0, MAX_NOTE_CHARS), ...only } : {}) }, ...figure },
   );
 }
 

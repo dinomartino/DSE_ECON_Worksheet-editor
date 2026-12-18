@@ -102,7 +102,7 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       if (!isQuestion(t)) {
         // An MC draft gets its new version in the paper chat; an LQ draft too, by its own engine (k-0906).
         closeTargets();
-        return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: plan.how, parts: plan.parts }, text, quiet);
+        return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: plan.how, parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) }, text, quiet);
       }
       changeQuestion(t.questionId, plan.how, text, plan.parts.length ? { parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) } : undefined);
       return;
@@ -111,7 +111,7 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       if (plan.targets.every(isDraft) || plan.targets.every(isLong)) {
         closeTargets();
         const drafts = plan.targets as Array<Exclude<Target, { kind: 'question' }>>;
-        return void paper.runPlanned({ kind: 'change', draftIds: drafts.map((t) => t.draftId), how: plan.how, parts: plan.parts }, text, quiet);
+        return void paper.runPlanned({ kind: 'change', draftIds: drafts.map((t) => t.draftId), how: plan.how, parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) }, text, quiet);
       }
       const ids = plan.targets.filter(isQuestion).map((t) => t.questionId);
       if (!runsInOpenThread(plan)) {
