@@ -10,7 +10,7 @@ import { draftSize } from '@/lqDraft/size';
 import type { MarksTarget } from '@/lqDraft/examples';
 import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
-import type { Question, Worksheet } from '@/model/types';
+import type { ContentBlock, Question, StructuredQuestion, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { isLongRef, type BriefRef } from '@/components/studio/longReference';
 import { notesClient } from '@/settings/grounding';
@@ -37,6 +37,7 @@ import {
   type ChatResult,
   type DraftBrief,
   type DraftSetting,
+  type LayoutProposal,
   referenceOfExample,
   referenceOfSource,
 } from '@/questionChat';
@@ -44,6 +45,9 @@ import { readAiStatus } from '@/settings/aiSettings';
 import { answerWritesFit, readQuestionAnswer } from '@/answers/propose';
 import { applyAnswerWrites } from '@/answers/apply';
 import { answerOnce, asksForAnswer, refinesAnswer } from '@/questionChat/answer';
+import { applyLayout, applyQuestionLayout, questionOutline, readQuestionLayout, type LayoutRefusal } from '@/questionChat/layout';
+import { readSplit, splitBlocked, splitOnce, type SplitAsk } from '@/questionChat/split';
+import { plain as plainText } from '@/model/text';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
@@ -125,7 +129,7 @@ export interface ChatSession {
   questionId: string;
   worksheetId: string;
   /** The row it was opened from (Write the answer is asked for in a chat, never opened as one). */
-  opened: Exclude<ChatMode, 'answer'>;
+  opened: Exclude<ChatMode, 'answer' | 'layout'>;
   turns: ChatTurn[];
   /** Draft this question's settings (u-cq0j). Absent = Modify (k-0808: in the same tab, with its quick actions). */
   brief?: PanelBrief;
@@ -175,11 +179,18 @@ export function pastOf(session: ChatSession, key: string): PastSession {
 
 /**
  * A closed chat's turns as the ✦ Write chat saves them (k-0971): Write the answer's card goes as
- * its summary and what it proposed (no plan, no stale guards), a reply every build can show.
+ * its summary and what it proposed (no plan, no stale guards), a reply every build can show; a
+ * layout card (k-0970) as its summary and the layout before and after.
  */
 export function savedTurns(turns: readonly ChatTurn[]): ChatTurn[] {
   return turns.map((t) => {
-    if (t.who !== 'ai' || t.result?.kind !== 'proposal' || t.result.proposal.kind !== 'answer') return t;
+    if (t.who !== 'ai' || t.result?.kind !== 'proposal') return t;
+    if (t.result.proposal.kind === 'layout') {
+      // A layout card (k-0970): its summary and the layout before and after, never the whole question.
+      const { before, after, summary } = t.result.proposal;
+      return { ...t, mode: 'modify', result: { kind: 'unchanged', summary, layout: { before, after } } };
+    }
+    if (t.result.proposal.kind !== 'answer') return t;
     const { answers, kept, keyCheck, summary } = t.result.proposal;
     return { ...t, result: { kind: 'unchanged', summary, answered: { answers, kept, ...(keyCheck ? { keyCheck } : {}) } } };
   });
@@ -292,6 +303,7 @@ export function proposalFits(turn: AiTurn): boolean {
   }
   // Write the answer (k-0971): every part it fills is still as empty as when it was written.
   if (proposal.kind === 'answer') return answerWritesFit(worksheet, proposal.worksheetId, proposal.writes);
+  if (proposal.kind === 'layout') return applyLayout(worksheet, proposal, turn.baseline ?? '').applied;
   return applyModify(worksheet, proposal).applied;
 }
 
@@ -305,12 +317,13 @@ export function pendingTurn(session: ChatSession): AiTurn | undefined {
 }
 
 /** What the next message asks for: refine the waiting proposal, or edit what is there now. */
-export function nextMode(session: ChatSession, question: ChatQuestion | null): ChatMode {
+export function nextMode(session: ChatSession, question: ChatQuestion | null): Exclude<ChatMode, 'layout'> {
   // While a reply is being written, what it is (Write the answer, k-0971, is asked for, never opened).
   const working = session.turns.find((t): t is AiTurn => t.who === 'ai' && t.status === 'working');
   if (working?.mode === 'answer') return 'answer';
   const pending = proposalOf(pendingTurn(session));
-  if (pending) return pending.kind;
+  // A layout card waiting (k-0970): a message that is no layout step edits the question as it is.
+  if (pending) return pending.kind === 'layout' ? 'modify' : pending.kind;
   const accepted = session.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted');
   const mode = accepted ? 'modify' : session.opened;
   // Nothing to modify yet (an empty question, or one emptied since): write it.
@@ -357,7 +370,7 @@ interface Store {
   paneOpens: number;
   /** Change the focus is waiting for what to test instead (k-0808): the box asks for it, Send runs it. */
   quick: 'focus' | null;
-  open(questionId: string, mode: Exclude<ChatMode, 'answer'>, brief?: PanelBrief): void;
+  open(questionId: string, mode: Exclude<ChatMode, 'answer' | 'layout'>, brief?: PanelBrief): void;
   /** Changes Draft's settings (u-cq0j); the next request takes them. */
   setBrief(patch: Partial<PanelBrief>): void;
   /** Adds a reference (none twice, at most `MAX_REFS`); false when it is full. */
@@ -446,6 +459,52 @@ async function answerExamples(question: Question, ws: Worksheet, signal: AbortSi
   }
 }
 
+/** A layout card (k-0970): the question as Accept writes it, its layout now and after. */
+function layoutProposal(live: StructuredQuestion, next: StructuredQuestion, summary: { en: string; zh: string }, more: { split?: SplitAsk; wrote?: LayoutProposal['wrote']; schemeOff?: string[] } = {}): LayoutProposal {
+  return {
+    kind: 'layout',
+    questionId: live.id,
+    next,
+    before: questionOutline(live),
+    after: questionOutline(next),
+    summary,
+    ...(more.wrote?.length ? { wrote: more.wrote } : {}),
+    ...(more.schemeOff?.length ? { schemeOff: more.schemeOff } : {}),
+  };
+}
+
+/** A split's new places and their words, to read on the card. */
+function wroteOf(q: StructuredQuestion, split: SplitAsk, sides: readonly ('en' | 'zh')[]): LayoutProposal['wrote'] {
+  const text = (blocks: readonly ContentBlock[]) => ({
+    en: sides.includes('en') ? blocks.flatMap((b) => (b.kind === 'paragraph' ? [plainText(b.text.en)] : [])).join(' ').trim() : '',
+    zh: sides.includes('zh') ? blocks.flatMap((b) => (b.kind === 'paragraph' ? [plainText(b.text.zh)] : [])).join('').trim() : '',
+  });
+  const letter = (i: number) => String.fromCharCode(97 + i);
+  const roman = ['i', 'ii', 'iii', 'iv'];
+  const part = q.parts[split.ref.part];
+  if (split.ref.sub !== undefined) return part.subParts!.slice(split.ref.sub, split.ref.sub + split.count).map((s, i) => ({ label: `(${letter(split.ref.part)})(${roman[split.ref.sub! + i]})`, text: text(s.blocks) }));
+  if (split.into === 'subParts') {
+    const lead = text(part.blocks);
+    const subs = (part.subParts ?? []).map((s, i) => ({ label: `(${letter(split.ref.part)})(${roman[i]})`, text: text(s.blocks) }));
+    return lead.en || lead.zh ? [{ label: `(${letter(split.ref.part)})`, text: lead }, ...subs] : subs;
+  }
+  return q.parts.slice(split.ref.part, split.ref.part + split.count).map((p, i) => ({ label: `(${letter(split.ref.part + i)})`, text: text(p.blocks) }));
+}
+
+/** Why a layout step cannot be made exactly (k-0970), in the catalogue's words. */
+function refusalWords(w: ReturnType<typeof words>, why: LayoutRefusal | 'scheme' | 'size' | 'shared'): string {
+  const by: Record<LayoutRefusal, string> = {
+    shared: w.layoutCannotShared,
+    scheme: w.layoutCannotScheme,
+    answer: w.layoutCannotAnswer,
+    leadIn: w.layoutCannotLeadIn,
+    size: w.layoutCannotSize,
+    group: w.layoutCannotGroup,
+    cross: w.layoutCannotCross,
+  };
+  return by[why];
+}
+
 const wordsIn = (language: 'en' | 'zh') => resolveMessages(QUESTION_CHAT_MESSAGES, language === 'zh' ? 'zh-HK' : 'en');
 
 let controller: AbortController | null = null;
@@ -492,13 +551,17 @@ export const useQuestionChat = create<Store>((set, get) => {
     }
     const pending = pendingTurn(s);
     const previous = proposalOf(pending);
+    // A long question's layout (k-0970, u-uepu): made here, no AI, shown before and after; a split is the AI's to word.
+    const layoutBase = live.type !== 'structured' ? undefined : previous?.kind === 'layout' ? previous.next : live;
+    if (!ask.quick && !ask.answer && live.type === 'structured' && layoutTurn(s, turnId, ask, live, question, previous, pending)) return;
+    const split = !ask.quick && !ask.answer && layoutBase ? readSplit(ask.message, layoutBase) : undefined;
     // A quick action edits what is there (k-0808); it is offered only while the next message would.
     // Write the answer (k-0971): its button, a request for the answers the question lacks, or a
     // follow-up to the answer card waiting; never over an answer the question has.
     const lacks = (readQuestionAnswer(paper().worksheet, s.questionId, paper().mode)?.plan.targets.size ?? 0) > 0;
     const answer = !ask.quick && lacks && (ask.answer === true || (previous?.kind === 'answer' ? refinesAnswer(ask.scope, ask.message, question.mc) : asksForAnswer(ask, question.mc)));
     const next = nextMode(s, question);
-    const mode: ChatMode = ask.quick ? 'modify' : answer ? 'answer' : next === 'answer' ? 'modify' : next;
+    const mode: ChatMode = ask.quick ? 'modify' : split ? 'layout' : answer ? 'answer' : next === 'answer' ? 'modify' : next;
     const turn: AiTurn = { id: turnId, who: 'ai', mode, ask, status: 'working', baseline: baselineOf(live), question };
     set({ session: { ...s, turns: [...s.turns, turn] } });
     controller?.abort();
@@ -525,7 +588,11 @@ export const useQuestionChat = create<Store>((set, get) => {
       return { ...resolved.deps, client: notesClient(counted, search, tally.seen) };
     };
     try {
-      if (mode === 'answer') {
+      if (split && layoutBase && live.type === 'structured') {
+        const both = (pick: (w: ReturnType<typeof words>) => string) => ({ en: pick(wordsIn('en')), zh: pick(wordsIn('zh')) });
+        const made = await splitOnce(layoutBase, split, ask, question.paperSides, { ...resolved.deps, client: counted }, own.signal);
+        result = made ? { kind: 'proposal', proposal: layoutProposal(live, made.question, both((w) => w.layoutSplitSummary(question.where)), { split, wrote: wroteOf(made.question, split, question.paperSides), schemeOff: made.schemeOff }) } : { kind: 'failed' };
+      } else if (mode === 'answer') {
         const ws = paper().worksheet;
         const examples = await answerExamples(live, ws, own.signal);
         if (examples.length) patchTurn(turnId, { followed: examples.map((e) => e.label) });
@@ -562,6 +629,40 @@ export const useQuestionChat = create<Store>((set, get) => {
     if (result.kind === 'proposal' && pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
     const passages = tally.passages();
     patchTurn(turnId, withSpent({ status: 'done' as const, result, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}), ...(passages > 0 && result.kind !== 'failed' ? { grounded: passages } : {}) }));
+  }
+
+  /**
+   * A layout step the words ask for and nothing else (k-0970): the card, or why it cannot be made
+   * exactly. A follow-up while a layout card waits is made on top of it. False: not a layout
+   * step this makes (Modify or the writer answers it, as before).
+   */
+  function layoutTurn(s: ChatSession, turnId: string, ask: ChatAsk, live: StructuredQuestion, question: ChatQuestion, previous: ChatProposal | undefined, pending: AiTurn | undefined): boolean {
+    const base = previous?.kind === 'layout' ? previous.next : live;
+    const step = readQuestionLayout(ask.message, base);
+    if (!step) {
+      // A split that cannot be asked for exactly (too many places, a scheme with levels): said here, no request.
+      const split = readSplit(ask.message, base);
+      const blocked = split && splitBlocked(base, split);
+      if (!blocked) return false;
+      const both = (pick: (w: ReturnType<typeof words>) => string) => ({ en: pick(wordsIn('en')), zh: pick(wordsIn('zh')) });
+      const turn: AiTurn = { id: turnId, who: 'ai', mode: 'layout', ask, status: 'done', result: { kind: 'unchanged', summary: both((w) => refusalWords(w, blocked)) }, baseline: baselineOf(live), question };
+      const now = get().session;
+      if (now) set({ session: { ...now, turns: [...now.turns, turn] } });
+      return true;
+    }
+    const made = applyQuestionLayout(base, step);
+    const both = (pick: (w: ReturnType<typeof words>) => string) => ({ en: pick(wordsIn('en')), zh: pick(wordsIn('zh')) });
+    let result: ChatResult;
+    if (!made) result = { kind: 'unchanged', summary: both((w) => w.layoutSame(question.where)) };
+    else if (!made.ok) result = { kind: 'unchanged', summary: both((w) => refusalWords(w, made.why)) };
+    else {
+      result = { kind: 'proposal', proposal: layoutProposal(live, made.question, both((w) => w.layoutSummary(question.where))) };
+      if (pending?.outcome === 'open') patchTurn(pending.id, { outcome: 'replaced' });
+    }
+    const turn: AiTurn = { id: turnId, who: 'ai', mode: 'layout', ask, status: 'done', result, baseline: baselineOf(live), question, ...(result.kind === 'proposal' ? { outcome: 'open' as const } : {}) };
+    const now = get().session;
+    if (now) set({ session: { ...now, turns: [...now.turns, turn] } });
+    return true;
   }
 
   const busy = () => get().session?.turns.some((t) => t.who === 'ai' && t.status === 'working') ?? false;
@@ -693,7 +794,9 @@ export const useQuestionChat = create<Store>((set, get) => {
           ? applyDraft(store.worksheet, proposal, turn.baseline ?? '', { answerSpace: draftSetting(store.worksheet).answerSpace })
           : proposal.kind === 'answer'
             ? acceptAnswer(store.worksheet, proposal)
-            : applyModify(store.worksheet, proposal);
+            : proposal.kind === 'layout'
+              ? applyLayout(store.worksheet, proposal, turn.baseline ?? '')
+              : applyModify(store.worksheet, proposal);
       if (!result.applied) return patchTurn(turnId, { outcome: 'stale' });
       store.commit(() => result.worksheet);
       // Answers print in the teacher version: show it, as Write answers does.
@@ -740,7 +843,7 @@ export const useQuestionChat = create<Store>((set, get) => {
  * editor's ✦ Write tab. Draft comes with its settings filled in from the question (u-cq0j);
  * Modify with its quick actions (k-0808).
  */
-export function openQuestionChat(questionId: string, mode: Exclude<ChatMode, 'answer'>): void {
+export function openQuestionChat(questionId: string, mode: Exclude<ChatMode, 'answer' | 'layout'>): void {
   if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
   const question = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === questionId);
   if (!question) return;

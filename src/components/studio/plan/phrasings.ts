@@ -56,6 +56,18 @@ export const WAGE_QUIZ: ListedItem[] = [
   lq('b2', 2, 'Topic B: Firm X pays its workers a time rate…'),
   lq('b3', 3, '', { empty: true }),
 ];
+/**
+ * A paper with long questions (k-0970 follow-up): MC Q1–Q2, LQ Q3 with (a)–(c), LQ Q4 with
+ * (a), (b)(i), (b)(ii), (c), and an LQ draft that would print as Q5.
+ */
+export const LQ_PAPER: ListedItem[] = [
+  mc(1, 'Which of the following is a free good?'),
+  mc(2, 'The opportunity cost of studying is…'),
+  lq('q3', 3, '(a) Explain what is meant by a minimum wage. (b) Using a diagram, explain… (c) Discuss…'),
+  lq('q4', 4, '(a) Define division of labour. (b) (i) State one advantage… (ii) State one disadvantage… (c) Explain…'),
+  { target: { kind: 'draft', draftId: 'd5', number: '5' }, mc: false, empty: false, text: '(a) What is a public good? (b) Explain… (c) Should the government…' },
+];
+
 /** The two requests, verbatim (chat 02, then chat 01 with its typo). */
 export const WAGE_TURNS = {
   chat02:

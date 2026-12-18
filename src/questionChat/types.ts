@@ -6,6 +6,8 @@ import type { Glossary } from '@/glossary/types';
 import type { DraftSize } from '@/lqDraft/size';
 import type { Side, SlotKind } from '@/model/textSlots';
 import type { TurnPart } from '@/questionStudio/understand';
+import type { OutlineItem } from '@/lqDraft/layoutEdit';
+import type { StructuredQuestion } from '@/model/types';
 import type { MarkChange } from '@/rewrite/marks';
 import type { DiagramChange } from '@/rewrite/diagrams';
 import type { TableChange } from '@/rewrite/tables';
@@ -29,8 +31,11 @@ import type { RewriteChange, RewriteFieldKind, RewriteMode, RewriteQuestion, Rew
  *   moved flagged (never moved), and for Reword a number or the order of the options that moved.
  */
 
-/** `answer` (k-0971): Write the answer, the answers the question lacks (`answers/propose.ts`). */
-export type ChatMode = 'draft' | 'modify' | 'answer';
+/**
+ * `answer` (k-0971): Write the answer, the answers the question lacks (`answers/propose.ts`).
+ * `layout` (k-0970): a long question's layout changed on the computer, no AI (`./layout.ts`).
+ */
+export type ChatMode = 'draft' | 'modify' | 'answer' | 'layout';
 
 /** One earlier exchange, sent so a follow-up reads in context. */
 export interface ChatExchange {
@@ -115,7 +120,27 @@ export interface AnswerProposal {
   summary: { en: string; zh: string };
 }
 
-export type ChatProposal = DraftProposal | ModifyProposal | AnswerProposal;
+/**
+ * A long question's layout changed (k-0970, u-uepu): parts opened out, nested, merged, removed,
+ * moved, or given new marks, made on the computer with their words, marks, schemes and answer
+ * lines (`./layout.ts`). Accept writes `next` only while the question still reads as it did.
+ */
+export interface LayoutProposal {
+  kind: 'layout';
+  questionId: string;
+  /** The question as Accept writes it. */
+  next: StructuredQuestion;
+  /** The layout now and after Accept, leaf by leaf. */
+  before: OutlineItem[];
+  after: OutlineItem[];
+  summary: { en: string; zh: string };
+  /** A split the AI wrote (k-0970): each new place's words, in the paper's languages, to read before Accept. */
+  wrote?: Array<{ label: string; text: { en: string; zh: string } }>;
+  /** New places whose marking points do not add up to their marks: the card says to check them. */
+  schemeOff?: string[];
+}
+
+export type ChatProposal = DraftProposal | ModifyProposal | AnswerProposal | LayoutProposal;
 
 export type ChatResult =
   | { kind: 'proposal'; proposal: ChatProposal }
@@ -129,6 +154,8 @@ export type ChatResult =
        * build before it reads the summary alone (it knows no answer proposal).
        */
       answered?: Pick<AnswerProposal, 'answers' | 'kept' | 'keyCheck'>;
+      /** A layout card as a kept thread saves it (k-0970): before and after, to show. Older builds read the summary alone. */
+      layout?: Pick<LayoutProposal, 'before' | 'after'>;
     }
   | { kind: 'failed'; error?: AiErrorInfo };
 
