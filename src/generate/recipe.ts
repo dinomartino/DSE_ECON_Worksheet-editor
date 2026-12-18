@@ -43,6 +43,17 @@ export function sourceSideOf(source: string): Side {
   return cjk > words ? 'zh' : 'en';
 }
 
+/**
+ * Whether a long question the ✦ chat drafts (Draft an LQ, Draft this question) gets dotted lines
+ * from its marks (`answerSpaceFor`, per part or sub-part; k-0969, u-n9ez): on every paper with
+ * writing room, a classroom worksheet too, as a long question copied from the Past paper bank
+ * does (`pastpapers/writingRoom.ts`). Not on a Paper 1: it is answered on a separate sheet.
+ * Lines the question already has are kept; the teacher changes or removes them as any others.
+ */
+export function aiLongAnswerSpace(worksheet: Worksheet): boolean {
+  return paperKind(worksheet) !== 'paper1';
+}
+
 /** Dotted lines for a part in a booklet: the seeded sample's rhythm (2 marks → 5, 4 → 8). */
 export function answerSpaceFor(marks: number): number {
   return Math.round(marks * 1.5) + 2;

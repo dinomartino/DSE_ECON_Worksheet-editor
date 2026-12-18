@@ -13,7 +13,7 @@ import type { BiDraft, GroupDraft, LqDraft, PartDraft, SchemeDraft } from './typ
  * A checked draft → the editor's own `structured` question (k-0797): the stem's words and
  * tables (`stemTable.ts`, as the studio draws a pipe-row table), each part and sub-part with
  * its marks and its scheme as a `MarkScheme` (one route; a group's `n@`, "any N" and `max`
- * kept as rules, so totals stay derived, never stored), dotted answer space on a booklet,
+ * kept as rules, so totals stay derived, never stored), dotted answer space when asked,
  * the key point as its topic tag, and `aiMade` until the teacher presses Checked (as every
  * studio question). Nothing here touches a paper: the store inserts what this returns.
  */
@@ -48,7 +48,7 @@ export interface BuildOptions {
   keyPoint?: string;
   /** Our LQ topic (k-0840, `@lq:<key>`): tagged with its EDB codes plus the topic where they do not say it (`./topic.ts:topicTags`); wins over `keyPoint`. */
   topic?: string;
-  /** Dotted lines under each answer leaf (a Question-Answer Book or long-question worksheet). */
+  /** Dotted lines from its marks under each answer leaf (the ✦ chat: every paper but a Paper 1, `generate/recipe.ts:aiLongAnswerSpace`). */
   answerSpace: boolean;
 }
 
