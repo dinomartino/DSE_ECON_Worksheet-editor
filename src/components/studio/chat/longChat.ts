@@ -1,6 +1,6 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiClient, AiErrorInfo } from '@/ai/types';
-import { changeSize, draftQuestion, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
+import { checkDraft, changeSize, draftQuestion, exampleParts, restructureLocally, draftSize, MAX_BANK_EXAMPLES, MAX_MINE_EXAMPLES, questionText, requestSize, topicKeyPoints, topicOfCode, topicOfTags, type DraftNote, type DraftSize, type LqDraft, type LqChangeHow, type LqDraftDeps, type LqExample } from '@/lqDraft';
 import { sidesOf } from '@/questionStudio/session';
 import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
@@ -91,7 +91,9 @@ export const nextDraftNo = (chat: Chat): number => Math.max(0, ...chat.drafts.ma
 export const longAcceptable = (d: LongChatDraft): boolean => d.state === 'open' || d.state === 'accepted';
 
 /** The words the AI picks a key point from when the teacher typed none: their reference's question. */
-const refWords = (refs: readonly LongRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => questionText(r.example.question, sides[0] ?? 'en')).join('\n\n');
+// k-0970: as the writer is shown it, an excerpt's empty part over sub-parts opened out (`lqDraft/layout.ts:exampleParts`).
+const refWords = (refs: readonly LongRef[], sides: readonly ('en' | 'zh')[]) =>
+  refs.map((r) => questionText({ ...r.example.question, parts: exampleParts(r.example) }, sides[0] ?? 'en')).join('\n\n');
 
 /** The same for MC references (u-hojd: an LQ may be drafted from MC references alone). */
 const mcWords = (refs: readonly ChatRef[], sides: readonly ('en' | 'zh')[]) => refs.map((r) => Object.values(referenceOfSource(r.source, sides.slice(0, 1)).text).join('\n')).join('\n\n');
@@ -263,6 +265,9 @@ export function longActions(ctx: LongContext): LongActions {
    * words state one. A reply that can't be built leaves the draft as it was.
    */
   async function change(chatId: string, turnId: string, target: LongChatDraft, text: string, how: LqChangeHow, parts: readonly TurnPart[], signal: AbortSignal) {
+    // k-0970: "make it (a) and (b) only" on an empty (a) over (i), (ii) is done here: no AI, no credits, marks moved as they are.
+    const local = restructureLocally(target.draft, text);
+    if (local) return keepChange(chatId, turnId, target, local);
     const deps = await resolve(chatId, turnId, signal);
     if (!deps) return;
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true });
@@ -283,6 +288,21 @@ export function longActions(ctx: LongContext): LongActions {
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
+    keepChange(chatId, turnId, target, out.draft, out.notes);
+  }
+
+  /**
+   * The changed draft as the card's next version. A layout change made here (`notes` absent) is
+   * checked again for its shape (its parts' letters moved); the notes on its words (terms, a near
+   * copy) still hold, since no word changed.
+   */
+  function keepChange(chatId: string, turnId: string, target: LongChatDraft, draft: LqDraft, notes?: DraftNote[]) {
+    if (!notes) {
+      ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true });
+      const shape = checkDraft(draft, { sides: target.sides, size: changeSize('', draft), glossary: null, corpus: null }).notes;
+      notes = [...shape, ...target.notes.filter((n) => n.code === 'term' || n.code === 'nearCopy')];
+    }
+    const kept = notes;
     let version = 1;
     ctx.edit(chatId, (c) => ({
       ...c,
@@ -290,7 +310,7 @@ export function longActions(ctx: LongContext): LongActions {
         if (d.id !== target.id) return d;
         const older = [...d.older, d.draft];
         version = older.length + 1;
-        return { ...d, draft: out.draft, older, notes: out.notes, state: 'open' };
+        return { ...d, draft, older, notes: kept, state: 'open' };
       }),
     }));
     ctx.editTurn(chatId, turnId, (t) => ({ ...t, longIds: [target.id] }));

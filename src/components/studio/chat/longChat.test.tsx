@@ -882,3 +882,63 @@ describe('Our LQ topics in Draft an LQ (k-0840)', () => {
     expect(chat().turns.filter((t) => t.role === 'ai' && (t as AiTurn).notes?.some((n) => n.kind === 'pickChanged'))).toHaveLength(1);
   });
 });
+
+describe('LQ layout in the ✦ Write chat (k-0970): (a) and (b), never an empty (a) over (i), (ii) unless asked', () => {
+  const settled = async () => {
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+  /** The export's shape: one part with no words over (i) and (ii), 2 marks each. */
+  const WRAPPED = JSON.stringify({
+    stem: { en: 'Mr. Lee and his business partner jointly operate a coffee shop as a private limited company.', zh: '' },
+    parts: [
+      {
+        text: { en: '', zh: '' },
+        marks: 0,
+        scheme: { groups: [] },
+        subParts: [
+          { text: { en: "Define 'legal entity'.", zh: '' }, marks: 2, scheme: scheme(point('Own legal identity, separate from its owners', 2)) },
+          { text: { en: 'Give ONE advantage and ONE disadvantage of a private limited company over a partnership.', zh: '' }, marks: 2, scheme: scheme(point('Limited liability', 1), point('Higher profits tax', 1)) },
+        ],
+      },
+    ],
+  });
+  const writes = (client: { requests: CompletionRequest[] }) => client.requests.filter((r) => r.system.includes(LQ_DRAFT_TASK_MARKER));
+  const REQUEST = 'A new long question on private limited company and partnership. In the first subpart, define legal entity; the second question asks for an advantage and a disadvantage.';
+
+  it('"the first subpart … the second question": two parts asked, and a reply that wraps them in an empty (a) comes as (a) and (b)', async () => {
+    const { client } = setup([PICK, WRAPPED]);
+    await store().send(REQUEST);
+    expect(JSON.parse(writes(client)[0].turns[0].content).numberOfParts).toBe(2);
+    expect(longDraft().draft.parts.map((p) => [p.text.en, p.marks, p.subParts.length])).toEqual([
+      ["Define 'legal entity'.", 2, 0],
+      ['Give ONE advantage and ONE disadvantage of a private limited company over a partnership.', 2, 0],
+    ]);
+    expect(longDraft().notes).toEqual([]);
+  });
+
+  it('"make it (a) and (b) only" on an (i), (ii) asked for: restructured here, no AI request, the next version, marks kept', async () => {
+    const { client } = setup([PICK, WRAPPED]);
+    await store().send('Private limited company vs partnership, one part with (i) and (ii)');
+    expect(longDraft().draft.parts[0].subParts).toHaveLength(2);
+    const sent = client.requests.length;
+    await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: [] }, 'make it (a) and (b) only', { quiet: true });
+    expect(client.requests.length).toBe(sent);
+    expect(longDraft().draft.parts.map((p) => [p.marks, p.subParts.length])).toEqual([[2, 0], [2, 0]]);
+    expect(longDraft().older).toHaveLength(1);
+    expect(lastAi().notes).toEqual([{ kind: 'changed', draftNo: 1, version: 2 }]);
+    expect(lastAi().error).toBeUndefined();
+    expect(card()).toContain('data-long-version="2"');
+  });
+
+  it('the teacher\'s own words (u-5btv) go to the writer with the layout and two parts; a reply still wrapped is opened out', async () => {
+    const { client } = setup([PICK, WRAPPED, WRAPPED]);
+    await store().send('Private limited company vs partnership, one part with (i) and (ii)');
+    const words = 'i want it be only a and b but it genearte a empty (a) with (i) and (ii)';
+    runPlan({ kind: 'change', target: { kind: 'longDraft', draftId: longDraft().id, number: '1' }, how: 'change', parts: [] }, words, { quiet: true });
+    await settled();
+    const payload = JSON.parse(writes(client)[1].turns[0].content);
+    expect(payload).toMatchObject({ request: words, layout: 'parts', numberOfParts: 2, totalMarks: 4 });
+    expect(longDraft().draft.parts.map((p) => [p.marks, p.subParts.length])).toEqual([[2, 0], [2, 0]]);
+    expect(longDraft().older).toHaveLength(1);
+  });
+});

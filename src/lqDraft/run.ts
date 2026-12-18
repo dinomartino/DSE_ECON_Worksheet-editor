@@ -1,7 +1,8 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
 import { buildDraftRequest } from './prompt';
-import { requestSize } from './size';
+import { shapeReply } from './layout';
+import { requestSize, typedSize } from './size';
 import type { LqDraftDeps, LqDraftOutcome, LqDraftRequest } from './types';
 import { checkDraft, parseDraftReply, type DraftCheckContext } from './validate';
 
@@ -44,7 +45,9 @@ export async function draftLongQuestion(
       error = aiErrorInfo('badOutput', provider);
       continue;
     }
-    const checked = checkDraft(raw, { sides: request.sides, size: requestSize(request), glossary: deps.glossary, corpus: checks.corpus });
+    // k-0970: no empty "(a)" over (i), (ii) unless the teacher asked for (i)/(ii) (`layout.ts:shapeReply`).
+    const shaped = shapeReply(raw, { text: request.text, ...(request.edit ? { edit: request.edit.question } : {}), typedParts: typedSize(request.text).parts });
+    const checked = checkDraft(shaped, { sides: request.sides, size: requestSize(request), glossary: deps.glossary, corpus: checks.corpus });
     if (checked.fails.length) return { ok: false, fails: checked.fails, model };
     return { ok: true, draft: checked.draft, notes: checked.notes, model, usage };
   }

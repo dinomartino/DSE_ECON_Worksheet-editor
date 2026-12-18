@@ -3,6 +3,7 @@ import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import { lookupCode } from '@/syllabus';
 import { changePayload, LQ_CHANGE_RULES } from './change';
+import { exampleParts, layoutAsked } from './layout';
 import { topicOfCode } from './topic';
 import { hasSide, questionText } from './exampleText';
 import { exactly, partsOf, rangeText, requestSize } from './size';
@@ -89,7 +90,8 @@ export const LQ_DRAFT_SYSTEM_PROMPT = [
   '- `mcReferences`, when given, are multiple-choice questions the teacher picked as references (stem, options and key). Take the idea they test, and their context and data where they fit, into the case and the parts; still write a long question in the shape above, never an MC. Never copy their scenario, names, numbers or sentences.',
   '- `stem`: a short, concrete Hong Kong or world case, with data where the parts need it. Write a data table as pipe rows on their own lines, a header row first: "| Year | 2023 | 2024 |". No pictures, no diagrams, no question number.',
   '- The size: `totalMarks` and `numberOfParts` are each a number (exactly that), a range such as "2–3" (the size of the questions the teacher picked: stay within it), or "any". With "any", choose what the request needs, as an HKDSE setter would: one short task is one part of 2 to 4 marks; a fuller case is 2 to 4 parts and 6 to 12 marks. Never stretch a short request into a long question, and never add parts only to fill marks. A size stated in `request` ("one part, 3 marks") wins.',
-  '- `parts`: the parts in order, at most 5 (with two or more the paper prints the letters (a), (b), …; never write them). One part is the whole task, printed under the stem without a letter. A part may have 2 to 4 `subParts` (printed (i), (ii), …); a part with sub-parts has marks 0 and an empty scheme, and its `text` is the shared lead-in.',
+  '- `parts`: the parts in order, at most 5 (with two or more the paper prints the letters (a), (b), …; never write them). One part is the whole task, printed under the stem without a letter. A part may have 2 to 4 `subParts` (printed (i), (ii), …); a part with sub-parts has marks 0 and an empty scheme, and its `text` is the shared lead-in, never empty.',
+  '- The layout the request describes wins over the examples\' shape. Teachers often call the parts (a), (b) "sub-parts" or "questions": "the first sub-part … the second …" is parts (a) and (b), no (i), (ii). Write sub-parts only when the request asks for (i), (ii) by those labels, or a picked example has them under a part with a lead-in of its own. `layout`, when given, is the layout asked: "parts" = parts (a), (b), … with no sub-parts; "subParts" = sub-parts (i), (ii), … as the request places them.',
   '- Every answer leaf (a part without sub-parts, or a sub-part) has whole marks of 1 or more. The leaves add up to the total.',
   '- Use HKDSE command words, building up across the parts when there are several: State / Name / Identify (1 mark each), Explain / Describe / Distinguish / Calculate (2 to 4), "With the aid of a diagram, explain …" (3 to 4), "Do you agree …? Explain." (3 to 4). No essay part, no part marked by levels.',
   '- Calculations must work out exactly with the data in the stem.',
@@ -119,7 +121,9 @@ export function keyPointList(codes: readonly string[]) {
 export function examplesPayload(examples: readonly LqExample[], sides: readonly Side[], picked = 0) {
   return examples.map((e, i) => {
     const text: Partial<Record<Side, string>> = {};
-    for (const side of sides) if (hasSide(e.question, side)) text[side] = questionText(e.question, side);
+    // k-0970: an excerpt that is one empty part over sub-parts is shown as its sub-parts, (a), (b): the shape a teacher means by it.
+    const question = { ...e.question, parts: exampleParts(e) };
+    for (const side of sides) if (hasSide(question, side)) text[side] = questionText(question, side);
     // u-28of: the teacher's picks carry their size (a question with no parts is one task) and say so.
     return { from: e.from === 'bank' ? 'past paper' : 'teacher', source: e.from === 'bank' ? e.id : 'teacher\'s own', marks: e.marks, parts: partsOf(e), ...(i < picked ? { picked: true } : {}), ...text };
   });
@@ -151,6 +155,8 @@ export function buildPayload(request: LqDraftRequest, glossary: Glossary | null,
     glossary: pins.map((pin) => pin.line),
     examples: examplesPayload(request.examples, request.sides, request.picked ?? 0),
     ...(mcReferencesPayload(request).length ? { mcReferences: mcReferencesPayload(request) } : {}),
+    // k-0970: only when the words say it, so a request that says nothing is as before.
+    ...(layoutAsked(asked) ? { layout: layoutAsked(asked) } : {}),
     ...(request.previous && !request.edit ? { previous: previousOf(request.previous) } : {}),
     ...(request.edit ? { change: changePayload(request.edit) } : {}),
   };

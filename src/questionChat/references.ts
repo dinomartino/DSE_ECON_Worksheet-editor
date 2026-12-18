@@ -1,5 +1,6 @@
 import type { BiDraft } from '@/generate/types';
 import { hasSide, questionText } from '@/lqDraft/exampleText';
+import { exampleParts } from '@/lqDraft/layout';
 import { partsOf } from '@/lqDraft/size';
 import type { LqExample } from '@/lqDraft/types';
 import type { Side } from '@/model/textSlots';
@@ -59,6 +60,10 @@ export function referenceOfExample(example: LqExample, sides: readonly Side[]): 
     kind: 'lq',
     ...(example.marks > 0 ? { marks: example.marks } : {}),
     parts: partsOf(example),
-    text: inSides(sides, (side) => (hasSide(example.question, side) ? questionText(example.question, side) : '')),
+    // k-0970: an excerpt's empty part over sub-parts is shown as its sub-parts, as `parts` counts them.
+    text: inSides(sides, (side) => {
+      const question = { ...example.question, parts: exampleParts(example) };
+      return hasSide(question, side) ? questionText(question, side) : '';
+    }),
   };
 }

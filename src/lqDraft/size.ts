@@ -1,4 +1,7 @@
+import { exampleParts, lettersAsked, MAX_PARTS, orderedParts } from './layout';
 import type { LqDraftRequest, LqExample } from './types';
+
+export { MAX_PARTS };
 
 /**
  * How big a drafted long question should be (u-28of): its total marks and its number of
@@ -30,8 +33,6 @@ const ZH_NUM = '(\\d{1,2}|十[一二]?|[一二兩三四五六七八九])';
 
 /** The highest total a teacher may ask for in words; a bigger number is not about marks. */
 const MAX_MARKS = 20;
-/** The most parts one long question may have. */
-export const MAX_PARTS = 5;
 
 /**
  * The size the teacher's own words ask for: "3 marks", "a 4-mark question", "one part",
@@ -56,8 +57,12 @@ export function typedSize(text: string): { marks?: number; parts?: number } {
   return out;
 }
 
-/** A reference's parts as a teacher counts them: a question with no parts is one task. */
-export const partsOf = (example: Pick<LqExample, 'question'>): number => Math.max(1, example.question.parts.length);
+/**
+ * A reference's parts as a teacher counts them: a question with no parts is one task, and an
+ * excerpt that is one empty part over sub-parts (HKDSE 2025 Q2(b): (i), (ii)) is its sub-parts
+ * (k-0970, `./layout.ts:exampleParts`).
+ */
+export const partsOf = (example: Pick<LqExample, 'question'>): number => Math.max(1, exampleParts(example).length);
 
 const rangeOf = (values: readonly number[]): SizeRange | undefined => {
   const kept = values.filter((v) => Number.isFinite(v) && v > 0);
@@ -67,14 +72,15 @@ const rangeOf = (values: readonly number[]): SizeRange | undefined => {
 const exact = (n: number | undefined): SizeRange | undefined => (n ? { min: n, max: n } : undefined);
 
 /**
- * The size one request asks for. `asked`: the teacher's words; `set`: ⚙'s total and parts
+ * The size one request asks for. `asked`: the teacher's words (a size, or a layout told in order); `set`: ⚙'s total and parts
  * (undefined = Any); `picked`: the long questions the teacher picked as references.
  * Each of marks and parts is decided on its own: typed, else set, else the references'.
  */
 export function draftSize(asked: string, set: { marks?: number; parts?: number }, picked: readonly Pick<LqExample, 'marks' | 'question'>[]): DraftSize {
   const typed = typedSize(asked);
   const marks = exact(typed.marks ?? set.marks) ?? rangeOf(picked.map((e) => e.marks));
-  const parts = exact(typed.parts ?? set.parts) ?? rangeOf(picked.map(partsOf));
+  // k-0970: a layout told in the words ("the first sub-part … the second …", "parts (a) and (b)") is a typed size too.
+  const parts = exact(typed.parts ?? orderedParts(asked) ?? lettersAsked(asked) ?? set.parts) ?? rangeOf(picked.map(partsOf));
   return { ...(marks ? { marks } : {}), ...(parts ? { parts } : {}) };
 }
 

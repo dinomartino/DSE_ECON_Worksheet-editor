@@ -34,6 +34,13 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Fixed
+- **A drafted long question follows the layout you ask for: (a) and (b), not an empty (a) over (i) and (ii).** Asking
+  ✦ Write to copy a past paper part such as HKDSE 2025 Q2(b), with "the first sub-part … the second …", could
+  give an empty (a) with (i) and (ii) under it, and asking it to change that did nothing. Now the tasks you describe
+  in order become parts (a), (b), …; (i) and (ii) appear only when you ask for them by those labels. "Make it (a)
+  and (b) only" or "no (i)(ii)" on a draft now changes it, each part keeping its words, marks and marking scheme.
+  <!-- zh: **AI 擬寫的長題目會跟你要求的格式：(a) 和 (b)，不再是一個空白的 (a) 下面有 (i) 和 (ii)。** 在 ✦ Write 要求仿照 HKDSE 2025 Q2(b) 這類歷屆試題分題，並寫明「第一個分題……第二個……」時，以前可能得出一個空白的 (a)，下面再分 (i) 和 (ii)；要求修改也改不到。現在你按次序描述的題目會成為分題 (a)、(b)……；只有你明確寫出 (i)、(ii) 時才會有小題。對草稿說「只要 (a) 和 (b)」或「不要 (i)(ii)」現在會改好，每個分題的文字、分數和評卷參考都保留。 -->
+
 - **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
   write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a
   paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,
