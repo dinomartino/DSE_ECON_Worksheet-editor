@@ -64,7 +64,10 @@ function draftStructured(q: StructuredQuestion, d: StructuredDraft, answerSpace:
       : { ...createPart() };
     const before = old ? figures(old.blocksBefore) : [];
     const scheme = schemeOf(p);
-    const space = old?.answerSpace ?? (answerSpace ? answerSpaceFor(p.marks) : undefined);
+    // The teacher's count always wins over the default (k-0972): a part's own, or for the first
+    // part of a question that had none, the lines the question carried itself.
+    const teacher = old ? old.answerSpace : i === 0 && q.parts.length === 0 ? q.answerSpace : undefined;
+    const space = teacher ?? (answerSpace ? answerSpaceFor(p.marks) : undefined);
     return {
       ...omit(kept, 'answerSpace'),
       ...(before.length ? { blocksBefore: before } : {}),

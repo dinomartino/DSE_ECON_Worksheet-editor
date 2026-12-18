@@ -459,7 +459,7 @@ Invariants:
 - On a question with parts, topics live per part and `BankRow.tags` is derived from them; readers use the derived list, writers go through `src/library/tagWrites.ts` (never write `QuestionPart.tags` directly), and one `tagsAt` covers every list. Part tags and roots never print and never change `contentKey`.
 - The index follows `list()`, never storage keys (a trashed web document keeps its key); it holds no images and no teacher's work — §Persistence.
 - The 題庫 tab is sticky: while open, a page selection moves the insert anchor instead of switching to Edit (`src/components/editor/Sidebar.tsx:Sidebar`).
-- A drag from the tab re-paginates per *slot*, never per pointer frame; while a provisional question is drawn, the page writes nothing it measures back (split, trim, fill), and those writes also wait for a fresh measurement (`usePagination`'s `isFresh`).
+- A drag from the tab re-paginates per *slot*, never per pointer frame; while a provisional question is drawn, the page writes nothing it measures back (split, trim, fill), and those writes also wait for a fresh measurement (`usePagination`'s `isFresh`). The trim never cuts a part-less question drawn in more than one piece (its lines carry on to the next sheet): `src/components/preview/answerSpaceTrim.ts:trimmedAnswerLines` (k-0972).
 
 ## pastpapers — the Past paper bank 歷屆試題庫 (read-only, downloaded, never a document)
 
