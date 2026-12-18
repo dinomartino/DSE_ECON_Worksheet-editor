@@ -9,6 +9,7 @@ import { createWorksheet } from '@/model/factories';
 import type { LanguageMode } from '@/model/types';
 import { keyCheckOf } from '@/questionStudio/keyCheck';
 import { CHECK_IDS, type Finding } from '@/questionStudio/types';
+import { ChangeReview } from './ChangeReview';
 import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
 import { findingText } from '../findings';
@@ -56,6 +57,7 @@ export function ChatDraftCard({
   onShowVersion,
   onEdit,
   onUndoEdit,
+  review,
 }: {
   draft: ChatDraft;
   language: LanguageMode;
@@ -74,6 +76,8 @@ export function ChatDraftCard({
   onEdit: (edit: DraftEdit) => Promise<void> | void;
   /** Back to the version the shown edit came from. */
   onUndoEdit: () => void;
+  /** An AI change's review (k-0964 C): Keep, Undo, Try again. Absent = no review (a card being written). */
+  review?: { onKeep: () => void; onUndo: () => void; onAgain: () => void };
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
@@ -187,6 +191,7 @@ export function ChatDraftCard({
               </ul>
             </div>
           )}
+          {review && <ChangeReview draft={draft} busy={busy} {...review} />}
           <div className="bg-white px-2 pt-1">
             {item ? <PastPaperSheet item={item} doc={FRAME} language={language} compact /> : <p className="px-3 py-3 text-[12.5px] text-ink-muted">{q.noPreview}</p>}
           </div>

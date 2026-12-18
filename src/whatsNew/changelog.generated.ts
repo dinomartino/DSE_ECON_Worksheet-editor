@@ -32,6 +32,15 @@ a version heading is edited afterwards.
   wasn't there.
   <!-- zh: **✦ 擬題可為未有答案的題目撰寫答案。** 在「✦ 擬題」分頁輸入要求（例如「幫第3題寫答案」、「write the answer for Q3」），或在附上一條未有答案的題目時按「✦ 撰寫答案」。長題目會為每個未有答案的分題寫建議答案及評分要點，要點分數合共等於該分題的分數，並按試卷所用語言提供英文及中文；已標示課題重點的長題目會參考該重點的真實 HKEAA 評卷參考寫法。MC 會寫解說；如 AI 認為另一個選項才正確，會提醒你（答案不會自動更改）。答案會先以卡片顯示：按「接受」後放入教師版，你可在那裏修改，亦可先在對話中說明要改甚麼。你已寫的答案不會被取代。以往這類要求會交給「修改」，但「修改」無法寫出原本沒有的答案。 -->
 
+- **A change to an AI draft shows what changed, and you can Keep it, Undo it or Try again.** When you ask ✦ Write
+  to change part of a draft ("rethink option D", or the Options D chip), the AI is told to keep everything else
+  word for word, and the computer checks that it did; if it changed more, it is asked once more. The draft then
+  shows only what changed (old words struck, new words marked), lists what stayed the same ("Unchanged: the
+  stem · options A–C · key C"), and names anything it still changed that you did not ask for. Keep closes the
+  review, Undo shows the version before the change (the change stays in the version list), and Try again asks
+  for the same change again.
+  <!-- zh: **修改 AI 草稿後會顯示改了甚麼，你可選擇保留、復原或再試。** 當你要求 ✦ Write 修改草稿的某部分（例如「重新構思選項 D」，或按「選項 D」標籤），AI 會被要求其餘部分逐字保留，電腦亦會檢查；如果改多了，會再要求一次。草稿之後只顯示改了的地方（舊字劃線、新字標示），列出沒有改的部分（「未改：題幹 · 選項 A–C · 答案 C」），並指出仍然改了但你沒有要求的地方。「保留」會關閉這個檢視；「復原」會顯示修改前的版本（修改仍留在版本清單中）；「再試」會再要求同一修改。 -->
+
 - **Past paper cards in "Pick a question to write like" show the answer.** Each MC card from the past paper bank
   now has a small "Answer D" in its top right corner, so you can see the correct answer before you pick it. A
   question with no answer in the bank shows none. Your own questions and this paper's already show it when you

@@ -17,7 +17,7 @@ import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, LongRef
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
-import { firstVersion, showing, undoEdit, withAiVersion, withEdit } from './versions';
+import { changeUnderReview, firstVersion, keepChange, showing, undoChange, undoEdit, withAiVersion, withEdit } from './versions';
 import type { LiveState, SourceQuestion as Source, StudioEvent } from '@/questionStudio/types';
 import type { KeyPick, PickOutcome, StudioEngine } from './engine';
 import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs } from './longChat';
@@ -123,6 +123,12 @@ export interface ChatState {
   editDraft(draftId: string, edit: DraftEdit): Promise<void>;
   /** Back to the version the shown edit came from. */
   undoEdit(draftId: string): void;
+  /** An AI change's review (k-0964 C): Keep it (the review closes). */
+  keepChange(draftId: string): void;
+  /** Undo it: the version it changed is shown again (the change stays in the version list). */
+  undoChange(draftId: string): void;
+  /** Try again: the same ask, from the version it changed, as a new version. */
+  tryChangeAgain(draftId: string): Promise<void>;
   delivered(draftIds: readonly string[]): void;
   /** Added drafts back to open (their question was undone in the paper: the ✦ Write panel). */
   undelivered(draftIds: readonly string[]): void;
@@ -165,7 +171,8 @@ export type PlannedJob =
   /** `likeLong`: "one more like Q3 (draft)" on an LQ draft (k-0901): that draft goes as the LQ to write like, under the plan's name for it. */
   | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level; likeLong?: { draftId: string; label: string } }
   /** `level`: with `another`, one more at the plan's level (k-0908). */
-  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; level?: Level }
+  /** `options`: the option letters (0 = A) the words or chips named, with `parts` (k-0964 C: the rest stays word for word). */
+  | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; options?: readonly number[]; level?: Level }
   /**
    * `instead`: when the answer read says the words want a change (k-0964), the plan card to show
    * in the reply's place (waiting for Go) and its words; undefined keeps the reply (or `none`).
@@ -205,13 +212,13 @@ interface Reading {
 }
 
 /** The refinement an edit asks for: Harder / Easier for a short difficulty-only message, else the teacher's words. */
-export function refinementFor(intent: Pick<TurnIntent, 'how' | 'parts'>, text: string): Refinement {
+export function refinementFor(intent: Pick<TurnIntent, 'how' | 'parts'>, text: string, options?: readonly number[]): Refinement {
   const words = text.trim();
   const cjk = words.match(/[\u3400-\u9fff]/g)?.length ?? 0;
   const latin = words.replace(/[\u3400-\u9fff]/g, ' ').split(/\s+/).filter(Boolean).length;
   const short = latin + Math.ceil(cjk / 3) <= 6;
   if (intent.how !== 'change' && (short || !words)) return { kind: intent.how };
-  return { kind: 'change', text: words, ...(intent.parts.length ? { parts: intent.parts } : {}) };
+  return { kind: 'change', text: words, ...(intent.parts.length ? { parts: intent.parts, ...(options?.length ? { options } : {}) } : {}) };
 }
 
 export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatState>> {
@@ -768,7 +775,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             drafts: c.drafts.map((d) => {
               if (d.id !== draftId) return d;
               // A new version on top of the one shown (k-0530: numbered once, never renumbered).
-              const next = withAiVersion(d, made, how, refinement.kind === 'change' ? refinement.text : '', now());
+              // A change in words keeps what it asked (k-0964 C): the card's review, its Undo and Try again.
+              const next = withAiVersion(d, made, how, refinement.kind === 'change' ? refinement.text : '', now(), refinement.kind === 'change' ? refinement : undefined);
               version = next.entry.draft.version ?? next.older.length + 1;
               // Changed: read it again, so it is open (not accepted) until the teacher says.
               return { ...next, state: 'open' };
@@ -1066,7 +1074,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             return;
           }
           const how = job.how === 'reword' || job.how === 'focus' ? 'change' : job.how;
-          return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another', ...(job.level ? { level: job.level } : {}) } : refinementFor({ how, parts: [...job.parts] }, words), words);
+          return await changeDrafts(job.draftIds, how === 'another' ? { kind: 'another', ...(job.level ? { level: job.level } : {}) } : refinementFor({ how, parts: [...job.parts] }, words, job.options), words);
         } finally {
           quietUser = false;
         }
@@ -1203,6 +1211,19 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       },
 
       undoEdit: (draftId) => edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (d.id === draftId && d.state !== 'added' ? undoEdit(d) : d)) })),
+
+      keepChange: (draftId) => edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (d.id === draftId ? keepChange(d) : d)) })),
+
+      undoChange: (draftId) => edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...undoChange(d), state: 'open' } : d)) })),
+
+      tryChangeAgain: async (draftId) => {
+        const draft = active().drafts.find((d) => d.id === draftId);
+        const review = draft && draft.state !== 'added' ? changeUnderReview(draft) : undefined;
+        if (!review || running()) return;
+        // From the version it changed, the same words again: a new version on top (this one stays in the list).
+        edit(active().id, (c) => ({ ...c, drafts: c.drafts.map((d) => (d.id === draftId ? undoChange(d) : d)) }));
+        await changeDrafts([draftId], review.ask, review.ask.kind === 'change' ? review.ask.text : '');
+      },
 
       delivered: (ids) => {
         const gone = new Set(ids);

@@ -33,7 +33,7 @@ interface Payload {
   make: { count: number; level: string; shape: string; keys: number[] };
   syllabus: { keyPoint: { en: string } };
   redo: Array<{ problem: string; draft: { stem: { en: string } } }>;
-  rewrite?: { how: string; note?: string; draft: { stem: { en: string }; answer: number } };
+  rewrite?: { how: string; note?: string; draft: { stem: { en: string }; answer: number }; only?: { parts: string[]; options?: string[] } };
   avoid?: unknown[];
   language: string;
   questions: Array<{ id: string; stem: string; statements: string[]; options: string[] }>;
@@ -383,11 +383,12 @@ describe('refine', () => {
     const drafts = await sheet();
     const block = { kind: 'diagram', id: 'hand', widthPx: 300, heightPx: 200, diagram: { curves: [], points: [], labels: [], arrows: [] } } as never;
     const target = { ...drafts[0], diagram: { status: 'ok' as const, block, placement: 'question' as const, issues: [], edited: true as const, spec: {} as never } };
-    const { client, deps } = setup([write(D), solver()]);
+    const { client, deps } = setup([write(D), write(D), solver()]);
     const out = ok(await refine(REQUEST, target, { kind: 'change', text: 'use property prices', parts: ['stem'] }, [], { ...deps, diagrams: true }, hooks()));
     expect(out.drafts[0].diagram).toMatchObject({ block, edited: true });
-    // The write and the blind solve only: no diagram request.
-    expect(client.requests).toHaveLength(2);
+    // The write, its keep ask (k-0964 C: D moved more than the stem) and the blind solve: no diagram request.
+    expect(client.requests).toHaveLength(3);
+    expect(client.requests.map((r) => r.feature)).toEqual(['studio.write', 'studio.write', expect.not.stringMatching(/diagram/)]);
   });
 
   it('Another writes one more beside the others and must not repeat any of them', async () => {
@@ -410,6 +411,56 @@ describe('refine', () => {
     expect(userOf(client.requests[0]).rewrite).toBeUndefined();
     ok(await refine({ ...REQUEST, level: 'harder' }, drafts[0], { kind: 'another' }, [drafts[1]], deps, hooks()));
     expect(userOf(client.requests.at(-2)!).make).toMatchObject({ count: 1, level: 'harder' });
+  });
+
+  describe('a change of named parts keeps the rest word for word (k-0964 C)', () => {
+    // Draft A with only option D rewritten (and its explanation), as the teacher asked; and with the stem moved too.
+    const optionD: Invented = { ...A, options: [...A.options.slice(0, 3), { en: 'perfectly elastic.', zh: '完全富有價格彈性。' }], explanation: { en: `${A.explanation.en} D needs a horizontal demand curve.`, zh: A.explanation.zh } };
+    const stemToo: Invented = { ...optionD, stem: { en: `In Hong Kong, ${A.stem.en}`, zh: A.stem.zh } };
+    const ASK = { kind: 'change' as const, text: 'rethink option D', parts: ['options'], options: [3] };
+
+    it('the writer is told the parts and the option letters; a reply that keeps the rest needs no second ask', async () => {
+      const drafts = await sheet();
+      const { client, deps } = setup([write(optionD), solver()]);
+      const out = ok(await refine(REQUEST, drafts[0], ASK, [], deps, hooks()));
+      expect(userOf(client.requests[0]).rewrite).toMatchObject({ how: 'change', note: 'rethink option D', only: { parts: ['options'], options: ['D'] } });
+      expect(client.requests[0].system).toContain('If "rewrite" has "only", the teacher asked to change only those parts');
+      expect(client.requests).toHaveLength(2);
+      expect(out.drafts[0].draft.options[3].en).toBe('perfectly elastic.');
+      expect(out.drafts[0].draft.stem.en).toBe(A.stem.en);
+    });
+
+    it('a reply that moved the stem too is asked for once more, naming it; the one that kept it stands', async () => {
+      const drafts = await sheet();
+      const stages: Stage[] = [];
+      const { client, deps } = setup([write(stemToo), write(optionD), solver()]);
+      const out = ok(await refine(REQUEST, drafts[0], ASK, [], deps, hooks(stages)));
+      expect(client.requests).toHaveLength(3);
+      const again = userOf(client.requests[1]).rewrite!;
+      expect(again.note).toContain('rethink option D');
+      expect(again.note).toContain('also changed the stem');
+      expect(again.draft.stem.en).toBe(A.stem.en);
+      expect(stages).toContain('rewrite');
+      expect(out.drafts[0].draft.stem.en).toBe(A.stem.en);
+    });
+
+    it('asked once only: when the second reply moves as much, the first stays (the card names what moved)', async () => {
+      const drafts = await sheet();
+      const { client, deps } = setup([write(stemToo), write(stemToo), solver()]);
+      const out = ok(await refine(REQUEST, drafts[0], ASK, [], deps, hooks()));
+      expect(client.requests).toHaveLength(3);
+      expect(out.drafts[0].draft.stem.en).toBe(stemToo.stem.en);
+    });
+
+    it('no parts named, or language: no "only", no second ask', async () => {
+      const drafts = await sheet();
+      for (const ask of [{ kind: 'change' as const, text: 'make it about tea' }, { kind: 'change' as const, text: 'polish the English', parts: ['language'] }]) {
+        const { client, deps } = setup([write(stemToo), solver()]);
+        ok(await refine(REQUEST, drafts[0], ask, [], deps, hooks()));
+        expect(userOf(client.requests[0]).rewrite).not.toHaveProperty('only');
+        expect(client.requests).toHaveLength(2);
+      }
+    });
   });
 
   it('a refinement is not blamed for being near the draft it replaces', async () => {
