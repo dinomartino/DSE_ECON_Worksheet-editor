@@ -11,6 +11,8 @@
  * DOM (§`pagination.test.ts`).
  */
 
+import { MIN_LINES_CARRIED, MIN_LINES_WITH_WORDS, type WritingRoom } from './writingRoom';
+
 /** One item in the printed flow, as the paginator sees it. */
 export interface PackItem {
   key: string;
@@ -85,6 +87,12 @@ export interface PackItem {
    * next item's first chain does not fit (§ `pullGluedTail`).
    */
   keepsWithNext?: boolean;
+  /**
+   * The question's writing rooms (`writingRooms`), each with the words it answers: the
+   * paginator takes away the legal boundaries that would leave a question's words at the foot
+   * of a sheet without its lines, or one line alone at the top of the next (§ `keepRooms`).
+   */
+  rooms?: WritingRoom[];
 }
 
 /**
@@ -191,7 +199,12 @@ export function packPages<T extends PackItem>(
    * is what lets an item three pages tall cross three sheets without the loop knowing how
    * many pieces there will be.
    */
-  const queue: { item: T; piece?: Fragment; glued?: boolean }[] = items.map((item) => ({ item }));
+  const queue: { item: T; piece?: Fragment; glued?: boolean }[] = items.map((item) => {
+    // A question's words keep with their writing room: every rule below reads the boundaries
+    // that leaves (§ `keepRooms`), so splitting, moving and pulling all agree.
+    const breakPoints = keepRooms(item, heights, contentHeightPx, leadGaps);
+    return { item: breakPoints ? { ...item, breakPoints } : item };
+  });
 
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
     const { item, piece, glued } = queue[cursor];
@@ -349,6 +362,51 @@ export function packPages<T extends PackItem>(
   return pages.length > 0
     ? { pages, openedBy, fragments }
     : { pages: [[]], openedBy: [undefined], fragments };
+}
+
+/**
+ * The boundaries a question may break at once its words keep with their writing room
+ * (k-0977; § *A question keeps its words with its writing room*), or `undefined` when nothing
+ * changes (no rooms, or nothing measured yet).
+ *
+ * Per unit (`writingRooms`: the words and the room they answer, the stem riding with the first):
+ *
+ * - **A unit one sheet can hold is never broken.** It fits the room left, or it moves whole to
+ *   the next sheet, as an exam paper moves a question. So a question's words never sit at the
+ *   foot of a sheet with its lines on the next, a single line never spills over alone, and
+ *   adding a line can only keep a question where it is or move it on, never back.
+ * - **A unit taller than a sheet** has to break, and breaks inside its room only: its words
+ *   keep `MIN_LINES_WITH_WORDS` lines under them (the stem too, when those fit a sheet), and no
+ *   break leaves fewer than `MIN_LINES_CARRIED` lines for the next sheet.
+ *
+ * Boundaries between units stay: an LQ still breaks between (a) and (b), or (i) and (ii), each
+ * part keeping its own words with its own lines. Measured like every height here (`pieceHeight`).
+ */
+export function keepRooms<T extends PackItem>(
+  item: T,
+  heights: Map<string, number>,
+  contentHeightPx: number,
+  leadGaps?: Map<string, number>,
+): BreakPoint[] | undefined {
+  const rooms = item.rooms;
+  const points = item.breakPoints;
+  if (!rooms || rooms.length === 0 || !points || points.length === 0) return undefined;
+  if (!item.looseBreakPoints?.length) return undefined;
+  const tall = (from: number, to: number) =>
+    pieceHeight(item, { from, to, continued: false }, heights, leadGaps) > contentHeightPx;
+  // Breaks *after* these node indices are taken away, as inclusive ranges.
+  const barred: Array<[number, number]> = [];
+  for (const room of rooms) {
+    if (!tall(room.start, room.end)) {
+      barred.push([room.start, room.end - 1]);
+      continue;
+    }
+    const head = Math.min(room.first + MIN_LINES_WITH_WORDS - 1, room.last);
+    barred.push([tall(room.start, head) ? room.text : room.start, head - 1]);
+    barred.push([Math.max(room.first, room.last - MIN_LINES_CARRIED + 1), room.last - 1]);
+  }
+  const kept = points.filter((point) => !barred.some(([from, to]) => point.index >= from && point.index <= to));
+  return kept.length === points.length ? undefined : kept;
 }
 
 /**

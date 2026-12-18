@@ -131,7 +131,7 @@ function PageChip({ questionId }: { questionId: string }) {
   const shown = !fit || fit.scale >= MIN_FIT;
   return (
     <>
-      <span ref={anchorRef} hidden data-print-hide="" data-question-ai-anchor={questionId} />
+      <span ref={anchorRef} hidden data-print-hide="" data-item-chrome="" data-question-ai-anchor={questionId} />
       {/* Until it is placed (the server render, the first commit) it waits unseen in the box. */}
       {!spot && <ChipButton questionId={questionId} className={PAGE_CLASS} hidden />}
       {spot &&

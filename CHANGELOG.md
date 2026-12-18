@@ -74,6 +74,16 @@ a version heading is edited afterwards.
   thumbnail no longer cuts off a sliver at the right and bottom of the page.
   <!-- zh: **左邊的頁面縮圖會顯示所有答題線。** 縮圖是頁面的縮小版，但縮得這麼小，幼細的點線答題線（以及橫線和表格線）大多看不見，有十一行答題線的題目只顯示兩三行。現在每一行都會在縮圖中原位顯示，並與頁面一樣是點線；縮圖亦不再切去頁面右邊和底部的一小截。 -->
 
+- **A question no longer sits at the bottom of a page without its answer lines.** When a question's lines don't
+  fit the space left on a page, the whole question now moves to the next page, as on an exam paper, instead of
+  leaving its question text and a line or two at the bottom. A single answer line never spills onto the next
+  page on its own, and adding a line never moves a question back to the page before. A long question still
+  breaks between its parts, (a) and (b) or (i) and (ii), each part keeping its text with its lines; a question
+  taller than a whole page keeps at least three lines under its text and carries at least two over. The page,
+  the PDF, the Word file and the page thumbnails all break in the same places. Also fixed: on the editing page a
+  question could be drawn into the bottom margin, past where the PDF and Word file ended the page.
+  <!-- zh: **題目不會再留在頁底而沒有答題線。** 如果題目的答題線放不進該頁餘下的空間，整條題目現在會移到下一頁，與試卷一樣，不會只把題目文字和一兩行答題線留在頁底。答題線不會只剩一行獨自跑到下一頁，加一行答題線也不會令題目退回上一頁。長題目仍會在分題之間分頁，即 (a) 與 (b) 或 (i) 與 (ii) 之間，每個分題的文字都與它的答題線放在一起；比一整頁還長的題目，文字下至少保留三行，並至少有兩行延續到下一頁。頁面、PDF、Word 檔案及頁面縮圖都在相同位置分頁。另已修正：在編輯頁面上，題目有時會畫進頁底邊界，超出 PDF 及 Word 檔案該頁的結束位置。 -->
+
 - **Changing a long question's layout in ✦ Write is read straight away.** "Merge (b) and (c)", "split (b)",
   "move (c) first", "swap (a) and (b)", "remove (c)", "no (i)(ii)", "only (a) and (b)" (and 合併, 分拆, 對調,
   搬, 刪除, 只要) now change the question you are working on, or the long question you selected, at once:
