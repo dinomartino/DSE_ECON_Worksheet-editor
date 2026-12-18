@@ -2,11 +2,12 @@ import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
 import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { DraftSize } from '@/lqDraft/size';
-import type { Side } from '@/model/textSlots';
+import type { Side, SlotKind } from '@/model/textSlots';
+import type { TurnPart } from '@/questionStudio/understand';
 import type { MarkChange } from '@/rewrite/marks';
 import type { DiagramChange } from '@/rewrite/diagrams';
 import type { TableChange } from '@/rewrite/tables';
-import type { RewriteChange, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
+import type { RewriteChange, RewriteFieldKind, RewriteMode, RewriteQuestion, RewriteWarning } from '@/rewrite/types';
 
 /**
  * ✦ Draft this question / ✦ Modify this question (u-x2xl): a chat about the one selected
@@ -43,6 +44,22 @@ export interface ChatAsk {
   quick?: RewriteMode;
   /** Earlier exchanges in this chat, oldest first (the last few). */
   history: ChatExchange[];
+  /** The parts the teacher picked on the target chips (k-0964 B): a Modify is cut to them (`scope.ts`). */
+  scope?: ChatScope;
+}
+
+/** What a Modify may touch (k-0964 B): these parts ([] = all), the options by index (0 = A; none = all). */
+export interface ChatScope {
+  parts: TurnPart[];
+  options?: number[];
+}
+
+/** A change the model sent that was outside the parts picked, left as it was (named on the card). */
+export interface OutsideChange {
+  kind: RewriteFieldKind;
+  /** The field's label, as the card names it ('' for the key letter, a table's or a figure's reshape). */
+  label: string;
+  slotKind?: SlotKind;
 }
 
 export interface DraftProposal {
@@ -69,6 +86,8 @@ export interface ModifyProposal {
   termFixes: Array<{ from: string; to: string }>;
   /** Made by a quick action (k-0808), or a follow-up to one: shown as before / after, held to its checks. */
   quick?: RewriteMode;
+  /** What the model changed outside the parts picked, left as it was (k-0964 B). Absent = nothing. */
+  outside?: OutsideChange[];
 }
 
 export type ChatProposal = DraftProposal | ModifyProposal;
@@ -76,7 +95,7 @@ export type ChatProposal = DraftProposal | ModifyProposal;
 export type ChatResult =
   | { kind: 'proposal'; proposal: ChatProposal }
   /** The AI changed nothing; its words say why (a question it could not do, say). */
-  | { kind: 'unchanged'; summary: { en: string; zh: string } }
+  | { kind: 'unchanged'; summary: { en: string; zh: string }; outside?: boolean }
   | { kind: 'failed'; error?: AiErrorInfo };
 
 export interface ChatDeps {

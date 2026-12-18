@@ -64,6 +64,8 @@ const RULES = [
   '- "wording": improve the wording or English of questions as a proof-reader would ("improve the wording of Q3").',
   '- "unclear": you cannot tell what is wanted or which question (a number alone, "Q2"; "make it harder" with several questions in focus and none attached; a number not on the page). Never guess new questions for words that may mean a change.',
   '"targets" = the question numbers it is about, only numbers in "questions"; [] for "new". "how" = "harder" or "easier" when a change is only about difficulty, "reword" when it only asks for other words, "focus" when it asks for a different key point or focus, else "change". "parts": what a change touches, any of "stem", "options", "statements", "answer", "explanation", "diagram", "table", "numbers", "language"; [] when unclear.',
+  'While one question is attached or alone in "focus", a message about it is a "change" (or an "answer") unless it asks for new questions in so many words ("new", "another question", "write 2 more", "再出一題"); "another option", "a better distractor" and "one more wrong answer" change that question.',
+  'Messages are often dictated: "option dot", "option dee" or "option D." mean option D, "bee" B, "see" or "cee" C, and a garbled "distractor" ("discrtor", "distracted option") means a wrong option.',
   `"others": up to ${MAX_CHOICES} other readings worth offering the teacher, most likely first, each {"kind","targets","like"} (for "unclear": the readings to choose between, e.g. for "Q2": change Q2, answer about Q2, new explanation of Q2, one more like Q2). Return JSON only.`,
 ];
 

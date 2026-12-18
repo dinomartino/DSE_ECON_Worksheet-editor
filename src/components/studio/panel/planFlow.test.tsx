@@ -33,6 +33,7 @@ const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPl
 const { usePlanLine } = await import('../plan/PlanLine');
 const { PLAN_MESSAGES } = await import('../plan/plan.messages');
 const { planWords } = await import('../plan/words');
+const { clearPick, setPick, tap, usePick } = await import('../plan/pick');
 const { WRITE_PANEL_MESSAGES } = await import('./panel.messages');
 const { resolveMessages } = await import('@/i18n/catalogue');
 const { readChat } = await import('../chat/chatStorage');
@@ -496,5 +497,88 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(line).toContain('data-plan-line="notyet"');
     expect(line).toContain(P.notYet);
     expect(line).not.toContain(P.lineRead);
+  });
+});
+
+describe('the target chips and the one-line confirm (k-0964 B, D, the 18 Dec export)', () => {
+  const Probe = ({ text, attached = {} }: { text: string; attached?: { questionIds?: string[] } }) => <>{usePlanLine(text, attached, 'en', () => {})}</>;
+  /** As the markup has it ("Q1&#x27;s"). */
+  const html = (words: string) => words.replace(/'/g, '&#x27;');
+  afterEach(() => clearPick());
+
+  it('one MC in view: the chips under the box light what the rules read; an LQ or several questions keep the plain line', () => {
+    const { full, second } = setup();
+    hook({ rules: (ctx) => ({ sure: true, plan: { kind: 'change', target: ctx.attached[0] ?? q(full.id, '1'), how: 'change', parts: ['options'], options: [0, 3] }, others: [] }) });
+    const line = renderToStaticMarkup(<Probe text="change option A and option D" attached={{ questionIds: [full.id] }} />);
+    expect(line).toContain('data-plan-chips="read"');
+    expect(line).toMatch(/aria-pressed="true"[^>]*data-plan-chip="options"/);
+    expect(line).toMatch(/aria-pressed="true"[^>]*data-plan-chip-option="A"/);
+    expect(line).toMatch(/aria-pressed="false"[^>]*data-plan-chip-option="B"/);
+    expect(line).toMatch(/aria-pressed="true"[^>]*data-plan-chip-option="D"/);
+    // The sentence names the letters.
+    expect(line).toContain(html(P.lineSure(P.changeParts(P.q('1'), P.partOptionsSome('A, D')))));
+    expect(line).toContain('data-print-hide');
+    // Two questions: no one question to show parts of.
+    hook({ rules: () => ({ sure: true, plan: { kind: 'rewrite', targets: [q(full.id, '1'), q(second.id, '2')], how: 'harder', parts: [] }, others: [] }) });
+    expect(renderToStaticMarkup(<Probe text="make Q1 and Q2 harder" />)).not.toContain('data-plan-chips');
+  });
+
+  it('a tap decides: Send runs what is lit with no read, and Modify gets only those parts', async () => {
+    const { full } = setup();
+    const client = scriptedClient([]);
+    setQuestionChatEnv({ resolve: async () => ({ ok: true, deps: { client, preset: { ...PRESETS.mentor, concurrency: 1 }, glossary: null } }) });
+    // The rules can't tell ("more on tariffs" with Q1 in view): nothing lit, the line would read first.
+    const seen = hook({ rules: (ctx) => ({ sure: false, others: [{ kind: 'change', target: ctx.attached[0], how: 'change', parts: [] }, NEW_ONE] }) });
+    const attached = { questionIds: [full.id] };
+    const before = renderToStaticMarkup(<Probe text="more on tariffs" attached={attached} />);
+    expect(before).toContain('data-plan-line="read"');
+    expect(before).not.toMatch(/aria-pressed="true"/);
+    // Tap Explanation: the line says the change, sure.
+    setPick(q(full.id, '1'), tap(undefined, 'explanation'));
+    const after = renderToStaticMarkup(<Probe text="more on tariffs" attached={attached} />);
+    expect(after).toContain('data-plan-chips="tapped"');
+    expect(after).toContain(html(P.lineSure(P.changeParts(P.q('1'), P.partExplanation))));
+    expect(sendPlanned('more on tariffs', attached)).toBe(true);
+    await settle();
+    expect(seen.reads).toBe(0);
+    expect(lastPlan().plan).toMatchObject({ state: 'went', by: 'rules', plan: { kind: 'change', parts: ['explanation'] } });
+    const asked = useQuestionChat.getState().session?.turns.find((t) => t.who === 'ai');
+    expect(asked && 'ask' in asked ? asked.ask.scope : undefined).toEqual({ parts: ['explanation'] });
+    // The tap is used once.
+    expect(usePick.getState().pick).toBeUndefined();
+  });
+
+  it('a tap is for its question only, and goes when the box empties', () => {
+    const { full, second } = setup();
+    hook({ rules: () => ({ sure: false, others: [] }) });
+    setPick(q(second.id, '2'), tap(undefined, 'stem'));
+    expect(renderToStaticMarkup(<Probe text="hmm" attached={{ questionIds: [full.id] }} />)).toContain('data-plan-chips="read"');
+    expect(renderToStaticMarkup(<Probe text="hmm" attached={{ questionIds: [second.id] }} />)).toContain('data-plan-chips="tapped"');
+  });
+
+  it('"the explanation of option dot": a card to check the part first, read by nobody, the other parts one tap away', async () => {
+    const { full } = setup();
+    const optionD: Plan = { kind: 'change', target: q(full.id, '1'), how: 'change', parts: ['options'], options: [3] };
+    const explanation: Plan = { kind: 'change', target: q(full.id, '1'), how: 'change', parts: ['explanation'] };
+    const seen = hook({ rules: () => ({ sure: false, confirm: true, plan: optionD, others: [explanation] }) });
+    const line = renderToStaticMarkup(<Probe text="rethink the explanation of the distracted option dot" attached={{ questionIds: [full.id] }} />);
+    expect(line).toContain('data-plan-line="confirm"');
+    expect(line).toContain(html(P.lineConfirm(P.changeParts(P.q('1'), P.partOptionsSome('D')))));
+    expect(line).not.toContain(P.lineRead);
+    expect(sendPlanned('rethink the explanation of the distracted option dot', { questionIds: [full.id] })).toBe(true);
+    await settle();
+    expect(seen.reads).toBe(0);
+    expect(lastPlan().plan).toMatchObject({ state: 'waiting', by: 'rules', plan: optionD, others: [explanation] });
+    // Not that ▾ → the explanation: that one runs.
+    choosePlan(lastPlan().id, 0);
+    expect(lastPlan().plan).toMatchObject({ state: 'chosen', chosenAt: 0 });
+  });
+
+  it('the Now line names the one question messages change, unless they say "new"', () => {
+    const { full } = setup();
+    hook({ rules: (ctx) => ({ sure: true, plan: { kind: 'change', target: ctx.attached[0] ?? q(full.id, '1'), how: 'harder', parts: [] }, others: [] }) });
+    expect(sendPlanned('make Q1 harder', { questionIds: [full.id] })).toBe(true);
+    useQuestionChat.getState().close();
+    expect(renderToStaticMarkup(<WritePanel />)).toContain(W.nowOn(P.q('1')));
   });
 });

@@ -5,6 +5,7 @@ import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, PAPER, PLAN
 import jevRecorded from './phrasings.jev.json';
 import mainRecorded from './phrasings.main.json';
 import { reader, targetsIn } from './read';
+import { optionLettersOf, undictated } from './rules';
 import type { Plan, ReadResult } from './types';
 
 /**
@@ -71,10 +72,12 @@ describe('read first (k-0876): ~50 phrasings on a paper, in one number space', (
     const rules = reader.rules(ctx);
     // Sure rows cost nothing to read and show under the box; every other row is read.
     expect(rules.sure, 'sure by the rules').toBe(Boolean(p.sure));
+    // Sure but for which part (k-0964 D): a card on Send, read by nobody.
+    expect(Boolean(rules.confirm), 'asked on a card, nothing read').toBe(Boolean(p.confirm));
     const read = await reader.read(ctx, { client: recordedClient(p.id), preset, jev: true }, new AbortController().signal);
     meets(read, p.want);
     // A read by Jev or the main model never runs without Go: it comes back as a plan card or a question back.
-    if (!p.sure) expect(read.by).not.toBe('rules');
+    if (!p.sure && !p.confirm) expect(read.by).not.toBe('rules');
   });
 
   it('no default: with no drafts and nothing attached, words that name no action are never sure', () => {
@@ -210,5 +213,60 @@ describe('the 18 Dec export: changes to a question are never read as new questio
     expect(parts(BOTTLE_TURNS.optionsAD)).toEqual(['options']);
     expect(parts('rewrite the explanation', PAPER, { attached: [1] })).toEqual(['explanation']);
     expect(parts('change the answer to C', PAPER, { attached: [1] })).toEqual(['answer']);
+  });
+});
+
+describe('one question in view: messages change it unless they say "new" (k-0964 A, D, F)', () => {
+  const on16 = { attached: [16], paper1: true };
+  const read = (text: string, row: Parameters<typeof contextOf>[2] = on16) => reader.rules(contextOf(text, BOTTLE_ADDED, row));
+
+  it('new questions said in so many words are still new', () => {
+    for (const text of ['write 2 new questions on tariffs', 'give me another question', 'two more on tariffs', 'write three MCs on elasticity', '再出一題關於關稅', '出兩題關於最低工資']) {
+      expect(read(text).plan?.kind, text).toBe('new');
+    }
+  });
+
+  it('a topic alone with the question in view is no longer sure to be new: Send reads it, change first', () => {
+    const r = read('more on tariffs');
+    expect(r.sure).toBe(false);
+    expect(r.others[0]).toMatchObject({ kind: 'change', target: { number: '16' } });
+    expect(r.others.map((o) => o.kind)).toContain('new');
+    // With nothing in view it stays a new request.
+    expect(reader.rules(contextOf('more on tariffs', PAPER, {})).plan?.kind).toBe('new');
+  });
+
+  it('dictated letters: "option dot / dee" is D, "option bee" B, "option see" C, never "see the"', () => {
+    expect(undictated('change option dot')).toBe('change option D');
+    expect(undictated('options dee and bee')).toBe('options D and bee');
+    expect(undictated('option bee is too easy')).toBe('option B is too easy');
+    expect(undictated('option see')).toBe('option C');
+    expect(undictated('option see the diagram')).toBe('option see the diagram');
+    expect(undictated('I see the point')).toBe('I see the point');
+  });
+
+  it('the options the words name, by letter, in English and Chinese', () => {
+    expect(optionLettersOf('swap option C and option D')).toEqual([2, 3]);
+    expect(optionLettersOf('options A, B and D')).toEqual([0, 1, 3]);
+    expect(optionLettersOf('改選項 A 同 C')).toEqual([0, 2]);
+    expect(optionLettersOf('D 項太易')).toEqual([3]);
+    expect(optionLettersOf('make it harder')).toEqual([]);
+    // The export's turns: the quoted "option dot" is the teacher's pointer, kept.
+    expect(read(BOTTLE_TURNS.optionsAD).plan).toMatchObject({ kind: 'change', parts: ['options'], options: [0, 3] });
+    expect(read(BOTTLE_TURNS.swap).plan).toMatchObject({ kind: 'change', parts: ['options'], options: [2, 3] });
+    expect(read('option bee is too easy').plan).toMatchObject({ kind: 'change', options: [1] });
+  });
+
+  it('"the explanation of option D": the option\'s words or the explanation? a card to check, nothing read; the plain words stay sure', () => {
+    const r = read(BOTTLE_TURNS.rethinkDot);
+    expect(r).toMatchObject({ sure: false, confirm: true, plan: { kind: 'change', parts: ['options'], options: [3] } });
+    expect(r.others[0]).toMatchObject({ kind: 'change', parts: ['explanation'] });
+    expect(r.others[0]).not.toHaveProperty('options');
+    expect(read(BOTTLE_TURNS.rethinkD)).toMatchObject({ sure: true, plan: { kind: 'change', parts: ['options'], options: [3] } });
+    expect(read('rewrite the explanation')).toMatchObject({ sure: true, plan: { kind: 'change', parts: ['explanation'] } });
+  });
+
+  it('a garbled "distractor" is still an option', () => {
+    expect(read(BOTTLE_TURNS.optionD).plan).toMatchObject({ kind: 'change', parts: ['options'] });
+    expect(read('change it to a better discrtor').plan).toMatchObject({ kind: 'change', parts: ['options'] });
   });
 });

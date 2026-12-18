@@ -92,7 +92,13 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
   } else if (turn.result?.kind === 'failed') {
     body = <Line text={turn.result.error ? localizedErrorMessage(turn.result.error) : m.failed} danger retry={past ? undefined : () => store.retry(turn.id)} m={m} />;
   } else if (turn.result?.kind === 'unchanged') {
-    body = <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary) || m.unchanged}</p>;
+    body = turn.result.outside ? (
+      <p className="text-[14px] leading-relaxed text-ink" data-outside-all>
+        {m.outsideAll}
+      </p>
+    ) : (
+      <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary) || m.unchanged}</p>
+    );
   } else if (turn.result?.kind === 'proposal') {
     body = <ProposalCard turn={turn} proposal={turn.result.proposal} m={m} past={past} />;
   }
@@ -182,6 +188,11 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
               ))}
             </ul>
           </div>
+        )}
+        {!folded && proposal.kind === 'modify' && proposal.outside && proposal.outside.length > 0 && (
+          <p className="mt-2 text-[12px] leading-snug text-ink-muted" role="note" data-proposal-outside>
+            {m.outsideKept(proposal.outside.map((o) => (o.label === '' && o.kind === 'cell' ? m.outsideTable : o.label === '' && o.kind === 'diagram' ? m.outsideFigure : fieldLabel(o, m))).join(m.outsideSep))}
+          </p>
         )}
         {changed && (
           <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn-ink" role="note" data-proposal-changed>

@@ -11,7 +11,7 @@ import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
 import { lookupCode } from '@/syllabus';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { chatQuestionNow, nextMode, openQuestionChat, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from '@/components/questionChat/chatStore';
+import { chatQuestionNow, nextMode, openQuestionChat, pendingTurn, proposalFits, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from '@/components/questionChat/chatStore';
 import type { ChatQuestion } from '@/questionChat';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
@@ -233,6 +233,7 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
   const empty = !focusing && sendsEmpty(session, question);
   const canSend = !disabled && !working && (text.trim().length > 0 || empty);
   const pending = session.turns.some((t) => t.who === 'ai' && t.outcome === 'open');
+  const waitingTurn = pendingTurn(session);
   const brief = session.brief;
   // Draft's settings and references apply while the next message drafts; after an accept it modifies.
   const drafts = showsDraftSettings(session, question) && brief !== undefined;
@@ -301,6 +302,31 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
             >
               <CloseIcon size={12} className="mx-auto" />
             </button>
+          </div>
+        ) : waitingTurn && !working ? (
+          // A proposal still waits above (k-0964 I): said where the teacher types, so the same words aren't sent twice.
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-print-hide data-proposal-waiting={waitingTurn.id}>
+            <p className="min-w-0 flex-1 text-[12px] leading-snug text-ink-muted">{m.pendingLine(where)}</p>
+            <span className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => document.querySelector(`[data-turn="ai"][data-outcome="open"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
+                className="cursor-pointer rounded-md px-1.5 py-0.5 text-[12px] text-accent-ink hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+                data-proposal-show
+              >
+                {m.pendingShow}
+              </button>
+              {proposalFits(waitingTurn) && (
+                <button
+                  type="button"
+                  onClick={() => store.accept(waitingTurn.id)}
+                  className="cursor-pointer rounded-md border border-accent bg-accent-soft px-2 py-0.5 text-[12px] font-medium text-accent-ink hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+                  data-proposal-accept
+                >
+                  {m.pendingAccept}
+                </button>
+              )}
+            </span>
           </div>
         ) : undefined
       }

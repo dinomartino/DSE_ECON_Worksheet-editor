@@ -759,3 +759,46 @@ describe('the question as the ✦ Write chat\'s target (k-0827 step 3)', () => {
     expect(renderPane()).not.toContain('data-draft-other');
   });
 });
+
+describe('the parts picked and a proposal waiting (k-0964 B, I, the 18 Dec export)', () => {
+  const STEM_AND_D = JSON.stringify({
+    fields: [
+      { id: 'stem1', en: 'Which is NOT a free good?', zh: '' },
+      { id: 'D', en: 'A producer good.', zh: '' },
+    ],
+    answer: 'A',
+    marks: [],
+    summary: { en: 'Changed the stem and D.', zh: '' },
+  });
+
+  it('option D picked: the card shows D, and names the stem it left as it was; Accept writes D only', async () => {
+    const { full } = setup([STEM_AND_D]);
+    openQuestionChat(full.id, 'modify');
+    useQuestionChat.getState().setText('change option D into a producer good');
+    useQuestionChat.getState().send(undefined, { scope: { parts: ['options'], options: [3] } });
+    await settle();
+    await settle();
+    const html = renderPane();
+    expect(html).toContain('data-proposal-outside');
+    expect(html).toContain(EN.outsideKept.en(EN.stem.en));
+    useQuestionChat.getState().accept(lastAi().id);
+    const now = question(full.id) as McqQuestion;
+    expect(plain(now.options[3].text.en)).toBe('A producer good.');
+    expect(now.blocks[0].kind === 'paragraph' && plain(now.blocks[0].text.en)).toBe('Which is a free good?');
+  });
+
+  it('a change still waiting is said where the teacher types, with Accept, so the same words aren\'t sent twice', async () => {
+    const { full } = setup([STEM_AND_D]);
+    openQuestionChat(full.id, 'modify');
+    expect(renderPane()).not.toContain('data-proposal-waiting');
+    await say('change option D into a producer good');
+    const html = renderPane();
+    expect(html).toContain('data-proposal-waiting');
+    expect(html).toContain(EN.pendingLine.en(chatQuestionNow(full.id)!.where));
+    expect(html).toContain('data-proposal-accept');
+    expect(html).toContain('data-print-hide');
+    useQuestionChat.getState().accept(lastAi().id);
+    expect(lastAi().outcome).toBe('accepted');
+    expect(renderPane()).not.toContain('data-proposal-waiting');
+  });
+});

@@ -6,7 +6,8 @@ import type { WRITE_PANEL_MESSAGES } from './panel.messages';
  * words, always on screen under its header. Worked out from what is open and running, never
  * stored. One line wins, in this order: a message being read (k-0876 step 3), a plan waiting for
  * Go when nothing runs, a rewrite of several questions, a question being drafted or changed, new
- * questions being written, drafts on the page waiting, a chat with work in it, nothing yet.
+ * questions being written, drafts on the page waiting, a chat with work in it, nothing yet. With
+ * one MC question in view (k-0964 A), the last two say messages change it unless they say "new".
  */
 
 export type NowTone = 'idle' | 'run' | 'wait' | 'done';
@@ -24,6 +25,8 @@ export interface NowInput {
   used: boolean;
   /** A message being read, or a plan card / question back waiting for Go (k-0876 step 3; `sentence` absent = a question back). */
   plan?: { reading: boolean; sentence?: string };
+  /** The one MC question or draft messages change now ("Q16 (draft)", k-0964 A), when there is one. */
+  on?: string;
 }
 
 export interface Now {
@@ -51,6 +54,8 @@ export function nowOf(input: NowInput, m: Messages<typeof WRITE_PANEL_MESSAGES>)
     return { tone: 'idle', text: doing };
   }
   if (writing) return { tone: 'run', text: writing.long ? m.nowWritingLong : m.nowWriting, stop: 'paper' };
-  if (input.drafts > 0) return { tone: 'wait', text: m.nowDrafts(input.drafts) };
+  // One question in view (k-0964 A): say that a message changes it unless it says "new".
+  if (input.drafts > 0) return { tone: 'wait', text: input.on && input.drafts === 1 ? m.nowOn(input.on) : m.nowDrafts(input.drafts) };
+  if (input.on) return { tone: 'idle', text: m.nowOn(input.on) };
   return input.used ? { tone: 'done', text: m.nowDone } : { tone: 'idle', text: m.nowIdle };
 }

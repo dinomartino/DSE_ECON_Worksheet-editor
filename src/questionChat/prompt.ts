@@ -25,7 +25,7 @@ import type { ChatAsk, ChatQuestion, DraftBrief, ModifyProposal } from './types'
  */
 
 /** Bump with any change to a rendered request (words, payload shape, schema). */
-export const QUESTION_CHAT_PROMPT_VERSION = 'c6';
+export const QUESTION_CHAT_PROMPT_VERSION = 'c7';
 
 /** Open the tasks' rules: tests and the mock server find the requests by them. */
 export const MODIFY_MARKER = 'Task: question-modify.';
@@ -45,7 +45,7 @@ const SHARED_RULES = [
 ];
 
 export const MODIFY_RULES = [
-  `${MODIFY_MARKER} A teacher is editing one HKDSE Economics question with you in a chat. "message" is what they ask now; "history" is what was said before, oldest first. Change the question as the message asks, and nothing else.`,
+  `${MODIFY_MARKER} A teacher is editing one HKDSE Economics question with you in a chat. "message" is what they ask now; "history" is what was said before, oldest first. Change the question as the message asks, and nothing else. Messages are often dictated: "option dot", "option dee" or "option D." mean option D, "bee" B, "see" or "cee" C, and a garbled "distractor" ("discrtor", "distracted option") means a wrong option.`,
   'Rules:',
   '1. One for one: return texts only for the ids given; never add, drop, merge, split or move a text. You cannot add or remove a part, option or statement, change the kind of question, or draw a new figure from nothing (a table you can change, see rule 5; a figure that is already there, see rule 9). When the message asks for that, do what you can and say in "summary" what you could not do (the teacher can use "Draft this question" to have it written whole again).',
   '2. "draft", when present, is the version you proposed last, which the teacher has not accepted. A message usually refines it: start from it and keep its changes unless the message says otherwise.',

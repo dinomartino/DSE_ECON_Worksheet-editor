@@ -79,10 +79,14 @@ export type Plan =
       marks?: number;
       parts?: number;
     }
-  /** One question or draft; an empty paper question is drafted into. */
-  | { kind: 'change'; target: Target; how: ChangeHow; parts: TurnPart[] }
-  /** Several questions or drafts, one card each ("make them all easier"); `parts` as for a change. */
-  | { kind: 'rewrite'; targets: Target[]; how: ChangeHow; parts: TurnPart[] }
+  /**
+   * One question or draft; an empty paper question is drafted into. `parts`: what it may touch
+   * ([] = the whole question); `options` (k-0964): which options, 0 = A, when the words or the
+   * chips name them (absent = whichever the change needs).
+   */
+  | { kind: 'change'; target: Target; how: ChangeHow; parts: TurnPart[]; options?: number[] }
+  /** Several questions or drafts, one card each ("make them all easier"); `parts` and `options` as for a change. */
+  | { kind: 'rewrite'; targets: Target[]; how: ChangeHow; parts: TurnPart[]; options?: number[] }
   /** Regenerate these MCs' explanations (`write.explanation`; a draft's in its new version). */
   | { kind: 'explanation'; targets: Target[] }
   /** Improve wording (`check.wording`) on these questions; a draft's language in its new version. */
@@ -103,6 +107,12 @@ export interface RulesRead {
   sure: boolean;
   /** Other readings, for "Not right?" and "Not that ▾", most likely first. */
   others: Plan[];
+  /**
+   * Sure of the question and the action, not of the part (k-0964 D: "the explanation of option
+   * D", its words or the explanation?): Send shows the plan card with the other parts one tap
+   * away, and reads nothing (nothing is spent).
+   */
+  confirm?: boolean;
 }
 
 /** What Send's read ends in: a plan card (Go / Not that), or a question back. */

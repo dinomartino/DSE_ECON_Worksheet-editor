@@ -80,6 +80,7 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   closeTitle: { en: 'Close the AI chat; it stays as it is for next time', zh: '關閉 AI 對話；下次打開時會保持原樣' },
   nowLabel: { en: 'Now', zh: '現在' },
   nowIdle: { en: 'Not working on anything yet.', zh: '目前沒有進行中的工作。' },
+  nowOn: { en: (q: string) => `Working on ${q}. Messages change ${q} unless you say “new”.`, zh: (q: string) => `正在處理${q}。訊息會修改${q}，除非你說「新題」。` },
   nowDone: { en: 'Done. Nothing is waiting for you.', zh: '已完成，沒有等你處理的項目。' },
   nowWriting: { en: 'writing new questions', zh: '正在擬寫新題目' },
   nowWritingLong: { en: 'writing a long question', zh: '正在擬寫長題目' },

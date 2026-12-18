@@ -10,6 +10,7 @@ import type { ChatState } from '../chat/chatStore';
 import { CHAT_COUNTS, type AiTurn, type Chat, type SavedPlan } from '../chat/chatTypes';
 import { briefsOf, editable } from '../chat/intent';
 import { focusOf, liveResolve, saidFor, usePlanFlow } from '../panel/planFlow';
+import { clearPick, sendDecision } from './pick';
 import { answerAbout, planOfAnswerRead } from './answer';
 import { START_CHARS, type ListedItem } from './paperList';
 import type { StudioScope } from './PlanCard';
@@ -225,14 +226,17 @@ export function createStudioPlans(store: Store): StudioPlans {
       const ctx = readContext(text.trim(), draftId);
       if (!hookup || !ctx || busy()) return false;
       const rules = hookup.reader.rules(ctx);
+      // The chips' tap, or the rules' sure plan, decides before any read (k-0964 B, D).
+      const decided = sendDecision(ctx, rules, studioRunnable);
+      clearPick();
       dropWaiting();
-      if (rules.sure && rules.plan && studioRunnable(rules.plan)) {
-        if (!addPlanTurn(ctx, { plan: rules.plan, others: rules.others, by: 'rules', state: 'went' })) return false;
-        run(rules.plan, ctx.text, { quiet: true });
+      if (decided?.go) {
+        if (!addPlanTurn(ctx, { plan: decided.plan, others: decided.others, by: 'rules', state: 'went' })) return false;
+        run(decided.plan, ctx.text, { quiet: true });
         return true;
       }
-      // Sure, but not one the studio runs: its card says so, with no read (it would say the same).
-      if (rules.sure && rules.plan) return addPlanTurn(ctx, { plan: rules.plan, others: rules.others, by: 'rules', state: 'waiting' }) !== undefined;
+      // Sure, but not one the studio runs, or sure of all but the part (D): its card, with no read (it would say the same).
+      if (decided) return addPlanTurn(ctx, { plan: decided.plan, others: decided.others, by: 'rules', state: 'waiting' }) !== undefined;
       const turnId = addPlanTurn(ctx, { others: [], by: 'rules', state: 'reading' });
       if (!turnId) return false;
       void read(turnId, ctx);
@@ -242,6 +246,7 @@ export function createStudioPlans(store: Store): StudioPlans {
     sendAs(text, draftId, plan, others) {
       const ctx = readContext(text.trim(), draftId);
       if (!ctx || busy() || !studioRunnable(plan)) return false;
+      clearPick();
       dropWaiting();
       if (!addPlanTurn(ctx, { plan, others, by: 'rules', state: 'went' })) return false;
       run(plan, ctx.text, { quiet: true });

@@ -17,6 +17,7 @@ import { runnable, runPlan, runsInOpenThread } from '../plan/run';
 import type { PaperItem, Plan, ReadContext, ReadDeps, Reader, ReadResult, Target } from '../plan/types';
 import { planWords } from '../plan/words';
 import { paperList } from '../plan/paperList';
+import { chipTarget, clearPick, sendDecision } from '../plan/pick';
 import { reader } from '../plan/read';
 import { ghostsOf, withGhosts } from './ghosts';
 import { activePaperChat, usePaperChat } from './paperChat';
@@ -163,6 +164,15 @@ export function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
   return [];
 }
 
+/**
+ * The one MC question or draft a message would change now (k-0964 A): the one chip attached, else
+ * the one the last plan worked on. The Now line names it; undefined when there is none or several.
+ */
+export function workingOn(attached: Attached, chat: Chat = activePaperChat()): Target | undefined {
+  const ctx = readContext('', attached, chat);
+  return ctx ? chipTarget(ctx, { sure: false, others: [] }) : undefined;
+}
+
 /** Whether a message goes through the reader (one is set); else the composer's own send path. */
 export const readsFirst = (): boolean => usePlanFlow.getState().hookup !== undefined;
 
@@ -176,21 +186,25 @@ export function sendPlanned(text: string, attached: Attached): boolean {
   const ctx = readContext(text.trim(), attached);
   if (!ctx || flow.reading || busyNow()) return false;
   const rules = flow.hookup!.reader.rules(ctx);
+  // The chips' tap, or the rules' sure plan, decides before any read (k-0964 B, D).
+  const decided = sendDecision(ctx, rules, runnable);
+  clearPick();
   dropWaiting();
-  if (rules.sure && rules.plan && runnable(rules.plan)) {
-    const plan = rules.plan;
+  if (decided?.go) {
+    const plan = decided.plan;
     if (runsInOpenThread(plan)) {
       runPlan(plan, ctx.text);
       return true;
     }
-    const turnId = addPlanTurn(ctx, { plan, others: rules.others, by: 'rules', state: 'went' });
+    const turnId = addPlanTurn(ctx, { plan, others: decided.others, by: 'rules', state: 'went' });
     if (!turnId) return false;
     runPlan(plan, ctx.text, { quiet: true });
     return true;
   }
-  // Sure, but not something Go can run here (an LQ draft to change, a tool not offered): its card
-  // says so with the other readings. Reading it again would spend credits for the same answer.
-  if (rules.sure && rules.plan) return addPlanTurn(ctx, { plan: rules.plan, others: rules.others, by: 'rules', state: 'waiting' }) !== undefined;
+  // Sure, but not something Go can run here (an LQ draft to change, a tool not offered), or sure of
+  // all but the part (k-0964 D): its card, with the other readings one tap away. Reading it again
+  // would spend credits for the same answer.
+  if (decided) return addPlanTurn(ctx, { plan: decided.plan, others: decided.others, by: 'rules', state: 'waiting' }) !== undefined;
   const turnId = addPlanTurn(ctx, { others: [], by: 'rules', state: 'reading' });
   if (!turnId) return false;
   void read(turnId, ctx);
@@ -205,6 +219,7 @@ export function sendAs(text: string, attached: Attached, plan: Plan, others: Pla
   const flow = usePlanFlow.getState();
   const ctx = readContext(text.trim(), attached);
   if (!ctx || flow.reading || busyNow() || !runnable(plan)) return false;
+  clearPick();
   dropWaiting();
   if (runsInOpenThread(plan)) {
     runPlan(plan, ctx.text);

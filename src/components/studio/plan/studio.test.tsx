@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import { resolveMessages } from '@/i18n/catalogue';
 import { EMPTY_CORPUS } from '@/questionStudio/nearCopy';
-import { okOutcome, studioDraft } from '@/questionStudio/fixtures';
+import { okOutcome, studioDraft, usageOf } from '@/questionStudio/fixtures';
 import type { StudioEnv } from '@/questionStudio/session';
 import type { Refinement, StudioRequest } from '@/questionStudio/types';
 import { localChatStorage, readChat, CHATS_KEY } from '../chat/chatStorage';
@@ -207,7 +207,7 @@ describe('the studio reads first (k-0905)', () => {
   it('an answer whose read says it is a change (k-0964): its card waits for Go, and Go changes that draft with the read\'s parts', async () => {
     // The answer read (no key point) says edit, as the 18 Dec export's did; the first request's pick is the computer's.
     const s = setup(async (input) =>
-      input.picks === false ? { ok: true, picks: [], usage: { input: 0, output: 0, thinking: 0 }, model: 'm', turn: { intent: 'edit', drafts: [2], how: 'change', parts: ['options'], reply: '' } } : computerPick(input),
+      input.picks === false ? { ok: true, picks: [], usage: usageOf(), model: 'm', turn: { intent: 'edit', drafts: [2], how: 'change', parts: ['options'], reply: '' } } : computerPick(input),
     );
     await withDrafts(s);
     const d2 = draftTarget(s.chat(), 2);

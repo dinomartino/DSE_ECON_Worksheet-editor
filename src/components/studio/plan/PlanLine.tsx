@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useState, type ReactNode } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
@@ -13,6 +13,8 @@ import { usePaperChat } from '../panel/paperChat';
 import { planJob } from './cost';
 import { emptyNow, type StudioScope } from './PlanCard';
 import { PLAN_MESSAGES } from './plan.messages';
+import { PlanChips } from './PlanChips';
+import { chipsOf, clearPick, pickedPlan, usePick } from './pick';
 import { runnable as paperRunnable } from './run';
 import type { Plan, ReadContext, RulesRead } from './types';
 import { draftNamed, notYetWords, planWords } from './words';
@@ -88,14 +90,24 @@ export function PlanLine({
   const lang = useUiLanguage();
   const status = useAiStatus();
   const [open, setOpen] = useState(false);
-  const sure = read?.rules.sure && read.rules.plan && runnable(read.rules.plan) ? read.rules.plan : undefined;
+  // The chips' tap (k-0964 B): kept until the box empties or the message goes.
+  usePick((s) => s.pick);
+  useEffect(() => {
+    if (empty) clearPick();
+  }, [empty]);
+  const chips = read ? chipsOf(read.ctx, read.rules) : undefined;
+  const picked = read ? pickedPlan(read.ctx, read.rules) : undefined;
+  const chosen = picked?.plan ?? (read?.rules.sure ? read.rules.plan : undefined);
+  const sure = chosen && runnable(chosen) ? chosen : undefined;
   const hookup = usePlanFlow((s) => s.hookup);
   // Sure, but not something this build runs: Send shows the card saying why, without a read (step 4).
-  const notYet = read?.rules.sure && read.rules.plan && !runnable(read.rules.plan) ? read.rules.plan : undefined;
-  const readJob = read && !sure && !notYet && hookup ? hookup.reader.readJob(read.ctx, { jev: status.provider === 'mentor' }) : null;
+  const notYet = chosen && !runnable(chosen) ? chosen : undefined;
+  // Sure of the question, not of the part (k-0964 D): Send shows the card, nothing is read.
+  const confirm = !chosen && read?.rules.confirm ? read.rules.plan : undefined;
+  const readJob = read && !sure && !notYet && !confirm && hookup ? hookup.reader.readJob(read.ctx, { jev: status.provider === 'mentor' }) : null;
   const planCredits = useCreditsAbout(sure ? planJob(sure, { language, ...(chat ? { chat } : {}) }) : waiting && empty ? planJob(waiting, { language, ...(chat ? { chat } : {}) }) : null);
   const readCredits = useCreditsAbout(readJob);
-  const others = read?.rules.others.filter(runnable) ?? [];
+  const others = (picked ? picked.others : (read?.rules.others ?? [])).filter(runnable);
   const cls = 'min-w-0 text-[11.5px] leading-snug text-ink-muted';
 
   if (empty || !read) {
@@ -118,49 +130,69 @@ export function PlanLine({
       </span>
     );
   }
+  // The chips sit on a row of their own above the line (`order-first basis-full` in the status row).
+  const chipRow = chips ? <PlanChips target={chips.target} pick={chips.pick} tapped={chips.tapped} /> : null;
   if (notYet)
     return (
-      <span className={cls} data-plan-line="notyet">
-        <span className="font-medium text-ink">{m.lineSure(planWords(notYet, m, emptyNow))}</span> · {notYetWords(notYet, m)}
-      </span>
+      <>
+        {chipRow}
+        <span className={cls} data-plan-line="notyet">
+          <span className="font-medium text-ink">{m.lineSure(planWords(notYet, m, emptyNow))}</span> · {notYetWords(notYet, m)}
+        </span>
+      </>
+    );
+  if (confirm)
+    return (
+      <>
+        {chipRow}
+        <span className={cls} data-plan-line="confirm">
+          {m.lineConfirm(planWords(confirm, m, emptyNow))}
+        </span>
+      </>
     );
   if (!sure)
     return (
-      <span className={cls} data-plan-line="read">
-        {/* A cost shows on Mentor credits only, where the quick read (Jev) is priced; when it is unsure the main read follows (about 5, k-0880's live run). */}
-        {readCredits === null ? m.lineRead : m.lineReadJev(formatCredits(Math.max(1, Math.ceil(readCredits)), lang))}
-      </span>
+      <>
+        {chipRow}
+        <span className={cls} data-plan-line="read">
+          {/* A cost shows on Mentor credits only, where the quick read (Jev) is priced; when it is unsure the main read follows (about 5, k-0880's live run). */}
+          {readCredits === null ? m.lineRead : m.lineReadJev(formatCredits(Math.max(1, Math.ceil(readCredits)), lang))}
+        </span>
+      </>
     );
   return (
-    <span className="relative inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11.5px] leading-snug" data-plan-line="sure">
-      <span className="min-w-0 font-medium text-ink" data-plan-line-sentence>
-        {m.lineSure(planWords(sure, m, emptyNow))}
-      </span>
-      {planCredits !== null && <span className="text-ink-muted">· {c.suggestionCost(formatCredits(planCredits, lang))}</span>}
-      {others.length > 0 && (
-        <button type="button" aria-expanded={open} title={m.lineNotRightTitle} onClick={() => setOpen((v) => !v)} className="cursor-pointer rounded px-1 text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-plan-not-right>
-          {m.lineNotRight}
-        </button>
-      )}
-      {open && others.length > 0 && (
-        <span role="menu" aria-label={m.notThatTitle} className="absolute bottom-full right-0 z-20 mb-1 flex w-[min(320px,80vw)] flex-col rounded-lg border border-line bg-surface p-1 shadow-lg" data-plan-line-others>
-          {others.map((other, i) => (
-            <button
-              key={i}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                if (sendAs(other, [sure, ...others.filter((o) => o !== other)])) onSent();
-              }}
-              className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              data-plan-line-choice={i}
-            >
-              {planWords(other, m, emptyNow)}
-            </button>
-          ))}
+    <>
+      {chipRow}
+      <span className="relative inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11.5px] leading-snug" data-plan-line="sure">
+        <span className="min-w-0 font-medium text-ink" data-plan-line-sentence>
+          {m.lineSure(planWords(sure, m, emptyNow))}
         </span>
-      )}
-    </span>
+        {planCredits !== null && <span className="text-ink-muted">· {c.suggestionCost(formatCredits(planCredits, lang))}</span>}
+        {others.length > 0 && (
+          <button type="button" aria-expanded={open} title={m.lineNotRightTitle} onClick={() => setOpen((v) => !v)} className="cursor-pointer rounded px-1 text-accent-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-plan-not-right>
+            {m.lineNotRight}
+          </button>
+        )}
+        {open && others.length > 0 && (
+          <span role="menu" aria-label={m.notThatTitle} className="absolute bottom-full right-0 z-20 mb-1 flex w-[min(320px,80vw)] flex-col rounded-lg border border-line bg-surface p-1 shadow-lg" data-plan-line-others>
+            {others.map((other, i) => (
+              <button
+                key={i}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  if (sendAs(other, [sure, ...others.filter((o) => o !== other)])) onSent();
+                }}
+                className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-[12.5px] text-ink hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-plan-line-choice={i}
+              >
+                {planWords(other, m, emptyNow)}
+              </button>
+            ))}
+          </span>
+        )}
+      </span>
+    </>
   );
 }

@@ -31,7 +31,9 @@ const PART_WORDS: Record<TurnPart, keyof M> = {
   language: 'partLanguage',
 };
 
-const partsWords = (parts: readonly TurnPart[], m: M): string => listWords(parts.map((p) => m[PART_WORDS[p]] as string), m);
+/** The parts as words; the options by their letters when the plan names them ("options A, D", k-0964). */
+export const partsWords = (parts: readonly TurnPart[], m: M, options: readonly number[] = []): string =>
+  listWords(parts.map((p) => (p === 'options' && options.length ? m.partOptionsSome(options.map((o) => String.fromCharCode(65 + o)).join(m.letterSep)) : (m[PART_WORDS[p]] as string))), m);
 
 /**
  * What a plan does, in one sentence (k-0876 step 3, DESIGN.md § 3): the plan card's first line,
@@ -55,7 +57,7 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
       if (plan.how === 'easier') return m.easier(q);
       if (plan.how === 'reword') return m.reword(q);
       if (plan.how === 'focus') return m.focus(q);
-      return plan.parts.length ? m.changeParts(q, partsWords(plan.parts, m)) : m.change(q);
+      return plan.parts.length ? m.changeParts(q, partsWords(plan.parts, m, plan.options)) : m.change(q);
     }
     case 'rewrite': {
       const qs = listWords(plan.targets.map((t) => targetWords(t, m)), m);

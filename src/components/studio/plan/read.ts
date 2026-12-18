@@ -94,9 +94,11 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
       return targetsOf(p.like, ctx).map(make);
     }
     case 'change':
-    case 'rewrite':
-      if (targets.length > 1) return p.kind === 'rewrite' ? [{ kind: 'rewrite', targets, how: p.how, parts: p.parts }] : targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts }));
-      return targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts }));
+    case 'rewrite': {
+      const letters = p.options?.length ? { options: [...p.options] } : {};
+      if (targets.length > 1) return p.kind === 'rewrite' ? [{ kind: 'rewrite', targets, how: p.how, parts: p.parts, ...letters }] : targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts, ...letters }));
+      return targets.map((target) => ({ kind: 'change', target, how: p.how, parts: p.parts, ...letters }));
+    }
     case 'explanation':
     case 'wording':
     case 'answer':
@@ -108,7 +110,7 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
 export const targetsIn = (p: Plan): Target[] => ('target' in p ? [p.target] : 'targets' in p ? p.targets : p.like ? [p.like] : []);
 
 const planKey = (p: Plan): string =>
-  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : ''].join('|');
+  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : '', 'parts' in p && Array.isArray(p.parts) ? p.parts.join(',') : ''].join('|');
 
 const uniqPlans = (ps: readonly Plan[]): Plan[] => ps.filter((p, i) => ps.findIndex((q) => planKey(q) === planKey(p)) === i);
 
@@ -116,7 +118,7 @@ function toRulesRead(r: Reading, ctx: ReadContext): RulesRead {
   const best = r.plan ? plansOf(r.plan, ctx) : [];
   const others = uniqPlans(r.others.flatMap((o) => plansOf(o, ctx)));
   // One plan: the plan line, or the plan card. Several (a number printed twice): ask which.
-  if (best.length === 1) return { plan: best[0], sure: r.sure, others: others.filter((o) => planKey(o) !== planKey(best[0])) };
+  if (best.length === 1) return { plan: best[0], sure: r.sure, ...(r.confirm ? { confirm: true } : {}), others: others.filter((o) => planKey(o) !== planKey(best[0])) };
   return { sure: false, others: uniqPlans([...best, ...others]) };
 }
 
@@ -167,7 +169,8 @@ export const reader: Reader = {
     }
     const nctx = numContext(ctx);
     const local = readRules(text, nctx);
-    if (local.sure) return toResult(local, ctx);
+    // Sure, or sure but for which part (k-0964 D): the rules' plan, nothing read or spent.
+    if (local.sure || local.confirm) return toResult(local, ctx);
 
     if (deps.jev && typeof deps.client.decide === 'function') {
       try {
@@ -188,7 +191,8 @@ export const reader: Reader = {
   readJob(ctx, deps) {
     if (!ctx.text.trim()) return null;
     const nctx = numContext(ctx);
-    if (readRules(ctx.text, nctx).sure) return null;
+    const local = readRules(ctx.text, nctx);
+    if (local.sure || local.confirm) return null;
     const signal = new AbortController().signal;
     if (deps.jev) {
       // Jev bills the state and each question's own words once per question, no output.

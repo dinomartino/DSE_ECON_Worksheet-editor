@@ -8,6 +8,7 @@ import { checkDiagramOps, diagramChangeOf, parseDiagramOps, type DiagramChange }
 import { checkTableOps, parseTableOps, tableChangeOf, type TableChange } from '@/rewrite/tables';
 import type { RewriteMode, RewriteQuestion } from '@/rewrite/types';
 import { buildDraftRequest, buildModifyRequest, parseObject, summaryOf, type DraftSetting } from './prompt';
+import { scoped } from './scope';
 import type { ChatAsk, ChatDeps, ChatQuestion, ChatResult, DraftProposal, ModifyProposal } from './types';
 
 /**
@@ -103,7 +104,10 @@ export async function modifyOnce(q: RewriteQuestion, ask: ChatAsk, deps: ChatDep
       termFixes: base.termFixes,
       ...(previous?.quick ? { quick: previous.quick } : {}),
     };
-    return { kind: 'proposal', proposal };
+    // Cut to the parts the teacher picked on the chips (k-0964 B); all of it outside them = nothing changed.
+    const cut = scoped(proposal, ask.scope);
+    if (!cut) return { kind: 'unchanged', summary, outside: true };
+    return { kind: 'proposal', proposal: cut };
   }
   return { kind: 'failed' };
 }

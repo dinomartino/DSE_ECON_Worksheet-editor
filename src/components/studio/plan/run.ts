@@ -13,6 +13,7 @@ import { planWords, targetWords } from './words';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { TurnRead } from '@/questionStudio/understand';
+import type { ChatScope } from '@/questionChat';
 
 const isQuestion = (t: Target): t is Extract<Target, { kind: 'question' }> => t.kind === 'question';
 const isDraft = (t: Target): t is Extract<Target, { kind: 'draft' }> => t.kind === 'draft';
@@ -103,7 +104,7 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
         closeTargets();
         return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: plan.how, parts: plan.parts }, text, quiet);
       }
-      changeQuestion(t.questionId, plan.how, text);
+      changeQuestion(t.questionId, plan.how, text, plan.parts.length ? { parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) } : undefined);
       return;
     }
     case 'rewrite': {
@@ -152,7 +153,7 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
 }
 
 /** One paper question changed in the question chat: Draft when it has no words, else Modify. */
-function changeQuestion(questionId: string, how: ChangeHow, text: string): void {
+function changeQuestion(questionId: string, how: ChangeHow, text: string, scope?: ChatScope): void {
   const question = chatQuestionNow(questionId);
   if (!question) return;
   if (useQuestionChat.getState().session?.questionId !== questionId) {
@@ -164,7 +165,8 @@ function changeQuestion(questionId: string, how: ChangeHow, text: string): void 
   if (how === 'reword' && question.rewrite) return chat.reword();
   if (how === 'focus' && question.rewrite) chat.setQuick('focus');
   chat.setText(text.trim());
-  chat.send();
+  // Only the parts the words or the chips name (k-0964 B): Modify's reply is cut to them.
+  chat.send(undefined, scope && question.rewrite ? { scope } : undefined);
 }
 
 /** "One more like Q3": Q3 as a reference, as ＋ Reference → This paper adds it (the run takes it out of the box again at Go). */

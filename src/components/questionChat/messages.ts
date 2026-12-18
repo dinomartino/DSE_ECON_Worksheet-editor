@@ -119,6 +119,16 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
   stopped: { en: 'Stopped. Nothing was changed.', zh: '已停止，沒有更改任何內容。' },
   failed: { en: 'The AI’s reply could not be used. Try again.', zh: '未能使用 AI 的回覆，請再試一次。' },
   unchanged: { en: 'Nothing to change.', zh: '沒有需要修改的地方。' },
+  /** k-0964 B: what the AI changed outside the parts picked on the chips, left as it was. */
+  outsideKept: { en: (what: string) => `Left as it was, outside what you picked: ${what}.`, zh: (what: string) => `不在你揀的部分，保持原樣：${what}。` },
+  outsideAll: { en: 'Everything it changed was outside what you picked, so nothing changes. Try again, or pick other parts.', zh: '它改的都不在你揀的部分，所以沒有改動。請再試，或揀其他部分。' },
+  outsideTable: { en: 'a table’s rows or columns', zh: '表格的行或列' },
+  outsideFigure: { en: 'a figure’s shape', zh: '圖表的形狀' },
+  outsideSep: { en: ', ', zh: '、' },
+  /** I (k-0964): a proposal still waiting when the teacher types again. */
+  pendingLine: { en: (where: string) => `A change to ${where} is waiting above. Accept it, or send to ask for another.`, zh: (where: string) => `上面有${where}的修改等你決定。可以接受，或傳送訊息要另一個版本。` },
+  pendingAccept: { en: 'Accept', zh: '接受' },
+  pendingShow: { en: 'Show it', zh: '查看' },
 
   proposalDraft: { en: 'Proposed question', zh: '建議的題目' },
   proposalModify: { en: 'Proposed changes', zh: '建議的修改' },

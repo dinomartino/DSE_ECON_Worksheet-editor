@@ -43,6 +43,9 @@ export const PLAN_MESSAGES = defineMessages({
   // The parts a change touches, as words.
   partStem: { en: 'stem', zh: '題幹' },
   partOptions: { en: 'options', zh: '選項' },
+  /** Some options by letter ("options A, D", k-0964). */
+  partOptionsSome: { en: (letters: string) => (letters.length === 1 ? `option ${letters}` : `options ${letters}`), zh: (letters: string) => `選項 ${letters}` },
+  letterSep: { en: ', ', zh: '、' },
   partStatements: { en: 'statements', zh: '陳述' },
   partAnswer: { en: 'answer', zh: '答案' },
   partExplanation: { en: 'explanation', zh: '解釋' },
@@ -90,4 +93,18 @@ export const PLAN_MESSAGES = defineMessages({
   lineReadJev: { en: (credits: string) => `I’ll read this first · under ${credits}, more if it needs a closer read`, zh: (credits: string) => `我會先讀你的訊息 · 少於 ${credits} 點，需要細讀時會多一點` },
   lineNotRight: { en: 'Not right?', zh: '不對？' },
   lineNotRightTitle: { en: 'See the other readings before you send', zh: '傳送前看看其他理解' },
+  /** D (k-0964): sure of the question, not of the part; Send shows the card, nothing is read. */
+  lineConfirm: { en: (what: string) => `→ ${what}? Send shows it to check first · nothing spent`, zh: (what: string) => `→ ${what}？傳送後先給你確認 · 不用點數` },
+
+  // The target chips under the box (k-0964 B).
+  chipsLabel: { en: 'What this message touches', zh: '這個訊息會改的部分' },
+  chipStem: { en: 'Stem', zh: '題幹' },
+  chipOptions: { en: 'Options', zh: '選項' },
+  chipKey: { en: 'Key', zh: '答案' },
+  chipExplanation: { en: 'Explanation', zh: '解釋' },
+  chipWhole: { en: 'Whole', zh: '整題' },
+  chipNew: { en: '+ New', zh: '＋新題' },
+  chipAsk: { en: '? Ask', zh: '？問' },
+  chipOptionTitle: { en: (letter: string) => `Option ${letter}`, zh: (letter: string) => `選項 ${letter}` },
+  chipsTapped: { en: 'Your pick: Send runs it as shown', zh: '你揀的：傳送就照這樣做' },
 });

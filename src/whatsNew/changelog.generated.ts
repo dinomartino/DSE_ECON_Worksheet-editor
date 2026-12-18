@@ -21,6 +21,18 @@ a version heading is edited afterwards.
   click one.
   <!-- zh: **「選一條題目作參考」的歷屆試題卡片會顯示答案。** 題庫內每張 MC 卡片的右上角現在有一個小小的「答案 D」，選用前就能看到正確答案。題庫未有答案的題目不會顯示。「我的題目」和「這份試卷」的題目，按一下後本來已會顯示答案。 -->
 
+- **✦ Write shows which part of the question a message will change, and you can tap to change it.** While you
+  work on one MC question or draft, chips under the box show what your message touches: Stem, Options (A B C D),
+  Key, Explanation, Whole, or + New and ? Ask. They light up as you type ("change option A and option D" lights
+  A and D); tap them to correct it, and Send does exactly what is lit, without reading your message first. When
+  you pick parts, a change to a question in the paper keeps everything else as it was, and the card names
+  anything the AI changed outside your pick and left alone. The Now line says which question your messages
+  change ("Working on Q16. Messages change Q16 unless you say "new"."); a topic alone no longer writes a new
+  question while one is open. "The explanation of option D" asks you which you mean on a card first (nothing is
+  spent), dictated letters such as "option dot" are read as option D, and a change still waiting above says so
+  beside the box with an Accept button.
+  <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
+
 ### Fixed
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify

@@ -65,6 +65,8 @@ export interface NumPlan {
   how: How;
   /** `change` / `rewrite`: what it touches, [] when unclear. */
   parts: TurnPart[];
+  /** `change` / `rewrite`: the options the words name, 0 = A (k-0964). */
+  options?: number[];
 }
 
 export interface NumContext {
@@ -90,6 +92,8 @@ export interface Reading {
   others: NumPlan[];
   /** The rules alone are sure: show it under the box; Send runs it. */
   sure: boolean;
+  /** Sure of the question and the action, not of the part (k-0964 D): a plan card, nothing read. */
+  confirm?: boolean;
   by: ReadBy;
 }
 
@@ -118,12 +122,65 @@ const NEW_PART = /\bnew\s+(numbers?|options?|choices?|distractors?|values?|figur
  */
 const ANOTHER_PART = /\b(another|one more|a different|different|an extra|extra)\s+(?:[a-z'-]+\s+){0,3}?(options?|choices?|distractors?|wrong answers?|answers?|keys?|explanations?|stems?|statements?|numbers?|values?|examples?|scenarios?|contexts?|wording)\b|(另一個|另外一個|多一個|再加一個)(錯誤)?(選項|干擾項|答案|解釋|例子|情境)/i;
 /**
+ * Dictated option letters (k-0964 F, the 18 Dec export: "option dot" for option D): "option
+ * dot / dee", "option bee", "option cee" read as the letter. Only after "option" or "choice".
+ */
+const DICTATED: Array<[RegExp, string]> = [
+  [/\b(options?|choices?)\s+(?:dot|dee|d\.)(?![a-z])/gi, '$1 D'],
+  [/\b(options?|choices?)\s+bee\b/gi, '$1 B'],
+  [/\b(options?|choices?)\s+(?:cee|see)\b(?!\s+(?:the|it|if|how|why|what|that|below|above)\b)/gi, '$1 C'],
+];
+export const undictated = (text: string): string => DICTATED.reduce((t, [re, to]) => t.replace(re, to), text);
+
+/**
+ * The options the words name, 0 = A (k-0964 B): "option A", "options B and D", "swap option C
+ * and option D", "選項 A、D", "D 項", "(C)". Letters past D are not options on an HKDSE MC.
+ */
+export function optionLettersOf(text: string): number[] {
+  const out = new Set<number>();
+  const add = (letters: string) => {
+    for (const l of letters.match(/(?<![A-Za-z])[A-D](?![A-Za-z])/g) ?? []) out.add('ABCD'.indexOf(l));
+  };
+  const LIST = String.raw`\(?[A-D]\)?(?:\s*(?:,|and|&|or|\/|、|和|及|同|與)\s*(?:(?:options?|choices?|選項)\s*)?\(?[A-D]\)?)*`;
+  for (const m of text.matchAll(new RegExp(String.raw`\b(?:options?|choices?|distractors?)\s+(` + LIST + String.raw`)(?![A-Za-z])`, 'g'))) add(m[1]);
+  for (const m of text.matchAll(new RegExp(String.raw`選項\s*(` + LIST + ')', 'g'))) add(m[1]);
+  for (const m of text.matchAll(/(?<![A-Za-z])\(?([A-D])\)?\s*(?:選項|項|嗰項|那項)/g)) add(m[1]);
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * New questions said in so many words (k-0964 A): with one question in view, anything less is a
+ * change to it. "a new question", "another MC", "write two questions", "write 2 on tariffs",
+ * "two more", "再出一題", "新題".
+ */
+const EXPLICIT_NEW = new RegExp(
+  [
+    String.raw`\b(?:new|another|more|extra|other|similar|different|fresh)\s+(?:(?:easier|harder|simpler|\d{1,2}\s*-?\s*marks?)\s+)?(?:questions?|q|mcq?s?|lqs?|ones?|long questions?|structured questions?)\b`,
+    String.raw`\b(?:write|give me|generate|create|draft|make|set)\s+(?:me\s+)?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|some|several|more)\s+(?:(?:new|more|easier|harder|similar|\d{1,2}\s*-?\s*marks?)\s+)*(?:questions?|mcq?s?|lqs?|ones?|long questions?|structured questions?)\b`,
+    String.raw`\b(?:write|give me|generate|create)\s+(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b`,
+    String.raw`\b(?:one|two|three|four|five|\d{1,2})\s+more\b`,
+    '新題|新嘅題|新的題|再出|再擬|再寫|另一題|多[幾一兩三]?題',
+    String.raw`(?:出|擬|寫)\s*[0-9一二兩三四五六七八九十]+\s*(?:條|題|道)`,
+  ].join('|'),
+  'i',
+);
+
+/**
+ * A part named so it could be two (k-0964 D, the export's "rethink the explanation of the
+ * distracted option D"): an option's words or the explanation? Read as the option's words, asked
+ * first.
+ */
+const OPTION_EXPLANATION = /\bexpla[a-z]*\s+(?:of|for|about|in)\s+(?:the\s+)?(?:[a-z'-]+\s+){0,2}?(?:options?|choices?|distractors?)\b|\b(?:options?|choices?|distractors?)\s+\(?[A-D]?\)?'?s?\s*expla[a-z]*\b|選項\s*[A-D]?\s*(?:的|嘅)\s*解釋/i;
+
+/** Words in double quotes or 「」『』: the question's wording, not the teacher's instruction. */
+const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g;
+/** A quoted span that only names options ("option D", "選項 A"): kept in the reading. */
+const QUOTED_OPTION = /^\s*(?:(?:options?|choices?)\s+[A-D](?:\s*(?:,|and|&|or)\s*[A-D])*|選項\s*[A-D](?:\s*[、和及]\s*[A-D])*)\s*$/i;
+/**
  * The teacher's own reasoning to be checked ("check if my explanation is correct", the 18 Dec
  * export, k-0964): about their idea, not the question's explanation part.
  */
-/** Words in double quotes or 「」『』: the question's wording, not the teacher's instruction. */
-const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g;
-const OWN_REASONING =/\b(?:check|see|tell me|confirm|verify)\b[^.?!]{0,24}?\bmy\s+(?:own\s+)?(?:explanation|reasoning|answer|idea|thinking|understanding|logic)\b|\bmy\s+(?:own\s+)?(?:explanation|reasoning|idea|thinking|understanding|logic)\s+(?:is|was)\s+(?:correct|right|ok|okay|valid|sound)\b/gi;
+const OWN_REASONING = /\b(?:check|see|tell me|confirm|verify)\b[^.?!]{0,24}?\bmy\s+(?:own\s+)?(?:explanation|reasoning|answer|idea|thinking|understanding|logic)\b|\bmy\s+(?:own\s+)?(?:explanation|reasoning|idea|thinking|understanding|logic)\s+(?:is|was)\s+(?:correct|right|ok|okay|valid|sound)\b/gi;
 /** "Same style as Q3": modelled on it. */
 const LIKE_MORE = /\b(same (style|format|type|kind|idea) as|in the same (style|format) as|in the style of|modelled on|modeled on)\b|同.{0,4}一樣|跟.{0,4}(風格|格式)/i;
 /** A yes/no question about a question ("Is Q3 too hard for Form 5?"): answered, even with difficulty words. */
@@ -234,6 +291,11 @@ const PAST_PAPER = /\b(?:19|20)\d{2}\s*(?:HKDSE|DSE|CE|AL|PP|SP|Paper\s*[12]|卷
 const FILL = /\b(draft|fill|write|complete)\b|擬|寫|出/i;
 
 const uniq = (xs: readonly number[]) => [...new Set(xs)];
+const withoutLetters = (plan: NumPlan): NumPlan => {
+  const { options: letters, ...rest } = plan;
+  void letters;
+  return rest;
+};
 
 /** The most buttons a question back offers. */
 export const MAX_CHOICES = 6;
@@ -243,7 +305,10 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   // Simplified Chinese reads as Traditional (the rules hold Traditional words only).
   // Quoted words are what the question should say, not what to do ('option A to be "make them
   // into"', the 18 Dec export, k-0964: its "them" read as "all of them"): left out of the reading.
-  const text = toTraditional(textIn.normalize('NFKC')).replace(QUOTED, ' ').trim();
+  // A quoted option name is the teacher's pointer, not wording ('change "option dot" into…'): kept.
+  const text = undictated(toTraditional(textIn.normalize('NFKC')))
+    .replace(QUOTED, (q) => (QUOTED_OPTION.test(q.slice(1, -1)) ? q.slice(1, -1) : ' '))
+    .trim();
   // The parts are read without the teacher's own reasoning ("check if my explanation is correct").
   // A "wrong answer" is a distractor: an option, not the key.
   const partText = text.replace(OWN_REASONING, ' ').replace(/\bwrong answers?\b/gi, 'distractor');
@@ -255,6 +320,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const isMc = (n: number) => items.find((i) => i.no === n)?.kind === 'mc';
 
   const parts = PARTS.filter(([part, re]) => re.test(partText) || (part === 'options' && OPTION_LETTER.test(partText))).map(([part]) => part);
+  const letters = parts.includes('options') ? optionLettersOf(partText) : [];
   const harder = HARDER.test(text) || HARDER_MORE.test(text);
   const easier = EASIER.test(text) || EASIER_MORE.test(text);
   const asked = levelOf(text);
@@ -284,16 +350,18 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     targets: kind === 'new' ? [] : targets,
     how: kind === 'change' || kind === 'rewrite' ? how : 'change',
     parts: kind === 'change' || kind === 'rewrite' ? parts : [],
+    ...((kind === 'change' || kind === 'rewrite') && letters.length ? { options: letters } : {}),
     ...(kind === 'new' && count !== undefined ? { count } : {}),
     ...(kind === 'new' && qkind ? { qkind } : {}),
     ...(kind === 'new' && marks ? { marks } : {}),
     ...(kind === 'new' && asked ? { level: asked } : {}),
     ...extra,
   });
-  const reading = (best: NumPlan | undefined, others: NumPlan[], sure: boolean): Reading => ({
+  const reading = (best: NumPlan | undefined, others: NumPlan[], sure: boolean, confirm = false): Reading => ({
     ...(best ? { plan: best } : {}),
-    others: others.filter((o) => !best || o.kind !== best.kind || o.targets.join() !== best.targets.join() || o.like !== best.like),
+    others: others.filter((o) => !best || o.kind !== best.kind || o.targets.join() !== best.targets.join() || o.like !== best.like || o.parts.join() !== best.parts.join()),
     sure: Boolean(best) && sure,
+    ...(best && confirm ? { confirm: true } : {}),
     by: 'rules',
   });
 
@@ -395,6 +463,12 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     // Another of a question's parts on the question in view ("change option D into another wrong
     // answer distractor" with Q16 attached, k-0964): a change to it, never a new question.
     if (anotherPart && targets.length && !missing && !saysKind) return reading(plan(one ? 'change' : 'rewrite', targets), one ? [plan('answer', targets), plan('new', [], { like: targets[0] })] : [], sureTargets);
+    // Working on one question (k-0964 A): a change to it unless the words say new in so many
+    // words ("a new question", "write two MC", "再出一題"); with no edit verb, ask.
+    if (!EXPLICIT_NEW.test(text) && targets.length === 1 && !missing && !saysKind) {
+      if (edits) return reading(plan('change', targets), [plan('new', []), plan('answer', targets)], sureTargets);
+      return reading(undefined, [plan('change', targets), plan('new', []), plan('answer', targets)], false);
+    }
     // A change named on a question ("add a new option to Q3"): not new questions. The type the
     // words say only: on Paper 1 every new question is MC, which says nothing here (k-0964).
     if (edits && named === 'words' && targets.length && !count && !saysKind) return reading(plan(one ? 'change' : 'rewrite', targets), [plan('new', [])], false);
@@ -402,6 +476,17 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], said && !missing);
   }
   if (edits) {
+    // "The explanation of option D" (k-0964 D): its words or the explanation? The option's
+    // words first, the other parts one tap away; asked on a card, nothing read or spent.
+    if (sureTargets && one && parts.includes('options') && parts.includes('explanation') && OPTION_EXPLANATION.test(partText)) {
+      const rest = parts.filter((p) => p !== 'options' && p !== 'explanation');
+      return reading(
+        plan('change', targets, { parts: ['options', ...rest] }),
+        [withoutLetters(plan('change', targets, { parts: ['explanation', ...rest] })), plan('change', targets, { parts: ['options', 'explanation', ...rest] }), plan('answer', targets)],
+        false,
+        true,
+      );
+    }
     if (sureTargets) return reading(plan(one ? 'change' : 'rewrite', targets), one ? [plan('answer', targets), plan('new', [], { like: targets[0] })] : [], true);
     // An edit whose question can't be told: never new questions; ask which.
     return reading(undefined, [...candidates.map((n) => plan('change', [n])), ...(candidates.length > 1 && !missing ? [plan('rewrite', candidates)] : [])], false);

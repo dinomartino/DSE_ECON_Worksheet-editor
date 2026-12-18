@@ -28,6 +28,7 @@ import {
   readChatQuestion,
   readQuickQuestion,
   type ChatAsk,
+  type ChatScope,
   type ChatDeps,
   type ChatExchange,
   type ChatMode,
@@ -344,7 +345,7 @@ interface Store {
   removeRef(id: string): void;
   setText(text: string): void;
   /** Sends the composer's text (Change the focus's words, while it waits for them); `words`: a quick button's (Harder, Easier), the box left as it is. */
-  send(words?: string): void;
+  send(words?: string, opts?: { scope?: ChatScope }): void;
   /** Change the focus (k-0808): the box asks what to test instead; null leaves it. */
   setQuick(quick: 'focus' | null): void;
   /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
@@ -555,7 +556,7 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (brief) get().setBrief({ refs: brief.refs.filter((r) => r.id !== id) });
     },
 
-    send(words) {
+    send(words, opts) {
       const s = get().session;
       if (!s || busy()) return;
       if (words !== undefined) {
@@ -576,7 +577,8 @@ export const useQuestionChat = create<Store>((set, get) => {
       if (!text && !sendsEmpty(s, chatQuestionNow(s.questionId))) return;
       const history = historyOf(s.turns);
       set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text }] }, text: '' });
-      void ask({ message: text, history });
+      // The parts picked on the target chips (k-0964 B): the reply is cut to them.
+      void ask({ message: text, history, ...(opts?.scope ? { scope: opts.scope } : {}) });
     },
 
     setQuick(quick) {

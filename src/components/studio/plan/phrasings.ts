@@ -90,6 +90,8 @@ export interface PlanPhrasing {
   };
   /** The rules alone are sure (shown under the box before Send, no read). */
   sure?: true;
+  /** Sure but for which part (k-0964 D): a plan card on Send, nothing read. */
+  confirm?: true;
 }
 
 const D = [6, 7, 8];
@@ -188,7 +190,8 @@ export const PLAN_PHRASINGS: PlanPhrasing[] = [
   { id: 'k-03', text: BOTTLE_TURNS.optionsAD, page: 'bottleAdded', ctx: { focus: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
   { id: 'k-04', text: BOTTLE_TURNS.optionD, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
   { id: 'k-05', text: BOTTLE_TURNS.optionsAD16, page: 'bottleAdded', ctx: { paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
-  { id: 'k-06', text: BOTTLE_TURNS.rethinkDot, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
+  // "The explanation of option dot": the option's words or the explanation? Asked on a card (k-0964 D).
+  { id: 'k-06', text: BOTTLE_TURNS.rethinkDot, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, confirm: true },
   { id: 'k-07', text: BOTTLE_TURNS.rethinkD, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
   { id: 'k-08', text: BOTTLE_TURNS.swap, page: 'bottleAdded', ctx: { attached: [16], paper1: true }, want: { kind: 'change', targets: [16], part: 'options' }, sure: true },
   // The same on a Paper 2 (no Paper 1 MC pin): the words decide alike.

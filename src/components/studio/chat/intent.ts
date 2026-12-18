@@ -111,7 +111,8 @@ export const WITH_TABLE = /(the one|the question|the draft|one) with (a |the )?t
 export const WITH_DIAGRAM = /(the one|the question|the draft|one) with (a |the )?(diagram|graph|chart|figure|curve)|有圖(嗰|那|的)題|有圖表(嗰|那|的)題|圖(嗰|那)題/i;
 
 export const PARTS: Array<[TurnPart, RegExp]> = [
-  ['options', /\b(options?|choices?|distractors?)\b|選項|干擾|答案選擇/i],
+  // Dictated and misspelt too ("discrtor", the 18 Dec export, k-0964).
+  ['options', /\b(options?|choices?|distractors?)\b|\bdis[a-z]{2,6}t[eo]rs?\b|選項|干擾|答案選擇/i],
   ['diagram', /\b(diagram|graph|curve|chart|figure|axis|axes)\b|圖|曲線|座標|軸/i],
   ['table', /\btable\b|表格|表/i],
   ['statements', /\bstatements?\b|陳述|敍述|\(\d\)/i],

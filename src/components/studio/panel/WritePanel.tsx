@@ -44,11 +44,11 @@ import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { AttachedQuestion, AttachedQuestions } from './AttachedComposer';
 import { QuestionThread } from './QuestionThread';
 import { RewriteThread } from './RewriteThread';
-import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, setPlanKind, stopReading, usePlanFlow, waitingPlan } from './planFlow';
+import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, setPlanKind, stopReading, usePlanFlow, waitingPlan, workingOn } from './planFlow';
 import { emptyNow, PlanCard } from '../plan/PlanCard';
 import { usePlanLine } from '../plan/PlanLine';
 import { PLAN_MESSAGES } from '../plan/plan.messages';
-import { planWords } from '../plan/words';
+import { planWords, targetWords } from '../plan/words';
 import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
 
 /**
@@ -204,6 +204,8 @@ export function WritePanel() {
     return <>{items.sort((a, b) => a.stamp - b.stamp).map((item) => item.node)}</>;
   };
   const threads = question !== null || rewriteOn;
+  // The one question messages change now (k-0964 A), named on the Now line.
+  const on = workingOn(attached, mine);
   const now = nowOf(
     {
       ...(rewriteOn && rewriteState.phase !== 'idle'
@@ -223,6 +225,7 @@ export function WritePanel() {
       ...(waiting ? { plan: { reading: reading?.turnId === waiting.turnId, ...(waiting.plan.plan ? { sentence: planWords(waiting.plan.plan, planM, emptyNow) } : {}) } } : {}),
       drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length,
       used: mine.turns.length > 0,
+      ...(on ? { on: targetWords(on, planM) } : {}),
     },
     m,
   );
@@ -488,7 +491,8 @@ function NowLine({ now, onStop }: { now: Now; onStop: () => void }) {
   return (
     <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-line bg-surface-sunken/60 px-4 py-1 text-[12px] text-ink-muted" role="status" data-chat-now={now.tone}>
       <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-      <span className="min-w-0 flex-1 truncate" title={now.text}>
+      {/* Two lines before it cuts: "…unless you say "new"" must stay readable in a narrow sidebar (k-0964 A). */}
+      <span className="line-clamp-2 min-w-0 flex-1 leading-snug" title={now.text}>
         <span className="font-semibold text-ink">{m.nowLabel}:</span> {now.text}
       </span>
       {now.stop && (
