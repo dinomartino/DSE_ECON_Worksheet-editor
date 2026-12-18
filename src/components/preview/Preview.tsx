@@ -33,6 +33,7 @@ import {
 import { TableColumnResizer } from "./TableColumnResizer";
 import { TableGridControls } from "./TableGridControls";
 import { sheetStackMargin } from "./sheetStack";
+import { trimmedAnswerLines } from "./answerSpaceTrim";
 import { zonesOf, type ZoneName } from "@/model/bands";
 import { bandFieldPrintText, mirrorBilingualEdit } from "@/model/bandSegments";
 import { COVER_GRID, COVER_PANEL } from "@/model/cover";
@@ -7698,9 +7699,9 @@ export function Preview({
 
   /*
    * Trim a leaf question's answer space to what its sheet can hold — same
-   * measure-off-the-page rule and latch as the split above, but a question has
-   * nowhere to spill, so the count comes down. Measured against the question's *own*
-   * box: that is the atomic block the paginator packs.
+   * measure-off-the-page rule and latch as the split above, but only for a question drawn
+   * whole on one sheet: one the paginator split has its lines on the next sheet, and
+   * cutting it was k-0972's "always back to one answer line" (`answerSpaceTrim.ts`).
    */
   const trimming = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -7714,9 +7715,10 @@ export function Preview({
       const lines = question.parts.length === 0 ? question.answerSpace : undefined;
       if (lines === undefined || lines <= MIN_ANSWER_LINES) continue;
 
-      const node = root.querySelector<HTMLElement>(
+      const pieces = root.querySelectorAll<HTMLElement>(
         `#print-root [data-question-id="${CSS.escape(question.id)}"]`,
       );
+      const node = pieces[0];
       const column = node?.closest<HTMLElement>('.paper-region-body');
       if (!node || !column) continue;
 
@@ -7725,12 +7727,8 @@ export function Preview({
       const pad = parseFloat(getComputedStyle(column).paddingBottom || '0') || 0;
       const edge = column.getBoundingClientRect().bottom - pad;
       const past = (node.getBoundingClientRect().bottom - edge) / (scale || 1);
-      // The split's tolerance, for its reason: a sub-pixel wobble must not trim a
-      // question that exactly fills its page.
-      if (past <= 1) continue;
-
-      const keep = Math.max(MIN_ANSWER_LINES, lines - Math.ceil(past / LQ_LINE_ADVANCE_PX));
-      if (keep >= lines) continue;
+      const keep = trimmedAnswerLines({ lines, pieces: pieces.length, pastPx: past, advancePx: LQ_LINE_ADVANCE_PX, min: MIN_ANSWER_LINES });
+      if (keep === undefined) continue;
 
       const attempt = `${question.id}:${lines}`;
       if (trimming.current === attempt) return;

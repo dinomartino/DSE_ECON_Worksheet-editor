@@ -6,7 +6,7 @@ import { liveEnv, useTrialLog } from '@/questionStudio/live';
 import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
-import { chatQuestionNow, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
+import { chatQuestionNow, savedTurns, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { useRewrite, type PastRewrite } from '@/components/rewrite/rewriteStore';
@@ -69,7 +69,7 @@ export function keepQuestionThread(p: PastSession): void {
   const { key: _key, anchor, stamp: _stamp, ...rest } = p;
   void _key;
   void _stamp;
-  const thread: SavedThread = { kind: 'question', ...rest };
+  const thread: SavedThread = { kind: 'question', ...rest, turns: savedTurns(rest.turns) };
   const where = [...p.turns].reverse().find((t): t is Extract<typeof t, { who: 'ai' }> => t.who === 'ai' && t.question !== undefined)?.question?.where ?? chatQuestionNow(p.questionId)?.where ?? '';
   const accepted = p.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted');
   usePaperChat.getState().keepThread(chatId, anchor?.chatId === chatId ? anchor.after : undefined, thread, threadWords().threadQuestion(where, accepted));

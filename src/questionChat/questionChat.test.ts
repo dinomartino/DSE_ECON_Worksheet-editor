@@ -254,6 +254,37 @@ describe('Draft', () => {
   });
 });
 
+describe('Draft this question never overrides the teacher\'s answer lines (k-0972)', () => {
+  const REPLY = {
+    stem: { en: 'Mr Chan received a bonus of $100,000.', zh: '' },
+    statements: [],
+    options: [],
+    answer: 0,
+    explanation: { en: '', zh: '' },
+    parts: [{ stem: { en: 'Explain ONE advantage of holding cash.', zh: '' }, marks: 4, answer: { en: 'Liquidity.', zh: '' }, points: [{ text: { en: 'Liquidity', zh: '' }, marks: 4 }] }],
+    summary: { en: 'One part.', zh: '一個分題。' },
+  };
+  const redraft = async (q: StructuredQuestion) => {
+    const ws = paperOf(q);
+    const cq = readChatQuestion(ws, q.id, 'en')!;
+    const result = await draftOnce(cq, ask('cash or shares'), setting, deps([JSON.stringify(REPLY)]).deps, new AbortController().signal);
+    const out = applyDraft(ws, (result as { proposal: DraftProposal }).proposal, baselineOf(q), { answerSpace: true });
+    return out.worksheet.questions[0] as StructuredQuestion;
+  };
+
+  it('a question with no parts: the lines it carried go to its new first part, not the marks default', async () => {
+    const q: StructuredQuestion = { ...createStructuredQuestion(), parts: [], marks: 4, answerSpace: 11 };
+    expect((await redraft(q)).parts.map((p) => p.answerSpace)).toEqual([11]);
+  });
+
+  it('a part keeps its own count; only a part with none gets the default from its marks', async () => {
+    const counted: StructuredQuestion = { ...createStructuredQuestion(), parts: [{ ...createPart(), marks: 4, answerSpace: 3 }] };
+    expect((await redraft(counted)).parts.map((p) => p.answerSpace)).toEqual([3]);
+    const none: StructuredQuestion = { ...createStructuredQuestion(), parts: [{ ...createPart(), marks: 4 }] };
+    expect((await redraft(none)).parts.map((p) => p.answerSpace)).toEqual([8]);
+  });
+});
+
 describe('Modify', () => {
   it('changes texts as asked, the explanation too, and moves the MC key', async () => {
     const q = mc('Which will raise the demand for rice?', ['A rise in income.', 'A fall in price.', 'A rise in cost.', 'A subsidy.'], 'Rice is normal.');

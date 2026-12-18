@@ -41,6 +41,9 @@ import {
   referenceOfSource,
 } from '@/questionChat';
 import { readAiStatus } from '@/settings/aiSettings';
+import { answerWritesFit, readQuestionAnswer } from '@/answers/propose';
+import { applyAnswerWrites } from '@/answers/apply';
+import { answerOnce, asksForAnswer, refinesAnswer } from '@/questionChat/answer';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
@@ -121,8 +124,8 @@ export const MAX_REFS = 3;
 export interface ChatSession {
   questionId: string;
   worksheetId: string;
-  /** The row it was opened from. */
-  opened: ChatMode;
+  /** The row it was opened from (Write the answer is asked for in a chat, never opened as one). */
+  opened: Exclude<ChatMode, 'answer'>;
   turns: ChatTurn[];
   /** Draft this question's settings (u-cq0j). Absent = Modify (k-0808: in the same tab, with its quick actions). */
   brief?: PanelBrief;
@@ -168,6 +171,18 @@ export function pastOf(session: ChatSession, key: string): PastSession {
     return rest.outcome === 'open' || rest.outcome === 'stale' ? { ...rest, outcome: 'discarded' } : rest;
   });
   return { ...session, turns, key };
+}
+
+/**
+ * A closed chat's turns as the ✦ Write chat saves them (k-0971): Write the answer's card goes as
+ * its summary and what it proposed (no plan, no stale guards), a reply every build can show.
+ */
+export function savedTurns(turns: readonly ChatTurn[]): ChatTurn[] {
+  return turns.map((t) => {
+    if (t.who !== 'ai' || t.result?.kind !== 'proposal' || t.result.proposal.kind !== 'answer') return t;
+    const { answers, kept, keyCheck, summary } = t.result.proposal;
+    return { ...t, result: { kind: 'unchanged', summary, answered: { answers, kept, ...(keyCheck ? { keyCheck } : {}) } } };
+  });
 }
 
 /** What the store needs from the app: the AI client and the glossary, and real long questions to follow. Swapped in tests. */
@@ -275,6 +290,8 @@ export function proposalFits(turn: AiTurn): boolean {
     const live = worksheet.questions.find((q) => q.id === proposal.questionId);
     return live !== undefined && baselineOf(live) === (turn.baseline ?? '');
   }
+  // Write the answer (k-0971): every part it fills is still as empty as when it was written.
+  if (proposal.kind === 'answer') return answerWritesFit(worksheet, proposal.worksheetId, proposal.writes);
   return applyModify(worksheet, proposal).applied;
 }
 
@@ -289,6 +306,9 @@ export function pendingTurn(session: ChatSession): AiTurn | undefined {
 
 /** What the next message asks for: refine the waiting proposal, or edit what is there now. */
 export function nextMode(session: ChatSession, question: ChatQuestion | null): ChatMode {
+  // While a reply is being written, what it is (Write the answer, k-0971, is asked for, never opened).
+  const working = session.turns.find((t): t is AiTurn => t.who === 'ai' && t.status === 'working');
+  if (working?.mode === 'answer') return 'answer';
   const pending = proposalOf(pendingTurn(session));
   if (pending) return pending.kind;
   const accepted = session.turns.some((t) => t.who === 'ai' && t.outcome === 'accepted');
@@ -337,7 +357,7 @@ interface Store {
   paneOpens: number;
   /** Change the focus is waiting for what to test instead (k-0808): the box asks for it, Send runs it. */
   quick: 'focus' | null;
-  open(questionId: string, mode: ChatMode, brief?: PanelBrief): void;
+  open(questionId: string, mode: Exclude<ChatMode, 'answer'>, brief?: PanelBrief): void;
   /** Changes Draft's settings (u-cq0j); the next request takes them. */
   setBrief(patch: Partial<PanelBrief>): void;
   /** Adds a reference (none twice, at most `MAX_REFS`); false when it is full. */
@@ -350,6 +370,8 @@ interface Store {
   setQuick(quick: 'focus' | null): void;
   /** Reword (k-0808): sent at once, same meaning, numbers and answer. */
   reword(): void;
+  /** Write the answer (k-0971): sent at once, the answers the question lacks as one card. */
+  writeAnswer(): void;
   /** Sends that turn's message again (a failed or stopped reply; a stale proposal, or one the question moved on from: Re-run on the current question). */
   retry(turnId: string): void;
   stop(): void;
@@ -402,6 +424,30 @@ async function briefToSend(panel: PanelBrief, question: ChatQuestion, ws: Worksh
   return { brief, followed };
 }
 
+/** Every answer at once or none (k-0971): a part answered meanwhile makes the card stale, never half-written. */
+function acceptAnswer(ws: Worksheet, proposal: Extract<ChatProposal, { kind: 'answer' }>): { worksheet: Worksheet; applied: boolean } {
+  if (!answerWritesFit(ws, proposal.worksheetId, proposal.writes)) return { worksheet: ws, applied: false };
+  return { worksheet: applyAnswerWrites(ws, proposal.writes).worksheet, applied: true };
+}
+
+/**
+ * A long question's marking scheme is written in the style of real ones on its key point (the
+ * Past paper bank's HKEAA schemes and the teacher's own, k-0797's finder); none for an MC, an
+ * untagged question, or when the bank can't be read.
+ */
+async function answerExamples(question: Question, ws: Worksheet, signal: AbortSignal): Promise<LqExample[]> {
+  const keyPoint = question.type === 'structured' ? keyPointOf(question) : undefined;
+  if (!keyPoint || !env.examples) return [];
+  try {
+    const marks = questionMarks(question);
+    return await env.examples([keyPoint], marks > 0 ? marks : undefined, { signal, exclude: new Set([`mine:${ws.id}/${question.id}`]) });
+  } catch {
+    return [];
+  }
+}
+
+const wordsIn = (language: 'en' | 'zh') => resolveMessages(QUESTION_CHAT_MESSAGES, language === 'zh' ? 'zh-HK' : 'en');
+
 let controller: AbortController | null = null;
 let seq = 0;
 const nextId = () => `t${(seq += 1)}`;
@@ -445,9 +491,14 @@ export const useQuestionChat = create<Store>((set, get) => {
       return;
     }
     const pending = pendingTurn(s);
-    // A quick action edits what is there (k-0808); it is offered only while the next message would.
-    const mode = ask.quick ? 'modify' : nextMode(s, question);
     const previous = proposalOf(pending);
+    // A quick action edits what is there (k-0808); it is offered only while the next message would.
+    // Write the answer (k-0971): its button, a request for the answers the question lacks, or a
+    // follow-up to the answer card waiting; never over an answer the question has.
+    const lacks = (readQuestionAnswer(paper().worksheet, s.questionId, paper().mode)?.plan.targets.size ?? 0) > 0;
+    const answer = !ask.quick && lacks && (ask.answer === true || (previous?.kind === 'answer' ? refinesAnswer(ask.scope, ask.message, question.mc) : asksForAnswer(ask, question.mc)));
+    const next = nextMode(s, question);
+    const mode: ChatMode = ask.quick ? 'modify' : answer ? 'answer' : next === 'answer' ? 'modify' : next;
     const turn: AiTurn = { id: turnId, who: 'ai', mode, ask, status: 'working', baseline: baselineOf(live), question };
     set({ session: { ...s, turns: [...s.turns, turn] } });
     controller?.abort();
@@ -474,7 +525,18 @@ export const useQuestionChat = create<Store>((set, get) => {
       return { ...resolved.deps, client: notesClient(counted, search, tally.seen) };
     };
     try {
-      if (ask.quick) {
+      if (mode === 'answer') {
+        const ws = paper().worksheet;
+        const examples = await answerExamples(live, ws, own.signal);
+        if (examples.length) patchTurn(turnId, { followed: examples.map((e) => e.label) });
+        const both = (pick: (w: ReturnType<typeof words>) => string) => ({ en: pick(wordsIn('en')), zh: pick(wordsIn('zh')) });
+        result = await answerOnce(ws, s.questionId, paper().mode.language, ask, { ...resolved.deps, client: counted }, own.signal, {
+          examples,
+          ...(previous?.kind === 'answer' ? { previous } : {}),
+          summary: ({ mc, scheme }) => both((w) => (mc ? w.answerSummaryMc : scheme ? w.answerSummaryScheme : w.answerSummary)),
+          hasAnswer: both((w) => w.answerHasAll),
+        });
+      } else if (ask.quick) {
         // Rewrite question's engine on this one question, through the same grounded client.
         const quick = readQuickQuestion(paper().worksheet, s.questionId, words().questionN);
         result = quick ? await quickOnce(quick, ask.quick, ask, grounded(keyPointOf(live)), own.signal, previous?.kind === 'modify' ? previous : undefined) : { kind: 'failed' };
@@ -585,6 +647,14 @@ export const useQuestionChat = create<Store>((set, get) => {
       set({ quick });
     },
 
+    writeAnswer() {
+      const s = get().session;
+      if (!s || busy()) return;
+      const text = words().askAnswer;
+      set({ session: { ...s, turns: [...s.turns, { id: nextId(), who: 'teacher', text }] }, quick: null });
+      void ask({ message: '', history: historyOf(s.turns), answer: true });
+    },
+
     reword() {
       const s = get().session;
       if (!s || busy() || !quickReady(s, chatQuestionNow(s.questionId))) return;
@@ -621,9 +691,13 @@ export const useQuestionChat = create<Store>((set, get) => {
       const result =
         proposal.kind === 'draft'
           ? applyDraft(store.worksheet, proposal, turn.baseline ?? '', { answerSpace: draftSetting(store.worksheet).answerSpace })
-          : applyModify(store.worksheet, proposal);
+          : proposal.kind === 'answer'
+            ? acceptAnswer(store.worksheet, proposal)
+            : applyModify(store.worksheet, proposal);
       if (!result.applied) return patchTurn(turnId, { outcome: 'stale' });
       store.commit(() => result.worksheet);
+      // Answers print in the teacher version: show it, as Write answers does.
+      if (proposal.kind === 'answer' && store.mode.version !== 'teacher') store.setMode({ version: 'teacher' });
       const undo = undoOfLatest();
       patchTurn(turnId, { outcome: 'accepted', undo });
       const where = turn.question?.where ?? '';
@@ -666,7 +740,7 @@ export const useQuestionChat = create<Store>((set, get) => {
  * editor's ✦ Write tab. Draft comes with its settings filled in from the question (u-cq0j);
  * Modify with its quick actions (k-0808).
  */
-export function openQuestionChat(questionId: string, mode: ChatMode): void {
+export function openQuestionChat(questionId: string, mode: Exclude<ChatMode, 'answer'>): void {
   if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
   const question = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === questionId);
   if (!question) return;

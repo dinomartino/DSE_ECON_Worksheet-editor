@@ -21,6 +21,17 @@ a version heading is edited afterwards.
   only a Question-Answer Book got them. Change or remove them as any other answer lines. A Paper 1 still gets none.
   <!-- zh: **AI 擬寫的長題目會附上答題線。** ✦ Write 擬寫長題目（或「擬寫這條題目」寫出長題目）時，每個分題下面都會有點線答題空間，行數按分數而定（1 分 → 4 行，4 分 → 8 行，8 分 → 14 行），在任何工作紙上都會加上，與從歷屆試題庫複製的長題目一樣。以前只有試題答題簿才會加上。答題線可以像其他答題線一樣修改或刪除。Paper 1 仍然不會加上。 -->
 
+- **✦ Write can write the answer for a question that has none.** Ask in the ✦ Write tab ("write the answer for
+  Q3", "幫第3題寫答案"), or tap **✦ Write the answer** while a question with no answer is attached. For a long
+  question you get a model answer and marking points for each part that has none, with the points adding up to
+  the part's marks, in English and 中文 as the paper prints; a long question tagged with a key point follows how
+  real HKEAA marking schemes on that point are written. For an MC you get its explanation, and if the AI thinks a
+  different option is correct it tells you (your answer is never changed). The answer shows on a card first:
+  Accept puts it in the teacher version, where you can edit it, or tell the chat what to change. An answer you
+  already wrote is never replaced. Before, these requests went to Modify, which couldn't write an answer that
+  wasn't there.
+  <!-- zh: **✦ 擬題可為未有答案的題目撰寫答案。** 在「✦ 擬題」分頁輸入要求（例如「幫第3題寫答案」、「write the answer for Q3」），或在附上一條未有答案的題目時按「✦ 撰寫答案」。長題目會為每個未有答案的分題寫建議答案及評分要點，要點分數合共等於該分題的分數，並按試卷所用語言提供英文及中文；已標示課題重點的長題目會參考該重點的真實 HKEAA 評卷參考寫法。MC 會寫解說；如 AI 認為另一個選項才正確，會提醒你（答案不會自動更改）。答案會先以卡片顯示：按「接受」後放入教師版，你可在那裏修改，亦可先在對話中說明要改甚麼。你已寫的答案不會被取代。以往這類要求會交給「修改」，但「修改」無法寫出原本沒有的答案。 -->
+
 - **Past paper cards in "Pick a question to write like" show the answer.** Each MC card from the past paper bank
   now has a small "Answer D" in its top right corner, so you can see the correct answer before you pick it. A
   question with no answer in the bank shows none. Your own questions and this paper's already show it when you
@@ -51,6 +62,12 @@ a version heading is edited afterwards.
   The reply shows the layout before and after, part by part with its marks.
   <!-- zh: **AI 擬寫的長題目會跟你要求的格式：(a) 和 (b)，不再是一個空白的 (a) 下面有 (i) 和 (ii)。** 在 ✦ Write 要求仿照 HKDSE 2025 Q2(b) 這類歷屆試題分題，並寫明「第一個分題……第二個……」時，以前可能得出一個空白的 (a)，下面再分 (i) 和 (ii)；要求修改也改不到。現在你按次序描述的題目會成為分題 (a)、(b)……；只有你明確寫出 (i)、(ii) 時才會有小題。對草稿說「只要 (a) 和 (b)」或「不要 (i)(ii)」現在會改好，每個分題的文字、分數和評卷參考都保留。你也可以在對話中改動 AI 擬寫長題目的整體版面：刪除、對調、移動或重新排列分題，合併兩個分題，把分題併入同一題成為 (i) 和 (ii) 或再拆回來（即時完成，不用 AI），或拆分分題、加一個分題、改某分題的分數（由 AI 改寫文字和評卷參考配合）。回覆會逐個分題列出改動前後的版面和分數。 -->
 
+- **A long question's answer lines no longer snap back to one.** When a long question with no parts sat at the
+  foot of a page, so its answer lines carried on onto the next page, the editor cut its lines one by one until
+  only one was left, even just from opening the paper, and every line you added came straight back off. Now it
+  keeps the number you set. A question that lost its lines this way needs them set again once.
+  Draft this question also keeps the answer lines a question already had instead of replacing them.
+  <!-- zh: **長題目的答題線不會再自動變回一行。** 沒有分題的長題目如果位於頁底，令答題線要延續到下一頁，編輯器會把答題線逐行刪減至只剩一行，連打開試卷時也會這樣，而且每加一行都會即時被刪走。現在會保留你設定的行數。之前因此失去答題線的題目，需要再設定一次。「擬寫這條題目」也會保留題目原有的答題線，不會再改用預設行數。 -->
 - **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
   write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a
   paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,

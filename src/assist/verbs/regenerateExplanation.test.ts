@@ -74,8 +74,8 @@ describe('write.explanation', () => {
     expect(verb.available(ctx({ kind: 'questions', ids: ['Q1', 'Q2'] }))).toEqual({});
 
     load((q) => ({ ...q, explanation: undefined, options: q.options.map((o) => ({ ...o, rationale: undefined })) }));
-    // Write answers is paused for teachers, so the row points at Modify this question.
-    expect(verb.available(ctx(one()))).toEqual({ disabledReason: 'No explanation yet: use Modify this question to write one' });
+    // Write answers is paused for teachers, so the row points at the ✦ Write chat's Write the answer (k-0971).
+    expect(verb.available(ctx(one()))).toEqual({ disabledReason: 'No explanation yet: use Write the answer in the ✦ Write tab' });
     setPausedForTest([]);
     expect(verb.available(ctx(one()))).toEqual({ disabledReason: 'No explanation yet: use Write answers & mark scheme' });
 

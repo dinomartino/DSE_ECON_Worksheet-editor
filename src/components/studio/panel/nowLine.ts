@@ -16,7 +16,7 @@ export interface NowInput {
   /** Several questions in the chat (Rewrite): its phase, how many, and how many cards still wait. */
   rewrite?: { phase: 'ask' | 'running' | 'review' | 'error'; count: number; waiting: number };
   /** One question in the chat: where it is ("Question 3"), Draft or Modify, a reply writing, a proposal waiting. */
-  question?: { where: string; mode: 'draft' | 'modify'; working: boolean; waiting: boolean };
+  question?: { where: string; mode: 'draft' | 'modify' | 'answer'; working: boolean; waiting: boolean };
   /** The paper chat is writing new questions (`long`: an LQ). */
   writing?: { long: boolean };
   /** Drafts on the page not yet accepted or rejected. */
@@ -48,7 +48,7 @@ export function nowOf(input: NowInput, m: Messages<typeof WRITE_PANEL_MESSAGES>)
     return { tone: 'wait', text: m.whereRewriting(rewrite.count) };
   }
   if (question) {
-    const doing = (question.mode === 'draft' ? m.whereDrafting : m.whereModifying)(question.where);
+    const doing = (question.mode === 'draft' ? m.whereDrafting : question.mode === 'answer' ? m.whereAnswering : m.whereModifying)(question.where);
     if (question.working) return { tone: 'run', text: doing, stop: 'question' };
     if (question.waiting) return { tone: 'wait', text: m.nowProposal(question.where) };
     return { tone: 'idle', text: doing };
