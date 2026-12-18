@@ -13,7 +13,8 @@ import type { Side } from '@/model/textSlots';
 import { diffText } from '@/polish/diff';
 import type { ProposedAnswer } from '@/answers/propose';
 import type { BiText } from '@/model/types';
-import type { AnswerProposal, DraftProposal, ModifyProposal } from '@/questionChat';
+import type { AnswerProposal, ChatProposal, ModifyProposal } from '@/questionChat';
+import { LayoutLines } from '@/components/studio/chat/LayoutLines';
 import type { MarkChange } from '@/rewrite/marks';
 import type { RewriteChange, RewriteField, RewriteWarning } from '@/rewrite/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -98,6 +99,19 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
       <p className="text-[14px] leading-relaxed text-ink" data-outside-all>
         {m.outsideAll}
       </p>
+    ) : turn.result.layout ? (
+      // A layout card as a kept thread saved it (k-0970): read only.
+      <div className="flex flex-col gap-2" data-layout-kept-card>
+        <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary)}</p>
+        <section className="rounded-xl border border-line bg-surface p-3 sm:p-4">
+          <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{m.proposalLayout}</h3>
+            {turn.outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
+            {(turn.outcome === 'discarded' || turn.outcome === 'replaced') && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{turn.outcome === 'replaced' ? m.replaced : m.discarded}</span>}
+          </header>
+          <LayoutLines layout={turn.result.layout} words={layoutWords(m)} />
+        </section>
+      </div>
     ) : turn.result.answered ? (
       // Write the answer's card as a kept thread saved it (k-0971): read only.
       <div className="flex flex-col gap-2" data-answer-kept-card>
@@ -138,6 +152,8 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
   );
 }
 
+const layoutWords = (m: M) => ({ before: m.layoutNow, after: m.layoutAfter, item: m.layoutItem, whole: m.layoutWhole });
+
 function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retry?: () => void; m: M }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -151,7 +167,7 @@ function Line({ text, danger, retry, m }: { text: string; danger?: boolean; retr
   );
 }
 
-function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: DraftProposal | ModifyProposal | AnswerProposal; m: M; past: boolean }) {
+function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: ChatProposal; m: M; past: boolean }) {
   const side = sideOf(useUiLanguage());
   const store = useQuestionChat.getState();
   const pick = (t: { en: string; zh: string }) => (side === 'zh' ? t.zh || t.en : t.en || t.zh);
@@ -173,7 +189,7 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
         className={`rounded-xl border bg-surface p-3 sm:p-4 ${outcome === 'open' ? 'border-accent/40 shadow-sm' : 'border-line'} ${folded ? 'opacity-70' : ''}`}
       >
         <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : proposal.kind === 'answer' ? m.proposalAnswer : m.proposalModify}</h3>
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : proposal.kind === 'answer' ? m.proposalAnswer : proposal.kind === 'layout' ? m.proposalLayout : m.proposalModify}</h3>
           {outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
           {outcome === 'discarded' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.discarded}</span>}
           {outcome === 'replaced' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.replaced}</span>}
@@ -183,6 +199,20 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
             <DraftPreview draft={proposal.draft} sides={sides} m={m} />
           ) : proposal.kind === 'answer' ? (
             <AnswerPreview proposal={proposal} m={m} />
+          ) : proposal.kind === 'layout' ? (
+            <>
+              <LayoutLines layout={proposal} words={layoutWords(m)} />
+              {proposal.wrote?.length ? (
+                <div className="mt-2 text-[12.5px] leading-snug text-ink" data-layout-wrote>
+                  <p className="font-medium text-ink-muted">{m.layoutWrote}</p>
+                  {proposal.wrote.map((w) => (
+                    <p key={w.label} className="mt-0.5 pl-3">
+                      <span className="font-medium">{w.label}</span> {[w.text.en, w.text.zh].filter(Boolean).join(' / ')}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </>
           ) : (
             <ChangeList proposal={proposal} fields={turn.question?.rewrite?.fields ?? []} sides={turn.question?.rewrite?.sides ?? sides} m={m} />
           ))}
@@ -224,6 +254,11 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Dra
             {m.outsideKept(proposal.outside.map((o) => (o.label === '' && o.kind === 'cell' ? m.outsideTable : o.label === '' && o.kind === 'diagram' ? m.outsideFigure : fieldLabel(o, m))).join(m.outsideSep))}
           </p>
         )}
+        {!folded && proposal.kind === 'layout' && proposal.schemeOff?.length ? (
+          <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-[12px] leading-snug text-warn-ink" role="note" data-layout-scheme-off>
+            {m.layoutSchemeOff(proposal.schemeOff.join(m.outsideSep))}
+          </p>
+        ) : null}
         {changed && (
           <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] leading-snug text-warn-ink" role="note" data-proposal-changed>
             {m.stale}

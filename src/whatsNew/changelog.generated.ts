@@ -71,6 +71,18 @@ a version heading is edited afterwards.
   The reply shows the layout before and after, part by part with its marks.
   <!-- zh: **AI 擬寫的長題目會跟你要求的格式：(a) 和 (b)，不再是一個空白的 (a) 下面有 (i) 和 (ii)。** 在 ✦ Write 要求仿照 HKDSE 2025 Q2(b) 這類歷屆試題分題，並寫明「第一個分題……第二個……」時，以前可能得出一個空白的 (a)，下面再分 (i) 和 (ii)；要求修改也改不到。現在你按次序描述的題目會成為分題 (a)、(b)……；只有你明確寫出 (i)、(ii) 時才會有小題。對草稿說「只要 (a) 和 (b)」或「不要 (i)(ii)」現在會改好，每個分題的文字、分數和評卷參考都保留。你也可以在對話中改動 AI 擬寫長題目的整體版面：刪除、對調、移動或重新排列分題，合併兩個分題，把分題併入同一題成為 (i) 和 (ii) 或再拆回來（即時完成，不用 AI），或拆分分題、加一個分題、改某分題的分數（由 AI 改寫文字和評卷參考配合）。回覆會逐個分題列出改動前後的版面和分數。 -->
 
+- **Change the layout of a long question already on your paper from the ✦ Write chat.** Attach or name the
+  question and say what you want: "Q6: make it (a) and (b) only", "merge (b) and (c)", "move (c) before (b)",
+  "put (b) and (c) under one part as (i) and (ii)" or "remove (b)(ii)". A card shows the layout now and after
+  Accept, part by part with its marks, and nothing changes until you accept (one Undo). Each part keeps its words,
+  marks, marking scheme and answer lines, and your own number of answer lines is kept. This is done on your
+  computer, without the AI, so it costs no credits. "Split (a) into (i) and (ii)" asks the AI to write the new
+  parts' words. The card shows those words, and your marking points move to the new parts exactly as you wrote
+  them. New marks ("(a) 3 marks, (b) 5") still go to Modify, which changes the marking points' marks too. When a
+  change can't be made exactly, for example sub-parts sharing one "(6 marks)", the chat says why and changes
+  nothing.
+  <!-- zh: **可在 ✦ 擬題對話中修改試卷上長題目的版面。** 附上或指明題目，再說明要求：「第6題：只要 (a) 和 (b)」、「合併 (b) 和 (c)」、「把 (c) 移到 (b) 之前」、「把 (b) 和 (c) 併成 (i) 和 (ii)」或「刪除 (b)(ii)」。卡片會逐個分題列出現在和接受後的版面及分數，接受之前題目不會改動（可一次復原）。每個分題的文字、分數、評分準則和答題線都會一併移動，你設定的答題線數目亦會保留。這些改動在你的電腦上完成，不用 AI，不用點數。「把 (a) 拆成 (i) 和 (ii)」會由 AI 撰寫新分題的文字，卡片會顯示這些文字，你的評分點會原封不動地移到新分題。改分數（「(a) 3 分、(b) 5 分」）仍由「修改」處理，評分點的分數會一併更改。未能準確改動時（例如幾個小題共用一個「(6 分)」），對話會說明原因，題目不會改動。 -->
+
 - **A long question's answer lines no longer snap back to one.** When a long question with no parts sat at the
   foot of a page, so its answer lines carried on onto the next page, the editor cut its lines one by one until
   only one was left, even just from opening the paper, and every line you added came straight back off. Now it

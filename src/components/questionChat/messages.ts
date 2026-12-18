@@ -213,6 +213,54 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
     zh: (from: string, to: string) => `AI 認為答案現在是 ${to}，而非 ${from}。答案不會自動更改，請檢查。`,
   },
   warnAnswer: { en: (why: string) => `The answer or marking scheme may no longer fit${why ? `: ${why}` : '.'}`, zh: (why: string) => `答案或評分準則可能已不適用${why ? `：${why}` : '。'}` },
+  // k-0970: a long question's layout changed on the computer (no AI), before and after.
+  proposalLayout: { en: 'Proposed layout', zh: '建議的版面' },
+  layoutSummary: {
+    en: (where: string) => `${where}'s new layout. The words, marks, marking scheme and answer lines move with each part. Nothing changes until you accept.`,
+    zh: (where: string) => `${where}的新版面。各分題的文字、分數、評分準則和答題線會一併移動。接受之前，題目不會改動。`,
+  },
+  layoutSplitSummary: {
+    en: (where: string) => `${where}'s new layout. The AI wrote the new parts' words; the marking points and answer lines moved with them. Check the wording, then accept.`,
+    zh: (where: string) => `${where}的新版面。新分題的文字由 AI 撰寫，評分準則和答題線已隨之移動。請先檢查文字，再接受。`,
+  },
+  layoutWrote: { en: 'New wording:', zh: '新文字：' },
+  layoutSchemeOff: {
+    en: (places: string) => `The marking points under ${places} do not add up to its marks. Check them.`,
+    zh: (places: string) => `${places}的評分點總分與分數不符，請檢查。`,
+  },
+  layoutSame: { en: (where: string) => `${where} already has that layout. Nothing to change.`, zh: (where: string) => `${where}已經是這個版面，毋須改動。` },
+  layoutNow: { en: (total: number) => `Now (${total} marks):`, zh: (total: number) => `現在（共 ${total} 分）：` },
+  layoutAfter: { en: (total: number) => `After Accept (${total} marks):`, zh: (total: number) => `接受後（共 ${total} 分）：` },
+  layoutItem: { en: (label: string, marks: number) => `${label} ${marks} mark${marks === 1 ? '' : 's'}`, zh: (label: string, marks: number) => `${label} ${marks} 分` },
+  layoutWhole: { en: 'one task, no parts', zh: '一題，不分題' },
+  layoutCannotShared: {
+    en: 'That layout cannot be made exactly: the sub-parts share one marks label and have no marks of their own. Give each sub-part its marks first, then ask again.',
+    zh: '未能準確改成這個版面：這些小題共用一個分數，沒有各自的分數。請先為每個小題設定分數，再試一次。',
+  },
+  layoutCannotScheme: {
+    en: 'That layout cannot be made exactly: the marking schemes have levels, EC or more than one approach, so they cannot simply be joined. Change them by hand, or ask Modify.',
+    zh: '未能準確改成這個版面：評分準則有分級、表達分或多於一個答題方向，不能直接合併。請自行修改，或用「修改」。',
+  },
+  layoutCannotAnswer: {
+    en: 'That layout cannot be made exactly: an answer, marking scheme or answer graph is written for the whole group, and it would have no part to go with.',
+    zh: '未能準確改成這個版面：有答案、評分準則或答題坐標圖屬於整組小題，改動後沒有對應的分題。',
+  },
+  layoutCannotLeadIn: {
+    en: 'That layout cannot be made exactly: a part has a lead-in printed above it, which would end up inside another part’s words.',
+    zh: '未能準確改成這個版面：有分題上方印有引言，改動後引言會混入另一分題的文字。',
+  },
+  layoutCannotSize: {
+    en: 'That layout cannot be made: a long question has one to five parts, each with at most four sub-parts.',
+    zh: '未能改成這個版面：一條長題目有一至五個分題，每個分題最多四個小題。',
+  },
+  layoutCannotGroup: {
+    en: 'That layout cannot be made exactly: a part holding sub-parts cannot be merged or grouped again. Name its sub-parts instead, e.g. (b)(i).',
+    zh: '未能準確改成這個版面：有小題的分題不能合併或再組合。請改為指明小題，例如 (b)(i)。',
+  },
+  layoutCannotCross: {
+    en: 'That layout cannot be made as asked: the places named are in different lists (a part and another part’s sub-part). Name parts with parts, or sub-parts of one part.',
+    zh: '未能照所述改動版面：所指的位置不在同一層（分題與另一分題的小題）。請指明同一層的分題，或同一分題內的小題。',
+  },
   english: { en: 'EN', zh: 'EN' },
   chinese: { en: '中', zh: '中' },
 });
