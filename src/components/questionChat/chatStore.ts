@@ -10,7 +10,7 @@ import { draftSize } from '@/lqDraft/size';
 import type { MarksTarget } from '@/lqDraft/examples';
 import type { LqExample } from '@/lqDraft/types';
 import { questionMarks } from '@/model/marks';
-import type { Question, Worksheet } from '@/model/types';
+import type { OutputMode, Question, Worksheet } from '@/model/types';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { isLongRef, type BriefRef } from '@/components/studio/longReference';
 import { notesClient } from '@/settings/grounding';
@@ -41,9 +41,9 @@ import {
   referenceOfSource,
 } from '@/questionChat';
 import { readAiStatus } from '@/settings/aiSettings';
-import { answerWritesFit, readQuestionAnswer } from '@/answers/propose';
+import { answerWritesFit, readQuestionAnswer, type AnswerMode } from '@/answers/propose';
 import { applyAnswerWrites } from '@/answers/apply';
-import { answerOnce, asksForAnswer, refinesAnswer } from '@/questionChat/answer';
+import { answerOnce, asksAboutLongAnswer, asksForAnswer, refinesAnswer } from '@/questionChat/answer';
 import { useAppDialogs } from '@/store/appDialogs';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { QUESTION_CHAT_MESSAGES } from './messages';
@@ -180,8 +180,8 @@ export function pastOf(session: ChatSession, key: string): PastSession {
 export function savedTurns(turns: readonly ChatTurn[]): ChatTurn[] {
   return turns.map((t) => {
     if (t.who !== 'ai' || t.result?.kind !== 'proposal' || t.result.proposal.kind !== 'answer') return t;
-    const { answers, kept, keyCheck, summary } = t.result.proposal;
-    return { ...t, result: { kind: 'unchanged', summary, answered: { answers, kept, ...(keyCheck ? { keyCheck } : {}) } } };
+    const { answers, kept, keyCheck, summary, mode } = t.result.proposal;
+    return { ...t, result: { kind: 'unchanged', summary, answered: { answers, kept, mode, ...(keyCheck ? { keyCheck } : {}) } } };
   });
 }
 
@@ -302,6 +302,32 @@ export function pendingTurn(session: ChatSession): AiTurn | undefined {
     if (turn.who === 'ai' && turn.outcome === 'open' && proposalOf(turn)) return turn;
   }
   return undefined;
+}
+
+/** The answer card waiting's mode (a follow-up refines it the same way); `write` otherwise. */
+export function answerModeOf(turn: AiTurn | undefined): AnswerMode {
+  const proposal = proposalOf(turn);
+  return proposal?.kind === 'answer' ? proposal.mode : 'write';
+}
+
+/**
+ * Whether a message goes to the answer engine, and how (k-0971, u-ud5k): its button, or words
+ * asking for the answers the question lacks, write them; on a long question, words about its
+ * answer or marking scheme change them (the scheme's layout included), unless a part's scheme
+ * holds what the chat can't (levels, EC, figures: Modify then); a follow-up to the answer card
+ * waiting refines it. Never over an answer the question has without the teacher asking.
+ */
+export function answerRoute(ws: Worksheet, questionId: string, mode: Pick<OutputMode, 'language'>, ask: ChatAsk, mc: boolean, previous: ChatProposal | undefined): AnswerMode | null {
+  if (ask.quick) return null;
+  const read = readQuestionAnswer(ws, questionId, mode);
+  const lacks = (read?.plan.targets.size ?? 0) > 0;
+  if (ask.answer === true) return lacks ? 'write' : null;
+  if (previous?.kind === 'answer' && refinesAnswer(ask.scope, ask.message, mc)) return previous.mode === 'write' && !lacks ? null : previous.mode;
+  const writes = lacks && asksForAnswer(ask, mc);
+  if (mc) return writes ? 'write' : null;
+  if (!writes && !asksAboutLongAnswer(ask)) return null;
+  if (read && read.answered > 0 && read.locked.length === 0) return 'change';
+  return writes ? 'write' : null;
 }
 
 /** What the next message asks for: refine the waiting proposal, or edit what is there now. */
@@ -495,10 +521,9 @@ export const useQuestionChat = create<Store>((set, get) => {
     // A quick action edits what is there (k-0808); it is offered only while the next message would.
     // Write the answer (k-0971): its button, a request for the answers the question lacks, or a
     // follow-up to the answer card waiting; never over an answer the question has.
-    const lacks = (readQuestionAnswer(paper().worksheet, s.questionId, paper().mode)?.plan.targets.size ?? 0) > 0;
-    const answer = !ask.quick && lacks && (ask.answer === true || (previous?.kind === 'answer' ? refinesAnswer(ask.scope, ask.message, question.mc) : asksForAnswer(ask, question.mc)));
+    const answerMode = answerRoute(paper().worksheet, s.questionId, paper().mode, ask, question.mc, previous);
     const next = nextMode(s, question);
-    const mode: ChatMode = ask.quick ? 'modify' : answer ? 'answer' : next === 'answer' ? 'modify' : next;
+    const mode: ChatMode = ask.quick ? 'modify' : answerMode ? 'answer' : next === 'answer' ? 'modify' : next;
     const turn: AiTurn = { id: turnId, who: 'ai', mode, ask, status: 'working', baseline: baselineOf(live), question };
     set({ session: { ...s, turns: [...s.turns, turn] } });
     controller?.abort();
@@ -525,16 +550,19 @@ export const useQuestionChat = create<Store>((set, get) => {
       return { ...resolved.deps, client: notesClient(counted, search, tally.seen) };
     };
     try {
-      if (mode === 'answer') {
+      if (mode === 'answer' && answerMode) {
         const ws = paper().worksheet;
         const examples = await answerExamples(live, ws, own.signal);
         if (examples.length) patchTurn(turnId, { followed: examples.map((e) => e.label) });
         const both = (pick: (w: ReturnType<typeof words>) => string) => ({ en: pick(wordsIn('en')), zh: pick(wordsIn('zh')) });
         result = await answerOnce(ws, s.questionId, paper().mode.language, ask, { ...resolved.deps, client: counted }, own.signal, {
+          mode: answerMode,
           examples,
-          ...(previous?.kind === 'answer' ? { previous } : {}),
-          summary: ({ mc, scheme }) => both((w) => (mc ? w.answerSummaryMc : scheme ? w.answerSummaryScheme : w.answerSummary)),
+          ...(previous?.kind === 'answer' && previous.mode === answerMode ? { previous } : {}),
+          summary: ({ mc, scheme, change }) =>
+            both((w) => (change ? (scheme ? w.answerSummaryChangeScheme : w.answerSummaryChange) : mc ? w.answerSummaryMc : scheme ? w.answerSummaryScheme : w.answerSummary)),
           hasAnswer: both((w) => w.answerHasAll),
+          noChange: both((w) => w.answerNoChange),
         });
       } else if (ask.quick) {
         // Rewrite question's engine on this one question, through the same grounded client.

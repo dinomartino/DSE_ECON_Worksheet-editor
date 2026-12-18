@@ -1,5 +1,5 @@
 import type { AiClient, AiErrorInfo, ProviderPreset } from '@/ai/types';
-import type { ProposedAnswer } from '@/answers/propose';
+import type { AnswerMode, ProposedAnswer } from '@/answers/propose';
 import type { AnswerPlan, AnswerWrite } from '@/answers/types';
 import type { ItemDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
@@ -97,12 +97,16 @@ export interface ModifyProposal {
 
 /**
  * Write the answer (k-0971, u-sz5w): the answers the question lacks, each beside where it goes.
- * Accept writes only into what is still empty (`answers/apply.ts`), never over an answer.
+ * Accept writes only into what is still empty (`answers/apply.ts`), never over an answer. A
+ * change (u-ud5k, `mode: 'change'`): the parts the teacher asked to change, before and after;
+ * Accept replaces those, unless the part changed meanwhile.
  */
 export interface AnswerProposal {
   kind: 'answer';
   questionId: string;
   worksheetId: string;
+  /** `write`: what the question lacked; `change`: what the teacher asked to change. */
+  mode: AnswerMode;
   /** The plan the run read (a follow-up refines these same targets). */
   plan: AnswerPlan;
   answers: ProposedAnswer[];
@@ -128,7 +132,7 @@ export type ChatResult =
        * Write the answer's card as a kept thread saves it (k-0971): what it proposed, to show. A
        * build before it reads the summary alone (it knows no answer proposal).
        */
-      answered?: Pick<AnswerProposal, 'answers' | 'kept' | 'keyCheck'>;
+      answered?: Pick<AnswerProposal, 'answers' | 'kept' | 'keyCheck'> & { mode?: AnswerMode };
     }
   | { kind: 'failed'; error?: AiErrorInfo };
 

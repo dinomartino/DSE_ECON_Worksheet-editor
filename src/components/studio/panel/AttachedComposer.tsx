@@ -12,7 +12,7 @@ import { questionText } from '@/rewrite/prompt';
 import { questionAnswerJob } from '@/answers/propose';
 import { lookupCode } from '@/syllabus';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { chatQuestionNow, nextMode, openQuestionChat, pendingTurn, proposalFits, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from '@/components/questionChat/chatStore';
+import { answerModeOf, chatQuestionNow, nextMode, openQuestionChat, pendingTurn, proposalFits, quickReady, sendsEmpty, useQuestionChat, type ChatSession, type PanelBrief } from '@/components/questionChat/chatStore';
 import type { ChatQuestion } from '@/questionChat';
 import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { REWRITE_MESSAGES } from '@/components/rewrite/messages';
@@ -251,7 +251,7 @@ export function AttachedQuestion({ session, selectedId, onAddReference }: { sess
     ? quickVerbJob(armed, ids)
     : question
       ? mode === 'answer'
-        ? questionAnswerJob(worksheet, session.questionId, { language }, !question.mc)
+        ? questionAnswerJob(worksheet, session.questionId, { language }, !question.mc, answerModeOf(waitingTurn))
         : mode === 'modify' && question.rewrite
         ? changeJob
         : questionDraftJob(question.mc, question.paperSides.length, question.rewrite ? questionText(question.rewrite) : '')

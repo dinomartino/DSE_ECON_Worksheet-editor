@@ -7,6 +7,8 @@ import { createMcqQuestion, createParagraphBlock, createStructuredQuestion, crea
 import { bi } from '@/model/text';
 import type { McqQuestion, StructuredQuestion, Worksheet } from '@/model/types';
 import { withFlow } from '@/test/fixtures';
+import type { AnswerChatPayload } from './chatPrompt';
+import type { SchemeJson } from './chatScheme';
 import type { AnswersPayload } from './prompt';
 import type { ReplyItem } from './validate';
 
@@ -77,3 +79,45 @@ export function cannedItems(payload: AnswersPayload, tweak: (item: ReplyItem) =>
 
 export const cannedReply = (req: CompletionRequest, tweak?: (item: ReplyItem) => ReplyItem) =>
   JSON.stringify({ items: cannedItems(payloadOf(req), tweak) });
+
+/** A chat reply item (`chatPrompt.ts`): the scheme in the editor's layout, `change` and `keyCheck`. */
+export interface ChatReplyItem {
+  key: string;
+  change: boolean;
+  answerEn: string;
+  answerZh: string;
+  scheme: SchemeJson;
+  rationales: Array<{ option: string; en: string; zh: string }>;
+  keyCheck: string;
+}
+
+/**
+ * A valid answer-chat reply to every item: one group of 1-mark points that totals the marks, a
+ * rationale per letter, every item changed. `tweak` edits an item.
+ */
+export function cannedChatItems(payload: AnswerChatPayload, tweak: (item: ChatReplyItem) => ChatReplyItem = (i) => i): ChatReplyItem[] {
+  const zh = payload.languages.includes('zh');
+  return payload.questions.flatMap((q) =>
+    q.items.map((item) => {
+      const base = { key: item.key, change: true, answerEn: '', answerZh: '', scheme: { routes: [] }, rationales: [], keyCheck: '' };
+      if (item.type === 'choice') {
+        return tweak({ ...base, rationales: item.write.map((letter) => ({ option: letter, en: `Why ${letter}.`, zh: zh ? `${letter} 的原因。` : '' })) });
+      }
+      const writesAnswer = item.write.includes('answer');
+      const points = Array.from({ length: item.write.includes('scheme') ? item.marks ?? 0 : 0 }, (_, n) => ({
+        en: `Point ${n + 1}`, zh: zh ? `要點${n + 1}` : '', marks: 1, alternatives: [],
+      }));
+      return tweak({
+        ...base,
+        answerEn: writesAnswer ? `Answer ${item.label}` : '',
+        answerZh: writesAnswer && zh ? `答案${item.label}` : '',
+        scheme: points.length ? { routes: [{ groups: [{ heading: { en: '', zh: '' }, each: 0, take: 0, firstOnly: false, max: 0, points }] }] } : { routes: [] },
+      });
+    }),
+  );
+}
+
+export const chatPayloadOf = (req: CompletionRequest): AnswerChatPayload => JSON.parse(req.turns[0].content);
+
+export const cannedChatReply = (req: CompletionRequest, tweak?: (item: ChatReplyItem) => ChatReplyItem) =>
+  JSON.stringify({ items: cannedChatItems(chatPayloadOf(req), tweak) });

@@ -59,7 +59,12 @@ export interface ChoiceLeaf extends LeafBase {
 export type AnswerLeaf = WrittenLeaf | ChoiceLeaf;
 
 export type AnswerFill =
-  | { shape: 'written'; answer?: BiText; scheme?: MarkScheme }
+  /**
+   * `replace` (k-0971 follow-up, u-ud5k: the teacher asked the question chat to change an answer
+   * or its marking scheme): the given answer and scheme replace what is there; the old scheme's
+   * print style (`display`) stays. Without it only empty fields are written.
+   */
+  | { shape: 'written'; answer?: BiText; scheme?: MarkScheme; replace?: true }
   /**
    * Option id → rationale. `replace` (k-0801, Regenerate explanation): the given rationales and
    * `explanation` replace what is there; without it only empty fields are written.
@@ -71,13 +76,17 @@ export type AnswerVisitor = (leaf: AnswerLeaf) => AnswerFill | undefined;
 
 /**
  * A written fill onto its stored leaf. Only an empty answer or scheme is written, so
- * nothing a teacher wrote is ever replaced; `leaf` itself when nothing was.
+ * nothing a teacher wrote is ever replaced unless the teacher asked for the change (`replace`,
+ * accepted from a card that showed before and after); `leaf` itself when nothing was.
  */
 export function fillWritten<T extends { answer?: BiText; scheme?: MarkScheme }>(leaf: T, fill: AnswerFill | undefined): T {
   if (!fill || fill.shape !== 'written') return leaf;
   const changes: Partial<T> = {};
-  if (fill.answer && isBiTextEmpty(leaf.answer)) changes.answer = fill.answer;
-  if (fill.scheme && isSchemeEmpty(leaf.scheme)) changes.scheme = fill.scheme;
+  if (fill.answer && (fill.replace || isBiTextEmpty(leaf.answer))) changes.answer = fill.answer;
+  if (fill.scheme && (fill.replace || isSchemeEmpty(leaf.scheme))) {
+    const display = leaf.scheme?.display;
+    changes.scheme = display && !fill.scheme.display ? { ...fill.scheme, display } : fill.scheme;
+  }
   return patch(leaf, changes);
 }
 

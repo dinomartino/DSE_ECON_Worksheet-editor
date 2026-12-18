@@ -19,6 +19,16 @@ a version heading is edited afterwards.
   only a Question-Answer Book got them. Change or remove them as any other answer lines. A Paper 1 still gets none.
   <!-- zh: **AI 擬寫的長題目會附上答題線。** ✦ Write 擬寫長題目（或「擬寫這條題目」寫出長題目）時，每個分題下面都會有點線答題空間，行數按分數而定（1 分 → 4 行，4 分 → 8 行，8 分 → 14 行），在任何工作紙上都會加上，與從歷屆試題庫複製的長題目一樣。以前只有試題答題簿才會加上。答題線可以像其他答題線一樣修改或刪除。Paper 1 仍然不會加上。 -->
 
+- **✦ Write can lay out a marking scheme, not just reword it.** When ✦ Write writes a long question's answer, or
+  you ask it to change one ("Part (b): give several possible answers, max 2 marks each"), it can now build the
+  marking scheme the way the editor holds one: groups with a heading, "Any ONE of the following", "max: 2",
+  "2@", "Mark the FIRST … only", "/" for other wordings and OR for another approach. The model answer stays as
+  one student's answer in sentences, not a list of options. The marks are checked before you see them (each
+  group's max, each part's total). A change shows the part as it is now and after the change on one card;
+  Accept replaces only that part, and Undo puts it back. A part whose scheme has levels, EC or its own diagram
+  is left to Modify as before.
+  <!-- zh: **✦ Write 可以編排評分準則，不只是改字眼。** ✦ Write 為長題目撰寫答案，或你要求修改答案時（例如「(b) 要列出幾個可能的答案，每個最高 2 分」），現在可以按編輯器本身的格式編排評分準則：附標題的組別、「以下任何一項」、「最高：2」、「2@」、「只批閱首…項」、以「/」列出其他寫法，以及以「或」列出另一種答法。建議答案仍是一位考生以句子寫出的答案，不會變成選項清單。你看到之前，分數已經核對（每組的最高分及每個分題的總分）。修改會在同一張卡片上顯示該分題現時及修改後的內容；按「接受」只會取代該分題，按「復原」可還原。評分準則有等級、有效傳意或附圖的分題，仍交由「修改」處理。 -->
+
 - **✦ Write can write the answer for a question that has none.** Ask in the ✦ Write tab ("write the answer for
   Q3", "幫第3題寫答案"), or tap **✦ Write the answer** while a question with no answer is attached. For a long
   question you get a model answer and marking points for each part that has none, with the points adding up to
