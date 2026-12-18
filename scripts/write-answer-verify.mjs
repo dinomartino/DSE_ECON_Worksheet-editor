@@ -14,6 +14,9 @@ import { chromium } from 'playwright-core';
  *    teacher version; the button goes.
  * 3. "幫第2題寫答案" on an MC with no explanation: an explanation card, and the AI reading
  *    another key says so; Accept writes the explanation, the key unchanged.
+ * 4. (u-ud5k) A change to Q1 (b)'s answer and scheme: the card shows Before and After, the new
+ *    scheme in groups ("Any ONE of the following:", max: 2) adding up to the part; Accept replaces
+ *    (b) only; Undo puts it back.
  *
  * Nothing leaves the machine: Mentor's host is answered here with stand-in replies, every
  * provider host is blocked.
@@ -78,15 +81,35 @@ function paper() {
   };
 }
 
-/** The stand-in AI: Write the answer's reply for the LQ (round 1 or 2) or the MC. */
-const pts = (pairs) => pairs.map(([en, zh, marks]) => ({ en, zh, marks }));
+/** The stand-in AI: Write the answer's reply for the LQ (round 1 or 2), the MC, or a change to Q1 (b). */
+const pts = (pairs) => pairs.map(([en, zh, marks]) => ({ en, zh, marks, alternatives: [] }));
+const NONE = { en: '', zh: '' };
+const flat = (points) => ({ routes: [{ groups: [{ heading: NONE, each: 0, take: 0, firstOnly: false, max: 0, points }] }] });
+const anyOne = (heading, points) => ({ routes: [{ groups: [{ heading, each: 0, take: 1, firstOnly: false, max: 2, points }] }] });
 const LQ_REPLY = (round) => JSON.stringify({
   items: [
-    { key: 'a1', answerEn: `${round === 2 ? '[2] ' : ''}The ceiling is below the equilibrium rent.\nQuantity demanded rises and quantity supplied falls.\nQd > Qs: a shortage.`, answerZh: '租金上限低於均衡租金。\n需求量上升，供應量下降。\n需求量大於供應量，出現短缺。', points: pts([['Correct diagram: ceiling below equilibrium, Qs and Qd marked', '正確的圖：上限低於均衡，標示供應量及需求量', 2], ['Quantity demanded exceeds quantity supplied', '需求量大於供應量', 1], ['Hence a shortage', '因此出現短缺', 1]]), rationales: [], keyCheck: '' },
-    { key: 'a2', answerEn: 'Landlords earn less rent, so they spend less on repairs and the quality of flats falls.', answerZh: '業主收取的租金減少，減少維修開支，住宅單位質素下降。', points: pts([['Lower rent income for landlords', '業主租金收入減少', 1], ['Less maintenance, so quality falls', '減少維修，質素下降', 1]]), rationales: [], keyCheck: '' },
+    { key: 'a1', change: true, answerEn: `${round === 2 ? '[2] ' : ''}The ceiling is below the equilibrium rent.\nQuantity demanded rises and quantity supplied falls.\nQd > Qs: a shortage.`, answerZh: '租金上限低於均衡租金。\n需求量上升，供應量下降。\n需求量大於供應量，出現短缺。', scheme: flat(pts([['Correct diagram: ceiling below equilibrium, Qs and Qd marked', '正確的圖：上限低於均衡，標示供應量及需求量', 2], ['Quantity demanded exceeds quantity supplied', '需求量大於供應量', 1], ['Hence a shortage', '因此出現短缺', 1]])), rationales: [], keyCheck: '' },
+    { key: 'a2', change: true, answerEn: 'Landlords earn less rent, so they spend less on repairs and the quality of flats falls.', answerZh: '業主收取的租金減少，減少維修開支，住宅單位質素下降。', scheme: flat(pts([['Lower rent income for landlords', '業主租金收入減少', 1], ['Less maintenance, so quality falls', '減少維修，質素下降', 1]])), rationales: [], keyCheck: '' },
   ],
 });
-const MC_REPLY = JSON.stringify({ items: [{ key: 'a1', answerEn: '', answerZh: '', points: [], rationales: [{ option: 'A', en: 'Street lighting is non-rival and non-excludable, so B is the public good; bread, a bus ride and petrol are private goods.', zh: '街燈具非敵對性及非排他性，所以 B 是公共物品；麵包、巴士車程及汽油都是私人物品。' }], keyCheck: 'B' }] });
+const CHANGE_REPLY = JSON.stringify({
+  items: [
+    { key: 'a1', change: false, answerEn: '', answerZh: '', scheme: { routes: [] }, rationales: [], keyCheck: '' },
+    {
+      key: 'a2', change: true,
+      answerEn: 'Landlords earn less rent, so they spend less on repairs and maintenance; the quality of flats falls.',
+      answerZh: '業主收取的租金減少，因而減少維修保養開支，住宅單位質素下降。',
+      scheme: anyOne({ en: 'Possible effects:', zh: '可能的影響：' }, pts([
+        ['Less maintenance and repair, so quality falls', '減少維修保養，質素下降', 2],
+        ['Landlords convert flats to other uses, fewer flats of good quality', '業主把單位改作其他用途，優質單位減少', 2],
+        ['Tenants stay longer and landlords have no incentive to renovate', '租客居住較久，業主沒有誘因翻新', 2],
+      ])),
+      rationales: [], keyCheck: '',
+    },
+  ],
+});
+
+const MC_REPLY = JSON.stringify({ items: [{ key: 'a1', change: true, answerEn: '', answerZh: '', scheme: { routes: [] }, rationales: [{ option: 'A', en: 'Street lighting is non-rival and non-excludable, so B is the public good; bread, a bus ride and petrol are private goods.', zh: '街燈具非敵對性及非排他性，所以 B 是公共物品；麵包、巴士車程及汽油都是私人物品。' }], keyCheck: 'B' }] });
 
 const serving = (b) => fetch(b).then((r) => r.ok).catch(() => false);
 const servers = [];
@@ -123,8 +146,8 @@ const DEVICES = {
 };
 
 const WORDS = {
-  en: { lq: 'write the answer for Q1', mc: '幫第2題寫答案', proposal: 'Proposed answer', keyCheck: 'the AI reads B as correct' },
-  zh: { lq: 'write the answer for Q1', mc: '幫第2題寫答案', proposal: '建議的答案', keyCheck: 'AI 認為 B 才正確' },
+  en: { lq: 'write the answer for Q1', mc: '幫第2題寫答案', proposal: 'Proposed answer', keyCheck: 'the AI reads B as correct', change: 'change the answer for Q1: several possible effects in (b), max 2 marks each', proposalChange: 'Proposed change to the answer' },
+  zh: { lq: 'write the answer for Q1', mc: '幫第2題寫答案', proposal: '建議的答案', keyCheck: 'AI 認為 B 才正確', change: '改第1題的答案：(b)要列出幾個可能的答案，每個最高2分', proposalChange: '建議修改答案' },
 };
 
 async function open(device) {
@@ -163,9 +186,10 @@ async function open(device) {
       const answers = raw.includes('model answers and marking schemes');
       // The payload is a JSON string inside the body: its quotes come escaped.
       const choice = answers && raw.includes('\\"type\\":\\"choice\\"');
-      if (answers && !choice) relay.lqRounds += 1;
-      relay.generates.push({ feature: body.feature, modify: raw.includes('Task: question-modify.'), answers, choice });
-      const reply = choice ? MC_REPLY : answers ? LQ_REPLY(relay.lqRounds) : '{}';
+      const change = answers && raw.includes('\\"mode\\":\\"change\\"');
+      if (answers && !choice && !change) relay.lqRounds += 1;
+      relay.generates.push({ feature: body.feature, modify: raw.includes('Task: question-modify.'), answers, choice, change });
+      const reply = choice ? MC_REPLY : change ? CHANGE_REPLY : answers ? LQ_REPLY(relay.lqRounds) : '{}';
       const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 6200, candidatesTokenCount: 900 } };
       const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 6, balance: 8775, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
@@ -259,6 +283,43 @@ async function run(name) {
     doc = await stored(page);
     const mc = doc.questions[1];
     check(`${L} 3 Accept wrote the explanation; the key is still A`, plainOf(mc.explanation?.en).startsWith('Street lighting') && mc.answerIndex === 0, JSON.stringify([mc.explanation, mc.answerIndex]));
+
+    // 4. A change to Q1 (b): Before and After, the new groups, Accept replaces (b) only, Undo.
+    const before = doc.questions[0].parts.map((p) => JSON.stringify([p.answer, p.scheme]));
+    // Let Q2 go (its chip's ✕) and the "updated" notice, so the words go to the paper's chat.
+    for (const close of await page.locator('[data-notice-stack] button[aria-label]').all()) await close.click().catch(() => {});
+    await panel.locator('[data-chat-target] [data-draft-close]').click();
+    await page.waitForTimeout(800);
+    await send(w.change);
+    await page.locator('aside [data-question-chat="lq1"]').waitFor();
+    check(`${L} 4 "${w.change}" asked the answer engine to change, never Modify`, relay.generates.filter((g) => g.change).length === 1 && !relay.generates.some((g) => g.modify), JSON.stringify(relay.generates));
+    const changeText = (await card().innerText().catch(() => '')).toLowerCase();
+    check(`${L} 4 a change card: one part, before and after, the new group with Any ONE and max: 2, 2 marks in all`,
+      changeText.includes(w.proposalChange.toLowerCase()) &&
+        (await card().locator('[data-answer-item="ok"]').count()) === 1 &&
+        (await card().locator('[data-answer-before]').count()) === 1 &&
+        (await card().locator('[data-answer-before-after]').count()) === 1 &&
+        (await card().locator('[data-scheme-group="3"][data-scheme-take="1"][data-scheme-max="2"]').count()) === 1 &&
+        (await card().locator('[data-scheme-total="2"]').count()) === 2 &&
+        changeText.includes('any one of the following:') && changeText.includes('max: 2'),
+      changeText.slice(0, 600));
+    doc = await stored(page);
+    check(`${L} 4 nothing changed before Accept`, JSON.stringify(doc.questions[0].parts.map((p) => JSON.stringify([p.answer, p.scheme]))) === JSON.stringify(before));
+    await card().scrollIntoViewIfNeeded();
+    await shot('5-change-card');
+    await card().locator('[data-chat-accept]').click();
+    await page.waitForTimeout(2500);
+    doc = await stored(page);
+    const [qa, qb] = doc.questions[0].parts;
+    const group = qb.scheme?.routes?.[0]?.groups?.[0];
+    check(`${L} 4 Accept replaced (b) only: its prose answer and the any-ONE group`, JSON.stringify([qa.answer, qa.scheme]) === before[0] && plainOf(qb.answer?.en).includes('maintenance') && group?.take === 1 && group?.max === 2 && group?.points?.length === 3, JSON.stringify(qb.scheme));
+    const printed = await page.locator('#print-root').innerText();
+    check(`${L} 4 the teacher version prints the new scheme`, printed.includes('Any ONE of the following:') || printed.includes('以下任何一項：'), printed.slice(0, 300));
+    await shot('6-change-accepted');
+    await card().getByRole('button', { name: device.lang === 'zh' ? '復原' : 'Undo' }).click();
+    await page.waitForTimeout(2500);
+    doc = await stored(page);
+    check(`${L} 4 Undo put (b) back`, JSON.stringify(doc.questions[0].parts.map((p) => JSON.stringify([p.answer, p.scheme]))) === JSON.stringify(before));
 
     check(`${L} no page errors`, errors.length === 0, errors.join(' | '));
     check(`${L} nothing escaped to a real AI host`, relay.leaks.length === 0 && relay.other.length === 0, [...relay.leaks, ...relay.other].join(' '));

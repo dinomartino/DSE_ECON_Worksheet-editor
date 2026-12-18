@@ -8,7 +8,10 @@ import { SparkleIcon } from '@/components/ui/icons';
 import { sideOf, type Messages } from '@/i18n/catalogue';
 import { useUiLanguage } from '@/i18n/language';
 import type { BiDraft, ItemDraft } from '@/generate/types';
+import { groupPoints, isSchemeEmpty, routeGroups, schemeMax, schemeRoutes } from '@/model/markScheme';
+import type { MarkScheme } from '@/model/markSchemeTypes';
 import { plain } from '@/model/text';
+import { MARK_SCHEME_WORDING } from '@/render/markScheme';
 import type { Side } from '@/model/textSlots';
 import { diffText } from '@/polish/diff';
 import type { ProposedAnswer } from '@/answers/propose';
@@ -118,7 +121,7 @@ function AiReply({ turn, m, past }: { turn: AiTurn; m: M; past: boolean }) {
         <p className="text-[14px] leading-relaxed text-ink">{pick(turn.result.summary)}</p>
         <section className="rounded-xl border border-line bg-surface p-3 sm:p-4">
           <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{m.proposalAnswer}</h3>
+            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{turn.result.answered.mode === 'change' ? m.proposalAnswerChange : m.proposalAnswer}</h3>
             {turn.outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
             {(turn.outcome === 'discarded' || turn.outcome === 'replaced') && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{turn.outcome === 'replaced' ? m.replaced : m.discarded}</span>}
           </header>
@@ -189,7 +192,7 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Cha
         className={`rounded-xl border bg-surface p-3 sm:p-4 ${outcome === 'open' ? 'border-accent/40 shadow-sm' : 'border-line'} ${folded ? 'opacity-70' : ''}`}
       >
         <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : proposal.kind === 'answer' ? m.proposalAnswer : proposal.kind === 'layout' ? m.proposalLayout : m.proposalModify}</h3>
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-ink-subtle">{proposal.kind === 'draft' ? m.proposalDraft : proposal.kind === 'answer' ? (proposal.mode === 'change' ? m.proposalAnswerChange : m.proposalAnswer) : proposal.kind === 'layout' ? m.proposalLayout : m.proposalModify}</h3>
           {outcome === 'accepted' && <span className="rounded bg-ok-soft px-1.5 text-[11px] font-medium text-ok">{m.accepted}</span>}
           {outcome === 'discarded' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.discarded}</span>}
           {outcome === 'replaced' && <span className="rounded bg-surface-sunken px-1.5 text-[11px] font-medium text-ink-muted">{m.replaced}</span>}
@@ -247,7 +250,7 @@ function ProposalCard({ turn, proposal, m, past }: { turn: AiTurn; proposal: Cha
           </p>
         )}
         {!past && outcome === 'open' && !changed && proposal.kind === 'answer' && (
-          <p className="mt-2 text-[12px] leading-snug text-ink-subtle">{m.answerAfterAccept}</p>
+          <p className="mt-2 text-[12px] leading-snug text-ink-subtle">{proposal.mode === 'change' ? m.answerAfterAcceptChange : m.answerAfterAccept}</p>
         )}
         {!folded && proposal.kind === 'modify' && proposal.outside && proposal.outside.length > 0 && (
           <p className="mt-2 text-[12px] leading-snug text-ink-muted" role="note" data-proposal-outside>
@@ -337,10 +340,94 @@ function BiLines({ text, m }: { text: BiText; m: M }) {
   );
 }
 
+/** Which language the scheme's notation words print in: the paper's (English when it prints English). */
+const notationSide = (scheme: MarkScheme): Side =>
+  schemeRoutes(scheme).some((r) => routeGroups(r).some((g) => groupPoints(g).some((p) => plain(p.text.en).trim() !== ''))) ? 'en' : 'zh';
+
+/**
+ * A marking scheme as the paper prints it (u-ud5k): OR between routes, a group's heading
+ * (underlined), "Any N of the following:" / n@, "[Mark the FIRST N only.]", each point with its
+ * "/" alternatives and mark, "max: N"; then what it awards in all.
+ */
+function SchemeView({ scheme, m }: { scheme: MarkScheme; m: M }) {
+  const side = notationSide(scheme);
+  const words = (text: BiText) => plain(text[side]);
+  const routes = schemeRoutes(scheme);
+  return (
+    <div className="space-y-1" data-answer-scheme={routes.length}>
+      {routes.map((route, r) => (
+        <div key={route.id} className="space-y-1">
+          {r > 0 && <p className="text-[12px] font-bold text-ink" data-scheme-or>{words(MARK_SCHEME_WORDING.or)}</p>}
+          {routeGroups(route).map((group) => {
+            const points = groupPoints(group);
+            const take = group.take && group.take > 0 ? group.take : undefined;
+            const each = group.each && group.each > 0 ? group.each : undefined;
+            return (
+              <div key={group.id} className="space-y-0.5" data-scheme-group={points.length} data-scheme-take={take} data-scheme-max={group.max}>
+                {group.heading && plain(group.heading[side]).trim() && (
+                  <p className="text-[12.5px] font-medium text-ink underline">{words(group.heading)}</p>
+                )}
+                {(take !== undefined || each !== undefined) && (
+                  <p className="text-[12px] text-ink-muted">
+                    {words(take !== undefined ? MARK_SCHEME_WORDING.any(take) : MARK_SCHEME_WORDING.each)}
+                    {each !== undefined && <span className="ml-1 font-medium">{words(MARK_SCHEME_WORDING.at(each))}</span>}
+                  </p>
+                )}
+                {take !== undefined && group.firstOnly && <p className="text-[12px] italic text-ink-muted">{words(MARK_SCHEME_WORDING.firstOnly(take))}</p>}
+                <ul className="space-y-1" data-answer-points={points.length}>
+                  {points.map((point) => (
+                    <li key={point.id} className="flex gap-2">
+                      <div className="min-w-0 flex-1">
+                        <BiLines text={point.text} m={m} />
+                        {(point.alternatives ?? []).map((alt, i) => (
+                          <div key={i} className="flex gap-1 text-ink-muted" data-scheme-alternative>
+                            <span aria-hidden>/</span>
+                            <div className="min-w-0 flex-1">
+                              <BiLines text={alt} m={m} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {each === undefined && <span className="shrink-0 text-[12px] font-medium text-ink-muted">({point.marks ?? 0})</span>}
+                    </li>
+                  ))}
+                </ul>
+                {typeof group.max === 'number' && group.max > 0 && (
+                  <p className="text-right text-[12px] font-medium text-ink-muted">{words(MARK_SCHEME_WORDING.max(group.max))}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <p className="text-[11px] text-ink-subtle" data-scheme-total={schemeMax(scheme)}>
+        {m.answerSchemeTotal(schemeMax(scheme))}
+      </p>
+    </div>
+  );
+}
+
+/** A changed scheme's two sides (u-ud5k): what the part has, faint, then what the card proposes. */
+function SchemeBeforeAfter({ before, children, m }: { before?: React.ReactNode; children: React.ReactNode; m: M }) {
+  if (!before) return <>{children}</>;
+  return (
+    <div className="space-y-1.5">
+      <div className="rounded-md border border-dashed border-line px-2 py-1 opacity-75" data-answer-before>
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{m.before}</div>
+        {before}
+      </div>
+      <div className="rounded-md bg-accent-soft/40 px-2 py-1" data-answer-after>
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{m.after}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function AnswerItem({ answer, m }: { answer: ProposedAnswer; m: M }) {
   const fill = answer.fill;
   const label = [answer.label || m.answerWhole, answer.marks !== undefined ? m.marks(answer.marks) : ''].filter(Boolean).join(' · ');
-  const points = fill?.shape === 'written' ? (fill.scheme?.routes[0]?.groups ?? []).flatMap((g) => g.points) : [];
+  const before = answer.before;
   return (
     <li className="space-y-1.5 border-t border-line pt-2 text-[13px] leading-relaxed first:border-t-0 first:pt-0" data-answer-item={answer.status}>
       {/* An MC's one answer is the question's: no heading of its own. */}
@@ -354,21 +441,22 @@ function AnswerItem({ answer, m }: { answer: ProposedAnswer; m: M }) {
         <ul className="list-none space-y-1.5">
           {fill.answer && (
             <Row label={m.modelAnswer} m={m}>
-              <BiLines text={fill.answer} m={m} />
+              {before?.answer ? (
+                <div className="space-y-1" data-answer-before-after>
+                  {sidesOf(fill.answer).map((side) => (
+                    <BeforeAfter key={side} side={side} tag={null} before={plain(before.answer![side]).trim()} after={plain(fill.answer![side]).trim()} m={m} />
+                  ))}
+                </div>
+              ) : (
+                <BiLines text={fill.answer} m={m} />
+              )}
             </Row>
           )}
-          {points.length > 0 && (
+          {fill.scheme && !isSchemeEmpty(fill.scheme) && (
             <Row label={m.markingPoints} m={m}>
-              <ul className="space-y-1" data-answer-points={points.length}>
-                {points.map((point) => (
-                  <li key={point.id} className="flex gap-2">
-                    <div className="min-w-0 flex-1">
-                      <BiLines text={point.text} m={m} />
-                    </div>
-                    <span className="shrink-0 text-[12px] font-medium text-ink-muted">({point.marks ?? 0})</span>
-                  </li>
-                ))}
-              </ul>
+              <SchemeBeforeAfter before={before?.scheme && <SchemeView scheme={before.scheme} m={m} />} m={m}>
+                <SchemeView scheme={fill.scheme} m={m} />
+              </SchemeBeforeAfter>
             </Row>
           )}
         </ul>

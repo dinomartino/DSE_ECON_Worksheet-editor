@@ -44,6 +44,22 @@ export const QUESTION_CHAT_MESSAGES = defineMessages({
     en: 'This question already has its answers, so nothing was written. To change one, say what to change.',
     zh: '這條題目已有答案，所以沒有撰寫。如要修改，請說明要改甚麼。',
   },
+  // Changing an answer or its marking scheme (u-ud5k), before and after.
+  answerSummaryChange: { en: 'The answer, changed as you asked. Check it, then accept.', zh: '已按你的要求修改答案。請先檢查，再接受。' },
+  answerSummaryChangeScheme: {
+    en: 'The answer and marking scheme, changed as you asked. Each part’s scheme still adds up to its marks. Check them, then accept.',
+    zh: '已按你的要求修改答案及評分準則，各分題的評分準則合共仍等於該分題的分數。請先檢查，再接受。',
+  },
+  answerNoChange: {
+    en: 'Nothing in the answers needed changing for that, so nothing was changed. Say which part and what to change.',
+    zh: '按這個要求，答案毋須修改，所以沒有更改。請說明要改哪個分題及改甚麼。',
+  },
+  proposalAnswerChange: { en: 'Proposed change to the answer', zh: '建議修改答案' },
+  answerSchemeTotal: { en: (n: number) => `Awards ${n} ${n === 1 ? 'mark' : 'marks'} in all`, zh: (n: number) => `合共 ${n} 分` },
+  answerAfterAcceptChange: {
+    en: 'Accept replaces these in the teacher version; Undo puts them back. Or say what to change first.',
+    zh: '接受後會取代教師版中的這些內容，可按「復原」還原；亦可先說明要改甚麼。',
+  },
   proposalAnswer: { en: 'Proposed answer', zh: '建議的答案' },
   answerWhole: { en: 'The question', zh: '整條題目' },
   answerKept: { en: (parts: string) => `Already answered, left as it is: ${parts}.`, zh: (parts: string) => `已有答案，保持原樣：${parts}。` },

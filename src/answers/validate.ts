@@ -58,7 +58,7 @@ export function parseAnswersReply(text: string): ReplyItem[] | null {
 const SIDE_NAME: Record<Side, string> = { en: 'English', zh: '中文' };
 
 /** One text through the same finishing as translation: HK forms, punctuation, glossary. */
-function finish(en: string, zh: string, glossary: Glossary | null, notes: string[]): BiText {
+export function finishText(en: string, zh: string, glossary: Glossary | null, notes: string[]): BiText {
   const enRuns: RichText = en.trim() ? normalizeEn([{ text: en.trim() }]).runs : [];
   let zhRuns: RichText = zh.trim() ? normalizeZh(traditionalize([{ text: zh.trim() }]).runs).runs : [];
   if (glossary && zhRuns.length > 0 && enRuns.length > 0) {
@@ -73,17 +73,18 @@ function finish(en: string, zh: string, glossary: Glossary | null, notes: string
 }
 
 /** Keep only the sides the paper prints. */
-const onSides = (text: BiText, sides: readonly Side[]): BiText => ({
+export const onSides = (text: BiText, sides: readonly Side[]): BiText => ({
   en: sides.includes('en') ? text.en : [],
   zh: sides.includes('zh') ? text.zh : [],
 });
 const missing = (text: BiText, sides: readonly Side[]) => sides.filter((side) => text[side].length === 0);
+export const missingSides = missing;
 
 function schemeFrom(points: ReplyItem['points'], sides: readonly Side[], glossary: Glossary | null, notes: string[]): MarkScheme | null {
   const out: MarkPoint[] = [];
   for (const point of points) {
     if (!Number.isInteger(point.marks) || point.marks < 1) return null;
-    const text = onSides(finish(point.en, point.zh, glossary, notes), sides);
+    const text = onSides(finishText(point.en, point.zh, glossary, notes), sides);
     if (missing(text, sides).length > 0) return null;
     out.push({ id: newId(), text, marks: point.marks });
   }
@@ -102,7 +103,7 @@ export function evaluateAnswer(target: AnswerTarget, item: ReplyItem | undefined
   if (leaf.shape === 'written' && needs.shape === 'written') {
     let answer: BiText | undefined;
     if (needs.answer) {
-      const text = onSides(finish(item.answerEn, item.answerZh, glossary, notes), sides);
+      const text = onSides(finishText(item.answerEn, item.answerZh, glossary, notes), sides);
       const gaps = missing(text, sides);
       if (gaps.length === sides.length) return failed(target.key, ['The reply had no answer. Nothing inserted']);
       gaps.forEach((side) => notes.push(`No ${SIDE_NAME[side]} answer`));
@@ -127,7 +128,7 @@ export function evaluateAnswer(target: AnswerTarget, item: ReplyItem | undefined
     const rationales: Record<string, BiText> = {};
     for (const option of leaf.options.filter((o) => needs.options.includes(o.id))) {
       const hit = item.rationales.find((r) => r.option.trim().replace(/[.)）]$/, '').toUpperCase() === option.letter);
-      const text = hit && onSides(finish(hit.en, hit.zh, glossary, notes), sides);
+      const text = hit && onSides(finishText(hit.en, hit.zh, glossary, notes), sides);
       if (!text || missing(text, sides).length === sides.length) {
         notes.push(`No explanation for option ${option.letter}`);
         continue;
