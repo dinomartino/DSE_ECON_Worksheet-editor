@@ -39,6 +39,13 @@ a version heading is edited afterwards.
   paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,
   which never showed it, are marked too when the paper has no questions of that kind.
   <!-- zh: **未有題目的課題都會顯示「未有」，LQ 分頁亦然。** 在「選一條題目作參考」中，只有 MC 題的試卷，現在於 LQ 分頁會把每個課題標為「未有」（只有長題目的試卷在 MC 分頁亦然），與空白試卷一樣。以往從不顯示的「利息」和「擴張與結合」，在試卷未有該類題目時亦會標示。 -->
+- **✦ Write no longer mistakes words like "second" for a question number.** Asking for a new question such as
+  "Draft a new long question about wage payment methods, comparing time rate only with the second one, time rate
+  plus equity" now writes a new long question. Before, "the second one" was read as Q2, so it asked which
+  question you meant or wrote "a new LQ like Q2". A place counts as a question only with a question word ("the
+  second question", "第二題", "Q2"). A request for a new question is never turned into a change of the question
+  that is open, and uses it as a model only when you say so ("like this one").
+  <!-- zh: **✦ 擬題不會再把「second」等字誤當作題號。** 要求擬寫新題目，例如「Draft a new long question about wage payment methods, comparing time rate only with the second one, time rate plus equity」，現在會擬寫一條新的長題目。以前「the second one」會被當成第 2 題，於是問你指哪一題，或寫成「仿照第 2 題擬寫新 LQ」。只有連着題目字眼（「the second question」、「第二題」、「Q2」）才算題號。要求擬寫新題目時，不會變成修改正在開啟的題目，亦只會在你說明時（「like this one」）才仿照它。 -->
 - **✦ Write understands "change this option" better.** Asking to change part of the question you are working on
   no longer writes a new question or answers you instead: "change option D into another wrong answer", "modify
   the option D text", "rethink option D" and words in quotes (what an option should say) now change that

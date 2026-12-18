@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { presetFor } from '@/ai/providers';
 import type { AiClient, CompletionResult, DecideResult } from '@/ai/types';
-import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
+import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, PAPER, PLAN_PHRASINGS, WAGE_QUIZ, WAGE_TURNS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
 import jevRecorded from './phrasings.jev.json';
 import mainRecorded from './phrasings.main.json';
 import { reader, targetsIn } from './read';
-import { optionLettersOf, undictated } from './rules';
-import type { Plan, ReadResult } from './types';
+import { optionLettersOf, ordinalsOf, undictated } from './rules';
+import type { Plan, ReadContext, ReadResult } from './types';
 
 /**
  * k-0876 step 3 (u-cf9g): every message is read before anything is spent, in the page's one
@@ -268,5 +268,49 @@ describe('one question in view: messages change it unless they say "new" (k-0964
   it('a garbled "distractor" is still an option', () => {
     expect(read(BOTTLE_TURNS.optionD).plan).toMatchObject({ kind: 'change', parts: ['options'] });
     expect(read('change it to a better discrtor').plan).toMatchObject({ kind: 'change', parts: ['options'] });
+  });
+});
+
+describe('a request for a new question is never a question number (u-9cx5, u-n9ez: the 18 Dec 09:42 export)', () => {
+  const at = (id: string) => WAGE_QUIZ.find((i) => i.target.kind === 'question' && i.target.questionId === id)!.target;
+  const ctx = (text: string, open: string[] = [], lqPin = false): ReadContext => ({ text, items: WAGE_QUIZ, attached: open.map(at), focus: [], refs: 0, ...(lqPin ? { kind: 'lq' as const } : {}), paper: 'other', cursorLq: false });
+  /** A client that fails the test if anything is read: these must never need the AI. */
+  const noRead = { decide: async () => expect.fail('Jev was asked'), complete: async () => expect.fail('the main read was asked') } as unknown as AiClient;
+
+  it('the exact words: a new LQ, sure, no model, no "which question?", whatever is open, Auto or ⚙ LQ', async () => {
+    for (const [name, text] of Object.entries(WAGE_TURNS))
+      for (const open of [[], ['b2'], ['a2'], ['a1'], ['b3']])
+        for (const lqPin of [false, true]) {
+          const label = `${name} open ${open.join() || 'nothing'} ${lqPin ? 'LQ' : 'Auto'}`;
+          const r = reader.rules(ctx(text, open, lqPin));
+          expect(r.sure, label).toBe(true);
+          expect(r.plan, label).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
+          const read = await reader.read(ctx(text, open, lqPin), { client: noRead, preset, jev: true }, new AbortController().signal);
+          expect(read, label).toMatchObject({ route: 'plan', plan: { kind: 'new', qtype: 'lq' }, by: 'rules' });
+          expect(read.route === 'plan' && read.plan.kind === 'new' ? read.plan.like : 'x', label).toBeUndefined();
+        }
+  });
+
+  it('a bare ordinal is no question number; one with a question word is (second question, 第二題)', () => {
+    expect(ordinalsOf('comparing time rate only with the second one is paying time rate plus equity')).toEqual([{ n: 2, bare: true }]);
+    expect(ordinalsOf('the second question')).toEqual([{ n: 2, bare: false }]);
+    expect(ordinalsOf('first of all, the first time')).toEqual([]);
+    // With nothing in view to count among, "the second one" names nothing: the AI reads it.
+    const bare = reader.rules(contextOf('make the second one harder', PAPER));
+    expect(bare.sure).toBe(false);
+    expect(reader.rules(contextOf('make the second question harder', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
+    expect(reader.rules(contextOf('把第二題改難一點', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '2' } });
+    // Among drafts just written it still counts ("the second one is too wordy", row d-06).
+    expect(reader.rules(contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).others.concat(reader.rules(contextOf('the second one is too wordy', WITH_DRAFTS, { focus: [6, 7, 8] })).plan ?? []).some((p) => 'target' in p && p.target.number === '7')).toBe(true);
+  });
+
+  it('an explicit request for new questions wins: no number guess, no draft into the empty question in view, a model only when named', () => {
+    expect(reader.rules(contextOf('Draft a new long question about tariffs; Q2 already tests price ceilings', PAPER)).plan).toMatchObject({ kind: 'new' });
+    expect(reader.rules(contextOf('Draft a new long question about tariffs', PAPER, { attached: [5] })).plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
+    expect(reader.rules(contextOf('draft Q5 on tariffs', PAPER)).plan).toMatchObject({ kind: 'change', target: { number: '5' } });
+    expect(reader.rules(contextOf('出一條新嘅長題目，關於工資支付方法', PAPER, { attached: [2] })).plan).toMatchObject({ kind: 'new' });
+    expect(reader.rules(contextOf('出一條新嘅長題目，關於工資支付方法', PAPER, { attached: [2] })).plan).not.toHaveProperty('like');
+    expect(reader.rules(contextOf('write a new LQ like this one', PAPER, { attached: [2] })).plan).toMatchObject({ kind: 'new', like: { number: '2' } });
+    expect(reader.rules(contextOf('write two more like Q3', PAPER)).plan).toMatchObject({ kind: 'new', like: { number: '3' } });
   });
 });

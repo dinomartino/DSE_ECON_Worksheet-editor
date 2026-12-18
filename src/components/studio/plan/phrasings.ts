@@ -43,6 +43,27 @@ const FIFTEEN: ListedItem[] = Array.from({ length: 15 }, (_, i) => mc(i + 1, `Pa
 export const BOTTLE_DRAFT: ListedItem[] = [...FIFTEEN, draft(16, BOTTLES, { keyPoint: 'A.scarcity' })];
 export const BOTTLE_ADDED: ListedItem[] = [...FIFTEEN, mc(16, BOTTLES, { keyPoint: 'A.scarcity' })];
 
+/**
+ * The 18 Dec 09:42 export (u-9cx5, u-n9ez): a topic quiz whose numbering restarts by topic (Topic
+ * A Q1-Q2 MC, Topic B Q1-Q2 long questions, an empty long question). 1.0.0 and develop read "the
+ * second one" in these requests as Q2: "你想我做甚麼？" between the two Q2s, or "new LQ like Q2".
+ */
+const lq = (id: string, no: number, text: string, extra: Partial<ListedItem> = {}): ListedItem => ({ target: { kind: 'question', questionId: id, number: String(no) }, mc: false, empty: false, text, ...extra });
+export const WAGE_QUIZ: ListedItem[] = [
+  { ...mc(1, 'Topic A: which of the following is a free good?'), target: { kind: 'question', questionId: 'a1', number: '1' } },
+  { ...mc(2, 'Topic A: the opportunity cost of studying is…'), target: { kind: 'question', questionId: 'a2', number: '2' } },
+  lq('b1', 1, 'Topic B: Mary works in a bakery and is paid by piece rate…'),
+  lq('b2', 2, 'Topic B: Firm X pays its workers a time rate…'),
+  lq('b3', 3, '', { empty: true }),
+];
+/** The two requests, verbatim (chat 02, then chat 01 with its typo). */
+export const WAGE_TURNS = {
+  chat02:
+    'Draft a new long question about wage payment method, comparing between time weight only with the second one is paying time weight plus equity. Which past people should never have never been tasked this before? But we can still test about what does this advantage with add to the employer. Yeah, which is we can spread risk to them. Like the explanation is actually just like a profit sharing scheme.',
+  chat01:
+    'Draft a new LQ new question from scacrhlong question about wage payment method, comparing between time weight only with the second one is paying time weight plus equity. Which past people should never have never been tasked this before? But we can still test about what does this advantage with add to the employer. Yeah, which is we can spread risk to them. Like the explanation is actually just like a profit sharing scheme.',
+} as const;
+
 /** The export's words, verbatim (k-0964). */
 export const BOTTLE_TURNS = {
   recycle:
