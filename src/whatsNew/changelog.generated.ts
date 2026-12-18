@@ -40,6 +40,12 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Fixed
+- **A long question's answer lines no longer snap back to one.** When a long question with no parts sat at the
+  foot of a page, so its answer lines carried on onto the next page, the editor cut its lines one by one until
+  only one was left, even just from opening the paper, and every line you added came straight back off. Now it
+  keeps the number you set. A question that lost its lines this way needs them set again once.
+  Draft this question also keeps the answer lines a question already had instead of replacing them.
+  <!-- zh: **長題目的答題線不會再自動變回一行。** 沒有分題的長題目如果位於頁底，令答題線要延續到下一頁，編輯器會把答題線逐行刪減至只剩一行，連打開試卷時也會這樣，而且每加一行都會即時被刪走。現在會保留你設定的行數。之前因此失去答題線的題目，需要再設定一次。「擬寫這條題目」也會保留題目原有的答題線，不會再改用預設行數。 -->
 - **"Not yet" shows on every topic the paper has no questions for, on the LQ tab too.** In "Pick a question to
   write like", a paper with only MC questions now marks every one of its topics "Not yet" on the LQ tab (and a
   paper with only long questions on the MC tab), as an empty paper already did. Interest and Types of Expansion,
