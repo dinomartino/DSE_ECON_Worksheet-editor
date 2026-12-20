@@ -4,6 +4,7 @@ import { DEFAULT_CELL_PADDING } from '@/model/table';
 import { bi, isBiTextEmpty, plain, provenanceLabel } from '@/model/text';
 import type { BiText, ContentBlock, LanguageMode, LqKeyLayout, McKeyLayout } from '@/model/types';
 import {
+  blankLine,
   pushGap,
   markInAnswer,
   renderContentBlocks,
@@ -405,6 +406,8 @@ export function renderNotes(
   versioned: boolean,
   own: Own,
   versionHeading?: { en: string; zh: string },
+  /** A blank line between one question's notes and the next (`blankLines`, u-a25c). */
+  spaced = false,
 ): void {
   const noted = choices.filter(hasNotes);
   if (noted.length === 0) return;
@@ -418,11 +421,13 @@ export function renderNotes(
     keepNext: true,
     format: { bold: true },
   });
-  for (const choice of noted) {
+  noted.forEach((choice, index) => {
+    // The blank line belongs to neither question: a sheet may end on it or open after it.
+    if (spaced && index > 0) nodes.push(blankLine());
     const start = nodes.length;
     pushHungLines(nodes, choice.number, noteLines(choice, language), language);
     own(start, choice.questionId);
-  }
+  });
 }
 
 /**
@@ -431,8 +436,8 @@ export function renderNotes(
  */
 function renderChoiceList(nodes: RenderNode[], choices: KeyChoice[], context: KeySectionContext): void {
   const { language, layout, own } = context;
+  let previousLines = 0;
   for (const choice of choices) {
-    const start = nodes.length;
     const letter = keyText(choice);
     const stem = layout.showStems ? (choice.stem ?? []) : [];
     const lines: NoteLine[] = [
@@ -442,6 +447,10 @@ function renderChoiceList(nodes: RenderNode[], choices: KeyChoice[], context: Ke
         : { text: neutral(letter, language), format: { bold: true } },
       ...noteLines(choice, language),
     ];
+    // Blank lines (u-a25c) part entries of more than one line; a bare "3. B" list stays tight.
+    if (layout.blankLines && previousLines > 0 && (previousLines > 1 || lines.length > 1)) nodes.push(blankLine());
+    previousLines = lines.length;
+    const start = nodes.length;
     pushHungLines(nodes, choice.number, lines, language);
     own(start, choice.questionId);
   }
@@ -621,16 +630,16 @@ export interface McKeyRenderer {
 /** Word follows every table with an empty paragraph, which is the gap below it. */
 export const MC_KEY_RENDERERS: Record<McKeyLayout, McKeyRenderer> = {
   grid: {
-    render: (nodes, choices, { language, own }) => {
+    render: (nodes, choices, { language, layout, own }) => {
       nodes.push(answerGrid(choices, language));
-      renderNotes(nodes, choices, language, false, own);
+      renderNotes(nodes, choices, language, false, own, undefined, layout.blankLines);
     },
     table: answerGrid,
   },
   hkeaaTable: {
-    render: (nodes, choices, { language, own }) => {
+    render: (nodes, choices, { language, layout, own }) => {
       nodes.push(hkeaaTable(choices, language));
-      renderNotes(nodes, choices, language, false, own);
+      renderNotes(nodes, choices, language, false, own, undefined, layout.blankLines);
     },
     table: hkeaaTable,
   },
@@ -653,6 +662,13 @@ export const MC_KEY_RENDERERS: Record<McKeyLayout, McKeyRenderer> = {
 /** Whether any of these nodes prints a label in the marks position. */
 const carriesMarks = (nodes: RenderNode[]) =>
   nodes.some((node) => node.kind === 'text' && (node.trail !== undefined || node.marks !== undefined));
+
+/** Whether a node prints: an editing page's place to type (`editOnly`) and a blank line do not count. */
+const prints = (node: RenderNode) => node.kind !== 'spacer' && !(node.kind === 'text' && node.editOnly);
+
+/** Whether a row has answer text to print. */
+const answerTextOf = (row: Pick<AnswerKeyRow, 'answer'>): boolean =>
+  row.answer !== undefined && !isBiTextEmpty(row.answer);
 
 /** Question or part wording before an answer: italic, typed where it prints. */
 function stemNodes(lines: KeyLine[] | undefined, indent: number): TextNode[] {
@@ -695,12 +711,19 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
         indent: row.depth === 1 ? partText : subPartText,
         ...(row.schemeAt ? { at: row.schemeAt } : {}),
         ...(context.editing ? { editing: true } : {}),
+        // A heading opening the scheme is spaced from the answer text or figures printed above it.
+        ...(layout.blankLines
+          ? { blankLines: answerTextOf(row) || (row.blocks?.length ?? 0) > 0 ? ('all' as const) : ('between' as const) }
+          : {}),
         omitEc: true,
         language,
       }),
       { language, version: 'teacher' },
     ),
   }));
+  /** Whether a row prints more than its label and wording: the blank line before the next one (u-a25c). */
+  const printsAnswer = ({ row, schemeNodes }: (typeof rows)[number]) =>
+    answerTextOf(row) || (row.blocks?.length ?? 0) > 0 || schemeNodes.some(prints) || Boolean(row.scheme?.ec);
   /** A line's own total: "(n marks)" at the line end, or "(n)" in an unclaimed column. */
   const marksOf = (marks: number | undefined, claimed: boolean): Partial<TextNode> => {
     if (marks === undefined) return {};
@@ -719,7 +742,12 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
     }),
   );
   nodes.push(...stems.map(inColumn));
+  // Blank lines (u-a25c): one under the question's number, kept with what it heads, and one
+  // above each part or sub-part after a part that printed its answer (a part that only
+  // heads its sub-parts runs straight into the first, as "(b) (i)" reads as one heading).
+  if (layout.blankLines && rows.length > 0) nodes.push({ ...blankLine(), keepNext: true });
   rows.forEach(({ row, schemeNodes }, index) => {
+    if (layout.blankLines && index > 0 && printsAnswer(rows[index - 1])) nodes.push(blankLine());
     const labelIndent = row.depth === 1 ? question[0].left : partText;
     const answerIndent = row.depth === 1 ? partText : subPartText;
     const prompts = layout.showStems && row.label !== undefined ? stemNodes(row.prompt, answerIndent) : [];
@@ -780,6 +808,11 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
     if (figureCount > 0 && column) {
       const figures = Array.from({ length: figureCount }, () => context.nextFigure?.() ?? 1);
       if (schemeNodes.length > 0) {
+        // A blank line the scheme opens with (§ `blankLines: 'all'`) goes above "Indicate in",
+        // and only after answer text: the figures it was for print below here.
+        const opensWithGap = schemeNodes[0].kind === 'spacer';
+        const points = opensWithGap ? schemeNodes.slice(1) : schemeNodes;
+        if (opensWithGap && answerTextOf(row)) nodes.push(schemeNodes[0]);
         nodes.push(
           inColumn({
             kind: 'text',
@@ -788,7 +821,7 @@ function renderScheme(nodes: RenderNode[], scheme: KeyScheme, context: KeySectio
             indent: answerIndent,
             keepNext: true,
           }),
-          ...schemeNodes.map(inColumnText),
+          ...points.map(inColumnText),
         );
       }
       let figure = 0;
@@ -950,9 +983,13 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
         },
       ],
     });
-    // A group's heading (k-0475) heads its bullets, underlined, as the scheme prints it.
+    // A group's heading (k-0475) heads its bullets, underlined, as the scheme prints it;
+    // with blank lines (u-a25c), apart from the answer or bullets above it.
     for (const group of route ?? []) {
       if (group.heading) {
+        if (layout.blankLines && (bullets.length > 0 || answerTextOf(row) || (row.blocks?.length ?? 0) > 0)) {
+          bullets.push(blankLine());
+        }
         bullets.push({
           kind: 'text',
           style: 'Body',
@@ -982,7 +1019,12 @@ function renderAnswers(nodes: RenderNode[], scheme: KeyScheme, context: KeySecti
     format: { bold: true },
   });
   nodes.push(...stems);
+  // Blank lines (u-a25c), as `renderScheme` spaces them.
+  if (layout.blankLines && rows.length > 0) nodes.push({ ...blankLine(), keepNext: true });
+  const printsAnswer = ({ row, bullets }: (typeof rows)[number]) =>
+    answerTextOf(row) || (row.blocks?.length ?? 0) > 0 || bullets.length > 0;
   rows.forEach(({ row, indent, bullets }, index) => {
+    if (layout.blankLines && index > 0 && printsAnswer(rows[index - 1])) nodes.push(blankLine());
     const prompts = layout.showStems && row.label !== undefined ? stemNodes(row.prompt, indent) : [];
     const answered = row.answer !== undefined && !isBiTextEmpty(row.answer);
     const hasAnswer = answered || (row.blocks?.length ?? 0) > 0 || bullets.length > 0;

@@ -55,6 +55,31 @@ function withoutAnswerInk(tree: unknown, inAnswer: boolean, count: number): unkn
   return tree;
 }
 
+/**
+ * The second change since the goldens (u-a25c, the user's ask for blank lines in the key by
+ * default): the key gains blank lines between its answers, and nothing else. `on` is the key
+ * as it prints now, `off` the same key with `blankLines: false`; every node of `on` that is
+ * not `off`'s next must be a plain 12pt blank line, and taken out, `on` is `off` node for
+ * node. `off` is then held to the goldens, so the rest of the key is still the evidence.
+ */
+function withoutBlankLines(on: unknown[], off: unknown[], expected: boolean): unknown[] {
+  const kept: unknown[] = [];
+  let added = 0;
+  for (const node of on) {
+    if (kept.length < off.length && JSON.stringify(node) === JSON.stringify(off[kept.length])) {
+      kept.push(node);
+      continue;
+    }
+    const { keepNext, ...rest } = node as Record<string, unknown>;
+    expect(rest).toEqual({ kind: 'spacer', heightPt: 12 });
+    expect(keepNext === undefined || keepNext === true).toBe(true);
+    added += 1;
+  }
+  // The Detailed table prints its long questions as table rows: no blank line among them.
+  expect(added > 0).toBe(expected);
+  return kept;
+}
+
 /** The paper's model answer diagrams: an essay's, a leaf part's, two sub-parts' and an aggregate row's. */
 const MODEL_DIAGRAMS = 5;
 
@@ -78,10 +103,13 @@ describe('an old-shape answer (text + model diagram) prints as it did before ans
     }
     for (const preset of ANSWER_KEY_PRESET_IDS) {
       it(`answer key ${preset}, ${language}`, async () => {
-        const keyed = { ...worksheet, answerKeyLayout: { preset } } as Worksheet;
+        const keyed = { ...worksheet, answerKeyLayout: { preset, blankLines: false } } as Worksheet;
         const key = plain(renderAnswerKey(keyed, language));
         expect(withoutAnswerInk(key, preset !== 'suggested', MODEL_DIAGRAMS)).toEqual(golden[`key:${preset}:${language}`]);
         expect(await xml(await exportAnswerKeyDocxBuffer(keyed, language, [], new Map()))).toBe(golden[`keydocx:${preset}:${language}`]);
+        // As it prints by default (u-a25c): the same key, with blank lines between its answers.
+        const spaced = plain(renderAnswerKey({ ...worksheet, answerKeyLayout: { preset } } as Worksheet, language));
+        expect(withoutBlankLines(spaced, plain(renderAnswerKey(keyed, language)), preset !== 'detailed')).toEqual(plain(renderAnswerKey(keyed, language)));
       });
     }
   }

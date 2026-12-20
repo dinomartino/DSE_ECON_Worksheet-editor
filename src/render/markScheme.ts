@@ -14,7 +14,7 @@ import {
 import type { MarkGroup, MarkPoint, MarkScheme } from '@/model/markSchemeTypes';
 import { bi, isBiTextEmpty } from '@/model/text';
 import type { BiText, ContentBlock, LanguageMode, RichText } from '@/model/types';
-import { markInAnswer, renderContentBlocks, type EditSegment, type EditTarget, type RenderNode, type SchemeAddress, type TextNode } from './ir';
+import { blankLine, markInAnswer, renderContentBlocks, type EditSegment, type EditTarget, type RenderNode, type SchemeAddress, type TextNode } from './ir';
 
 /**
  * A marking scheme as IR, in HKEAA layout: one paragraph per point with its mark in the
@@ -84,6 +84,13 @@ export interface MarkSchemeRenderOptions {
   omitEc?: boolean;
   /** The paper's language, for the points' figures (`renderContentBlocks`' picture gap). */
   language?: LanguageMode;
+  /**
+   * The answer key's blank lines (u-a25c, `AnswerKeyLayout.blankLines`): a blank line above
+   * each group heading ("Advantage:") and "Levels of performance", apart from what precedes
+   * them. `'between'` leaves a heading that opens the scheme alone; `'all'` spaces it too,
+   * for a key that prints the part's answer text above the scheme. Never set on the paper.
+   */
+  blankLines?: 'between' | 'all';
 }
 
 const ALTERNATIVE_SEPARATOR = ' / ';
@@ -273,6 +280,14 @@ export function renderMarkScheme(
     });
   };
   const empty: BiText = { en: [], zh: [] };
+  /** A blank line above a heading (§ `blankLines`); never two in a row, none at the very top unless `'all'`. */
+  const gap = () => {
+    if (!options.blankLines) return;
+    // An editing page's places to type (`editOnly`) print nothing, so they do not count as lines above.
+    const above = nodes.some((node) => !(node.kind === 'text' && node.editOnly));
+    if (above ? nodes[nodes.length - 1].kind === 'spacer' : options.blankLines !== 'all') return;
+    nodes.push(blankLine());
+  };
   /** A point's figures under the line just pushed, which keeps with them; teacher-only as the scheme is. */
   const figures = (blocks: readonly ContentBlock[]) => {
     if (blocks.length === 0) return;
@@ -324,6 +339,7 @@ export function renderMarkScheme(
       const all = groupPoints(group);
       const heading = groupHeading(group);
       if (heading || (at && options.editing && group.heading)) {
+        if (heading) gap();
         line(heading ?? empty, {
           format: { underline: true },
           keepNext: true,
@@ -370,6 +386,7 @@ export function renderMarkScheme(
 
   const levels = schemeLevels(scheme);
   if (levels.length > 0) {
+    gap();
     line(MARK_SCHEME_WORDING.levels, { format: { bold: true }, keepNext: true });
     levels.forEach((level, index) => {
       const label = MARK_SCHEME_WORDING.level(index + 1);

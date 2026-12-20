@@ -431,10 +431,10 @@ function renderVersionedKey(
         const lettered = group.choices.map((choice) =>
           choice.rationale ? { ...choice, rationale: choice.versions[version]?.rationale ?? choice.rationale } : choice,
         );
-        renderNotes(nodes, lettered, language, true, own, ANSWER_KEY_WORDING.explanationsVersion(letter));
+        renderNotes(nodes, lettered, language, true, own, ANSWER_KEY_WORDING.explanationsVersion(letter), layout.blankLines);
       });
     } else {
-      renderNotes(nodes, group.choices, language, true, own);
+      renderNotes(nodes, group.choices, language, true, own, undefined, layout.blankLines);
     }
     for (const scheme of group.schemes) {
       pushGap(nodes);

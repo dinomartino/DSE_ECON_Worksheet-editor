@@ -73,6 +73,7 @@ export const ANSWER_KEY_LAYOUT_MESSAGES = defineMessages({
   explanations: { en: 'MC explanations', zh: 'MC 解說' },
   rationales: { en: 'Option rationales', zh: '選項分析' },
   sources: { en: 'Source notes', zh: '出處' },
+  blankLines: { en: 'Blank lines between answers', zh: '答案之間留空行' },
   totals: { en: 'Totals', zh: '總分' },
   questionTotals: { en: 'Each question', zh: '每題' },
   sectionTotals: { en: 'Each section', zh: '每部分' },

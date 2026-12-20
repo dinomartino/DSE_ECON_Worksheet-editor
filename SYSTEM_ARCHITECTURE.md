@@ -2412,12 +2412,25 @@ type needs only a definition.
 - **The key's layout is stored with the paper, as deltas** (`Worksheet.answerKeyLayout`,
   `model/answerKeyLayout.ts`). One optional field: `preset` (absent = Classic) plus only
   the settings changed from that preset (`mcLayout`, `lqLayout`, the `show*` switches,
-  the three totals) and the key's own `title` / `subtitle`. Choosing a preset drops the
+  the three totals, `blankLines`) and the key's own `title` / `subtitle`. Choosing a preset drops the
   deltas and keeps the text; a value equal to the preset's is not stored, so an untouched
-  paper has no field and its key is byte-identical. Read tolerantly: an unknown preset or
+  paper has no field. Its key prints as every preset's defaults say, which since u-a25c
+  includes blank lines (below): a key saved earlier gains them, the document itself is
+  unchanged (the promise is that it opens, not that its key prints byte for byte). Read tolerantly: an unknown preset or
   layout (a newer build's) prints as Classic and is kept; a wrong JS type is dropped on
   load. **Presentation of the key only**: no paper output reads it (`answerKeyLayout.test.ts`
   in `render/` pins both papers and the clipboard unchanged).
+- **Blank lines between answers, on by default** (u-a25c, `AnswerKeyLayout.blankLines`,
+  every preset `true`, Layout → Show to turn off). Real `spacer` nodes, so the view's
+  paginator measures them and the `.docx` breaks where the view does: between numbered MC
+  explanations (`renderNotes`; the list layout only between entries of more than one line),
+  one under a long question's number (`keepNext`, so the number never ends a sheet), one
+  above each part or sub-part after a part that printed an answer (a part that only heads
+  sub-parts runs into "(i)"), and above a scheme's later group headings and "Levels of
+  performance" (`renderMarkScheme`'s `blankLines` option, `'all'` when answer text or
+  figures precede the scheme). The paper's teacher version never sets that option. The
+  Detailed table's rows are a table: no blank lines there. Off, the key is the one it
+  printed before, node for node (`src/test/legacyAnswer/legacyAnswer.test.ts`).
 - **One key data, styles lay it out** (`render/answerKey.ts`). `collectAnswerKey` gathers
   groups, choices, schemes, versions and totals once; `ANSWER_KEY_STYLES[preset]` is a pure
   function from that data to `AnswerKeyView`, with its derived title wording (Classic

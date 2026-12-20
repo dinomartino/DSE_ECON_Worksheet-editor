@@ -42,6 +42,7 @@ export interface AnswerKeySettings {
   paperTotal: boolean;
   showMcPercent: boolean;
   showPerformance: boolean;
+  blankLines: boolean;
 }
 
 export type AnswerKeySetting = keyof AnswerKeySettings;
@@ -53,7 +54,11 @@ export interface ResolvedAnswerKeyLayout extends AnswerKeySettings {
   subtitle?: BiText;
 }
 
-/** Classic: the key as it printed before layouts existed. Absent field = exactly this. */
+/**
+ * Classic: the key as it printed before layouts existed, with blank lines between its
+ * answers (u-a25c: on by default in every style, so a saved key gains them too).
+ * Absent field = exactly this.
+ */
 const CLASSIC: AnswerKeySettings = {
   mcLayout: 'grid',
   lqLayout: 'compact',
@@ -72,6 +77,8 @@ const CLASSIC: AnswerKeySettings = {
   // Exam results (k-0471) print wherever they are entered; nothing entered prints nothing.
   showMcPercent: true,
   showPerformance: true,
+  // Easier to read (u-a25c): MC explanations, a long question's number and its parts apart.
+  blankLines: true,
 };
 
 /**

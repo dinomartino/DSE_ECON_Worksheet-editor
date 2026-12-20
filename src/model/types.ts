@@ -1424,6 +1424,12 @@ export interface AnswerKeyLayout {
   showMcPercent?: boolean;
   /** The candidates' performance comments at the end of the key, when entered. */
   showPerformance?: boolean;
+  /**
+   * A blank line between MC explanations, under each long question's number, between its
+   * parts and sub-parts, and above a marking scheme's group headings (u-a25c). Absent = on
+   * in every style; `false` = the key's lines run together, as before u-a25c.
+   */
+  blankLines?: boolean;
 }
 
 /**

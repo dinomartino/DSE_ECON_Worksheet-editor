@@ -67,6 +67,14 @@ a version heading is edited afterwards.
   beside the box with an Accept button.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
+### Changed
+- **The answer key is easier to read: blank lines between answers.** The Marking scheme view, its PDF and its
+  Word file now leave an empty line between numbered MC explanations, under each long question's number, between
+  its parts and sub-parts ((a), (b), (i), (ii)…), and above headed groups such as "Advantage:" and
+  "Disadvantage:". This is the default in every style, papers you saved before included. To print the lines close
+  together as before, untick Layout → Show → Blank lines between answers; that choice is saved with the paper.
+  <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
+
 ### Fixed
 - **The page thumbnails on the left show every answer line.** A thumbnail is a small copy of its page, but at that
   size the thin dotted answer lines (and ruled lines and table rules) mostly disappeared, so a question with eleven

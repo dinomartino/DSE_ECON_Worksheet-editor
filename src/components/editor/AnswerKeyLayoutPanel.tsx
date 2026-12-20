@@ -63,6 +63,7 @@ const SHOW: Array<{ key: AnswerKeySetting; name: TextKey<M> }> = [
   { key: 'showSources', name: 'sources' },
   { key: 'showPartMarks', name: 'partMarks' },
   { key: 'schemeAsPoints', name: 'schemeAsPoints' },
+  { key: 'blankLines', name: 'blankLines' },
 ];
 
 const TOTALS: Array<{ key: AnswerKeySetting; name: TextKey<M> }> = [
