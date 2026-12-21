@@ -13,6 +13,11 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
+  newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
+  The default is unchanged.
+  <!-- zh: **新增 Gemini Helium 模型選擇。** 在「設定 → AI」，Google Gemini 和 OpenRouter 新增 Gemini Helium（Google 最新的 Gemini 模型）。價格與 Gemini 4 Hydrogen 相同，在我們的測試中做同樣的工作用的點數較少。預設模型不變。 -->
+
 - **A long question the AI drafts comes with answer lines.** When ✦ Write drafts a long question (or Draft this
   question writes one), each part now gets dotted answer lines under it, scaled to its marks (1 mark → 4 lines,
   4 marks → 8, 8 marks → 14), on any worksheet, as a long question copied from the past paper bank does. Before,

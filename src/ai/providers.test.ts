@@ -57,6 +57,13 @@ describe('PRESETS', () => {
     for (const preset of all) if (preset.billingUrl) expect(preset.billingUrl).not.toBe(preset.keyUrl);
   });
 
+  it('offers Gemini Helium with an own Gemini or OpenRouter key; the Gemini default stays 3.5 Flash-Lite (k-0981)', () => {
+    const helium = PRESETS.gemini.models.find((m) => m.id === 'gemini-helium');
+    expect(helium).toMatchObject({ label: 'Gemini Helium', extra: { thinkingLevel: 'low' } });
+    expect(PRESETS.gemini.models[0].id).toBe('gemini-3.5-flash-lite');
+    expect(PRESETS.openrouter.models.map((m) => m.id)).toContain('google/gemini-helium');
+  });
+
   it('keeps model ids to the characters the model field accepts', () => {
     for (const preset of all) {
       for (const model of preset.models) expect(model.id).toMatch(/^[A-Za-z0-9._:/@-]{1,128}$/);
