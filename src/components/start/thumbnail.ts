@@ -1,7 +1,25 @@
 import { answerColourCss } from '@/model/answerColour';
 import { COVER_GRID, COVER_PANEL } from '@/model/cover';
 import { cssFontFamilies } from '@/model/fonts';
-import { contentWidth, pageDimensions, pageSetupOf, twipsToMm } from '@/model/page';
+import {
+  BAND_ROW_TWIPS,
+  bandsHeight,
+  contentWidth,
+  defaultFooter,
+  defaultHeader,
+  firstPageHeaderFooter,
+  headerFooterOf,
+  headerFooterOffsets,
+  pageDimensions,
+  pageSetupOf,
+  twipsToMm,
+  versionRowStandsAlone,
+} from '@/model/page';
+import { documentShape } from '@/model/documentShape';
+import { bandPrints } from '@/model/headerMarks';
+import { worksheetMarks } from '@/model/marks';
+import { listIndentScheme } from '@/model/numbering';
+import { versionHeaderText } from '@/model/versions';
 import {
   WATERMARK_FIRST_PAGE,
   coverWatermark,
@@ -10,13 +28,14 @@ import {
   watermarkOpacity,
 } from '@/model/watermark';
 import { answerGraphBox, answerGraphSvgDataUrl } from '@/render/answerGraph';
-import type { FontPair, LanguageMode, OutputMode, Worksheet } from '@/model/types';
+import type { FontPair, HeaderFooter, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import { diagramSvgDataUrl, type DiagramGround } from '@/render/diagram';
 import { diagramNodeSvg } from '@/render/diagramPage';
 import type { CoverGridRender, CoverRenderNode, RenderNode } from '@/render/ir';
-import { renderWorksheet } from '@/render/worksheet';
+import { renderBand, renderWorksheet } from '@/render/worksheet';
 import {
   CLIPBOARD_PAGE_BREAK,
+  clipboardNodeHtml,
   escapeHtml,
   formatCss,
   questionClipboardHtml,
@@ -201,7 +220,8 @@ const bodyOf = (html: string) => /<body style="[^"]*">([\s\S]*)<\/body>/.exec(ht
 function bodyHtml(worksheet: Worksheet, mode: OutputMode): string {
   // Clear, as on the page: the card draws the page's watermark behind them (k-0953).
   const images = diagramImages(worksheet, mode, 'clear');
-  const whole = bodyOf(worksheetClipboardHtml(worksheet, mode, images));
+  // The card draws page 1's header (`pageBandsHtml`), which names a version itself.
+  const whole = bodyOf(worksheetClipboardHtml(worksheet, mode, images, { pageHeader: true }));
   const pieces: string[] = [];
   let cursor = 0;
   for (const { questionId } of renderWorksheet(worksheet, mode).questions) {
@@ -395,6 +415,83 @@ function watermarkHtml(worksheet: Worksheet, mode: OutputMode): string {
   );
 }
 
+/** Page 1's header and footer, and how far each pushes the body in from its margin. */
+interface PageBands {
+  html: string;
+  overflowPx: { top: number; bottom: number };
+}
+
+/**
+ * Page 1's header and footer (k-0982, user u-arb9): the rows `HeaderFooterBand` draws on
+ * the body's first sheet, placed in the margin as the page places them.
+ *
+ * Not a second header renderer: a header row is the same `Band` as a masthead row, so each
+ * goes through the masthead's own path, `renderBand` into the clipboard emitter, laid out
+ * by the zone rules above. Which rows page 1 prints is `firstPageHeaderFooter` (the same
+ * as later pages, blank, or its own rows); a versioned paper's label is the IR's
+ * `headerVersionLabel`, alone when the paper's own header prints nothing. A page number
+ * prints 1, as on page 1; a page count prints 1 too, since the card never paginates.
+ *
+ * Where they sit is the page's estimate (§ `headerFooterOffsets`, sized from the running
+ * rows); rows taller than the room left in the margin push the body in, as in Word.
+ */
+function pageBandsHtml(worksheet: Worksheet, mode: OutputMode, page: ThumbnailPage): PageBands {
+  const setup = pageSetupOf(worksheet);
+  const header = headerFooterOf(worksheet.header, defaultHeader);
+  const footer = headerFooterOf(worksheet.footer, defaultFooter);
+  const rendered = renderWorksheet(worksheet, mode);
+  const totalMarks = worksheetMarks(worksheet);
+  const textWidth = contentWidth(setup);
+  const indents = listIndentScheme(documentShape(worksheet));
+
+  // As the preview sizes them: the running rows, plus the version row where it prints.
+  const running = (value: HeaderFooter) =>
+    value.enabled ? bandsHeight(value.bands ?? [], value.rule) : 0;
+  const versioned = versionHeaderText(worksheet, mode) !== undefined;
+  const headerEstimate = !versioned
+    ? running(header)
+    : versionRowStandsAlone(header)
+      ? BAND_ROW_TWIPS
+      : running(header) + BAND_ROW_TWIPS;
+  const offsets = headerFooterOffsets(setup.margins, headerEstimate, running(footer));
+
+  const edge = (value: HeaderFooter, which: 'header' | 'footer') => {
+    const label = which === 'header' ? rendered.headerVersionLabel : undefined;
+    const alone = label !== undefined && versionRowStandsAlone(value);
+    const resolved = value.enabled && !alone
+      ? firstPageHeaderFooter(value)
+      : { bands: [], rule: undefined, differs: false };
+    // Rows that print nothing in this language are skipped, as the `.docx` skips them.
+    const rows = resolved.bands
+      .filter((band) => bandPrints(band, { totalMarks }, mode.language))
+      .flatMap((band) => renderBand(band, totalMarks, mode.language) ?? []);
+    if (label) rows.push(label);
+    if (rows.length === 0) return { html: '', overflow: 0 };
+
+    // A blank page 1, or a version label standing alone, has no rule under nothing.
+    const rule = alone || (resolved.differs && resolved.bands.length === 0) ? false : resolved.rule;
+    const height = bandsHeight(resolved.bands, rule) + (label ? BAND_ROW_TWIPS : 0);
+    const margin = which === 'header' ? setup.margins.top : setup.margins.bottom;
+    const offset = which === 'header' ? offsets.header : offsets.footer;
+    const ruleCss = !rule
+      ? ''
+      : which === 'header'
+        ? 'border-bottom:1px solid #999999;padding-bottom:1pt;'
+        : 'border-top:1px solid #999999;padding-top:1pt;';
+    const html =
+      `<div data-page-band="${which}" style="position:absolute;left:${page.marginPx.left}px;` +
+      `right:${page.marginPx.right}px;${which === 'header' ? 'top' : 'bottom'}:${offset / TWIPS_PER_PX}px;` +
+      `${ruleCss}">` +
+      rows.map((node) => clipboardNodeHtml(node, mode.language, '', new Map(), textWidth, indents)).join('') +
+      '</div>';
+    return { html, overflow: Math.max(0, offset + height - margin) / TWIPS_PER_PX };
+  };
+
+  const top = edge(header, 'header');
+  const bottom = edge(footer, 'footer');
+  return { html: top.html + bottom.html, overflowPx: { top: top.overflow, bottom: bottom.overflow } };
+}
+
 /**
  * The first page as self-contained HTML: a `<style>` plus one `.page` box at true size
  * (`thumbnailPage`), margins as padding, clipped at one page. Meant for a shadow root;
@@ -407,19 +504,25 @@ export async function thumbnailHtml(worksheet: Worksheet): Promise<string> {
   const { top, right, bottom, left } = page.marginPx;
 
   let content: string;
+  // A cover is its own section and prints no running header or footer (its foot block
+  // is its own); the body's first sheet prints page 1's.
+  let bands: PageBands = { html: '', overflowPx: { top: 0, bottom: 0 } };
   const cover = worksheet.cover ? renderWorksheet(worksheet, mode).cover : undefined;
   if (cover) content = coverHtml(cover, mode.language, page);
-  else content = bodyHtml(worksheet, mode);
+  else {
+    content = bodyHtml(worksheet, mode);
+    bands = pageBandsHtml(worksheet, mode, page);
+  }
 
   const pageCss =
     `width:${page.widthPx}px;height:${page.heightPx}px;` +
-    `padding:${top}px ${right}px ${bottom}px ${left}px;` +
+    `padding:${top + bands.overflowPx.top}px ${right}px ${bottom + bands.overflowPx.bottom}px ${left}px;` +
     `${fontFamily(worksheet.fonts)}font-size:${worksheet.baseFontSize ?? 11}pt;`;
 
   return (
     `<style>${THUMBNAIL_CSS}</style>` +
     `<div class="page" lang="${mode.language === 'zh' ? 'zh-HK' : 'en'}" style="${pageCss}">` +
-    `${watermarkHtml(worksheet, mode)}<div class="content">${content}</div></div>`
+    `${watermarkHtml(worksheet, mode)}<div class="content">${content}</div>${bands.html}</div>`
   );
 }
 

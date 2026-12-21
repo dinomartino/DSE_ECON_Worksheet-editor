@@ -76,6 +76,11 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **The home screen's preview shows the header and footer.** A worksheet's card on the home screen now draws its
+  page header and footer (the rows at the top and bottom of page 1, and the page number) where the page prints them,
+  over the watermark as before. A paper whose page 1 has its own header, or none, shows what page 1 prints. A mock
+  exam's card still shows its cover.
+  <!-- zh: **主頁的預覽會顯示頁首和頁尾。** 主頁上工作紙卡片現在會顯示頁首和頁尾（第 1 頁頂部和底部的各行，以及頁碼），位置與列印時相同，浮水印照舊顯示。第 1 頁設定了不同頁首或不顯示頁首的試卷，會顯示第 1 頁實際列印的內容。模擬試卷的卡片仍然顯示封面。 -->
 - **The page thumbnails on the left show every answer line.** A thumbnail is a small copy of its page, but at that
   size the thin dotted answer lines (and ruled lines and table rules) mostly disappeared, so a question with eleven
   lines showed two or three. Each line now shows in the thumbnail, in its place and dotted as on the page, and the

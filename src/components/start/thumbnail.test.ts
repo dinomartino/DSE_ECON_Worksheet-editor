@@ -4,7 +4,9 @@ import { createDiagramBlock, createParagraphBlock, createWorksheet } from '@/mod
 import { createPageBreakElement } from '@/model/flow';
 import { bi } from '@/model/text';
 import { WATERMARK_FIRST_PAGE } from '@/model/watermark';
-import type { Worksheet } from '@/model/types';
+import type { HeaderFooter, Worksheet } from '@/model/types';
+import { createBand, createTextField } from '@/model/bands';
+import { createPageNumberField } from '@/model/page';
 import { buildAcceptanceWorksheet, withFlow } from '@/test/fixtures';
 import { createAnswerGraph } from '@/model/answerGraph';
 import { buildFromTemplate } from '@/model/diagramTemplates';
@@ -186,6 +188,163 @@ describe('thumbnailHtml', () => {
     worksheet.instructions = bi('', '');
     const html = await thumbnailHtml(worksheet);
     expect(html).toContain('class="page"');
+  });
+});
+
+describe('thumbnailHtml header and footer (k-0982)', () => {
+  const rows = (...lines: Array<[string, string]>) =>
+    lines.map(([en, zh]) => createBand({ center: [createTextField(bi(en, zh))] }));
+  const header = (extra: Partial<HeaderFooter> = {}): HeaderFooter => ({
+    enabled: true,
+    rule: false,
+    bands: rows(['DSEconMentor', 'DSEconMentor'], ['Quiz 1', '測驗一'], ['Topic A', '課題甲']),
+    ...extra,
+  });
+  const footer = (extra: Partial<HeaderFooter> = {}): HeaderFooter => ({
+    enabled: true,
+    rule: false,
+    bands: [createBand({ center: [createPageNumberField('pDot')] })],
+    ...extra,
+  });
+  /**
+   * One edge's box, or undefined when the card draws none. Read from the markup (the
+   * suite runs without a DOM); the box holds only row paragraphs, never a nested div.
+   */
+  const edgeOf = (html: string, which: 'header' | 'footer') => {
+    const match = new RegExp(`<div data-page-band="${which}" style="([^"]*)">([\\s\\S]*?)</div>`).exec(html);
+    if (!match) return undefined;
+    return {
+      style: match[1],
+      inner: match[2],
+      index: match.index,
+      // The visible text: a band row's tab spans are hidden on the card (`THUMBNAIL_CSS`).
+      text: match[2].replace(/<[^>]*>/g, '').replace(/&#9;/g, ''),
+    };
+  };
+  const paper = (extra: Partial<Worksheet>): Worksheet => ({ ...buildAcceptanceWorksheet(), ...extra });
+
+  it('draws page 1\'s header rows in the top margin and its footer in the bottom one', async () => {
+    const html = await thumbnailHtml(paper({ header: header({ rule: true }), footer: footer() }));
+    const top = edgeOf(html, 'header');
+    expect(top?.text).toBe('DSEconMentorQuiz 1Topic A');
+    // Each row is a band row, laid out by the masthead's zone rules.
+    expect(top?.inner.match(/<p data-band /g)).toHaveLength(3);
+    expect(top?.inner.match(/<span data-zone="center">/g)).toHaveLength(3);
+    // In the margin, as the page places it: three rows and a rule (3 × 240 + 120 twips)
+    // do not fit under Word's 1.27 cm in a 1440-twip margin, so they rise to fit (600 = 40px).
+    expect(top?.style).toContain('top:40px;');
+    expect(top?.style).toContain('border-bottom:1px solid #999999;');
+    const bottom = edgeOf(html, 'footer');
+    expect(bottom?.text).toBe('P.1');
+    // One row fits under the default: Word's 1.27 cm (720 twips = 48px).
+    expect(bottom?.style).toContain('bottom:48px;');
+    expect(bottom?.style).not.toContain('border');
+    // After the body, outside it: the card trims whole items inside `.content` only.
+    const content = html.indexOf('<div class="content">');
+    expect(content).toBeGreaterThan(0);
+    expect(top!.index).toBeGreaterThan(content);
+    expect(html.slice(content, top!.index).match(/<div\b/g)?.length).toBe(
+      html.slice(content, top!.index).match(/<\/div>/g)?.length,
+    );
+  });
+
+  it('draws the default footer\'s page number, and nothing for a paper with neither', async () => {
+    const html = await thumbnailHtml(paper({ header: undefined, footer: undefined }));
+    expect(edgeOf(html, 'header')).toBeUndefined();
+    expect(edgeOf(html, 'footer')?.text).toBe('1');
+
+    const none = await thumbnailHtml(
+      paper({ header: header({ enabled: false }), footer: footer({ enabled: false }) }),
+    );
+    expect(edgeOf(none, 'header')).toBeUndefined();
+    expect(edgeOf(none, 'footer')).toBeUndefined();
+    // Rows that print nothing draw no box either.
+    const blank = await thumbnailHtml(paper({ header: header({ bands: rows(['', '']), rule: true }) }));
+    expect(edgeOf(blank, 'header')).toBeUndefined();
+  });
+
+  it('draws only the edge a paper has', async () => {
+    const onlyHeader = await thumbnailHtml(paper({ header: header(), footer: footer({ enabled: false }) }));
+    expect(edgeOf(onlyHeader, 'header')).toBeDefined();
+    expect(edgeOf(onlyHeader, 'footer')).toBeUndefined();
+    const onlyFooter = await thumbnailHtml(paper({ header: header({ enabled: false }), footer: footer() }));
+    expect(edgeOf(onlyFooter, 'header')).toBeUndefined();
+    expect(edgeOf(onlyFooter, 'footer')).toBeDefined();
+  });
+
+  it('draws what page 1 prints: blank on page 1, or page 1\'s own rows', async () => {
+    const blank = await thumbnailHtml(
+      paper({ header: header({ showOnFirstPage: false }), footer: footer({ showOnFirstPage: false }) }),
+    );
+    expect(edgeOf(blank, 'header')).toBeUndefined();
+    expect(edgeOf(blank, 'footer')).toBeUndefined();
+
+    const own = await thumbnailHtml(
+      paper({ header: header({ rule: true, firstPage: { bands: rows(['Name: ____', '姓名：____']), rule: false } }) }),
+    );
+    expect(edgeOf(own, 'header')?.text).toBe('Name: ____');
+    expect(edgeOf(own, 'header')?.style).not.toContain('border');
+  });
+
+  it('draws the Chinese side on a Chinese-only paper', async () => {
+    const worksheet = paper({ header: header(), footer: footer() });
+    worksheet.title = bi('', '中五經濟科測驗');
+    worksheet.instructions = bi('', '回答全部問題。');
+    for (const question of worksheet.questions) {
+      question.blocks = [createParagraphBlock(bi('', '當需求下降時市場會出現甚麼變化？'))];
+    }
+    const zhOnly = JSON.parse(
+      JSON.stringify(worksheet, (key, value) => (key === 'en' ? [] : value)),
+    ) as Worksheet;
+    expect(thumbnailLanguage(zhOnly)).toBe('zh');
+    const html = await thumbnailHtml(zhOnly);
+    expect(edgeOf(html, 'header')?.text).toBe('DSEconMentor測驗一課題甲');
+  });
+
+  it('names a version once, in the header where the page prints it', async () => {
+    const html = await thumbnailHtml(
+      paper({ header: header(), footer: footer(), versions: { count: 2, seed: 7 } }),
+    );
+    expect(edgeOf(html, 'header')?.text).toBe('DSEconMentorQuiz 1Topic AVersion A');
+    expect(html.match(/Version A/g)).toHaveLength(1);
+
+    // With no header of its own, the label is the whole header.
+    const alone = await thumbnailHtml(
+      paper({ header: header({ enabled: false }), versions: { count: 2, seed: 7 } }),
+    );
+    expect(edgeOf(alone, 'header')?.text).toBe('Version A');
+    expect(alone.match(/Version A/g)).toHaveLength(1);
+  });
+
+  it('pushes the body down when the header outgrows the top margin, as Word does', async () => {
+    const tall = rows(...Array.from({ length: 8 }, (_, index): [string, string] => [`Row ${index}`, `行 ${index}`]));
+    const html = await thumbnailHtml(paper({ header: header({ bands: tall }) }));
+    const page = thumbnailPage(buildAcceptanceWorksheet());
+    const padding = /class="page"[^>]*padding:([\d.]+)px/.exec(html)?.[1];
+    expect(Number(padding)).toBeGreaterThan(page.marginPx.top);
+    const short = await thumbnailHtml(paper({ header: header() }));
+    expect(Number(/class="page"[^>]*padding:([\d.]+)px/.exec(short)?.[1])).toBe(page.marginPx.top);
+  });
+
+  it('draws none on a cover, which prints no running header or footer', async () => {
+    const html = await thumbnailHtml(
+      paper({
+        header: header(),
+        footer: footer(),
+        cover: createCoverPage({ paperStyle: 'mcq', now: new Date('2026-01-01') }),
+      }),
+    );
+    expect(edgeOf(html, 'header')).toBeUndefined();
+    expect(edgeOf(html, 'footer')).toBeUndefined();
+  });
+
+  it('rebuilds a cached card once the paper is saved with a header', async () => {
+    const before = paper({ header: header({ enabled: false }) });
+    const after = paper({ header: header() });
+    const first = await loadThumbnail('doc', '2026-12-01', async () => before);
+    expect(edgeOf(first!.html, 'header')).toBeUndefined();
+    const second = await loadThumbnail('doc', '2026-12-02', async () => after);
+    expect(edgeOf(second!.html, 'header')?.text).toBe('DSEconMentorQuiz 1Topic A');
   });
 });
 

@@ -104,7 +104,11 @@ export function PageThumbnail({
        */
       const content = root.querySelector<HTMLElement>('.content');
       if (!content) return;
-      const limit = thumbnail.page.heightPx - thumbnail.page.marginPx.bottom;
+      // The page's own bottom padding: the margin, plus whatever a tall footer takes (k-0982).
+      const sheet = root.querySelector<HTMLElement>('.page');
+      const bottom = sheet ? parseFloat(getComputedStyle(sheet).paddingBottom) : NaN;
+      const limit =
+        thumbnail.page.heightPx - (Number.isFinite(bottom) ? bottom : thumbnail.page.marginPx.bottom);
       const children = Array.from(content.children) as HTMLElement[];
       const firstOver = children.findIndex(
         (child) => child.offsetTop + child.offsetHeight > limit + 0.5,

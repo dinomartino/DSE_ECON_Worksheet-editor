@@ -169,8 +169,11 @@ export interface RenderedWorksheet {
  * Render one band as a row: one cell per field, positioned by its zone's tab stop
  * (left 0, centre 0.5, right 1), so the centre zone is centred on the page rather than
  * on the content. `band: true` tells backends to lay it out as a tab-stop paragraph.
+ * `undefined` when the row prints nothing. Exported for the start screen's card, which
+ * draws page 1's header and footer rows through it (k-0982): a header row is the same
+ * `Band` as a masthead row, so it lays out by the same zones.
  */
-function renderBand(
+export function renderBand(
   band: Band,
   totalMarks: number,
   language: LanguageMode,

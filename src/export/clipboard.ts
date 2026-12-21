@@ -667,6 +667,11 @@ export function worksheetClipboardHtml(
   worksheet: Worksheet,
   mode: OutputMode,
   diagramImages: DiagramImageMap = new Map(),
+  /**
+   * The caller draws page 1's running header itself (the start screen's card, k-0982),
+   * so a version label that header carries is not repeated above question 1.
+   */
+  options: { pageHeader?: boolean } = {},
 ): string {
   const rendered = renderWorksheet(worksheet, mode);
   const css = fontCss(worksheet);
@@ -690,8 +695,11 @@ export function worksheetClipboardHtml(
   } else if (rendered.title) {
     parts.push(html(rendered.title));
   }
-  // No running header here, so the label prints even where the page's header names it.
-  const versionLabel = rendered.versionLabel ?? rendered.headerVersionLabel;
+  // No running header here, so the label prints even where the page's header names it,
+  // unless the caller draws that header.
+  const versionLabel = options.pageHeader
+    ? rendered.versionLabel
+    : (rendered.versionLabel ?? rendered.headerVersionLabel);
   if (versionLabel) parts.push(html(versionLabel));
   if (mode.version === 'teacher') {
     parts.push(`<p style="${css}${NODE_CSS.Answer}text-align:center">Teacher Version / 教師版</p>`);
