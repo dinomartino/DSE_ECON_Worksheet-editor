@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
 import { clearDialectCache, createClient } from '@/ai/client';
@@ -9,7 +9,7 @@ import type { BiDraft } from '@/generate/types';
 import type { SourceQuestion, StudioDeps } from '@/questionStudio/types';
 import { readCards } from '@/twins/card';
 import { writeTwin } from '@/twins/run';
-import type { TwinOriginal } from '@/twins/types';
+import type { ConceptCard, TwinOriginal } from '@/twins/types';
 
 /**
  * k-0983 phase 1, live: a Twin set on Mentor dev, as the tab sends it. Invented MC originals only
@@ -20,6 +20,9 @@ import type { TwinOriginal } from '@/twins/types';
  *   EVAL_MENTOR_API=http://localhost:3124/api/app/v1 EVAL_MENTOR_TOKEN=… EVAL_CAP_CREDITS=95 \
  *   EVAL_OUT=/home/workspace/Outbox/k-0983/live EVAL_COUNT=8 \
  *   npx vitest run --config vitest.eval.config.ts evals/twinSet.eval.ts
+ *
+ * To finish a run that stopped: EVAL_CARDS=<an earlier EVAL_OUT> reuses its cards (no second read),
+ * EVAL_ONLY=q2,q3 writes only those originals, and the summary goes to summary-<EVAL_PART>.json.
  */
 
 const en = (text: string): BiDraft => ({ en: text, zh: '' });
@@ -74,12 +77,26 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN)('k-0983 Twin set, live', () => {
     const deps: StudioDeps = { client, preset: presetFor('mentor'), glossary: null, corpus: EMPTY_CORPUS, random: Math.random };
     const out = path.resolve(process.env.EVAL_OUT ?? '/tmp/k0983-live');
     mkdirSync(out, { recursive: true });
-    const originals: TwinOriginal[] = ORIGINALS.slice(0, Number(process.env.EVAL_COUNT ?? 8)).map((source) => ({ id: source.id, source }));
+    const only = process.env.EVAL_ONLY?.split(',').map((q) => `own:live/${q.trim()}`);
+    const originals: TwinOriginal[] = ORIGINALS.slice(0, Number(process.env.EVAL_COUNT ?? 8))
+      .filter((source) => !only || only.includes(source.id))
+      .map((source) => ({ id: source.id, source }));
+    const cardsFrom = process.env.EVAL_CARDS ? path.resolve(process.env.EVAL_CARDS) : undefined;
+    const fileOf = (dir: string, id: string) => path.join(dir, `${id.replace(/[^a-z0-9]+/gi, '-')}.json`);
     const signal = new AbortController().signal;
 
     feature = 'cards';
     const before = charged;
-    const read = await readCards(originals, deps, signal);
+    const read = cardsFrom
+      ? {
+          results: originals.map((o) => {
+            const file = fileOf(cardsFrom, o.id);
+            if (!existsSync(file)) throw new Error(`no earlier card for ${o.id}`);
+            const earlier = JSON.parse(readFileSync(file, 'utf8')) as { card: ConceptCard; cardRead: boolean };
+            return { id: o.id, card: earlier.card, read: earlier.cardRead };
+          }),
+        }
+      : await readCards(originals, deps, signal);
     const cardCredits = charged - before;
     const rows: Array<Record<string, unknown>> = [];
     for (const o of originals) {
@@ -105,7 +122,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN)('k-0983 Twin set, live', () => {
       }
       row.credits = Number((charged - start).toFixed(2));
       rows.push(row);
-      writeFileSync(path.join(out, `${o.id.replace(/[^a-z0-9]+/gi, '-')}.json`), JSON.stringify(row, null, 2));
+      writeFileSync(fileOf(out, o.id), JSON.stringify(row, null, 2));
     }
     const written = rows.filter((r) => r.verdict);
     const summary = {
@@ -113,6 +130,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN)('k-0983 Twin set, live', () => {
       model: MENTOR_MODEL,
       originals: originals.length,
       cardCredits: Number(cardCredits.toFixed(2)),
+      cardsFrom: cardsFrom ?? null,
       cardsRead: read.results.filter((r) => r.read).length,
       cardCodes: read.results.map((r) => r.card.keyPoint),
       verdicts: rows.map((r) => r.verdict ?? `error: ${JSON.stringify(r.error)}`),
@@ -122,7 +140,7 @@ describe.skipIf(!process.env.EVAL_MENTOR_TOKEN)('k-0983 Twin set, live', () => {
       total: Number(charged.toFixed(2)),
       calls,
     };
-    writeFileSync(path.join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+    writeFileSync(path.join(out, process.env.EVAL_PART ? `summary-${process.env.EVAL_PART}.json` : 'summary.json'), JSON.stringify(summary, null, 2));
     console.log(JSON.stringify({ ...summary, calls: calls.length }, null, 2));
   });
 });

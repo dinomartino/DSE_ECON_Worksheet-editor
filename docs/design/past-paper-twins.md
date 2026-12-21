@@ -204,20 +204,23 @@ first and "Used n credits" after (`src/ai/spent.ts`).
 | A rewrite after a failed check (at most one per twin) | + ≈ one write |
 
 **Measured, phase 1 live run (2026-12-21, Mentor dev, Gemini 4 Hydrogen, 8 invented MC originals, English, no
-diagrams; `evals/twinSet.eval.ts`, out `Outbox/k-0983/live/`):** the table above was low.
+diagrams; `evals/twinSet.eval.ts`, out `Outbox/k-0983/live/summary.json`; two sittings, after a 150-credit dev top-up,
+u-mrmp):** 168.20 credits in all.
 
-- Concept cards for 8 originals, one request: **28.55 credits** (≈ 3.6 a question; the syllabus list sent with the read
-  is most of it). All 8 read; every key point plausible (`C.ped`, `C.individual-demand`, `C.intervention` ×2,
-  `A.scarcity`, `J.trade`, `F.national-income`, `H.money-supply`), each with a concept line and 3 traps.
-- One MC twin: **31.39 credits** = write 16.61 + one rewrite 11.28 + blind solve 3.51. Checked: new context and numbers
-  (a bakery's loaves → a bubble tea shop's cups), near-copy 0%, every check passed, the solver agreed with the key.
-- The run stopped there: the dev account had 101.87 credits (not the 150 budget), and Mentor refuses a write once the
-  balance is below a write's reserve (402 at 41.94 left). 7 twins not written.
-- The screen's own estimate (`twinSetJob`) is close: ≈ 39 a twin (measured 31.4 with a rewrite) and ≈ 23 for 8 cards
-  (measured 28.6, 20% low).
-- So a twin costs **≈ 20 credits without a rewrite, ≈ 31 with one**, and the cards ≈ 3.6 a question: a 20-MC set with no
-  diagrams is about 20 × 25 + 72 ≈ **570 credits ≈ HK$5.7**, not 300. Cheaper ideas for phase 2: send the cards only
-  the topic's key points (not the whole syllabus), and write several twins per request as the studio's batches do.
+- **Concept cards:** 8 in one request, **28.55 credits (≈ 3.6 a question**; the syllabus list sent with the read is most
+  of it). 8/8 key points and concept lines right, 24/24 traps match their wrong option (read by the agent against
+  each original, not yet by a teacher).
+- **Twins:** 8 written, **6 Checked, 2 Look, 0 failed**; every one kept its concept (the blind solve on topic and agreeing
+  with the key in all 8). Near-copy against the original 0–27% (mean 8.1%, limit 30%; the closest, a unit-tax
+  question at 27%, keeps the original's option shapes). One rewrite in 8. The two Looks: an item-lint wording point,
+  and a combination option written "(1), (2) and (3) only".
+- **Credits per twin: 12.5–31.4, mean 17.5** (15.5 without a rewrite; the rewrite one 31.4 = write 16.6 + rewrite 11.3 +
+  solve 3.5).
+- The screen's own estimate (`twinSetJob`) is on the safe side: ≈ 39 a twin, ≈ 23 for 8 cards (cards measured 20%
+  higher).
+- So a **20-MC set, no diagrams, one language ≈ 20 × 17.5 + 20 × 3.6 ≈ 420 credits ≈ HK$4.2**, not the 300 planned.
+  Cheaper ideas for phase 2: send the cards only the topic's key points (not the whole syllabus), and write several
+  twins per request as the studio's batches do.
 
 **Planned (before the live run), per worksheet, one twin each, one language:**
 
