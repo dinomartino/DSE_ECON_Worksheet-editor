@@ -7,8 +7,13 @@ Status: **plan only, 2026-12-21**, against `develop` at `3295b236`. No app code 
 > past-paper questions I select, but uses AI to change each one into a NEW question that teaches exactly the same
 > concept behind it? Maybe an extra tab under AI Studio, instead of the right sidebar.
 
-**Decided (u-jwwy): approach B.** The AI is sent the words of the questions the teacher picks. This plan is built on
-that and does not argue it again; § Why not A records the option that was dropped.
+## Decisions
+
+| # | Decision | By |
+|---|---|---|
+| 1 | **Approach B:** the AI is sent the questions the teacher picks. § Why not A records the option that was dropped. | u-jwwy |
+| 2 | **The whole question ships:** every part, stimulus, table, data and option (and the answer or scheme when Answers is on); diagrams and pictures as images where the AI can take them (§ 3). This is the shipping approach, not a trial setting. | u-49it |
+| 3 | **HKEAA licence risk acknowledged by the user, u-49it, 2026-12-21.** Not an open question and not a blocker. No in-app warning pop-up: the Set up step already lists what is sent, as the studio's form does. | u-49it |
 
 It takes E7 (`docs/design/ai-pattern-questions.md`, "Write one like this", one question at a time, not built) from one
 question to a whole set. It uses what the Question studio already has (`docs/design/question-studio.md`): the reference
@@ -139,11 +144,25 @@ Local and free unless marked. **Hard** = the twin is never offered; the teacher 
 | New context | `src/components/studio/chat/whatChanged.ts` says the scenario or every number is unchanged | Look |
 | Studio's own | numbers EN = 中文, EDB terms, NOT-required terms, item lint | Look |
 
-## 3. What is sent (approach B)
+## 3. What is sent: the whole question (decisions 1–2)
 
-**Sent**, per original, to DSEcon Mentor's hosted AI (or the teacher's own key, as for the rest of the studio): the
-question's words (stem, statements, options, parts), its answer and scheme when Answers is on, its picture when it has
-one (as the studio sends a reference's picture today), its concept card, and the teacher's note.
+**Sent**, per original, to DSEcon Mentor's hosted AI (or the teacher's own key, as for the rest of the studio), the
+**whole question** as the teacher picked it:
+
+- **Words:** the stimulus or passage, the stem, every part and sub-part with its marks, statements, options, and
+  data, in each language the original has.
+- **Tables** row by row, one line a row with cells split by "|" (as the studio shows an example's table today,
+  `src/questionStudio/source.ts:tableLines`; the LQ engine keeps a part's table rows the same way), never flattened
+  into a sentence.
+- **Diagrams and pictures as images** where the AI can take them: Mentor's hosted AI does, as it does for the
+  studio's references today (`src/questionStudio/brief.ts:sentFigures`). Each image says where it sits ("stem",
+  "part (b)", "option A"). A diagram the editor drew goes as its rendered picture. On an own-key model without
+  images, the request says a picture was not shown (`figureNotShown`, as today) and the twin's checks say so too.
+  One request carries a limited number of images (earlier originals first), so a set is split into requests by
+  picture count as well as by question count.
+- **Answer:** the MC key and explanation; the LQ marking scheme when Answers is on (so the twin's scheme matches the
+  original's marking points).
+- The original's concept card and the teacher's note.
 
 **Never sent:** a year, paper, question number, source tag, file or worksheet name, school, or anything else from the
 label. The same guard as the studio's (`src/questionStudio/brief.ts:briefPayload` and its test, which fails on any key
@@ -217,8 +236,10 @@ No schema change in phases 1–3: twins are ordinary questions with the existing
 
 One test file per module (the repo's rule); fixtures invented, never HKEAA text.
 
-- **What is sent** (`src/twins/` brief test): only allowed keys; no label word reaches any request (years, "Paper",
-  "Q3", source tags, file and school names, in English and 中文); the picture goes only when the original has one.
+- **What is sent** (`src/twins/` brief test): the whole question arrives (every part with its marks, stimulus, each
+  table's rows, options, key, scheme when on, both languages); each picture is attached with its place, or marked
+  not shown on a model without images; the image limit splits a set across requests; only allowed keys; no label
+  word reaches any request (years, "Paper", "Q3", source tags, file and school names, in English and 中文).
 - **Concept card:** local half from fixed questions (marks, command words EN/中文, combination shape, stimulus,
   diagram kind); the AI half parsed and capped like `conceptOf`; a reply missing a trap leaves that row empty, never
   invented.
@@ -235,8 +256,8 @@ One test file per module (the repo's rule); fixtures invented, never HKEAA text.
 
 ## 7. Risks
 
-- **Licence:** the HKEAA school licence says its papers may not be used with AI tools; the user has accepted this
-  risk for questions they pick (u-jwwy, as decision 1c). Not legal advice.
+- **Licence:** the HKEAA school licence says its papers may not be used with AI tools; the user acknowledged this
+  risk (Decisions 3, u-49it, 2026-12-21). Not legal advice.
 - **Too close or too far.** A twin can drift into a near copy (caught, hard) or into a different concept (caught only
   as Look). The concept card the teacher sees first, and the side by side, are the guard; the live run measures it.
 - **A memorised past question** can come back; the near-copy check only sees questions on this computer (the bank's

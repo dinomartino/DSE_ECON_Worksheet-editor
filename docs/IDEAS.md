@@ -131,7 +131,7 @@ without one (`src/ai/providers.ts`). Never embed a key; never send student scrip
   the model; local near-copy check; MC traps. Later: recipes (the ComfyUI idea, form first).
   Design `docs/design/ai-pattern-questions.md`, 6 questions.
   **A whole set (k-0983, plan only):** Twin set 變式題, a Question studio tab that turns picked past-paper
-  questions into new questions on the same concept; the user chose to send the picked questions' words (u-jwwy).
+  questions into new questions on the same concept; the whole picked question goes to the AI, licence risk acknowledged by the user (u-jwwy, u-49it).
   Plan `docs/design/past-paper-twins.md`.
 - **E5 Differentiated copy** (M), **E6 data-response builder** with diagrams from a preset
   vocabulary, never raw model coordinates (L).
