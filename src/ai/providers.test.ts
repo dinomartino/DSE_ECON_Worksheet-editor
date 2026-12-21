@@ -82,7 +82,7 @@ describe('presetFor', () => {
     expect(mentor.group).toBe('hosted');
     expect(mentor.family).toBe('gemini');
     expect(mentor.relay).toBe('mentor');
-    expect(mentor.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen']);
+    expect(mentor.models.map((m) => m.id)).toEqual(['gemini-helium']);
     expect(mentor.baseUrl).toBe('https://dseconmentor.com/api/app/v1/ai');
     expect(supportsImages(mentor)).toBe(true);
     expect(supportsStreaming(mentor)).toBe(true);

@@ -273,12 +273,12 @@ const ollama: ProviderPreset = {
  */
 export const MENTOR_API = MENTOR.api;
 /** The only model the hosted relay runs (the user, u-x8td). */
-export const MENTOR_MODEL = 'gemini-4-hydrogen';
+export const MENTOR_MODEL = 'gemini-helium';
 
 /**
  * The DSEcon Mentor account (k-0519): no key. The teacher signs in (link code), and the editor
  * sends Gemini's own request, wrapped, to Mentor's relay with the sign-in token as a bearer;
- * Mentor holds the Gemini key and the model (Gemini 4 Hydrogen), holds the credits a call may
+ * Mentor holds the Gemini key and the model (Gemini Helium since k-0981), holds the credits a call may
  * cost and keeps its real cost. `family: 'gemini'` keeps every Gemini budget (thinking) as it
  * is. Never a provider card: Settings → AI shows it as the account at the top.
  */
@@ -295,7 +295,7 @@ const mentor: ProviderPreset = {
   baseUrlEditable: false,
   keyRequired: true,
   billingUrl: MENTOR.buyUrl,
-  models: [{ id: MENTOR_MODEL, label: 'Gemini 4 Hydrogen', extra: { thinkingLevel: 'low' } }],
+  models: [{ id: MENTOR_MODEL, label: 'Gemini Helium', extra: { thinkingLevel: 'low' } }],
   structured: 'gemini',
   outputCap: 65536,
   concurrency: 3,

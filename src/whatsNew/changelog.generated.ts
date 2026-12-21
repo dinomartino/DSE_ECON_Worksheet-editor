@@ -84,6 +84,11 @@ a version heading is edited afterwards.
   <!-- zh: **✦ 擬題會顯示訊息將修改題目的哪一部分，並可按一下更改。** 處理一條 MC 題目或草稿時，輸入框下方的標籤會顯示訊息涉及的部分：題幹、選項（A B C D）、答案、解釋、整題，或＋新題、？問。輸入時標籤會亮起（「改選項 A 和選項 D」會亮起 A 和 D）；按一下即可更正，傳送時只會做亮起的部分，不用先讀訊息。揀了部分後，修改試卷上的題目時其他內容會保持原樣，卡片亦會列出 AI 在你揀的部分以外改了、但已保留原樣的地方。「現在」一行會說明訊息會修改哪一題（「正在處理第 16 題。訊息會修改第 16 題，除非你說「新題」。」）；開着一條題目時，只寫一個課題不會再擬寫新題。「選項 D 的解釋」會先在卡片上問你指哪一樣（不用點數），口述的字母如「option dot」會讀作選項 D，而上面仍有修改等你決定時，輸入框旁會提示並附「接受」按鈕。 -->
 
 ### Changed
+- **The DSEcon Mentor account runs Gemini Helium.** DSEcon Mentor now answers with Gemini Helium instead of Gemini 4
+  Hydrogen: the same price per token, and in our tests the same quality for fewer credits (about 6–18% on most jobs).
+  Settings → AI names it. Nothing to change on your side.
+  <!-- zh: **DSEcon Mentor 帳戶改用 Gemini Helium。** DSEcon Mentor 現以 Gemini Helium 代替 Gemini 4 Hydrogen 作答：每個 token 價格相同，在我們的測試中質素相同而所用點數較少（大部分工作少約 6–18%）。「設定 → AI」會顯示這個模型。你毋須作任何更改。 -->
+
 - **The answer key is easier to read: blank lines between answers.** The Marking scheme view, its PDF and its
   Word file now leave an empty line between numbered MC explanations, under each long question's number, between
   its parts and sub-parts ((a), (b), (i), (ii)…), and above headed groups such as "Advantage:" and

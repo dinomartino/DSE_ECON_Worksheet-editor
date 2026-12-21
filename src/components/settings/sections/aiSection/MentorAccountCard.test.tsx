@@ -60,7 +60,7 @@ describe('MentorAccountCard', () => {
     expect(html).toContain('3,456 credits left');
     expect(html).toContain('Credit packs: HK$50 · 4,170 credits / HK$100 · 8,560 credits');
     expect(html).not.toMatch(/at cost|no profit/i);
-    expect(html).toContain('Gemini 4 Hydrogen');
+    expect(html).toContain('Gemini Helium');
     expect(html).toContain('Buy credits');
     expect(html).toContain('Sign out');
     expect(html).not.toContain('Use my DSEcon Mentor account');

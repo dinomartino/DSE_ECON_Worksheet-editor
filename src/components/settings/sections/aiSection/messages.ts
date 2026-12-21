@@ -111,8 +111,8 @@ export const AI_SECTION_MESSAGES = defineMessages({
   },
   mentorSignOut: { en: 'Sign out', zh: '登出' },
   mentorInUse: {
-    en: 'AI uses your DSEcon Mentor account (Gemini 4 Hydrogen). No VPN needed.',
-    zh: 'AI 正使用你的 DSEcon Mentor 帳戶（Gemini 4 Hydrogen），毋須 VPN。',
+    en: 'AI uses your DSEcon Mentor account (Gemini Helium). No VPN needed.',
+    zh: 'AI 正使用你的 DSEcon Mentor 帳戶（Gemini Helium），毋須 VPN。',
   },
   mentorNotInUse: { en: 'AI uses your own key now.', zh: '現時 AI 使用你自己的 API key。' },
   mentorUse: { en: 'Use my DSEcon Mentor account', zh: '改用 DSEcon Mentor 帳戶' },
