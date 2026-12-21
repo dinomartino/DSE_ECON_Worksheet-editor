@@ -763,6 +763,16 @@ Invariants:
 - The trial's record holds the AI's drafts, their checks and the teacher's marks, never an example's words (`RequestSummary` counts them) and never a paper.
 - No file here reads `src/coverage/` words or edits `src/syllabus/`.
 
+## twins — Twin set 變式題: new questions on the concepts of picked past-paper questions (k-0983; develop builds only)
+
+Plan `docs/design/past-paper-twins.md` (decisions u-jwwy, u-49it, u-khma). Pure over the studio's deps; every twin is a studio write.
+
+- `src/twins/card.ts:readCards` · `:buildCardRequest` · `:parseCards` · `:computerCard` · `:cardBatches` — the concept cards: the whole question (pictures too) in batches of `:CARD_BATCH`, the bank's tag as `filedUnder`, a key point checked against the syllabus, one trap per wrong option; a question the AI gives no card gets one on its own key point
+- `src/twins/run.ts:twinRequest` · `:writeTwin` · `:twinFindings` · `:twinVerdict` · `:inTurn` · `:twinSetJob` — one twin = `src/questionStudio/run.ts:writeDrafts` in reference mode `twin` (`src/questionStudio/brief.ts:referenceMode`, `src/questionStudio/prompt.ts:TWIN_RULE`, `twinTraps`); the original stays in the near-copy check; a diagram only where the original has one; two at a time
+- `src/twins/settings.ts:TWIN_SETTINGS` (`econgen.settings.twinSet`: Write straight away, Keep diagram, Keep traps) · `src/twins/build.ts:twinPaperName` (printed, so in the paper's language)
+- Screen `src/components/studio/twins/TwinSetScreen.tsx:TwinSetScreen` (Pick · Set up · Review and build; the Chat | Twin set switch in `QuestionStudioScreen` when `trialKitAvailable`), `src/components/studio/twins/TwinReview.tsx:TwinReview`, store `src/components/studio/twins/twinStore.ts:createTwinStore` (in memory; `src/components/studio/twins/live.ts:useTwins`), the picker's pick-many mode `src/components/studio/ReferencePicker.tsx:MultiPick`; builds through `src/questionStudio/deliver.ts:buildsOf`
+- Proof: `src/twins/card.test.ts`, `src/twins/run.test.ts`, `src/components/studio/twins/twinStore.test.ts`, `src/questionStudio/quality.test.ts` ("a Twin set request"); browser `scripts/twin-set-verify.mjs` (stand-in AI, 1440/1366/1024, EN + 中文)
+
 ## diagramGen — AI-made diagrams for generated questions (k-0515; MC figures, checks and edits k-0534)
 
 The model returns a small semantic spec, never coordinates; `compile.ts` builds it with the template kit into an ordinary anchored `Diagram`, so a teacher edits it like one they drew. Pure over injected deps; at most two requests (one repair turn when a check fails). Entry: `src/diagramGen/index.ts` (the call the studio engine makes, documented there).

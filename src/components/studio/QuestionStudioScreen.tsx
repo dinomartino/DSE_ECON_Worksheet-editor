@@ -25,6 +25,9 @@ import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
 import { PlanCard } from './plan/PlanCard';
 import { PlanLine } from './plan/PlanLine';
 import { PLAN_MESSAGES } from './plan/plan.messages';
+import { useTwins } from './twins/live';
+import { TwinSetScreen } from './twins/TwinSetScreen';
+import { TWIN_SET_MESSAGES } from './twins/twins.messages';
 
 /**
  * The Question studio 擬題工作室 (k-0516, the k-0513 redesign): a chat on the left and the
@@ -65,6 +68,12 @@ export function QuestionStudioScreen({
   const [picker, setPicker] = useState(false);
   const [focus, setFocus] = useState<{ id: string; at: number }>();
   const [view, setView] = useState<CanvasView>('paper');
+  // Twin set 變式題 (k-0983): a second tab beside the chat, develop builds only for now.
+  const tw = useMessages(TWIN_SET_MESSAGES);
+  const [tab, setTab] = useState<'chat' | 'twins'>('chat');
+  const twinsOn = trialKitAvailable();
+  const twins = twinsOn && tab === 'twins';
+  const twinsBusy = useTwins((s) => s.busy !== undefined);
   // Below 768 px (iPhone, iPad Split View) chat and paper take turns in one column (k-0833).
   const [pane, setPane] = useState<'chat' | 'drafts'>('chat');
   // The review tools (k-0598): a develop build on the desktop only.
@@ -125,25 +134,48 @@ export function QuestionStudioScreen({
             {q.trial}
           </span>
         ) : null}
-        <div className="flex shrink-0 max-sm:order-5">
-          <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            store.newChat();
-            setText('');
-            setHint(undefined);
-            setAboutDraft(undefined);
-          }}
-          disabled={busy}
-          className="max-sm:order-5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
-          data-new-chat
-        >
-          ＋ {m.newChat}
-        </button>
+        {twinsOn && (
+          <div role="tablist" aria-label={tw.tabs} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5 max-sm:order-5" data-studio-tabs>
+            {(['chat', 'twins'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                title={t === 'twins' ? tw.tabTwinsTitle : undefined}
+                disabled={t === 'chat' && twinsBusy}
+                onClick={() => setTab(t)}
+                className={`cursor-pointer rounded-md px-2.5 py-0.5 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 ${tab === t ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}
+                data-studio-tab={t}
+              >
+                {t === 'chat' ? tw.tabChat : tw.tabTwins}
+              </button>
+            ))}
+          </div>
+        )}
+        {!twins && (
+          <>
+            <div className="flex shrink-0 max-sm:order-5">
+              <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                store.newChat();
+                setText('');
+                setHint(undefined);
+                setAboutDraft(undefined);
+              }}
+              disabled={busy}
+              className="max-sm:order-5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
+              data-new-chat
+            >
+              ＋ {m.newChat}
+            </button>
+          </>
+        )}
         <span className="flex-1 max-sm:hidden" />
-        {review && (
+        {review && !twins && (
           <div className="flex shrink-0 max-sm:order-5">
             <ExportReviewButton chat={chat} chats={chats} list="studio" disabled={running} />
           </div>
@@ -152,141 +184,147 @@ export function QuestionStudioScreen({
         <div className="flex shrink-0 max-sm:order-3">{settings}</div>
       </header>
 
-      {/* Below 768 px there is no room for the paper beside the chat: a switch between them. */}
-      <div className="hidden shrink-0 border-b border-line bg-surface px-3 py-1.5 max-md:flex" role="group" aria-label={q.paneLabel} data-studio-panes>
-        <div className="flex w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5">
-          {(['chat', 'drafts'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={pane === p}
-              onClick={() => setPane(p)}
-              data-studio-pane={p}
-              className={`min-h-11 flex-1 cursor-pointer rounded-md px-3 text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${pane === p ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}
-            >
-              {p === 'chat' ? q.paneChat : q.paneDrafts(chat.drafts.filter((d) => d.state !== 'rejected').length)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1">
-        <section
-          className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none max-md:w-full! max-md:border-r-0 ${pane === 'chat' ? '' : 'max-md:hidden'}`}
-          style={{ width: chatWidth(canvasNeed(view === 'compare' && chatReferences(chat).length > 0 ? 'compare' : 'paper')) }}
-          aria-label={m.chats}
-          data-chat-column
-        >
-          <div ref={log} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4" role="log" aria-live="polite">
-            {chat.turns.length === 0 ? (
-              <Welcome
-                onPick={() => setPicker(true)}
-                onDescribe={() => setHint({ text: m.describeHint, at: Date.now() })}
-              />
-            ) : (
-              <>
-                {review && <ChatNoteBox chatId={chat.id} />}
-                <ChatTurns
-                  chat={chat}
-                  runningTurn={runningHere?.turnId}
-                  language={chat.settings.language}
-                  onJump={(id) => {
-                    setFocus({ id, at: Date.now() });
-                    setPane('drafts');
-                  }}
-                  onRetry={(turnId) => void store.retry(turnId)}
-                  onDismiss={(turnId) => store.dismissError(turnId)}
-                  onChangePick={(code) => store.changePick(code)}
-                  onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
-                  onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
-                  noteSlot={review ? (turnId) => <TurnNoteBox chatId={chat.id} turnId={turnId} /> : undefined}
-                  planCard={(turn) => (
-                    <PlanCard
-                      key={turn.id}
-                      turn={turn}
-                      language={chat.settings.language}
-                      where=""
-                      reading={reading?.turnId === turn.id}
-                      busy={busy}
-                      onGo={() => studioPlans.go(turn.id)}
-                      onChoose={(i) => studioPlans.choose(turn.id, i)}
-                      onSomethingElse={() => {
-                        studioPlans.drop(turn.id);
-                        setHint({ text: planM.sayAnother, at: Date.now() });
-                      }}
-                      onStop={studioPlans.stop}
-                      onReadAgain={() => studioPlans.readAgain(turn.id)}
-                      studio={studioPlans.scope(chat)}
-                    />
-                  )}
-                />
-              </>
-            )}
+      {twins ? (
+        <TwinSetScreen store={useTwins} onOpenWorksheet={onOpenWorksheet} onError={onError} />
+      ) : (
+        <>
+          {/* Below 768 px there is no room for the paper beside the chat: a switch between them. */}
+          <div className="hidden shrink-0 border-b border-line bg-surface px-3 py-1.5 max-md:flex" role="group" aria-label={q.paneLabel} data-studio-panes>
+            <div className="flex w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5">
+              {(['chat', 'drafts'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={pane === p}
+                  onClick={() => setPane(p)}
+                  data-studio-pane={p}
+                  className={`min-h-11 flex-1 cursor-pointer rounded-md px-3 text-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${pane === p ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}
+                >
+                  {p === 'chat' ? q.paneChat : q.paneDrafts(chat.drafts.filter((d) => d.state !== 'rejected').length)}
+                </button>
+              ))}
+            </div>
           </div>
-          <Composer
-            chat={chat}
-            running={running}
-            draft={draftChip ? { id: draftChip.id, no: draftChip.no } : undefined}
-            text={text}
-            onText={setText}
-            onClearDraft={() => setAboutDraft(undefined)}
-            onSend={send}
-            onStop={() => (reading ? studioPlans.stop() : store.stop())}
-            onAddReference={() => setPicker(true)}
-            onRemoveReference={(id) => store.removeReference(id)}
-            onSettings={(patch) => store.setSettings(patch)}
-            suggestions={suggestions}
-            hint={hint}
-            planLine={planLine}
-          />
-        </section>
 
-        <div className={`flex min-h-0 min-w-0 flex-1 ${pane === 'drafts' ? '' : 'max-md:hidden'}`}>
-          <PaperCanvas
-            chat={chat}
-            run={runningHere}
-            items={items}
-            language={chat.settings.language}
-            focus={focus}
-            onAccept={(d) => store.setDraftState(d.id, d.state === 'accepted' ? 'open' : 'accepted')}
-            onReject={(d) => store.setDraftState(d.id, d.state === 'rejected' ? 'open' : 'rejected')}
-            onChange={(d, how) => void store.change(d.id, how)}
-            onAsk={(d) => {
-              setAboutDraft(d.id);
-              setPane('chat');
-            }}
-            onShowVersion={(d, id) => store.showVersion(d.id, id)}
-            onEdit={(d, edit) => store.editDraft(d.id, edit)}
-            onUndoEdit={(d) => store.undoEdit(d.id)}
-            onReview={(d, what) => (what === 'keep' ? store.keepChange(d.id) : what === 'undo' ? store.undoChange(d.id) : void store.tryChangeAgain(d.id))}
-            onShowReference={() => setPicker(true)}
-            view={view}
-            onView={setView}
-            footer={
-              <Tray
-                items={accepted.map((d) => d.entry)}
-                busyRun={running}
-                onDelivered={(from) => store.delivered(accepted.filter((d) => from.includes(d.entry)).map((d) => d.id))}
-                onClear={() => accepted.forEach((d) => store.setDraftState(d.id, 'open'))}
-                summaries={summaries}
-                onOpenWorksheet={onOpenWorksheet}
-                onOpenDocument={onOpenDocument}
-                onError={onError}
+          <div className="flex min-h-0 flex-1">
+            <section
+              className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none max-md:w-full! max-md:border-r-0 ${pane === 'chat' ? '' : 'max-md:hidden'}`}
+              style={{ width: chatWidth(canvasNeed(view === 'compare' && chatReferences(chat).length > 0 ? 'compare' : 'paper')) }}
+              aria-label={m.chats}
+              data-chat-column
+            >
+              <div ref={log} className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4" role="log" aria-live="polite">
+                {chat.turns.length === 0 ? (
+                  <Welcome
+                    onPick={() => setPicker(true)}
+                    onDescribe={() => setHint({ text: m.describeHint, at: Date.now() })}
+                  />
+                ) : (
+                  <>
+                    {review && <ChatNoteBox chatId={chat.id} />}
+                    <ChatTurns
+                      chat={chat}
+                      runningTurn={runningHere?.turnId}
+                      language={chat.settings.language}
+                      onJump={(id) => {
+                        setFocus({ id, at: Date.now() });
+                        setPane('drafts');
+                      }}
+                      onRetry={(turnId) => void store.retry(turnId)}
+                      onDismiss={(turnId) => store.dismissError(turnId)}
+                      onChangePick={(code) => store.changePick(code)}
+                      onAnswer={(turnId, answer) => void store.answerRewrite(turnId, answer)}
+                      onWhich={(turnId, choice) => void store.answerWhich(turnId, choice)}
+                      noteSlot={review ? (turnId) => <TurnNoteBox chatId={chat.id} turnId={turnId} /> : undefined}
+                      planCard={(turn) => (
+                        <PlanCard
+                          key={turn.id}
+                          turn={turn}
+                          language={chat.settings.language}
+                          where=""
+                          reading={reading?.turnId === turn.id}
+                          busy={busy}
+                          onGo={() => studioPlans.go(turn.id)}
+                          onChoose={(i) => studioPlans.choose(turn.id, i)}
+                          onSomethingElse={() => {
+                            studioPlans.drop(turn.id);
+                            setHint({ text: planM.sayAnother, at: Date.now() });
+                          }}
+                          onStop={studioPlans.stop}
+                          onReadAgain={() => studioPlans.readAgain(turn.id)}
+                          studio={studioPlans.scope(chat)}
+                        />
+                      )}
+                    />
+                  </>
+                )}
+              </div>
+              <Composer
+                chat={chat}
+                running={running}
+                draft={draftChip ? { id: draftChip.id, no: draftChip.no } : undefined}
+                text={text}
+                onText={setText}
+                onClearDraft={() => setAboutDraft(undefined)}
+                onSend={send}
+                onStop={() => (reading ? studioPlans.stop() : store.stop())}
+                onAddReference={() => setPicker(true)}
+                onRemoveReference={(id) => store.removeReference(id)}
+                onSettings={(patch) => store.setSettings(patch)}
+                suggestions={suggestions}
+                hint={hint}
+                planLine={planLine}
               />
-            }
-          />
-        </div>
-      </div>
+            </section>
 
-      <ReferencePicker
-        open={picker}
-        language={chat.settings.language}
-        onClose={() => setPicker(false)}
-        onPick={(source, keyPoint, item) => {
-          // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".
-          if (!store.addReference(source, keyPoint, item)) notify({ id: 'studio-full', tone: 'info', body: m.full });
-        }}
-      />
+            <div className={`flex min-h-0 min-w-0 flex-1 ${pane === 'drafts' ? '' : 'max-md:hidden'}`}>
+              <PaperCanvas
+                chat={chat}
+                run={runningHere}
+                items={items}
+                language={chat.settings.language}
+                focus={focus}
+                onAccept={(d) => store.setDraftState(d.id, d.state === 'accepted' ? 'open' : 'accepted')}
+                onReject={(d) => store.setDraftState(d.id, d.state === 'rejected' ? 'open' : 'rejected')}
+                onChange={(d, how) => void store.change(d.id, how)}
+                onAsk={(d) => {
+                  setAboutDraft(d.id);
+                  setPane('chat');
+                }}
+                onShowVersion={(d, id) => store.showVersion(d.id, id)}
+                onEdit={(d, edit) => store.editDraft(d.id, edit)}
+                onUndoEdit={(d) => store.undoEdit(d.id)}
+                onReview={(d, what) => (what === 'keep' ? store.keepChange(d.id) : what === 'undo' ? store.undoChange(d.id) : void store.tryChangeAgain(d.id))}
+                onShowReference={() => setPicker(true)}
+                view={view}
+                onView={setView}
+                footer={
+                  <Tray
+                    items={accepted.map((d) => d.entry)}
+                    busyRun={running}
+                    onDelivered={(from) => store.delivered(accepted.filter((d) => from.includes(d.entry)).map((d) => d.id))}
+                    onClear={() => accepted.forEach((d) => store.setDraftState(d.id, 'open'))}
+                    summaries={summaries}
+                    onOpenWorksheet={onOpenWorksheet}
+                    onOpenDocument={onOpenDocument}
+                    onError={onError}
+                  />
+                }
+              />
+            </div>
+          </div>
+
+          <ReferencePicker
+            open={picker}
+            language={chat.settings.language}
+            onClose={() => setPicker(false)}
+            onPick={(source, keyPoint, item) => {
+              // Nothing is typed into the box (k-0528): an empty box + a reference sends "N like this".
+              if (!store.addReference(source, keyPoint, item)) notify({ id: 'studio-full', tone: 'info', body: m.full });
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

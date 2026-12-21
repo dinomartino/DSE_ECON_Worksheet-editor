@@ -5,7 +5,7 @@ import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import { supportsImages } from '@/ai/providers';
 import { FIGURE_ATS, type FigureAsk } from '@/diagramGen/figureAt';
-import { briefPayload, sentFigures, type Brief } from './brief';
+import { briefPayload, referenceMode, sentFigures, type Brief } from './brief';
 import { keeps, type KeepScope } from './keep';
 
 /**
@@ -155,6 +155,15 @@ export function writeTokens(count: number, sideCount: number, preset: ProviderPr
   return Math.min(preset.outputCap, 1500 + 850 * count * Math.max(1, sideCount) + thinking);
 }
 
+/**
+ * The Twin set's rule (k-0983, `docs/design/past-paper-twins.md`): sent only with a request whose
+ * "make.reference" is "twin". The teacher went through the example with the class, so the new
+ * question keeps its concept, skill, format and difficulty and changes everything a student could
+ * recognise. Rule 6's "pattern" keeps the example's sentences; a twin must not.
+ */
+export const TWIN_RULE =
+  '16. If "make.reference" is "twin", the teacher went through the one example with the class and wants ONE new question that teaches exactly the same concept, so the students practise the idea again, not the same question. Keep: the concept ("syllabus.concept", else what the example asks the student to know or work out), the skill it asks for (read a table or a diagram, work out a figure, tell two ideas apart), its format (plain or combination with the same number of statements; a table or a diagram where the example has one) and its difficulty. Change everything a student could recognise: the scenario (a different good, market, firm, country or policy), every figure, and every sentence. Never reuse a sentence, a run of more than five words, an option or a number from the example, and never mention it; work out the options and the key again from your own figures. "twinTraps", when given, name the slip behind each wrong option of the example (by the example\'s letter): each of your wrong options rests on one of those slips, in your own words, unless the new figures make one impossible. Rule 13\'s "changes" compare your question with the example. "teacherNote", when given, is what the teacher said about the example in class: keep the question on that point.';
+
 export function buildWriteRequest(brief: Brief, job: WriteJob, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const wanted = brief.request.sides;
   const vision = supportsImages(preset);
@@ -171,7 +180,8 @@ export function buildWriteRequest(brief: Brief, job: WriteJob, glossary: Glossar
   }
   const images = sentFigures(brief.request.examples, vision).flat();
   return {
-    system: STUDIO_SYSTEM_PROMPT,
+    // A Twin set request (k-0983) adds its own rule; every other request is sent exactly as before.
+    system: referenceMode(brief.request) === 'twin' ? `${STUDIO_SYSTEM_PROMPT}\n${TWIN_RULE}` : STUDIO_SYSTEM_PROMPT,
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: STUDIO_QUESTIONS_SCHEMA,
     shapeHint: STUDIO_SHAPE_HINT,

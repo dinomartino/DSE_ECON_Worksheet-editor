@@ -115,6 +115,13 @@ export interface StudioRequest {
    * false = a style reference only. Never applies to `auto` examples.
    */
   strict?: boolean;
+  /**
+   * A Twin set request (k-0983, `src/twins/`): one new question on exactly the concept of its one
+   * picked example, for students who went through that example in class, so never the same
+   * question again: a new scenario, new figures and new words. Unlike `strict`, the example stays
+   * in the near-copy check. Wins over `strict`. Never applies to `auto` examples.
+   */
+  twin?: TwinBrief;
   count: number;
   level: Level;
   shape: Shape;
@@ -130,6 +137,19 @@ export interface StudioRequest {
    * concept. Absent = none read (an older chat, the computer's own pick).
    */
   concept?: BiDraft;
+}
+
+/** What a Twin set request adds (k-0983). */
+export interface TwinBrief {
+  /** The slip behind each wrong option of the example, as its concept card read it; [] = none sent. */
+  traps: readonly TwinTrap[];
+}
+
+/** One wrong option of a Twin set's original and the slip behind it (k-0983). */
+export interface TwinTrap {
+  /** The option's index in the original, 0–3 (never its key). */
+  option: number;
+  slip: BiDraft;
 }
 
 // ---- checks ----
@@ -387,6 +407,9 @@ export type StudioOutcome =
     }
   | { ok: false; error: AiErrorInfo; usage: Usage };
 
+/** How a request's examples are used (`brief.ts:referenceMode`). */
+export type ReferenceMode = 'none' | 'style' | 'pattern' | 'twin';
+
 /** What the form lists under "Sends this to {provider}" (the words are the UI's). */
 /** A long question as an MC request's reference (u-hojd): its words with parts, marks and scheme, per side. */
 export interface LongReference {
@@ -404,8 +427,8 @@ export interface SentSummary {
   limits: number;
   /** Bank or paper questions sent whole (stem, options, key). */
   examples: number;
-  /** How they are used: close to each on purpose (`pattern`) or as a style reference (`style`). */
-  reference: 'none' | 'style' | 'pattern';
+  /** How they are used: close to each on purpose (`pattern`), as a style reference (`style`), or as a Twin set's original (`twin`, k-0983). */
+  reference: ReferenceMode;
   /** Characters of those questions, for a size hint. */
   exampleChars: number;
   /** Long questions sent whole as references (u-hojd); absent = none. */

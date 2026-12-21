@@ -186,7 +186,9 @@ function diagramInput(d: McqDraft, sides: readonly Side[], figure?: string): Dia
  * only: draft n follows example n. Added at the end, so it never asks for a rewrite.
  */
 function markReferenceGaps(slots: Slot[], brief: Brief, notes: Finding[]): void {
-  if (referenceMode(brief.request) !== 'pattern') return;
+  // A Twin set's draft follows its one original too (k-0983).
+  const mode = referenceMode(brief.request);
+  if (mode !== 'pattern' && mode !== 'twin') return;
   const examples = brief.request.examples;
   if (!examples.length) return;
   let first: ReferenceGap | undefined;
@@ -561,7 +563,8 @@ export async function writeDrafts(
     const concept = brief.request.concept;
     if (concept) return concept[solveSide] || concept[solveSide === 'en' ? 'zh' : 'en'];
     const examples = brief.request.examples;
-    if (referenceMode(brief.request) !== 'pattern' || !examples.length || brief.request.note) return undefined;
+    const mode = referenceMode(brief.request);
+    if ((mode !== 'pattern' && mode !== 'twin') || !examples.length || brief.request.note) return undefined;
     const ex = examples[at % examples.length];
     const pick = (t: { en: string; zh: string }) => t[solveSide] || t[solveSide === 'en' ? 'zh' : 'en'];
     const words = [pick(ex.stem), ...ex.statements.map(pick), ...ex.options.map(pick)].filter((t) => t && t !== '[picture]').join(' / ');

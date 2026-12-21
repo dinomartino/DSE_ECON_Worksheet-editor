@@ -41,6 +41,13 @@ export const REFERENCE_PICKER_MESSAGES = defineMessages({
   noneSelected: { en: 'Click a question to select it.', zh: '按一下題目即可選取。' },
   cancel: { en: 'Cancel', zh: '取消' },
   use: { en: 'Use as reference', zh: '用作參考' },
+  // ---- picking many, for the Twin set (k-0983) ----
+  titleMany: { en: 'Pick the questions you went through in class', zh: '選出你在課堂講解過的題目' },
+  inSet: { en: (n: number) => (n === 1 ? '1 question in your set' : `${n} questions in your set`), zh: (n: number) => `已選 ${n} 題` },
+  clickToAdd: { en: 'Click a question to add it; click again to take it out.', zh: '按一下題目即可加入，再按一下即可移除。' },
+  addAllShown: { en: (n: number) => `Add all shown (${n})`, zh: (n: number) => `加入所有顯示的題目（${n}）` },
+  addThis: { en: 'Add', zh: '加入' },
+  done: { en: 'Done', zh: '完成' },
   shown: { en: (n: number) => `${n} shown`, zh: (n: number) => `顯示 ${n} 條` },
   empty: { en: 'No multiple-choice question matches. Clear the search or the filter.', zh: '沒有相符的多項選擇題。請清除搜尋或篩選。' },
   // ---- My questions (k-0529) ----

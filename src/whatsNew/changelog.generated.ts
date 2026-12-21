@@ -15,6 +15,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
+  In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
+  papers, shows what each one teaches (its key point, its concept and the trap behind each wrong option) so you can
+  correct it or add what you said in class, then writes one new question for each: a new context and new numbers,
+  the same concept, with its answer and explanation. You see each original beside its new question with the
+  studio's checks (one too close to the original is never offered as finished), accept the ones you want, and build
+  a new worksheet from them in your order. In preview builds only for now.
+  <!-- zh: **變式題（預覽）：按你在課堂講解過的歷屆試題，擬寫考同一概念的新題目。** 在擬題工作室的「變式題」分頁，你可以從歷屆試題庫或自己的試卷選取多條 MC；系統會先列出每題考的內容（課題要點、概念及每個錯誤選項背後的誤解），讓你修改或補上你在課堂講過的重點，然後為每題擬寫一條新題目：新情境、新數字、同一概念，附答案及解釋。你可以把原題和新題並排比較，查看擬題工作室的檢查結果（與原題太相似的題目不會當作完成），接受想要的題目，再按你的次序建立新工作紙。暫時只在預覽版本提供。 -->
+
 - **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
   newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
   The default is unchanged.

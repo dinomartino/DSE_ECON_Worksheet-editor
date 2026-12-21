@@ -1,6 +1,7 @@
 # Twin set: new questions on the same concepts as past-paper questions — plan (k-0983)
 
-Status: **plan only, 2026-12-21**, against `develop` at `3295b236`. No app code yet. The user's ask (u-zz7m):
+Status: **phase 1 built, 2026-12-21** (develop builds only; § 5 → Phase 1 as built). Planned against `develop` at
+`3295b236`. The user's ask (u-zz7m):
 
 > During lessons I go through past papers with my students to explain concepts and question types, so asking them
 > to redo the same questions is less valuable. Can the econ editor have a mode that creates a worksheet from the
@@ -14,6 +15,7 @@ Status: **plan only, 2026-12-21**, against `develop` at `3295b236`. No app code 
 | 1 | **Approach B:** the AI is sent the questions the teacher picks. § Why not A records the option that was dropped. | u-jwwy |
 | 2 | **The whole question ships:** every part, stimulus, table, data and option (and the answer or scheme when Answers is on); diagrams and pictures as images where the AI can take them (§ 3). This is the shipping approach, not a trial setting. | u-49it |
 | 3 | **HKEAA licence risk acknowledged by the user, u-49it, 2026-12-21.** Not an open question and not a blocker. No in-app warning pop-up: the Set up step already lists what is sent, as the studio's form does. | u-49it |
+| 4 | **§ 8 answered as recommended:** the name is **Twin set 變式題**; the set **stops at Set up** to show the concept cards, with a **"Write straight away next time"** tick; **1 twin** per question by default; **answers on** by default; the **"Twin of …" line yes, but later** (phase 4, not now); the phase 1 live run may spend **up to 150 Mentor dev credits**. | u-khma |
 
 It takes E7 (`docs/design/ai-pattern-questions.md`, "Write one like this", one question at a time, not built) from one
 question to a whole set. It uses what the Question studio already has (`docs/design/question-studio.md`): the reference
@@ -29,7 +31,7 @@ Mock screens (desktop, 1440×900, questions invented for the mocks): `Outbox/k-0
   written; the studio's "My questions"), or from the open paper.
 - **Twin:** a new question that tests the same concept as one original, in a new context with new numbers and new
   words. Never "the same question with the numbers changed".
-- **Twin set:** the new tab, and the worksheet it builds. 中文 **變式題** (the name is question 1 below).
+- **Twin set:** the new tab, and the worksheet it builds. 中文 **變式題** (Decisions 4).
 - **Concept card:** what a twin must keep, read from its original before writing (§ Same concept).
 
 ## 1. The teacher's flow
@@ -67,8 +69,13 @@ Options, all remembered between runs (local setting, not in any document):
 | Answers | MC answer + short explanation; LQ marking scheme | both on |
 | Put the twins in | a new worksheet (name prefilled) · the open paper, at the end | new worksheet |
 
+Phase 1 shows only the Keep switches (diagram, traps), the language (English · 中文 · both, starting in Settings →
+Language → Papers) and the new worksheet's name: 1 twin a question, MC only and a new worksheet are fixed; "as each
+original", 2–3 twins and the open paper are phase 3; the answer letter is the writer's, as in the studio.
+
 The right side lists one **concept card** per original (§ 2), read by the AI as soon as the teacher reaches this
-step (one small request per 10 originals). The teacher can change any line and add **what they said in class**
+step (one request per 8 originals, at most 6 pictures a request). The set stops here to show them (Decisions 4)
+unless **Write straight away next time** is ticked. The teacher can change any line and add **what they said in class**
 (optional; the most useful thing a teacher can give). The footer shows what will be written ("12 questions → 12
 twins · 3 with diagrams · English"), the **estimate** in credits (§ 4) and **✦ Write 12 twins**. The "Sends …"
 lines say exactly what goes to the AI, as the studio's form does today (`src/questionStudio/brief.ts:sentSummary`).
@@ -86,8 +93,8 @@ lines say exactly what goes to the AI, as the studio's form does today (`src/que
   the open paper): numbering and marks derived as always; answer key / marking scheme included; each twin carries the
   studio's **AI-made** label until the teacher ticks Checked (`Question.aiMade`, question-studio decision 5); tagged
   with its concept card's key point, so coverage counts it. One commit, one Undo when inserting into a paper.
-- The run is kept like a chat (Chats ▾ lists twin sets too), so a teacher can come back, accept more, and build
-  again.
+- Phase 3: the run is kept like a chat (Chats ▾ lists twin sets too), so a teacher can come back, accept more, and
+  build again. In phase 1 a set lives in memory until the app closes or **New set**.
 
 ## 2. What "same concept" means, and how it is kept
 
@@ -232,6 +239,25 @@ user says it ships.
 
 No schema change in phases 1–3: twins are ordinary questions with the existing `aiMade` label and topic tags.
 
+### Phase 1 as built (k-0983, u-khma)
+
+- **Engine** `src/twins/`: `card.ts` (concept cards: one batched read, feature `studio.pick`, the whole question with
+  its pictures, the bank's tag as `filedUnder`; a reply missing a card gives a computer card on the question's own key
+  point), `run.ts` (`twinRequest` → the studio's `writeDrafts` in a new **twin** reference mode, two at a time;
+  `twinFindings`, `twinVerdict`, `twinSetJob` for the estimate), `settings.ts` (the remembered choices), `build.ts`
+  (the worksheet's printed name). The studio's engine gained the twin mode (`src/questionStudio/brief.ts`,
+  `prompt.ts:TWIN_RULE`): the original is the one example and is **not** exempt from the near-copy check (strict
+  mode's pick is); `twinTraps` sends the card's traps; nothing else changes for other requests.
+- **Screen** `src/components/studio/twins/`: the Chat | Twin set switch in the studio's header (develop builds only,
+  `trialKitAvailable`), Pick through the reference picker in a new pick-many mode (Add all shown, Done), Set up,
+  Review with the original beside its twin, Build through the studio's own delivery (`deliver.ts:buildsOf`,
+  `insertIntoOpenPaper`).
+- **Checks as built:** the studio's checks as hard/Look as today; the twin's own two (a lost diagram, a changed plain /
+  combination format) are **Look** with a line saying so, not hard: the twin is still usable and the teacher can add
+  a diagram or ask for Another. A diagram is asked for only where the original has one.
+- **Not in phase 1:** LQ, Whole paper / This paper as sources, the same-marks and command-word checks (MC has 1 mark
+  and no command words), the key-point second opinion, saved sets.
+
 ## 6. Test plan
 
 One test file per module (the repo's rule); fixtures invented, never HKEAA text.
@@ -269,16 +295,8 @@ One test file per module (the repo's rule); fixtures invented, never HKEAA text.
 - **Wrong card:** a bad AI read makes a good-looking twin of the wrong idea. The card is short on purpose so the
   teacher can scan it in seconds.
 
-## 8. Questions for the user (max 6)
+## 8. Questions for the user: answered
 
-1. **Name:** "Twin set 變式題"? Other options: "New from past papers 舊題新寫", "Same concept 同概念新題".
-   Recommended: **Twin set 變式題** (變式題 is what HK teachers call such questions).
-2. **Concept cards first:** stop at Set up so you can read the cards (≈ 1 credit a question), or write straight
-   away? Recommended: **stop and show them**, with a "Write straight away next time" tick.
-3. **Twins per question by default:** 1, or 2? Recommended: **1** (2 and 3 one tap away).
-4. **Answers by default:** MC answer + short explanation and LQ marking scheme on? It adds about a third to an LQ
-   twin's cost. Recommended: **on**.
-5. **"Twin of …" line** (phase 4): a teacher-only line in the Teacher version / answer key naming the original?
-   Recommended: **yes, later**, after phases 1–3.
-6. **Live run budget** for phase 1 on Mentor dev: Recommended: **up to 150 dev credits** (about 20 originals, with
-   retries).
+All six answered as recommended (u-khma, 2026-12-21; Decisions 4): **Twin set 變式題**; stop at Set up to show the
+cards, with a "Write straight away next time" tick; 1 twin a question; answers on; the "Twin of …" line yes, in
+phase 4; up to 150 Mentor dev credits for the phase 1 live run.

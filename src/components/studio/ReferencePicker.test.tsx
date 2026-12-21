@@ -173,3 +173,36 @@ describe('ReferencePicker', () => {
     expect(none).toContain('This paper has no LQ yet.');
   });
 });
+
+describe('ReferencePicker picking many (Twin set, k-0983)', () => {
+  const many = (inSet: readonly string[], ui: 'en' | 'zh-HK' = 'en') =>
+    renderToStaticMarkup(
+      <UiLanguageOverride.Provider value={ui}>
+        <ReferencePicker open onClose={() => {}} onPick={() => {}} language="en" multi={{ has: (id) => inSet.includes(id), toggle: () => {}, count: inSet.length }} />
+      </UiLanguageOverride.Provider>,
+    );
+
+  it('says it picks a set, marks the questions already in it, and offers to add the rest that are shown', () => {
+    const first = referenceOf(items[0], 'x')!.source.id;
+    const out = many([first]);
+    expect(out).toContain('Pick the questions you went through in class');
+    expect(out).not.toContain('Use as reference');
+    expect(out).toContain('1 question in your set');
+    expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(out).toContain('Add all shown (1)');
+    expect(out).toContain('Done');
+  });
+
+  it('with nothing in the set yet, says how to add; in 中文 too', () => {
+    expect(many([])).toContain('Click a question to add it; click again to take it out.');
+    expect(many([])).toContain('Add all shown (2)');
+    expect(many([], 'zh-HK')).toContain('選出你在課堂講解過的題目');
+  });
+
+  it('without `multi`, the picker is the one-question picker it always was', () => {
+    const out = html();
+    expect(out).toContain('Pick a question to write like');
+    expect(out).not.toContain('in your set');
+    expect(out).not.toContain('data-picker-add-all');
+  });
+});

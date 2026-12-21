@@ -443,6 +443,28 @@ function studioSolveReply(payload) {
   return completion(JSON.stringify({ answers }));
 }
 
+/**
+ * The Twin set's concept cards (k-0983 `src/twins/card.ts`): one card per numbered question, the
+ * key point it was filed under (else price elasticity), and one trap on the first wrong option.
+ * A question whose words hold "!nocard" gets no card, so the screen's fallback can be seen.
+ */
+export function twinCardsReply(payload) {
+  const questions = Array.isArray(payload?.questions) ? payload.questions : [];
+  const cards = questions
+    .filter((q) => !JSON.stringify(q).includes('!nocard'))
+    .map((q) => {
+      const key = typeof q.key === 'string' ? q.key : 'A';
+      const wrong = 'ABCD'.split('').find((l) => l !== key) ?? 'A';
+      return {
+        n: q.n,
+        code: typeof q.filedUnder === 'string' ? q.filedUnder : 'C.ped',
+        concept: { en: 'Elasticity read from the percentage changes in price and quantity demanded.', zh: '由價格及需求量的百分比變動判斷需求價格彈性。' },
+        traps: [{ option: wrong, en: 'Compares the changes themselves, not the percentage changes.', zh: '比較變動本身，而不是百分比變動。' }],
+      };
+    });
+  return completion(JSON.stringify({ cards }));
+}
+
 /** The studio's step 1 (k-0514 `pick.ts`): the key point a request is about, with a reason. */
 export function studioPickReply(payload) {
   const words = `${payload?.request ?? ''} ${JSON.stringify(payload?.examples ?? [])}`;
@@ -563,6 +585,7 @@ export function polishReply(payload) {
 
 export function reply(body) {
   if (systemOf(body).includes(POLISH_MARKER)) return polishReply(payloadOf(body));
+  if (systemOf(body).includes('Task: twin-set-cards.')) return twinCardsReply(payloadOf(body));
   if (systemOf(body).includes('Task: question-studio-pick.')) return studioPickReply(payloadOf(body));
   if (systemOf(body).includes('You draw diagrams for HKDSE Economics questions')) {
     return payloadOf(body).task === 'diagram-set' ? studioDiagramSetReply(payloadOf(body)) : studioDiagramReply();

@@ -4,11 +4,11 @@ import { rt } from '@/model/text';
 import type { McqQuestion } from '@/model/types';
 import { sourceOf, type PastPaperItem, type SearchRow, type TopicEntry } from '@/pastpapers/pack';
 import { scriptedClient } from '@/translate/testKit';
-import { briefPayload, makeBrief, normalizeRequest, referenceMode, sentSummary, type Brief } from './brief';
+import { PAYLOAD_KEYS, MAX_TRAP_CHARS, briefPayload, cleanTraps, makeBrief, normalizeRequest, referenceMode, sentSummary, type Brief } from './brief';
 import { EXAMPLE, INVENTED, REQUEST, solver, writeReply } from './fixtures';
 import { countOf, keyPointCounts, keyPointsOfCode } from './frequency';
 import { buildCorpusIndex, checkNearCopy, EMPTY_CORPUS } from './nearCopy';
-import { STUDIO_SYSTEM_PROMPT } from './prompt';
+import { buildWriteRequest, emptyJob, STUDIO_SYSTEM_PROMPT, TWIN_RULE } from './prompt';
 import { chooseReferenceRows, findReferences, isCombinationRow, referenceOf, referencesWanted, rowWeight, type ReferenceBank } from './references';
 import { writeDrafts } from './run';
 import { createStudioSession, withReferences, type StudioEnv } from './session';
@@ -108,6 +108,82 @@ describe('strict mode and the near-copy check', () => {
     const base = buildCorpusIndex([{ ...doc, id: 'elsewhere', kind: 'bank' }]);
     expect(checkNearCopy(text, base).tooClose).toBe(true);
     expect(checkNearCopy(text, base, [], [doc]).tooClose).toBe(false);
+  });
+});
+
+describe('a Twin set request (k-0983): the original\'s concept, never its words', () => {
+  const traps = [
+    { option: 0, slip: { en: 'reads the % change the wrong way up', zh: '把百分比變動倒轉計算' } },
+    { option: 2, slip: { en: 'uses the change in quantity, not the % change', zh: '用了數量變動而非百分比變動' } },
+  ];
+  const twin = (over: Partial<StudioRequest> = {}): StudioRequest => ({ ...REQUEST, count: 1, examples: [EXAMPLE], twin: { traps }, ...over });
+  const brief = (request: StudioRequest) => makeBrief(request, seeded()) as Brief;
+  const payloadOf = (request: StudioRequest) => briefPayload(brief(request), null, false) as { make: Record<string, unknown>; twinTraps?: unknown };
+
+  it('is its own mode: it wins over strict, and never applies to the studio\'s own references', () => {
+    expect(referenceMode({ examples: [EXAMPLE], twin: { traps: [] } })).toBe('twin');
+    expect(referenceMode({ examples: [EXAMPLE], strict: true, twin: { traps: [] } })).toBe('twin');
+    expect(referenceMode({ examples: [auto('a')], twin: { traps: [] } })).toBe('style');
+    expect(referenceMode({ examples: [], twin: { traps: [] } })).toBe('none');
+  });
+
+  it('sends the traps by the original\'s letter in the paper\'s sides, lists them in the payload keys, and never the label', () => {
+    const payload = payloadOf(twin({ sides: ['en'] }));
+    expect(payload.make.reference).toBe('twin');
+    expect(payload.twinTraps).toEqual([
+      { option: 'A', slip: { en: 'reads the % change the wrong way up' } },
+      { option: 'C', slip: { en: 'uses the change in quantity, not the % change' } },
+    ]);
+    expect(Object.keys(payload).filter((k) => !PAYLOAD_KEYS.includes(k))).toEqual([]);
+    expect(JSON.stringify(payload)).not.toContain(EXAMPLE.label);
+    expect(JSON.stringify(payload)).not.toContain('2099');
+    expect(payloadOf(twin({ twin: { traps: [] } }))).not.toHaveProperty('twinTraps');
+    expect(sentSummary(twin())).toMatchObject({ examples: 1, reference: 'twin' });
+  });
+
+  it('keeps only real wrong-option traps: one per option, words trimmed and capped, empty ones dropped', () => {
+    const long = 'x'.repeat(MAX_TRAP_CHARS + 50);
+    const kept = cleanTraps([
+      { option: 1, slip: { en: '  two   spaces ', zh: '' } },
+      { option: 1, slip: { en: 'the same option again', zh: '' } },
+      { option: 4, slip: { en: 'no such option', zh: '' } },
+      { option: 0.5, slip: { en: 'not an index', zh: '' } },
+      { option: 2, slip: { en: '', zh: ' ' } },
+      { option: 3, slip: { en: long, zh: '' } },
+    ]);
+    expect(kept.map((t) => t.option)).toEqual([1, 3]);
+    expect(kept[0].slip.en).toBe('two spaces');
+    expect(kept[1].slip.en).toHaveLength(MAX_TRAP_CHARS);
+    expect(normalizeRequest(twin({ twin: { traps: [{ option: 9, slip: { en: 'x', zh: '' } }] } })).twin).toEqual({ traps: [] });
+    expect(normalizeRequest(REQUEST)).not.toHaveProperty('twin');
+  });
+
+  it('adds its rule to the system prompt of a twin request only: every other request is sent as before', () => {
+    const systemOf = (request: StudioRequest) => {
+      const b = brief(request);
+      return buildWriteRequest(b, emptyJob(b), null, presetFor('gemini'), new AbortController().signal).system;
+    };
+    expect(systemOf(twin())).toBe(`${STUDIO_SYSTEM_PROMPT}\n${TWIN_RULE}`);
+    expect(systemOf({ ...REQUEST, examples: [EXAMPLE], strict: true })).toBe(STUDIO_SYSTEM_PROMPT);
+    expect(systemOf({ ...REQUEST, examples: [EXAMPLE] })).toBe(STUDIO_SYSTEM_PROMPT);
+    expect(systemOf(REQUEST)).toBe(STUDIO_SYSTEM_PROMPT);
+    expect(TWIN_RULE).toContain('"twinTraps"');
+    expect(TWIN_RULE).toMatch(/Never reuse a sentence/);
+  });
+
+  it('holds the twin to the near-copy limit against its own original (strict mode does not): a copy is rewritten once', async () => {
+    const copy = { ...A, stem: EXAMPLE.stem, options: EXAMPLE.options, statements: [], answer: 1 };
+    const client = scriptedClient([writeReply([copy]), writeReply([B]), solver()]);
+    const deps: StudioDeps = { client, preset: presetFor('gemini'), glossary: null, corpus: EMPTY_CORPUS, random: seeded() };
+    const out = await writeDrafts(twin(), deps, { signal: new AbortController().signal });
+    if (!out.ok) throw new Error('not ok');
+    expect(out.drafts[0].attempt).toBe(2);
+    expect(out.drafts[0].draft.stem.en).toBe(B.stem.en);
+    // Written twice and copied twice: kept, with the red warning, never passed.
+    const twice = scriptedClient([writeReply([copy]), writeReply([copy]), solver()]);
+    const again = await writeDrafts(twin(), { ...deps, client: twice }, { signal: new AbortController().signal });
+    if (!again.ok) throw new Error('not ok');
+    expect(again.drafts[0].checks.find((c) => c.id === 'copy')).toMatchObject({ state: 'fail', findings: [{ id: 'copy.close' }] });
   });
 });
 

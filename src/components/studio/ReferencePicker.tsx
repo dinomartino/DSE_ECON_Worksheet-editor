@@ -78,6 +78,19 @@ export interface ThisPaper {
 /** The open paper the picker writes for: its topic scope and questions (for Not yet). */
 export type PickerPaper = Pick<Worksheet, 'topicScope' | 'questions'>;
 
+/**
+ * Picking many (k-0983, the Twin set): a click adds a question to the set or takes it out, the
+ * dialog stays open, and By paper (By year) can add every question shown at once. MC only.
+ */
+export interface MultiPick {
+  /** Whether the question with this source id is in the set. */
+  has: (id: string) => boolean;
+  /** Adds the question, or takes it out when it is in the set already. */
+  toggle: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
+  /** How many the set holds. */
+  count: number;
+}
+
 interface PickerProps {
   onClose: () => void;
   onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
@@ -90,6 +103,8 @@ interface PickerProps {
   thisPaper?: ThisPaper;
   /** The kind it opens on (the chat's ⚙, k-0827); absent = the one last used. */
   kind?: RefKind;
+  /** Given = pick many into a set (the Twin set, k-0983) instead of one reference. */
+  multi?: MultiPick;
 }
 
 export function ReferencePicker({ open, ...props }: PickerProps & { open: boolean }) {
@@ -97,7 +112,7 @@ export function ReferencePicker({ open, ...props }: PickerProps & { open: boolea
   return <PickerDialog {...props} />;
 }
 
-function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper, kind: opensOn }: PickerProps) {
+function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper, kind: opensOn, multi }: PickerProps) {
   useModalLayer();
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
   const browse = usePastPaperBrowse();
@@ -211,10 +226,15 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
   };
   const pickMine = useCallback(
     (ref: { source: SourceQuestion; keyPoint?: string; item: PastPaperItem }) => {
+      // Picking many: the teacher's own question joins the set and the dialog stays open.
+      if (multi) {
+        if (!multi.has(ref.source.id)) multi.toggle(ref.source, ref.keyPoint, ref.item);
+        return;
+      }
       onPick(ref.source, ref.keyPoint, ref.item);
       onClose();
     },
-    [onPick, onClose],
+    [onPick, onClose, multi],
   );
   const pickMineLong = useCallback(
     (ref: MineLongReference) => {
@@ -223,6 +243,11 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
     },
     [onPickLong, onClose],
   );
+  /** Every MC question shown that is not in the set yet (picking many). */
+  const addable = multi && !long && !own ? shown.flatMap((entry) => {
+    const made = built.get(entry.key);
+    return made && !multi.has(made.source.id) ? [made] : [];
+  }) : [];
   const use = (key: string | undefined) => {
     if (key === undefined) return;
     if (long) {
@@ -247,7 +272,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={m.title}
+        aria-label={multi ? m.titleMany : m.title}
         tabIndex={-1}
         className="zone-light relative flex h-[min(760px,calc(100vh-60px))] w-[min(1120px,calc(100vw-60px))] animate-dialog-in flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl outline-none max-sm:h-[calc(100dvh-16px)] max-sm:w-[calc(100vw-16px)]"
       >
@@ -255,7 +280,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
             Below 1024 px (iPad portrait, Split View, k-0833) the switches no longer leave the search its
             200 px beside them: title, switches and close on one line, the search on its own below. */}
         <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3.5 max-lg:flex-wrap max-lg:gap-x-3 max-lg:gap-y-2.5 max-sm:gap-2 max-sm:px-3 max-sm:py-2">
-          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-lg:flex-1 max-lg:basis-0 max-sm:order-1 max-sm:pl-1">{m.title}</h2>
+          <h2 className="min-w-0 shrink truncate font-display text-[19px] font-normal leading-snug text-ink max-lg:flex-1 max-lg:basis-0 max-sm:order-1 max-sm:pl-1">{multi ? m.titleMany : m.title}</h2>
           {/* A phone: the type switch and the sources share their own full-width row (k-0827). */}
           <div className="flex shrink-0 items-center gap-2 max-sm:order-3 max-sm:w-full">
           {onPickLong && (
@@ -408,7 +433,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                     // The bank's key, top right (k-0929, u-ggpx); an MC with none, and every LQ, shows nothing.
                     const answer = 'source' in made ? answerLetter(made.source) : undefined;
                     const key = entry.key;
-                    const on = selected === key;
+                    const on = multi && 'source' in made ? multi.has(made.source.id) : selected === key;
                     const label = labelOf(item);
                     return (
                       <button
@@ -418,8 +443,8 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                         aria-label={answer ? m.cardLabelAnswer(label, answer) : m.cardLabel(label)}
                         data-reference-card={entry.tag}
                         data-figure={figure ? '' : undefined}
-                        onClick={() => setSelected(key)}
-                        onDoubleClick={() => use(key)}
+                        onClick={() => (multi && 'source' in made ? multi.toggle(made.source, made.keyPoint, made.item) : setSelected(key))}
+                        onDoubleClick={multi ? undefined : () => use(key)}
                         className={`flex min-w-0 cursor-pointer flex-col rounded-xl border bg-surface p-3 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           on ? 'border-accent ring-2 ring-accent/25' : 'border-line hover:border-line-strong'
                         }`}
@@ -459,20 +484,49 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
               {m.onlyDiagram}
             </label>
           )}
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted max-sm:basis-full max-sm:pb-1" role="status">
-            {chosenLabel ? m.selected(chosenLabel) : m.noneSelected}
-          </span>
-          <button type="button" className={`${button} max-sm:min-h-11 max-sm:flex-1`} onClick={onClose}>
-            {m.cancel}
-          </button>
-          <button
-            type="button"
-            disabled={!chosenLabel}
-            onClick={() => (own ? mineChoice?.use() : use(selected))}
-            className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 max-sm:min-h-11 max-sm:flex-1"
-          >
-            {m.use}
-          </button>
+          {multi ? (
+            <>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted" role="status" data-picker-in-set={multi.count}>
+                {multi.count > 0 ? m.inSet(multi.count) : m.clickToAdd}
+              </span>
+              {own ? (
+                <button type="button" className={button} disabled={!chosenLabel} onClick={() => mineChoice?.use()} data-picker-add-one>
+                  {m.addThis}
+                </button>
+              ) : (
+                addable.length > 0 && (
+                  <button type="button" className={button} onClick={() => addable.forEach((a) => multi.toggle(a.source, a.keyPoint, a.item))} data-picker-add-all>
+                    {m.addAllShown(addable.length)}
+                  </button>
+                )
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-picker-done
+              >
+                {m.done}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted max-sm:basis-full max-sm:pb-1" role="status">
+                {chosenLabel ? m.selected(chosenLabel) : m.noneSelected}
+              </span>
+              <button type="button" className={`${button} max-sm:min-h-11 max-sm:flex-1`} onClick={onClose}>
+                {m.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={!chosenLabel}
+                onClick={() => (own ? mineChoice?.use() : use(selected))}
+                className="cursor-pointer rounded-lg bg-cta px-3.5 py-1.5 text-[13px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 max-sm:min-h-11 max-sm:flex-1"
+              >
+                {m.use}
+              </button>
+            </>
+          )}
         </footer>
       </div>
     </div>

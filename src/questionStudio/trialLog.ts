@@ -3,7 +3,7 @@ import { newId } from '@/model/factories';
 import type { Side } from '@/model/textSlots';
 import { referenceMode } from './brief';
 import type { Compared } from './session';
-import type { Level, Shape, StudioDraft, StudioOutcome, StudioRequest, Usage } from './types';
+import type { Level, ReferenceMode, Shape, StudioDraft, StudioOutcome, StudioRequest, Usage } from './types';
 
 /**
  * The trial's record (k-0499, decision 7a): every request the studio ran while the trial
@@ -43,8 +43,8 @@ export interface RequestSummary {
   keyPoint: string;
   points: number;
   examples: number;
-  /** How the examples were used (none for a request with no example). */
-  reference: 'none' | 'style' | 'pattern';
+  /** How the examples were used (none for a request with no example; `twin` never reaches the trial's record, k-0983). */
+  reference: ReferenceMode;
   /** The examples were the studio's own pick. */
   auto: boolean;
   note: boolean;

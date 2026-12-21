@@ -10,9 +10,11 @@ import {
   MAX_EXAMPLES,
   MAX_NOTE_CHARS,
   type LongReference,
+  type ReferenceMode,
   type SentSummary,
   type SourceQuestion,
   type StudioRequest,
+  type TwinTrap,
 } from './types';
 
 /**
@@ -58,9 +60,11 @@ export function keyPlan(count: number, random: () => number = Math.random): numb
 
 /** The request as the engine will use it: counts clamped, the note capped, points that belong to the key point. */
 /** How a request's examples are used: not at all, as a style reference, or close to each on purpose. */
-export function referenceMode(request: Pick<StudioRequest, 'examples' | 'strict'>): 'none' | 'style' | 'pattern' {
+export function referenceMode(request: Pick<StudioRequest, 'examples' | 'strict' | 'twin'>): ReferenceMode {
   if (request.examples.length === 0) return 'none';
-  return request.strict === true && request.examples.every((e) => e.auto !== true) ? 'pattern' : 'style';
+  const picked = request.examples.every((e) => e.auto !== true);
+  if (request.twin && picked) return 'twin';
+  return request.strict === true && picked ? 'pattern' : 'style';
 }
 
 /** The long references that fit beside the picked examples (three in all), or nothing. */
@@ -86,7 +90,22 @@ export function normalizeRequest(raw: StudioRequest): StudioRequest {
     sides: (['en', 'zh'] as const).filter((side) => request.sides.includes(side)),
     note: request.note.trim().slice(0, MAX_NOTE_CHARS),
     ...(concept ? { concept } : {}),
+    ...(request.twin ? { twin: { traps: cleanTraps(request.twin.traps) } } : {}),
   };
+}
+
+/** The longest slip kept per language (k-0983): a phrase, not a paragraph. */
+export const MAX_TRAP_CHARS = 300;
+
+/** A Twin set's traps as sent (k-0983): real wrong-option indices 0–3, one each, words trimmed and capped, empty slips left out. */
+export function cleanTraps(traps: readonly TwinTrap[] | undefined): TwinTrap[] {
+  const out: TwinTrap[] = [];
+  for (const trap of traps ?? []) {
+    if (!Number.isInteger(trap.option) || trap.option < 0 || trap.option > 3 || out.some((t) => t.option === trap.option)) continue;
+    const slip = { en: trap.slip.en.replace(/\s+/g, ' ').trim().slice(0, MAX_TRAP_CHARS), zh: trap.slip.zh.replace(/\s+/g, ' ').trim().slice(0, MAX_TRAP_CHARS) };
+    if (slip.en || slip.zh) out.push({ option: trap.option, slip });
+  }
+  return out.slice(0, 3);
 }
 
 export function makeBrief(raw: StudioRequest, random?: () => number): BriefResult {
@@ -168,7 +187,7 @@ function pinLines(brief: Brief, glossary: Glossary | null, denyHints: boolean): 
 
 /** Top-level keys of the writing payload, for the "nothing else is sent" test. */
 export const PAYLOAD_KEYS: readonly string[] = [
-  'task', 'make', 'languages', 'syllabus', 'glossary', 'examples', 'longReferences', 'teacherNote', 'avoid', 'redo', 'rewrite',
+  'task', 'make', 'languages', 'syllabus', 'glossary', 'examples', 'longReferences', 'teacherNote', 'twinTraps', 'avoid', 'redo', 'rewrite',
 ];
 
 /** The long references as sent: each one's words in the paper's sides (one it lacks: the other stands in). */
@@ -211,6 +230,10 @@ export function briefPayload(brief: Brief, glossary: Glossary | null, denyHints:
     ...(request.examples.length ? { examples: request.examples.map((e, i) => examplePayload(e, request.sides, figures[i].length)) } : {}),
     ...(longReferencesPayload(request.longReferences, request.sides).length ? { longReferences: longReferencesPayload(request.longReferences, request.sides) } : {}),
     ...(request.note ? { teacherNote: request.note } : {}),
+    // k-0983: the slip behind each wrong option of a Twin set's original, by the original's letter.
+    ...(referenceMode(request) === 'twin' && request.twin?.traps.length
+      ? { twinTraps: request.twin.traps.map((t) => ({ option: 'ABCD'[t.option], slip: sidesOf(t.slip, request.sides) })) }
+      : {}),
   };
 }
 
