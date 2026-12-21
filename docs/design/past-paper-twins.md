@@ -203,7 +203,23 @@ first and "Used n credits" after (`src/ai/spent.ts`).
 | A diagram (MC or LQ) | + ≈ 20–25 (measured 8.8–39.5) |
 | A rewrite after a failed check (at most one per twin) | + ≈ one write |
 
-**Per worksheet, one twin each, one language:**
+**Measured, phase 1 live run (2026-12-21, Mentor dev, Gemini 4 Hydrogen, 8 invented MC originals, English, no
+diagrams; `evals/twinSet.eval.ts`, out `Outbox/k-0983/live/`):** the table above was low.
+
+- Concept cards for 8 originals, one request: **28.55 credits** (≈ 3.6 a question; the syllabus list sent with the read
+  is most of it). All 8 read; every key point plausible (`C.ped`, `C.individual-demand`, `C.intervention` ×2,
+  `A.scarcity`, `J.trade`, `F.national-income`, `H.money-supply`), each with a concept line and 3 traps.
+- One MC twin: **31.39 credits** = write 16.61 + one rewrite 11.28 + blind solve 3.51. Checked: new context and numbers
+  (a bakery's loaves → a bubble tea shop's cups), near-copy 0%, every check passed, the solver agreed with the key.
+- The run stopped there: the dev account had 101.87 credits (not the 150 budget), and Mentor refuses a write once the
+  balance is below a write's reserve (402 at 41.94 left). 7 twins not written.
+- The screen's own estimate (`twinSetJob`) is close: ≈ 39 a twin (measured 31.4 with a rewrite) and ≈ 23 for 8 cards
+  (measured 28.6, 20% low).
+- So a twin costs **≈ 20 credits without a rewrite, ≈ 31 with one**, and the cards ≈ 3.6 a question: a 20-MC set with no
+  diagrams is about 20 × 25 + 72 ≈ **570 credits ≈ HK$5.7**, not 300. Cheaper ideas for phase 2: send the cards only
+  the topic's key points (not the whole syllabus), and write several twins per request as the studio's batches do.
+
+**Planned (before the live run), per worksheet, one twin each, one language:**
 
 - **20 MC, 4 with diagrams** (a Paper 1 section): 20 × ≈ 10 + 4 × ≈ 22 + ≈ 12 read ≈ **300 credits ≈ HK$3**
   (both languages ≈ 380). A HK$50 top-up (4,150 credits) is about 13 such sets.
