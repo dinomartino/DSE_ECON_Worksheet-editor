@@ -77,15 +77,6 @@ const seed = {
 // ---- helpers ----
 
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
-/** Wait, and on a timeout keep a picture of what the page showed. */
-const waitOr = (page, locator, name, timeout = 20_000) =>
-  locator.waitFor({ timeout }).catch(async (e) => {
-    await shot(page, `debug-${name}`);
-    throw new Error(`${name}: ${e.message.split('\n')[0]}`);
-  });
-const ghosts = (page) => page.locator('#print-root [data-ai-ghost]');
-const ready = (page) => page.locator('#print-root [data-ai-ghost-status="ok"], #print-root [data-ai-ghost-status="look"]');
-const questionCount = (page) => page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}').questions?.length ?? 0, PAPER.id);
 
 async function openPaper(page, name = /Mock 2026 · Paper 1/) {
   await page.goto(APP, { waitUntil: 'networkidle' });
@@ -96,26 +87,6 @@ async function openPaper(page, name = /Mock 2026 · Paper 1/) {
 const openWrite = async (page) => {
   await page.locator('[data-sidebar-tab="write"]').click();
   await page.locator('[data-write-panel]').waitFor();
-};
-/** The ⚙ options' "How many" buttons (1, 3, 5), pressed state included. */
-const countButtons = (page) => page.locator('[data-write-panel] [data-chat-settings-pop] button[aria-pressed]');
-/** Pick how many questions a request writes, in the panel's ⚙ options; returns the pressed count before. */
-async function chooseCount(page, n) {
-  await page.locator('[data-write-panel] [data-chat-settings]').click();
-  await page.locator('[data-write-panel] [data-chat-settings-pop]').waitFor();
-  const before = await countButtons(page).evaluateAll((els) => els.find((el) => /^[0-9]+$/.test(el.textContent.trim()) && el.getAttribute('aria-pressed') === 'true')?.textContent.trim());
-  await countButtons(page).getByText(String(n), { exact: true }).click();
-  await page.keyboard.press('Escape');
-  await page.locator('[data-write-panel] [data-chat-settings-pop]').waitFor({ state: 'detached', timeout: 2000 });
-  return before;
-}
-/** Saved: the autosave has written the paper (it waits a moment after an edit). */
-const saved = async (page, n) => {
-  for (let i = 0; i < 40; i += 1) {
-    if ((await questionCount(page)) === n) return true;
-    await page.waitForTimeout(250);
-  }
-  return false;
 };
 
 // ---- the run ----

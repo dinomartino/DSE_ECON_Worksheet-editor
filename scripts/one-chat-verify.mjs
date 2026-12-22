@@ -577,7 +577,7 @@ async function press(locator) {
 // --- what the ported steps share -----------------------------------------------------------------
 
 /** How a layout reaches a question and its ✦ AI chip: on the page. */
-function makeKit(page, device, rowText) {
+function makeKit(page) {
   const pick = async (id) => {
     await press(page.locator(`#print-root [data-question-id="${id}"]`).first());
     await page.waitForTimeout(700);
@@ -652,7 +652,7 @@ async function ownStep(name, label, fixture, body) {
 // --- step 10: Draft and Modify this question (was question-chat-verify.mjs) -----------------------
 
 async function step10({ page, relay, device, L, w, shot }) {
-  const kit = makeKit(page, device, { eq: /^Untitled question|^未命名題目/, lq: /^The government sets a re|^政府為住宅/, fq: /^Which of the following is a fr|^下列哪項是免/ });
+  const kit = makeKit(page);
   const DOC = 'one-chat-qc';
   const panelOn = (attr, id) => page.locator(`aside [data-write-panel]:has([${attr}="${id}"])`);
   const chat = page.locator('aside [data-write-panel]:has([data-question-chat])');
@@ -882,7 +882,7 @@ async function step10({ page, relay, device, L, w, shot }) {
 // --- step 11: several questions through Write with AI… (was rewrite-verify.mjs) -------------------
 
 async function step11({ page, relay, device, L, w, shot }) {
-  const kit = makeKit(page, device, { mq: /^Which of the following will inc|^下列哪項會令香/, lq: /^The government sets a re|^政府為住宅/ });
+  const kit = makeKit(page);
   const DOC = 'one-chat-rw';
   const writeRow = page.locator('[data-verb="write.chat"]');
   const stored = () => page.evaluate((id) => localStorage.getItem(`econ-worksheet:${id}`), DOC);
@@ -993,7 +993,7 @@ async function step11({ page, relay, device, L, w, shot }) {
 // --- step 12: the ✦ AI menu's one Write row, ⌘K, the quick buttons (k-0827 step 5) ------------------
 
 async function step12({ page, relay, device, L, w, shot }) {
-  const kit = makeKit(page, device, { rq1: /^Which of the following is a pu|^下列哪項是公/, pq1: /^Suppose the price of Go|^假設物品/, eq: /^Untitled question|^未命名題目/, lq: /^The government sets a re|^政府為住宅/ });
+  const kit = makeKit(page);
   const writeRow = page.locator('[data-verb="write.chat"]');
   const asideBox = () => page.locator('aside').first().boundingBox();
   const writeTabOn = async () => (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1;

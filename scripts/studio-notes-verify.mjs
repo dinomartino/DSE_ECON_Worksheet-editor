@@ -178,7 +178,7 @@ async function press(locator) {
   await locator.click();
 }
 
-async function openWrite(page, device) {
+async function openWrite(page) {
   await press(page.locator('[data-sidebar-tab="write"]').first());
   const panel = page.locator('[data-write-panel]');
   await panel.waitFor();
@@ -206,7 +206,7 @@ async function run(browser, name) {
   const L = `[${name}]`;
   const { context, page, errors, relay } = await open(browser, device);
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${step}.png`) });
-  const panel = await openWrite(page, device);
+  const panel = await openWrite(page);
   const composerSend = panel.locator('[data-chat-send]');
   const toggle = panel.locator('[data-notes-toggle]');
 

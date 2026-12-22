@@ -1,6 +1,7 @@
 'use client';
 
 import { emptyBiText, isBiTextEmpty } from '@/model/text';
+import type { Diagram } from '@/model/diagram';
 import type { CaptionPlacement, DiagramBlock } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { diagramSize } from '@/render/diagram';
@@ -63,9 +64,11 @@ export function DiagramWordsFields({
            * later re-titling silently inherits a side the teacher never chose for it.
            */
           const cleared = isBiTextEmpty(title);
-          const next = cleared
-            ? (({ title: _t, titlePlacement: _p, ...rest }) => rest)(block.diagram)
-            : { ...block.diagram, title };
+          const next: Diagram = { ...block.diagram, title };
+          if (cleared) {
+            delete next.title;
+            delete next.titlePlacement;
+          }
 
           onChange({
             ...block,

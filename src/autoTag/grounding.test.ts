@@ -76,9 +76,8 @@ describe('runTagging with ground()', () => {
     const refused = scriptedClient([answerAll]);
     Object.assign(refused, { ground: async () => null });
     const after = await runTagging([question(1)], { client: refused, preset }, { whyLanguage: 'en', signal: new AbortController().signal });
-    const { signal: _a, ...sent } = refused.requests[0];
-    const { signal: _b, ...was } = plain.requests[0];
-    expect(sent).toEqual(was);
+    // Each run has its own AbortSignal; everything else in the two requests is the same.
+    expect(refused.requests[0]).toEqual({ ...plain.requests[0], signal: expect.any(AbortSignal) });
     expect(after.suggestions).toEqual(before.suggestions);
     expect(after.suggestions[0]).not.toHaveProperty('mentor');
   });
