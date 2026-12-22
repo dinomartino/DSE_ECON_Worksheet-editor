@@ -430,7 +430,9 @@ nightly, release gate). Rules: `AGENTS.md` § Growing the tests.
 3. **Run both lanes once before merging** when you add a table or touch globals:
    `npm test`, then `npm run test:full`. A file that passes alone but not in `npm test`
    leaks state; `src/test/freshModules.ts` puts back globals, env and timers between files,
-   so look for module state kept outside the module registry.
+   so look for module state kept outside the module registry. It also ends a file only when
+   its imports have loaded: a server render of a component with a `lazy()` child starts loading
+   that child and never draws it, so mock the child (`TrialKitBlock.test.tsx`, k-1008).
 4. **Check the budget:** `time npm test`; user + sys should stay under 100 CPU-seconds on Zo.
 
 ## Measure the importer on real papers

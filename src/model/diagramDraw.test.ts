@@ -307,7 +307,12 @@ describe('dragging anchored text', () => {
   });
 
   it('deletes the text, never the thing it labels', () => {
-    const after = deleteHandle(labelled(), { kind: 'curveLabel', curveId: 'd' });
+    const handle: DiagramHandle = { kind: 'curveLabel', curveId: 'd' };
+    const name = { en: [{ text: 'D' }], zh: [] };
+    const before = setHandleText(labelled(), handle, name);
+    // `labelled()`'s curves have no name of their own: without one there is nothing to delete (k-1008).
+    expect(before.curves.find((c) => c.id === 'd')!.label).toEqual(name);
+    const after = deleteHandle(before, handle);
     // The curve survives; only its name is gone.
     expect(after.curves.find((c) => c.id === 'd')).toBeDefined();
     expect(after.curves.find((c) => c.id === 'd')!.label).toBeUndefined();

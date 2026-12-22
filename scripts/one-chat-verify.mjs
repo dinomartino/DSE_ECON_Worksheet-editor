@@ -49,6 +49,13 @@ import { startBank } from './ref-scope-fixture.mjs';
  * Rewrite are opened through `write.chat` from the question's ✦ AI chip or the toolbar's ✦ AI
  * (⌘K for Draft on a question that has words).
  *
+ * Steps 13-16 are k-0876's own checks, one per step of that work (moved here by k-1011, desktop sizes
+ * only): 13 (fc588891) the header's History, New chat and Close, the Now line, a closed question chat
+ * kept over a reload; 14 (a3281c03) one composer in the same place with nothing, one or two questions
+ * attached, each suggestion with its cost; 15 (d406adcf) the plan line, the read, the plan card's Go and
+ * Not that, the question back; 16 (63db72a1) an answer, new explanations (several in one request since
+ * k-0907, 82923680) and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost.
+ *
  * Mac (1440) EN and 中文, small laptop (1366×768) EN, narrow desktop window (1024×700) EN and 中文.
  * Shots to --out.
  *
@@ -56,7 +63,7 @@ import { startBank } from './ref-scope-fixture.mjs';
  * made-up pack in `src/test/pastpaper-lq/`, every provider host is blocked, and a check fails if
  * a request escaped.
  *
- *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step4] [--port=3827] [--only=mac,zh,laptop,narrow,narrowzh] [--steps=main,10,11,12] [--bank-port=8873]
+ *   node scripts/one-chat-verify.mjs [--out=/home/workspace/Outbox/k-0827/step4] [--port=3827] [--only=mac,zh,laptop,narrow,narrowzh] [--steps=main,10,11,12,13,14,15,16] [--bank-port=8873]
  *   (parallel runs need different --bank-port values; step 10's Past paper bank is `ref-scope-fixture.mjs`)
  *
  * Starts `next dev` itself when the URL is not serving. Needs Chrome.
@@ -68,7 +75,7 @@ const OUT = opt('out', '/home/workspace/Outbox/k-0827/step5');
 const PORT = opt('port', '3827');
 const URL_BASE = opt('url', `http://localhost:${PORT}`);
 const ONLY = opt('only', 'mac,zh,laptop,narrow,narrowzh').split(',');
-const STEPS = opt('steps', 'main,10,11,12').split(',');
+const STEPS = opt('steps', 'main,10,11,12,13,14,15,16').split(',');
 const BANK_PORT = Number(opt('bank-port', '8873'));
 mkdirSync(OUT, { recursive: true });
 
@@ -432,8 +439,26 @@ const NEW = {
   title: 'New doors verify',
   docs: () => [newPaper()],
   bank: `https://${BANK_HOST}/pastpaper-bank/`,
-  reply: (body, raw) => (body.feature === 'studio.pick' ? pickOf(raw) : raw.includes('Task: question-rewrite.') ? REWORD : viaMock(body)),
+  reply: (body, raw) => (body.feature === 'studio.pick' ? (ANSWER_ASKED.test(raw) ? ANSWER_Q2 : pickOf(raw)) : raw.includes('Task: question-rewrite.') ? REWORD : viaMock(body)),
 };
+/** Step 16's paper: step 12's and a sixth question that has an explanation too, for two new explanations in one request (k-0907). */
+const NEW16 = {
+  ...NEW,
+  docs: () => {
+    const doc = newPaper();
+    const rq2 = mcq('rq2', ['Which of the following is a free good?', '下列哪項是免費物品？'], [
+      { text: ['Air on a mountain', '山上的空氣'] },
+      { text: ['Tap water', '自來水'] },
+      { text: ['A free newspaper', '免費報章'] },
+      { text: ['A park bench', '公園長椅'] },
+    ], 0, { explanation: t('Old: air has no price.', '舊：空氣沒有價格。') });
+    return [{ ...doc, questions: [...doc.questions, rq2], flow: [...doc.flow, { type: 'question', id: 'rq2' }] }];
+  },
+};
+/** k-0876 step 4: an answer about Q2 is the studio's turn read with intent "ask" and its reply. */
+const ANSWER_ASKED = /why is the answer to Q2 B|第二題點解答案係B/;
+const ANSWER_TEXT = { en: 'B is right: a change in its own price moves along the demand curve; the curve does not shift.', zh: 'B 正確：物品本身價格改變只會令需求量沿需求曲線移動，曲線不會移動。' };
+const ANSWER_Q2 = JSON.stringify({ intent: 'ask', drafts: [2], how: 'change', parts: [], reply: `${ANSWER_TEXT.en} / ${ANSWER_TEXT.zh}`, concept: { en: 'demand', zh: '需求' }, picks: [] });
 
 
 // --- the dev server ------------------------------------------------------------------------------
@@ -501,7 +526,7 @@ async function open(device, fx = MAIN) {
     },
     [APP_VERSION, index, docs.map((d) => [`econ-worksheet:${d.id}`, JSON.stringify(d)]), zh ? 'zh-HK' : 'en', TOKEN, fx.bank],
   );
-  const relay = { generates: [], raws: [], reads: [], other: [], leaks: [] };
+  const relay = { generates: [], raws: [], reads: [], decides: [], other: [], leaks: [] };
   await context.route((url) => url.hostname === BANK_HOST, (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/pastpaper-bank\//, '');
     const file = normalize(join(PACK_DIR, path));
@@ -515,7 +540,10 @@ async function open(device, fx = MAIN) {
     if (req.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill(json({ error: 'unauthorized' }, 401));
     if (path === '/ai/credits') return route.fulfill(json(CREDITS));
     // k-0876 step 3: an unsure message asks Jev first (`plan/readJev.ts`). This stand-in has no Jev (an older Mentor's 404), so the main read runs.
-    if (path === '/ai/decide' && (req.postData() ?? '').includes('studio.read')) return route.fulfill(json({ error: 'not_found' }, 404));
+    if (path === '/ai/decide' && (req.postData() ?? '').includes('studio.read')) {
+      relay.decides.push(req.postData() ?? '');
+      return route.fulfill(json({ error: 'not_found' }, 404));
+    }
     if (path === '/ai/generate') {
       const raw = req.postData() ?? '{}';
       let body = {};
@@ -601,6 +629,11 @@ function intentOf(raw) {
   const attached = payload.attached ?? [];
   const how = /instead|改考/.test(text) ? 'focus' : 'change';
   const read = (kind, extra) => JSON.stringify({ kind, targets: [], like: 0, count: 0, qkind: 'auto', how: 'change', parts: [], others: [], ...extra });
+  // Steps 15 and 16: "a pie chart version" is one new MC like the first question, with two other readings; a number alone is unclear.
+  const first = (payload.questions ?? [])[0]?.no ?? 1;
+  if (/pie|圓形圖/i.test(text)) return read('new', { like: first, count: 1, qkind: 'mc', others: [{ kind: 'change', targets: [first], like: 0 }, { kind: 'answer', targets: [first], like: 0 }] });
+  const n = Number(text.trim().match(/^(?:Q|第\s*)(\d+)\s*題?$/i)?.[1] ?? 0);
+  if (n) return read('unclear', { others: [{ kind: 'change', targets: [n], like: 0 }, { kind: 'explanation', targets: [n], like: 0 }, { kind: 'new', targets: [], like: n }] });
   if (attached.length) return read(attached.length === 1 ? 'change' : 'rewrite', { targets: attached, how });
   return read('new', { count: 1, qkind: /long question|LQ|長題目|租金上限|rent ceiling/i.test(text) ? 'lq' : 'mc' });
 }
@@ -1583,6 +1616,398 @@ async function steps(name, device, expose) {
   await context.close();
 }
 
+// --- step 13 (k-0876 step 1): the chat's header, its Now line, kept threads, History, New chat, Close ---
+
+async function step13({ page, device, L, shot }) {
+  const kit = makeKit(page);
+  const panel = page.locator('aside [data-write-panel]');
+  const header = panel.locator('[data-chat-header]');
+  const nowTone = () => panel.locator('[data-chat-now]').getAttribute('data-chat-now');
+  const fits = async (what, el) => {
+    const box = await el.boundingBox();
+    check(`${L} ${what} fits the window`, Boolean(box) && box.x >= -1 && box.x + box.width <= device.viewport.width + 1 && box.y + box.height <= device.viewport.height + 1, JSON.stringify(box));
+  };
+  const toWrite = async () => {
+    const tab = page.locator('[data-sidebar-tab="write"]').first();
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+    await panel.waitFor();
+    await page.waitForTimeout(400);
+  };
+
+  // 1. A question's ✦ AI → Write with AI…: the chat's header has its title, History, New chat and ✕; the Now line says what it works on.
+  await kit.pick('eq');
+  await press(kit.chipFor('eq'));
+  await page.waitForTimeout(600);
+  await press(page.locator('[data-verb="write.chat"]'));
+  await panel.locator('[data-question-draft="eq"]').waitFor();
+  await page.waitForTimeout(500);
+  check(`${L} 13.1 the header has History, New chat and Close`, (await header.locator('[data-write-past-chats]').count()) === 1 && (await header.locator('[data-write-new-chat]').count()) === 1 && (await header.locator('[data-write-close]').count()) === 1);
+  check(`${L} 13.1 New chat is greyed in a blank chat`, await header.locator('[data-write-new-chat]').isDisabled());
+  check(`${L} 13.1 the Now line names the question`, (await nowTone()) === 'idle' && /1/.test(await panel.locator('[data-chat-now]').innerText()), await panel.locator('[data-chat-now]').innerText());
+  await fits('13.1 the header', header);
+  await shot('13-1-header');
+
+  // 2. Draft it: a proposal waits, and the Now line says so.
+  await press(panel.locator('[data-chat-send]'));
+  await idle(page);
+  check(`${L} 13.2 a proposal waits: the Now line says so`, (await nowTone()) === 'wait');
+  await shot('13-2-waiting');
+
+  // 3. ✕ on the question chip, then a reload: the closed question chat is still in the chat (saved, not in memory).
+  await press(panel.locator('[data-draft-close]'));
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(1500);
+  // The browser build opens on the start screen: open the paper again.
+  const card = page.getByText(/Question chat verify/).first();
+  if (await card.isVisible().catch(() => false)) {
+    await card.click();
+    await page.locator('#print-root').first().waitFor();
+    await page.waitForTimeout(1200);
+  }
+  await toWrite();
+  check(`${L} 13.3 after a reload the closed question chat is still in the timeline`, (await panel.locator('[data-question-segment="eq"]').count()) === 1);
+  check(`${L} 13.3 it has no buttons left`, (await panel.locator('[data-chat-accept], [data-chat-discard]').count()) === 0);
+  const title = (await header.locator('[data-chat-title]').innerText()).trim();
+  check(`${L} 13.3 the chat is named after it`, title.length > 0, title);
+  check(`${L} 13.3 New chat is offered`, await header.locator('[data-write-new-chat]').isEnabled());
+  await shot('13-3-after-reload');
+
+  // 4. New chat: a blank chat, nothing going on; History lists the first one, and opening it brings its thread back.
+  await press(header.locator('[data-write-new-chat]'));
+  await page.waitForTimeout(500);
+  check(`${L} 13.4 New chat starts blank`, (await panel.locator('[data-question-segment]').count()) === 0 && (await nowTone()) === 'idle' && (await panel.locator('[data-write-opener]').count()) === 1);
+  await press(header.locator('[data-write-past-chats]'));
+  const row = panel.locator('[data-past-chat]');
+  await row.first().waitFor();
+  check(`${L} 13.4 History lists the earlier chat`, (await row.count()) === 1);
+  await fits('13.4 the History list', panel.locator('[data-past-chats-list]'));
+  await shot('13-4-history');
+  await press(row.first().locator('button').first());
+  await page.waitForTimeout(500);
+  check(`${L} 13.4 opening it brings its question chat back`, (await panel.locator('[data-question-segment="eq"]').count()) === 1);
+
+  // 5. ✕ Close: the panel goes back to the tab before ✦ Write; where it floats over the page it steps aside.
+  await press(header.locator('[data-write-close]'));
+  await page.waitForTimeout(600);
+  const writeShown = await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').isVisible().catch(() => false);
+  check(`${L} 13.5 Close puts the chat away`, !writeShown && !(await panel.isVisible().catch(() => false)));
+  await shot('13-5-closed');
+  // And it comes back as it was.
+  await toWrite();
+  check(`${L} 13.5 reopened, the chat is as it was`, (await panel.locator('[data-question-segment="eq"]').count()) === 1);
+}
+
+/**
+ * k-0876 step 2: one composer for every door. Nothing attached, one question attached (its ✦ AI →
+ * Write with AI…) and two attached (⌘A → Write with AI…) show the same frame in the same place:
+ * the box, ＋ Reference / ⚙ / Send row and the credits row line up; the attached chip says
+ * "attached"; each suggestion shows what one click costs.
+ */
+async function step14({ page, device, L, shot }) {
+  const kit = makeKit(page);
+  const panel = page.locator('aside [data-write-panel]');
+  const composer = panel.locator('[data-chat-composer]');
+  const zh = device.lang === 'zh';
+  const toWrite = async () => {
+    const tab = page.locator('[data-sidebar-tab="write"]').first();
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+    await panel.waitFor();
+    await page.waitForTimeout(400);
+  };
+  /** Where the frame's parts sit: the same x and width for the box, whatever is attached. */
+  const layout = async () => {
+    const box = await composer.locator('[data-chat-input]').boundingBox();
+    const send = await composer.locator('[data-chat-send]').boundingBox();
+    return { x: Math.round(box?.x ?? -1), width: Math.round(box?.width ?? -1), send: Math.round(send?.x ?? -1) };
+  };
+  const parts = async () => ({
+    composers: await composer.count(),
+    box: await composer.locator('[data-chat-input]').count(),
+    send: await composer.locator('[data-chat-send]').count(),
+    credits: await composer.locator('[data-chat-ai-status]').count(),
+  });
+  const whole = (p) => p.composers === 1 && p.box === 1 && p.send === 1 && p.credits === 1;
+  const fits = async (what, el) => {
+    const b = await el.boundingBox();
+    check(`${L} ${what} fits the window`, Boolean(b) && b.x >= -1 && b.x + b.width <= device.viewport.width + 1 && b.y + b.height <= device.viewport.height + 1, JSON.stringify(b));
+  };
+
+  // 1. Nothing attached.
+  await toWrite();
+  const base = await layout();
+  check(`${L} 14.1 nothing attached: the whole frame`, whole(await parts()), JSON.stringify(await parts()));
+  await shot('14-1-nothing-attached');
+
+  // 2. One question with words, from its ✦ AI: attached, with suggestions and their costs.
+  await kit.pick('mq');
+  await press(kit.chipFor('mq'));
+  await page.waitForTimeout(600);
+  await press(page.locator('[data-verb="write.chat"]'));
+  await panel.locator('[data-question-target="mq"]').waitFor();
+  await page.waitForTimeout(500);
+  const chip = (await panel.locator('[data-question-target="mq"]').innerText()).trim();
+  check(`${L} 14.2 the chip says the question is attached`, zh ? /已附上/.test(chip) : /attached/.test(chip), chip);
+  check(`${L} 14.2 the chip names no action`, !(zh ? /擬寫|修改/ : /Draft|Modify/).test(chip), chip);
+  check(`${L} 14.2 one question: the whole frame`, whole(await parts()), JSON.stringify(await parts()));
+  const one = await layout();
+  check(`${L} 14.2 the box and Send sit where they did with nothing attached`, one.x === base.x && one.width === base.width && one.send === base.send, `${JSON.stringify(base)} → ${JSON.stringify(one)}`);
+  const quick = composer.locator('[data-quick-actions] button[data-quick]');
+  const costs = composer.locator('[data-quick-actions] [data-quick-cost]');
+  const offered = await quick.evaluateAll((els) => els.map((el) => el.getAttribute('data-quick')));
+  check(`${L} 14.2 Reword · Change the focus · Harder · Easier offered`, ['reword', 'focus', 'harder', 'easier'].every((id) => offered.includes(id)), offered.join());
+  check(`${L} 14.2 each suggestion shows its cost`, (await costs.count()) === (await quick.count()), `${await costs.count()} of ${await quick.count()}`);
+  const costText = (await costs.first().innerText().catch(() => '')).trim();
+  check(`${L} 14.2 the cost reads ${zh ? '約 n' : '~n'}`, zh ? /^約 \d/.test(costText) : /^~\d/.test(costText), costText);
+  await fits('14.2 the composer', composer);
+  await fits('14.2 the suggestions', composer.locator('[data-quick-actions]'));
+  await shot('14-2-one-attached');
+
+  // 3. Both questions: each a chip after "Attached:", the same frame, Reword with its cost.
+  await kit.selectAllAndOpenDoor();
+  await press(page.locator('[data-verb="write.chat"]'));
+  await panel.locator('[data-rewrite-target]').waitFor();
+  await page.waitForTimeout(500);
+  const label = (await panel.locator('[data-rewrite-target]').innerText()).trim();
+  check(`${L} 14.3 two questions: "Attached:" and a chip each`, (zh ? /已附上/ : /Attached/).test(label) && (await panel.locator('[data-rewrite-chip]').count()) === 2, label);
+  check(`${L} 14.3 two questions: the whole frame`, whole(await parts()), JSON.stringify(await parts()));
+  const two = await layout();
+  check(`${L} 14.3 the box and Send still in the same place`, two.x === base.x && two.width === base.width && two.send === base.send, `${JSON.stringify(base)} → ${JSON.stringify(two)}`);
+  check(`${L} 14.3 Reword shows its cost`, (await composer.locator('button[data-quick="reword"] [data-quick-cost]').count()) === 1);
+  await fits('14.3 the composer', composer);
+  await shot('14-3-two-attached');
+
+  // 4. ✕ takes them away: nothing attached again, the frame unchanged.
+  await press(panel.locator('[data-rewrite-close]'));
+  await page.waitForTimeout(500);
+  check(`${L} 14.4 ✕: nothing attached again`, (await panel.locator('[data-rewrite-target], [data-question-target]').count()) === 0 && whole(await parts()));
+}
+
+/**
+ * Step 15 (k-0876 step 3, read first): nothing attached, the credits row says nothing is spent
+ * until Send; clear words show their plan and cost under the box before Send; unclear words are
+ * read first (Jev not offered here, so the intent-only main read) and wait on a plan card with Go /
+ * Not that; Go writes; a number alone gets a question back with one button per reading. No
+ * "＋ New · after Qn" chip anywhere.
+ */
+async function step15({ page, relay, device, L, shot }) {
+  const zh = device.lang === 'zh';
+  const kit = makeKit(page);
+  const panel = page.locator('aside [data-write-panel]');
+  const composer = panel.locator('[data-chat-composer]');
+  const box = composer.locator('[data-chat-input]');
+  const line = composer.locator('[data-plan-line]');
+  const now = () => panel.locator('[data-chat-now]').innerText();
+  const tab = page.locator('[data-sidebar-tab="write"]').first();
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+  await panel.waitFor();
+  await page.waitForTimeout(600);
+
+  // 1. Nothing attached: no "＋ New" chip; the credits row says nothing is spent until Send.
+  check(`${L} 15.1 no "＋ New · after Qn" chip`, (await panel.locator('[data-chat-target]').count()) === 0);
+  check(`${L} 15.1 the credits row: nothing is spent until you send`, (await line.getAttribute('data-plan-line')) === 'empty' && (zh ? /傳送前不會用點數/ : /Nothing is spent until you send/).test(await line.innerText()), await line.innerText().catch(() => ''));
+  await shot('15-1-empty-line');
+
+  // 2. Clear words: the plan and its cost under the box before Send, and "Not right?".
+  await box.fill(zh ? '第2題太易，改難啲' : 'make Q2 harder');
+  await page.waitForTimeout(700);
+  const sureText = await line.innerText().catch(() => '');
+  check(`${L} 15.2 the plan line says the plan before Send`, (await line.getAttribute('data-plan-line')) === 'sure' && (zh ? /→ 把第 2 題改難/ : /→ Make Q2 harder/).test(sureText), sureText);
+  check(`${L} 15.2 with its cost`, (zh ? /約 \d/ : /~\d/).test(sureText), sureText);
+  check(`${L} 15.2 "Not right?" offers the other readings`, (await composer.locator('[data-plan-not-right]').count()) === 1);
+  await press(composer.locator('[data-plan-not-right]'));
+  await page.waitForTimeout(300);
+  check(`${L} 15.2 the other readings open above the line, inside the window`, (await composer.locator('[data-plan-line-others] [data-plan-line-choice]').count()) >= 1);
+  const pop = await composer.locator('[data-plan-line-others]').boundingBox();
+  check(`${L} 15.2 the readings fit the window`, Boolean(pop) && pop.x >= 0 && pop.x + pop.width <= device.viewport.width && pop.y >= 0, JSON.stringify(pop));
+  await shot('15-2-sure-line');
+  await press(composer.locator('[data-plan-not-right]'));
+  check(`${L} 15.2 nothing was read or written while typing`, relay.reads.length === 0 && relay.generates.length === 0 && relay.decides.length === 0);
+
+  // 3. Unclear words: "I'll read this first"; Send reads (no write) and a plan card waits for Go.
+  await box.fill(zh ? '整一個圓形圖版本' : 'a pie chart version');
+  await page.waitForTimeout(700);
+  check(`${L} 15.3 the line says it will read first`, (await line.getAttribute('data-plan-line')) === 'read', await line.innerText().catch(() => ''));
+  await press(composer.locator('[data-chat-send]'));
+  const card = panel.locator('[data-plan-card][data-plan-state="waiting"]').last();
+  await card.waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  const sentence = (await card.locator('[data-plan-sentence]').innerText()).trim();
+  check(`${L} 15.3 the plan card says what it will do`, zh ? sentence === '仿照第 1 題擬寫 1 條新 MC' : sentence === 'Write 1 new MC like Q1', sentence);
+  check(`${L} 15.3 where it goes`, (await card.locator('[data-plan-details]').count()) === 1, await card.locator('[data-plan-details]').innerText().catch(() => ''));
+  const goText = (await card.locator('[data-plan-go]').innerText()).trim();
+  check(`${L} 15.3 Go says its cost`, (zh ? /^開始 · 約 \d/ : /^Go · about \d/).test(goText), goText);
+  check(`${L} 15.3 one read, nothing written`, relay.reads.length === 1 && relay.generates.length === 0, `${relay.reads.length} reads, ${relay.generates.length} writes`);
+  check(`${L} 15.3 Jev asked first`, relay.decides.length === 1, String(relay.decides.length));
+  check(`${L} 15.3 the read sent the paper list, not the syllabus`, (relay.reads[0] ?? '').includes('\\"questions\\"') && !(relay.reads[0] ?? '').includes('keyPoints'), (relay.reads[0] ?? '').slice(0, 200));
+  check(`${L} 15.3 the Now line waits for you`, (zh ? /等你決定/ : /Waiting for you/).test(await now()), await now());
+  check(`${L} 15.3 the credits row: what Go spends`, (await line.getAttribute('data-plan-line')) === 'waiting' && (zh ? /約用 \d/ : /Go spends about \d/).test(await line.innerText()), await line.innerText().catch(() => ''));
+  check(`${L} 15.3 the box is empty again`, (await box.inputValue()) === '');
+  await shot('15-3-plan-card');
+  await press(card.locator('[data-plan-not-that]'));
+  await page.waitForTimeout(300);
+  const choices = card.locator('[data-plan-others] [data-plan-choice]');
+  check(`${L} 15.4 Not that lists the other readings and Something else`, (await choices.count()) === 2 && (await card.locator('[data-plan-else]').count()) === 1, String(await choices.count()));
+  check(`${L} 15.4 since step 4 an answer about the paper's Q1 runs too (not greyed)`, !(await choices.nth(1).isDisabled()));
+  await shot('15-4-not-that');
+
+  // 4. Go: it writes, and the card says what was done.
+  await press(card.locator('[data-plan-go]'));
+  await page.locator('aside [data-plan-card][data-plan-state="went"]').waitFor({ timeout: 10_000 }).catch(() => {});
+  await idle(page);
+  await page.waitForTimeout(1500);
+  check(`${L} 15.5 Go: the card says it was done`, (await panel.locator('[data-plan-card][data-plan-state="went"]').count()) === 1);
+  check(`${L} 15.5 Go wrote one new MC with Q1 as the reference`, relay.generates.some((g) => g.feature === 'studio.write'), relay.generates.map((g) => g.feature).join());
+  check(`${L} 15.5 the words show once in the chat`, (await panel.locator('[data-chat-user]').filter({ hasText: zh ? '圓形圖' : 'pie chart' }).count()) === 1);
+  await shot('15-5-went');
+
+  // 5. A number alone: a question back, one button per reading with its cost.
+  const writes = relay.generates.length;
+  await box.fill(zh ? '第 2 題' : 'Q2');
+  await press(composer.locator('[data-chat-send]'));
+  const ask = panel.locator('[data-plan-card][data-plan-state="ask"]').last();
+  await ask.waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  const askText = (await ask.innerText()).trim();
+  check(`${L} 15.6 the question back names Q2`, (zh ? /你想對第 2 題做甚麼/ : /What would you like me to do with Q2\?/).test(askText), askText.slice(0, 160));
+  check(`${L} 15.6 one button per reading`, (await ask.locator('[data-plan-choice]').count()) === 3);
+  check(`${L} 15.6 nothing written, one more read`, relay.generates.length === writes && relay.reads.length === 2);
+  check(`${L} 15.6 the Now line: pick what to do`, (zh ? /揀要做的事/ : /pick what to do/).test(await now()), await now());
+  await shot('15-6-ask-back');
+  const box6 = await ask.boundingBox();
+  check(`${L} 15.6 the question back fits the panel`, Boolean(box6) && box6.x + box6.width <= device.viewport.width + 1, JSON.stringify(box6));
+}
+
+// --- step 16 (k-0876 step 4): Answer, New explanation and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost ---
+async function step16({ page, relay, device, L, w, shot }) {
+  const zh = device.lang === 'zh';
+  const kit = makeKit(page);
+  const panel = page.locator('aside [data-write-panel]');
+  const composer = panel.locator('[data-chat-composer]');
+  const box = composer.locator('[data-chat-input]');
+  const line = composer.locator('[data-plan-line]');
+  const bar = page.getByRole('status', { name: 'AI' });
+  const tab = page.locator('[data-sidebar-tab="write"]').first();
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+  await panel.waitFor();
+  await page.waitForTimeout(600);
+  const doc0 = JSON.stringify((await docOf(page, 'one-chat-new')).questions);
+
+  // 1. A question about the paper's Q2: sure, answered in the chat, nothing changes, and what it cost.
+  await box.fill(zh ? '第二題點解答案係B？' : 'why is the answer to Q2 B?');
+  await page.waitForTimeout(700);
+  const ansLine = await line.innerText().catch(() => '');
+  check(`${L} 16.1 the plan line: an answer about Q2, nothing changes`, (await line.getAttribute('data-plan-line')) === 'sure' && (zh ? /→ 解答有關第 2 題的問題/ : /→ Answer about Q2; nothing changes/).test(ansLine), ansLine);
+  const g1 = relay.generates.length;
+  await press(composer.locator('[data-chat-send]'));
+  await panel.getByText(ANSWER_TEXT.en, { exact: false }).first().waitFor({ timeout: 20_000 });
+  await idle(page);
+  await page.waitForTimeout(800);
+  const asked = relay.generates.slice(g1);
+  check(`${L} 16.1 one studio.pick request, no read`, asked.length === 1 && asked[0].feature === 'studio.pick' && relay.reads.length === 0, asked.map((g) => g.feature).join());
+  check(`${L} 16.1 it sent Q2 as the page shows it`, (asked[0]?.raw ?? '').includes('Suppose the price of Good X rises') || (asked[0]?.raw ?? '').includes('假設物品 X 的價格上升'), (asked[0]?.raw ?? '').slice(0, 200));
+  check(`${L} 16.1 nothing on the paper changed`, JSON.stringify((await docOf(page, 'one-chat-new')).questions) === doc0);
+  const spent1 = await panel.locator('[data-spent]').last().innerText().catch(() => '');
+  check(`${L} 16.1 the reply says what it cost`, (zh ? /用了 12 點/ : /Used 12 credits/).test(spent1), spent1);
+  await shot('16-1-answer');
+
+  // 2. New explanations for two of the paper's questions, one of which has none yet: the card names it and why, Go greyed,
+  //    nothing read or sent (k-0907, 82923680: several run as one request; before it the card said "one question at a time").
+  const g2 = relay.generates.length;
+  await box.fill(zh ? '為第 1 題和第 2 題寫新的解釋' : 'write new explanations for Q1 and Q2');
+  await page.waitForTimeout(700);
+  const noneYet = zh ? /第 2 題：還沒有解釋/ : /Question 2: No explanation yet/;
+  const xLine = await line.innerText().catch(() => '');
+  check(`${L} 16.2 the plan line: new explanations for Q1 and Q2, and that Q2 has none yet (no read)`, (await line.getAttribute('data-plan-line')) === 'notyet' && (zh ? /分別為第 1 題.*第 2 題重寫解釋/ : /Write new explanations for Q1 and Q2/).test(xLine) && noneYet.test(xLine), xLine);
+  await press(composer.locator('[data-chat-send]'));
+  const card2 = panel.locator('[data-plan-card][data-plan-state="waiting"]').last();
+  await card2.waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+  const card2Text = await card2.innerText();
+  check(`${L} 16.2 the card says Q2 has no explanation yet`, noneYet.test(card2Text), card2Text.slice(0, 200));
+  check(`${L} 16.2 Go is greyed; nothing read or sent`, (await card2.locator('[data-plan-go]').isDisabled()) && relay.generates.length === g2 && relay.reads.length === 0);
+  await shot('16-2-explanations-one-missing');
+
+  // 3. One question: New explanation runs (the AI bar's review, nothing written before Accept).
+  await box.fill(zh ? '為第 1 題寫新的解釋' : 'write a new explanation for Q1');
+  await page.waitForTimeout(500);
+  await press(composer.locator('[data-chat-send]'));
+  await bar.getByText(w.explainHead).first().waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(700);
+  check(`${L} 16.3 New explanation from words: the answer writer's one request`, relay.generates.length === g2 + 1 && relay.raws.at(-1).includes('HKDSE Economics model answers'), `${relay.generates.length - g2}`);
+  check(`${L} 16.3 nothing written before Accept`, JSON.stringify((await docOf(page, 'one-chat-new')).questions) === doc0);
+  await shot('16-3-explanation-q1');
+  await press(bar.getByRole('button', { name: w.discard, exact: true })).catch(() => {});
+  await page.waitForTimeout(600);
+
+  // 3b. Two questions that both have one: one request for the two, a card for each (k-0907, 82923680).
+  const g3 = relay.generates.length;
+  await box.fill(zh ? '為第 1 題和第 6 題寫新的解釋' : 'write new explanations for Q1 and Q6');
+  await page.waitForTimeout(500);
+  await press(composer.locator('[data-chat-send]'));
+  await bar.getByText(w.explainHead).first().waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(700);
+  const both = relay.generates.length - g3;
+  check(`${L} 16.3 New explanations for two questions: one request, both questions in it`, both === 1 && relay.raws.at(-1).includes('HKDSE Economics model answers') && /Street lighting|街燈/.test(relay.raws.at(-1)) && /Air on a mountain|山上的空氣/.test(relay.raws.at(-1)), `${both} request(s)`);
+  check(`${L} 16.3 one Accept all for the two, nothing written before it`, (await bar.getByRole('button', { name: zh ? /^全部接受/ : /^Accept all/ }).count()) === 1 && JSON.stringify((await docOf(page, 'one-chat-new')).questions) === doc0, await bar.innerText());
+  await shot('16-3b-explanations-q1-q6');
+  await press(bar.getByRole('button', { name: w.discard, exact: true })).catch(() => {});
+  await page.waitForTimeout(600);
+
+  // 4. Improve wording on two questions from words.
+  const g4 = relay.generates.length;
+  await box.fill(zh ? '改善第 2 題和第 3 題的英文' : 'polish the English in Q2 and Q3');
+  await page.waitForTimeout(700);
+  const wLine = await line.innerText().catch(() => '');
+  check(`${L} 16.4 the plan line: Improve the wording of Q2 and Q3`, (await line.getAttribute('data-plan-line')) === 'sure' && (zh ? /→ 改善第 2 題.*第 3 題的字眼/ : /→ Improve the wording of Q2 and Q3/).test(wLine), wLine);
+  await press(composer.locator('[data-chat-send]'));
+  await bar.getByText(w.wordHead).first().waitFor({ timeout: 30_000 });
+  await page.waitForTimeout(700);
+  check(`${L} 16.4 Improve wording ran, nothing written before Accept`, relay.generates.length > g4 && JSON.stringify((await docOf(page, 'one-chat-new')).questions) === doc0, `${relay.generates.length - g4}`);
+  await shot('16-4-wording-q2-q3');
+  await press(bar.getByRole('button', { name: w.discard, exact: true })).catch(() => {});
+  await page.waitForTimeout(600);
+
+  // 5. ⚙ New questions: Auto · MC · LQ, Auto by default.
+  await press(composer.locator('[data-chat-settings]'));
+  const pop = page.locator('[data-chat-settings-pop]');
+  await pop.waitFor();
+  await page.waitForTimeout(300);
+  const kindRow = pop.locator('[data-chat-kind]');
+  check(`${L} 16.5 ⚙ New questions is Auto by default`, (await kindRow.getAttribute('data-chat-kind')) === 'auto', String(await kindRow.getAttribute('data-chat-kind')));
+  check(`${L} 16.5 three choices: Auto, MC, LQ`, (await pop.locator('[data-chat-kind-option]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chat-kind-option')).join())) === 'auto,mc,lq');
+  const popBox = await pop.boundingBox();
+  check(`${L} 16.5 ⚙ fits the window`, Boolean(popBox) && popBox.x >= 0 && popBox.x + popBox.width <= device.viewport.width + 1 && popBox.y >= 0, JSON.stringify(popBox));
+  await shot('16-5-settings-auto');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  if (await pop.count()) await press(composer.locator('[data-chat-settings]'));
+  await page.waitForTimeout(300);
+
+  // 6. An unsure request: the card's MC | LQ switch flips the plan before Go; the read's cost is on the card.
+  const g6 = relay.generates.length;
+  await box.fill(zh ? '整一個圓形圖版本' : 'a pie chart version');
+  await press(composer.locator('[data-chat-send]'));
+  const card6 = panel.locator('[data-plan-card][data-plan-state="waiting"]').last();
+  await card6.waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  const sw = card6.locator('[data-plan-kind-switch]');
+  check(`${L} 16.6 the card has the MC | LQ switch, MC pressed`, (await sw.count()) === 1 && (await sw.locator('[data-plan-kind-option="mc"]').getAttribute('aria-pressed')) === 'true');
+  const readCost = await card6.locator('[data-plan-read-cost]').innerText().catch(() => '');
+  check(`${L} 16.6 the card says what reading it cost`, /12/.test(readCost), readCost);
+  const goMc = (await card6.locator('[data-plan-go]').innerText()).trim();
+  await shot('16-6-card-mc');
+  await press(sw.locator('[data-plan-kind-option="lq"]'));
+  await page.waitForTimeout(500);
+  const sentence = (await card6.locator('[data-plan-sentence]').innerText()).trim();
+  const goLq = (await card6.locator('[data-plan-go]').innerText()).trim();
+  check(`${L} 16.6 LQ: the sentence says an LQ`, zh ? /LQ/.test(sentence) && !/MC/.test(sentence) : /LQ/.test(sentence) && !/MC/.test(sentence), sentence);
+  check(`${L} 16.6 Go's cost follows the kind`, goLq !== goMc, `${goMc} → ${goLq}`);
+  check(`${L} 16.6 nothing written before Go`, relay.generates.length === g6);
+  await shot('16-6-card-lq');
+}
+
 try {
   for (const name of ONLY) {
     try {
@@ -1593,6 +2018,10 @@ try {
     if (STEPS.includes('10')) await ownStep(name, '10', QC, step10);
     if (STEPS.includes('11')) await ownStep(name, '11', RW, step11);
     if (STEPS.includes('12')) await ownStep(name, '12', NEW, step12);
+    if (STEPS.includes('13')) await ownStep(name, '13', QC, step13);
+    if (STEPS.includes('14')) await ownStep(name, '14', RW, step14);
+    if (STEPS.includes('15')) await ownStep(name, '15', NEW, step15);
+    if (STEPS.includes('16')) await ownStep(name, '16', NEW16, step16);
   }
 } finally {
   await browser.close();

@@ -10,6 +10,10 @@ import AiSection, { type AiSectionActions } from './AiSection';
 import { AiSectionView } from './AiSectionView';
 import { initialAiSetup, type AiSetupState, type SavedKeyRow } from './aiSetup';
 
+// `lazy()` in AiSection: a server render starts loading it (the chat stores) and never draws it, so it
+// would still be loading into the next test file (k-1008).
+vi.mock('./ChatHistoryBlock', () => ({ default: () => null }));
+
 const web = { desktop: false };
 const KEY = 'AIzaSyTESTKEY000000000000007Qx4';
 

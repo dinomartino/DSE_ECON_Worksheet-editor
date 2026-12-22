@@ -5,6 +5,11 @@ import type { SettingsSectionProps } from "@/settings/sections";
 import AiSection from "./AiSection";
 import { TrialKitBlock, TrialKitBlockView } from "./TrialKitBlock";
 
+// Both are `lazy()`: a server render starts loading them (the chat stores, the whole studio: 300+
+// modules) and never draws them, so this file ended with them still loading into the next one (k-1008).
+vi.mock("@/components/studio/TrialView", () => ({ TrialView: () => null }));
+vi.mock("./ChatHistoryBlock", () => ({ default: () => null }));
+
 const render = () => {
   const props: SettingsSectionProps = {
     env: { desktop: false },

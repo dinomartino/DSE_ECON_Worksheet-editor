@@ -13,13 +13,15 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
  * picture store emptied, the panel left on a blank chat). The AI is the mock; nothing real is reached.
  *
  *   npm run dev -- -p 3217
- *   node scripts/past-chats-verify.mjs [--url=http://localhost:3217] [--out=/tmp/past-chats]
+ *   node scripts/past-chats-verify.mjs [--url=http://localhost:3217] [--out=/tmp/past-chats] [--only=mac,zh,laptop,narrow]
+ *   (sizes can run at the same time: give each its own --mock-port and --bank-port)
  */
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const APP = opt('url', 'http://localhost:3217');
 const OUT = opt('out', '/tmp/past-chats');
+const ONLY = opt('only', 'mac,zh,laptop,narrow').split(',');
 const MOCK_PORT = Number(opt('mock-port', '8841'));
 const BANK_PORT = Number(opt('bank-port', '8842'));
 const MOCK = `http://localhost:${MOCK_PORT}`;
@@ -114,7 +116,7 @@ const mockServer = await startMockServer(MOCK_PORT);
 const browser = await chromium.launch({ channel: 'chrome' });
 
 try {
-  for (const [name, device] of Object.entries(DEVICES)) {
+  for (const [name, device] of Object.entries(DEVICES).filter(([n]) => ONLY.includes(n))) {
     const { context, page, leaks, errors } = await newPage(browser, { ui: device.ui, seed: seeded, slow: 1400 });
     await page.setViewportSize(device.viewport);
     const tag = (s) => `${name}: ${s}`;
@@ -184,6 +186,10 @@ try {
         expect((await list.count()) === 0, 'list stayed open during a run');
         await page.locator('[data-chat-send]').waitFor({ timeout: 60_000 });
         expect(!(await button.isDisabled()), 'still disabled after the run');
+        await button.click();
+        await list.waitFor();
+        const ids = await list.locator('[data-past-chat]').evaluateAll((els) => els.map((e) => e.dataset.pastChat));
+        expect(ids.length === 3 && ids.slice(1).join() === 'c3,c1', `after the new chat's run: ${ids.join()}`);
       });
     }
 
@@ -204,6 +210,8 @@ try {
       await page.locator('[data-write-opener]').waitFor();
       // History always shows since k-0876 step 1 (user-approved design): it stays offered on a blank chat.
       expect((await button.count()) === 1, 'History button missing on a blank chat');
+      // New chat is always there too, greyed while the chat is blank (k-0876 step 1, fc588891).
+      expect(await page.locator('[data-write-new-chat]').isDisabled(), 'New chat not greyed on a blank chat');
       const left = await page.evaluate(() => JSON.parse(localStorage.getItem('econgen.paperChats.v1') ?? '[]').length);
       expect(left === 0, `${left} saved`);
     });
@@ -229,7 +237,8 @@ try {
         { chats: CHATS },
       );
       await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForSelector('#print-root .paper', { timeout: 30_000 }).catch(() => {});
+      // The browser build opens on the start screen after a reload: Settings opens from there.
+      await page.getByRole('button', { name: /Mock 2026 · Paper 1/ }).first().waitFor();
       await page.keyboard.press('Control+,');
       await page.getByRole('tab', { name: /^AI/ }).first().click().catch(() => {});
       const del = page.locator('[data-chat-history-delete]');

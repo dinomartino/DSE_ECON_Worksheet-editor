@@ -10,6 +10,11 @@ import { afterAll, vi } from 'vitest';
  *   assigns `globalThis.window` or a fake `localStorage` once for all its tests keeps it
  *   for all of them (so vitest's per-test `unstubGlobals` would be wrong here), but the
  *   next file never sees it.
+ * - Imports still loading: a file that renders a `lazy()` component or calls `import()` without
+ *   waiting ends while those modules load. They would finish after the next file's reset and
+ *   before its `vi.mock`s are known, and that file would then get them bound to the real
+ *   modules (k-1008: `desktopIndex.test.ts` got a `fileStore` with the real `isDesktop`). So a
+ *   file ends only when its imports have settled; one that loads too much fails here, by name.
  */
 vi.resetModules();
 
@@ -18,8 +23,9 @@ const globalsBefore = new Map(
 );
 const envBefore = { ...process.env };
 
-afterAll(() => {
+afterAll(async () => {
   vi.useRealTimers();
+  await vi.dynamicImportSettled();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const key of Reflect.ownKeys(globalThis)) {
