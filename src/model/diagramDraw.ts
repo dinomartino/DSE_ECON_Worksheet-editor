@@ -28,6 +28,7 @@ import {
   renameDerive,
   renamePlace,
   resolvePlace,
+  withFollowers,
 } from './diagramAnchors';
 import { draggedSpanOffset, spanGeometry, type SpanClearance } from './diagramSpans';
 
@@ -950,23 +951,26 @@ export function insertVertex(diagram: Diagram, curveId: string, at: DiagramPoint
  * the intersections of existing curves and to existing marked points when the pointer
  * comes within `tolerance`. Nothing is stored about the snap: it only decides where the
  * point lands, so the geometry stays plain numbers (§7.5).
+ *
+ * The point or curve being dragged is no target, nor is anything placed by it: those are
+ * always near the pointer, and catching on them made a slow drag move in hops.
  */
 export function snapPoint(
   diagram: Diagram,
   at: DiagramPoint,
   tolerance: number,
-  /** Curve to ignore — the one being dragged should not snap to itself. */
-  exceptCurveId?: string,
+  /** The point or curve being dragged. */
+  draggedId?: string,
 ): DiagramPoint {
+  const { points, curves } = draggedId ? withoutFollowers(diagram, draggedId) : diagram;
   let best: { point: DiagramPoint; d: number } | null = null;
   const consider = (point: DiagramPoint) => {
     const d = dist(at, point);
     if (d <= tolerance && (!best || d < best.d)) best = { point, d };
   };
 
-  for (const mark of diagram.points) consider(mark.at);
+  for (const mark of points) consider(mark.at);
 
-  const curves = diagram.curves.filter((c) => c.id !== exceptCurveId);
   for (let i = 0; i < curves.length; i += 1) {
     for (let j = i + 1; j < curves.length; j += 1) {
       for (const crossing of intersections(curves[i], curves[j])) consider(crossing);
@@ -974,6 +978,47 @@ export function snapPoint(
   }
 
   return best ? (best as { point: DiagramPoint }).point : at;
+}
+
+/**
+ * Where a drag of `handles` puts the pointer: caught on a crossing or marked point, for a
+ * lone point, line end, arrow end, area corner or span end — a handle that has one exact
+ * place to land. Text and whole shapes move by how far the pointer went, so catching the
+ * *pointer* lines nothing up and only makes them stick as they pass a point; a group must
+ * not jump either. Returns `at` itself when nothing catches.
+ */
+export function snapDrag(
+  diagram: Diagram,
+  handles: DiagramHandle[],
+  at: DiagramPoint,
+  tolerance: number,
+): DiagramPoint {
+  const [handle] = handles;
+  if (handles.length !== 1) return at;
+  switch (handle.kind) {
+    case 'point':
+      return snapPoint(diagram, at, tolerance, handle.pointId);
+    case 'vertex':
+      return snapPoint(diagram, at, tolerance, handle.curveId);
+    case 'arrowFrom':
+    case 'arrowTo':
+    case 'areaVertex':
+    case 'spanFrom':
+    case 'spanTo':
+      return snapPoint(diagram, at, tolerance);
+    default:
+      return at;
+  }
+}
+
+/** The diagram's snap targets while `id` is dragged: all but it and what it places. */
+function withoutFollowers(diagram: Diagram, id: string): Diagram {
+  const moving = withFollowers(diagram, id);
+  return {
+    ...diagram,
+    points: diagram.points.filter((p) => !moving.has(p.id)),
+    curves: diagram.curves.filter((c) => !moving.has(c.id)),
+  };
 }
 
 /**
@@ -1534,7 +1579,10 @@ export function snapPlace(
   return best ? { place: best.place, at: best.at } : { place: free, at: free };
 }
 
-/** A point released on a crossing attaches to it (`anchor`), exactly at the crossing. */
+/**
+ * A point released on a crossing attaches to it (`anchor`), exactly at the crossing. Not
+ * to one of a line the point itself places: each would then be defined by the other.
+ */
 export function attachPointOnDrop(
   diagram: Diagram,
   pointId: string,
@@ -1543,7 +1591,7 @@ export function attachPointOnDrop(
 ): Diagram {
   const mark = diagram.points.find((p) => p.id === pointId);
   if (!mark) return diagram;
-  const hit = nearestCrossing(diagram, mark.at, tolerance, aspect);
+  const hit = nearestCrossing(withoutFollowers(diagram, pointId), mark.at, tolerance, aspect);
   if (!hit) return diagram;
   return {
     ...diagram,

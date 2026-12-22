@@ -116,7 +116,7 @@ with the same content.
   sync (`localWasEmpty`): everything comes back, Trash too, nothing is purged.
 - One bad document never stops the run; `unavailable` stops it (status `unavailable`).
 - **`shouldStop`**, asked after the reads and between documents, ends the run there
-  (`interrupted`): as safe as any stop after a step. The scheduler asks it while suspended or stopping.
+  (`interrupted`): as safe as any stop after a step. The scheduler asks it while suspended (a key change) or stopping, not for an open.
 - A source suddenly empty while the base had live documents drops the base and refills the
   mirror from this computer (`remoteWasEmpty`), never reads as "trash everything". Cost: a purge
   of every document on the other computer before this one synced comes back.
@@ -135,9 +135,27 @@ with the same content.
   trashed elsewhere is trashed here while shown; an edit then brings it back (an edit wins).
 - Autosave and Save now leave the document dirty when it changed during the write.
 - **Opening** (`EditorHost.openDocument`): the editor counts as open before the swap. The start
-  screen's read and open, and the open's saves, run with sync held (`whileSyncPaused`, the
-  scheduler's `suspend`; a run in flight stops at its next document, `interrupted`). The incoming save is skipped for a
-  document stored as it is, or stored and since replaced in the editor (by sync, or an edit).
+  screen's read and open, and the open's saves, run with sync's local writes held (`whileSyncPaused`,
+  the scheduler's `holdWrites`). **An open never waits for the network** (k-1022, u-hiaz: it used to
+  wait out the run's current document, seconds with Encrypted cloud, for ever with a stalled
+  request). The run goes on; what it has fetched waits for the open, then the document is read again
+  before it is written (§ The local gate). The incoming save is skipped for a document stored as it
+  is, or stored and since replaced in the editor (by sync, or an edit).
+- **A newer version that arrives after the open** follows the rules above: clean, the editor takes it in
+  with the notice; typed into first, held, then both kept.
+- **Leaving with unsaved edits** (`syncPause.ts:whileLeaving`): the old document is out of the editor
+  before its edits are written, so it stays `busy` until they are. Without it a download recorded in
+  between made those edits look newer than a version they never saw, and they were uploaded over it.
+
+## The local gate (`src/sync/localGate.ts`)
+
+One rule: a run's re-read, `expect` check, local write and base record for a document are one **turn**
+(`RunOptions.localTurn`, `run.ts:putHere`, `moveLocal`, `placeCopy`'s local half); an open's read and
+writes are a **hold**. Never both at once. Everything a turn needs from the network is fetched before
+it, so a hold waits at most for one local write. Holds overlap and nest, and go before waiting turns.
+A copy is recorded in the base as it was made, not as it now reads: it can be opened and edited while
+it uploads. `Scheduler.suspend` (no run at all, waits for the network) is only for Encrypted cloud's
+own index commits (`manage.ts`).
 
 ## The scheduler (`src/sync/scheduler.ts`, `src/sync/librarySync.ts`)
 
@@ -170,7 +188,7 @@ with the same content.
   `econ-worksheet:` key another tab's `storage` event names.
 
 Known gaps (closed 2026-10-08: a save landing between the engine's re-read and its `adopt`, by
-`expect`; a provider copy named two ways). Closed 2026-10-18: opening waited out a whole run (now one document);
+`expect`; a provider copy named two ways). Closed 2026-10-18: opening waited out a whole run (then one document; since k-1022 nothing);
 one provider copy resolved at once by an older build and this one (one copy, from this build's
 side). Left: an older build alone still makes its own conflict copy when this build's copy
 reaches it first under another name (it cannot be changed); this build then syncs that copy as a
@@ -213,7 +231,8 @@ sync point survives (itself or a later edit of it) live, as a copy or in Trash; 
 identical; no version is held twice. 5,000 seeds at up to 120 steps passed while building. With
 the hash cache on (every edit stamped alike in even seeds), no cached hash is ever stale; 5,000
 seeds at 40 steps and 1,500 at 120 passed. Outside writers (a save from a pre-run read, landing
-just before or after a download's write) join on 2026-10-08; `SYNC_SEEDS=2000` passed.
+just before or after a download's write) join on 2026-10-08; `SYNC_SEEDS=2000` passed. Papers opened, typed
+into and saved while a run waits for the network join on 2026-12-22 (k-1022); `SYNC_SEEDS=600` passed.
 
 ## Next
 

@@ -106,6 +106,11 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **Papers open at once while Econ Studio is syncing.** With Encrypted cloud or a sync folder on, opening a paper
+  could wait several seconds for the sync under way. It now opens straight away from this computer, and syncing
+  carries on in the background. If a newer version then arrives from your other computer, the open paper updates and
+  says so, as before; if you have already typed in it, both versions are kept.
+  <!-- zh: **Econ Studio 同步期間，試卷即時開啟。** 使用加密雲端或同步資料夾時，開啟試卷有時要等數秒，直至正在進行的同步完成。現在會立即開啟這部電腦上的版本，同步在背景繼續。如其後收到另一部電腦的較新版本，已開啟的試卷會如以往般更新並通知你；如你已開始輸入，兩個版本都會保留。 -->
 - **Typing in a long worksheet is quicker.** Every key you typed in a question redrew every question on the paper, so
   typing fell behind in a mock paper and lagged badly in a very long one. Now only the question you are typing in is
   redrawn. The same goes for tables, captions and sources, resizing a picture, and Undo. Scrolling a very long
@@ -115,6 +120,15 @@ a version heading is edited afterwards.
   meant, it waited for you to press Go, but its card could sit above the last suggestion, out of sight, so nothing
   seemed to happen. The chat now moves to that card.
   <!-- zh: **✦ 擬題等你按「開始」時，會顯示計劃。** 當 ✦ 擬題不肯定你對題目的要求時，會等你按「開始」才動筆，但計劃卡有時會在上一個建議的上方，超出畫面，看似沒有反應。現在對話會自動移到該計劃卡。 -->
+- **Labels and whole shapes in a diagram no longer stick as they pass a point.** When you slowly dragged a label, an
+  axis title, an axis number, a whole shaded area or a whole span, it stopped for a moment near each point. It now
+  moves freely. Points, the ends of lines, arrows and spans, and the corners of areas still catch on points and
+  crossings.
+  <!-- zh: **在圖表中拖動標籤和整個圖形時，經過其他點不會再被吸住。** 以往慢慢拖動標籤、軸標題、軸上的數值、整個陰影區域或整個跨距時，每次經過一點都會停頓一下。現在可以自由移動。點、線、箭頭和跨距的兩端，以及區域的角位，仍會對齊其他點和線的相交位置。 -->
+- **A point in a diagram moves smoothly when you drag it slowly.** It used to catch on its own last position and move in
+  small jumps. The end of a line did the same near a point that sits on that line. Both now stay under the mouse, and
+  still catch on other points and on places where lines cross.
+  <!-- zh: **在圖表中慢慢拖動一點時，移動順暢了。** 以往該點會被自己剛才的位置吸住，一跳一跳地移動；拖動線的一端時，若附近有一點落在該線，也有同樣情況。現在兩者都會緊貼滑鼠移動，並仍會對齊其他點和線的相交位置。 -->
 - **One Undo takes back a whole drag in a diagram.** After you dragged a label, a curve, a point or anything else in
   a diagram, Undo used to move it back only a tiny step at a time. One Undo now puts it back where it was, and one
   Redo moves it again. Moving something with the arrow keys works the same way: holding a key, or tapping it quickly,

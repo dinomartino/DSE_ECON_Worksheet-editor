@@ -32,7 +32,7 @@ export interface SyncReport {
    */
   localWasEmpty?: true;
   /**
-   * Stopped between two documents because `shouldStop` asked (a document opening). What it
+   * Stopped between two documents because `shouldStop` asked (a key change, sync stopping). What it
    * did is recorded; the rest is the next run's, which finds it as any other change.
    */
   interrupted?: true;
@@ -79,9 +79,14 @@ export interface RunOptions {
   /**
    * Asked between documents: true ends the run there (`interrupted`). Safe at any such
    * point, as a run stopped after any single step is (the base records only what both
-   * sides agree on), so a teacher opening a paper waits for one document, not the library.
+   * sides agree on), so a key change or a stop waits for one document, not the library.
    */
   shouldStop?: () => boolean;
+  /**
+   * Runs one re-read and local write with no opening paper between them (`localGate.ts`). Only
+   * ever around local work: what the network gives is fetched before. Absent: runs it at once.
+   */
+  localTurn?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 class SourceUnavailable extends Error {
@@ -248,6 +253,10 @@ class Executor {
     return result;
   }
 
+  private turn<T>(work: () => Promise<T>): Promise<T> {
+    return this.options.localTurn ? this.options.localTurn(work) : work();
+  }
+
   /** Fresh and whole; it refreshes the hash cache too. */
   private local(id: string) {
     return readLocalDoc(this.options.store, id, this.options.hashCache);
@@ -290,12 +299,13 @@ class Executor {
         await this.removeIfUnchanged(action.from);
         return this.record(action.id, action.to, content, revision);
       }
-      case 'moveLocal': {
-        const content = await this.confirmLocal(action.id, action.seen);
-        if (action.to === 'trash') await this.touch(action.id, () => store.trash(action.id));
-        else if ((await this.touch(action.id, () => store.restore(action.id))) !== action.id) throw new Error('Restored under another id.');
-        return this.record(action.id, action.to, content, action.revision);
-      }
+      case 'moveLocal':
+        return this.turn(async () => {
+          const content = await this.confirmLocal(action.id, action.seen);
+          if (action.to === 'trash') await this.touch(action.id, () => store.trash(action.id));
+          else if ((await this.touch(action.id, () => store.restore(action.id))) !== action.id) throw new Error('Restored under another id.');
+          return this.record(action.id, action.to, content, action.revision);
+        });
       case 'conflict': {
         await this.confirmLocal(action.id, action.seen);
         await this.placeCopy(action.copy);
@@ -397,9 +407,14 @@ class Executor {
 
   /** Remote's content into the local store, at `place`. */
   private async pull(id: string, place: Place, from: KeyRevision, seen: Seen | null): Promise<void> {
-    const { store } = this.options;
     const incoming = contentOfText(await this.readExact(from));
     if (incoming.worksheet.id !== id) throw new Error('The file holds another document.');
+    return this.turn(() => this.putHere(id, place, from, seen, incoming));
+  }
+
+  /** `pull`'s local half, all in one turn: nothing opens between the re-read and the write. */
+  private async putHere(id: string, place: Place, from: KeyRevision, seen: Seen | null, incoming: Content): Promise<void> {
+    const { store } = this.options;
     const now = await this.local(id);
     const unchanged = seen
       ? now && now.place === seen.place && now.content !== 'unreadable' && now.content.hash === seen.hash
@@ -430,12 +445,14 @@ class Executor {
    */
   private async placeCopy(copy: Copy): Promise<void> {
     const { store, source } = this.options;
-    const existing = await this.local(copy.id);
-    if (existing && (existing.content === 'unreadable' || existing.content.hash !== copy.hash)) return;
-    if (!existing) {
+    const here = await this.turn(async () => {
+      const existing = await this.local(copy.id);
+      if (existing) return existing.content !== 'unreadable' && existing.content.hash === copy.hash;
       await this.adopt(copy.worksheet, null);
       if (copy.place === 'trash') await this.touch(copy.id, () => store.trash(copy.id));
-    }
+      return true;
+    });
+    if (!here) return;
     const key = documentKey(copy.id, copy.place);
     const written = await source.write(key, copy.text, { expectRevision: null });
     if (written.status === 'unavailable') throw new SourceUnavailable(written.reason);
@@ -456,7 +473,9 @@ class Executor {
     }
     const placed = await this.local(copy.id);
     if (!placed || placed.content === 'unreadable') throw new Error('The copy will not load.');
-    await this.record(copy.id, copy.place, placed.content, revision);
+    // What both sides agreed on is the copy as it was made. One opened and edited while it was
+    // uploading holds more than that: recorded as it now is, the edit would never be uploaded.
+    await this.record(copy.id, copy.place, { ...placed.content, hash: copy.hash }, revision);
   }
 }
 

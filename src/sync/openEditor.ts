@@ -5,6 +5,7 @@ import { notify } from '@/store/notices';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { SYNC_MESSAGES } from './messages';
 import type { SyncReport } from './run';
+import { isLeaving } from './syncPause';
 
 /**
  * Sync never writes under the open editor (`docs/design/sync-engine.md` § The scheduler):
@@ -26,6 +27,8 @@ export function openEditorGuard(isEditorOpen: () => boolean): OpenEditorGuard {
   const reloaded = new Set<string>();
   return {
     isBusy(id) {
+      // Another paper is open now, but this one's edits are still being written.
+      if (isLeaving(id)) return true;
       if (!isEditorOpen()) return false;
       const { worksheet, dirty } = useWorksheetStore.getState();
       return worksheet.id === id && dirty;

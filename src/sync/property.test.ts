@@ -5,6 +5,7 @@ import { folderConnect } from './folderTestKit';
 import { MemoryCloud } from './memorySource';
 import { computer, edit, library, memoryConnect, openEditor, paper, settle, type Computer, type Connect } from './testKit';
 import { seedCount } from '@/test/sample';
+import type { SyncSource } from './types';
 
 /**
  * Random interleavings of edits, trashes, restores, syncs, deliveries and offline
@@ -18,7 +19,8 @@ import { seedCount } from '@/test/sample';
  * (`RunOptions.isBusy`); its edits count once saved, and leaving saves them. With outside
  * writers, a save not from the editor (an outgoing document's, a 題庫 write) lands just
  * before or after the engine writes a download, made from what was stored before the run:
- * it counts the moment it is written. 30 seeds in the fast lane, 120 under `TEST_FULL`
+ * it counts the moment it is written. With opens mid-run, a teacher opens, types, saves and
+ * changes paper while the run waits for the network (`localGate.ts`, k-1022). 30 seeds in the fast lane, 120 under `TEST_FULL`
  * (`npm run test:full`, k-0611); `SYNC_SEEDS` sets any count for a long run.
  */
 
@@ -82,12 +84,38 @@ async function armOutsideWriter(c: Computer, random: () => number, written: (fro
   else c.hooks.afterAdopt = write;
 }
 
-async function scenario(seed: number, steps: number, connect: Connect, editors = false, outside = false) {
+/** `source`, with `during` started (not awaited) as each call goes out and again as its answer comes in. */
+function busyNetwork(source: SyncSource, during: () => void): SyncSource {
+  const call = async <T>(work: () => Promise<T>): Promise<T> => {
+    during();
+    for (let i = 0; i < 25; i += 1) await Promise.resolve();
+    const answer = await work();
+    during();
+    return answer;
+  };
+  return {
+    list: () => call(() => source.list()),
+    read: (key) => call(() => source.read(key)),
+    write: (key, text, options) => call(() => source.write(key, text, options)),
+    remove: (key, options) => call(() => source.remove(key, options)),
+    changes: (cursor) => source.changes(cursor),
+  };
+}
+
+async function scenario(seed: number, steps: number, connect: Connect, editors = false, outside = false, midRun = false) {
   const random = mulberry32(seed);
   const pick = <T,>(items: T[]): T | undefined => items[Math.floor(random() * items.length)];
   const cloud = new MemoryCloud();
   cloud.delayed = random() < 0.5;
-  const computers = [computer(cloud, 'A', undefined, connect), computer(cloud, 'B', undefined, connect)];
+  /** What the teacher does while a run waits, one act at a time; idle outside `syncBusy`. */
+  let act: (() => Promise<void>) | undefined;
+  let acts: Promise<void> = Promise.resolve();
+  const during = () => {
+    const mine = act;
+    if (mine && random() < 0.3) acts = acts.then(mine);
+  };
+  const wrap = (source: SyncSource) => (midRun ? busyNetwork(source, during) : source);
+  const computers = [computer(cloud, 'A', wrap, connect), computer(cloud, 'B', wrap, connect)];
   const parent = new Map<string, string | null>();
   const atSyncPoint = new Set<string>();
   const wrongHits: string[] = [];
@@ -97,6 +125,39 @@ async function scenario(seed: number, steps: number, connect: Connect, editors =
     const name = `m${next}`;
     parent.set(name, from);
     return name;
+  };
+
+  /** One act on `c`: open a paper as the app does (the read and the outgoing save held), type, or save. */
+  const teacherOn = (c: Computer) => async () => {
+    const open = c.editor;
+    const save = async () => {
+      if (!open?.dirty) return;
+      atSyncPoint.add(open.worksheet.title.en.map((run) => run.text).join(''));
+      await open.save();
+    };
+    const roll = random();
+    if (open && roll < 0.4) {
+      open.type(marker(open.worksheet.title.en.map((run) => run.text).join('')), seed % 2 === 0 ? FROZEN : undefined);
+    } else if (open && roll < 0.65) {
+      await save();
+    } else {
+      await c.gate.hold(async () => {
+        await save();
+        const row = pick((await c.store.list()).sort((x, y) => x.id.localeCompare(y.id)));
+        if (!row) return;
+        open?.close();
+        await openEditor(c, row.id);
+      });
+    }
+  };
+  const syncBusy = async (c: Computer) => {
+    act = midRun ? teacherOn(c) : undefined;
+    try {
+      await c.sync();
+    } finally {
+      act = undefined;
+      await acts;
+    }
   };
 
   for (let step = 0; step < steps; step += 1) {
@@ -147,7 +208,7 @@ async function scenario(seed: number, steps: number, connect: Connect, editors =
           return written;
         });
       }
-      await c.sync();
+      await syncBusy(c);
       c.hooks.beforeAdopt = c.hooks.afterAdopt = undefined;
       if (offline) cloud.setUnavailable(c.name, false);
     }
@@ -202,6 +263,19 @@ describe.each(SOURCES)('two computers with open editors, %s source', (_source, c
 describe.each(SOURCES)('two computers, editors and saves not from the editor mid-run, %s source', (_source, connect) => {
   it.each(Array.from({ length: SEEDS }, (_, i) => i + 1))('seed %i: a save landing beside a download is never lost', async (seed) => {
     const { computers, parent, atSyncPoint, wrongHits } = await scenario(seed, 60, connect, true, true);
+    const [a, b] = computers;
+    expect(wrongHits, `the hash cache vouched for a stale hash (seed ${seed})`).toEqual([]);
+    expect(await library(a)).toEqual(await library(b));
+    const held = (await present(a)).map((doc) => doc.marker);
+    const lost = [...atSyncPoint].filter((m) => !held.some((h) => descends(parent, m, h)));
+    expect(lost, `lost versions (seed ${seed})`).toEqual([]);
+    expect(new Set(held).size, `a version held twice (seed ${seed})`).toBe(held.length);
+  });
+});
+
+describe.each(SOURCES)('two computers, papers opened and edited while a run waits for the network, %s source', (_source, connect) => {
+  it.each(Array.from({ length: SEEDS }, (_, i) => i + 1))('seed %i: an open that waits for nothing loses nothing', async (seed) => {
+    const { computers, parent, atSyncPoint, wrongHits } = await scenario(seed, 60, connect, true, false, true);
     const [a, b] = computers;
     expect(wrongHits, `the hash cache vouched for a stale hash (seed ${seed})`).toEqual([]);
     expect(await library(a)).toEqual(await library(b));

@@ -4,13 +4,14 @@ import { chromium } from 'playwright-core';
 /**
  * One drag on a diagram is one undo step, in a real Chrome with a real mouse (k-1007).
  *
- *   node scripts/diagram-undo-verify.mjs [--url=http://localhost:3000] [--out=/tmp/diagram-undo-verify]
+ *   node scripts/diagram-undo-verify.mjs [--url=http://localhost:3000] [--out=/tmp/diagram-undo-verify] [--only=slow,passWords]
  *
  * On the frozen v1 paper, its figure given one of every part a teacher can drag: each part is
  * dragged in six moves, must follow the mouse, and must come back with one Undo and go again
  * with one Redo. Also: a held arrow key; a drag stopped by Esc, taken away by the system or
  * brought back to its start; ⌘Z mid-drag; drawing a curve; the crop frame; a saved graph's own
- * history; a flow chart's boxes. The canvas opens from the page and from the side panel.
+ * history; a flow chart's boxes; and a slow drag, 2 px a move, that must not hop (k-1014),
+ * nor stick where a label, an axis title or a whole shape passes a point (k-1019). The canvas opens from the page and from the side panel.
  * Exits non-zero if a check fails.
  */
 
@@ -45,6 +46,33 @@ Object.assign(fig.diagram, {
 });
 fig.diagram.x = { ...fig.diagram.x, title: t('Quantity'), ticks: [{ id: 'k', at: 0.5, label: t('TK') }] };
 fig.diagram.y = { ...fig.diagram.y, title: t('Price') };
+// The slow drags' figure: D and S meet at E, which rides on them; a price line hangs on P.
+const slowDoc = { ...structuredClone(doc), id: 'slowdrag', title: t('Slow paper') };
+const slowFig = slowDoc.questions.flatMap((q) => q.blocks).find((b) => b.id === fig.id);
+const straight = (id, ax, ay, bx, by, extra = {}) => ({ id, points: [{ x: ax, y: ay }, { x: bx, y: by }], shape: 'straight', ...extra });
+slowFig.diagram = {
+  x: slowFig.diagram.x,
+  y: slowFig.diagram.y,
+  curves: [
+    straight('d', 0.3, 0.9, 0.64, 0.46, { label: t('DD') }),
+    straight('s', 0.3, 0.25, 0.85, 0.8),
+    straight('hung', 0, 0.3, 1, 0.3, { derive: { kind: 'level', y: { point: 'p' } } }),
+  ],
+  points: [
+    { id: 'p', at: { x: 0.2, y: 0.3 }, dot: true },
+    { id: 'e', at: { x: 7 / 12, y: 8 / 15 }, anchor: { cross: ['d', 's'] }, dot: true },
+    { id: 'q', at: { x: 0.2, y: 0.52 }, dot: true },
+    { id: 'p2', at: { x: 0.95, y: 0.95 }, dot: true },
+  ],
+  labels: [],
+  arrows: [],
+};
+// The figure with one of every part again, and a point in the open for them to be dragged past.
+const passDoc = { ...structuredClone(doc), id: 'passdrag', title: t('Pass paper') };
+const passFig = passDoc.questions.flatMap((q) => q.blocks).find((b) => b.id === fig.id);
+const PASSED = { x: 0.56, y: 0.6 };
+passFig.diagram.points.push({ id: 'q', at: PASSED });
+passFig.diagram.y = { ...passFig.diagram.y, ticks: [{ id: 'ky', at: 0.7, label: t('TY') }] };
 const flowDoc = corpus('v4-flow-figures.json');
 const graph = { ...corpus('graph-v1.json'), id: 'gundo', name: 'Undo graph', block: { ...fig, id: 'gblock' }, language: 'en' };
 
@@ -58,7 +86,7 @@ const seed = [
     for (const [id, , body] of papers) localStorage.setItem(`econ-worksheet:${id}`, body);
     localStorage.setItem(`econ-graph:${graph.id}`, JSON.stringify(graph));
   },
-  [[[doc.id, 'Undo paper', JSON.stringify(doc)], [flowDoc.id, 'Flow paper', JSON.stringify(flowDoc)]], graph],
+  [[[doc.id, 'Undo paper', JSON.stringify(doc)], [slowDoc.id, 'Slow paper', JSON.stringify(slowDoc)], [passDoc.id, 'Pass paper', JSON.stringify(passDoc)], [flowDoc.id, 'Flow paper', JSON.stringify(flowDoc)]], graph],
 ];
 const errors = [];
 
@@ -130,7 +158,7 @@ function canvasOn(page) {
 }
 
 /** One drag, one Undo, one Redo; leaves the figure as it found it. */
-async function oneStep(c, what, from, dx, dy, { hops = 6, ...options } = {}) {
+async function oneStep(c, what, from, dx, dy, options = {}) {
   const before = await c.drawn();
   const seen = await c.drag(from, dx, dy, options);
   const after = await c.drawn();
@@ -138,14 +166,14 @@ async function oneStep(c, what, from, dx, dy, { hops = 6, ...options } = {}) {
   const undone = await c.drawn();
   await c.redo();
   const redone = await c.drawn();
-  check(after !== before && seen >= hops && undone === before && redone === after, `${what}: follows the mouse (${seen} of 6 drawn), one Undo, one Redo`);
+  check(after !== before && seen === 6 && undone === before && redone === after, `${what}: follows the mouse (${seen} of 6 drawn), one Undo, one Redo`);
   for (let i = 0; i < 12 && (await c.drawn()) !== before; i += 1) await c.undo();
 }
 
 /** The paper's figure, opened in the canvas from the page. */
-async function openFigure() {
-  const page = await open('Undo paper');
-  await onFigure(page, 'QQ', 2);
+async function openFigure(paper = 'Undo paper', words = 'QQ') {
+  const page = await open(paper);
+  await onFigure(page, words, 2);
   await page.getByText('Draw diagram').first().waitFor();
   await page.waitForTimeout(500);
   const c = canvasOn(page);
@@ -165,8 +193,7 @@ async function wordChecks() {
 
 async function shapeChecks() {
   const { page, c, at } = await openFigure();
-  // A point catches on places near it (its own last one included), so it moves in short hops.
-  await oneStep(c, 'point', at(0.2, 0.3), 45, 30, { hops: 2 });
+  await oneStep(c, 'point', at(0.2, 0.3), 45, 30);
   await oneStep(c, 'curve', at(0.2, 0.77), 45, 25);
   await oneStep(c, 'curve end', at(0.32, 0.62), 40, 40);
   await oneStep(c, 'arrow', at(0.52, 0.72), 30, 30);
@@ -353,7 +380,118 @@ async function flowChecks() {
   await page.context().close();
 }
 
-const done = await Promise.allSettled([wordChecks(), shapeChecks(), paperChecks(), graphChecks(), flowChecks()]);
+/** Asks, after a drag, whether one Undo and one Redo cover it; leaves the figure as it is now. */
+async function undoCheck(c) {
+  const start = await c.drawn();
+  return async () => {
+    const after = await c.drawn();
+    await c.undo();
+    const back = (await c.drawn()) === start;
+    await c.redo();
+    const again = (await c.drawn()) === after;
+    await c.undo();
+    return after !== start && back && again;
+  };
+}
+
+/** A hand moving slowly: 2 px a move, less than any catch radius, so a part near itself would stick. */
+async function slowChecks() {
+  const { page, c, at } = await openFigure('Slow paper', 'DD');
+  await page.screenshot({ path: `${OUT}/slow.png` });
+  const dots = () => c.art.locator('circle').evaluateAll((nodes) => nodes.map((n) => { const b = n.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }));
+  const offBy = async (x, y) => Math.min(...(await dots()).map(([a, b]) => Math.hypot(a - x, b - y)));
+  /** Drag by (dx, dy) in 2 px moves; how many figures were drawn, and the dot's worst distance from the mouse. */
+  const slow = async (from, dx, dy) => {
+    const moves = Math.round(Math.hypot(dx, dy) / 2);
+    const seen = new Set();
+    let worst = 0;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    // The first few pixels are still a click; the drag proper is what must keep up.
+    await page.mouse.move(from.x + (dx * 4) / moves, from.y + (dy * 4) / moves);
+    for (let i = 5; i <= moves; i += 1) {
+      const x = from.x + (dx * i) / moves;
+      const y = from.y + (dy * i) / moves;
+      await page.mouse.move(x, y);
+      await c.settle();
+      seen.add(await c.drawn());
+      worst = Math.max(worst, await offBy(x, y));
+    }
+    await page.mouse.up();
+    await c.settle();
+    return { seen: seen.size, of: moves - 4, worst };
+  };
+  const oneUndo = await undoCheck(c);
+  const p = at(0.2, 0.3);
+  const free = await slow(p, 60, 24);
+  check(free.seen === free.of && free.worst < 1.5, `slow drag, point: drawn at every move (${free.seen} of ${free.of}), under the mouse (at most ${free.worst.toFixed(1)} px off)`);
+  check(await oneUndo(), 'slow drag, point: one Undo, one Redo');
+  // D's end, up D and past E, which rides on it.
+  const [end, e] = [at(0.64, 0.46), at(7 / 12, 8 / 15)];
+  const line = await slow(end, (e.x - end.x) * 1.6, (e.y - end.y) * 1.6);
+  check(line.seen === line.of, `slow drag, curve end past the point riding on the curve: drawn at every move (${line.seen} of ${line.of})`);
+  check(await oneUndo(), 'slow drag, curve end: one Undo, one Redo');
+  // What does not move with the point still catches it, 6 px short.
+  for (const [what, target] of [['another point', at(0.2, 0.52)], ['the crossing', e]]) {
+    const long = Math.hypot(target.x - p.x, target.y - p.y);
+    const short = (long - 6) / long;
+    await slow(p, (target.x - p.x) * short, (target.y - p.y) * short);
+    const on = (await dots()).filter(([x, y]) => Math.hypot(x - target.x, y - target.y) < 1.5).length;
+    check(on === 2, `slow drag, point let go 6 px from ${what}: lands exactly on it`);
+    check(await oneUndo(), `slow drag, point onto ${what}: one Undo, one Redo`);
+  }
+  await page.context().close();
+}
+
+/** Text and whole shapes, dragged slowly over a point that stays put: they must not catch on it. */
+async function passChecks(parts) {
+  const { page, c, at } = await openFigure('Pass paper');
+  const over = at(PASSED.x, PASSED.y);
+  const oneUndo = await undoCheck(c);
+  for (const [what, grab] of parts) {
+    const from = typeof grab === 'string' ? await c.textAt(grab) : at(...grab);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(over.x - 16.5, over.y - 16.5);
+    await c.settle();
+    const seen = new Set();
+    for (let d = -15; d <= 15; d += 1.5) {
+      await page.mouse.move(over.x + d, over.y + d);
+      await c.settle();
+      seen.add(await c.drawn());
+    }
+    await page.mouse.up();
+    await c.settle();
+    const undone = await oneUndo();
+    check(seen.size === 21 && undone, `slow drag past a point, ${what}: drawn at every move (${seen.size} of 21), one Undo, one Redo`);
+  }
+  await page.context().close();
+}
+
+const passWords = () => passChecks([['curve label', 'QQ'], ['point label', 'PT'], ['free text', 'FREE'], ['arrow label', 'ARR'], ['area label', 'AREA'], ['span label', 'SPN']]);
+const passAxes = () => passChecks([['x-axis title', 'Quantity'], ['y-axis title', 'Price'], ['x-axis tick', 'TK'], ['y-axis tick', 'TY'], ['point’s x label', 'XT'], ['point’s y label', 'YT'], ['whole area', [0.47, 0.2]], ['whole span', [0.82, 0.29]]]);
+
+/** Ends and corners still catch: let go 6 px off a point, each lands where it would dropped right on it. */
+async function catchChecks() {
+  const { page, c, at } = await openFigure('Pass paper');
+  const q = at(PASSED.x, PASSED.y);
+  const oneUndo = await undoCheck(c);
+  for (const [what, grab] of [['curve end', [0.32, 0.62]], ['arrow tip', [0.72, 0.72]], ['arrow tail', [0.45, 0.72]], ['area corner', [0.42, 0.45]], ['span end', [0.82, 0.55]], ['span’s other end', [0.82, 0.2]]]) {
+    const from = at(...grab);
+    const dropped = [];
+    for (const off of [0, 6]) {
+      await c.drag(from, q.x + off - from.x, q.y - from.y);
+      dropped.push(await c.drawn());
+      if (!off) await c.undo();
+    }
+    check(dropped[0] === dropped[1] && (await oneUndo()), `${what} let go 6 px from a point: lands exactly on it, one Undo, one Redo`);
+  }
+  await page.context().close();
+}
+
+const groups = { passWords, passAxes, catch: catchChecks, word: wordChecks, shape: shapeChecks, paper: paperChecks, graph: graphChecks, flow: flowChecks, slow: slowChecks };
+const only = opt('only', '').split(',').filter(Boolean);
+const done = await Promise.allSettled(Object.entries(groups).filter(([name]) => !only.length || only.includes(name)).map(([, run]) => run()));
 for (const d of done) if (d.status === 'rejected') check(false, `stopped: ${String(d.reason).slice(0, 1500)}`);
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close();

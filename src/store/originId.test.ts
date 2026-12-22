@@ -130,4 +130,20 @@ describe('saved documents', () => {
     expect(saves).toEqual([out[1]]);
     expect(saves[0].updatedAt).toBe(other.updatedAt);
   });
+
+  it('puts the id on what is stored now, when sync replaced the paper since it was read (k-1022)', async () => {
+    const read: Worksheet = { ...createWorksheet(), name: 'As read' };
+    const newer: Worksheet = { ...read, name: 'Newer' };
+    const synced: Worksheet = { ...createWorksheet(), originId: undefined };
+    const saves: Worksheet[] = [];
+    const [out, other] = await withOrigins(
+      [read, synced],
+      async (w) => void saves.push(w),
+      async (id) => (id === read.id ? newer : { ...synced, originId: ID }),
+    );
+    expect(out.name).toBe('As read');
+    // The second came back with an id of its own: nothing to write.
+    expect(saves).toEqual([{ ...newer, originId: out.originId }]);
+    expect(isOriginId(other.originId)).toBe(true);
+  });
 });
