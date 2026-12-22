@@ -63,6 +63,20 @@ describe('NoticeStackView', () => {
     expect(markup).toContain('Show in Finder');
   });
 
+  it('draws a named input with its value above the actions', () => {
+    const markup = draw([
+      notice({
+        id: 'a',
+        tone: 'info',
+        body: 'Save it?',
+        field: { label: 'Name', value: 'S5 quiz', maxLength: 80, onChange: () => {} },
+        actions: [{ label: 'Save', primary: true, run: () => {} }],
+      }),
+    ]);
+    expect(markup).toMatch(/<input type="text" aria-label="Name" maxLength="80"[^>]*value="S5 quiz"/);
+    expect(markup.indexOf('<input')).toBeLessThan(markup.indexOf('>Save<'));
+  });
+
   it('wraps a long detail line instead of cutting it off', () => {
     const reason = 'A newer version of Econ Studio set up this folder. Update the app to use it.';
     const markup = draw([notice({ id: 'a', tone: 'warning', body: 'Cannot reach the folder', details: [reason] })]);

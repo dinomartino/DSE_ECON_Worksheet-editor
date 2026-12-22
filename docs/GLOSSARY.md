@@ -190,6 +190,7 @@ Words this repository uses in its own way. One line each, with where the thing l
   tag until the teacher accepts it. Not the coverage check (`check.syllabus`, a report on one
   paper, nothing written), and not tag as you go (the teacher's own picks, one question at a
   time). `src/autoTag/run.ts:runTagging` · `src/components/bank/aiTag/aiTagStore.ts:createAiTag`
+- **Saved settings (已存設定)** — a named set of a paper's look (watermark, header, page, fonts…), kept on this computer and put on new or open worksheets; never questions. `src/model/worksheetSettings.ts`
 - **Settings** vs **Setup** — *Settings* is the app's: this browser or computer, every
   worksheet, never saved in one (`src/settings/sections.ts`). *Setup* is the document's own
   dialog (`src/components/editor/DocumentSettings.tsx`, titled "Document setup"), opened by

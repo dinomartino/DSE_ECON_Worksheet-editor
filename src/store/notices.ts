@@ -35,6 +35,18 @@ export interface NoticeRow {
   action?: NoticeAction;
 }
 
+/**
+ * One line to type in, over the buttons (the name of what a button saves). The owner keeps
+ * the value through `onChange`; Enter runs the notice's `primary` action.
+ */
+export interface NoticeField {
+  label: string;
+  /** What it starts with. */
+  value: string;
+  maxLength?: number;
+  onChange: (value: string) => void;
+}
+
 export interface NoticeInput {
   /** The same id replaces the notice in place instead of stacking a second one. */
   id?: string;
@@ -48,6 +60,7 @@ export interface NoticeInput {
   /** A muted line after the rows: what did not fit (and 2 more on the home screen). */
   rowsNote?: string;
   actions?: readonly NoticeAction[];
+  field?: NoticeField;
   /** False hides the close button: only its owner can take it down. Default true. */
   dismissible?: boolean;
   /** The teacher closed it (the × button), as opposed to it timing out or being replaced. */

@@ -179,6 +179,13 @@ export function StartScreen({
   const [summaries, setSummaries] = useState<WorksheetSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [creating, setCreating] = useState<DocumentType | undefined>();
+  // A kind's own card was pressed, so New worksheet opens on it, not on the default saved
+  // settings (k-0998), which the plain New worksheet buttons start from.
+  const [kindChosen, setKindChosen] = useState(false);
+  const startNew = () => {
+    setKindChosen(false);
+    setCreating(readLastKind());
+  };
   const [renaming, setRenaming] = useState<WorksheetSummary | undefined>();
   const [renameError, setRenameError] = useState<string | undefined>();
   const [confirmingDelete, setConfirmingDelete] = useState<WorksheetSummary | undefined>();
@@ -968,7 +975,7 @@ export function StartScreen({
             onLeaveLevel={clearPassingNotice}
             onStartNew={() => {
               showView('home');
-              setCreating(readLastKind());
+              startNew();
             }}
           />
         </div>
@@ -1006,7 +1013,7 @@ export function StartScreen({
 
         <StartNewSection
           empty={empty}
-          onCreate={() => setCreating(readLastKind())}
+          onCreate={startNew}
           onImport={() => void choosePaper()}
           onOpenFile={() => void importFile()}
           onOpenSample={openSample}
@@ -1117,7 +1124,10 @@ export function StartScreen({
             questionRows={bankRows}
             welcome={
               <WelcomeDesk
-                onCreate={setCreating}
+                onCreate={(kind) => {
+                  setKindChosen(true);
+                  setCreating(kind);
+                }}
                 onOpenSample={openSample}
                 onOpenFile={() => void importFile()}
                 onRestore={() => void pickBackup()}
@@ -1241,6 +1251,7 @@ export function StartScreen({
           <div className="px-5 py-5">
             <NewWorksheetForm
               initialType={creating}
+              kindChosen={kindChosen}
               onMakeChange={(choice) => setCreatingSet(choice === 'set')}
               onCreate={(worksheet, language, blank) => {
                 setCreating(undefined);

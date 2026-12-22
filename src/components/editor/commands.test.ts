@@ -128,3 +128,13 @@ describe('Paper plan has its own Setup tab (k-0760)', () => {
     expect(top('試卷規劃')[0]).toBe('setup:tabPlan');
   });
 });
+
+describe('Saved settings has its own Setup tab (k-0998)', () => {
+  it.each(['saved settings', 'template', 'preset', '已存設定', '範本'])('"%s" opens it', async (query) => {
+    const { useEditorRequests } = await import('./editorRequests');
+    const list = commands();
+    expect(top(query, list)[0]).toBe('setup:tabSaved');
+    list.find((command) => command.id === 'setup:tabSaved')!.run();
+    expect(useEditorRequests.getState().setup?.tab).toBe('saved');
+  });
+});

@@ -21,6 +21,8 @@ export const DOCUMENT_SETTINGS_MESSAGES = defineMessages({
   tabFurnitureHint: { en: 'Page 1, later pages', zh: '第 1 頁、其後頁面' },
   tabCover: { en: 'Cover', zh: '封面' },
   tabCoverHint: { en: 'Mock exam front page', zh: 'Mock 考試封面頁' },
+  tabSaved: { en: 'Saved settings', zh: '已存設定' },
+  tabSavedHint: { en: 'Reuse on other worksheets', zh: '在其他工作紙重用' },
 
   // Worksheet tab
   title: { en: 'Title', zh: '標題' },

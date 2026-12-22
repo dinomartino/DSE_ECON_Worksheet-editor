@@ -62,6 +62,7 @@ import { WatermarkField } from '@/components/watermark/WatermarkField';
 import { CoverWatermarkField } from '@/components/watermark/CoverWatermarkField';
 import { OptionLayoutField } from './OptionLayoutField';
 import { BalanceKeyField } from '@/components/balanceKey/BalanceKeyField';
+import { SavedSettingsTab } from '@/components/savedSettings/SavedSettingsTab';
 import type { Messages as MessagesOf } from '@/i18n/catalogue';
 import type { UiLanguage } from '@/settings/language';
 import { isImeKeydown } from '@/components/ui/ime';
@@ -1706,6 +1707,7 @@ export function DocumentSettings({
           { id: 'page', label: m.tabPage, hint: m.tabPageHint },
           { id: 'furniture', label: m.tabFurniture, hint: m.tabFurnitureHint },
           { id: 'cover', label: m.tabCover, hint: m.tabCoverHint },
+          { id: 'saved', label: m.tabSaved, hint: m.tabSavedHint },
         ]}
       >
         {/* Keyed by tab so the incoming panel fades in rather than cutting. */}
@@ -1715,6 +1717,7 @@ export function DocumentSettings({
           {tab === 'cover' && <CoverTab onClose={onClose} />}
           {tab === 'page' && <PageTab />}
           {tab === 'furniture' && <HeaderFooterTab />}
+          {tab === 'saved' && <SavedSettingsTab />}
         </div>
       </DialogTabs>
     </Dialog>

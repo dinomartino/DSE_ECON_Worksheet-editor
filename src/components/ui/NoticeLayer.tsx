@@ -13,6 +13,7 @@ import {
   setNoticeInset,
   useNoticeStore,
   type Notice,
+  type NoticeField,
   type NoticeInput,
   type NoticeRow,
   type NoticeTone,
@@ -21,6 +22,7 @@ import { useMessages } from '@/i18n/language';
 import { Button, IconButton } from './index';
 import { CheckCircleIcon, CloseIcon, ErrorIcon, InfoIcon, WarningIcon } from './icons';
 import { UI_MESSAGES } from './messages';
+import { isImeKeydown } from './ime';
 
 /**
  * Where notices are drawn. Never inline: a stack floats over the screen (`NoticeLayer`,
@@ -270,6 +272,16 @@ export function NoticeCard({ notice }: { notice: Notice }) {
             ))}
           </ul>
         )}
+        {notice.field && (
+          <NoticeFieldInput
+            key={notice.rev}
+            field={notice.field}
+            onEnter={() => {
+              const main = notice.actions?.find((action) => action.primary && !action.disabled);
+              if (main) runNoticeAction(notice.id, main);
+            }}
+          />
+        )}
         {notice.actions && notice.actions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {notice.actions.map((action) => (
@@ -292,6 +304,29 @@ export function NoticeCard({ notice }: { notice: Notice }) {
         </IconButton>
       )}
     </div>
+  );
+}
+
+/** A notice's one input. Its keys stay in it, so typing never reaches the page's shortcuts. */
+function NoticeFieldInput({ field, onEnter }: { field: NoticeField; onEnter: () => void }) {
+  const [value, setValue] = useState(field.value);
+  return (
+    <input
+      type="text"
+      aria-label={field.label}
+      value={value}
+      maxLength={field.maxLength}
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => {
+        setValue(event.target.value);
+        field.onChange(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter' && !isImeKeydown(event.nativeEvent)) onEnter();
+      }}
+      className="mt-2 h-8 w-full rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-ink outline-none transition-colors duration-150 ease-out-soft focus:border-accent focus:ring-2 focus:ring-accent/25"
+    />
   );
 }
 

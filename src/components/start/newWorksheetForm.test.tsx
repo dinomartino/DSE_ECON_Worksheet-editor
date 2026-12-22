@@ -2,7 +2,7 @@
  * The new-worksheet form asks for a name first, and will not create without one.
  * The name is `Worksheet.name` (filing only); the factory side is in newWorksheet.test.ts.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { DocumentType } from '@/model/newWorksheet';
 import {
@@ -15,6 +15,18 @@ import { START_KINDS } from './startKinds';
 import { UiLanguageOverride } from '@/i18n/language';
 import { LANGUAGE_SETTINGS } from '@/settings/language';
 import { appSettings } from '@/settings/store';
+import { createWorksheetFrom } from '@/model/newWorksheet';
+import { bi } from '@/model/text';
+import { settingsOf } from '@/model/worksheetSettings';
+import { SAVED_SETTINGS, saveSettings, setDefaultSettings } from '@/settings/savedSettings';
+import { memoryStorage } from '@/test/memoryStorage';
+
+// A server render reads the settings' defaults; read the live ones so a saved set shows.
+vi.mock('@/settings/store', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/settings/store')>();
+  const useSettings: typeof real.useSettings = (schema) => [real.appSettings.read(schema), (patch) => void real.appSettings.write(schema, patch)];
+  return { ...real, useSettings };
+});
 
 const TYPES: DocumentType[] = ['classroom', 'lqWorksheet', 'paper1', 'lqMock'];
 const render = (initialType?: DocumentType) =>
@@ -115,3 +127,50 @@ describe('the Topics field (k-0689)', () => {
   });
 });
 
+describe('starting from saved settings (k-0998)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', { localStorage: memoryStorage() });
+    appSettings.reset(SAVED_SETTINGS);
+    return () => {
+      appSettings.reset(SAVED_SETTINGS);
+      vi.unstubAllGlobals();
+    };
+  });
+  const saved = () => {
+    const paper = { ...createWorksheetFrom({ documentType: 'classroom', name: 'S5 Demand quiz 3' }), title: bi('Demand quiz', '需求小測') };
+    const result = saveSettings('S5 quiz', settingsOf(paper), 'bilingual');
+    if (!result.ok) throw new Error(result.reason);
+    return result.entry.id;
+  };
+  const choices = (markup: string) => [...markup.matchAll(/aria-checked="(true|false)" data-settings-choice="([^"]+)"/g)].map(([, on, id]) => [id, on]);
+
+  it('is not mentioned while nothing is saved', () => {
+    expect(render()).not.toContain('data-settings-choice');
+  });
+
+  it('offers Standard, picked, beside the saved sets when none is the default', () => {
+    const id = saved();
+    const markup = render();
+    expect(choices(markup)).toEqual([['standard', 'true'], [id, 'false']]);
+    expect(cards(markup)).toHaveLength(START_KINDS.length + 1);
+  });
+
+  it('opens on the default set: its words to retype, no kind, paper or margins to choose', () => {
+    const id = saved();
+    setDefaultSettings(id);
+    const markup = render();
+    expect(choices(markup)).toEqual([['standard', 'false'], [id, 'true']]);
+    expect(markup).toContain('value="Demand quiz"');
+    expect(markup).toContain('value="需求小測"');
+    expect(markup).not.toContain('Document type');
+    expect(markup).not.toContain('<select');
+    expect(markup).toContain('data-topic-scope');
+  });
+
+  it('a kind pressed on the desk wins over the default set', () => {
+    setDefaultSettings(saved());
+    const markup = renderToStaticMarkup(<NewWorksheetForm initialType="paper1" kindChosen onCreate={() => {}} />);
+    expect(choices(markup)[0]).toEqual(['standard', 'true']);
+    expect(markup).toContain('Document type');
+  });
+});
