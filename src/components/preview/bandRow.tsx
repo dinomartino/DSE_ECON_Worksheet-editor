@@ -253,20 +253,73 @@ function markFieldRoom(row: HTMLElement, scale: number): void {
 }
 
 /**
- * Keep `row` laid out. After every render (an edit changes the text after a tab), on a
- * size change (a font loading, the page width), and on typing, which reports itself
- * through `input` before React hears of it.
+ * Everything `layoutBandRow` reads, as one string: the row's markup and stops, and where its
+ * zones, tabs, fields and sheet edges are drawn. The markup alone is not enough: a font or
+ * size set on the sheet, or a stylesheet swapping the page-number chip for the number in
+ * print preview, moves the text without touching the row.
+ *
+ * Only reads, so asking it of every row after a render costs one layout of the page between
+ * them; laying each row out costs one per row, because it writes the tabs and then measures.
+ * Rounded to a tenth of a pixel, and taken from the row's own corner, so scrolling is no change.
+ */
+export function bandRowState(row: HTMLElement): string {
+  const box = row.getBoundingClientRect();
+  const at = (element: Element | null) => {
+    if (!element) return '';
+    const rect = element.getBoundingClientRect();
+    return [rect.left - box.left, rect.top - box.top, rect.width, rect.height].map((n) => Math.round(n * 10)).join();
+  };
+  return [
+    row.offsetWidth,
+    row.dataset.bandStops,
+    at(row),
+    at(row.closest('.paper')),
+    ...Array.from(row.children, at),
+    ...Array.from(row.querySelectorAll('[data-field-id]'), at),
+    row.innerHTML,
+  ].join('|');
+}
+
+/**
+ * A row's layout, run only when what it depends on has changed since it last ran. The state
+ * is taken again *after* a run, because a run writes into the row what the state reads.
+ */
+export function rowLayouter(layout: () => void, state: () => string) {
+  let laidOut: string | undefined;
+  const run = () => {
+    layout();
+    laidOut = state();
+  };
+  return {
+    run,
+    runIfChanged: () => {
+      if (state() !== laidOut) run();
+    },
+  };
+}
+
+/**
+ * Keep `row` laid out. After every render that changed it (an edit changes the text after a
+ * tab), on a size change (a font loading, the page width), and on typing, which reports
+ * itself through `input` before React hears of it.
+ *
+ * Every render of the page renders every row of every sheet, so a render that left a row
+ * alone must not lay it out again: that was a seventh of each key press in a long paper
+ * (k-1018).
  */
 function useBandRowLayout() {
   const ref = useRef<HTMLDivElement | null>(null);
+  const layouter = useRef<ReturnType<typeof rowLayouter> | null>(null);
   useLayoutEffect(() => {
     const row = ref.current;
-    if (row) layoutBandRow(row);
+    if (!row) return;
+    layouter.current ??= rowLayouter(() => layoutBandRow(row), () => bandRowState(row));
+    layouter.current.runIfChanged();
   });
   useLayoutEffect(() => {
     const row = ref.current;
     if (!row) return;
-    const layout = () => layoutBandRow(row);
+    const layout = () => layouter.current?.run();
     row.addEventListener('input', layout);
     let observer: ResizeObserver | undefined;
     if (typeof ResizeObserver !== 'undefined') {

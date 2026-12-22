@@ -3818,7 +3818,7 @@ The AI door's `check.quality` verb (`src/assist/verbs/quality.ts`) over the engi
 Typing commits per input, so the pipeline — `renderWorksheet`, the sheets *and* the
 pagination probe — used to run twice per keystroke over the whole document. The pure
 walk is not the cost (≈0.5ms at 70 questions); reconciling two full React trees is.
-Four rules bound it:
+Five rules bound it:
 
 - **`renderWorksheet` caches per question, keyed on the question object** (`WeakMap`).
   Commits replace only the touched object (`mapQuestion`, and `mapAllBlocks` for a block
@@ -3832,6 +3832,11 @@ Four rules bound it:
   is flattened into `ctxStamp` (a missing value is a silent staleness bug), and host
   handlers close over stable things (`useCallback` over store actions, fresh state via
   `getState()`).
+- **A header or footer row is laid out only when it changed** (`preview/bandRow.tsx`): every
+  render renders every row of every sheet, and `layoutBandRow` writes then measures, one page
+  layout per row. `bandRowState` is everything the layout reads: the markup, and where the
+  zones, fields and sheet edges are drawn, because a font set on the sheet or print
+  preview's page-number swap moves text without touching the row. (k-1018)
 - **Per-frame chrome is imperative, not state**: the marquee rectangle is an
   always-mounted hidden div positioned directly; catch-sets bail to the previous `Set`
   when membership is unchanged; the toolbar dock rect lives in `ToolbarDock`, its own

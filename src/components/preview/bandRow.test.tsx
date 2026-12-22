@@ -10,7 +10,7 @@ import { renderWorksheet } from '@/render/worksheet';
 import { createWorksheet } from '@/model/factories';
 import { exportDocxBuffer } from '@/export/docx';
 import { BandEditor } from './BandEditor';
-import { bandTabPlan, resolveTab, type BandRowKind } from './bandRow';
+import { bandTabPlan, resolveTab, rowLayouter, type BandRowKind } from './bandRow';
 import { NodeView } from './Preview';
 
 /**
@@ -109,6 +109,34 @@ describe('resolveTab', () => {
   it('right-aligns what fits on the line; nothing is left past the last stop', () => {
     expect(resolveTab(410.5, W, both, 32)).toBeCloseTo(419.3, 1);
     expect(resolveTab(451.3, W, both, 10)).toBeUndefined();
+  });
+});
+
+describe('a row is laid out only when it changed (k-1018)', () => {
+  // The measuring itself needs a browser: `scripts/page-chrome-verify.mjs`.
+  it('once for a new row, never for a render that left it alone, again for each change', () => {
+    let text = 'Page 1';
+    let tab = 0;
+    let runs = 0;
+    const row = rowLayouter(
+      () => {
+        runs += 1;
+        tab = text.length; // a run writes into the row, as `layoutBandRow` sets the tabs
+      },
+      () => `${text}|${tab}`,
+    );
+    const render = () => {
+      row.runIfChanged();
+      return runs;
+    };
+    expect([render(), render(), render()]).toEqual([1, 1, 1]);
+    text = 'Page 1 of 12';
+    expect([render(), render()]).toEqual([2, 2]);
+    tab = 0; // the tab written by something else (a remounted spacer)
+    expect([render(), render()]).toEqual([3, 3]);
+    row.run(); // typing, a font arriving
+    expect(runs).toBe(4);
+    expect(render()).toBe(4);
   });
 });
 
