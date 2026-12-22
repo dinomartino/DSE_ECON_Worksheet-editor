@@ -24,6 +24,13 @@ import { isNothingPicked, TopicScopeField } from '@/components/topicScope/TopicS
 import { topicNamesFor } from '@/model/topics';
 import { DOCUMENT_SETTINGS_MESSAGES, MARGIN_PRESET_KEYS } from '@/components/editor/DocumentSettings.messages';
 import { NEW_FORM_MESSAGES } from './screen.messages';
+import { Collapsible } from '@/components/ui/Collapsible';
+import { describeSettings } from '@/components/savedSettings/describe';
+import { SAVED_SETTINGS_MESSAGES } from '@/components/savedSettings/messages';
+import { SettingsPicker } from '@/components/savedSettings/SettingsPicker';
+import { useSavedSettings, type OpenedSettings } from '@/components/savedSettings/useSavedSettings';
+import { WordFields } from '@/components/savedSettings/WordFields';
+import { settingWords, worksheetFromSettings, type WordEdits } from '@/model/worksheetSettings';
 import { kindText, readLastSchool, START_KINDS, writeLastKind, writeLastSchool } from './startKinds';
 
 /**
@@ -104,10 +111,16 @@ export type MakeChoice = 'paper' | 'set';
 export function NewWorksheetForm({
   /** Preselected document type: the card pressed, or the last type created. */
   initialType,
+  kindChosen = false,
   onCreate,
   onMakeChange,
 }: {
   initialType?: DocumentType;
+  /**
+   * The teacher pressed a kind of paper, so the form opens on Standard with it, not on the
+   * default saved settings (k-0998), which could be another kind.
+   */
+  kindChosen?: boolean;
   /**
    * The document to open. A mock set also hands over `blank`, the other paper, already in
    * the same set: the caller saves it beside the one it opens.
@@ -124,7 +137,13 @@ export function NewWorksheetForm({
   const [name, setName] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const [language, setLanguage] = useState<LanguageMode>(paperLanguage);
+  // Saved settings (k-0998): '' = Standard, the form below. A set decides the kind of paper
+  // and everything about its look, so only its words, the language and the topics are asked.
+  const { section: savedSection, sets: savedSets } = useSavedSettings();
+  const [pickedId, setPickedId] = useState(kindChosen ? '' : savedSection.defaultId);
+  const picked = savedSets.find((one) => one.entry.id === pickedId);
+  const [words, setWords] = useState<WordEdits>({});
+  const [language, setLanguage] = useState<LanguageMode>(() => picked?.entry.language ?? paperLanguage());
   const [paper, setPaper] = useState<PaperSize>('A4');
   const [marginIndex, setMarginIndex] = useState(0);
   const [fontIndex, setFontIndex] = useState(0);
@@ -142,7 +161,7 @@ export function NewWorksheetForm({
   const [topicScope, setTopicScope] = useState<string[] | undefined>(undefined);
   const scopeRef = useRef<HTMLDivElement>(null);
   const isExam = documentType === 'paper1' || documentType === 'lqMock';
-  const makesSet = isExam && make === 'set';
+  const makesSet = !picked && isExam && make === 'set';
   const chooseMake = (next: MakeChoice) => {
     setMake(next);
     onMakeChange?.(next);
@@ -151,6 +170,15 @@ export function NewWorksheetForm({
     setDocumentType(next);
     const exam = next === 'paper1' || next === 'lqMock';
     onMakeChange?.(exam ? make : 'paper');
+  };
+
+  const pickSettings = (id: string) => {
+    if (id === (picked?.entry.id ?? '')) return;
+    const next = savedSets.find((one) => one.entry.id === id);
+    setPickedId(id);
+    setWords({});
+    setLanguage(next?.entry.language ?? paperLanguage());
+    onMakeChange?.(!next && isExam ? make : 'paper');
   };
 
   const submit = () => {
@@ -163,6 +191,10 @@ export function NewWorksheetForm({
     // Nothing ticked (k-0766) is not all topics: the field already says to pick one.
     if (isNothingPicked(topicScope)) {
       scopeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    if (picked) {
+      onCreate(worksheetFromSettings(picked.settings, { name: filingName, topicScope, words }), language);
       return;
     }
     const options: NewWorksheetOptions = {
@@ -203,7 +235,7 @@ export function NewWorksheetForm({
           type="text"
           value={name}
           autoFocus
-          placeholder={namePlaceholder(documentType, undefined, lang)}
+          placeholder={namePlaceholder(picked?.settings.shape ?? documentType, undefined, lang)}
           aria-label={m.name}
           aria-invalid={nameMissing}
           aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
@@ -224,6 +256,21 @@ export function NewWorksheetForm({
         )}
       </Field>
 
+      {savedSets.length > 0 && (
+        <SettingsPicker
+          sets={savedSets}
+          value={picked?.entry.id ?? ''}
+          defaultId={savedSection.defaultId}
+          onChange={pickSettings}
+        />
+      )}
+
+      {picked && (
+        <PickedSettings key={picked.entry.id} set={picked} words={words} onWords={setWords} language={language} />
+      )}
+
+      {!picked && (
+      <>
       <Field label={m.documentType} hint={m.documentTypeHint}>
         {/* A gallery of first pages, the empty desk's own sketches: a teacher knows a
             paper by its shape sooner than by its name. */}
@@ -328,6 +375,9 @@ export function NewWorksheetForm({
         </p>
       )}
 
+      </>
+      )}
+
       {/* No title field: the Name above is `Worksheet.name`, which never prints. The
           printed heading is typed onto the page, where it is seen. */}
       <Field label={m.language} hint={m.languageHint}>
@@ -349,6 +399,8 @@ export function NewWorksheetForm({
         </div>
       </Field>
 
+      {!picked && (
+      <>
       {/* The three page selects on one row. Each on its own line spent a third of the
           dialog's height on three dropdowns, which is what pushed the form into
           scrolling on a laptop screen — and they are the same kind of choice, so they
@@ -402,7 +454,53 @@ export function NewWorksheetForm({
           />
         </Field>
       </div>
+      </>
+      )}
     </form>
+  );
+}
+
+/**
+ * What the picked saved settings bring, in a line, and their words to retype: the ones likely
+ * to change (title, topic, quiz number, date) in the open, the rest folded away.
+ */
+function PickedSettings({
+  set,
+  words,
+  onWords,
+  language,
+}: {
+  set: OpenedSettings;
+  words: WordEdits;
+  onWords: (next: WordEdits) => void;
+  language: LanguageMode;
+}) {
+  const m = useMessages(SAVED_SETTINGS_MESSAGES);
+  const setup = useMessages(DOCUMENT_SETTINGS_MESSAGES);
+  const { settings } = set;
+  const all = settingWords(settings);
+  // The title leads: it is the one every new topic retypes.
+  const changing = all
+    .filter((word) => settings.changing.includes(word.path))
+    .sort((a, b) => Number(b.place === 'title') - Number(a.place === 'title'));
+  const others = all.filter((word) => !settings.changing.includes(word.path));
+  return (
+    <div className="animate-fade-in space-y-5" data-picked-settings={set.entry.id}>
+      <p className="text-[11px] leading-snug text-ink-muted">
+        {describeSettings(settings, m, setup)}
+        <span className="block">{m.changeLater}</span>
+      </p>
+      {changing.length > 0 && (
+        <Field label={m.changing} hint={m.changingHint}>
+          <WordFields words={changing} edits={words} onChange={onWords} language={language} />
+        </Field>
+      )}
+      {others.length > 0 && (
+        <Collapsible title={m.otherWords(others.length)} defaultOpen={false} plain>
+          <WordFields words={others} edits={words} onChange={onWords} language={language} />
+        </Collapsible>
+      )}
+    </div>
   );
 }
 

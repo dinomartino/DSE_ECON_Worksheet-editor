@@ -15,6 +15,15 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Save a worksheet's settings and start the next one from them.** After an export, Econ Studio offers to save how
+  the worksheet looks: its watermark, header, footer, page, fonts, spacing, section headings, versions, cover and
+  answer key style. Next time, pick it under Start with in New worksheet: the new paper opens with everything set and
+  no question copied, and the words that change (the title, the topic or quiz number in the header) are there to type
+  over. In Setup → Saved settings you can also save, use, rename, update or delete them, choose one to start every new
+  worksheet with, and turn the offer off. Changing a worksheet never changes the saved settings unless you press
+  Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
+  <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
+
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
   papers, shows what each one teaches (its key point, its concept and the trap behind each wrong option) so you can

@@ -87,6 +87,7 @@ export const SETUP_INDEX: ReadonlyArray<{ tab: SetupTab; key: SettingKey; keywor
   { tab: 'cover', key: 'writeInBoxes', keywords: 'candidate number boxes write in 方格' },
   { tab: 'cover', key: 'examinerGrid', keywords: 'examiner marks grid 閱卷 評分' },
   { tab: 'cover', key: 'titleSection', keywords: 'title page 1 標題' },
+  { tab: 'saved', key: 'tabSaved', keywords: 'saved settings preset template default reuse same style apply 設定 範本 預設 套用 已儲存' },
 ];
 
 const TAB_KEY: Record<SetupTab, SettingKey> = {
@@ -95,6 +96,7 @@ const TAB_KEY: Record<SetupTab, SettingKey> = {
   page: 'tabPage',
   furniture: 'tabFurniture',
   cover: 'tabCover',
+  saved: 'tabSaved',
 };
 
 /** Word's words for the Question and Insert menus' entries, by entry id. */

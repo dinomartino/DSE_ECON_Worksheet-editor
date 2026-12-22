@@ -24,6 +24,7 @@ import { useUpdateStore } from '@/desktop/updateStore';
 import { ExportPaperCheck } from './ExportPaperCheck';
 import { PaperSummaryBar } from './PaperSummaryBar';
 import { SaveStatus } from './SaveStatus';
+import { offerToSaveSettings } from '@/components/savedSettings/offer';
 import { hasCoverSheet } from './sheets';
 import { FeedbackDialog } from '@/components/feedback/FeedbackDialog';
 import { WhatsNewDialog } from '@/components/whatsNew/WhatsNewDialog';
@@ -229,10 +230,19 @@ export function Toolbar({
     }
   };
 
+  /**
+   * After an export that worked: offer to save the settings of the paper that was exported
+   * (k-0998), so the next worksheet starts from them. Quiet, and mostly nothing (`offer.ts`).
+   */
+  const offerSettings = () => {
+    if (!readOnly) offerToSaveSettings(worksheet, mode.language, notices.notify);
+  };
+
   /** The Export dialog wrote its files; it reports here so the status line and reveal match. */
   const handleExported = (message: string, path?: string) => {
     setError(undefined);
     flash(message, revealAction(path));
+    offerSettings();
   };
 
   /**
@@ -263,7 +273,9 @@ export function Toolbar({
         else if (outcome.fallback !== undefined) {
           // Kept (not flashed): the sheet is modal and would outlast a transient line.
           setError(m.pdfFallback(outcome.fallback));
+          return;
         }
+        offerSettings();
       })
       .catch((cause: unknown) =>
         setError(m.printFailed(cause instanceof Error ? cause.message : String(cause))),
@@ -291,6 +303,7 @@ export function Toolbar({
           done += 1;
         }
         flash(em.savedSetPdfs(done), last ? revealAction(last) : undefined);
+        offerSettings();
       } catch (cause) {
         usePrintJob.getState().setJob(undefined);
         setError(em.setPdfStopped(done, jobs.length, cause instanceof Error ? cause.message : String(cause)));

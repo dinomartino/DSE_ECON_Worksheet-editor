@@ -496,10 +496,11 @@ function pageBandsHtml(worksheet: Worksheet, mode: OutputMode, page: ThumbnailPa
  * The first page as self-contained HTML: a `<style>` plus one `.page` box at true size
  * (`thumbnailPage`), margins as padding, clipped at one page. Meant for a shadow root;
  * it carries no script and no event handlers. Async so a later rasterising step can
- * slot in without changing callers.
+ * slot in without changing callers. `language` when the caller knows it (a saved settings
+ * set stores one); a document does not say, so its card goes by its words (`thumbnailMode`).
  */
-export async function thumbnailHtml(worksheet: Worksheet): Promise<string> {
-  const mode = thumbnailMode(worksheet);
+export async function thumbnailHtml(worksheet: Worksheet, language?: LanguageMode): Promise<string> {
+  const mode = language ? { ...thumbnailMode(worksheet), language } : thumbnailMode(worksheet);
   const page = thumbnailPage(worksheet);
   const { top, right, bottom, left } = page.marginPx;
 

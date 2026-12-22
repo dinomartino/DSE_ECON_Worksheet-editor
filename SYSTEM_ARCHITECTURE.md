@@ -2165,6 +2165,26 @@ handles one kind of thing.
 
 ---
 
+### Saved settings are how a paper looks, never what it is about (`model/worksheetSettings.ts`)
+
+A teacher's named sets (k-0998), offered after an export, picked in New worksheet, managed in
+Setup → Saved settings. **App settings on this computer** (`settings/savedSettings.ts`), like
+the saved watermarks: not in a document, a backup or the encrypted cloud, which syncs papers.
+
+- **Every document field is decided**: `SETTING_KEYS` (saved) or `NOT_SAVED` (with its reason);
+  a test fails on a new `KNOWN_KEYS` entry in neither. A classroom paper's section headings come
+  too, as a new paper needs them.
+- **Words keep their place and are asked again.** A header's topic has no field of its own, so
+  `isChangingText` guesses (the paper's title, a syllabus topic, "Quiz 3", a date) which texts
+  change. The guess only decides what New worksheet shows first and what comparing two papers
+  ignores; every text stays editable.
+- **A paper takes a copy, with new ids.** Only Update changes a set. Applying to an open paper is
+  one commit; its questions, title, headings and shuffle stay, and a paper of another kind keeps
+  its cover, page and header (`keepsOwnShape`). A set without a cover never removes one.
+- **A set is stored as a question-less document** (`storeSettings`) and read through `migrate`,
+  so it follows the schema like a saved paper. One this build cannot read is hidden and written
+  back untouched. It owns its watermark picture (`pictures`, one copy each).
+
 ## Page setup, headers and footers (`src/model/page.ts`)
 
 Paper, orientation, margins stored in **twips**: the exporter writes them straight into
