@@ -872,6 +872,85 @@ describe('blocks inside a shared stimulus edit like blocks in a stem', () => {
 });
 
 /**
+ * An untouched question must come back as the very same object: the render cache and the
+ * page's memo recognise "unchanged" by identity (SYSTEM_ARCHITECTURE § The per-keystroke
+ * render path), so copying the others redrew the whole paper on every key.
+ */
+describe('a block edit replaces only the question or layout element that holds the block', () => {
+  const build = () => {
+    const worksheet = buildAcceptanceWorksheet();
+    const [stem, cellTable, figureTable, sourceText, partText, subText, answerTable, optionText, stimulusText] = [
+      createParagraphBlock(bi('Stem', '題幹')),
+      createTableBlock(2, 2),
+      createTableBlock(2, 2),
+      createParagraphBlock(bi('Source', '資料')),
+      createParagraphBlock(bi('Part', '分題')),
+      createParagraphBlock(bi('Sub-part', '小題')),
+      createTableBlock(2, 2),
+      createParagraphBlock(bi('Option', '選項')),
+      createParagraphBlock(bi('Stimulus', '資料')),
+    ];
+    const row = createFigureRowBlock(createDiagramBlock('pie', 300), figureTable);
+    const source = { ...createSourceBlock(), blocks: [sourceText] };
+    const structured = createStructuredQuestion();
+    const [{ subParts: _none, ...part }] = structured.parts;
+    void _none;
+    structured.parts = [
+      { ...part, blocks: [partText], answerBlocks: [answerTable], subParts: [{ ...part, id: 'sub-1', blocks: [subText] }] },
+    ];
+    const mcq = worksheet.questions.find((question): question is McqQuestion => question.type === 'mcq')!;
+    mcq.options[0] = { ...mcq.options[0], blocks: [optionText] };
+    worksheet.questions[0].blocks.push(stem, cellTable, row, source);
+    worksheet.questions.push(structured);
+    worksheet.layout = [
+      ...worksheet.layout,
+      { kind: 'stimulus', id: 'stim-1', blocks: [stimulusText] },
+      { kind: 'stimulus', id: 'stim-2', blocks: [createParagraphBlock(bi('Other', '其他'))] },
+    ];
+    return {
+      worksheet,
+      first: worksheet.questions[0].id,
+      mcq: mcq.id,
+      structured: structured.id,
+      blocks: { stem, cellTable, figure: row.figure, figureTable, sourceText, source, partText, subText, answerTable, optionText, stimulusText },
+    };
+  };
+  type Built = ReturnType<typeof build>;
+  const text = (blockId: string): EditTarget => ({ kind: 'blockText', blockId });
+  const cell = (table: TableBlock): EditTarget => ({ kind: 'tableCell', blockId: table.id, cellId: table.rows[0].cells[0].id });
+
+  it.each<[string, (built: Built) => string, (built: Built) => Worksheet]>([
+    ['typing in a stem', (b) => b.first, (b) => applyEditTarget(b.worksheet, text(b.blocks.stem.id), EDIT)],
+    ['typing in a table cell', (b) => b.first, (b) => applyEditTarget(b.worksheet, cell(b.blocks.cellTable), EDIT)],
+    ['typing in a figure row table', (b) => b.first, (b) => applyEditTarget(b.worksheet, cell(b.blocks.figureTable), EDIT)],
+    ['typing inside a source', (b) => b.first, (b) => applyEditTarget(b.worksheet, text(b.blocks.sourceText.id), EDIT)],
+    ['typing a source label', (b) => b.first, (b) => applyEditTarget(b.worksheet, { kind: 'sourceLabel', blockId: b.blocks.source.id }, EDIT)],
+    ['typing in a part', (b) => b.structured, (b) => applyEditTarget(b.worksheet, text(b.blocks.partText.id), EDIT)],
+    ['typing in a sub-part', (b) => b.structured, (b) => applyEditTarget(b.worksheet, text(b.blocks.subText.id), EDIT)],
+    ['typing in an answer table', (b) => b.structured, (b) => applyEditTarget(b.worksheet, cell(b.blocks.answerTable), EDIT)],
+    ['typing in an option block', (b) => b.mcq, (b) => applyEditTarget(b.worksheet, text(b.blocks.optionText.id), EDIT)],
+    ['typing in a stimulus', () => 'stim-1', (b) => applyEditTarget(b.worksheet, text(b.blocks.stimulusText.id), EDIT)],
+    ['making a stem bold', (b) => b.first, (b) => applyFormatTarget(b.worksheet, text(b.blocks.stem.id), { bold: true })],
+    ['resizing a figure', (b) => b.first, (b) => applyResizeBlock(b.worksheet, b.blocks.figure.id, 240)],
+    ['clearing cells', (b) => b.first, (b) => applyClearCells(b.worksheet, b.blocks.cellTable.id, [b.blocks.cellTable.rows[0].cells[0].id])],
+  ])('%s', (_name, owner, edit) => {
+    const built = build();
+    const before = [...built.worksheet.questions, ...built.worksheet.layout];
+    const next = edit(built);
+    const after = [...next.questions, ...next.layout];
+    expect(after.map((item) => item.id)).toEqual(before.map((item) => item.id));
+    expect(after.filter((item, index) => item !== before[index]).map((item) => item.id)).toEqual([owner(built)]);
+  });
+
+  it('a block that is no longer there changes nothing', () => {
+    const { worksheet } = build();
+    const next = applyEditTarget(worksheet, text('gone'), EDIT);
+    expect(next.questions.every((question, index) => question === worksheet.questions[index])).toBe(true);
+    expect(next.layout.every((element, index) => element === worksheet.layout[index])).toBe(true);
+  });
+});
+
+/**
  * A figure row's children are whole blocks one level down (§ `FigureRowBlock`), and
  * every block route must reach them: findable, writable, resizable — and deleting a
  * child unwraps the row to the survivor rather than taking the other child with it.

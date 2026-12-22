@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAcceptanceWorksheet } from '@/test/fixtures';
+import { applyEditTarget } from '@/model/edits';
 import { plain, bi } from '@/model/text';
 import type { OutputMode, Worksheet } from '@/model/types';
 import { renderWorksheet } from './worksheet';
@@ -51,6 +52,19 @@ describe('per-question render cache', () => {
         expect(after.questions[index].nodes).toBe(question.nodes);
       }
     }
+  });
+
+  it('rebuilds only the edited question when a stem is typed in', () => {
+    // Through the edit the page really makes, not the hand-written one above: that edit
+    // copied every question, and no key press ever hit the cache.
+    const worksheet = buildAcceptanceWorksheet();
+    const before = renderWorksheet(worksheet, mode);
+    const target = worksheet.questions[2];
+    const stem = target.blocks.find((block) => block.kind === 'paragraph')!;
+    const typed = applyEditTarget(worksheet, { kind: 'blockText', blockId: stem.id }, bi('Typed', '已輸入'));
+    const after = renderWorksheet(typed, mode);
+    const rebuilt = after.questions.filter((question, index) => question.nodes !== before.questions[index].nodes);
+    expect(rebuilt.map((question) => question.questionId)).toEqual([target.id]);
   });
 
   it('produces identical output from a warm cache', () => {

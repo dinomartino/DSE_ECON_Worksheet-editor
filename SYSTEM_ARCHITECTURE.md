@@ -3821,7 +3821,8 @@ walk is not the cost (≈0.5ms at 70 questions); reconciling two full React tree
 Four rules bound it:
 
 - **`renderWorksheet` caches per question, keyed on the question object** (`WeakMap`).
-  Commits replace only the touched object (`mapQuestion`), so identity *is*
+  Commits replace only the touched object (`mapQuestion`, and `mapAllBlocks` for a block
+  found by id: a question it does not reach comes back as itself), so identity *is*
   "unchanged". A hit also requires mode, derived number, list stream and leading-gap
   count to match (`renderCache.test.ts`). Identity only, never content: a cold cache is
   byte-identical. Contract: questions are immutable.
