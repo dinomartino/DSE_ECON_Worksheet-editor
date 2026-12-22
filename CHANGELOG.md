@@ -108,6 +108,12 @@ a version heading is edited afterwards.
   meant, it waited for you to press Go, but its card could sit above the last suggestion, out of sight, so nothing
   seemed to happen. The chat now moves to that card.
   <!-- zh: **✦ 擬題等你按「開始」時，會顯示計劃。** 當 ✦ 擬題不肯定你對題目的要求時，會等你按「開始」才動筆，但計劃卡有時會在上一個建議的上方，超出畫面，看似沒有反應。現在對話會自動移到該計劃卡。 -->
+- **One Undo takes back a whole drag in a diagram.** After you dragged a label, a curve, a point or anything else in
+  a diagram, Undo used to move it back only a tiny step at a time. One Undo now puts it back where it was, and one
+  Redo moves it again. Moving something with the arrow keys works the same way: holding a key, or tapping it quickly,
+  is one step. Press Esc while dragging to put it back; a drag you stop, or bring back to where it started, leaves
+  nothing to undo. Flow charts, forum bubbles and the crop frame follow the same rules, and so do your saved graphs.
+  <!-- zh: **在圖表中拖動一次，按一次「復原」便可還原。** 以往在圖表中拖動標籤、曲線、點或其他部分後，每按一次「復原」只會退回一小步。現在按一次「復原」便會回到原來的位置，按一次「重做」便會再次移動。用方向鍵移動也一樣：按住不放或快速連按只算一步。拖動途中按 Esc 可放回原位；取消了的拖動，或拖回起點的拖動，不會留下任何復原步驟。流程圖、論壇對話氣泡、裁剪框及你儲存的圖表也依照相同規則。 -->
 - **A curve's new label starts in its usual place.** In a diagram, if you dragged a curve's label (S, D…), deleted it
   and then typed a new one, the new label appeared where the old one had been dragged. It now starts at the end of
   the curve, as labels of points, arrows and areas already did. Undo still brings the old label back where you put it.

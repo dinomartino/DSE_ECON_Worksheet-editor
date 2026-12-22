@@ -127,6 +127,22 @@ const HISTORY_LIMIT = 100;
 const TYPING_PAUSE_MS = 1000;
 let typingRun: { key: string; at: number; after: Worksheet } | undefined;
 
+/**
+ * Commits made inside `edit` join the run `key`, as keystrokes in one field do: for an edit
+ * that reaches the store through a chain of `onChange` props (the diagram canvas's nudges,
+ * k-1007). No key: a plain call.
+ */
+let enclosingRun: string | undefined;
+export function commitInRun(key: string | undefined, edit: () => void): void {
+  const outer = enclosingRun;
+  enclosingRun = key;
+  try {
+    edit();
+  } finally {
+    enclosingRun = outer;
+  }
+}
+
 /** A read-only document without an origin id: the id its exports carry this session (k-0558). */
 let sessionOrigin: { id: string; originId: string } | undefined;
 
@@ -891,8 +907,9 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   // --- History ---------------------------------------------------------------
   // The single write path. A recipe returning the worksheet unchanged commits
   // nothing, so a no-op drag costs no undo entry.
-  commit: (recipe, typing) =>
+  commit: (recipe, run) =>
     set((state) => {
+      const typing = run ?? enclosingRun;
       if (state.readOnly) return state;
       const next = recipe(state.worksheet);
       if (next === state.worksheet) return state;

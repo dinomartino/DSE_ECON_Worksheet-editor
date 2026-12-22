@@ -74,6 +74,19 @@ export function graphHistoryAction(
   return undoChord(event);
 }
 
+/** Edits closer together than this undo as one (typing a name is one step, not ten). */
+const UNDO_MERGE_MS = 500;
+/** A named run waits longer: an arrow key held down pauses before it repeats. */
+const RUN_MERGE_MS = 1000;
+
+/**
+ * Whether an edit joins the undo step of the one before it. Edits of a named run (the
+ * canvas's drags and nudges, k-1007) join only their own run, so two quick drags are two steps.
+ */
+export function joinsLastEdit(last: { at: number; run?: string }, run: string | undefined, now: number): boolean {
+  return last.run === run && now - last.at <= (run === undefined ? UNDO_MERGE_MS : RUN_MERGE_MS);
+}
+
 /** The autosave's word for the top bar. */
 export type GraphSaveState = 'saved' | 'saving' | 'failed' | 'readOnly';
 

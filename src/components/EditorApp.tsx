@@ -31,7 +31,7 @@ import { findDiagramBlock, formatOfTarget, targetQuestionId, textOfTarget } from
 import { toRunPatch } from '@/model/text';
 import type { BandFieldSide, BiText, OutputMode, TextFormat, Worksheet } from '@/model/types';
 import type { EditTarget } from '@/render/ir';
-import { useWorksheetStore, type BandScope } from '@/store/worksheetStore';
+import { commitInRun, useWorksheetStore, type BandScope } from '@/store/worksheetStore';
 import { onDocumentSavedElsewhere, worksheetStore } from '@/storage';
 import { SAVED_ELSEWHERE_NOTICE, takeSavedElsewhere } from '@/components/editor/savedElsewhere';
 import { attachSaveOnLeave } from '@/components/editor/saveOnLeave';
@@ -953,19 +953,19 @@ export function EditorApp({
         (drawingBlock.diagram.flow ? (
           <FlowCanvas
             block={drawingBlock}
-            onChange={(next) => replaceBlock(next.id, next)}
+            onChange={(next, run) => commitInRun(run, () => replaceBlock(next.id, next))}
             onClose={() => setDrawingBlockId(undefined)}
           />
         ) : drawingBlock.diagram.forum ? (
           <ForumCanvas
             block={drawingBlock}
-            onChange={(next) => replaceBlock(next.id, next)}
+            onChange={(next, run) => commitInRun(run, () => replaceBlock(next.id, next))}
             onClose={() => setDrawingBlockId(undefined)}
           />
         ) : (
           <DiagramCanvas
             block={drawingBlock}
-            onChange={(next) => replaceBlock(next.id, next)}
+            onChange={(next, run) => commitInRun(run, () => replaceBlock(next.id, next))}
             onClose={() => setDrawingBlockId(undefined)}
             keysSuspended={drawAnswerOpen || recreateOpen || (makeOpen && drawingBlockId === undefined)}
           />

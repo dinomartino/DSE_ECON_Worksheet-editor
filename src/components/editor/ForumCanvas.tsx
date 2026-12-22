@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { nanoid } from 'nanoid';
 import type { ForumChart } from '@/model/diagram';
 import type { DiagramBlock, FontPair, LanguageMode } from '@/model/types';
 import { diagramSize, diagramSvg, forumChartLayout } from '@/render/diagram';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui';
 import { useModalLayer } from '@/components/ui/modalLayer';
 import { useMessages } from '@/i18n/language';
 import { FieldScopeContext } from './fieldScope';
+import { dragRun, useCanvasDragKeys } from './canvasDrag';
 import { DIAGRAM_COMMON_MESSAGES, FORUM_CANVAS_MESSAGES } from './diagramEditing.messages';
 
 /**
@@ -56,7 +58,8 @@ export function ForumCanvas({
   keysSuspended = false,
 }: {
   block: DiagramBlock;
-  onChange: (block: DiagramBlock) => void;
+  /** `run`: how the edit joins the undo step before it (`canvasDrag.ts`). */
+  onChange: (block: DiagramBlock, run?: string) => void;
   onClose?: () => void;
   /** Win over the worksheet store: a saved graph draws in its own language and fonts. */
   language?: LanguageMode;
@@ -83,7 +86,7 @@ export function ForumCanvas({
   /** In-flight drag: which bubble, and the width fraction under the pointer now. */
   const [drag, setDrag] = useState<{ bubbleId: string; share: number } | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
-  const gesture = useRef<{ bubbleId: string; moved: boolean } | null>(null);
+  const gesture = useRef<{ bubbleId: string; startX: number; lastX: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   // The diagram as the pointer currently has it. Re-wrapped every render — that is
@@ -122,14 +125,20 @@ export function ForumCanvas({
     [effectiveDiagram, size, language, fonts],
   );
 
+  /** Esc, or the system taking the pointer away: the width goes back, nothing saved. */
+  const cancelDrag = useCallback(() => {
+    gesture.current = null;
+    setDrag(null);
+  }, []);
+  useCanvasDragKeys(drag !== null, cancelDrag);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (keysSuspended || event.key !== 'Escape') return;
-      // One step back per press: abandon the drag, then the whole editor.
+      // One step back per press: abandon the drag (`useCanvasDragKeys`), then the whole editor.
       if (gesture.current) {
         event.preventDefault();
-        gesture.current = null;
-        setDrag(null);
+        cancelDrag();
       } else if (!embedded) {
         event.preventDefault();
         onClose?.();
@@ -137,7 +146,7 @@ export function ForumCanvas({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, embedded, keysSuspended]);
+  }, [onClose, embedded, keysSuspended, cancelDrag]);
 
   const toNatural = (event: React.PointerEvent) => {
     const rect = stageRef.current!.getBoundingClientRect();
@@ -179,7 +188,7 @@ export function ForumCanvas({
     if (!box) return;
     event.preventDefault();
     (event.target as Element).setPointerCapture?.(event.pointerId);
-    gesture.current = { bubbleId: box.bubble.id, moved: false };
+    gesture.current = { bubbleId: box.bubble.id, startX: event.clientX, lastX: event.clientX };
   };
 
   const onPointerMove = (event: React.PointerEvent) => {
@@ -189,7 +198,7 @@ export function ForumCanvas({
       setHoverEdge(box?.bubble.id ?? null);
       return;
     }
-    gesture.current.moved = true;
+    gesture.current.lastX = event.clientX;
     const stored = forum.bubbles.find((bubble) => bubble.id === gesture.current!.bubbleId);
     const box = layout.bubbles.find((b) => b.bubble.id === gesture.current!.bubbleId);
     if (!stored || !box) return;
@@ -207,7 +216,13 @@ export function ForumCanvas({
   const onPointerUp = () => {
     const active = gesture.current;
     gesture.current = null;
-    if (!active || !drag || !active.moved) {
+    // Released where it was pressed, or a pointer that only moved up and down: no change.
+    if (!active || !drag || active.lastX === active.startX) {
+      setDrag(null);
+      return;
+    }
+    const width = Math.round(drag.share * 1000) / 1000;
+    if (forum.bubbles.find((bubble) => bubble.id === drag.bubbleId)?.width === width) {
       setDrag(null);
       return;
     }
@@ -219,13 +234,13 @@ export function ForumCanvas({
         ...forum,
         bubbles: forum.bubbles.map((bubble) =>
           bubble.id === drag.bubbleId
-            ? { ...bubble, width: Math.round(drag.share * 1000) / 1000 }
+            ? { ...bubble, width }
             : bubble,
         ),
       },
     };
     setDrag(null);
-    onChange({ ...block, ...diagramSize(next, block.widthPx, language), diagram: next });
+    onChange({ ...block, ...diagramSize(next, block.widthPx, language), diagram: next }, dragRun(nanoid(6)));
   };
 
   const surface = (
@@ -275,7 +290,7 @@ export function ForumCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerCancel={cancelDrag}
             onPointerLeave={() => setHoverEdge(null)}
           >
             <div

@@ -199,7 +199,7 @@ export function DraftEditor({
                 edited={block !== start.diagram || Boolean(draft.diagram.edited)}
                 drawing={drawingAt === 'one'}
                 onDraw={(on) => setDrawingAt(on ? 'one' : null)}
-                onChange={(next) => change('diagram', (f) => ({ ...f, diagram: next }))}
+                onChange={(next, run) => change(run ? `diagram:${run}` : 'diagram', (f) => ({ ...f, diagram: next }))}
               />
             )}
           </section>
@@ -222,7 +222,7 @@ export function DraftEditor({
                       edited={here !== start.figures?.[at] || Boolean(figure.edited)}
                       drawing={drawingAt === at}
                       onDraw={(on) => setDrawingAt(on ? at : null)}
-                      onChange={(next) => change(`figure:${at}`, (f) => ({ ...f, figures: { ...f.figures, [at]: next } }))}
+                      onChange={(next, run) => change(run ? `figure:${at}:${run}` : `figure:${at}`, (f) => ({ ...f, figures: { ...f.figures, [at]: next } }))}
                     />
                   )}
                 </div>
@@ -278,7 +278,7 @@ function DiagramPart({
   edited: boolean;
   drawing: boolean;
   onDraw: (on: boolean) => void;
-  onChange: (block: DiagramBlock) => void;
+  onChange: (block: DiagramBlock, run?: string) => void;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const diagram = block.diagram;

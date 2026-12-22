@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { nanoid } from 'nanoid';
 import type { FlowArrow, FlowChart, FlowNode } from '@/model/diagram';
 import {
   addFlowNode,
@@ -13,6 +14,7 @@ import {
 import { bi, emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
 import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
 import { useDiagramPlaceholder } from './diagramPlaceholder';
+import { dragRun, useCanvasDragKeys } from './canvasDrag';
 import type { BiText, DiagramBlock, FontPair, LanguageMode } from '@/model/types';
 import {
   diagramSize,
@@ -113,7 +115,8 @@ export function FlowCanvas({
   keysSuspended = false,
 }: {
   block: DiagramBlock;
-  onChange: (block: DiagramBlock) => void;
+  /** `run`: how the edit joins the undo step before it (`canvasDrag.ts`). */
+  onChange: (block: DiagramBlock, run?: string) => void;
   onClose?: () => void;
   /** Win over the worksheet store: a saved graph draws in its own language and fonts. */
   language?: LanguageMode;
@@ -185,10 +188,10 @@ export function FlowCanvas({
   );
 
   const commit = useCallback(
-    (nextFlow: FlowChart) => {
+    (nextFlow: FlowChart, run?: string) => {
       // Every commit re-measures: a moved or reworded stage changes the chart's box.
       const next = { ...block.diagram, flow: nextFlow };
-      onChange({ ...block, ...diagramSize(next, block.widthPx, language), diagram: next });
+      onChange({ ...block, ...diagramSize(next, block.widthPx, language), diagram: next }, run);
     },
     [block, onChange, language],
   );
@@ -405,6 +408,14 @@ export function FlowCanvas({
     return () => window.removeEventListener('keydown', onKey);
   }, [confirmClear, arrowDraft, tool, selection, doDelete, onClose, embedded, keysSuspended]);
 
+  /** Esc, or the system taking the pointer away: the box or arrow is dropped, nothing saved. */
+  const cancelDrag = useCallback(() => {
+    gesture.current = null;
+    setDrag(null);
+    setArrowDraft(null);
+  }, []);
+  useCanvasDragKeys(drag !== null || arrowDraft !== null, cancelDrag);
+
   const onPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
     setConfirmClear(false);
@@ -493,11 +504,11 @@ export function FlowCanvas({
       return;
     }
     const slot = slotAt(p, g.nodeId);
-    commit(
+    const next =
       slot.row !== undefined
         ? moveNodeToCell(flow, g.nodeId, slot.col, slot.row)
-        : moveNodeToSlot(flow, g.nodeId, slot.col, slot.index),
-    );
+        : moveNodeToSlot(flow, g.nodeId, slot.col, slot.index);
+    if (next !== flow) commit(next, dragRun(nanoid(6)));
     // A drag lets go of what it moved, so the next click starts clean.
     setSelection(null);
   };
@@ -693,7 +704,7 @@ export function FlowCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerCancel={cancelDrag}
             onPointerLeave={() => setHover(null)}
             onDoubleClick={onDoubleClick}
           >
