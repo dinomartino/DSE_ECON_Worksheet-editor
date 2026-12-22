@@ -263,6 +263,24 @@ describe('a source panel does not strand its pictures', () => {
     expect(rels).toContain(`Id="${embed}"`);
   });
 
+  it('scales a picture wider than the frame down to its inside, and leaves one that fits (k-0830)', async () => {
+    // A fixed table cell cuts off what overhangs; the preview scales it (`max-width: 100%`).
+    const extents = async (widthPx: number, heightPx: number) => {
+      const block = createSourceBlock('A');
+      block.blocks = [{ ...createImageBlock(TINY_PNG, widthPx, heightPx), widthPx, heightPx }];
+      const doc = documentWith([block]);
+      const zip = await JSZip.loadAsync(await exportDocxBuffer(doc, MODE));
+      const [, cx, cy] = /<wp:extent cx="(\d+)" cy="(\d+)"/.exec(await zip.file('word/document.xml')!.async('string'))!;
+      const inside = (contentWidth(pageSetupOf(doc)) - STEM_TEXT_INDENT - 2 * 113) / 15;
+      return { width: Number(cx) / 9525, height: Number(cy) / 9525, inside };
+    };
+    const wide = await extents(621, 310);
+    expect(wide.width).toBeLessThanOrEqual(wide.inside);
+    expect(wide.width).toBeGreaterThan(wide.inside - 2);
+    expect(wide.width / wide.height).toBeCloseTo(621 / 310, 1);
+    expect(await extents(300, 150)).toMatchObject({ width: 300, height: 150 });
+  });
+
   it('finds a diagram inside the frame so the pre-pass rasterizes it', () => {
     const block = createSourceBlock('A');
     block.blocks = [createDiagramBlock('pie', 300)];

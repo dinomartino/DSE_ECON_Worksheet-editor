@@ -62,7 +62,12 @@ export interface TopicEntry {
    * it never meets the MC topic of the same name in the picker, the store or a pick.
    */
   kind?: 'lq';
+  /** A whole question's own file (`LqBlock.whole`), not a topic: which LQ topic each of its leaves is filed under. */
+  whole?: Readonly<Record<string, string>>;
 }
+
+/** The prefix a whole question's entry carries in memory (`lqw:DSE2021/P2/Q12`): never a topic's. */
+export const LQ_WHOLE_PREFIX = 'lqw:';
 
 /** The prefix a long-question topic's id carries in memory (`TopicEntry.kind`). */
 export const LQ_TOPIC_PREFIX = 'lq:';
@@ -82,7 +87,24 @@ export interface LqBlock {
   questions: number;
   /** One row per excerpt (`source` + `parts`); absent in a list without it. */
   search?: SearchRow[];
+  /** Questions the bank also holds whole (k-0830), for By year; absent in a list without any. */
+  whole?: WholeBlock;
 }
+
+/**
+ * Whole questions (`lq.whole`): the data-response questions with every Source and part, one
+ * file each, beside their excerpts. A build before k-0830 reads `lq.topics` and `lq.search`
+ * only and never sees them.
+ */
+export interface WholeBlock {
+  /** One per question, id `lqw:<tag>`: loaded, kept and dropped as a topic file is. */
+  entries: TopicEntry[];
+  /** One row per question, `topicId` its entry's id. */
+  search: SearchRow[];
+}
+
+/** The `lq.whole` versions this reader understands; a later one is ignored, the excerpts kept. */
+export const WHOLE_VERSION = 1;
 
 /** The `lq` versions this reader understands; a later one is ignored and MC is kept. */
 export const LQ_VERSION = 1;
@@ -116,6 +138,8 @@ export interface SearchRow {
   searchText: string;
   /** A long-question excerpt's total marks, as the index says (`lq.search`). */
   marks?: number;
+  /** A whole question's Sources, by letter (`['A', 'B', 'C']`). */
+  sources?: string[];
 }
 
 /** The index versions this reader understands; a later one is ignored, not misread. */
@@ -196,12 +220,65 @@ export function parseLq(raw: unknown): LqBlock | undefined {
   const topics = parseTopicRows(raw.topics, 'lq');
   if (topics.length === 0) return undefined;
   const search = parseSearch(raw.search, topics);
+  const whole = parseWhole(raw.whole);
   return {
     version,
     topics,
     questions: num(raw.questions) ?? topics.reduce((total, t) => total + (t.questions ?? 0), 0),
     ...(search ? { search } : {}),
+    ...(whole ? { whole } : {}),
   };
+}
+
+/**
+ * The list's `lq.whole` block, tolerant like the rest: a row without a paper's tag or a file, or
+ * of a kind this build does not know, is dropped; undefined when it is off, of a later version,
+ * or holds nothing this build can read.
+ */
+export function parseWhole(raw: unknown): WholeBlock | undefined {
+  if (!isObject(raw) || !Array.isArray(raw.questions) || raw.enabled === false) return undefined;
+  if ((num(raw.version) ?? 1) > WHOLE_VERSION) return undefined;
+  const entries: TopicEntry[] = [];
+  const search: SearchRow[] = [];
+  const seen = new Set<string>();
+  raw.questions.forEach((row, index) => {
+    if (!isObject(row) || row.kind !== 'drq') return;
+    const tag = str(row.source)?.trim();
+    const file = str(row.file)?.trim();
+    const source = sourceOf({ tags: tag ? [tag] : [] });
+    if (!tag || !file || source.exam === 'other' || seen.has(tag)) return;
+    seen.add(tag);
+    const id = LQ_WHOLE_PREFIX + tag;
+    const sha = str(row.sha256)?.toLowerCase();
+    const label = sourceLabel(source);
+    const words = (x: unknown) => (str(x) ?? '').replace(/\s+/g, ' ').trim();
+    const en = words(row.en);
+    const zh = words(row.zh);
+    const marks = num(row.marks);
+    const sources = Array.isArray(row.sources) ? row.sources.filter((x): x is string => typeof x === 'string' && /^[A-Z]$/.test(x)) : [];
+    entries.push({
+      id,
+      file,
+      title: label,
+      order: index + 1,
+      questions: 1,
+      ...(num(row.bytes) !== undefined ? { bytes: num(row.bytes) } : {}),
+      ...(sha && /^[0-9a-f]{64}$/.test(sha) ? { sha256: sha } : {}),
+      kind: 'lq',
+      whole: isObject(row.topics) ? Object.fromEntries(Object.entries(row.topics).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) : {},
+    });
+    search.push({
+      topicId: id,
+      source,
+      en,
+      zh,
+      pictures: Math.max(0, Math.floor(num(row.pictures) ?? 0)),
+      searchText: [en, zh, label.en, label.zh, tag].join(' ').toLowerCase(),
+      ...(marks !== undefined && marks >= 0 ? { marks } : {}),
+      ...(sources.length > 0 ? { sources } : {}),
+    });
+  });
+  return entries.length > 0 ? { entries, search } : undefined;
 }
 
 /**
@@ -475,6 +552,27 @@ export function withLqTopicTag<Q extends Question>(question: Q, topicId: string)
   return withTagState(question, { tags, slots });
 }
 
+/**
+ * A whole question's parts say their LQ topics as its excerpts do (`withLqTopicTag`): each leaf
+ * by its own topic, read off its root id (`pp:DSE2021/P2/Q12/c/ii` → `topics['c/ii']`).
+ */
+export function withWholeTopicTags<Q extends Question>(question: Q, topics: Readonly<Record<string, string>>): Q {
+  const root = question.lineage?.rootId;
+  if (question.type !== 'structured' || typeof root !== 'string') return question;
+  const structured = question as unknown as StructuredQuestion;
+  const leaf = <L extends { rootId?: string; tags?: string[] }>(owner: L): L => {
+    const topic = owner.rootId?.startsWith(`${root}/`) ? lqTopic(topics[owner.rootId.slice(root.length + 1)] ?? '') : undefined;
+    const tags = stringTags(owner.tags);
+    if (!topic || viewCodesOf(tags, 'lq').includes(lqTag(topic.key)) || !tags.some((tag) => isTopicCode(tag) && mcqCovers(topic, tag, 'lq'))) return owner;
+    return { ...owner, tags: [...tags, lqTag(topic.key)] };
+  };
+  const parts = (structured.parts ?? []).map((part) => {
+    const own = leaf(part);
+    return part.subParts?.length ? { ...own, subParts: part.subParts.map(leaf) } : own;
+  });
+  return { ...question, parts } as Q;
+}
+
 export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefined {
   let doc: Worksheet;
   try {
@@ -493,6 +591,7 @@ export function parseTopic(raw: unknown, entry: TopicEntry): TopicData | undefin
   // A long question's topics are per part (`parts[].tags`): its LQ topic's `@lq:` tag goes there (k-0841).
   const fitted = known.map((question) => {
     const sized = withFittedTables(question, metrics);
+    if (entry.whole) return withWholeTopicTags(sized, entry.whole);
     return entry.kind === 'lq' ? withLqTopicTag(sized, packTopicId(entry)) : withMcqTopicTag(sized, entry.id);
   });
   const skipped = doc.questions.length - known.length;

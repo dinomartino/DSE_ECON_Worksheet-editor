@@ -15,6 +15,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+- **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
+  LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
+  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come
+  along. Parts already in your paper are marked. They appear once the updated bank is published.
+  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
+
 - **Save a worksheet's settings and start the next one from them.** After an export, Econ Studio offers to save how
   the worksheet looks: its watermark, header, footer, page, fonts, spacing, section headings, versions, cover and
   answer key style. Next time, pick it under Start with in New worksheet: the new paper opens with everything set and
@@ -106,6 +112,11 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **Wide pictures inside a Source are no longer cut off in Word.** In a data-response question, a chart wider than its
+  Source's box printed whole on the page and in the PDF, but the Word file cut off its right side. It is now scaled
+  to fit the box, as on the page.
+  <!-- zh: **資料框內的闊圖片在 Word 不再被裁去。** 在資料回應題中，比資料框闊的圖表在頁面及 PDF 會完整顯示，但 Word 檔會裁去右邊部分。現在會按資料框縮放，與頁面一致。 -->
+
 - **Papers open at once while Econ Studio is syncing.** With Encrypted cloud or a sync folder on, opening a paper
   could wait several seconds for the sync under way. It now opens straight away from this computer, and syncing
   carries on in the background. If a newer version then arrives from your other computer, the open paper updates and

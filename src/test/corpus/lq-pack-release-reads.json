@@ -91,5 +91,12 @@
     "topics/efficiency.json"
    ]
   }
+ ],
+ "lqReleases": [
+  {
+   "tag": "v1.0.0",
+   "sameAsWithoutWhole": true,
+   "lqQuestions": 8
+  }
  ]
 }

@@ -1,0 +1,627 @@
+{
+ "schemaVersion": 4,
+ "id": "pp-lq-whole-DSE2091_P2_Q12",
+ "kind": "bank",
+ "name": "whole",
+ "questions": [
+  {
+   "id": "pp-DSE2091_P2_Q12",
+   "type": "structured",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "id": "pp-DSE2091_P2_Q12-s-1",
+     "text": {
+      "en": [
+       {
+        "text": "Pier Town plans to open a night market by the sea."
+       }
+      ],
+      "zh": [
+       {
+        "text": "碼頭鎮計劃在海邊開設夜市。"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "source",
+     "id": "pp-DSE2091_P2_Q12-src-a",
+     "label": {
+      "en": [
+       {
+        "text": "Source A: Visitors to Pier Town"
+       }
+      ],
+      "zh": [
+       {
+        "text": "資料A：碼頭鎮的遊客人數"
+       }
+      ]
+     },
+     "blocks": [
+      {
+       "kind": "table",
+       "id": "pp-DSE2091_P2_Q12-src-a-1",
+       "rows": [
+        {
+         "id": "pp-DSE2091_P2_Q12-src-a-1-r1",
+         "cells": [
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r1-c1",
+           "text": {
+            "en": [],
+            "zh": []
+           }
+          },
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r1-c2",
+           "text": {
+            "en": [
+             {
+              "text": "2090"
+             }
+            ],
+            "zh": [
+             {
+              "text": "2090"
+             }
+            ]
+           }
+          },
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r1-c3",
+           "text": {
+            "en": [
+             {
+              "text": "2091"
+             }
+            ],
+            "zh": [
+             {
+              "text": "2091"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": "pp-DSE2091_P2_Q12-src-a-1-r2",
+         "cells": [
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r2-c1",
+           "text": {
+            "en": [
+             {
+              "text": "Visitors* (thousand)"
+             }
+            ],
+            "zh": [
+             {
+              "text": "遊客*（千人）"
+             }
+            ]
+           }
+          },
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r2-c2",
+           "text": {
+            "en": [
+             {
+              "text": "40"
+             }
+            ],
+            "zh": [
+             {
+              "text": "40"
+             }
+            ]
+           }
+          },
+          {
+           "id": "pp-DSE2091_P2_Q12-src-a-1-r2-c3",
+           "text": {
+            "en": [
+             {
+              "text": "52"
+             }
+            ],
+            "zh": [
+             {
+              "text": "52"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "footnote": {
+      "en": [
+       {
+        "text": "* Visitors staying for at least one night."
+       }
+      ],
+      "zh": [
+       {
+        "text": "* 逗留至少一晚的遊客。"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "source",
+     "id": "pp-DSE2091_P2_Q12-src-b",
+     "label": {
+      "en": [
+       {
+        "text": "Source B: Rent of seaside stalls"
+       }
+      ],
+      "zh": [
+       {
+        "text": "資料B：海邊攤位的租金"
+       }
+      ]
+     },
+     "blocks": [
+      {
+       "kind": "image",
+       "id": "pp-DSE2091_P2_Q12-src-b-1",
+       "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+       "srcZh": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+       "widthPx": 320,
+       "heightPx": 220,
+       "caption": {
+        "en": [
+         {
+          "text": "Rent of seaside stalls"
+         }
+        ],
+        "zh": [
+         {
+          "text": "海邊攤位的租金"
+         }
+        ]
+       },
+       "altText": {
+        "en": [
+         {
+          "text": "Rent of seaside stalls"
+         }
+        ],
+        "zh": [
+         {
+          "text": "海邊攤位的租金"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "kind": "source",
+     "id": "pp-DSE2091_P2_Q12-src-c",
+     "label": {
+      "en": [
+       {
+        "text": "Source C: Views of two residents"
+       }
+      ],
+      "zh": [
+       {
+        "text": "資料C：兩名居民的意見"
+       }
+      ]
+     },
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-src-c-1",
+       "text": {
+        "en": [
+         {
+          "text": "A stall owner:"
+         }
+        ],
+        "zh": [
+         {
+          "text": "一名攤主："
+         }
+        ]
+       }
+      },
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-src-c-2",
+       "text": {
+        "en": [
+         {
+          "text": "More visitors means more business for all of us."
+         }
+        ],
+        "zh": [
+         {
+          "text": "遊客增加，我們所有人的生意也會增加。"
+         }
+        ]
+       }
+      },
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-src-c-3",
+       "text": {
+        "en": [
+         {
+          "text": "A fisherman:"
+         }
+        ],
+        "zh": [
+         {
+          "text": "一名漁民："
+         }
+        ]
+       }
+      },
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-src-c-4",
+       "text": {
+        "en": [
+         {
+          "text": "I will lose the place where I dry my nets."
+         }
+        ],
+        "zh": [
+         {
+          "text": "我會失去曬漁網的地方。"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "parts": [
+    {
+     "id": "pp-DSE2091_P2_Q12-a",
+     "rootId": "pp:DSE2091/P2/Q12/a",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-a-1",
+       "text": {
+        "en": [
+         {
+          "text": "Refer to Source A."
+         }
+        ],
+        "zh": [
+         {
+          "text": "參考資料 A。"
+         }
+        ]
+       }
+      }
+     ],
+     "subParts": [
+      {
+       "id": "pp-DSE2091_P2_Q12-a-i",
+       "rootId": "pp:DSE2091/P2/Q12/a/i",
+       "tags": [
+        "C.equilibrium"
+       ],
+       "marks": 2,
+       "blocks": [
+        {
+         "kind": "paragraph",
+         "id": "pp-DSE2091_P2_Q12-a-i-1",
+         "text": {
+          "en": [
+           {
+            "text": "Describe the change in the number of visitors."
+           }
+          ],
+          "zh": [
+           {
+            "text": "描述遊客人數的變化。"
+           }
+          ]
+         }
+        }
+       ],
+       "scheme": {
+        "routes": [
+         {
+          "id": "pp-DSE2091_P2_Q12-a-i-ms-r1",
+          "groups": [
+           {
+            "id": "pp-DSE2091_P2_Q12-a-i-ms-r1-g1",
+            "points": [
+             {
+              "id": "pp-DSE2091_P2_Q12-a-i-ms-r1-g1-p1",
+              "text": {
+               "en": [
+                {
+                 "text": "It rises by 12 thousand."
+                }
+               ],
+               "zh": [
+                {
+                 "text": "增加了 12 千人。"
+                }
+               ]
+              },
+              "marks": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "id": "pp-DSE2091_P2_Q12-a-ii",
+       "rootId": "pp:DSE2091/P2/Q12/a/ii",
+       "tags": [
+        "C.equilibrium"
+       ],
+       "marks": 4,
+       "blocks": [
+        {
+         "kind": "paragraph",
+         "id": "pp-DSE2091_P2_Q12-a-ii-1",
+         "text": {
+          "en": [
+           {
+            "text": "Explain how the change affects the price of hotel rooms."
+           }
+          ],
+          "zh": [
+           {
+            "text": "解釋這個變化如何影響酒店房間的價格。"
+           }
+          ]
+         }
+        }
+       ],
+       "scheme": {
+        "routes": [
+         {
+          "id": "pp-DSE2091_P2_Q12-a-ii-ms-r1",
+          "groups": [
+           {
+            "id": "pp-DSE2091_P2_Q12-a-ii-ms-r1-g1",
+            "points": [
+             {
+              "id": "pp-DSE2091_P2_Q12-a-ii-ms-r1-g1-p1",
+              "text": {
+               "en": [
+                {
+                 "text": "The demand for hotel rooms rises."
+                }
+               ],
+               "zh": [
+                {
+                 "text": "對酒店房間的需求上升。"
+                }
+               ]
+              },
+              "marks": 2
+             },
+             {
+              "id": "pp-DSE2091_P2_Q12-a-ii-ms-r1-g1-p2",
+              "text": {
+               "en": [
+                {
+                 "text": "The price of hotel rooms rises."
+                }
+               ],
+               "zh": [
+                {
+                 "text": "酒店房間的價格上升。"
+                }
+               ]
+              },
+              "marks": 2
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "pp-DSE2091_P2_Q12-b",
+     "rootId": "pp:DSE2091/P2/Q12/b",
+     "tags": [
+      "A.scarcity"
+     ],
+     "marks": 3,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-b-1",
+       "text": {
+        "en": [
+         {
+          "text": "Refer to Source C. Explain the cost of the night market to the fisherman."
+         }
+        ],
+        "zh": [
+         {
+          "text": "參考資料 C。解釋夜市對該漁民的成本。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2091_P2_Q12-b-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2091_P2_Q12-b-ms-r1-g1",
+          "points": [
+           {
+            "id": "pp-DSE2091_P2_Q12-b-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "The best use of the space he gives up: drying his nets."
+              }
+             ],
+             "zh": [
+              {
+               "text": "他所放棄的空間的最佳用途：曬漁網。"
+              }
+             ]
+            },
+            "marks": 3
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": "pp-DSE2091_P2_Q12-c",
+     "rootId": "pp:DSE2091/P2/Q12/c",
+     "tags": [
+      "D.structure"
+     ],
+     "marks": 9,
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "id": "pp-DSE2091_P2_Q12-c-1",
+       "text": {
+        "en": [
+         {
+          "text": "With reference to Sources A to C, discuss whether the town should open the night market."
+         }
+        ],
+        "zh": [
+         {
+          "text": "參考資料 A 至資料 C，討論該鎮應否開設夜市。"
+         }
+        ]
+       }
+      }
+     ],
+     "scheme": {
+      "routes": [
+       {
+        "id": "pp-DSE2091_P2_Q12-c-ms-r1",
+        "groups": [
+         {
+          "id": "pp-DSE2091_P2_Q12-c-ms-r1-g1",
+          "each": 3,
+          "max": 9,
+          "points": [
+           {
+            "id": "pp-DSE2091_P2_Q12-c-ms-r1-g1-p1",
+            "text": {
+             "en": [
+              {
+               "text": "More sellers compete."
+              }
+             ],
+             "zh": [
+              {
+               "text": "更多賣家競爭。"
+              }
+             ]
+            }
+           },
+           {
+            "id": "pp-DSE2091_P2_Q12-c-ms-r1-g1-p2",
+            "text": {
+             "en": [
+              {
+               "text": "Stall owners earn more."
+              }
+             ],
+             "zh": [
+              {
+               "text": "攤主收入增加。"
+              }
+             ]
+            }
+           },
+           {
+            "id": "pp-DSE2091_P2_Q12-c-ms-r1-g1-p3",
+            "text": {
+             "en": [
+              {
+               "text": "Fishermen lose space."
+              }
+             ],
+             "zh": [
+              {
+               "text": "漁民失去空間。"
+              }
+             ]
+            }
+           },
+           {
+            "id": "pp-DSE2091_P2_Q12-c-ms-r1-g1-p4",
+            "text": {
+             "en": [
+              {
+               "text": "any other relevant point"
+              }
+             ],
+             "zh": [
+              {
+               "text": "任何其他相關論點"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "tags": [
+    "DSE2091/P2/Q12"
+   ],
+   "provenance": {
+    "en": [
+     {
+      "text": "HKDSE 2091 Paper 2 Q12"
+     }
+    ],
+    "zh": [
+     {
+      "text": "香港中學文憑考試 2091 卷二 第 12 題"
+     }
+    ]
+   },
+   "lineage": {
+    "rootId": "pp:DSE2091/P2/Q12"
+   }
+  }
+ ],
+ "layout": [],
+ "flow": [
+  {
+   "type": "question",
+   "id": "pp-DSE2091_P2_Q12"
+  }
+ ]
+}

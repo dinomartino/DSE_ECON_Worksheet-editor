@@ -117,8 +117,15 @@ const filesFor = (base: string, rev: string | undefined) => {
   return github && rev ? pinnedSource(github, rev) : [base];
 };
 
-/** Every topic the list names: MC, then long questions (`lq`, ids `lq:…`, files under `lq/`). */
-export const listedTopics = (manifest: Manifest): TopicEntry[] => [...manifest.topics, ...(manifest.lq?.topics ?? [])];
+/**
+ * Every file the list names: MC topics, long-question topics (`lq`, ids `lq:…`, files under
+ * `lq/`), then the questions it holds whole (`lq.whole`, ids `lqw:…`, one file each).
+ */
+export const listedTopics = (manifest: Manifest): TopicEntry[] => [
+  ...manifest.topics,
+  ...(manifest.lq?.topics ?? []),
+  ...(manifest.lq?.whole?.entries ?? []),
+];
 
 /** The list kept on this computer, used when the source can't be reached. */
 async function keptList(base: string, deps: Deps): Promise<ManifestResult | undefined> {

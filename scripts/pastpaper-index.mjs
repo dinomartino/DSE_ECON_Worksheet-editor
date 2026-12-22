@@ -165,6 +165,11 @@ function main() {
       mkdirSync(dirname(join(outDir, topic.file)), { recursive: true });
       copyFileSync(join(packDir, topic.file), join(outDir, topic.file));
     }
+    // Whole questions (`lq.whole`) carry their own rows: only their files come along.
+    for (const { file } of manifest.lq.whole?.questions ?? []) {
+      mkdirSync(dirname(join(outDir, file)), { recursive: true });
+      copyFileSync(join(packDir, file), join(outDir, file));
+    }
     out.lq = { ...manifest.lq, search: { version: 1, questions: lqQuestions } };
   }
   const text = JSON.stringify(out);

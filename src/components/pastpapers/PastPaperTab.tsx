@@ -26,7 +26,8 @@ import { PastPaperIndexCard } from './PastPaperIndexCard';
 import { PastPaperSheet } from './PastPaperSheet';
 import { ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
-import { LqCardNotes, SchemeButton } from './PastPaperLqCard';
+import { LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
+import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
 import { usePastPaperBrowse } from './usePastPaperBrowse';
 
 /**
@@ -70,6 +71,8 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  /** Whole questions narrowed to some parts, by card (this session only). */
+  const [tabParts, setTabParts] = useState<ReadonlyMap<string, readonly string[] | undefined>>(() => new Map());
   const lqSearch = browse.bank.manifest?.lq?.search;
   const partLetters = useMemo(() => partLettersByTag(lqSearch ?? []), [lqSearch]);
   // Topic names and sources are paper words: the document's language, not the interface's.
@@ -142,7 +145,7 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
         <div className="shrink-0 space-y-2 border-b border-line px-4 pb-3 pt-2.5">
           <p className="text-[11.5px] text-ink-subtle">{m.tabHint}</p>
           <ViewSwitch value={browse.view} onChange={browse.setView} arrange className="" />
-          {browse.lqListed && !byYear && <KindSwitch value={browse.kind} onChange={browse.setKind} className="" />}
+          {browse.lqListed && <KindSwitch value={browse.kind} onChange={browse.setKind} className="" />}
           {byYear ? (
             <label className="block">
               <span className="sr-only">{m.yearsNav}</span>
@@ -197,7 +200,8 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
             <SearchGlyph />
           </label>
           <ExamChips filters={filters} onChange={setFilters} />
-          {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
+          {lq && !byYear && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
+          {browse.wholeOnly && <p className="text-[11.5px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
           {byYear && !browse.indexed && <p className="text-[11.5px] text-ink-subtle">{m.yearsNeedAll(((browse.bank.manifest?.topics.reduce((n, t) => n + (t.bytes ?? 0), 0) ?? 0) / 1_000_000).toFixed(0))}</p>}
           <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-muted" title={m.showSourcesTitle} data-pastpaper-show-sources>
             <input
@@ -244,11 +248,19 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
                     {packName(sourceLabel((item ?? entry.row)!.source, false), language)}
                   </h3>
                 ) : null;
-              if (!item) return [heading, <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicTitle(entry.topicId)} language={language} />];
+              if (!item) return [heading, <PastPaperIndexCard key={entry.key} entry={entry} topicName={browse.wholeOnly ? undefined : topicTitle(entry.topicId)} language={language} />];
               const doc = browse.docOf.get(item.topicId);
               if (!doc) return heading;
-              const inPaper = held(item.question);
-              const some = inPaper ? undefined : leavesHeld(item.question, worksheet.questions);
+              // A whole question (By year → LQ): Insert takes the parts ticked, every one at first.
+              const parts = browse.wholeOnly ? wholeParts(item) : [];
+              const taken = tabParts.get(entry.key);
+              const taking = taken?.length === 0 ? undefined : takeParts(item, taken);
+              const inPaper = held((taking ?? item).question);
+              const some = inPaper
+                ? undefined
+                : parts.length > 1
+                  ? { held: parts.filter((part) => held(takeParts(item, [part.letter]).question)).length, of: parts.length }
+                  : leavesHeld(item.question, worksheet.questions);
               const letter = answerLetter(item);
               const source = packName(item.provenance, language);
               const facts = schemeFacts(item);
@@ -273,15 +285,23 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
                     ) : (
                       <button
                         type="button"
-                        disabled={readOnly}
+                        disabled={readOnly || !taking}
                         title={m.insertTitle}
-                        onClick={() => insertIntoOpen([item], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
+                        onClick={() => taking && insertIntoOpen([taking], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
                         className="shrink-0 cursor-pointer rounded-md bg-cta px-2.5 py-0.5 text-[11.5px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
                       >
                         {m.insert}
                       </button>
                     )}
                     {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(entry.key)} />}
+                    {parts.length > 1 && (
+                      <PartChips
+                        parts={parts}
+                        taken={taken}
+                        onToggle={(letter) => setTabParts((now) => new Map(now).set(entry.key, togglePart(parts.map((p) => p.letter), taken, letter)))}
+                        className="w-full"
+                      />
+                    )}
                     {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full" />}
                   </div>
                   {item.stimulus && <p className="mb-1 px-1 text-[11px] text-ink-subtle">{m.shared}</p>}

@@ -25,7 +25,8 @@ export function PastPaperIndexCard({
   language,
 }: {
   entry: BrowseEntry;
-  topicName: string;
+  /** Absent for a whole question (By year → LQ): its parts sit in several topics. */
+  topicName?: string;
   language: LanguageMode;
 }) {
   const m = useMessages(PAST_PAPER_MESSAGES);
@@ -64,7 +65,9 @@ export function PastPaperIndexCard({
       <div className="mb-2 flex items-center gap-2.5 px-1">
         <input type="checkbox" disabled aria-label={m.pickTitle(label)} className="h-4 w-4" />
         <span className="truncate text-[12.5px] font-medium text-ink">{label}</span>
-        <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName)}</span>
+        <span className="truncate text-[11.5px] text-ink-subtle">
+          {topicName !== undefined ? m.inTopic(topicName) : row.sources ? m.drqSources(row.sources[0], row.sources[row.sources.length - 1]) : m.drq}
+        </span>
         <span className="flex-1" />
         {row.pictures > 0 && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.pictures(row.pictures)}</span>}
         {row.marks !== undefined && <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle">{m.marks(row.marks)}</span>}
