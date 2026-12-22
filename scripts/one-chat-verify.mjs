@@ -28,11 +28,16 @@ import { startBank } from './ref-scope-fixture.mjs';
  * Easier above the box, no references or ⚙. Another question selected on the page is a dashed
  * chip, and its tap makes it the target while the first one's turns stay above without buttons.
  * ✕ stays in the tab, the chip
- * back to ＋ New, the question's turns still in the timeline.
+ * gone (the paper chat's own composer again), the question's turns still in the timeline.
  *
  * Step 4, several questions (✦ Rewrite selected questions' dialog gone): ⌘A and the toolbar's ✦ AI →
  * Rewrite selected questions… open this chat with the questions as chips (inside the sidebar); Reword sends one call per question and shows one card each with Accept all
- * under them; Accept all rewrites them; ✕ goes back to ＋ New, the run kept without buttons.
+ * under them; Accept all rewrites them; ✕ goes back to the paper chat, the run kept without buttons.
+ *
+ * Since k-0876 (the all-in-one chat): nothing attached is the paper chat's own composer
+ * (`data-paper-composer`), with no "＋ New · after Qn" chip; ⚙ New questions is Auto · MC · LQ; and
+ * every typed message is read first (`panel/planFlow.ts`), so words the rules are not sure of wait on
+ * a plan card. The stand-in answers that read, and the script presses Go as a teacher would (`goIfPlan`).
  *
  * Step 5 (the ✦ AI menu's one Write row): steps 1-9 run on the main paper; step 10 (was
  * question-chat-verify.mjs: Draft / Modify this question, Reword, Change the focus, Harder, ✕, a
@@ -496,7 +501,7 @@ async function open(device, fx = MAIN) {
     },
     [APP_VERSION, index, docs.map((d) => [`econ-worksheet:${d.id}`, JSON.stringify(d)]), zh ? 'zh-HK' : 'en', TOKEN, fx.bank],
   );
-  const relay = { generates: [], raws: [], other: [], leaks: [] };
+  const relay = { generates: [], raws: [], reads: [], other: [], leaks: [] };
   await context.route((url) => url.hostname === BANK_HOST, (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/pastpaper-bank\//, '');
     const file = normalize(join(PACK_DIR, path));
@@ -509,15 +514,22 @@ async function open(device, fx = MAIN) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     if (req.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill(json({ error: 'unauthorized' }, 401));
     if (path === '/ai/credits') return route.fulfill(json(CREDITS));
+    // k-0876 step 3: an unsure message asks Jev first (`plan/readJev.ts`). This stand-in has no Jev (an older Mentor's 404), so the main read runs.
+    if (path === '/ai/decide' && (req.postData() ?? '').includes('studio.read')) return route.fulfill(json({ error: 'not_found' }, 404));
     if (path === '/ai/generate') {
       const raw = req.postData() ?? '{}';
       let body = {};
       try {
         body = JSON.parse(raw);
       } catch {}
-      relay.generates.push({ feature: body.feature, raw });
-      relay.raws.push(raw);
-      const reply = fx.reply(body, raw);
+      // k-0876 step 3: the intent-only read (`plan/readMain.ts`) before a write, counted apart from the writes.
+      const reading = raw.includes('Task: chat-intent-read.');
+      if (reading) relay.reads.push(raw);
+      else {
+        relay.generates.push({ feature: body.feature, raw });
+        relay.raws.push(raw);
+      }
+      const reply = reading ? intentOf(raw) : fx.reply(body, raw);
       const response = { candidates: [{ content: { role: 'model', parts: [{ text: reply }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 6200, candidatesTokenCount: 900 } };
       const receipt = { requestId: `req_${relay.generates.length}`, model: 'gemini-4-hydrogen', charged: 12, balance: 8775, estimated: false };
       if (body.stream) return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify(response)}\n\nevent: mentor\ndata: ${JSON.stringify(receipt)}\n\n` });
@@ -572,6 +584,39 @@ async function runCommand(page, text, id) {
 async function press(locator) {
   await locator.scrollIntoViewIfNeeded();
   await locator.click();
+}
+
+/**
+ * The stand-in's read of a typed message (k-0876 step 3), in `plan/readMain.ts`'s shape: one attached
+ * question is changed, several are rewritten, nothing attached writes a new question.
+ */
+function intentOf(raw) {
+  let payload = {};
+  try {
+    const outer = JSON.parse(raw);
+    const user = ((outer.request ?? outer).contents ?? []).at(-1)?.parts?.map((p) => p.text ?? '').join('') ?? '';
+    payload = JSON.parse(user.slice(user.indexOf('{')));
+  } catch {}
+  const text = String(payload.request ?? '');
+  const attached = payload.attached ?? [];
+  const how = /instead|改考/.test(text) ? 'focus' : 'change';
+  const read = (kind, extra) => JSON.stringify({ kind, targets: [], like: 0, count: 0, qkind: 'auto', how: 'change', parts: [], others: [], ...extra });
+  if (attached.length) return read(attached.length === 1 ? 'change' : 'rewrite', { targets: attached, how });
+  return read('new', { count: 1, qkind: /long question|LQ|長題目|租金上限|rent ceiling/i.test(text) ? 'lq' : 'mc' });
+}
+
+/** After Send: when the read was unsure, its plan card waits for Go; press it. A sure read has already run. */
+async function goIfPlan(page) {
+  const waiting = page.locator('aside [data-plan-card][data-plan-state="waiting"]').last();
+  await page.locator('aside [data-plan-card][data-plan-state="reading"], aside [data-plan-card][data-plan-state="waiting"]').last().waitFor({ timeout: 2500 }).catch(() => {});
+  await page.locator('aside [data-plan-card][data-plan-state="reading"]').waitFor({ state: 'detached', timeout: 20_000 }).catch(() => {});
+  if (await waiting.isVisible().catch(() => false)) await press(waiting.locator('[data-plan-go]'));
+}
+
+/** Nothing attached: the paper chat's own composer, and no target chip (the "＋ New · after Qn" chip went in k-0876 step 3). */
+async function paperChatOn(page) {
+  const count = (selector) => page.locator(`aside ${selector}`).count();
+  return (await count('[data-paper-composer]')) === 1 && (await count('[data-chat-target]')) === 0 && (await count('[data-question-target], aside [data-rewrite-target]')) === 0;
 }
 
 // --- what the ported steps share -----------------------------------------------------------------
@@ -929,6 +974,7 @@ async function step11({ page, relay, device, L, w, shot }) {
   // 5. Send (Change the focus): one card per question, each original above its rewrite; the warnings; nothing written yet.
   const before = await stored();
   await press(chat.locator('[data-chat-send]'));
+  await goIfPlan(page);
   const review = chat.locator('[data-rewrite-thread][data-rewrite-current]');
   await review.locator('[data-rewrite-entry="lq"]').waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);
@@ -963,7 +1009,7 @@ async function step11({ page, relay, device, L, w, shot }) {
   await closeToastsNow(page);
   await press(chat.locator('[data-rewrite-close]'));
   await page.waitForTimeout(500);
-  check(`${L} 11.6 ✕ stays in the ✦ Write tab, the chip back to ＋ New`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await page.locator('aside [data-rewrite-target]').count()) === 0 && (await page.locator('aside [data-chat-target]').count()) === 1);
+  check(`${L} 11.6 ✕ stays in the ✦ Write tab, the paper chat back, nothing attached`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await paperChatOn(page)));
   check(`${L} 11.6 the run stays in the timeline, its buttons gone`, (await page.locator('aside [data-rewrite-thread]').count()) === 1 && (await page.locator('aside [data-rewrite-thread] [data-rewrite-accept], aside [data-rewrite-accept-all]').count()) === 0);
   await shot('11-6-closed');
 
@@ -984,7 +1030,7 @@ async function step11({ page, relay, device, L, w, shot }) {
     await shot('11-7-toolbar-menu');
     await press(writeRow);
     await page.waitForTimeout(800);
-    check(`${L} 11.7 it opens ＋ New in the ✦ Write tab: no question or rewrite target`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await page.locator('aside [data-question-target], aside [data-rewrite-target]').count()) === 0 && /New|新題目/.test(await page.locator('aside [data-chat-target]').innerText().catch(() => '')));
+    check(`${L} 11.7 it opens the paper chat in the ✦ Write tab: no question or rewrite target`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1 && (await paperChatOn(page)));
   } else {
     check(`${L} 11.7 the toolbar's ✦ AI button is on screen`, false, 'not visible at this width');
   }
@@ -1003,7 +1049,6 @@ async function step12({ page, relay, device, L, w, shot }) {
     if (await x.isVisible().catch(() => false)) await press(x);
     await page.waitForTimeout(400);
   };
-  const newTarget = async () => (await page.locator('aside [data-question-target], aside [data-rewrite-target]').count()) === 0 && /New|新題目/.test(await page.locator('aside [data-chat-target]').first().innerText().catch(() => ''));
 
   // a. The ✦ AI menu: the whole paper has one Write row, write.chat, runnable; none of the old rows anywhere.
   await press(page.locator('[data-ai-door]:visible').first());
@@ -1014,7 +1059,7 @@ async function step12({ page, relay, device, L, w, shot }) {
   await shot('12-a-menu-paper');
   await press(writeRow);
   await page.waitForTimeout(800);
-  check(`${L} 12.a the whole paper: it opens ＋ New in the ✦ Write tab`, (await writeTabOn()) && (await newTarget()));
+  check(`${L} 12.a the whole paper: it opens the paper chat in the ✦ Write tab`, (await writeTabOn()) && (await paperChatOn(page)));
   // a question's chip: write.chat highlighted; an empty one opens Draft, one with words Modify.
   await kit.pick('eq');
   await press(kit.chipFor('eq'));
@@ -1036,7 +1081,7 @@ async function step12({ page, relay, device, L, w, shot }) {
   const asked = relay.generates.length;
   await kit.clearSelection();
   check(`${L} 12.b ⌘K finds ${w.writeCmd}`, await runCommand(page, w.writeCmd, 'more:writeChat'));
-  check(`${L} 12.b … and it opens ＋ New in the ✦ Write tab`, (await writeTabOn()) && (await newTarget()));
+  check(`${L} 12.b … and it opens the paper chat in the ✦ Write tab`, (await writeTabOn()) && (await paperChatOn(page)));
   await kit.pick('eq');
   check(`${L} 12.b ⌘K finds ${w.draftCmd}`, await runCommand(page, w.draftCmd, 'more:draft'));
   check(`${L} 12.b … the Draft chip on the question`, (await page.locator('aside [data-question-target="eq"][data-target-mode="draft"]').count()) === 1);
@@ -1290,12 +1335,12 @@ async function steps(name, device, expose) {
     check(`${L} 5c the long question's part stays in the timeline above, its buttons gone`, (await mcPane.locator('[data-question-segment="eq"]').count()) === 1 && (await mcPane.locator('[data-question-segment="eq"] [data-chat-accept], [data-question-segment="eq"] [data-chat-discard]').count()) === 0);
   }
 
-  // 6. ✕ gives the chip back to ＋ New in the same chat; the paper's chat offers This paper too.
+  // 6. ✕ takes the question away in the same chat; the paper's chat offers This paper too.
   await closeToastsNow(page);
   await press(page.locator('aside [data-draft-close]'));
   await page.waitForTimeout(400);
   check(`${L} 6 ✕ stays in the ✦ Write tab`, (await page.locator('[data-sidebar-tab="write"][aria-selected="true"]').count()) === 1);
-  check(`${L} 6 the chip is ＋ New again, the question's turns still in the timeline`, (await page.locator('aside [data-question-target]').count()) === 0 && /New|新題目/.test(await page.locator('aside [data-chat-target]').innerText().catch(() => '')) && (await page.locator('aside [data-question-segment="eq"]').count()) === 1);
+  check(`${L} 6 the paper chat again (nothing attached), the question's turns still in the timeline`, (await paperChatOn(page)) && (await page.locator('aside [data-question-segment="eq"]').count()) === 1);
   await shot('6-back-to-new');
   const writeTab = page.locator('[data-sidebar-tab="write"]').first();
   if ((await writeTab.getAttribute('aria-selected')) !== 'true') await press(writeTab);
@@ -1319,11 +1364,12 @@ async function steps(name, device, expose) {
     await page.waitForTimeout(300);
   };
   await closeToasts();
-  check(`${L} 7 the composer's first chip says what it works on`, (await composer.locator('[data-chat-target]').count()) === 1, await composer.locator('[data-chat-target]').innerText().catch(() => ''));
+  check(`${L} 7 nothing attached, and the credits row has the plan line`, (await paperChatOn(page)) && (await composer.locator('[data-plan-line]').count()) === 1, await composer.innerText().catch(() => ''));
   await press(composer.locator('[data-chat-settings]'));
   const pop = page.locator('[data-chat-settings-pop]');
   await pop.waitFor();
-  check(`${L} 7 ⚙ offers MC | LQ`, (await pop.locator('[data-chat-kind-option]').count()) === 2);
+  const kinds = await pop.locator('[data-chat-kind-option]').evaluateAll((els) => els.map((el) => el.getAttribute('data-chat-kind-option')).join());
+  check(`${L} 7 ⚙ offers Auto · MC · LQ`, kinds === 'auto,mc,lq', kinds);
   await press(pop.locator('[data-chat-kind-option="lq"]'));
   await pop.locator('[data-chat-marks]').waitFor();
   check(`${L} 7 LQ: marks instead of how many and level`, (await pop.locator('[data-chat-marks-option]').count()) === 8);
@@ -1340,6 +1386,7 @@ async function steps(name, device, expose) {
   const questionsBefore = ((await storedDoc(page)).questions ?? []).length;
   await composer.locator('[data-chat-input]').fill(device.lang === 'zh' ? '一條關於比較優勢的長題目，要有表格' : 'A long question on comparative advantage with a table');
   await press(composer.locator('[data-chat-send]'));
+  await goIfPlan(page);
   const lqCard = panel.locator('[data-long-draft]').first();
   await lqCard.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(800);
@@ -1421,6 +1468,7 @@ async function steps(name, device, expose) {
     const cards8 = await page.locator('aside [data-long-draft]').count();
     await composer8.locator('[data-chat-input]').fill(device.lang === 'zh' ? '租金上限' : 'Rent ceiling');
     await press(composer8.locator('[data-chat-send]'));
+    await goIfPlan(page);
     await page.waitForFunction((n) => document.querySelectorAll('aside [data-long-draft]').length > n, cards8, { timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(800);
     const write8 = relay.generates.slice(before8).find((g) => g.feature === 'studio.write');
@@ -1519,7 +1567,7 @@ async function steps(name, device, expose) {
     await closeToastsNow(page);
     await press(rw.locator('[data-rewrite-close]'));
     await page.waitForTimeout(500);
-    check(`${L} 9 ✕: back to ＋ New, the run kept in the timeline without buttons`, (await page.locator('aside [data-rewrite-target]').count()) === 0 && (await page.locator('aside [data-rewrite-thread]').count()) === 1 && (await page.locator('aside [data-rewrite-accept-all]').count()) === 0);
+    check(`${L} 9 ✕: back to the paper chat, the run kept in the timeline without buttons`, (await page.locator('aside [data-rewrite-target]').count()) === 0 && (await page.locator('aside [data-rewrite-thread]').count()) === 1 && (await page.locator('aside [data-rewrite-accept-all]').count()) === 0);
     await shot('9-rewrite-closed');
   }
 

@@ -1757,6 +1757,11 @@ the reference's page 10, measures the dotted pitch (`lq-pitch.py`), and asserts 
 browser's resolved fill count equals the stored count (= the preview and the paper
 agreeing about the last sheet). Copyright guards mirror the cover's.
 
+- **A pitch failure is checked against the renderer first** (k-1001). LibreOffice 7.4.7 (Zo)
+  ignores an exact line height on a line holding only a tab, so it prints our answer lines
+  about 13pt apart whatever the file says; a bare control file with none of our styles does
+  the same. Only when that control fails too does the harness measure a copy of the export
+  with one letter on each answer line; the expected 49px never moves.
 - **The fixture names seeded elements by their text, never by position.** It once
   destructured the first four flow entries as `[secA, secB, secC, note]`; when `lqMock`
   gained its closing lines every position shifted by one, three landmarks fell out of

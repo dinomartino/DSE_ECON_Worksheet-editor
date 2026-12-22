@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import JSZip from 'jszip';
 import { chromium } from 'playwright-core';
 import { convertToPdf, DEFAULT_LO_PROFILE, ensureLoProfile } from './soffice.mjs';
 
@@ -22,7 +23,9 @@ const APP_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.me
  *   - the .docx renders EXPECTED_PAGES sheets (a booklet is a length claim);
  *   - the preview shows the same number of sheets, cover included;
  *   - Chrome's print PDF has the same number of pages;
- *   - the rendered dotted pitch on the pure answer page is the reference's 46px@150dpi.
+ *   - the rendered dotted pitch on the pure answer page is EXPECTED_PITCH_PX at 150dpi. Some
+ *     LibreOffice builds (7.4.7 on Zo) ignore an exact line height on a line holding only a tab,
+ *     which is what an answer line is; see `rendererSquashesTabLines`.
  *
  * The interior page, not page 1: the cover harness's legs only ever rasterised page 1,
  * which is exactly the blind spot the blank-sheet bug hid in.
@@ -131,8 +134,54 @@ run('pdftoppm', ['-r', '90', '-png', '-f', String(PURE_PAGE), '-l', String(PURE_
 collectPage(`${OUT}/lq-docx`, `${OUT}/lq-docx.png`);
 
 // Pitch, measured off a 150dpi raster of the pure answer page — render, not reasoning.
-run('pdftoppm', ['-r', '150', '-gray', '-png', '-f', String(PURE_PAGE), '-l', String(PURE_PAGE), `${OUT}/lq.pdf`, `${OUT}/lq-pitch`], 'pdftoppm pitch');
-const pitchOut = run('python3', ['scripts/lq-pitch.py', `${OUT}/lq-pitch-${PURE_PAGE}.png`, String(EXPECTED_PITCH_PX)], 'pitch check', true);
+/** Rasters page `page` of `${name}.pdf` and measures its line pitch; undefined when Python can't run. */
+const measurePitch = (name, page, expected) => {
+  run('pdftoppm', ['-r', '150', '-gray', '-png', '-singlefile', '-f', String(page), '-l', String(page), `${OUT}/${name}.pdf`, `${OUT}/${name}-pitch`], `pdftoppm ${name} pitch`);
+  return run('python3', ['scripts/lq-pitch.py', `${OUT}/${name}-pitch.png`, String(expected)], `${name} pitch check`, true);
+};
+
+/**
+ * Is a wrong pitch the renderer's fault? A bare .docx, none of our styles or code: 15 lines of one
+ * underlined tab, each exactly 24pt, so 50px apart. LibreOffice 7.4.7 prints them at the font's own
+ * height whatever the file says (k-1001: 24pt and 36pt lines both come out 28px apart).
+ */
+const rendererSquashesTabLines = async () => {
+  const line = '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="8000"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:tab/></w:r></w:p>';
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/document.xml', `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${line.repeat(15)}</w:body></w:document>`);
+  writeFileSync(`${OUT}/lq-control.docx`, await zip.generateAsync({ type: 'nodebuffer' }));
+  convertToPdf(`${OUT}/lq-control.docx`, OUT, LO_PROFILE);
+  return measurePitch('lq-control', 1, 50)?.includes('PITCH FAIL') ?? false;
+};
+
+/**
+ * The export with one letter before each answer line's tab, so the line is not tab-only and such a
+ * renderer applies the height the file states. Style, spacing, tab and underline stay the export's
+ * own, so a changed pitch still measures wrong.
+ */
+const writeLetteredCopy = async () => {
+  const zip = await JSZip.loadAsync(readFileSync(`${OUT}/lq.docx`));
+  const xml = await zip.file('word/document.xml').async('string');
+  let lines = 0;
+  const lettered = xml.replace(/<w:p>(?:(?!<\/w:p>).)*?<w:pStyle w:val="LqAnswerLine"\/>(?:(?!<\/w:p>).)*?<\/w:p>/gs, (p) => {
+    lines += 1;
+    return p.replace('<w:tab/></w:r>', '<w:t>x</w:t><w:tab/></w:r>');
+  });
+  if (lines === 0) failures.push('no answer line found in the export to measure');
+  zip.file('word/document.xml', lettered);
+  writeFileSync(`${OUT}/lq-lettered.docx`, await zip.generateAsync({ type: 'nodebuffer' }));
+  convertToPdf(`${OUT}/lq-lettered.docx`, OUT, LO_PROFILE);
+};
+
+let pitchOut = measurePitch('lq', PURE_PAGE, EXPECTED_PITCH_PX);
+if (pitchOut?.includes('PITCH FAIL') && (await rendererSquashesTabLines())) {
+  console.log('this LibreOffice ignores the height of tab-only lines (a bare control file fails too):');
+  console.log('  measuring a copy with one letter on each answer line; the docx picture below is squashed');
+  await writeLetteredCopy();
+  pitchOut = measurePitch('lq-lettered', PURE_PAGE, EXPECTED_PITCH_PX);
+}
 if (pitchOut !== undefined) {
   process.stdout.write(pitchOut);
   if (pitchOut.includes('PITCH FAIL')) failures.push('dotted pitch off the reference');

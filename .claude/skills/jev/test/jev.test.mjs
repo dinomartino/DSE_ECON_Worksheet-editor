@@ -56,10 +56,12 @@ test('500, malformed body and a hanging server all return null', async () => {
 });
 
 test('askBatched splits, merges and survives a failed batch', async () => {
-  await use((body, n) => (n === 2 ? { status: 500 } : { noul: () => 0.6 }));
+  // The batches are sent together and arrive in any order: fail one by what it asks, not by when it lands.
+  await use((body) => ('c2' in body.questions ? { status: 500 } : { noul: () => 0.6 }));
   const qs = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`c${i}`, { type: 'noul', instructions: 'x' }]));
   const res = await askBatched('s', qs, { size: 2 });
   assert.equal(res.requests, 3);
   assert.equal(res.failed, 1);
-  assert.equal(Object.keys(res.answers).length, 3);
+  assert.deepEqual(Object.keys(res.answers).sort(), ['c0', 'c1', 'c4']);
+  assert.deepEqual(api.requests.map((r) => Object.keys(r.body.questions).join()).sort(), ['c0,c1', 'c2,c3', 'c4']);
 });

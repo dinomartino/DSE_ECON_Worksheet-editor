@@ -339,7 +339,10 @@ async function run(name, grounding, flip = false, seed = null) {
   }
 
   // Settings → AI: the account card names the notes when Mentor offers them, but has no switch (u-swv3).
+  // Since k-0876 step 2 (a3281c03) Draft an LQ leaves the caret in the message box, and Ctrl+, is not
+  // heard while typing (`settings/shortcut.ts`, as in every text box): leave the box first.
   await page.keyboard.press('Escape').catch(() => {});
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   await page.keyboard.press('Control+Comma');
   const account = page.locator('[data-mentor-account]');
   await account.waitFor().catch(() => {});
