@@ -822,17 +822,17 @@ function removeHandle(diagram: Diagram, handle: DiagramHandle): Diagram {
 
     // --- Anchored text deletes the *text*, never its anchor. Removing a whole supply
     // curve because its "S" was selected would be a destructive surprise; clearing the
-    // name is what "delete this label" can only mean.
+    // name is what "delete this label" can only mean. The free offset goes with the text:
+    // a later re-label should start from the tidy default place rather than inheriting a
+    // position nothing can be seen at.
     case 'curveLabel':
       return {
         ...diagram,
-        curves: mapById(diagram.curves, handle.curveId, (c) => omit(c, 'label')),
+        curves: mapById(diagram.curves, handle.curveId, (c) => omit(c, 'label', 'labelOffset')),
       };
     case 'pointLabel':
       return {
         ...diagram,
-        // The free offset goes with the text: a later re-label should start from the
-        // tidy compass default rather than inheriting a position nothing can be seen at.
         points: mapById(diagram.points, handle.pointId, (p) => omit(p, 'label', 'labelOffset')),
       };
     case 'arrowLabel':
