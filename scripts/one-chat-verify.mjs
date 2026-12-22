@@ -1793,7 +1793,6 @@ async function step14({ page, device, L, shot }) {
  */
 async function step15({ page, relay, device, L, shot }) {
   const zh = device.lang === 'zh';
-  const kit = makeKit(page);
   const panel = page.locator('aside [data-write-panel]');
   const composer = panel.locator('[data-chat-composer]');
   const box = composer.locator('[data-chat-input]');
@@ -1882,7 +1881,6 @@ async function step15({ page, relay, device, L, shot }) {
 // --- step 16 (k-0876 step 4): Answer, New explanation and Improve wording from words, ⚙ Auto, the card's MC | LQ, what each reply cost ---
 async function step16({ page, relay, device, L, w, shot }) {
   const zh = device.lang === 'zh';
-  const kit = makeKit(page);
   const panel = page.locator('aside [data-write-panel]');
   const composer = panel.locator('[data-chat-composer]');
   const box = composer.locator('[data-chat-input]');
