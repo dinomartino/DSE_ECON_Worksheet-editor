@@ -110,7 +110,7 @@ Deeper: [contracts](reference/contracts.md) (every interface) · [craft](referen
 - [ ] Seams you touched: frames either side of each cut (`bin/seam.py`), and
       `tools/motion-check.mjs` on a short `--final` range (0 stalls/jumps outside cuts).
 - [ ] Cues moved or events changed → `npm run film:score`; the score report passes.
-- [ ] `npm test` green, `npm run lint` no new problems (baseline 44).
+- [ ] `npm test` green, `npm run lint` no new problems (known ones: `.claude/skills/jev/lint-baseline.json`).
 - [ ] A final full render (background) before delivery; watch it once end to end.
 
 ## Helpers (`.claude/skills/econ-film/bin/`)

@@ -6,8 +6,9 @@ All commands from the repo root. `bin/` is `.claude/skills/econ-film/bin/`. Use
 ## R0. Start a session
 
 ```sh
-git switch -c feature/film-<topic> feature/film   # or the branch the film work is on
-# in a worktree: ln -s "<main checkout>/node_modules" node_modules
+# Never switch branches in the main checkout (AGENTS.md): work in your own worktree.
+git fetch && git worktree add -b feature/film-<topic> .claude/worktrees/film-<topic> origin/develop   # or origin/<the branch the film work is on>
+cd .claude/worktrees/film-<topic> && ln -s ../../../node_modules node_modules
 npm --prefix scripts/film ci
 npm run film:doctor                               # know the state before you touch anything
 bin/regress.sh <scratch>/base 0 47                # 1 fps baseline, if you will claim "unchanged"

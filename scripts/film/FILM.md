@@ -410,7 +410,7 @@ re-run it.
   from the app (a data attribute, a hook), do not add it — find another way, and report.
 - Keep comments and docs lean (state the rule in 1–4 lines, no narration).
 - `npm test`, `npm run typecheck` must stay green (the film adds no tests to `src/`).
-  `npm run lint` must not gain problems (baseline 44).
+  `npm run lint` must not gain problems (known ones: `.claude/skills/jev/lint-baseline.json`).
 - Root `node_modules` is not in a worktree: symlink it from the main checkout
   (`/Users/tino/Documents/Econ worksheet gen/node_modules`). The film's own deps install
   with `npm --prefix scripts/film ci`.

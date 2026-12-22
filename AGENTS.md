@@ -118,9 +118,9 @@ pages, not the editor.) Existing phone/iPad code in the app stays until the user
 
 - `npm test` — the fast lane (shared module cache, sampled tables; about a minute).
   `npm run test:full` — the full lane: every file isolated, every table whole, 120 sync
-  seeds; CI, nightly and the release gate run it. `npm run typecheck`, `npm run lint` (40 pre-existing
-  problems: 3 errors in `Preview.tsx` and `InlineEditable.tsx`, 37 warnings spread
-  across other files; `lint-baseline.json` in the `jev` skill lists them).
+  seeds; CI, nightly and the release gate run it. `npm run typecheck`, `npm run lint` (your
+  change adds no problems; the known ones are in `.claude/skills/jev/lint-baseline.json`, which
+  can lag `develop`: a problem in code you didn't touch isn't yours).
 - `node .claude/skills/jev/bin/verify-plan.mjs` lists which of the checks below a diff
   needs. Tests and typecheck always run; when unsure it says required.
 - `src/test/codemap.test.ts` guards the docs: every path and `path:symbol` cited in

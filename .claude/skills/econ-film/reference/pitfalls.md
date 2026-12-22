@@ -85,9 +85,9 @@ Each of these cost real time once.
 
 ## Repo
 
-- `.gitignore` ignores `.claude/*` except `.claude/skills/econ-film/`: this skill is
-  versioned; worktrees, local settings and other installed skills are not.
+- `.gitignore` ignores `.claude/*` except `settings.json` and the skills `econ-film` and `jev`:
+  those are versioned; worktrees, local settings and other installed skills are not.
 - `src/` is never changed for the film. `npm test`, `npm run typecheck` stay green;
-  `npm run lint` keeps its baseline (44).
+  `npm run lint` gains no problems (known ones: `.claude/skills/jev/lint-baseline.json`).
 - Paths cited in `docs/` are checked by `src/test/codemap.test.ts`; when you move a film
   file, fix `docs/CODEMAP.md` and `docs/RECIPES.md` in the same change.

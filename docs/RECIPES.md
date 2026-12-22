@@ -409,7 +409,7 @@ script that drives the sidebar at a narrow width opens it as a teacher does: the
 
 After any UI work, open an exported `.docx` in Word: it is the load-bearing output.
 
-Guard: `npm test`, `npm run typecheck`, `npm run lint` (41 pre-existing problems).
+Guard: `npm test`, `npm run typecheck`, `npm run lint` (your change adds no problems; `AGENTS.md` § Verifying work).
 
 ## Add or grow a test file
 

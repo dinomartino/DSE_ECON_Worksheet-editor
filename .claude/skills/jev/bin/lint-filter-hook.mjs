@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse hook on Bash: a bare `npm run lint` is piped through lint-delta.mjs, so the
-// 43 known problems print as one line. `npm run lint` exits 1 on the baseline's errors, and a
+// known problems (lint-baseline.json) print as one line. `npm run lint` exits 1 on the baseline's errors, and a
 // failed Bash call reaches only PostToolUseFailure, which cannot replace output; hence a
 // rewrite before the run instead of a filter after it. Anything else passes untouched.
 import { fileURLToPath } from 'node:url';
