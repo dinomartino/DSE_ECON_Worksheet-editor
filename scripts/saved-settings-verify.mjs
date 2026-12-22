@@ -72,14 +72,14 @@ const bare = (value) =>
 
 const WORDS = {
   en: {
-    export: /Export…/, doExport: /^Export \.docx/, language: 'Language', only: 'English only', offerSave: 'Save settings', dontAsk: 'Don’t ask again',
+    export: /Export…/, doExport: /^Export \.docx/, printPdf: /^Print/, language: 'Language', only: 'English only', offerSave: 'Save settings', dontAsk: 'Don’t ask again',
     close: 'Dismiss notification', suggested: 'S5 quiz', name: 'Name', newWorksheet: /New worksheet/, create: /Create worksheet/, header: 'Header', title: 'Title',
     standard: /^Standard/, setup: /^Setup/, tabSaved: /^Saved settings/, tabDocument: /^Worksheet/, use: 'Use on this worksheet', apply: 'Apply', update: 'Update', undo: 'Undo',
     remove: /^Delete “/, makeDefault: 'Start new worksheets with this', offerSwitch: /offer to save new settings/, spacing: 'Line spacing', double: 'Double',
     newTitle: 'Supply quiz', newHeader: 'Quiz 4: Supply', other: /Other words/,
   },
   'zh-HK': {
-    export: /匯出…/, doExport: /^匯出 \.docx/, language: '語言', only: '只顯示中文', offerSave: '儲存設定', dontAsk: '不再詢問',
+    export: /匯出…/, doExport: /^匯出 \.docx/, printPdf: /列印/, language: '語言', only: '只顯示中文', offerSave: '儲存設定', dontAsk: '不再詢問',
     close: '關閉通知', suggested: 'S5 quiz', name: '名稱', newWorksheet: /新增工作紙/, create: /建立工作紙/, header: '頁首', title: '標題',
     standard: /^標準/, setup: /^頁面設定/, tabSaved: /^已存設定/, tabDocument: /^工作紙/, use: '套用到這份工作紙', apply: '套用', update: '更新', undo: '復原',
     remove: /^刪除「/, makeDefault: '新增工作紙時預先選用', offerSwitch: /詢問是否儲存新的設定/, spacing: '行距', double: '雙倍',
@@ -292,8 +292,19 @@ async function run(ui) {
   await pickSpacing(setup, w.double);
   await page.keyboard.press('Escape');
   await setup.waitFor({ state: 'detached' });
-  await exportDocx('4-other');
-  await notice.waitFor({ timeout: 10_000 });
+  // As a PDF this time: the browser's own print, answered at once.
+  await page.evaluate(() => {
+    window.printed = 0;
+    window.print = () => {
+      window.printed += 1;
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.getByRole('button', { name: w.export }).first().click();
+  await page.getByRole('dialog').getByText('PDF', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: w.printPdf }).click();
+  await notice.waitFor({ timeout: 30_000 });
+  check('a PDF export offers it too, once printed', (await page.evaluate(() => window.printed)) === 1);
   await notice.getByRole('button', { name: w.dontAsk }).click();
   check('Don’t ask again turns the offer off', (await section()).offer === false);
   setup = await openSetup(w.tabSaved);
