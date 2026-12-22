@@ -321,6 +321,19 @@ describe('dragging anchored text', () => {
     expect(d.points[0].labelOffset).toBeUndefined();
   });
 
+  it('drops a curve label and its offset together, so a new label starts at the curve end', () => {
+    const handle: DiagramHandle = { kind: 'curveLabel', curveId: 'd' };
+    const curveOf = (d: Diagram) => d.curves.find((c) => c.id === 'd')!;
+    const name = { en: [{ text: 'D' }], zh: [] };
+    const dragged = applyDrag(setHandleText(labelled(), handle, name), handle, { x: 0, y: 0 }, { x: 0.2, y: 0.1 });
+    const deleted = deleteHandle(dragged, handle);
+    expect(curveOf(deleted)).not.toHaveProperty('label');
+    expect(curveOf(deleted)).not.toHaveProperty('labelOffset');
+    expect(curveOf(setHandleText(deleted, handle, name))).not.toHaveProperty('labelOffset');
+    // What undo goes back to still holds the label where it was dragged.
+    expect(curveOf(dragged)).toMatchObject({ label: name, labelOffset: { x: 0.2, y: 0.1 } });
+  });
+
   it('copies the whole anchor when only its label is selected', () => {
     const clip = copyHandles(labelled(), [{ kind: 'curveLabel', curveId: 'd' }]);
     expect(clip.curves.map((c) => c.id)).toEqual(['d']);

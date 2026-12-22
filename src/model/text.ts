@@ -1,3 +1,4 @@
+import { omit } from './omit';
 import type {
   BiText,
   ContentBlock,
@@ -246,8 +247,7 @@ export function toRunPatch(patch: {
 
 /** The attributes of a run, without its text. */
 function runAttrs(run: InlineRun): RunFormat {
-  const { text: _text, ...attrs } = run;
-  return attrs;
+  return omit(run, 'text');
 }
 
 /** Total character length of a rich text. Offsets everywhere below are into this. */

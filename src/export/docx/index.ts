@@ -29,7 +29,7 @@ import { bodyMargins } from '@/model/pageFurniture';
 import { plain } from '@/model/text';
 import type { Band, BandField, FontPair, HeaderFooter, LanguageMode, OutputMode, Worksheet } from '@/model/types';
 import type { DiagramNode, RenderNode } from '@/render/ir';
-import { bandFieldText, collectListStreams, renderWorksheet } from '@/render/worksheet';
+import { collectListStreams, renderWorksheet } from '@/render/worksheet';
 import {
   answerKeyPartTitle,
   answerKeyParts,
@@ -72,7 +72,7 @@ import {
   type PackageParts,
   type SectionOptions,
 } from './package';
-import { formatRunOptions, lineBreak, rFonts, richTextRuns, run, runProperties } from './runs';
+import { formatRunOptions, lineBreak, richTextRuns, run, runProperties } from './runs';
 import { buildStylesXml, DEFAULT_BASE_FONT_SIZE_PT, exactLineFor, FIXED_LINE_TWIPS, justifiedStyleIds, STYLE_IDS, withBodyStyleVariant } from './styles';
 import { answerColourCss, answerColourOf } from '@/model/answerColour';
 

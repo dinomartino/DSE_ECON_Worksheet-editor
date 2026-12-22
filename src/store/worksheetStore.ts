@@ -4,7 +4,6 @@ import { create } from 'zustand';
 import {
   addField,
   createBand,
-  createTextField,
   HEADER_TITLE_LINE_SIZE,
   moveField,
   removeField,

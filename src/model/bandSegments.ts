@@ -1,4 +1,5 @@
 import { pageNumberPlaceholder } from './page';
+import { omit } from './omit';
 import { emptyBiText, plain } from './text';
 import type { BandField, BandFieldSide, BiText, LanguageMode, RichText } from './types';
 
@@ -257,6 +258,6 @@ export function applyBandFieldSide(
    * the saved document, and `bandFieldSideText` prefers `prefix` — so the two would
    * silently disagree for anything that read `label` directly.
    */
-  const { label: _label, ...rest } = field as typeof field & { label?: BiText };
+  const rest = omit(field as typeof field & { label?: BiText }, 'label');
   return { ...rest, [side]: text } as BandField;
 }

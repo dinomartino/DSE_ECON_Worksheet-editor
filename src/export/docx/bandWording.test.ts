@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import type { OutputMode, Worksheet } from '@/model/types';
-import { createBand, createTotalMarksField, createFillInField } from '@/model/bands';
+import { createBand, createTotalMarksField } from '@/model/bands';
 import { createPageNumberField } from '@/model/page';
 import { applyBandFieldSide } from '@/model/bandSegments';
 import { exportDocxBuffer } from './index';

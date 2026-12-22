@@ -3,7 +3,7 @@
 import { TopicScopeSetting } from '@/components/topicScope/TopicScopeSetting';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogTabs, Field } from '@/components/ui/Dialog';
-import { Button, CheckField, GroupHeader, NumberField, Segmented, SelectField } from '@/components/ui';
+import { Button, CheckField, NumberField, Segmented, SelectField } from '@/components/ui';
 import {
   assessmentTitleBlock,
   createFillInField,
