@@ -426,7 +426,6 @@ export function CloudManage({
   const [failed, setFailed] = useState(false);
   const [records, setRecords] = useState<RecordsCheck | null>(null);
   const [saved, setSaved] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState(false);
   const [seen, setSeen] = useState(request?.id);
   const [nudgeOff, setNudgeOff] = useState(codeNudgeDismissed);
   if (request && request.id !== seen) {

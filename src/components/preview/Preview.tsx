@@ -752,23 +752,21 @@ function MarksTrail({
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   /*
-   * Whether the label needs a line of its own. Only the trailing-break case: the twin
-   * sits *after* the breaks (it cannot ride inside the contenteditable), so it
-   * protects nothing on the lifted-to line. The anchor line is measured, and when the
-   * label cannot fit beside its last character the trail renders an explicit extra
-   * line \u2014 the same line Word's wrap produces.
+   * Whether the label needs a line of its own. The IR can say so (`ownLine`); otherwise
+   * only the trailing-break case can: the twin sits *after* the breaks (it cannot ride
+   * inside the contenteditable), so it protects nothing on the lifted-to line. The anchor
+   * line is measured, and when the label cannot fit beside its last character the trail
+   * renders an explicit extra line \u2014 the same line Word's wrap produces.
    */
-  const [needsOwnLine, setNeedsOwnLine] = useState(false);
+  const measures = blankLines > 0 && !ownLine && !column;
+  const [crowded, setCrowded] = useState(false);
+  const needsOwnLine = !column && (ownLine || (measures && crowded));
 
+  // No dependency list on purpose: the answer depends on where the text wraps, which the
+  // props do not say (the words, their format and the column's width all move it), so it is
+  // measured after every render. It settles because the measurement ignores the extra line.
   useLayoutEffect(() => {
-    if (ownLine && !column) {
-      setNeedsOwnLine(true);
-      return;
-    }
-    if (blankLines === 0 || column) {
-      setNeedsOwnLine(false);
-      return;
-    }
+    if (!measures) return;
     const visibleLabel = labelRef.current;
     // The trail's own wrapper is an inline span; the box to measure against is the
     // paragraph that owns the line — the nearest block ancestor.
@@ -795,7 +793,7 @@ function MarksTrail({
       if ((node.textContent ?? '').trim().length > 0) lastText = node as Text;
     }
     if (!lastText) {
-      setNeedsOwnLine(false);
+      setCrowded(false);
       return;
     }
     // The last *visible* character. The node's own tail can be the trailing `\n`
@@ -809,7 +807,7 @@ function MarksTrail({
     const lastCharRect = range.getBoundingClientRect();
     const paragraphRect = paragraph.getBoundingClientRect();
     const room = visibleLabel.getBoundingClientRect().width;
-    setNeedsOwnLine(lastCharRect.right + room > paragraphRect.right + 0.5);
+    setCrowded(lastCharRect.right + room > paragraphRect.right + 0.5);
   });
 
   return (
@@ -6002,17 +6000,9 @@ export function Preview({
   };
 
   /**
-   * Runs one sweep, mousedown to mouseup, in one closure (the gesture's start is a
-   * ref, which an effect cannot see; locals cannot be staled by a mid-drag render).
-   * Listeners go on `window` — a sweep routinely continues past the paper's edge.
-   */
-  /**
    * Drop every page-level selection at once, so none can be left silently armed.
    *
-   * A plain function, not a `useCallback`: it closes over nothing but `useState` and
-   * store setters, both of which are stable. Declared above `beginSweep` so the
-   * sweep can call it without a ref or a dependency that would re-create the gesture
-   * handler on every selection change.
+   * A plain function, as `beginSweep` is: each press uses the current render's copy.
    */
   const clearPageSelection = () => {
     setSelectedElement(undefined);
@@ -6070,141 +6060,143 @@ export function Preview({
     [],
   );
 
-  const beginSweep = useCallback(
-    (
-      originX: number,
-      originY: number,
-      additive: boolean,
-      /**
-       * Whether the press landed on blank paper rather than on an item. Only a blank
-       * press that never travels clears the selection; one that starts on an item is
-       * that item's click to handle, and clearing here would fight it.
-       */
-      onBlank: boolean,
-      /**
-       * The selection as it stood when the press landed.
-       *
-       * A shift-sweep adds to *that*, not to whatever the last mouse-move produced.
-       * Reading live state instead would make each frame add to the previous frame's
-       * result, so items swept over once could never be released by shrinking the box.
-       */
-      baseIds: Set<string>,
-      /** The document fields selected at press time, for the same reason as `baseIds`. */
-      baseFields: Set<string>,
-    ) => {
-      let box: { x0: number; y0: number; x1: number; y1: number } | undefined;
+  /**
+   * Runs one sweep, mousedown to mouseup, in one closure (the gesture's start is a
+   * ref, which an effect cannot see; locals cannot be staled by a mid-drag render).
+   * Listeners go on `window` — a sweep routinely continues past the paper's edge.
+   */
+  const beginSweep = (
+    originX: number,
+    originY: number,
+    additive: boolean,
+    /**
+     * Whether the press landed on blank paper rather than on an item. Only a blank
+     * press that never travels clears the selection; one that starts on an item is
+     * that item's click to handle, and clearing here would fight it.
+     */
+    onBlank: boolean,
+    /**
+     * The selection as it stood when the press landed.
+     *
+     * A shift-sweep adds to *that*, not to whatever the last mouse-move produced.
+     * Reading live state instead would make each frame add to the previous frame's
+     * result, so items swept over once could never be released by shrinking the box.
+     */
+    baseIds: Set<string>,
+    /** The document fields selected at press time, for the same reason as `baseIds`. */
+    baseFields: Set<string>,
+  ) => {
+    let box: { x0: number; y0: number; x1: number; y1: number } | undefined;
 
-      /*
-       * Which items the box currently touches — run on every move so the catch is
-       * visible while it can still be corrected, and rebuilt (not accumulated) so
-       * shrinking the box releases what it no longer covers.
-       */
-      const catchItems = (current: { x0: number; y0: number; x1: number; y1: number }) => {
-        const bounds = marqueeBounds(current);
+    /*
+     * Which items the box currently touches — run on every move so the catch is
+     * visible while it can still be corrected, and rebuilt (not accumulated) so
+     * shrinking the box releases what it no longer covers.
+     */
+    const catchItems = (current: { x0: number; y0: number; x1: number; y1: number }) => {
+      const bounds = marqueeBounds(current);
 
-        setMultiIds((prev) => {
-          // `additive` (shift) starts from what was already selected; a plain sweep
-          // starts empty. `baseIds` is captured once at press time, so re-running this
-          // mid-drag keeps comparing against the original selection rather than
-          // against the previous frame's result.
-          const caught = new Set(additive ? baseIds : []);
-          // Scoped to `#print-root` — the *visible* sheets. The pagination probe
-          // renders the very same blocks (with the same ids) off-screen to be
-          // measured, so an unscoped query returns every item twice, and the probe's
-          // copies sit at coordinates no marquee can ever contain.
-          for (const node of containerRef.current?.querySelectorAll<HTMLElement>(
-            "#print-root [data-flow-id]",
-          ) ?? []) {
-            const id = node.dataset.flowId;
-            if (!id) continue;
-            // Touched, not contained — the rule lives in `marqueeCatches`.
-            if (marqueeCatches(bounds, node.getBoundingClientRect())) caught.add(id);
-          }
-          // Most frames of a sweep catch exactly what the last frame caught; returning
-          // the previous set then skips the re-render, so the document only re-renders
-          // on the frames where the selection genuinely changed.
-          if (caught.size === prev.size && [...caught].every((id) => prev.has(id))) {
-            return prev;
-          }
-          return caught;
-        });
-
-        // The title and instructions, swept by the same box but collected separately
-        // because they are deleted by emptying a field rather than by removing a row.
-        setMultiFields((prev) => {
-          const caught = new Set(additive ? baseFields : []);
-          for (const node of containerRef.current?.querySelectorAll<HTMLElement>(
-            "#print-root [data-doc-field]",
-          ) ?? []) {
-            const kind = node.dataset.docField;
-            if (!kind) continue;
-            if (marqueeCatches(bounds, node.getBoundingClientRect())) caught.add(kind);
-          }
-          if (caught.size === prev.size && [...caught].every((kind) => prev.has(kind))) {
-            return prev;
-          }
-          return caught;
-        });
-      };
-
-      const onMove = (event: MouseEvent) => {
-        // A few pixels of slop, so an ordinary click that drifts by a pixel stays a
-        // click and does not clear the selection through a zero-size marquee.
-        if (
-          !box &&
-          Math.abs(event.clientX - originX) < 4 &&
-          Math.abs(event.clientY - originY) < 4
-        ) {
-          return;
+      setMultiIds((prev) => {
+        // `additive` (shift) starts from what was already selected; a plain sweep
+        // starts empty. `baseIds` is captured once at press time, so re-running this
+        // mid-drag keeps comparing against the original selection rather than
+        // against the previous frame's result.
+        const caught = new Set(additive ? baseIds : []);
+        // Scoped to `#print-root` — the *visible* sheets. The pagination probe
+        // renders the very same blocks (with the same ids) off-screen to be
+        // measured, so an unscoped query returns every item twice, and the probe's
+        // copies sit at coordinates no marquee can ever contain.
+        for (const node of containerRef.current?.querySelectorAll<HTMLElement>(
+          "#print-root [data-flow-id]",
+        ) ?? []) {
+          const id = node.dataset.flowId;
+          if (!id) continue;
+          // Touched, not contained — the rule lives in `marqueeCatches`.
+          if (marqueeCatches(bounds, node.getBoundingClientRect())) caught.add(id);
         }
-        // Dragging across a page of text would otherwise start a native text
-        // selection, which fights the marquee for the same gesture and leaves the
-        // page streaked blue once it ends.
-        event.preventDefault();
-        document.body.style.userSelect = "none";
-        box = { x0: originX, y0: originY, x1: event.clientX, y1: event.clientY };
-        // Claim the click that will follow the release, before it can clear what this
-        // sweep is catching.
-        sweptRef.current = true;
-        const overlay = marqueeRef.current;
-        if (overlay) {
-          overlay.style.display = "block";
-          overlay.style.left = `${Math.min(box.x0, box.x1)}px`;
-          overlay.style.top = `${Math.min(box.y0, box.y1)}px`;
-          overlay.style.width = `${Math.abs(box.x1 - box.x0)}px`;
-          overlay.style.height = `${Math.abs(box.y1 - box.y0)}px`;
+        // Most frames of a sweep catch exactly what the last frame caught; returning
+        // the previous set then skips the re-render, so the document only re-renders
+        // on the frames where the selection genuinely changed.
+        if (caught.size === prev.size && [...caught].every((id) => prev.has(id))) {
+          return prev;
         }
-        catchItems(box);
-      };
+        return caught;
+      });
 
-      const onUp = () => {
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        document.body.style.userSelect = "";
-        if (marqueeRef.current) marqueeRef.current.style.display = "none";
-
-        if (!box) {
-          // A click rather than a sweep. On empty paper that means "deselect"; on an
-          // item it belongs to that item, so leave the selection alone.
-          //
-          // *Every* page selection is dropped, not just the marquee set. Clearing only
-          // `multiIds` left a selected question, layout element or picture still armed
-          // after the user had visibly clicked away from it — which is the state a
-          // stray Delete then acts on.
-          if (!additive && onBlank) clearPageSelection();
-          return;
+      // The title and instructions, swept by the same box but collected separately
+      // because they are deleted by emptying a field rather than by removing a row.
+      setMultiFields((prev) => {
+        const caught = new Set(additive ? baseFields : []);
+        for (const node of containerRef.current?.querySelectorAll<HTMLElement>(
+          "#print-root [data-doc-field]",
+        ) ?? []) {
+          const kind = node.dataset.docField;
+          if (!kind) continue;
+          if (marqueeCatches(bounds, node.getBoundingClientRect())) caught.add(kind);
         }
+        if (caught.size === prev.size && [...caught].every((kind) => prev.has(kind))) {
+          return prev;
+        }
+        return caught;
+      });
+    };
 
-        // The last move already caught everything under the final box, so release only
-        // ends the gesture. Re-running the hit-test here would re-measure a layout that
-        // the highlighting itself may have reflowed.
-      };
+    const onMove = (event: MouseEvent) => {
+      // A few pixels of slop, so an ordinary click that drifts by a pixel stays a
+      // click and does not clear the selection through a zero-size marquee.
+      if (
+        !box &&
+        Math.abs(event.clientX - originX) < 4 &&
+        Math.abs(event.clientY - originY) < 4
+      ) {
+        return;
+      }
+      // Dragging across a page of text would otherwise start a native text
+      // selection, which fights the marquee for the same gesture and leaves the
+      // page streaked blue once it ends.
+      event.preventDefault();
+      document.body.style.userSelect = "none";
+      box = { x0: originX, y0: originY, x1: event.clientX, y1: event.clientY };
+      // Claim the click that will follow the release, before it can clear what this
+      // sweep is catching.
+      sweptRef.current = true;
+      const overlay = marqueeRef.current;
+      if (overlay) {
+        overlay.style.display = "block";
+        overlay.style.left = `${Math.min(box.x0, box.x1)}px`;
+        overlay.style.top = `${Math.min(box.y0, box.y1)}px`;
+        overlay.style.width = `${Math.abs(box.x1 - box.x0)}px`;
+        overlay.style.height = `${Math.abs(box.y1 - box.y0)}px`;
+      }
+      catchItems(box);
+    };
 
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-    },
-    [],
-  );
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.userSelect = "";
+      if (marqueeRef.current) marqueeRef.current.style.display = "none";
+
+      if (!box) {
+        // A click rather than a sweep. On empty paper that means "deselect"; on an
+        // item it belongs to that item, so leave the selection alone.
+        //
+        // *Every* page selection is dropped, not just the marquee set. Clearing only
+        // `multiIds` left a selected question, layout element or picture still armed
+        // after the user had visibly clicked away from it — which is the state a
+        // stray Delete then acts on.
+        if (!additive && onBlank) clearPageSelection();
+        return;
+      }
+
+      // The last move already caught everything under the final box, so release only
+      // ends the gesture. Re-running the hit-test here would re-measure a layout that
+      // the highlighting itself may have reflowed.
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   // The page-local clipboard for copy/paste. The system clipboard is not used: a
   // question has no sensible text/plain form to round-trip through, and reading the
@@ -7642,11 +7634,10 @@ export function Preview({
    * the first sheet's column, was "trimmed" to 1, and autosave persisted the cut —
    * every reload shrank it again. A trim only ever shrinks, so unlike the fill
    * resolver it cannot heal when the settled layout arrives a frame later.
+   *
+   * Not memoised: `blocks` is built anew on every render, so a memo keyed on it never hit.
    */
-  const measurementsSettled = useMemo(
-    () => blocks.every((block) => heightsOf.has(block.key)),
-    [blocks, heightsOf],
-  );
+  const measurementsSettled = blocks.every((block) => heightsOf.has(block.key));
 
   /*
    * Hand back rows that no longer fit when something above pushed them off: the

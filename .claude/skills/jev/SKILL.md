@@ -50,8 +50,9 @@ are normalised by stripping `.claude/worktrees/<name>/`.
   `test/guard-trials.json`, plus a held-out case its criteria do not name.
 - `verify.json`: `questions` (Noul about one file's diff) and `checks` with `triggers`
   (required), `scope` (ask Jev), `ignore`, `satisfiedBy`, `always`.
-- `lint-baseline.json`: regenerate with `lint-delta.mjs --update` after fixing or accepting
-  lint problems on develop.
+- `lint-baseline.json`: regenerate with `lint-delta.mjs --update` after fixing lint problems
+  on develop. It names every problem it adds: fix it, or say why it stays in `reasons`
+  (key → one line; kept by later updates).
 - Tests: `node --test '.claude/skills/jev/test/*.test.mjs'` (a local mock API; no key or
   network). Node 22 does not accept a bare directory there.
 
@@ -63,7 +64,7 @@ are normalised by stripping `.claude/worktrees/<name>/`.
   `block` only after trials show a wide margin. Thresholds do not carry between questions.
 - Ask Jev nothing code can compute: the KNOWN_KEYS reminder diffs the `Worksheet` interface
   against `KNOWN_KEYS` in code.
-- `npm run lint` exits 1 on the baseline's 3 errors, and a failed Bash call reaches only
+- `npm run lint` exits 1 on the baseline's error, and a failed Bash call reaches only
   PostToolUseFailure, which cannot replace output. Hence the rewrite before the run. The
   rewritten pipe may need one permission approval (it adds a `node` subcommand).
 - Keyword ranking alone put the right section first for 8 of 17 eval questions; the Jev rerank

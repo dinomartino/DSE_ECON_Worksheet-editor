@@ -212,7 +212,7 @@ async function press(locator) {
   await locator.click();
 }
 
-async function openDraft(page, device) {
+async function openDraft(page) {
   await press(page.locator('#print-root [data-question-id="eq"]').first());
   await page.waitForTimeout(700);
   await press(page.locator('#print-root [data-question-ai="eq"]').first());
@@ -241,7 +241,7 @@ async function run(name, grounding, flip = false, seed = null) {
   const shot = (step) => page.screenshot({ path: join(OUT, `${name}-${tag}-${step}.png`) });
 
   // Draft this question from the empty question's ✦ AI, from the ✦ Write tab's settings.
-  const pane = await openDraft(page, device);
+  const pane = await openDraft(page);
   const send = pane.locator('[data-chat-send]');
   const toggle = pane.locator('[data-notes-toggle]');
   await page.waitForTimeout(800);
@@ -291,7 +291,7 @@ async function run(name, grounding, flip = false, seed = null) {
     if (await title.count()) await title.click();
     await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
     await page.waitForTimeout(1500);
-    const again = await openDraft(page, device);
+    const again = await openDraft(page);
     await page.waitForTimeout(800);
     check(`${L} after a reload the switch is still off`, (await again.locator('[data-notes-toggle]').getAttribute('data-notes-toggle').catch(() => null)) === 'off');
   }

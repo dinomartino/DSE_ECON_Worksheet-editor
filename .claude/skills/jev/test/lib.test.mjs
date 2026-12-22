@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { keywordRank, rank, sectionsOf, tokens } from '../bin/lib/docs.mjs';
 import { addedLines, changeOf, evaluate, interfaceProps } from '../bin/lib/rules.mjs';
 import { globToRegExp, loadData, matchesAny, repoPath } from '../bin/lib/util.mjs';
-import { delta, parse, report } from '../bin/lint-delta.mjs';
+import { delta, keyOf, parse, refresh, report } from '../bin/lint-delta.mjs';
 import { plan } from '../bin/verify-plan.mjs';
 import { env, mockApi } from './helpers.mjs';
 
@@ -171,6 +171,36 @@ test('lint-delta parses stylish output and compares by file, rule and message', 
   assert.equal(report(problems, { problems: [] }).newErrors, 1);
   assert.equal(parse('some other output'), null);
   assert.equal(parse(LINT.replace('✖ 3', '✖ 4'), ['/r']), null);
+});
+
+// A React Compiler error prints a code frame headed by its own path, then the file's other problems.
+const FRAMED = `
+/r/src/a.tsx
+  5:7  error  Error: Calling setState synchronously
+
+/r/src/a.tsx:5:7
+  4 | useEffect(() => {
+> 5 |   setX(1);  react-hooks/set-state-in-effect
+  9:3  warning  The 'b' array changes useMemo Hook (at line 12)  react-hooks/exhaustive-deps
+
+✖ 2 problems (1 error, 1 warning)
+`;
+
+test('lint-delta: a code frame is not a file, and no line number enters a key', () => {
+  const problems = parse(FRAMED, ['/r']);
+  assert.deepEqual(problems.map(keyOf), [
+    'src/a.tsx||Error: Calling setState synchronously',
+    "src/a.tsx|react-hooks/exhaustive-deps|The 'b' array changes useMemo Hook (at line N)",
+  ]);
+  const moved = parse(FRAMED.replaceAll('5:7', '6:7').replace('9:3', '10:3').replace('line 12', 'line 13'), ['/r']);
+  assert.equal(delta(moved, { problems: problems.map(keyOf) }).fresh.length, 0);
+});
+
+test('lint-delta --update keeps the reasons still in use and names what it adds', () => {
+  const problems = parse(FRAMED, ['/r']);
+  const [error, warning] = problems.map(keyOf);
+  const next = refresh(problems, { problems: [warning, 'gone'], reasons: { [warning]: 'why', gone: 'old' } });
+  assert.deepEqual(next, { problems: [error, warning].sort(), reasons: { [warning]: 'why' }, added: [error] });
 });
 
 // ---------- verify-plan ----------
