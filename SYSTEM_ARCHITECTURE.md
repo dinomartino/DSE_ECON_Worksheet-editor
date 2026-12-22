@@ -1473,7 +1473,8 @@ geometry underneath stays byte-identical to what exports.
   the two diagonals.
 - Hit-testing prefers handles over bodies, topmost among bodies; text competes with
   vertices. Snapping catches intersections and points, stores nothing,
-  and skips the dragged point or curve and all it places (`diagramAnchors.ts:withFollowers`); `pointAt()`
+  and skips the dragged point or curve and all it places (`diagramAnchors.ts:withFollowers`); only a
+  lone point, end or corner catches, never text or a whole shape (`snapDrag`); `pointAt()`
   selects an existing point rather than stacking a twin.
 - `⌘C/V/X/D` use a **canvas-local clipboard**; `pasteInto` re-ids and offsets, and
   paste selects what it created.

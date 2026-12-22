@@ -28,6 +28,7 @@ import {
   pointAt,
   sameHandle,
   selectWithin,
+  snapDrag,
   snapPlace,
   snapPoint,
   snapToAxis,
@@ -802,8 +803,7 @@ export function DiagramCanvas({
   }, [projection]);
 
   const maybeSnap = useCallback(
-    (at: DiagramPoint, draggedId?: string) =>
-      snapping ? snapPoint(diagram, at, radii.snap, draggedId) : at,
+    (at: DiagramPoint) => (snapping ? snapPoint(diagram, at, radii.snap) : at),
     [snapping, diagram, radii.snap],
   );
 
@@ -1014,13 +1014,8 @@ export function DiagramCanvas({
     // would otherwise flatten every time.
     const single = gesture.handles.length === 1 ? gesture.handles[0] : null;
 
-    // Point-snapping first. Only a lone endpoint drag snaps: dragging a whole body — or a
-    // multi-selection — by its snapped position would jump everything the moment the
-    // pointer passed an intersection, which is exactly what a group move must not do.
-    const canPointSnap = Boolean(single && single.kind !== 'curve' && single.kind !== 'arrow');
-    const draggedId =
-      single?.kind === 'vertex' ? single.curveId : single?.kind === 'point' ? single.pointId : undefined;
-    const pointSnapped = canPointSnap ? maybeSnap(at, draggedId) : at;
+    // Point-snapping first, for a lone end, corner or point only (`snapDrag`).
+    const pointSnapped = snapping ? snapDrag(diagram, gesture.handles, at, radii.snap) : at;
     const caughtAPoint = pointSnapped !== at;
     // A dropped point or span end attaches to what it caught; the ring says so first.
     const attaches = single && (single.kind === 'point' || single.kind === 'spanFrom' || single.kind === 'spanTo');

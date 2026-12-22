@@ -980,6 +980,37 @@ export function snapPoint(
   return best ? (best as { point: DiagramPoint }).point : at;
 }
 
+/**
+ * Where a drag of `handles` puts the pointer: caught on a crossing or marked point, for a
+ * lone point, line end, arrow end, area corner or span end — a handle that has one exact
+ * place to land. Text and whole shapes move by how far the pointer went, so catching the
+ * *pointer* lines nothing up and only makes them stick as they pass a point; a group must
+ * not jump either. Returns `at` itself when nothing catches.
+ */
+export function snapDrag(
+  diagram: Diagram,
+  handles: DiagramHandle[],
+  at: DiagramPoint,
+  tolerance: number,
+): DiagramPoint {
+  const [handle] = handles;
+  if (handles.length !== 1) return at;
+  switch (handle.kind) {
+    case 'point':
+      return snapPoint(diagram, at, tolerance, handle.pointId);
+    case 'vertex':
+      return snapPoint(diagram, at, tolerance, handle.curveId);
+    case 'arrowFrom':
+    case 'arrowTo':
+    case 'areaVertex':
+    case 'spanFrom':
+    case 'spanTo':
+      return snapPoint(diagram, at, tolerance);
+    default:
+      return at;
+  }
+}
+
 /** The diagram's snap targets while `id` is dragged: all but it and what it places. */
 function withoutFollowers(diagram: Diagram, id: string): Diagram {
   const moving = withFollowers(diagram, id);
