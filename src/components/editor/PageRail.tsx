@@ -7,7 +7,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { ChevronRightIcon, TrashIcon } from '@/components/ui/icons';
 import { useModalLayer } from '@/components/ui/modalLayer';
 import { PageThumb } from './PageThumb';
-import { watchPreview } from './railWatch';
+import { NO_REVISIONS, bumpRevisions, revisionOf, watchPreview } from './railWatch';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { PAGE_RAIL_MESSAGES } from './shell.messages';
 
@@ -23,7 +23,7 @@ import { PAGE_RAIL_MESSAGES } from './shell.messages';
  * How long the rail waits after the preview stops mutating before re-cloning.
  *
  * The thumbnails trail the page rather than tracking it keystroke by keystroke: a
- * re-clone during typing would copy the whole document's DOM on every character, and
+ * re-clone during typing would copy the edited sheet's DOM on every character, and
  * a page rail that lags a fraction of a second behind the text is what every design
  * tool does. Structural changes (a new page) arrive through `pages` and are not
  * debounced by this.
@@ -112,8 +112,10 @@ export function PageRail({
    * Deliberately not scoped to `pages`: an edit that changes a heading rewrites a
    * sheet without changing the page composition at all, and keying on composition
    * alone is what would leave a retyped title missing from the rail.
+   *
+   * The watcher says which sheets changed, and only those cards re-clone (k-1018).
    */
-  const [revision, setRevision] = useState(0);
+  const [revisions, setRevisions] = useState(NO_REVISIONS);
   const listRef = useRef<HTMLDivElement>(null);
 
   // The highlight follows the preview's scroll (and a selection made down-page), so
@@ -129,7 +131,7 @@ export function PageRail({
     const root = document.getElementById('print-root');
     if (!root) return;
     // Attributes too (`RAIL_WATCH`, k-0845): a restyle in place adds no node.
-    return watchPreview(root, THUMB_SETTLE_MS, () => setRevision((r) => r + 1));
+    return watchPreview(root, THUMB_SETTLE_MS, (changed) => setRevisions((r) => bumpRevisions(r, changed)));
   }, []);
 
   // Scroll the real sheet into view. The preview owns the scroll container, so this
@@ -222,7 +224,7 @@ export function PageRail({
                     pageIndex={-1}
                     width={CARD_WIDTH_PX}
                     height={cardHeight}
-                    revision={revision}
+                    revision={revisionOf(revisions, -1)}
                   />
                 </button>
                 <span
@@ -332,7 +334,7 @@ export function PageRail({
                       pageIndex={index}
                       width={CARD_WIDTH_PX}
                       height={cardHeight}
-                      revision={revision}
+                      revision={revisionOf(revisions, index)}
                     />
 
                     {/* Deleting is destructive and permanent-feeling, so it stays

@@ -15,10 +15,10 @@ export function PageThumb({
   width,
   height,
   /**
-   * Bumped by the rail whenever the preview's DOM settles. A plain number rather than
-   * the composition itself: this component only needs to know *that* something
-   * changed, and comparing rendered page content by value would cost more than the
-   * re-clone it is trying to avoid.
+   * Bumped by the rail when this sheet changed and the preview's DOM has settled
+   * (`railWatch.ts`). A plain number rather than the composition itself: this component
+   * only needs to know *that* something changed, and comparing rendered page content by
+   * value would cost more than the re-clone it is trying to avoid.
    */
   revision,
 }: {
@@ -28,6 +28,9 @@ export function PageThumb({
   revision: number;
 }) {
   const hostRef = useRef<HTMLSpanElement>(null);
+  // The clone's hairlines are drawn for one screen's pixels, so a window moved to another
+  // screen needs every card again, not only the sheets edited there.
+  const devicePixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -53,7 +56,7 @@ export function PageThumb({
     // a question with eleven dotted lines showed two or three). Redraw each at one device
     // pixel, without moving anything (`thumbHairlines.ts`). First, while the clone still
     // matches the sheet node for node.
-    reinforceHairlines(sheet, copy, scale, window.devicePixelRatio);
+    reinforceHairlines(sheet, copy, scale, devicePixelRatio);
 
     // Strip editing chrome the preview draws on the page. These are affordances for a
     // surface you can click; at thumbnail scale they are noise, and the drag grips in
@@ -114,7 +117,7 @@ export function PageThumb({
     host.replaceChildren(copy);
 
     return () => host.replaceChildren();
-  }, [pageIndex, width, height, revision]);
+  }, [pageIndex, width, height, revision, devicePixelRatio]);
 
   return (
     <>

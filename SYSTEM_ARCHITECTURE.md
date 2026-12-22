@@ -3105,7 +3105,10 @@ zones, and the band is entered by double-click, as Word's header is).
 `aria-current`. Refresh ~200ms after the DOM settles via `MutationObserver`
 (`editor/railWatch.ts:RAIL_WATCH`), which must include **attributes**: a restyle in place
 (Between 2 → 3 lines rewrites a gap carrier's `margin-top`) adds no node and no text, and
-without it the cards stayed one change behind (k-0845). 152px wide (at 104px a band's
+without it the cards stayed one change behind (k-0845). Only the sheets the records name
+re-clone (`watchPreview` → `bumpRevisions`), since copying every page of a long paper after
+each pause froze it; a record on no sheet (the stack, a node already gone) counts as every
+sheet (k-1018). 152px wide (at 104px a band's
 zones read as one clump). The clone is scaled to the card's **inner** width (inside its
 1px border), and every border side that would scale below one device pixel is repainted
 in the clone at exactly one device pixel, as a background layer at the same edge in the
@@ -3836,7 +3839,9 @@ Five rules bound it:
   render renders every row of every sheet, and `layoutBandRow` writes then measures, one page
   layout per row. `bandRowState` is everything the layout reads: the markup, and where the
   zones, fields and sheet edges are drawn, because a font set on the sheet or print
-  preview's page-number swap moves text without touching the row. (k-1018)
+  preview's page-number swap moves text without touching the row. It also keeps typing's
+  DOM changes to the edited sheet, which the page rail relies on. Proof (both, through undo,
+  page counts, settings, zoom): `scripts/page-chrome-verify.mjs` (k-1018).
 - **Per-frame chrome is imperative, not state**: the marquee rectangle is an
   always-mounted hidden div positioned directly; catch-sets bail to the previous `Set`
   when membership is unchanged; the toolbar dock rect lives in `ToolbarDock`, its own
