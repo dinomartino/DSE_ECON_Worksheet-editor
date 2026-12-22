@@ -262,6 +262,41 @@ describe('the sync scheduler', () => {
     expect(reports).toHaveLength(2);
   });
 
+  it('holdWrites does not wait for a run in flight, which goes on and finishes whole', async () => {
+    const gate = gated();
+    const { reports, scheduler } = await started({ wrap: gate.wrap });
+    let opened = false;
+    await scheduler.holdWrites(async () => void (opened = true));
+    expect(opened).toBe(true);
+    expect(reports).toHaveLength(0);
+    expect(scheduler.status().state).toBe('running');
+    gate.release();
+    await flush();
+    expect(reports).toHaveLength(1);
+    expect(reports[0].interrupted).toBeUndefined();
+    // Nothing was written and that run compared everything: no second one.
+    await advance(soonMs * 2);
+    expect(reports).toHaveLength(1);
+  });
+
+  it('a paper written while held during a run is uploaded by one more run, soon', async () => {
+    const gate = gated();
+    const { reports, scheduler, store } = await started({ wrap: gate.wrap });
+    await scheduler.holdWrites(() => store.save(paper('Written')));
+    gate.release();
+    await flush();
+    await advance(soonMs * 2);
+    expect(reports.map((report) => report.counts.uploaded).reduce((a, b) => a + b)).toBe(1);
+    expect(reports).toHaveLength(2);
+  });
+
+  it('with nothing in flight, holdWrites is followed by one run', async () => {
+    const { reports, scheduler } = await started();
+    await scheduler.holdWrites(() => scheduler.holdWrites(async () => {}));
+    await advance(soonMs * 2);
+    expect(reports).toHaveLength(2);
+  });
+
   it('stop waits out a run, flushes the base, closes the source, and nothing runs after', async () => {
     const { fake, scheduler, reports, base, show, store } = await started({ folder: true });
     expect(fake.watching).toBe(true);

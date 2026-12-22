@@ -17,7 +17,7 @@ import { guardStrayFileDrops } from '@/platform/fileDropGuard';
 import { NewerDocumentError, stringifyWorksheet, updateFolders, worksheetStore, type WorksheetStore } from '@/storage';
 import { moveToFolder } from '@/storage/folders';
 import type { LibraryAccess } from '@/mcp/types';
-import { setSyncPause, whileSyncPaused } from '@/sync/syncPause';
+import { setSyncPause, whileLeaving, whileSyncPaused } from '@/sync/syncPause';
 import { ENCRYPTED_CLOUD_ENABLED } from '@/encryptedCloud/flag';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { MCP_ENABLED } from '@/mcp/flag';
@@ -90,7 +90,7 @@ export async function clearSavedDocuments(clear = clearStore): Promise<void> {
  * edits, by value, then the incoming document, so one created and left alone is in the list.
  * The incoming save is skipped when it is stored as it is (a saved document reopened), or when
  * it is stored and the editor no longer shows this value of it: sync took a newer version in
- * while a run finished, or an edit began (autosave writes that). Writing it then would put the
+ * just before, or an edit began (autosave writes that). Writing it then would put the
  * old version back over the new, and the next run would upload it.
  */
 export async function saveOnOpen(
@@ -129,9 +129,13 @@ export function openDocument(
 ): Promise<void> {
   const outgoing = useWorksheetStore.getState();
   const unsaved = editorShown && outgoing.dirty ? outgoing.worksheet : undefined;
-  markOpen();
-  outgoing.replaceWorksheet(worksheet);
-  return saveOnOpen(worksheet, unsaved, store);
+  const swap = () => {
+    markOpen();
+    outgoing.replaceWorksheet(worksheet);
+    return saveOnOpen(worksheet, unsaved, store);
+  };
+  // Its edits are out of the editor before they are written: sync still leaves that paper alone.
+  return unsaved ? whileLeaving(unsaved.id, swap) : swap();
 }
 
 /**

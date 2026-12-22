@@ -104,6 +104,11 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **Papers open at once while Econ Studio is syncing.** With Encrypted cloud or a sync folder on, opening a paper
+  could wait several seconds for the sync under way. It now opens straight away from this computer, and syncing
+  carries on in the background. If a newer version then arrives from your other computer, the open paper updates and
+  says so, as before; if you have already typed in it, both versions are kept.
+  <!-- zh: **Econ Studio 同步期間，試卷即時開啟。** 使用加密雲端或同步資料夾時，開啟試卷有時要等數秒，直至正在進行的同步完成。現在會立即開啟這部電腦上的版本，同步在背景繼續。如其後收到另一部電腦的較新版本，已開啟的試卷會如以往般更新並通知你；如你已開始輸入，兩個版本都會保留。 -->
 - **Typing in a long worksheet is quicker.** Every key you typed in a question redrew every question on the paper, so
   typing fell behind in a mock paper and lagged badly in a very long one. Now only the question you are typing in is
   redrawn. The same goes for tables, captions and sources, resizing a picture, and Undo.

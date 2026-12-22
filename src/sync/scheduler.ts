@@ -1,4 +1,5 @@
 import type { StoreChangeListener } from '@/storage/changes';
+import { createLocalGate } from './localGate';
 import { runSync, type SyncReport } from './run';
 import type { BaseStore, CopyNamer, HashCache, SyncSource, SyncStore } from './types';
 
@@ -91,7 +92,16 @@ export interface Scheduler {
   trigger(): void;
   status(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
-  /** Stops a run in flight at its next document, holds new ones while `work` runs, then runs once. */
+  /**
+   * Keeps sync from writing this computer's library while `work` reads and writes it, then runs
+   * soon. Never waits for the network: a run in flight goes on, waiting only to put what it has
+   * fetched in place, and re-reads the document before it does (`localGate.ts`). For opening a paper.
+   */
+  holdWrites<T>(work: () => Promise<T>): Promise<T>;
+  /**
+   * No run at all while `work` runs: stops one in flight at its next document (so this waits for
+   * the network), holds new ones, then runs once. For Encrypted cloud's own index commits.
+   */
   suspend<T>(work: () => Promise<T>): Promise<T>;
   /** Unsubscribes, stops a run in flight at its next document, flushes the base, closes the source. */
   stop(): Promise<void>;
@@ -145,6 +155,10 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   let inFlight: Promise<void> | undefined;
   let again = false;
   let suspended = 0;
+  const gate = createLocalGate();
+  let holds = 0;
+  /** A document was written here while held: a run in flight may already have read past it. */
+  let changedInHold = false;
   let failures = 0;
   let cursor: string | null = null;
   let checking = false;
@@ -243,7 +257,8 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
           namer: options.namer,
           ...(options.hashCache ? { hashCache: options.hashCache } : {}),
           ...(options.isBusy ? { isBusy: options.isBusy } : {}),
-          // An open (`suspend`) or `stop` waits for one document, not the whole run.
+          localTurn: gate.turn,
+          // `suspend` or `stop` waits for one document, not the whole run.
           shouldStop: () => suspended > 0 || stopped,
         });
       } finally {
@@ -340,6 +355,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   const onChange: StoreChangeListener = (change) => {
     if (change.origin === 'sync') return;
     if (change.docId !== undefined && engineWriting.has(change.docId)) return;
+    if (holds > 0) changedInHold = true;
     schedule(timing.saveDebounceMs, 'debounce');
   };
 
@@ -362,6 +378,20 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    async holdWrites(work) {
+      holds += 1;
+      try {
+        return await gate.hold(work);
+      } finally {
+        holds -= 1;
+        if (holds === 0) {
+          const run = changedInHold || !inFlight;
+          changedInHold = false;
+          // A run in flight is already comparing everything: one more only for what was written.
+          if (run) schedule(timing.soonMs);
+        }
+      }
     },
     async suspend(work) {
       suspended += 1;

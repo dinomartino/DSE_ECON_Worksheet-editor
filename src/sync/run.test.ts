@@ -318,6 +318,43 @@ describe.each(SOURCES)("%s source", (_source, connect) => {
       },
     );
 
+    it("a copy opened and edited while it is still uploading: the edit reaches the other computer", async () => {
+      const cloud = new MemoryCloud();
+      const a = computer(cloud, "A", undefined, connect);
+      let duringWrite: ((key: string) => Promise<void>) | undefined;
+      const b = computer(
+        cloud,
+        "B",
+        (source) => ({
+          list: () => source.list(),
+          read: (key) => source.read(key),
+          write: async (key, text, options) => {
+            const written = await source.write(key, text, options);
+            await duringWrite?.(key);
+            return written;
+          },
+          remove: (key, options) => source.remove(key, options),
+          changes: (cursor) => source.changes(cursor),
+        }),
+        connect,
+      );
+      const doc = paper("One");
+      await a.store.save(doc);
+      await settle(cloud, a, b);
+      await edit(a, doc.id, "FromA");
+      await a.sync();
+      await edit(b, doc.id, "FromB");
+      duringWrite = async (key) => {
+        if (key === documentKey(doc.id, "live")) return;
+        duringWrite = undefined;
+        await edit(b, key.replace(".worksheet.json", ""), "CopyEdited");
+      };
+      await b.sync();
+      await settle(cloud, a, b);
+      expect((await titles(b)).live).toEqual(["CopyEdited", "FromA"]);
+      expect((await titles(a)).live).toEqual(["CopyEdited", "FromA"]);
+    });
+
     it("a conflict stopped after its copy was made, the copy then edited, still resolves", async () => {
       const { cloud, a, b } = pair();
       const doc = paper("Base");

@@ -337,7 +337,8 @@ export function StartScreen({
   const openSaved = async (id: string, then?: () => void) => {
     setError(undefined);
     try {
-      // Read and opened with sync held: a download between the two would be saved over.
+      // Read and opened with sync's writes held: a download between the two would be saved over.
+      // A run in flight goes on and is not waited for (k-1022).
       const worksheet = await whileSyncPaused(async () => {
         const loaded = await worksheetStore.load(id);
         if (loaded) onOpen(loaded);
@@ -417,12 +418,12 @@ export function StartScreen({
     if (saved.length > 0) setNotice({ message: sm.duplicated(name, saved.length) });
   };
 
-  /** Write a set change to every paper it names, then say what could not be written. */
-  const changeSets = async (change: Promise<SetChangeResult>): Promise<number> => {
+  /** Write a set change to every paper it names, then say what could not be written. Read and written with sync held. */
+  const changeSets = async (change: () => Promise<SetChangeResult>): Promise<number> => {
     setError(undefined);
     let failed = 0;
     try {
-      failed = (await whileSyncPaused(() => change)).failed.length;
+      failed = (await whileSyncPaused(change)).failed.length;
     } catch {
       failed = 1;
     }
@@ -458,7 +459,7 @@ export function StartScreen({
         if (loaded.length < papers.length) setError(sm.detailsRead);
         setSetDialog({ kind: 'duplicate', group, papers: loaded });
       })(),
-    ungroup: (group) => void changeSets(leaveSet(worksheetStore, group.members.map((row) => row.id))),
+    ungroup: (group) => void changeSets(() => leaveSet(worksheetStore, group.members.map((row) => row.id))),
   };
 
   /** Every folder change reads what is stored now, changes it, writes it back. */
@@ -863,7 +864,7 @@ export function StartScreen({
     remove: askToTrash,
     makeSet: (summary) => setSetDialog({ kind: 'make', summary }),
     addToSet: (summary) => setSetDialog({ kind: 'add', summary }),
-    leaveSet: (summary) => void changeSets(leaveSet(worksheetStore, [summary.id])),
+    leaveSet: (summary) => void changeSets(() => leaveSet(worksheetStore, [summary.id])),
   };
 
   return (
@@ -1322,7 +1323,7 @@ export function StartScreen({
           onClose={() => setSetDialog(undefined)}
           onDone={(name, ids) => {
             setSetDialog(undefined);
-            void changeSets(makeSet(worksheetStore, ids, name));
+            void changeSets(() => makeSet(worksheetStore, ids, name));
           }}
         />
       )}
@@ -1334,7 +1335,7 @@ export function StartScreen({
           onDone={(group) => {
             const docId = setDialog.summary.id;
             setSetDialog(undefined);
-            void changeSets(addToSet(worksheetStore, docId, group));
+            void changeSets(() => addToSet(worksheetStore, docId, group));
           }}
         />
       )}
@@ -1346,7 +1347,7 @@ export function StartScreen({
           onDone={(ids) => {
             const group = setDialog.group;
             setSetDialog(undefined);
-            void changeSets(makeSet(worksheetStore, ids, group.name, group.id));
+            void changeSets(() => makeSet(worksheetStore, ids, group.name, group.id));
           }}
         />
       )}
@@ -1371,7 +1372,7 @@ export function StartScreen({
             const { group, papers } = setDialog;
             setSetDialog(undefined);
             void changeSets(
-              changeSetMembers(
+              () => changeSetMembers(
                 worksheetStore,
                 papers.map((paper) => paper.id),
                 (paper) => withSetName(withDetails(paper, patch), group.id, name),

@@ -6,6 +6,7 @@ import { LocalStorageWorksheetStore } from '@/storage';
 import { withChangeFeed } from '@/storage/changes';
 import { memoryBaseStore } from './baseStore';
 import { forgetOnWrite, memoryHashCache } from './hashCache';
+import { createLocalGate } from './localGate';
 import type { MemoryCloud } from './memorySource';
 import { plainNamer } from './names';
 import { runSync } from './run';
@@ -31,6 +32,8 @@ export function computer(
   // As the app will: every write, the engine's and the teacher's, forgets its cached hash.
   const store = withChangeFeed(forgetOnWrite(new LocalStorageWorksheetStore(Date.now, () => storage), hashCache), feed.emit);
   const base = memoryBaseStore();
+  /** Opens hold it, the engine's local writes take turns (`Scheduler.holdWrites`). */
+  const gate = createLocalGate();
   const source = wrap(connect(cloud, name));
   /** Documents the engine loaded whole (`load` + `loadTrashed`). */
   const loads = { count: 0 };
@@ -55,6 +58,7 @@ export function computer(
     storage,
     store,
     base,
+    gate,
     feed,
     hashCache,
     loads,
@@ -69,6 +73,7 @@ export function computer(
         hashCache,
         namer: plainNamer(name),
         now: () => new Date(2026, 9, 5, 14, 32),
+        localTurn: gate.turn,
         isBusy: (id) => self.editor?.worksheet.id === id && self.editor.dirty,
       }),
   };

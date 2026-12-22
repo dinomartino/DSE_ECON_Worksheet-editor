@@ -287,6 +287,7 @@ Invariants:
 - `src/sync/plan.ts:planSync` · `:planDocument` · `:planStray` — pure three-way plan (local, remote, base)
 - `src/sync/run.ts:runSync` — executor: CAS, re-plan on change, base moves last; `SyncReport`; `isBusy` holds a
   document open with unsaved edits
+- `src/sync/localGate.ts:createLocalGate` — an open's read and writes (`hold`) and a run's local write (`turn`) never overlap, and an open never waits for the network (k-1022); the app holds it through `src/sync/syncPause.ts:whileSyncPaused` (`Scheduler.holdWrites`), `:whileLeaving` keeps a paper left unsaved `busy` until written. Check `scripts/open-during-sync-verify.mjs`, races `src/app/openDuringSync.test.ts`
 - `src/sync/scheduler.ts:createScheduler` — when runs happen: start, focus, debounced saves, source hints, 60 s rescan;
   single-flight, backoff, own-echo skip, observable `status()`; `:webLock` for a future web source
 - `src/sync/librarySync.ts:startLibrarySync` — the controller (desktop), attached by `import()` from `src/app/EditorHost.tsx`:
