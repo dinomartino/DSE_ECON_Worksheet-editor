@@ -25,6 +25,9 @@ export function moveNodeToSlot(
     .filter((n) => n.col === col && n.id !== nodeId)
     .sort((a, b) => a.row - b.row);
   const clamped = Math.max(0, Math.min(index, column.length));
+  // Dropped back where it already sits: the same chart, so the drag costs no undo step.
+  const inPlace = flow.nodes.filter((n) => n.col === col).sort((a, b) => a.row - b.row).indexOf(node);
+  if (node.col === col && inPlace === clamped) return flow;
   const order = [...column.slice(0, clamped), node, ...column.slice(clamped)];
   const rowById = new Map(order.map((n, row) => [n.id, row]));
   return {

@@ -41,6 +41,7 @@ import { emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/m
 import { omit } from '@/model/omit';
 import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
 import { useDiagramPlaceholder } from './diagramPlaceholder';
+import { createCanvasDrag, dragRun, nudgeRun, useCanvasDragKeys, type Held } from './canvasDrag';
 import type { BiText, DiagramBlock, FontPair, LanguageMode, VersionMode } from '@/model/types';
 import { areaPolygon, isAnchoredArea } from '@/model/diagramAreas';
 import {
@@ -238,7 +239,8 @@ const TOOLS: Array<{ id: Tool; glyph: string; name: CanvasKey; hint: CanvasKey }
 
 interface Props {
   block: DiagramBlock;
-  onChange: (block: DiagramBlock) => void;
+  /** `run`: how the edit joins the undo step before it (`canvasDrag.ts`). */
+  onChange: (block: DiagramBlock, run?: string) => void;
   onClose?: () => void;
   /** Win over the worksheet store: a saved graph draws in its own language and fonts. */
   language?: LanguageMode;
@@ -257,7 +259,8 @@ interface Props {
  * A drag in progress (`move`/`create`/`marquee`), holding `base` — the diagram at
  * pointer-down — so each move re-applies one idempotent transform. `moved` means
  * past-threshold (unset = a click). A transient grab (press on an unselected element)
- * releases back to no selection.
+ * releases back to no selection. `source` is the owner's block at pointer-down: when that
+ * changes under the drag, the drag is dropped. `returned`: the pointer is back where it began.
  */
 type Gesture =
   | {
@@ -265,16 +268,31 @@ type Gesture =
       handles: DiagramHandle[];
       from: DiagramPoint;
       base: Diagram;
+      source: DiagramBlock;
       moved: boolean;
+      returned?: boolean;
       transient: boolean;
       /** The geometry and pointer of the last move, for what the release attaches. */
       last?: { diagram: Diagram; at: DiagramPoint };
     }
-  | { kind: 'create'; handles: DiagramHandle[]; from: DiagramPoint; base: Diagram; moved: boolean }
+  | {
+      kind: 'create';
+      handles: DiagramHandle[];
+      from: DiagramPoint;
+      base: Diagram;
+      source: DiagramBlock;
+      moved: boolean;
+      returned?: boolean;
+    }
   | { kind: 'marquee'; from: DiagramPoint; base: Diagram; moved: boolean; additive: boolean };
 
+/** Whether two states of a block draw the same: a drag that ends as it began saves nothing. */
+const sameFigure = (a: DiagramBlock, b: DiagramBlock, aspect: number) =>
+  JSON.stringify({ ...a, diagram: resolveDiagram(a.diagram, aspect) }) ===
+  JSON.stringify({ ...b, diagram: resolveDiagram(b.diagram, aspect) });
+
 export function DiagramCanvas({
-  block,
+  block: stored,
   onChange,
   onClose,
   language: languageProp,
@@ -284,6 +302,15 @@ export function DiagramCanvas({
   keysSuspended = false,
   version: versionProp,
 }: Props) {
+  /**
+   * The block mid-drag. Everything below draws and measures `block`, so the picture follows
+   * the pointer, while the owner's `stored` block changes once, on release: one drag, one
+   * undo step (`canvasDrag.ts`).
+   */
+  const [held, setHeld] = useState<Held<DiagramBlock> | null>(null);
+  const block = held?.source === stored ? held.now : stored;
+  const [drag] = useState(() => createCanvasDrag<DiagramBlock>(setHeld));
+
   // The canvas owns the keyboard while it is open. Without this, the preview's own
   // Delete handler fires on the same keypress and removes the whole diagram block that
   // is selected underneath — deleting one curve took the entire picture with it.
@@ -422,18 +449,21 @@ export function DiagramCanvas({
   /** Axis spans rest past the tick labels, measured by the renderer: hit them where drawn. */
   const spanClear = useMemo(() => axisSpanClearance(diagram, projection, 1, language), [diagram, projection, language]);
   const setDiagram = useCallback(
-    (edited: Diagram) => {
+    (edited: Diagram, run?: string) => {
       // Draw answer flags whatever this edit created, however it was made.
-      const next = drawAnswers ? markNewAsAnswers(block.diagram, edited) : edited;
-      const diagram = resolveDiagram(next, aspect);
+      const flagged = drawAnswers ? markNewAsAnswers(block.diagram, edited) : edited;
+      const diagram = resolveDiagram(flagged, aspect);
       // An edit that changes the room the picture needs (an axis span moved out, or its
       // label) re-measures; any other edit keeps the stored size, so nothing reflows.
       const before = diagramSize(block.diagram, block.widthPx, language);
       const after = diagramSize(diagram, block.widthPx, language);
       const remeasure = !diagram.crop && (before.widthPx !== after.widthPx || before.heightPx !== after.heightPx);
-      onChange({ ...block, diagram, ...(remeasure ? after : {}) });
+      const next = { ...block, diagram, ...(remeasure ? after : {}) };
+      if (drag.active()) drag.move(next);
+      // A nudge against the edge moves nothing, so it is no undo step either.
+      else if (!run || !sameFigure(block, next, aspect)) onChange(next, run);
     },
-    [block, onChange, aspect, language, drawAnswers],
+    [block, onChange, aspect, language, drawAnswers, drag],
   );
   /** A drawn element as the current mode creates it: on the answer layer when Draw answer is on. */
   const stamp = <T extends object>(element: T): T => (drawAnswers ? { ...element, answer: true } : element);
@@ -531,11 +561,8 @@ export function DiagramCanvas({
       const next: Diagram = { ...diagram, crop };
       const plotWidth = cropStage.plot.right - cropStage.plot.left;
       setCropRect(null);
-      onChange({
-        ...block,
-        diagram: next,
-        ...diagramSize(next, Math.round(plotWidth + crop.left + crop.right), language),
-      });
+      const size = diagramSize(next, Math.round(plotWidth + crop.left + crop.right), language);
+      onChange({ ...block, diagram: next, ...size }, dragRun(newId()));
     },
     [cropStage, diagram, block, onChange, language],
   );
@@ -549,15 +576,28 @@ export function DiagramCanvas({
     onChange({ ...block, diagram: next, ...diagramSize(next, block.widthPx, language) });
   }, [diagram, block, onChange, language]);
 
-  const toggleCrop = useCallback(() => {
-    setCropping((current) => !current);
+  /** Drop whatever drag is live: the picture goes back, and nothing reaches the document. */
+  const cancelDrag = useCallback(() => {
+    // An element being drawn goes with its drag, so nothing stays selected in its place.
+    if (gestureRef.current?.kind === 'create') setSelected([]);
+    gestureRef.current = null;
+    drag.cancel();
     setCropRect(null);
+    setMarquee(null);
+    setDragging([]);
+    setAxisGuide(null);
+    setSnapCue(null);
+  }, [drag]);
+  useCanvasDragKeys(held !== null || marquee !== null, cancelDrag);
+
+  const toggleCrop = useCallback(() => {
+    cancelDrag();
+    setCropping((current) => !current);
     // The crop owns the stage while it is up; a live selection or caret would leave
     // Delete and the arrow keys aimed at something no longer visible to point at.
     setSelected([]);
     setEditing(null);
-    setMarquee(null);
-  }, []);
+  }, [cancelDrag]);
 
   /** What prints, in the version Preview shows: the page's own path (`render/diagramPage.ts`). */
   const previewSvg = useMemo(
@@ -570,18 +610,13 @@ export function DiagramCanvas({
     if (!on) return;
     // Whatever is mid-flight belongs to the drawing surface Preview takes away. Tool and
     // selection stay, so Edit returns to them.
-    gestureRef.current = null;
+    cancelDrag();
     setCropping(false);
-    setCropRect(null);
     setEditing(null);
-    setMarquee(null);
-    setDragging([]);
     setHovering(null);
-    setSnapCue(null);
-    setAxisGuide(null);
     setSpanDraft(null);
     setShadeOpen(false);
-  }, []);
+  }, [cancelDrag]);
 
   /**
    * The drawn text boxes, measured from the real SVG rather than estimated.
@@ -774,6 +809,11 @@ export function DiagramCanvas({
 
   const onPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
+    // A drag whose release never came (or a second finger): this press only ends it.
+    if (drag.active()) {
+      onPointerUp();
+      return;
+    }
     (event.target as Element).setPointerCapture?.(event.pointerId);
     const at = toUnit(event);
 
@@ -819,6 +859,7 @@ export function DiagramCanvas({
         handles,
         from: at,
         base: seedAreaLabels(diagram, handles, projection, language),
+        source: stored,
         moved: false,
         // A drag lets go of what it moved, whatever it grabbed. Keeping a single element
         // armed after its own drag is the whole reported bug: the teacher has visibly
@@ -891,8 +932,10 @@ export function DiagramCanvas({
         handles: [{ kind: 'vertex', curveId: id, index: 1 }],
         from: start,
         base,
+        source: stored,
         moved: false,
       };
+      drag.begin(stored);
       setDiagram(base);
       setSelected([{ kind: 'curve', curveId: id }]);
     } else {
@@ -902,8 +945,10 @@ export function DiagramCanvas({
         handles: [{ kind: 'arrowTo', arrowId: id }],
         from: start,
         base,
+        source: stored,
         moved: false,
       };
+      drag.begin(stored);
       setDiagram(base);
       setSelected([{ kind: 'arrow', arrowId: id }]);
     }
@@ -924,6 +969,12 @@ export function DiagramCanvas({
         setSnapCue(target && target.at !== target.place ? target.at : null);
         if (tool === 'span') setPointerAt(at);
       }
+      return;
+    }
+
+    // Something else changed the figure under the drag: it has nothing left to move.
+    if (gesture.kind !== 'marquee' && gesture.source !== stored) {
+      cancelDrag();
       return;
     }
 
@@ -948,7 +999,9 @@ export function DiagramCanvas({
         Math.abs(at.x - gesture.from.x) > radii.drag || Math.abs(at.y - gesture.from.y) > radii.drag;
       if (!far) return;
       setDragging(gesture.handles);
+      drag.begin(stored);
     }
+    gesture.returned = Math.abs(at.x - gesture.from.x) < 1e-9 && Math.abs(at.y - gesture.from.y) < 1e-9;
 
     // Straightening the line being drawn or reshaped. This applies to the *shape* of a
     // line — an endpoint moving relative to its own other end — and never to a body drag
@@ -994,8 +1047,20 @@ export function DiagramCanvas({
     setDiagram(next);
   };
 
+  /** The drag's one save, and so its one undo step. */
+  const saveDrag = () => {
+    const next = drag.release(stored, (a, b) => sameFigure(a, b, aspect));
+    if (next) onChange(next, dragRun(newId()));
+  };
+
   const onPointerUp = () => {
     const gesture = gestureRef.current;
+    // Brought back to where it was picked up: the drag comes to nothing. So does a press
+    // that drew no line (a stray click with the curve or arrow tool).
+    if (gesture && gesture.kind !== 'marquee' && (gesture.returned || (gesture.kind === 'create' && !gesture.moved))) {
+      cancelDrag();
+      return;
+    }
     gestureRef.current = null;
     setMarquee(null);
     setDragging([]);
@@ -1036,6 +1101,7 @@ export function DiagramCanvas({
           setDiagram(attachSpanEndOnDrop(last, single.spanId, single.kind === 'spanFrom' ? 'from' : 'to', at, radii.snap, aspect));
         }
       }
+      saveDrag();
       // The drag is over. A transient grab releases its selection so the moved element is
       // no longer armed — clicking the next element then selects that element rather than
       // dragging one the user thought they had let go of.
@@ -1043,20 +1109,8 @@ export function DiagramCanvas({
       return;
     }
 
-    // A "drawn" curve or arrow that never moved is a stray click, not an element.
-    // Rolling back to the pre-gesture geometry is why `base` holds the created element
-    // rather than the created element being committed separately.
-    if (gesture.kind === 'create' && !gesture.moved) {
-      const id = handleId(gesture.handles[0]);
-      setDiagram({
-        ...gesture.base,
-        curves: gesture.base.curves.filter((c) => c.id !== id),
-        arrows: gesture.base.arrows.filter((a) => a.id !== id),
-      });
-      setSelected([]);
-      return;
-    }
-    if (gesture.kind === 'create') setTool('select');
+    saveDrag();
+    setTool('select');
   };
 
   /**
@@ -1156,7 +1210,8 @@ export function DiagramCanvas({
         else if (!embedded) onClose?.();
         return;
       }
-      if (typing) return;
+      // Mid-drag the figure belongs to the pointer; Esc and undo are `useCanvasDragKeys`'s.
+      if (typing || drag.active()) return;
       // Every other shortcut acts on the drawing, and the crop workspace is not it —
       // ⌘A would build a selection there is no surface to show.
       if (cropping) return;
@@ -1219,12 +1274,13 @@ export function DiagramCanvas({
             { x: step.dx * size, y: step.dy * size },
             aspect,
           ),
+          nudgeRun(block.id, selected),
         );
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, diagram, labelAnchors, setDiagram, onClose, embedded, doCopy, doPaste, doDelete, cropping, shadeOpen, spanDraft, projection, aspect, language, spanClear, keysSuspended, previewing]);
+  }, [selected, diagram, block.id, drag, labelAnchors, setDiagram, onClose, embedded, doCopy, doPaste, doDelete, cropping, shadeOpen, spanDraft, projection, aspect, language, spanClear, keysSuspended, previewing]);
 
   // Preview's keys, in a listener of their own: registered once per Preview, so no
   // re-render can swap it out mid-keypress. Escape goes back to Edit, as the page's
@@ -1558,6 +1614,7 @@ export function DiagramCanvas({
               />
               <CropFrame
                 rect={cropRect ?? cropStage.rest}
+                dragging={cropRect !== null}
                 plot={cropStage.plot}
                 bounds={{ width: cropStage.width, height: cropStage.height }}
                 zoom={zoom}
@@ -1592,7 +1649,7 @@ export function DiagramCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerCancel={cancelDrag}
             onPointerLeave={() => {
               setHovering(null);
               setSnapCue(null);
@@ -2211,6 +2268,7 @@ interface CropEdges {
  */
 function CropFrame({
   rect,
+  dragging,
   plot,
   bounds,
   zoom,
@@ -2218,6 +2276,8 @@ function CropFrame({
   onCommit,
 }: {
   rect: CropRect;
+  /** A grip is being dragged: Esc and undo are the drag's. */
+  dragging: boolean;
   plot: CropRect;
   bounds: { width: number; height: number };
   zoom: number;
@@ -2256,9 +2316,15 @@ function CropFrame({
     if (!g) return;
     const final = applyDelta(event);
     gesture.current = null;
-    if (g.moved) onCommit(final);
+    const changed = (['left', 'top', 'right', 'bottom'] as const).some((side) => final[side] !== g.base[side]);
+    if (g.moved && changed) onCommit(final);
     else onDrag(null);
   };
+  const cancelDrag = useCallback(() => {
+    gesture.current = null;
+    onDrag(null);
+  }, [onDrag]);
+  useCanvasDragKeys(dragging, cancelDrag);
 
   /** One grip: a strip along an edge or a square on a corner, in workspace px × zoom. */
   const grip = (
@@ -2275,7 +2341,7 @@ function CropFrame({
       onPointerDown={startDrag(edges)}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerCancel={cancelDrag}
     />
   );
 

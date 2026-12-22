@@ -5,7 +5,7 @@ import { bi } from '@/model/text';
 import { dataUrlToBlob, graphClipboardHtml } from '@/export/graphImage';
 import { BiTextField } from '@/components/editor/BiTextField';
 import { FieldScopeContext } from '@/components/editor/fieldScope';
-import { graphCount, graphHistoryAction, graphSaveLabel, isTypingTarget, searchGraphs } from './graphList';
+import { graphCount, graphHistoryAction, graphSaveLabel, isTypingTarget, joinsLastEdit, searchGraphs } from './graphList';
 
 describe('the Graphs library', () => {
   const graphs = [
@@ -35,6 +35,14 @@ describe('the Graphs library', () => {
     expect(graphHistoryAction({ ...z, shiftKey: true }, { typing: false, dialogOpen: true })).toBeNull();
     expect(graphHistoryAction(z, { typing: true, dialogOpen: false })).toBeNull();
     expect(graphHistoryAction({ ...z, key: 'x' }, free)).toBeNull();
+  });
+
+  it('joins edits made close together into one undo step, but never two drags', () => {
+    expect(joinsLastEdit({ at: 1000 }, undefined, 1400)).toBe(true);
+    expect(joinsLastEdit({ at: 1000 }, undefined, 1600)).toBe(false);
+    expect(joinsLastEdit({ at: 1000, run: 'nudge:a' }, 'nudge:a', 1600)).toBe(true);
+    expect(joinsLastEdit({ at: 1000, run: 'drag:1' }, 'drag:2', 1100)).toBe(false);
+    expect(joinsLastEdit({ at: 1000, run: 'drag:1' }, undefined, 1100)).toBe(false);
   });
 
   it('knows a text field from the page', () => {

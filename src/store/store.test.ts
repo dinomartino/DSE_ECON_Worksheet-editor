@@ -25,7 +25,7 @@ import {
 import { bi, plain, rt } from '@/model/text';
 import type { TranslationWrite } from '@/model/textSlots';
 import { mapWorksheetTexts } from '@/model/textWalk';
-import { createWorksheet } from '@/model/factories';
+import { createDiagramBlock, createWorksheet } from '@/model/factories';
 import { questionIdOwners } from '@/model/lineage';
 import type {
   DiagramBlock,
@@ -41,9 +41,10 @@ import { richMcq, richStructured } from '@/test/idFixture';
 import { buildTranslateFixture } from '@/test/translateFixture';
 import { buildMarkSchemeWorksheet } from '@/test/markSchemeFixture';
 import { serializeWorksheet } from '@/model/migrations';
-import { textOfTarget } from '@/model/edits';
+import { findDiagramBlock, textOfTarget } from '@/model/edits';
 import { answerKeyView } from '@/render/answerKey';
 import {
+  commitInRun,
   lastQuestionGap,
   unanchoredQuestionSection,
   unanchoredQuestionSectionLabel,
@@ -169,6 +170,34 @@ describe('undo/redo (§10, §11.13)', () => {
       store().undo();
       expect(typed(target)).toBe(before);
     });
+  });
+
+  it('edits saved inside one run are one undo step, however they reach the store (k-1007)', () => {
+    const block = createDiagramBlock();
+    store().insertBlockAtAnchor(block);
+    const depth = store().past.length;
+    const widen = (run: string | undefined, widthPx: number) =>
+      commitInRun(run, () => store().replaceBlock(block.id, { ...block, widthPx }));
+    const width = () => findDiagramBlock(store().worksheet, block.id)?.widthPx;
+
+    widen('nudge:a', 301);
+    widen('nudge:a', 302);
+    widen('nudge:a', 303);
+    expect(store().past.length).toBe(depth + 1);
+    // Another selection's nudges, and an edit outside any run, are steps of their own.
+    widen('nudge:b', 304);
+    widen(undefined, 305);
+    widen(undefined, 306);
+    expect(store().past.length).toBe(depth + 4);
+
+    store().undo();
+    store().undo();
+    store().undo();
+    expect(width()).toBe(303);
+    store().undo();
+    expect(width()).toBe(block.widthPx);
+    store().redo();
+    expect(width()).toBe(303);
   });
 
   it('treats loading a document as a fresh history, not an undoable edit', () => {

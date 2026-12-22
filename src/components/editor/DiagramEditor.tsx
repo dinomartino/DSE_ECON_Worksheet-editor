@@ -9,7 +9,7 @@ import { graphStore } from '@/storage';
 import { plain } from '@/model/text';
 import { altTextAfterTemplateSwap } from '@/model/factories';
 import type { DiagramBlock } from '@/model/types';
-import { useWorksheetStore } from '@/store/worksheetStore';
+import { commitInRun, useWorksheetStore } from '@/store/worksheetStore';
 import { diagramSize, diagramSvg } from '@/render/diagram';
 import { Button, FigureAlignField, NumberField } from '@/components/ui';
 import { useNotices } from '@/components/ui/NoticeLayer';
@@ -48,6 +48,8 @@ export function DiagramEditor({ block, onChange }: Props) {
   const notices = useNotices();
 
   const diagram = block.diagram;
+  /** The canvas's edits: its nudges join one undo step, however far up the block is saved. */
+  const onDraw = (next: DiagramBlock, run?: string) => commitInRun(run, () => onChange(next));
 
   const saveToGraphs = async () => {
     const graph = graphFromBlock(block, language, fonts);
@@ -134,11 +136,11 @@ export function DiagramEditor({ block, onChange }: Props) {
       {drawing &&
         !isPanelOnlyDiagram(diagram) &&
         (diagram.flow ? (
-          <FlowCanvas block={block} onChange={onChange} onClose={() => setDrawing(false)} />
+          <FlowCanvas block={block} onChange={onDraw} onClose={() => setDrawing(false)} />
         ) : diagram.forum ? (
-          <ForumCanvas block={block} onChange={onChange} onClose={() => setDrawing(false)} />
+          <ForumCanvas block={block} onChange={onDraw} onClose={() => setDrawing(false)} />
         ) : (
-          <DiagramCanvas block={block} onChange={onChange} onClose={() => setDrawing(false)} />
+          <DiagramCanvas block={block} onChange={onDraw} onClose={() => setDrawing(false)} />
         ))}
 
       {diagram.pie ? (

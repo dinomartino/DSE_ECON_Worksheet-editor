@@ -17,15 +17,13 @@ import { chooseSaveTarget, PNG_FILTERS, revealFile, revealLabel } from '@/platfo
 import { diagramSize, diagramSvg } from '@/render/diagram';
 import { graphStore } from '@/storage';
 import { GraphPanel } from './GraphPanel';
-import { graphHistoryAction, graphSaveLabel, isTypingTarget, type GraphSaveState } from './graphList';
+import { graphHistoryAction, graphSaveLabel, isTypingTarget, joinsLastEdit, type GraphSaveState } from './graphList';
 import { GRAPH_EDITOR_MESSAGES } from './messages';
 import { UseInWorksheetDialog } from './UseInWorksheetDialog';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 
 /** The autosave's debounce, as for documents. */
 const AUTOSAVE_MS = 1200;
-/** Edits closer together than this undo as one (typing a name is one step, not ten). */
-const UNDO_MERGE_MS = 500;
 const UNDO_LIMIT = 100;
 
 type Flash = { text: string; tone: 'ok' | 'error'; action?: { label: string; run: () => void } };
@@ -59,7 +57,7 @@ export function GraphEditor({
   const writing = useRef<Promise<void>>(Promise.resolve());
   const past = useRef<SavedGraph[]>([]);
   const future = useRef<SavedGraph[]>([]);
-  const lastPush = useRef(0);
+  const lastPush = useRef<{ at: number; run?: string }>({ at: 0 });
 
   const readOnly = !!graph && isGraphNewerThanBuild(graph);
 
@@ -120,14 +118,14 @@ export function GraphEditor({
   }, []);
 
   const update = useCallback(
-    (next: SavedGraph) => {
+    (next: SavedGraph, run?: string) => {
       const current = graphRef.current;
       if (!current || isGraphNewerThanBuild(current)) return;
       const now = Date.now();
-      if (now - lastPush.current > UNDO_MERGE_MS) {
+      if (!joinsLastEdit(lastPush.current, run, now)) {
         past.current = [...past.current, current].slice(-UNDO_LIMIT);
       }
-      lastPush.current = now;
+      lastPush.current = { at: now, run };
       future.current = [];
       commit({ ...next, updatedAt: new Date().toISOString() });
     },
@@ -154,7 +152,7 @@ export function GraphEditor({
       event.preventDefault();
       from.current = from.current.slice(0, -1);
       to.current = [...to.current, current];
-      lastPush.current = 0;
+      lastPush.current = { at: 0 };
       commit({ ...target, updatedAt: new Date().toISOString() });
     };
     window.addEventListener('keydown', onKeyDown);
@@ -307,12 +305,12 @@ function GraphSurface({
   graph: SavedGraph;
   readOnly: boolean;
   keysSuspended: boolean;
-  onChange: (graph: SavedGraph) => void;
+  onChange: (graph: SavedGraph, run?: string) => void;
 }) {
   const m = useMessages(GRAPH_EDITOR_MESSAGES);
   const { block } = graph;
   const { diagram } = block;
-  const setBlock = (next: DiagramBlock) => onChange({ ...graph, block: next });
+  const setBlock = (next: DiagramBlock, run?: string) => onChange({ ...graph, block: next }, run);
   const settings = <GraphPanel graph={graph} onChange={onChange} />;
   const canvas = { embedded: true, block, language: graph.language, fonts: graph.fonts, onChange: setBlock, keysSuspended };
 

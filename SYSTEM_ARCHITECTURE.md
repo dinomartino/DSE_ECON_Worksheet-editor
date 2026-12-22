@@ -1451,6 +1451,12 @@ geometry underneath stays byte-identical to what exports.
 - **The projection is shared, not re-derived**: `diagramPlot()` returns the projection
   `diagramSvg()` uses (with inverses `ux`/`uy`); label anchors are exported from the
   render module and fed to `hitTest`.
+- **One drag is one save, and so one undo step** (`components/editor/canvasDrag.ts`, k-1007) —
+  the canvas draws from its own copy mid-drag and calls `onChange` once, on release: its
+  owner may be the worksheet store, a saved graph or a studio draft, each with its own
+  history. Esc, `pointercancel`, a drag back to its start, or a block changed underneath it
+  save nothing. `onChange`'s second argument names a run: arrow-key nudges of one selection
+  join one step, two drags never do.
 - **Gestures replay from geometry captured at pointer-down** — idempotent, never
   accumulating.
 - **A near-flat line straightens itself** (`snapToAxis`, ±5°, judged in **screen

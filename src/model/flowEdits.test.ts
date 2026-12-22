@@ -40,6 +40,13 @@ describe('flow chart edit verbs', () => {
     expect(col2.map((n) => n.id)).toEqual(['d', 'c']);
   });
 
+  it('a box dropped back where it sits is the same chart, so the drag costs no undo step', () => {
+    const flow = chart();
+    expect(moveNodeToSlot(flow, 'd', 2, 1)).toBe(flow);
+    expect(moveNodeToSlot(flow, 'd', 2, 99)).toBe(flow);
+    expect(moveNodeToSlot(flow, 'd', 2, 0)).not.toBe(flow);
+  });
+
   it('accepts a column value below every existing one — a new leftmost column', () => {
     const next = moveNodeToSlot(chart(), 'd', -1, 0);
     expect(next.nodes.find((n) => n.id === 'd')!.col).toBe(-1);
