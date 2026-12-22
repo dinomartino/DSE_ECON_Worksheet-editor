@@ -38,6 +38,7 @@ import {
 } from '@/model/diagramDraw';
 import { nextEquilibriumName, pointTitle, withPointLabel } from '@/model/diagramShift';
 import { emptyBiText, isBiTextEmpty, parseRuns, plain, serializeRuns } from '@/model/text';
+import { omit } from '@/model/omit';
 import { editShownSide, shownSide, withPlaceholders } from '@/model/diagramText';
 import { useDiagramPlaceholder } from './diagramPlaceholder';
 import type { BiText, DiagramBlock, FontPair, LanguageMode, VersionMode } from '@/model/types';
@@ -2597,7 +2598,7 @@ function SelectionInspector({
               onChange({
                 ...diagram,
                 curves: diagram.curves.map((c) =>
-                  c.id === id ? (({ labelOffset, ...rest }) => rest)(c) : c,
+                  c.id === id ? omit(c, 'labelOffset') : c,
                 ),
               })
             }
@@ -2691,10 +2692,10 @@ function SelectionInspector({
                 ...diagram,
                 points: diagram.points.map((p) =>
                   p.id === id
-                    ? (({ labelOffset, ...rest }) => ({
-                        ...rest,
+                    ? {
+                        ...omit(p, 'labelOffset'),
                         labelSide: labelSide as typeof mark.labelSide,
-                      }))(p)
+                      }
                     : p,
                 ),
               })
@@ -2706,7 +2707,7 @@ function SelectionInspector({
               onChange({
                 ...diagram,
                 points: diagram.points.map((p) =>
-                  p.id === id ? (({ labelOffset, ...rest }) => rest)(p) : p,
+                  p.id === id ? omit(p, 'labelOffset') : p,
                 ),
               })
             }
@@ -2803,7 +2804,7 @@ function SelectionInspector({
               onChange({
                 ...diagram,
                 arrows: diagram.arrows.map((a) =>
-                  a.id === id ? (({ labelOffset, ...rest }) => rest)(a) : a,
+                  a.id === id ? omit(a, 'labelOffset') : a,
                 ),
               })
             }
@@ -2881,7 +2882,7 @@ function AxisInspector({
             onReset={() =>
               onChange({
                 ...diagram,
-                [handle.axis]: (({ titleOffset, ...rest }) => rest)(axis),
+                [handle.axis]: omit(axis, 'titleOffset'),
               })
             }
           />
@@ -2919,7 +2920,7 @@ function AxisInspector({
               [handle.axis]: {
                 ...axis,
                 ticks: (axis.ticks ?? []).map((t) =>
-                  t.id === tick.id ? (({ offset, ...rest }) => rest)(t) : t,
+                  t.id === tick.id ? omit(t, 'offset') : t,
                 ),
               },
             })

@@ -171,7 +171,7 @@ import {
   PlusIcon,
   StructuredIcon,
 } from "@/components/ui/icons";
-import { BandEditor, BandTrailText, SheetPageContext, bandFieldStyle, withPageNumber, type BandTrail } from "./BandEditor";
+import { BandEditor, BandTrailText, SheetPageContext, bandFieldStyle, type BandTrail } from "./BandEditor";
 import { hasTab, TAB_ATTR, useTabLayout } from "./tabLayout";
 import type { TabPreset } from "@/model/tabStops";
 import { BAND_FIELD_SEPARATOR, BAND_ZONE_CLASS, BandRowFrame, headerZonesPrinting } from "./bandRow";

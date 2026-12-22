@@ -9,7 +9,7 @@ import {
 } from '@/model/flow';
 import { questionMarks, sectionMarksById, worksheetMarks } from '@/model/marks';
 import { computeNumbering, listIndentScheme } from '@/model/numbering';
-import { bi, isBiTextEmpty, plain } from '@/model/text';
+import { bi, isBiTextEmpty } from '@/model/text';
 import { lineSpacingOf } from '@/model/lineSpacing';
 import { activeVersion, versionLetter, versionSeed } from '@/model/versions';
 import { versionInPageOneHeader } from '@/model/headerMarks';

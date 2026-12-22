@@ -44,6 +44,7 @@ import type {
 } from '@/model/markSchemeTypes';
 import { ANSWER_DIAGRAM_WIDTH_PX, newId } from '@/model/factories';
 import { emptyBiText, isBiTextEmpty } from '@/model/text';
+import { omit } from '@/model/omit';
 import { setSelectionOffsets } from '@/components/preview/richTextDom';
 import type { BiText, ContentBlock } from '@/model/types';
 import { Button, CheckField, IconButton, Pill, Segmented } from '@/components/ui';
@@ -76,13 +77,6 @@ const move = <T,>(list: T[], index: number, delta: number): T[] => {
   [next[index], next[target]] = [next[target], next[index]];
   return next;
 };
-
-/** A copy without `key` — an optional field cleared leaves no `undefined` behind. */
-function omit<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
-  const next = { ...value };
-  delete next[key];
-  return next;
-}
 
 /** Drop an emptied optional number instead of storing `undefined`. */
 function withRule<K extends 'each' | 'take' | 'max'>(

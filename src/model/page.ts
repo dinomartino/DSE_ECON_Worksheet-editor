@@ -1,5 +1,5 @@
 import { newId } from './factories';
-import { emptyBiText, isBiTextEmpty } from './text';
+import { isBiTextEmpty } from './text';
 import type {
   Band,
   BandField,

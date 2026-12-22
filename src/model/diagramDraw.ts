@@ -13,6 +13,7 @@ import {
   type DiagramPointMark,
   type DiagramSpan,
 } from './diagram';
+import { omit } from './omit';
 import type { BiText } from './types';
 import { areaPolygon, areaReferences, detachAreas, freezeArea, insidePolygon, isAnchoredArea } from './diagramAreas';
 import {
@@ -825,31 +826,28 @@ function removeHandle(diagram: Diagram, handle: DiagramHandle): Diagram {
     case 'curveLabel':
       return {
         ...diagram,
-        curves: mapById(diagram.curves, handle.curveId, ({ label, ...rest }) => rest),
+        curves: mapById(diagram.curves, handle.curveId, (c) => omit(c, 'label')),
       };
     case 'pointLabel':
       return {
         ...diagram,
         // The free offset goes with the text: a later re-label should start from the
         // tidy compass default rather than inheriting a position nothing can be seen at.
-        points: mapById(diagram.points, handle.pointId, ({ label, labelOffset, ...rest }) => rest),
+        points: mapById(diagram.points, handle.pointId, (p) => omit(p, 'label', 'labelOffset')),
       };
     case 'arrowLabel':
       return {
         ...diagram,
-        arrows: mapById(diagram.arrows, handle.arrowId, ({ label, labelOffset, ...rest }) => rest),
+        arrows: mapById(diagram.arrows, handle.arrowId, (a) => omit(a, 'label', 'labelOffset')),
       };
     case 'pointTick':
       return {
         ...diagram,
-        points: mapById(diagram.points, handle.pointId, (mark) => {
-          if (handle.axis === 'x') {
-            const { xTickLabel, xTickOffset, ...rest } = mark;
-            return rest;
-          }
-          const { yTickLabel, yTickOffset, ...rest } = mark;
-          return rest;
-        }),
+        points: mapById(diagram.points, handle.pointId, (mark) =>
+          handle.axis === 'x'
+            ? omit(mark, 'xTickLabel', 'xTickOffset')
+            : omit(mark, 'yTickLabel', 'yTickOffset'),
+        ),
       };
     case 'axisTick':
       return {
@@ -862,7 +860,7 @@ function removeHandle(diagram: Diagram, handle: DiagramHandle): Diagram {
     case 'axisTitle':
       return {
         ...diagram,
-        [handle.axis]: (({ title, titleOffset, ...rest }) => rest)(diagram[handle.axis]),
+        [handle.axis]: omit(diagram[handle.axis], 'title', 'titleOffset'),
       };
     // The title is not selectable on the canvas — it is edited in the sidebar — so
     // nothing here can be aimed at it, and it is removed by clearing that field.

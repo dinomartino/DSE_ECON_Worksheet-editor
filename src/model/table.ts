@@ -1,5 +1,6 @@
 import { createTableCell, createTableRow } from './factories';
 import { QUESTION_LIST_INDENTS } from './numbering';
+import { omit } from './omit';
 import { emptyBiText, isRichTextEmpty, normalizeRuns } from './text';
 import type {
   BiText,
@@ -1082,8 +1083,7 @@ export function setRowHeight(
     rows: block.rows.map((row, r) => {
       if (r !== rowIndex) return row;
       if (twips === undefined) {
-        const { minHeight: _drop, ...rest } = row;
-        return rest;
+        return omit(row, 'minHeight');
       }
       return {
         ...row,

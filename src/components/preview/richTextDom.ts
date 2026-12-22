@@ -1,4 +1,5 @@
 import { normalizeRuns, runLines } from '@/model/text';
+import { omit } from '@/model/omit';
 import { FRACTION_SLASH, hasFraction, textSegments } from '@/model/fraction';
 import { cssFontFamilies } from '@/model/fonts';
 import type { InlineRun, RichText, RunFormat } from '@/model/types';
@@ -156,7 +157,7 @@ function attrsOf(element: HTMLElement): RunFormat {
  * keeps React from re-creating the node under a live caret.
  */
 export function attrsPayload(run: InlineRun): string {
-  const { text: _text, ...attrs } = run;
+  const attrs = omit(run, 'text');
   const keys = Object.keys(attrs).sort();
   if (keys.length === 0) return '';
   const ordered: Record<string, unknown> = {};

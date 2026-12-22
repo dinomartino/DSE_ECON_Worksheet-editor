@@ -133,14 +133,12 @@ export function EditorApp({
   const resolveAnswerSpaceFills = useWorksheetStore((s) => s.resolveAnswerSpaceFills);
   const reorderFlowItem = useWorksheetStore((s) => s.reorderFlowItem);
   const moveBandField = useWorksheetStore((s) => s.moveBandField);
-  const updateBandField = useWorksheetStore((s) => s.updateBandField);
   const setBandFieldText = useWorksheetStore((s) => s.setBandFieldText);
   const removeBandField = useWorksheetStore((s) => s.removeBandField);
   const addBandField = useWorksheetStore((s) => s.addBandField);
   const addBand = useWorksheetStore((s) => s.addBand);
   const removeBand = useWorksheetStore((s) => s.removeBand);
   const moveHeaderFooterField = useWorksheetStore((s) => s.moveHeaderFooterField);
-  const updateHeaderFooterField = useWorksheetStore((s) => s.updateHeaderFooterField);
   const setHeaderFooterFieldText = useWorksheetStore((s) => s.setHeaderFooterFieldText);
   const removeHeaderFooterField = useWorksheetStore((s) => s.removeHeaderFooterField);
   const addHeaderFooterField = useWorksheetStore((s) => s.addHeaderFooterField);

@@ -23,7 +23,6 @@ import {
 } from './text';
 import { createWorksheet } from './factories';
 import { MARGIN_PRESETS, cmToTwips, contentWidth, twipsToCm } from './page';
-import type { BiText } from './types';
 import { buildAcceptanceWorksheet } from '@/test/fixtures';
 import type { StructuredQuestion, Worksheet } from './types';
 
