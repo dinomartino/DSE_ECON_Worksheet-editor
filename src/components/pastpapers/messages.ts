@@ -18,7 +18,7 @@ export const PAST_PAPER_MESSAGES = defineMessages({
     en: 'HKCEE, HKALE and HKDSE MC questions with answers, by topic. Read-only.',
     zh: 'HKCEE、HKALE 及 HKDSE 的 MC 題目連答案，按課題排列。唯讀。',
   },
-  count: { en: (n: number) => `${n.toLocaleString('en')} questions`, zh: (n: number) => `${n.toLocaleString('en')} 題` },
+  count: { en: (n: number) => (n === 1 ? '1 question' : `${n.toLocaleString('en')} questions`), zh: (n: number) => `${n.toLocaleString('en')} 題` },
   topics: { en: 'Topics', zh: '課題' },
   topicCount: { en: (n: number) => `${n}`, zh: (n: number) => `${n}` },
   // The topic picker, by syllabus part (k-0446).
@@ -110,7 +110,7 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   paperLanguage: { en: 'Paper language', zh: '試卷語言' },
   answer: { en: (letter: string) => `Answer ${letter}`, zh: (letter: string) => `答案 ${letter}` },
   shared: { en: 'Shared passage: goes in with this question', zh: '共用資料：會與此題一併加入' },
-  shown: { en: (shown: number, total: number) => (shown === total ? `${total} questions` : `${shown} of ${total} questions`), zh: (shown: number, total: number) => (shown === total ? `${total} 題` : `${total} 題中的 ${shown} 題`) },
+  shown: { en: (shown: number, total: number) => (shown === total ? (total === 1 ? '1 question' : `${total} questions`) : `${shown} of ${total} questions`), zh: (shown: number, total: number) => (shown === total ? `${total} 題` : `${total} 題中的 ${shown} 題`) },
   noneMatch: { en: 'No question matches. Clear the search or a filter.', zh: '沒有相符的題目。請清除搜尋或篩選。' },
   clearFilters: { en: 'Clear filters', zh: '清除篩選' },
   pickTitle: { en: (source: string) => `Pick ${source}`, zh: (source: string) => `選取 ${source}` },
@@ -209,6 +209,20 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   marks: { en: (n: number) => (n === 1 ? '1 mark' : `${n} marks`), zh: (n: number) => `${n} 分` },
   // A long question's card (design § 3.2 items 2 and 4, k-0784).
   partOf: { en: (n: number) => `part of a ${n}-part question`, zh: (n: number) => `全題共 ${n} 個分題，此為其中部分` },
+  // By year → LQ: whole data-response questions (k-0830). DRQ stays English, as MC and LQ do.
+  drqSources: {
+    en: (first: string, last: string) => (first === last ? `DRQ · Source ${first}` : `DRQ · Sources ${first} to ${last}`),
+    zh: (first: string, last: string) => (first === last ? `DRQ · 資料 ${first}` : `DRQ · 資料 ${first} 至 ${last}`),
+  },
+  drq: { en: 'DRQ', zh: 'DRQ' },
+  wholeNote: {
+    en: 'By year lists whole data-response questions (DRQ), with every Source. Other long questions are under By topic.',
+    zh: '「按年份」列出完整的資料回應題（DRQ），附全部資料。其他長題目在「按課題」。',
+  },
+  takeParts: { en: 'Parts to take', zh: '選取分題' },
+  takePart: { en: (letter: string, marks: number) => `Part (${letter}), ${marks === 1 ? '1 mark' : `${marks} marks`}`, zh: (letter: string, marks: number) => `分題 (${letter})，${marks} 分` },
+  takePartTitle: { en: 'Take this part. Every Source comes with it.', zh: '選取此分題。全部資料會一併放入。' },
+  partsTaken: { en: (taken: number, of: number) => `${taken} of ${of} parts`, zh: (taken: number, of: number) => `${of} 個分題中的 ${taken} 個` },
   scheme: { en: 'Marking scheme', zh: '評卷參考' },
   schemeShow: {
     en: 'Show the official answers and marking scheme under each part, as your teacher version prints them',

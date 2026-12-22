@@ -3,6 +3,8 @@
 import { WarningIcon } from '@/components/ui/icons';
 import { useMessages } from '@/i18n/language';
 import { PAST_PAPER_MESSAGES } from './messages';
+import type { PastPaperItem } from '@/pastpapers/pack';
+import { drqSources, type WholePart } from '@/pastpapers/whole';
 import type { SchemeFacts } from './pastPaperPreview';
 
 /**
@@ -37,6 +39,53 @@ export function SchemeButton({ open, facts, onToggle }: { open: boolean; facts: 
       )}
     </button>
   );
+}
+
+/**
+ * A whole question's parts, each a switch (k-0830): take the question whole, or only the parts
+ * ticked ("Q12(a), (c)"); its Sources always come along. `taken` undefined = every part.
+ */
+export function PartChips({ parts, taken, none = false, onToggle, className = '' }: {
+  parts: readonly WholePart[];
+  taken: readonly string[] | undefined;
+  /** Nothing is picked yet: every switch reads off. */
+  none?: boolean;
+  onToggle: (letter: string) => void;
+  className?: string;
+}) {
+  const m = useMessages(PAST_PAPER_MESSAGES);
+  if (parts.length < 2) return null;
+  const on = (letter: string) => !none && (taken === undefined || taken.includes(letter));
+  const count = parts.filter((part) => on(part.letter)).length;
+  return (
+    <div role="group" aria-label={m.takeParts} className={`flex flex-wrap items-center gap-1 text-[11.5px] ${className}`} data-pastpaper-part-chips>
+      <span className="mr-0.5 text-ink-subtle">{m.takeParts}</span>
+      {parts.map((part) => (
+        <button
+          key={part.letter}
+          type="button"
+          aria-pressed={on(part.letter)}
+          aria-label={m.takePart(part.letter, part.marks)}
+          title={m.takePartTitle}
+          onClick={() => onToggle(part.letter)}
+          data-pastpaper-part={part.letter}
+          className={`cursor-pointer rounded-md border px-1.5 py-0.5 tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${
+            on(part.letter) ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'
+          }`}
+        >
+          ({part.letter}) <span className="font-normal text-ink-subtle">{part.marks}</span>
+        </button>
+      ))}
+      {count > 0 && count < parts.length && <span className="ml-1 tabular-nums text-ink-subtle">{m.partsTaken(count, parts.length)}</span>}
+    </div>
+  );
+}
+
+/** "DRQ · Sources A to E", in the place an excerpt's card names its topic. */
+export function DrqTag({ item }: { item: Pick<PastPaperItem, 'question'> }) {
+  const m = useMessages(PAST_PAPER_MESSAGES);
+  const letters = drqSources(item);
+  return <span className="shrink-0 text-[11.5px] text-ink-subtle">{letters.length > 0 ? m.drqSources(letters[0], letters[letters.length - 1]) : m.drq}</span>;
 }
 
 /** The lines under the card's bar: what the excerpt is of, and the scheme's totals that differ (open only). */

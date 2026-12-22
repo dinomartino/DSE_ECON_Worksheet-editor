@@ -1199,7 +1199,7 @@ function sourceXml(node: SourceNode, context: BodyContext): string {
             },
             context,
           )
-        : renderNodeXml(child, context),
+        : renderNodeXml(child.kind === 'image' || child.kind === 'diagram' ? withinFrame(child, frameWidth) : child, context),
     )
     .join('');
 
@@ -1236,16 +1236,28 @@ function sourceXml(node: SourceNode, context: BodyContext): string {
 }
 
 /**
+ * A picture or diagram wider than the frame's inside, scaled down to it, as the preview's
+ * `max-width: 100%` draws it: a fixed table cell cuts off what overhangs (k-0830). One that
+ * fits is untouched.
+ */
+function withinFrame<N extends { widthPx: number; heightPx: number }>(node: N, frameWidth: number): N {
+  const room = Math.floor((frameWidth - 2 * SOURCE_CELL_MARGIN_TWIPS) / TWIPS_PER_PX);
+  if (node.widthPx <= room || room < 1) return node;
+  return { ...node, widthPx: room, heightPx: Math.max(1, Math.round((node.heightPx * room) / node.widthPx)) };
+}
+
+/**
  * How much of the content width a table inside a source panel may take, after the
  * frame's own cell margins. The reference indents its inner table clear of the frame.
  */
 const SOURCE_BODY_SHARE = 0.94;
 
 /** Breathing room inside the frame, so the body does not touch the rule. */
+const SOURCE_CELL_MARGIN_TWIPS = 113;
 const SOURCE_CELL_MARGINS =
   '<w:tcMar>' +
-  '<w:top w:w="113" w:type="dxa"/><w:left w:w="113" w:type="dxa"/>' +
-  '<w:bottom w:w="113" w:type="dxa"/><w:right w:w="113" w:type="dxa"/>' +
+  `<w:top w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:left w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/>` +
+  `<w:bottom w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/><w:right w:w="${SOURCE_CELL_MARGIN_TWIPS}" w:type="dxa"/>` +
   '</w:tcMar>';
 
 /** A diagram: its pre-rendered PNG, emitted through the one picture path. */

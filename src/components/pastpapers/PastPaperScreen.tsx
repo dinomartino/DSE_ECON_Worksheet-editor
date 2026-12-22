@@ -27,7 +27,8 @@ import { PastPaperSheet } from './PastPaperSheet';
 import { PastPaperTopicPicker } from './PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
-import { LqCardNotes, SchemeButton } from './PastPaperLqCard';
+import { DrqTag, LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
+import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
 import { NO_FILTERS, pickKey, usePastPaperBrowse, type BrowseEntry, type Pick } from './usePastPaperBrowse';
 
 /**
@@ -85,11 +86,31 @@ export function PastPaperScreen({
 
   // Picks of both kinds stay picked across the MC / LQ switch.
   const itemOf = useMemo(() => new Map(browse.everyItem.map((item) => [pickKey({ topicId: item.topicId, questionId: item.question.id }), item])), [browse.everyItem]);
-  const pickedItems = useMemo(() => picks.flatMap((pick) => itemOf.get(pickKey(pick)) ?? []), [picks, itemOf]);
+  const pickedItems = useMemo(
+    () => picks.flatMap((pick) => {
+      const item = itemOf.get(pickKey(pick));
+      return item ? [takeParts(item, pick.parts)] : [];
+    }),
+    [picks, itemOf],
+  );
   const pickedKeys = new Set(picks.map(pickKey));
   const toggle = (item: PastPaperItem) => {
     const key = pickKey({ topicId: item.topicId, questionId: item.question.id });
     setPicks((now) => (now.some((p) => pickKey(p) === key) ? now.filter((p) => pickKey(p) !== key) : [...now, { topicId: item.topicId, questionId: item.question.id }]));
+  };
+
+  /** One part of a whole question on or off: the first tick picks it alone, the last one off drops the pick. */
+  const toggleItemPart = (item: PastPaperItem, letter: string) => {
+    const pick: Pick = { topicId: item.topicId, questionId: item.question.id };
+    const key = pickKey(pick);
+    const all = wholeParts(item).map((part) => part.letter);
+    setPicks((now) => {
+      const at = now.findIndex((p) => pickKey(p) === key);
+      const parts = togglePart(all, at < 0 ? [] : now[at].parts, letter);
+      if (parts?.length === 0) return now.filter((p) => pickKey(p) !== key);
+      const next: Pick = parts ? { ...pick, parts } : pick;
+      return at < 0 ? [...now, next] : now.map((p, i) => (i === at ? next : p));
+    });
   };
 
   const papers = useMemo(
@@ -284,7 +305,7 @@ export function PastPaperScreen({
         <span title={m.readOnlyTitle} className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
           {m.readOnly}
         </span>
-        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(lq && bank.manifest.lq ? bank.manifest.lq.questions : bank.manifest.questions)}</span>}
+        {bank.manifest && <span className="shrink-0 text-[12px] tabular-nums text-ink-subtle">{m.count(browse.wholeOnly ? (bank.manifest.lq?.whole?.entries.length ?? 0) : lq && bank.manifest.lq ? bank.manifest.lq.questions : bank.manifest.questions)}</span>}
         <span className="flex-1" />
         {bank.status === 'ready' && (
           <label className="relative w-[min(340px,32vw)] min-w-[200px]">
@@ -345,7 +366,12 @@ export function PastPaperScreen({
               paper={browse.yearPaper}
               active={!searchingAll}
               language={language}
-              top={<ViewSwitch value={browse.view} onChange={browse.setView} arrange />}
+              top={
+                <div className="flex shrink-0 flex-row gap-2 px-4 pt-3 md:flex-col">
+                  <ViewSwitch value={browse.view} onChange={browse.setView} arrange className="min-w-0 flex-[3] md:flex-none" />
+                  {browse.lqListed && <KindSwitch value={browse.kind} onChange={browse.setKind} className="min-w-0 flex-[2] md:flex-none" />}
+                </div>
+              }
               empty={
                 yearsPartial ? (
                   <div className="mx-4 mt-3 rounded-lg border border-line bg-surface px-3 py-2.5 text-[12px] leading-snug text-ink-muted" data-pastpaper-years-partial>
@@ -431,13 +457,14 @@ export function PastPaperScreen({
               )}
               <ExamChips filters={filters} onChange={setFilters} wrap={false} />
               <YearSelects filters={filters} years={browse.years} onChange={setFilters} />
-              {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
+              {lq && !byYear && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
               {!byYear && <PaperSelect filters={filters} papers={browse.papers} language={language} onChange={setFilters} />}
               <LanguageToggle value={language} onChange={setLanguage} />
             </div>
 
             <div className="scroll-slim min-h-0 flex-1 overflow-y-auto bg-desk px-3 py-3 sm:px-6 sm:py-5">
               <div className="mx-auto flex max-w-[860px] flex-col gap-4">
+                {browse.wholeOnly && <p className="text-[12px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
                 {searchingAll && browse.indexed && <p className="text-[12px] text-ink-subtle">{m.indexNote}</p>}
                 {searchingAll && !byYear && !browse.indexed && !allLoaded && (
                   <div className="rounded-lg border border-line bg-surface px-4 py-3 text-[12.5px] text-ink-muted">
@@ -480,12 +507,14 @@ export function PastPaperScreen({
                   const before = paperHeadings && thisPaper !== paperOfTag(entries[at - 1]?.tag ?? '');
                   const headingRow = before ? <PaperHeading key={`h:${thisPaper}`} entry={entry} language={language} /> : null;
                   if (!item) {
-                    return [headingRow, <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicName(entry.topicId)} language={language} />];
+                    return [headingRow, <PastPaperIndexCard key={entry.key} entry={entry} topicName={browse.wholeOnly ? undefined : topicName(entry.topicId)} language={language} />];
                   }
                   const doc = browse.docOf.get(item.topicId);
                   if (!doc) return headingRow;
                   const key = pickKey({ topicId: item.topicId, questionId: item.question.id });
                   const picked = pickedKeys.has(key);
+                  // A whole question (By year → LQ) is taken whole, or by the parts ticked under its bar.
+                  const parts = browse.wholeOnly ? wholeParts(item) : [];
                   const source = packName(item.provenance, language);
                   const letter = answerLetter(item);
                   const mcq = item.question.type === 'mcq' ? item.question : undefined;
@@ -514,7 +543,7 @@ export function PastPaperScreen({
                           {/* A long question's bar on a phone names it short (DSE2014/P2/Q3), as the design's iPhone card. */}
                           <span className={`truncate text-[12.5px] font-medium text-ink ${facts ? 'max-sm:hidden' : ''}`}>{source}</span>
                           {facts && <span className="truncate text-[12.5px] font-medium tabular-nums text-ink sm:hidden">{shortSourceLabel(item.source)}</span>}
-                          {acrossTopics && <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName(item.topicId))}</span>}
+                          {browse.wholeOnly ? <DrqTag item={item} /> : acrossTopics && <span className="truncate text-[11.5px] text-ink-subtle">{m.inTopic(topicName(item.topicId))}</span>}
                         </label>
                         {item.stimulus && <span className="shrink-0 text-[11.5px] text-ink-subtle">{m.shared}</span>}
                         {onWriteLike && mcq && (
@@ -535,6 +564,15 @@ export function PastPaperScreen({
                           <span className="shrink-0 text-[11.5px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>
                         )}
                         {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(key)} />}
+                        {parts.length > 1 && (
+                          <PartChips
+                            parts={parts}
+                            taken={picks.find((p) => pickKey(p) === key)?.parts}
+                            none={!picked}
+                            onToggle={(letter) => toggleItemPart(item, letter)}
+                            className="w-full pl-[26px]"
+                          />
+                        )}
                         {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full pl-[26px]" />}
                       </div>
                       <div className="cursor-pointer" onClick={() => toggle(item)}>

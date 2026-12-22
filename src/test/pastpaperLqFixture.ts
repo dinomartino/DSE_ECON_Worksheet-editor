@@ -24,6 +24,8 @@ import { searchRows } from '../../scripts/pastpaper-index.mjs';
  *  - no parts, a figure, headed groups, a picture under a point, and HKEAA's own arithmetic
  *    left alone (7 points' worth against 6 marks; nothing added);
  *  - a part with sub-parts, a table in a part, a table under a scheme point;
+ *  - a data-response question whole (`lq.whole`, k-0830): three Sources (a table with a footnote,
+ *    a picture, two speakers), a part with sub-parts, parts of three topics;
  *  - an elective topic with OR routes; an HKCEE third level folded into its sub-part.
  */
 
@@ -437,6 +439,77 @@ const LQ_TOPICS = [
   },
 ];
 
+// ── A whole data-response question (`lq.whole`, k-0830) ────────────────────────────────
+
+const q12 = excerpt('DSE', 2091, 2, 12);
+
+/** A lettered Source: the export leaves `framed` out, so the editor decides. */
+function source(letter: string, label: [string, string], blocks: (id: string) => Json[], footnote?: [string, string]) {
+  const id = `${q12.id}-src-${letter.toLowerCase()}`;
+  return { kind: 'source', id, label: T(`Source ${letter}: ${label[0]}`, `資料${letter}：${label[1]}`), blocks: blocks(id), ...(footnote ? { footnote: T(...footnote) } : {}) };
+}
+
+const WHOLE_DRQ = longQuestion(q12, {
+  blocks: [
+    para(`${q12.id}-s-1`, 'Pier Town plans to open a night market by the sea.', '碼頭鎮計劃在海邊開設夜市。'),
+    source('A', ['Visitors to Pier Town', '碼頭鎮的遊客人數'], (id) => [
+      table(`${id}-1`, [
+        [['', ''], ['2090', '2090'], ['2091', '2091']],
+        [['Visitors* (thousand)', '遊客*（千人）'], ['40', '40'], ['52', '52']],
+      ]),
+    ], ['* Visitors staying for at least one night.', '* 逗留至少一晚的遊客。']),
+    source('B', ['Rent of seaside stalls', '海邊攤位的租金'], (id) => [image(`${id}-1`, 'Rent of seaside stalls', '海邊攤位的租金')]),
+    source('C', ['Views of two residents', '兩名居民的意見'], (id) => [
+      para(`${id}-1`, 'A stall owner:', '一名攤主：'),
+      para(`${id}-2`, 'More visitors means more business for all of us.', '遊客增加，我們所有人的生意也會增加。'),
+      para(`${id}-3`, 'A fisherman:', '一名漁民：'),
+      para(`${id}-4`, 'I will lose the place where I dry my nets.', '我會失去曬漁網的地方。'),
+    ]),
+  ],
+  parts: [
+    part(q12, 'a', {
+      blocks: [para(`${q12.id}-a-1`, 'Refer to Source A.', '參考資料 A。')],
+      subParts: [
+        part(q12, 'a/i', {
+          tags: ['C.equilibrium'],
+          marks: 2,
+          blocks: [para(`${q12.id}-a-i-1`, 'Describe the change in the number of visitors.', '描述遊客人數的變化。')],
+          scheme: scheme(`${q12.id}-a-i`, [[{ points: [{ marks: 2, en: 'It rises by 12 thousand.', zh: '增加了 12 千人。' }] }]]),
+        }),
+        part(q12, 'a/ii', {
+          tags: ['C.equilibrium'],
+          marks: 4,
+          blocks: [para(`${q12.id}-a-ii-1`, 'Explain how the change affects the price of hotel rooms.', '解釋這個變化如何影響酒店房間的價格。')],
+          scheme: scheme(`${q12.id}-a-ii`, [[{ points: [
+            { marks: 2, en: 'The demand for hotel rooms rises.', zh: '對酒店房間的需求上升。' },
+            { marks: 2, en: 'The price of hotel rooms rises.', zh: '酒店房間的價格上升。' },
+          ] }]]),
+        }),
+      ],
+    }),
+    part(q12, 'b', {
+      tags: ['A.scarcity'],
+      marks: 3,
+      blocks: [para(`${q12.id}-b-1`, 'Refer to Source C. Explain the cost of the night market to the fisherman.', '參考資料 C。解釋夜市對該漁民的成本。')],
+      scheme: scheme(`${q12.id}-b`, [[{ points: [{ marks: 3, en: 'The best use of the space he gives up: drying his nets.', zh: '他所放棄的空間的最佳用途：曬漁網。' }] }]]),
+    }),
+    part(q12, 'c', {
+      tags: ['D.structure'],
+      marks: 9,
+      blocks: [para(`${q12.id}-c-1`, 'With reference to Sources A to C, discuss whether the town should open the night market.', '參考資料 A 至資料 C，討論該鎮應否開設夜市。')],
+      scheme: scheme(`${q12.id}-c`, [[{ each: 3, max: 9, points: [
+        { en: 'More sellers compete.', zh: '更多賣家競爭。' },
+        { en: 'Stall owners earn more.', zh: '攤主收入增加。' },
+        { en: 'Fishermen lose space.', zh: '漁民失去空間。' },
+        { en: 'any other relevant point', zh: '任何其他相關論點' },
+      ] }]]),
+    }),
+  ],
+});
+
+/** Which LQ topic each of its leaves is filed under, as the export's row says. */
+const WHOLE_TOPICS = { 'a/i': 'basic-supply-demand', 'a/ii': 'basic-supply-demand', b: 'opportunity-cost', c: 'types-of-market-structures' };
+
 /** A topic file as an export writes it: an editor bank document, one question per flow item. */
 function topicDoc(docId: string, name: string, schemaVersion: number, questions: Json[]) {
   return {
@@ -477,6 +550,10 @@ export function buildLqPack(): Record<string, string> {
   });
   const mc = rows('mc');
   const lq = rows('lq');
+  const wholeFile = `lq/whole/${q12.tag.replaceAll('/', '_')}.json`;
+  const wholeDoc = topicDoc(`pp-lq-whole-${q12.tag.replaceAll('/', '_')}`, 'whole', 4, [WHOLE_DRQ]);
+  files[wholeFile] = text(wholeDoc);
+  const { en, zh, marks, pictures } = searchRows('', wholeDoc)[0] as Json;
   const manifest = {
     version: 1,
     enabled: true,
@@ -491,6 +568,13 @@ export function buildLqPack(): Record<string, string> {
       questions: lq.reduce((n, t) => n + t.row.questions, 0),
       topics: lq.map((t) => t.row),
       search: { version: 1, questions: lq.flatMap((t) => t.search) },
+      whole: {
+        version: 1,
+        questions: [{
+          source: q12.tag, kind: 'drq', marks, sources: ['A', 'B', 'C'], topics: WHOLE_TOPICS, en, zh, pictures,
+          file: wholeFile, bytes: Buffer.byteLength(files[wholeFile]), sha256: sha256(files[wholeFile]),
+        }],
+      },
     },
   };
   files['manifest.json'] = text(manifest);

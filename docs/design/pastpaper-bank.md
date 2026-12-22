@@ -560,6 +560,30 @@ Rules for the exporter:
 - **Reference implementation:** `scripts/pastpaper-index.mjs` (it writes `lq.search` when the list
   has an `lq` block). The exporter's output must match it byte for byte, as for MC.
 
+### Whole questions (`lq.whole`, version 1, k-0830)
+
+A data-response question (DRQ) filed by topic loses its Sources' letters: "Refer to Source B" points at
+nothing. So the pack may also hold such a question whole, beside its excerpts:
+
+```json
+"whole": { "version": 1, "questions": [
+  { "source": "DSE2091/P2/Q12", "kind": "drq", "marks": 18, "sources": ["A", "B", "C"],
+    "topics": { "a/i": "basic-supply-demand", "b": "opportunity-cost" },
+    "en": "Pier Town plans …", "zh": "碼頭鎮計劃…", "pictures": 1,
+    "file": "lq/whole/DSE2091_P2_Q12.json", "bytes": 12910, "sha256": "…64 hex…" } ] }
+```
+
+- **One row and one file per question.** The file is an editor document with that one question: its opening
+  line, one `source` block per Source (letter in the caption, `footnote` apart) and every part.
+- **Ids:** question `pp-DSE2091_P2_Q12`, root `pp:DSE2091/P2/Q12`, each part's root id the excerpt's own
+  (`pp:DSE2091/P2/Q12/a/i`), so a paper that holds an excerpt already holds that part.
+- **`topics`**: the LQ topic each leaf is filed under, keyed as the root id ends; `kind`: only `drq` so far, any
+  other is dropped. `en`, `zh`, `marks` and `pictures` are the search row's, by the same rules.
+- **Marks are HKEAA's**, as everywhere in the public LQ bank, and the parts add up to the question's total.
+  A question with any word, mark or Source open is left out whole; its excerpts are unaffected.
+- **Older builds** read `lq.topics` and `lq.search` only: v1.0.0's own code reads the list the same with and
+  without `whole` (`src/test/corpus/lq-pack-release-reads.json`, `lqReleases`); earlier ones ignore `lq`.
+
 ### Ids at a glance
 
 | Thing | MC | LQ |
@@ -596,7 +620,13 @@ v0.11.1 and v0.11.2 read the made-up pack exactly as without `lq`, and would dow
 - **The MC | LQ switch** (`src/components/pastpapers/PastPaperControls.tsx:KindSwitch`): under By
   topic / By year on the screen, under the view switch in the 題庫 tab, drawn only when the list
   has an `lq` block. LQ lists `lq.topics` in the same topic picker (A–J); switching keeps the
-  topic when the other kind has it. By year and Arrange read MC only for now.
+  topic when the other kind has it. Arrange reads MC only for now.
+- **By year → LQ: whole questions** (k-0830): the switch shows in By year when the list has `lq.whole`. The
+  year list then holds only the years with a whole question; its card says DRQ, its Sources and marks, draws the
+  paper as printed and has the Marking scheme button. Part chips (a), (b)… take some of its parts: the opening line
+  and every Source stay, and the copy is `Q12(a), (c)` like an excerpt (`src/pastpapers/whole.ts:takeParts`). A
+  part the paper already holds counts as held, whichever way it came. By topic is unchanged: excerpts only.
+  Browser proof: `scripts/pastpaper-whole-verify.mjs`.
 - **Part-aware identity** (`src/pastpapers/identity.ts`): two excerpts of one question are two
   picks and two copies; a paper (or the teacher's bank) holds an excerpt only when it holds all
   its parts, so inserting Q4(a) leaves Q4(b), (c) insertable, and the tab says "1 of 2 parts in
@@ -677,6 +707,7 @@ it can never be mistaken for a real paper or its official scheme:
   point, where the points add up to 7 against the printed 6, left as they are;
 - `lq/in-trade-calculation.json`: sub-parts, a table in a part and a table under a scheme
   point; an HKCEE (I)(II) folded into its sub-part (CE2090/P1/Q9);
+- `lq/whole/DSE2091_P2_Q12.json`: a whole DRQ, Sources A to C (a table, a picture, two views);
 - `lq/elective-1.json`: an elective topic (`EL1`) whose part has two OR routes.
 
 To try the bank on it: point Settings → Past paper bank → Another address at a local copy of
@@ -687,8 +718,8 @@ the folder (served under `public/pastpaper-bank/`, never committed).
 The editor's 題庫 tab searches the open topic only (the screen searches every topic). A
 passage inserted for one question and later its partner is two copies of the passage.
 
-Long questions (§ Long questions), still to come: By year as whole questions with parts to
-pick, Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
+Long questions (§ Long questions), still to come: By year for the long questions that are not DRQs,
+Arrange for LQ, paste import of "any N" / "first N only" / OR, and the exporter writing
 `lq/` (being built outside this repo). On an iPhone, Add to still opens the paper editor, whose
 phone layout is not fixed. A plain-text scheme's notation is laid out on the card only: an
 inserted copy prints it as written.
