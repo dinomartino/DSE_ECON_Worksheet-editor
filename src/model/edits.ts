@@ -737,13 +737,26 @@ export function sourceCountAround(worksheet: Worksheet, blockId: string): number
   return 0;
 }
 
-/** Apply an edit to a block anywhere in the document. */
+/**
+ * Apply an edit to a block anywhere in the document.
+ *
+ * A question or layout element the edit does not reach comes back as the very same object:
+ * the render cache and `ItemBody` recognise "unchanged" by identity (SYSTEM_ARCHITECTURE
+ * § The per-keystroke render path), so a copy of it redraws it on every key press.
+ */
 function mapAllBlocks(
   worksheet: Worksheet,
   blockId: string,
-  patch: (block: ContentBlock) => ContentBlock,
+  write: (block: ContentBlock) => ContentBlock,
 ): Worksheet {
+  let reached = false;
+  const patch = (block: ContentBlock): ContentBlock => {
+    reached = true;
+    return write(block);
+  };
+
   const mapQuestion = (question: Question): Question => {
+    reached = false;
     const next = patchAnswerDiagram(
       { ...question, blocks: patchBlocks(question.blocks, blockId, patch) } as Question,
       blockId,
@@ -792,7 +805,7 @@ function mapAllBlocks(
         option.blocks ? { ...option, blocks: patchBlocks(option.blocks, blockId, patch) } : option,
       );
     }
-    return next;
+    return reached ? next : question;
   };
 
   return {
@@ -802,11 +815,12 @@ function mapAllBlocks(
     // table or diagram inside one edits, resizes and deletes by the same route as one
     // in a stem. Mirrors `layoutBlockLists`: the read and the write must reach the
     // same lists or a block would be findable but unwritable.
-    layout: worksheet.layout.map((element) =>
-      'blocks' in element
-        ? { ...element, blocks: patchBlocks(element.blocks, blockId, patch) }
-        : element,
-    ),
+    layout: worksheet.layout.map((element) => {
+      if (!('blocks' in element)) return element;
+      reached = false;
+      const blocks = patchBlocks(element.blocks, blockId, patch);
+      return reached ? { ...element, blocks } : element;
+    }),
   };
 }
 
