@@ -9,6 +9,7 @@ import {
   dragHandles,
   hitTest,
   pasteInto,
+  snapDrag,
   snapPlace,
   snapPoint,
   type DiagramHandle,
@@ -123,6 +124,39 @@ describe('a slow drag', () => {
     // D's end comes up D itself and past E.
     const moves = slowly(market(), { kind: 'vertex', curveId: 'd', index: 1 }, 'd', [0.44, 0.46], [-0.004, 0.004], 20);
     for (const { pointer, at } of moves) expect(at).toEqual(pointer);
+  });
+
+  it('only a lone point, end or corner catches; text and whole shapes pass a point by', () => {
+    const near = { x: 0.405, y: 0.5 };
+    const caught = (...handles: DiagramHandle[]) => snapDrag(market(), handles, near, 0.02) !== near;
+    const ends: DiagramHandle[] = [
+      { kind: 'point', pointId: 'p' },
+      { kind: 'vertex', curveId: 'c', index: 0 },
+      { kind: 'arrowFrom', arrowId: 'a' },
+      { kind: 'arrowTo', arrowId: 'a' },
+      { kind: 'areaVertex', areaId: 'r', index: 0 },
+      { kind: 'spanFrom', spanId: 'n' },
+      { kind: 'spanTo', spanId: 'n' },
+    ];
+    const others: DiagramHandle[] = [
+      { kind: 'label', labelId: 'l' },
+      { kind: 'curveLabel', curveId: 'c' },
+      { kind: 'pointLabel', pointId: 'p' },
+      { kind: 'arrowLabel', arrowId: 'a' },
+      { kind: 'areaLabel', areaId: 'r' },
+      { kind: 'spanLabel', spanId: 'n' },
+      { kind: 'axisTitle', axis: 'x' },
+      { kind: 'axisTick', axis: 'x', tickId: 'k' },
+      { kind: 'pointTick', pointId: 'p', axis: 'y' },
+      { kind: 'curve', curveId: 'c' },
+      { kind: 'arrow', arrowId: 'a' },
+      { kind: 'area', areaId: 'r' },
+      { kind: 'span', spanId: 'n' },
+    ];
+    expect(ends.filter((h) => !caught(h))).toEqual([]);
+    expect(others.filter((h) => caught(h))).toEqual([]);
+    expect(caught(ends[0], ends[1])).toBe(false);
+    expect(snapDrag(market(), [ends[3]], near, 0.02).x).toBeCloseTo(0.4, 9);
   });
 
   it('a point let go by its own line stays free: the two never define each other', () => {

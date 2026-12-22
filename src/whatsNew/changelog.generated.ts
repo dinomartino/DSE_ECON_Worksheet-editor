@@ -114,6 +114,11 @@ a version heading is edited afterwards.
   meant, it waited for you to press Go, but its card could sit above the last suggestion, out of sight, so nothing
   seemed to happen. The chat now moves to that card.
   <!-- zh: **✦ 擬題等你按「開始」時，會顯示計劃。** 當 ✦ 擬題不肯定你對題目的要求時，會等你按「開始」才動筆，但計劃卡有時會在上一個建議的上方，超出畫面，看似沒有反應。現在對話會自動移到該計劃卡。 -->
+- **Labels and whole shapes in a diagram no longer stick as they pass a point.** When you slowly dragged a label, an
+  axis title, an axis number, a whole shaded area or a whole span, it stopped for a moment near each point. It now
+  moves freely. Points, the ends of lines, arrows and spans, and the corners of areas still catch on points and
+  crossings.
+  <!-- zh: **在圖表中拖動標籤和整個圖形時，經過其他點不會再被吸住。** 以往慢慢拖動標籤、軸標題、軸上的數值、整個陰影區域或整個跨距時，每次經過一點都會停頓一下。現在可以自由移動。點、線、箭頭和跨距的兩端，以及區域的角位，仍會對齊其他點和線的相交位置。 -->
 - **A point in a diagram moves smoothly when you drag it slowly.** It used to catch on its own last position and move in
   small jumps. The end of a line did the same near a point that sits on that line. Both now stay under the mouse, and
   still catch on other points and on places where lines cross.
