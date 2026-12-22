@@ -108,6 +108,10 @@ a version heading is edited afterwards.
   meant, it waited for you to press Go, but its card could sit above the last suggestion, out of sight, so nothing
   seemed to happen. The chat now moves to that card.
   <!-- zh: **✦ 擬題等你按「開始」時，會顯示計劃。** 當 ✦ 擬題不肯定你對題目的要求時，會等你按「開始」才動筆，但計劃卡有時會在上一個建議的上方，超出畫面，看似沒有反應。現在對話會自動移到該計劃卡。 -->
+- **A point in a diagram moves smoothly when you drag it slowly.** It used to catch on its own last position and move in
+  small jumps. The end of a line did the same near a point that sits on that line. Both now stay under the mouse, and
+  still catch on other points and on places where lines cross.
+  <!-- zh: **在圖表中慢慢拖動一點時，移動順暢了。** 以往該點會被自己剛才的位置吸住，一跳一跳地移動；拖動線的一端時，若附近有一點落在該線，也有同樣情況。現在兩者都會緊貼滑鼠移動，並仍會對齊其他點和線的相交位置。 -->
 - **One Undo takes back a whole drag in a diagram.** After you dragged a label, a curve, a point or anything else in
   a diagram, Undo used to move it back only a tiny step at a time. One Undo now puts it back where it was, and one
   Redo moves it again. Moving something with the arrow keys works the same way: holding a key, or tapping it quickly,

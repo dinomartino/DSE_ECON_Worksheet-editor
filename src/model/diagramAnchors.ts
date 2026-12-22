@@ -627,6 +627,22 @@ export const spanReferences = (span: DiagramSpan): string[] => [
   ...placeReferences(span.to),
 ];
 
+/** The point or curve `id`, and every point and curve placed by it, however far down. */
+export function withFollowers(diagram: Diagram, id: string): Set<string> {
+  const moving = new Set([id]);
+  let size;
+  do {
+    size = moving.size;
+    for (const { id: point, anchor } of diagram.points) {
+      if (anchor && anchorReferences(anchor).some((ref) => moving.has(ref))) moving.add(point);
+    }
+    for (const { id: curve, derive } of diagram.curves) {
+      if (derive && deriveReferences(derive).some((ref) => moving.has(ref))) moving.add(curve);
+    }
+  } while (moving.size > size);
+  return moving;
+}
+
 /** An anchor with every id passed through `renamed` (unmapped ids kept). */
 export function renameAnchor(ref: DiagramAnchorRef, renamed: Map<string, string>): DiagramAnchorRef {
   const id = (value: string) => renamed.get(value) ?? value;

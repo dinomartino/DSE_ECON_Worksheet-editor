@@ -1472,7 +1472,8 @@ geometry underneath stays byte-identical to what exports.
 - **Cursors are bucketed in screen space** (`cursorFor`); the wrong y negation swaps
   the two diagonals.
 - Hit-testing prefers handles over bodies, topmost among bodies; text competes with
-  vertices. Snapping catches intersections and points, stores nothing; `pointAt()`
+  vertices. Snapping catches intersections and points, stores nothing,
+  and skips the dragged point or curve and all it places (`diagramAnchors.ts:withFollowers`); `pointAt()`
   selects an existing point rather than stacking a twin.
 - `⌘C/V/X/D` use a **canvas-local clipboard**; `pasteInto` re-ids and offsets, and
   paste selects what it created.

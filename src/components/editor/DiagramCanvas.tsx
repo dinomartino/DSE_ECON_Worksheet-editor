@@ -802,8 +802,8 @@ export function DiagramCanvas({
   }, [projection]);
 
   const maybeSnap = useCallback(
-    (at: DiagramPoint, exceptCurveId?: string) =>
-      snapping ? snapPoint(diagram, at, radii.snap, exceptCurveId) : at,
+    (at: DiagramPoint, draggedId?: string) =>
+      snapping ? snapPoint(diagram, at, radii.snap, draggedId) : at,
     [snapping, diagram, radii.snap],
   );
 
@@ -1018,9 +1018,9 @@ export function DiagramCanvas({
     // multi-selection — by its snapped position would jump everything the moment the
     // pointer passed an intersection, which is exactly what a group move must not do.
     const canPointSnap = Boolean(single && single.kind !== 'curve' && single.kind !== 'arrow');
-    const pointSnapped = canPointSnap
-      ? maybeSnap(at, single!.kind === 'vertex' ? single!.curveId : undefined)
-      : at;
+    const draggedId =
+      single?.kind === 'vertex' ? single.curveId : single?.kind === 'point' ? single.pointId : undefined;
+    const pointSnapped = canPointSnap ? maybeSnap(at, draggedId) : at;
     const caughtAPoint = pointSnapped !== at;
     // A dropped point or span end attaches to what it caught; the ring says so first.
     const attaches = single && (single.kind === 'point' || single.kind === 'spanFrom' || single.kind === 'spanTo');

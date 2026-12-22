@@ -10,6 +10,8 @@ import {
   hitTest,
   pasteInto,
   snapPlace,
+  snapPoint,
+  type DiagramHandle,
 } from './diagramDraw';
 import { shiftCurve } from './diagramShift';
 import { buildFromTemplate } from './diagramTemplates';
@@ -78,6 +80,56 @@ describe('anchored points on the canvas', () => {
     ] as const;
     const moved = dragHandles(market(), [...handles], { x: 0, y: 0 }, { x: 0.05, y: 0 });
     expect(moved.points[0].anchor).toEqual({ cross: ['d', 's'] });
+  });
+});
+
+describe('a slow drag', () => {
+  /** The canvas's loop: each move snaps on the figure as drawn, then replays from the grab. */
+  const slowly = (base: Diagram, handle: DiagramHandle, id: string, from: [number, number], step: [number, number], moves: number) => {
+    const start = { x: from[0], y: from[1] };
+    let live = base;
+    return Array.from({ length: moves }, (_, i) => {
+      const pointer = { x: from[0] + step[0] * (i + 1), y: from[1] + step[1] * (i + 1) };
+      const at = snapPoint(live, pointer, 0.02, id);
+      live = resolveDiagram(dragHandles(base, [handle], start, at));
+      return { pointer, at, live };
+    });
+  };
+  /** The market, a free point P, and a price line hung on P that crosses D and S. */
+  const priced = (): Diagram => {
+    const m = market();
+    return resolveDiagram({
+      ...m,
+      curves: [...m.curves, line('p-line', [0, 0], [0, 0], { derive: { kind: 'level', y: { point: 'p' } } })],
+      points: [...m.points, { id: 'p', at: { x: 0.61, y: 0.3 } }, { id: 'q', at: { x: 0.61, y: 0.15 } }],
+    });
+  };
+
+  it('a point keeps up with the pointer: not caught by itself or by its own line’s crossings', () => {
+    // Up alongside D, always 0.01 from where P's line crosses it.
+    for (const { pointer, live } of slowly(priced(), { kind: 'point', pointId: 'p' }, 'p', [0.61, 0.3], [-0.004, 0.004], 20)) {
+      expect(live.points.find((p) => p.id === 'p')!.at).toEqual(pointer);
+    }
+  });
+
+  it('and still catches another point and a crossing it does not place', () => {
+    const down = slowly(priced(), { kind: 'point', pointId: 'p' }, 'p', [0.61, 0.3], [0, -0.004], 36);
+    expect(down.at(-1)!.at).toEqual({ x: 0.61, y: 0.15 });
+    const alone = { ...priced(), points: priced().points.filter((p) => p.id !== 'e') };
+    expect(snapPoint(alone, { x: 0.405, y: 0.495 }, 0.02, 'p').x).toBeCloseTo(0.4, 9);
+  });
+
+  it('a curve’s end is not caught by the equilibrium riding on that curve', () => {
+    // D's end comes up D itself and past E.
+    const moves = slowly(market(), { kind: 'vertex', curveId: 'd', index: 1 }, 'd', [0.44, 0.46], [-0.004, 0.004], 20);
+    for (const { pointer, at } of moves) expect(at).toEqual(pointer);
+  });
+
+  it('a point let go by its own line stays free: the two never define each other', () => {
+    const near = applyDrag(priced(), { kind: 'point', pointId: 'p' }, { x: 0.61, y: 0.3 }, { x: 0.601, y: 0.3 });
+    const dropped = attachPointOnDrop(resolveDiagram(near), 'p', 0.02).points.find((p) => p.id === 'p')!;
+    expect(dropped.anchor).toBeUndefined();
+    expect(dropped.at).toEqual({ x: 0.601, y: 0.3 });
   });
 });
 
