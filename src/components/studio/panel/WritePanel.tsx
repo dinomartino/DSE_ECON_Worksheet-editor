@@ -45,7 +45,7 @@ import { QUESTION_CHAT_MESSAGES } from '@/components/questionChat/messages';
 import { AttachedQuestion, AttachedQuestions } from './AttachedComposer';
 import { QuestionThread } from './QuestionThread';
 import { RewriteThread } from './RewriteThread';
-import { choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, setPlanKind, stopReading, usePlanFlow, waitingPlan, workingOn } from './planFlow';
+import { cardScrollTop, choosePlan, dropPlan, goPlan, readAgain, readsFirst, sendPlanned, setPlanKind, stopReading, usePlanFlow, waitingPlan, workingOn } from './planFlow';
 import { emptyNow, PlanCard } from '../plan/PlanCard';
 import { usePlanLine } from '../plan/PlanLine';
 import { PLAN_MESSAGES } from '../plan/plan.messages';
@@ -153,10 +153,16 @@ export function WritePanel() {
 
   const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
   const rewriteTick = rewriteOn ? rewriteState.phase : '';
+  const pending = mine && waitingPlan(mine);
+  const planTick = pending ? `${pending.turnId}:${pending.plan.state}` : '';
   const turnsKey = mine ? `${mine.id}:${mine.turns.length}:${mine.drafts.length}:${mine.longDrafts?.length ?? 0}:${questionTick}:${rewriteTick}` : '';
+  // The newest at the bottom; a plan card that waits for Go wins, wherever it sits (k-1001).
   useEffect(() => {
-    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' });
-  }, [turnsKey]);
+    const pane = log.current;
+    if (!pane) return;
+    const card = planTick ? pane.querySelector<HTMLElement>('[data-plan-card][data-plan-state="waiting"], [data-plan-card][data-plan-state="ask"], [data-plan-card][data-plan-state="reading"]') : null;
+    pane.scrollTo({ top: card ? cardScrollTop({ top: card.offsetTop, height: card.offsetHeight }, pane.clientHeight) : pane.scrollHeight, behavior: 'smooth' });
+  }, [turnsKey, planTick]);
 
   // Read first (k-0876 step 3): what Send would do, on the credits row, as the teacher types.
   const sent = () => {

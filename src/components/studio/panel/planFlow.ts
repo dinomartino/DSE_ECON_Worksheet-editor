@@ -358,6 +358,16 @@ function busyNow(): boolean {
   return phase === 'running';
 }
 
+/**
+ * Where the chat scrolls so a waiting plan card is on screen (k-1001): its end at the bottom of the
+ * pane with the words above it, or its top when it is taller than the pane. The card is not always
+ * the last thing in the chat: an open question chat, or the drafts, can sit under it.
+ */
+export function cardScrollTop(card: { top: number; height: number }, pane: number): number {
+  const gap = 12;
+  return Math.max(0, Math.min(card.top - gap, card.top + card.height + gap - pane));
+}
+
 /** The plan waiting for Go in the open chat, for the Now line and the credits row. */
 export function waitingPlan(chat: Chat): { turnId: string; plan: SavedPlan } | undefined {
   for (let i = chat.turns.length - 1; i >= 0; i--) {

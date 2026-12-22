@@ -29,7 +29,7 @@ const { useWorksheetStore } = await import('@/store/worksheetStore');
 const { setQuestionChatEnv, useQuestionChat, openQuestionChat } = await import('@/components/questionChat/chatStore');
 const { activePaperChat, usePaperChat } = await import('./paperChat');
 const { WritePanel } = await import('./WritePanel');
-const { choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, setPlanKind, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
+const { cardScrollTop, choosePlan, dropPlan, goPlan, readAgain, readContext, readsFirst, sendPlanned, setPaperChatReader, setPlanKind, stopReading, usePlanFlow, waitingPlan } = await import('./planFlow');
 const { usePlanLine } = await import('../plan/PlanLine');
 const { PLAN_MESSAGES } = await import('../plan/plan.messages');
 const { planWords } = await import('../plan/words');
@@ -407,6 +407,26 @@ describe('read first: on screen (k-0876 step 3)', () => {
     expect(unsure).toContain(P.lineRead);
     setPaperChatReader(undefined);
     expect(renderToStaticMarkup(<Probe text="make Q1 harder" />)).toBe('');
+  });
+});
+
+describe('a waiting plan card is on screen (k-1001)', () => {
+  const pane = 500;
+  const inView = (card: { top: number; height: number }) => {
+    const at = cardScrollTop(card, pane);
+    return at <= card.top && card.top + card.height <= at + pane;
+  };
+
+  it('wherever it sits: first in a long chat with a proposal under it, in the middle, last', () => {
+    // The Chinese follow-up of one-chat-verify step 10.5: the card at the top, the pane at the bottom (361).
+    expect(cardScrollTop({ top: 63, height: 142 }, pane)).toBe(0);
+    for (const top of [12, 63, 480, 1200]) expect(inView({ top, height: 142 }), String(top)).toBe(true);
+    // Last in the chat: its end at the foot of the pane, the words before it above.
+    expect(cardScrollTop({ top: 1200, height: 142 }, pane)).toBe(1200 + 142 + 12 - pane);
+  });
+
+  it('taller than the pane: from its top', () => {
+    expect(cardScrollTop({ top: 300, height: 700 }, pane)).toBe(288);
   });
 });
 

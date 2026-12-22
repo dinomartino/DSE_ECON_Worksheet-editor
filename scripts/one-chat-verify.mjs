@@ -605,12 +605,18 @@ function intentOf(raw) {
   return read('new', { count: 1, qkind: /long question|LQ|長題目|租金上限|rent ceiling/i.test(text) ? 'lq' : 'mc' });
 }
 
-/** After Send: when the read was unsure, its plan card waits for Go; press it. A sure read has already run. */
-async function goIfPlan(page) {
+/** After Send: when the read was unsure, its plan card waits for Go, on screen (k-1001); press it. A sure read has already run. */
+async function goIfPlan(page, L) {
   const waiting = page.locator('aside [data-plan-card][data-plan-state="waiting"]').last();
   await page.locator('aside [data-plan-card][data-plan-state="reading"], aside [data-plan-card][data-plan-state="waiting"]').last().waitFor({ timeout: 2500 }).catch(() => {});
   await page.locator('aside [data-plan-card][data-plan-state="reading"]').waitFor({ state: 'detached', timeout: 20_000 }).catch(() => {});
-  if (await waiting.isVisible().catch(() => false)) await press(waiting.locator('[data-plan-go]'));
+  if (!(await waiting.isVisible().catch(() => false))) return;
+  await page.waitForTimeout(900);
+  // Playwright scrolls to what it clicks, so ask first where the card is: a teacher only presses what they see.
+  const card = await waiting.boundingBox();
+  const log = await page.locator('aside [data-write-panel] [role="log"]').boundingBox();
+  check(`${L} the waiting plan card is on screen`, Boolean(card && log) && card.y >= log.y - 1 && card.y + card.height <= log.y + log.height + 1, `${JSON.stringify(card)} in ${JSON.stringify(log)}`);
+  await press(waiting.locator('[data-plan-go]'));
 }
 
 /** Nothing attached: the paper chat's own composer, and no target chip (the "＋ New · after Qn" chip went in k-0876 step 3). */
@@ -713,6 +719,7 @@ async function step10({ page, relay, device, L, w, shot }) {
   const say = async (text) => {
     await chat.locator('[data-chat-input]').fill(text);
     await press(chat.locator('[data-chat-send]'));
+    await goIfPlan(page, `${L} 10`);
     await idle(page);
   };
   const doc = () => docOf(page, DOC);
@@ -974,7 +981,7 @@ async function step11({ page, relay, device, L, w, shot }) {
   // 5. Send (Change the focus): one card per question, each original above its rewrite; the warnings; nothing written yet.
   const before = await stored();
   await press(chat.locator('[data-chat-send]'));
-  await goIfPlan(page);
+  await goIfPlan(page, L);
   const review = chat.locator('[data-rewrite-thread][data-rewrite-current]');
   await review.locator('[data-rewrite-entry="lq"]').waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);
@@ -1386,7 +1393,7 @@ async function steps(name, device, expose) {
   const questionsBefore = ((await storedDoc(page)).questions ?? []).length;
   await composer.locator('[data-chat-input]').fill(device.lang === 'zh' ? '一條關於比較優勢的長題目，要有表格' : 'A long question on comparative advantage with a table');
   await press(composer.locator('[data-chat-send]'));
-  await goIfPlan(page);
+  await goIfPlan(page, L);
   const lqCard = panel.locator('[data-long-draft]').first();
   await lqCard.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(800);
@@ -1468,7 +1475,7 @@ async function steps(name, device, expose) {
     const cards8 = await page.locator('aside [data-long-draft]').count();
     await composer8.locator('[data-chat-input]').fill(device.lang === 'zh' ? '租金上限' : 'Rent ceiling');
     await press(composer8.locator('[data-chat-send]'));
-    await goIfPlan(page);
+    await goIfPlan(page, L);
     await page.waitForFunction((n) => document.querySelectorAll('aside [data-long-draft]').length > n, cards8, { timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(800);
     const write8 = relay.generates.slice(before8).find((g) => g.feature === 'studio.write');

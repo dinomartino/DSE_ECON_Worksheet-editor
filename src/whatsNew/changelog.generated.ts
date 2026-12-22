@@ -106,6 +106,10 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **✦ Write shows its plan when it needs your Go.** When ✦ Write was not sure what a message about a question
+  meant, it waited for you to press Go, but its card could sit above the last suggestion, out of sight, so nothing
+  seemed to happen. The chat now moves to that card.
+  <!-- zh: **✦ 擬題等你按「開始」時，會顯示計劃。** 當 ✦ 擬題不肯定你對題目的要求時，會等你按「開始」才動筆，但計劃卡有時會在上一個建議的上方，超出畫面，看似沒有反應。現在對話會自動移到該計劃卡。 -->
 - **A curve's new label starts in its usual place.** In a diagram, if you dragged a curve's label (S, D…), deleted it
   and then typed a new one, the new label appeared where the old one had been dragged. It now starts at the end of
   the curve, as labels of points, arrows and areas already did. Undo still brings the old label back where you put it.
