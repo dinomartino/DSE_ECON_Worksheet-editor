@@ -113,7 +113,7 @@ export function buildSetPayload(input: DiagramSetInput, imageAttached: boolean):
   return payload;
 }
 
-/** About 1–1.5k tokens a figure: room for four, plus Gemini's thinking. */
+/** About 1–1.5k tokens a figure: room for four, plus a thinking allowance. */
 function setOutputTokens(preset: DiagramGenDeps['preset'], count: number): number {
   return Math.min(preset.outputCap, maxOutputTokens(preset) + Math.max(0, count - 1) * 1600);
 }

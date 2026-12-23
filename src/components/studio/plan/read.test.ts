@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { creditsFor } from '@/ai/credits';
-import { presetFor } from '@/ai/providers';
+import { presetFor, THINKING_ROOM } from '@/ai/providers';
 import type { AiClient, CompletionRequest, CompletionResult, DecideRequest, DecideResult } from '@/ai/types';
 import { computeNumbering } from '@/model/numbering';
 import { createWorksheetFrom } from '@/model/newWorksheet';
@@ -151,6 +151,12 @@ describe('the main model\'s intent-only read (k-0876)', () => {
     expect(Object.keys(payload).sort()).toEqual(['attached', 'focus', 'questions', 'request', 'selected', 'task']);
     expect((payload.questions as unknown[]).length).toBe(8);
     expect(JSON.stringify(payload)).not.toMatch(/syllabus|keyPoints/);
+  });
+
+  it('leaves a Claude key room to think before its short answer; Gemini keeps its limit (k-0992)', () => {
+    const ask = (id: 'anthropic' | 'gemini') => buildIntentRequest('make it harder', num(contextOf('make it harder', PAPER)), presetFor(id), signal()).maxOutputTokens;
+    expect(ask('anthropic')).toBe(400 + THINKING_ROOM);
+    expect(ask('gemini')).toBe(1024);
   });
 
   it('reads a plan, checked against the page', () => {

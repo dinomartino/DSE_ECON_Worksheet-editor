@@ -4,6 +4,7 @@ pub mod close_guard;
 pub mod cloud;
 pub mod library;
 pub mod mcp;
+pub mod news_link;
 pub mod ocr;
 pub mod pdf;
 pub mod secrets;
@@ -41,6 +42,7 @@ pub fn run() {
       library::library_unwatch,
       ocr::ocr_status,
       ocr::ocr_image,
+      news_link::news_read_link,
       mcp::commands::mcp_start,
       mcp::commands::mcp_reply,
       mcp::commands::mcp_stop,

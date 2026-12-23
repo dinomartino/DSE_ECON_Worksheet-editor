@@ -32,6 +32,9 @@ function finishOf(reason: unknown): CompletionResult['finish'] {
   return reason === 'refusal' ? 'safety' : 'other';
 }
 
+/** Claude Opus 5.6 and Sonnet 5.6 can end a schema request this way, as a billed 200. */
+const schemaFailed = (reason: unknown) => (reason === 'schema_enforcement_failed' ? { schemaFailed: true as const } : {});
+
 /** The last user turn's text, preceded by its pictures when it has any. */
 function withImages(text: string, images: CompletionRequest['images']): string | Record<string, unknown>[] {
   const blocks = (images ?? []).flatMap((image) => {
@@ -68,7 +71,7 @@ export const anthropicAdapter: Adapter = {
       .filter((c): c is Record<string, unknown> => isRecord(c) && c.type === 'text' && typeof c.text === 'string')
       .map((c) => c.text as string)
       .join('');
-    return { text, finish: finishOf(body.stop_reason), usage: anthropicUsage(isRecord(body.usage) ? body.usage : {}) };
+    return { text, finish: finishOf(body.stop_reason), usage: anthropicUsage(isRecord(body.usage) ? body.usage : {}), ...schemaFailed(body.stop_reason) };
   },
 
   buildStream(preset, config, req, dialect) {
@@ -86,7 +89,7 @@ export const anthropicAdapter: Adapter = {
     }
     if (event.type === 'content_block_delta' && isRecord(event.delta) && event.delta.type === 'text_delta' && typeof event.delta.text === 'string') return { text: event.delta.text };
     if (event.type === 'message_delta') {
-      const piece: StreamPiece = {};
+      const piece: StreamPiece = { ...(isRecord(event.delta) ? schemaFailed(event.delta.stop_reason) : {}) };
       if (isRecord(event.delta) && typeof event.delta.stop_reason === 'string') piece.finish = finishOf(event.delta.stop_reason);
       if (isRecord(event.usage) && typeof event.usage.output_tokens === 'number') piece.usage = { output: event.usage.output_tokens };
       return piece;

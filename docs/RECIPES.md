@@ -331,6 +331,8 @@ Printed text or a brand name: `// i18n-ignore: <reason>` on its line.
    (`gemini`, `openai` for anything OpenAI-compatible, `anthropic`); quirks go in
    `extraBody`, `extraHeaders`, `maxTokensParam` or a model's `extra`, never in an adapter
    branch. `hk.note` and `privacy` state verified facts only.
+   If `extraBody` turns the model's thinking off, set `thinkingOff`; otherwise every reply
+   limit gets room for thinking (`thinkingRoom`).
 3. Check CORS from a browser origin before shipping: preflight **and** an error response
    with a dummy key must carry `Access-Control-Allow-Origin`, or a wrong key reads as a
    network failure (OpenAI's does not: hence `networkOrKey`).

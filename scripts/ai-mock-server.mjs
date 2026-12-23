@@ -466,6 +466,29 @@ export function twinCardsReply(payload) {
   return completion(JSON.stringify({ cards }));
 }
 
+/** DRQ from news, "What happened" (k-1028): a clear fact, a forecast, and one with a figure no source has. */
+export function newsReply(payload) {
+  const write = payload?.write ?? ['en'];
+  const source = payload?.sources?.[0]?.id ?? 'S1';
+  const bi = (en, zh) => ({ en: write.includes('en') ? en : '', zh: write.includes('zh') ? zh : '' });
+  return completion(
+    JSON.stringify({
+      summary: bi('A ferry operator is putting up what adults pay by a fifth, blaming dearer fuel and wages.', '渡輪營辦商以燃油及工資上升為由，調高成人票價。'),
+      facts: [
+        { text: bi('Adults will pay $6 a trip from December, 20% more than now.', '成人每程票價由12月起為$6，加幅為20%。'), source, clear: true, why: bi('', '') },
+        { text: bi('The operator thinks about 5% of riders will leave.', '營辦商估計約5%乘客會流失。'), source, clear: false, why: bi("The operator's own forecast.", '屬營辦商自己的預測。') },
+        { text: bi('Fuel costs rose by 75%.', '燃油成本上升75%。'), source, clear: true, why: bi('', '') },
+      ],
+      missing: [bi('What other ways across the harbour cost', '其他過海交通工具的收費')],
+      concepts: [
+        { code: 'C.ped', fit: 'in', why: bi('How many riders leave after the fare goes up shows how elastic demand is.', '加價後流失多少乘客，反映需求的價格彈性。') },
+        { code: 'C.equilibrium', fit: 'partly', why: bi('Dearer fuel makes each trip cost more to run.', '燃油漲價令每程的營運成本上升。') },
+      ],
+      whyNone: bi('', ''),
+    }),
+  );
+}
+
 /** The studio's step 1 (k-0514 `pick.ts`): the key point a request is about, with a reason. */
 export function studioPickReply(payload) {
   const words = `${payload?.request ?? ''} ${JSON.stringify(payload?.examples ?? [])}`;
@@ -601,6 +624,7 @@ export function reply(body) {
   if (systemOf(body).includes('Task: drq-write.')) return completion(JSON.stringify(FERRY.draft));
   if (systemOf(body).includes(POLISH_MARKER)) return polishReply(payloadOf(body));
   if (systemOf(body).includes('Task: twin-set-cards.')) return twinCardsReply(payloadOf(body));
+  if (systemOf(body).includes('Task: news-what-happened.')) return newsReply(payloadOf(body));
   if (systemOf(body).includes('Task: question-studio-pick.')) return studioPickReply(payloadOf(body));
   if (systemOf(body).includes('You draw diagrams for HKDSE Economics questions')) {
     return payloadOf(body).task === 'diagram-set' ? studioDiagramSetReply(payloadOf(body)) : studioDiagramReply();

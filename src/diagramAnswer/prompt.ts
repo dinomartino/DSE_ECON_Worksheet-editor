@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { textTokens, type CreditJob } from '@/ai/credits';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { describeDiagram } from '@/diagramGen/describe';
@@ -149,9 +150,9 @@ export function buildPayload(diagram: Diagram, question: string, pieces: readonl
   };
 }
 
-/** Room for the steps, plus a thinking allowance on Gemini. */
+/** Room for the steps, plus a thinking allowance. */
 export function maxOutputTokens(preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 2000 + thinking);
 }
 

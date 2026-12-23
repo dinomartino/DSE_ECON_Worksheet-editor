@@ -3,7 +3,7 @@ import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
-import { supportsImages } from '@/ai/providers';
+import { supportsImages, thinkingRoom } from '@/ai/providers';
 import { FIGURE_ATS, type FigureAsk } from '@/diagramGen/figureAt';
 import { briefPayload, referenceMode, sentFigures, type Brief } from './brief';
 import { keeps, type KeepScope } from './keep';
@@ -151,7 +151,7 @@ const onlyPayload = (only: KeepScope) => ({ parts: [...only.parts], ...(only.opt
 
 /** Output room: about 850 tokens per question per language (the "changes" notes included), plus a thinking allowance, under the cap. */
 export function writeTokens(count: number, sideCount: number, preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 1500 + 850 * count * Math.max(1, sideCount) + thinking);
 }
 
@@ -241,7 +241,7 @@ export interface SolveItem {
 }
 
 export function solveTokens(count: number, preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 1000 + 450 * count + thinking);
 }
 

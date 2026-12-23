@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { DSE_STYLE_PROFILE, styleItemOf, type BankQuestion } from '@/dseStyle';
 import { isRichTextEmpty } from '@/model/text';
@@ -116,7 +117,7 @@ export const questionChars = (q: PolishQuestion): number =>
 export function buildRequest(questions: readonly PolishQuestion[], preset: ProviderPreset, signal: AbortSignal): { request: CompletionRequest; codecs: Codecs } {
   const codecs: Codecs = new Map();
   const payload = buildPayload(questions, codecs);
-  const thinking = preset.family === 'gemini' ? 2048 : 0;
+  const thinking = thinkingRoom(preset, 2048);
   const sendChars = JSON.stringify(payload).length;
   return {
     codecs,

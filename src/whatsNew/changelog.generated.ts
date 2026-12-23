@@ -30,6 +30,14 @@ a version heading is edited afterwards.
   Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
   <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
 
+- **DRQ from news, step 1, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a
+  link to an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot,
+  and a second article or a table if you have one. What happened then sums it up in new words, lists the facts with
+  where each comes from and whether it is clear, and suggests one to three syllabus concepts. You can correct all of
+  it, and a figure that no source states can't be used. If a site refuses to be read, paste the text instead. Articles
+  are never saved. Writing the DRQ itself comes next. In preview builds only for now.
+  <!-- zh: **時事 DRQ（預覽，第一步）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。全部內容都可由你更正；資料來源沒有的數字不可使用。如網站不容許讀取，請改為貼上文字。報道內容不會儲存。撰寫 DRQ 的部分將於下一步加入。暫時只在預覽版本提供。 -->
+
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
   papers, shows what each one teaches (its key point, its concept and the trap behind each wrong option) so you can
@@ -121,6 +129,13 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **Answers from your own Claude key have room to finish.** Newer Claude models think before they answer, and that
+  used up the space meant for the answer, so ✦ Write and the other AI tools could stop halfway or say the reply
+  wasn't readable. They now get enough space for both, as do OpenAI, OpenRouter and your own server. When Claude says
+  its reply came out in the wrong form, Econ Studio asks once more instead of using it. Gemini and DSEcon Mentor
+  credits work as before.
+  <!-- zh: **使用自己的 Claude API key 時，答案有足夠空間完成。** 較新的 Claude 模型會先思考再作答，思考佔用了答案的空間，所以 ✦ Write 及其他 AI 工具有時會中途停止，或顯示無法讀取回覆。現在兩者都有足夠空間；OpenAI、OpenRouter 及自設伺服器亦一樣。如 Claude 表示回覆格式不符，Econ Studio 會再問一次，不會採用該回覆。Gemini 及 DSEcon Mentor 點數的運作不變。 -->
+
 - **Wide pictures inside a Source are no longer cut off in Word.** In a data-response question, a chart wider than its
   Source's box printed whole on the page and in the PDF, but the Word file cut off its right side. It is now scaled
   to fit the box, as on the page.

@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { AiError, type JsonSchema } from '@/ai/types';
 import { answerBlocksOf, withAnswerBlocks } from '@/model/answerBlocks';
 import { createParagraphBlock, newId } from '@/model/factories';
@@ -289,7 +290,7 @@ const MARKS_SAID = /\d+\s*(?:marks?\b|分)/i;
  * reply that holds. Throws AiError (a setup or account error, or Stop).
  */
 export async function splitOnce(q: StructuredQuestion, ask: SplitAsk, chat: ChatAsk, sides: readonly Side[], deps: ChatDeps, signal: AbortSignal): Promise<{ question: StructuredQuestion; schemeOff: string[]; summary: { en: string; zh: string } } | undefined> {
-  const thinking = deps.preset.family === 'gemini' ? 2048 : 0;
+  const thinking = thinkingRoom(deps.preset, 2048);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) throw cancelled(deps);
     const request = buildSplitRequest(q, ask, chat, sides, signal, thinking);
