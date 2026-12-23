@@ -243,7 +243,7 @@ export async function render(o) {
       '-vf', `settb=1/${P.fps},setpts=N,scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709`,
       '-c:v', 'libx264', '-profile:v', 'high', '-preset', P.preview ? 'medium' : 'slow', '-crf', P.preview ? '19' : '16', '-r', String(P.fps), '-g', String(2 * P.fps),
       '-x264-params', 'aq-mode=3:colorprim=bt709:transfer=bt709:colormatrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
-      '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-t', dur.toFixed(6), '-movflags', '+faststart', tmp,
+      '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-ac', '2', '-t', dur.toFixed(6), '-movflags', '+faststart', tmp,
     ]).done;
     const got = probe(tmp).frames;
     if (got !== P.f1 - P.f0) throw new Error(`${tmp} has ${got} frames, the plan has ${P.f1 - P.f0}`);

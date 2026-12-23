@@ -88,9 +88,9 @@ const scene = {
     const on = p < T.slide[1] + 0.3 ? 'visible' : 'hidden';
     ctx.one.el.style.visibility = on;
     ctx.two.el.style.visibility = on;
-    const kp = ctx.key.piece;
-    kp.pose({ ...ctx.side.two, x: A.two.x + 640 * (1 - back), k: ctx.key.k(ctx.side.two.k), y: ctx.side.two.y + (hero ? low * (1 - outSoft(prog(p, ...T.key))) : 0) + late });
-    kp.el.style.visibility = !hero || p >= T.key[0] ? on : 'hidden';
+    const keyPiece = ctx.key.piece;
+    keyPiece.pose({ ...ctx.side.two, x: A.two.x + 640 * (1 - back), k: ctx.key.k(ctx.side.two.k), y: ctx.side.two.y + (hero ? low * (1 - outSoft(prog(p, ...T.key))) : 0) + late });
+    keyPiece.el.style.visibility = !hero || p >= T.key[0] ? on : 'hidden';
     ctx.names.forEach((n, i) => n.set({ p: outSoft(prog(p, T.named + i, T.named + 1.2 + i)) * (1 - inCubic(prog(p, T.slide[0] - 0.6, T.slide[0] + 0.4))) }));
 
     // ---- one to five, all ink ------------------------------------------------------------------------------------------------------------------------------------------
