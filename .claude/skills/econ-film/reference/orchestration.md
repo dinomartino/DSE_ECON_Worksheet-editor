@@ -82,9 +82,14 @@ on one GPU died six times each. So every agent prompt carries:
 - `extra-marks.mjs` serves the **main checkout's** `out/`, `capture.mjs` its own
   checkout's — a capture in a worktree after a UI change needs both built.
 - Relaunching an agent on an existing branch: commit its WIP in the old worktree, then
-  `git worktree remove --force <path>`, so the new agent can check the branch out.
+  `git worktree remove <path>`, so the new agent can check the branch out. If git refuses,
+  look at what is uncommitted or untracked there (`git -C <path> status`), then commit it or
+  report it; never force.
 - Merge scene groups one at a time into the film branch (`git merge --no-ff`), re-run
-  doctor after each, then one integrator pass. Never commit to `main`/`develop`; never push.
+  doctor after each, then one integrator pass.
+- Pushing and merging follow `AGENTS.md`: agents may push their own film branches, and
+  merge to `develop` and push once checks are green; never `main` without the user's word;
+  never force. Parallel builders may leave pushing to the one integrator to avoid clashes.
 - A scene agent that needs a shared-file change (a cue, a lib helper, an engine feature)
   asks in its report; the integrator applies it once, for everyone.
 
@@ -124,5 +129,6 @@ on one GPU died six times each. So every agent prompt carries:
 - **Lens panel member**: "Review the whole film through the <story|motion|type|truth|sync>
   lens only. Cross-scene consistency is your job; per-scene polish is not."
 - Every prompt ends with the hard rules above (tool call every 60 s, ≤ 80-line edits,
-  < 100 s commands, commit often, grids ≤ 480 px, `FILM_OUT` scratch) and "never push,
-  never commit to main/develop".
+  < 100 s commands, commit often, grids ≤ 480 px, `FILM_OUT` scratch) and the branch rules
+  above (for parallel builders: "leave pushing and merging to the integrator"; never `main`,
+  never force).
