@@ -404,8 +404,9 @@ the tech (60 fps virtual-time capture, Three.js stage, synthesised score), and h
 re-run it.
 
 ## 10. Repo rules that apply
-- Work on a `feature/film-*` branch cut from `feature/film`; never commit to `main` or
-  `develop` directly; never push.
+- Work on a `feature/film-*` branch cut from `develop` (or the film branch the work is on).
+  Push your own film branch; once checks are green, merge to `develop` and push. Never
+  `main` without the user's word; never force.
 - The app itself (`src/`) is not changed by the film work. If the film needs something
   from the app (a data attribute, a hook), do not add it — find another way, and report.
 - Keep comments and docs lean (state the rule in 1–4 lines, no narration).

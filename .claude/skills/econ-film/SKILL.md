@@ -92,8 +92,9 @@ Recipes for each: [reference/recipes.md](reference/recipes.md).
    match — cut, or hide the change behind a move or occlusion on a beat.
 5. **Never overwrite the shipped outputs or the asset store by accident**: `FILM_OUT` for
    scratch renders; re-capture only the jobs you mean to.
-6. `src/` is never changed for the film. Work on a `feature/film-*` branch; never push,
-   never commit to `main`/`develop`.
+6. `src/` is never changed for the film. Work on a `feature/film-*` branch and follow the
+   branch rules in `AGENTS.md`: push your own film branch; once checks are green, merge to
+   `develop` and push. Never `main` without the user's word; never force.
 
 Deeper: [contracts](reference/contracts.md) (every interface) · [craft](reference/craft.md)
 (the look and motion the critics enforce) · [pitfalls](reference/pitfalls.md).
