@@ -169,13 +169,35 @@ function pointParts(parts: readonly DrqPartDraft[], opts: DrqBuildOptions): Ques
   return built.map((part, i) => ({ ...part, blocks: withSourceReference(part.blocks, parts[i].sources) }));
 }
 
-/** The essay's scheme (D5): the model's indicative points with no mark each, HKEAA's content max and standard EC. */
-export function essayScheme(essay: Pick<EssayDraft, 'points' | 'marks'>): MarkScheme {
+/** Words put around a draft's own text, on the sides it has. */
+const around = (text: BiDraft, en: (s: string) => string, zh: (s: string) => string): BiDraft => ({ en: text.en.trim() && en(text.en.trim()), zh: text.zh.trim() && zh(text.zh.trim()) });
+
+const EITHER: BiDraft = { en: 'Conclusion (accept a well-argued case for either strategy)', zh: '總結（論據充分者，選取任何一項策略均可接受）' };
+
+/**
+ * The essay key as headings with points (k-0830): under each criterion what each strategy does
+ * and the sources that show it, then which does better; last, the case for either.
+ */
+export function essayGroups(essay: Pick<EssayDraft, 'criteria' | 'either' | 'options'>): Array<{ heading: BiDraft; points: BiDraft[] }> {
+  const name = (i: number): BiDraft => ({ en: essay.options[i]?.who.en.trim() || `Strategy ${i + 1}`, zh: essay.options[i]?.who.zh.trim() || `策略${'一二'[i] ?? i + 1}` });
+  const groups = essay.criteria.map((c) => {
+    const sides = c.options.slice(0, 2).flatMap((o, i) => {
+      const from = { en: o.sources.length ? ` (Source${o.sources.length > 1 ? 's' : ''} ${o.sources.join(', ')})` : '', zh: o.sources.length ? `（資料${o.sources.join('、')}）` : '' };
+      const points = o.points.filter(hasWords);
+      return points.map((p, j) => around(p, (s) => `${name(i).en}: ${s}${j === points.length - 1 ? from.en : ''}`, (s) => `${name(i).zh}：${s}${j === points.length - 1 ? from.zh : ''}`));
+    });
+    const verdict = c.better === 0 ? { en: 'It depends', zh: '視乎情況' } : { en: `${name(c.better - 1).en} does better`, zh: `${name(c.better - 1).zh}較佳` };
+    return { heading: c.name, points: [...sides, around(c.why, (s) => `${verdict.en}: ${s}`, (s) => `${verdict.zh}：${s}`)].filter(hasWords) };
+  });
+  const cases = essay.either.slice(0, 2).map((p, i) => around(p, (s) => `${name(i).en}: ${s}`, (s) => `${name(i).zh}：${s}`)).filter(hasWords);
+  const heading = { en: cases.some((p) => p.en) ? EITHER.en : '', zh: cases.some((p) => p.zh) ? EITHER.zh : '' };
+  return [...groups, ...(cases.length ? [{ heading, points: cases }] : [])].filter((g) => g.points.length || hasWords(g.heading));
+}
+
+/** The essay's scheme (D5): the comparison grid with no mark on any point, HKEAA's content max and standard EC. */
+export function essayScheme(essay: Pick<EssayDraft, 'criteria' | 'either' | 'options' | 'marks'>): MarkScheme {
   const plan = patternPlan('essay', essay.marks);
-  const groups: MarkGroup[] = essay.points
-    .map((g) => ({ ...g, points: g.points.filter(hasWords) }))
-    .filter((g) => g.points.length || hasWords(g.heading))
-    .map((g) => ({ id: newId(), ...optional('heading', g.heading), points: g.points.map((p) => ({ id: newId(), text: biText(p) })) }));
+  const groups: MarkGroup[] = essayGroups(essay).map((g) => ({ id: newId(), ...optional('heading', g.heading), points: g.points.map((p) => ({ id: newId(), text: biText(p) })) }));
   return {
     routes: [{ ...createMarkRoute(), groups: groups.length ? groups : createMarkRoute().groups }],
     contentMax: plan.content,
