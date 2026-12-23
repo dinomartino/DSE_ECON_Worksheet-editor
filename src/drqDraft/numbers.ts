@@ -62,13 +62,23 @@ export const isComparable = (f: Figure): boolean => f.exact || f.value >= 10;
 
 const key = (n: number): string => String(roundTo(n));
 
+/** The months English spells out and 中文 may write in digits past 9 ("October" / 「10月」). */
+const LATE_MONTHS: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [/\bOct(?:ober)?\b/i, /(?<!\d)10\s*月/g],
+  [/\bNov(?:ember)?\b/i, /(?<!\d)11\s*月/g],
+  [/\bDec(?:ember)?\b/i, /(?<!\d)12\s*月/g],
+];
+
+/** 中文 without the months its English names in words; another month stays a figure to compare. */
+const withoutNamedMonths = (en: string, zh: string): string => LATE_MONTHS.reduce((text, [name, digits]) => (name.test(en) ? text.replace(digits, '月') : text), zh);
+
 /**
  * The figures one side writes and the other does not (by scaled value), each side's list
  * once. Empty lists = they agree. Only comparable figures count.
  */
 export function figureMismatch(en: string, zh: string): { onlyEn: string[]; onlyZh: string[] } {
   const enSet = new Set(figuresIn(en).filter(isComparable).map((f) => key(f.value)));
-  const zhSet = new Set(figuresIn(zh).filter(isComparable).map((f) => key(f.value)));
+  const zhSet = new Set(figuresIn(withoutNamedMonths(en, zh)).filter(isComparable).map((f) => key(f.value)));
   return { onlyEn: [...enSet].filter((n) => !zhSet.has(n)), onlyZh: [...zhSet].filter((n) => !enSet.has(n)) };
 }
 

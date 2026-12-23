@@ -38,6 +38,8 @@ const OUTLETS: Record<string, string> = {
   'news.now.com': 'Now 新聞', 'tvb.com': 'TVB', 'i-cable.com': '有線新聞', 'singtao.com': '星島日報', 'stheadline.com': '星島頭條',
   'am730.com.hk': 'am730',
 };
+/** The Government's own sites publish in both languages: their name on a page in English. */
+const OUTLETS_EN: Record<string, string> = { '香港政府新聞網': 'news.gov.hk', '香港特區政府新聞公報': 'HKSAR Government Press Releases' };
 
 const hostOf = (url: string): string => {
   try {
@@ -56,9 +58,9 @@ function knownOutlet(host: string): string | undefined {
   return undefined;
 }
 
-/** The first date written in digits: 2026-12-01, 2026年12月1日, /20261201/. */
+/** The first date written in digits: 2026-12-01, 2026年12月1日, /20261201/, /202612/01/ (the Government's press releases). */
 export function dateIn(text: string): string {
-  const m = /(20\d\d)[-/.年]\s*(\d{1,2})[-/.月]\s*(\d{1,2})(?!\d)/.exec(text) ?? /(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)/.exec(text);
+  const m = /(20\d\d)[-/.年]\s*(\d{1,2})[-/.月]\s*(\d{1,2})(?!\d)/.exec(text) ?? /(?<!\d)(20\d\d)(\d\d)\/?(\d\d)(?!\d)/.exec(text);
   if (!m || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[3]) < 1 || Number(m[3]) > 31) return '';
   return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
 }
@@ -206,8 +208,9 @@ export function readArticle(html: string, url: string): Article {
   const body = (a: Data) => str(a.articleBody);
   const data = dataArticles(page.data).sort((a, b) => body(b).length - body(a).length)[0] ?? {};
   const publisher = [data.publisher].flat()[0] as Data | undefined;
-  const outlet = (knownOutlet(host) ?? (page.meta.get('og:site_name') || str(publisher?.name) || host)).trim();
   const heading = decodeEntities(str(data.headline)) || page.meta.get('og:title') || page.title;
+  const known = knownOutlet(host);
+  const outlet = ((known && !/[㐀-鿿]/.test(heading) && OUTLETS_EN[known]) || known || page.meta.get('og:site_name') || str(publisher?.name) || host).trim();
   const date =
     [str(data.datePublished), ...['article:published_time', 'datepublished', 'pubdate', 'publishdate', 'date'].map((k) => page.meta.get(k) ?? ''), ...page.times, url]
       .map(dateIn)

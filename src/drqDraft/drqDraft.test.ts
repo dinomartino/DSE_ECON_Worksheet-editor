@@ -316,6 +316,10 @@ describe('the draft: checked on the computer', () => {
     expect(figureMismatch('Spending was $1.2 million.', '開支為120萬元。')).toEqual({ onlyEn: [], onlyZh: [] });
     expect(figureMismatch('2024 Q1 and Strategy 1', '2024年第一季及策略一')).toEqual({ onlyEn: [], onlyZh: [] });
     expect(figureMismatch('Rent rose 15%', '租金上升了15%')).toEqual({ onlyEn: [], onlyZh: [] });
+    // A month spelled out in English is the same month in digits (the first live news DRQ); a wrong month is not.
+    expect(figureMismatch('An October paper', '一份10月提交的文件')).toEqual({ onlyEn: [], onlyZh: [] });
+    expect(figureMismatch('An October paper', '一份11月提交的文件')).toEqual({ onlyEn: [], onlyZh: ['11'] });
+    expect(figureMismatch('In October', '10月有10間')).toEqual({ onlyEn: [], onlyZh: ['10'] });
     expect(figuresIn('$3,600.5 billion').map((f) => f.value)).toEqual([3600.5e9]);
   });
 
