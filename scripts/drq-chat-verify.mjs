@@ -13,7 +13,7 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
  * Nothing real is reached: the AI is `ai-mock-server.mjs` with the made-up ferry DRQ.
  *
  *   npm run build && python3 -m http.server 3429 -d out     (a dev server is slow with several browsers)
- *   node scripts/drq-chat-verify.mjs [--url=http://localhost:3429] [--out=/tmp/drq-chat] [--mock-port=8871] [--bank-port=8872]
+ *   node scripts/drq-chat-verify.mjs [--url=http://localhost:3429] [--out=/tmp/drq-chat] [--mock-port=8871] [--bank-port=8872] [--widths=1920,1024]
  */
 
 const args = process.argv.slice(2);
@@ -35,7 +35,7 @@ const SIZES = [
   { width: 1366, height: 768 },
   { width: 1920, height: 1080 },
   { width: 1024, height: 700 },
-];
+].filter((s) => opt('widths', '') === '' || opt('widths', '').split(',').includes(String(s.width)));
 
 const bi = (en, zh) => ({ en: [{ text: en }], zh: [{ text: zh }] });
 const NOW = '2026-12-23T00:00:00.000Z';
