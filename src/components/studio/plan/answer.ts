@@ -6,7 +6,8 @@ import type { Side } from '@/model/textSlots';
 import { buildUnderstandRequest, type DraftBrief, type TurnRead } from '@/questionStudio/understand';
 import { presetFor } from '@/ai/providers';
 import type { LqDraft } from '@/lqDraft';
-import type { Chat, LongChatDraft } from '../chat/chatTypes';
+import { drqQuestion, drqText } from '@/drqDraft';
+import { drqShown, drqsOf, type Chat, type DrqChatDraft, type LongChatDraft } from '../chat/chatTypes';
 import { briefsOf } from '../chat/intent';
 import type { Plan, Target } from './types';
 
@@ -108,12 +109,19 @@ export function longBrief(draft: LongChatDraft, no: number, full: boolean): Draf
   };
 }
 
+/** A DRQ of the chat as the answer read sees it (k-1029): its Sources, parts and schemes as the page has them, in its first language. */
+function drqBrief(d: DrqChatDraft, no: number): DraftBrief | undefined {
+  const shown = drqShown(d);
+  if (!shown) return undefined;
+  return { no, stem: drqText(drqQuestion(shown.draft, { answerSpace: false }), d.sides[0] ?? 'en'), statements: [], options: [], answer: '', table: true, diagram: false, state: d.state, long: true };
+}
+
 /**
  * The questions an answer is about, as the read's "drafts", and the one it is about first. A
  * draft of the chat is told as it is (`intent.ts:briefsOf`), under its page number; an LQ draft
  * with its parts, marks and scheme (`longBrief`, k-0906). Null when none is left.
  */
-export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'>): { about: DraftBrief[]; target: number } | null {
+export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'> & Partial<Pick<Chat, 'turns'>>): { about: DraftBrief[]; target: number } | null {
   const about: DraftBrief[] = [];
   targets.forEach((t, i) => {
     const no = noOf(t, i);
@@ -127,7 +135,9 @@ export function answerAbout(targets: readonly Target[], chat: Pick<Chat, 'drafts
       if (brief) about.push({ ...brief, no });
     } else {
       const draft = chat.longDrafts?.find((d) => d.id === t.draftId);
-      if (draft) about.push(longBrief(draft, no, full));
+      const drq = draft ? undefined : drqsOf({ turns: chat.turns ?? [] }).find((d) => d.id === t.draftId);
+      const brief = draft ? longBrief(draft, no, full) : drq && drqBrief(drq, no);
+      if (brief) about.push(brief);
     }
   });
   return about.length ? { about, target: about[0].no } : null;
@@ -138,7 +148,7 @@ const ANSWER_OUT_TOKENS = 550;
 const LONG_ANSWER_OUT_TOKENS = 1400;
 
 /** What the answer costs: the request as it would be sent (`studio.pick`), and a short reply. */
-export function answerJob(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'>, text = ''): CreditJob | null {
+export function answerJob(targets: readonly Target[], chat: Pick<Chat, 'drafts' | 'longDrafts'> & Partial<Pick<Chat, 'turns'>>, text = ''): CreditJob | null {
   const read = answerAbout(targets, chat);
   const preset = presetFor('mentor');
   if (!read || !preset) return null;

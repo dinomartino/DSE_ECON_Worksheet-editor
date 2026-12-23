@@ -9,11 +9,13 @@ import { keyCheckOf, type KeyCheck } from '@/questionStudio/keyCheck';
 import { hasWarning } from '@/questionStudio/validate';
 import type { PartialDraft } from '@/questionStudio/partial';
 import { flowOf } from '@/model/flow';
+import { drqBuild } from '@/drqDraft';
 import { draftBuild } from '@/lqDraft/build';
+import { drqAcceptable } from '../chat/drqChat';
 import { longAcceptable } from '../chat/longChat';
 import { placeQuestions } from '@/store/worksheetStore';
 import type { RunState } from '../chat/chatStore';
-import type { Chat, ChatDraft } from '../chat/chatTypes';
+import { drqShown, drqsOf, type Chat, type ChatDraft } from '../chat/chatTypes';
 
 /** A draft still on offer: open or accepted, a warned one too (k-0531: the teacher decides). */
 export const acceptable = (d: ChatDraft): boolean => d.state === 'open' || d.state === 'accepted';
@@ -68,7 +70,7 @@ const keyCheckPart = (d: Parameters<typeof keyCheckOf>[0]): { keyCheck?: KeyChec
   return k ? { keyCheck: k } : {};
 };
 
-export function ghostsOf(chat: Chat, run: RunState | undefined, opts: { answerSpace?: boolean } = {}): Ghost[] {
+export function ghostsOf(chat: Chat, run: RunState | undefined, opts: { answerSpace?: boolean; contentWidthTwips?: number } = {}): Ghost[] {
   const mine = run?.chatId === chat.id ? run : undefined;
   const out: Ghost[] = [];
   // Long questions (k-0827): drawn as Accept will put them in (answer lines where the paper has them).
@@ -77,6 +79,14 @@ export function ghostsOf(chat: Chat, run: RunState | undefined, opts: { answerSp
     if (!q) continue;
     const id = `${GHOST_PREFIX}${d.id}`;
     out.push({ id, draftId: d.id, no: d.no, question: { ...q, id }, status: d.notes.length ? 'look' : 'ok', long: true });
+  }
+  // DRQs (k-1029), the version on show; a planned one has nothing to draw yet.
+  for (const d of drqsOf(chat).filter(drqAcceptable)) {
+    const shown = drqShown(d)!;
+    const q = materialize(drqBuild(shown.draft, { answerSpace: opts.answerSpace ?? false, ...(opts.contentWidthTwips ? { contentWidthTwips: opts.contentWidthTwips } : {}) }));
+    if (!q) continue;
+    const id = `${GHOST_PREFIX}${d.id}`;
+    out.push({ id, draftId: d.id, no: d.no, question: { ...q, id }, status: shown.notes.some((n) => n.severity === 'warn') ? 'warn' : shown.notes.length ? 'look' : 'ok', long: true });
   }
   for (const d of [...chat.drafts].filter(acceptable)) {
     const build = buildsOf([d.entry])[0];

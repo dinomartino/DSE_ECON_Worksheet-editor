@@ -15,7 +15,9 @@ import { MAX_PLANNED_LQS } from '../chat/chatStore';
 import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
 import type { AiTurn, Chat } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
+import { DRQ_CHAT } from '../drq/flag';
 import { planJob } from './cost';
+import { NEW_KINDS, newKind, type NewKind } from './kinds';
 import { PLAN_MESSAGES } from './plan.messages';
 import { runnable } from './run';
 import type { Plan, Target } from './types';
@@ -59,7 +61,7 @@ export interface PlanCardProps {
   onStop: () => void;
   onReadAgain: () => void;
   /** A New plan's MC or LQ flipped before Go (DESIGN § 4, decision 4a); absent on Paper 1 (MC only). */
-  onKind?: (qtype: 'mc' | 'lq') => void;
+  onKind?: (kind: NewKind) => void;
   /** The full-screen studio's card; absent = the ✦ Write tab's. */
   studio?: StudioScope;
 }
@@ -175,18 +177,18 @@ export function PlanCard({ turn, language, where, reading, busy, onGo, onChoose,
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-snug text-ink-muted" data-plan-details>
             {plan.kind === 'new' && onKind && (
               // MC or LQ as Auto read it, flipped here before Go (decision 4a).
-              <span className="inline-flex gap-0.5 rounded-md bg-surface p-0.5" role="group" title={m.kindTitle} data-plan-kind-switch>
-                {(['mc', 'lq'] as const).map((k) => (
+              <span className="inline-flex gap-0.5 rounded-md bg-surface p-0.5" role="group" title={DRQ_CHAT ? m.kindTitleDrq : m.kindTitle} data-plan-kind-switch>
+                {NEW_KINDS.map((k) => (
                   <button
                     key={k}
                     type="button"
                     disabled={busy}
-                    aria-pressed={plan.qtype === k}
-                    onClick={() => plan.qtype !== k && onKind(k)}
-                    className={`cursor-pointer rounded px-1.5 py-0.5 text-[11.5px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${plan.qtype === k ? 'bg-accent-soft text-accent-ink' : 'text-ink-muted hover:text-ink'}`}
+                    aria-pressed={newKind(plan) === k}
+                    onClick={() => newKind(plan) !== k && onKind(k)}
+                    className={`cursor-pointer rounded px-1.5 py-0.5 text-[11.5px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${newKind(plan) === k ? 'bg-accent-soft text-accent-ink' : 'text-ink-muted hover:text-ink'}`}
                     data-plan-kind-option={k}
                   >
-                    {k === 'mc' ? l.typeMc : l.typeLq}
+                    {k === 'mc' ? l.typeMc : k === 'lq' ? l.typeLq : m.typeDrq}
                   </button>
                 ))}
               </span>
@@ -262,8 +264,10 @@ function Choice({ plan, label, language, chat, disabled, onPick, attr }: { plan:
 export function detailsOf(plan: Plan, where: string, notes: boolean, m: ReturnType<typeof useMessages<typeof PLAN_MESSAGES>>): string[] {
   const out: string[] = [];
   if (plan.kind === 'new' && where) out.push(where);
-  if (plan.kind === 'new' && plan.qtype === 'lq' && plan.count > 1) out.push(plan.count > MAX_PLANNED_LQS ? m.lqAtMost(MAX_PLANNED_LQS) : m.lqOneByOne);
+  if (plan.kind === 'new' && plan.drq) out.push(m.drqSteps, ...(plan.count > 1 ? [m.drqOne] : []));
+  else if (plan.kind === 'new' && plan.qtype === 'lq' && plan.count > 1) out.push(plan.count > MAX_PLANNED_LQS ? m.lqAtMost(MAX_PLANNED_LQS) : m.lqOneByOne);
   const writes = plan.kind === 'new' || plan.kind === 'change' || plan.kind === 'rewrite' || plan.kind === 'explanation';
-  if (notes && writes) out.push(m.withNotes);
+  // A DRQ's plan is made without them; its writing uses them (k-1029).
+  if (notes && writes && !(plan.kind === 'new' && plan.drq)) out.push(m.withNotes);
   return out;
 }

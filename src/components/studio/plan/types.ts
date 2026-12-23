@@ -28,6 +28,8 @@ export type Target =
 /** One line of the paper's question list the reader is given (DESIGN.md § 3). */
 export interface PaperItem {
   target: Target;
+  /** A long question with lettered Sources: a DRQ (k-1029). */
+  drq?: true;
   /** MC (or a draft of one) rather than a long question. */
   mc: boolean;
   /** No words yet (Draft would fill it). */
@@ -78,6 +80,11 @@ export type Plan =
       language?: LanguageMode;
       marks?: number;
       parts?: number;
+      /**
+       * A whole data-response question (k-1029, develop builds): with `qtype: 'lq'`, which is what
+       * a build before it shows and runs. Go makes its plan; the teacher's Write makes the rest.
+       */
+      drq?: true;
     }
   /**
    * One question or draft; an empty paper question is drafted into. `parts`: what it may touch

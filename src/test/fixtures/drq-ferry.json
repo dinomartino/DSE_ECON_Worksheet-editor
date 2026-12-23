@@ -1,0 +1,706 @@
+{
+ "note": "A made-up DRQ (k-1029): an invented harbour and invented figures, nothing from a real paper. The chat tests and scripts/drq-chat-verify.mjs reply with it.",
+ "plan": {
+  "theme": {
+   "en": "A ferry fare rise in Pebble Harbour",
+   "zh": "卵石港渡輪加價"
+  },
+  "sources": [
+   {
+    "letter": "A",
+    "kind": "table",
+    "caption": {
+     "en": "Adult ferry fare",
+     "zh": "成人渡輪票價"
+    },
+    "shows": "The fare in two years",
+    "origin": "brief"
+   },
+   {
+    "letter": "B",
+    "kind": "barChart",
+    "caption": {
+     "en": "Monthly ferry passengers",
+     "zh": "每月渡輪乘客人次"
+    },
+    "shows": "Passengers before and after the rise",
+    "origin": "illustrative"
+   },
+   {
+    "letter": "C",
+    "kind": "text",
+    "caption": {
+     "en": "A notice from the harbour",
+     "zh": "港口通告"
+    },
+    "shows": "Two villages have no bus",
+    "origin": "official"
+   },
+   {
+    "letter": "D",
+    "kind": "views",
+    "caption": {
+     "en": "Views on the fare rise",
+     "zh": "對加價的意見"
+    },
+    "shows": "A villager and a tourist",
+    "origin": "illustrative"
+   }
+  ],
+  "parts": [
+   {
+    "keyPoint": "C.ped",
+    "sources": [
+     "A"
+    ],
+    "marks": 2,
+    "asks": "Calculate the percentage change in the fare",
+    "needs": "The fare in both years"
+   },
+   {
+    "keyPoint": "C.ped",
+    "sources": [
+     "A",
+     "B"
+    ],
+    "marks": 4,
+    "asks": "Say whether demand is elastic",
+    "needs": "The changes in fare and passengers"
+   },
+   {
+    "keyPoint": "C.ped",
+    "sources": [
+     "C"
+    ],
+    "marks": 4,
+    "asks": "Explain why villagers still ride",
+    "needs": "There is no bus to the city"
+   },
+   {
+    "keyPoint": "C.ped",
+    "sources": [
+     "D"
+    ],
+    "marks": 4,
+    "asks": "Compare the demand of the two people",
+    "needs": "The tourist has another place to visit"
+   }
+  ],
+  "essay": {
+   "keyPoint": "C.ped",
+   "sources": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "marks": 14,
+   "asks": "Choose between a fare ceiling and a subsidy",
+   "needs": "The fare, the passengers and the two views",
+   "aim": {
+    "en": "help the villagers travel",
+    "zh": "協助村民出行"
+   },
+   "criteria": [
+    {
+     "en": "the cost to villagers",
+     "zh": "村民的負擔"
+    },
+    {
+     "en": "government spending",
+     "zh": "政府開支"
+    }
+   ]
+  },
+  "after": []
+ },
+ "draft": {
+  "intro": {
+   "en": "Study the following sources about the ferry service of Pebble Harbour.",
+   "zh": "細閱以下有關卵石港渡輪服務的資料。"
+  },
+  "facts": [
+   {
+    "id": "F1",
+    "text": {
+     "en": "The adult ferry fare was $20 in 2023 and $25 in 2024.",
+     "zh": "成人渡輪票價在2023年為$20，2024年為$25。"
+    },
+    "origin": "brief",
+    "from": ""
+   },
+   {
+    "id": "F2",
+    "text": {
+     "en": "Passengers fell from 50,000 a month in 2023 to 45,000 a month in 2024.",
+     "zh": "乘客由2023年每月50,000人次減少至2024年每月45,000人次。"
+    },
+    "origin": "illustrative",
+    "from": ""
+   },
+   {
+    "id": "F3",
+    "text": {
+     "en": "Two villages have no bus to the city.",
+     "zh": "兩條村落沒有巴士前往市區。"
+    },
+    "origin": "official",
+    "from": "Pebble Harbour Transport Office, 2024"
+   }
+  ],
+  "sources": [
+   {
+    "letter": "A",
+    "kind": "table",
+    "caption": {
+     "en": "Adult ferry fare",
+     "zh": "成人渡輪票價"
+    },
+    "paragraphs": [],
+    "table": [
+     [
+      {
+       "en": "",
+       "zh": ""
+      },
+      {
+       "en": "2023",
+       "zh": "2023"
+      },
+      {
+       "en": "2024",
+       "zh": "2024"
+      }
+     ],
+     [
+      {
+       "en": "Fare ($)",
+       "zh": "票價（$）"
+      },
+      {
+       "en": "20",
+       "zh": "20"
+      },
+      {
+       "en": "25",
+       "zh": "25"
+      }
+     ]
+    ],
+    "chart": {
+     "categories": [],
+     "series": [],
+     "yTitle": {
+      "en": "",
+      "zh": ""
+     },
+     "xTitle": {
+      "en": "",
+      "zh": ""
+     }
+    },
+    "views": [],
+    "issue": {
+     "en": "",
+     "zh": ""
+    },
+    "picture": "",
+    "credit": {
+     "en": "",
+     "zh": ""
+    },
+    "facts": [
+     "F1"
+    ],
+    "illustrative": false
+   },
+   {
+    "letter": "B",
+    "kind": "barChart",
+    "caption": {
+     "en": "Monthly ferry passengers",
+     "zh": "每月渡輪乘客人次"
+    },
+    "paragraphs": [],
+    "table": [],
+    "chart": {
+     "categories": [
+      {
+       "en": "2023",
+       "zh": "2023"
+      },
+      {
+       "en": "2024",
+       "zh": "2024"
+      }
+     ],
+     "series": [
+      {
+       "label": {
+        "en": "Passengers",
+        "zh": "乘客人次"
+       },
+       "values": [
+        50000,
+        45000
+       ]
+      }
+     ],
+     "yTitle": {
+      "en": "Passengers",
+      "zh": "人次"
+     },
+     "xTitle": {
+      "en": "Year",
+      "zh": "年份"
+     }
+    },
+    "views": [],
+    "issue": {
+     "en": "",
+     "zh": ""
+    },
+    "picture": "",
+    "credit": {
+     "en": "",
+     "zh": ""
+    },
+    "facts": [
+     "F2"
+    ],
+    "illustrative": true
+   },
+   {
+    "letter": "C",
+    "kind": "text",
+    "caption": {
+     "en": "A notice from the harbour",
+     "zh": "港口通告"
+    },
+    "paragraphs": [
+     {
+      "en": "Two villages across the harbour have no bus to the city. Their residents depend on the ferry to go to work.",
+      "zh": "海港對岸的兩條村落沒有巴士前往市區，居民依賴渡輪上班。"
+     }
+    ],
+    "table": [],
+    "chart": {
+     "categories": [],
+     "series": [],
+     "yTitle": {
+      "en": "",
+      "zh": ""
+     },
+     "xTitle": {
+      "en": "",
+      "zh": ""
+     }
+    },
+    "views": [],
+    "issue": {
+     "en": "",
+     "zh": ""
+    },
+    "picture": "",
+    "credit": {
+     "en": "Source: Pebble Harbour Transport Office, 2024",
+     "zh": "資料來源：卵石港運輸處，2024年"
+    },
+    "facts": [
+     "F3"
+    ],
+    "illustrative": false
+   },
+   {
+    "letter": "D",
+    "kind": "views",
+    "caption": {
+     "en": "Views on the fare rise",
+     "zh": "對加價的意見"
+    },
+    "paragraphs": [],
+    "table": [],
+    "chart": {
+     "categories": [],
+     "series": [],
+     "yTitle": {
+      "en": "",
+      "zh": ""
+     },
+     "xTitle": {
+      "en": "",
+      "zh": ""
+     }
+    },
+    "views": [
+     {
+      "who": {
+       "en": "A villager",
+       "zh": "一名村民"
+      },
+      "says": {
+       "en": "I have no other way to get to work.",
+       "zh": "我沒有其他方法上班。"
+      }
+     },
+     {
+      "who": {
+       "en": "A tourist",
+       "zh": "一名遊客"
+      },
+      "says": {
+       "en": "I will visit the hill park instead.",
+       "zh": "我會改為遊覽山頂公園。"
+      }
+     }
+    ],
+    "issue": {
+     "en": "",
+     "zh": ""
+    },
+    "picture": "",
+    "credit": {
+     "en": "",
+     "zh": ""
+    },
+    "facts": [],
+    "illustrative": false
+   }
+  ],
+  "parts": [
+   {
+    "sources": [
+     "A"
+    ],
+    "needs": [
+     {
+      "source": "A",
+      "words": {
+       "en": "20 in 2023, 25 in 2024",
+       "zh": "2023年20，2024年25"
+      }
+     }
+    ],
+    "keyPoint": "C.ped",
+    "text": {
+     "en": "Calculate the percentage change in the fare from 2023 to 2024.",
+     "zh": "計算2023年至2024年票價的百分比變化。"
+    },
+    "marks": 2,
+    "scheme": {
+     "groups": [
+      {
+       "heading": {
+        "en": "",
+        "zh": ""
+       },
+       "each": 0,
+       "take": 0,
+       "max": 0,
+       "points": [
+        {
+         "text": {
+          "en": "(25 − 20) ÷ 20 × 100% = 25%",
+          "zh": "(25 − 20) ÷ 20 × 100% = 25%"
+         },
+         "marks": 2,
+         "alternatives": []
+        }
+       ]
+      }
+     ]
+    },
+    "subParts": []
+   },
+   {
+    "sources": [
+     "A",
+     "B"
+    ],
+    "needs": [
+     {
+      "source": "A",
+      "words": {
+       "en": "Fare",
+       "zh": "票價"
+      }
+     },
+     {
+      "source": "B",
+      "words": {
+       "en": "Passengers",
+       "zh": "乘客人次"
+      }
+     }
+    ],
+    "keyPoint": "C.ped",
+    "text": {
+     "en": "Explain whether the demand for ferry rides is elastic.",
+     "zh": "解釋渡輪服務的需求是否富彈性。"
+    },
+    "marks": 4,
+    "scheme": {
+     "groups": [
+      {
+       "heading": {
+        "en": "",
+        "zh": ""
+       },
+       "each": 0,
+       "take": 0,
+       "max": 0,
+       "points": [
+        {
+         "text": {
+          "en": "Quantity demanded fell by 10%, less than the 25% rise in fare",
+          "zh": "需求量減少10%，少於票價25%的升幅"
+         },
+         "marks": 2,
+         "alternatives": []
+        },
+        {
+         "text": {
+          "en": "so demand is inelastic",
+          "zh": "因此需求缺乏彈性"
+         },
+         "marks": 2,
+         "alternatives": []
+        }
+       ]
+      }
+     ]
+    },
+    "subParts": []
+   },
+   {
+    "sources": [
+     "C"
+    ],
+    "needs": [
+     {
+      "source": "C",
+      "words": {
+       "en": "no bus to the city",
+       "zh": "沒有巴士前往市區"
+      }
+     }
+    ],
+    "keyPoint": "C.ped",
+    "text": {
+     "en": "Explain why the villagers buy ferry rides after the fare rise.",
+     "zh": "解釋為甚麼村民在加價後仍然乘搭渡輪。"
+    },
+    "marks": 4,
+    "scheme": {
+     "groups": [
+      {
+       "heading": {
+        "en": "",
+        "zh": ""
+       },
+       "each": 0,
+       "take": 0,
+       "max": 0,
+       "points": [
+        {
+         "text": {
+          "en": "There is no close substitute",
+          "zh": "沒有相近的替代品"
+         },
+         "marks": 2,
+         "alternatives": []
+        },
+        {
+         "text": {
+          "en": "so their quantity demanded falls little",
+          "zh": "因此他們的需求量只輕微減少"
+         },
+         "marks": 2,
+         "alternatives": []
+        }
+       ]
+      }
+     ]
+    },
+    "subParts": []
+   },
+   {
+    "sources": [
+     "D"
+    ],
+    "needs": [
+     {
+      "source": "D",
+      "words": {
+       "en": "I will visit the hill park instead",
+       "zh": "我會改為遊覽山頂公園"
+      }
+     }
+    ],
+    "keyPoint": "C.ped",
+    "text": {
+     "en": "Explain how the demand of the tourist differs from that of the villager.",
+     "zh": "解釋遊客與村民的需求有何不同。"
+    },
+    "marks": 4,
+    "scheme": {
+     "groups": [
+      {
+       "heading": {
+        "en": "",
+        "zh": ""
+       },
+       "each": 0,
+       "take": 0,
+       "max": 0,
+       "points": [
+        {
+         "text": {
+          "en": "The hill park is a substitute for the tourist",
+          "zh": "山頂公園是遊客的替代品"
+         },
+         "marks": 2,
+         "alternatives": []
+        },
+        {
+         "text": {
+          "en": "so the demand of the tourist is more elastic",
+          "zh": "因此遊客的需求彈性較大"
+         },
+         "marks": 2,
+         "alternatives": []
+        }
+       ]
+      }
+     ]
+    },
+    "subParts": []
+   }
+  ],
+  "essay": {
+   "sources": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "keyPoint": "C.ped",
+   "marks": 14,
+   "aim": {
+    "en": "help the villagers travel",
+    "zh": "協助村民出行"
+   },
+   "lead": {
+    "en": "Suppose the Government is considering two strategies to help the villagers travel.",
+    "zh": "假設政府正考慮兩項策略以協助村民出行。"
+   },
+   "options": [
+    {
+     "who": {
+      "en": "Strategy 1",
+      "zh": "策略一"
+     },
+     "says": {
+      "en": "A ceiling on the ferry fare",
+      "zh": "設立渡輪票價上限"
+     }
+    },
+    {
+     "who": {
+      "en": "Strategy 2",
+      "zh": "策略二"
+     },
+     "says": {
+      "en": "A travel subsidy paid to villagers",
+      "zh": "向村民發放交通津貼"
+     }
+    }
+   ],
+   "discuss": {
+    "en": "which strategy is better, in terms of the cost to villagers and government spending.",
+    "zh": "就村民的負擔及政府開支方面，哪項策略較佳。"
+   },
+   "criteria": [
+    {
+     "name": {
+      "en": "the cost to villagers",
+      "zh": "村民的負擔"
+     },
+     "options": [
+      {
+       "points": [
+        {
+         "en": "The fare falls for every rider",
+         "zh": "所有乘客的票價下降"
+        }
+       ],
+       "sources": [
+        "A"
+       ]
+      },
+      {
+       "points": [
+        {
+         "en": "Villagers pay less out of pocket",
+         "zh": "村民自付的金額減少"
+        }
+       ],
+       "sources": [
+        "D"
+       ]
+      }
+     ],
+     "better": 2,
+     "why": {
+      "en": "no ride is lost to a shortage",
+      "zh": "不會因短缺而減少班次"
+     }
+    },
+    {
+     "name": {
+      "en": "government spending",
+      "zh": "政府開支"
+     },
+     "options": [
+      {
+       "points": [
+        {
+         "en": "Little spending is needed",
+         "zh": "所需開支不多"
+        }
+       ],
+       "sources": []
+      },
+      {
+       "points": [
+        {
+         "en": "Spending rises with each villager",
+         "zh": "開支隨村民人數上升"
+        }
+       ],
+       "sources": [
+        "C"
+       ]
+      }
+     ],
+     "better": 1,
+     "why": {
+      "en": "it needs no budget each year",
+      "zh": "毋須每年撥款"
+     }
+    }
+   ],
+   "either": [
+    {
+     "en": "It lowers the fare at once",
+     "zh": "即時降低票價"
+    },
+    {
+     "en": "It reaches those with no bus",
+     "zh": "惠及沒有巴士的居民"
+    }
+   ]
+  },
+  "after": []
+ }
+}

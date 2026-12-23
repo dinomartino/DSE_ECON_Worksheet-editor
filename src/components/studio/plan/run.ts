@@ -1,7 +1,8 @@
 import { chatQuestionNow, openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
 import { openRewrite, useRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { CHAT_COUNTS } from '../chat/chatTypes';
+import { paperKind } from '@/model/documentShape';
+import { CHAT_COUNTS, drqsOf } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
 import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
@@ -28,7 +29,8 @@ const isLong = (t: Target): t is Extract<Target, { kind: 'longDraft' }> => t.kin
 export function runnable(plan: Plan): boolean {
   switch (plan.kind) {
     case 'new':
-      return true;
+      // A DRQ is a Paper 2 question (k-1029).
+      return !plan.drq || paperKind(useWorksheetStore.getState().worksheet) !== 'paper1';
     case 'change':
       return true;
     case 'rewrite':
@@ -66,6 +68,7 @@ export function runsInOpenThread(plan: Plan): boolean {
  *
  * - New: the paper chat writes them (MC, or LQs one after another); "like Q3" adds Q3 as a reference first, as
  *   ＋ Reference → This paper does; "like Q16 (draft)" is one more like that draft.
+ *   A DRQ (k-1029) gets its plan first (`chat/drqChat.ts`).
  * - Change: a paper question in the question chat (Draft when it is empty, else Modify); an MC
  *   or LQ draft in the paper chat (its new version; an LQ's by the LQ engine, k-0906).
  * - Rewrite: paper questions in the rewrite engine (Reword, or the words as the new focus); MC
@@ -93,6 +96,12 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       // the message: the run keeps them as sent (`chatStore.ts` turnRefs), the box is emptied.
       if (plan.like && isQuestion(plan.like)) addPaperReference(plan.like.questionId, plan.qtype);
       const likeLong = plan.like && isLong(plan.like) ? { likeLong: { draftId: plan.like.draftId, label: targetWords(plan.like, resolveMessages(PLAN_MESSAGES, uiLanguage())) } } : {};
+      if (plan.drq) {
+        // Its plan only (k-1029): one at a time, and nothing more is spent until the teacher presses Write.
+        void paper.runPlanned({ kind: 'drq', ...(plan.marks ? { start: { marks: plan.marks } } : {}), ...likeLong }, text, quiet);
+        usePaperChat.getState().clearReferences();
+        return;
+      }
       void paper.runPlanned({ kind: 'new', qtype: plan.qtype, count: plan.count, ...level, ...likeLong }, text, quiet);
       usePaperChat.getState().clearReferences();
       return;
@@ -143,7 +152,10 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
       const m = resolveMessages(PLAN_MESSAGES, uiLanguage());
       // The read says it is a change after all (k-0964): that plan's card, waiting for Go.
       const instead = (turn: TurnRead) => {
-        const next = planOfAnswerRead(plan.targets, read.about, turn);
+        const planned = planOfAnswerRead(plan.targets, read.about, turn);
+        // One more like a DRQ is a DRQ (k-1029).
+        const like = planned?.kind === 'new' ? planned.like : undefined;
+        const next: Plan | undefined = planned?.kind === 'new' && like?.kind === 'longDraft' && drqsOf(activePaperChat()).some((d) => d.id === like.draftId) ? { ...planned, qtype: 'lq', drq: true } : planned;
         if (!next || !runnable(next)) return undefined;
         return { plan: { text, attached: [...plan.targets], plan: next, others: [plan], by: 'main' as const, state: 'waiting' as const }, said: planWords(next, m) };
       };
