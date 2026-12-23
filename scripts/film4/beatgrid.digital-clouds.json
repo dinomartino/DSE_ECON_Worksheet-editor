@@ -1,0 +1,56 @@
+{
+  "slug": "digital-clouds",
+  "source": "audio/grid/digital-clouds.grid.json",
+  "title": "Digital Clouds",
+  "bpm": 129.005,
+  "beat": 0.4651,
+  "pulse": 0.23255,
+  "bar": 1.8604,
+  "beatsPerBar": 4,
+  "firstDownbeat": 0.153,
+  "duration": 101.02,
+  "audibleEnd": 99.25,
+  "sections": [
+    {
+      "t": 0,
+      "label": "intro"
+    },
+    {
+      "t": 29.919,
+      "label": "lift-1"
+    },
+    {
+      "t": 44.802,
+      "label": "pullback-2"
+    },
+    {
+      "t": 59.685,
+      "label": "pullback-3"
+    },
+    {
+      "t": 67.127,
+      "label": "lift-4"
+    },
+    {
+      "t": 74.569,
+      "label": "pullback-5"
+    },
+    {
+      "t": 93.173,
+      "label": "lift-6"
+    },
+    {
+      "t": 96.893,
+      "label": "pullback-7"
+    }
+  ],
+  "residualMs": {
+    "rms": 4,
+    "max": 15.3,
+    "drift_15s_window_max": 5.2,
+    "matched": 169,
+    "of": 241,
+    "lattice_s": 0.2326,
+    "gate_ms": 35
+  }
+}
