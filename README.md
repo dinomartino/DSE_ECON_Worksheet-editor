@@ -286,6 +286,10 @@ app checks GitHub Releases for updates. Send feedback opens a GitHub issue (or a
 your note filled in; nothing is sent until you submit it there, and it never carries the
 paper's content.
 
+In preview builds, DRQ from news opens the one web page whose link you paste, from your own
+computer and without cookies or a login; the site sees your address as in a browser. The
+article is not saved. Screenshots are read on the computer; only the text goes to the AI.
+
 **AI features run only when you click them, and they do send text.** Depending on what you
 set up in **Settings → AI**:
 

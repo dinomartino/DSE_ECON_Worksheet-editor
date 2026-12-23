@@ -21,6 +21,9 @@ import { chatReferences } from './referenceItem';
 import { ReferencePicker } from './ReferencePicker';
 import { ChatNoteBox, ExportReviewButton, TurnNoteBox, useReviewAvailable } from './review/ReviewTools';
 import { Tray } from './Tray';
+import { useNews } from './news/live';
+import { NEWS_MESSAGES } from './news/news.messages';
+import { NewsScreen } from './news/NewsScreen';
 import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
 import { PlanCard } from './plan/PlanCard';
 import { PlanLine } from './plan/PlanLine';
@@ -68,11 +71,12 @@ export function QuestionStudioScreen({
   const [picker, setPicker] = useState(false);
   const [focus, setFocus] = useState<{ id: string; at: number }>();
   const [view, setView] = useState<CanvasView>('paper');
-  // Twin set 變式題 (k-0983): a second tab beside the chat, develop builds only for now.
+  // Twin set 變式題 (k-0983) and DRQ from news (k-1028): tabs beside the chat, develop builds only for now.
   const tw = useMessages(TWIN_SET_MESSAGES);
-  const [tab, setTab] = useState<'chat' | 'twins'>('chat');
-  const twinsOn = trialKitAvailable();
-  const twins = twinsOn && tab === 'twins';
+  const nw = useMessages(NEWS_MESSAGES);
+  const [tab, setTab] = useState<'chat' | 'twins' | 'news'>('chat');
+  const tabsOn = trialKitAvailable();
+  const shown = tabsOn ? tab : 'chat';
   const twinsBusy = useTwins((s) => s.busy !== undefined);
   // Below 768 px (iPhone, iPad Split View) chat and paper take turns in one column (k-0833).
   const [pane, setPane] = useState<'chat' | 'drafts'>('chat');
@@ -134,26 +138,26 @@ export function QuestionStudioScreen({
             {q.trial}
           </span>
         ) : null}
-        {twinsOn && (
+        {tabsOn && (
           <div role="tablist" aria-label={tw.tabs} className="flex shrink-0 rounded-lg bg-surface-sunken p-0.5 max-sm:order-5" data-studio-tabs>
-            {(['chat', 'twins'] as const).map((t) => (
+            {(['chat', 'twins', 'news'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 role="tab"
                 aria-selected={tab === t}
-                title={t === 'twins' ? tw.tabTwinsTitle : undefined}
+                title={t === 'twins' ? tw.tabTwinsTitle : t === 'news' ? nw.tabTitle : undefined}
                 disabled={t === 'chat' && twinsBusy}
                 onClick={() => setTab(t)}
                 className={`cursor-pointer rounded-md px-2.5 py-0.5 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-50 ${tab === t ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}
                 data-studio-tab={t}
               >
-                {t === 'chat' ? tw.tabChat : tw.tabTwins}
+                {t === 'chat' ? tw.tabChat : t === 'twins' ? tw.tabTwins : nw.tab}
               </button>
             ))}
           </div>
         )}
-        {!twins && (
+        {shown === 'chat' && (
           <>
             <div className="flex shrink-0 max-sm:order-5">
               <ChatsMenu chats={chats} activeId={chat.id} onOpen={(id) => store.openChat(id)} onDelete={(id) => store.deleteChat(id)} />
@@ -175,7 +179,7 @@ export function QuestionStudioScreen({
           </>
         )}
         <span className="flex-1 max-sm:hidden" />
-        {review && !twins && (
+        {review && shown === 'chat' && (
           <div className="flex shrink-0 max-sm:order-5">
             <ExportReviewButton chat={chat} chats={chats} list="studio" disabled={running} />
           </div>
@@ -184,7 +188,9 @@ export function QuestionStudioScreen({
         <div className="flex shrink-0 max-sm:order-3">{settings}</div>
       </header>
 
-      {twins ? (
+      {shown === 'news' ? (
+        <NewsScreen store={useNews} />
+      ) : shown === 'twins' ? (
         <TwinSetScreen store={useTwins} onOpenWorksheet={onOpenWorksheet} onError={onError} />
       ) : (
         <>

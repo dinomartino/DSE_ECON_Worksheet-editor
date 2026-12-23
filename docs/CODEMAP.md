@@ -779,6 +779,17 @@ Plan `docs/design/past-paper-twins.md` (decisions u-jwwy, u-49it, u-khma). Pure 
 - Screen `src/components/studio/twins/TwinSetScreen.tsx:TwinSetScreen` (Pick · Set up · Review and build; the Chat | Twin set switch in `QuestionStudioScreen` when `trialKitAvailable`), `src/components/studio/twins/TwinReview.tsx:TwinReview`, store `src/components/studio/twins/twinStore.ts:createTwinStore` (in memory; `src/components/studio/twins/live.ts:useTwins`), the picker's pick-many mode `src/components/studio/ReferencePicker.tsx:MultiPick`; builds through `src/questionStudio/deliver.ts:buildsOf`
 - Proof: `src/twins/card.test.ts`, `src/twins/run.test.ts`, `src/components/studio/twins/twinStore.test.ts`, `src/questionStudio/quality.test.ts` ("a Twin set request"); browser `scripts/twin-set-verify.mjs` (stand-in AI, 1440/1366/1024, EN + 中文)
 
+## news — DRQ from news, step 1: "What happened" (k-1028; develop builds only)
+
+Plan k-0830 § 3, in the app instead of through an AI app. Step 2 (handing the reading to the DRQ chat, `src/components/studio/panel/drqStart.ts:startDrqPlan`) is not built. An article is untrusted and stays in memory: text on screen, data to the model, never stored.
+
+- `src-tauri/src/news_link.rs:news_read_link` · `:checked_addresses` · `:is_public` — one GET of the page the teacher named: public addresses only, looked up here and connected to as checked, again at every redirect; ≤ 5 redirects, 4 MB, 20 s; no cookies, login, proxy or retry. `src/platform/newsLink.ts:readLink` · `:LinkError` · `:canReadLinks` (dev stand-in `window.__ECON_FAKE_LINKS__`)
+- `src/news/article.ts:readArticle` · `:decodePage` · `:dateIn` — page → outlet, date, headline, text by a tokenizer (nothing is built or loaded), hidden text dropped, `problem` wall / paywall / noText · `src/news/screenshot.ts:screenshotText` — offline OCR lines → paragraphs
+- `src/news/read.ts:readNews` · `:buildNewsRequest` · `:parseReading` · `:newsReadJob` — the one AI call (feature `studio.pick`); the link is never sent; a fact must name a given source, a concept a real key point
+- `src/news/check.ts:factProblems` · `:summaryProblems` · `:untraced` · `:usableFacts` — on the computer after every edit: each figure stands in the fact's own source, no sentence is the article's, EN and 中 agree. **`usableFacts` is what step 2 may build on.**
+- `src/news/types.ts:originOf` — article / brief, `src/drqDraft/types.ts:FactOrigin`. Screen `src/components/studio/news/NewsScreen.tsx:NewsScreen`, store `src/components/studio/news/newsStore.ts:createNewsStore`; the tab is in `QuestionStudioScreen` when `trialKitAvailable`
+- Proof: tests beside each file, `cargo test news_link`; browser `scripts/news-verify.mjs` (stand-in AI, links and OCR)
+
 ## diagramGen — AI-made diagrams for generated questions (k-0515; MC figures, checks and edits k-0534)
 
 The model returns a small semantic spec, never coordinates; `compile.ts` builds it with the template kit into an ordinary anchored `Diagram`, so a teacher edits it like one they drew. Pure over injected deps; at most two requests (one repair turn when a check fails). Entry: `src/diagramGen/index.ts` (the call the studio engine makes, documented there).
