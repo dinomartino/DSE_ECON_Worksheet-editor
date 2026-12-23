@@ -1,6 +1,7 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
 import { cameThrough, comparedNotes, drqQuestion, type DrqDraft, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan, type DrqRequest } from '@/drqDraft';
+import type { Glossary } from '@/glossary/types';
 import { questionMarks } from '@/model/marks';
 import { sidesOf } from '@/questionStudio/session';
 import { changeSaid, planKeyPoints, setsMarks, planOfDraft, planTotal } from '../drq/drqEdit';
@@ -41,8 +42,8 @@ export interface DrqActions {
   tryAgainDrq(id: string): Promise<void>;
   /** The DRQ on the card changed as the words say; one on the paper too, whose question waits for Put it in (k-1058). */
   changeDrq(id: string, text: string): Promise<void>;
-  /** The news article given again as text: every version not compared with it is, on this computer (k-1038). */
-  compareDrq(id: string, article: string): void;
+  /** The news article given again as text: every version not compared with it is, on this computer (k-1038). `glossary`: its terms are nobody's own words. */
+  compareDrq(id: string, article: string, glossary?: Glossary | null): void;
   /** Shows another version: the page and Accept follow. */
   showDrqVersion(id: string, at: number): void;
 }
@@ -300,13 +301,13 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine; paper: DrqP
 
     changeDrq: (id, text) => reply(id, (d) => written(d) || (drqShown(d) !== undefined && ctx.paper(d) !== undefined), () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => change(chat.id, turnId, id, text.trim(), signal), text.trim()),
 
-    compareDrq(id, article) {
+    compareDrq(id, article, glossary) {
       const chat = ctx.active();
       const d = find(chat.id, id);
       if (ctx.running() || !d?.news?.length || !article.trim()) return;
       const open = [{ label: confirmedArticles(d.news.filter((f) => !f.table)).map((a) => a.label).join('; '), text: article }];
       articlesOf.set(id, open);
-      editDrq(chat.id, id, (now) => ({ ...now, versions: now.versions.map((v) => ({ ...v, notes: comparedNotes(v.draft, v.notes, open) })) }));
+      editDrq(chat.id, id, (now) => ({ ...now, versions: now.versions.map((v) => ({ ...v, notes: comparedNotes(v.draft, v.notes, open, glossary) })) }));
     },
 
     showDrqVersion(id, at) {

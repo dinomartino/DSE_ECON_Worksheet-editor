@@ -37,8 +37,9 @@ a version heading is edited afterwards.
   figure that no source states can't be used. Then press Plan the DRQ: a new worksheet, or a paper you choose, opens
   with the plan in its AI chat, made only from the facts you left as usable. Check it, press Write the DRQ, and accept
   it when you are happy. Articles are never sent for this step or saved; while the app stays open, the finished DRQ is
-  checked against them for copied sentences. In preview builds only for now.
-  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。暫時只在預覽版本提供。 -->
+  checked against them for copied sentences. A plain fact in standard wording ("the unemployment rate rose to 3.9%")
+  is not taken for copying. In preview builds only for now.
+  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。暫時只在預覽版本提供。 -->
 
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own

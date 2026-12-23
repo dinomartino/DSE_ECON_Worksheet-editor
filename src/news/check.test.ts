@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { copiedRuns, copyIndex } from '@/drqDraft/copy';
+import { loadGlossary } from '@/glossary/load';
+import type { Glossary } from '@/glossary/types';
+import { newsBrief } from './brief';
 import { factProblems, figureQuotes, hasProblem, summaryProblems, untraced, usableFacts } from './check';
 import type { NewsFact, NewsSource } from './types';
 
@@ -40,6 +44,76 @@ it('a sentence of the article is caught in both languages; a reworded one is not
   expect(factProblems(fact('The new fare would help it pay for cleaner boats and longer hours.'), sources).copied).toBeTruthy();
   expect(factProblems(fact('', '新票價有助支付較環保的船隻及延長服務時間'), sources).copied).toBeTruthy();
   expect(factProblems(fact('It wants to buy greener boats and run later.'), sources).copied).toBeUndefined();
+});
+
+describe('a plain fact is not a copied sentence (k-1038, u-7b8u)', () => {
+  let glossary: Glossary;
+  // Its first load compiles the glossary's own chunk, which is slow on a busy machine.
+  beforeAll(async () => {
+    glossary = await loadGlossary({ choices: {}, related: {} });
+  }, 60_000);
+  const copied = (en: string, zh: string, text: string) => factProblems(fact(en, zh), [source(text)], glossary).copied;
+
+  // The twelve facts of the first live run; a made-up release around the statistical phrases four of them share with it.
+  const FACTS = [
+    'Revised real GDP grew by 5.2% year-on-year in Q3 2026, up from 4.2% in Q2 2026.',
+    'Real GDP for the first three quarters of 2026 combined expanded by 5.1% year-on-year.',
+    'Real total exports of goods rose by 30.3% year-on-year in Q3 2026, up from 28.9% in Q2 2026.',
+    'Real exports of services expanded by 4.3% year-on-year in Q3 2026, up from 3.2% in Q2 2026.',
+    'Real private consumption expenditure grew by 2.9% year-on-year in Q3 2026.',
+    'Real government consumption expenditure increased by 1.7% year-on-year in Q3 2026.',
+    'Real gross domestic fixed capital formation rose by 7.5% year-on-year in Q3 2026, while private sector investment expenditure rose by 11.6% year-on-year.',
+    'The seasonally adjusted unemployment rate edged up to 3.9% in Q3 2026 as the labour force grew faster than total employment.',
+    'Median monthly employment earnings (excluding foreign domestic helpers) increased by 3.1% year-on-year in nominal terms in Q3 2026.',
+    'The underlying Composite CPI rose by 2.0% year-on-year in Q3 2026 (up from 1.7% in Q2), while the headline Composite CPI rose by 1.7% year-on-year (down from 1.9% in Q2).',
+    'The government revised its full-year 2026 real GDP growth forecast up to 4.8%, from 3.5% – 4.5% in the August review.',
+    'The government revised its 2026 underlying and headline inflation forecasts down to 1.9% and 2.0% respectively, from 2.5% and 2.6% in the August review.',
+  ];
+  const RELEASE = `Analysed by component, gross domestic fixed capital formation rose by 7.5% year-on-year in real terms, and shoppers were cheerful.
+    The seasonally adjusted unemployment rate edged up to 3.9% in the third quarter. Officials also said that the headline Composite CPI rose by 1.7% year-on-year.
+    Both forecasts were lowered, down to 1.9% and 2.0% respectively, from 2.5% and 2.6% in the August round of review.`;
+
+  it('all twelve facts of a GDP release pass; the old rule took four of them for copies', () => {
+    const strict = copyIndex([{ label: 'x', en: RELEASE, zh: '' }]);
+    expect(FACTS.flatMap((en, i) => (copiedRuns([{ where: '', en, zh: '' }], strict).length ? [i + 1] : []))).toEqual([7, 8, 10, 12]);
+    for (const en of FACTS) expect(copied(en, '', RELEASE), en).toBeUndefined();
+  });
+
+  it.each([
+    'Real exports of goods surged by 9% in the quarter as buyers overseas rushed to stock up on electronic parts.',
+    'The unemployment rate rose to 3.9% because many small shops closed their doors after the summer holidays.',
+    'Residents of Maple Bay queued overnight for cheaper rice after the typhoon damaged two warehouses near the pier.',
+  ])('a sentence with the journalist\'s own words is still copied, with other figures too: %s', (sentence) => {
+    expect(copied(sentence, '', `It was a busy month. ${sentence} More will follow.`)).toBeTruthy();
+    expect(copied(sentence.replace(/\d+(\.\d+)?/g, '7'), '', `It was a busy month. ${sentence} More will follow.`)).toBeTruthy();
+  });
+
+  it.each(['受海外買家趕購電子零件帶動，貨物出口在第三季急升9%。', '多間小店在暑假後相繼結業，令失業率上升至3.9%。', '颱風吹毀碼頭附近兩個貨倉後，居民通宵排隊搶購平價白米。'])('and in 中文: %s', (sentence) => {
+    expect(copied('', sentence, `本月十分繁忙。${sentence}稍後再公布。`)).toBeTruthy();
+  });
+
+  it('a long stretch taken unbroken is copied, though every word of it is statistics; a shorter one is not', () => {
+    const en = 'The seasonally adjusted unemployment rate rose to 3.9% in the third quarter, up from 3.7% in the second quarter of the year.';
+    expect(copied(en, '', `${en} Shops were busy.`)).toBeTruthy();
+    expect(copied('The seasonally adjusted unemployment rate rose to 3.9% in the third quarter.', '', `${en} Shops were busy.`)).toBeUndefined();
+    const zh = '經季節性調整的失業率在第三季上升至3.9%，較第二季的3.7%為高，而去年同期為3.1%。';
+    expect(copied('', zh, `${zh}商店生意暢旺。`)).toBeTruthy();
+    expect(copied('', '經季節性調整的失業率在第三季上升至3.9%。', `${zh}商店生意暢旺。`)).toBeUndefined();
+  });
+
+  it("a headline's capitals do not make names of its words", () => {
+    const text = 'Harbour Ferry Asks Commuters To Pay More For Cleaner Boats And Longer Hours\nThe ferry asks commuters to pay more. It wants cleaner boats and longer hours at the harbour.';
+    expect(copied('Harbour ferry asks commuters to pay more for cleaner boats and longer hours.', '', text)).toBeTruthy();
+  });
+
+  it('the facts that go on to the DRQ are judged with the same glossary', () => {
+    const f = fact('Real gross domestic fixed capital formation rose by 7.5% year-on-year in Q3.');
+    const s1 = [source(`${RELEASE} It was Q3.`)];
+    expect(usableFacts({ facts: [f] }, s1, glossary)).toEqual([f]);
+    // Not loaded yet: stricter, never looser.
+    expect(usableFacts({ facts: [f] }, s1)).toEqual([]);
+    expect(newsBrief({ facts: [f], concepts: [] }, s1, ['en'], glossary).news).toHaveLength(1);
+  });
 });
 
 it('only clear facts with an origin, in our words, are usable', () => {

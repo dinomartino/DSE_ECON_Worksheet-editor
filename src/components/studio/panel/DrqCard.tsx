@@ -6,6 +6,7 @@ import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { drqEditJob, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
+import { useGlossary } from '@/glossary/useGlossary';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Side } from '@/model/textSlots';
@@ -337,11 +338,12 @@ function NewsFacts({ drq, m }: { drq: DrqChatDraft; m: DrqWords }) {
 /** The article is never saved, so after a restart its words can't be compared until it is given again: free, and still not saved. */
 function CompareAgain({ id, busy, m }: { id: string; busy: boolean; m: DrqWords }) {
   const [text, setText] = useState('');
+  const glossary = useGlossary();
   return (
     <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2.5 text-[12px] leading-snug" data-drq-compare>
       <p className="text-ink">{m.compareBody}</p>
       <textarea rows={3} value={text} aria-label={m.compareLabel} placeholder={m.compareLabel} onChange={(e) => setText(e.target.value)} className="scroll-slim w-full resize-y rounded-md border border-line bg-surface px-2.5 py-1.5 text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25" />
-      <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => usePaperChat.getState().compareDrq(id, text)} data-drq-compare-go>
+      <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => usePaperChat.getState().compareDrq(id, text, glossary)} data-drq-compare-go>
         {m.compareGo}
       </button>
     </div>
