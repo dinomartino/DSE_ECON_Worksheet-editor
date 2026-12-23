@@ -12,7 +12,7 @@ import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { QUESTION_STUDIO_MESSAGES } from '../messages';
 import type { RunState } from '../chat/chatStore';
 import { ghostNumbers, ghostsOf, withGhosts, type Ghost } from './ghosts';
-import { acceptDrafts, reopenUndone, usePaperChat } from './paperChat';
+import { acceptDrafts, followDrqPuts, reopenUndone, usePaperChat } from './paperChat';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
 
@@ -80,6 +80,7 @@ export function usePageDrafts(worksheet: Worksheet, off: boolean): { shown: Work
   const id = worksheet.id;
   useEffect(() => {
     reopenUndone(id, new Set(questions.map((q) => q.id)));
+    followDrqPuts(id, questions);
   }, [id, questions]);
   const layer = useMemo<GhostLayer | undefined>(() => {
     if (ghosts.length === 0) return undefined;

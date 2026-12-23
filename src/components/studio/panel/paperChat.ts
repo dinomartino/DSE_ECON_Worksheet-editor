@@ -8,20 +8,21 @@ import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
 import { contentWidth, pageSetupOf } from '@/model/page';
-import { chatQuestionNow, savedTurns, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
+import { chatQuestionNow, savedTurns, setModifyDoor, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { useRewrite, type PastRewrite } from '@/components/rewrite/rewriteStore';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
-import { drqShown, drqsOf, type Chat, type SavedThread } from '../chat/chatTypes';
+import { drqShown, drqsOf, type Chat, type DrqChatDraft, type SavedThread } from '../chat/chatTypes';
 import { liveEngine } from '../chat/engine';
 import { longAcceptable } from '../chat/longChat';
 import { liveLongEngine } from '../chat/longEngine';
 import { drqAcceptable } from '../chat/drqChat';
 import { liveDrqEngine } from '../chat/drqEngine';
 import { DRQ_CHAT } from '../drq/flag';
+import { changeable, drqPlace, putIn, readFromPaper, waitsForPaper } from './drqPaper';
 import { acceptable } from './ghosts';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { useWritePanel } from './writePanelState';
@@ -43,6 +44,12 @@ export const usePaperChat = createChatStore({
   trace: liveTrace,
   long: liveLongEngine,
   ...(DRQ_CHAT ? { drq: liveDrqEngine } : {}),
+  drqPaper: (d) => {
+    const { worksheet } = useWorksheetStore.getState();
+    const place = drqPlace(d, worksheet);
+    const reads = place && readFromPaper(d, place);
+    return place && reads ? { question: place.question.id, at: place.at, reads, self: `${worksheet.id}/${place.question.id}` } : undefined;
+  },
 });
 
 export const activePaperChat = (): Chat => {
@@ -135,7 +142,7 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   // The cursor stays after what went in (the first is selected), so the drafts left follow it.
   const last = result.ids[result.ids.length - 1];
   if (last) useWorksheetStore.getState().setInsertAnchor(last);
-  usePaperChat.getState().delivered(entries.map((d) => d.id));
+  usePaperChat.getState().delivered(entries.map((d) => d.id), new Map(entries.flatMap((d, i): Array<[string, string]> => (result.ids[i] ? [[d.id, result.ids[i]]] : []))));
   const placed = { ...useWritePanel.getState().placed };
   entries.forEach((d, i) => {
     if (result.ids[i]) placed[d.id] = { paper: chat.paper as string, question: result.ids[i], ...(after ? { after } : {}) };
@@ -164,6 +171,81 @@ export function reopenUndone(paper: string, questionIds: ReadonlySet<string>): s
   useWritePanel.setState({ placed: next });
   return gone;
 }
+
+/** The builder's options for the open paper: what Accept and Put it in both build with. */
+function buildOptions() {
+  const { worksheet } = useWorksheetStore.getState();
+  return { answerSpace: aiLongAnswerSpace(worksheet), contentWidthTwips: contentWidth(pageSetupOf(worksheet)) };
+}
+
+/** The DRQ of this paper's chats that `questionId` is, and can still be changed in words (k-1058); the open chat's first. */
+export function drqOfQuestion(questionId: string): { drq: DrqChatDraft; chatId: string } | undefined {
+  if (!DRQ_CHAT) return undefined;
+  const { worksheet } = useWorksheetStore.getState();
+  const { chats, activeId } = usePaperChat.getState();
+  const mine = chats.filter((c) => c.paper === worksheet.id).sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId) || b.updatedAt.localeCompare(a.updatedAt));
+  for (const chat of mine)
+    for (const drq of drqsOf(chat)) {
+      const place = drqPlace(drq, worksheet);
+      if (place?.question.id === questionId && changeable(drq, place)) return { drq, chatId: chat.id };
+    }
+  return undefined;
+}
+
+/** An accepted DRQ as the ✦ Write tab's target: its chat open, its chip in the box. */
+export function targetDrq({ drq, chatId }: { drq: Pick<DrqChatDraft, 'id'>; chatId: string }): void {
+  closeTargets();
+  if (activePaperChat().id !== chatId) usePaperChat.getState().openChat(chatId);
+  useWritePanel.getState().setAsk(drq.id);
+}
+
+// Modify this question on a DRQ this chat wrote (k-1058): changed whole, by the writer that knows
+// its facts and key points, not box by box.
+setModifyDoor((questionId) => {
+  const on = drqOfQuestion(questionId);
+  if (!on || usePaperChat.getState().run) return false;
+  targetDrq(on);
+  useWritePanel.getState().requestOpen();
+  return true;
+});
+
+/** What a question reads, for telling a ⌘Z: its answer lines may be trimmed to the page at any time. */
+const readsAs = (question: unknown): string => JSON.stringify(question, (key, value: unknown) => (key === 'answerSpace' ? undefined : value));
+
+/** The version on the card into its question (k-1058): one commit, one ⌘Z. */
+export function putDrqIn(drqId: string): boolean {
+  const { worksheet, readOnly, commit } = useWorksheetStore.getState();
+  const chat = activePaperChat();
+  const drq = drqsOf(chat).find((d) => d.id === drqId);
+  const place = drq && chat.paper === worksheet.id && !readOnly ? drqPlace(drq, worksheet) : undefined;
+  if (!drq || !place || !waitsForPaper(drq, place)) return false;
+  const made = putIn(drq, place, buildOptions());
+  if (!made) return false;
+  const id = place.question.id;
+  commit((ws) => ({ ...ws, questions: ws.questions.map((q) => (q.id === id ? made.question : q)) }));
+  useWritePanel.setState((s) => ({ drqPuts: [...s.drqPuts, { drq: drqId, paper: worksheet.id, question: id, from: place.at, to: drq.at, before: readsAs(place.question), after: readsAs(made.question) }] }));
+  usePaperChat.getState().setDrqInPaper(drqId, { question: id, at: drq.at });
+  return true;
+}
+
+/** The paper changed: a DRQ change taken out by ⌘Z waits on its card again, and one redone is in again. */
+export function followDrqPuts(paper: string, questions: ReadonlyArray<{ id: string }>): void {
+  const puts = useWritePanel.getState().drqPuts.filter((p) => p.paper === paper);
+  for (const id of new Set(puts.map((p) => p.question))) {
+    const question = questions.find((q) => q.id === id);
+    if (!question) continue;
+    const reads = readsAs(question);
+    for (const put of puts.filter((p) => p.question === id).reverse()) {
+      const at = drqAnywhere(put.drq)?.inPaper?.at;
+      const next = at === put.to && reads === put.before ? put.from : at === put.from && reads === put.after ? put.to : undefined;
+      if (next === undefined) continue;
+      usePaperChat.getState().setDrqInPaper(put.drq, { question: id, at: next });
+      break;
+    }
+  }
+}
+
+const drqAnywhere = (id: string): DrqChatDraft | undefined => usePaperChat.getState().chats.flatMap(drqsOf).find((d) => d.id === id);
 
 /**
  * ⚙ New questions for this paper's chat (k-0827; k-0876 step 4, decision 4a): pinned to MC or

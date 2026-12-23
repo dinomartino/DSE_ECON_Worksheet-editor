@@ -159,6 +159,11 @@ let anchorOf: (worksheetId: string) => ChatSession['anchor'] = () => undefined;
 export function setSessionAnchor(next: ((worksheetId: string) => ChatSession['anchor']) | null): void {
   anchorOf = next ?? (() => undefined);
 }
+/** Who takes Modify on a question of its own (a DRQ the ✦ Write chat wrote, k-1058): true = it is theirs, nothing opens here. */
+let modifyDoor: (questionId: string) => boolean = () => false;
+export function setModifyDoor(next: ((questionId: string) => boolean) | null): void {
+  modifyDoor = next ?? (() => false);
+}
 /** The place in the ✦ Write chat's timeline a thread opened now takes (k-0827). */
 export const timelineAnchor = (worksheetId: string): ChatSession['anchor'] => anchorOf(worksheetId);
 
@@ -872,7 +877,10 @@ export const useQuestionChat = create<Store>((set, get) => {
  * Modify with its quick actions (k-0808).
  */
 export function openQuestionChat(questionId: string, mode: Exclude<ChatMode, 'answer' | 'layout'>): void {
-  if (mode === 'modify') return useQuestionChat.getState().open(questionId, mode);
+  if (mode === 'modify') {
+    if (!modifyDoor(questionId)) useQuestionChat.getState().open(questionId, mode);
+    return;
+  }
   const question = useWorksheetStore.getState().worksheet.questions.find((q) => q.id === questionId);
   if (!question) return;
   useQuestionChat.getState().open(questionId, 'draft', briefFor(question));

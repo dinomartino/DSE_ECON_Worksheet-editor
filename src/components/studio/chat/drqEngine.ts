@@ -1,6 +1,6 @@
 import type { AiErrorInfo } from '@/ai/types';
 import { groundingTally } from '@/ai/grounding';
-import { checkDrq, editDrq, planDrq, writeDrq, type DrqDeps, type DrqDraftOutcome, type DrqEditRequest, type DrqExample, type DrqPlanOutcome, type DrqRequest, type DrqWriteRequest } from '@/drqDraft';
+import { checkDrq, editDrq, planDrq, writeDrq, type DrqDeps, type DrqDraftOutcome, type DrqEditOutcome, type DrqEditRequest, type DrqExample, type DrqPlanOutcome, type DrqRequest, type DrqWriteRequest } from '@/drqDraft';
 import { topicFit } from '@/lqDraft';
 import { questionMarks } from '@/model/marks';
 import type { Question } from '@/model/types';
@@ -28,7 +28,7 @@ export interface DrqEngine {
    */
   write(request: DrqWriteRequest, deps: DrqDeps, signal: AbortSignal, opts: { keyPoints: readonly string[]; check?: Pick<DrqRequest, 'text' | 'marks' | 'examples'> }): Promise<{ out: DrqDraftOutcome; grounded: number }>;
   /** The DRQ changed as the words say: only the pieces they touch are written again. */
-  edit(request: DrqEditRequest, deps: DrqDeps, signal: AbortSignal, opts: { keyPoints: readonly string[] }): Promise<{ out: DrqDraftOutcome; grounded: number }>;
+  edit(request: DrqEditRequest, deps: DrqDeps, signal: AbortSignal, opts: { keyPoints: readonly string[] }): Promise<{ out: DrqEditOutcome; grounded: number }>;
 }
 
 export interface DrqEnv {

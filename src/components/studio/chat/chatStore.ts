@@ -13,7 +13,7 @@ import { MAX_EXAMPLES, type Level, type LongReference, type Refinement, type Sou
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
-import { drqsOf, drqShown, withDrqs, type AiTurn, type Chat, type ChatDraft, type ChatRef, type ChatSettings, type ChangeHow, type LongRef, type Note, type SavedPlan, type SavedThread, type Step, type Turn } from './chatTypes';
+import { type DrqChatDraft, drqsOf, drqShown, withDrqs, type AiTurn, type Chat, type ChatDraft, type ChatRef, type ChatSettings, type ChangeHow, type LongRef, type Note, type SavedPlan, type SavedThread, type Step, type Turn } from './chatTypes';
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
@@ -22,7 +22,7 @@ import type { LiveState, SourceQuestion as Source, StudioEvent } from '@/questio
 import type { KeyPick, PickOutcome, StudioEngine } from './engine';
 import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs, type WriterContext } from './longChat';
 import type { LongEngine } from './longEngine';
-import { drqActions, refOfDrq, type DrqActions, type DrqStart } from './drqChat';
+import { drqActions, refOfDrq, type DrqActions, type DrqPaper, type DrqStart } from './drqChat';
 import type { DrqEngine } from './drqEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
 import type { DraftBrief, TurnPart, TurnRead } from '@/questionStudio/understand';
@@ -132,7 +132,9 @@ export interface ChatState extends DrqActions {
   undoChange(draftId: string): void;
   /** Try again: the same ask, from the version it changed, as a new version. */
   tryChangeAgain(draftId: string): Promise<void>;
-  delivered(draftIds: readonly string[]): void;
+  delivered(draftIds: readonly string[], questions?: ReadonlyMap<string, string>): void;
+  /** The version of an accepted DRQ its question holds now (k-1058): Put it in, and its ⌘Z. */
+  setDrqInPaper(id: string, inPaper: { question: string; at: number }): void;
   /** Added drafts back to open (their question was undone in the paper: the ✦ Write panel). */
   undelivered(draftIds: readonly string[]): void;
   stop(): void;
@@ -210,6 +212,14 @@ export interface ChatDeps {
   long?: LongEngine;
   /** Whole DRQs (k-1029, develop builds): the ✦ Write tab's only. Absent: none can be planned. */
   drq?: DrqEngine;
+  /** An accepted DRQ's question in the open paper (k-1058). Absent: a DRQ on the paper isn't changed here. */
+  drqPaper?: DrqPaper;
+}
+
+/** A DRQ off the paper again: a draft, with nothing left of the question it was. */
+function offPaper({ inPaper: _was, ...d }: DrqChatDraft): DrqChatDraft {
+  void _was;
+  return { ...d, state: 'open', versions: d.versions.map(({ paper: _paper, ...v }) => (void _paper, v)) };
 }
 
 /** A message being read with the drafts (k-0535): the computer's read, and the chip's draft. */
@@ -946,7 +956,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       remember: (turnId, again) => lastAction.set(turnId, again),
     };
     const long: LongActions | undefined = deps.long ? longActions({ ...writer, engine: deps.long }) : undefined;
-    const drq: DrqActions | undefined = deps.drq ? drqActions({ ...writer, engine: deps.drq }) : undefined;
+    const drq: DrqActions | undefined = deps.drq ? drqActions({ ...writer, engine: deps.drq, paper: deps.drqPaper ?? (() => undefined) }) : undefined;
     /** Nothing in it yet: reused, never stacked. */
     const used = (c: Chat) => c.turns.length > 0 || c.refs.length > 0 || (c.longRefs?.length ?? 0) > 0;
 
@@ -1260,13 +1270,20 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         await changeDrafts([draftId], review.ask, review.ask.kind === 'change' ? review.ask.text : '');
       },
 
-      delivered: (ids) => {
+      delivered: (ids, questions) => {
         const gone = new Set(ids);
         edit(active().id, (c) => ({
-          ...withDrqs(c, (d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)),
+          ...withDrqs(c, (d) => (gone.has(d.id) ? { ...d, state: 'added', ...(questions?.has(d.id) ? { inPaper: { question: questions.get(d.id)!, at: d.at } } : {}) } : d)),
           drafts: c.drafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)),
           ...(c.longDrafts ? { longDrafts: c.longDrafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' as const } : d)) } : {}),
         }));
+      },
+
+      setDrqInPaper: (id, inPaper) => {
+        const has = (c: Chat) => drqsOf(c).some((d) => d.id === id && d.state === 'added' && (d.inPaper?.at !== inPaper.at || d.inPaper.question !== inPaper.question));
+        if (!get().chats.some(has)) return;
+        set({ chats: get().chats.map((c) => (has(c) ? { ...withDrqs(c, (d) => (d.id === id ? { ...d, inPaper } : d)), updatedAt: now() } : c)) });
+        save();
       },
 
       undelivered: (ids) => {
@@ -1274,7 +1291,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         // Any chat: the panel's paper chat may not be the open one by then.
         const reopen = <D extends { id: string; state: ChatDraft['state'] }>(d: D): D => (back.has(d.id) && d.state === 'added' ? { ...d, state: 'open' } : d);
         const has = (c: Chat) => [...c.drafts, ...(c.longDrafts ?? []), ...drqsOf(c)].some((d) => back.has(d.id) && d.state === 'added');
-        set({ chats: get().chats.map((c) => (has(c) ? { ...withDrqs(c, reopen), updatedAt: now(), drafts: c.drafts.map(reopen), ...(c.longDrafts ? { longDrafts: c.longDrafts.map(reopen) } : {}) } : c)) });
+        set({ chats: get().chats.map((c) => (has(c) ? { ...withDrqs(c, (d) => (back.has(d.id) && d.state === 'added' ? offPaper(d) : d)), updatedAt: now(), drafts: c.drafts.map(reopen), ...(c.longDrafts ? { longDrafts: c.longDrafts.map(reopen) } : {}) } : c)) });
         save();
       },
 

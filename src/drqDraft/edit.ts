@@ -74,6 +74,9 @@ function arranged(now: readonly string[], dropped: readonly string[], added: rea
 /** "Source B", "Sources A and C", 「資料A、B及C」 inside a text. */
 const MENTION = /\bSources?\s+[A-Z](?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s+or\s+)[A-Z]\b)*(?![A-Za-z])|資料\s*[A-Z](?:[、及和與或][A-Z])*(?![A-Za-z])/g;
 
+/** A text with every source it names under its new letter. */
+export const movedLetters = (text: string, to: ReadonlyMap<string, string>): string => text.replace(MENTION, (m) => m.replace(/[A-Z](?![A-Za-z])/g, (l) => to.get(l) ?? l));
+
 /** Every reference to a source moved to its new letter; null when a text still names one that is gone. */
 function relettered(draft: DrqDraft, to: ReadonlyMap<string, string>, gone: ReadonlySet<string>): DrqDraft | null {
   let lost = false;
@@ -103,8 +106,20 @@ function relettered(draft: DrqDraft, to: ReadonlyMap<string, string>, gone: Read
   };
 }
 
+/**
+ * Where each piece of a changed DRQ was before: its old letter, in the new printed order; '' = new.
+ * The essay's letter is among `parts`. What puts a change into the paper piece by piece (`paper.ts`).
+ */
+export interface DrqCame {
+  sources: string[];
+  parts: string[];
+}
+
 /** The DRQ with the edit made; null when the pieces don't fit together (the caller asks again). */
-export function applyDrqEdit(draft: DrqDraft, edit: DrqEdit): DrqDraft | null {
+export const applyDrqEdit = (draft: DrqDraft, edit: DrqEdit): DrqDraft | null => editedDrq(draft, edit)?.draft ?? null;
+
+/** `applyDrqEdit`, with where each piece came from. */
+export function editedDrq(draft: DrqDraft, edit: DrqEdit): { draft: DrqDraft; came: DrqCame } | null {
   const changedFacts = new Map(edit.facts.map((f) => [f.id, f]));
   const known = new Set(draft.facts.map((f) => f.id));
   const facts = [...draft.facts.filter((f) => !edit.dropFacts.includes(f.id)).map((f) => (f.id && changedFacts.get(f.id)) || f), ...edit.facts.filter((f) => !known.has(f.id))];
@@ -129,10 +144,13 @@ export function applyDrqEdit(draft: DrqDraft, edit: DrqEdit): DrqDraft | null {
     essay: edit.essay[0] ?? draft.essay,
     after: partOrder.slice(essayAt + 1).map((l) => parts.get(l)!),
   };
-  if (!newSources.length && !edit.dropSources.length && !edit.sourceOrder.length) return next;
+  const from = (order: readonly string[], before: readonly string[]) => order.map((l) => (before.includes(l) ? l : ''));
+  const cameParts = from(partOrder, now);
+  if (!newSources.length && !edit.dropSources.length && !edit.sourceOrder.length) return { draft: next, came: { sources: letters, parts: cameParts } };
 
   const order = arranged(letters, edit.dropSources, newSources, edit.sourceOrder, (kept) => kept.length);
   if (!order || new Set(order).size !== order.length) return null;
   const sources = new Map([...draft.sources, ...edit.sources].map((s) => [s.letter, s]));
-  return relettered({ ...next, sources: order.map((l) => sources.get(l)!) }, new Map(order.map((l, i) => [l, String.fromCharCode(65 + i)])), new Set(edit.dropSources));
+  const made = relettered({ ...next, sources: order.map((l) => sources.get(l)!) }, new Map(order.map((l, i) => [l, String.fromCharCode(65 + i)])), new Set(edit.dropSources));
+  return made && { draft: made, came: { sources: from(order, letters), parts: cameParts } };
 }

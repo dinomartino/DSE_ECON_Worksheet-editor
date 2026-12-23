@@ -12,7 +12,7 @@ import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Worksheet } from '@/model/types';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import type { AiTurn, Chat, SavedPlan } from '../chat/chatTypes';
+import { drqsOf, type AiTurn, type Chat, type SavedPlan } from '../chat/chatTypes';
 import { PLAN_MESSAGES } from '../plan/plan.messages';
 import { runnable, runPlan, runsInOpenThread } from '../plan/run';
 import type { PaperItem, Plan, ReadContext, ReadDeps, Reader, ReadResult, Target } from '../plan/types';
@@ -22,6 +22,7 @@ import { paperList } from '../plan/paperList';
 import { chipTarget, clearPick, sendDecision } from '../plan/pick';
 import { reader } from '../plan/read';
 import { ghostsOf, withGhosts } from './ghosts';
+import { drqPlace } from './drqPaper';
 import { activePaperChat, usePaperChat } from './paperChat';
 
 /**
@@ -118,7 +119,8 @@ export function readContext(text: string, attached: Attached, chat: Chat = activ
   const side: Side = mode.language === 'zh' ? 'zh' : 'en';
   const items = hookup.items(shownPaper(chat), side);
   const byQuestion = (id: string) => items.find((i) => i.target.kind === 'question' && i.target.questionId === id)?.target;
-  const byDraft = (id: string) => items.find((i) => i.target.kind !== 'question' && i.target.draftId === id)?.target;
+  // A DRQ on the paper is the question it became (k-1058).
+  const byDraft = (id: string) => items.find((i) => i.target.kind !== 'question' && i.target.draftId === id)?.target ?? byQuestion(questionOfDrq(chat, id) ?? '');
   const chips = [...(attached.questionIds ?? []).map(byQuestion), ...(attached.draftId ? [byDraft(attached.draftId)] : [])].filter((t): t is Target => t !== undefined);
   const selected = selectedQuestionId ? byQuestion(selectedQuestionId) : undefined;
   const recipe = recipeFor(worksheet);
@@ -135,6 +137,12 @@ export function readContext(text: string, attached: Attached, chat: Chat = activ
     cursorLq: cursorItem ? !cursorItem.mc : false,
     items,
   };
+}
+
+/** The question an accepted DRQ of `chat` is, in the open paper. */
+function questionOfDrq(chat: Chat, id: string): string | undefined {
+  const drq = drqsOf(chat).find((d) => d.id === id);
+  return drq && drqPlace(drq, useWorksheetStore.getState().worksheet)?.question.id;
 }
 
 /**
@@ -161,6 +169,9 @@ export function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
     const wrote = [...turn.draftIds, ...(turn.longIds ?? []), ...(turn.drqId ? [turn.drqId] : [])];
     const drafts = items.filter((it) => it.target.kind !== 'question' && wrote.includes(it.target.draftId)).map((it) => it.target);
     if (drafts.length) return drafts;
+    const became = turn.drqId ? questionOfDrq(chat, turn.drqId) : undefined;
+    const onPaper = items.find((it) => it.target.kind === 'question' && it.target.questionId === became);
+    if (onPaper) return [onPaper.target];
     if (ran) return planTargets(ran);
   }
   return [];

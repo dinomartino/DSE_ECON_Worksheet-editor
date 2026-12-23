@@ -89,6 +89,7 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   nowChangingDrq: { en: 'changing the DRQ', zh: '正在修改資料回應題' },
   nowWritingDrq: { en: 'writing a DRQ', zh: '正在擬寫資料回應題' },
   nowDrqPlan: { en: 'A DRQ plan is waiting for you: check it, then press Write the DRQ', zh: '資料回應題的計劃等你決定：檢查後按「擬寫題目」' },
+  nowDrqPutIn: { en: (n: string) => `A change to Q${n} is waiting for you: press Put it in on its card`, zh: (n: string) => `第 ${n} 題有修改等你決定：在題目卡按「放入第 ${n} 題」` },
   nowDrafts: { en: (n: number) => `${n} draft${n === 1 ? '' : 's'} on the page, waiting for you`, zh: (n: number) => `頁面上有 ${n} 份草稿等你處理` },
   nowReading: { en: 'Reading your message…', zh: '正在讀你的訊息……' },
   nowPlan: { en: (what: string) => `Waiting for you: ${what}`, zh: (what: string) => `等你決定：${what}` },

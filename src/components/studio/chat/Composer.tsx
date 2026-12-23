@@ -64,7 +64,7 @@ export function Composer({
   chat: Chat;
   running: boolean;
   /** The draft the next message is about ("Ask about this"). */
-  draft?: { id: string; no: number };
+  draft?: { id: string; no: number; /** The chip's and the empty box's own words (a DRQ, k-1058); absent = the draft's number. */ chip?: string; ask?: string };
   text: string;
   onText: (text: string) => void;
   onClearDraft: () => void;
@@ -133,7 +133,7 @@ export function Composer({
           : m.draftChip(shownGuess.drafts[0])
     : '';
   const placeholder = draft
-    ? m.placeholderDraft(draft.no)
+    ? (draft.ask ?? m.placeholderDraft(draft.no))
     : long
       ? refsSent > 0
         ? l.placeholderRef
@@ -162,7 +162,7 @@ export function Composer({
       ))}
       {draft && (
         <span className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface-sunken px-1.5 py-0.5 text-[11.5px] text-ink" data-draft-chip={draft.no}>
-          ✦ {m.draftChip(draft.no)}
+          ✦ {draft.chip ?? m.draftChip(draft.no)}
           <button type="button" aria-label={m.removeDraftChip} onClick={onClearDraft} className="cursor-pointer px-0.5 text-ink-subtle hover:text-ink">
             ✕
           </button>

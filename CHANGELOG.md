@@ -14,6 +14,15 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Change any part of an AI-written DRQ by typing, on the paper too, in preview.** The DRQ's card now says how, with
+  examples from that DRQ: "Make (c) harder", "Give (b) 5 marks", "Turn Source B into a line chart". It works after you
+  accept the DRQ and after you open the paper again: ask in ✦ Write, or press Modify on the question. The new version
+  waits on the card until you press Put it in; then only what changed goes into the question, your own edits elsewhere
+  stay, and one ⌘Z takes it out. If it would write over something you typed, the card says where first. When you change
+  the figures of a DRQ from the news, the Source's printed credit says "(figures changed for this exercise)". When a
+  part's marks change, its marking scheme is asked to match. In preview builds only for now.
+  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改時事 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
+
 - **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
   LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
   HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come

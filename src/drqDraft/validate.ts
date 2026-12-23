@@ -502,6 +502,34 @@ function viewsNotes(s: SourceDraft): DrqNote[] {
   return [];
 }
 
+/** What the credit of a news Source says once its figures are not all the article's (k-1058). */
+export const CHANGED_CREDIT: BiDraft = { en: ' (figures changed for this exercise)', zh: '（數字經改動）' };
+const MARKED = { en: /\s*\(figures changed for this exercise\)\s*$/i, zh: /\s*（數字經改動）\s*$/ };
+export const creditMarked = (credit: BiDraft): boolean => MARKED.en.test(credit.en) || MARKED.zh.test(credit.zh);
+const creditPlain = (credit: BiDraft): BiDraft => ({ en: credit.en.replace(MARKED.en, ''), zh: credit.zh.replace(MARKED.zh, '') });
+
+/**
+ * A changed news DRQ with each Source's credit telling the truth (k-1058): one still credited to the
+ * outlet, but with a figure that is made up, the teacher's own or traced to nothing, says its figures
+ * were changed. A mark that is no longer true goes. `before`: the Source it was, for its credit.
+ */
+export function markChangedFigures(draft: DrqDraft, before: (index: number) => SourceDraft | undefined): DrqDraft {
+  const facts = new Map(draft.facts.map((f) => [f.id, f]));
+  const real = (id: string) => ['article', 'official'].includes(facts.get(id)?.origin ?? '');
+  const sources = draft.sources.map((s, i): SourceDraft => {
+    const credit = creditPlain(s.credit);
+    const old = before(i);
+    const credited = hasWords(credit) && (s.facts.some(real) || (old !== undefined && JSON.stringify(creditPlain(old.credit)) === JSON.stringify(credit)));
+    const stated = statedValues(s.facts.flatMap((id) => (real(id) ? [facts.get(id)!.text.en, facts.get(id)!.text.zh] : [])));
+    // A figure it already printed is not this change's doing: the checks say what they think of it.
+    const had = new Set(old && !creditMarked(old.credit) ? sourceFigures(old) : []);
+    const changed = credited && (s.illustrative || s.facts.some((id) => facts.has(id) && !real(id)) || sourceFigures(s).some((n) => !had.has(n) && !isStated(n, stated)));
+    if (!changed) return creditMarked(s.credit) ? { ...s, credit } : s;
+    return { ...s, credit: { en: credit.en && credit.en + CHANGED_CREDIT.en, zh: credit.zh && credit.zh + CHANGED_CREDIT.zh } };
+  });
+  return { ...draft, sources };
+}
+
 /** Figures of a source that are data: chart values, table cells past the heading row and label column, figures in its words. */
 function sourceFigures(s: SourceDraft): number[] {
   const words = (t: BiDraft) => figuresIn(`${t.en} ${t.zh}`).filter((f) => !isYear(f));
@@ -533,23 +561,30 @@ function factNotes(draft: DrqDraft, ctx: DrqCheckContext): DrqNote[] {
   const facts = new Map(draft.facts.filter((f) => f.id).map((f) => [f.id, f]));
   const briefStated = statedValues([ctx.text ?? '', ...(ctx.brief ?? [])]);
   const articleStated = statedValues((ctx.articles ?? []).map((a) => a.text));
+  // A made-up fact printed only where the credit says so is told there, once.
+  const told = (id: string) => draft.sources.some((s) => s.facts.includes(id)) && draft.sources.every((s) => !s.facts.includes(id) || creditMarked(s.credit));
   for (const f of draft.facts) {
     const where = f.id || M.aFact.en;
     const at = placeWords(where);
     const mine = figuresIn(`${f.text.en} ${f.text.zh}`).filter((x) => !isYear(x));
     if (f.origin === 'brief' || f.origin === 'article') {
-      const stated = f.origin === 'brief' ? briefStated : articleStated;
+      // A fact the teacher changed one figure of keeps the article's others (k-1058).
+      const stated = f.origin === 'brief' ? new Set([...briefStated, ...articleStated]) : articleStated;
       const missing = mine.filter((x) => !isStated(x, stated));
       if (missing.length) {
         notes.push(note('origin', say(f.origin === 'brief' ? M.briefLacks : ctx.articles?.some((a) => a.confirmed) ? M.factsLack : M.articleLacks, at, listed([...new Set(missing.map((x) => showNumber(x.value)))])), where));
       }
     }
     if (f.origin === 'official') notes.push(note('official', say(M.official, at, f.from || M.officialUnnamed), where, 'check'));
-    if (f.origin === 'illustrative' && ctx.news) notes.push(note('illustrative', say(M.factNews, at), where));
+    if (f.origin === 'illustrative' && ctx.news && !told(f.id)) notes.push(note('illustrative', say(M.factNews, at), where));
   }
   for (const s of draft.sources) {
     const where = `Source ${s.letter}`;
     for (const id of s.facts) if (!facts.has(id)) notes.push(note('figure', say(M.factGone, placeWords(where), id), where));
+    if (ctx.news && creditMarked(s.credit)) {
+      notes.push(note('changed', say(M.sourceChanged, s.letter), where, 'check'));
+      continue;
+    }
     if (s.illustrative) {
       notes.push(illustrativeNote(s.letter, ctx.news));
       continue;
@@ -574,7 +609,7 @@ function creditNotes(draft: DrqDraft, sides: readonly Side[]): DrqNote[] {
     if (from && emptySides(s.credit, sides).length) {
       return [note('credit', say(from.origin === 'official' ? M.noCreditOfficial : M.noCreditArticle, placeWords(where), from.from ? { en: ` (${from.from})`, zh: `（${from.from}）` } : ''), where)];
     }
-    if (s.illustrative && !from && hasWords(s.credit)) return [note('credit', say(M.creditMadeUp, placeWords(where)), where)];
+    if (s.illustrative && !from && hasWords(s.credit) && !creditMarked(s.credit)) return [note('credit', say(M.creditMadeUp, placeWords(where)), where)];
     return [];
   });
 }
@@ -717,6 +752,8 @@ export interface DrqCheckContext {
   examples?: readonly DrqExample[];
   /** News input present (D7). */
   news: boolean;
+  /** The question on the teacher's paper this DRQ is (`doc/question`): no copy of itself (k-1058). */
+  self?: string;
 }
 
 /** What must never be copied: the articles and the example DRQs, as text, each named in both languages. Confirmed facts are our own words. */
@@ -744,6 +781,18 @@ function copiedNotes(texts: ReturnType<typeof placedTexts>, targets: ReturnType<
 export function comparedNotes(draft: DrqDraft, notes: readonly DrqNote[], neverCopy: readonly DrqArticle[]): DrqNote[] {
   if (!notes.some((n) => n.code === 'notCompared')) return [...notes];
   return [...notes.filter((n) => n.code !== 'notCompared'), ...copiedNotes(placedTexts(draft), copyTargets({ neverCopy }))];
+}
+
+/** The leaves whose scheme does not award what they carry: "(c): the scheme awards 4, the part carries 5". */
+export function schemesOff(draft: DrqDraft): Array<{ where: string; detail: string }> {
+  const labels = partLabels({ before: draft.parts.length, after: draft.after.length });
+  const leaf = (where: string, marks: number, scheme: SchemeDraft) => {
+    const built = schemeOf(scheme);
+    const total = built ? schemeMax(built) : 0;
+    return total === marks ? [] : [{ where, detail: say(M.scheme, where, total, marks).en }];
+  };
+  const part = (p: DrqPartDraft, letter: string) => (p.subParts.length ? p.subParts.flatMap((s, j) => leaf(`${letter}(${ROMAN[j] ?? j + 1})`, s.marks, s.scheme)) : leaf(letter, p.marks, p.scheme));
+  return [...draft.parts.flatMap((p, i) => part(p, labels.before[i])), ...draft.after.flatMap((p, i) => part(p, labels.after[i]))];
 }
 
 export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
@@ -813,7 +862,7 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
   if (!ctx.neverCopy && ctx.articles?.some((a) => a.confirmed)) notes.push(note('notCompared', M.notCompared, undefined, 'check'));
   if (ctx.corpus) {
     const words = { en: printed.map((t) => t.text.en).join(' '), zh: printed.map((t) => t.text.zh).join(' ') };
-    const near = checkNearCopy(words, ctx.corpus);
+    const near = checkNearCopy(words, ctx.corpus, [], ctx.self ? [{ id: ctx.self, kind: 'mine', en: '', zh: '' }] : []);
     if (near.tooClose) notes.push(note('nearCopy', say(M.nearCopy, near.percent, near.closest?.id ?? M.realQuestion)));
   }
 

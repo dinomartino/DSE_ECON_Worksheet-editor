@@ -190,7 +190,7 @@ const newsOf = (x: unknown): DrqNewsFact[] =>
  * read or written.
  */
 function keptDrq(d: DrqChatDraft): DrqChatDraft {
-  const { id, no, text, brief, keyPoints, marks, sides, plan, versions, at, examples, own, state } = d;
+  const { id, no, text, brief, keyPoints, marks, sides, plan, versions, at, examples, own, state, inPaper } = d;
   const news = newsOf(d.news);
   return {
     id, no, text, sides, plan, versions, at, examples, state,
@@ -199,7 +199,16 @@ function keptDrq(d: DrqChatDraft): DrqChatDraft {
     ...(keyPoints ? { keyPoints } : {}),
     ...(marks !== undefined ? { marks } : {}),
     ...(own ? { own } : {}),
+    ...(inPaper ? { inPaper: { question: inPaper.question, at: inPaper.at } } : {}),
   };
+}
+
+/** What a change to a DRQ on the paper was made from (k-1058). */
+function paperOf(x: unknown, nowAt: (i: unknown) => number | undefined): DrqVersion['paper'] {
+  if (!isObj(x) || !Array.isArray(x.sources) || !x.sources.every(isStr) || !Array.isArray(x.parts) || !x.parts.every(isStr)) return undefined;
+  const at = nowAt(x.at);
+  const base = drqDraftOf(x.base);
+  return at !== undefined && base ? { at, base, sources: x.sources, parts: x.parts } : undefined;
 }
 
 /** A saved DRQ (k-1029): its plan whole, and each version that is; undefined when there is no plan to show. */
@@ -208,13 +217,22 @@ function drqOf(x: unknown): DrqChatDraft | undefined {
   const plan = drqPlanOf(x.plan);
   if (!plan) return undefined;
   const saved = x as unknown as DrqChatDraft;
-  const versions = (Array.isArray(x.versions) ? x.versions : []).flatMap((v): DrqVersion[] => {
-    if (!isObj(v) || !Array.isArray(v.notes)) return [];
-    const draft = drqDraftOf(v.draft);
-    return draft ? [{ draft, notes: v.notes.filter(isDrqNote), plan: drqPlanOf(v.plan) ?? plan }] : [];
+  const listed: unknown[] = Array.isArray(x.versions) ? x.versions : [];
+  // A damaged version is left out, so the ones after it move up: whatever names a version follows.
+  const good = listed.flatMap((v, i) => (isObj(v) && Array.isArray(v.notes) && drqDraftOf(v.draft) ? [i] : []));
+  const nowAt = (i: unknown): number | undefined => (typeof i === 'number' && good.includes(i) ? good.indexOf(i) : undefined);
+  const versions = good.map((i): DrqVersion => {
+    const v = listed[i] as Record<string, unknown> & { notes: unknown[] };
+    const from = nowAt(v.from);
+    const paper = paperOf(v.paper, nowAt);
+    return { draft: drqDraftOf(v.draft)!, notes: v.notes.filter(isDrqNote), plan: drqPlanOf(v.plan) ?? plan, ...(from !== undefined ? { from } : {}), ...(paper ? { paper } : {}) };
   });
-  const at = typeof x.at === 'number' && versions[x.at] ? x.at : Math.max(0, versions.length - 1);
-  return keptDrq({ ...saved, plan, versions, at, examples: Array.isArray(x.examples) ? x.examples.filter(isStr) : [] });
+  const at = nowAt(x.at) ?? Math.max(0, versions.length - 1);
+  const { inPaper: _was, ...rest } = saved;
+  void _was;
+  const heldAt = isObj(x.inPaper) && isStr(x.inPaper.question) ? nowAt(x.inPaper.at) : undefined;
+  const inPaper = heldAt !== undefined ? { inPaper: { question: (x.inPaper as { question: string }).question, at: heldAt } } : {};
+  return keptDrq({ ...rest, ...inPaper, plan, versions, at, examples: Array.isArray(x.examples) ? x.examples.filter(isStr) : [] });
 }
 
 /** A reply with its DRQ read back; a damaged one is left out and the reply stays. */

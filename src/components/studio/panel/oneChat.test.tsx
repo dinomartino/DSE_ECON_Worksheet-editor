@@ -215,6 +215,7 @@ describe('one ✦ Write chat (k-0827 step 3)', () => {
     expect(nowOf(base, m)).toEqual({ tone: 'idle', text: m.nowIdle });
     expect(nowOf({ ...base, used: true }, m)).toEqual({ tone: 'done', text: m.nowDone });
     expect(nowOf({ ...base, drafts: 2 }, m)).toEqual({ tone: 'wait', text: m.nowDrafts(2) });
+    expect(nowOf({ ...base, used: true, drqPutIn: '2' }, m)).toEqual({ tone: 'wait', text: m.nowDrqPutIn('2') });
     expect(nowOf({ ...base, drafts: 2, writing: { long: true } }, m)).toEqual({ tone: 'run', text: m.nowWritingLong, stop: 'paper' });
     const q = { where: 'Question 3', mode: 'modify' as const, working: true, waiting: false };
     expect(nowOf({ ...base, writing: { long: false }, question: q }, m)).toEqual({ tone: 'run', text: m.whereModifying('Question 3'), stop: 'question' });

@@ -94,6 +94,13 @@ export interface DrqVersion {
   draft: DrqDraft;
   notes: DrqNote[];
   plan: DrqPlan;
+  /** The version it is a change of (k-1058): what "Undo this change" shows again. */
+  from?: number;
+  /**
+   * A change to the DRQ on the paper: the version (`at`) the paper held, how it read there, the
+   * teacher's own edits included, and where each piece was (`drqDraft/edit.ts:DrqCame`).
+   */
+  paper?: { at: number; base: DrqDraft; sources: string[]; parts: string[] };
 }
 
 /** A fact the teacher confirmed on the What happened card (k-1038), in our own words, and whose it is. */
@@ -137,6 +144,8 @@ export interface DrqChatDraft {
   examples: string[];
   own?: string[];
   state: DraftState;
+  /** Accepted (k-1058): the question it became, and the version that question holds. */
+  inPaper?: { question: string; at: number };
 }
 
 /** A reference question: picked by the teacher, or chosen by the studio as a style to follow. */

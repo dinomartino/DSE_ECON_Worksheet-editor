@@ -272,7 +272,14 @@ export interface DrqEditRequest extends Omit<DrqRequest, 'examples' | 'keyPoints
   words: string;
   /** The DRQs it was shaped like: not sent, only never copied from. */
   examples: DrqExample[];
+  /** The question on the teacher's paper it is, if it is on one (`doc/question`): not sent, only never held to be a copy of itself (k-1058). */
+  self?: string;
+  /** What the last reply to this same change left out of step, for the one time it is asked again (k-1058). */
+  fix?: string[];
 }
+
+/** A changed DRQ, with where each of its pieces was before (`edit.ts:DrqCame`). */
+export type DrqEditOutcome = Extract<DrqDraftOutcome, { ok: false }> | (Extract<DrqDraftOutcome, { ok: true }> & { came: { sources: string[]; parts: string[] } });
 
 export interface DrqDeps {
   client: AiClient;
@@ -299,6 +306,8 @@ export type DrqNoteCode =
   | 'clash'
   | 'figure'
   | 'illustrative'
+  /** A news Source whose figures the teacher had changed: its credit says so (k-1058). */
+  | 'changed'
   | 'official'
   | 'origin'
   | 'numbers'

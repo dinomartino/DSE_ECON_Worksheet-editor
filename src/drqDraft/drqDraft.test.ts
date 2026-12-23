@@ -1026,6 +1026,77 @@ describe('changing a written DRQ', () => {
     const out = await editDrq(ask({ examples: [example] }), deps([reply({ parts: [{ at: 'c', part }] })]), { corpus: null }, signal());
     expect(out.ok && out.notes.map((n) => n.code)).toContain('copied');
   });
+
+  it('a DRQ on the paper is not a copy of itself; another question’s words still are (k-1058)', async () => {
+    const q = exampleDrq().question;
+    const doc = (id: string) => ({ id, kind: 'mine' as const, en: drqText(q, 'en'), zh: drqText(q, 'zh') });
+    const near = async (id: string, self?: string) => {
+      const put = deps([reply({ intro: [B('Read these.', '細閱資料。')] })]);
+      const out = await editDrq(ask(self ? { self } : {}), put, { corpus: buildCorpusIndex([doc(id)]) }, signal());
+      expect(JSON.stringify(put.client.requests[0])).not.toContain('paper/q');
+      return out.ok && out.notes.some((n) => n.code === 'nearCopy');
+    };
+    expect(await near('paper/q2')).toBe(true);
+    expect(await near('paper/q2', 'paper/q2')).toBe(false);
+    expect(await near('other/q9', 'paper/q2')).toBe(true);
+  });
+
+  it('a scheme left short of its new marks is asked for once more, told what is off, and kept with its note if it stays so (k-1058)', async () => {
+    const five = { ...goodDraft().parts[2], marks: 5 };
+    const right = { ...five, scheme: scheme(point('Correct diagram: S shifts left', '正確圖表：供應曲線向左移', 2), point('Price rises', '價格上升', 3)) };
+    const put = deps([reply({ parts: [{ at: 'c', part: five }] }), reply({ parts: [{ at: 'c', part: right }] })]);
+    const out = await editDrq(ask({ words: 'Make (c) 5 marks' }), put, { corpus: null }, signal());
+    expect(out.ok && out.draft.parts[2].scheme).toEqual(right.scheme);
+    expect(JSON.parse(put.client.requests[1].turns[0].content).fix).toEqual(['(c): the scheme awards 4, the part carries 5']);
+    // No better, or no use at all: the change that was asked for stands.
+    for (const second of [reply({ parts: [{ at: 'c', part: five }] }), 'no']) {
+      const twice = deps([reply({ parts: [{ at: 'c', part: five }] }), second]);
+      const kept = await editDrq(ask({ words: 'Make (c) 5 marks' }), twice, { corpus: null }, signal());
+      expect(kept.ok && [kept.draft.parts[2].marks, kept.notes.map((n) => n.code).includes('scheme')]).toEqual([5, true]);
+      expect(twice.client.requests).toHaveLength(2);
+    }
+    // One that was off before is not this change's doing.
+    const off = goodDraft();
+    off.parts[1].marks = 6;
+    const plain = deps([reply({ parts: [{ at: 'c', part: right }] })]);
+    expect((await editDrq(ask({ draft: off }), plain, { corpus: null }, signal())).ok).toBe(true);
+    expect(plain.client.requests).toHaveLength(1);
+  });
+
+  it('news figures changed on request: the credit says so, in amber, and stops saying so when they are the article’s again (k-1058)', async () => {
+    const news = goodDraft();
+    const credit = B('Adapted from Maple Bay Daily, 1 May 2025', '改編自《楓灣日報》，2025年5月1日');
+    news.facts = news.facts.map((f) => ({ ...f, origin: 'article' as const, from: 'Maple Bay Daily, 1 May 2025' }));
+    news.sources[0] = { ...news.sources[0], credit };
+    news.sources[1] = { ...news.sources[1], credit };
+    const articles = [{ label: 'Maple Bay Daily, 1 May 2025', text: 'Rent was $320 in 2023 and $368 in 2024. Vacancy was 6.5% in 2023 and 4.2% in 2024.', confirmed: true as const }];
+    const table = structuredClone(news.sources[0]);
+    table.table[1][2] = B('400', '400');
+    const fact = { ...news.facts[0], text: B('Rent was $320 in 2023 and $400 in 2024.', '租金在2023年為$320，2024年為$400。'), origin: 'brief' as const, from: '' };
+    const run = async (draft: DrqDraft, words: string, over: Reply) => {
+      const out = await editDrq(ask({ draft, words, articles, neverCopy: [] }), deps([reply(over)]), { corpus: null }, signal());
+      if (!out.ok) throw new Error('no draft');
+      return out;
+    };
+    const changed = await run(news, 'Make the 2024 rent $400', { sources: [table], facts: [fact] });
+    expect(changed.draft.sources[0].credit).toEqual(B('Adapted from Maple Bay Daily, 1 May 2025 (figures changed for this exercise)', '改編自《楓灣日報》，2025年5月1日（數字經改動）'));
+    expect(changed.draft.sources.slice(1)).toEqual(news.sources.slice(1));
+    expect(changed.notes).toContainEqual(expect.objectContaining({ code: 'changed', where: 'Source A', severity: 'check' }));
+    // $320 is still the article's: the teacher need not have said it.
+    expect(changed.notes.map((n) => n.code)).not.toContain('origin');
+    // Only the table was sent, or the fact is called made up: the same mark.
+    for (const over of [{ sources: [table] }, { sources: [table], facts: [{ ...fact, origin: 'illustrative' as const }] }]) {
+      const out = await run(news, 'Use a higher rent', over);
+      expect(out.draft.sources[0].credit.en).toContain('figures changed');
+      expect(out.notes.map((n) => n.code)).not.toContain('illustrative');
+    }
+    // A change of words marks nothing, and does not take the mark off.
+    const part = { ...news.parts[2], text: B('Explain why menu prices rose.', '解釋餐牌價格上升的原因。') };
+    expect((await run(news, 'Make (c) plainer', { parts: [{ at: 'c', part }] })).draft.sources).toEqual(news.sources);
+    expect((await run(changed.draft, 'Make (c) plainer', { parts: [{ at: 'c', part }] })).draft.sources).toEqual(changed.draft.sources);
+    const back = await run(changed.draft, 'Put the article’s rent back', { sources: [{ ...news.sources[0], credit: changed.draft.sources[0].credit }], facts: [news.facts[0]] });
+    expect(back.draft.sources[0].credit).toEqual(credit);
+  });
 });
 
 describe('what the checks found, in both languages (k-1037)', () => {
