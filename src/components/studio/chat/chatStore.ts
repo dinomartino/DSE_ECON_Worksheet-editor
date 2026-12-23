@@ -550,7 +550,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       }
       setStep(chatId, turnId, { kind: 'write', state: 'done', count });
       noteGrounded(chatId, turnId, tally.passages());
-      setStep(chatId, turnId, { kind: 'check', state: 'done' });
+      setStep(chatId, turnId, { kind: 'check', state: outcome.timedOut ? 'fail' : 'done' });
       settle(chatId, turnId);
       edit(chatId, (c) => {
         const kept = replace ? c.drafts.filter((d) => d.state !== 'open') : c.drafts;
@@ -570,6 +570,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         // Warned drafts (a failed check): shown like the rest (k-0531). The saved field keeps its old name.
         failed: made.filter((d) => hasWarning(d)).length,
       });
+      // The drafts stand; what stopped the rest is said under them, with Try again (k-1039).
+      if (outcome.timedOut) failTurn(chatId, turnId, outcome.timedOut);
       // The teacher's reference has a form the studio cannot write yet (k-0544): say so, once.
       const gap = outcome.notes.find((n) => n.id === 'run.referenceShape')?.params;
       if (gap) addNote(chatId, turnId, { kind: 'refShape', pictures: Number(gap.pictures) || 0, optionPictures: Number(gap.optionPictures) || 0, optionTables: Number(gap.optionTables) || 0 });
@@ -794,6 +796,11 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
           done.push(draftId);
           addNote(chatId, turnId, { kind: 'changed', draftNo: target.no, version });
           if (outcome.notes.some((n) => n.id === 'run.figureNotRedrawn')) addNote(chatId, turnId, { kind: 'figureKept', draftNo: target.no });
+        }
+        // The change stands; no other draft is asked for after a timeout (k-1039).
+        if (outcome.timedOut) {
+          failTurn(chatId, turnId, outcome.timedOut);
+          break;
         }
       }
       settle(chatId, turnId);

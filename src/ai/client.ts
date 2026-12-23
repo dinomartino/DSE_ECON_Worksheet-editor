@@ -4,7 +4,7 @@ import { geminiAdapter } from './adapters/gemini';
 import { mentorAdapter } from './adapters/mentor';
 import { openaiCompatAdapter } from './adapters/openaiCompat';
 import { aiErrorInfo, describeHttpError, isSchemaRejection, keyLikeModel, mapThrown, relayErrorOf } from './errors';
-import { COMPLETION_TIMEOUT_MS, PROBE_TIMEOUT_MS, RELAY_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpResponse } from './http';
+import { COMPLETION_TIMEOUT_MS, PROBE_TIMEOUT_MS, RELAY_TIMEOUT_MS, STREAM_SILENCE_MS, STREAM_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpResponse, type Unwatched } from './http';
 import { groundBody, readGround } from './grounding';
 import { lightRefused, modelForJob, reportLightFallback } from './lightJobs';
 import { presetFor, supportsImages, thinkingRoom } from './providers';
@@ -120,6 +120,30 @@ function log(info: AiErrorInfo): void {
   if (info.kind !== 'cancelled') console.warn('AI request failed', { kind: info.kind, status: info.status });
 }
 
+/** What a stream's events add up to. */
+interface Streamed {
+  text: string;
+  finish?: CompletionResult['finish'];
+  usage?: CompletionResult['usage'];
+  /** The error event's words; `failedCharged`: what Mentor charged for it. */
+  failed?: string;
+  failedCharged?: number;
+  charged?: number;
+  grounding?: CompletionResult['grounding'];
+  settled?: boolean;
+  schemaFailed?: boolean;
+}
+
+/** A finished stream as `Adapter.extract` gives a whole reply. */
+const wholeOf = ({ text, finish = 'stop', usage, schemaFailed }: Streamed): ReturnType<Adapter['extract']> => ({ text, finish, ...(usage ? { usage } : {}), ...(schemaFailed ? { schemaFailed } : {}) });
+
+/**
+ * A Claude request that may write more than this is read as a stream behind the scenes (k-1039).
+ * Under it are the short jobs (picking a topic, reading a message, Test: up to ~10,600 with the
+ * room for thinking), which stay one plain request.
+ */
+export const LONG_READ_TOKENS = 11_000;
+
 export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): AiClient {
   const preset = presetFor(config.provider);
   // Mentor's relay wraps Gemini's request (k-0519); the family stays 'gemini' for every budget.
@@ -165,6 +189,11 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
   const logUsage = (req: CompletionRequest, res: CompletionResult) =>
     recordUsage({ job, feature: req.feature ?? 'other', provider, family: preset.family, relay: Boolean(preset.relay), model: res.model, usage: res.usage, charged: res.charged, ms: res.ms, at: Date.now() });
   const timeoutFor = (req: { timeoutMs?: number }) => req.timeoutMs ?? (preset.relay ? RELAY_TIMEOUT_MS : COMPLETION_TIMEOUT_MS);
+  /** A streamed request's limits (k-1039). Mentor's keep one long timer: it finishes and charges a job the editor gave up on (k-0521 F10). */
+  const streamLimits = (req: { timeoutMs?: number }): { timeoutMs: number; silenceMs?: number } =>
+    req.timeoutMs !== undefined || preset.relay ? { timeoutMs: timeoutFor(req) } : { timeoutMs: STREAM_TIMEOUT_MS, silenceMs: STREAM_SILENCE_MS };
+  /** Read as a stream though nobody watches it (k-1039): a Claude key's request that may need longer than one 120 s wait. */
+  const longRead = (req: CompletionRequest) => preset.family === 'anthropic' && !preset.relay && req.timeoutMs === undefined && req.maxOutputTokens > LONG_READ_TOKENS;
   // Notes grounding (k-0806): only on the relay, only for an account `/ai/credits` offered it to.
   const grounds = preset.relay === 'mentor' && cfg.grounding === true;
   /** The request as sent: without `grounding` unless this account may ground (then exactly as before). */
@@ -182,15 +211,51 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     return null;
   };
 
-  /** `send`, with a network failure naming the host it couldn't reach. */
-  const request = async (wire: { url: string; headers: Record<string, string>; body?: string }, signal: AbortSignal, timeoutMs: number): Promise<HttpResponse> => {
+  /** A network failure names the host it couldn't reach. */
+  const namingHost = async (sending: Promise<HttpResponse>): Promise<HttpResponse> => {
     try {
-      return await send(http, { provider, url: wire.url, method: wire.body === undefined ? 'GET' : 'POST', headers: wire.headers, body: wire.body, signal, timeoutMs });
+      return await sending;
     } catch (error) {
       const info = mapThrown(provider, error, null);
       if (info.kind !== 'network') throw error;
       throw new AiError(aiErrorInfo('network', provider, { host: base?.host, detail: info.detail, key }));
     }
+  };
+  type Wire = { url: string; headers: Record<string, string>; body?: string };
+  const request = (wire: Wire, signal: AbortSignal, timeoutMs: number) =>
+    namingHost(send(http, { provider, url: wire.url, method: wire.body === undefined ? 'GET' : 'POST', headers: wire.headers, body: wire.body, signal, timeoutMs }));
+  /** One streamed request, its events gathered; `onText` gets the reply so far. Without `onText` it is unwatched: `send`'s retries, each from nothing. */
+  const requestStream = async (wire: Wire, req: CompletionRequest, note: RelayOutcome, onText?: (reply: string) => void) => {
+    let got: Streamed = { text: '' };
+    const onData = (data: string) => {
+      if (data === '[DONE]' || data === '') return;
+      let event: unknown;
+      try {
+        event = JSON.parse(data);
+      } catch {
+        return;
+      }
+      const piece = adapter.streamPiece(event);
+      if (!piece) return;
+      if (piece.error) {
+        got.failed = piece.error;
+        got.failedCharged = piece.errorCharged;
+      }
+      if (piece.settled) got.settled = true;
+      if (piece.schemaFailed) got.schemaFailed = true;
+      if (piece.charged !== undefined) got.charged = piece.charged;
+      if (piece.grounding) got.grounding = piece.grounding;
+      if (piece.balance !== undefined) note.balance = piece.balance;
+      if (piece.text) {
+        got.text += piece.text;
+        onText?.(got.text);
+      }
+      if (piece.finish) got.finish = piece.finish;
+      if (piece.usage) got.usage = { ...got.usage, ...Object.fromEntries(Object.entries(piece.usage).filter(([, v]) => v !== undefined)) };
+    };
+    const unwatched: Unwatched | undefined = onText ? undefined : { begin: () => (got = { text: '' }), broke: () => got.failed !== undefined || got.finish === undefined };
+    const res = await namingHost(sendStream(http, { provider, url: wire.url, method: 'POST', headers: wire.headers, body: wire.body, signal: req.signal, ...streamLimits(req) }, onData, unwatched));
+    return { res, got };
   };
 
   const httpFailure = (res: HttpResponse, m: string): AiError => {
@@ -227,7 +292,9 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     const baseKey = req.requestKey ?? newRequestKey();
     for (let n = 0; ; n++) {
       const dialect = rungs[i];
-      const res = await request(adapter.build(preset, on, { ...req, requestKey: keyFor(baseKey, n) }, dialect), req.signal, timeoutFor(req));
+      const sent = { ...req, requestKey: keyFor(baseKey, n) };
+      const long = longRead(req) ? await requestStream(adapter.buildStream(preset, on, sent, dialect), req, note) : undefined;
+      const res = long?.res ?? (await request(adapter.build(preset, on, sent, dialect), req.signal, timeoutFor(req)));
       if (res.status < 200 || res.status >= 300) {
         if (isSchemaRejection(provider, res.status, res.body) && i < rungs.length - 1) {
           i++;
@@ -236,7 +303,8 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
         noteFailure(note, res);
         throw httpFailure(res, m);
       }
-      const out = adapter.extract(res.body);
+      if (long && (long.got.failed !== undefined || long.got.finish === undefined)) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: long.got.failed ?? 'stream ended early' }));
+      const out = long ? wholeOf(long.got) : adapter.extract(res.body);
       if (out?.balance !== undefined) note.balance = out.balance;
       if (!out) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
       // The reply never matched the schema: discard it and ask once more, which can succeed.
@@ -272,55 +340,15 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     for (let n = 0; ; n++) {
       const dialect = rungs[i];
       const wire = adapter.buildStream(preset, on, { ...req, requestKey: keyFor(baseKey, n) }, dialect);
-      let text = '';
-      let finish: CompletionResult['finish'] | undefined;
-      let usage: CompletionResult['usage'];
-      let failed: string | undefined;
-      let failedCharged: number | undefined;
-      let charged: number | undefined;
-      let grounding: CompletionResult['grounding'];
-      let settled = false;
-      let schemaFailed = false;
-      let res: Awaited<ReturnType<typeof sendStream>>;
-      try {
-        res = await sendStream(http, { provider, url: wire.url, method: 'POST', headers: wire.headers, body: wire.body, signal: req.signal, timeoutMs: timeoutFor(req) }, (data) => {
-          if (data === '[DONE]' || data === '') return;
-          let event: unknown;
-          try {
-            event = JSON.parse(data);
-          } catch {
-            return;
-          }
-          const piece = adapter.streamPiece(event);
-          if (!piece) return;
-          if (piece.error) {
-            failed = piece.error;
-            failedCharged = piece.errorCharged;
-          }
-          if (piece.settled) settled = true;
-          if (piece.schemaFailed) schemaFailed = true;
-          if (piece.charged !== undefined) charged = piece.charged;
-          if (piece.grounding) grounding = piece.grounding;
-          if (piece.balance !== undefined) note.balance = piece.balance;
-          if (piece.text) {
-            text += piece.text;
-            onText(text);
-          }
-          if (piece.finish) finish = piece.finish;
-          if (piece.usage) usage = { ...usage, ...Object.fromEntries(Object.entries(piece.usage).filter(([, v]) => v !== undefined)) };
-        });
-      } catch (error) {
-        const info = mapThrown(provider, error, null);
-        if (info.kind !== 'network') throw error;
-        throw new AiError(aiErrorInfo('network', provider, { host: base?.host, detail: info.detail, key }));
-      }
+      const { res, got } = await requestStream(wire, req, note, onText);
+      const { text, finish, usage, failed, failedCharged, charged, grounding, settled, schemaFailed } = got;
       if (res.status < 200 || res.status >= 300) {
         if (isSchemaRejection(provider, res.status, res.body) && i < rungs.length - 1) {
           i++;
           continue;
         }
-        noteFailure(note, res as HttpResponse);
-        throw httpFailure(res as HttpResponse, m);
+        noteFailure(note, res);
+        throw httpFailure(res, m);
       }
       // Mentor stopped a long call at its limit: charged, the text so far incomplete (CONTRACT v1.3).
       if (failed === 'deadline' && preset.relay) throw new AiError(aiErrorInfo('timeout', provider, { status: res.status, relay: { code: failed, charged: failedCharged } }));

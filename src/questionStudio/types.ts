@@ -404,6 +404,8 @@ export type StudioOutcome =
       notes: Finding[];
       model: string;
       usage: Usage;
+      /** The provider took too long after the drafts were written (k-1039): nothing more was asked, so a check or a diagram may be missing. */
+      timedOut?: AiErrorInfo;
     }
   | { ok: false; error: AiErrorInfo; usage: Usage };
 

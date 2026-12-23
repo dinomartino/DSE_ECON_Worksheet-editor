@@ -181,7 +181,7 @@ function stepWords(step: Step, m: M, l: L, d: D): string {
       if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;
       return step.state === 'run' ? m.stepWriteRun(step.count) : m.stepWriteDone(step.count);
     case 'check':
-      return step.state === 'run' ? m.stepCheckRun : m.stepCheckDone;
+      return step.state === 'run' ? m.stepCheckRun : step.state === 'fail' ? m.stepCheckNot : m.stepCheckDone;
     case 'diagram':
       return step.state === 'run' ? m.stepDiagramRun : m.stepDiagramDone;
     case 'change':
@@ -362,6 +362,7 @@ function AiReply({
       {turn.error && (
         <p className="mt-1.5 text-[12.5px] text-danger-ink" data-chat-error>
           {localizedErrorMessage(turn.error)}
+          {turn.error.kind === 'timeout' && (made.length > 0 ? m.timedOutPart : m.timedOutNone)}
           {latest && (
             <button type="button" onClick={onRetry} className="ml-2 cursor-pointer text-accent underline underline-offset-2 hover:text-accent-hover">
               {m.retry}
