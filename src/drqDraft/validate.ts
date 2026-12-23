@@ -7,10 +7,11 @@ import { MAX_CHART_CATEGORIES, MAX_CHART_SERIES, MAX_STAKEHOLDERS } from '@/mode
 import type { Side } from '@/model/textSlots';
 import { checkNearCopy, type CorpusIndex } from '@/questionStudio/nearCopy';
 import { lookupCode } from '@/syllabus';
-import { answerProblems, printsWords, takesUp } from './answers';
+import { answerProblems, namesOnly, printsWords, takesUp } from './answers';
 import { drqQuestion, essayGroups, hasWords, LETTERS } from './build';
+import { isViews, saysWritten, tidyCredit, VIEWS_CREDIT } from './credit';
 import { copiedRuns, copyIndex, type CopyTarget } from './copy';
-import { dataFigures, sourceProblems, wordProblems } from './data';
+import { dataFigures, repeats, saysNetExports, statesImports, sourceProblems, wordProblems } from './data';
 import { drqText } from './exampleText';
 import { DRQ_NOTE_MESSAGES as M } from './messages';
 import { figureMismatch, figuresIn, isStated, isYear, showNumber, statedValues } from './numbers';
@@ -530,6 +531,28 @@ export function markChangedFigures(draft: DrqDraft, before: (index: number) => S
   return { ...draft, sources };
 }
 
+/**
+ * Every credit put right on the computer, whatever the model wrote (k-1038): a views Source of a news
+ * DRQ says its views were written for the exercise and never names the outlet, nor does one elsewhere
+ * that credits them to someone; the rest lose stray notes and get readable dates. `before`: the Source
+ * it was. What a change left alone stays, as the teacher may have put real views and their credit there.
+ */
+export function settleCredits(draft: DrqDraft, news: boolean, before: (index: number) => SourceDraft | undefined = () => undefined): DrqDraft {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const sources = draft.sources.map((s, i): SourceDraft => {
+    const old = before(i);
+    const plain = creditPlain(s.credit);
+    const mark = (credit: BiDraft): BiDraft => (creditMarked(s.credit) ? { en: credit.en && credit.en + CHANGED_CREDIT.en, zh: credit.zh && credit.zh + CHANGED_CREDIT.zh } : credit);
+    if (!isViews(s.kind)) return old && same(creditPlain(old.credit), plain) ? s : { ...s, credit: mark(tidyCredit(plain)) };
+    if (old && same([old.views, old.issue, creditPlain(old.credit)], [s.views, s.issue, plain])) return s;
+    // Elsewhere only a credit it should not have goes; views the teacher gave in the brief keep theirs.
+    if (!news && (!hasWords(plain) || s.facts.some((id) => draft.facts.some((f) => f.id === id && f.origin === 'brief')))) return s;
+    // Made-up people are not made-up figures: with none in it, nothing here is.
+    return { ...s, credit: mark(VIEWS_CREDIT), illustrative: s.illustrative && (!news || sourceFigures(s).length > 0) };
+  });
+  return { ...draft, sources };
+}
+
 /** Figures of a source that are data: chart values, table cells past the heading row and label column, figures in its words. */
 function sourceFigures(s: SourceDraft): number[] {
   const words = (t: BiDraft) => figuresIn(`${t.en} ${t.zh}`).filter((f) => !isYear(f));
@@ -598,12 +621,14 @@ function factNotes(draft: DrqDraft, ctx: DrqCheckContext): DrqNote[] {
 
 /**
  * What a source's figures are credited to (k-0830): official statistics and an article print
- * where they come from, and made-up figures are never put in anyone's mouth.
+ * where they come from, and made-up figures are never put in anyone's mouth. The views of a news
+ * DRQ are the writer's, so an outlet's name under them is to be looked at (k-1038).
  */
-function creditNotes(draft: DrqDraft, sides: readonly Side[]): DrqNote[] {
+function creditNotes(draft: DrqDraft, sides: readonly Side[], news: boolean): DrqNote[] {
   const facts = new Map(draft.facts.map((f) => [f.id, f]));
   return draft.sources.flatMap((s): DrqNote[] => {
     const where = `Source ${s.letter}`;
+    if (news && isViews(s.kind)) return saysWritten(s.credit) ? [] : [note('credit', say(M.creditViews, placeWords(where)), where, 'check')];
     const used = s.facts.flatMap((id) => facts.get(id) ?? []);
     const from = used.find((f) => f.origin === 'official' || f.origin === 'article');
     if (from && emptySides(s.credit, sides).length) {
@@ -661,6 +686,15 @@ function answerNotes(draft: DrqDraft, sides: readonly Side[]): DrqNote[] {
   const e = draft.essay;
   const essay = answerProblems({ question: joined(e.lead, e.discuss), key: essayKey(e) }, sides);
   return [...draft.parts.flatMap((p, i) => part(p, labels.before[i])), ...essay.map((d) => note('answer', d.at(labels.essay), labels.essay, d.severity)), ...draft.after.flatMap((p, i) => part(p, labels.after[i]))];
+}
+
+/** A claim its Sources can't bear out, and a Source that adds nothing to another (k-1038): for the teacher to look at. */
+function sourceUseNotes(draft: DrqDraft, texts: readonly PlacedText[]): DrqNote[] {
+  const notes = repeats(draft.sources).map(([letter, other]) => note('repeat', say(M.repeats, letter, other), `Source ${letter}`, 'check'));
+  if (statesImports(draft.sources)) return notes;
+  const facts = new Set(draft.facts.map((f) => f.id || M.aFact.en));
+  const claims = texts.filter((t) => !t.source && !facts.has(t.where) && saysNetExports(t.text)).map((t) => t.where);
+  return [...notes, ...[...new Set(claims)].map((where) => note('evidence', say(M.netExports, where), where, 'check'))];
 }
 
 /** The essay is a real choice: aim and criteria printed, both strategies under each, evidence for each, either side accepted. */
@@ -816,6 +850,7 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
     if (!built) return notes.push(note('noScheme', say(M.noScheme, where), where));
     const total = schemeMax(built);
     if (total !== marks) notes.push(note('scheme', say(M.scheme, where, total, marks), where));
+    for (const [words, n] of namesOnly(text, scheme)) notes.push(note('answer', say(M.namesOnly, where, n, words), where, 'check'));
   };
   const pointPart = (part: DrqPartDraft, letter: string) => {
     if (!part.subParts.length) return leaf(letter, part.text, part.marks, part.scheme);
@@ -852,9 +887,9 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
 
   notes.push(...essayNotes(draft, sides, labels.essay), ...evidenceNotes(draft), ...answerNotes(draft, sides));
 
-  notes.push(...factNotes(draft, ctx), ...creditNotes(draft, sides));
+  notes.push(...factNotes(draft, ctx), ...creditNotes(draft, sides, ctx.news));
   const texts = placedTexts(draft);
-  notes.push(...numberNotes(texts, sides));
+  notes.push(...numberNotes(texts, sides), ...sourceUseNotes(draft, texts));
   for (const p of [...sourceProblems(draft.sources), ...wordProblems(texts)]) notes.push(note(p.code, { en: p.detail, zh: p.zh }, p.where));
 
   const printed = texts.filter((t) => t.printed);

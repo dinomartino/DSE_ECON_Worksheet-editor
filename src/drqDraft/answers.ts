@@ -1,6 +1,6 @@
 import { DRQ_NOTE_MESSAGES as M } from './messages';
 import { say } from './say';
-import type { BiDraft } from './types';
+import type { BiDraft, SchemeDraft } from './types';
 import type { Side } from '@/model/textSlots';
 
 /**
@@ -135,3 +135,25 @@ const squash = (text: string): string => text.normalize('NFKC').toLowerCase().re
 /** Whether the source prints these words, spaces and punctuation aside, on any side that has them. */
 export const printsWords = (needed: BiDraft, source: readonly BiDraft[]): boolean =>
   (['en', 'zh'] as const).some((s) => squash(needed[s]) !== '' && squash(source.map((t) => t[s]).join(' ')).includes(squash(needed[s])));
+
+const ASKS_NAME = { en: /\b(?:identif\w*|name|state|(?:what|which) (?:type|kind|form)s? of)\b/i, zh: /指出|辨識|列出|寫出|說出|哪一?種|甚麼類型|何種/ };
+/** Working, or a sentence's end, is more than a name. */
+const MORE_THAN_NAME = { en: /[\d=÷×→:：,;]|\b(?:is|are|was|were|has|have|will|would|can|because|so|as|since|rises?|falls?|rose|fell|increases?|decreases?|shifts?|leads?|causes?|diagrams?|curves?)\b/i, zh: /[\d=÷×→：，；]|因|所以|令|使|導致|上升|下降|下跌|增加|減少|移|圖|曲線/ };
+
+/**
+ * Points that give 2 marks or more for a bare name ("Price ceiling / maximum price control.") where
+ * the question or the point's heading asks to name something: [the name, its marks] (k-1038). HKEAA
+ * gives 1. A short point of an explanation ("Price rises") is not a name.
+ */
+export function namesOnly(question: BiDraft, scheme: SchemeDraft): Array<[words: BiDraft, marks: number]> {
+  const side = question.en.trim() ? 'en' : 'zh';
+  const bare = (text: string) => text.trim().replace(/[.。]$/, '').split(/\s*[/／]\s*/).every((name) => (side === 'en' ? name.split(/\s+/).length <= 5 : name.length <= 10)) && !MORE_THAN_NAME[side].test(text);
+  return scheme.groups.flatMap((g) => {
+    // A heading of its own says what its points are for; "Diagram" is not a name to give.
+    if (!ASKS_NAME[side].test(g.heading[side].trim() || question[side])) return [];
+    return g.points.flatMap((p): Array<[BiDraft, number]> => {
+      const marks = g.each || p.marks;
+      return marks >= 2 && p.text[side].trim() && bare(p.text[side]) ? [[p.text, marks]] : [];
+    });
+  });
+}

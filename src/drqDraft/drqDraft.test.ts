@@ -16,6 +16,7 @@ import { scriptedClient } from '@/translate/testKit';
 import { answerProblems, askedCount } from './answers';
 import { drqBuild, drqQuestion, essayGroups, essayScheme } from './build';
 import { copiedRuns, copyIndex } from './copy';
+import { tidyCredit, VIEWS_CREDIT } from './credit';
 import { sourceProblems, wordProblems } from './data';
 import { applyDrqEdit, parseDrqEdit } from './edit';
 import { drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
@@ -23,7 +24,7 @@ import { drqText } from './exampleText';
 import { figureMismatch, figuresIn } from './numbers';
 import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER, planOutputTokens, writeOutputTokens } from './prompt';
 import { editDrq, planDrq, writeDrq } from './run';
-import type { DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
+import type { BiDraft, DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
 import { checkDrq, checkPlan, comparedNotes, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
 
 /**
@@ -1122,6 +1123,138 @@ describe('changing a written DRQ', () => {
     expect((await run(changed.draft, 'Make (c) plainer', { parts: [{ at: 'c', part }] })).draft.sources).toEqual(changed.draft.sources);
     const back = await run(changed.draft, 'Put the article’s rent back', { sources: [{ ...news.sources[0], credit: changed.draft.sources[0].credit }], facts: [news.facts[0]] });
     expect(back.draft.sources[0].credit).toEqual(credit);
+  });
+});
+
+describe('the weak spots of the first live news DRQs (k-1038)', () => {
+  const LABEL = 'HKSAR Government Press Releases, 2026-11-13';
+  const CREDIT = B(`Adapted from ${LABEL}`, '改編自香港特別行政區政府新聞公報，2026-11-13');
+  const articles = [{ label: LABEL, text: 'Rent was $320 in 2023 and $368 in 2024. Vacancy was 6.5% in 2023 and 4.2% in 2024.', confirmed: true as const }];
+  /** A news DRQ as the model wrote it: everything credited to the outlet, its made-up people too. */
+  function fromNews(change: (d: DrqDraft) => void = () => {}): DrqDraft {
+    const draft = goodDraft();
+    draft.facts = draft.facts.map((f) => ({ ...f, origin: 'article' as const, from: LABEL }));
+    draft.sources = draft.sources.map((s) => ({ ...s, credit: CREDIT }));
+    change(draft);
+    return draft;
+  }
+  const deps = (draft: unknown) => ({ client: scriptedClient([JSON.stringify(draft)]), preset, glossary: null });
+  async function written(draft: DrqDraft, over: Partial<DrqRequest> = { articles, neverCopy: [] }) {
+    const out = await writeDrq({ ...request(), plan: goodPlan(), ...over }, deps(draft), { corpus: null }, signal());
+    if (!out.ok) throw new Error('no draft');
+    return out;
+  }
+  const at = (out: { notes: Array<{ code: string; where?: string; severity: string; detail: string }> }, code: string) => out.notes.filter((n) => n.code === code).map((n) => [n.where, n.severity]);
+
+  it.each(['views', 'forum', 'stakeholders'] as const)('%s the AI wrote say so in both languages, whatever the model credits them to', async (kind) => {
+    const out = await written(fromNews((d) => { Object.assign(d.sources[3], { kind, issue: B('A rent cap', '租金上限'), illustrative: true }); }));
+    expect(out.draft.sources[3].credit).toEqual(B('Views written for this exercise', '意見為本練習而擬寫'));
+    expect(at(out, 'credit')).toEqual([]);
+    // Its people are made up, not its figures: it has none.
+    expect(at(out, 'illustrative')).toEqual([]);
+    const printed = JSON.stringify(drqQuestion(out.draft, { answerSpace: false }).blocks[4]);
+    expect(printed).toContain('Views written for this exercise');
+    expect(printed).not.toMatch(/Adapted|改編|Press Releases/);
+    // The report's own data and extract keep their outlet.
+    expect(out.draft.sources[2].credit).toEqual(B('Adapted from HKSAR Government Press Releases, 13 November 2026', '改編自香港特別行政區政府新聞公報，2026年11月13日'));
+  });
+
+  it('with no news, only a credit it should not have is replaced; views the teacher gave keep theirs', async () => {
+    const views = async (change: (d: DrqDraft) => void) => {
+      const draft = goodDraft();
+      change(draft);
+      return (await written(draft, {})).draft.sources[3].credit;
+    };
+    expect(await views(() => {})).toEqual(NONE);
+    expect(await views((d) => { d.sources[3].credit = CREDIT; })).toEqual(VIEWS_CREDIT);
+    const given = B('Adapted from the class survey', '改編自班內調查');
+    expect(await views((d) => { d.sources[3].credit = given; d.facts[0].origin = 'brief'; d.sources[3].facts = ['F1']; })).toEqual(given);
+  });
+
+  it('a change to the views says so again; one that leaves them alone leaves their credit, with a note', async () => {
+    const old = fromNews();
+    const run = async (sources: SourceDraft[]) => {
+      const reply = { intro: [], facts: [], dropFacts: [], sources, dropSources: [], sourceOrder: [], parts: [{ at: 'a', part: { ...old.parts[0], text: B('Calculate the percentage change in rent.', '計算租金的百分比變化。') } }], essay: [], dropParts: [], partOrder: [] };
+      const out = await editDrq({ text: 'x', words: 'Make it plainer', sides: ['en', 'zh'], draft: old, examples: [], articles, neverCopy: [] }, deps(reply), { corpus: null }, signal());
+      if (!out.ok) throw new Error('no draft');
+      return out;
+    };
+    const left = await run([]);
+    expect(left.draft.sources).toEqual(old.sources);
+    expect(at(left, 'credit')).toEqual([['Source D', 'check']]);
+    const views = [{ who: B('A shop owner', '一名店主'), says: B('A cap would help me.', '上限對我有幫助。') }];
+    const changed = await run([{ ...old.sources[3], views }]);
+    expect(changed.draft.sources[3].credit).toEqual(VIEWS_CREDIT);
+    expect(changed.draft.sources.slice(0, 3)).toEqual(old.sources.slice(0, 3));
+    expect(at(changed, 'credit')).toEqual([]);
+  });
+
+  it.each([
+    ['Adapted from HKSAR Government Press Releases, 2026-11-13 (Note: Real GDP for the first three quarters of 2026 combined expanded by 5.1% year-on-year.)', 'Adapted from HKSAR Government Press Releases, 13 November 2026'],
+    ['Adapted from Maple Bay Daily, 2026-12-08. Rents rose by 15% in all.', 'Adapted from Maple Bay Daily, 8 December 2026.'],
+    ['Adapted from Maple Bay Daily, 1 May 2025; Note: rents are averages', 'Adapted from Maple Bay Daily, 1 May 2025'],
+    ['Source: Census and Statistics Department (Table 310-30001), 2024', 'Source: Census and Statistics Department (Table 310-30001), 2024'],
+    ['Adapted from Maple Bay Daily, 2026-02-03, and Harbour News, 2026-02-04', 'Adapted from Maple Bay Daily, 3 February 2026, and Harbour News, 4 February 2026'],
+  ])('a credit is a name and a date: %s', (credit, printed) => {
+    expect(tidyCredit(B(credit)).en).toBe(printed);
+  });
+
+  it('and in 中文', () => {
+    expect(tidyCredit(B('', '改編自《楓灣日報》，2026-12-08（註：首三季合計增長5.1%。）')).zh).toBe('改編自《楓灣日報》，2026年12月8日');
+    expect(tidyCredit(B('', '資料來源：政府統計處（表310-30001），2024年')).zh).toBe('資料來源：政府統計處（表310-30001），2024年');
+  });
+
+  it('a chart of figures a table already gives is noted; one new figure and it is not', () => {
+    const rows = (values: string[]) => [[NONE, B('2024', '2024')], ...values.map((v, i) => [B(`Item ${i + 1}`, `項目${i + 1}`), B(v, v)])];
+    const run = (chart: number[]) => {
+      const draft = goodDraft();
+      draft.sources[0].table = rows(['30.3', '4.3', '2.9', '1.7', '5.2']);
+      draft.sources[1].chart = { ...draft.sources[1].chart, categories: chart.map((_, i) => B(`Item ${i + 1}`, `項目${i + 1}`)), series: [{ label: B('Change', '變化'), values: chart }] };
+      return at(checkDrq(draft, ctx()), 'repeat');
+    };
+    expect(run([30.3, 4.3, 2.9, 1.7])).toEqual([['Source B', 'check']]);
+    expect(run([30.3, 4.3, 2.9, 1.8])).toEqual([]);
+    // Two figures alike are no repeat.
+    expect(run([30.3, 4.3])).toEqual([]);
+  });
+
+  it('"net exports rose" from the data needs a figure for imports; a statement of theory does not', () => {
+    const run = (words: BiDraft, change: (d: DrqDraft) => void = () => {}) => {
+      const draft = goodDraft();
+      draft.parts[1].scheme = scheme(point(words.en, words.zh, 4));
+      change(draft);
+      return checkDrq(draft, ctx()).notes.filter((n) => n.detail.includes('net exports')).map((n) => [n.where, n.severity]);
+    };
+    const claim = B('Exports of goods rose by 30.3%, increasing the net exports component of AD.', '貨物出口上升30.3%，令總需求中的淨出口增加。');
+    expect(run(claim)).toEqual([['(b)', 'check']]);
+    expect(run(claim, (d) => { d.sources[0].table.push([B('Imports of goods', '貨物進口'), B('20', '20'), B('25', '25')]); })).toEqual([]);
+    expect(run(claim, (d) => { d.sources[2].paragraphs.push(B('Imports rose by 12.5% over the year.', '進口全年上升12.5%。')); })).toEqual([]);
+    // Imports are talked of, but with no figure.
+    expect(run(claim, (d) => { d.sources[3].views[0].says = B('Vouchers leak abroad through imports.', '消費券會經進口流失。'); })).toEqual([['(b)', 'check']]);
+    expect(run(B('A weaker currency raises net exports.', '貨幣貶值會令淨出口增加。'))).toEqual([]);
+  });
+
+  it('2 marks for only naming a term are noted; 1 mark, or an explanation, is not', () => {
+    const run = (question: BiDraft, words: BiDraft, marks: number, heading = NONE) => {
+      const draft = goodDraft();
+      draft.parts[2].text = question;
+      draft.parts[2].scheme = { groups: [{ heading, each: 0, take: 0, max: 0, points: [{ text: words, marks, alternatives: [] }] }, ...scheme(point('Correct diagram: S shifts left', '正確圖表：供應曲線向左移', 4 - marks)).groups] };
+      return checkDrq(draft, ctx()).notes.filter((n) => n.detail.includes('naming')).map((n) => [n.where, n.severity]);
+    };
+    const ask = B('Identify the type of price control and explain, with the aid of a diagram, its effect.', '指出屬於哪一種價格管制，並以圖解釋其影響。');
+    const name = B('Price ceiling / maximum price control.', '價格上限／最高價格管制。');
+    expect(run(ask, name, 2)).toEqual([['(c)', 'check']]);
+    expect(run(B('Explain the effect with a diagram.', '以圖解釋其影響。'), name, 2, B('Identification', '指出干預類型'))).toEqual([['(c)', 'check']]);
+    expect(run(ask, name, 1)).toEqual([]);
+    expect(run(ask, B('Price ceiling, as the fare is held below equilibrium', '價格上限，因為車費低於均衡水平'), 2)).toEqual([]);
+    expect(run(ask, name, 2, B('Effect', '影響'))).toEqual([]);
+  });
+
+  it('the write and change prompts ask for all of it', () => {
+    const asked = { ...request(), plan: goodPlan() };
+    for (const { system } of [buildWriteRequest(asked, null, preset, signal()), buildEditRequest({ ...asked, words: 'Plainer', draft: goodDraft() }, null, preset, signal())]) {
+      for (const words of ['written for this exercise', 'Each source adds something', 'no notes and no figures', 'needs imports as well as exports', 'only names or identifies something earns 1 mark']) expect(system).toContain(words);
+    }
   });
 });
 
