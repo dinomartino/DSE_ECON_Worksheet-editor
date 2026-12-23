@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { ChatTurn, CompletionRequest, ProviderPreset } from '@/ai/types';
 import { SHADE_PRESETS } from '@/model/diagramPresets';
 import { DIAGRAM_TEMPLATES } from '@/model/diagramTemplates';
@@ -303,9 +304,9 @@ export function buildPayload(input: DiagramGenInput, imageAttached: boolean): Di
   return payload;
 }
 
-/** Room for the spec: small, plus a thinking allowance on Gemini. */
+/** Room for the spec: small, plus a thinking allowance. */
 export function maxOutputTokens(preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 3000 + thinking);
 }
 

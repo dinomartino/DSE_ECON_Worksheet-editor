@@ -1,3 +1,4 @@
+import { roomFor } from '@/ai/providers';
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { StudioDeps, Usage } from '@/questionStudio/types';
@@ -84,8 +85,8 @@ const brief = (i: Item) => ({
   ...(i.draft ? { draft: true } : {}),
 });
 
-/** `preset` only sizes the reply (Gemini needs room for its thinking); absent when only pricing it. */
-export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<ProviderPreset, 'family'> | undefined, signal: AbortSignal): CompletionRequest {
+/** `preset` only sizes the reply (a model that thinks needs room for it); absent when only pricing it. */
+export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<ProviderPreset, 'family' | 'thinkingOff' | 'outputCap'> | undefined, signal: AbortSignal): CompletionRequest {
   const payload = {
     task: 'chat-intent-read',
     request: text.trim(),
@@ -101,7 +102,7 @@ export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<P
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: INTENT_SCHEMA,
     shapeHint: INTENT_SHAPE_HINT,
-    maxOutputTokens: preset?.family === 'gemini' ? 1024 : 400,
+    maxOutputTokens: preset ? roomFor(preset, 400, 1024) : 400,
     signal,
     feature: 'studio.pick',
   };

@@ -81,6 +81,7 @@ const deepseek: ProviderPreset = {
   maxTokensParam: 'max_tokens',
   outputCap: 8192,
   extraBody: { thinking: { type: 'disabled' } },
+  thinkingOff: true,
   concurrency: 3,
   denyHintsInPrompt: true,
 };
@@ -127,6 +128,7 @@ const qwen: ProviderPreset = {
   maxTokensParam: 'max_tokens',
   outputCap: 16384,
   extraBody: { enable_thinking: false },
+  thinkingOff: true,
   concurrency: 3,
   denyHintsInPrompt: true,
 };
@@ -338,4 +340,24 @@ export function supportsImages(preset: Pick<ProviderPreset, 'id' | 'family'>): b
  */
 export function supportsStreaming(preset: Pick<ProviderPreset, 'id' | 'family'>): boolean {
   return preset.id !== 'custom' && preset.id !== 'ollama';
+}
+
+/**
+ * Extra output tokens for a model's thinking (k-0992). Every provider counts thinking toward the
+ * output limit, and Claude 5 and later think unless told not to (the newest can't be told), as do
+ * OpenAI's reasoning models. A limit is not a price: only tokens written are billed, so a model
+ * that doesn't think loses nothing by it. Not measured on Claude: set well above Gemini's room,
+ * because Gemini runs at low thinking and Claude at its default (medium or high) effort.
+ */
+export const THINKING_ROOM = 8192;
+
+/** Room to add for thinking: `gemini` (measured per feature) on Gemini, none where the preset turns thinking off. */
+export function thinkingRoom(preset: Pick<ProviderPreset, 'family' | 'thinkingOff'>, gemini: number): number {
+  if (preset.family === 'gemini') return gemini;
+  return preset.thinkingOff ? 0 : THINKING_ROOM;
+}
+
+/** The whole limit for a short reply: `gemini` as measured on Gemini, else `answer` plus thinking room, under the cap. */
+export function roomFor(preset: Pick<ProviderPreset, 'family' | 'thinkingOff' | 'outputCap'>, answer: number, gemini: number): number {
+  return Math.min(preset.outputCap, preset.family === 'gemini' ? gemini : answer + thinkingRoom(preset, 0));
 }

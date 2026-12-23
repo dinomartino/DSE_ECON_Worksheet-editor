@@ -1,5 +1,5 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
-import { supportsImages } from '@/ai/providers';
+import { roomFor, supportsImages } from '@/ai/providers';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { examplePayload, longReferencesPayload, MAX_REQUEST_FIGURES, sentFigures } from './brief';
 import type { BiDraft } from '@/generate/types';
@@ -198,7 +198,7 @@ export function buildUnderstandRequest(input: UnderstandInput, preset: ProviderP
     schema: TURN_SCHEMA,
     shapeHint: TURN_SHAPE_HINT,
     // A full answer to a long question (k-0906) runs longer than an MC's few sentences.
-    maxOutputTokens: preset.family === 'gemini' ? (long ? 4096 : 2048) : long ? 2400 : 900,
+    maxOutputTokens: roomFor(preset, long ? 2400 : 900, long ? 4096 : 2048),
     signal,
     feature: 'studio.pick',
     ...(images.length ? { images } : {}),

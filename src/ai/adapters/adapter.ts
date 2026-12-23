@@ -30,6 +30,8 @@ export interface StreamPiece {
   text?: string;
   finish?: CompletionResult['finish'];
   usage?: CompletionResult['usage'];
+  /** As `Extracted.schemaFailed`, at the end of a stream. */
+  schemaFailed?: true;
   /** The provider sent an error event mid-stream. */
   error?: string;
   /** The relay's credits charged for that failed stream (`deadline` is charged, CONTRACT v1.3). */
@@ -50,7 +52,10 @@ export function withBody(wire: WireRequest, extra: Record<string, unknown>): Wir
 }
 
 export interface WireRequest { url: string; headers: Record<string, string>; body?: string }
-export type Extracted = Pick<CompletionResult, 'text' | 'finish' | 'usage' | 'balance' | 'charged' | 'grounding'>;
+export type Extracted = Pick<CompletionResult, 'text' | 'finish' | 'usage' | 'balance' | 'charged' | 'grounding'> & {
+  /** A 200 whose reply never matched the schema (Claude 5.6): its text must not be read. */
+  schemaFailed?: true;
+};
 
 /** A rung that doesn't enforce the schema carries the JSON shape hint in `system` (the request's own, else the items shape). */
 export function systemFor(system: string, enforced: boolean, hint: string = JSON_SHAPE_HINT): string {

@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { anchorEmpty, anchorText } from '@/quality/collect';
 import type { Side } from '@/model/textSlots';
@@ -86,7 +87,7 @@ export function buildRequest(
   hints?: ReadonlyMap<string, CoverageHint>,
 ): CompletionRequest {
   const units = questions.reduce((n, q) => n + q.units.length, 0);
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   const hinted = questions.some((q) => hints?.has(q.key));
   return {
     system: hinted ? `${systemCoverage(whyLanguage)}\n\n${COVERAGE_HINT_RULE}` : systemCoverage(whyLanguage),

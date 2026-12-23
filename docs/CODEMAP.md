@@ -595,6 +595,7 @@ through `AppSettingsHost` alone.
 - `src/glossary/parse.ts:parseGlossary` · `src/glossary/fold.ts:foldZh` · `src/glossary/matchEn.ts:buildEnMatcher` · `src/glossary/matchZh.ts:buildZhMatcher`
 - `src/glossary/check.ts:checkEnToZh` · `src/glossary/check.ts:checkZhToEn` · `src/glossary/check.ts:autoFix` · `src/glossary/pin.ts:pin`
 - `src/glossary/seededTerms.test.ts` — every seeded template, preset and sample passes the check
+- Room for thinking in a reply's limit (k-0992): `src/ai/providers.ts:thinkingRoom` · `src/ai/providers.ts:roomFor`; every request builder uses one of them (a preset that turns thinking off says `thinkingOff`).
 - `src/ai/types.ts:ProviderPreset` · `src/ai/types.ts:AiError` · `src/ai/providers.ts:PRESETS` · `src/ai/schema.ts:ITEMS_SCHEMA` · `src/ai/schema.ts:parseItemsPayload`
 - `src/ai/client.ts:createClient` · `src/ai/client.ts:testConnection` — config check, the structured-output ladder, the rung cache
 - `src/ai/http.ts:send` — the only `fetch` in `src/`; fetch hygiene, 2 MB response cap, timeouts, transport retries

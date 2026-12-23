@@ -1,5 +1,5 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
-import { supportsImages } from '@/ai/providers';
+import { roomFor, supportsImages } from '@/ai/providers';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { lookupCode, SYLLABUS } from '@/syllabus';
 import { examplePayload, longReferencesPayload, MAX_REQUEST_FIGURES, sentFigures } from './brief';
@@ -141,7 +141,7 @@ export function buildPickRequest(input: PickInput, preset: ProviderPreset, signa
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: PICK_SCHEMA,
     shapeHint: PICK_SHAPE_HINT,
-    maxOutputTokens: preset.family === 'gemini' ? 2048 : 600,
+    maxOutputTokens: roomFor(preset, 600, 2048),
     feature: 'studio.pick',
     signal,
     ...(images.length ? { images } : {}),

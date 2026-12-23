@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
@@ -117,7 +118,7 @@ export function maxOutputTokens(plan: AnswerPlan, keys: readonly string[], prese
     const leaf = plan.targets.get(key)!.leaf;
     return n + (leaf.shape === 'written' ? Math.max(2, leaf.marks ?? 2) : 3);
   }, 0);
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 2048 + Math.ceil(marks * 900 * weight) + thinking);
 }
 
