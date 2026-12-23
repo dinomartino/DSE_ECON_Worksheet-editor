@@ -69,6 +69,12 @@ unicode-normalization = "0.1.26"
 # Bytes cross the Tauri commands of `vault_app.rs` as standard padded base64.
 base64 = "0.22"
 
+# Reads a news page the teacher named (`src/news_link.rs`, k-1028). The version and the TLS that
+# tauri-plugin-updater already brings (rustls on `ring`, the system's certificates), so no new
+# crate enters the lock. Default features off: no cookies, no system proxy, no compression.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
 # Export → PDF writes the file natively (`src/pdf`). The versions wry already pulls in,
 # default features off (they default to every framework class).
 [dev-dependencies]

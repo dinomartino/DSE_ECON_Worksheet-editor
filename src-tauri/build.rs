@@ -99,6 +99,7 @@ fn main() {
         "library_unwatch",
         "ocr_status",
         "ocr_image",
+        "news_read_link",
         "mcp_start",
         "mcp_reply",
         "mcp_stop",

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-news-read-link"
+description = "Enables the news_read_link command without any pre-configured scope."
+commands.allow = ["news_read_link"]
+
+[[permission]]
+identifier = "deny-news-read-link"
+description = "Denies the news_read_link command without any pre-configured scope."
+commands.deny = ["news_read_link"]
