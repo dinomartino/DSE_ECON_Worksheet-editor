@@ -541,7 +541,7 @@ function factNotes(draft: DrqDraft, ctx: DrqCheckContext): DrqNote[] {
       const stated = f.origin === 'brief' ? briefStated : articleStated;
       const missing = mine.filter((x) => !isStated(x, stated));
       if (missing.length) {
-        notes.push(note('origin', say(f.origin === 'brief' ? M.briefLacks : M.articleLacks, at, listed([...new Set(missing.map((x) => showNumber(x.value)))])), where));
+        notes.push(note('origin', say(f.origin === 'brief' ? M.briefLacks : ctx.articles?.some((a) => a.confirmed) ? M.factsLack : M.articleLacks, at, listed([...new Set(missing.map((x) => showNumber(x.value)))])), where));
       }
     }
     if (f.origin === 'official') notes.push(note('official', say(M.official, at, f.from || M.officialUnnamed), where, 'check'));
@@ -711,19 +711,39 @@ export interface DrqCheckContext {
   brief?: readonly string[];
   /** News input: what an `article` fact must come from, and never copied from. */
   articles?: readonly DrqArticle[];
+  /** The articles themselves while they are open (`DrqRequest.neverCopy`). */
+  neverCopy?: readonly DrqArticle[];
   /** The DRQs shown as models: never copied from. */
   examples?: readonly DrqExample[];
   /** News input present (D7). */
   news: boolean;
 }
 
-/** What must never be copied: the articles and the example DRQs, as text, each named in both languages. */
-export function copyTargets(ctx: Pick<DrqCheckContext, 'articles' | 'examples'>): Array<CopyTarget & { name: BiDraft }> {
+/** What must never be copied: the articles and the example DRQs, as text, each named in both languages. Confirmed facts are our own words. */
+export function copyTargets(ctx: Pick<DrqCheckContext, 'articles' | 'neverCopy' | 'examples'>): Array<CopyTarget & { name: BiDraft }> {
   const target = (name: BiDraft, en: string, zh: string) => ({ label: name.en, name, en, zh });
   return [
-    ...(ctx.articles ?? []).map((a) => target(say(M.fromArticle, a.label), a.text, a.text)),
+    ...[...(ctx.articles ?? []).filter((a) => !a.confirmed), ...(ctx.neverCopy ?? [])].map((a) => target(say(M.fromArticle, a.label), a.text, a.text)),
     ...(ctx.examples ?? []).map((e) => target(say(M.fromExample, e.id), drqText(e.question, 'en'), drqText(e.question, 'zh'))),
   ];
+}
+
+/** Every place of the DRQ, its Sources too, that has a run of words from one of `targets`. */
+function copiedNotes(texts: ReturnType<typeof placedTexts>, targets: ReturnType<typeof copyTargets>): DrqNote[] {
+  const printed = texts.filter((t) => t.printed);
+  return copiedRuns(printed.map((t) => ({ where: t.where, en: t.text.en, zh: t.text.zh })), copyIndex(targets)).map((hit) => {
+    const from = targets.find((t) => t.label === hit.from)?.name ?? hit.from;
+    return note('copied', say(M.copied, placeWords(hit.where), from, hit.words), hit.where);
+  });
+}
+
+/**
+ * The notes of a DRQ whose articles are open again (k-1038): "not compared" goes, and what it
+ * copies from them comes in. The other notes stay as they were found.
+ */
+export function comparedNotes(draft: DrqDraft, notes: readonly DrqNote[], neverCopy: readonly DrqArticle[]): DrqNote[] {
+  if (!notes.some((n) => n.code === 'notCompared')) return [...notes];
+  return [...notes.filter((n) => n.code !== 'notCompared'), ...copiedNotes(placedTexts(draft), copyTargets({ neverCopy }))];
 }
 
 export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
@@ -789,11 +809,8 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
   for (const p of [...sourceProblems(draft.sources), ...wordProblems(texts)]) notes.push(note(p.code, { en: p.detail, zh: p.zh }, p.where));
 
   const printed = texts.filter((t) => t.printed);
-  const targets = copyTargets(ctx);
-  for (const hit of copiedRuns(printed.map((t) => ({ where: t.where, en: t.text.en, zh: t.text.zh })), copyIndex(targets))) {
-    const from = targets.find((t) => t.label === hit.from)?.name ?? hit.from;
-    notes.push(note('copied', say(M.copied, placeWords(hit.where), from, hit.words), hit.where));
-  }
+  notes.push(...copiedNotes(texts, copyTargets(ctx)));
+  if (!ctx.neverCopy && ctx.articles?.some((a) => a.confirmed)) notes.push(note('notCompared', M.notCompared, undefined, 'check'));
   if (ctx.corpus) {
     const words = { en: printed.map((t) => t.text.en).join(' '), zh: printed.map((t) => t.text.zh).join(' ') };
     const near = checkNearCopy(words, ctx.corpus);

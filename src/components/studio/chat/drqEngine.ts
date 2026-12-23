@@ -80,7 +80,7 @@ export function drqEngineOf(env: DrqEnv): DrqEngine {
       const out = await writeDrq(request, writer, { corpus }, signal);
       if (!out.ok || !check) return { out, grounded: tally.passages() };
       const news = (request.articles ?? []).some((a) => a.text.trim() !== '');
-      const again = checkDrq(out.draft, { sides: request.sides, glossary: deps.glossary, corpus, brief: request.brief, articles: request.articles, news, ...check });
+      const again = checkDrq(out.draft, { sides: request.sides, glossary: deps.glossary, corpus, brief: request.brief, articles: request.articles, neverCopy: request.neverCopy, news, ...check });
       return { out: { ...out, draft: again.draft, notes: again.notes }, grounded: tally.passages() };
     },
     async edit(request, deps, signal, { keyPoints }) {

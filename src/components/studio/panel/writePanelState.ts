@@ -15,6 +15,8 @@ export interface WritePanelState {
   printing: boolean;
   /** Bumped by ✦ AI → Write new questions… (k-0687): the sidebar opens its ✦ Write tab. */
   openRequest: number;
+  /** The last of them the sidebar answered: one made before the paper's editor is on screen (k-1038) waits for it. */
+  openAnswered: number;
   /** Bumped by the chat's ✕ Close (k-0876): the sidebar goes back to the tab before ✦ Write, and steps aside where it floats. */
   closeRequest: number;
   setOpen(open: boolean): void;
@@ -28,12 +30,18 @@ export const useWritePanel = create<WritePanelState>((set) => ({
   placed: {},
   printing: false,
   openRequest: 0,
+  openAnswered: 0,
   closeRequest: 0,
   setOpen: (open) => set({ open }),
   setAsk: (ask) => set({ ask }),
   requestOpen: () => set((s) => ({ openRequest: s.openRequest + 1 })),
   requestClose: () => set((s) => ({ closeRequest: s.closeRequest + 1 })),
 }));
+
+/** A request nobody has answered: asked while a paper was still opening. */
+export const openWaiting = (): boolean => useWritePanel.getState().openRequest !== useWritePanel.getState().openAnswered;
+/** The sidebar has seen every request so far. */
+export const answerOpen = (): void => useWritePanel.setState((s) => (s.openAnswered === s.openRequest ? s : { openAnswered: s.openRequest }));
 
 /**
  * Printing (PDF) takes the page as it shows: the drafts go off it first, and come back with

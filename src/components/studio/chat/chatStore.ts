@@ -1046,6 +1046,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       planDrq: async (start, sent) => drq?.planDrq(start, sent),
       setDrqPlan: (id, plan) => drq?.setDrqPlan(id, plan),
       planDrqAgain: async (id) => drq?.planDrqAgain(id),
+      compareDrq: (id, article) => drq?.compareDrq(id, article),
       writeDrq: async (id) => drq?.writeDrq(id),
       tryAgainDrq: async (id) => drq?.tryAgainDrq(id),
       changeDrq: async (id, text) => drq?.changeDrq(id, text),

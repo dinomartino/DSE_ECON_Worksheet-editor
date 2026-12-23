@@ -70,6 +70,7 @@ export async function writeDrq(request: DrqWriteRequest, deps: DrqDeps, checks: 
     text: request.text,
     brief: request.brief,
     articles: request.articles,
+    neverCopy: request.neverCopy,
     examples: request.examples,
     news: hasNews(request),
   });
@@ -97,6 +98,7 @@ export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pi
     text: `${request.text}\n${request.words}`,
     brief: request.brief,
     articles: request.articles,
+    neverCopy: request.neverCopy,
     examples: request.examples,
     news: hasNews(request),
   });

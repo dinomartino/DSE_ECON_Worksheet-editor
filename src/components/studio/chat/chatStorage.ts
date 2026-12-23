@@ -5,7 +5,7 @@ import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type DrqChatDraft, type DrqVersion, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type DrqChatDraft, type DrqNewsFact, type DrqVersion, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -180,6 +180,28 @@ const drqPlanOf = (x: unknown): DrqPlan | undefined => readBack(x, parsePlanRepl
 const drqDraftOf = (x: unknown): DrqDraft | undefined => readBack(x, parseDrqReply);
 const isDrqNote = (n: unknown): n is DrqNote => isObj(n) && isStr(n.code) && isStr(n.detail) && (n.zh === undefined || isStr(n.zh)) && (n.severity === 'warn' || n.severity === 'check');
 
+/** The confirmed facts and whose they are, field by field. */
+const newsOf = (x: unknown): DrqNewsFact[] =>
+  Array.isArray(x) ? x.flatMap((f) => (isObj(f) && isStr(f.text) && isStr(f.outlet) && isStr(f.date) ? [{ text: f.text, outlet: f.outlet, date: f.date, ...(f.table === true ? { table: true as const } : {}) }] : [])) : [];
+
+/**
+ * A DRQ with the fields this build knows and no other (k-1038): an article's text, link or picture
+ * is never one of them, and one an earlier develop build saved goes the first time the chat is
+ * read or written.
+ */
+function keptDrq(d: DrqChatDraft): DrqChatDraft {
+  const { id, no, text, brief, keyPoints, marks, sides, plan, versions, at, examples, own, state } = d;
+  const news = newsOf(d.news);
+  return {
+    id, no, text, sides, plan, versions, at, examples, state,
+    ...(brief ? { brief } : {}),
+    ...(news.length ? { news } : {}),
+    ...(keyPoints ? { keyPoints } : {}),
+    ...(marks !== undefined ? { marks } : {}),
+    ...(own ? { own } : {}),
+  };
+}
+
 /** A saved DRQ (k-1029): its plan whole, and each version that is; undefined when there is no plan to show. */
 function drqOf(x: unknown): DrqChatDraft | undefined {
   if (!isObj(x) || !isStr(x.id) || typeof x.no !== 'number' || !isStr(x.text) || !Array.isArray(x.sides) || !DRAFT_STATES.includes(x.state)) return undefined;
@@ -192,7 +214,7 @@ function drqOf(x: unknown): DrqChatDraft | undefined {
     return draft ? [{ draft, notes: v.notes.filter(isDrqNote), plan: drqPlanOf(v.plan) ?? plan }] : [];
   });
   const at = typeof x.at === 'number' && versions[x.at] ? x.at : Math.max(0, versions.length - 1);
-  return { ...saved, plan, versions, at, examples: Array.isArray(x.examples) ? x.examples.filter(isStr) : [] };
+  return keptDrq({ ...saved, plan, versions, at, examples: Array.isArray(x.examples) ? x.examples.filter(isStr) : [] });
 }
 
 /** A reply with its DRQ read back; a damaged one is left out and the reply stays. */
@@ -218,7 +240,7 @@ function longPartsOf(x: Record<string, unknown>): Pick<Chat, 'longRefs' | 'longD
   return { ...(refs.length ? { longRefs: refs } : {}), ...(drafts.length ? { longDrafts: drafts } : {}) };
 }
 
-/** A copy without anything large or passing: reference pictures. */
+/** A copy without anything large or passing: reference pictures, and whatever a DRQ isn't meant to keep. */
 function forSaving(chat: Chat): Chat {
   const strip = <T extends { examples: readonly unknown[] }>(request: T): T => ({
     ...request,
@@ -233,6 +255,7 @@ function forSaving(chat: Chat): Chat {
   });
   return {
     ...chat,
+    turns: chat.turns.map((t) => (t.role === 'ai' && t.drq ? { ...t, drq: keptDrq(t.drq) } : t)),
     refs: chat.refs.map((r) => {
       if (!('figures' in r.source)) return r;
       const source: typeof r.source & { figures?: unknown } = { ...r.source };

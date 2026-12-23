@@ -16,6 +16,7 @@ import { Composer } from './chat/Composer';
 import { studioPlans, useChat } from './chat/live';
 import { canvasNeed, PaperCanvas, type CanvasView } from './chat/PaperCanvas';
 import { useDismiss } from './dismiss';
+import { DRQ_CHAT } from './drq/flag';
 import { QUESTION_STUDIO_MESSAGES } from './messages';
 import { chatReferences } from './referenceItem';
 import { ReferencePicker } from './ReferencePicker';
@@ -24,6 +25,7 @@ import { Tray } from './Tray';
 import { useNews } from './news/live';
 import { NEWS_MESSAGES } from './news/news.messages';
 import { NewsScreen } from './news/NewsScreen';
+import { newsPapers, planFromNews } from './news/start';
 import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
 import { PlanCard } from './plan/PlanCard';
 import { PlanLine } from './plan/PlanLine';
@@ -189,7 +191,11 @@ export function QuestionStudioScreen({
       </header>
 
       {shown === 'news' ? (
-        <NewsScreen store={useNews} />
+        <NewsScreen
+          store={useNews}
+          papers={newsPapers(summaries)}
+          onPlan={DRQ_CHAT ? (brief, language, paper) => planFromNews(brief, language, paper, { worksheet: onOpenWorksheet, document: onOpenDocument }) : undefined}
+        />
       ) : shown === 'twins' ? (
         <TwinSetScreen store={useTwins} onOpenWorksheet={onOpenWorksheet} onError={onError} />
       ) : (

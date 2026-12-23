@@ -9,7 +9,7 @@ import { BankTabSwitch } from '@/components/pastpapers/BankTabSwitch';
 import { useBankSession } from '@/components/bank/bankSession';
 import { WritePanel } from '@/components/studio/panel/WritePanel';
 import { WRITE_PANEL_MESSAGES } from '@/components/studio/panel/panel.messages';
-import { useWritePanel } from '@/components/studio/panel/writePanelState';
+import { answerOpen, openWaiting, useWritePanel } from '@/components/studio/panel/writePanelState';
 import { useStudioTrial } from '@/questionStudio/trial';
 import { paneSessionFor, useQuestionChat } from '@/components/questionChat/chatStore';
 import { rewriteHere, useRewrite } from '@/components/rewrite/rewriteStore';
@@ -105,7 +105,7 @@ export function Sidebar({
   const rewriting = useRewrite((s) => rewriteHere(s, worksheet.id));
   const chatHere = questionHere || rewriting;
   const writeOn = (useStudioTrial() && !keyView) || chatHere;
-  const [tab, setTab] = useState<Tab>(keyView ? 'layout' : 'content');
+  const [tab, setTab] = useState<Tab>(() => (keyView ? 'layout' : openWaiting() ? 'write' : 'content'));
   const tabOrder: readonly Tab[] = ['content', 'edit', keyView ? 'layout' : 'bank', ...(writeOn ? (['write'] as const) : [])];
   const shown: Tab = tab === 'write' && !writeOn ? 'content' : tab;
 
@@ -138,17 +138,19 @@ export function Sidebar({
     );
   }, [selectionKey]);
 
-  // ✦ AI → Write new questions… (k-0687): the same kind of event, for the ✦ Write tab.
-  useEffect(
-    () =>
-      useWritePanel.subscribe((state, previous) => {
-        if (state.openRequest !== previous.openRequest && !lastKeyView.current) {
-          setTab('write');
-          reveal();
-        }
-      }),
-    [],
-  );
+  // ✦ AI → Write new questions… (k-0687): the same kind of event, for the ✦ Write tab. One made
+  // while this paper was opening (a DRQ from news, k-1038) is answered as the panel arrives.
+  useEffect(() => {
+    if (openWaiting() && !lastKeyView.current) reveal();
+    answerOpen();
+    return useWritePanel.subscribe((state, previous) => {
+      if (state.openRequest === previous.openRequest) return;
+      answerOpen();
+      if (lastKeyView.current) return;
+      setTab('write');
+      reveal();
+    });
+  }, []);
 
   // The chat's ✕ Close (k-0876): back to the tab it was opened from, and out of the way where the
   // panel floats over the page. The chat itself stays as it is.

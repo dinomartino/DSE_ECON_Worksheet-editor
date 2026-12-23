@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factProblems, hasProblem, summaryProblems, untraced, usableFacts } from './check';
+import { factProblems, figureQuotes, hasProblem, summaryProblems, untraced, usableFacts } from './check';
 import type { NewsFact, NewsSource } from './types';
 
 const source = (text: string, patch: Partial<NewsSource> = {}): NewsSource => ({ id: 'S1', kind: 'text', outlet: 'Made-up Daily', date: '2026-11-03', title: '', url: '', text, ...patch });
@@ -55,4 +55,33 @@ it('the summary may draw on any source, but not on none', () => {
   const sources = [source('Fares went up by 20%.'), source('Ridership was 40,000.', { id: 'S2' })];
   expect(hasProblem(summaryProblems({ en: 'Fares rose 20% for 40,000 riders.', zh: '' }, sources))).toBe(false);
   expect(summaryProblems({ en: 'Fares rose 50%.', zh: '' }, sources).untraced).toEqual(['50']);
+});
+
+describe('the sentence a figure stands in', () => {
+  const said = (f: NewsFact, s: NewsSource) => figureQuotes(f, [s]).quotes.map((q) => q.map((p) => (p.hit ? `[${p.text}]` : p.text)).join(''));
+
+  it('shows a right number on the wrong fact', () => {
+    const s = source('Bus fares rose by 20% on Monday. Fuel cost 5% more than last year. Riders were not asked.');
+    const wrong = fact('Fuel rose 20%');
+    expect(hasProblem(factProblems(wrong, [s]))).toBe(false);
+    expect(said(wrong, s)).toEqual(['Bus fares rose by [20%] on Monday.']);
+  });
+
+  it('every figure of the fact, across languages and scale words, in the order of the source', () => {
+    const s = source('工程耗資1.2億元。\n約４萬人每日乘搭渡輪。\n公司沒有回應。');
+    expect(said(fact('It cost $120 million and 40,000 people use it', '工程耗資1.2億元，每日4萬人使用'), s)).toEqual(['工程耗資[1.2]億元。', '約[４]萬人每日乘搭渡輪。']);
+  });
+
+  it('the likeliest two of many, and how many more', () => {
+    const s = source('Rents rose 5%. Wages rose 5%. Ferry fares rose 5%. Tolls rose 5%.');
+    const { quotes, more } = figureQuotes(fact('Ferry fares went up 5%'), [s]);
+    expect(quotes.map((q) => q.map((p) => p.text).join(''))).toContain('Ferry fares rose 5%.');
+    expect([quotes.length, more]).toEqual([2, 2]);
+  });
+
+  it("a table's row comes with its headings; no figure, no source or no such figure quotes nothing", () => {
+    expect(said(fact('Spending was $12.5 billion in 2024'), source('Year\tSpending ($ billion)\n2023\t11.0\n2024\t12.5', { kind: 'table' }))).toEqual(['Year | Spending ($ billion) / [2024] | [12.5]']);
+    const s = source('Fares rose by 20%.');
+    for (const f of [fact('Fares rose'), fact('Fares rose 20%', '', { source: 'S9' }), fact('Fares rose 30%')]) expect(figureQuotes(f, [s])).toEqual({ quotes: [], more: 0 });
+  });
 });

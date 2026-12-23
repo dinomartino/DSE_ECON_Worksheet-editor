@@ -1,10 +1,10 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
-import { drqQuestion, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan } from '@/drqDraft';
+import { comparedNotes, drqQuestion, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan, type DrqRequest } from '@/drqDraft';
 import { questionMarks } from '@/model/marks';
 import { sidesOf } from '@/questionStudio/session';
 import { changeSaid, planKeyPoints, setsMarks, planOfDraft, planTotal } from '../drq/drqEdit';
-import { drqShown, drqsOf, withDrqs, type AiTurn, type Chat, type DrqChatDraft, type DrqVersion, type LongRef, type Turn } from './chatTypes';
+import { drqShown, drqsOf, withDrqs, type AiTurn, type Chat, type DrqChatDraft, type DrqNewsFact, type DrqVersion, type LongRef, type Turn } from './chatTypes';
 import type { DrqEngine } from './drqEngine';
 import { nextDraftNo, type SentRefs, type WriterContext } from './longChat';
 
@@ -20,6 +20,9 @@ import { nextDraftNo, type SentRefs, type WriterContext } from './longChat';
 export interface DrqStart {
   text: string;
   brief?: string[];
+  /** The facts the teacher confirmed from the news: all the writer is told of it, and all that is saved. */
+  news?: DrqNewsFact[];
+  /** The articles those came from, while they are open: only compared with what is written, here, and never sent or saved (k-1038). */
   articles?: DrqArticle[];
   marks?: number;
   keyPoints?: string[];
@@ -38,6 +41,8 @@ export interface DrqActions {
   tryAgainDrq(id: string): Promise<void>;
   /** The DRQ on the card changed as the words say. */
   changeDrq(id: string, text: string): Promise<void>;
+  /** The news article given again as text: every version not compared with it is, on this computer (k-1038). */
+  compareDrq(id: string, article: string): void;
   /** Shows another version: the page and Accept follow. */
   showDrqVersion(id: string, at: number): void;
 }
@@ -59,6 +64,16 @@ export function refOfDrq(d: DrqChatDraft, label: string): LongRef | undefined {
   return { who: 'you', example: { id: `draft:${d.id}`, label, question, marks: questionMarks(question), from: 'mine' } };
 }
 
+/** The confirmed facts as the writer gets them: one entry an outlet and date, for its credit. */
+export function confirmedArticles(news: readonly DrqNewsFact[]): DrqArticle[] {
+  const facts = new Map<string, string[]>();
+  for (const f of news) {
+    const label = [f.outlet, f.date].filter(Boolean).join(', ');
+    facts.set(label, [...(facts.get(label) ?? []), f.text]);
+  }
+  return [...facts].map(([label, lines]) => ({ label, text: lines.join('\n'), confirmed: true }));
+}
+
 /** The words of each change asked of this DRQ before the reply `turnId`. */
 function changesSaid(turns: readonly Turn[], d: DrqChatDraft, turnId: string): string[] {
   return turns.flatMap((t, i) => {
@@ -71,12 +86,19 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
   /** The teacher's own DRQs each was asked to be like, and every whole DRQ its writer saw (this session only). */
   const ownOf = new Map<string, DrqExample[]>();
   const seenBy = new Map<string, DrqExample[]>();
+  /** The news articles each was started from: this session only, never in the chat, which is saved (k-1038). */
+  const articlesOf = new Map<string, DrqArticle[]>();
 
   const find = (chatId: string, id: string): DrqChatDraft | undefined => drqsOf(ctx.chat(chatId) ?? { turns: [] }).find((d) => d.id === id);
   const editDrq = (chatId: string, id: string, fn: (d: DrqChatDraft) => DrqChatDraft) => ctx.edit(chatId, (c) => withDrqs(c, (d) => (d.id === id ? fn(d) : d)));
   /** What the writer is asked: the teacher's words, else what their references say. */
   const asks = (text: string) => text || 'One more whole DRQ like the examples, on a different case with different figures.';
-  const requestOf = (d: DrqChatDraft) => ({ sides: d.sides, ...(d.brief ? { brief: d.brief } : {}), ...(d.articles ? { articles: d.articles } : {}), ...(d.keyPoints?.length ? { keyPoints: d.keyPoints } : {}) });
+  /** What the teacher gave: their facts, those confirmed from the news, and its articles to compare with while they are open. */
+  const given = (d: Pick<DrqChatDraft, 'brief' | 'news'>, id?: string): Pick<DrqRequest, 'brief' | 'articles' | 'neverCopy'> => {
+    const open = (id && articlesOf.get(id)) || (d.news?.every((f) => f.table) ? [] : undefined);
+    return { ...(d.brief ? { brief: d.brief } : {}), ...(d.news?.length ? { articles: confirmedArticles(d.news), ...(open ? { neverCopy: open } : {}) } : {}) };
+  };
+  const requestOf = (d: DrqChatDraft) => ({ sides: d.sides, ...given(d, d.id), ...(d.keyPoints?.length ? { keyPoints: d.keyPoints } : {}) });
 
   async function resolve(chatId: string, turnId: string, signal: AbortSignal): Promise<DrqDeps | undefined> {
     const resolved = await ctx.engine.resolve();
@@ -114,7 +136,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     if (signal.aborted) return stopped(chatId, turnId);
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true, drq: 'plan' });
     const { keyPoints } = d;
-    const out = await ctx.engine.plan({ text: asks(d.text), sides: d.sides, examples: all, ...(d.marks ? { marks: d.marks } : {}), ...(d.brief ? { brief: d.brief } : {}), ...(d.articles ? { articles: d.articles } : {}), ...(keyPoints?.length ? { keyPoints } : {}) }, deps, signal);
+    const out = await ctx.engine.plan({ text: asks(d.text), sides: d.sides, examples: all, ...(d.marks ? { marks: d.marks } : {}), ...given(d), ...(keyPoints?.length ? { keyPoints } : {}) }, deps, signal);
     if (signal.aborted) return stopped(chatId, turnId);
     if (!out.ok) return failed(chatId, turnId, out, deps);
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true, drq: 'plan' });
@@ -168,7 +190,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     const marks = [...told.slice(1), words].some(setsMarks) ? undefined : d.marks;
     // No models of shape are sent, but it must still never copy those it was written like.
     const { out, grounded } = await ctx.engine.edit(
-      { text: told.join('\n'), words, draft: shown.draft, sides: d.sides, ...(marks ? { marks } : {}), ...(d.brief ? { brief: d.brief } : {}), ...(d.articles ? { articles: d.articles } : {}), examples: seenBy.get(id) ?? [] },
+      { text: told.join('\n'), words, draft: shown.draft, sides: d.sides, ...(marks ? { marks } : {}), ...given(d, id), examples: seenBy.get(id) ?? [] },
       deps,
       signal,
       { keyPoints: planKeyPoints(shown.plan) },
@@ -216,7 +238,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
   const actions: DrqActions = {
     async planDrq(start, sent) {
       const text = start.text.trim();
-      if (ctx.running() || (!text && !start.articles?.length && !start.brief?.length && !sent?.longRefs.length)) return;
+      if (ctx.running() || (!text && !start.news?.length && !start.brief?.length && !sent?.longRefs.length)) return;
       const chat = ctx.active();
       const own = (sent?.longRefs ?? []).filter(isDrqRef).slice(0, MAX_DRQ_EXAMPLES).map(exampleOf);
       // A reference that is no DRQ gives its key point, not its shape.
@@ -231,7 +253,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
         text,
         sides: sidesOf(chat.settings.language),
         ...(start.brief?.length ? { brief: start.brief } : {}),
-        ...(start.articles?.length ? { articles: start.articles } : {}),
+        ...(start.news?.length ? { news: start.news } : {}),
         ...(start.marks ? { marks: start.marks } : {}),
         ...(keyPoints.length ? { keyPoints } : {}),
       };
@@ -245,6 +267,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
           (made) => {
             const id = ctx.newId();
             if (own.length) ownOf.set(id, own);
+            if (start.articles?.length) articlesOf.set(id, start.articles);
             ctx.edit(chat.id, (c) => {
               const drq: DrqChatDraft = { id, no: nextDraftNo(c), ...base, plan: made, versions: [], at: 0, examples: [], state: 'open' };
               return { ...c, lastText: text, turns: c.turns.map((t) => (t.id === ai.id && t.role === 'ai' ? { ...t, drq, drqId: id } : t)) };
@@ -267,6 +290,15 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     tryAgainDrq: (id) => reply(id, written, () => actions.tryAgainDrq(id), (chat, _d, turnId, signal) => write(chat.id, turnId, id, { again: true }, signal)),
 
     changeDrq: (id, text) => reply(id, written, () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => change(chat.id, turnId, id, text.trim(), signal), text.trim()),
+
+    compareDrq(id, article) {
+      const chat = ctx.active();
+      const d = find(chat.id, id);
+      if (ctx.running() || !d?.news?.length || !article.trim()) return;
+      const open = [{ label: confirmedArticles(d.news.filter((f) => !f.table)).map((a) => a.label).join('; '), text: article }];
+      articlesOf.set(id, open);
+      editDrq(chat.id, id, (now) => ({ ...now, versions: now.versions.map((v) => ({ ...v, notes: comparedNotes(v.draft, v.notes, open) })) }));
+    },
 
     showDrqVersion(id, at) {
       editDrq(ctx.active().id, id, (d) => (d.state === 'added' || !d.versions[at] || d.at === at ? d : { ...d, at, plan: d.versions[at].plan }));
