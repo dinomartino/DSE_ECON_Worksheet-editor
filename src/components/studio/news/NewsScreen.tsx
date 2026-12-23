@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
 import { SpentLine } from '@/components/ai/SpentLine';
@@ -43,7 +43,7 @@ export function NewsScreen({ store }: { store: NewsStore }) {
   const full = sources.length >= MAX_SOURCES;
   const links = canReadLinks();
   const filled = sources.filter((s) => s.text.trim());
-  const job = useMemo(() => newsReadJob(filled, sidesFor(language).length), [filled, language]);
+  const job = newsReadJob(filled, sidesFor(language).length);
 
   const read = async () => {
     if (await state.addLink(url)) setUrl('');
@@ -121,8 +121,8 @@ export function NewsScreen({ store }: { store: NewsStore }) {
           <p className="text-[11.5px] leading-snug text-ink-subtle">{m.sent}</p>
           <div className="flex items-center gap-2">
             <select value={language} aria-label={m.language} disabled={busy === 'read'} onChange={(e) => state.setLanguage(e.target.value as LanguageMode)} className={`${field} w-auto!`} data-news-language>
-              <option value="en">English</option>
-              <option value="zh">中文</option>
+              <option value="en">{m.langEn}</option>
+              <option value="zh">{m.langZh}</option>
               <option value="bilingual">{m.langBoth}</option>
             </select>
             <span className="flex-1" />

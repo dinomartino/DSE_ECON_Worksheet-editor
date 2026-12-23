@@ -39,7 +39,7 @@ export const NEWS_MESSAGES = defineMessages({
     en: 'That link does not lead to a public website, so it was not opened. A VPN can cause this too. Paste the text instead.',
     zh: '這個連結並非指向公開網站，因此沒有開啟；使用 VPN 也可能引致這情況。請改為貼上文字。',
   },
-  notFound: { en: 'There is no site at that address, or you are offline. Check the link, or paste the text.', zh: '找不到這個網站，或你沒有連線上網。請檢查連結，或貼上文字。' },
+  notFound: { en: 'There is no site at that address, or you are offline. Check the link, or paste the text.', zh: '找不到這個網站，或你未有連接網絡。請檢查連結，或貼上文字。' },
   refused: { en: 'The site did not let the page be read. Open it in your browser and paste the text, or take a screenshot.', zh: '該網站不容許讀取這個網頁。請用瀏覽器開啟後貼上文字，或加入截圖。' },
   missing: { en: 'The page is not there. Check the link, or paste the text.', zh: '找不到這個網頁。請檢查連結，或貼上文字。' },
   redirects: { en: 'That link keeps sending the reader elsewhere. Paste the text instead.', zh: '這個連結不斷轉到其他網址。請改為貼上文字。' },
@@ -54,6 +54,8 @@ export const NEWS_MESSAGES = defineMessages({
   noWords: { en: 'No words were found in that picture. Try a sharper one, or paste the text.', zh: '圖片中找不到文字。請換一張較清晰的，或貼上文字。' },
 
   language: { en: 'Language', zh: '語言' },
+  langEn: { en: 'English', zh: 'English' },
+  langZh: { en: '中文', zh: '中文' },
   langBoth: { en: 'Both', zh: '中英對照' },
   read: { en: 'What happened?', zh: '整理事件' },
   readAgain: { en: 'Read again', zh: '重新整理' },
