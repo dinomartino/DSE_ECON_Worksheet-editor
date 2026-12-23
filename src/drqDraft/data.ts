@@ -1,4 +1,6 @@
 import { figuresIn, isYear, showNumber } from './numbers';
+import { DRQ_NOTE_MESSAGES as M } from './messages';
+import { placeWords, say } from './say';
 import type { BiDraft, SourceDraft } from './types';
 
 /**
@@ -12,7 +14,9 @@ import type { BiDraft, SourceDraft } from './types';
  * figure stands for its last digit ± half.
  */
 
-export type DataProblem = { code: 'sum' | 'percent' | 'units' | 'clash'; where: string; detail: string };
+export type DataProblem = { code: 'sum' | 'percent' | 'units' | 'clash'; where: string; detail: string; zh: string };
+
+const problem = (code: DataProblem['code'], where: string, words: BiDraft): DataProblem => ({ code, where, detail: words.en, zh: words.zh });
 
 // ---- one cell ----
 
@@ -59,6 +63,7 @@ const showSigned = (n: number): string => `${n < 0 ? '−' : ''}${showNumber(Num
 const side = (t: BiDraft): string => (t.en.trim() || t.zh.trim());
 /** A label without its unit in brackets, for comparing two of them. */
 const bare = (label: string): string => label.replace(/[(（][^)）]*[)）]/g, '').replace(/[\s:：]+/g, ' ').trim().toLowerCase();
+const bareWords = (t: BiDraft): BiDraft => ({ en: bare(t.en), zh: bare(t.zh) });
 const unitIn = (label: string): string => (/[(（]([^)）]*)[)）]/.exec(label)?.[1] ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const TOTAL = /^(?:total|sum|grand total|overall total|合計|總計|總和|總數)$/;
@@ -68,43 +73,46 @@ const isChange = (label: string): boolean => CHANGE.test(bare(label)) && (/%|％
 
 function tableProblems(s: SourceDraft): DataProblem[] {
   const where = `Source ${s.letter}`;
+  const at = placeWords(where);
   const text = s.table.map((r) => r.map(side));
+  /** A cell as each language prints it, to name a row or column by. */
+  const label = (r: number, c: number): BiDraft => s.table[r]?.[c] ?? { en: '', zh: '' };
   const cells = text.map((r) => r.map(amountOf));
   const [head, ...body] = text;
   if (!head) return [];
   const out: DataProblem[] = [];
 
   // A total is the sum of the amounts before it, all of one kind.
-  const sum = (parts: Array<Amount | null>, total: Amount | null, name: string) => {
+  const sum = (parts: Array<Amount | null>, total: Amount | null, name: BiDraft) => {
     if (!total || parts.length < 2 || parts.some((p) => !p || p.percent !== total.percent)) return;
     const real = parts as Amount[];
     const added = real.reduce((n, p) => n + p.value, 0);
     if (Math.abs(added - total.value) > real.reduce((n, p) => n + p.half, total.half) + 1e-9) {
-      out.push({ code: 'sum', where, detail: `${where}: the total ${name} is ${showNumber(total.value)}, but the figures add up to ${showNumber(added)}` });
+      out.push(problem('sum', where, say(M.sum, at, name, showNumber(total.value), showNumber(added))));
     }
   };
   const totalRow = text.findIndex((r, i) => i > 0 && TOTAL.test(bare(r[0] ?? '')));
-  if (totalRow > 0) for (let c = 1; c < text[totalRow].length; c += 1) sum(cells.slice(1, totalRow).map((r) => r[c] ?? null), cells[totalRow][c], `under "${head[c] ?? ''}"`);
+  if (totalRow > 0) for (let c = 1; c < text[totalRow].length; c += 1) sum(cells.slice(1, totalRow).map((r) => r[c] ?? null), cells[totalRow][c], say(M.sumUnder, label(0, c)));
   const totalCol = head.findIndex((h, c) => c > 0 && TOTAL.test(bare(h)));
-  if (totalCol > 0) cells.forEach((r, i) => i > 0 && sum(r.slice(1, totalCol), r[totalCol] ?? null, `for "${text[i][0]}"`));
+  if (totalCol > 0) cells.forEach((r, i) => i > 0 && sum(r.slice(1, totalCol), r[totalCol] ?? null, say(M.sumFor, label(i, 0))));
 
   // A "Percentage change" row or column against the levels just before it.
-  const change = (a: Amount | null, b: Amount | null, stated: Amount | null, name: string) => {
+  const change = (a: Amount | null, b: Amount | null, stated: Amount | null, name: BiDraft) => {
     if (!a || !b || !stated || a.percent || b.percent) return;
-    if (!changeFits(a, b, stated.value, stated.half)) out.push({ code: 'percent', where, detail: `${where}: ${name} is given as ${showSigned(stated.value)}, but the figures give ${changeOf(a, b)}` });
+    if (!changeFits(a, b, stated.value, stated.half)) out.push(problem('percent', where, say(M.percentTable, at, name, showSigned(stated.value), changeOf(a, b))));
   };
   body.forEach((r, i) => {
-    const at = i + 1;
-    if (at > 1 && isChange(r[0] ?? '')) for (let c = 2; c < r.length; c += 1) change(cells[at - 1][c - 1] ?? null, cells[at - 1][c] ?? null, cells[at][c], `the change to "${head[c] ?? ''}"`);
+    const row = i + 1;
+    if (row > 1 && isChange(r[0] ?? '')) for (let c = 2; c < r.length; c += 1) change(cells[row - 1][c - 1] ?? null, cells[row - 1][c] ?? null, cells[row][c], say(M.changeTo, label(0, c)));
   });
   const changeCol = head.findIndex((h, c) => c > 2 && isChange(h));
-  if (changeCol > 2) cells.forEach((r, i) => i > 0 && change(r[changeCol - 2] ?? null, r[changeCol - 1] ?? null, r[changeCol] ?? null, `the change of "${text[i][0]}"`));
+  if (changeCol > 2) cells.forEach((r, i) => i > 0 && change(r[changeCol - 2] ?? null, r[changeCol - 1] ?? null, r[changeCol] ?? null, say(M.changeOf, label(i, 0))));
 
   // One row, one unit (percentages aside: HKEAA's tables set a level beside its share or change). A bare number beside a "$5" is the same row's shorthand.
   cells.forEach((r, i) => {
     if (i === 0) return;
     const units = [...new Set(r.filter((a, c): a is Amount => c > 0 && c !== changeCol && a !== null && !a.percent && a.unit !== '').map((a) => a.unit))];
-    if (units.length > 1) out.push({ code: 'units', where, detail: `${where}: the row "${text[i][0]}" mixes units (${units.join(', ')})` });
+    if (units.length > 1) out.push(problem('units', where, say(M.unitsRow, at, label(i, 0), units.join(', '))));
   });
   return out;
 }
@@ -115,6 +123,8 @@ interface Datum {
   source: string;
   label: string;
   at: string;
+  /** The label and the time as each language prints them, to name them by. */
+  shown: { label: BiDraft; at: BiDraft };
   unit: string;
   amount: Amount;
 }
@@ -123,10 +133,10 @@ interface Datum {
 function dataOf(s: SourceDraft): Datum[] {
   if (s.kind === 'table') {
     const [head, ...body] = s.table.map((r) => r.map(side));
-    return body.flatMap((r) =>
+    return body.flatMap((r, i) =>
       r.slice(1).flatMap((cell, c): Datum[] => {
         const amount = amountOf(cell);
-        return amount && head[c + 1] ? [{ source: s.letter, label: bare(r[0]), at: bare(head[c + 1]), unit: unitIn(r[0]) || amount.unit, amount }] : [];
+        return amount && head[c + 1] ? [{ source: s.letter, label: bare(r[0]), at: bare(head[c + 1]), shown: { label: bareWords(s.table[i + 1][0]), at: bareWords(s.table[0][c + 1]) }, unit: unitIn(r[0]) || amount.unit, amount }] : [];
       }),
     );
   }
@@ -137,7 +147,7 @@ function dataOf(s: SourceDraft): Datum[] {
       if (!at || !Number.isFinite(v)) return [];
       const unit = side(s.chart.yTitle).toLowerCase();
       const digits = String(Math.abs(v));
-      return [{ source: s.letter, label: bare(side(x.label)), at: bare(side(at)), unit: unitIn(unit) || unit, amount: { value: v, half: halfOf(digits), percent: unit.includes('%'), unit: '' } }];
+      return [{ source: s.letter, label: bare(side(x.label)), at: bare(side(at)), shown: { label: bareWords(x.label), at: bareWords(at) }, unit: unitIn(unit) || unit, amount: { value: v, half: halfOf(digits), percent: unit.includes('%'), unit: '' } }];
     }),
   );
 }
@@ -154,13 +164,13 @@ function clashes(sources: readonly SourceDraft[]): DataProblem[] {
     if (!seen) first.set(key, d);
     if (!seen || seen.source === d.source) continue;
     const where = `Source ${d.source}`;
-    const pair = `Sources ${seen.source} and ${d.source}`;
+    const pair = `${seen.source}${d.source}`;
     if (seen.unit !== d.unit) {
       const once = `${pair}|${d.label}`;
-      if (seen.unit && d.unit && !told.has(once)) out.push({ code: 'units', where, detail: `${pair} give "${d.label}" in different units (${seen.unit}; ${d.unit})` });
+      if (seen.unit && d.unit && !told.has(once)) out.push(problem('units', where, say(M.unitsPair, seen.source, d.source, d.shown.label, `${seen.unit}; ${d.unit}`)));
       told.add(once);
     } else if (Math.abs(seen.amount.value - d.amount.value) > seen.amount.half + d.amount.half + 1e-9) {
-      out.push({ code: 'clash', where, detail: `${pair} disagree on "${d.label}" for ${d.at}: ${showNumber(seen.amount.value)} and ${showNumber(d.amount.value)}` });
+      out.push(problem('clash', where, say(M.clash, seen.source, d.source, d.shown.label, d.shown.at, showNumber(seen.amount.value), showNumber(d.amount.value))));
     }
   }
   return out;
@@ -184,7 +194,7 @@ const amount = (digits: string, scaleWord?: string): Amount => {
 /** "rose 15% from $320 to $368" and "(368 − 320) ÷ 320 × 100% = 15%", worked out again. */
 export function wordProblems(texts: ReadonlyArray<{ where: string; text: BiDraft }>): DataProblem[] {
   const out = new Map<string, DataProblem>();
-  const add = (where: string, detail: string) => out.set(`${where}|${detail}`, { code: 'percent', where, detail: `${where}: ${detail}` });
+  const add = (where: string, words: BiDraft) => out.set(words.en, problem('percent', where, words));
   for (const { where, text } of texts) {
     for (const words of [text.en, text.zh]) {
       for (const m of words.matchAll(WORKING)) {
@@ -192,7 +202,7 @@ export function wordProblems(texts: ReadonlyArray<{ where: string; text: BiDraft
         if (!base) continue;
         const real = ((b - a) / base) * 100;
         const stated = (m[4] ? -1 : 1) * valueOf(m[5]);
-        if (Math.abs(real - stated) > halfOf(m[5]) + 1e-9) add(where, `the working comes to ${showSigned(real)}, not ${showSigned(stated)}`);
+        if (Math.abs(real - stated) > halfOf(m[5]) + 1e-9) add(where, say(M.percentWorking, placeWords(where), showSigned(real), showSigned(stated)));
       }
       for (const raw of words.split(/(?<=[.!?;])\s+|[。；！？\n]/)) {
         const sentence = raw.replace(YEAR, ' ');
@@ -204,7 +214,7 @@ export function wordProblems(texts: ReadonlyArray<{ where: string; text: BiDraft
         const [a, b] = [amount(m[1], m[2] ?? m[4]), amount(m[3], m[4] ?? m[2])];
         const stated = valueOf(rates[0][1]);
         const half = halfOf(rates[0][1]);
-        if (!changeFits(a, b, b.value < a.value ? -stated : stated, half)) add(where, `says ${showNumber(stated)}%, but ${showNumber(a.value)} to ${showNumber(b.value)} is ${changeOf(a, b)}`);
+        if (!changeFits(a, b, b.value < a.value ? -stated : stated, half)) add(where, say(M.percentWords, placeWords(where), showNumber(stated), showNumber(a.value), showNumber(b.value), changeOf(a, b)));
       }
     }
   }

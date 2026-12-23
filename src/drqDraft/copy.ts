@@ -18,7 +18,7 @@ export const COPY_CHARS = 16;
 export const MIN_REAL_WORDS = 6;
 
 export interface CopyTarget {
-  /** What the teacher reads: "Example DSE2022/P2/Q11", "Article: Outlet, date". */
+  /** What it is, in English: "the example DSE2022/P2/Q11", "the article (Outlet, date)". */
   label: string;
   en: string;
   zh: string;

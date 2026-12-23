@@ -7,7 +7,7 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
 
 /**
  * A data-response question in the ✦ Write chat (k-1029): "Write a DRQ…" is read as a DRQ plan,
- * Go plans it, the plan card is edited, Write writes it, the DRQ card shows the question, its
+ * Go plans it, the plan card is edited, Write writes it, a change in words touches only what it names (k-1037), the DRQ card shows the question, its
  * marking scheme and Sources & facts with every warning, Accept puts it on the paper as one undo
  * step with the AI-made label, and the .docx holds it. English and 中文 at the four desktop sizes.
  * Nothing real is reached: the AI is `ai-mock-server.mjs` with the made-up ferry DRQ.
@@ -26,6 +26,9 @@ configure({ mock: `http://localhost:${MOCK_PORT}`, bank: `http://localhost:${BAN
 mkdirSync(OUT, { recursive: true });
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const FERRY = JSON.parse(readFileSync(new URL('../src/test/fixtures/drq-ferry.json', import.meta.url), 'utf8'));
+
+/** What the mock's change makes of (c) (`ai-mock-server.mjs:drqEditReply`). */
+const CHANGED_C = 'Explain why villagers still take the ferry.';
 
 const SIZES = [
   { width: 1440, height: 900 },
@@ -161,6 +164,28 @@ async function run(browser, viewport, ui) {
       }
     });
 
+    await step('a change in words touches what it names, and says what else moved (k-1037)', async () => {
+      const input = page.locator('[data-write-panel] [data-chat-input]');
+      await input.fill(en ? 'Make (c) of Q2 plainer' : '把 Q2 的 (c) 改寫得淺白一點');
+      await page.locator('[data-write-panel] [data-chat-send]').click();
+      const go = page.locator('[data-plan-go]');
+      const said = page.locator('[data-drq-places]').last();
+      await go.or(said).first().waitFor();
+      if (await go.isVisible()) await go.click();
+      await said.waitFor();
+      expect((await said.getAttribute('data-drq-places')) === '1' && (await said.getAttribute('data-drq-also')) === '1', await said.innerText());
+      await said.scrollIntoViewIfNeeded();
+      await shot('5-changed');
+      return said.innerText();
+    });
+
+    await step('a warning reads in the interface language alone (k-1037)', async () => {
+      const notes = await card.locator('[data-drq-note]').allInnerTexts();
+      expect(notes.length > 0, 'no warning to read');
+      for (const n of notes) expect(/[\u4e00-\u9fff]/.test(n) === !en, n);
+      return notes[0];
+    });
+
     await step('Accept puts it on the paper as one undo step, with the AI-made label', async () => {
       await card.locator('[data-drq-accept]').click();
       await savedCount(page, 2);
@@ -185,7 +210,9 @@ async function run(browser, viewport, ui) {
         await (await download).saveAs(file);
         const xml = spawnSync('unzip', ['-p', file, 'word/document.xml'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout ?? '';
         const text = xml.replace(/<[^>]+>/g, '').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
-        for (const p of FERRY.draft.parts) expect(text.includes(p.text.en.slice(0, 30)), `the .docx misses "${p.text.en.slice(0, 40)}"`);
+        // (c) as the change left it: the version on the card is the one that is accepted.
+        const parts = FERRY.draft.parts.map((p, i) => (i === 2 ? CHANGED_C : p.text.en));
+        for (const p of parts) expect(text.includes(p.slice(0, 30)), `the .docx misses "${p.slice(0, 40)}"`);
         for (const chrome of ['AI-made', 'Sources & facts', 'Try again', '資料與事實']) expect(!text.includes(chrome), `the .docx holds "${chrome}"`);
         return `${text.length} characters`;
       });

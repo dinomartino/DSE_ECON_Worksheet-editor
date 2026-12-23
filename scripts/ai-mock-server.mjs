@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
  * A quality-check request (E4) gets canned findings instead (`qualityReply`); a syllabus
  * coverage request (k-0317) gets canned codes by keyword (`coverageReply`); a wording
  * enhancement request (k-0549) gets canned rewordings (`polishReply`).
- * A DRQ plan or write request (k-1029) gets the made-up ferry DRQ of `src/test/fixtures/drq-ferry.json`.
+ * A DRQ plan or write request (k-1029; a change to one, k-1037) gets the made-up ferry DRQ of `src/test/fixtures/drq-ferry.json`.
  * Base-URL prefixes: `/region/v1` answers Gemini's FAILED_PRECONDITION location error,
  * `/401/v1` rejects the key, `/slow/v1` answers after 4 s (Stop and the scrim question). `GET /__count` and `POST /__reset` expose the request count.
  *
@@ -587,7 +587,16 @@ export function polishReply(payload) {
 /** A DRQ's plan and its text (k-1029): the made-up ferry DRQ the chat's unit tests use. */
 const FERRY = JSON.parse(readFileSync(new URL('../src/test/fixtures/drq-ferry.json', import.meta.url), 'utf8'));
 
+/** A change to it (k-1037): only the pieces that change, as the writer replies them: (c), and Source C's title with it. */
+function drqEditReply() {
+  const c = structuredClone(FERRY.draft.parts[2]);
+  c.text = { en: 'Explain why villagers still take the ferry.', zh: '解釋村民仍然乘搭渡輪的原因。' };
+  const source = { ...FERRY.draft.sources[2], caption: { en: 'A notice at the pier', zh: '碼頭的告示' } };
+  return completion(JSON.stringify({ intro: [], facts: [], dropFacts: [], sources: [source], dropSources: [], sourceOrder: [], parts: [{ at: 'c', part: c }], essay: [], dropParts: [], partOrder: [] }));
+}
+
 export function reply(body) {
+  if (systemOf(body).includes('Task: drq-edit.')) return drqEditReply();
   if (systemOf(body).includes('Task: drq-plan.')) return completion(JSON.stringify(FERRY.plan));
   if (systemOf(body).includes('Task: drq-write.')) return completion(JSON.stringify(FERRY.draft));
   if (systemOf(body).includes(POLISH_MARKER)) return polishReply(payloadOf(body));

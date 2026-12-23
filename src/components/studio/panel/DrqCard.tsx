@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
-import { drqQuestion, type DrqDraft } from '@/drqDraft';
+import { drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
@@ -16,7 +16,6 @@ import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes'
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { drqAcceptable } from '../chat/drqChat';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
-import { drqPlanJob, drqWriteJob } from '../drq/cost';
 import { Chip } from '../parts';
 import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type DrqWords, useReadingSide } from './drqParts';
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';

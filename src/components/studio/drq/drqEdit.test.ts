@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
-import { addCriterion, addPart, addSource, changedPlaces, changeRequest, MAX_SOURCES, planKeyPoints, planOfDraft, planRows, planTotal, removePart, removeSource, setPart, toggleSource } from './drqEdit';
+import { addCriterion, addPart, addSource, changedPlaces, changeSaid, MAX_SOURCES, planKeyPoints, planOfDraft, planRows, planTotal, removePart, removeSource, setPart, setsMarks, toggleSource } from './drqEdit';
 
 /** The teacher's edits to a DRQ plan, and what a change touched (k-1029), on a made-up DRQ. */
 
@@ -56,8 +56,30 @@ describe('a written DRQ', () => {
     expect(changedPlaces(ferryDraft(), after)).toEqual([{ kind: 'source', letter: 'C' }, { kind: 'part', label: '(e)' }]);
   });
 
-  it('a change request holds the words, the first request and the DRQ', () => {
-    const words = changeRequest('A ferry DRQ', ferryDraft(), 'Add a forum');
-    for (const part of ['Add a forum', 'A ferry DRQ', 'Pebble Harbour']) expect(words).toContain(part);
+  it('what the words did not name is said apart (k-1037)', () => {
+    const after = ferryDraft();
+    after.parts[2].text.en = 'Explain it.';
+    after.sources[1].caption.en = 'Passengers';
+    after.essay.marks = 13;
+    const [b, c, e] = [{ kind: 'source', letter: 'B' }, { kind: 'part', label: '(c)' }, { kind: 'part', label: '(e)' }];
+    const said = (words: string) => changeSaid(words, ferryDraft(), after);
+    for (const words of ['Make (c) plainer', '把(c)寫得淺白一點', 'make part c plainer']) expect(said(words), words).toEqual({ places: [c], also: [b, e] });
+    for (const words of ['Shorten Source B and the essay', '縮短資料B和論述題', 'a new bar chart and essay']) expect(said(words), words).toEqual({ places: [b, e], also: [c] });
+    expect(said('Change Source A')).toEqual({ places: [], also: [b, c, e] });
+    // No place named: nothing to set it against.
+    for (const words of ['Make it harder', '改深一點']) expect(said(words), words).toEqual({ places: [b, c, e] });
+    expect(changeSaid('Make (c) plainer', ferryDraft(), ferryDraft())).toEqual({ places: [] });
+  });
+
+  it('after a change, a part keeps its line of the plan only where it is still that part', () => {
+    const after = ferryDraft();
+    after.parts.splice(1, 1);
+    const plan = planOfDraft(after, ferryPlan(), ferryDraft());
+    expect(plan.parts.map((p) => p.asks)).toEqual([0, 2, 3].map((i) => ferryPlan().parts[i].asks));
+  });
+
+  it('tells words that set marks from those that name a part', () => {
+    for (const words of ['Make (b) 5 marks', '(b)改為5分', '總分改為30']) expect(setsMarks(words), words).toBe(true);
+    for (const words of ['Make (b) plainer', '改寫第2分題', '加深分析']) expect(setsMarks(words), words).toBe(false);
   });
 });

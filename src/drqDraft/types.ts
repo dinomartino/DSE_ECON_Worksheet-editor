@@ -254,6 +254,19 @@ export interface DrqWriteRequest extends DrqRequest {
   previous?: DrqDraft;
 }
 
+/**
+ * A change to a written DRQ in the teacher's words (k-1037). The model replies with the pieces
+ * that change and the computer puts them in (`edit.ts`), so every other piece stays word for word.
+ */
+export interface DrqEditRequest extends Omit<DrqRequest, 'examples' | 'keyPoints'> {
+  /** The DRQ as it is on the card. */
+  draft: DrqDraft;
+  /** What the teacher wants different; `text` is still what the DRQ was written for. */
+  words: string;
+  /** The DRQs it was shaped like: not sent, only never copied from. */
+  examples: DrqExample[];
+}
+
 export interface DrqDeps {
   client: AiClient;
   preset: ProviderPreset;
@@ -302,19 +315,25 @@ export interface DrqNote {
   severity: 'warn' | 'check';
   /** `Source B`, `(c)(ii)`, `F3` when it is about one thing. */
   where?: string;
-  /** Plain English detail (a card shows its own catalogue text by code). */
+  /** What was found, in plain English. */
   detail: string;
+  /** The same in 中文 (k-1037): a card shows the interface language's. Absent on a note saved before that. */
+  zh?: string;
 }
 
 export interface CheckedPlan {
   plan: DrqPlan;
+  /** Why it can't be built, English; `failsZh` says the same in 中文, line for line. */
   fails: string[];
+  failsZh: string[];
   notes: DrqNote[];
 }
 
 export interface CheckedDrq {
   draft: DrqDraft;
+  /** Why it can't be built, English; `failsZh` says the same in 中文, line for line. */
   fails: string[];
+  failsZh: string[];
   notes: DrqNote[];
 }
 
@@ -323,12 +342,12 @@ export type Usage = { input: number; output: number };
 export type DrqPlanOutcome =
   | { ok: true; plan: DrqPlan; notes: DrqNote[]; model: string; usage: Usage }
   | { ok: false; error: AiErrorInfo }
-  | { ok: false; fails: string[]; model: string };
+  | { ok: false; fails: string[]; failsZh: string[]; model: string };
 
 export type DrqDraftOutcome =
   | { ok: true; draft: DrqDraft; notes: DrqNote[]; model: string; usage: Usage }
   | { ok: false; error: AiErrorInfo }
-  | { ok: false; fails: string[]; model: string };
+  | { ok: false; fails: string[]; failsZh: string[]; model: string };
 
 /** HKDSE DRQs 2020–2025 carry 26–30 marks; the essay 13 or 14. */
 export const DRQ_TOTAL = { min: 26, max: 30 } as const;

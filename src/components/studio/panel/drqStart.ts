@@ -5,7 +5,7 @@ import { paperKind } from '@/model/documentShape';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import type { DrqStart } from '../chat/drqChat';
-import { drqPlanJob } from '../drq/cost';
+import { drqPlanJob } from '@/drqDraft';
 import { DRQ_CHAT } from '../drq/flag';
 import { closeTargets, usePaperChat, useWritePanel } from './paperChat';
 
