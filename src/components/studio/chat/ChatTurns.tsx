@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, type ReactNode } from 'react';
-import { useMessages } from '@/i18n/language';
+import { useMessages, useUiLanguage } from '@/i18n/language';
 import { referenceWhat, type FindingMessages } from '../findings';
 import { STUDIO_FINDING_MESSAGES } from '../findings.messages';
 import type { LanguageMode } from '@/model/types';
@@ -177,6 +177,7 @@ function stepWords(step: Step, m: M, l: L, d: D): string {
       }
       return step.state === 'run' ? m.stepRefsRun : m.stepRefsDone(step.labels.length, step.labels.join(', '));
     case 'write':
+      if (step.drq === 'change') return step.state === 'run' ? d.stepChangeRun : d.stepChangeDone;
       if (step.drq) return step.drq === 'plan' ? (step.state === 'run' ? d.stepPlanRun : d.stepPlanDone) : step.state === 'run' ? d.stepWriteRun : d.stepWriteDone;
       if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;
       return step.state === 'run' ? m.stepWriteRun(step.count) : m.stepWriteDone(step.count);
@@ -212,11 +213,13 @@ function readWords(step: Extract<Step, { kind: 'understand' }>, m: M): string {
   }
 }
 
-function noteWords(note: Note, m: M, l: L, d: D, drq: boolean, language: LanguageMode, fm: FindingMessages): string {
+function noteWords(note: Note, m: M, l: L, d: D, drq: boolean, language: LanguageMode, fm: FindingMessages, zh: boolean): string {
   switch (note.kind) {
     case 'written':
       return m.noteWritten(note.ok, note.look, note.failed);
     case 'changed':
+      // A DRQ's change that came to nothing: no new version to name.
+      if (note.places && !note.places.length && !note.also) return d.changedNone;
       return m.noteChanged(note.draftNo, note.version);
     case 'figureKept':
       return m.noteFigureKept(note.draftNo);
@@ -239,7 +242,7 @@ function noteWords(note: Note, m: M, l: L, d: D, drq: boolean, language: Languag
     case 'longReady':
       return note.drq ? d.ready(note.draftNo, note.notes) : l.ready(note.draftNo, note.notes);
     case 'longFailed':
-      if (drq) return `${d.failedHead} ${note.fails.join('; ')}. ${d.failedHelp}`;
+      if (drq) return `${d.failedHead} ${((zh && note.failsZh) || note.fails).join(d.failSep)}${d.failEnd}${d.failedHelp}`;
       return `${l.failedHead} ${note.fails.join('; ')}. ${l.failedHelp}`;
   }
 }
@@ -280,6 +283,7 @@ function AiReply({
   draftNumber?: (draftId: string) => string | undefined;
 }) {
   const fm = useMessages(STUDIO_FINDING_MESSAGES);
+  const zh = useUiLanguage() !== 'en';
   const pm = useMessages(PLAN_MESSAGES);
   const made = turn.draftIds.map((id) => chat.drafts.find((d) => d.id === id)).filter((d) => d !== undefined);
   /** "Q5" where the draft prints on the page (one number space, k-0905), else its own "Draft 2". */
@@ -313,8 +317,8 @@ function AiReply({
       ) : null}
       {turn.notes.map((note, i) => (
         <p key={`${note.kind}:${i}`} className={`mt-1 text-ink ${note.kind === 'reply' ? 'whitespace-pre-line' : ''}`} data-note={note.kind}>
-          {noteWords(note, m, l, d, isDrqTurn(turn), language, fm)}
-          {note.kind === 'changed' && note.places && <span className="block text-[12px] text-ink-muted" data-drq-places={note.places.length}>{note.places.length ? d.changedAt(placeWords(note.places, d)) : d.changedNone}</span>}
+          {noteWords(note, m, l, d, isDrqTurn(turn), language, fm, zh)}
+          {note.kind === 'changed' && note.places && (note.places.length > 0 || note.also) && <span className="block text-[12px] text-ink-muted" data-drq-places={note.places.length} data-drq-also={note.also?.length}>{note.also ? d.changedAlso(placeWords(note.places, d), placeWords(note.also, d)) : d.changedAt(placeWords(note.places, d))}</span>}
           {note.kind === 'changed' && note.layout && <LayoutLines layout={note.layout} words={{ before: m.layoutBefore, after: m.layoutAfter, item: m.layoutItem, whole: m.layoutWhole }} />}
         </p>
       ))}

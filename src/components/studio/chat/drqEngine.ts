@@ -1,6 +1,6 @@
 import type { AiErrorInfo } from '@/ai/types';
 import { groundingTally } from '@/ai/grounding';
-import { checkDrq, planDrq, writeDrq, type DrqDeps, type DrqDraftOutcome, type DrqExample, type DrqPlanOutcome, type DrqRequest, type DrqWriteRequest } from '@/drqDraft';
+import { checkDrq, editDrq, planDrq, writeDrq, type DrqDeps, type DrqDraftOutcome, type DrqEditRequest, type DrqExample, type DrqPlanOutcome, type DrqRequest, type DrqWriteRequest } from '@/drqDraft';
 import { topicFit } from '@/lqDraft';
 import { questionMarks } from '@/model/marks';
 import type { Question } from '@/model/types';
@@ -11,8 +11,8 @@ import { notesClient } from '@/settings/grounding';
 import { liveLongEnv, writeGrounding } from './longEngine';
 
 /**
- * The DRQ writer in the ✦ Write chat (k-1029, plan k-0830 § 2 Phase 2c): `src/drqDraft`'s two
- * calls with what the app gives them. The chat store runs them as two replies with the
+ * The DRQ writer in the ✦ Write chat (k-1029, plan k-0830 § 2 Phase 2c): `src/drqDraft`'s calls
+ * with what the app gives them. The chat store runs them as two replies with the
  * teacher's edits between (`drqChat.ts`). Up to two whole DRQs of the Past paper bank go as
  * models of shape, read at run time, never copied. Only the write is grounded in the teacher's
  * notes, as an LQ's. Swapped in tests (`setDrqEnv`).
@@ -23,11 +23,12 @@ export interface DrqEngine {
   examples(keyPoints: readonly string[], opts: { signal: AbortSignal; limit: number; exclude: ReadonlySet<string> }): Promise<DrqExample[]>;
   plan(request: DrqRequest, deps: DrqDeps, signal: AbortSignal): Promise<DrqPlanOutcome>;
   /**
-   * `check`: what the draft is checked against where that isn't what was sent. A change sends the
-   * DRQ itself in the request's words; read as the teacher's own brief, it would vouch for every
-   * figure in it.
+   * `check`: what the draft is checked against where that isn't what was sent (the total the
+   * teacher asked for, not the plan's; their own words, not what stands in for none).
    */
   write(request: DrqWriteRequest, deps: DrqDeps, signal: AbortSignal, opts: { keyPoints: readonly string[]; check?: Pick<DrqRequest, 'text' | 'marks' | 'examples'> }): Promise<{ out: DrqDraftOutcome; grounded: number }>;
+  /** The DRQ changed as the words say: only the pieces they touch are written again. */
+  edit(request: DrqEditRequest, deps: DrqDeps, signal: AbortSignal, opts: { keyPoints: readonly string[] }): Promise<{ out: DrqDraftOutcome; grounded: number }>;
 }
 
 export interface DrqEnv {
@@ -82,6 +83,12 @@ export function drqEngineOf(env: DrqEnv): DrqEngine {
       const again = checkDrq(out.draft, { sides: request.sides, glossary: deps.glossary, corpus, brief: request.brief, articles: request.articles, news, ...check });
       return { out: { ...out, draft: again.draft, notes: again.notes }, grounded: tally.passages() };
     },
+    async edit(request, deps, signal, { keyPoints }) {
+      const corpus = await env.corpus();
+      const tally = groundingTally();
+      const writer = { ...deps, client: notesClient(deps.client, writeGrounding([request.words, request.text].filter(Boolean).join('\n'), keyPoints), tally.seen) };
+      return { out: await editDrq(request, writer, { corpus }, signal), grounded: tally.passages() };
+    },
   };
 }
 
@@ -97,4 +104,5 @@ export const liveDrqEngine: DrqEngine = {
   examples: (keyPoints, opts) => now().examples(keyPoints, opts),
   plan: (request, deps, signal) => now().plan(request, deps, signal),
   write: (request, deps, signal, opts) => now().write(request, deps, signal, opts),
+  edit: (request, deps, signal, opts) => now().edit(request, deps, signal, opts),
 };

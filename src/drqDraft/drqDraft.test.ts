@@ -15,11 +15,12 @@ import { answerProblems, askedCount } from './answers';
 import { drqBuild, drqQuestion, essayGroups, essayScheme } from './build';
 import { copiedRuns, copyIndex } from './copy';
 import { sourceProblems, wordProblems } from './data';
-import { drqDraftJob } from './estimate';
+import { applyDrqEdit, parseDrqEdit } from './edit';
+import { drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
 import { drqText } from './exampleText';
 import { figureMismatch, figuresIn } from './numbers';
-import { buildPlanRequest, buildWriteRequest, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER } from './prompt';
-import { planDrq, writeDrq } from './run';
+import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER } from './prompt';
+import { editDrq, planDrq, writeDrq } from './run';
 import type { DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
 import { checkDrq, checkPlan, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
 
@@ -427,7 +428,7 @@ describe('the essay is a real choice', () => {
   });
 
   it('a strategy that wins every criterion is amber', () => {
-    expect(choice((e) => { e.criteria[1].better = 1; })).toEqual([{ code: 'choice', severity: 'check', where: '(e)', detail: '(e) is not much of a choice: Strategy 1 does better under every criterion' }]);
+    expect(choice((e) => { e.criteria[1].better = 1; })).toEqual([{ code: 'choice', severity: 'check', where: '(e)', detail: '(e) is not much of a choice: Strategy 1 does better under every criterion', zh: '(e)算不上真正的選擇：策略一在每項準則都較佳' }]);
   });
 
   it('the key prints the grid: each strategy with its sources, which does better, and the case for either', () => {
@@ -576,7 +577,7 @@ describe('the data holds together and is credited', () => {
     const a = table([['', '2023', '2024'], ['Vacancy rate (%)', '6.5', '4.2']]);
     const chart = (values: number[], unit = '%'): SourceDraft => ({ ...blankSource('B', 'barChart'), chart: { categories: [B('2023'), B('2024')], series: [{ label: B('Vacancy rate'), values }], yTitle: B(unit), xTitle: NONE } });
     expect(sourceProblems([a, chart([6.5, 4.2])])).toEqual([]);
-    expect(sourceProblems([a, chart([6.5, 2.4])])).toEqual([{ code: 'clash', where: 'Source B', detail: 'Sources A and B disagree on "vacancy rate" for 2024: 4.2 and 2.4' }]);
+    expect(sourceProblems([a, chart([6.5, 2.4])])).toEqual([{ code: 'clash', where: 'Source B', detail: 'Sources A and B disagree on "vacancy rate" for 2024: 4.2 and 2.4', zh: '資料A及B的「vacancy rate」（2024）互相矛盾：4.2 與 2.4' }]);
     expect(sourceProblems([a, chart([65, 42], 'shops')]).map((p) => p.code)).toEqual(['units']);
   });
 
@@ -799,6 +800,17 @@ describe('the two requests', () => {
     expect(drqDraftJob(1, 0).inputTokens).toBeLessThan(drqDraftJob(1).inputTokens);
     expect(drqDraftJob(1).feature).toBe('studio.write');
   });
+
+  it('both calls count the example DRQs they are sent (k-1037)', () => {
+    for (const sides of [1, 2]) {
+      const plan = drqPlanJob(sides).inputTokens - drqPlanJob(sides, 0).inputTokens;
+      const write = drqWriteJob(sides).inputTokens - drqWriteJob(sides, 0).inputTokens;
+      expect(plan).toBeGreaterThan(0);
+      expect(write).toBe(plan);
+      expect(drqDraftJob(sides).inputTokens - drqDraftJob(sides, 0).inputTokens).toBe(plan + write);
+      expect(drqEditJob(sides).outputTokens).toBeLessThan(drqWriteJob(sides).outputTokens);
+    }
+  });
 });
 
 // ---- the run (a scripted model; nothing is sent) ----
@@ -829,9 +841,10 @@ describe('plan, then write', () => {
     expect(await writeDrq({ ...request(), plan: goodPlan() }, deps([JSON.stringify({ ...goodDraft(), sources: [], parts: [] })]), { corpus: null }, signal())).toEqual({
       ok: false,
       fails: ['It has no sources', 'It has no parts before the essay'],
+      failsZh: ['沒有任何資料', '論述題之前沒有分題'],
       model: 'fake',
     });
-    expect(await planDrq(request(), deps([JSON.stringify({ ...goodPlan(), sources: [] })]), signal())).toEqual({ ok: false, fails: ['It has no sources'], model: 'fake' });
+    expect(await planDrq(request(), deps([JSON.stringify({ ...goodPlan(), sources: [] })]), signal())).toEqual({ ok: false, fails: ['It has no sources'], failsZh: ['沒有任何資料'], model: 'fake' });
   });
 
   it('a provider error or a safety stop is reported, never thrown', async () => {
@@ -844,5 +857,144 @@ describe('plan, then write', () => {
   it('news input makes an illustrative source red in the plan', async () => {
     const out = await planDrq(request({ articles: [{ label: 'Maple Bay Daily', text: 'Rents rose 15%.' }] }), deps([JSON.stringify(goodPlan())]), signal());
     expect(out.ok && out.notes.filter((n) => n.code === 'illustrative').every((n) => n.severity === 'warn')).toBe(true);
+  });
+});
+
+// ---- a change to a written DRQ (k-1037) ----
+
+describe('changing a written DRQ', () => {
+  const NO_EDIT = { intro: [], facts: [], dropFacts: [], sources: [], dropSources: [], sourceOrder: [], parts: [], essay: [], dropParts: [], partOrder: [] };
+  type Reply = { [K in keyof typeof NO_EDIT]?: unknown[] };
+  const reply = (over: Reply) => JSON.stringify({ ...NO_EDIT, ...over });
+  const edited = (over: Reply, draft = goodDraft()) => applyDrqEdit(draft, parseDrqEdit(reply(over))!);
+  const newPart = (text: string, sources = ['A']) => ({ ...goodDraft().parts[0], sources, needs: sources.map((s) => need(s, 'x', 'x')), text: B(text, text) });
+
+  it('what the reply leaves out stays word for word', () => {
+    expect(edited({})).toEqual(goodDraft());
+    const part = { ...goodDraft().parts[2], text: B('Explain why menu prices rose.', '解釋餐牌價格上升的原因。') };
+    const want = goodDraft();
+    want.parts[2] = part;
+    expect(edited({ parts: [{ at: 'c', part }] })).toEqual(want);
+    // However the letter is written.
+    expect(edited({ parts: [{ at: '(c)', part }] })).toEqual(want);
+  });
+
+  it('the opening, a fact, a source and the essay change alone', () => {
+    const draft = goodDraft();
+    const fact = { ...draft.facts[0], origin: 'official' as const, from: 'Rating Office, 2024' };
+    const source = { ...draft.sources[1], caption: B('Empty shops', '空置店鋪') };
+    const essay = { ...draft.essay, marks: 12 };
+    expect(edited({ intro: [B('Read these.', '細閱資料。')], facts: [fact], sources: [source], essay: [essay] })).toEqual({
+      ...draft,
+      intro: B('Read these.', '細閱資料。'),
+      facts: [fact, draft.facts[1]],
+      sources: [draft.sources[0], source, draft.sources[2], draft.sources[3]],
+      essay,
+    });
+  });
+
+  it('a new part comes last before the essay, or where the reply puts it; one can go', () => {
+    const texts = (d: DrqDraft | null) => d!.parts.map((p) => p.text.en);
+    const was = texts(goodDraft());
+    expect(texts(edited({ parts: [{ at: 'f', part: newPart('New') }] }))).toEqual([...was, 'New']);
+    expect(texts(edited({ parts: [{ at: 'f', part: newPart('New') }], partOrder: ['a', 'f', 'b', 'c', 'd', 'e'] }))).toEqual([was[0], 'New', ...was.slice(1)]);
+    const after = edited({ parts: [{ at: 'f', part: newPart('Last') }], partOrder: ['a', 'b', 'c', 'd', 'e', 'f'] })!;
+    expect([after.parts.length, after.after.map((p) => p.text.en)]).toEqual([4, ['Last']]);
+    expect(texts(edited({ dropParts: ['b'] }))).toEqual([was[0], was[2], was[3]]);
+  });
+
+  it('a source that goes, comes or moves letters the rest again, and every reference follows', () => {
+    const draft = goodDraft();
+    draft.parts[3].text = B('Refer to Sources C and D. Do you agree?', '參閱資料C及D。你是否同意？');
+    const gone = edited({ dropSources: ['B'], parts: [{ at: 'b', part: newPart('Explain the change.') }] }, draft)!;
+    expect(gone.sources.map((s) => [s.letter, s.kind])).toEqual([['A', 'table'], ['B', 'text'], ['C', 'views']]);
+    expect(gone.parts.map((p) => p.sources)).toEqual([['A'], ['A'], ['B'], ['C']]);
+    expect(gone.parts[3].needs[0].source).toBe('C');
+    expect(gone.parts[3].text).toEqual(B('Refer to Sources B and C. Do you agree?', '參閱資料B及C。你是否同意？'));
+    expect(gone.essay.sources).toEqual(['A', 'B', 'C']);
+    expect(gone.essay.criteria[0].options.map((o) => o.sources)).toEqual([['A', 'C'], []]);
+
+    const forum = { ...blankSource('E', 'forum'), caption: B('A forum', '討論區') };
+    const come = edited({ sources: [forum], sourceOrder: ['A', 'E', 'B', 'C', 'D'] })!;
+    expect(come.sources.map((s) => s.caption.en).slice(0, 3)).toEqual(['Average monthly shop rent in Maple Bay', 'A forum', 'Shop vacancy rate']);
+    expect(come.sources.map((s) => s.letter)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(come.parts.map((p) => p.sources)).toEqual([['A'], ['A', 'C'], ['D'], ['E']]);
+  });
+
+  it('pieces that do not fit the DRQ are refused, not guessed', () => {
+    for (const bad of [
+      { dropParts: ['z'] },
+      { dropParts: ['e'] }, // the essay
+      { parts: [{ at: 'e', part: newPart('In the essay’s place') }] },
+      { parts: [{ at: '', part: newPart('Nowhere') }] },
+      { partOrder: ['b', 'a'] }, // leaves parts out without dropping them
+      { dropSources: ['H'] },
+      { sourceOrder: ['A', 'B', 'C'] },
+    ]) expect(edited(bad), JSON.stringify(bad)).toBeNull();
+    // A text that still names a source taken out.
+    const draft = goodDraft();
+    draft.parts[0].text.en = 'Refer to Source B.';
+    expect(edited({ dropSources: ['B'] }, draft)).toBeNull();
+    expect(parseDrqEdit(JSON.stringify(goodDraft().essay))).toBeNull();
+    expect(parseDrqEdit('no')).toBeNull();
+  });
+
+  const deps = (replies: Parameters<typeof scriptedClient>[0]) => ({ client: scriptedClient(replies), preset, glossary: null });
+  const ask = (over: Partial<Parameters<typeof editDrq>[0]> = {}) => ({ text: ctx().text!, words: 'Make (c) plainer', sides: ['en', 'zh'] as Array<'en' | 'zh'>, draft: goodDraft(), examples: [], ...over });
+
+  it('the request holds the DRQ with its letters and the words, never the examples', () => {
+    const req = buildEditRequest(ask({ examples: [exampleDrq()] }), null, preset, signal());
+    expect(req.system.startsWith(DRQ_EDIT_TASK_MARKER)).toBe(true);
+    expect(req.schema).toBe(DRQ_EDIT_SCHEMA);
+    expect(strict(DRQ_EDIT_SCHEMA)).toEqual([]);
+    const payload = JSON.parse(req.turns[0].content);
+    expect(payload).toMatchObject({ change: 'Make (c) plainer', writtenFor: ctx().text });
+    expect(payload.drq.parts.map((p: { at: string }) => p.at)).toEqual(['a', 'b', 'c', 'd']);
+    expect(payload.drq.essay.at).toBe('e');
+    expect(payload.examples).toBeUndefined();
+  });
+
+  it('pieces that do not fit are asked for once more, then reported', async () => {
+    const again = deps([reply({ dropParts: ['z'] }), reply({ dropParts: ['a'] })]);
+    const out = await editDrq(ask(), again, { corpus: null }, signal());
+    expect(out.ok && out.draft.parts).toHaveLength(3);
+    expect(again.client.requests).toHaveLength(2);
+    expect(await editDrq(ask(), deps([reply({ dropParts: ['z'] }), reply({ dropParts: ['z'] })]), { corpus: null }, signal())).toMatchObject({ ok: false, error: { kind: 'badOutput' } });
+  });
+
+  it('the changed DRQ is checked whole: a figure in it does not vouch for itself, one in the words does', async () => {
+    const run = async (words: string) => {
+      const draft = goodDraft();
+      const fact = { ...draft.facts[0], text: B('Rent was $320 in 2023 and $400 in 2024.', '租金在2023年為$320，2024年為$400。') };
+      const out = await editDrq(ask({ words }), deps([reply({ facts: [fact] })]), { corpus: null }, signal());
+      return out.ok ? out.notes.filter((n) => n.code === 'origin') : [];
+    };
+    expect(await run('Change the rent')).not.toEqual([]);
+    expect(await run('Make the 2024 rent $400')).toEqual([]);
+  });
+
+  it('it is still checked against the DRQs it was written like', async () => {
+    const example = exampleDrq();
+    const copied = drqText(example.question, 'en').split('\n').sort((a, b) => b.length - a.length)[0];
+    const part = { ...goodDraft().parts[2], text: B(copied, '解釋租金上升的影響。') };
+    const out = await editDrq(ask({ examples: [example] }), deps([reply({ parts: [{ at: 'c', part }] })]), { corpus: null }, signal());
+    expect(out.ok && out.notes.map((n) => n.code)).toContain('copied');
+  });
+});
+
+describe('what the checks found, in both languages (k-1037)', () => {
+  it('every note and failure has its 中文, with the same figures and no English left in it', () => {
+    const broken = goodDraft();
+    broken.parts[0].sources = ['H'];
+    broken.parts[1].keyPoint = 'nope';
+    broken.essay.criteria.length = 1;
+    broken.facts[0].origin = 'illustrative';
+    broken.sources[1].chart!.series[0].values = [6.5, 2.4];
+    const { notes } = checkDrq(broken, ctx({ marks: 40 }));
+    expect(new Set(notes.map((n) => n.code)).size).toBeGreaterThan(4);
+    for (const n of notes) {
+      expect(n.zh, n.detail).toMatch(/[一-鿿]/);
+      expect(n.zh, n.detail).not.toMatch(/\b(?:Source|Sources|Strategy|marks|refers|the|is|to)\b/);
+    }
   });
 });

@@ -178,7 +178,7 @@ const readBack = <T>(x: unknown, parse: (raw: string) => T | null | undefined): 
 };
 const drqPlanOf = (x: unknown): DrqPlan | undefined => readBack(x, parsePlanReply);
 const drqDraftOf = (x: unknown): DrqDraft | undefined => readBack(x, parseDrqReply);
-const isDrqNote = (n: unknown): n is DrqNote => isObj(n) && isStr(n.code) && isStr(n.detail) && (n.severity === 'warn' || n.severity === 'check');
+const isDrqNote = (n: unknown): n is DrqNote => isObj(n) && isStr(n.code) && isStr(n.detail) && (n.zh === undefined || isStr(n.zh)) && (n.severity === 'warn' || n.severity === 'check');
 
 /** A saved DRQ (k-1029): its plan whole, and each version that is; undefined when there is no plan to show. */
 function drqOf(x: unknown): DrqChatDraft | undefined {

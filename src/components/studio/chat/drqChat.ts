@@ -3,8 +3,8 @@ import type { AiErrorInfo } from '@/ai/types';
 import { drqQuestion, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan } from '@/drqDraft';
 import { questionMarks } from '@/model/marks';
 import { sidesOf } from '@/questionStudio/session';
-import { changedPlaces, changeRequest, planKeyPoints, planOfDraft, planTotal } from '../drq/drqEdit';
-import { drqShown, drqsOf, withDrqs, type AiTurn, type Chat, type DrqChatDraft, type LongRef, type Turn } from './chatTypes';
+import { changeSaid, planKeyPoints, setsMarks, planOfDraft, planTotal } from '../drq/drqEdit';
+import { drqShown, drqsOf, withDrqs, type AiTurn, type Chat, type DrqChatDraft, type DrqVersion, type LongRef, type Turn } from './chatTypes';
 import type { DrqEngine } from './drqEngine';
 import { nextDraftNo, type SentRefs, type WriterContext } from './longChat';
 
@@ -12,8 +12,8 @@ import { nextDraftNo, type SentRefs, type WriterContext } from './longChat';
  * Whole data-response questions in the ✦ Write chat (k-1029, plan k-0830 § 2 Phase 2c). Two paid
  * steps with the teacher between them: the first reply is a plan (Sources, parts, key points,
  * marks) that costs little and that they may edit; Write makes the whole DRQ of it. Try again
- * sends the last one so the next differs; a change in words sends the DRQ as it is with the
- * words. Every write is a new version of the one card. Nothing reaches the paper before Accept.
+ * sends the last one so the next differs; a change in words writes only the pieces it touches
+ * (k-1037), and the reply says which. Every write is a new version of the one card. Nothing reaches the paper before Accept.
  */
 
 /** What a DRQ is started from: a message, or a news brief (`panel/drqStart.ts`). */
@@ -59,6 +59,14 @@ export function refOfDrq(d: DrqChatDraft, label: string): LongRef | undefined {
   return { who: 'you', example: { id: `draft:${d.id}`, label, question, marks: questionMarks(question), from: 'mine' } };
 }
 
+/** The words of each change asked of this DRQ before the reply `turnId`. */
+function changesSaid(turns: readonly Turn[], d: DrqChatDraft, turnId: string): string[] {
+  return turns.flatMap((t, i) => {
+    const reply = turns[i + 1];
+    return t.role === 'user' && t.draftNo === d.no && reply?.role === 'ai' && reply.drqId === d.id && reply.id !== turnId ? [t.text] : [];
+  });
+}
+
 export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActions {
   /** The teacher's own DRQs each was asked to be like, and every whole DRQ its writer saw (this session only). */
   const ownOf = new Map<string, DrqExample[]>();
@@ -83,9 +91,9 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
   };
 
   /** A reply that could not be used, said on its turn; the DRQ stays as it was. */
-  function failed(chatId: string, turnId: string, out: { error: AiErrorInfo } | { fails: string[] }, deps: DrqDeps): void {
+  function failed(chatId: string, turnId: string, out: { error: AiErrorInfo } | { fails: string[]; failsZh: string[] }, deps: DrqDeps): void {
     if ('error' in out) return out.error.kind === 'cancelled' ? stopped(chatId, turnId) : ctx.failTurn(chatId, turnId, out.error);
-    ctx.addNote(chatId, turnId, { kind: 'longFailed', fails: out.fails });
+    ctx.addNote(chatId, turnId, { kind: 'longFailed', fails: out.fails, failsZh: out.failsZh });
     ctx.failTurn(chatId, turnId, aiErrorInfo('badOutput', deps.preset.id));
   }
 
@@ -114,26 +122,24 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     keep(out.plan);
   }
 
-  /** The second call. `how`: from the plan, another try, or a change in words. */
-  async function write(chatId: string, turnId: string, id: string, how: { again?: true; words?: string }, signal: AbortSignal) {
+  /** The second call. `how`: from the plan, or another try. */
+  async function write(chatId: string, turnId: string, id: string, how: { again?: true }, signal: AbortSignal) {
     const d = find(chatId, id);
     if (!d) return;
     const shown = drqShown(d);
     const deps = await resolve(chatId, turnId, signal);
     if (!deps) return;
-    // Another try is on the plan of the version it follows; a change too. Otherwise the plan as edited.
-    const on = (how.again || how.words) && shown ? shown.plan : d.plan;
+    // Another try is on the plan of the version it follows. Otherwise the plan as edited.
+    const on = how.again && shown ? shown.plan : d.plan;
     const keyPoints = planKeyPoints(on);
-    // A change is made to the DRQ itself: no models of shape, but still never a copy of those it was written like.
-    const change = how.words && shown ? { text: changeRequest(d.text, shown.draft, how.words) } : undefined;
-    const { all, bank } = change ? { all: [], bank: d.examples } : await examplesFor(chatId, turnId, ownOf.get(id) ?? [], keyPoints, signal);
+    const { all, bank } = await examplesFor(chatId, turnId, ownOf.get(id) ?? [], keyPoints, signal);
     if (signal.aborted) return stopped(chatId, turnId);
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true, drq: 'write' });
     const total = planTotal(on);
-    const asked = { text: change ? `${d.text}\n${how.words}` : d.text, ...(d.marks ? { marks: d.marks } : {}), examples: change ? (seenBy.get(id) ?? []) : all };
+    const asked = { text: d.text, ...(d.marks ? { marks: d.marks } : {}), examples: all };
     const { out, grounded } = await ctx.engine.write(
       // The total of the plan the teacher left, so an edited plan is not told two totals; the checks still read the one asked for.
-      { ...requestOf(d), text: change?.text ?? asks(d.text), ...(change ? {} : { marks: total }), examples: all, plan: on, ...(how.again && shown ? { previous: shown.draft } : {}) },
+      { ...requestOf(d), text: asks(d.text), marks: total, examples: all, plan: on, ...(how.again && shown ? { previous: shown.draft } : {}) },
       deps,
       signal,
       { keyPoints, check: asked },
@@ -143,19 +149,53 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true, drq: 'write' });
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
-    if (!change) seenBy.set(id, all);
-    const next = planOfDraft(out.draft, on);
+    seenBy.set(id, all);
+    const own = (ownOf.get(id) ?? []).map((e) => e.label);
+    const version = keepVersion(chatId, id, { draft: out.draft, notes: out.notes, plan: planOfDraft(out.draft, on) }, { examples: bank, own });
+    ctx.addNote(chatId, turnId, version === 1 ? { kind: 'longReady', draftNo: d.no, notes: out.notes.length, drq: true } : { kind: 'changed', draftNo: d.no, version });
+  }
+
+  /** The DRQ on the card changed as `words` say: the pieces they touch and no others (`drqDraft/edit.ts`). */
+  async function change(chatId: string, turnId: string, id: string, words: string, signal: AbortSignal) {
+    const d = find(chatId, id);
+    const shown = d && drqShown(d);
+    if (!d || !shown) return;
+    const deps = await resolve(chatId, turnId, signal);
+    if (!deps) return;
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true, drq: 'change' });
+    // What earlier changes asked for is the teacher's own too: a figure they gave there is theirs.
+    const told = [d.text, ...changesSaid(ctx.chat(chatId)?.turns ?? [], d, turnId)];
+    const marks = [...told.slice(1), words].some(setsMarks) ? undefined : d.marks;
+    // No models of shape are sent, but it must still never copy those it was written like.
+    const { out, grounded } = await ctx.engine.edit(
+      { text: told.join('\n'), words, draft: shown.draft, sides: d.sides, ...(marks ? { marks } : {}), ...(d.brief ? { brief: d.brief } : {}), ...(d.articles ? { articles: d.articles } : {}), examples: seenBy.get(id) ?? [] },
+      deps,
+      signal,
+      { keyPoints: planKeyPoints(shown.plan) },
+    );
+    if (signal.aborted) return stopped(chatId, turnId);
+    if (!out.ok) return failed(chatId, turnId, out, deps);
+    ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true, drq: 'change' });
+    ctx.noteGrounded(chatId, turnId, grounded);
+    ctx.settle(chatId, turnId);
+    const said = changeSaid(words, shown.draft, out.draft);
+    // Nothing came out different: no version that reads the same as the last.
+    if (!said.places.length && !said.also) return ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: d.no, version: d.at + 1, places: [] });
+    const version = keepVersion(chatId, id, { draft: out.draft, notes: out.notes, plan: planOfDraft(out.draft, shown.plan, shown.draft) }, { examples: d.examples, own: d.own ?? [] });
+    ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: d.no, version, ...said });
+  }
+
+  /** A new version on the card, shown; its number. */
+  function keepVersion(chatId: string, id: string, made: DrqVersion, like: { examples: string[]; own: string[] }): number {
     let version = 1;
     editDrq(chatId, id, (now) => {
-      const versions = [...now.versions, { draft: out.draft, notes: out.notes, plan: next }];
+      const versions = [...now.versions, made];
       version = versions.length;
       const { own: _own, ...rest } = now;
       void _own;
-      const own = change ? now.own : (ownOf.get(id) ?? []).map((e) => e.label);
-      return { ...rest, plan: next, versions, at: version - 1, examples: bank, ...(own?.length ? { own } : {}), state: 'open' };
+      return { ...rest, plan: made.plan, versions, at: version - 1, examples: like.examples, ...(like.own.length ? { own: like.own } : {}), state: 'open' };
     });
-    if (version === 1) return ctx.addNote(chatId, turnId, { kind: 'longReady', draftNo: d.no, notes: out.notes.length, drq: true });
-    ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: d.no, version, ...(change && shown ? { places: changedPlaces(shown.draft, out.draft) } : {}) });
+    return version;
   }
 
   /** One reply about a DRQ that is there: its turn, the run, and Try again on a failure. */
@@ -226,7 +266,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
 
     tryAgainDrq: (id) => reply(id, written, () => actions.tryAgainDrq(id), (chat, _d, turnId, signal) => write(chat.id, turnId, id, { again: true }, signal)),
 
-    changeDrq: (id, text) => reply(id, written, () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => write(chat.id, turnId, id, { words: text.trim() }, signal), text.trim()),
+    changeDrq: (id, text) => reply(id, written, () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => change(chat.id, turnId, id, text.trim(), signal), text.trim()),
 
     showDrqVersion(id, at) {
       editDrq(ctx.active().id, id, (d) => (d.state === 'added' || !d.versions[at] || d.at === at ? d : { ...d, at, plan: d.versions[at].plan }));

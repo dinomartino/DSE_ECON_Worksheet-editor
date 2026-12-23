@@ -2,8 +2,8 @@ import { defineMessages } from '@/i18n/catalogue';
 
 /**
  * Whole data-response questions in the ✦ Write chat (k-1029): the plan card, the DRQ card, the
- * reply's steps and what the engine (`src/drqDraft/`) notes by code; its own plain-English detail
- * follows each title. Terms as `docs/design/ui-language.md`: 資料回應題, 資料A, 分題, 評卷參考.
+ * reply's steps and what the engine (`src/drqDraft/`) notes by code; its own detail, in the same
+ * language (`src/drqDraft/messages.ts`), follows each title. Terms as `docs/design/ui-language.md`: 資料回應題, 資料A, 分題, 評卷參考.
  */
 export const DRQ_CHAT_MESSAGES = defineMessages({
   // The reply.
@@ -24,8 +24,16 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   },
   failedHead: { en: 'The AI\'s reply could not be made into a DRQ:', zh: 'AI 的回覆未能變成資料回應題：' },
   failedHelp: { en: 'Try again, or change the plan.', zh: '請再試一次，或修改計劃。' },
-  changedNone: { en: 'Nothing in it is different.', zh: '內容沒有任何改變。' },
+  changedNone: { en: 'Nothing came out different, so there is no new version. Say what to change in other words, or try again.', zh: '內容沒有任何改變，因此沒有新版本。請換個說法說明要改甚麼，或再試一次。' },
   changedAt: { en: (places: string) => `Changed: ${places}. The rest is word for word as it was.`, zh: (places: string) => `已修改：${places}。其餘逐字不變。` },
+  changedAlso: {
+    en: (places: string, also: string) => (places ? `Changed: ${places}. Also changed to fit: ${also}. The rest is word for word as it was.` : `What you named reads as before. Changed instead: ${also}. The rest is word for word as it was.`),
+    zh: (places: string, also: string) => (places ? `已修改：${places}。為配合改動，亦修改了：${also}。其餘逐字不變。` : `你提到的部分沒有改變。改動了的是：${also}。其餘逐字不變。`),
+  },
+  failSep: { en: '; ', zh: '；' },
+  failEnd: { en: '. ', zh: '。' },
+  stepChangeRun: { en: 'Changing what you asked… The rest stays as it is.', zh: '正在按你的要求修改…其餘保持不變。' },
+  stepChangeDone: { en: 'Made the change', zh: '已作修改' },
   placeFacts: { en: 'the facts', zh: '數據事實' },
   placeIntro: { en: 'the opening line', zh: '引言' },
   listSep: { en: ', ', zh: '、' },
