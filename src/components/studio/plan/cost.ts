@@ -5,7 +5,8 @@ import type { LanguageMode } from '@/model/types';
 import { questionText } from '@/rewrite/prompt';
 import { quickVerbJob } from '../panel/quickVerbs';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
-import type { Chat } from '../chat/chatTypes';
+import { drqsOf, type Chat } from '../chat/chatTypes';
+import { drqChangeJob, drqPlanJob } from '../drq/cost';
 import { activePaperChat } from '../panel/paperChat';
 import { answerJob } from './answer';
 import type { Plan, Target } from './types';
@@ -22,7 +23,7 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   const one = (t: Target): CreditJob | null => {
     if (t.kind === 'draft') return studioJob({ questions: 1, sides });
     // An LQ draft's change (k-0906): one write with the draft in; no pick, no real LQ.
-    if (t.kind === 'longDraft') return lqChangeJob(sides);
+    if (t.kind === 'longDraft') return drqsOf(activePaperChat()).some((d) => d.id === t.draftId) ? drqChangeJob(sides) : lqChangeJob(sides);
     const q = chatQuestionNow(t.questionId);
     if (!q) return null;
     return q.rewrite ? rewriteJob([{ mc: q.mc, text: questionText(q.rewrite) }]) : questionDraftJob(q.mc, q.paperSides.length, '');
@@ -34,6 +35,8 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   const ids = (targets: readonly Target[]) => targets.filter((t) => t.kind === 'question').map((t) => (t as Extract<Target, { kind: 'question' }>).questionId);
   switch (plan.kind) {
     case 'new': {
+      // A DRQ's Go makes only its plan (k-1029); the plan card says what the writing costs.
+      if (plan.drq) return drqPlanJob(sides);
       if (plan.qtype === 'mc') return studioJob({ questions: Math.max(1, plan.count), sides });
       // LQs are written one after another, at most `MAX_PLANNED_LQS`.
       const lqs = Math.min(MAX_PLANNED_LQS, Math.max(1, plan.count));

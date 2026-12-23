@@ -108,7 +108,7 @@ export function PickLine({
   );
 }
 
-function PickMenu({ current, others, language, onPick, onClose }: { current: string; others: string[]; language: LanguageMode; onPick: (code: string) => void; onClose: () => void }) {
+export function PickMenu({ current, others, language, onPick, onClose }: { current: string; others: string[]; language: LanguageMode; onPick: (code: string) => void; onClose: () => void }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const [query, setQuery] = useState('');
   const topic = topicOfCode(current) !== undefined;

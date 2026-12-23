@@ -15,11 +15,17 @@ import { PLAN_MESSAGES } from '../plan/plan.messages';
 import { topicOfCode } from '@/lqDraft/topic';
 import { LayoutLines } from './LayoutLines';
 import { LONG_CHAT_MESSAGES } from './long.messages';
-import type { AiTurn, Chat, Note, Step, WhichAsk } from './chatTypes';
+import { drqsOf, type AiTurn, type Chat, type Note, type Step, type WhichAsk } from './chatTypes';
+import { DRQ_CHAT_MESSAGES } from './drq.messages';
+import { placeWords } from '../panel/drqParts';
 import { keyPointName, PickLine } from './PickLine';
 
 type M = ReturnType<typeof useMessages<typeof STUDIO_CHAT_MESSAGES>>;
 type L = ReturnType<typeof useMessages<typeof LONG_CHAT_MESSAGES>>;
+type D = ReturnType<typeof useMessages<typeof DRQ_CHAT_MESSAGES>>;
+
+/** A reply about a DRQ (k-1029). */
+const isDrqTurn = (turn: AiTurn) => turn.drqId !== undefined || turn.steps.some((s) => (s.kind === 'refs' || s.kind === 'write') && s.drq);
 
 /** A reply about a long question (k-0827): its steps say so, or it wrote one. */
 const isLongTurn = (turn: AiTurn) => (turn.longIds?.length ?? 0) > 0 || turn.steps.some((s) => (s.kind === 'refs' || s.kind === 'write') && s.long);
@@ -37,6 +43,7 @@ export function ChatTurns({
   onWhich,
   noteSlot,
   longCard,
+  drqCard,
   between,
   threadCard,
   planCard,
@@ -56,6 +63,8 @@ export function ChatTurns({
   noteSlot?: (turnId: string) => ReactNode;
   /** An LQ draft's card (k-0827), drawn under the newest reply about it; absent = none. */
   longCard?: (draftId: string) => ReactNode;
+  /** A DRQ's card (k-1029), its plan or the DRQ, drawn under the newest reply about it; absent = none. */
+  drqCard?: (id: string) => ReactNode;
   /** What else the timeline holds after `at` of these turns (k-0827 step 3: a question's Draft / Modify), called for 0…turns.length. */
   between?: (at: number) => ReactNode;
   /**
@@ -76,6 +85,9 @@ export function ChatTurns({
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
   const l = useMessages(LONG_CHAT_MESSAGES);
+  const d = useMessages(DRQ_CHAT_MESSAGES);
+  const drqAt = new Map(chat.turns.flatMap((t): [string, string][] => (t.role === 'ai' && t.drqId ? [[t.drqId, t.id]] : [])));
+  const drqs = drqCard ? new Set(drqsOf(chat).map((x) => x.id)) : undefined;
   // Each LQ card shows once, under the newest reply that wrote or changed it.
   const cardAt = new Map<string, string>();
   for (const turn of chat.turns) if (turn.role === 'ai') for (const id of turn.longIds ?? []) cardAt.set(id, turn.id);
@@ -91,7 +103,7 @@ export function ChatTurns({
             <div className="max-w-[88%] self-end rounded-2xl rounded-br-md border border-line bg-surface-sunken px-3 py-2 text-[13px] leading-relaxed text-ink" data-chat-user>
               {turn.refs.length > 0 && <TurnRefs labels={turn.refs} chat={chat} language={language} />}
               {turn.draftNo !== undefined && !turn.text && (turn.how === 'harder' ? m.userHarder(turn.draftNo) : turn.how === 'easier' ? m.userEasier(turn.draftNo) : turn.how === 'another' ? m.userAnother(turn.draftNo) : m.aboutDraft(turn.draftNo))}
-              {turn.text || (turn.draftNo === undefined ? (likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
+              {turn.text || (turn.draftNo === undefined ? (likeDrq(chat, i) ? d.likeThis : likeLong(chat, i, runningTurn) ? l.likeThis : m.likeThis(chat.settings.count)) : '')}
             </div>
           ) : turn.thread ? (
             threadCard?.(turn) ?? null
@@ -104,6 +116,7 @@ export function ChatTurns({
                 chat={chat}
                 m={m}
                 l={l}
+                d={d}
                 running={turn.id === runningTurn}
                 latest={turn.id === lastTurn}
                 language={language}
@@ -117,6 +130,7 @@ export function ChatTurns({
                 draftNumber={draftNumber}
               />
               {longCard && turn.id !== runningTurn ? (turn.longIds ?? []).filter((id) => cardAt.get(id) === turn.id).map((id) => <Fragment key={id}>{longCard(id)}</Fragment>) : null}
+              {drqCard && turn.drqId && drqs?.has(turn.drqId) && drqAt.get(turn.drqId) === turn.id ? drqCard(turn.drqId) : null}
               {noteSlot && turn.id !== runningTurn ? noteSlot(turn.id) : null}
             </Fragment>
           )}
@@ -140,11 +154,22 @@ function likeLong(chat: Chat, at: number, runningTurn: string | undefined): bool
   return isLongTurn(next) || (next.id === runningTurn && chat.settings.kind === 'lq');
 }
 
-function stepWords(step: Step, m: M, l: L): string {
+/** An empty request that planned a DRQ like the reference. */
+function likeDrq(chat: Chat, at: number): boolean {
+  const next = chat.turns[at + 1];
+  return next?.role === 'ai' && isDrqTurn(next);
+}
+
+function stepWords(step: Step, m: M, l: L, d: D): string {
   switch (step.kind) {
     case 'read':
       return m.stepRead(step.labels.join(', '));
     case 'refs':
+      if (step.drq) {
+        if (step.state === 'run') return d.stepFindRun;
+        const found = d.stepFindDone(step.labels.length, step.labels.join(', '));
+        return step.own?.length ? `${found} · ${d.stepFindOwn(step.own.join(', '))}` : found;
+      }
       if (step.long) {
         if (step.state === 'run') return l.stepFindRun;
         const found = l.stepFindDone(step.labels.length, step.labels.join(', '));
@@ -152,6 +177,7 @@ function stepWords(step: Step, m: M, l: L): string {
       }
       return step.state === 'run' ? m.stepRefsRun : m.stepRefsDone(step.labels.length, step.labels.join(', '));
     case 'write':
+      if (step.drq) return step.drq === 'plan' ? (step.state === 'run' ? d.stepPlanRun : d.stepPlanDone) : step.state === 'run' ? d.stepWriteRun : d.stepWriteDone;
       if (step.long) return step.state === 'run' ? l.stepWriteRun : l.stepWriteDone;
       return step.state === 'run' ? m.stepWriteRun(step.count) : m.stepWriteDone(step.count);
     case 'check':
@@ -186,7 +212,7 @@ function readWords(step: Extract<Step, { kind: 'understand' }>, m: M): string {
   }
 }
 
-function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMessages): string {
+function noteWords(note: Note, m: M, l: L, d: D, drq: boolean, language: LanguageMode, fm: FindingMessages): string {
   switch (note.kind) {
     case 'written':
       return m.noteWritten(note.ok, note.look, note.failed);
@@ -211,8 +237,9 @@ function noteWords(note: Note, m: M, l: L, language: LanguageMode, fm: FindingMe
     case 'refShape':
       return fm.runReferenceShape(referenceWhat(note, fm));
     case 'longReady':
-      return l.ready(note.draftNo, note.notes);
+      return note.drq ? d.ready(note.draftNo, note.notes) : l.ready(note.draftNo, note.notes);
     case 'longFailed':
+      if (drq) return `${d.failedHead} ${note.fails.join('; ')}. ${d.failedHelp}`;
       return `${l.failedHead} ${note.fails.join('; ')}. ${l.failedHelp}`;
   }
 }
@@ -222,6 +249,7 @@ function AiReply({
   chat,
   m,
   l,
+  d,
   running,
   latest,
   language,
@@ -238,6 +266,7 @@ function AiReply({
   chat: Chat;
   m: M;
   l: L;
+  d: D;
   running: boolean;
   latest: boolean;
   language: LanguageMode;
@@ -270,7 +299,7 @@ function AiReply({
                 <PickLine picks={step.picks} by={step.by} language={language} editable={pickEditable} onChange={onChangePick} />
               ) : (
                 <span className="min-w-0">
-                  {step.kind === 'refs' && step.state === 'done' && step.labels.length > 0 && !step.long ? <ChosenRefs labels={step.labels} chat={chat} language={language} m={m} /> : stepWords(step, m, l)}
+                  {step.kind === 'refs' && step.state === 'done' && step.labels.length > 0 && !step.long ? <ChosenRefs labels={step.labels} chat={chat} language={language} m={m} /> : stepWords(step, m, l, d)}
                 </span>
               )}
             </li>
@@ -284,10 +313,17 @@ function AiReply({
       ) : null}
       {turn.notes.map((note, i) => (
         <p key={`${note.kind}:${i}`} className={`mt-1 text-ink ${note.kind === 'reply' ? 'whitespace-pre-line' : ''}`} data-note={note.kind}>
-          {noteWords(note, m, l, language, fm)}
+          {noteWords(note, m, l, d, isDrqTurn(turn), language, fm)}
+          {note.kind === 'changed' && note.places && <span className="block text-[12px] text-ink-muted" data-drq-places={note.places.length}>{note.places.length ? d.changedAt(placeWords(note.places, d)) : d.changedNone}</span>}
           {note.kind === 'changed' && note.layout && <LayoutLines layout={note.layout} words={{ before: m.layoutBefore, after: m.layoutAfter, item: m.layoutItem, whole: m.layoutWhole }} />}
         </p>
       ))}
+      {/* Its plan has just come: the reply says what to do with the card under it. */}
+      {turn.drq && turn.drq.versions.length === 0 && turn.drq.state === 'open' && (
+        <p className="mt-1 text-ink" data-drq-plan-ready>
+          {d.planReady}
+        </p>
+      )}
       {turn.ask?.kind === 'which' && <WhichAskView ask={turn.ask} m={m} onWhich={onWhich} />}
       {turn.ask?.kind === 'rewrite' && (
         <div className="mt-1.5" data-chat-ask>

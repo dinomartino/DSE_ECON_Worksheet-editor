@@ -44,6 +44,7 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
   switch (plan.kind) {
     case 'new': {
       const like = plan.like ? targetWords(plan.like, m) : undefined;
+      if (plan.drq) return like ? m.newDrqLike(like) : m.newDrq;
       if (plan.qtype === 'lq') return like ? m.newLqLike(plan.count, like) : m.newLq(plan.count);
       // The level the words asked for (k-0908). An LQ has no level setting: its words carry it.
       const level = plan.level === 'easier' ? m.levelEasier : plan.level === 'harder' ? m.levelHarder : undefined;
@@ -77,6 +78,7 @@ export function planWords(plan: Plan, m: M, empty: (t: Target) => boolean = () =
 
 /** Why Go is greyed for a plan this build can't run (the card and the line under the box say the same). */
 export function notYetWords(plan: Plan, m: M): string {
+  if (plan.kind === 'new' && plan.drq) return m.notYetDrq;
   // The paper's questions: why their tool won't run, in its own words (k-0907: several run as one).
   if (plan.kind === 'explanation' && plan.targets.length && plan.targets.every((t) => t.kind === 'question')) {
     return quickVerbWhyNot('write.explanation', plan.targets.map((t) => (t as Extract<Target, { kind: 'question' }>).questionId)) ?? m.notYet;
