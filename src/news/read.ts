@@ -1,5 +1,6 @@
 import { textTokens, type CreditJob } from '@/ai/credits';
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
+import { thinkingRoom } from '@/ai/providers';
 import type { AiClient, AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Side } from '@/model/textSlots';
 import { syllabusList } from '@/questionStudio/pick';
@@ -62,7 +63,7 @@ const notRequired = () =>
     }),
   }));
 
-export function buildNewsRequest(sources: readonly NewsSource[], sides: readonly Side[], preset: Pick<ProviderPreset, 'family' | 'outputCap'>, signal: AbortSignal): CompletionRequest {
+export function buildNewsRequest(sources: readonly NewsSource[], sides: readonly Side[], preset: Pick<ProviderPreset, 'family' | 'thinkingOff' | 'outputCap'>, signal: AbortSignal): CompletionRequest {
   const payload = {
     task: 'news-what-happened',
     write: sides,
@@ -75,8 +76,8 @@ export function buildNewsRequest(sources: readonly NewsSource[], sides: readonly
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: NEWS_SCHEMA,
     shapeHint: NEWS_SHAPE_HINT,
-    // Gemini counts its thinking in the same limit.
-    maxOutputTokens: Math.min(preset.outputCap, 1500 + 2000 * sides.length + (preset.family === 'gemini' ? 4096 : 0)),
+    // A model that thinks counts it in the same limit.
+    maxOutputTokens: Math.min(preset.outputCap, 1500 + 2000 * sides.length + thinkingRoom(preset, 4096)),
     feature: 'studio.pick',
     signal,
   };
