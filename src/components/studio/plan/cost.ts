@@ -6,7 +6,7 @@ import { questionText } from '@/rewrite/prompt';
 import { quickVerbJob } from '../panel/quickVerbs';
 import { MAX_PLANNED_LQS } from '../chat/chatStore';
 import { drqsOf, type Chat } from '../chat/chatTypes';
-import { drqChangeJob, drqPlanJob } from '../drq/cost';
+import { drqEditJob, drqPlanJob } from '@/drqDraft';
 import { activePaperChat } from '../panel/paperChat';
 import { answerJob } from './answer';
 import type { Plan, Target } from './types';
@@ -23,7 +23,7 @@ export function planJob(plan: Plan, opts: { language: LanguageMode; text?: strin
   const one = (t: Target): CreditJob | null => {
     if (t.kind === 'draft') return studioJob({ questions: 1, sides });
     // An LQ draft's change (k-0906): one write with the draft in; no pick, no real LQ.
-    if (t.kind === 'longDraft') return drqsOf(activePaperChat()).some((d) => d.id === t.draftId) ? drqChangeJob(sides) : lqChangeJob(sides);
+    if (t.kind === 'longDraft') return drqsOf(activePaperChat()).some((d) => d.id === t.draftId) ? drqEditJob(sides) : lqChangeJob(sides);
     const q = chatQuestionNow(t.questionId);
     if (!q) return null;
     return q.rewrite ? rewriteJob([{ mc: q.mc, text: questionText(q.rewrite) }]) : questionDraftJob(q.mc, q.paperSides.length, '');

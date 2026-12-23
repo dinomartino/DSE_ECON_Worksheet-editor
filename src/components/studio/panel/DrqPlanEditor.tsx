@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { useMessages } from '@/i18n/language';
+import { useMessages, useUiLanguage } from '@/i18n/language';
 import type { LanguageMode } from '@/model/types';
 import type { Side } from '@/model/textSlots';
 import { checkPlan, type DrqPlan } from '@/drqDraft';
@@ -86,6 +86,7 @@ function Row({ open, onToggle, title, head, body, name, children }: { open: bool
  */
 export function DrqPlanEditor({ plan, sides, language, marks, news, disabled, onChange }: { plan: DrqPlan; sides: readonly Side[]; language: LanguageMode; marks?: number; news: boolean; disabled: boolean; onChange: (plan: DrqPlan) => void }) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
+  const zh = useUiLanguage() !== 'en';
   const [open, setOpen] = useState<string>();
   const [picking, setPicking] = useState(false);
   const toggle = (name: string) => {
@@ -317,7 +318,7 @@ export function DrqPlanEditor({ plan, sides, language, marks, news, disabled, on
       </div>
       {checked.fails.length > 0 && (
         <p className="border-t border-line bg-danger-soft px-3 py-2 text-[12px] text-danger-ink" data-drq-fails>
-          {m.cannotWrite} {checked.fails.join('; ')}
+          {m.cannotWrite} {zh ? checked.failsZh.join('；') : checked.fails.join('; ')}
         </p>
       )}
       {checked.notes.length > 0 && (

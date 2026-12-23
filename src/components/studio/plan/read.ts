@@ -5,7 +5,7 @@ import { READ_TIMEOUT_MS } from '../chat/engine';
 import type { ListedItem } from './paperList';
 import { buildPlanRead, routePlanRead } from './readJev';
 import { buildIntentRequest, readIntent } from './readMain';
-import { countOf, levelOf, marksOf, readRules, saysDrq, type Item, type NumContext, type NumPlan, type Reading } from './rules';
+import { countOf, drqMarksOf, levelOf, marksOf, readRules, saysDrq, saysMc, type Item, type NumContext, type NumPlan, type Reading } from './rules';
 import type { PaperItem, Plan, ReadContext, Reader, ReadResult, RulesRead, Target } from './types';
 
 /**
@@ -139,15 +139,23 @@ function withWords(r: Reading, local: Reading, text: string): Reading {
   const guess = local.plan?.kind === 'new' ? local.plan : undefined;
   // "For my weaker students" (k-0908): the level is the words', whoever read the plan.
   const level = levelOf(text);
-  // Neither AI read can name a DRQ (k-1029): the words do.
+  // Its name in the words settles a DRQ (k-1029); without it, the AI read says (k-1037), unless the words say MC.
   const drq = DRQ_CHAT && saysDrq(text);
   const fill = (p: NumPlan): NumPlan => {
     if (p.kind !== 'new') return p;
     if (drq) return { ...p, qkind: 'lq', drq: true, ...(guess?.count ? { count: guess.count } : {}), ...(guess?.marks ? { marks: guess.marks } : {}), ...(level ? { level } : {}) };
+    if (p.drq && !saysMc(text)) {
+      const { marks: _marks, ...rest } = p;
+      void _marks;
+      const marks = drqMarksOf(text);
+      return { ...rest, ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
+    }
+    const { drq: _drq, ...asked } = p;
+    void _drq;
     const count = p.count ?? countOf(text);
-    const qkind = p.qkind ?? guess?.qkind;
+    const qkind = p.drq ? 'mc' : (p.qkind ?? guess?.qkind);
     const marks = p.marks ?? marksOf(text);
-    return { ...p, ...(count !== undefined ? { count } : {}), ...(qkind ? { qkind } : {}), ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
+    return { ...asked, ...(count !== undefined ? { count } : {}), ...(qkind ? { qkind } : {}), ...(marks ? { marks } : {}), ...(level ? { level } : {}) };
   };
   return { ...r, ...(r.plan ? { plan: fill(r.plan) } : {}), others: r.others.map(fill) };
 }

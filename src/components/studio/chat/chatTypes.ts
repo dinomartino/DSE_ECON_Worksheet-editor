@@ -144,7 +144,7 @@ export type Step =
   /** `long`: real long questions found for an LQ (k-0827); absent = MC, as before. */
   | { kind: 'refs'; state: StepState; labels: string[]; long?: true; /** An LQ find's own-paper questions, apart from the real `labels`. */ own?: string[]; /** Whole DRQs (k-1029; always with `long`, which is what an older build shows). */ drq?: true }
   /** `long`: an LQ and its marking scheme (k-0827). */
-  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true; /** A DRQ's plan, or the DRQ (k-1029; always with `long`). */ drq?: 'plan' | 'write' }
+  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true; /** A DRQ's plan, or the DRQ (k-1029; always with `long`). */ drq?: 'plan' | 'write' | 'change' }
   | { kind: 'check'; state: StepState }
   | { kind: 'diagram'; state: StepState }
   | { kind: 'change'; state: StepState; draftNo: number; how: ChangeHow }
@@ -161,7 +161,7 @@ export type Note =
    * `layout` (k-0970): an LQ draft whose layout changed, before and after, leaf by leaf ('' = the
    * whole task under the stem). Absent = the layout is as it was (and on every older note).
    */
-  | { kind: 'changed'; draftNo: number; version: number; layout?: { before: OutlineItem[]; after: OutlineItem[] }; /** A DRQ changed in words (k-1029): every place not word for word as it was. */ places?: DrqPlace[] }
+  | { kind: 'changed'; draftNo: number; version: number; layout?: { before: OutlineItem[]; after: OutlineItem[] }; /** A DRQ changed in words (k-1029): every place not word for word as it was. */ places?: DrqPlace[]; /** Of those, what the teacher's words did not name (k-1037): then `places` is what they did. */ also?: DrqPlace[] }
   /** A change to a draft's diagram that could not be drawn (k-0600): the figure is as it was. */
   | { kind: 'figureKept'; draftNo: number }
   | { kind: 'another'; draftNo: number }
@@ -178,7 +178,7 @@ export type Note =
   /** An LQ is ready (k-0827): its draft number and how many notes to read first. */
   | { kind: 'longReady'; draftNo: number; notes: number; drq?: true }
   /** The AI's LQ could not be made into a question (k-0827): what was missing, in English. */
-  | { kind: 'longFailed'; fails: string[] };
+  | { kind: 'longFailed'; fails: string[]; /** The same in 中文, line for line (a DRQ's, k-1037). */ failsZh?: string[] };
 
 export interface UserTurn {
   id: string;
