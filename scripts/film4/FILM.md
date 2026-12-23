@@ -41,7 +41,7 @@ Everything here that opens Chrome or encodes is heavy: run it through `nice -n 1
 ```bash
 # 1  the app: a release-flag build of the version the film shows, in out/
 # 2  stills: one phase at a time, each starts where the one before it ended. Replay = recorded real answers, no credits
-node scripts/film4/capture/states.mjs --phase=open      # then write, change, long, key, export
+node scripts/film4/capture/states.mjs --phase=open      # then write, change, long, key, check, export
 node scripts/film4/capture/register.mjs
 # 3  sound
 node scripts/film4/audio/sfx.mjs && node scripts/film4/audio/mix.mjs && node scripts/film4/audio/verify.mjs

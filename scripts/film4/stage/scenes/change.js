@@ -55,7 +55,7 @@ const scene = {
     const mid = (c) => [A.x + (c.x + c.w / 2 - page.x) * A.k, A.y + (c.y + c.h / 2 - page.y) * A.k + LIFT[cut]];
     ctx.dots = P.flatMap((pr, i) => [[QD[i], cells[8 + i + 1], 0], [QS[i], cells[16 + i + 1], 1]].map(([q, c, row]) => ({ i, row, from: mid(c), to: [X(q), Y(pr)], el: svgEl('circle', { r: 7, fill: C.ink }, L) })));
     const tg = (t, o) => tag(ctx, t, { size: ctx.pick(42, 38), z: 7, ...o });
-    ctx.tags = { P: tg('P', { style: 'italic' }), Q: tg('Q', { style: 'italic' }), D: tg('D'), S: tg('S'), plus: tg('+20', { size: 40, color: C.markBlue }) };
+    ctx.tags = { P: tg('P', { style: 'italic' }), Q: tg('Q', { style: 'italic' }), D: tg('D'), S: tg('S'), plus: tg('+20', { size: 40, color: C.markBlue }), drawn: tg('Illustration', { size: 40, align: 'right', color: C.inkSubtle, zh: '示意圖' }) };
 
     // ---- the app's change card: longer than the frame, so it runs through a window, as it does in the app's own panel --------------------------------------
     const cs = whole('change'), view = pad(cs, -3), kc = ctx.pick(2.62, 2.4);
@@ -141,6 +141,7 @@ const scene = {
     const tg = ctx.tags, on = (at) => outBack(prog(p, at, at + 1)) * (1 - inCubic(prog(p, T.gather[0] - 0.5, T.gather[0] + 0.5)));
     tg.P.set({ x: G.x, y: G.y - 32, p: on(T.fly[0] + 1) });
     tg.Q.set({ x: G.x + G.w + 32, y: G.y + G.h, p: on(T.fly[0] + 1.6) });
+    tg.drawn.set({ x: ctx.pick(G.x + G.w + 40, 907), y: G.y - 32, p: on(T.lines[1] - 0.8) });
     tg.S.set({ x: X(103) + 28, y: Y(24.6) - 8, p: on(T.lines[1] - 0.4) });
     tg.D.set({ x: X(103 + add) + 28, y: Y(11.4) - 10, p: on(T.lines[1] - 0.2) });
     tg.plus.set({ x: xA + wide / 2, y: yA - 34, p: on(T.shift[1] - 0.9) });

@@ -116,8 +116,9 @@ export const CUES = {
   'finish.say-yours': null,
   'finish.press1': press, // Checked
   'finish.say-export': null,
-  'finish.press2': null, // Both, a beat before Export
-  'finish.press3': press, // Export
+  'finish.press2': press, // Checked, the other question
+  'finish.press3': null, // Both, a beat before Export
+  'finish.press4': press, // Export
   'finish.square': null, // inside the riser
 
   // done: THE SECOND LIFT, the gap closes, the mark, the name

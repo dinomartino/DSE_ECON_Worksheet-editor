@@ -58,7 +58,7 @@ const scene = {
     const B = ctx.B = ['one', 'two', 'three', 'four', 'five'].map((n) => ctx.beat(n));
     const T = ctx.T = ctx.pick(
       { pull: [0.2, 4], pop: 4.4, hop: 1.4, arrow: [15.4, 17.2], gone: [20.4, 22.2], sheet: [21.4, 26.2], chrome: 23.2, cross: [25, 27.1], tab: 36, unroll: [36, 38.9], end: [38.1, 39.5] },
-      { pull: [0, 2.2], pop: 0.05, hop: 0.8, arrow: [7.4, 9.1], gone: [11.4, 12.6], sheet: [13.6, 16], chrome: 99, cross: [11.6, 13.7], tab: 99, unroll: [99, 100], end: [99, 100] },
+      { pull: [0, 2.2], pop: 0.05, hop: 0.8, arrow: [7.4, 9.1], gone: [10.9, 11.9], sheet: [13.6, 16], chrome: 99, cross: [11.9, 13.8], tab: 99, unroll: [99, 100], end: [99, 100] },
     );
     ctx.dotted = [[B[3], B[3] + ctx.pick(2.4, 2)], [B[4], B[4] + ctx.pick(2.4, 2)]];
     const m = ctx.markBox ?? gapMark(cut), spot = { x: m.x + m.size / 2, y: m.y + m.size / 2 };

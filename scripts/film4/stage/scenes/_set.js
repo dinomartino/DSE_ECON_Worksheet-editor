@@ -22,8 +22,8 @@ export const SET = {
     ask: { x: 120, y: 716, k: 3.15 },
     /** The long question's own page, whole, beside the words (px per px of its picture, which the app shows at 96 %). */
     lq: { x: 826, y: -14, k: 1.32 },
-    /** The finished paper as one squared stack: act `finish` ends and act `done` begins with it there. */
-    pile: { x: 1080, y: 84, k: 0.84 },
+    /** The two exported files side by side, the paper and its answer key (`name`: the height of their names). */
+    pair: { one: { x: 806, y: 170, k: 0.68 }, two: { x: 1350, y: 170, k: 0.68 }, name: 958, under: [15, 18] },
   },
   reels: {
     sheet: { x: 130, y: 620, k: 1.12 },
@@ -36,7 +36,7 @@ export const SET = {
     words: { L: { x: 72, y: 290, w: 936 }, T: { x: 72, y: 290, w: 936 } },
     ask: { x: 71, y: 1164, k: 2.5 },
     lq: { x: 116, y: 596, k: 1.11 },
-    pile: { x: 235, y: 640, k: 0.8 },
+    pair: { one: { x: 104, y: 690, k: 0.566 }, two: { x: 602, y: 690, k: 0.566 }, name: 640, under: [15, 34] },
   },
 };
 
@@ -71,3 +71,13 @@ export const slipClip = (box, at, near) => ({
   l: Math.max(0, (box.l - at.x) / at.k, 60 * near), t: Math.max(0, (box.t - at.y) / at.k, 451 * near),
   r: Math.max(0, 794 - (box.r - at.x) / at.k, 60 * near), b: Math.max(0, 1123 - (box.b - at.y) / at.k, (1123 - 790) * near), radius: 0,
 });
+/** The page of one of the two files, and the names under (Reels: over) them. */
+export const fileNames = (ctx) => {
+  const q = SET[ctx.cut].pair, o = { size: ctx.pick(42, 38), z: 14, color: ctx.lib.C.inkMuted, y: q.name };
+  return [['Question paper', '試卷', q.one], ['Answer key', '評卷參考', q.two]].map(([en, zh, at]) => ctx.lib.tag(ctx, en, { ...o, zh, x: at.x + 381 * at.k }));
+};
+/** The answer key (the app's Marking scheme view), taken at the page's own size: its piece, and its k beside sheets shown at k. */
+export const keySheet = (ctx, z) => {
+  const s = whole('key');
+  return { piece: ctx.lib.piece(ctx, 'key', { view: { x: s.x + 1, y: s.y + 2, w: s.w - 2, h: s.h - 4 }, shadow: ctx.lib.SHADOW.paper, z, radius: 1 }), k: (k) => (k * 762) / (s.w - 2) };
+};
