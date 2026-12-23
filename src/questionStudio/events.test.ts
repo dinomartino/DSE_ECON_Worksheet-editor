@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { presetFor } from '@/ai/providers';
-import type { AiClient } from '@/ai/types';
+import { aiErrorInfo } from '@/ai/errors';
+import { AiError, type AiClient } from '@/ai/types';
 import { caseById, replyOf } from '@/diagramGen/fixtures';
 import { scriptedClient } from '@/translate/testKit';
 import { INVENTED, REQUEST, solver, writeReply } from './fixtures';
@@ -82,6 +83,14 @@ describe('streaming events', () => {
     const client: AiClient = { ...base, stream: async () => { throw new Error('socket closed'); } };
     const { outcome } = await run(client, {}, 1);
     expect(outcome.ok && outcome.drafts).toHaveLength(1);
+  });
+  it('a stream that timed out is never asked for again by the studio (k-1039)', async () => {
+    const base = scriptedClient([writeReply([A]), solver()]);
+    const late = aiErrorInfo('timeout', 'gemini');
+    const client: AiClient = { ...base, stream: async () => { throw new AiError(late); } };
+    const { outcome } = await run(client, {}, 1);
+    expect(outcome).toMatchObject({ ok: false, error: late });
+    expect(base.requests).toHaveLength(0);
   });
   it('without a listener nothing is streamed', async () => {
     const client = streaming([writeReply([A]), solver()]);

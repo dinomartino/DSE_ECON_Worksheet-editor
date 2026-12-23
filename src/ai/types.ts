@@ -97,7 +97,7 @@ export interface CompletionRequest {
    * wants to tell the model "a figure is attached" must ask `supportsImages(preset)` first.
    */
   images?: readonly ImagePart[];
-  /** Default 120 000. */
+  /** Give up after this long in all. Absent: 120 s; a streamed request 90 s of silence or 10 minutes (k-1039); the hosted relay 330 s. */
   timeoutMs?: number;
   /** Which feature asked; sent to the hosted relay for its usage record only (k-0519). */
   feature?: AiFeature;

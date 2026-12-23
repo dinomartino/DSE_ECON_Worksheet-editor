@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { aiErrorInfo } from '@/ai/errors';
 import { UiLanguageOverride } from '@/i18n/language';
 import { REQUEST, studioDraft } from '@/questionStudio/fixtures';
+import { STUDIO_CHAT_MESSAGES } from './chat.messages';
 import type { AiTurn, Chat, ChatDraft } from './chatTypes';
 import { ChatTurns } from './ChatTurns';
 import { Composer } from './Composer';
@@ -107,6 +109,30 @@ describe('"Which draft do you mean?" (k-0535)', () => {
     });
     expect(html).toContain('A question about draft 1.');
     expect(html).toContain('B is the key.');
+  });
+});
+
+describe('a reply the AI took too long over (k-1039)', () => {
+  const error = aiErrorInfo('timeout', 'anthropic');
+
+  it('says what happened and that nothing was asked again, with Try again', () => {
+    const en = turns(undefined, 'en', { error });
+    expect(en).toContain(`${error.message} The studio stopped waiting and did not ask again.`);
+    expect(en).toContain(STUDIO_CHAT_MESSAGES.retry.en);
+    const zh = turns(undefined, 'zh-HK', { error });
+    expect(zh).toContain(STUDIO_CHAT_MESSAGES.timedOutNone.zh);
+    expect(zh).toContain(STUDIO_CHAT_MESSAGES.retry.zh);
+  });
+
+  it('with drafts written before it: they are kept, and the check is not called done', () => {
+    const html = turns(undefined, 'en', { error, draftIds: ['id1'], steps: [{ kind: 'check', state: 'fail' }] });
+    expect(html).toContain(STUDIO_CHAT_MESSAGES.timedOutPart.en);
+    expect(html).toContain(STUDIO_CHAT_MESSAGES.stepCheckNot.en);
+    expect(html).not.toContain(STUDIO_CHAT_MESSAGES.stepCheckDone.en);
+  });
+
+  it('another error keeps its own words only', () => {
+    expect(turns(undefined, 'en', { error: aiErrorInfo('server', 'anthropic') })).not.toContain(STUDIO_CHAT_MESSAGES.timedOutNone.en);
   });
 });
 

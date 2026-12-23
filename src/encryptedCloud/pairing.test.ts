@@ -430,9 +430,10 @@ describe('adding a computer by approval (k-0864)', () => {
         return { ...w, b };
       }
 
-      /** Holds each approver's answer until both have read the request; `order` lets them through. */
+      /** Holds each approver's answer until both have read the request; `order` lets them through, the next only once Mentor has answered the one before (k-1034). */
       function gate(order: TestComputer[]) {
         const arrived = new Map<TestComputer, () => void>();
+        const finished = new Map(order.map((c) => [c, deferred<void>()]));
         const all = deferred<void>();
         for (const c of order) {
           const answer = c.api.pairAnswer.bind(c.api);
@@ -441,13 +442,17 @@ describe('adding a computer by approval (k-0864)', () => {
             arrived.set(c, go.resolve);
             if (arrived.size === order.length) all.resolve();
             await go.promise;
-            return answer(id, body);
+            try {
+              return await answer(id, body);
+            } finally {
+              finished.get(c)!.resolve();
+            }
           };
         }
         void all.promise.then(async () => {
           for (const c of order) {
             arrived.get(c)!();
-            await new Promise((r) => setTimeout(r, 5));
+            await finished.get(c)!.promise;
           }
         });
       }

@@ -195,6 +195,28 @@ describe('writeDrafts: the blind solve', () => {
     expect(out.notes).toEqual([{ id: 'run.keyNotChecked', params: { message: "Google Gemini is having trouble right now." } }]);
   });
 
+  it('after a timeout nothing more is asked: the drafts stand, and the outcome says what stopped it (k-1039)', async () => {
+    const late = aiErrorInfo('timeout', 'gemini');
+    // The key check timed out.
+    const solve = setup([write(A, B, C), new AiError(late)]);
+    const out = ok(await writeDrafts(REQUEST, solve.deps, hooks()));
+    expect(out.drafts).toHaveLength(3);
+    expect(out.timedOut).toEqual(late);
+    expect(checkOf(out.drafts[0], 'key').state).toBe('skipped');
+    expect(solve.client.requests).toHaveLength(2);
+    // The rewrite of a broken draft timed out: the key check is not asked for either.
+    const broken = { ...A, options: [A.options[0], A.options[0], A.options[2], A.options[3]] } as Invented;
+    const redo = setup([write(broken, B, C), new AiError(late), solver()]);
+    const kept = ok(await writeDrafts(REQUEST, redo.deps, hooks()));
+    expect(kept.drafts).toHaveLength(3);
+    expect(kept.timedOut).toEqual(late);
+    expect(kept.notes.map((n) => n.id)).toContain('run.keyNotChecked');
+    expect(redo.client.requests).toHaveLength(2);
+    // Any other failure goes on as before.
+    const server = setup([write(A, B, C), new AiError(aiErrorInfo('server', 'gemini'))]);
+    expect(ok(await writeDrafts(REQUEST, server.deps, hooks())).timedOut).toBeUndefined();
+  });
+
   it('a solve that is not JSON reads as a failed solve', async () => {
     const { deps } = setup([write(A, B, C), 'I think the answer is B']);
     const out = ok(await writeDrafts(REQUEST, deps, hooks()));

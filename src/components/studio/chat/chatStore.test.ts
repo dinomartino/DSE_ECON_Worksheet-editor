@@ -224,6 +224,17 @@ describe('the chat studio store (k-0516)', () => {
     expect(useChat.getState().chats[0].turns.filter((t) => t.role === 'user')).toHaveLength(1);
   });
 
+  it('a timeout after the drafts were written keeps them, with the error and Try again under them (k-1039)', async () => {
+    const late = aiErrorInfo('timeout', 'anthropic');
+    const { useChat, lastAi, calls } = setup({ write: async () => ({ ...okOutcome([studioDraft('ok1')]), timedOut: late }) });
+    useChat.getState().addReference(EXAMPLE, 'C.ped');
+    await useChat.getState().send('');
+    expect(calls.writes).toHaveLength(1);
+    expect(useChat.getState().chats[0].drafts).toHaveLength(1);
+    expect(lastAi().error).toEqual(late);
+    expect(lastAi().steps.find((s) => s.kind === 'check')?.state).toBe('fail');
+  });
+
   it('Stop keeps nothing from the request and says so', async () => {
     const { useChat, lastAi } = setup({
       write: (_request, hooks) =>

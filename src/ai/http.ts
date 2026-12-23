@@ -10,6 +10,10 @@ import { AiError, type HttpDeps, type ProviderId } from './types';
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 export const COMPLETION_TIMEOUT_MS = 120_000;
+/** A streamed request (k-1039): stopped after this long with nothing arriving (a provider's keep-alive counts as something)… */
+export const STREAM_SILENCE_MS = 90_000;
+/** …and after this long whatever arrives. */
+export const STREAM_TIMEOUT_MS = 600_000;
 /** Mentor stops a call at about 270 s and asks for ≥ 300 s (CONTRACT v1.3); the editor never abandons a job Mentor still finishes and charges (k-0521 F10). */
 export const RELAY_TIMEOUT_MS = 330_000;
 export const PROBE_TIMEOUT_MS = 30_000;
@@ -25,7 +29,10 @@ export interface HttpRequest {
   headers: Record<string, string>;
   body?: string;
   signal: AbortSignal;
+  /** The whole request: every try, the waits between them and the reading. */
   timeoutMs: number;
+  /** `sendStream` only: also stop after this long with no bytes arriving. */
+  silenceMs?: number;
 }
 /** Parsed JSON when the body is JSON, else the (capped) text. */
 export interface HttpResponse { status: number; headers: Headers; body: unknown }
@@ -96,155 +103,179 @@ const relayFinal = (body: unknown) =>
 const isServerError = (status: number, body: unknown) =>
   status >= 500 || (typeof body === 'object' && JSON.stringify(body ?? '').includes('overloaded_error'));
 
-/**
- * One request with the transport retries: a 429 once (only when the wait asked for is
- * ≤ 20 s), a 5xx or overload twice (1 s, 3 s, jittered), a network TypeError once. Every
- * retry sends the same headers, so a relay's `Idempotency-Key` repeats with it; a timeout or
- * the caller's cancel is never retried. Returns
- * the final response whatever its status; throws `AiError` only for a thrown failure. The
- * caller's signal and the timer are combined by hand (no `AbortSignal.any` in older WKWebView).
- */
-export async function send(deps: HttpDeps, req: HttpRequest): Promise<HttpResponse> {
-  const { provider } = req;
-  if (req.signal.aborted) throw new AiError(mapThrown(provider, null, 'user'));
+/** The caller's cancel and the request's two limits on one controller, combined by hand (no `AbortSignal.any` in older WKWebView). */
+function limits(req: HttpRequest) {
   const controller = new AbortController();
   let reason: 'user' | 'timeout' | null = null;
-  const onAbort = () => {
-    reason ??= 'user';
+  const stop = (why: 'user' | 'timeout') => {
+    reason ??= why;
     controller.abort();
   };
+  const onAbort = () => stop('user');
   req.signal.addEventListener('abort', onAbort, { once: true });
-  const timer = setTimeout(() => {
-    reason ??= 'timeout';
-    controller.abort();
-  }, req.timeoutMs);
-  const fail = (error: unknown) => new AiError(mapThrown(provider, error, reason));
+  const timer = setTimeout(() => stop('timeout'), req.timeoutMs);
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  return {
+    signal: controller.signal,
+    reason: () => reason,
+    /** Something arrived (or a try began): the silence is counted from now. */
+    heard() {
+      if (req.silenceMs === undefined) return;
+      clearTimeout(quiet);
+      quiet = setTimeout(() => stop('timeout'), req.silenceMs);
+    },
+    fail: (error: unknown) => new AiError(mapThrown(req.provider, error, reason)),
+    done() {
+      clearTimeout(timer);
+      clearTimeout(quiet);
+      req.signal.removeEventListener('abort', onAbort);
+    },
+  };
+}
+type Limits = ReturnType<typeof limits>;
+
+const fetchOnce = (deps: HttpDeps, req: HttpRequest, signal: AbortSignal) =>
+  deps.fetch(req.url, {
+    method: req.method,
+    headers: req.headers,
+    body: req.body,
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    cache: 'no-store',
+    redirect: 'error',
+    mode: 'cors',
+    signal,
+  });
+
+/**
+ * `once`, with the transport retries: a 429 once (only when the wait asked for is ≤ 20 s), a 5xx
+ * or overload twice (1 s, 3 s, jittered), a network TypeError once. Every retry sends the same
+ * headers, so a relay's `Idempotency-Key` repeats with it; a timeout or the caller's cancel is
+ * never retried. `broke`: a 2xx answer that failed all the same (a stream's error event).
+ */
+async function withRetries(deps: HttpDeps, req: HttpRequest, on: Limits, once: () => Promise<HttpResponse>, broke: () => boolean = () => false): Promise<HttpResponse> {
   const pause = async (ms: number) => {
     try {
-      await deps.sleep(ms, controller.signal);
+      await deps.sleep(ms, on.signal);
     } catch (error) {
-      throw fail(error);
+      throw on.fail(error);
     }
-    if (controller.signal.aborted) throw fail(abortError());
+    if (on.signal.aborted) throw on.fail(abortError());
   };
-
-  try {
-    let serverRetries = 0;
-    let rateRetried = false;
-    let networkRetried = false;
-    for (;;) {
-      let status: number;
-      let headers: Headers;
-      let body: unknown;
-      try {
-        const res = await deps.fetch(req.url, {
-          method: req.method,
-          headers: req.headers,
-          body: req.body,
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-          cache: 'no-store',
-          redirect: 'error',
-          mode: 'cors',
-          signal: controller.signal,
-        });
-        status = res.status;
-        headers = res.headers;
-        body = parseBody(await readCapped(res));
-      } catch (error) {
-        if (!reason && error instanceof TypeError && !networkRetried) {
-          networkRetried = true;
-          await pause(NETWORK_RETRY_MS);
-          continue;
-        }
-        throw fail(error);
-      }
-      // Mentor's month limit, daily pause and switch-off don't lift in seconds (k-0519); a deadline was charged (k-0521).
-      if (req.provider === 'mentor' && relayFinal(body)) return { status, headers, body };
-      if (status === 429 && !rateRetried) {
-        const wait = retryDelayMs(body, headers) ?? RATE_LIMIT_DEFAULT_MS;
-        if (wait <= RATE_LIMIT_MAX_WAIT_MS) {
-          rateRetried = true;
-          await pause(wait);
-          continue;
-        }
-      }
-      if (isServerError(status, body) && serverRetries < SERVER_RETRY_MS.length) {
-        await pause(SERVER_RETRY_MS[serverRetries++] + Math.floor(Math.random() * 250));
+  let serverRetries = 0;
+  let rateRetried = false;
+  let networkRetried = false;
+  for (;;) {
+    let res: HttpResponse;
+    try {
+      res = await once();
+    } catch (error) {
+      if (!on.reason() && error instanceof TypeError && !networkRetried) {
+        networkRetried = true;
+        await pause(NETWORK_RETRY_MS);
         continue;
       }
-      return { status, headers, body };
+      throw on.fail(error);
     }
-  } finally {
-    clearTimeout(timer);
-    req.signal.removeEventListener('abort', onAbort);
+    const { status, headers, body } = res;
+    // Mentor's month limit, daily pause and switch-off don't lift in seconds (k-0519); a deadline was charged (k-0521).
+    if (req.provider === 'mentor' && relayFinal(body)) return res;
+    if (status === 429 && !rateRetried) {
+      const wait = retryDelayMs(body, headers) ?? RATE_LIMIT_DEFAULT_MS;
+      if (wait <= RATE_LIMIT_MAX_WAIT_MS) {
+        rateRetried = true;
+        await pause(wait);
+        continue;
+      }
+    }
+    if ((isServerError(status, body) || (status >= 200 && status < 300 && broke())) && serverRetries < SERVER_RETRY_MS.length) {
+      await pause(SERVER_RETRY_MS[serverRetries++] + Math.floor(Math.random() * 250));
+      continue;
+    }
+    return res;
   }
 }
 
 /**
- * One streamed request (k-0514): no retries (a stream that restarts would repeat text the
- * caller already showed). A non-2xx answer comes back as a normal response (its body read and
- * parsed); a 2xx one is read as server-sent events and each `data:` payload goes to `onData`.
- * Same caller-signal + timer rules as `send`; the timer covers the whole stream.
+ * One request with the transport retries (`withRetries`). Returns the final response whatever
+ * its status; throws `AiError` only for a thrown failure. One timer covers all of it.
  */
-export async function sendStream(deps: HttpDeps, req: HttpRequest, onData: (data: string) => void): Promise<HttpResponse | { status: number; headers: Headers; body: null }> {
-  const { provider } = req;
-  if (req.signal.aborted) throw new AiError(mapThrown(provider, null, 'user'));
-  const controller = new AbortController();
-  let reason: 'user' | 'timeout' | null = null;
-  const onAbort = () => {
-    reason ??= 'user';
-    controller.abort();
-  };
-  req.signal.addEventListener('abort', onAbort, { once: true });
-  const timer = setTimeout(() => {
-    reason ??= 'timeout';
-    controller.abort();
-  }, req.timeoutMs);
+export async function send(deps: HttpDeps, req: HttpRequest): Promise<HttpResponse> {
+  if (req.signal.aborted) throw new AiError(mapThrown(req.provider, null, 'user'));
+  const on = limits(req);
   try {
-    const res = await deps.fetch(req.url, {
-      method: req.method,
-      headers: req.headers,
-      body: req.body,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-      redirect: 'error',
-      mode: 'cors',
-      signal: controller.signal,
+    return await withRetries(deps, req, on, async () => {
+      const res = await fetchOnce(deps, req, on.signal);
+      return { status: res.status, headers: res.headers, body: parseBody(await readCapped(res)) };
     });
-    if (res.status < 200 || res.status >= 300) return { status: res.status, headers: res.headers, body: parseBody(await readCapped(res)) };
-    if (!res.body) {
-      for (const line of (await readCapped(res)).split('\n')) if (line.startsWith('data:')) onData(line.slice(5).trim());
-      return { status: res.status, headers: res.headers, body: null };
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let pending = '';
-    let bytes = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > MAX_STREAM_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        break;
-      }
-      pending += decoder.decode(value, { stream: true });
-      let at: number;
-      while ((at = pending.indexOf('\n')) !== -1) {
-        const line = pending.slice(0, at).replace(/\r$/, '');
-        pending = pending.slice(at + 1);
-        if (line.startsWith('data:')) onData(line.slice(5).trim());
-      }
-    }
-    pending += decoder.decode();
-    if (pending.startsWith('data:')) onData(pending.slice(5).trim());
-    return { status: res.status, headers: res.headers, body: null };
-  } catch (error) {
-    throw new AiError(mapThrown(provider, error, reason));
   } finally {
-    clearTimeout(timer);
-    req.signal.removeEventListener('abort', onAbort);
+    on.done();
   }
+}
+
+/** A streamed reply nobody watches (k-1039): safe to ask for again, as `send` does. */
+export interface Unwatched {
+  /** A try begins: forget what the last one brought. */
+  begin(): void;
+  /** The stream ended, and what it brought is an error or a reply cut short. */
+  broke(): boolean;
+}
+
+/**
+ * One streamed request (k-0514). A non-2xx answer comes back as a normal response (its body read
+ * and parsed); a 2xx one is read as server-sent events, each `data:` payload goes to `onData`,
+ * and the body comes back null. The caller's cancel and `timeoutMs` as in `send`, plus
+ * `silenceMs`. No retries (a stream that restarts would repeat text the caller already showed),
+ * unless the reply is `unwatched`: then `send`'s.
+ */
+export async function sendStream(deps: HttpDeps, req: HttpRequest, onData: (data: string) => void, unwatched?: Unwatched): Promise<HttpResponse> {
+  if (req.signal.aborted) throw new AiError(mapThrown(req.provider, null, 'user'));
+  const on = limits(req);
+  const once = async (): Promise<HttpResponse> => {
+    unwatched?.begin();
+    on.heard();
+    const res = await fetchOnce(deps, req, on.signal);
+    on.heard();
+    if (res.status < 200 || res.status >= 300) return { status: res.status, headers: res.headers, body: parseBody(await readCapped(res)) };
+    await readEvents(res, onData, on.heard);
+    return { status: res.status, headers: res.headers, body: null };
+  };
+  try {
+    return unwatched ? await withRetries(deps, req, on, once, unwatched.broke) : await once();
+  } catch (error) {
+    throw on.fail(error);
+  } finally {
+    on.done();
+  }
+}
+
+/** A 2xx stream's `data:` payloads, in order; `heard` on every piece of it, keep-alives too. */
+async function readEvents(res: Response, onData: (data: string) => void, heard: () => void): Promise<void> {
+  if (!res.body) {
+    for (const line of (await readCapped(res)).split('\n')) if (line.startsWith('data:')) onData(line.slice(5).trim());
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    heard();
+    bytes += value.byteLength;
+    if (bytes > MAX_STREAM_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    pending += decoder.decode(value, { stream: true });
+    let at: number;
+    while ((at = pending.indexOf('\n')) !== -1) {
+      const line = pending.slice(0, at).replace(/\r$/, '');
+      pending = pending.slice(at + 1);
+      if (line.startsWith('data:')) onData(line.slice(5).trim());
+    }
+  }
+  pending += decoder.decode();
+  if (pending.startsWith('data:')) onData(pending.slice(5).trim());
 }
