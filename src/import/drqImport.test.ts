@@ -7,6 +7,7 @@ import type { InlineRun, McqQuestion, Question, StructuredQuestion } from '@/mod
 import { getQuestionType } from '@/registry';
 import { makeDocx, para, tbl } from './fixtures/docx';
 import { analyseLines, buildImport, matchAnswers, readAnswerSheet, readDocx, readPaste, type ImportBatch } from './index';
+import '@/test/pdfReady';
 
 const text = (runs: readonly InlineRun[] | undefined) => (runs ?? []).map((r) => r.text).join('');
 const built = (batch: ImportBatch): Question[] => batch.builds.map((b) => b.fill(getQuestionType(b.typeId)!.create()) as Question);

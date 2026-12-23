@@ -12,6 +12,7 @@ import { problemText } from './problemText';
 import { GRAPH, graphPage } from '@/import/fixtures/scanRaster';
 import type { PxBox } from '@/import/ocrLayout';
 import { recognisePages, type PageRaster, type ScanPage, type ScanProgress, type ScanReader, type ScanResult } from './scanImport';
+import '@/test/pdfReady';
 
 // Invented pages only (`src/import/fixtures/ocrPages.ts`): the repo is public.
 

@@ -5,6 +5,7 @@ import { analyseLines, buildImport, isPdfReadError, readPdf, renderPdfPages, typ
 import { pdfjsLib } from './pdfjs';
 import { cropScale } from './readPdf';
 import type { OutBlock } from './types';
+import '@/test/pdfReady';
 
 const text = (runs: ReadonlyArray<{ text: string }>) => runs.map((r) => r.text).join('');
 const stemText = (blocks: readonly OutBlock[]) => blocks.map((b) => (b.kind === 'paragraph' ? text(b.runs) : `[${b.kind}]`)).join(' / ');
