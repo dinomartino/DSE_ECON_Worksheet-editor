@@ -122,6 +122,7 @@ export const CUES = {
   'done.in': { hero: title, reels: { ...title, gain_db: -1, duck: 'title' } }, // the Reels mix is 1 dB louder: here the sum is made to fit, so its limiter stays idle
   'done.say-done': null,
   'done.closed': lands(0), // when the pad has opened (hero)
+  'done.key': { ...lands(2), prio: 5 }, // the answer key lies beside the paper (hero)
   'done.mark': null, // the bell follows on the next beat
   // the Reels name comes while the second lift is still full: its bell plays C and G, the two notes the music itself plays strongest
   // there, and not the low A flat of the chord's own bell, which the bass and the pad cover

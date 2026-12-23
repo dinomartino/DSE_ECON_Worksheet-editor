@@ -1,7 +1,8 @@
 // Act 8, "done": the second lift. The finished paper is counted once more, and this time every number is ink; the arrow that measured the
 // shortage closes up until nothing is left of it. Both sheets lie side by side and the point is the statement's full stop. Then it goes to
 // where two lines cross, and the app draws its own mark around it. The name, the line, the facts.
-// Hero: the paper runs past the count, page one, then page two. Reels has no room for that beside its words: both sheets are there at once.
+// Hero: the paper runs past the count, page one, then page two; side by side, page two slips under page one and the paper's answer key
+// (the app's Marking scheme view) rises into its place. Reels has no room for that beside its words: both sheets are there at once.
 import { SET } from './_set.js';
 
 export default {
@@ -22,6 +23,13 @@ export default {
     ctx.two = page('sheet-5-p2', 2);
     ctx.col = { x: 862, y: 56, k: 1.3, gap: 26 }; // hero: one above the other, as the app shows them
     ctx.side = ctx.pick({ one: { x: 806, y: 170, k: 0.68 }, two: { x: 1350, y: 170, k: 0.68 } }, { one: { x: 104, y: 640, k: 0.566 }, two: { x: 602, y: 640, k: 0.566 } });
+    if (hero) {
+      const at = ctx.beat('key');
+      Object.assign(T, { tuck: [at - 4, at - 1], key: [at - 3.4, at] });
+      const s = whole('key'); // taken at the page's own size, the two sheets at the 96 % the app showed them at
+      ctx.key = piece(ctx, 'key', { view: { x: s.x + 1, y: s.y + 2, w: s.w - 2, h: s.h - 4 }, shadow: SHADOW.paper, z: 4, radius: 1 });
+      ctx.keyK = (ctx.side.two.k * 762) / (s.w - 2);
+    }
     const q1 = whole('sheet-5-p1'), five = rect('sheet-5-p2', 'q1').y - whole('sheet-5-p2').y - 2 + 9;
     ctx.ys = [1, 2, 3, 4].map((n) => rect('sheet-5-p1', `q${n}`).y - q1.y - 2 + 9);
     ctx.five = five;
@@ -74,12 +82,19 @@ export default {
     const run = inOutSoft(prog(p, ...T.run)) * ctx.down, spread = hero ? inOutSoft(prog(p, ...T.spread)) : 1;
     ctx.yOf = hero ? (n) => col.y + (n < 5 ? ctx.ys[n - 1] : 1077 + col.gap + ctx.five) * col.k - run : (n) => ctx.side.one.y + ctx.ys[n - 1] * ctx.side.one.k;
     const one = between({ x: col.x, y: col.y - run, k: col.k }, ctx.side.one, spread), two = between({ x: col.x, y: col.y + (1077 + col.gap) * col.k - run, k: col.k }, ctx.side.two, spread);
+    // hero: page two slips under page one, and the answer key comes up into its place
+    const tuck = hero ? inOutSoft(prog(p, ...T.tuck)) : 0, under = { x: ctx.side.one.x + 15, y: ctx.side.one.y + 18, k: ctx.side.one.k };
     const low = ctx.H - ctx.side.one.y + 60, up = hero ? [0, 0] : [40 * (1 - outSoft(prog(p, 0, 2))), 90 * (1 - outSoft(prog(p, 0, 2.6)))]; // Reels: they come up with the lift
     ctx.one.pose({ ...one, y: one.y + up[0] + low * inCubic(prog(p, ...T.slide)) });
-    ctx.two.pose({ ...two, y: two.y + up[1] + low * inCubic(prog(p, T.slide[0] + 0.3, T.slide[1] + 0.3)) });
+    const late = low * inCubic(prog(p, T.slide[0] + 0.3, T.slide[1] + 0.3)), sheet2 = between(two, under, tuck);
+    ctx.two.pose({ ...sheet2, y: sheet2.y + up[1] + late });
     const on = p < T.slide[1] + 0.3 ? 'visible' : 'hidden';
     ctx.one.el.style.visibility = on;
     ctx.two.el.style.visibility = on;
+    if (hero) {
+      ctx.key.pose({ ...ctx.side.two, k: ctx.keyK, y: ctx.side.two.y + low * (1 - outSoft(prog(p, ...T.key))) + late });
+      ctx.key.el.style.visibility = p >= T.key[0] ? on : 'hidden';
+    }
 
     // ---- one to five, all ink ------------------------------------------------------------------------------------------------------------------------------------------
     const w = ctx.way(p), leave = hero ? T.spread[0] - 0.8 : T.stop - 1.6, away = inOutSoft(prog(p, leave, leave + (hero ? 1.8 : 1.4))), last = hero ? 5 : 4, head = ctx.top(ctx.yOf(1));

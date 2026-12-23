@@ -54,7 +54,7 @@ const HERO = {
       presses: [27], beats: { five: 17, square: 33 } },
     { id: 'done', bar: 36, shots: { done: 0, end: 32 }, lift: true,
       words: [{ key: 'done', in: 2, out: 30 }, { key: 'name', in: 38, out: null }, { key: 'line', in: 44, out: null }, { key: 'facts', in: 52, out: null }],
-      presses: [], beats: { closed: 10, mark: 36, facts: 52 }, still: [[54, 72]] },
+      presses: [], beats: { closed: 10, key: 22, mark: 36, facts: 52 }, still: [[22, 29.4], [54, 72]] },
   ],
 };
 

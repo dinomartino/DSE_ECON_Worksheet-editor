@@ -1,6 +1,7 @@
 // Act 7, "finish": the quiet bars. The long question stands on its own page; the point drops down its margin and the answer lines grow out
-// of it, more for more marks. Question five's number turns to ink: nothing is missing any more. Then Export to Word: the app's dialog, one
-// press, and the two sheets square up into one stack.
+// of it, more for more marks. Each part's "(4 marks)" comes up off the paper as the point touches it, so the marks and their lines can be
+// compared, and lies down again before the page moves on. Question five's number turns to ink: nothing is missing any more. Then Export to
+// Word: the app's dialog, one press, and the two sheets square up into one stack.
 import { SET, handFinish } from './_set.js';
 
 export default {
@@ -19,13 +20,15 @@ export default {
     // each answer line waits under a lid of blank paper, which draws back from the point
     ctx.lids = dots.map((r) => h('div', { style: { position: 'absolute', left: `${r.x - src.x - 1}px`, top: `${r.y - src.y - 3}px`, width: `${r.w + 4}px`, height: `${r.h + 2.5}px`, background: C.paper, transformOrigin: '0 0' } }, ctx.two.mask));
     // the three parts: where their marks stand, and their lines
-    const part = (i, from, to) => ({ mark: lines[i].y - src.y - 2 + 8, rows: dots.slice(from, to).map((r) => r.y - src.y - 2 + r.h - 4), from });
+    const part = (i, from, to) => ({ mark: lines[i].y - src.y - 2 + 17, rows: dots.slice(from, to).map((r) => r.y - src.y - 2 + r.h - 4), from });
     ctx.parts = [part(3, 0, 8), part(5, 8, 13), part(7, 13, 18)];
     const right = ctx.right = dots[0].x + dots[0].w - src.x - 1;
+    // "(4 marks)": the words themselves, over their own place. They grow from their upper right corner into the empty line under them.
+    ctx.notes = [3, 5, 7].map((i) => { const v = { x: src.x + 634, y: lines[i].y + 0.4, w: 58.5, h: 15 }; return { v, x: v.x + v.w - src.x - 1, y: v.y - src.y - 2, p: piece(ctx, two, { view: v, parent: ctx.two.mask, bg: C.paper }) }; });
 
     // when: the point touches a part's marks, then runs down past its lines
     const T = ctx.T = {
-      rise: [0, 2.4], five, runs: ctx.pick([[3.2, 3.8, 6.8], [8, 8.5, 10.4], [11.6, 12.1, 14]], [[3.6, 4.2, 8], [9.6, 10.2, 12.4], [13.8, 14.4, 16.6]]),
+      rise: [0.15, 2.5], five, runs: ctx.pick([[3.2, 3.8, 6.8], [8, 8.5, 10.4], [11.6, 12.1, 14]], [[3.6, 4.2, 8], [9.6, 10.2, 12.4], [13.8, 14.4, 16.6]]),
       small: ctx.pick([19, 22], [22.4, 25]), dialog: ctx.pick([20.6, 23], [24.4, 26.8]), fold: [press + 0.4, press + 2.2], pile: [press + 1.6, square - 1.2], square: [square - 1.4, square],
     };
     ctx.rowAt = ctx.parts.flatMap((q, k) => q.rows.map((_, i) => lib.lerp(T.runs[k][1], T.runs[k][2], i / (q.rows.length - 1))));
@@ -64,7 +67,7 @@ export default {
 
   update(ctx, p) {
     const { lib, T, Q, hero } = ctx;
-    const { prog, inOutSoft, outSoft, inCubic, between, f, mix, C } = lib;
+    const { prog, inOutSoft, outSoft, outBack, inCubic, between, f, mix, C } = lib;
     const w = ctx.way(p);
 
     // ---- the page comes up; its answer lines grow out of the point as it passes --------------------------------------------------------------------------------
@@ -86,11 +89,18 @@ export default {
       l.style.visibility = e < 1 ? 'inherit' : 'hidden';
     });
 
+    const lie = 1 - inOutSoft(prog(p, T.five + 0.6, T.five + 2));
+    ctx.notes.forEach((n, i) => {
+      const up = outBack(prog(p, T.runs[i][0] - 0.3, T.runs[i][0] + 1)) * lie, k = 1 + 1.25 * up;
+      n.p.pose({ x: n.x - n.v.w * k, y: n.y, k });
+      n.p.el.style.visibility = up > 0.001 ? 'inherit' : 'hidden';
+    });
+
     // ---- five of five --------------------------------------------------------------------------------------------------------------------------------------------
     const gone = inOutSoft(prog(p, T.small[0] - 0.4, T.small[0] + 1.2)), x = Q.x - 34, y5 = Q.y + 81 * Q.k, up = outSoft(prog(p, 0.8, 2.6));
     ctx.axis.set(x, hero ? -10 : y5 - 60 * up, x, y5, gone, hero ? up : up > 0 ? 1 : 0);
     ctx.tick.set(x, y5, x + 18, y5, 0, outSoft(prog(p, 1.6, 2.6)) * (1 - gone));
-    ctx.num.set({ x: x - ctx.pick(40, 34), y: y5, p: lib.outBack(prog(p, 1.6, 2.6)) * (1 + 0.25 * Math.sin(Math.PI * prog(p, T.five - 0.1, T.five + 1.3))) * (1 - gone), color: mix(C.markBlue, C.ink, prog(p, T.five - 0.1, T.five + 0.7)) });
+    ctx.num.set({ x: x - ctx.pick(40, 34), y: y5, p: outBack(prog(p, 1.6, 2.6)) * (1 + 0.25 * Math.sin(Math.PI * prog(p, T.five - 0.1, T.five + 1.3))) * (1 - gone), color: mix(C.markBlue, C.ink, prog(p, T.five - 0.1, T.five + 0.7)) });
 
     // ---- Export ------------------------------------------------------------------------------------------------------------------------------------------------------
     const open = outSoft(prog(p, ...T.dialog)), fold = inCubic(prog(p, ...T.fold)), A = ctx.dialogAt, v = ctx.dialog.view;

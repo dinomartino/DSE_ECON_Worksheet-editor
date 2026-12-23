@@ -25,7 +25,7 @@ The stills, the music and the mixes live in `demo-media/film-k1060/` in the main
 
 - **Real:** everything with a button, a field or a question in it is a picture of the real app. It may be masked, moved and scaled; it
   is never redrawn, retyped or recoloured.
-- **Drawn:** the point, straight lines, axes, dotted lines, hops on a number line, ✦. On the cream or over blank paper, with no panel, button or app label, so
+- **Drawn:** the point (on a fast move it leaves half a frame's streak), straight lines, axes, dotted lines, hops on a number line, ✦. On the cream or over blank paper, with no panel, button or app label, so
   nothing drawn can be taken for a feature. A drawn diagram uses the question's own numbers.
 - **Colour:** blue is the point (the teacher) and what it has just touched; violet is ✦; the scheme's hops take the colour the app prints answers in;
   green only at Accept.
@@ -41,7 +41,7 @@ Everything here that opens Chrome or encodes is heavy: run it through `nice -n 1
 ```bash
 # 1  the app: a release-flag build of the version the film shows, in out/
 # 2  stills: one phase at a time, each starts where the one before it ended. Replay = recorded real answers, no credits
-node scripts/film4/capture/states.mjs --phase=open      # then write, change, long, export
+node scripts/film4/capture/states.mjs --phase=open      # then write, change, long, key, export
 node scripts/film4/capture/register.mjs
 # 3  sound
 node scripts/film4/audio/sfx.mjs && node scripts/film4/audio/mix.mjs && node scripts/film4/audio/verify.mjs

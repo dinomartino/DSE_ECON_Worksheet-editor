@@ -149,7 +149,7 @@ export default {
     // ---- its strips: the parts rise one after the other, then the scheme makes itself room between them ------------------------------------------------------------
     let top = 0;
     for (const s of ctx.strips) {
-      const at = ctx.opens[s.name === 'blank' ? 'max' : s.name], in1 = at == null ? 1 : outSoft(prog(p, at - ctx.openFor, at + 0.1)), e = s.name === 'blank' ? 1 - in1 : in1;
+      const at = ctx.opens[s.name === 'blank' ? 'max' : s.name], in1 = at == null ? 1 : inOutSoft(prog(p, at - ctx.openFor - 0.2, at + 0.25)), e = s.name === 'blank' ? 1 - in1 : in1;
       s.el.style.height = `${f(s.h * e, 3)}px`;
       s.el.style.transform = `translateY(${f(top, 3)}px)`;
       s.el.style.visibility = e > 0.001 ? 'inherit' : 'hidden';
@@ -161,7 +161,7 @@ export default {
         s.up.el.style.visibility = u > 0 && u < 1 ? 'inherit' : 'hidden';
       }
     }
-    ctx.foot0.el.style.visibility = p < ctx.opens.a0 - ctx.openFor ? 'inherit' : 'hidden';
+    ctx.foot0.el.style.visibility = p < ctx.opens.a0 - ctx.openFor - 0.2 ? 'inherit' : 'hidden';
     ctx.col.style.transform = `scale(${V.k}) translateY(${f(-keys(p, ctx.look), 3)}px)`;
 
     // ---- the marks add up --------------------------------------------------------------------------------------------------------------------------------------------

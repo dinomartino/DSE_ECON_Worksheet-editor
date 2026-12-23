@@ -2,7 +2,7 @@
 // k-1060 (film 4): takes the film's stills: one sharp picture per state of the REAL app, with the boxes of what is in it.
 // One teacher, one paper, one chat: "Monday's quiz is two questions short".
 //
-//   node scripts/film4/capture/states.mjs --phase=open|write|change|long|export [--ai=replay|live] [--again] [--port=3981]
+//   node scripts/film4/capture/states.mjs --phase=open|write|change|long|key|export [--ai=replay|live] [--again] [--port=3981]
 //
 // Phases chain: each starts from the browser storage the one before it left (<scratch>/<phase>.ls.json), so one phase can be
 // taken again alone. `replay` (the default, free) answers the AI calls with recorded real answers (capture/fixtures/); `live`
@@ -91,7 +91,7 @@ async function run() {
   // --keep-typing: the key-by-key stills of the last take of this phase stay (same text, same box)
   const last = path.join(SCRATCH, `${PHASE}.stills.json`);
   const kept = args.includes('--keep-typing') && fs.existsSync(last) ? JSON.parse(fs.readFileSync(last, 'utf8')) : {};
-  const from = { open: null, write: null, change: 'write', long: 'change', export: 'long' }[PHASE];
+  const from = { open: null, write: null, change: 'write', long: 'change', key: 'long', export: 'long' }[PHASE];
   const seed = from ? JSON.parse(fs.readFileSync(path.join(SCRATCH, `${from}.ls.json`), 'utf8')) : undefined;
   const usesAi = ['write', 'change', 'long'].includes(PHASE);
   const ai = await makeAi({ mode: usesAi ? MODE : 'stand-in', jobId: PHASE, take: 'take1', model: MODEL, mentorHost: MENTOR, again: args.includes('--again'), maxCalls: 6, maxCredits: 60, budget: 150 });
@@ -479,6 +479,24 @@ async function run() {
       ok = true;
     }
 
+    // ---- key: the Marking scheme view, the paper's answers on their own sheets ---------------------------------------------------------------
+    if (PHASE === 'key') {
+      await dismissHint(page);
+      await size({ width: 1440, height: 1560 });
+      await page.getByRole('button', { name: 'Marking scheme', exact: true }).or(page.getByRole('radio', { name: 'Marking scheme', exact: true })).or(page.getByRole('tab', { name: 'Marking scheme', exact: true })).first().click();
+      await pause(1500);
+      const all = page.locator('.paper'), seen = [];
+      for (let i = 0; i < await all.count(); i++) { const b = await all.nth(i).boundingBox(); if (b && b.width > 0 && b.x >= 0) seen.push(all.nth(i)); } // the app also keeps a copy off the window, to measure with
+      const n = seen.length;
+      for (let i = 0; i < n; i++) {
+        await seen[i].scrollIntoViewIfNeeded();
+        await pause(500);
+        await snap(n > 1 ? `key-p${i + 1}` : 'key', seen[i], await seen[i].evaluate((el) => ({ paper: window.__film.box(el.getBoundingClientRect()), lines: window.__film.lines(el) })));
+        log('key:', (await seen[i].innerText()).replace(/\s+/g, ' ').slice(0, 900));
+      }
+      ok = n > 0;
+    }
+
     // ---- export: the dialog, the Word file, its pages ------------------------------------------------------------------------------------
     if (PHASE === 'export') {
       await dismissHint(page);
@@ -554,8 +572,8 @@ function wordPages(docx, stills) {
   log(`word: ${pages} pages, ${xml.length} bytes of document.xml`);
 }
 
-if (!['open', 'write', 'change', 'long', 'export'].includes(PHASE)) {
-  console.error('states: --phase=open|write|change|long|export');
+if (!['open', 'write', 'change', 'long', 'key', 'export'].includes(PHASE)) {
+  console.error('states: --phase=open|write|change|long|key|export');
   process.exit(2);
 }
 void APP;

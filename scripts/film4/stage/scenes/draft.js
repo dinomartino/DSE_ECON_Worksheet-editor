@@ -63,7 +63,7 @@ export default {
       { t: T.pop + 2.6, dur: 1.9, at: on(nice.x + nice.w / 2, nice.y + nice.h + 6), bend: ctx.pick(-26, -30) },
       { t: T.pop + ctx.pick(5, 4.8), dur: 1.8, at: on(key.x + key.w / 2, key.y + key.h + 6), bend: ctx.pick(-40, -40) },
       { t: T.press, dur: 1.6, at: on(ctx.acceptAt.x, ctx.acceptAt.y), bend: -26, press: true },
-      ...(hero ? [{ t: T.close, dur: 1.7, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true }] : []),
+      ...(hero ? [{ t: T.close, dur: 1.9, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true }] : []),
     ], { pulse: 1 });
   },
 

@@ -137,7 +137,7 @@ export default {
     }
     const lift = inOutSoft(prog(p, ...T.lift));
     const down = inCubic(prog(p, T.open[0], T.open[0] + 1.9));
-    let bp = hero ? between(ctx.boxFrom, ctx.boxAt, lift) : { ...ctx.boxAt, y: lerp(1300, ctx.boxAt.y, outSoft(prog(p, 0.3, 2.1))) };
+    let bp = hero ? between(ctx.boxFrom, ctx.boxAt, lift) : { ...ctx.boxAt, y: lerp(ctx.H + 30, ctx.boxAt.y, outSoft(prog(p, 0.1, 2.4))) };
     if (hero && lift < 1) bp = { ...bp, y: bp.y - Math.sin(Math.PI * lift) * 40 };
     ctx.box.pose({ ...bp, y: bp.y + down * 1100 });
     ctx.box.el.style.visibility = p >= (hero ? T.focus : 0) && down < 1 ? 'visible' : 'hidden';

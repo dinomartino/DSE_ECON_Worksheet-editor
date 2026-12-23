@@ -15,12 +15,15 @@ export default {
     if (cut === 'hero') {
       ctx.desk = lib.h('div', { style: { position: 'absolute', left: '0', top: '0', background: C.desk, transformOrigin: '0 0' } }, ctx.el);
       const part = (view, z = 6, id = 'app-start') => piece(ctx, id, { view, z });
-      ctx.top = part({ x: 0, y: 0, w: 1280, h: 55.5 }, 8);
-      ctx.rail = part({ x: 0, y: 55.5, w: 75.5, h: 664.5 }, 7);
-      ctx.side = part({ x: 880, y: 55.5, w: 400, h: 664.5 }, 7);
-      ctx.side2 = part({ x: 880, y: 55.5, w: 400, h: 664.5 }, 7, 'app-write');
+      // cut on whole px of the picture that are whole px of the frame too: Chrome snaps a picture to them, so a piece stands exactly where
+      // the whole window will
+      ctx.top = part({ x: 0, y: 0, w: 1280, h: 56 }, 8);
+      ctx.rail = part({ x: 0, y: 56, w: 76, h: 664 }, 7);
+      ctx.side = part({ x: 880, y: 56, w: 400, h: 664 }, 7);
       ctx.zoom = part({ x: 738, y: 662, w: 130, h: 48 }, 6);
-      ctx.grips = [0, 1, 2].map((i) => part({ x: 145, y: 235.5 + i * 106.7, w: 21, h: 36 }, 6));
+      ctx.grips = [234, 340, 448].map((y) => part({ x: 144, y, w: 22, h: 38 }, 6));
+      ctx.all = part({ x: 0, y: 0, w: 1280, h: 720 }, 9); // the same window in one piece, once everything has arrived
+      ctx.side2 = part({ x: 880, y: 56, w: 400, h: 664 }, 10, 'app-write');
     }
     ctx.sheet = piece(ctx, 'sheet-3', { shadow: SHADOW.paper, z: 5, radius: 1 });
 
@@ -136,9 +139,10 @@ export default {
       slide(ctx.side2, c + 0.25, 410, 0, 3.2);
       slide(ctx.zoom, c + 2, 0, 60, 2);
       ctx.grips.forEach((gr, i) => slide(gr, c + 2.6 + i * 0.25, -26, 0, 1.6));
+      ctx.all.pose({ x: 0, y: 0, k }).el.style.visibility = p >= c + 5 ? 'visible' : 'hidden';
       // ✦ Write is pressed: its panel unrolls from the tab
       const un = outSoft(prog(p, ...T.unroll));
-      ctx.side2.clip({ b: 664.5 * (1 - un) });
+      ctx.side2.clip({ b: ctx.side2.view.h * (1 - un) });
       if (un <= 0) ctx.side2.el.style.visibility = 'hidden';
       ctx.wOpen.update(p);
     }
