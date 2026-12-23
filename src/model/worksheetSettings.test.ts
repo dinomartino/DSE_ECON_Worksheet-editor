@@ -24,6 +24,12 @@ import {
   type WorksheetSettings,
 } from './worksheetSettings';
 
+/**
+ * The class that sat the quiz. Its space keeps it out of every random id (`nanoid` has none), so
+ * finding it anywhere in saved settings means the class itself was saved, never a chance `5A` (k-1026).
+ */
+const CLASS = 'Class 5A';
+
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 /** A finished quiz with every kind of setting changed from its default. */
@@ -55,7 +61,7 @@ function quiz(topic = 'Demand', number = 3): Worksheet {
     questions: [question],
     flow: [...base.flow, { type: 'question', id: question.id }],
     topicScope: ['C.ped'],
-    classes: ['5A'],
+    classes: [CLASS],
     satOn: '2026-12-01',
     originId: 'origin-of-the-first',
   };
@@ -93,7 +99,7 @@ describe('which settings are saved', () => {
     expect(sections.map((section) => plain(section.text.en))).toEqual(['Section A: Multiple Choice', 'Section B: Structured Questions']);
     expect(plain(title.en)).toBe('Demand quiz');
     const text = JSON.stringify(settingsOf(paper));
-    for (const own of [paper.id, paper.questions[0].id, '2026-12-01', 'origin-of-the-first', '5A']) expect(text).not.toContain(own);
+    for (const own of [paper.id, paper.questions[0].id, '2026-12-01', 'origin-of-the-first', CLASS]) expect(text).not.toContain(own);
   });
 
   it('is a copy: changing the paper afterwards changes nothing in it', () => {
