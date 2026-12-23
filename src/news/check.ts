@@ -1,5 +1,6 @@
 import { copiedRuns, copyIndex } from '@/drqDraft/copy';
 import { figureMismatch, figuresIn, type Figure } from '@/drqDraft/numbers';
+import { enTokens, zhChars } from '@/questionStudio/nearCopy';
 import type { BiDraft, NewsFact, NewsReading, NewsSource } from './types';
 
 /**
@@ -7,7 +8,7 @@ import type { BiDraft, NewsFact, NewsReading, NewsSource } from './types';
  * a figure must stand in the source its fact names, and no sentence may be the article's own.
  * The model says a fact is clear; it is only used when these agree.
  * Limit: it proves the figure is in the source, not that it belongs to what the fact says; that is
- * the teacher's to read.
+ * the teacher's to read, so `figureQuotes` finds them the sentence it stands in.
  */
 
 const SCALED: Array<[RegExp, number]> = [
@@ -36,7 +37,7 @@ function plain(text: string): string {
 const key = (n: number): string => String(Number(n.toPrecision(10)));
 
 /** Every number a source states: digits, with their scale; months, and one to ten in words. */
-function statedIn(source: NewsSource): { values: Set<string>; written: Set<string> } {
+function statedIn(source: Pick<NewsSource, 'title' | 'date' | 'text'>): { values: Set<string>; written: Set<string> } {
   const text = plain(`${source.title}\n${source.date}\n${source.text}`);
   const values = new Set<string>();
   const written = new Set<string>();
@@ -108,3 +109,83 @@ export const hasProblem = (p: TextProblems): boolean => Boolean(p.noSource || p.
 /** The facts a DRQ may be built on: clear, with their origin, in our words. */
 export const usableFacts = (reading: Pick<NewsReading, 'facts'>, sources: readonly NewsSource[]): NewsFact[] =>
   reading.facts.filter((f) => f.clear && !hasProblem(factProblems(f, sources)));
+
+/** A piece of a source's sentence; `hit` = the figure looked for. */
+export interface QuotePiece {
+  text: string;
+  hit: boolean;
+}
+
+export interface FigureQuotes {
+  quotes: QuotePiece[][];
+  /** Sentences with the same figures that aren't quoted. */
+  more: number;
+}
+
+/** A figure's sentences quoted at most: the likeliest, and one more to compare it with. */
+const QUOTES_A_FIGURE = 2;
+
+function sentencesOf(source: NewsSource): string[] {
+  const lines = source.text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // A table's row says little without its headings.
+  if (source.kind === 'table') return lines.map((l, i) => (i ? `${lines[0]} / ${l}` : l).replace(/\t/g, ' | '));
+  const cut = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'sentence' }) : undefined;
+  const split = (line: string) => (cut ? [...cut.segment(line)].map((x) => x.segment.trim()) : line.split(/(?<=[。！？])|(?<=[.!?])\s+/).map((x) => x.trim())).filter(Boolean);
+  return [source.title.trim(), ...lines].filter(Boolean).flatMap(split);
+}
+
+/** Read once a source: every sentence with the figures it states. An edited source is a new object. */
+const read = new WeakMap<NewsSource, Array<{ text: string; values: Set<string>; written: Set<string> }>>();
+function readSentences(source: NewsSource) {
+  const known = read.get(source);
+  if (known) return known;
+  const made = [...new Set(sentencesOf(source))].map((text) => ({ text, ...statedIn({ title: '', date: '', text }) }));
+  read.set(source, made);
+  return made;
+}
+
+/** The words two texts share: longer English words, pairs of 中文 characters. */
+function shared(a: string, b: string): number {
+  const pairs = (t: string) => [...zhChars(t)].map((c, i, all) => c + (all[i + 1] ?? ''));
+  const parts = (t: string) => new Set([...enTokens(t).filter((w) => w.length > 3), ...pairs(t)]);
+  const other = parts(b);
+  return [...parts(a)].filter((w) => other.has(w)).length;
+}
+
+const NUMBER = /[\d０-９][\d０-９,，]*(?:[.．][\d０-９]+)?\s?[%％]?/g;
+
+function pieces(sentence: string, wanted: ReadonlySet<string>): QuotePiece[] {
+  const out: QuotePiece[] = [];
+  let at = 0;
+  for (const m of sentence.matchAll(NUMBER)) {
+    // Read with what follows, for its scale word: "$1.2 million".
+    const figure = figuresIn(plain(sentence.slice(m.index, m.index + 40)))[0];
+    if (!figure || (!wanted.has(key(figure.value)) && !wanted.has(key(figure.raw)))) continue;
+    if (m.index > at) out.push({ text: sentence.slice(at, m.index), hit: false });
+    out.push({ text: m[0].trimEnd(), hit: true });
+    at = m.index + m[0].trimEnd().length;
+  }
+  return at < sentence.length ? [...out, { text: sentence.slice(at), hit: false }] : out;
+}
+
+/**
+ * The sentences of its source that state a fact's figures (k-1038), so the teacher can see a right
+ * number on the wrong fact. For the screen while the source is open: never saved, never sent.
+ */
+export function figureQuotes(fact: Pick<NewsFact, 'text' | 'source'>, sources: readonly NewsSource[]): FigureQuotes {
+  const source = sources.find((s) => s.id === fact.source);
+  const words = both(fact.text);
+  const figures = [...new Map(figuresIn(plain(words)).map((f) => [key(f.value), f])).values()];
+  if (!source || !figures.length) return { quotes: [], more: 0 };
+  const states = (s: { values: Set<string>; written: Set<string> }, f: Figure) => s.values.has(key(f.value)) || (source.kind === 'table' && s.written.has(key(f.raw)));
+  const all = readSentences(source);
+  const chosen = new Set<(typeof all)[number]>();
+  const found = new Set<(typeof all)[number]>();
+  for (const f of figures) {
+    const held = all.filter((s) => states(s, f));
+    held.forEach((s) => found.add(s));
+    [...held].sort((a, b) => shared(words, b.text) - shared(words, a.text)).slice(0, QUOTES_A_FIGURE).forEach((s) => chosen.add(s));
+  }
+  const wanted = new Set(figures.flatMap((f) => (source.kind === 'table' ? [key(f.value), key(f.raw)] : [key(f.value)])));
+  return { quotes: all.filter((s) => chosen.has(s)).map((s) => pieces(s.text, wanted)), more: found.size - chosen.size };
+}

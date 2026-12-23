@@ -12,6 +12,7 @@ import type { UiLanguage } from '@/settings/language';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { memoryStorage } from '@/test/memoryStorage';
 import { scriptedClient } from '@/translate/testKit';
 import { DrqCard } from '../panel/DrqCard';
 import { drqStartJob, startDrqPlan } from '../panel/drqStart';
@@ -21,10 +22,12 @@ import { answerAbout } from '../plan/answer';
 import { planJob } from '../plan/cost';
 import { runnable, runPlan } from '../plan/run';
 import type { Plan } from '../plan/types';
-import { readChat } from './chatStorage';
+import { createMemoryPictureStore } from './chatPictures';
+import { localChatStorage, PAPER_CHATS_KEY, readChat } from './chatStorage';
 import { drqsOf, summaryOf, type AiTurn, type Chat } from './chatTypes';
 import { ChatTurns } from './ChatTurns';
 import { DRQ_CHAT_MESSAGES as M } from './drq.messages';
+import type { DrqStart } from './drqChat';
 import { setDrqEnv } from './drqEngine';
 
 /**
@@ -344,16 +347,104 @@ describe('saved with the chat', () => {
 });
 
 describe('the news reader’s way in', () => {
-  const NEWS = { text: 'Ferry fares rise', brief: ['The fare rose from $20 to $25.'], articles: [{ label: 'Harbour Daily, 1 May 2024', text: 'The ferry company raised its adult fare from $20 to $25.' }] };
-
-  it('starts a plan with the brief and the article, and made-up figures are warned about', async () => {
-    const { client } = setup([PLAN()]);
+  const ARTICLE = 'Commuters queued along the pier on Tuesday morning as the ferry company raised its adult fare from $20 to $25, blaming dearer fuel and a shortage of crew.';
+  const NEWS: DrqStart = {
+    text: 'Write a DRQ from the news (Harbour Daily).',
+    news: [{ text: 'The adult fare is now $25, up from $20.', outlet: 'Harbour Daily', date: '2024-05-01' }],
+    articles: [{ label: 'Harbour Daily, 2024-05-01', text: ARTICLE }],
+    keyPoints: ['C.ped'],
+  };
+  /** The DRQ with one Source that takes the article's sentence. */
+  const copying = () => {
+    const d = ferryDraft();
+    d.sources[2].paragraphs[0].en = ARTICLE;
+    return JSON.stringify(d);
+  };
+  const started = async (more: Array<string | ((req: CompletionRequest) => string)> = []) => {
+    const made = setup([PLAN(), ...more]);
     expect(startDrqPlan(NEWS)).toEqual({ ok: true });
     await expect.poll(() => drqsOf(chat()).length).toBe(1);
-    expect(text(client.requests[0])).toContain('The ferry company raised its adult fare');
-    expect(drq()).toMatchObject({ brief: NEWS.brief, articles: NEWS.articles });
+    await expect.poll(() => store().run).toBeUndefined();
+    return made;
+  };
+  /** The app closed and opened again: the chat as it was stored, under a new id, as nothing in memory knows it. */
+  const reopened = () => {
+    const kept = memoryStorage();
+    const saved = () => localChatStorage(kept, PAPER_CHATS_KEY, createMemoryPictureStore());
+    void saved().save([chat()]);
+    const stored = kept.getItem(PAPER_CHATS_KEY)!;
+    const old = drq().id;
+    usePaperChat.setState({ chats: (JSON.parse(stored.replaceAll(old, `${old}-again`)) as unknown[]).map((c) => readChat(c)!) });
+    return stored;
+  };
+  const codes = () => drq().versions[drq().at].notes.map((n) => n.code).filter((c) => c === 'copied' || c === 'notCompared');
+
+  it('plans from the confirmed facts, never the article; made-up figures are warned about', async () => {
+    const { client } = await started();
+    const sent = JSON.parse(client.requests[0].turns[0].content);
+    expect(sent.articles).toEqual([{ from: 'Harbour Daily, 2024-05-01', text: 'The adult fare is now $25, up from $20.' }]);
+    expect(JSON.stringify(sent.wantedKeyPoints)).toContain('C.ped');
+    expect(JSON.stringify(client.requests[0])).not.toContain('Commuters queued');
     expect(card()).toMatch(/data-drq-note="illustrative" data-severity="warn"/);
+    expect(card()).toContain('data-drq-news="1"');
     expect(drqStartJob(NEWS).inputTokens).toBeGreaterThan(drqStartJob({ text: 'x' }).inputTokens);
+  });
+
+  it('saved and opened again: the facts and the DRQ, and none of the article; the chat goes on', async () => {
+    const { client } = await started([DRAFT(), edit({ parts: [plainer()] }), DRAFT()]);
+    await store().writeDrq(drq().id);
+    expect(codes()).toEqual([]);
+    const stored = reopened();
+    // No three words in a row of it, but for what the confirmed fact and the DRQ say themselves.
+    const words = ARTICLE.split(' ');
+    const ours = JSON.stringify([NEWS.news, NEWS.text, ferryDraft(), ferryPlan()]);
+    for (let i = 0; i + 3 <= words.length; i += 1) {
+      const run = words.slice(i, i + 3).join(' ');
+      if (!ours.includes(run)) expect(stored).not.toContain(run);
+    }
+    expect(stored).not.toMatch(/"articles"|https?:/);
+    expect(drq()).toMatchObject({ news: NEWS.news, keyPoints: ['C.ped'], state: 'open' });
+
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(drq().versions).toHaveLength(2);
+    expect(JSON.parse(client.requests[2].turns[0].content).articles).toEqual([{ from: 'Harbour Daily, 2024-05-01', text: NEWS.news![0].text }]);
+    expect(codes()).toEqual(['notCompared']);
+    await store().tryAgainDrq(drq().id);
+    expect(codes()).toEqual(['notCompared']);
+  });
+
+  it('a Source that copies a sentence is warned about while the article is open', async () => {
+    await started([copying()]);
+    await store().writeDrq(drq().id);
+    expect(codes()).toEqual(['copied']);
+    expect(drq().versions[0].notes.find((n) => n.code === 'copied')).toMatchObject({ where: 'Source C', severity: 'warn' });
+    expect(card()).not.toContain('data-drq-compare');
+  });
+
+  it('once the article is gone the card asks for it again, compares every version, and still saves none of it', async () => {
+    await started([copying(), DRAFT()]);
+    reopened();
+    await store().writeDrq(drq().id);
+    await store().tryAgainDrq(drq().id);
+    expect(card()).toContain('data-drq-compare');
+    expect(card('zh-HK')).toContain(M.compareBody.zh);
+    store().compareDrq(drq().id, `${ARTICLE} Nobody at the harbour office answered the telephone.`);
+    expect(codes()).toEqual([]);
+    store().showDrqVersion(drq().id, 0);
+    expect(codes()).toEqual(['copied']);
+    expect(card()).not.toContain('data-drq-compare');
+    expect(reopened()).not.toContain('Nobody at the harbour');
+  });
+
+  it('an article an earlier develop build saved is left out when the chat is read, and when it is written', async () => {
+    await started();
+    const old = JSON.parse(JSON.stringify(chat()));
+    Object.assign(old.turns.find((t: { drq?: unknown }) => t.drq).drq, { articles: NEWS.articles, url: 'https://news.example.com' });
+    expect(JSON.stringify(readChat(old))).not.toMatch(/Commuters|example\.com/);
+    const kept = memoryStorage();
+    void localChatStorage(kept, PAPER_CHATS_KEY, createMemoryPictureStore()).save([old]);
+    expect(kept.getItem(PAPER_CHATS_KEY)).toContain('Harbour Daily');
+    expect(kept.getItem(PAPER_CHATS_KEY)).not.toMatch(/Commuters|example\.com/);
   });
 
   it('refuses with a reason: Paper 1, a read-only paper, nothing to plan from', () => {

@@ -7,7 +7,9 @@ import { SpentLine } from '@/components/ai/SpentLine';
 import { useMessages } from '@/i18n/language';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
-import { factProblems, hasProblem, summaryProblems, usableFacts, type TextProblems } from '@/news/check';
+import { drqPlanJob } from '@/drqDraft';
+import { newsBrief, type NewsBrief } from '@/news/brief';
+import { factProblems, figureQuotes, hasProblem, summaryProblems, usableFacts, type TextProblems } from '@/news/check';
 import { newsReadJob } from '@/news/read';
 import { MAX_CONCEPTS, MAX_SOURCES, SOURCE_CHARS, sourceLabel, type BiDraft, type NewsConcept, type NewsFact, type NewsReading, type NewsSource, type NewsSourceKind } from '@/news/types';
 import { openExternal } from '@/platform';
@@ -29,12 +31,18 @@ const quiet = `cursor-pointer rounded-md px-1.5 py-0.5 text-[12px] text-ink-mute
 const field = 'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25';
 const card = 'rounded-xl border border-line bg-surface px-4 py-3 shadow-sm';
 
+/** A paper the DRQ can go into; '' = a new worksheet. */
+export interface NewsPaper {
+  id: string;
+  title: string;
+}
+
 /**
- * The Question studio's DRQ from news tab (k-1028, step 1): sources on the left, "What happened"
- * on the right for the teacher to correct. Develop builds only, like the rest of DRQ mode.
+ * The Question studio's DRQ from news tab (k-1028): sources on the left, "What happened" on the
+ * right for the teacher to correct, then its plan in a paper's ✦ Write chat (k-1038, `onPlan`). Develop builds only, like the rest of DRQ mode.
  * Everything from an article is drawn as text, never as markup.
  */
-export function NewsScreen({ store }: { store: NewsStore }) {
+export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; papers?: readonly NewsPaper[]; onPlan?: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
   const m = useMessages(NEWS_MESSAGES);
   const { sources, unsure, busy, problem, language, reading, stale, spent, error } = store();
   const state = store.getState();
@@ -153,7 +161,10 @@ export function NewsScreen({ store }: { store: NewsStore }) {
               {m.reading}
             </p>
           ) : reading ? (
-            <Reading reading={reading} sources={sources} language={language} stale={stale} spent={spent} m={m} state={state} />
+            <>
+              <Reading reading={reading} sources={sources} language={language} stale={stale} spent={spent} m={m} state={state} />
+              {onPlan && <PlanRow reading={reading} sources={sources} language={language} papers={papers} m={m} onPlan={onPlan} />}
+            </>
           ) : (
             <div className="py-10 text-center">
               <h2 className="text-[16px] font-semibold text-ink">{m.emptyTitle}</h2>
@@ -259,8 +270,67 @@ function Reading({ reading, sources, language, stale, spent, m, state }: { readi
           )}
         </div>
       </section>
-      <p className="text-[12px] text-ink-subtle">{m.next}</p>
     </>
+  );
+}
+
+/** On to the DRQ: which paper, what the plan costs, and why it can't start yet. */
+function PlanRow({ reading, sources, language, papers, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; language: LanguageMode; papers: readonly NewsPaper[]; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
+  const [paper, setPaper] = useState('');
+  const sides = sidesFor(language);
+  const brief = newsBrief(reading, sources, sides);
+  const chars = brief.news.reduce((n, f) => n + f.text.length, 0);
+  const why = brief.news.length === 0 ? m.planNoFacts : brief.unnamed.length > 0 ? m.planUnnamed(brief.unnamed.join(', ')) : undefined;
+  return (
+    <section className={card} aria-label={m.planTitle} data-news-plan={brief.news.length}>
+      <SectionTitle>{m.planTitle}</SectionTitle>
+      <p className="mb-2 text-[12.5px] leading-relaxed text-ink-muted">{m.planBody(brief.news.length)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-muted">
+          {m.planInto}
+          <select value={paper} onChange={(e) => setPaper(e.target.value)} className={`${field} w-auto! max-w-[260px]`} data-news-paper>
+            <option value="">{m.planNew}</option>
+            {papers.length > 0 && (
+              <optgroup label={m.planRecent}>
+                {papers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+        <span className="flex-1" />
+        <button type="button" className={cta} disabled={why !== undefined} onClick={() => onPlan(brief, language, paper)} data-news-go>
+          {m.planGo}
+        </button>
+      </div>
+      {why ? (
+        <p className="mt-1.5 text-[12px] text-warn-ink" data-news-plan-why>
+          {why}
+        </p>
+      ) : (
+        <CreditEstimate job={drqPlanJob(sides.length, 2, chars)} className="mt-1.5 text-[12px]" />
+      )}
+    </section>
+  );
+}
+
+/** The sentences a fact's figures stand in, from the open source: is it a right number on the wrong fact? Never kept. */
+function Quotes({ fact, sources, m }: { fact: NewsFact; sources: NewsSource[]; m: M }) {
+  const { quotes, more } = figureQuotes(fact, sources);
+  if (quotes.length === 0) return null;
+  return (
+    <div className="mt-1.5 rounded-md bg-surface-sunken px-2.5 py-1.5 text-[12px] leading-snug text-ink-muted" data-news-quotes={quotes.length}>
+      <p className="text-ink-subtle">{m.quoteHead(fact.source)}</p>
+      {quotes.map((pieces, i) => (
+        <p key={i} className="break-words">
+          {pieces.map((p, j) => (p.hit ? <mark key={j} className="rounded-sm bg-accent-soft px-0.5 font-semibold text-accent-ink">{p.text}</mark> : p.text))}
+        </p>
+      ))}
+      {more > 0 && <p className="text-ink-subtle">{m.quoteMore(more)}</p>}
+    </div>
   );
 }
 
@@ -340,6 +410,7 @@ function FactRow({ fact, sources, language, m, state }: { fact: NewsFact; source
         </button>
       </div>
       {!fact.clear && why && <p className="mt-1 text-[12px] leading-snug text-ink-muted">{why}</p>}
+      <Quotes fact={fact} sources={sources} m={m} />
       <Problems problems={problems} source={fact.source} m={m} />
     </li>
   );

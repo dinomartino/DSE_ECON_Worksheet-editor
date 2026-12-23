@@ -22,7 +22,7 @@ import { figureMismatch, figuresIn } from './numbers';
 import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER } from './prompt';
 import { editDrq, planDrq, writeDrq } from './run';
 import type { DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
-import { checkDrq, checkPlan, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
+import { checkDrq, checkPlan, comparedNotes, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
 
 /**
  * The DRQ writer's engine (k-0855, plan k-0830 § 2 Phase 2a). Every example here is made up
@@ -331,6 +331,39 @@ describe('the draft: checked on the computer', () => {
     expect(copied.length).toBeGreaterThan(0);
     expect(copied[0].detail).toContain('the example MADEUP/P2/Q11');
     expect(codes(goodDraft(), { articles: [{ label: 'x', text: article }] })).toEqual([]);
+  });
+
+  it('confirmed facts may be used as they stand; the articles behind them are compared while open, and that is said once they are gone', () => {
+    const fact = 'Small restaurant owners in the district raised their menu prices because their monthly rents had gone up.';
+    const article = { label: 'Maple Bay Daily', text: 'Mr Ko, who runs a noodle shop by the pier, told reporters he had no choice but to charge customers more this spring.' };
+    const draft = goodDraft();
+    draft.sources[2].paragraphs = [B(fact, draft.sources[2].paragraphs[0].zh)];
+    const articles = [{ label: 'Maple Bay Daily', text: fact, confirmed: true as const }];
+    const found = (d: DrqDraft, neverCopy?: DrqRequest['neverCopy']) => checkDrq(d, ctx({ news: true, articles, neverCopy })).notes.filter((n) => n.code === 'copied' || n.code === 'notCompared');
+    expect(found(draft, [article])).toEqual([]);
+    expect(found(draft, [])).toEqual([]);
+    expect(found(draft)).toMatchObject([{ code: 'notCompared', severity: 'check' }]);
+    draft.sources[2].paragraphs = [B(article.text, draft.sources[2].paragraphs[0].zh)];
+    expect(found(draft, [article])).toMatchObject([{ code: 'copied', severity: 'warn', where: 'Source C' }]);
+    // The article given again: only what was not compared is looked at.
+    const before = checkDrq(draft, ctx({ news: true, articles })).notes;
+    const after = comparedNotes(draft, before, [article]);
+    expect(after.map((n) => n.code)).toEqual([...before.map((n) => n.code).filter((c) => c !== 'notCompared'), 'copied']);
+    expect(comparedNotes(draft, after, [article])).toEqual(after);
+  });
+
+  it('an article figure the teacher did not confirm is said to be missing from their facts', () => {
+    const draft = goodDraft();
+    draft.facts[0] = { ...draft.facts[0], origin: 'article', from: 'Maple Bay Daily' };
+    const notes = checkDrq(draft, ctx({ news: true, neverCopy: [], articles: [{ label: 'Maple Bay Daily', text: 'Rents were $320 in 2023.', confirmed: true }] })).notes;
+    expect(notes.find((n) => n.code === 'origin')?.detail).toContain('the facts you confirmed do not state 368');
+  });
+
+  it('the articles kept to compare with are never sent', () => {
+    const asked = { ...request(), plan: goodPlan(), articles: [{ label: 'Maple Bay Daily', text: 'Rents rose.', confirmed: true as const }], neverCopy: [{ label: 'Maple Bay Daily', text: 'SECRET SENTENCE' }] };
+    const sent = [buildPlanRequest(asked, null, preset, signal()), buildWriteRequest(asked, null, preset, signal()), buildEditRequest({ ...asked, words: 'Plainer', draft: goodDraft() }, null, preset, signal())];
+    for (const r of sent) expect(JSON.stringify(r)).not.toContain('SECRET SENTENCE');
+    expect(JSON.parse(sent[0].turns[0].content).articles).toEqual([{ from: 'Maple Bay Daily', text: 'Rents rose.' }]);
   });
 
   it('runs of figures only are not copying; short stock phrases are not either', () => {

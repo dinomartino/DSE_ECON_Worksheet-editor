@@ -1,0 +1,48 @@
+import '@/registry';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NewsBrief } from '@/news/brief';
+import type { WorksheetSummary } from '@/storage';
+import { useNoticeStore } from '@/store/notices';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { usePaperChat } from '../panel/paperChat';
+import { newsPapers, planFromNews } from './start';
+
+// Everything here is made up.
+const BRIEF: NewsBrief = { news: [{ text: 'Adults pay 20% more', outlet: 'Made-up Daily', date: '2026-11-03' }], articles: [{ label: 'Made-up Daily, 2026-11-03', text: 'The company put its fares up.' }], keyPoints: ['C.ped'], unnamed: [] };
+
+describe('from What happened to the plan card', () => {
+  const planDrq = vi.fn(async () => undefined);
+  const worksheet = vi.fn((w) => useWorksheetStore.getState().replaceWorksheet(w));
+  const document = vi.fn((_id: string, then: () => void) => then());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    usePaperChat.setState({ planDrq, run: undefined });
+  });
+
+  it('a new worksheet opens in the DRQ’s language, and the plan starts there with the facts', () => {
+    planFromNews(BRIEF, 'zh', '', { worksheet, document });
+    expect(worksheet).toHaveBeenCalledWith(expect.objectContaining({ questions: [] }), 'zh');
+    expect(document).not.toHaveBeenCalled();
+    expect(planDrq).toHaveBeenCalledWith({ text: expect.stringContaining('Made-up Daily'), news: BRIEF.news, articles: BRIEF.articles, keyPoints: ['C.ped'] });
+  });
+
+  it('a chosen paper opens first', () => {
+    planFromNews(BRIEF, 'en', 'doc-7', { worksheet, document });
+    expect(document).toHaveBeenCalledWith('doc-7', expect.any(Function));
+    expect(worksheet).not.toHaveBeenCalled();
+    expect(planDrq).toHaveBeenCalledTimes(1);
+  });
+
+  it('while the chat is writing no paper opens, and it says so', () => {
+    usePaperChat.setState({ run: { chatId: 'c', turnId: 't' } as never });
+    planFromNews(BRIEF, 'en', '', { worksheet, document });
+    expect(worksheet).not.toHaveBeenCalled();
+    expect(planDrq).not.toHaveBeenCalled();
+    expect(useNoticeStore.getState().notices.some((n) => n.id === 'news-drq-not-started')).toBe(true);
+  });
+
+  it('offers papers that can hold a DRQ, newest first', () => {
+    const row = (id: string, day: number, patch: Partial<WorksheetSummary> = {}): WorksheetSummary => ({ id, title: id, updatedAt: `2026-11-0${day}T00:00:00.000Z`, ...patch });
+    expect(newsPapers([row('old', 1), row('bank', 5, { kind: 'bank' }), row('mc', 4, { paper: 'paper1' }), row('p2', 3, { paper: 'paper2' })]).map((p) => p.id)).toEqual(['p2', 'old']);
+  });
+});

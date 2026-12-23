@@ -63,6 +63,7 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
   // Where figures come from.
   briefLacks: { en: (w: string, figures: string) => `${w} says it is from your brief, which does not state ${figures}`, zh: (w: string, figures: string) => `${w}聲稱來自你提供的資料，但當中沒有 ${figures}` },
   articleLacks: { en: (w: string, figures: string) => `${w} says it is from the article, which does not state ${figures}`, zh: (w: string, figures: string) => `${w}聲稱來自文章，但文章沒有 ${figures}` },
+  factsLack: { en: (w: string, figures: string) => `${w} says it is from the article, but the facts you confirmed do not state ${figures}`, zh: (w: string, figures: string) => `${w}聲稱來自文章，但你確認的事實沒有 ${figures}` },
   official: { en: (w: string, from: string) => `${w} is from ${from}: check it there`, zh: (w: string, from: string) => `${w}來自${from}：請到該處核實` },
   officialUnnamed: { en: 'official figures (not named)', zh: '官方數據（沒有列明名稱）' },
   factNews: { en: (w: string) => `${w} is made up, but this DRQ is from the news: use real figures`, zh: (w: string) => `${w}屬虛構，但這條題目取材自新聞：請用真實數字` },
@@ -98,6 +99,7 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
 
   // Copied words, EDB terms, pictures, charts, schemes.
   copied: { en: (w: string, from: string, words: string) => `${w} copies words from ${from}: "${words}"`, zh: (w: string, from: string, words: string) => `${w}抄錄了${from}的字句：「${words}」` },
+  notCompared: { en: 'the article is not open any more, so nobody checked whether this DRQ copies its sentences', zh: '新聞文章已不再開啟，因此未有檢查這條題目有否抄錄其句子' },
   fromArticle: { en: (label: string) => `the article (${label})`, zh: (label: string) => `文章（${label}）` },
   fromExample: { en: (id: string) => `the example ${id}`, zh: (id: string) => `參考題 ${id}` },
   nearCopy: { en: (percent: number, id: string) => `${percent}% the same words as ${id}`, zh: (percent: number, id: string) => `與${id}有 ${percent}% 的字句相同` },

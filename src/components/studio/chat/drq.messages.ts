@@ -149,6 +149,16 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   readOnly: { en: 'This paper is read-only', zh: '這份試卷是唯讀的' },
   notAdded: { en: 'Could not add it: open the paper again and retry', zh: '未能加入：請重新開啟試卷再試' },
 
+  // From the news (k-1038).
+  startNews: { en: (outlets: string) => `Write a DRQ from the news (${outlets}).`, zh: (outlets: string) => `根據新聞擬寫一條資料回應題（${outlets}）。` },
+  newsFacts: { en: (n: number) => `From the news: ${n} ${n === 1 ? 'fact' : 'facts'} you confirmed`, zh: (n: number) => `取材自新聞：你確認的 ${n} 項事實` },
+  compareBody: {
+    en: 'The article is never saved, so it went when the app closed. Add its text again to check for copied sentences. It is free, stays on this computer and is not saved.',
+    zh: '新聞文章不會儲存，程式關閉後便會消失。請再次貼上文章文字，以檢查有否抄錄句子。檢查免費，文章只留在這部電腦，亦不會儲存。',
+  },
+  compareLabel: { en: 'The article’s text (more than one: one after another)', zh: '文章的文字（多於一篇請接續貼上）' },
+  compareGo: { en: 'Check for copied sentences', zh: '檢查有否抄錄' },
+
   // Started from somewhere else (a news brief), and why it can't be.
   startPaper1: { en: 'A DRQ belongs in Paper 2. Open a Paper 2 or a worksheet first.', zh: '資料回應題屬於 Paper 2。請先打開一份 Paper 2 或工作紙。' },
   startBusy: { en: 'The AI chat is still writing. Wait for it to finish, or stop it.', zh: 'AI 對話仍在撰寫。請等待完成，或先停止。' },
@@ -175,6 +185,7 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   note_origin: { en: 'Where a fact comes from', zh: '事實來源' },
   note_numbers: { en: 'English and 中文 differ', zh: '中英數字不符' },
   note_copied: { en: 'Copied words', zh: '抄錄字句' },
+  note_notCompared: { en: 'Not checked against the article', zh: '未與文章核對' },
   note_nearCopy: { en: 'Close to a real question', zh: '與真實題目相似' },
   note_scheme: { en: 'Marking scheme', zh: '評卷參考' },
   note_noScheme: { en: 'No marking scheme', zh: '沒有評卷參考' },

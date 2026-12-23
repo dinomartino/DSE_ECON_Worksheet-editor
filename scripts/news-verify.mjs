@@ -4,9 +4,9 @@ import { startMockServer } from './ai-mock-server.mjs';
 import { check, configure, expect, newPage, results, startBankServer } from './studio-verify-kit.mjs';
 
 /**
- * The Question studio's DRQ from news 時事 tab in a browser (k-1028): a link read and one refused,
+ * The Question studio's DRQ from news 時事 tab in a browser (k-1028, k-1038): a link read and one refused,
  * pasted text, a screenshot through a stand-in text reader, "What happened" and the teacher's
- * corrections, at the desktop sizes in both languages. Every article is made up; the AI is
+ * corrections, then the plan card, the DRQ card, Accept, and the same chat after a restart; at the desktop sizes in both languages. Every article is made up; the AI is
  * `ai-mock-server.mjs`; links and pictures are answered by the dev build's own stand-ins, so the
  * real reader (`src-tauri/src/news_link.rs`) is proved by its own tests and on the Mac.
  *
@@ -108,6 +108,9 @@ async function run([width, height, ui, paper], index) {
       await page.locator('[data-news-fact="F3"][data-state="clear"]').waitFor();
       await page.locator('[data-news-fact="F2"] [data-news-toggle]').click();
       await page.locator('[data-news-facts="3"]').waitFor();
+      // "Fuel costs rose by 20%": the number is in the article, but its sentence is about the fare.
+      const quoted = await page.locator('[data-news-fact="F3"] [data-news-quotes]').textContent();
+      expect(quoted.includes('adult fare would rise by 20%'), `the sentence is not shown: ${quoted}`);
       await page.locator('[data-news-concepts] [data-news-key-point]').last().selectOption('C.market-supply');
       await page.locator('[data-news-concept="C.market-supply"]').waitFor();
       await page.locator('main').last().evaluate((el) => el.scrollTo(0, el.scrollHeight));
@@ -121,6 +124,83 @@ async function run([width, height, ui, paper], index) {
       expect(!/ferry|渡輪/i.test(kept), 'the article is in storage');
       expect(leaks.length === 0 && fetched.length === 0, `reached ${[...leaks, ...fetched].join(', ')}`);
       expect(errors.length === 0, errors.join(' | '));
+    });
+    // Words of the article that no fact and no made-up DRQ has.
+    const kept = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    const clean = async () => expect(!/Fuel and wages cost|Riders were not asked|expects to lose|example\.com/.test(await kept()), 'the article is in storage');
+    const fits = async (selector) => {
+      const over = await page.locator(selector).first().evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth));
+      expect(over <= 1, `${selector} is ${over}px too wide`);
+    };
+    const plan = page.locator('[data-drq-plan]').first();
+    const card = page.locator('[data-drq-draft]').first();
+    let broken = false;
+    const step = (name, fn) =>
+      check(`${tag}: ${name}`, async () => {
+        if (broken) throw new Error('not reached: an earlier step failed');
+        try {
+          await fn();
+        } catch (e) {
+          broken = true;
+          await shot('debug').catch(() => {});
+          throw e;
+        }
+      });
+    await step('Plan the DRQ opens a new worksheet with the plan card, from the facts alone', async () => {
+      const asked = page.waitForRequest((r) => (r.postData() ?? '').includes('Task: drq-plan.'), { timeout: 60_000 });
+      await page.locator('[data-news-go]').click();
+      const body = (await asked).postData();
+      expect(!/Riders were not asked|Fuel and wages cost|example\.com/.test(body), 'the article was sent');
+      expect(body.includes('Made-up Daily, 2026-11-02'), 'no outlet and date');
+      await plan.waitFor({ timeout: 60_000 });
+      await plan.locator('[data-drq-news] summary').click();
+      await fits('[data-drq-plan]');
+      await shot('4-plan');
+    });
+    await step('Write gives the DRQ card, compared with the open article', async () => {
+      await plan.locator('[data-drq-write]').click();
+      await card.waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(500);
+      expect((await card.locator('[data-drq-compare]').count()) === 0, 'it asks for an article that is open');
+      await fits('[data-drq-draft]');
+      await shot('5-card');
+      await clean();
+    });
+    await step('after a restart the chat works, says what it could not check, and checks it once the article is back', async () => {
+      await page.waitForTimeout(1500);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: /DRQ from news|時事資料回應題/ }).first().click({ timeout: 60_000 });
+      await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
+      const write = page.locator('[data-sidebar-tab="write"]');
+      if (!(await write.isVisible())) await page.getByRole('button', { name: en ? /Show sidebar/ : /顯示側欄/ }).first().click();
+      if (!(await card.isVisible())) await write.click();
+      await card.waitFor({ timeout: 60_000 });
+      await card.locator('[data-drq-again]').click();
+      const again = card.locator('[data-drq-compare]');
+      await again.waitFor({ timeout: 60_000 });
+      await again.scrollIntoViewIfNeeded();
+      await fits('[data-drq-draft]');
+      await shot('6-again');
+      await again.locator('textarea').fill(`${BODY} Fuel and wages cost more than last year.`);
+      await again.locator('[data-drq-compare-go]').click();
+      await again.waitFor({ state: 'detached' });
+      await clean();
+    });
+    await step('Accept puts it in the paper, and one undo takes it out', async () => {
+      const count = () => page.evaluate(() => Math.max(0, ...Object.keys(localStorage).filter((k) => /^econ-worksheet:/.test(k)).map((k) => JSON.parse(localStorage.getItem(k)).questions?.length ?? 0)));
+      const until = async (n) => {
+        for (let i = 0; i < 80 && (await count()) !== n; i += 1) await page.waitForTimeout(250);
+        expect((await count()) === n, `${await count()} questions, not ${n}`);
+      };
+      await card.locator('[data-drq-accept]').click();
+      await until(1);
+      const made = await page.evaluate(() => Object.keys(localStorage).filter((k) => /^econ-worksheet:/.test(k)).flatMap((k) => JSON.parse(localStorage.getItem(k)).questions).some((q) => q.aiMade));
+      expect(made, 'it is not marked AI-made');
+      await shot('7-accepted');
+      await clean();
+      await page.locator('body').press('Control+z');
+      await until(0);
+      expect(errors.length === 0 && leaks.length === 0, [...errors, ...leaks].join(' | '));
     });
   } finally {
     await context.close();
