@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeFetch, instantDeps, replyOf } from './fakeFetch';
-import { MAX_BODY_BYTES, defaultHttpDeps, send, type HttpRequest } from './http';
+import { MAX_BODY_BYTES, STREAM_SILENCE_MS, STREAM_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpRequest } from './http';
 import { isAiError, type AiErrorInfo } from './types';
 
 const request = (signal = new AbortController().signal, timeoutMs = 120_000): HttpRequest => ({
@@ -167,5 +167,87 @@ describe('send', () => {
     };
     expect((await failure(send(deps, request(controller.signal)))).kind).toBe('cancelled');
     expect(calls).toHaveLength(1);
+  });
+});
+
+/** A fetch whose one 2xx reply is a stream the test feeds by hand; it dies with the request, as a real one does. */
+function handFed() {
+  const requests: RequestInit[] = [];
+  let feed!: ReadableStreamDefaultController<Uint8Array>;
+  const fetch = (async (_url: RequestInfo | URL, init: RequestInit = {}) => {
+    requests.push(init);
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (feed = c) });
+    init.signal?.addEventListener('abort', () => feed.error(new DOMException('Aborted', 'AbortError')), { once: true });
+    return new Response(body, { status: 200 });
+  }) as typeof globalThis.fetch;
+  return { fetch, requests, say: (text: string) => feed.enqueue(new TextEncoder().encode(text)), end: () => feed.close() };
+}
+
+describe('sendStream (k-1039)', () => {
+  const streamed = (signal?: AbortSignal): HttpRequest => ({ ...request(signal, STREAM_TIMEOUT_MS), silenceMs: STREAM_SILENCE_MS });
+
+  it('goes on past 120 s while something arrives, a keep-alive too', async () => {
+    vi.useFakeTimers();
+    const wire = handFed();
+    const seen: string[] = [];
+    const done = sendStream({ ...defaultHttpDeps(), fetch: wire.fetch }, streamed(), (d) => seen.push(d));
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 4; i += 1) {
+      await vi.advanceTimersByTimeAsync(80_000);
+      wire.say(i % 2 ? `data: ${i}\n\n` : ': ping\n\n');
+    }
+    await vi.advanceTimersByTimeAsync(80_000);
+    wire.end();
+    expect(await done).toMatchObject({ status: 200, body: null });
+    expect(seen).toEqual(['1', '3']);
+  });
+
+  it('stops after 90 s of silence, counted from the last piece, and is not sent again', async () => {
+    vi.useFakeTimers();
+    const wire = handFed();
+    let settled = false;
+    const done = failure(sendStream({ ...defaultHttpDeps(), fetch: wire.fetch }, streamed(), () => undefined)).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(60_000);
+    wire.say('data: 1\n\n');
+    await vi.advanceTimersByTimeAsync(STREAM_SILENCE_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await done).kind).toBe('timeout');
+    expect(wire.requests).toHaveLength(1);
+  });
+
+  it('stops after 90 s when the answer never starts', async () => {
+    vi.useFakeTimers();
+    const { fetch, calls } = fakeFetch(['hang']);
+    const done = failure(sendStream({ ...defaultHttpDeps(), fetch }, streamed(), () => undefined, { begin: () => undefined, broke: () => true }));
+    await vi.advanceTimersByTimeAsync(STREAM_SILENCE_MS);
+    expect((await done).kind).toBe('timeout');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stops at 10 minutes however much is arriving', async () => {
+    vi.useFakeTimers();
+    const wire = handFed();
+    let settled = false;
+    const done = failure(sendStream({ ...defaultHttpDeps(), fetch: wire.fetch }, streamed(), () => undefined)).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    for (let t = 60_000; t < STREAM_TIMEOUT_MS; t += 60_000) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      wire.say('data: more\n\n');
+    }
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await done).kind).toBe('timeout');
+  });
+
+  it('Cancel stops it at once, mid-reply', async () => {
+    const wire = handFed();
+    const controller = new AbortController();
+    const done = failure(sendStream({ ...defaultHttpDeps(), fetch: wire.fetch }, streamed(controller.signal), () => controller.abort()));
+    await new Promise((r) => setTimeout(r, 0));
+    wire.say('data: 1\n\n');
+    expect((await done).kind).toBe('cancelled');
+    expect(wire.requests).toHaveLength(1);
   });
 });

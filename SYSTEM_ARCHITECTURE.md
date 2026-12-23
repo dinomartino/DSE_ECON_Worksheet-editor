@@ -3511,6 +3511,12 @@ way to a provider: it checks the config, runs the structured-output ladder and t
   Transport retries live here: a 429 once if it asks ≤ 20 s, a 5xx or overload twice, a
   network `TypeError` once. The caller's signal and the timer are combined by hand; the
   abort reason decides `cancelled` vs `timeout`.
+- **How long a request may take (k-1039).** A plain one: 120 s in all, retries included. A
+  streamed one: 90 s with no bytes arriving (keep-alives count), 10 minutes in all. An own
+  Claude key's request over `src/ai/client.ts:LONG_READ_TOKENS` is streamed even when nobody
+  watches, with the same retries, each from nothing. The hosted relay keeps `RELAY_TIMEOUT_MS`
+  in all (below). A timeout is never retried here, and a studio run sends nothing more after
+  one (`src/questionStudio/run.ts:stopAfterTimeout`): asking again is the teacher's Try again.
 - **The ladder** steps one rung down on a 400 naming a schema feature (`isSchemaRejection`,
   checked after region and key errors), caches the rung per `provider|model|baseUrl` for
   the session, and steps down once, uncached, on an unreadable reply.

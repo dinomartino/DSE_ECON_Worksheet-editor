@@ -123,6 +123,7 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   stepWriteDone: { en: (n: number) => `Wrote ${n}`, zh: (n: number) => `已擬 ${n} 題` },
   stepCheckRun: { en: 'Checking: solving each again without the key…', zh: '檢查中：不看答案重新作答…' },
   stepCheckDone: { en: 'Checked: solved again without the key', zh: '已檢查：不看答案重新作答' },
+  stepCheckNot: { en: 'Not every key was checked', zh: '未能檢查所有答案' },
   stepDiagramRun: { en: 'Drawing the diagrams…', zh: '正在繪畫圖表…' },
   stepDiagramDone: { en: 'Drew the diagrams', zh: '已繪畫圖表' },
   drawing: { en: 'drawing the diagram…', zh: '正在繪畫圖表…' },
@@ -201,6 +202,9 @@ export const STUDIO_CHAT_MESSAGES = defineMessages({
   answeredRewrite: { en: 'Rewriting them on the new key point.', zh: '按新的學習要點重寫。' },
   answeredKeep: { en: 'Kept them as they are.', zh: '保留原有草稿。' },
   retry: { en: 'Try again', zh: '再試一次' },
+  /** Straight after "Claude took too long to answer." (k-1039), so the English starts with its space: what the studio did about it. */
+  timedOutNone: { en: ' The studio stopped waiting and did not ask again.', zh: '擬題工作室已停止等候，沒有再次發送要求。' },
+  timedOutPart: { en: ' The studio stopped there and did not ask again. What it had finished is kept; read each question, key and diagram yourself.', zh: '擬題工作室已就此停止，沒有再次發送要求。已完成的部分會保留，請自己核對每一題的題目、答案和圖表。' },
   jump: { en: (n: number) => `Draft ${n}`, zh: (n: number) => `草稿 ${n}` },
   jumpTitle: { en: 'Show this draft on the paper', zh: '在試卷上顯示這份草稿' },
   userHarder: { en: (n: number) => `Make draft ${n} harder`, zh: (n: number) => `把草稿 ${n} 改難` },

@@ -140,6 +140,13 @@ a version heading is edited afterwards.
   credits work as before.
   <!-- zh: **使用自己的 Claude API key 時，答案有足夠空間完成。** 較新的 Claude 模型會先思考再作答，思考佔用了答案的空間，所以 ✦ Write 及其他 AI 工具有時會中途停止，或顯示無法讀取回覆。現在兩者都有足夠空間；OpenAI、OpenRouter 及自設伺服器亦一樣。如 Claude 表示回覆格式不符，Econ Studio 會再問一次，不會採用該回覆。Gemini 及 DSEcon Mentor 點數的運作不變。 -->
 
+- **Long AI answers are no longer stopped at two minutes, and a slow AI is not asked twice.** With your own Claude key,
+  a long job (several questions, a long question, a diagram) can now take up to 10 minutes: Econ Studio stops waiting
+  only when nothing has arrived for about 90 seconds. The same goes for questions you watch being written with any of
+  your own keys. When the AI does take too long, the Question studio and ✦ Write no longer ask again by themselves:
+  they keep what was finished, say what happened and show Try again.
+  <!-- zh: **較長的 AI 回覆不再於兩分鐘後中斷，AI 太慢時亦不會自動重問。** 使用自己的 Claude API key 時，較長的工作（數條題目、長題目、圖表）現在最多可進行 10 分鐘，只有約 90 秒沒有收到任何內容，Econ Studio 才會停止等候。使用任何一個自己的 API key 時，即時顯示的擬題過程也一樣。如 AI 回應逾時，擬題工作室和 ✦ Write 不會再自動重問，而會保留已完成的部分、說明情況，並顯示「再試一次」。 -->
+
 - **Wide pictures inside a Source are no longer cut off in Word.** In a data-response question, a chart wider than its
   Source's box printed whole on the page and in the PDF, but the Word file cut off its right side. It is now scaled
   to fit the box, as on the page.

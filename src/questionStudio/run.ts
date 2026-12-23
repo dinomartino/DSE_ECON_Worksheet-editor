@@ -1,6 +1,6 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import { supportsImages, supportsStreaming } from '@/ai/providers';
-import type { AiErrorInfo, AiClient, CompletionRequest, CompletionResult } from '@/ai/types';
+import { AiError, isAiError, type AiErrorInfo, type AiClient, type CompletionRequest, type CompletionResult } from '@/ai/types';
 import type { McqDraft } from '@/generate/types';
 import { toRuns } from '@/generate/validate';
 import { plain } from '@/model/text';
@@ -143,6 +143,30 @@ function countingClient(client: AiClient, usage: Usage): AiClient {
   };
 }
 
+/**
+ * A run stops asking once the provider has taken too long (k-1039): the first timeout answers
+ * every later request of the run too, with nothing sent. So a stream that timed out is never
+ * asked for again as a whole reply, and drafts already written are given back as they stand.
+ * Asking again is the teacher's (Try again).
+ */
+function stopAfterTimeout(client: AiClient): { client: AiClient; timedOut(): AiErrorInfo | undefined } {
+  let timedOut: AiErrorInfo | undefined;
+  const guarded = async <T,>(ask: () => Promise<T>): Promise<T> => {
+    if (timedOut) throw new AiError(timedOut);
+    try {
+      return await ask();
+    } catch (error) {
+      if (isAiError(error) && error.info.kind === 'timeout') timedOut = error.info;
+      throw error;
+    }
+  };
+  const stream = client.stream?.bind(client);
+  return {
+    client: { ...client, complete: (req) => guarded(() => client.complete(req)), ...(stream ? { stream: (req, onText) => guarded(() => stream(req, onText)) } : {}) },
+    timedOut: () => timedOut,
+  };
+}
+
 /** The diagram issues that say the words are wrong about an area, not the figure (k-0600 follow-up). */
 const CLAIM_CODES = new Set(['area.claim', 'area.statement']);
 const claimIssues = (d: DraftDiagram | undefined) => (d && !d.edited ? d.issues.filter((i) => CLAIM_CODES.has(i.code)) : []);
@@ -230,6 +254,7 @@ export async function writeDrafts(
 ): Promise<StudioOutcome> {
   const usage = emptyUsage();
   const provider = deps.preset.id;
+  const { client, timedOut } = stopAfterTimeout(deps.client);
   const made = makeBrief(request, deps.random);
   if ('error' in made) return { ok: false, error: aiErrorInfo('badRequest', provider), usage };
   const brief: Brief = made;
@@ -258,17 +283,17 @@ export async function writeDrafts(
 
   const ask = async (req: CompletionRequest): Promise<Asked> => {
     try {
-      return account(await deps.client.complete(req));
+      return account(await client.complete(req));
     } catch (error) {
       return { ok: false, error: mapThrown(provider, error, signal.aborted ? 'user' : null) };
     }
   };
 
-  /** Streams only when someone listens, the provider streams and the client can; any stream trouble that is not fatal falls back to the whole reply. */
-  const canStream = Boolean(hooks.onEvent && deps.client.stream && supportsStreaming(deps.preset));
+  /** Streams only when someone listens, the provider streams and the client can; any stream trouble that is not fatal falls back to the whole reply, but never a timeout (`stopAfterTimeout`). */
+  const canStream = Boolean(hooks.onEvent && client.stream && supportsStreaming(deps.preset));
   const askStreamed = async (req: CompletionRequest, onText: (reply: string) => void): Promise<Asked> => {
     try {
-      return account(await deps.client.stream!(req, onText));
+      return account(await client.stream!(req, onText));
     } catch (error) {
       const info = mapThrown(provider, error, signal.aborted ? 'user' : null);
       if (info.fatal || signal.aborted || info.kind === 'cancelled') return { ok: false, error: info };
@@ -354,7 +379,7 @@ export async function writeDrafts(
     try {
       const out = await generateDiagram(
         { ...input, reference: referenceFor(brief.request.examples, index, vision), ...(opts.figure ? { base: opts.figure.spec } : {}) },
-        { client: countingClient(deps.client, usage), preset: deps.preset, ...(vision ? { completeWithImages: (req, images) => countingClient(deps.client, usage).complete({ ...req, images }) } : {}) },
+        { client: countingClient(client, usage), preset: deps.preset, ...(vision ? { completeWithImages: (req, images) => countingClient(client, usage).complete({ ...req, images }) } : {}) },
         signal,
       );
       if (!out.ok) return { status: 'failed', block: null, placement: null, issues: [], error: out.error };
@@ -384,7 +409,7 @@ export async function writeDrafts(
       const bases = (opts.figureSet?.bases ?? []).filter((b) => asked.some((f) => f.at === b.at));
       const out = await generateDiagrams(
         { ...input, figures: asked, reference: referenceFor(brief.request.examples, index, vision), ...(bases.length ? { bases } : {}) },
-        { client: countingClient(deps.client, usage), preset: deps.preset, ...(vision ? { completeWithImages: (req, images) => countingClient(deps.client, usage).complete({ ...req, images }) } : {}) },
+        { client: countingClient(client, usage), preset: deps.preset, ...(vision ? { completeWithImages: (req, images) => countingClient(client, usage).complete({ ...req, images }) } : {}) },
         signal,
       );
       if (!out.ok) return failedAll(out.error);
@@ -469,7 +494,8 @@ export async function writeDrafts(
     // Every draft is shown, a warned one too (k-0531): fewer only when the model wrote fewer.
     if (drafts.length < wanted) notes.push({ id: 'run.fewer', params: { asked: wanted, got: drafts.length } });
     notes.push(...lintBatch(drafts.map((d) => d.draft.answerIndex)));
-    return { ok: true, drafts, notes, model, usage };
+    const late = timedOut();
+    return { ok: true, drafts, notes, model, usage, ...(late ? { timedOut: late } : {}) };
   };
   const stopped = () => {
     notes.push({ id: 'run.stopped' });
@@ -759,6 +785,7 @@ async function changeWithFigure(
   hooks: RunHooks,
 ): Promise<StudioOutcome> {
   const usage = emptyUsage();
+  const { client, timedOut } = stopAfterTimeout(deps.client);
   const emit = (event: StudioEvent) => {
     try {
       hooks.onEvent?.(event);
@@ -774,14 +801,14 @@ async function changeWithFigure(
   const input = diagramInput(target.draft, sides, target.figure);
   const out = await generateDiagram(
     { ...input, edit: { spec, note: note.trim().slice(0, MAX_NOTE_CHARS) } },
-    { client: countingClient(deps.client, usage), preset: deps.preset },
+    { client: countingClient(client, usage), preset: deps.preset },
     hooks.signal,
   );
   if (!out.ok) return { ok: false, error: out.error, usage };
   const edited = figureOf(out);
   if (out.questionChange) {
     // The words must change too: the writer rewrites them; the edited figure is the one to keep.
-    const rewritten = await writeDrafts({ ...request, count: 1 }, deps, hooks, {
+    const rewritten = await writeDrafts({ ...request, count: 1 }, { ...deps, client }, hooks, {
       avoid: others,
       rewrite: { how: 'change', target, note: `${note.trim().slice(0, MAX_NOTE_CHARS)}\n${out.questionChange.slice(0, 900)}` },
       figure: { spec: out.spec, mode: 'keep' },
@@ -810,6 +837,7 @@ async function changeWithFigure(
   emit({ type: 'draft', index: 0, draft });
   emit({ type: 'diagram', index: 0, state: 'done' });
   hooks.progress?.(1, 1, 'diagram');
+  const late = timedOut();
   // Said plainly (k-0600): "draft 1 changed" over the same figure read as a redraw that worked.
-  return { ok: true, drafts: [draft], notes: edited.block ? [] : [{ id: 'run.figureNotRedrawn' }], model: out.model, usage };
+  return { ok: true, drafts: [draft], notes: edited.block ? [] : [{ id: 'run.figureNotRedrawn' }], model: out.model, usage, ...(late ? { timedOut: late } : {}) };
 }
