@@ -29,9 +29,10 @@ export const SET = {
     sheet: { x: 130, y: 620, k: 1.12 },
     box: { x: 71, y: 760, k: 2.5 },
     point: {},
-    /** Reels stays close up: the question fills the width, the words stand on the same paper above it. */
-    judge: { x: -103, y: -87, k: 1.62 },
-    macro: { x: -103, y: -87, k: 1.62 },
+    /** The whole page under the words, the count at its left; then question 4 alone on a slip of it (l, t, r, b: the slip's edges). */
+    judge: { x: 170, y: 590, k: 1.05 },
+    slip: { x: -38, y: -61, k: 1.458, l: 40, t: 560, r: 1040, b: 1120 },
+    macro: { x: -55, y: -30, k: 1.5 },
     words: { L: { x: 72, y: 290, w: 936 }, T: { x: 72, y: 290, w: 936 } },
     ask: { x: 71, y: 1164, k: 2.5 },
     lq: { x: 116, y: 596, k: 1.11 },
@@ -53,8 +54,20 @@ export const pressSpot = (b, dx = 0.88, dy = 0.7) => [b.x + b.w * dx, b.y + b.h 
 
 /** ✦ works where the first two rules of the draft's table will cross: act `run` ends and act `draft` begins with it there. */
 export const starSpot = (cut) => { const m = SET[cut].macro, c = rect('page-draft', 'cells', 9), s = whole('page-draft'); return { x: m.x + (c.x - s.x) * m.k, y: m.y + (c.y - s.y) * m.k }; };
-/** Where the point waits between two acts: beside question 4 on the page (Reels: under it), then where question 5's number will be. */
-export const handLong = (cut) => { const j = SET[cut].judge; return cut === 'hero' ? [j.x - 34, j.y + (paperY(4) + 9) * j.k] : [540, 1290]; };
+/** Where the point is when question 4 is in: at its number on the count (act `draft` ends and act `change` begins there). */
+export const handCount = (cut) => { const j = SET[cut].judge; return [j.x - 34, j.y + (paperY(4) + 9) * j.k]; };
+/** Where it waits for the long question (Reels: under the slip), then where question 5's number will be. */
+export const handLong = (cut) => (cut === 'hero' ? handCount(cut) : [540, 1290]);
 export const handFinish = (cut) => { const l = SET[cut].lq; return [l.x - 34, l.y + 81 * l.k]; };
 /** Tops of the questions on the page once the fourth is in (CSS px from the page's top); the fifth is where it will be. */
 export const paperY = (n) => (n <= 3 ? questionY(n) : n === 4 ? 467 : 799);
+/** Reels: the app's mark, drawn in the gap at the end of act `gap`; act `ask` begins with it there and carries it to its name. */
+export const gapMark = (cut) => { const q = SET[cut].sheet, size = 190; return { x: q.x + 400 * q.k - size / 2, y: q.y + (questionY(4.85) + 9) * q.k - size / 2, size }; };
+/** The size of the point (against its own radius r) when it is the dot of a mark of `size` px. */
+export const markDot = (size, r) => (30 * size) / 512 / r;
+/** Reels: the white of the page as it closes in on question 4 (near 0..1), and what of the page's picture shows inside it. */
+export const slipBox = (page, slip, near, lerp) => ({ l: lerp(page.l, slip.l, near), t: lerp(page.t, slip.t, near), r: lerp(page.r, slip.r, near), b: lerp(page.b, slip.b, near) });
+export const slipClip = (box, at, near) => ({
+  l: Math.max(0, (box.l - at.x) / at.k, 60 * near), t: Math.max(0, (box.t - at.y) / at.k, 451 * near),
+  r: Math.max(0, 794 - (box.r - at.x) / at.k, 60 * near), b: Math.max(0, 1123 - (box.b - at.y) / at.k, (1123 - 790) * near), radius: 0,
+});

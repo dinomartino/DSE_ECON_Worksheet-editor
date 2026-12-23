@@ -540,7 +540,7 @@ async function run() {
       await size({ width: 1280, height: Number(opt('dialog', '600')) });
       await pause(400);
       const both = dialog.getByRole('button', { name: 'Both', exact: true }).or(dialog.getByRole('radio', { name: 'Both', exact: true })).or(dialog.getByRole('tab', { name: 'Both', exact: true })).first(), files = dialog.getByRole('button', { name: /^Export / }).last();
-      const parts = async () => ({ go: files, docx: dialog.getByText('.docx', { exact: true }).first(), both, lines: await dialog.evaluate((el) => window.__film.lines(el)) });
+      const parts = async () => ({ go: files, docx: dialog.getByText('.docx', { exact: true }).first(), both, lines: await dialog.evaluate((el) => { const b = el.getBoundingClientRect(); return window.__film.lines(el).filter((r) => r.y + r.h / 2 < b.bottom); }) }); // what the dialog scrolls out of sight is not a line to read
       await snap('export-short', dialog, await parts(), { pad: 2 });
       await both.click();
       await page.mouse.move(20, 590);

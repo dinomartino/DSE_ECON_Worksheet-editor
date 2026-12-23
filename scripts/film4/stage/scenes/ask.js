@@ -1,15 +1,16 @@
 // Act 2, "ask". The chat box is lifted out of the app and the request is typed, key by key; the two things the words name are drawn as
 // they are said (a price ceiling, a table). Then the picker opens from the box's own button, scrolls to a real HKDSE question, and
 // that question folds up into the chip on the box.
-import { SET, WINDOW, pressSpot } from './_set.js';
+import { SET, WINDOW, pressSpot, gapMark, markDot } from './_set.js';
 
 const SAY = 'A price ceiling question with a table';
+const HEAD = '#FDFBF7', FOOT = '#F5F1E9'; // the picker's own grounds (sampled from the picture)
 
 const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
-    const { piece, stack, rect, pad, SHADOW, inkLayer, dot, stroke, dotted, measure, plot, star, C } = lib;
+    const { piece, stack, rect, pad, SHADOW, inkLayer, dot, stroke, dotted, measure, plot, tag, C } = lib;
     const hero = cut === 'hero';
     const T = ctx.T = hero
       ? { focus: 1.8, lift: [2.2, 5], drop: [1.7, 4.4], type: [4, 13.2], back: [17.4, 18.9], press: 19, open: [19.2, 22.2], scroll: [22.8, 27], tap: 29, use: 31.5, out: [31.7, 34.5], fall: [31.8, 34.2], fold: [39, 42], boxUp: [38.4, 41], pop: 42, send: 43.9 }
@@ -73,6 +74,9 @@ const scene = {
     ctx.stop = lib.info('list-2').scroll;
     ctx.strip = ['list-0', 'list-1', 'list-2'].map((id) => ({ s: lib.info(id).scroll, p: piece(ctx, id, { parent: ctx.list }) }));
     ctx.pickerOn = piece(ctx, 'picker-on', { view, radius: 15, parent: ctx.dlg }).pose({ x: 0, y: 0, k: 1 });
+    if (!hero) for (const [x, y, w, h, c] of [[283, 4, 70, 56, HEAD], [283, 706, 240, 54, FOOT]]) { // the window's left column is off the frame: so are the halves of its words
+      lib.h('div', { style: { position: 'absolute', left: `${x + dlg.x - 2 - view.x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, background: c } }, ctx.dlg);
+    }
     const inDlg = (r) => [ctx.dlgAt.x + (r.x + r.w / 2 - view.x) * ctx.dlgAt.k, ctx.dlgAt.y + (r.y + r.h / 2 - view.y) * ctx.dlgAt.k];
     ctx.cardAt = [inDlg(card)[0], inDlg({ ...card, h: 40 })[1]];
     ctx.useAt = inDlg({ x: use.x + use.w * 0.9, y: use.y + use.h * 0.78, w: 0, h: 0 });
@@ -92,10 +96,15 @@ const scene = {
     ctx.send2 = [S.box.x + (send2.x + send2.w * 0.84 - box2.x) * kb, S.box.y + (send2.y + send2.h * 0.8 - box2.y) * kb];
 
     ctx.point = dot(over, { r: ctx.pick(15, 16) });
-    if (!hero) {
-      ctx.star = star(L);
-      const from = [130 + 400 * 1.12, 620 + (131 + 112 * 3.5 + 9) * 1.12], tab = rect('app-write', 'write'), to = [60 + (tab.x + 21 - 880) * 2.4, 640 + (tab.y + 20.5 - 56) * 2.4];
-      ctx.starAt = (p) => { const e = lib.inOutSoft(lib.prog(p, 0, 1.8)); return [lib.lerp(from[0], to[0], e), lib.lerp(from[1], to[1], e) - Math.sin(Math.PI * e) * 60]; };
+    if (!hero) { // the mark goes from the gap to its name, over the app's own tab row
+      const m = ctx.m0 = gapMark(cut);
+      ctx.mark = lib.mark(ctx.el, m);
+      ctx.mark.at(1e6);
+      ctx.mark.el.style.transformOrigin = '0 0';
+      ctx.mark.el.style.zIndex = '13';
+      ctx.m1 = { x: 72, y: 536, size: 76 };
+      ctx.markAt = (p) => { const e = lib.inOutSoft(lib.prog(p, 0, 1.8)), q = (k) => lib.lerp(m[k], ctx.m1[k], e); return { x: q('x'), y: q('y') - Math.sin(Math.PI * e) * 40, size: q('size') }; };
+      ctx.name = tag(ctx, 'Econ Studio', { size: 46, align: 'left', zh: '經濟備課室', z: 13, x: 168, y: 575 });
     }
 
     ctx.wSay = ctx.words('say', { ...S.words.T, w: ctx.pick(900, 936) });
@@ -107,7 +116,7 @@ const scene = {
         { t: 0, x: S.point.ask[0], y: S.point.ask[1], rest: true },
         { t: T.focus, dur: 1.8, x: 1560, y: 905, bend: -60, press: true },
         { t: T.lift[1], dur: T.lift[1] - T.lift[0], x: textAt[0], y: textAt[1], ease: lib.inOutSoft },
-      ] : [{ t: 0, at: ctx.starAt, rest: true }, { t: 3.2, dur: 1.4, x: textAt[0], y: textAt[1] }]),
+      ] : [{ t: 0, at: (p) => { const m = ctx.markAt(p); return [m.x + m.size / 2, m.y + m.size / 2]; }, rest: true, k: markDot(ctx.m0.size, 16) }, { t: 2.6, dur: 1.9, x: textAt[0], y: textAt[1] }]),
       { t: ctx.tCeil + 1.7, dur: 1.7, x: ctx.eq[0], y: ctx.eq[1], bend: ctx.pick(60, -60), ring: true },
       { t: T.press, dur: T.press - T.back[0], x: ctx.addRef[0], y: ctx.addRef[1], bend: ctx.pick(90, -60), press: true },
       { t: T.tap, dur: ctx.pick(2.8, 2.4), x: ctx.cardAt[0], y: ctx.cardAt[1], bend: 120, press: true },
@@ -131,9 +140,11 @@ const scene = {
       ctx.hole.style.visibility = p >= T.focus && away < 1 ? 'visible' : 'hidden';
     } else {
       const rise = outSoft(prog(p, 0, 2)), off = inCubic(prog(p, T.open[0], T.open[0] + 1.6));
-      ctx.tabs.pose({ x: lerp(1100, 60, rise), y: 640 + off * 1500, k: 2.4 });
-      const st = inOutSoft(prog(p, 0, 1.8)), [sx, sy] = ctx.starAt(p);
-      ctx.star.set({ x: sx, y: sy, R: st >= 1 ? 0 : lerp(60, 13, st), m: 1, rot: 90 * st }); // the ink ✦ lands on the ✦ of the real tab
+      ctx.tabs.pose({ x: lerp(1180, 60, rise), y: 640 + off * 1500, k: 2.4 });
+      const m = ctx.markAt(p), gone = inCubic(prog(p, T.open[0] - 0.6, T.open[0] + 0.6));
+      ctx.mark.el.style.transform = `translate(${lib.f(m.x - ctx.m0.x, 2)}px, ${lib.f(m.y - ctx.m0.y, 2)}px) scale(${lib.f((m.size / ctx.m0.size) * (1 - gone), 5)})`;
+      ctx.mark.el.style.visibility = gone < 1 ? 'visible' : 'hidden';
+      ctx.name.set({ p: outSoft(prog(p, 1.4, 2.8)) * (1 - gone) });
     }
     const lift = inOutSoft(prog(p, ...T.lift));
     const down = inCubic(prog(p, T.open[0], T.open[0] + 1.9));

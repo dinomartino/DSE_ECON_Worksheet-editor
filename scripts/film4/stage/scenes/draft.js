@@ -1,6 +1,6 @@
 // Act 4, "draft": the first lift. ✦ throws its arms across the paper; they are the first two rules of a table, the others split off from
 // them in parallel, the figures drop in column by column, the words and the options rise. Then the page is seen from further off, the
-// point comes out of the draft's own ✦, passes its checks and presses Accept: a ripple turns the draft into ink, and four is there.
+// point comes out of the draft's own ✦ and passes its checks; the app's Accept comes up to be pressed: a ripple turns the draft into ink, and four is there.
 import { SET, starSpot, paperY } from './_set.js';
 
 const TINT = 'rgb(250, 249, 254)'; // the ground the app gives a draft (sampled from the picture)
@@ -39,6 +39,12 @@ const scene = {
     lib.piece(ctx, 'page-in', { view: va, parent: ctx.acc }).pose({ x: 0, y: 0, k: 1 });
     ctx.ring = h('div', { style: { position: 'absolute', borderRadius: '50%', border: `2px solid ${lib.GREEN}`, boxSizing: 'border-box' } }, ctx.acc);
     const ac = rect(id, 'accept');
+    // Accept, big enough to read: the button itself, grown out of its own lower right corner and gone with the press
+    ctx.lift = lib.piece(ctx, id, { view: { x: ac.x, y: ac.y, w: ac.w, h: ac.h }, radius: 6, shadow: SHADOW.card, z: 7 });
+    ctx.big = (p) => {
+      const g = lib.outSoft(lib.prog(p, ctx.T.press - 3.2, ctx.T.press - 1.6)), k = lib.lerp(b.k, 3.9, g), [x, y] = b.frame(ac.x + ac.w, ac.y + ac.h);
+      return { x: x - ac.w * k, y: y - ac.h * k, k, on: g > 0 && p < ctx.T.press + 0.35 };
+    };
     ctx.acceptAt = { x: ac.x + ac.w * 0.95, y: ac.y + ac.h * 0.9 };
 
     // ---- ink ------------------------------------------------------------------------------------------------------------------------------------
@@ -48,7 +54,7 @@ const scene = {
     ctx.vs = ctx.xs.map(() => stroke(L, { w: 2, cap: 'butt' }));
     ctx.hs = ctx.ys.map(() => stroke(L, { w: 2, cap: 'butt' }));
     ctx.star = lib.star(L);
-    if (hero) ctx.count = count(ctx, L, { first: 3, last: 5, z: 7 });
+    ctx.count = count(ctx, L, { first: hero ? 3 : 1, last: 5, z: 7, ...ctx.pick({}, { size: 42, off: 32, tick: 14 }) });
     ctx.point = dot(inkLayer(ctx, { z: 8 }), { r: ctx.pick(15, 16) });
     ctx.spot = starSpot(cut);
 
@@ -62,8 +68,8 @@ const scene = {
       { t: T.pop, at: on(chips[0].x + 9.5, chips[0].y + chips[0].h / 2), pop: true },
       { t: T.pop + 2.6, dur: 1.9, at: on(nice.x + nice.w / 2, nice.y + nice.h + 6), bend: ctx.pick(-26, -30) },
       { t: T.pop + ctx.pick(5, 4.8), dur: 1.8, at: on(key.x + key.w / 2, key.y + key.h + 6), bend: ctx.pick(-40, -40) },
-      { t: T.press, dur: 1.6, at: on(ctx.acceptAt.x, ctx.acceptAt.y), bend: -26, press: true },
-      ...(hero ? [{ t: T.close, dur: 1.9, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true, ease: lib.sineInOut }] : []),
+      { t: T.press, dur: 1.6, at: (p) => { const q = ctx.big(Math.min(p, T.press)), g = lib.inOutSoft(lib.prog(p, T.press + 0.3, T.press + 1.4)), [x, y] = b.frame(ctx.acceptAt.x, ctx.acceptAt.y); return [lib.lerp(q.x + ac.w * q.k * 0.95, x, g), lib.lerp(q.y + ac.h * q.k * 0.84, y, g)]; }, bend: -26, press: true },
+      { t: T.close, dur: 1.9, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true, ease: lib.sineInOut },
     ], { pulse: 1 });
   },
 
@@ -77,7 +83,7 @@ const scene = {
     b.pose(between(S.macro, S.judge, pull));
     const slide = inOutSoft(prog(p, ...T.slide));
     const page = { l: b.x, t: b.y, r: b.x + 793.7 * b.k, b: b.y + 1122.5 * b.k };
-    const edge = hero ? inOutSoft(prog(p, T.pull[0], T.pull[1] - 0.6)) : 0;
+    const edge = inOutSoft(prog(p, T.pull[0], T.pull[1] - 0.6));
     const q = { l: lerp(Math.min(-40, page.l), page.l, edge), t: lerp(Math.min(-40, page.t), page.t, edge), r: lerp(Math.max(ctx.W + 40, page.r), page.r, edge), b: lerp(Math.max(ctx.H + 40, page.b), page.b, edge) };
     Object.assign(ctx.white.style, { left: `${f(q.l, 2)}px`, top: `${f(q.t, 2)}px`, width: `${f(q.r - q.l, 2)}px`, height: `${f(q.b - q.t, 2)}px` });
     ctx.y4 = () => b.y + (lerp(paperY(4) + 44, paperY(4), slide) + 9) * b.k;
@@ -119,9 +125,9 @@ const scene = {
     ctx.chips.forEach((c, i) => c.set(up(T.chips + i * 0.3)));
 
     // ---- the page round it ---------------------------------------------------------------------------------------------------------------------------
-    const z = ctx.seen, open = hero ? inOutSoft(prog(p, T.pull[0] + 0.2, T.pull[1])) : 0;
+    const z = ctx.seen, open = inOutSoft(prog(p, T.pull[0] + 0.2, T.pull[1]));
     const done = p >= T.ripple[1];
-    ctx.full.el.style.visibility = building || (done && !hero) ? 'hidden' : 'visible';
+    ctx.full.el.style.visibility = building ? 'hidden' : 'visible';
     ctx.full.clip({ l: z.l * (1 - open), t: z.t * (1 - open), r: z.r * (1 - open), b: done ? ctx.P.h - 480 : z.b * (1 - open), radius: 0 });
 
     // ---- Accept: a ripple turns the draft into ink, and the question moves up to its place -----------------------------------------------------------------
@@ -133,17 +139,18 @@ const scene = {
     Object.assign(ctx.ring.style, { left: `${f(cx - r, 2)}px`, top: `${f(cy - r, 2)}px`, width: `${f(2 * r, 2)}px`, height: `${f(2 * r, 2)}px`, opacity: f(0.8 * (1 - e), 3), visibility: e > 0 && e < 1 ? 'visible' : 'hidden' });
 
     // ---- the count: three are there, this one is waiting, five is still missing ----------------------------------------------------------------------------------
-    if (hero) {
-      const grow = inOutSoft(prog(p, ...T.axis)), y5 = b.y + (lerp(paperY(5) + 44, paperY(5), slide) + 9) * b.k, x = S.judge.x - 34 + (b.x - S.judge.x);
-      ctx.count.set({
-        x, top: -10, bottom: y5, right: S.judge.x + 722 * S.judge.k,
-        y: (k) => (k === 3 ? b.y + (paperY(3) + 9) * b.k : k === 4 ? ctx.y4() : y5),
-        line: [0, grow],
-        up: (k) => prog(p, T.axis[0] + 0.7 + (k - 3) * 0.5, T.axis[0] + 1.7 + (k - 3) * 0.5),
-        have: (k) => (k === 3 ? 1 : k === 4 ? prog(p, T.close - 0.1, T.close + 0.8) : 0),
-        dots: (k) => (k === 5 ? prog(p, T.axis[1] - 0.2, T.axis[1] + 1.8) : 0),
-      });
-    }
+    const grow = inOutSoft(prog(p, ...T.axis)), y5 = b.y + (lerp(paperY(5) + 44, paperY(5), slide) + 9) * b.k, n0 = hero ? 3 : 1;
+    ctx.count.set({
+      x: b.x - 34, top: hero ? -10 : b.y + (paperY(1) - 40) * b.k, bottom: y5, right: b.x + 722 * b.k,
+      y: (k) => (k <= 3 ? b.y + (paperY(k) + 9) * b.k : k === 4 ? ctx.y4() : y5),
+      line: [0, grow],
+      up: (k) => prog(p, T.axis[0] + 0.7 + (k - n0) * (hero ? 0.5 : 0.25), T.axis[0] + 1.7 + (k - n0) * (hero ? 0.5 : 0.25)),
+      have: (k) => (k <= 3 ? 1 : k === 4 ? prog(p, T.close - 0.1, T.close + 0.8) : 0),
+      dots: (k) => (k === 5 ? prog(p, T.axis[1] - 0.2, T.axis[1] + 1.8) : 0),
+    });
+    const big = ctx.big(p);
+    ctx.lift.pose(big);
+    ctx.lift.el.style.visibility = big.on ? 'visible' : 'hidden';
     ctx.wDraft.update(p);
     ctx.wAccept.update(p);
     const w = ctx.way(p);

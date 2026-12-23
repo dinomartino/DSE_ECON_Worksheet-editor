@@ -1,5 +1,5 @@
-// Act 8, "done": the second lift. The finished paper is counted once more, and this time every number is ink; the arrow that measured the
-// shortage closes up until nothing is left of it. Both sheets lie side by side and the point is the statement's full stop. Then it goes to
+// Act 8, "done": the second lift. The finished paper is counted once more, and this time every number is ink; the gap that was
+// measured is gone: beside the five stands the word for it, equilibrium. Both sheets lie side by side and the point is the statement's full stop. Then it goes to
 // where two lines cross, and the app draws its own mark around it. The name, the line, the facts.
 // Hero: the paper runs past the count, page one, then page two; side by side, page two slips under page one and the paper's answer key
 // (the app's Marking scheme view) rises into its place. Reels has no room for that beside its words: both sheets are there at once.
@@ -9,12 +9,12 @@ const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
-    const { piece, rect, whole, inkLayer, measure, stroke, dot, count, tag, SHADOW } = lib;
+    const { piece, rect, whole, inkLayer, stroke, dot, count, tag, SHADOW } = lib;
     const hero = ctx.hero = cut === 'hero';
     const closed = ctx.beat('closed'), mark = ctx.beat('mark');
     const T = ctx.T = ctx.pick(
-      { n: [1.6, 3, 4.4, 5.8, 8.2], hop: 1.3, run: [3.6, 8.4], spread: [11.4, 14.4], stop: 15.6, slide: [29.4, 32.6], home: mark, speed: 1 },
-      { n: [0.8, 1.6, 2.4, 3.2, closed], hop: 0.8, run: [0, 0], spread: [0, 0], stop: 7.8, slide: [8.6, 10.4], home: mark, speed: 1.4 },
+      { n: [1.6, 3, 4.4, 5.8, 8.2], hop: 1.3, run: [3.6, 8.4], spread: [15.4, 18], stop: 18.6, named: 21.4, closed, slide: [29.4, 32.6], home: mark, speed: 1 },
+      { n: [0.8, 1.6, 2.4, 3.2, closed], hop: 0.8, run: [0, 0], spread: [0, 0], stop: 7.8, closed, slide: [8.6, 10.4], home: mark, speed: 1.4 },
     );
 
     // ---- the two sheets ------------------------------------------------------------------------------------------------------------------------------------------
@@ -25,7 +25,7 @@ const scene = {
     ctx.side = ctx.pick({ one: { x: 806, y: 170, k: 0.68 }, two: { x: 1350, y: 170, k: 0.68 } }, { one: { x: 104, y: 640, k: 0.566 }, two: { x: 602, y: 640, k: 0.566 } });
     if (hero) {
       const at = ctx.beat('key');
-      Object.assign(T, { tuck: [at - 4, at - 1], key: [at - 3.4, at] });
+      Object.assign(T, { tuck: [at - 3.6, at - 1], key: [at - 3.2, at] });
       const s = whole('key'); // taken at the page's own size, the two sheets at the 96 % the app showed them at
       ctx.key = piece(ctx, 'key', { view: { x: s.x + 1, y: s.y + 2, w: s.w - 2, h: s.h - 4 }, shadow: SHADOW.paper, z: 4, radius: 1 });
       ctx.keyK = (ctx.side.two.k * 762) / (s.w - 2);
@@ -42,9 +42,9 @@ const scene = {
     ctx.top = (y1) => y1 - ctx.pick(78, 40);
     ctx.count = count(ctx, L, { first: 1, last: hero ? 5 : 4, z: 14, size: ctx.pick(46, 40), off: ctx.pick(40, 28), tick: ctx.pick(18, 10) });
     if (hero) {
-      ctx.arrow = measure(L, { w: 5, head: 20 });
-      ctx.gapAt = { x: ctx.ax - 128, y: 620, h: 280 };
-      ctx.short = tag(ctx, 'Shortage', { size: 46, align: 'right', zh: '短缺', z: 14 });
+      ctx.even = tag(ctx, 'Equilibrium', { size: 46, align: 'right', zh: '均衡', z: 14 });
+      const T0 = { size: 42, z: 14, color: lib.C.inkMuted }, mid = (q) => q.x + 381 * q.k;
+      ctx.names = [tag(ctx, 'Question paper', { ...T0, zh: '試卷', x: mid(ctx.side.one), y: 958 }), tag(ctx, 'Answer key', { ...T0, zh: '評卷參考', x: mid(ctx.side.two), y: 958 })];
     } else { // five starts page two, which lies beside page one
       ctx.five5 = [ctx.side.two.x - 22, ctx.side.two.y + five * ctx.side.two.k];
       ctx.num5 = tag(ctx, '5', { size: 40, z: 14 });
@@ -61,7 +61,7 @@ const scene = {
       ctx.words('done', { ...S.words.L }),
       ctx.words('name', { ...base, y: ctx.pick(190, 762), size: ctx.pick(Z.name, 120), zhSize: ctx.pick(Z.nameZh, 54), gap: ctx.pick(10, 2), zhColor: lib.C.ink }),
       ctx.words('line', { ...base, y: ctx.pick(480, 1022), size: ctx.pick(64, 62), zhSize: ctx.pick(44, 46), gap: ctx.pick(12, 8) }),
-      ctx.words('facts', { ...base, y: ctx.pick(690, 1200), size: ctx.pick(Z.small, 44), zhSize: ctx.pick(Z.smallZh, 41), gap: ctx.pick(12, 8), face: 'sans', color: lib.C.inkMuted, tracking: -0.005, stagger: 0.08, lh: 1.25 }),
+      ctx.words('facts', { ...base, y: ctx.pick(690, 1200), size: ctx.pick(Z.small, 42), zhSize: ctx.pick(Z.smallZh, 41), gap: ctx.pick(12, 8), face: 'sans', color: lib.C.inkMuted, tracking: -0.005, stagger: 0.08, lh: 1.25 }),
     ];
 
     ctx.point = dot(inkLayer(ctx, { z: 30 }), { r: ctx.pick(15, 16) });
@@ -102,10 +102,9 @@ const scene = {
       x: ctx.ax, top: head, bottom: p < T.n[last - 1] ? Math.max(head, w.y) : ctx.yOf(last), right: ctx.ax, y: ctx.yOf, line: [away, 1],
       up: (k) => prog(p, T.n[k - 1] - 0.15, T.n[k - 1] + 0.85) * (1 - away), have: () => 1, dots: () => 0,
     });
-    if (hero) { // the shortage closes up: two short, one short, none
-      const g = ctx.gapAt, step = 1 - 0.5 * inOutSoft(prog(p, T.n[3] - 1, T.n[3] + 0.4)) - 0.5 * inOutSoft(prog(p, T.n[4] - 1, T.n[4] + 0.8));
-      ctx.arrow.set(g.x, g.y - (g.h / 2) * step, g.x, g.y + (g.h / 2) * step, step > 0.02 ? 1 : 0);
-      ctx.short.set({ x: g.x - 44, y: g.y, p: 1 - inCubic(prog(p, T.n[4] - 0.6, T.n[4] + 0.6)) });
+    if (hero) {
+      ctx.even.set({ x: ctx.ax - 92, y: ctx.yOf(5), p: outBack(prog(p, T.closed, T.closed + 1.1)) * (1 - inCubic(prog(p, leave, leave + 1.2))) });
+      ctx.names.forEach((n, i) => n.set({ p: outSoft(prog(p, T.named + i, T.named + 1.2 + i)) * (1 - inCubic(prog(p, T.slide[0] - 0.6, T.slide[0] + 0.4))) }));
     } else {
       const [x, y] = ctx.five5, u = prog(p, T.n[4] - 0.15, T.n[4] + 0.85) * (1 - away);
       ctx.num5.set({ x: x - 28, y, p: outBack(u) });

@@ -1,7 +1,7 @@
 // Act 6, "long". One question is still missing. A long question is asked for in the same chat; the card is built part by part while the
 // point counts its marks on a number line: 4 and 2 and 2 are 8. Then the marking scheme unrolls between the parts, one mark a beat, and
 // its hops under the line reach the same 8. Accept.
-import { SET, paperY, handLong, handFinish } from './_set.js';
+import { SET, paperY, handLong, handFinish, slipClip } from './_set.js';
 
 const ASK = 'write an 8-mark LQ on price ceilings';
 const SCHEME = '#4A30C2'; // the colour the app prints answers in (sampled from the picture)
@@ -11,7 +11,7 @@ const STRIPS = [
   ['head', 4.4, 77.4], ['stem', 77.4, 141.4], ['a', 141.4, 205.4], ['a0', 205.4, 221.4], ['m1', 221.4, 269.4], ['m2', 269.4, 301.4], ['a1', 301.4, 317.4], ['m3', 317.4, 349.4], ['m4', 349.4, 381.4], ['gap', 381.4, 397.4],
   ['b', 397.4, 461.4], ['b0', 461.4, 477.4], ['m5', 477.4, 493.4], ['b1', 493.4, 541.4], ['b2', 541.4, 589.4], ['m6', 589.4, 637.4], ['blank', 381.4, 397.4], ['max', 637.4, 653.4], ['c', 653.4, 733.4], ['m7', 733.4, 749.4], ['m8', 749.4, 797.4], ['foot', 797.4, 1020],
 ];
-const LIFT = { hero: 350, reels: 62 }; // px: the page moves up this much, to its gap (hero) or out of the chat box's way (Reels)
+const LIFT = { hero: 350, reels: 0 }; // px: the page moves up this much, to its gap (Reels: the slip stays where it is)
 const LEFT = 4, WIDE = 365; // the card between its two edges
 const PARTS = { stem: 0, a: 1, b: 2, c: 3 };
 
@@ -22,12 +22,12 @@ const scene = {
     const { board, stack, piece, rect, whole, pad, h, inkLayer, stroke, arcTo, star, dot, count, tag, SHADOW, C } = lib;
     const hero = ctx.hero = cut === 'hero';
     const [send, acc] = ctx.presses, B = (n) => ctx.beat(n);
-    const m0 = B('scheme') + 1, m8 = B('eight');
-    // when each mark of the scheme lands: a beat apart in the hero, a pulse apart in Reels with a breath between the parts
-    const M = ctx.M = ctx.pick([0, 1, 2, 3, 4, 5, 6, 7].map((i) => m0 + (i * (m8 - m0)) / 7), [m0, m0 + 1, m0 + 2, m0 + 3, m0 + 6, m0 + 7, m0 + 8, m8]);
+    // when each mark of the scheme lands: part (a) is held to be read, then (b) and (c)
+    const m0 = B('scheme'), m8 = B('eight');
+    const M = ctx.M = ctx.pick([m0, m0 + 1.5, m0 + 3, m0 + 4.5, m8 - 3, m8 - 2, m8 - 1, m8], [m0, m0 + 1, m0 + 2, m0 + 3, m8 - 3.6, m8 - 2.6, m8 - 1, m8]);
     const T = ctx.T = {
-      up: ctx.pick([0, 3], [0, 2]), rise: [0.6, 2.8], type: ctx.pick([3.6, send - 1.1], [2, send - 0.8]), fall: [send + 0.2, send + 1.8], off: [send + 0.3, send + 2.4],
-      spark: [send + 0.4, send + 2.8], card: [send + 1.7, send + 4.4], parts: ctx.pick([15.4, 17, 18.6, 20.2], [13.4, 15.4, 18, 20.6]), ruler: ctx.pick([18.4, 21.4], [20.5, 24]),
+      up: ctx.pick([0, 3], [0, 2]), rise: [0.6, 2.8], type: ctx.pick([3.6, send - 1.1], [2, send - 0.8]), fall: [send + 0.2, send + 1.8], off: [send + 0.3, send + 2],
+      spark: [send + 1.8, send + 3.6], card: [send + 2.9, send + 4.9], parts: ctx.pick([15.4, 17, 18.6, 20.2], [13.4, 15.4, 18, 20.6]), ruler: ctx.pick([18.4, 21.4], [20.5, 24]),
       back: [m0 - 3.4, m0 - 1.5], fold: [acc + 0.3, acc + 2.1],
     };
 
@@ -35,7 +35,7 @@ const scene = {
     ctx.sheet = h('div', { style: { position: 'absolute', left: '0', top: '0', background: C.paper, boxShadow: SHADOW.paper, zIndex: '1' } }, ctx.el);
     ctx.page = board(ctx, 'page-harder', { z: 2 });
     ctx.pageAll = ctx.page.part(whole('page-harder'));
-    if (!hero) ctx.pageAll.clip({ t: 451, b: 1123 - 790, l: 60, r: 60, radius: 0 });
+    if (!hero) ctx.pageAll.clip(slipClip(S.slip, S.slip, 1));
     const L = inkLayer(ctx, { z: 6 }), top = inkLayer(ctx, { z: 30 });
     if (hero) ctx.count = count(ctx, L, { first: 3, last: 5, z: 7 });
 
@@ -76,8 +76,8 @@ const scene = {
     // where the window looks (its top, px of the picture): the parts, then (b) and (c) with their marks, then the note and Accept
     const end = 1020 - 4.4 - V.h / V.k;
     ctx.look = ctx.pick(
-      [[0, 0], [M[3] + 0.2, 0], [M[4] - 0.3, 391, lib.inOutSoft], [m8 + 0.8, 391], [acc - 1.7, end, lib.inOutSoft]],
-      [[0, 57], [M[3] + 0.3, 57], [M[4] - 0.3, 387, lib.inOutSoft], [M[5] + 0.1, 387], [M[6] - 0.1, 470, lib.inOutSoft], [m8 + 0.6, 470], [acc - 1.2, end, lib.inOutSoft]],
+      [[0, 0], [M[4] - 2.2, 0], [M[4] - 0.4, 391, lib.inOutSoft], [m8 + 0.6, 391], [acc - 1.2, end, lib.inOutSoft]],
+      [[0, 57], [M[4] - 2, 57], [M[4] - 0.4, 387, lib.inOutSoft], [M[5] + 0.2, 387], [M[6] - 0.2, 470, lib.inOutSoft], [m8 + 1, 470], [acc - 1.2, end, lib.inOutSoft]],
     );
     const ac = rect('long-scheme', 'accept');
     const acceptAt = [V.x + (ac.x + ac.w * 0.93 - src.x - LEFT) * V.k, V.y + (ac.y + ac.h * 0.84 - src.y - 4.4 - end) * V.k];
@@ -97,7 +97,7 @@ const scene = {
     ctx.spark = star(inkLayer(ctx, { z: 11 }));
     ctx.sparkAt = [V.x + V.w / 2, V.y + V.h * 0.42];
     ctx.point = dot(top, { r: ctx.pick(15, 16) });
-    ctx.w = ['long', 'format', 'scheme'].map((k) => ctx.words(k, { ...S.words.L, w: ctx.pick(k === 'format' ? 640 : 560, 936) }));
+    ctx.w = ['long', 'marks', 'scheme'].map((k) => ctx.words(k, { ...S.words.L, w: ctx.pick(560, 936) }));
 
     // ---- the point -------------------------------------------------------------------------------------------------------------------------------------------
     const [hx, hy] = handLong(cut), y5 = S.judge.y - LIFT.hero + (paperY(5) + 9) * S.judge.k;
@@ -117,13 +117,13 @@ const scene = {
 
   update(ctx, p) {
     const { lib, T, V, R, hero } = ctx;
-    const S = SET[ctx.cut], A = S.judge;
+    const S = SET[ctx.cut], A = hero ? S.judge : S.slip;
     const { prog, lerp, inOutSoft, outSoft, outBack, inCubic, clamp, f, keys } = lib;
 
     // ---- the page moves up to the gap, then leaves ---------------------------------------------------------------------------------------------------------
     const off = inCubic(prog(p, ...T.off)), y = A.y - LIFT[ctx.cut] * inOutSoft(prog(p, ...T.up)) + (hero ? -1000 : 2000) * off;
     ctx.page.pose({ ...A, y });
-    const sh = hero ? { l: A.x, t: y, w: 793.7 * A.k, h: 1122.5 * A.k } : { l: -40, t: -40 + 2000 * off, w: ctx.W + 80, h: ctx.H + 80 };
+    const sh = hero ? { l: A.x, t: y, w: 793.7 * A.k, h: 1122.5 * A.k } : { l: A.l, t: A.t + 2000 * off, w: A.r - A.l, h: A.b - A.t };
     Object.assign(ctx.sheet.style, { left: `${f(sh.l, 2)}px`, top: `${f(sh.t, 2)}px`, width: `${f(sh.w, 2)}px`, height: `${f(sh.h, 2)}px`, visibility: off < 1 ? 'visible' : 'hidden' });
     ctx.pageAll.el.style.visibility = off < 1 ? 'visible' : 'hidden';
     if (hero) {
@@ -139,12 +139,15 @@ const scene = {
 
     // ---- ✦ works, and the card opens out of it ----------------------------------------------------------------------------------------------------------------
     const sp = prog(p, ...T.spark), [sx, sy] = ctx.sparkAt;
-    ctx.spark.set({ x: sx, y: sy, R: 96 * outBack(clamp(sp / 0.4)) * (1 - inCubic(clamp((sp - 0.72) / 0.28))), rot: 180 * inOutSoft(sp) });
+    ctx.spark.set({ x: sx, y: sy, R: 70 * outBack(clamp(sp / 0.4)) * (1 - inCubic(clamp((sp - 0.72) / 0.28))), rot: 180 * inOutSoft(sp) });
     const w = ctx.way(p), open = outSoft(prog(p, ...T.card)), fold = inCubic(prog(p, ...T.fold));
     let q = { x: lerp(sx - 6, V.x, open), y: lerp(sy, V.y, open), kx: lerp(0.012, 1, open), ky: lerp(0.002, 1, open) };
     if (fold > 0) q = { x: lerp(V.x, w.x, fold), y: lerp(V.y, w.y, fold), kx: lerp(1, 0.005, fold), ky: lerp(1, 0.005, fold) };
     ctx.win.style.transform = `translate(${f(q.x, 3)}px, ${f(q.y, 3)}px) scale(${f(q.kx, 5)}, ${f(q.ky, 5)})`;
     ctx.win.style.visibility = p >= T.card[0] && fold < 1 ? 'visible' : 'hidden';
+
+    // the window ends over the app's "Show marking scheme" until the scheme is shown
+    ctx.win.style.height = `${f(lerp((383 - (hero ? 0 : 57)) * V.k, V.h, inOutSoft(prog(p, ctx.opens.a0 - ctx.openFor - 0.2, ctx.opens.a0))), 2)}px`;
 
     // ---- its strips: the parts rise one after the other, then the scheme makes itself room between them ------------------------------------------------------------
     let top = 0;

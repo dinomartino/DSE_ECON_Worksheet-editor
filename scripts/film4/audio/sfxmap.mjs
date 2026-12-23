@@ -34,15 +34,15 @@ const lands = (degree) => ({ sound: 'plip', prio: 6, degree });
 const note = (n, more = {}) => ({ sound: 'plip', prio: 6, note: n, ...more });
 /**
  * The quiz counts up one ladder, C E♭ G B♭ C, a note for each question that is there. In the gap it stops after three, and the two
- * missing questions are two beats of silence. Question 4 adds its note when it is accepted, question 5 when it has its lines.
+ * missing questions are two beats of silence. Question 4 adds its note when it is accepted, question 5 when it is on the paper.
  */
 const QUESTION = { 1: 'C5', 2: 'Eb5', 3: 'G5', 4: 'Bb5', 5: 'C6' };
 const counted = (n) => ({ hero: note(QUESTION[n], { gain_db: -2 }) }); // the Reels count in half beats: too quick for a sound each
-/** The four steps climb the chord of A flat to the octave, under the riser: they lead into the first lift. */
+/** The three steps climb the chord of A flat, under the riser: they lead into the first lift. */
 const step = (n) => note(n, { inside: true, gain_db: -2 });
 
 export const CUES = {
-  // the gap: three questions are counted, two are missing, the shortage is measured; two lines cross and become ✦; ✦ Write is pressed
+  // the gap: three questions are counted, two are missing, the shortage is measured; the app's mark draws itself in the gap; ✦ Write is pressed
   'gap.in': null,
   'gap.say-short': null,
   'gap.one': counted(1),
@@ -69,7 +69,7 @@ export const CUES = {
   'ask.press3': press, // Use as reference
   'ask.chip': lands(2),
 
-  // run: Send, the plan, Go, four steps
+  // run: Send, the plan, Go, three steps
   'run.in': null,
   'run.press1': null, // Send, a beat after the chip
   'run.press2': press, // Go
@@ -77,7 +77,6 @@ export const CUES = {
   'run.step1': step('C5'),
   'run.step2': step('Eb5'),
   'run.step3': step('Ab5'),
-  'run.step4': step('C6'),
 
   // draft: THE FIRST LIFT, then Accept and the frame closing into the page: question 4 is in
   'draft.in': { sound: 'bloom', prio: 10, variant: 'lift', dip: { depth: 3, ramp: 0.3 } },
@@ -101,7 +100,7 @@ export const CUES = {
   'long.in': null,
   'long.say-long': null,
   'long.press1': null, // Send
-  'long.say-format': null,
+  'long.say-marks': null,
   'long.a': note('D5'),
   'long.b': note('F5'),
   'long.c': note('Bb5'),
@@ -110,12 +109,15 @@ export const CUES = {
   'long.eight': note('Bb5'),
   'long.press2': press, // Accept
 
-  // finish: the breakdown stays almost empty; question 5 is in
+  // finish: the breakdown stays almost empty; question 5 is in; the teacher presses Checked, then Both and Export
   'finish.in': null,
-  'finish.say-lines': null,
+  'finish.say-format': null,
   'finish.five': note(QUESTION[5]),
+  'finish.say-yours': null,
+  'finish.press1': press, // Checked
   'finish.say-export': null,
-  'finish.press1': press, // Export
+  'finish.press2': null, // Both, a beat before Export
+  'finish.press3': press, // Export
   'finish.square': null, // inside the riser
 
   // done: THE SECOND LIFT, the gap closes, the mark, the name

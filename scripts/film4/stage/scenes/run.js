@@ -1,13 +1,14 @@
-// Act 3, "run". Send: the plan unfolds from the button. Go: the plan folds into the point, two lines cross there and taper into ✦, and
-// ✦ works, a quarter turn a beat, while the chat's own four steps come up beside it. Then everything is drawn into ✦: the lift is next.
+// Act 3, "run". Send: the plan unfolds from the button. Go: the plan folds into the point, two lines cross there and taper into ✦ round it,
+// and ✦ works, a quarter turn a beat, while the chat's own steps (plans, writes, checks) come up beside it. Then everything is drawn into ✦:
+// the lift is next. The real run took longer, and a small line says so.
 import { SET, pressSpot, starSpot } from './_set.js';
 
 const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
-    const { piece, board, rect, info, pad, SHADOW, inkLayer, dot, C } = lib;
-    const B = [1, 2, 3, 4].map((n) => ctx.beat(`step${n}`));
+    const { piece, board, rect, info, pad, SHADOW, inkLayer, dot, tag, C } = lib;
+    const B = [1, 2, 3].map((n) => ctx.beat(`step${n}`));
     ctx.B = B;
     const T = ctx.T = { fall: [0.3, 2.3], unfold: [0.7, 3.5], go: ctx.presses[1], fold: [ctx.presses[1] + 0.3, ctx.presses[1] + 1.9], cross: [ctx.presses[1] + 1.4, ctx.presses[1] + 2.4], taper: [ctx.presses[1] + 2.4, ctx.presses[1] + 3.6], rise: [ctx.presses[1] + 0.7, ctx.presses[1] + 2.6], gather: [ctx.pulses - 2.1, ctx.pulses - 0.2] };
 
@@ -33,17 +34,16 @@ const scene = {
     const k = ctx.pick(2.8, 2.37), P = 14;
     const rows = (id) => info(id).rects.rows;
     const done = rows('steps-done');
-    const card = ctx.card = lib.h('div', { 'data-read': 'steps', style: { position: 'absolute', left: '0', top: '0', width: `${367 + 2 * P}px`, height: `${done[3].y + done[3].h - done[0].y + 2 * P}px`, background: C.panel, borderRadius: '14px', boxShadow: SHADOW.card, transformOrigin: '0 0', zIndex: '7' } }, ctx.el);
-    ctx.cardAt = ctx.pick({ x: 646, y: 336, k }, { x: 72, y: 640, k });
-    const y = (i) => P + done[i].y - done[0].y;
+    const card = ctx.card = lib.h('div', { 'data-read': 'steps', style: { position: 'absolute', left: '0', top: '0', width: `${367 + 2 * P}px`, height: `${done[3].y + done[3].h - done[1].y + 2 * P}px`, background: C.panel, borderRadius: '14px', boxShadow: SHADOW.card, transformOrigin: '0 0', zIndex: '7' } }, ctx.el);
+    ctx.cardAt = ctx.pick({ x: 646, y: 356, k }, { x: 72, y: 640, k });
+    const y = (i) => P + done[i].y - done[1].y; // the first row ("Read …") is left out: three are enough to read in this time
     const row = (id, i, h) => { const r = rows(id)[i]; const b = board(ctx, id, { parent: card }); return b.riser({ x: r.x, y: r.y, w: r.w, h: h ?? r.h }, { at: { x: P, y: y(i) } }); };
-    ctx.rows = [row('steps-3', 0), row('steps-3', 1), row('steps-3', 2), row('steps-done', 3)];
-    ctx.doing = [null, row('steps-1', 1, 19.5), row('steps-2', 2), row('steps-3', 3)];
+    ctx.rows = [row('steps-3', 1), row('steps-3', 2), row('steps-done', 3)];
+    ctx.doing = [row('steps-1', 1, 19.5), row('steps-2', 2), row('steps-3', 3)];
     // the ring that turns while a step runs: the app's own, turned about its middle
-    ctx.spin = [null, ['steps-1', 1], ['steps-2', 2], ['steps-3', 3]].map((q) => {
-      if (!q) return null;
+    ctx.spin = [['steps-1', 1], ['steps-2', 2], ['steps-3', 3]].map((q, i) => {
       const r = rows(q[0])[q[1]], v = { x: r.x, y: r.y + 3.5, w: 12.5, h: 12.5 };
-      const m = ctx.doing[q[1]].piece.el;
+      const m = ctx.doing[i].piece.el;
       lib.h('div', { style: { position: 'absolute', left: '0', top: '2px', width: '14px', height: '15px', background: C.panel } }, m);
       const s = piece(ctx, q[0], { view: v, parent: m }).pose({ x: 0, y: 3.5, k: 1 });
       s.img.style.transformOrigin = `${v.x - info(q[0]).x + 5.4}px ${v.y - info(q[0]).y + 6.2}px`;
@@ -55,6 +55,7 @@ const scene = {
     ctx.workAt = ctx.pick(ctx.spot, { x: 540, y: 1236 }); // Reels: under the steps, where there is room for it
     ctx.cross = lib.crossToStar(L, { w: 9 });
     ctx.point = dot(L, { r: ctx.pick(15, 16) });
+    ctx.cut1 = tag(ctx, 'Shortened', { ...ctx.pick({ x: 1822, y: 990 }, { x: 72, y: 1420 }), size: ctx.pick(42, 40), align: ctx.pick('right', 'left'), color: C.inkMuted, zh: '片段經剪輯', z: 7 });
     ctx.words1 = ctx.words('check', { ...S.words.T, w: ctx.pick(1680, 936) });
     ctx.way = lib.way([
       { t: 0, x: ctx.send[0], y: ctx.send[1], press: true, rest: true },
@@ -97,15 +98,16 @@ const scene = {
     const seen = p >= T.rise[0] && gather < 1;
     ctx.rows.forEach((r, i) => r.set(seen ? outSoft(prog(p, B[i] - 0.8, B[i] + 0.8)) : 0));
     ctx.doing.forEach((r, i) => {
-      if (!r) return;
-      const come = outSoft(prog(p, B[i - 1] + 0.3, B[i - 1] + 1.1)), leave = outSoft(prog(p, B[i] - 0.8, B[i] + 0.4));
+      const from = i ? B[i - 1] : T.rise[0] + 0.6;
+      const come = outSoft(prog(p, from + 0.3, from + 1.1)), leave = outSoft(prog(p, B[i] - 0.8, B[i] + 0.4));
       r.set(seen ? come + leave : 0);
-      ctx.spin[i].img.style.transform = `rotate(${lib.f((p - B[i - 1]) * 105, 2)}deg)`;
+      ctx.spin[i].img.style.transform = `rotate(${lib.f((p - from) * 105, 2)}deg)`;
     });
 
     ctx.words1.update(p);
-    const k = 1 - prog(p, T.taper[0], T.taper[0] + 0.7); // the point goes into ✦
-    ctx.point.set({ ...w, k: w.k * k, rim: p > T.cross[0] ? 1 : 0 });
+    ctx.cut1.set({ p: p >= T.rise[1] ? outSoft(prog(p, T.rise[1], T.rise[1] + 1.2)) * (1 - inCubic(prog(p, T.gather[0] - 0.4, T.gather[0] + 0.6))) : 0 });
+    const k = lerp(1, 0.72, prog(p, ...T.taper)) * (1 - prog(p, T.gather[0] + 0.6, T.gather[1])); // the point stays in the middle of ✦: this ✦ is the film's own
+    ctx.point.set({ ...w, ...(p > T.taper[0] ? s : {}), k: w.k * k, rim: p > T.cross[0] && p < T.gather[1] ? 1 : 0 });
     ctx.pt = k > 0 ? { ...w, k: w.k * k } : null;
   },
 };

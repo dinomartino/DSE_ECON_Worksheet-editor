@@ -1,12 +1,12 @@
 // Act 5, "change". "make Q4 harder" is typed. The figures leave the table and become points on two curves; demand shifts right by 20 at
 // every price and the point climbs supply to the new equilibrium: that is what the harder question asks. Then the app's own card shows
 // exactly that, old words struck and new words in, and Accept puts it on the page.
-import { SET, paperY, handLong } from './_set.js';
+import { SET, paperY, handCount, handLong, slipBox, slipClip } from './_set.js';
 
 const ASK = 'make Q4 harder';
 // The question's own table: price, quantity demanded, quantity supplied.
 const P = [24, 22, 20, 18, 16, 14, 12], QD = [40, 50, 60, 70, 80, 90, 100], QS = [100, 90, 80, 70, 60, 50, 40], SHIFT = 20;
-const LIFT = { hero: -41, reels: -62 }; // px: the page moves up this much to leave the chat box its room
+const LIFT = { hero: -41, reels: 0 }; // px: the page moves up this much to leave the chat box its room; the Reels go close up to question 4 instead, on a slip of the page
 const GROUND = '#FDFBF7'; // the card's own ground (sampled from the picture)
 
 const scene = {
@@ -20,17 +20,16 @@ const scene = {
       gone: [0, 1.5], rise: [0, 2], type: [1.8, send - 0.8], fall: [send + 0.2, send + 1.9],
       fly: [send + 0.7, ctx.beat('points')], lines: [ctx.beat('points') - 1.4, ctx.beat('points') + 0.4], shift: [ctx.beat('shift') - 1, ctx.beat('shift') + 1.4],
       gather: [only - ctx.pick(2.6, 2), only - 0.3], card: [only - 0.4, only + 1.8], ins: only + ctx.pick(1.5, 1.2),
-      scroll: [acc - ctx.pick(5.4, 4.8), acc - ctx.pick(1.8, 1.6)], fold: [acc + 0.3, acc + 2],
+      scroll: [acc - 3.6, acc - 1.4], near: [0, 2.4], fold: [acc + 0.3, acc + 2],
     };
 
     // ---- the page -----------------------------------------------------------------------------------------------------------------------------
     ctx.sheet = h('div', { style: { position: 'absolute', left: '0', top: '0', background: C.paper, boxShadow: SHADOW.paper, zIndex: '1' } }, ctx.el);
-    const A = ctx.at = { ...S.judge };
+    const A = ctx.at = hero ? S.judge : S.slip;
     ctx.before = board(ctx, 'page-in', { z: 2 });
     ctx.beforeAll = ctx.before.part(whole('page-in'));
     ctx.after = board(ctx, 'page-harder', { z: 2 });
     ctx.afterAll = ctx.after.part(whole('page-harder'));
-    if (!hero) for (const q of [ctx.beforeAll, ctx.afterAll]) q.clip({ t: 451, b: 1123 - 790, l: 60, r: 60, radius: 0 });
 
     // ---- the chat box ----------------------------------------------------------------------------------------------------------------------------
     const n = ASK.length, ids = Array.from({ length: n + 1 }, (_, i) => `harder-${String(i).padStart(2, '0')}`), box = rect(ids[n], 'box'), kb = S.ask.k;
@@ -73,14 +72,12 @@ const scene = {
       return h('div', { style: { position: 'absolute', inset: '0', background: GROUND } }, m);
     });
 
-    if (hero) ctx.count = count(ctx, L, { first: 3, last: 5, z: 7 });
+    ctx.count = count(ctx, L, { first: hero ? 3 : 1, last: 5, z: 7, ...ctx.pick({}, { size: 42, off: 32, tick: 14 }) });
     ctx.point = dot(top, { r: ctx.pick(15, 16) });
     ctx.w1 = ctx.words('harder', { ...S.words.L, w: ctx.pick(560, 936) });
     ctx.w2 = ctx.words('only', { ...S.words.L, w: ctx.pick(560, 936) });
 
-    // it begins where act 4 left it: at the count (hero), on the draft's Accept (Reels)
-    const a0 = rect('page-draft', 'accept'), d0 = whole('page-draft');
-    const start = hero ? handLong(cut) : [A.x + (a0.x + a0.w * 0.95 - d0.x) * A.k, A.y + (a0.y + a0.h * 0.9 - d0.y) * A.k];
+    const start = handCount(cut); // it begins where act 4 left it
     ctx.from = ctx.pick([850, 420], [944, 900]); // the card opens out of the point
     ctx.way = lib.way([
       { t: 0, x: start[0], y: start[1], rest: true },
@@ -100,14 +97,17 @@ const scene = {
     const G = ctx.g, X = G.X, Y = G.Y;
 
     // ---- the page: a little higher while the box is there -------------------------------------------------------------------------------------------
-    const pose = { ...A, y: A.y + LIFT[ctx.cut] * (inOutSoft(prog(p, 0, 2)) - inOutSoft(prog(p, T.fold[0], T.fold[1] + 0.8))) };
+    const J = SET[ctx.cut].judge, near = hero ? 0 : inOutSoft(prog(p, ...T.near));
+    const pose = hero ? { ...A, y: A.y + LIFT.hero * (inOutSoft(prog(p, 0, 2)) - inOutSoft(prog(p, T.fold[0], T.fold[1] + 0.8))) } : between(J, A, near);
     ctx.before.pose(pose);
     ctx.after.pose(pose);
     const changed = p >= T.fold[0];
     ctx.beforeAll.el.style.visibility = changed ? 'hidden' : 'visible';
     ctx.afterAll.el.style.visibility = changed ? 'visible' : 'hidden';
-    const sh = hero ? { l: pose.x, t: pose.y, w: 793.7 * A.k, h: 1122.5 * A.k } : { l: -40, t: -40, w: ctx.W + 80, h: ctx.H + 80 };
-    Object.assign(ctx.sheet.style, { left: `${f(sh.l, 2)}px`, top: `${f(sh.t, 2)}px`, width: `${f(sh.w, 2)}px`, height: `${f(sh.h, 2)}px` });
+    const from = hero ? pose : J, page = { l: from.x, t: from.y, r: from.x + 793.7 * from.k, b: from.y + 1122.5 * from.k };
+    const sh = hero ? page : slipBox(page, A, near, lerp);
+    if (!hero) for (const q of [ctx.beforeAll, ctx.afterAll]) q.clip(slipClip(sh, pose, near));
+    Object.assign(ctx.sheet.style, { left: `${f(sh.l, 2)}px`, top: `${f(sh.t, 2)}px`, width: `${f(sh.r - sh.l, 2)}px`, height: `${f(sh.b - sh.t, 2)}px` });
 
     // ---- typed, sent ---------------------------------------------------------------------------------------------------------------------------------
     const fall = inCubic(prog(p, ...T.fall));
@@ -155,13 +155,11 @@ const scene = {
     ctx.lids.forEach((l, i) => { const q = inOutSoft(prog(p, T.ins + i * 0.3, T.ins + 0.9 + i * 0.3)); l.style.transform = `translateX(${f(q * 101, 2)}%)`; l.style.visibility = q < 1 ? 'inherit' : 'hidden'; });
 
     // ---- the count steps back while the change is made, and is there again at the end ----------------------------------------------------------------------
-    if (hero) {
-      const off = inOutSoft(prog(p, ...T.gone)) * (1 - inOutSoft(prog(p, T.fold[1] - 1, T.fold[1] + 1.2)));
-      ctx.count.set({
-        x: A.x - 34, top: -10, bottom: pose.y + (paperY(5) + 9) * A.k, right: A.x + 722 * A.k, y: (k) => pose.y + (paperY(k) + 9) * A.k,
-        line: [0, 1 - off], up: (k) => clamp(1 - off * 1.6 + (5 - k) * 0.1 * (off < 1 ? 1 : 0)), have: (k) => (k < 5 ? 1 : 0), dots: (k) => (k === 5 ? 1 - off : 0),
-      });
-    }
+    const off = inOutSoft(prog(p, T.gone[0], T.gone[1] - (hero ? 0 : 0.6))) * (hero ? 1 - inOutSoft(prog(p, T.fold[1] - 1, T.fold[1] + 1.2)) : 1);
+    ctx.count.set({
+      x: from.x - 34, top: hero ? -10 : from.y + (paperY(1) - 40) * from.k, bottom: from.y + (paperY(5) + 9) * from.k, right: from.x + 722 * from.k, y: (k) => from.y + (paperY(k) + 9) * from.k,
+      line: [0, 1 - off], up: (k) => clamp(1 - off * 1.6 + (5 - k) * 0.1 * (off < 1 ? 1 : 0)) * (off < 1 ? 1 : 0), have: (k) => (k < 5 ? 1 : 0), dots: (k) => (k === 5 ? 1 - off : 0),
+    });
     ctx.w1.update(p);
     ctx.w2.update(p);
     ctx.point.set(w);

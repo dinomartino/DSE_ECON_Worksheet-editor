@@ -1,13 +1,13 @@
 // Act 1, "the gap". Monday's quiz has three questions; the point counts down the page, stops where four and five should be, and the
-// gap is measured like a shortage. Then two lines cross in the gap, taper into ✦, and the app builds itself around the same sheet:
-// the help is inside the editor.
-import { SET, WINDOW, sheetInWindow, questionY } from './_set.js';
+// gap is measured like a shortage. Then the app's own mark draws itself around the point, two lines crossing in the gap: Econ Studio. The app
+// builds itself around the same sheet, and the point goes from the mark to ✦ Write.
+import { SET, WINDOW, sheetInWindow, questionY, gapMark, markDot } from './_set.js';
 
 const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
-    const { piece, SHADOW, inkLayer, dot, stroke, dotted, measure, star, tag, C } = lib;
+    const { piece, SHADOW, inkLayer, dot, stroke, dotted, measure, tag, C } = lib;
     const sheet0 = S.sheet;
     ctx.sheetAt = { close: ctx.pick({ x: -196, y: 44, k: 2.91 }, { x: 130, y: 780, k: 1.12 }), rest: sheet0, app: sheetInWindow() };
 
@@ -35,17 +35,14 @@ const scene = {
     ctx.arrow = measure(L, { w: 5, head: 20 });
     ctx.nums = [1, 2, 3, 4, 5].map((n) => tag(ctx, String(n), { size: ctx.pick(46, 46), weight: 400, z: 14 }));
     ctx.short = tag(ctx, 'Shortage', { size: ctx.pick(46, 46), align: 'right', zh: '短缺', z: 14 });
-    ctx.d = stroke(L, { w: 9 });
-    ctx.s = stroke(L, { w: 9 });
-    ctx.star = star(L);
     ctx.point = dot(L, { r: ctx.pick(15, 16) });
 
     ctx.wShort = ctx.words('short', { ...S.words.L });
     if (cut === 'hero') {
       const cx = ctx.sheetAt.app.x + 397 * ctx.sheetAt.app.k;
-      ctx.wOpen = ctx.words('open', { x: cx, y: 826, w: 900, align: 'center' });
-      ctx.starSpot = ctx.wOpen.starAt();
-      ctx.wOpen.stars.filter((x) => !x.zh).forEach((x) => { x.el.style.visibility = 'hidden'; }); // the ink ✦ stands in its place
+      const M = 150, gap = 34, wide = 822; // the mark, and the name beside it: one lock-up in the middle of the page
+      ctx.wOpen = ctx.words('open', { x: cx - (M + gap + wide) / 2 + M + gap, y: 842, w: 900, size: 78, gap: 14 });
+      ctx.markBox = { x: cx - (M + gap + wide) / 2, y: 842 + ctx.wOpen.height / 2 - M / 2, size: M };
     }
 
     // ---- where things are on the resting sheet -------------------------------------------------------------------------------------------
@@ -60,24 +57,26 @@ const scene = {
     // the point's way: it drops in, hops down the page one question a beat, measures the gap, and is carried to where the lines cross
     const B = ctx.B = ['one', 'two', 'three', 'four', 'five'].map((n) => ctx.beat(n));
     const T = ctx.T = ctx.pick(
-      { pull: [0.2, 4], pop: 4.4, hop: 1.4, arrow: [15.4, 17.2], gone: [20.4, 22.2], sheet: [21.4, 26.2], chrome: 23.2, cross: [25, 27.1], taper: [27.1, 29.2], tab: 36, unroll: [36, 38.9], end: [38.1, 39.5] },
-      { pull: [0, 2.2], pop: 0.05, hop: 0.8, arrow: [7.4, 9.1], gone: [11.4, 12.6], sheet: [13.6, 16], chrome: 99, cross: [12, 13.7], taper: [13.7, 15.4], tab: 99, unroll: [99, 100], end: [99, 100] },
+      { pull: [0.2, 4], pop: 4.4, hop: 1.4, arrow: [15.4, 17.2], gone: [20.4, 22.2], sheet: [21.4, 26.2], chrome: 23.2, cross: [25, 27.1], tab: 36, unroll: [36, 38.9], end: [38.1, 39.5] },
+      { pull: [0, 2.2], pop: 0.05, hop: 0.8, arrow: [7.4, 9.1], gone: [11.4, 12.6], sheet: [13.6, 16], chrome: 99, cross: [11.6, 13.7], tab: 99, unroll: [99, 100], end: [99, 100] },
     );
     ctx.dotted = [[B[3], B[3] + ctx.pick(2.4, 2)], [B[4], B[4] + ctx.pick(2.4, 2)]];
-    const spot = ctx.starSpot ?? { x: sheet0.x + 400 * sheet0.k, y: (y(4) + y(5)) / 2 };
+    const m = ctx.markBox ?? gapMark(cut), spot = { x: m.x + m.size / 2, y: m.y + m.size / 2 };
+    ctx.mark = lib.mark(ctx.el, m);
+    ctx.mark.el.style.zIndex = '13';
     ctx.spot = spot;
     ctx.way = lib.way([
       { t: T.pop, x: g.ax, y: y(0.62), pop: true },
       ...B.map((t, i) => ({ t, dur: T.hop, x: g.ax, y: y(i + 1) })),
       { t: T.arrow[1] + 0.2, dur: 1.8, x: g.arrowX, y: (y(3) + y(5)) / 2, bend: ctx.pick(-40, 60), ring: true },
-      { t: T.cross[0] + 0.2, dur: T.cross[0] + 0.2 - T.gone[1] + ctx.pick(0, 1.4), x: spot.x, y: spot.y, bend: ctx.pick(-120, 0) },
+      { t: T.cross[0] + 0.2, dur: T.cross[0] + 0.2 - T.gone[1] + ctx.pick(0, 1.4), x: spot.x, y: spot.y, bend: ctx.pick(-120, 0), k: markDot(m.size, ctx.pick(15, 16)) },
       ...(cut === 'hero' ? [{ t: T.tab, dur: 3.4, x: S.point.ask[0], y: S.point.ask[1], bend: 190, press: true }] : []),
     ], { pulse: 1 });
   },
 
   update(ctx, p) {
     const { lib, geo: g, T } = ctx;
-    const { prog, lerp, inOutSoft, outSoft, outBack, inCubic, inOutCubic, clamp, between } = lib;
+    const { prog, lerp, inOutSoft, outSoft, outBack, inCubic, between } = lib;
     // ---- the sheet: pulled back from its title to the whole page, then into the app ------------------------------------------------
     const A = ctx.sheetAt;
     let pose = between(A.close, A.rest, ctx.pick(inOutSoft, outSoft)(prog(p, ...T.pull)));
@@ -111,17 +110,11 @@ const scene = {
     ctx.short.set({ x: g.arrowX - ctx.pick(44, 44), y: ctx.pick((g.y(3) + g.y(5)) / 2, (g.y(4) + g.y(5)) / 2), p: outBack(prog(p, T.arrow[1] - 0.9, T.arrow[1] + 0.3)) * (1 - inCubic(prog(p, T.gone[0], T.gone[0] + 1))) });
     ctx.wShort.update(p);
 
-    // ---- two lines cross at the point, turn, and taper into ✦ ------------------------------------------------------------------------------
-    const s = ctx.spot, R = ctx.pick(118, 112);
-    const a = inOutCubic(prog(p, T.cross[0], T.cross[1] - 0.3)), b = inOutCubic(prog(p, T.cross[0] + 0.3, T.cross[1]));
-    const tp = prog(p, ...T.taper);
-    const drawing = p < T.taper[0];
-    ctx.d.set(s.x - R, s.y - R, s.x + R, s.y + R, 0, drawing ? a : 0);
-    ctx.s.set(s.x - R, s.y + R, s.x + R, s.y - R, 0, drawing ? b : 0);
-    const turn = inOutSoft(tp), thin = inOutSoft(clamp((tp - 0.15) / 0.85));
-    const Rs = ctx.starSpot?.R ?? 60;
+    // ---- the mark draws itself around the point, as the app draws it when it opens -----------------------------------------------------------
     const gone = inCubic(prog(p, ...T.end));
-    ctx.star.set({ x: s.x, y: s.y - gone * 90, R: drawing ? 0 : lerp(R * Math.SQRT2, Rs, thin) * (1 - gone), m: thin, rot: 45 * (1 - turn), hw: 4.5, color: lib.mix(lib.C.ink, lib.VIOLET, thin) });
+    ctx.mark.at(Math.max(0, (p - T.cross[0]) * ctx.PULSE * 1000 * ctx.pick(1.2, 1.5)));
+    ctx.mark.el.style.transform = gone > 0 ? `scale(${lib.f(1 - gone, 4)})` : 'none';
+    ctx.mark.el.style.visibility = p >= T.cross[0] && gone < 1 ? 'visible' : 'hidden';
 
     // ---- the app builds itself around the sheet -------------------------------------------------------------------------------------------------
     if (ctx.cut === 'hero') {
@@ -147,7 +140,7 @@ const scene = {
       ctx.wOpen.update(p);
     }
     const w = wp;
-    ctx.point.set({ ...w, rim: p > T.cross[0] && p < T.taper[1] ? 1 : 0 });
+    ctx.point.set(w);
     ctx.pt = w;
   },
 };
