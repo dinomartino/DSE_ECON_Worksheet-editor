@@ -45,6 +45,14 @@ a version heading is edited afterwards.
   a new worksheet from them in your order. In preview builds only for now.
   <!-- zh: **變式題（預覽）：按你在課堂講解過的歷屆試題，擬寫考同一概念的新題目。** 在擬題工作室的「變式題」分頁，你可以從歷屆試題庫或自己的試卷選取多條 MC；系統會先列出每題考的內容（課題要點、概念及每個錯誤選項背後的誤解），讓你修改或補上你在課堂講過的重點，然後為每題擬寫一條新題目：新情境、新數字、同一概念，附答案及解釋。你可以把原題和新題並排比較，查看擬題工作室的檢查結果（與原題太相似的題目不會當作完成），接受想要的題目，再按你的次序建立新工作紙。暫時只在預覽版本提供。 -->
 
+- **A whole data-response question from the ✦ Write chat, in preview.** On a long-question paper, ask for a DRQ in
+  the chat ("Write a DRQ on a ferry fare rise"). The AI first plans it: the sources, the parts, the key point and marks
+  of each. Change anything in the plan, then press Write the DRQ. You get the sources as they will print, the parts with their
+  marks, the marking scheme, and a Sources & facts tab that says which figures came from you and which are made up.
+  Anything that needs your eye stays on the card. Accept puts it on your paper as one step you can undo, with the AI-made label; Try again
+  writes another from the same plan, and Change takes your words. In preview builds only for now.
+  <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫，「更改」則按你的指示修改。暫時只在預覽版本提供。 -->
+
 - **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
   newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
   The default is unchanged.

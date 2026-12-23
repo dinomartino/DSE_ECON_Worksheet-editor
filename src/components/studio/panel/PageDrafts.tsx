@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { GhostLayer } from '@/components/preview/Preview';
 import { aiLongAnswerSpace } from '@/generate/recipe';
 import { useMessages } from '@/i18n/language';
+import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Worksheet } from '@/model/types';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { keyCheckWords } from '../chat/KeyCheckChip';
@@ -61,7 +62,9 @@ export function usePaperGhosts(worksheet: Worksheet, off = false): PaperGhosts {
   const on = open && !printing && !off && chat?.paper === worksheet.id;
   // A long question is drawn as Accept will put it in (k-0827), its answer lines too (k-0969).
   const answerSpace = aiLongAnswerSpace(worksheet);
-  const ghosts = useMemo(() => (on && chat ? ghostsOf(chat, run, { answerSpace }) : []), [on, chat, run, answerSpace]);
+  // A DRQ's strategy table is set to the page's width (k-1029).
+  const contentWidthTwips = contentWidth(pageSetupOf(worksheet));
+  const ghosts = useMemo(() => (on && chat ? ghostsOf(chat, run, { answerSpace, contentWidthTwips }) : []), [on, chat, run, answerSpace, contentWidthTwips]);
   const shown = useMemo(() => withGhosts(worksheet, ghosts, anchor), [worksheet, ghosts, anchor]);
   const numbers = useMemo(() => (ghosts.length ? ghostNumbers(shown, ghosts) : new Map<string, string>()), [shown, ghosts]);
   return { ghosts, shown, numbers };

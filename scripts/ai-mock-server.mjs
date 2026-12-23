@@ -24,6 +24,7 @@ import { pathToFileURL } from 'node:url';
  * A quality-check request (E4) gets canned findings instead (`qualityReply`); a syllabus
  * coverage request (k-0317) gets canned codes by keyword (`coverageReply`); a wording
  * enhancement request (k-0549) gets canned rewordings (`polishReply`).
+ * A DRQ plan or write request (k-1029) gets the made-up ferry DRQ of `src/test/fixtures/drq-ferry.json`.
  * Base-URL prefixes: `/region/v1` answers Gemini's FAILED_PRECONDITION location error,
  * `/401/v1` rejects the key, `/slow/v1` answers after 4 s (Stop and the scrim question). `GET /__count` and `POST /__reset` expose the request count.
  *
@@ -606,7 +607,12 @@ export function polishReply(payload) {
   return completion(JSON.stringify({ items }));
 }
 
+/** A DRQ's plan and its text (k-1029): the made-up ferry DRQ the chat's unit tests use. */
+const FERRY = JSON.parse(readFileSync(new URL('../src/test/fixtures/drq-ferry.json', import.meta.url), 'utf8'));
+
 export function reply(body) {
+  if (systemOf(body).includes('Task: drq-plan.')) return completion(JSON.stringify(FERRY.plan));
+  if (systemOf(body).includes('Task: drq-write.')) return completion(JSON.stringify(FERRY.draft));
   if (systemOf(body).includes(POLISH_MARKER)) return polishReply(payloadOf(body));
   if (systemOf(body).includes('Task: twin-set-cards.')) return twinCardsReply(payloadOf(body));
   if (systemOf(body).includes('Task: news-what-happened.')) return newsReply(payloadOf(body));

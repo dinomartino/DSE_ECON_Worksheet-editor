@@ -4,7 +4,7 @@ import { checkDraft, changeSize, draftQuestion, exampleParts, layoutLocally, out
 import { sidesOf } from '@/questionStudio/session';
 import type { TurnPart } from '@/questionStudio/understand';
 import { MAX_EXAMPLES } from '@/questionStudio/types';
-import type { AiTurn, Chat, ChatRef, LongChatDraft, LongRef, Note, Step, Turn } from './chatTypes';
+import { drqsOf, type AiTurn, type Chat, type ChatRef, type LongChatDraft, type LongRef, type Note, type Step, type Turn } from './chatTypes';
 import { referenceOfSource } from '@/questionChat/references';
 import { questionMarks } from '@/model/marks';
 import type { KeyPick } from './engine';
@@ -21,9 +21,8 @@ import type { LongEngine } from './longEngine';
  * does not edit (that is step 3's Modify).
  */
 
-/** What the long-question actions use of the chat store (its closure's helpers). */
-export interface LongContext {
-  engine: LongEngine;
+/** What the long-question and DRQ actions use of the chat store (its closure's helpers). */
+export interface WriterContext {
   active(): Chat;
   chat(chatId: string): Chat | undefined;
   edit(chatId: string, fn: (chat: Chat) => Chat): void;
@@ -42,6 +41,10 @@ export interface LongContext {
   traced(chatId: string, turnId: string, client: AiClient, provider: string): AiClient;
   /** Retry for a reply: what to run again. */
   remember(turnId: string, again: () => Promise<void>): void;
+}
+
+export interface LongContext extends WriterContext {
+  engine: LongEngine;
 }
 
 /**
@@ -84,8 +87,8 @@ export interface LongActions {
 /** The most examples one LQ request carries: the teacher's picks first, then the finder's. */
 export const MAX_LONG_EXAMPLES = MAX_BANK_EXAMPLES + MAX_MINE_EXAMPLES;
 
-/** The next draft number, counting MC and LQ drafts alike ("Draft 4"), never reused. */
-export const nextDraftNo = (chat: Chat): number => Math.max(0, ...chat.drafts.map((d) => d.no), ...(chat.longDrafts ?? []).map((d) => d.no)) + 1;
+/** The next draft number, counting MC, LQ and DRQ drafts alike ("Draft 4"), never reused. */
+export const nextDraftNo = (chat: Chat): number => Math.max(0, ...chat.drafts.map((d) => d.no), ...(chat.longDrafts ?? []).map((d) => d.no), ...drqsOf(chat).map((d) => d.no)) + 1;
 
 /** An LQ draft still on offer (open, or accepted and not yet in the paper). */
 export const longAcceptable = (d: LongChatDraft): boolean => d.state === 'open' || d.state === 'accepted';

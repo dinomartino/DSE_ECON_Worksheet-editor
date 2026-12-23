@@ -19,7 +19,8 @@ import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/works
 import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
-import { summaryOf, type AiTurn, type Chat, type ChatDraft } from '../chat/chatTypes';
+import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
+import { drqsOf, summaryOf, type AiTurn, type Chat, type ChatDraft } from '../chat/chatTypes';
 import { ChatSaveNotice } from '../chat/ChatSaveNotice';
 import { ChatTurns } from '../chat/ChatTurns';
 import { Composer, type ChatSuggestion } from '../chat/Composer';
@@ -35,6 +36,9 @@ import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
 import { LongDraftCard } from './LongDraftCard';
+import { DrqCard } from './DrqCard';
+import { drqAcceptable, drqWaiting } from '../chat/drqChat';
+import type { NewKind } from '../plan/kinds';
 import { acceptDrafts, reopenChat, setChatKind, startNewChat, usePaperChat } from './paperChat';
 import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
@@ -149,7 +153,9 @@ export function WritePanel() {
   // The review tools (k-0598): a develop build on the desktop only.
   const review = useReviewAvailable();
   const runningHere = run && mine && run.chatId === mine.id ? run : undefined;
-  const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added');
+  const drqs = mine ? drqsOf(mine) : [];
+  // Ask on an MC draft, or Change… on a DRQ (k-1029): the composer's chip.
+  const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added') ?? drqs.find((d) => d.id === ask && drqAcceptable(d));
 
   const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
   const rewriteTick = rewriteOn ? rewriteState.phase : '';
@@ -174,6 +180,7 @@ export function WritePanel() {
   const planLine = usePlanLine(text, attached, mine?.settings.language ?? paperLanguage, sent);
   const reading = usePlanFlow((s) => s.reading);
   const planM = useMessages(PLAN_MESSAGES);
+  const drqM = useMessages(DRQ_CHAT_MESSAGES);
 
   if (!mine) return null;
 
@@ -228,9 +235,10 @@ export function WritePanel() {
             },
           }
         : {}),
-      ...(runningHere ? { writing: { long: kind === 'lq' } } : {}),
+      ...(runningHere ? { writing: { long: kind === 'lq', ...drqStep(mine, runningHere.turnId) } } : {}),
+      ...(drqs.some(drqWaiting) ? { drqPlan: true } : {}),
       ...(waiting ? { plan: { reading: reading?.turnId === waiting.turnId, ...(waiting.plan.plan ? { sentence: planWords(waiting.plan.plan, planM, emptyNow) } : {}) } } : {}),
-      drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length,
+      drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length + drqs.filter((d) => d.state === 'open' && drqAcceptable(d)).length,
       used: mine.turns.length > 0,
       ...(on ? { on: targetWords(on, planM) } : {}),
     },
@@ -322,6 +330,25 @@ export function WritePanel() {
                 const draft = mine.longDrafts?.find((d) => d.id === id);
                 return draft ? <LongDraftCard draft={draft} number={numberOf(id, draft.state === 'added')} worksheet={worksheet} language={mine.settings.language} busy={running} readOnly={readOnly} onJump={jumpTo} /> : null;
               }}
+              drqCard={(id) => {
+                const drq = drqs.find((d) => d.id === id);
+                return drq ? (
+                  <DrqCard
+                    key={id}
+                    drq={drq}
+                    number={numberOf(id, drq.state === 'added')}
+                    worksheet={worksheet}
+                    language={mine.settings.language}
+                    busy={planBusy}
+                    readOnly={readOnly}
+                    onJump={jumpTo}
+                    onChange={(target) => {
+                      useWritePanel.getState().setAsk(target);
+                      setHint({ text: drqM.changeTitle, at: Date.now() });
+                    }}
+                  />
+                ) : null;
+              }}
               between={threads ? (at) => threadsAt(at, at === mine.turns.length) : undefined}
               threadCard={keptThread}
               draftNumber={(id) => numberOf(id, mine.drafts.find((d) => d.id === id)?.state === 'added')}
@@ -335,7 +362,7 @@ export function WritePanel() {
                   busy={planBusy}
                   onGo={() => goPlan(turn.id)}
                   onChoose={(i) => choosePlan(turn.id, i)}
-                  {...(kinds ? { onKind: (qtype: 'mc' | 'lq') => setPlanKind(turn.id, qtype) } : {})}
+                  {...(kinds ? { onKind: (to: NewKind) => setPlanKind(turn.id, to) } : {})}
                   onSomethingElse={() => {
                     dropPlan(turn.id);
                     setHint({ text: planM.sayAnother, at: Date.now() });
@@ -427,6 +454,14 @@ function jumpTo(draftId: string) {
   if (!el) return;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.animate?.([{ boxShadow: '0 0 0 6px rgba(124,92,214,0.35)' }, { boxShadow: '0 0 0 0 rgba(124,92,214,0)' }], { duration: 1100, easing: 'ease-out' });
+}
+
+/** The step a DRQ's reply is on, for the Now line (k-1029). */
+function drqStep(chat: Chat, turnId: string): { drq?: 'plan' | 'write' } {
+  const turn = chat.turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
+  const drq = turn?.steps.find((s) => s.kind === 'write' && s.drq);
+  if (drq?.kind === 'write' && drq.drq) return { drq: drq.drq };
+  return turn?.steps.some((s) => s.kind === 'refs' && s.drq) ? { drq: turn.drqId ? 'write' : 'plan' } : {};
 }
 
 /** Where Accept puts a draft: "after Q14", "in Section A", "at the end". */

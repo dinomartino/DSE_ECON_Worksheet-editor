@@ -13,15 +13,17 @@ import { MAX_EXAMPLES, type Level, type LongReference, type Refinement, type Sou
 import { referenceOfExample } from '@/questionChat/references';
 import { putPicturesBack } from './chatPictures';
 import type { ChatStorage, SaveReport } from './chatStorage';
-import type { AiTurn, Chat, ChatDraft, ChatRef, ChatSettings, ChangeHow, LongRef, Note, SavedPlan, SavedThread, Step, Turn } from './chatTypes';
+import { drqsOf, drqShown, withDrqs, type AiTurn, type Chat, type ChatDraft, type ChatRef, type ChatSettings, type ChangeHow, type LongRef, type Note, type SavedPlan, type SavedThread, type Step, type Turn } from './chatTypes';
 import { applyEvent, emptyLive } from '@/questionStudio/stream';
 import { hasWarning } from '@/questionStudio/validate';
 import { applyEdit, type DraftEdit } from '@/questionStudio/edit';
 import { changeUnderReview, firstVersion, keepChange, showing, undoChange, undoEdit, withAiVersion, withEdit } from './versions';
 import type { LiveState, SourceQuestion as Source, StudioEvent } from '@/questionStudio/types';
 import type { KeyPick, PickOutcome, StudioEngine } from './engine';
-import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs } from './longChat';
+import { longActions, longRefOfDraft, nextDraftNo, type LongActions, type SentRefs, type WriterContext } from './longChat';
 import type { LongEngine } from './longEngine';
+import { drqActions, refOfDrq, type DrqActions, type DrqStart } from './drqChat';
+import type { DrqEngine } from './drqEngine';
 import { briefsOf, decide, editable, readLocally, recentOf, type IntentKind, type LocalRead, type TurnIntent } from './intent';
 import type { DraftBrief, TurnPart, TurnRead } from '@/questionStudio/understand';
 import { spentClient } from '@/ai/spent';
@@ -59,7 +61,8 @@ export interface SaveProblem extends Required<Pick<SaveReport, 'problem'>>, Omit
   seen?: boolean;
 }
 
-export interface ChatState {
+/** The chat's state, with the DRQ actions of `drqChat.ts` (k-1029; they do nothing without `deps.drq`). */
+export interface ChatState extends DrqActions {
   chats: Chat[];
   activeId: string;
   run?: RunState;
@@ -170,6 +173,8 @@ export type PlannedJob =
   /** `level`: the plan's (k-0908, "for my weaker students"), this request only; absent = ⚙'s. MC only: an LQ's words carry it. */
   /** `likeLong`: "one more like Q3 (draft)" on an LQ draft (k-0901): that draft goes as the LQ to write like, under the plan's name for it. */
   | { kind: 'new'; qtype?: 'mc' | 'lq'; count?: number; level?: Level; likeLong?: { draftId: string; label: string } }
+  /** A whole DRQ (k-1029): its plan first; the teacher's Write makes the rest. */
+  | { kind: 'drq'; start?: Omit<DrqStart, 'text'>; likeLong?: { draftId: string; label: string } }
   /** `level`: with `another`, one more at the plan's level (k-0908). */
   /** `options`: the option letters (0 = A) the words or chips named, with `parts` (k-0964 C: the rest stays word for word). */
   | { kind: 'change'; draftIds: readonly string[]; how: ChangeHow | 'reword' | 'focus'; parts: readonly TurnPart[]; options?: readonly number[]; level?: Level }
@@ -203,6 +208,8 @@ export interface ChatDeps {
    * message (`longChat.ts`). Absent (the full-screen studio): MC only, as before.
    */
   long?: LongEngine;
+  /** Whole DRQs (k-1029, develop builds): the ✦ Write tab's only. Absent: none can be planned. */
+  drq?: DrqEngine;
 }
 
 /** A message being read with the drafts (k-0535): the computer's read, and the chip's draft. */
@@ -358,10 +365,12 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       const refs = chat.refs.filter((r) => r.who === 'you');
       const box = chat.longRefs ?? [];
       const draft = likeLong ? chat.longDrafts?.find((d) => d.id === likeLong.draftId) : undefined;
-      if (!draft || !likeLong) return { refs, longRefs: [...box] };
-      const like = longRefOfDraft(draft, likeLong.label);
+      // A DRQ draft (k-1029): the version on show, as the whole question it is.
+      const drq = likeLong && !draft ? drqsOf(chat).find((d) => d.id === likeLong.draftId) : undefined;
+      const like = !likeLong ? undefined : draft ? longRefOfDraft(draft, likeLong.label) : drq && drqShown(drq) ? refOfDrq(drq, likeLong.label) : undefined;
+      if (!like) return { refs, longRefs: [...box] };
       const longRefs = [like, ...box.filter((r) => r.example.id !== like.example.id)].slice(0, Math.max(1, MAX_EXAMPLES - refs.length));
-      return { refs, longRefs, ...(draft.topic ? { topic: draft.topic } : {}) };
+      return { refs, longRefs, ...(draft?.topic ? { topic: draft.topic } : {}) };
     };
     /** The box's chips leave it (k-0901): what a run was sent with is in `turnRefs`. The studio's own picks stay. */
     const clearBox = (chatId: string) =>
@@ -903,35 +912,34 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       );
     }
 
-    const long: LongActions | undefined = deps.long
-      ? longActions({
-          engine: deps.long,
-          active,
-          chat: (chatId) => get().chats.find((c) => c.id === chatId),
-          edit,
-          editTurn,
-          setStep,
-          addNote,
-          pushTurns,
-          aiTurn,
-          newId,
-          running,
-          exclusive: (chatId, turnId, count, body) => exclusive(chatId, turnId, count, body),
-          failTurn,
-          settle,
-          noteGrounded,
-          traced: (chatId, turnId, client, provider) => {
-            let traced = client;
-            try {
-              if (deps.trace?.on()) traced = deps.trace.client(chatId, turnId, client, provider);
-            } catch {
-              // Unrecorded, never broken.
-            }
-            return spentOn(chatId, turnId, traced);
-          },
-          remember: (turnId, again) => lastAction.set(turnId, again),
-        })
-      : undefined;
+    const writer: WriterContext = {
+      active,
+      chat: (chatId) => get().chats.find((c) => c.id === chatId),
+      edit,
+      editTurn,
+      setStep,
+      addNote,
+      pushTurns,
+      aiTurn,
+      newId,
+      running,
+      exclusive: (chatId, turnId, count, body) => exclusive(chatId, turnId, count, body),
+      failTurn,
+      settle,
+      noteGrounded,
+      traced: (chatId, turnId, client, provider) => {
+        let traced = client;
+        try {
+          if (deps.trace?.on()) traced = deps.trace.client(chatId, turnId, client, provider);
+        } catch {
+          // Unrecorded, never broken.
+        }
+        return spentOn(chatId, turnId, traced);
+      },
+      remember: (turnId, again) => lastAction.set(turnId, again),
+    };
+    const long: LongActions | undefined = deps.long ? longActions({ ...writer, engine: deps.long }) : undefined;
+    const drq: DrqActions | undefined = deps.drq ? drqActions({ ...writer, engine: deps.drq }) : undefined;
     /** Nothing in it yet: reused, never stacked. */
     const used = (c: Chat) => c.turns.length > 0 || c.refs.length > 0 || (c.longRefs?.length ?? 0) > 0;
 
@@ -1028,6 +1036,13 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       clearReferences: () => clearBox(active().id),
       addLongReference: (example, keyPoint) => long?.addLongReference(example, keyPoint) ?? false,
       tryAgainLong: async (draftId) => long?.tryAgainLong(draftId),
+      planDrq: async (start, sent) => drq?.planDrq(start, sent),
+      setDrqPlan: (id, plan) => drq?.setDrqPlan(id, plan),
+      planDrqAgain: async (id) => drq?.planDrqAgain(id),
+      writeDrq: async (id) => drq?.writeDrq(id),
+      tryAgainDrq: async (id) => drq?.tryAgainDrq(id),
+      changeDrq: async (id, text) => drq?.changeDrq(id, text),
+      showDrqVersion: (id, at) => drq?.showDrqVersion(id, at),
 
       send: async (text, draftId, opts) => {
         if (running()) return;
@@ -1061,6 +1076,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             }
             return;
           }
+          if (job.kind === 'drq') return await drq?.planDrq({ ...job.start, text: words }, sentOf(active(), job.likeLong));
           if (job.kind === 'answer') return await answerAbout(words, job.about, job.target, job.none, job.instead);
           // LQ drafts (k-0906): changed by their own engine, one after another, a version each.
           const longIds = job.draftIds.filter((id) => active().longDrafts?.some((d) => d.id === id));
@@ -1068,6 +1084,17 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
             for (const [i, id] of longIds.entries()) {
               quietUser = opts?.quiet === true || i > 0;
               await long.changeLong(id, words, job.how, job.parts);
+              const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
+              if (!last || last.error || last.notes.some((n) => n.kind === 'stopped')) break;
+            }
+            return;
+          }
+          // DRQ drafts (k-1029): each changed in words, a version each.
+          const drqIds = job.draftIds.filter((id) => drqsOf(active()).some((d) => d.id === id));
+          if (drqIds.length && drq && job.how !== 'another') {
+            for (const [i, id] of drqIds.entries()) {
+              quietUser = opts?.quiet === true || i > 0;
+              await drq.changeDrq(id, words);
               const last = [...active().turns].reverse().find((t): t is AiTurn => t.role === 'ai');
               if (!last || last.error || last.notes.some((n) => n.kind === 'stopped')) break;
             }
@@ -1182,7 +1209,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
 
       setDraftState: (draftId, state) =>
         edit(active().id, (c) => ({
-          ...c,
+          ...withDrqs(c, (d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)),
           drafts: c.drafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)),
           ...(c.longDrafts ? { longDrafts: c.longDrafts.map((d) => (d.id === draftId && d.state !== 'added' ? { ...d, state } : d)) } : {}),
         })),
@@ -1228,7 +1255,7 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
       delivered: (ids) => {
         const gone = new Set(ids);
         edit(active().id, (c) => ({
-          ...c,
+          ...withDrqs(c, (d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)),
           drafts: c.drafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' } : d)),
           ...(c.longDrafts ? { longDrafts: c.longDrafts.map((d) => (gone.has(d.id) ? { ...d, state: 'added' as const } : d)) } : {}),
         }));
@@ -1238,8 +1265,8 @@ export function createChatStore(deps: ChatDeps): UseBoundStore<StoreApi<ChatStat
         const back = new Set(ids);
         // Any chat: the panel's paper chat may not be the open one by then.
         const reopen = <D extends { id: string; state: ChatDraft['state'] }>(d: D): D => (back.has(d.id) && d.state === 'added' ? { ...d, state: 'open' } : d);
-        const has = (c: Chat) => [...c.drafts, ...(c.longDrafts ?? [])].some((d) => back.has(d.id) && d.state === 'added');
-        set({ chats: get().chats.map((c) => (has(c) ? { ...c, updatedAt: now(), drafts: c.drafts.map(reopen), ...(c.longDrafts ? { longDrafts: c.longDrafts.map(reopen) } : {}) } : c)) });
+        const has = (c: Chat) => [...c.drafts, ...(c.longDrafts ?? []), ...drqsOf(c)].some((d) => back.has(d.id) && d.state === 'added');
+        set({ chats: get().chats.map((c) => (has(c) ? { ...withDrqs(c, reopen), updatedAt: now(), drafts: c.drafts.map(reopen), ...(c.longDrafts ? { longDrafts: c.longDrafts.map(reopen) } : {}) } : c)) });
         save();
       },
 

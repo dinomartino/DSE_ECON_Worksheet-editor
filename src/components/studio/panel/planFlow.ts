@@ -8,6 +8,7 @@ import { aiLongAnswerSpace, recipeFor } from '@/generate/recipe';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { Side } from '@/i18n/catalogue';
+import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Worksheet } from '@/model/types';
 import { readAiStatus } from '@/settings/aiSettings';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -16,6 +17,7 @@ import { PLAN_MESSAGES } from '../plan/plan.messages';
 import { runnable, runPlan, runsInOpenThread } from '../plan/run';
 import type { PaperItem, Plan, ReadContext, ReadDeps, Reader, ReadResult, Target } from '../plan/types';
 import { planWords } from '../plan/words';
+import { newKind, type NewKind } from '../plan/kinds';
 import { paperList } from '../plan/paperList';
 import { chipTarget, clearPick, sendDecision } from '../plan/pick';
 import { reader } from '../plan/read';
@@ -75,7 +77,7 @@ export async function liveResolve(): Promise<{ ok: true; deps: ReadDeps } | { ok
 function shownPaper(chat: Chat): Worksheet {
   const { worksheet, insertAnchorId } = useWorksheetStore.getState();
   const answerSpace = aiLongAnswerSpace(worksheet);
-  return withGhosts(worksheet, ghostsOf(chat, usePaperChat.getState().run, { answerSpace }), insertAnchorId);
+  return withGhosts(worksheet, ghostsOf(chat, usePaperChat.getState().run, { answerSpace, contentWidthTwips: contentWidth(pageSetupOf(worksheet)) }), insertAnchorId);
 }
 
 const sameTarget = (a: Target, b: Target): boolean =>
@@ -156,7 +158,7 @@ export function focusOf(chat: Chat, items: readonly PaperItem[]): Target[] {
     if (turn.plan && !ran) continue;
     if (ran && ran.kind !== 'new') return planTargets(ran);
     // A New plan, or a reply with no plan: the drafts it wrote, as the page numbers them.
-    const wrote = [...turn.draftIds, ...(turn.longIds ?? [])];
+    const wrote = [...turn.draftIds, ...(turn.longIds ?? []), ...(turn.drqId ? [turn.drqId] : [])];
     const drafts = items.filter((it) => it.target.kind !== 'question' && wrote.includes(it.target.draftId)).map((it) => it.target);
     if (drafts.length) return drafts;
     if (ran) return planTargets(ran);
@@ -331,14 +333,16 @@ export function choosePlan(turnId: string, index: number): void {
   runPlan(plan, p.text, { quiet: true });
 }
 
-/** A New plan's MC or LQ flipped on its card before Go (decision 4a); its words follow. */
-export function setPlanKind(turnId: string, qtype: 'mc' | 'lq'): void {
+/** A New plan's MC, LQ or DRQ flipped on its card before Go (decision 4a; k-1029); its words follow. */
+export function setPlanKind(turnId: string, to: NewKind): void {
   const turn = activePaperChat().turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
   const p = turn?.plan;
-  if (!p?.plan || p.plan.kind !== 'new' || p.state !== 'waiting' || p.plan.qtype === qtype) return;
-  const { marks: _marks, ...rest } = p.plan;
-  const plan: Plan = qtype === 'lq' ? { ...p.plan, qtype } : { ...rest, qtype };
-  void _marks;
+  if (!p?.plan || p.plan.kind !== 'new' || p.state !== 'waiting' || newKind(p.plan) === to) return;
+  const { marks, drq: _drq, ...rest } = p.plan;
+  void _drq;
+  // An LQ's marks are not a DRQ's total, nor the other way round.
+  const keep = to === 'lq' && !p.plan.drq && marks ? { marks } : {};
+  const plan: Plan = to === 'drq' ? { ...rest, qtype: 'lq', drq: true } : { ...rest, qtype: to, ...keep };
   usePaperChat.getState().setPlan(turnId, { plan }, { said: saidFor({ ...p, plan }) });
 }
 

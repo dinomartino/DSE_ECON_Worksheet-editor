@@ -1,5 +1,6 @@
 import type { AiErrorInfo } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
+import type { DrqArticle, DrqDraft, DrqNote, DrqPlan } from '@/drqDraft/types';
 import type { DraftNote, LqDraft, LqExample } from '@/lqDraft/types';
 import type { OutlineItem } from '@/lqDraft/layoutEdit';
 import type { Side } from '@/model/textSlots';
@@ -7,6 +8,7 @@ import type { LanguageMode } from '@/model/types';
 import type { SheetDraft } from '@/questionStudio/session';
 import type { Level, SourceQuestion, StudioDraft } from '@/questionStudio/types';
 import type { TurnPart } from '@/questionStudio/understand';
+import type { DrqPlace } from '../drq/drqEdit';
 import type { KeyPick } from './engine';
 import type { ChatTurn as QuestionThreadTurn, PanelBrief as QuestionThreadBrief } from '@/components/questionChat/chatStore';
 import type { Plan, ReadBy, Target } from '../plan/types';
@@ -87,6 +89,46 @@ export interface LongChatDraft {
   turnId: string;
 }
 
+/** One version of a written DRQ: with the plan it is on and what its checks found. */
+export interface DrqVersion {
+  draft: DrqDraft;
+  notes: DrqNote[];
+  plan: DrqPlan;
+}
+
+/**
+ * A data-response question of the chat (k-1029, plan k-0830 Phase 2c): its plan, editable until
+ * and after it is written, then the DRQ in every version. Kept on the reply that started it
+ * (`AiTurn.drq`), not in a list of the chat's own: a released build rebuilds a chat's top level
+ * from the fields it knows, and keeps its turns whole.
+ */
+export interface DrqChatDraft {
+  id: string;
+  /** Numbered with the MC and LQ drafts ("Draft 4"), never renumbered. */
+  no: number;
+  /** What the teacher asked: every write of it asks this. */
+  text: string;
+  /** Facts the teacher (or a news brief) gave, one a line. */
+  brief?: string[];
+  /** News input: no figure may be made up then. */
+  articles?: DrqArticle[];
+  /** Key points asked for; absent = the AI picks. */
+  keyPoints?: string[];
+  /** The total asked for; absent = 26–30, as the papers set. */
+  marks?: number;
+  sides: Side[];
+  /** The plan as the teacher leaves it. */
+  plan: DrqPlan;
+  /** Oldest first; none while it is only planned. */
+  versions: DrqVersion[];
+  /** The version shown: the card, the page and Accept use it. */
+  at: number;
+  /** The whole real DRQs the shown version's writer was given, and the teacher's own. */
+  examples: string[];
+  own?: string[];
+  state: DraftState;
+}
+
 /** A reference question: picked by the teacher, or chosen by the studio as a style to follow. */
 export interface ChatRef {
   source: SourceQuestion;
@@ -100,9 +142,9 @@ export type Step =
   | { kind: 'read'; state: StepState; labels: string[] }
   | { kind: 'pick'; state: StepState; picks: KeyPick[]; by: 'ai' | 'you' | 'computer' | 'draft' }
   /** `long`: real long questions found for an LQ (k-0827); absent = MC, as before. */
-  | { kind: 'refs'; state: StepState; labels: string[]; long?: true; /** An LQ find's own-paper questions, apart from the real `labels`. */ own?: string[] }
+  | { kind: 'refs'; state: StepState; labels: string[]; long?: true; /** An LQ find's own-paper questions, apart from the real `labels`. */ own?: string[]; /** Whole DRQs (k-1029; always with `long`, which is what an older build shows). */ drq?: true }
   /** `long`: an LQ and its marking scheme (k-0827). */
-  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true }
+  | { kind: 'write'; state: StepState; count: number; done?: number; total?: number; long?: true; /** A DRQ's plan, or the DRQ (k-1029; always with `long`). */ drq?: 'plan' | 'write' }
   | { kind: 'check'; state: StepState }
   | { kind: 'diagram'; state: StepState }
   | { kind: 'change'; state: StepState; draftNo: number; how: ChangeHow }
@@ -119,7 +161,7 @@ export type Note =
    * `layout` (k-0970): an LQ draft whose layout changed, before and after, leaf by leaf ('' = the
    * whole task under the stem). Absent = the layout is as it was (and on every older note).
    */
-  | { kind: 'changed'; draftNo: number; version: number; layout?: { before: OutlineItem[]; after: OutlineItem[] } }
+  | { kind: 'changed'; draftNo: number; version: number; layout?: { before: OutlineItem[]; after: OutlineItem[] }; /** A DRQ changed in words (k-1029): every place not word for word as it was. */ places?: DrqPlace[] }
   /** A change to a draft's diagram that could not be drawn (k-0600): the figure is as it was. */
   | { kind: 'figureKept'; draftNo: number }
   | { kind: 'another'; draftNo: number }
@@ -134,7 +176,7 @@ export type Note =
   /** The teacher's reference has a form the studio cannot write yet (k-0544): its diagrams, option diagrams or option tables. */
   | { kind: 'refShape'; pictures: number; optionPictures: number; optionTables: number }
   /** An LQ is ready (k-0827): its draft number and how many notes to read first. */
-  | { kind: 'longReady'; draftNo: number; notes: number }
+  | { kind: 'longReady'; draftNo: number; notes: number; drq?: true }
   /** The AI's LQ could not be made into a question (k-0827): what was missing, in English. */
   | { kind: 'longFailed'; fails: string[] };
 
@@ -168,6 +210,10 @@ export interface AiTurn {
   spent?: number;
   /** Long questions this reply wrote or changed (k-0827), by `LongChatDraft` id. */
   longIds?: string[];
+  /** The DRQ this reply started (k-1029); an older build keeps it and shows the reply's words. */
+  drq?: DrqChatDraft;
+  /** The DRQ this reply planned, wrote or changed: its card sits under the newest one. */
+  drqId?: string;
   error?: AiErrorInfo;
   /** The teacher closed the error's notice: it is not raised again. */
   errorSeen?: boolean;
@@ -297,6 +343,25 @@ export interface Chat {
   longDrafts?: LongChatDraft[];
 }
 
+/** The chat's DRQs (k-1029), in the order started. */
+export const drqsOf = (chat: Pick<Chat, 'turns'>): DrqChatDraft[] => chat.turns.flatMap((t) => (t.role === 'ai' && t.drq ? [t.drq] : []));
+
+/** The version of a DRQ on show; undefined while it is only a plan. */
+export const drqShown = (d: Pick<DrqChatDraft, 'versions' | 'at'>): DrqVersion | undefined => d.versions[d.at];
+
+/** Every DRQ of the chat passed through `fn` (the same turns when it changes none). */
+export function withDrqs<T extends Pick<Chat, 'turns'>>(chat: T, fn: (d: DrqChatDraft) => DrqChatDraft): T {
+  let touched = false;
+  const turns = chat.turns.map((t) => {
+    if (t.role !== 'ai' || !t.drq) return t;
+    const next = fn(t.drq);
+    if (next === t.drq) return t;
+    touched = true;
+    return { ...t, drq: next };
+  });
+  return touched ? { ...chat, turns } : chat;
+}
+
 /** A chat's line in the Chats ▾ list. */
 export interface ChatSummary {
   id: string;
@@ -331,13 +396,14 @@ const threadChanged = (turn: AiTurn): number => {
 export const summaryOf = (chat: Chat): ChatSummary => {
   const first = chat.turns.find((t): t is UserTurn => t.role === 'user');
   const threads = chat.turns.filter((t): t is AiTurn => t.role === 'ai' && t.thread !== undefined);
+  const drqs = drqsOf(chat).filter((d) => d.versions.length > 0);
   return {
     id: chat.id,
     updatedAt: chat.updatedAt,
     title: first?.text ?? threads.map(threadTitle).find(Boolean) ?? '',
     like: first?.refs[0] ?? chat.refs.find((r) => r.who === 'you')?.source.label,
-    drafts: chat.drafts.length + (chat.longDrafts?.length ?? 0),
-    added: chat.drafts.filter((d) => d.state === 'added').length + (chat.longDrafts?.filter((d) => d.state === 'added').length ?? 0),
+    drafts: chat.drafts.length + (chat.longDrafts?.length ?? 0) + drqs.length,
+    added: chat.drafts.filter((d) => d.state === 'added').length + (chat.longDrafts?.filter((d) => d.state === 'added').length ?? 0) + drqs.filter((d) => d.state === 'added').length,
     changed: threads.reduce((n, t) => n + threadChanged(t), 0),
   };
 };
