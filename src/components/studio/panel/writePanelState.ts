@@ -11,6 +11,11 @@ export interface WritePanelState {
   ask?: string;
   /** Accepted drafts → the paper and question each became (this session), so an undo brings the draft back. */
   placed: Record<string, { paper: string; question: string; after?: string }>;
+  /**
+   * Changed DRQs put into their question this session (k-1058): the question before and after, as
+   * text, so a ⌘Z or a redo is known by what the paper holds.
+   */
+  drqPuts: Array<{ drq: string; paper: string; question: string; from: number; to: number; before: string; after: string }>;
   /** A PDF print is under way: the drafts are off the page. */
   printing: boolean;
   /** Bumped by ✦ AI → Write new questions… (k-0687): the sidebar opens its ✦ Write tab. */
@@ -28,6 +33,7 @@ export interface WritePanelState {
 export const useWritePanel = create<WritePanelState>((set) => ({
   open: false,
   placed: {},
+  drqPuts: [],
   printing: false,
   openRequest: 0,
   openAnswered: 0,

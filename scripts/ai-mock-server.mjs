@@ -609,9 +609,31 @@ export function polishReply(payload) {
 
 /** A DRQ's plan and its text (k-1029): the made-up ferry DRQ the chat's unit tests use. */
 const FERRY = JSON.parse(readFileSync(new URL('../src/test/fixtures/drq-ferry.json', import.meta.url), 'utf8'));
+/** The credit a DRQ from a made-up news report prints under its Sources. */
+export const NEWS_CREDIT = { en: 'Adapted from Harbour Daily, 1 May 2024', zh: '改編自《海港日報》，2024年5月1日' };
 
-/** A change to it (k-1037): only the pieces that change, as the writer replies them: (c), and Source C's title with it. */
-function drqEditReply() {
+/**
+ * A change to it (k-1037): only the pieces that change, as the writer replies them: (c), and Source C's title with it.
+ * By the words asked (k-1058): Source B as a line chart, the 2024 fare at $30 with (a) and its key, or (d) alone.
+ */
+function drqEditReply({ change = '' } = {}) {
+  const send = (over) => completion(JSON.stringify({ intro: [], facts: [], dropFacts: [], sources: [], dropSources: [], sourceOrder: [], parts: [], essay: [], dropParts: [], partOrder: [], ...over }));
+  const { sources, parts, facts } = structuredClone(FERRY.draft);
+  if (/line chart|折線圖/i.test(change)) return send({ sources: [{ ...sources[1], kind: 'lineChart' }] });
+  if (/\$30/.test(change)) {
+    const table = { ...sources[0], credit: NEWS_CREDIT };
+    table.table[1][2] = { en: '30', zh: '30' };
+    const fact = { ...facts[0], text: { en: 'The adult ferry fare was $20 in 2023 and $30 in 2024.', zh: '成人渡輪票價在2023年為$20，2024年為$30。' }, origin: 'brief', from: '' };
+    const a = parts[0];
+    a.needs[0].words = { en: '20 in 2023, 30 in 2024', zh: '2023年20，2024年30' };
+    a.scheme.groups[0].points[0].text = { en: '(30 − 20) ÷ 20 × 100% = 50%', zh: '(30 − 20) ÷ 20 × 100% = 50%' };
+    return send({ sources: [table], facts: [fact], parts: [{ at: 'a', part: a }] });
+  }
+  if (/\(d\)/i.test(change)) {
+    const d = parts[3];
+    d.text = { en: 'Explain which of the two has the more elastic demand.', zh: '解釋兩人之中誰的需求彈性較大。' };
+    return send({ parts: [{ at: 'd', part: d }] });
+  }
   const c = structuredClone(FERRY.draft.parts[2]);
   c.text = { en: 'Explain why villagers still take the ferry.', zh: '解釋村民仍然乘搭渡輪的原因。' };
   const source = { ...FERRY.draft.sources[2], caption: { en: 'A notice at the pier', zh: '碼頭的告示' } };
@@ -626,7 +648,7 @@ function intentReply(body) {
 
 export function reply(body) {
   if (systemOf(body).includes('Task: chat-intent-read.')) return intentReply(body);
-  if (systemOf(body).includes('Task: drq-edit.')) return drqEditReply();
+  if (systemOf(body).includes('Task: drq-edit.')) return drqEditReply(payloadOf(body));
   if (systemOf(body).includes('Task: drq-plan.')) return completion(JSON.stringify(FERRY.plan));
   if (systemOf(body).includes('Task: drq-write.')) return completion(JSON.stringify(FERRY.draft));
   if (systemOf(body).includes(POLISH_MARKER)) return polishReply(payloadOf(body));

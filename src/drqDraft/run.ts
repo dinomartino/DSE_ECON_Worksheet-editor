@@ -1,9 +1,9 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest } from '@/ai/types';
-import { applyDrqEdit, parseDrqEdit } from './edit';
+import { editedDrq, parseDrqEdit, type DrqCame } from './edit';
 import { buildEditRequest, buildPlanRequest, buildWriteRequest } from './prompt';
-import type { DrqDeps, DrqDraftOutcome, DrqEditRequest, DrqPlanOutcome, DrqRequest, DrqWriteRequest, Usage } from './types';
-import { checkDrq, checkPlan, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
+import type { DrqDeps, DrqDraft, DrqDraftOutcome, DrqEditOutcome, DrqEditRequest, DrqPlanOutcome, DrqRequest, DrqWriteRequest, Usage } from './types';
+import { checkDrq, checkPlan, markChangedFigures, parseDrqReply, parsePlanReply, schemesOff, type DrqCheckContext } from './validate';
 
 /**
  * The DRQ writer's two calls (k-0855), and a change to what it wrote (k-1037). Pure over injected deps; never rejects; honours the
@@ -80,17 +80,46 @@ export async function writeDrq(request: DrqWriteRequest, deps: DrqDeps, checks: 
 
 /**
  * A change to a written DRQ. Only the pieces the reply sends are new; a reply that cannot be put
- * together with the rest is asked once more, like an unreadable one. The checks read the
- * teacher's own words, never the DRQ sent along, so its figures don't vouch for themselves.
+ * together with the rest is asked once more, like an unreadable one, and so is one that leaves a
+ * scheme awarding other marks than its part (k-1058): told which, and kept with its red note if it
+ * comes back no better. The checks read the teacher's own words, never the DRQ sent along, so its
+ * figures don't vouch for themselves.
  */
-export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pick<DrqCheckContext, 'corpus'>, signal: AbortSignal): Promise<DrqDraftOutcome> {
-  const read = (text: string) => {
+export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pick<DrqCheckContext, 'corpus'>, signal: AbortSignal): Promise<DrqEditOutcome> {
+  type Edited = { draft: DrqDraft; came: DrqCame };
+  // A scheme that was already off is not this change's doing.
+  const wasOff = new Set(schemesOff(request.draft).map((x) => x.detail));
+  let kept: Edited | undefined;
+  let fix: string[] = [];
+  const read = (text: string): Edited | null => {
     const edit = parseDrqEdit(text);
-    return edit && applyDrqEdit(request.draft, edit);
+    const made = edit && editedDrq(request.draft, edit);
+    if (!made || kept) return made;
+    fix = schemesOff(made.draft).map((x) => x.detail).filter((d) => !wasOff.has(d));
+    if (!fix.length) return made;
+    kept = made;
+    return null;
   };
-  const asked = await ask((s) => buildEditRequest(request, deps.glossary, deps.preset, s), read, deps, signal);
-  if (!asked.ok) return asked;
-  const checked = checkDrq(asked.value, {
+  let model = '';
+  const usage = { input: 0, output: 0 };
+  const client: DrqDeps['client'] = {
+    ...deps.client,
+    complete: async (r) => {
+      const res = await deps.client.complete(r);
+      model = res.model;
+      usage.input += res.usage?.input ?? 0;
+      usage.output += res.usage?.output ?? 0;
+      return res;
+    },
+  };
+  const asked = await ask((s) => buildEditRequest({ ...request, ...(fix.length ? { fix } : {}) }, deps.glossary, deps.preset, s), read, { ...deps, client }, signal);
+  // The second reply was no use: the first still did what was asked, but for its marks.
+  const made = asked.ok ? asked.value : asked.error.kind !== 'cancelled' ? kept : undefined;
+  if (!made) return asked as Extract<DrqEditOutcome, { ok: false }>;
+  const news = hasNews(request);
+  const old = new Map(request.draft.sources.map((s) => [s.letter, s]));
+  const draft = news ? markChangedFigures(made.draft, (i) => old.get(made.came.sources[i])) : made.draft;
+  const checked = checkDrq(draft, {
     sides: request.sides,
     marks: request.marks,
     glossary: deps.glossary,
@@ -100,8 +129,9 @@ export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pi
     articles: request.articles,
     neverCopy: request.neverCopy,
     examples: request.examples,
-    news: hasNews(request),
+    news,
+    ...(request.self ? { self: request.self } : {}),
   });
-  if (checked.fails.length) return { ok: false, fails: checked.fails, failsZh: checked.failsZh, model: asked.model };
-  return { ok: true, draft: checked.draft, notes: checked.notes, model: asked.model, usage: asked.usage };
+  if (checked.fails.length) return { ok: false, fails: checked.fails, failsZh: checked.failsZh, model };
+  return { ok: true, draft: checked.draft, came: made.came, notes: checked.notes, model, usage };
 }

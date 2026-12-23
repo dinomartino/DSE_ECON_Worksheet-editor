@@ -1,6 +1,6 @@
 import { aiErrorInfo } from '@/ai/errors';
 import type { AiErrorInfo } from '@/ai/types';
-import { comparedNotes, drqQuestion, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan, type DrqRequest } from '@/drqDraft';
+import { cameThrough, comparedNotes, drqQuestion, type DrqDraft, MAX_DRQ_EXAMPLES, type DrqArticle, type DrqDeps, type DrqExample, type DrqPlan, type DrqRequest } from '@/drqDraft';
 import { questionMarks } from '@/model/marks';
 import { sidesOf } from '@/questionStudio/session';
 import { changeSaid, planKeyPoints, setsMarks, planOfDraft, planTotal } from '../drq/drqEdit';
@@ -39,7 +39,7 @@ export interface DrqActions {
   writeDrq(id: string): Promise<void>;
   /** Another try on the same plan, clearly different. */
   tryAgainDrq(id: string): Promise<void>;
-  /** The DRQ on the card changed as the words say. */
+  /** The DRQ on the card changed as the words say; one on the paper too, whose question waits for Put it in (k-1058). */
   changeDrq(id: string, text: string): Promise<void>;
   /** The news article given again as text: every version not compared with it is, on this computer (k-1038). */
   compareDrq(id: string, article: string): void;
@@ -82,7 +82,10 @@ function changesSaid(turns: readonly Turn[], d: DrqChatDraft, turnId: string): s
   });
 }
 
-export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActions {
+/** What the chat knows of an accepted DRQ's question in the open paper (`panel/drqPaper.ts`); undefined when it is gone, or no longer has its Sources and parts. */
+export type DrqPaper = (d: DrqChatDraft) => { question: string; at: number; reads: DrqDraft; self: string } | undefined;
+
+export function drqActions(ctx: WriterContext & { engine: DrqEngine; paper: DrqPaper }): DrqActions {
   /** The teacher's own DRQs each was asked to be like, and every whole DRQ its writer saw (this session only). */
   const ownOf = new Map<string, DrqExample[]>();
   const seenBy = new Map<string, DrqExample[]>();
@@ -182,6 +185,9 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     const d = find(chatId, id);
     const shown = d && drqShown(d);
     if (!d || !shown) return;
+    // On the paper (k-1058): from what the teacher reads there now, or on top of a change still waiting to go in.
+    const on = d.state === 'added' ? ctx.paper(d) : undefined;
+    const before = on && on.at === d.at ? on.reads : shown.draft;
     const deps = await resolve(chatId, turnId, signal);
     if (!deps) return;
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true, drq: 'change' });
@@ -190,7 +196,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     const marks = [...told.slice(1), words].some(setsMarks) ? undefined : d.marks;
     // No models of shape are sent, but it must still never copy those it was written like.
     const { out, grounded } = await ctx.engine.edit(
-      { text: told.join('\n'), words, draft: shown.draft, sides: d.sides, ...(marks ? { marks } : {}), ...given(d, id), examples: seenBy.get(id) ?? [] },
+      { text: told.join('\n'), words, draft: before, sides: d.sides, ...(marks ? { marks } : {}), ...given(d, id), examples: seenBy.get(id) ?? [], ...(on ? { self: on.self } : {}) },
       deps,
       signal,
       { keyPoints: planKeyPoints(shown.plan) },
@@ -200,22 +206,24 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true, drq: 'change' });
     ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
-    const said = changeSaid(words, shown.draft, out.draft);
+    const said = changeSaid(words, before, out.draft);
     // Nothing came out different: no version that reads the same as the last.
     if (!said.places.length && !said.also) return ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: d.no, version: d.at + 1, places: [] });
-    const version = keepVersion(chatId, id, { draft: out.draft, notes: out.notes, plan: planOfDraft(out.draft, shown.plan, shown.draft) }, { examples: d.examples, own: d.own ?? [] });
+    const since = on && on.at !== d.at ? shown.paper : undefined;
+    const paper = on && (on.at === d.at ? { at: on.at, base: before, ...out.came } : since?.at === on.at ? { ...since, ...cameThrough(since, out.came) } : undefined);
+    const version = keepVersion(chatId, id, { draft: out.draft, notes: out.notes, plan: planOfDraft(out.draft, shown.plan, before), from: d.at, ...(paper ? { paper } : {}) }, { examples: d.examples, own: d.own ?? [] }, on);
     ctx.addNote(chatId, turnId, { kind: 'changed', draftNo: d.no, version, ...said });
   }
 
   /** A new version on the card, shown; its number. */
-  function keepVersion(chatId: string, id: string, made: DrqVersion, like: { examples: string[]; own: string[] }): number {
+  function keepVersion(chatId: string, id: string, made: DrqVersion, like: { examples: string[]; own: string[] }, on?: { question: string; at: number }): number {
     let version = 1;
     editDrq(chatId, id, (now) => {
       const versions = [...now.versions, made];
       version = versions.length;
       const { own: _own, ...rest } = now;
       void _own;
-      return { ...rest, plan: made.plan, versions, at: version - 1, examples: like.examples, ...(like.own.length ? { own: like.own } : {}), state: 'open' };
+      return { ...rest, plan: made.plan, versions, at: version - 1, examples: like.examples, ...(like.own.length ? { own: like.own } : {}), ...(on ? { state: 'added', inPaper: { question: on.question, at: on.at } } : { state: 'open' }) };
     });
     return version;
   }
@@ -225,7 +233,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     if (ctx.running()) return;
     const chat = ctx.active();
     const d = find(chat.id, id);
-    if (!d || d.state === 'added' || !usable(d)) return;
+    if (!d || !usable(d)) return;
     const ai: AiTurn = { ...ctx.aiTurn(), drqId: id };
     const user: Turn[] = said === undefined ? [] : [{ id: ctx.newId(), role: 'user', text: said, refs: [], draftNo: d.no }];
     ctx.pushTurns(chat.id, ...user, ai);
@@ -233,7 +241,8 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     await ctx.exclusive(chat.id, ai.id, 0, (signal) => body(chat, d, ai.id, signal));
   }
 
-  const written = (d: DrqChatDraft) => drqShown(d) !== undefined;
+  const off = (d: DrqChatDraft) => d.state !== 'added';
+  const written = (d: DrqChatDraft) => off(d) && drqShown(d) !== undefined;
 
   const actions: DrqActions = {
     async planDrq(start, sent) {
@@ -283,13 +292,13 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     },
 
     planDrqAgain: (id) =>
-      reply(id, () => true, () => actions.planDrqAgain(id), (chat, d, turnId, signal) => plan(chat.id, turnId, d, ownOf.get(id) ?? [], (made) => editDrq(chat.id, id, (now) => ({ ...now, plan: made })), signal)),
+      reply(id, off, () => actions.planDrqAgain(id), (chat, d, turnId, signal) => plan(chat.id, turnId, d, ownOf.get(id) ?? [], (made) => editDrq(chat.id, id, (now) => ({ ...now, plan: made })), signal)),
 
-    writeDrq: (id) => reply(id, () => true, () => actions.writeDrq(id), (chat, _d, turnId, signal) => write(chat.id, turnId, id, {}, signal)),
+    writeDrq: (id) => reply(id, off, () => actions.writeDrq(id), (chat, _d, turnId, signal) => write(chat.id, turnId, id, {}, signal)),
 
     tryAgainDrq: (id) => reply(id, written, () => actions.tryAgainDrq(id), (chat, _d, turnId, signal) => write(chat.id, turnId, id, { again: true }, signal)),
 
-    changeDrq: (id, text) => reply(id, written, () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => change(chat.id, turnId, id, text.trim(), signal), text.trim()),
+    changeDrq: (id, text) => reply(id, (d) => written(d) || (drqShown(d) !== undefined && ctx.paper(d) !== undefined), () => actions.changeDrq(id, text), (chat, _d, turnId, signal) => change(chat.id, turnId, id, text.trim(), signal), text.trim()),
 
     compareDrq(id, article) {
       const chat = ctx.active();
@@ -301,7 +310,7 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine }): DrqActio
     },
 
     showDrqVersion(id, at) {
-      editDrq(ctx.active().id, id, (d) => (d.state === 'added' || !d.versions[at] || d.at === at ? d : { ...d, at, plan: d.versions[at].plan }));
+      editDrq(ctx.active().id, id, (d) => (!d.versions[at] || d.at === at ? d : { ...d, at, plan: d.versions[at].plan }));
     },
   };
   return actions;

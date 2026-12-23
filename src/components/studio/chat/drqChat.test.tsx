@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
-import { checkPlan, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild } from '@/drqDraft';
+import { checkPlan, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild, drqEditJob } from '@/drqDraft';
 import { UiLanguageOverride } from '@/i18n/language';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { StructuredQuestion } from '@/model/types';
@@ -17,7 +17,10 @@ import { scriptedClient } from '@/translate/testKit';
 import { DrqCard } from '../panel/DrqCard';
 import { drqStartJob, startDrqPlan } from '../panel/drqStart';
 import { ghostsOf } from '../panel/ghosts';
-import { acceptDrafts, activePaperChat, reopenUndone, usePaperChat } from '../panel/paperChat';
+import { acceptDrafts, activePaperChat, followDrqPuts, putDrqIn, reopenUndone, usePaperChat } from '../panel/paperChat';
+import { sendPlanned } from '../panel/planFlow';
+import { useWritePanel } from '../panel/writePanelState';
+import { openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
 import { answerAbout } from '../plan/answer';
 import { planJob } from '../plan/cost';
 import { runnable, runPlan } from '../plan/run';
@@ -291,6 +294,147 @@ describe('the DRQ', () => {
     await store().changeDrq(was.id, 'Make it harder');
     expect(drq()).toEqual(was);
     expect(lastAi().error).toBeDefined();
+  });
+});
+
+describe('changed after Accept (k-1058)', () => {
+  const question = () => useWorksheetStore.getState().worksheet.questions.at(-1) as StructuredQuestion;
+  const partC = () => JSON.stringify(question().parts[2].blocks);
+  const ws = () => useWorksheetStore.getState().worksheet;
+  /** What the page's effect does when the paper changes. */
+  const follow = () => followDrqPuts(ws().id, ws().questions);
+  const accepted = async (more: string[]) => {
+    const made = await planned([DRAFT(), ...more]);
+    await store().writeDrq(drq().id);
+    expect(acceptDrafts([drq().id]).ok).toBe(true);
+    return made;
+  };
+
+  it('a change makes a version that waits on the card; Put it in changes only that part, one ⌘Z', async () => {
+    await accepted([edit({ parts: [plainer()] })]);
+    const was = question();
+    expect(drq().inPaper).toEqual({ question: was.id, at: 0 });
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(drq()).toMatchObject({ state: 'added', at: 1, inPaper: { question: was.id, at: 0 } });
+    expect(question()).toBe(was);
+    expect(card()).toContain('data-drq-put-in');
+    expect(card()).toContain(M.notInYet.en('1'));
+    expect(card('zh-HK')).toContain(M.notInYet.zh('1'));
+
+    expect(putDrqIn(drq().id)).toBe(true);
+    expect(partC()).toContain('a villager still takes');
+    expect(question().parts.filter((_, i) => i !== 2)).toEqual(was.parts.filter((_, i) => i !== 2));
+    expect(question().blocks).toEqual(was.blocks);
+    expect(card()).not.toContain('data-drq-put-in');
+    useWorksheetStore.getState().undo();
+    follow();
+    expect(question()).toEqual(was);
+    expect(drq().inPaper!.at).toBe(0);
+    expect(card()).toContain('data-drq-put-in');
+    useWorksheetStore.getState().redo();
+    follow();
+    expect(drq().inPaper!.at).toBe(1);
+  });
+
+  it('the writer is given what the teacher typed on the page, and the card says what a change would write over', async () => {
+    const { client } = await accepted([edit({ parts: [plainer()] })]);
+    const retype = (en: string) =>
+      useWorksheetStore.getState().updateQuestion(question().id, { parts: question().parts.map((p, i) => (i === 2 ? { ...p, blocks: p.blocks.map((b) => (b.kind === 'paragraph' ? { ...b, text: { ...b.text, en: [{ text: en }] } } : b)) } : p)) } as Partial<StructuredQuestion>);
+    retype('Refer to Source C. Why do my villagers sail?');
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(text(client.requests[2])).toContain('Why do my villagers sail?');
+    expect(card()).not.toContain('data-drq-lost');
+    retype('Refer to Source C. Typed since.');
+    expect(card()).toContain('data-drq-lost="1"');
+    expect(card()).toContain(M.putInLost.en('(c)'));
+  });
+
+  it('several follow-ups go in as one, and Undo this change goes back to what the paper has', async () => {
+    const shorter = { ...ferryDraft().sources[2], paragraphs: [{ en: 'Two villages have no bus.', zh: '兩條村落沒有巴士。' }] };
+    const { client } = await accepted([edit({ parts: [plainer()] }), edit({ sources: [shorter] })]);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    await store().changeDrq(drq().id, 'Shorten Source C');
+    // The second is asked on top of the first.
+    expect(text(client.requests[3])).toContain('a villager still takes');
+    expect(card()).toContain('data-drq-undo-change');
+    expect(putDrqIn(drq().id)).toBe(true);
+    expect(partC()).toContain('a villager still takes');
+    expect(JSON.stringify(question().blocks)).toContain('Two villages have no bus.');
+    store().showDrqVersion(drq().id, 0);
+    expect(putDrqIn(drq().id)).toBe(true);
+    expect(partC()).not.toContain('a villager still takes');
+  });
+
+  it('typed in the box, or from Modify this question, it is the DRQ’s own change, at its price', async () => {
+    const { client } = await accepted([edit({ parts: [plainer()] })]);
+    const target = { kind: 'question' as const, questionId: question().id, number: '1' };
+    expect(planJob({ kind: 'change', target, how: 'change', parts: [] }, { language: 'bilingual' })).toEqual(drqEditJob(2));
+    openQuestionChat(question().id, 'modify');
+    expect(useQuestionChat.getState().session).toBeNull();
+    expect(useWritePanel.getState().ask).toBe(drq().id);
+    expect(sendPlanned('Make (c) plainer', { draftId: drq().id })).toBe(true);
+    await expect.poll(() => drq().versions.length).toBe(2);
+    expect(client.requests[2].system).toContain(DRQ_EDIT_TASK_MARKER);
+    expect(text(client.requests[2])).toContain('Make (c) plainer');
+    expect(useQuestionChat.getState().session).toBeNull();
+  });
+
+  it('saved and opened again, it is still that question; from another chat of the paper it opens its own', async () => {
+    await accepted([edit({ parts: [plainer()] })]);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    const read = readChat(JSON.parse(JSON.stringify(chat())))!;
+    expect(drqsOf(read)).toEqual(drqsOf(chat()));
+    useWritePanel.setState({ placed: {}, drqPuts: [] });
+    usePaperChat.setState({ chats: [read] });
+    const home = chat().id;
+    store().newChat();
+    expect(chat().id).not.toBe(home);
+    openQuestionChat(question().id, 'modify');
+    expect(chat().id).toBe(home);
+    expect(putDrqIn(drq().id)).toBe(true);
+    expect(partC()).toContain('a villager still takes');
+  });
+
+  it('a DRQ accepted before the chat kept its question’s id is known by its Sources', async () => {
+    const { client } = await accepted([edit({ parts: [plainer()] })]);
+    const old = JSON.parse(JSON.stringify(chat()));
+    delete old.turns.find((t: { drq?: unknown }) => t.drq).drq.inPaper;
+    usePaperChat.setState({ chats: [readChat(old)!] });
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(client.requests).toHaveLength(3);
+    expect(drq().inPaper).toEqual({ question: question().id, at: 0 });
+  });
+
+  it('parts taken out by hand: it is changed box by box as before, and the card says so', async () => {
+    await accepted([]);
+    useWorksheetStore.getState().updateQuestion(question().id, { parts: question().parts.slice(1) } as Partial<StructuredQuestion>);
+    expect(card()).toContain('data-drq-by-hand');
+    expect(card()).not.toContain('data-drq-change="');
+    openQuestionChat(question().id, 'modify');
+    expect(useQuestionChat.getState().session?.questionId).toBe(question().id);
+    useQuestionChat.getState().close();
+  });
+
+  it('gone from the paper after reopening: Bring back makes it a draft again', async () => {
+    await accepted([]);
+    useWritePanel.setState({ placed: {} });
+    useWorksheetStore.getState().removeQuestion(question().id);
+    expect(card()).toContain('data-drq-left-paper');
+    store().undelivered([drq().id]);
+    expect(drq()).toMatchObject({ state: 'open' });
+    expect(drq().inPaper).toBeUndefined();
+  });
+
+  it('the card says any part can be changed by typing, with examples from this DRQ and the cost', async () => {
+    await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    for (const [ui, side] of [['en', 'en'], ['zh-HK', 'zh']] as const) {
+      const html = card(ui).replaceAll('&#x27;', "'");
+      expect(html).toContain('data-drq-change-help');
+      for (const eg of [M.egHarder[side]('(d)'), M.egMarks[side]('(a)', 3), M.egLine[side]('B')]) expect(html).toContain(eg);
+    }
+    acceptDrafts([drq().id]);
+    expect(card()).toContain('data-drq-change-help');
   });
 });
 

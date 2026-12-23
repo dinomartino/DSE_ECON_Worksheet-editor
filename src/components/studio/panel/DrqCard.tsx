@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
-import { drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
+import { drqEditJob, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
@@ -19,7 +19,8 @@ import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import { Chip } from '../parts';
 import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type DrqWords, useReadingSide } from './drqParts';
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';
-import { acceptDrafts, usePaperChat } from './paperChat';
+import { changeable, drqPlace, putIn, waitsForPaper } from './drqPaper';
+import { acceptDrafts, putDrqIn, usePaperChat } from './paperChat';
 
 export interface DrqCardProps {
   drq: DrqChatDraft;
@@ -94,6 +95,22 @@ function DrqPlanCard({ drq, language, busy }: DrqCardProps) {
   );
 }
 
+/** A place `putIn` names ("Source B", "(c)", "intro"), in the interface's language. */
+const placeName = (where: string, m: DrqWords): string => (where === 'intro' ? m.placeIntro : where.startsWith('Source ') ? m.source(where.slice(7)) : where);
+
+/** Changes a teacher could ask of this DRQ, by its own letters: a part's level, its marks, a Source. */
+export function changeExamples(draft: DrqDraft, m: DrqWords): string[] {
+  const labels = partLabels({ before: draft.parts.length, after: draft.after.length }).before;
+  const last = draft.parts.length - 1;
+  const marked = draft.parts.findIndex((p, i) => i !== last && p.subParts.length === 0);
+  const source = draft.sources.find((s) => s.kind === 'barChart') ?? draft.sources.find((s) => s.kind === 'lineChart') ?? draft.sources.find((s) => s.kind === 'text');
+  return [
+    ...(last >= 0 ? [m.egHarder(labels[last])] : []),
+    ...(marked >= 0 ? [m.egMarks(labels[marked], draft.parts[marked].marks + 1)] : []),
+    ...(source ? [source.kind === 'barChart' ? m.egLine(source.letter) : source.kind === 'lineChart' ? m.egTable(source.letter) : m.egShorter(source.letter)] : []),
+  ];
+}
+
 const TABS = ['print', 'scheme', 'facts'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -116,6 +133,16 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     return { topicId: '', docId: worksheet.id, question, source: { exam: 'other', tag: '' }, provenance: { en: '', zh: '' }, excerpt: { en: '', zh: '' }, searchText: '', marks: questionMarks(question) };
   }, [shown.draft, worksheet]);
   const live = drqAcceptable(drq);
+  const changeCost = useCost(drqEditJob(drq.sides.length, chars));
+  // On the paper (k-1058): its question, and whether the version shown is the one in it.
+  const place = useMemo(() => drqPlace(drq, worksheet), [drq, worksheet]);
+  const onPaper = place && changeable(drq, place);
+  const waits = place !== undefined && waitsForPaper(drq, place);
+  const lost = useMemo(() => (place && waitsForPaper(drq, place) ? putIn(drq, place, { answerSpace: false, contentWidthTwips: contentWidth(pageSetupOf(worksheet)) })?.lost : undefined), [drq, place, worksheet]);
+  const canChange = live || onPaper === true;
+  const examples = changeExamples(shown.draft, m);
+  const eg = examples.length > 1 ? m.egLast(examples.slice(0, -1).join(m.listSep), examples[examples.length - 1]) : (examples[0] ?? '');
+  const back = drq.state === 'added' ? (waits ? place.at : undefined) : shown.from;
   const words: Record<Tab, string> = { print: m.tabPrint, scheme: m.tabScheme, facts: m.tabFacts };
   const accept = () => {
     const result = acceptDrafts([drq.id]);
@@ -128,6 +155,16 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     </button>
   );
   const labels = [...drq.examples, ...(drq.own ?? [])];
+  const change = (
+    <button type="button" className={smallButton} disabled={busy} title={m.changeTitle} onClick={() => onChange(drq.id)} data-drq-change>
+      {m.changeIt}
+    </button>
+  );
+  const undo = back !== undefined && drq.versions[back] && (
+    <button type="button" className={smallButton} disabled={busy} title={m.undoChangeTitle} onClick={() => store.showDrqVersion(drq.id, back)} data-drq-undo-change>
+      {m.undoChange}
+    </button>
+  );
   return (
     <article className="mt-2 shrink-0 overflow-hidden rounded-xl border border-line bg-surface" data-drq-draft={drq.no} data-state={drq.state} data-print-hide>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
@@ -143,17 +180,17 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
         <span className="flex-1" />
         {versions > 1 && (
           <span className="inline-flex items-center gap-0.5 text-ink-subtle" data-drq-version={drq.at + 1}>
-            {live && step(-1, m.older, '‹')}
+            {canChange && step(-1, m.older, '‹')}
             {m.versionOf(drq.at + 1, versions)}
-            {live && step(1, m.newer, '›')}
+            {canChange && step(1, m.newer, '›')}
           </span>
         )}
-        {drq.state === 'added' ? <Chip tone="ok">✓</Chip> : drq.state === 'rejected' ? <Chip tone="idle">{m.rejected}</Chip> : null}
+        {waits ? <Chip tone="look">{m.notInChip}</Chip> : drq.state === 'added' && place ? <Chip tone="ok">✓</Chip> : drq.state === 'rejected' ? <Chip tone="idle">{m.rejected}</Chip> : null}
       </header>
       {shown.notes.length > 0 && drq.state !== 'rejected' && (
         <div className="border-b border-line">
-          <DrqNotes notes={shown.notes} head={m.notesHead} />
-          {live && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain id={drq.id} busy={busy} m={m} />}
+          <DrqNotes notes={shown.notes} head={drq.state === 'added' ? m.notesHeadAdded : m.notesHead} />
+          {canChange && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain id={drq.id} busy={busy} m={m} />}
         </div>
       )}
       {drq.state !== 'rejected' && (
@@ -205,15 +242,43 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
       <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2 text-[12px] leading-snug text-ink-muted">
         <p data-drq-examples={labels.length}>{labels.length ? m.examples(labels.join(m.listSep)) : m.examplesNone}</p>
         <p className="text-ink-subtle">{m.aiMade}</p>
+        {drq.state === 'added' && !place && <p data-drq-left-paper>{m.leftPaper}</p>}
+        {place && !onPaper && <p data-drq-by-hand>{m.byHand(number ?? '')}</p>}
+        {canChange && (
+          <p className="text-ink" data-drq-change-help>
+            {changeCost === undefined ? m.changeHelp(eg) : m.changeHelpCost(eg, changeCost)}
+          </p>
+        )}
+        {waits && onPaper && (
+          <p className="font-medium text-warn-ink" data-drq-not-in>
+            {m.notInYet(number ?? '')}
+            {lost && lost.length > 0 && <span data-drq-lost={lost.length}> {m.putInLost(lost.map((w) => placeName(w, m)).join(m.listSep))}</span>}
+          </p>
+        )}
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
           {drq.state === 'rejected' ? (
             <button type="button" className={smallButton} onClick={() => store.setDraftState(drq.id, 'open')} data-drq-bring-back>
               {m.bringBack}
             </button>
           ) : drq.state === 'added' ? (
-            <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
-              → {m.show}
-            </button>
+            place ? (
+              <>
+                {waits && onPaper && (
+                  <button type="button" className={mainButton} title={m.putInTitle} disabled={readOnly || busy || !lost} onClick={() => !putDrqIn(drq.id) && notify({ id: 'drq-not-in', tone: 'info', body: readOnly ? m.readOnly : m.putInFailed })} data-drq-put-in>
+                    ✓ {m.putIn(number ?? '')}
+                  </button>
+                )}
+                {undo}
+                {onPaper && change}
+                <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
+                  → {m.show}
+                </button>
+              </>
+            ) : (
+              <button type="button" className={smallButton} disabled={busy} onClick={() => store.undelivered([drq.id])} data-drq-bring-back>
+                {m.bringBack}
+              </button>
+            )
           ) : (
             <>
               <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
@@ -225,9 +290,8 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
               <button type="button" className={smallButton} disabled={busy} title={m.tryAgainTitle} onClick={() => void store.tryAgainDrq(drq.id)} data-drq-again>
                 {cost === undefined ? m.tryAgain : m.tryAgainCost(cost)}
               </button>
-              <button type="button" className={smallButton} disabled={busy} title={m.changeTitle} onClick={() => onChange(drq.id)} data-drq-change>
-                {m.changeIt}
-              </button>
+              {undo}
+              {change}
               <button type="button" className={smallButton} aria-expanded={planOpen} onClick={() => setPlanOpen((v) => !v)} data-drq-edit-plan>
                 {planOpen ? m.planHide : m.planEdit}
               </button>

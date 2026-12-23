@@ -20,7 +20,7 @@ import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
-import { drqsOf, summaryOf, type AiTurn, type Chat, type ChatDraft } from '../chat/chatTypes';
+import { drqShown, drqsOf, summaryOf, type AiTurn, type Chat, type ChatDraft, type DrqChatDraft } from '../chat/chatTypes';
 import { ChatSaveNotice } from '../chat/ChatSaveNotice';
 import { ChatTurns } from '../chat/ChatTurns';
 import { Composer, type ChatSuggestion } from '../chat/Composer';
@@ -36,10 +36,11 @@ import { PastChatsList, pastChatsOf } from './PastChats';
 import { acceptable, GHOST_PREFIX } from './ghosts';
 import { usePaperGhosts } from './PageDrafts';
 import { LongDraftCard } from './LongDraftCard';
-import { DrqCard } from './DrqCard';
+import { changeExamples, DrqCard } from './DrqCard';
+import { changeable, drqPlace, waitsForPaper } from './drqPaper';
 import { drqAcceptable, drqWaiting } from '../chat/drqChat';
 import type { NewKind } from '../plan/kinds';
-import { acceptDrafts, reopenChat, setChatKind, startNewChat, usePaperChat } from './paperChat';
+import { acceptDrafts, activePaperChat, reopenChat, setChatKind, startNewChat, usePaperChat } from './paperChat';
 import { paperKind } from '@/model/documentShape';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
 import { nowOf, type Now } from './nowLine';
@@ -154,8 +155,13 @@ export function WritePanel() {
   const review = useReviewAvailable();
   const runningHere = run && mine && run.chatId === mine.id ? run : undefined;
   const drqs = mine ? drqsOf(mine) : [];
+  /** An accepted DRQ's question, when it can still be changed in words (k-1058). */
+  const onPaper = (d: DrqChatDraft): string | undefined => {
+    const place = drqPlace(d, worksheet);
+    return place && changeable(d, place) ? place.question.id : undefined;
+  };
   // Ask on an MC draft, or Change… on a DRQ (k-1029): the composer's chip.
-  const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added') ?? drqs.find((d) => d.id === ask && drqAcceptable(d));
+  const draftChip = mine?.drafts.find((d) => d.id === ask && d.state !== 'added') ?? drqs.find((d) => d.id === ask && (drqAcceptable(d) || onPaper(d) !== undefined));
 
   const questionTick = question ? `${question.questionId}:${question.turns.length}:${question.turns.at(-1)?.who === 'ai' ? (question.turns.at(-1) as { status: string }).status : ''}` : '';
   const rewriteTick = rewriteOn ? rewriteState.phase : '';
@@ -197,9 +203,17 @@ export function WritePanel() {
   /** The number an LQ draft would print as, or the question it became. */
   const numberOf = (draftId: string, added: boolean): string | undefined => {
     if (!added) return numbers.get(`${GHOST_PREFIX}${draftId}`) || undefined;
-    const at = placed[draftId];
-    const n = at ? computeNumbering(worksheet).byQuestionId.get(at.question)?.number : undefined;
+    const drq = drqs.find((d) => d.id === draftId);
+    const at = placed[draftId]?.question ?? (drq && drqPlace(drq, worksheet)?.question.id);
+    const n = at ? computeNumbering(worksheet).byQuestionId.get(at)?.number : undefined;
     return n === undefined ? undefined : String(n);
+  };
+  /** The box says which DRQ it changes, and how that is asked (k-1058). */
+  const drqChip = (d: ChatDraft | DrqChatDraft): { chip?: string; ask?: string } => {
+    const shown = 'versions' in d ? drqShown(d) : undefined;
+    if (!shown) return {};
+    const n = d.state === 'added' ? numberOf(d.id, true) : undefined;
+    return { chip: n ? drqM.chipPaper(n) : drqM.chipDraft(d.no), ask: drqM.changeBox(changeExamples(shown.draft, drqM)[0] ?? '') };
   };
   const openDraft = mine.drafts.find(acceptable);
   const suggestions = !running && openDraft ? draftFollowUps(openDraft, numberOf(openDraft.id, false), { chat: c, plan: planM, panel: m }, sent) : [];
@@ -220,6 +234,11 @@ export function WritePanel() {
   const threads = question !== null || rewriteOn;
   // The one question messages change now (k-0964 A), named on the Now line.
   const on = workingOn(attached, mine);
+  const toPutIn = drqs.find((d) => {
+    const place = drqPlace(d, worksheet);
+    return place && waitsForPaper(d, place) && changeable(d, place);
+  });
+  const putInAt = toPutIn && numberOf(toPutIn.id, true);
   const now = nowOf(
     {
       ...(rewriteOn && rewriteState.phase !== 'idle'
@@ -237,6 +256,7 @@ export function WritePanel() {
         : {}),
       ...(runningHere ? { writing: { long: kind === 'lq', ...drqStep(mine, runningHere.turnId) } } : {}),
       ...(drqs.some(drqWaiting) ? { drqPlan: true } : {}),
+      ...(putInAt ? { drqPutIn: putInAt } : {}),
       ...(waiting ? { plan: { reading: reading?.turnId === waiting.turnId, ...(waiting.plan.plan ? { sentence: planWords(waiting.plan.plan, planM, emptyNow) } : {}) } } : {}),
       drafts: mine.drafts.filter(acceptable).length + (mine.longDrafts ?? []).filter((d) => d.state === 'open').length + drqs.filter((d) => d.state === 'open' && drqAcceptable(d)).length,
       used: mine.turns.length > 0,
@@ -384,7 +404,7 @@ export function WritePanel() {
       <Composer
         chat={mine}
         running={running}
-        draft={draftChip ? { id: draftChip.id, no: draftChip.no } : undefined}
+        draft={draftChip ? { id: draftChip.id, no: draftChip.no, ...drqChip(draftChip) } : undefined}
         text={text}
         onText={setText}
         onClearDraft={() => useWritePanel.getState().setAsk(undefined)}
@@ -447,10 +467,11 @@ function QuestionPicker({ session, open, onClose, full }: { session: ChatSession
 /** The draft on the page (or the question it became), brought into view and flashed. */
 function jumpTo(draftId: string) {
   if (typeof document === 'undefined') return;
-  const placed = useWritePanel.getState().placed[draftId];
+  const drq = drqsOf(activePaperChat()).find((d) => d.id === draftId);
+  const question = useWritePanel.getState().placed[draftId]?.question ?? (drq && drqPlace(drq, useWorksheetStore.getState().worksheet)?.question.id);
   const el =
     document.querySelector<HTMLElement>(`#print-root [data-ai-ghost="${draftId}"]`) ??
-    (placed ? document.querySelector<HTMLElement>(`#print-root [data-flow-id="${placed.question}"]`) : null);
+    (question ? document.querySelector<HTMLElement>(`#print-root [data-flow-id="${question}"]`) : null);
   if (!el) return;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.animate?.([{ boxShadow: '0 0 0 6px rgba(124,92,214,0.35)' }, { boxShadow: '0 0 0 0 rgba(124,92,214,0)' }], { duration: 1100, easing: 'ease-out' });

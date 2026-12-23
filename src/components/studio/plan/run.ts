@@ -5,7 +5,8 @@ import { paperKind } from '@/model/documentShape';
 import { CHAT_COUNTS, drqsOf } from '../chat/chatTypes';
 import { mineLongReference, paperEntries } from '../longReference';
 import { mineReference } from '../myQuestions';
-import { activePaperChat, closeTargets, usePaperChat } from '../panel/paperChat';
+import { activePaperChat, closeTargets, drqOfQuestion, targetDrq, usePaperChat } from '../panel/paperChat';
+import { useWritePanel } from '../panel/writePanelState';
 import { quickVerbOffered, runQuickVerb } from '../panel/quickVerbs';
 import { answerAbout, planOfAnswerRead } from './answer';
 import { PLAN_MESSAGES } from './plan.messages';
@@ -52,7 +53,7 @@ export function runnable(plan: Plan): boolean {
  * question, or the rewrite run on those questions): sent there as before, in its own thread.
  */
 export function runsInOpenThread(plan: Plan): boolean {
-  if (plan.kind === 'change' && isQuestion(plan.target)) return useQuestionChat.getState().session?.questionId === plan.target.questionId;
+  if (plan.kind === 'change' && isQuestion(plan.target)) return !drqOfQuestion(plan.target.questionId) && useQuestionChat.getState().session?.questionId === plan.target.questionId;
   if (plan.kind === 'rewrite' && plan.targets.every(isQuestion)) {
     const { state } = useRewrite.getState();
     const open = state.phase === 'idle' ? [] : state.ids;
@@ -112,6 +113,15 @@ export function runPlan(plan: Plan, text: string, opts: { quiet?: boolean } = {}
         // An MC draft gets its new version in the paper chat; an LQ draft too, by its own engine (k-0906).
         closeTargets();
         return void paper.runPlanned({ kind: 'change', draftIds: [t.draftId], how: plan.how, parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) }, text, quiet);
+      }
+      // A DRQ this paper's chats wrote (k-1058): changed by its own writer, a new version to put in.
+      const drq = drqOfQuestion(t.questionId);
+      if (drq) {
+        const here = activePaperChat().id === drq.chatId;
+        targetDrq(drq);
+        useWritePanel.getState().setAsk(undefined);
+        // In another of its chats, the words have still to be said there.
+        return void usePaperChat.getState().runPlanned({ kind: 'change', draftIds: [drq.drq.id], how: 'change', parts: plan.parts }, text, { quiet: quiet.quiet && here });
       }
       changeQuestion(t.questionId, plan.how, text, plan.parts.length ? { parts: plan.parts, ...(plan.options?.length ? { options: plan.options } : {}) } : undefined);
       return;

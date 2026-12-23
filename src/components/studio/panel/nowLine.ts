@@ -21,6 +21,8 @@ export interface NowInput {
   writing?: { long: boolean; drq?: 'plan' | 'write' | 'change' };
   /** A DRQ plan waiting for Write (k-1029). */
   drqPlan?: boolean;
+  /** A changed DRQ waiting to go into its question (k-1058): "2", the question's number. */
+  drqPutIn?: string;
   /** Drafts on the page not yet accepted or rejected. */
   drafts: number;
   /** The chat has anything in it. */
@@ -57,6 +59,7 @@ export function nowOf(input: NowInput, m: Messages<typeof WRITE_PANEL_MESSAGES>)
   }
   if (writing) return { tone: 'run', text: writing.drq === 'plan' ? m.nowPlanningDrq : writing.drq === 'change' ? m.nowChangingDrq : writing.drq ? m.nowWritingDrq : writing.long ? m.nowWritingLong : m.nowWriting, stop: 'paper' };
   if (input.drqPlan) return { tone: 'wait', text: m.nowDrqPlan };
+  if (input.drqPutIn) return { tone: 'wait', text: m.nowDrqPutIn(input.drqPutIn) };
   // One question in view (k-0964 A): say that a message changes it unless it says "new".
   if (input.drafts > 0) return { tone: 'wait', text: input.on && input.drafts === 1 ? m.nowOn(input.on) : m.nowDrafts(input.drafts) };
   if (input.on) return { tone: 'idle', text: m.nowOn(input.on) };

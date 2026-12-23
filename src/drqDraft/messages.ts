@@ -68,6 +68,7 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
   officialUnnamed: { en: 'official figures (not named)', zh: '官方數據（沒有列明名稱）' },
   factNews: { en: (w: string) => `${w} is made up, but this DRQ is from the news: use real figures`, zh: (w: string) => `${w}屬虛構，但這條題目取材自新聞：請用真實數字` },
   sourceNews: { en: (l: string) => `Source ${l}'s figures are made up, but this DRQ is from the news: use real figures`, zh: (l: string) => `資料${l}的數字屬虛構，但這條題目取材自新聞：請用真實數字` },
+  sourceChanged: { en: (l: string) => `Source ${l}'s figures are no longer all the article's: its credit now says they were changed for this exercise`, zh: (l: string) => `資料${l}的數字已不全是文章原有的：其來源已註明數字經改動` },
   sourceMadeUp: { en: (l: string) => `Source ${l}'s figures are made up for teaching`, zh: (l: string) => `資料${l}的數字為教學而虛構` },
   factGone: { en: (w: string, id: string) => `${w} names fact ${id}, which is not there`, zh: (w: string, id: string) => `${w}列明事實 ${id}，但沒有這項事實` },
   figureLoose: {

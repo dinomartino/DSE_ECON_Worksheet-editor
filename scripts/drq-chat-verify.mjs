@@ -2,14 +2,16 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import { startMockServer } from './ai-mock-server.mjs';
+import { NEWS_CREDIT, startMockServer } from './ai-mock-server.mjs';
 import { check, configure, expect, newPage, results, startBankServer } from './studio-verify-kit.mjs';
 
 /**
  * A data-response question in the ✦ Write chat (k-1029): "Write a DRQ…" is read as a DRQ plan,
  * Go plans it, the plan card is edited, Write writes it, a change in words touches only what it names (k-1037), the DRQ card shows the question, its
  * marking scheme and Sources & facts with every warning, Accept puts it on the paper as one undo
- * step with the AI-made label, and the .docx holds it. English and 中文 at the four desktop sizes.
+ * step with the AI-made label, and the .docx holds it. On the paper it is still changed in words (k-1058): the new
+ * version waits on its card, Put it in changes only what it touched (one ⌘Z), after reopening too, and a changed
+ * news figure is marked in its Source's credit. English and 中文 at the four desktop sizes.
  * Nothing real is reached: the AI is `ai-mock-server.mjs` with the made-up ferry DRQ.
  *
  *   npm run build && python3 -m http.server 3429 -d out     (a dev server is slow with several browsers)
@@ -204,7 +206,115 @@ async function run(browser, viewport, ui) {
       await savedCount(page, 2);
     });
 
+    const ask = async (words, n) => {
+      const input = page.locator('[data-write-panel] [data-chat-input]');
+      await input.fill(words);
+      await page.locator('[data-write-panel] [data-chat-send]').click();
+      const go = page.locator('[data-plan-go]');
+      const version = card.locator(`[data-drq-version="${n}"]`);
+      await go.or(version).first().waitFor();
+      if (await go.isVisible()) await go.click();
+      await version.waitFor();
+      await page.waitForTimeout(500);
+    };
+    const drqNow = async (p = page) => (await stored(p)).find((q) => q.id !== 'lq1');
+    const becomes = async (test, what, p = page) => {
+      for (let i = 0; i < 80; i += 1) {
+        if (test(JSON.stringify(await drqNow(p)))) return;
+        await p.waitForTimeout(250);
+      }
+      throw new Error(`the paper never had ${what}`);
+    };
+
+    await step('on the paper, its card says any part can be changed by typing, and Change… names the question (k-1058)', async () => {
+      const help = card.locator('[data-drq-change-help]');
+      await help.scrollIntoViewIfNeeded();
+      const words = await help.innerText();
+      expect(/\(d\)/.test(words) && (en ? /line chart/ : /折線圖/).test(words), words);
+      await card.locator('[data-drq-change]').click();
+      const chip = page.locator('[data-draft-chip]');
+      expect((en ? /Q2/ : /第 2 題/).test(await chip.innerText()), await chip.innerText());
+      await fits(page, '[data-drq-draft]');
+      await shot('7-change-help');
+      return words;
+    });
+
+    await step('two changes on the paper wait on the card, then go in as one ⌘Z; the rest is untouched (k-1058)', async () => {
+      const was = await drqNow();
+      await ask(en ? 'Turn Source B of Q2 into a line chart' : '把 Q2 的資料B改為折線圖', 3);
+      await ask(en ? 'Make (d) of Q2 plainer' : '把 Q2 的 (d) 改寫得淺白一點', 4);
+      expect(JSON.stringify(await drqNow()) === JSON.stringify(was), 'the paper changed before Put it in');
+      const put = card.locator('[data-drq-put-in]');
+      await put.scrollIntoViewIfNeeded();
+      expect(await card.locator('[data-drq-undo-change]').isVisible(), 'no Undo this change');
+      expect((await page.locator('[data-chat-now]').getAttribute('data-chat-now')) === 'wait', 'the Now line says nothing waits');
+      expect((await card.locator('[data-drq-note="nearCopy"]').count()) === 0, 'it is called a copy of itself');
+      await fits(page, '[data-drq-draft]');
+      await shot('8-waits');
+      await put.click();
+      await becomes((q) => q.includes('more elastic demand') && q.includes('"kind":"line"'), 'the change');
+      const now = await drqNow();
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      expect([0, 1, 2, 4].every((i) => same({ ...now.parts[i], answerSpace: 0 }, { ...was.parts[i], answerSpace: 0 })), 'another part changed');
+      expect(now.blocks.every((b, i) => i === 2 || same(b, was.blocks[i])), 'another Source changed');
+      await put.waitFor({ state: 'detached' });
+      await card.locator('[data-drq-jump]').click();
+      await page.waitForTimeout(900);
+      await shot('9-put-in');
+      await page.locator('#print-root').hover();
+      await page.keyboard.press('Control+z');
+      await becomes((q) => !q.includes('more elastic demand') && !q.includes('"kind":"line"'), 'the change undone');
+      await put.waitFor();
+      await put.click();
+      await becomes((q) => q.includes('more elastic demand'), 'the change again');
+    });
+
     if (full) {
+      await step('closed and opened again, a DRQ from the news: a changed figure is marked in its credit (k-1058)', async () => {
+        await page.waitForTimeout(1500);
+        const state = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('econ-worksheet') || k === 'econgen.paperChats.v1')));
+        // The same DRQ as if it had come from a report: its fare a confirmed fact, its table credited to the paper.
+        const chats = JSON.parse(state['econgen.paperChats.v1']);
+        const drq = chats.flatMap((c) => c.turns).find((t) => t.drq).drq;
+        drq.news = [{ text: 'The adult ferry fare was $20 in 2023 and $25 in 2024.', outlet: 'Harbour Daily', date: '2024-05-01' }];
+        for (const v of drq.versions) for (const d of [v.draft, v.paper?.base].filter(Boolean)) {
+          d.facts[0] = { ...d.facts[0], origin: 'article', from: 'Harbour Daily, 1 May 2024' };
+          d.sources[0].credit = NEWS_CREDIT;
+        }
+        state['econgen.paperChats.v1'] = JSON.stringify(chats);
+        const doc = JSON.parse(state[`econ-worksheet:${PAPER.id}`]);
+        doc.questions[1].blocks[1].footnote = { en: [{ text: NEWS_CREDIT.en }], zh: [{ text: NEWS_CREDIT.zh }] };
+        state[`econ-worksheet:${PAPER.id}`] = JSON.stringify(doc);
+        const again = await newPage(browser, { ui, viewport, seed: state, paper: 'bilingual' });
+        try {
+          const p = again.page;
+          await p.goto(APP, { waitUntil: 'networkidle' });
+          await p.getByRole('button', { name: /DRQ verify/ }).first().click();
+          await p.waitForSelector('#print-root .paper', { timeout: 30_000 });
+          await p.locator('[data-sidebar-tab="write"]').click();
+          const c = p.locator('[data-drq-draft]').first();
+          await c.locator('[data-drq-change]').click();
+          await p.locator('[data-write-panel] [data-chat-input]').fill(en ? 'Make the 2024 fare in Source A of Q2 $30' : '把 Q2 資料A的2024年票價改為$30');
+          await p.locator('[data-write-panel] [data-chat-send]').click();
+          const go = p.locator('[data-plan-go]');
+          const put = c.locator('[data-drq-put-in]');
+          await go.or(put).first().waitFor();
+          if (await go.isVisible()) await go.click();
+          await put.waitFor();
+          await c.locator('[data-drq-note="changed"]').waitFor();
+          await c.scrollIntoViewIfNeeded();
+          await p.waitForTimeout(500);
+          await p.screenshot({ path: `${OUT}/${tag}-10-news-changed.png` });
+          await put.click();
+          await becomes((q) => q.includes('figures changed for this exercise') && q.includes('數字經改動') && q.includes('= 50%'), 'the marked credit', p);
+          await c.locator('[data-drq-jump]').click();
+          await p.waitForTimeout(900);
+          await p.screenshot({ path: `${OUT}/${tag}-11-news-page.png` });
+          expect(again.leaks.length === 0 && again.errors.length === 0, [...again.leaks, ...again.errors].join(' | '));
+        } finally {
+          await again.context.close();
+        }
+      });
       await step('the .docx holds every part and no editor chrome', async () => {
         await page.getByRole('button', { name: en ? /Export…/ : /匯出…/ }).first().click();
         await page.waitForTimeout(700);
@@ -215,9 +325,9 @@ async function run(browser, viewport, ui) {
         const xml = spawnSync('unzip', ['-p', file, 'word/document.xml'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout ?? '';
         const text = xml.replace(/<[^>]+>/g, '').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
         // (c) as the change left it: the version on the card is the one that is accepted.
-        const parts = FERRY.draft.parts.map((p, i) => (i === 2 ? CHANGED_C : p.text.en));
+        const parts = FERRY.draft.parts.map((p, i) => (i === 2 ? CHANGED_C : i === 3 ? 'Explain which of the two has the more elastic demand.' : p.text.en));
         for (const p of parts) expect(text.includes(p.slice(0, 30)), `the .docx misses "${p.slice(0, 40)}"`);
-        for (const chrome of ['AI-made', 'Sources & facts', 'Try again', '資料與事實']) expect(!text.includes(chrome), `the .docx holds "${chrome}"`);
+        for (const chrome of ['AI-made', 'Sources & facts', 'Try again', 'Put it in', '資料與事實']) expect(!text.includes(chrome), `the .docx holds "${chrome}"`);
         return `${text.length} characters`;
       });
     }
