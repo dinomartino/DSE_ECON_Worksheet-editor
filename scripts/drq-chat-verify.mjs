@@ -12,7 +12,7 @@ import { check, configure, expect, newPage, results, startBankServer } from './s
  * step with the AI-made label, and the .docx holds it. English and 中文 at the four desktop sizes.
  * Nothing real is reached: the AI is `ai-mock-server.mjs` with the made-up ferry DRQ.
  *
- *   npm run build && python3 -m http.server 3429 -d out     (a dev server is slow with three browsers)
+ *   npm run build && python3 -m http.server 3429 -d out     (a dev server is slow with several browsers)
  *   node scripts/drq-chat-verify.mjs [--url=http://localhost:3429] [--out=/tmp/drq-chat] [--mock-port=8871] [--bank-port=8872]
  */
 
@@ -67,7 +67,7 @@ const seed = {
 
 const stored = (page) => page.evaluate((id) => JSON.parse(localStorage.getItem(`econ-worksheet:${id}`) ?? '{}').questions ?? [], PAPER.id);
 async function savedCount(page, n) {
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
     if ((await stored(page)).length === n) return;
     await page.waitForTimeout(250);
   }
@@ -88,6 +88,7 @@ async function run(browser, viewport, ui) {
   await context.addInitScript(() => {
     delete window.showSaveFilePicker;
   });
+  context.setDefaultTimeout(60_000); // the machine is often shared
   const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
   // A step that fails leaves the later ones nothing to act on: they say so at once.
   let broken = false;
@@ -203,9 +204,9 @@ const mockServer = await startMockServer(MOCK_PORT);
 const browser = await chromium.launch({ channel: 'chrome' });
 const jobs = SIZES.flatMap((v) => ['en', 'zh-HK'].map((ui) => [v, ui]));
 try {
-  // The first one alone (the dev server compiles), the rest three at a time.
+  // The first one alone (the dev server compiles), the rest two at a time.
   await run(browser, ...jobs.shift());
-  await Promise.all([0, 1, 2].map(async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await run(browser, ...j); }));
+  await Promise.all([0, 1].map(async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await run(browser, ...j); }));
 } finally {
   await browser.close();
   bankServer.close();

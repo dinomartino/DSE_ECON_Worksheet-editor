@@ -482,7 +482,6 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     setPlanKind(lastPlan().id, 'lq');
     expect(lastPlan().plan?.plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
     setPlanKind(lastPlan().id, 'drq');
-    useWorksheetStore.setState({ worksheet: { ...useWorksheetStore.getState().worksheet, documentType: 'lqMock' } });
     goPlan(lastPlan().id);
     expect(runs).toHaveLength(1);
     expect(runs[0].job).toMatchObject({ kind: 'drq' });

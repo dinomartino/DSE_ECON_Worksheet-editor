@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
 import { DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild } from '@/drqDraft';
+import { UiLanguageOverride } from '@/i18n/language';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
-import { LANGUAGE_SETTINGS } from '@/settings/language';
-import { appSettings } from '@/settings/store';
+import type { UiLanguage } from '@/settings/language';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
@@ -67,9 +67,11 @@ const chat = (): Chat => activePaperChat();
 const drq = () => drqsOf(chat())[0];
 const lastAi = () => [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai') as AiTurn;
 const text = (req: CompletionRequest) => req.turns.map((t) => t.content).join('\n');
-const card = () =>
+const card = (ui: UiLanguage = 'en') =>
   renderToStaticMarkup(
-    <DrqCard drq={drq()} number="1" worksheet={useWorksheetStore.getState().worksheet} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} />,
+    <UiLanguageOverride.Provider value={ui}>
+      <DrqCard drq={drq()} number="1" worksheet={useWorksheetStore.getState().worksheet} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} />
+    </UiLanguageOverride.Provider>,
   );
 const turns = () =>
   renderToStaticMarkup(<ChatTurns chat={chat()} language="bilingual" onJump={() => {}} onRetry={() => {}} onDismiss={() => {}} onChangePick={() => {}} onAnswer={() => {}} drqCard={(id) => <span data-card-for={id} />} />);
@@ -111,13 +113,9 @@ describe('the plan comes first', () => {
     await planned();
     const { en, zh } = ferryPlan().sources[0].caption;
     expect(card()).toContain(en);
-    appSettings.write(LANGUAGE_SETTINGS, { ui: 'zh-HK' });
-    try {
-      expect(card()).toContain(zh);
-      expect(card()).not.toContain(`>${en}<`);
-    } finally {
-      appSettings.write(LANGUAGE_SETTINGS, { ui: 'en' });
-    }
+    const inZh = card('zh-HK');
+    expect(inZh).toContain(zh);
+    expect(inZh).not.toContain(`>${en}<`);
   });
 
   it('an edited plan is what Write sends', async () => {
