@@ -5,7 +5,7 @@
 // (the app's Marking scheme view) rises into its place. Reels has no room for that beside its words: both sheets are there at once.
 import { SET } from './_set.js';
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -123,3 +123,5 @@ export default {
     ctx.pt = k > 0 ? { ...w, k: w.k * k } : null;
   },
 };
+
+export default scene;

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRATCH = path.resolve(process.argv.find((a) => a.startsWith('--scratch='))?.slice(10) ?? process.env.FILM_SCRATCH ?? '/root/k1060-work/cap');
 const out = {};
-for (const phase of ['open', 'write', 'change', 'long', 'key', 'export']) {
+for (const phase of ['open', 'write', 'change', 'long', 'key', 'check', 'export']) {
   const file = path.join(SCRATCH, `${phase}.stills.json`);
   if (!fs.existsSync(file)) { console.log(`register: no ${phase} yet`); continue; }
   Object.assign(out, JSON.parse(fs.readFileSync(file, 'utf8')));

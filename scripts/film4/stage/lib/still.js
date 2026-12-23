@@ -42,7 +42,8 @@ export const union = (...rs) => {
 export function piece(ctx, id, { view, radius = 0, shadow = null, parent = ctx.el, z, bg = null, read = null } = {}) {
   const s = info(id);
   const v = view ?? whole(id);
-  const el = h('div', { class: 'piece', 'data-still': id, ...(read ? { 'data-read': read } : {}), style: { position: 'absolute', left: '0', top: '0', width: `${f(v.w)}px`, height: `${f(v.h)}px`, transformOrigin: '0 0', borderRadius: `${radius}px`, boxShadow: shadow ?? 'none', ...(z != null ? { zIndex: String(z) } : {}) } }, parent);
+  const el = h('div', { class: 'piece', 'data-still': id, ...(read ? { 'data-read': read } : {}), style: { position: 'absolute', left: '0', top: '0', width: `${f(v.w)}px`, height: `${f(v.h)}px`, transformOrigin: '0 0', ...(z != null ? { zIndex: String(z) } : {}) } }, parent);
+  const under = shadow ? h('div', { style: { position: 'absolute', inset: '0', borderRadius: `${radius}px`, boxShadow: shadow } }, el) : null; // it follows what a clip leaves
   const mask = h('div', { style: { position: 'absolute', inset: '0', overflow: 'hidden', borderRadius: `${radius}px`, ...(bg ? { background: bg } : {}) } }, el);
   const img = h('img', { src: ctx.load.still(id), decoding: 'sync', draggable: 'false', style: { position: 'absolute', left: `${f(s.x - v.x)}px`, top: `${f(s.y - v.y)}px`, width: `${s.w}px`, height: `${s.h}px`, display: 'block' } }, mask);
   ctx.decode(img);
@@ -60,6 +61,12 @@ export function piece(ctx, id, { view, radius = 0, shadow = null, parent = ctx.e
     clip({ l = 0, t = 0, r = 0, b = 0, radius: rad = radius } = {}) {
       const q = `inset(${f(t, 2)}px ${f(r, 2)}px ${f(b, 2)}px ${f(l, 2)}px round ${f(rad, 2)}px)`;
       mask.style.clipPath = l || t || r || b ? q : 'none';
+      if (under) Object.assign(under.style, { inset: `${f(t, 2)}px ${f(r, 2)}px ${f(b, 2)}px ${f(l, 2)}px`, borderRadius: `${f(rad, 2)}px` });
+      return p;
+    },
+    /** How strong its shadow is, 0..1. */
+    shade(o) {
+      if (under) under.style.opacity = f(o, 3);
       return p;
     },
     /** Swaps the picture for another state of the same part (same window, same view). */

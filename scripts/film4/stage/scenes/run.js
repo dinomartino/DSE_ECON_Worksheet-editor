@@ -2,7 +2,7 @@
 // ✦ works, a quarter turn a beat, while the chat's own four steps come up beside it. Then everything is drawn into ✦: the lift is next.
 import { SET, pressSpot, starSpot } from './_set.js';
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -52,7 +52,7 @@ export default {
 
     const L = inkLayer(ctx, { z: 10 });
     ctx.spot = starSpot(cut);
-    ctx.workAt = ctx.pick(ctx.spot, { x: ctx.spot.x, y: 548 }); // Reels: between the words and the steps
+    ctx.workAt = ctx.pick(ctx.spot, { x: 540, y: 1236 }); // Reels: under the steps, where there is room for it
     ctx.cross = lib.crossToStar(L, { w: 9 });
     ctx.point = dot(L, { r: ctx.pick(15, 16) });
     ctx.words1 = ctx.words('check', { ...S.words.T, w: ctx.pick(1680, 936) });
@@ -81,12 +81,12 @@ export default {
     ctx.plan.el.style.visibility = p >= T.unfold[0] && fold < 1 ? 'visible' : 'hidden';
 
     // ---- ✦ at work: a quarter turn a beat, and a last fast one into the lift ----------------------------------------------------------------------
-    const go = inOutSoft(prog(p, ...T.gather)), s = { x: ctx.spot.x, y: lerp(ctx.workAt.y, ctx.spot.y, go) }, R = ctx.pick(150, 78), t0 = T.taper[1], N = Math.floor((T.gather[0] - t0) / 2 + 1e-6);
+    const go = inOutSoft(prog(p, ...T.gather)), s = { x: lerp(ctx.workAt.x, ctx.spot.x, go), y: lerp(ctx.workAt.y, ctx.spot.y, go) }, R = 150, t0 = T.taper[1], N = Math.floor((T.gather[0] - t0) / 2 + 1e-6);
     const u = Math.max(0, (p - t0) / 2), n = Math.min(N, Math.floor(u));
     let rot = 90 * (n < N ? n + inOutSoft(clamp((u - n) / 0.75)) : N);
     const gather = inCubic(prog(p, ...T.gather));
     rot += 180 * inCubic(prog(p, T.gather[0], ctx.pulses));
-    ctx.cross.set(p, { x: s.x, y: s.y, arm: ctx.pick(112, 78), R, cross: T.cross, taper: T.taper, rot, k: lerp(1, ctx.pick(150, 92) * 1.42 / R, inCubic(prog(p, T.gather[0], ctx.pulses))) });
+    ctx.cross.set(p, { x: s.x, y: s.y, arm: 112, R, cross: T.cross, taper: T.taper, rot, k: lerp(1, ctx.pick(150, 92) * 1.42 / R, inCubic(prog(p, T.gather[0], ctx.pulses))) });
 
     // ---- the four steps ---------------------------------------------------------------------------------------------------------------------------
     const rise = outSoft(prog(p, ...T.rise));
@@ -109,3 +109,5 @@ export default {
     ctx.pt = k > 0 ? { ...w, k: w.k * k } : null;
   },
 };
+
+export default scene;

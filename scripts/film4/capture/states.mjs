@@ -2,7 +2,7 @@
 // k-1060 (film 4): takes the film's stills: one sharp picture per state of the REAL app, with the boxes of what is in it.
 // One teacher, one paper, one chat: "Monday's quiz is two questions short".
 //
-//   node scripts/film4/capture/states.mjs --phase=open|write|change|long|key|export [--ai=replay|live] [--again] [--port=3981]
+//   node scripts/film4/capture/states.mjs --phase=open|write|change|long|key|check|export [--ai=replay|live] [--again] [--port=3981]
 //
 // Phases chain: each starts from the browser storage the one before it left (<scratch>/<phase>.ls.json), so one phase can be
 // taken again alone. `replay` (the default, free) answers the AI calls with recorded real answers (capture/fixtures/); `live`
@@ -91,7 +91,7 @@ async function run() {
   // --keep-typing: the key-by-key stills of the last take of this phase stay (same text, same box)
   const last = path.join(SCRATCH, `${PHASE}.stills.json`);
   const kept = args.includes('--keep-typing') && fs.existsSync(last) ? JSON.parse(fs.readFileSync(last, 'utf8')) : {};
-  const from = { open: null, write: null, change: 'write', long: 'change', key: 'long', export: 'long' }[PHASE];
+  const from = { open: null, write: null, change: 'write', long: 'change', key: 'long', check: 'long', export: 'check' }[PHASE];
   const seed = from ? JSON.parse(fs.readFileSync(path.join(SCRATCH, `${from}.ls.json`), 'utf8')) : undefined;
   const usesAi = ['write', 'change', 'long'].includes(PHASE);
   const ai = await makeAi({ mode: usesAi ? MODE : 'stand-in', jobId: PHASE, take: 'take1', model: MODEL, mentorHost: MENTOR, again: args.includes('--again'), maxCalls: 6, maxCredits: 60, budget: 150 });
@@ -172,6 +172,7 @@ async function run() {
     // the browser's own red spelling marks ("LQ", "Q4") are not the app's
     await input.first().evaluate((el) => { el.spellcheck = false; });
     await input.first().click();
+    await page.mouse.move(20, 880); // off the box: a resting pointer would shade the button that slides under it
     await pause(250);
     const done = `${id}-${String(text.length).padStart(2, '0')}`;
     if (kept[done]?.font) {
@@ -497,6 +498,33 @@ async function run() {
       ok = n > 0;
     }
 
+    // ---- check: the Edit panel's note on a question the AI made, and the teacher's Checked on both of them ------------------------------------
+    if (PHASE === 'check') {
+      await dismissHint(page);
+      const note = page.locator('[data-testid="ai-made-note"]').first(), press = note.getByRole('button', { name: 'Checked', exact: true });
+      const q = page.locator('#print-root [data-question-id]'), n = await q.count();
+      if (n !== 5) throw new Error(`the paper has ${n} questions, not five`);
+      for (const i of [3, 4]) {
+        await q.nth(i).scrollIntoViewIfNeeded();
+        const b = await boxOf(q.nth(i));
+        await page.mouse.click(b.x + 200, b.y + 9);
+        await pause(500);
+        await page.locator('[data-sidebar-tab="edit"]').first().click();
+        await note.waitFor({ state: 'visible', timeout: 5000 });
+        await page.mouse.move(20, 880);
+        await pause(700);
+        log(`note ${i + 1}:`, (await note.innerText()).replace(/\s+/g, ' '));
+        await snap(`note-${i + 1}`, note, { checked: press, lines: await note.evaluate((el) => window.__film.lines(el)) }, { pad: 1 });
+        const side = await boxOf(page.locator('aside').last());
+        await snap(`panel-note-${i + 1}`, { ...side, h: Math.min(side.h, 420) }, { note, checked: press, edit: page.locator('[data-sidebar-tab="edit"]').first() });
+        await press.click();
+        await pause(700);
+        if (await note.count()) throw new Error('the note is still there after Checked');
+      }
+      await save();
+      ok = true;
+    }
+
     // ---- export: the dialog, the Word file, its pages ------------------------------------------------------------------------------------
     if (PHASE === 'export') {
       await dismissHint(page);
@@ -509,9 +537,17 @@ async function run() {
       log('dialog:', (await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 400));
       await snap('export', dialog, { go, docx: dialog.getByText('.docx', { exact: true }).first(), lines: await dialog.evaluate((el) => window.__film.lines(el)) }, { pad: 2 });
       // the same dialog in a shorter window, as the app lays it out there: less of it, so it can stand bigger on the frame
-      await size({ width: 1280, height: 536 });
+      await size({ width: 1280, height: Number(opt('dialog', '600')) });
       await pause(400);
-      await snap('export-short', dialog, { go, docx: dialog.getByText('.docx', { exact: true }).first() }, { pad: 2 });
+      const both = dialog.getByRole('button', { name: 'Both', exact: true }).or(dialog.getByRole('radio', { name: 'Both', exact: true })).or(dialog.getByRole('tab', { name: 'Both', exact: true })).first(), files = dialog.getByRole('button', { name: /^Export / }).last();
+      const parts = async () => ({ go: files, docx: dialog.getByText('.docx', { exact: true }).first(), both, lines: await dialog.evaluate((el) => window.__film.lines(el)) });
+      await snap('export-short', dialog, await parts(), { pad: 2 });
+      await both.click();
+      await page.mouse.move(20, 590);
+      await pause(500);
+      log('dialog, both:', (await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 500));
+      await snap('export-both', dialog, await parts(), { pad: 2 });
+      await dialog.getByRole('button', { name: 'Question paper', exact: true }).or(dialog.getByRole('radio', { name: 'Question paper', exact: true })).or(dialog.getByRole('tab', { name: 'Question paper', exact: true })).first().click();
       await size({ width: 1280, height: 720 });
       await pause(300);
       const download = page.waitForEvent('download', { timeout: 120_000 });
@@ -572,8 +608,8 @@ function wordPages(docx, stills) {
   log(`word: ${pages} pages, ${xml.length} bytes of document.xml`);
 }
 
-if (!['open', 'write', 'change', 'long', 'key', 'export'].includes(PHASE)) {
-  console.error('states: --phase=open|write|change|long|key|export');
+if (!['open', 'write', 'change', 'long', 'key', 'check', 'export'].includes(PHASE)) {
+  console.error('states: --phase=open|write|change|long|key|check|export');
   process.exit(2);
 }
 void APP;

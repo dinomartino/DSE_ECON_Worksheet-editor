@@ -4,7 +4,7 @@
 // Word: the app's dialog, one press, and the two sheets square up into one stack.
 import { SET, handFinish } from './_set.js';
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -115,3 +115,5 @@ export default {
     ctx.pt = w;
   },
 };
+
+export default scene;

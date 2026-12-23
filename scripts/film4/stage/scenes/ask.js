@@ -5,7 +5,7 @@ import { SET, WINDOW, pressSpot } from './_set.js';
 
 const SAY = 'A price ceiling question with a table';
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -81,7 +81,7 @@ export default {
     ctx.card = piece(ctx, 'card', { view: pad(lib.whole('card'), -6), radius: 13, shadow: SHADOW.card, z: 11, read: 'past paper question' });
     const cv = ctx.card.view;
     ctx.cardFrom = { x: ctx.dlgAt.x + (card.x - view.x) * ctx.dlgAt.k, y: ctx.dlgAt.y + (card.y - view.y) * ctx.dlgAt.k, k: ctx.dlgAt.k };
-    ctx.cardRead = ctx.pick({ x: 1860 - cv.w * 2.06, y: (1080 - cv.h * 2.06) / 2, k: 2.06 }, { x: (1080 - cv.w * 1.9) / 2, y: 566, k: 1.9 });
+    ctx.cardRead = ctx.pick({ x: 1860 - cv.w * 2.06, y: (1080 - cv.h * 2.06) / 2, k: 2.06 }, { x: (1080 - cv.w * 1.8) / 2, y: 610, k: 1.8 });
     const chip = rect('say-chip', 'chip'), box2 = rect('say-chip', 'box');
     ctx.boxChip = piece(ctx, 'say-chip', { view: pad(box2, 3.5), radius: 19, shadow: SHADOW.card, z: 9 });
     ctx.chip = piece(ctx, 'say-chip', { view: chip, radius: 7, z: 12 });
@@ -112,7 +112,7 @@ export default {
       { t: T.press, dur: T.press - T.back[0], x: ctx.addRef[0], y: ctx.addRef[1], bend: ctx.pick(90, -60), press: true },
       { t: T.tap, dur: ctx.pick(2.8, 2.4), x: ctx.cardAt[0], y: ctx.cardAt[1], bend: 120, press: true },
       { t: T.use, dur: 1.7, x: ctx.useAt[0], y: ctx.useAt[1], bend: ctx.pick(90, 60), press: true },
-      { t: T.out[1] + 0.6, dur: 2.6, x: ctx.cardRead.x + 24 * ctx.cardRead.k * 0 - ctx.pick(34, 0), y: ctx.cardRead.y + ctx.pick(30, -34) * 1, bend: -60 },
+      { t: T.out[1] + 0.6, dur: 2.6, x: ctx.cardRead.x - 34, y: ctx.cardRead.y + 30, bend: -60 },
       { t: T.fold[1], dur: T.fold[1] - T.fold[0], x: ctx.chipAt.x + 8 * kb, y: ctx.chipAt.y - 6 * kb, bend: ctx.pick(-90, -60), ring: true },
       { t: T.send, dur: 1.8, x: ctx.send2[0], y: ctx.send2[1], bend: -90, ease: lib.sineInOut },
     ], { pulse: 1 });
@@ -192,7 +192,7 @@ export default {
     }
     ctx.card.pose(c);
     ctx.card.clip({ b: (cv.h - 40) * outCubic(prog(p, T.fold[0], T.fold[1] - 0.6)), r: cv.w * 0.26 * inOutSoft(prog(p, T.fold[0] + 1, T.fold[1])), radius: 13 });
-    ctx.card.el.style.boxShadow = fold > 0.02 ? 'none' : lib.SHADOW.card;
+    ctx.card.shade(1 - fold);
     ctx.card.el.style.visibility = p >= T.out[0] && p < T.pop ? 'visible' : 'hidden';
     const bu = outSoft(prog(p, ...T.boxUp));
     ctx.boxChip.pose({ ...ctx.box2At, y: ctx.box2At.y + (1 - bu) * 700 });
@@ -208,3 +208,5 @@ export default {
     void clamp;
   },
 };
+
+export default scene;

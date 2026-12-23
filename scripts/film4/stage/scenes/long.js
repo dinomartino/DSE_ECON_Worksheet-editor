@@ -15,7 +15,7 @@ const LIFT = { hero: 350, reels: 62 }; // px: the page moves up this much, to it
 const LEFT = 4, WIDE = 365; // the card between its two edges
 const PARTS = { stem: 0, a: 1, b: 2, c: 3 };
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -189,3 +189,5 @@ export default {
 };
 
 const xy = ([x, y]) => ({ x, y });
+
+export default scene;

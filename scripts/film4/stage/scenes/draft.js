@@ -6,7 +6,7 @@ import { SET, starSpot, paperY } from './_set.js';
 const TINT = 'rgb(250, 249, 254)'; // the ground the app gives a draft (sampled from the picture)
 const RULE = '#8895AA'; // and its table rules
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -53,7 +53,7 @@ export default {
     ctx.spot = starSpot(cut);
 
     ctx.wDraft = ctx.words('draft', { ...S.words.T, ...ctx.pick({ x: S.macro.x + 75.7 * S.macro.k, w: 1380 }, {}) });
-    ctx.wAccept = ctx.words('accept', { ...S.words.L, w: ctx.pick(604, 936) });
+    ctx.wAccept = ctx.words('accept', { ...S.words.L, w: ctx.pick(604, 936), ...ctx.pick({ en: 'Nothing\ngoes in until\nyou accept' }, {}) }); // hero: short lines, clear of the count's numbers
 
     // ---- the point: out of the draft's ✦, along its checks, Accept, and on to the count -------------------------------------------------------------
     const on = (x, y) => () => b.frame(x, y);
@@ -63,7 +63,7 @@ export default {
       { t: T.pop + 2.6, dur: 1.9, at: on(nice.x + nice.w / 2, nice.y + nice.h + 6), bend: ctx.pick(-26, -30) },
       { t: T.pop + ctx.pick(5, 4.8), dur: 1.8, at: on(key.x + key.w / 2, key.y + key.h + 6), bend: ctx.pick(-40, -40) },
       { t: T.press, dur: 1.6, at: on(ctx.acceptAt.x, ctx.acceptAt.y), bend: -26, press: true },
-      ...(hero ? [{ t: T.close, dur: 1.9, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true }] : []),
+      ...(hero ? [{ t: T.close, dur: 1.9, x: S.judge.x - 34, at: () => [S.judge.x - 34, ctx.y4()], bend: 60, ring: true, ease: lib.sineInOut }] : []),
     ], { pulse: 1 });
   },
 
@@ -152,3 +152,5 @@ export default {
     void outBack; void C;
   },
 };
+
+export default scene;

@@ -9,7 +9,7 @@ const P = [24, 22, 20, 18, 16, 14, 12], QD = [40, 50, 60, 70, 80, 90, 100], QS =
 const LIFT = { hero: -41, reels: -62 }; // px: the page moves up this much to leave the chat box its room
 const GROUND = '#FDFBF7'; // the card's own ground (sampled from the picture)
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -136,15 +136,14 @@ export default {
     ink(ctx.sup, X(37), Y(11.4), X(103), Y(24.6), draw);
     ink(ctx.dem, X(37 + add), Y(24.6), X(103 + add), Y(11.4), draw);
     ctx.ghost.set(X(37), Y(24.6), X(103), Y(11.4), e > 0.02 ? 1 - prog(p, T.gather[0] - 0.4, T.gather[0] + 0.8) : 0);
-    const yA = Y(22.6), xA = X(47), wide = (X(SHIFT) - X(0)) * e;
-    ctx.arrow.set(xA + 12, yA, xA + wide - 12, yA, outSoft(prog(p, T.shift[0] + 0.7, T.shift[1])) * (1 - prog(p, T.gather[0] - 0.4, T.gather[0] + 0.4)));
+    const yA = Y(24.6), xA = X(37), wide = (X(SHIFT) - X(0)) * e; // from the old curve's top to the new one's: exactly the shift
+    ctx.arrow.set(xA + 14, yA, xA + wide - 14, yA, outSoft(prog(p, T.shift[0] + 0.7, T.shift[1])) * (1 - prog(p, T.gather[0] - 0.4, T.gather[0] + 0.4)));
     const tg = ctx.tags, on = (at) => outBack(prog(p, at, at + 1)) * (1 - inCubic(prog(p, T.gather[0] - 0.5, T.gather[0] + 0.5)));
     tg.P.set({ x: G.x, y: G.y - 32, p: on(T.fly[0] + 1) });
     tg.Q.set({ x: G.x + G.w + 32, y: G.y + G.h, p: on(T.fly[0] + 1.6) });
     tg.S.set({ x: X(103) + 28, y: Y(24.6) - 8, p: on(T.lines[1] - 0.4) });
     tg.D.set({ x: X(103 + add) + 28, y: Y(11.4) - 10, p: on(T.lines[1] - 0.2) });
-    // it stands between the two demand curves, which lean: higher up is further left
-    tg.plus.set({ x: xA + wide / 2 - 34 * ((X(10) - X(0)) / (Y(0) - Y(2))), y: yA - 34, p: on(T.shift[1] - 0.9) });
+    tg.plus.set({ x: xA + wide / 2, y: yA - 34, p: on(T.shift[1] - 0.9) });
 
     // ---- only the changes show -------------------------------------------------------------------------------------------------------------------------------
     const open = outSoft(prog(p, ...T.card)), fold = inCubic(prog(p, ...T.fold)), V = ctx.V;
@@ -169,3 +168,5 @@ export default {
     ctx.pt = w;
   },
 };
+
+export default scene;

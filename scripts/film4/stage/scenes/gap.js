@@ -3,7 +3,7 @@
 // the help is inside the editor.
 import { SET, WINDOW, sheetInWindow, questionY } from './_set.js';
 
-export default {
+const scene = {
   setup(ctx) {
     const { lib, cut } = ctx;
     const S = SET[cut];
@@ -151,3 +151,5 @@ export default {
     ctx.pt = w;
   },
 };
+
+export default scene;

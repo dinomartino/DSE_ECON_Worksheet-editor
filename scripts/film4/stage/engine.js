@@ -3,7 +3,7 @@
 // is decoded and the fonts are settled, and the frame is ready for the renderer's screenshot. The design space is the cut's own
 // (?cut=hero 1920×1080, the default; ?cut=reels 1080×1920), scaled to the viewport.
 //
-// An act is one module in scenes/: export default { setup(ctx), update(ctx, p, t) }, p = pulses since the act began. Acts meet with a
+// An act is one module in scenes/: its default export is { setup(ctx), update(ctx, p, t) }, p = pulses since the act began. Acts meet with a
 // hard cut: what travels across the line (the point, a sheet, the chat box) is drawn at the same place on both sides, and
 // tools/seam.mjs checks it. The two music lifts are the only real cuts of the film.
 import * as TL from '../timeline.mjs';
@@ -61,11 +61,13 @@ async function createSlot(id) {
     k: () => root.getBoundingClientRect().width / DW,
     load: { still: (sid) => { used.add(sid); return `/assets/stills/${sid}.png`; } },
     decode: (img) => { pending.push(img.decode().catch(() => { errors.push(`picture not loaded: ${img.src}`); })); },
-    /** A statement of this act (timeline.mjs `words`), laid out by `o`; its .update(p) keeps the timeline's in and out. */
+    /** A statement of this act (timeline.mjs `words`), laid out by `o`; its .update(p) keeps the timeline's in and out. `o.en`: the
+     *  same words with the line breaks ("\n") this place needs. */
     words(key, o = {}) {
-      const w = info.words.find((x) => x.key === key);
+      const w = info.words.find((x) => x.key === key), flat = (x) => x.replace(/\s+/g, ' ');
       if (!w) throw new Error(`${CUT.id}/${id}: no words "${key}" in timeline.mjs`);
-      const b = lib.say(ctx, { ...TL.COPY[key], ...(o.only === 'en' ? { zh: '' } : {}) }, o);
+      if (o.en && flat(o.en) !== flat(TL.COPY[key].en)) throw new Error(`${CUT.id}/${id}: "${flat(o.en)}" is not the copy of "${key}" in timeline.mjs`);
+      const b = lib.say(ctx, { ...TL.COPY[key], ...(o.en ? { en: o.en } : {}), ...(o.only === 'en' ? { zh: '' } : {}) }, o);
       return { ...b, at: w.in, out: w.out, update: (p) => b.show(p, { at: w.in, out: w.out }) };
     },
     /** Pulses at which the point presses something (timeline.mjs `presses`). */

@@ -35,7 +35,7 @@ const HERO = {
       words: [{ key: 'short', in: 2.4, out: 20.5 }, { key: 'open', in: 27.5, out: 39.5 }],
       presses: [36], beats: { one: 6, two: 8, three: 10, four: 12, five: 14, arrow: 17, cross: 25, star: 29 } },
     { id: 'ask', bar: 8, shots: { say: 0, pick: 20 },
-      words: [{ key: 'say', in: 2, out: 19 }, { key: 'pick', in: 21, out: 42 }],
+      words: [{ key: 'say', in: 3.2, out: 19 }, { key: 'pick', in: 21, out: 39.5 }],
       presses: [19, 29, 31.5], beats: { ceiling: 12, table: 15, chip: 42 } },
     { id: 'run', bar: 13.5, shots: { go: 0 },
       words: [{ key: 'check', in: 1, out: 18.5 }],
