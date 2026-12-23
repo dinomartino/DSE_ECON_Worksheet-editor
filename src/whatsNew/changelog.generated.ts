@@ -15,20 +15,12 @@ a version heading is edited afterwards.
 ## Unreleased
 
 ### Added
+
 - **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
   LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
   HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
-
-- **Save a worksheet's settings and start the next one from them.** After an export, Econ Studio offers to save how
-  the worksheet looks: its watermark, header, footer, page, fonts, spacing, section headings, versions, cover and
-  answer key style. Next time, pick it under Start with in New worksheet: the new paper opens with everything set and
-  no question copied, and the words that change (the title, the topic or quiz number in the header) are there to type
-  over. In Setup → Saved settings you can also save, use, rename, update or delete them, choose one to start every new
-  worksheet with, and turn the offer off. Changing a worksheet never changes the saved settings unless you press
-  Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
-  <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
 
 - **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
@@ -59,6 +51,18 @@ a version heading is edited afterwards.
   writes another from the same plan. Say what to change in your own words ("Make (c) plainer"): only that is written
   again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
   <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
+
+## 1.0.1 — 2026-12-23
+
+### Added
+- **Save a worksheet's settings and start the next one from them.** After an export, Econ Studio offers to save how
+  the worksheet looks: its watermark, header, footer, page, fonts, spacing, section headings, versions, cover and
+  answer key style. Next time, pick it under Start with in New worksheet: the new paper opens with everything set and
+  no question copied, and the words that change (the title, the topic or quiz number in the header) are there to type
+  over. In Setup → Saved settings you can also save, use, rename, update or delete them, choose one to start every new
+  worksheet with, and turn the offer off. Changing a worksheet never changes the saved settings unless you press
+  Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
+  <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
 
 - **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
   newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
