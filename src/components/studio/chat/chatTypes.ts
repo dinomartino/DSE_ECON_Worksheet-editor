@@ -1,6 +1,6 @@
 import type { AiErrorInfo } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
-import type { DrqArticle, DrqDraft, DrqNote, DrqPlan } from '@/drqDraft/types';
+import type { DrqDraft, DrqNote, DrqPlan } from '@/drqDraft/types';
 import type { DraftNote, LqDraft, LqExample } from '@/lqDraft/types';
 import type { OutlineItem } from '@/lqDraft/layoutEdit';
 import type { Side } from '@/model/textSlots';
@@ -96,6 +96,16 @@ export interface DrqVersion {
   plan: DrqPlan;
 }
 
+/** A fact the teacher confirmed on the What happened card (k-1038), in our own words, and whose it is. */
+export interface DrqNewsFact {
+  text: string;
+  outlet: string;
+  /** YYYY-MM-DD, or ''. */
+  date: string;
+  /** From the teacher's own table, whose words anyone may use. */
+  table?: true;
+}
+
 /**
  * A data-response question of the chat (k-1029, plan k-0830 Phase 2c): its plan, editable until
  * and after it is written, then the DRQ in every version. Kept on the reply that started it
@@ -110,8 +120,8 @@ export interface DrqChatDraft {
   text: string;
   /** Facts the teacher (or a news brief) gave, one a line. */
   brief?: string[];
-  /** News input: no figure may be made up then. */
-  articles?: DrqArticle[];
+  /** From the news (k-1038): the facts the teacher confirmed, and no figure may be made up. Never an article's text, link or picture: this is saved. */
+  news?: DrqNewsFact[];
   /** Key points asked for; absent = the AI picks. */
   keyPoints?: string[];
   /** The total asked for; absent = 26–30, as the papers set. */

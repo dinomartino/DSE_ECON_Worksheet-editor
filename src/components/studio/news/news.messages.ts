@@ -64,8 +64,8 @@ export const NEWS_MESSAGES = defineMessages({
   stop: { en: 'Stop', zh: '停止' },
   clear: { en: 'Clear', zh: '清除' },
   sent: {
-    en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved: it is gone when you clear it or close the app.',
-    zh: 'AI 只會收到各資料來源的標題、文字、媒體及日期，不會收到連結或圖片。報道內容不會儲存，清除或關閉程式後便會消失。',
+    en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved. A DRQ you start from it is checked against it for copied sentences until you close the app.',
+    zh: 'AI 只會收到各資料來源的標題、文字、媒體及日期，不會收到連結或圖片。報道內容不會儲存。據此擬寫的 DRQ 會與它核對有否抄錄句子，直至你關閉程式。',
   },
 
   happened: { en: 'What happened', zh: '事件經過' },
@@ -105,5 +105,18 @@ export const NEWS_MESSAGES = defineMessages({
   fitPartly: { en: 'Partly in the syllabus', zh: '部分在課程內' },
   fitBeyond: { en: 'Beyond the syllabus: nearest key point', zh: '超出課程：最接近的課題要點' },
   yourChoice: { en: 'Your choice', zh: '你的選擇' },
-  next: { en: 'This is step 1. Planning and writing the DRQ from it is not built yet.', zh: '這是第一步。據此規劃及撰寫 DRQ 的功能尚未完成。' },
+
+  quoteHead: { en: (id: string) => `Where its figures stand in ${id}:`, zh: (id: string) => `數字在 ${id} 中的原句：` },
+  quoteMore: { en: (n: number) => `${n} more ${n === 1 ? 'sentence has' : 'sentences have'} the same figures.`, zh: (n: number) => `另有 ${n} 句有相同數字。` },
+  planTitle: { en: 'Write a DRQ from this', zh: '據此擬寫 DRQ' },
+  planBody: {
+    en: (n: number) => `The AI gets the ${n === 1 ? 'one fact' : `${n} facts`} that can be used and the concepts above, not the article. It plans the Sources and parts first, in the paper’s AI chat; nothing is written until you have checked the plan.`,
+    zh: (n: number) => `AI 只會收到 ${n} 項可用的事實及以上概念，不會收到報道原文。AI 會先在試卷的 AI 對話中計劃資料及分題；你檢查計劃後才開始擬寫。`,
+  },
+  planInto: { en: 'Put it in', zh: '放入' },
+  planNew: { en: 'A new worksheet', zh: '新工作紙' },
+  planRecent: { en: 'Recent papers', zh: '最近的試卷' },
+  planGo: { en: 'Plan the DRQ', zh: '計劃 DRQ' },
+  planNoFacts: { en: 'No fact can be used yet: mark one as clear, or correct it.', zh: '暫時沒有可用的事實：請標示為清楚，或更正內容。' },
+  planUnnamed: { en: (ids: string) => `Fill in the outlet of ${ids} first: the DRQ prints where its facts come from.`, zh: (ids: string) => `請先填寫 ${ids} 的媒體名稱：DRQ 會列印資料出處。` },
 });

@@ -1,16 +1,15 @@
 /**
  * DRQ from news, step 1 (k-1028, plan k-0830 § 3): what the teacher gives (a link, pasted text, a
  * screenshot, a table) → "What happened": a summary in our words, the facts with where each comes
- * from, and 1–3 syllabus concepts. Step 2 (not built) hands that to the DRQ writer
- * (`src/drqDraft/`). The engine is pure over injected deps: no React, no Settings, no storage.
+ * from, and 1–3 syllabus concepts. Step 2 (k-1038, `brief.ts`) hands the usable facts to the DRQ
+ * writer (`src/drqDraft/`). The engine is pure over injected deps: no React, no Settings, no storage.
  *
  * An article's text lives in memory only. It is somebody else's work and untrusted: it is data to
  * the model, plain text on the screen, and never a sentence in a Source.
  */
-import type { FactOrigin } from '@/drqDraft/types';
 import type { BiDraft } from '@/generate/types';
 
-export type { BiDraft, FactOrigin };
+export type { BiDraft };
 
 export type NewsSourceKind = 'link' | 'text' | 'screenshot' | 'table';
 
@@ -66,9 +65,6 @@ export const MAX_CONCEPTS = 3;
 export const MAX_FACTS = 12;
 /** Characters of one source sent to the AI (as `reels news`). */
 export const SOURCE_CHARS = 14_000;
-
-/** An article is the outlet's; a table is what the teacher brought. */
-export const originOf = (source: Pick<NewsSource, 'kind'>): FactOrigin => (source.kind === 'table' ? 'brief' : 'article');
 
 /** "The Standard, 2026-12-01", '' when neither is known. */
 export const sourceLabel = (source: Pick<NewsSource, 'outlet' | 'date'>): string => [source.outlet.trim(), source.date.trim()].filter(Boolean).join(', ');

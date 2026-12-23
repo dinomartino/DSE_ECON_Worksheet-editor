@@ -229,6 +229,8 @@ export interface DrqArticle {
   /** "Outlet, date". */
   label: string;
   text: string;
+  /** `text` is the facts the teacher confirmed from it, in our own words (k-1038): these may be used as they stand. */
+  confirmed?: true;
 }
 
 export interface DrqRequest {
@@ -243,6 +245,11 @@ export interface DrqRequest {
   brief?: string[];
   /** News input; when any, no figure may be illustrative (D7). */
   articles?: DrqArticle[];
+  /**
+   * The articles themselves, while they are open (k-1038): never sent, only never copied from.
+   * Absent with confirmed `articles` = they are gone, and the checks say nothing was compared.
+   */
+  neverCopy?: DrqArticle[];
   /** Key points the teacher wants, main first; the model picks otherwise (u-lm1c). */
   keyPoints?: string[];
 }
@@ -296,6 +303,7 @@ export type DrqNoteCode =
   | 'origin'
   | 'numbers'
   | 'copied'
+  | 'notCompared'
   | 'nearCopy'
   | 'scheme'
   | 'noScheme'

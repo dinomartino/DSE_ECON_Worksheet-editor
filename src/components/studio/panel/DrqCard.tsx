@@ -34,7 +34,7 @@ export interface DrqCardProps {
   onChange: (id: string) => void;
 }
 
-const articleChars = (d: DrqChatDraft) => (d.articles ?? []).reduce((n, a) => n + a.text.length, 0);
+const newsChars = (d: DrqChatDraft) => (d.news ?? []).reduce((n, a) => n + a.text.length, 0);
 
 /** "about 84" on Mentor credits; nothing on an own key. */
 function useCost(job: Parameters<typeof useCreditsAbout>[0]): string | undefined {
@@ -53,7 +53,7 @@ export function DrqCard(props: DrqCardProps) {
 function DrqPlanCard({ drq, language, busy }: DrqCardProps) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
   const store = usePaperChat.getState();
-  const chars = articleChars(drq);
+  const chars = newsChars(drq);
   const writeCost = useCost(drqWriteJob(drq.sides.length, 2, chars));
   const again = useCost(drqPlanJob(drq.sides.length, 2, chars));
   const gone = drq.state === 'rejected';
@@ -69,6 +69,7 @@ function DrqPlanCard({ drq, language, busy }: DrqCardProps) {
         </span>
         {!gone && <span className="w-full text-ink-muted">{m.planNote}</span>}
       </header>
+      {!gone && <NewsFacts drq={drq} m={m} />}
       {!gone && <DrqPlanEditor plan={drq.plan} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />}
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2">
         {gone ? (
@@ -108,7 +109,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
   const [tab, setTab] = useState<Tab>('print');
   const [planOpen, setPlanOpen] = useState(false);
   const store = usePaperChat.getState();
-  const chars = articleChars(drq);
+  const chars = newsChars(drq);
   const cost = useCost(drqWriteJob(drq.sides.length, 2, chars));
   const item = useMemo((): PastPaperItem => {
     const question = drqQuestion(shown.draft, { answerSpace: false, contentWidthTwips: contentWidth(pageSetupOf(worksheet)) });
@@ -152,6 +153,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
       {shown.notes.length > 0 && drq.state !== 'rejected' && (
         <div className="border-b border-line">
           <DrqNotes notes={shown.notes} head={m.notesHead} />
+          {live && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain id={drq.id} busy={busy} m={m} />}
         </div>
       )}
       {drq.state !== 'rejected' && (
@@ -188,7 +190,10 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
           </div>
           <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
             {tab === 'facts' ? (
-              <SourcesAndFacts draft={shown.draft} side={side} m={m} />
+              <>
+                <NewsFacts drq={drq} m={m} />
+                <SourcesAndFacts draft={shown.draft} side={side} m={m} />
+              </>
             ) : (
               <div className="bg-white px-2 pt-1" data-drq-sheet={tab}>
                 <PastPaperSheet item={item} doc={worksheet} language={language} compact scheme={tab === 'scheme'} eager />
@@ -245,6 +250,37 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
         </div>
       )}
     </article>
+  );
+}
+
+/** The facts the teacher confirmed from the news, which are all the AI was told of it (k-1038). */
+function NewsFacts({ drq, m }: { drq: DrqChatDraft; m: DrqWords }) {
+  if (!drq.news?.length) return null;
+  return (
+    <details className="border-b border-line px-3 py-2 text-[12px] leading-snug" data-drq-news={drq.news.length}>
+      <summary className="cursor-pointer rounded text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{m.newsFacts(drq.news.length)}</summary>
+      <ul className="mt-1.5 flex flex-col gap-1">
+        {drq.news.map((f, i) => (
+          <li key={i} className="break-words text-ink">
+            {f.text} <span className="text-ink-muted">({[f.outlet, f.date].filter(Boolean).join(', ')})</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The article is never saved, so after a restart its words can't be compared until it is given again: free, and still not saved. */
+function CompareAgain({ id, busy, m }: { id: string; busy: boolean; m: DrqWords }) {
+  const [text, setText] = useState('');
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2.5 text-[12px] leading-snug" data-drq-compare>
+      <p className="text-ink">{m.compareBody}</p>
+      <textarea rows={3} value={text} aria-label={m.compareLabel} placeholder={m.compareLabel} onChange={(e) => setText(e.target.value)} className="scroll-slim w-full resize-y rounded-md border border-line bg-surface px-2.5 py-1.5 text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25" />
+      <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => usePaperChat.getState().compareDrq(id, text)} data-drq-compare-go>
+        {m.compareGo}
+      </button>
+    </div>
   );
 }
 

@@ -30,13 +30,16 @@ a version heading is edited afterwards.
   Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
   <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
 
-- **DRQ from news, step 1, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a
-  link to an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot,
-  and a second article or a table if you have one. What happened then sums it up in new words, lists the facts with
-  where each comes from and whether it is clear, and suggests one to three syllabus concepts. You can correct all of
-  it, and a figure that no source states can't be used. If a site refuses to be read, paste the text instead. Articles
-  are never saved. Writing the DRQ itself comes next. In preview builds only for now.
-  <!-- zh: **時事 DRQ（預覽，第一步）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。全部內容都可由你更正；資料來源沒有的數字不可使用。如網站不容許讀取，請改為貼上文字。報道內容不會儲存。撰寫 DRQ 的部分將於下一步加入。暫時只在預覽版本提供。 -->
+- **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
+  an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
+  second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
+  each comes from and whether it is clear, and suggests one to three syllabus concepts. Beside each fact you see the
+  sentence its figures stand in, so a right number on the wrong fact is easy to spot. You can correct all of it, and a
+  figure that no source states can't be used. Then press Plan the DRQ: a new worksheet, or a paper you choose, opens
+  with the plan in its AI chat, made only from the facts you left as usable. Check it, press Write the DRQ, and accept
+  it when you are happy. Articles are never sent for this step or saved; while the app stays open, the finished DRQ is
+  checked against them for copied sentences. In preview builds only for now.
+  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。暫時只在預覽版本提供。 -->
 
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
