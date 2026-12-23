@@ -7,16 +7,20 @@ import { MAX_CHART_CATEGORIES, MAX_CHART_SERIES, MAX_STAKEHOLDERS } from '@/mode
 import type { Side } from '@/model/textSlots';
 import { checkNearCopy, type CorpusIndex } from '@/questionStudio/nearCopy';
 import { lookupCode } from '@/syllabus';
-import { drqQuestion, LETTERS } from './build';
+import { answerProblems, printsWords, takesUp } from './answers';
+import { drqQuestion, essayGroups, hasWords, LETTERS } from './build';
 import { copiedRuns, copyIndex, type CopyTarget } from './copy';
+import { dataFigures, sourceProblems, wordProblems } from './data';
 import { drqText } from './exampleText';
 import { figureMismatch, figuresIn, isStated, isYear, showNumber, statedValues } from './numbers';
 import {
   DRQ_TOTAL,
+  ESSAY_CRITERIA,
   ESSAY_MARKS,
   FACT_ORIGINS,
   type BiDraft,
   type ChartDraft,
+  type CriterionDraft,
   type CheckedDrq,
   type CheckedPlan,
   type DrqArticle,
@@ -29,6 +33,8 @@ import {
   type EssayDraft,
   type FactDraft,
   type FactOrigin,
+  type NeedDraft,
+  type PlanEssay,
   type PlanPart,
   type PlanSource,
   type SchemeDraft,
@@ -101,12 +107,15 @@ function schemeFrom(raw: unknown): SchemeDraft {
   };
 }
 
+const needFrom = (n: unknown): NeedDraft => ({ source: str(obj(n).source).trim().toUpperCase(), words: bi(obj(n).words) });
+
 const viewFrom = (v: unknown): ViewDraft => ({ who: bi(obj(v).who), says: bi(obj(v).says) });
 
 function partFrom(raw: unknown): DrqPartDraft {
   const part = obj(raw);
   return {
     sources: letters(part.sources),
+    needs: list(part.needs).map(needFrom),
     keyPoint: str(part.keyPoint).trim(),
     text: bi(part.text),
     marks: int(part.marks),
@@ -149,10 +158,20 @@ function essayFrom(raw: unknown): EssayDraft {
     sources: letters(e.sources),
     keyPoint: str(e.keyPoint).trim(),
     marks: int(e.marks),
+    aim: bi(e.aim),
     lead: bi(e.lead),
     options: list(e.options).map(viewFrom),
     discuss: bi(e.discuss),
-    points: list(e.points).map((g) => ({ heading: bi(obj(g).heading), points: list(obj(g).points).map(bi) })),
+    criteria: list(e.criteria).map((c): CriterionDraft => {
+      const row = obj(c);
+      return {
+        name: bi(row.name),
+        options: list(row.options).map((o) => ({ points: list(obj(o).points).map(bi), sources: letters(obj(o).sources) })),
+        better: row.better === 1 || row.better === 2 ? row.better : 0,
+        why: bi(row.why),
+      };
+    }),
+    either: list(e.either).map(bi),
   };
 }
 
@@ -172,8 +191,10 @@ export function parseDrqReply(text: string): DrqDraft | null {
 
 function planPartFrom(raw: unknown): PlanPart {
   const p = obj(raw);
-  return { keyPoint: str(p.keyPoint).trim(), sources: letters(p.sources), marks: int(p.marks), asks: str(p.asks).trim() };
+  return { keyPoint: str(p.keyPoint).trim(), sources: letters(p.sources), marks: int(p.marks), asks: str(p.asks).trim(), needs: str(p.needs).trim() };
 }
+
+const planEssayFrom = (raw: unknown): PlanEssay => ({ ...planPartFrom(raw), aim: bi(obj(raw).aim), criteria: list(obj(raw).criteria).map(bi) });
 
 /** The plan step's reply, or null when it is not the requested JSON. */
 export function parsePlanReply(text: string): DrqPlan | null {
@@ -186,7 +207,7 @@ export function parsePlanReply(text: string): DrqPlan | null {
       return { letter: str(src.letter).trim().toUpperCase(), kind: kind(src.kind), caption: bi(src.caption), shows: str(src.shows).trim(), origin: origin(src.origin) };
     }),
     parts: r.parts.map(planPartFrom),
-    essay: planPartFrom(r.essay),
+    essay: planEssayFrom(r.essay),
     after: list(r.after).map(planPartFrom),
   };
 }
@@ -243,6 +264,17 @@ function shapeNotes(shape: Shape, asked: number | undefined): DrqNote[] {
   return notes;
 }
 
+/** The essay is a choice only with a stated aim and 2 to 4 criteria (k-0830). */
+function choiceNotes(aim: BiDraft, criteria: readonly BiDraft[], sides: readonly Side[], where: string): DrqNote[] {
+  const notes: DrqNote[] = [];
+  if (emptySides(aim, sides).length) notes.push(note('choice', `${where} states no aim for the two strategies`, where));
+  const named = criteria.filter((c) => !emptySides(c, sides).length).length;
+  if (named < ESSAY_CRITERIA.min || named > ESSAY_CRITERIA.max) {
+    notes.push(note('choice', `${where} compares the strategies by ${named} ${named === 1 ? 'criterion' : 'criteria'}; it needs ${ESSAY_CRITERIA.min}–${ESSAY_CRITERIA.max}`, where));
+  }
+  return notes;
+}
+
 const marksFail = (where: string, marks: number): string[] => (Number.isInteger(marks) && marks > 0 ? [] : [`${where} marks are not a whole number above 0`]);
 
 // ---- the plan ----
@@ -259,6 +291,7 @@ export function checkPlan(raw: DrqPlan, ctx: PlanCheckContext): CheckedPlan {
     ...raw,
     theme: clean(raw.theme, ctx.sides),
     sources: raw.sources.map((s) => ({ ...s, caption: clean(s.caption, ctx.sides, CAPTION_LEAD) })),
+    essay: { ...raw.essay, aim: clean(raw.essay.aim, ctx.sides), criteria: raw.essay.criteria.map((c) => clean(c, ctx.sides)) },
   };
   const fails: string[] = [];
   if (!plan.sources.length) fails.push('It has no sources');
@@ -280,6 +313,13 @@ export function checkPlan(raw: DrqPlan, ctx: PlanCheckContext): CheckedPlan {
     },
     ctx.marks,
   );
+  const needs = (p: PlanPart, where: string) => {
+    if (!p.needs) notes.push(note('evidence', `${where} does not say which figure or sentence of its sources it needs`, where));
+  };
+  plan.parts.forEach((p, i) => needs(p, labels.before[i]));
+  needs(plan.essay, labels.essay);
+  plan.after.forEach((p, i) => needs(p, labels.after[i]));
+  notes.push(...choiceNotes(plan.essay.aim, plan.essay.criteria, ctx.sides, labels.essay));
   for (const s of plan.sources) {
     if (s.origin === 'illustrative') notes.push(illustrativeNote(s.letter, ctx.news));
     if (s.kind === 'picture') notes.push(note('picture', `Source ${s.letter} is a picture you add: ${s.shows}`, `Source ${s.letter}`, 'check'));
@@ -308,6 +348,7 @@ function tidyScheme(scheme: SchemeDraft, sides: readonly Side[]): SchemeDraft {
 
 const tidyPart = (p: DrqPartDraft, sides: readonly Side[]): DrqPartDraft => ({
   ...p,
+  needs: p.needs.map((n) => ({ source: n.source, words: clean(n.words, sides) })).filter((n) => hasWords(n.words)),
   text: stripRefer(clean(p.text, sides, PART_LABEL)),
   scheme: tidyScheme(p.scheme, sides),
   subParts: p.subParts.map((s) => ({ text: clean(s.text, sides, PART_LABEL), marks: s.marks, scheme: tidyScheme(s.scheme, sides) })),
@@ -334,10 +375,12 @@ export function tidyDrq(raw: DrqDraft, sides: readonly Side[]): DrqDraft {
     parts: raw.parts.map((p) => tidyPart(p, sides)),
     essay: {
       ...raw.essay,
+      aim: c(raw.essay.aim),
       lead: c(raw.essay.lead),
       options: raw.essay.options.map((o) => ({ who: c(o.who), says: c(o.says) })),
       discuss: c(raw.essay.discuss),
-      points: raw.essay.points.map((g) => ({ heading: c(g.heading), points: g.points.map(c).filter((p) => sides.some((s) => p[s])) })),
+      criteria: raw.essay.criteria.map((r) => ({ ...r, name: c(r.name), options: r.options.map((o) => ({ ...o, points: o.points.map(c).filter(hasWords) })), why: c(r.why) })),
+      either: raw.essay.either.map(c),
     },
     after: raw.after.map((p) => tidyPart(p, sides)),
   };
@@ -354,6 +397,9 @@ export interface PlacedText {
 }
 
 const schemeTexts = (scheme: SchemeDraft): BiDraft[] => scheme.groups.flatMap((g) => [g.heading, ...g.points.flatMap((p) => [p.text, ...p.alternatives])]);
+
+/** Everything the essay's key says, as the model wrote it. */
+const essayKey = (e: EssayDraft): BiDraft[] => [...e.criteria.flatMap((c) => [c.name, ...c.options.flatMap((o) => o.points), c.why]), ...e.either];
 
 /** The words a Source prints, its caption included. */
 export function sourceTexts(s: SourceDraft): BiDraft[] {
@@ -388,7 +434,7 @@ export function placedTexts(draft: DrqDraft): PlacedText[] {
     ...draft.sources.flatMap((s) => sourceTexts(s).map((text) => ({ where: `Source ${s.letter}`, text, printed: true, source: s.letter }))),
     ...draft.parts.flatMap((p, i) => part(p, labels.before[i])),
     ...[e.lead, ...e.options.flatMap((o) => [o.who, o.says]), e.discuss].map((text) => ({ where: labels.essay, text, printed: true })),
-    ...e.points.flatMap((g) => [g.heading, ...g.points]).map((text) => ({ where: labels.essay, text, printed: false })),
+    ...essayKey(e).map((text) => ({ where: labels.essay, text, printed: false })),
     ...draft.after.flatMap((p, i) => part(p, labels.after[i])),
   ];
 }
@@ -501,6 +547,101 @@ function factNotes(draft: DrqDraft, ctx: DrqCheckContext): DrqNote[] {
   return notes;
 }
 
+/**
+ * What a source's figures are credited to (k-0830): official statistics and an article print
+ * where they come from, and made-up figures are never put in anyone's mouth.
+ */
+function creditNotes(draft: DrqDraft, sides: readonly Side[]): DrqNote[] {
+  const facts = new Map(draft.facts.map((f) => [f.id, f]));
+  return draft.sources.flatMap((s): DrqNote[] => {
+    const where = `Source ${s.letter}`;
+    const used = s.facts.flatMap((id) => facts.get(id) ?? []);
+    const from = used.find((f) => f.origin === 'official' || f.origin === 'article');
+    if (from && emptySides(s.credit, sides).length) {
+      return [note('credit', `${where} prints no credit for its ${from.origin === 'official' ? 'official figures' : 'article'}${from.from ? ` (${from.from})` : ''}`, where)];
+    }
+    if (s.illustrative && !from && hasWords(s.credit)) return [note('credit', `${where}'s figures are made up, but its credit names someone`, where)];
+    return [];
+  });
+}
+
+/**
+ * Every part needs its sources (k-0830): it names a figure or sentence of each source it can't
+ * do without, that figure is in the source, and the key takes it up. Whether words are "taken
+ * up" is a rough reading, so that one is amber; a figure the source does not print is red.
+ */
+function evidenceNotes(draft: DrqDraft): DrqNote[] {
+  const labels = partLabels({ before: draft.parts.length, after: draft.after.length });
+  const byLetter = new Map(draft.sources.map((s) => [s.letter, s]));
+  const one = (p: DrqPartDraft, where: string): DrqNote[] => {
+    if (!p.needs.length) return [note('evidence', `${where} does not say which figure or sentence of its sources it needs`, where)];
+    const key = [...schemeTexts(p.scheme), ...p.subParts.flatMap((s) => schemeTexts(s.scheme))];
+    const keyFigures = statedValues(key.flatMap((t) => [t.en, t.zh]));
+    const notes: DrqNote[] = [];
+    for (const n of p.needs) {
+      const source = byLetter.get(n.source);
+      if (!source || !p.sources.includes(n.source)) {
+        notes.push(note('evidence', `${where} needs something from Source ${n.source || '?'}, which it does not refer to`, where));
+        continue;
+      }
+      if (source.kind === 'picture') continue; // the teacher adds it: nothing to look the words up in
+      const figures = dataFigures(n.words);
+      const printed = statedValues([...sourceTexts(source).flatMap((t) => [t.en, t.zh]), ...sourceFigures(source).map(String)]);
+      const missing = [...new Set(figures.filter((f) => !isStated(f, printed)).map((f) => showNumber(f.value)))];
+      if (missing.length) notes.push(note('evidence', `${where} needs ${missing.join(', ')} from Source ${n.source}, which does not print ${missing.length === 1 ? 'it' : 'them'}`, where));
+      else if (!figures.length && !printsWords(n.words, sourceTexts(source))) {
+        notes.push(note('evidence', `${where} needs words Source ${n.source} does not print: "${n.words.en || n.words.zh}"`, where, 'check'));
+      }
+      if (key.length && !figures.some((f) => isStated(f, keyFigures)) && !takesUp(n.words, key)) {
+        notes.push(note('evidence', `${where}: the key does not seem to use what it needs from Source ${n.source}: "${n.words.en || n.words.zh}"`, where, 'check'));
+      }
+    }
+    return notes;
+  };
+  return [...draft.parts.flatMap((p, i) => one(p, labels.before[i])), ...draft.after.flatMap((p, i) => one(p, labels.after[i]))];
+}
+
+/** The key answers what each part, and the essay, asks (`answers.ts`). */
+function answerNotes(draft: DrqDraft, sides: readonly Side[]): DrqNote[] {
+  const labels = partLabels({ before: draft.parts.length, after: draft.after.length });
+  const joined = (...texts: BiDraft[]): BiDraft => ({ en: texts.map((t) => t.en).join(' '), zh: texts.map((t) => t.zh).join(' ') });
+  const leaf = (where: string, question: BiDraft, scheme: SchemeDraft): DrqNote[] =>
+    answerProblems({ question, key: schemeTexts(scheme), points: scheme.groups.reduce((n, g) => n + g.points.length, 0) }, sides).map((d) => note('answer', `${where} ${d.detail}`, where, d.severity));
+  const part = (p: DrqPartDraft, where: string): DrqNote[] =>
+    p.subParts.length ? p.subParts.flatMap((s, j) => leaf(`${where}(${ROMAN[j] ?? j + 1})`, s.text, s.scheme)) : leaf(where, p.text, p.scheme);
+  const e = draft.essay;
+  const essay = answerProblems({ question: joined(e.lead, e.discuss), key: essayKey(e) }, sides);
+  return [...draft.parts.flatMap((p, i) => part(p, labels.before[i])), ...essay.map((d) => note('answer', `${labels.essay} ${d.detail}`, labels.essay, d.severity)), ...draft.after.flatMap((p, i) => part(p, labels.after[i]))];
+}
+
+/** The essay is a real choice: aim and criteria printed, both strategies under each, evidence for each, either side accepted. */
+function essayNotes(draft: DrqDraft, sides: readonly Side[], where: string): DrqNote[] {
+  const e = draft.essay;
+  const notes = choiceNotes(e.aim, e.criteria.map((c) => c.name), sides, where);
+  const say = (detail: string, severity: DrqNote['severity'] = 'warn') => notes.push(note('choice', `${where} ${detail}`, where, severity));
+  const question = [e.lead, ...e.options.flatMap((o) => [o.who, o.says]), e.discuss];
+  const shown = (t: BiDraft) => t.en || t.zh;
+  const missing = (t: BiDraft) => sides.some((s) => t[s] && !printsWords({ en: '', zh: '', [s]: t[s] }, question));
+  if (hasWords(e.aim) && missing(e.aim)) say(`does not print its aim: "${shown(e.aim)}"`);
+  const strategy = (i: number) => e.options[i]?.who.en || e.options[i]?.who.zh || `Strategy ${i + 1}`;
+  const held = new Set(draft.sources.map((s) => s.letter));
+  e.criteria.forEach((c, i) => {
+    const name = shown(c.name) || `criterion ${i + 1}`;
+    if (hasWords(c.name) && missing(c.name)) say(`does not print the criterion "${name}"`);
+    for (const j of [0, 1]) if (!c.options[j]?.points.length) say(`says nothing of ${strategy(j)} under "${name}"`);
+    if (!hasWords(c.why)) say(`does not say which strategy does better under "${name}"`);
+    for (const l of new Set(c.options.flatMap((o) => o.sources))) if (!held.has(l)) say(`uses Source ${l} under "${name}", which is not there`);
+  });
+  if (!e.criteria.length) return notes;
+  for (const j of [0, 1]) {
+    if (!e.criteria.some((c) => c.options[j]?.sources.some((l) => held.has(l)))) say(`gives ${strategy(j)} no support from any source`);
+    if (!e.either[j] || !hasWords(e.either[j])) say(`has no case for ${strategy(j)}: the key should accept either, well argued`);
+  }
+  const winner = e.criteria[0].better;
+  if (e.criteria.length > 1 && winner !== 0 && e.criteria.every((c) => c.better === winner)) say(`is not much of a choice: ${strategy(winner - 1)} does better under every criterion`, 'check');
+  return notes;
+}
+
 /** EN and 中 state the same figures in each text (both sides written). */
 function numberNotes(texts: readonly PlacedText[], sides: readonly Side[]): DrqNote[] {
   if (!sides.includes('en') || !sides.includes('zh')) return [];
@@ -597,7 +738,7 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
   for (const side of emptySides(e.discuss, sides)) fails.push(`The essay ${labels.essay} has no question (${SIDE_LABEL[side]})`);
   fails.push(...marksFail(`The essay ${labels.essay}`, e.marks));
   if (e.options.length !== 2) notes.push(note('essay', `The essay's table has ${e.options.length} rows; the papers set two strategies`, labels.essay));
-  if (!e.points.some((g) => g.points.length)) notes.push(note('noScheme', `${labels.essay} has no indicative points`, labels.essay));
+  if (!essayGroups(e).some((g) => g.points.length)) notes.push(note('noScheme', `${labels.essay} has no indicative points`, labels.essay));
 
   for (const s of draft.sources) {
     notes.push(...chartNotes(s), ...viewsNotes(s));
@@ -618,9 +759,12 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
   );
   notes.push(...printedReferNotes(draft, sides));
 
-  notes.push(...factNotes(draft, ctx));
+  notes.push(...essayNotes(draft, sides, labels.essay), ...evidenceNotes(draft), ...answerNotes(draft, sides));
+
+  notes.push(...factNotes(draft, ctx), ...creditNotes(draft, sides));
   const texts = placedTexts(draft);
   notes.push(...numberNotes(texts, sides));
+  for (const p of [...sourceProblems(draft.sources), ...wordProblems(texts)]) notes.push(note(p.code, p.detail, p.where));
 
   const printed = texts.filter((t) => t.printed);
   for (const hit of copiedRuns(printed.map((t) => ({ where: t.where, en: t.text.en, zh: t.text.zh })), copyIndex(copyTargets(ctx)))) {

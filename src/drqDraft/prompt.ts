@@ -7,6 +7,7 @@ import { syllabusList } from '@/questionStudio/pick';
 import { drqText } from './exampleText';
 import {
   DRQ_TOTAL,
+  ESSAY_CRITERIA,
   ESSAY_MARKS,
   FACT_ORIGINS,
   MAX_DRQ_EXAMPLES,
@@ -41,10 +42,17 @@ const ORIGIN: JsonSchema = { type: 'string', enum: [...FACT_ORIGINS] };
 
 // ---- plan ----
 
+const PLAN_PART_FIELDS = { keyPoint: { type: 'string' }, sources: LETTERS, marks: { type: 'integer' }, asks: { type: 'string' }, needs: { type: 'string' } };
 const PLAN_PART: JsonSchema = {
   type: 'object',
-  properties: { keyPoint: { type: 'string' }, sources: LETTERS, marks: { type: 'integer' }, asks: { type: 'string' } },
-  required: ['keyPoint', 'sources', 'marks', 'asks'],
+  properties: PLAN_PART_FIELDS,
+  required: Object.keys(PLAN_PART_FIELDS),
+  additionalProperties: false,
+};
+const PLAN_ESSAY: JsonSchema = {
+  type: 'object',
+  properties: { ...PLAN_PART_FIELDS, aim: BI, criteria: { type: 'array', items: BI } },
+  required: [...Object.keys(PLAN_PART_FIELDS), 'aim', 'criteria'],
   additionalProperties: false,
 };
 
@@ -62,7 +70,7 @@ export const DRQ_PLAN_SCHEMA: JsonSchema = {
       },
     },
     parts: { type: 'array', items: PLAN_PART },
-    essay: PLAN_PART,
+    essay: PLAN_ESSAY,
     after: { type: 'array', items: PLAN_PART },
   },
   required: ['theme', 'sources', 'parts', 'essay', 'after'],
@@ -71,7 +79,7 @@ export const DRQ_PLAN_SCHEMA: JsonSchema = {
 
 export const DRQ_PLAN_SHAPE_HINT =
   'Reply with one JSON object only, exactly in this shape: {"theme":{"en":"…","zh":"…"},"sources":[{"letter":"A","kind":"table","caption":{"en":"…","zh":"…"},"shows":"…","origin":"official"}],' +
-  '"parts":[{"keyPoint":"C.ped","sources":["A"],"marks":2,"asks":"…"}],"essay":{"keyPoint":"…","sources":["A","B"],"marks":14,"asks":"…"},"after":[]}';
+  '"parts":[{"keyPoint":"C.ped","sources":["A"],"marks":2,"asks":"…","needs":"…"}],"essay":{"keyPoint":"…","sources":["A","B"],"marks":14,"asks":"…","needs":"…","aim":{"en":"…","zh":"…"},"criteria":[{"en":"…","zh":"…"},{"en":"…","zh":"…"}]},"after":[]}';
 
 const SHAPE_RULES = [
   'An HKDSE Economics Paper 2 data-response question (DRQ) is Section B\'s last question: an opening line, 4 or 5 Sources lettered A, B, C… in order, then parts (a), (b), (c)… each opening "Refer to Source X." and building on the sources, ending with one essay part.',
@@ -79,11 +87,14 @@ const SHAPE_RULES = [
   `Source kinds: ${KIND_LIST.join(', ')}. As the papers set them: mostly official statistics (a table, a bar or line chart), one news extract in our own words ("text"), people's views ("views", "forum" or "stakeholders"). A "picture" is a cartoon or photo the teacher adds: use one rarely, and only describe it. No pie charts.`,
   'Every source is referred to by at least one part; a part refers only to sources that exist. The essay draws on all or most of them.',
   'Each part tests one EDB key point: `keyPoint` is copied exactly from `syllabus` (a code like "C.ped"). The essay is "Suppose the Government is considering two strategies to …": discuss which better achieves an objective.',
+  'No part can be answered from general knowledge alone: take its sources away and its answer must fall. Say which figure or sentence of the source it needs (`needs`).',
+  `The essay is a real choice. State its aim, and ${ESSAY_CRITERIA.min} to ${ESSAY_CRITERIA.max} criteria the question names (such as price level, equity, trade balance). The strategies are different ways to the same aim; neither wins under every criterion, and at least one source supports each. Never only a list of causes or effects, or the merits of one policy.`,
 ].join('\n');
 
 const FIGURE_RULES = [
   'Where figures come from (each source has one `origin`): "brief" = the teacher\'s request or `brief`; "article" = an article in `articles`; "official" = official statistics you can name (e.g. "Census and Statistics Department, 2024"); "illustrative" = made up for teaching.',
   'If `articles` are given, never "illustrative": the figures come from the articles or from official statistics. Without articles, "illustrative" is allowed and must be marked as such.',
+  'The data must hold together: percentage changes match their levels, totals are the sum of their rows, one table row uses one unit, and two sources never give different figures or units for the same thing.',
 ].join('\n');
 
 export const DRQ_PLAN_SYSTEM_PROMPT = [
@@ -94,7 +105,7 @@ export const DRQ_PLAN_SYSTEM_PROMPT = [
   SHAPE_RULES,
   FIGURE_RULES,
   '',
-  'Plan only: for each source its letter, kind, caption (the words after "Source A: ", EN and 中) and one English line `shows`; for each part its key point, the letters it refers to, its marks and one English line `asks` (what it asks, with its command word).',
+  'Plan only: for each source its letter, kind, caption (the words after "Source A: ", EN and 中) and one English line `shows`; for each part its key point, the letters it refers to, its marks, one English line `asks` (what it asks, with its command word) and one English line `needs`; for the essay also its `aim` and `criteria`, EN and 中, a few words each.',
   '`examples`, when given, are real DRQs: copy their shape, never their case, names, figures or sentences.',
   'Return JSON only.',
 ].join('\n');
@@ -125,16 +136,36 @@ const SUB_PART: JsonSchema = {
   required: ['text', 'marks', 'scheme'],
   additionalProperties: false,
 };
+const NEED: JsonSchema = {
+  type: 'object',
+  properties: { source: { type: 'string' }, words: BI },
+  required: ['source', 'words'],
+  additionalProperties: false,
+};
 const PART: JsonSchema = {
   type: 'object',
-  properties: { sources: LETTERS, keyPoint: { type: 'string' }, text: BI, marks: { type: 'integer' }, scheme: SCHEME, subParts: { type: 'array', items: SUB_PART } },
-  required: ['sources', 'keyPoint', 'text', 'marks', 'scheme', 'subParts'],
+  properties: { sources: LETTERS, needs: { type: 'array', items: NEED }, keyPoint: { type: 'string' }, text: BI, marks: { type: 'integer' }, scheme: SCHEME, subParts: { type: 'array', items: SUB_PART } },
+  required: ['sources', 'needs', 'keyPoint', 'text', 'marks', 'scheme', 'subParts'],
   additionalProperties: false,
 };
 const VIEW: JsonSchema = {
   type: 'object',
   properties: { who: BI, says: BI },
   required: ['who', 'says'],
+  additionalProperties: false,
+};
+const CRITERION: JsonSchema = {
+  type: 'object',
+  properties: {
+    name: BI,
+    options: {
+      type: 'array',
+      items: { type: 'object', properties: { points: { type: 'array', items: BI }, sources: LETTERS }, required: ['points', 'sources'], additionalProperties: false },
+    },
+    better: { type: 'integer' },
+    why: BI,
+  },
+  required: ['name', 'options', 'better', 'why'],
   additionalProperties: false,
 };
 const SOURCE: JsonSchema = {
@@ -196,15 +227,14 @@ export const DRQ_WRITE_SCHEMA: JsonSchema = {
         sources: LETTERS,
         keyPoint: { type: 'string' },
         marks: { type: 'integer' },
+        aim: BI,
         lead: BI,
         options: { type: 'array', items: VIEW },
         discuss: BI,
-        points: {
-          type: 'array',
-          items: { type: 'object', properties: { heading: BI, points: { type: 'array', items: BI } }, required: ['heading', 'points'], additionalProperties: false },
-        },
+        criteria: { type: 'array', items: CRITERION },
+        either: { type: 'array', items: BI },
       },
-      required: ['sources', 'keyPoint', 'marks', 'lead', 'options', 'discuss', 'points'],
+      required: ['sources', 'keyPoint', 'marks', 'aim', 'lead', 'options', 'discuss', 'criteria', 'either'],
       additionalProperties: false,
     },
     after: { type: 'array', items: PART },
@@ -217,8 +247,8 @@ export const DRQ_WRITE_SHAPE_HINT =
   'Reply with one JSON object only, exactly in this shape: {"intro":{"en":"…","zh":"…"},"facts":[{"id":"F1","text":{"en":"…","zh":"…"},"origin":"official","from":"…"}],' +
   '"sources":[{"letter":"A","kind":"table","caption":{"en":"…","zh":"…"},"paragraphs":[],"table":[[{"en":"","zh":""},{"en":"2024","zh":"2024"}]],' +
   '"chart":{"categories":[],"series":[],"yTitle":{"en":"","zh":""},"xTitle":{"en":"","zh":""}},"views":[],"issue":{"en":"","zh":""},"picture":"","credit":{"en":"","zh":""},"facts":["F1"],"illustrative":false}],' +
-  '"parts":[{"sources":["A"],"keyPoint":"C.ped","text":{"en":"…","zh":"…"},"marks":2,"scheme":{"groups":[{"heading":{"en":"","zh":""},"each":0,"take":0,"max":0,"points":[{"text":{"en":"…","zh":"…"},"marks":1,"alternatives":[]}]}]},"subParts":[]}],' +
-  '"essay":{"sources":["A","B"],"keyPoint":"…","marks":14,"lead":{"en":"…","zh":"…"},"options":[{"who":{"en":"Strategy 1","zh":"策略一"},"says":{"en":"…","zh":"…"}}],"discuss":{"en":"…","zh":"…"},"points":[{"heading":{"en":"…","zh":"…"},"points":[{"en":"…","zh":"…"}]}]},"after":[]}';
+  '"parts":[{"sources":["A"],"needs":[{"source":"A","words":{"en":"…","zh":"…"}}],"keyPoint":"C.ped","text":{"en":"…","zh":"…"},"marks":2,"scheme":{"groups":[{"heading":{"en":"","zh":""},"each":0,"take":0,"max":0,"points":[{"text":{"en":"…","zh":"…"},"marks":1,"alternatives":[]}]}]},"subParts":[]}],' +
+  '"essay":{"sources":["A","B"],"keyPoint":"…","marks":14,"aim":{"en":"…","zh":"…"},"lead":{"en":"…","zh":"…"},"options":[{"who":{"en":"Strategy 1","zh":"策略一"},"says":{"en":"…","zh":"…"}}],"discuss":{"en":"…","zh":"…"},"criteria":[{"name":{"en":"…","zh":"…"},"options":[{"points":[{"en":"…","zh":"…"}],"sources":["A"]},{"points":[{"en":"…","zh":"…"}],"sources":["B"]}],"better":1,"why":{"en":"…","zh":"…"}}],"either":[{"en":"…","zh":"…"},{"en":"…","zh":"…"}]},"after":[]}';
 
 export const DRQ_WRITE_SYSTEM_PROMPT = [
   DRQ_WRITE_TASK_MARKER,
@@ -234,18 +264,23 @@ export const DRQ_WRITE_SYSTEM_PROMPT = [
   '- `facts` list every figure the sources print, one fact a sentence, id "F1", "F2"…, with its `origin` and `from` (outlet and date, or the official table; "" for brief and illustrative). Never invent a figure and call it official, brief or article: made-up figures are "illustrative".',
   '- Each source lists the facts its figures come from in `facts`; `illustrative` is true when its figures are made up (then its facts may be illustrative ones or none).',
   '- Fill only the fields the source\'s `kind` uses; leave the rest empty ([] or {"en":"","zh":""} or ""). table: `table` rows, the heading row first, labels in the first column. barChart, lineChart: `chart` (categories along the x-axis, at most 4 series and 12 categories, one value per category, `yTitle` the unit). text: `paragraphs`, a short news extract in your own words. views, forum: `views` (who, what they say; a forum at most 4). stakeholders: `issue` and `views` (each stakeholder and their view). picture: `picture` says in English what the teacher should put there.',
-  '- `credit`: "Adapted from <outlet>, <date>" for an extract based on an article; otherwise empty. Never copy an article\'s sentences: write the extract in your own words.',
+  '- `credit`: "Adapted from <outlet>, <date>" / "改編自…" for an extract based on an article; "Source: <department>, <year>" / "資料來源：…" for official statistics; otherwise empty (made-up figures are never credited to anyone). Never copy an article\'s sentences: write the extract in your own words.',
   '- The same figures on both sides: a figure in English is the same figure in 中文 (120萬 = 1.2 million).',
   '',
   'Parts:',
+  '- `needs`: what the answer must use from the part\'s sources, one entry a source: its letter and the exact figure or sentence copied from it. The scheme uses it: a point quotes the figure or takes up the sentence.',
+  '- The scheme answers the question asked: "TWO reasons" has two points; "in the long run" is answered for the long run; "with the aid of a diagram" has points for the diagram (which curve shifts, the new equilibrium); a calculation shows its working; an externality answer compares social with private cost or benefit.',
   '- `text` is the part\'s question only: never write "Refer to Source X" (the paper writes it from `sources`) or the letter (a), (b).',
   '- Command words build up: State / Identify (1 mark each), Explain / Describe / Calculate (2 to 4), "With the aid of a diagram, explain …" (3 to 4), "Do you agree …? Explain." (3 to 4). Calculations work out exactly with the sources\' figures.',
   '- A part may have 2 to 4 `subParts`; then its marks are 0, its scheme empty, and its `text` the shared lead-in.',
   '- The scheme of each answer leaf: `groups` of `points`, each one creditable idea with its marks; rules 0 when unused (`each` = "n@", `take` = "any N", `max` = "max: N"); the points add up to the leaf\'s marks after the rules; `alternatives` = HKEAA\'s "/". Short, exact, the economics only.',
   '',
   'The essay:',
-  '- `lead`: "Suppose the Government is considering two strategies to …" (the objective); `options`: exactly two rows, `who` = "Strategy 1" / "策略一" and "Strategy 2" / "策略二", `says` = what each does; `discuss`: what follows "With reference to the above sources and your own knowledge in Economics, discuss", e.g. "which strategy is more effective in achieving the objective." (EN) / "哪項策略較能達到該目標。" (中).',
-  '- `points`: indicative content only, under headings (for each strategy: how it may achieve the objective; what may limit it), points with no marks. Write no marks, no level descriptors and no effective-communication wording: the teacher sets those.',
+  '- `aim`: the objective in a few words, copied from `lead`.',
+  '- `lead`: "Suppose the Government is considering two strategies to …" (the objective); `options`: exactly two rows, `who` = "Strategy 1" / "策略一" and "Strategy 2" / "策略二", `says` = what each does; `discuss`: what follows "With reference to the above sources and your own knowledge in Economics, discuss", e.g. "which strategy is more effective in achieving the objective." (EN) / "哪項策略較能達到該目標。" (中). It goes on to name every criterion, "in terms of …" / "就…方面", in the words of `criteria`.',
+  `- \`criteria\`: the key as a comparison, ${ESSAY_CRITERIA.min} to ${ESSAY_CRITERIA.max} rows. Each: \`name\`; \`options\`, exactly two in the order of the table, each with its \`points\` (how the strategy works under this criterion and what may limit it) and the letters of the \`sources\` they use; \`better\` = 1 or 2 for the strategy that does better here, 0 when it depends; \`why\`. Neither strategy is better in every row, and each uses a source at least once.`,
+  '- `either`: exactly two entries, the best short case for strategy 1, then for strategy 2: the key accepts a well-argued answer for either.',
+  '- Points are indicative content with no marks. Write no marks, no level descriptors and no effective-communication wording: the teacher sets those.',
   '',
   'Languages: write exactly the sides in `languages`; leave the other "" everywhere. 中文 is Hong Kong Traditional Chinese with the EDB terms; `glossary` lines are the forms to use.',
   '`examples`, when given, are real DRQs: copy their shape, never their case, names, figures or sentences.',
