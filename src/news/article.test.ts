@@ -38,6 +38,12 @@ describe('readArticle', () => {
     expect(a.text).toContain('from $5 to $6');
   });
 
+  it("names the Government's press releases in the page's language, dated by their address", () => {
+    const at = (title: string, file: string) => readArticle(page(`<p>${PARA.repeat(3)}</p>`, `<title>${title}</title>`), `https://www.info.gov.hk/gia/general/202611/13/${file}`);
+    expect(at('Ferry fares to rise', 'P1.htm')).toMatchObject({ outlet: 'HKSAR Government Press Releases', date: '2026-11-13' });
+    expect(at('渡輪加價', 'P2.htm')).toMatchObject({ outlet: '香港特區政府新聞公報', date: '2026-11-13' });
+  });
+
   it('says why a page is not the article', () => {
     const at = (body: string) => readArticle(page(body), 'https://example.com/').problem;
     expect(at('<p>Just a moment... checking your browser</p>')).toBe('wall');
@@ -57,6 +63,7 @@ describe('readArticle', () => {
 it('dateIn reads the first real date', () => {
   expect(dateIn('Updated 2026年1月5日')).toBe('2026-01-05');
   expect(dateIn('/news/20261203/a.html')).toBe('2026-12-03');
+  expect(dateIn('/general/202612/03/P1.htm')).toBe('2026-12-03');
   expect(dateIn('ref 20269999')).toBe('');
 });
 
