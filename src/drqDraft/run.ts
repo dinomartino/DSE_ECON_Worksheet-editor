@@ -1,14 +1,16 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest } from '@/ai/types';
-import { buildPlanRequest, buildWriteRequest } from './prompt';
-import type { DrqDeps, DrqDraftOutcome, DrqPlanOutcome, DrqRequest, DrqWriteRequest, Usage } from './types';
+import { applyDrqEdit, parseDrqEdit } from './edit';
+import { buildEditRequest, buildPlanRequest, buildWriteRequest } from './prompt';
+import type { DrqDeps, DrqDraftOutcome, DrqEditRequest, DrqPlanOutcome, DrqRequest, DrqWriteRequest, Usage } from './types';
 import { checkDrq, checkPlan, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
 
 /**
- * The DRQ writer's two calls (k-0855). Pure over injected deps; never rejects; honours the
+ * The DRQ writer's two calls (k-0855), and a change to what it wrote (k-1037). Pure over injected deps; never rejects; honours the
  * signal. As `lqDraft/run.ts`: an unreadable or cut-off reply is asked once more; a reply that
  * cannot be built comes back as `fails` for the teacher to read, never inserted. Nothing here
- * runs on its own: no UI calls it yet (2c), and no live run without the user's OK.
+ * runs on its own (the ✦ Write chat calls it, develop builds only), and no live run without
+ * the user's OK.
  */
 
 type Asked<T> = { ok: true; value: T; model: string; usage: Usage } | { ok: false; error: AiErrorInfo };
@@ -45,14 +47,14 @@ async function ask<T>(build: (signal: AbortSignal) => CompletionRequest, parse: 
   return { ok: false, error };
 }
 
-const hasNews = (request: DrqRequest): boolean => (request.articles ?? []).some((a) => a.text.trim() !== '');
+const hasNews = (request: Pick<DrqRequest, 'articles'>): boolean => (request.articles ?? []).some((a) => a.text.trim() !== '');
 
 /** Step 1: the plan card's content (sources, parts, key points, marks), checked. */
 export async function planDrq(request: DrqRequest, deps: DrqDeps, signal: AbortSignal): Promise<DrqPlanOutcome> {
   const asked = await ask((s) => buildPlanRequest(request, deps.glossary, deps.preset, s), parsePlanReply, deps, signal);
   if (!asked.ok) return asked;
   const checked = checkPlan(asked.value, { sides: request.sides, marks: request.marks, news: hasNews(request) });
-  if (checked.fails.length) return { ok: false, fails: checked.fails, model: asked.model };
+  if (checked.fails.length) return { ok: false, fails: checked.fails, failsZh: checked.failsZh, model: asked.model };
   return { ok: true, plan: checked.plan, notes: checked.notes, model: asked.model, usage: asked.usage };
 }
 
@@ -71,6 +73,33 @@ export async function writeDrq(request: DrqWriteRequest, deps: DrqDeps, checks: 
     examples: request.examples,
     news: hasNews(request),
   });
-  if (checked.fails.length) return { ok: false, fails: checked.fails, model: asked.model };
+  if (checked.fails.length) return { ok: false, fails: checked.fails, failsZh: checked.failsZh, model: asked.model };
+  return { ok: true, draft: checked.draft, notes: checked.notes, model: asked.model, usage: asked.usage };
+}
+
+/**
+ * A change to a written DRQ. Only the pieces the reply sends are new; a reply that cannot be put
+ * together with the rest is asked once more, like an unreadable one. The checks read the
+ * teacher's own words, never the DRQ sent along, so its figures don't vouch for themselves.
+ */
+export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pick<DrqCheckContext, 'corpus'>, signal: AbortSignal): Promise<DrqDraftOutcome> {
+  const read = (text: string) => {
+    const edit = parseDrqEdit(text);
+    return edit && applyDrqEdit(request.draft, edit);
+  };
+  const asked = await ask((s) => buildEditRequest(request, deps.glossary, deps.preset, s), read, deps, signal);
+  if (!asked.ok) return asked;
+  const checked = checkDrq(asked.value, {
+    sides: request.sides,
+    marks: request.marks,
+    glossary: deps.glossary,
+    corpus: checks.corpus,
+    text: `${request.text}\n${request.words}`,
+    brief: request.brief,
+    articles: request.articles,
+    examples: request.examples,
+    news: hasNews(request),
+  });
+  if (checked.fails.length) return { ok: false, fails: checked.fails, failsZh: checked.failsZh, model: asked.model };
   return { ok: true, draft: checked.draft, notes: checked.notes, model: asked.model, usage: asked.usage };
 }

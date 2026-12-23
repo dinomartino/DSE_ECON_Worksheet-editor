@@ -1,3 +1,5 @@
+import { DRQ_NOTE_MESSAGES as M } from './messages';
+import { say } from './say';
 import type { BiDraft } from './types';
 import type { Side } from '@/model/textSlots';
 
@@ -10,6 +12,9 @@ import type { Side } from '@/model/textSlots';
  * "short run", so nothing asks for that.
  */
 
+/** Said of a place: "(b) asks for a diagram; the key has none". */
+type Finding = { readonly en: (w: string) => string; readonly zh: (w: string) => string };
+
 interface Rule {
   /** What the question asks for. */
   asks: Record<Side, RegExp>;
@@ -17,7 +22,7 @@ interface Rule {
   needs: Record<Side, RegExp>;
   /** A question that names it only to rule it out. */
   not?: Record<Side, RegExp>;
-  detail: string;
+  detail: Finding;
   /** HKEAA's own keys sometimes do without: amber. */
   soft?: true;
 }
@@ -26,19 +31,19 @@ const RULES: Rule[] = [
   {
     asks: { en: /\blong[- ](?:run|term)\b/i, zh: /長期|長遠/ },
     needs: { en: /\blong[- ](?:run|term)\b|\bLRAS\b|potential output|full[- ]employment|productive capacity/i, zh: /長期|長遠|LRAS|潛在產出|充分就業|生產(?:能力|潛力)/ },
-    detail: 'asks about the long run; the key does not',
+    detail: M.answerLongRun,
   },
   {
     // "a supply-demand diagram", "the same diagram"; not "the diagram in Source B".
     asks: { en: /\b(?:a|an|one|your|the same)\s+(?:[\w-]+\s+){0,4}diagram\b|\b(?:draw|sketch)\b/i, zh: /(?:以|用|附|借助)[^，。；]{0,10}圖[^，。；]{0,3}(?:輔助|說明|解釋|顯示|表示)|繪[畫製出]|畫出|圖解/ },
     not: { en: /\bwithout\b[^,.;]{0,20}\bdiagram/i, zh: /(?:毋須|無須|無需|毋需|不用|不必)[^，。；]{0,8}圖/ },
     needs: { en: /\bdiagram|\bgraph|\bcurves?\b|\bshifts?\b/i, zh: /圖|曲線|向[左右上下]移/ },
-    detail: 'asks for a diagram; the key has none',
+    detail: M.answerDiagram,
   },
   {
     asks: { en: /\bcalculate\b|\bwork out\b/i, zh: /(?:^|[\s，。；、])試?(?:計算|求出)/ }, // 「以港元計算」 is "in terms of HK$"
     needs: { en: /\d/, zh: /\d/ },
-    detail: 'asks for a calculation; the key works out no figure',
+    detail: M.answerCalculation,
   },
   {
     // Efficiency judged through an externality; naming one ("State one external cost") needs no comparison.
@@ -50,7 +55,7 @@ const RULES: Rule[] = [
       en: /(?=[\s\S]*(?:\bsocial (?:cost|benefit)|\bM?S[CB]\b|\bsocial\b))(?=[\s\S]*(?:\bprivate|\bM?P[CB]\b))/i,
       zh: /(?=[\s\S]*(?:社會|M?S[CB]))(?=[\s\S]*(?:私人|M?P[CB]))/,
     },
-    detail: 'is about an externality; the key does not compare social with private cost or benefit',
+    detail: M.answerExternality,
     soft: true,
   },
 ];
@@ -77,9 +82,14 @@ export interface AnswerLeaf {
 }
 
 export interface AnswerProblem {
+  /** After its place: "asks for a diagram; the key has none". */
   detail: string;
+  /** The whole finding with its place, in both languages. */
+  at(where: string): BiDraft;
   severity: 'warn' | 'check';
 }
+
+const problem = (at: AnswerProblem['at'], severity: AnswerProblem['severity']): AnswerProblem => ({ detail: at('').en.trim(), at, severity });
 
 /** What the key leaves out of what the question asks. */
 export function answerProblems(leaf: AnswerLeaf, sides: readonly Side[]): AnswerProblem[] {
@@ -88,11 +98,12 @@ export function answerProblems(leaf: AnswerLeaf, sides: readonly Side[]): Answer
   if (!sides.some((s) => keyOf(s).trim())) return out; // no key at all is its own finding
   for (const rule of RULES) {
     const asked = (s: Side) => rule.asks[s].test(leaf.question[s]) && !rule.not?.[s].test(leaf.question[s]);
-    if (sides.some((s) => asked(s) && !rule.needs[s].test(keyOf(s)))) out.push({ detail: rule.detail, severity: rule.soft ? 'check' : 'warn' });
+    if (sides.some((s) => asked(s) && !rule.needs[s].test(keyOf(s)))) out.push(problem((w) => say(rule.detail, w), rule.soft ? 'check' : 'warn'));
   }
   const asked = askedCount(leaf.question);
   if (leaf.points !== undefined && asked > leaf.points) {
-    out.push({ detail: `asks for ${asked}; the key has ${leaf.points} point${leaf.points === 1 ? '' : 's'}`, severity: 'warn' });
+    const { points } = leaf;
+    out.push(problem((w) => say(M.answerCount, w, asked, points), 'warn'));
   }
   return out;
 }

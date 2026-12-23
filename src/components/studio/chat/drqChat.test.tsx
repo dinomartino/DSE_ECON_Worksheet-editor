@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
-import { DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild } from '@/drqDraft';
+import { checkPlan, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild } from '@/drqDraft';
 import { UiLanguageOverride } from '@/i18n/language';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { StructuredQuestion } from '@/model/types';
@@ -38,6 +38,9 @@ const pack = buildLqPack();
 const manifest = parseManifest(JSON.parse(pack['manifest.json'])) as Manifest;
 const PLAN = () => JSON.stringify(ferryPlan());
 const DRAFT = () => JSON.stringify(ferryDraft());
+/** A change's reply: the pieces that change, the rest left out. */
+const edit = (over: Record<string, unknown[]>) => JSON.stringify({ intro: [], facts: [], dropFacts: [], sources: [], dropSources: [], sourceOrder: [], parts: [], essay: [], dropParts: [], partOrder: [], ...over });
+const plainer = (en = 'Explain why a villager still takes the ferry.') => ({ at: 'c', part: { ...ferryDraft().parts[2], text: { ...ferryDraft().parts[2].text, en } } });
 
 function setup(replies: Array<string | ((req: CompletionRequest) => string)>, documentType: DocumentType = 'lqMock') {
   const client = scriptedClient(replies);
@@ -73,8 +76,12 @@ const card = (ui: UiLanguage = 'en') =>
       <DrqCard drq={drq()} number="1" worksheet={useWorksheetStore.getState().worksheet} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} />
     </UiLanguageOverride.Provider>,
   );
-const turns = () =>
-  renderToStaticMarkup(<ChatTurns chat={chat()} language="bilingual" onJump={() => {}} onRetry={() => {}} onDismiss={() => {}} onChangePick={() => {}} onAnswer={() => {}} drqCard={(id) => <span data-card-for={id} />} />);
+const turns = (ui: UiLanguage = 'en') =>
+  renderToStaticMarkup(
+    <UiLanguageOverride.Provider value={ui}>
+      <ChatTurns chat={chat()} language="bilingual" onJump={() => {}} onRetry={() => {}} onDismiss={() => {}} onChangePick={() => {}} onAnswer={() => {}} drqCard={(id) => <span data-card-for={id} />} />
+    </UiLanguageOverride.Provider>,
+  );
 
 const ASK = 'A DRQ on a ferry fare rise: $20 in 2023, $25 in 2024.';
 const planned = async (more: Array<string | ((req: CompletionRequest) => string)> = []) => {
@@ -209,30 +216,69 @@ describe('the DRQ', () => {
     expect(first).toContain('ferry service');
   });
 
-  it('a change sends the DRQ with the words, and the reply names each place that differs', async () => {
-    const changed = ferryDraft();
-    changed.parts[2].text.en = 'Explain why a villager still takes the ferry.';
-    const { client } = await planned([DRAFT(), JSON.stringify(changed)]);
+  it('a change writes only what it touches; the reply names it, and what else moved', async () => {
+    const { client } = await planned([DRAFT(), edit({ parts: [plainer()] }), edit({ parts: [plainer('Explain it.')], sources: [{ ...ferryDraft().sources[1], caption: { en: 'Passengers', zh: '乘客' } }] })]);
     await store().writeDrq(drq().id);
     await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(client.requests[2].system).toContain(DRQ_EDIT_TASK_MARKER);
     const sent = text(client.requests[2]);
     expect(sent).toContain('Make (c) plainer');
     expect(sent).toContain('Pebble Harbour');
     expect(lastAi().notes).toContainEqual({ kind: 'changed', draftNo: 1, version: 2, places: [{ kind: 'part', label: '(c)' }] });
     expect(turns()).toContain(M.changedAt.en('(c)'));
+    const [first, second] = drq().versions.map((v) => v.draft);
+    expect(second).toEqual({ ...first, parts: first.parts.map((p, i) => (i === 2 ? second.parts[2] : p)) });
+
+    await store().changeDrq(drq().id, 'Shorten (c)');
+    expect(lastAi().notes).toContainEqual({ kind: 'changed', draftNo: 1, version: 3, places: [{ kind: 'part', label: '(c)' }], also: [{ kind: 'source', letter: 'B' }] });
+    expect(turns()).toContain(M.changedAlso.en('(c)', 'Source B'));
+    // The first change's words go along as the teacher's own.
+    expect(JSON.parse(client.requests[3].turns[0].content).writtenFor).toContain('Make (c) plainer');
+  });
+
+  it('a change that comes to nothing makes no version, and says so', async () => {
+    await planned([DRAFT(), edit({})]);
+    await store().writeDrq(drq().id);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(drq().versions).toHaveLength(1);
+    expect(turns()).toContain(M.changedNone.en);
+  });
+
+  it('once the words set marks, the total first asked for is not held against the DRQ', async () => {
+    const { client } = setup([PLAN(), DRAFT(), edit({ parts: [{ ...plainer(), part: { ...plainer().part, marks: 5 } }] })]);
+    await store().planDrq({ text: ASK, marks: 28 });
+    await store().writeDrq(drq().id);
+    await store().changeDrq(drq().id, 'Make (c) 5 marks');
+    expect(JSON.parse(client.requests[2].turns[0].content).totalMarks).toBeUndefined();
+    expect(drq().versions[1].notes.map((n) => n.code)).not.toContain('total');
   });
 
   it('the figures of the DRQ sent for a change do not pass as the teacher’s own', async () => {
     const draft = ferryDraft();
     draft.facts[1] = { ...draft.facts[1], origin: 'brief' };
     draft.sources[1] = { ...draft.sources[1], illustrative: false };
-    await planned([JSON.stringify(draft), JSON.stringify(draft)]);
+    await planned([JSON.stringify(draft), edit({ parts: [plainer()] })]);
     await store().writeDrq(drq().id);
     const wrong = () => drq().versions[drq().at].notes.filter((n) => n.code === 'origin').map((n) => n.detail);
     const first = wrong();
     expect(first.length).toBeGreaterThan(0);
     await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(drq().versions).toHaveLength(2);
     expect(wrong()).toEqual(first);
+  });
+
+  it('a warning’s detail, and why a reply could not be used, follow the interface language', async () => {
+    await planned([DRAFT(), JSON.stringify({ ...ferryDraft(), sources: [], parts: [] })]);
+    const note = checkPlan(drq().plan, { sides: ['en', 'zh'], news: false }).notes.find((n) => n.code === 'illustrative')!;
+    const html = (t: string) => t.replaceAll("'", '&#x27;');
+    expect(card()).toContain(html(note.detail));
+    expect(card('zh-HK')).toContain(note.zh);
+    expect(card('zh-HK')).not.toContain(html(note.detail));
+    await store().writeDrq(drq().id);
+    await store().tryAgainDrq(drq().id);
+    expect(turns()).toContain('It has no sources');
+    expect(turns('zh-HK')).toContain('沒有任何資料；論述題之前沒有分題。');
+    expect(turns('zh-HK')).not.toContain('It has no sources');
   });
 
   it('a failed change leaves the DRQ as it was', async () => {
@@ -262,7 +308,7 @@ describe('from a plan card', () => {
   });
 
   it('a change and an answer reach a DRQ on the page', async () => {
-    const { client } = await planned([DRAFT(), DRAFT()]);
+    const { client } = await planned([DRAFT(), edit({ parts: [plainer()] })]);
     await store().writeDrq(drq().id);
     const target = { kind: 'longDraft' as const, draftId: drq().id, number: '1' };
     expect(answerAbout([target], chat())!.about[0].stem).toContain('Adult ferry fare');

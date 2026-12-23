@@ -404,6 +404,27 @@ describe('a data-response question is a plan of its own kind (k-1029)', () => {
       expect(plan(text), text).toMatchObject({ sure: true, plan: { kind: 'new', qtype: 'lq', drq: true } });
   });
 
+  it('described without its name it is never a sure LQ: the AI reads it (k-1037); what is no DRQ stays sure', () => {
+    for (const text of [
+      'write a question with four sources on tourism, then an essay on two policies',
+      'Create a new long question using Source A to D on housing',
+      'write one question based on a news article about ferry fares',
+      'write a question on housing where students weigh two policies',
+      '用四項資料出一條題，關於旅遊業',
+      '出一條新題，根據以下資料，最後比較兩項策略',
+    ]) {
+      expect(plan(text), text).toMatchObject({ sure: false, plan: { kind: 'new' } });
+      expect(plan(text).confirm, text).toBeUndefined();
+    }
+    for (const text of ['write a new LQ on the sources of monopoly power', 'write a new LQ on two policies', 'write 3 MCs with two sources of data', '出一條新嘅長題目，關於關稅']) expect(plan(text).sure, text).toBe(true);
+    // On Paper 1, and in a build without DRQs, as before.
+    const said = 'write a question with four sources on tourism';
+    const { items } = numContext(contextOf('x', LQ_PAPER));
+    expect(readRules(said, { items }).sure).toBe(true);
+    expect(readRules(said, { items, drq: true, paper1: true }).sure).toBe(true);
+    expect(readRules(said, { items, drq: true }).sure).toBe(false);
+  });
+
   it('its total is taken from the words, a part’s marks are not; an LQ stays an LQ', () => {
     expect(plan('write a 28-mark DRQ on trade').plan).toMatchObject({ drq: true, marks: 28 });
     expect(plan('write a DRQ on trade with a 6-mark part').plan).not.toHaveProperty('marks');

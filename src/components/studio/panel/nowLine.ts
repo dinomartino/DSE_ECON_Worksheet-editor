@@ -18,7 +18,7 @@ export interface NowInput {
   /** One question in the chat: where it is ("Question 3"), Draft or Modify, a reply writing, a proposal waiting. */
   question?: { where: string; mode: 'draft' | 'modify' | 'answer'; working: boolean; waiting: boolean };
   /** The paper chat is writing new questions (`long`: an LQ). */
-  writing?: { long: boolean; drq?: 'plan' | 'write' };
+  writing?: { long: boolean; drq?: 'plan' | 'write' | 'change' };
   /** A DRQ plan waiting for Write (k-1029). */
   drqPlan?: boolean;
   /** Drafts on the page not yet accepted or rejected. */
@@ -55,7 +55,7 @@ export function nowOf(input: NowInput, m: Messages<typeof WRITE_PANEL_MESSAGES>)
     if (question.waiting) return { tone: 'wait', text: m.nowProposal(question.where) };
     return { tone: 'idle', text: doing };
   }
-  if (writing) return { tone: 'run', text: writing.drq === 'plan' ? m.nowPlanningDrq : writing.drq ? m.nowWritingDrq : writing.long ? m.nowWritingLong : m.nowWriting, stop: 'paper' };
+  if (writing) return { tone: 'run', text: writing.drq === 'plan' ? m.nowPlanningDrq : writing.drq === 'change' ? m.nowChangingDrq : writing.drq ? m.nowWritingDrq : writing.long ? m.nowWritingLong : m.nowWriting, stop: 'paper' };
   if (input.drqPlan) return { tone: 'wait', text: m.nowDrqPlan };
   // One question in view (k-0964 A): say that a message changes it unless it says "new".
   if (input.drafts > 0) return { tone: 'wait', text: input.on && input.drafts === 1 ? m.nowOn(input.on) : m.nowDrafts(input.drafts) };

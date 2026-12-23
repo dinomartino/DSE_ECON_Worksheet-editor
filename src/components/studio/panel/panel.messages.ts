@@ -86,6 +86,7 @@ export const WRITE_PANEL_MESSAGES = defineMessages({
   nowWriting: { en: 'writing new questions', zh: '正在擬寫新題目' },
   nowWritingLong: { en: 'writing a long question', zh: '正在擬寫長題目' },
   nowPlanningDrq: { en: 'planning a DRQ', zh: '正在計劃資料回應題' },
+  nowChangingDrq: { en: 'changing the DRQ', zh: '正在修改資料回應題' },
   nowWritingDrq: { en: 'writing a DRQ', zh: '正在擬寫資料回應題' },
   nowDrqPlan: { en: 'A DRQ plan is waiting for you: check it, then press Write the DRQ', zh: '資料回應題的計劃等你決定：檢查後按「擬寫題目」' },
   nowDrafts: { en: (n: number) => `${n} draft${n === 1 ? '' : 's'} on the page, waiting for you`, zh: (n: number) => `頁面上有 ${n} 份草稿等你處理` },

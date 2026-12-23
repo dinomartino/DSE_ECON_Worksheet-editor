@@ -12,7 +12,7 @@ import { numberOfDraft, paperList } from './paperList';
 import { contextOf, PAPER, WITH_DRAFTS } from './phrasings';
 import { numContext, reader, targetsIn } from './read';
 import { buildPlanRead, candidatesOf, numbersLine, routePlanRead } from './readJev';
-import { buildIntentRequest, INTENT_TASK_MARKER, parseIntent } from './readMain';
+import { buildIntentRequest, INTENT_SCHEMA, INTENT_TASK_MARKER, intentSystemPrompt, parseIntent } from './readMain';
 import { readRules, type NumContext } from './rules';
 import type { ReadContext } from './types';
 
@@ -222,6 +222,57 @@ describe('reader.read: rules, then Jev, then the main read (k-0876)', () => {
     const text = 'two 8-mark ones on tariffs';
     const out = await reader.read(contextOf(text, PAPER, { lqHint: true }), { client: client({ complete: mainNew }), preset, jev: false }, signal());
     expect(out).toMatchObject({ route: 'plan', plan: { kind: 'new', qtype: 'lq', count: 2, marks: 8 } });
+  });
+
+  describe('a DRQ in other words (k-1037)', () => {
+    const text = 'write a question with four sources on tourism, then an essay on two policies, with a 6-mark part';
+    const mainSays = (qkind: string) => async () => reply(JSON.stringify({ kind: 'new', targets: [], like: 0, count: 0, qkind, how: 'change', parts: [], others: [] }));
+    const read = (said: string, over: Parameters<typeof contextOf>[2], opts: Parameters<typeof client>[0]) => reader.read(contextOf(said, PAPER, over), { client: client(opts), preset, jev: Boolean(opts.decide) }, signal());
+
+    it('the main read names it; a part’s marks are not its total', async () => {
+      const out = await read(text, {}, { complete: mainSays('drq') });
+      expect(out).toMatchObject({ route: 'plan', by: 'main', plan: { kind: 'new', qtype: 'lq', drq: true, count: 1 } });
+      expect(out).not.toHaveProperty('plan.marks');
+      expect(await read(text, {}, { complete: mainSays('lq') })).not.toHaveProperty('plan.drq');
+    });
+
+    it('so does Jev, when sure enough', async () => {
+      const says = (drq: number) => async () => {
+        const res = jevFor(text, num(contextOf(text, PAPER)), 'new', { new: 0.95 });
+        return { ...res, answers: { ...res.answers, drq: { type: 'noul' as const, noul: drq } } };
+      };
+      expect(await read(text, {}, { decide: says(0.9) })).toMatchObject({ by: 'jev', plan: { qtype: 'lq', drq: true } });
+      expect(await read(text, {}, { decide: says(0.1) })).not.toHaveProperty('plan.drq');
+    });
+
+    it('words that say MC win over the read', async () => {
+      const out = await read('something on tourism with four sources, MC', { focus: [2] }, { complete: mainSays('drq') });
+      expect(out).toMatchObject({ plan: { kind: 'new', qtype: 'mc' } });
+      expect(out).not.toHaveProperty('plan.drq');
+    });
+
+    it('on Paper 1 and in a build without DRQs neither is told of one, and a reply naming one is no DRQ', () => {
+      const ctx = num(contextOf(text, PAPER));
+      const { drq: _drq, ...release } = ctx;
+      void _drq;
+      expect(ctx.drq).toBe(true);
+      expect(JSON.stringify(buildIntentRequest(text, ctx, preset, signal()))).toContain('"drq"');
+      expect(buildPlanRead(text, ctx, signal()).questions).toHaveProperty('drq');
+      for (const off of [release, { ...ctx, paper1: true }]) {
+        const main = buildIntentRequest(text, off, preset, signal());
+        expect(main.schema).toBe(INTENT_SCHEMA);
+        expect(main.system).toBe(intentSystemPrompt());
+        expect(main.system).not.toMatch(/data-response/);
+        expect(buildPlanRead(text, off, signal()).questions).not.toHaveProperty('drq');
+        const reading = parseIntent('{"kind":"new","targets":[],"like":0,"count":0,"qkind":"drq","how":"change","parts":[],"others":[]}', off);
+        expect(reading?.plan).toMatchObject({ kind: 'new' });
+        expect(reading?.plan).not.toHaveProperty('drq');
+        const jev = jevFor(text, off, 'new', { new: 0.95 });
+        const routed = routePlanRead({ ...jev, answers: { ...jev.answers, drq: { type: 'noul', noul: 0.99 } } }, text, off, readRules(text, off));
+        expect(routed?.plan).toMatchObject({ kind: 'new' });
+        expect(routed?.plan).not.toHaveProperty('drq');
+      }
+    });
   });
 
   it('the main read failing rejects (the chat shows Try again); Jev failing never does', async () => {

@@ -43,6 +43,7 @@ export const placeWords = (places: readonly DrqPlace[], m: DrqWords): string =>
 /** Every note, the broken rules (red) before what to look at (amber): never folded away, never fewer than there are. */
 export function DrqNotes({ notes, head }: { notes: readonly DrqNote[]; head: string }) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
+  const zh = useUiLanguage() !== 'en';
   if (!notes.length) return null;
   const warned = notes.some((n) => n.severity === 'warn');
   const sorted = [...notes.filter((n) => n.severity === 'warn'), ...notes.filter((n) => n.severity !== 'warn')];
@@ -56,7 +57,9 @@ export function DrqNotes({ notes, head }: { notes: readonly DrqNote[]; head: str
               {note.severity === 'warn' ? '✕' : '!'}
             </span>
             <span className="min-w-0 break-words">
-              <span className="font-medium">{m[`note_${note.code}`]}</span>: {note.detail}
+              <span className="font-medium">{m[`note_${note.code}`]}</span>
+              {zh ? '：' : ': '}
+              {(zh && note.zh) || note.detail}
             </span>
           </li>
         ))}

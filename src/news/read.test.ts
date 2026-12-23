@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '@/ai/providers';
+import { PRESETS, THINKING_ROOM } from '@/ai/providers';
 import type { AiClient, CompletionRequest, CompletionResult } from '@/ai/types';
 import { buildNewsRequest, NEWS_SCHEMA, newsReadJob, parseReading, readNews } from './read';
 import { SOURCE_CHARS, type NewsSource } from './types';
@@ -34,6 +34,12 @@ const client = (replies: Array<Partial<CompletionResult> | Error>, seen: Complet
 const signal = new AbortController().signal;
 
 describe('the request', () => {
+  it('leaves a Claude key room to think; Gemini keeps its limit (k-0992)', () => {
+    const limit = (p: (typeof PRESETS)['gemini' | 'anthropic']) => buildNewsRequest([source()], ['en'], p, new AbortController().signal).maxOutputTokens;
+    expect(limit(PRESETS.gemini)).toBe(3500 + 4096);
+    expect(limit(PRESETS.anthropic)).toBe(3500 + THINKING_ROOM);
+  });
+
   it('sends the sources as data, cut to length, without the link', () => {
     const req = buildNewsRequest([source({ text: 'x'.repeat(SOURCE_CHARS + 50) })], ['en'], preset, signal);
     const payload = JSON.parse(req.turns[0].content);

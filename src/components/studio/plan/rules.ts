@@ -129,8 +129,25 @@ const DRQ_NEW = new RegExp(
   ].join('|'),
   'i',
 );
+/**
+ * Words that may ask for a DRQ without its name (k-1037): several sources, "Source A", a news
+ * article. Not sure enough to plan one, so a new question said this way is read
+ * by the AI instead of being taken for an LQ. "The sources of monopoly power" is a topic.
+ */
+const MAYBE_DRQ =
+  /\bsources\b(?!\s+of\b)|\bsource[- ]based\b|\bsources?\s+[A-F]\b|\b(?:news|newspaper)\s+(?:article|report|extract|story|cutting)s?\b|[一二兩三四五六幾多\d]\s*(?:項|則|份|段|個|種)\s*(?:不同(?:的|嘅)?)?\s*資料|資料\s*[A-F](?![A-Za-z])|(?:根據|參考|參閱|按|用)(?:以下|下列|這些|呢啲|一些|啲)?資料|(?:新聞|報章|剪報|報道)/i;
+export const saysMc = (text: string): boolean => MC_WORDS.test(text);
+/** Two strategies to weigh: a DRQ's essay, unless the words call it an LQ. */
+const TWO_STRATEGIES =
+  /\b(?:two|2|competing|different)\s+(?:\w+\s+)?(?:strategies|policies|measures|proposals)\b|[兩二2]\s*(?:項|個|種)\s*(?:策略|政策|措施|方案|建議)/i;
+/** DRQs can be planned here: this build has them, and the paper is no Paper 1. What the AI readers are told of one hangs on it. */
+export const canPlanDrq = (ctx: Pick<NumContext, 'drq' | 'paper1'>): boolean => ctx.drq === true && !ctx.paper1;
 /** A DRQ's total said outright; a smaller number is one part's ("with a 6-mark part"). */
 const DRQ_MARKS_FROM = 15;
+export const drqMarksOf = (text: string): number | undefined => {
+  const marks = marksOf(text);
+  return marks !== undefined && marks >= DRQ_MARKS_FROM ? marks : undefined;
+};
 /** "On a topic": a new request that names what to write about. */
 const TOPIC = /\b(on|about|for|testing|covering)\b\s+\S|關於|有關|講|考/i;
 /** "New numbers", "new options": a change to a question, not new questions. */
@@ -398,8 +415,7 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
   const anotherPart = edits && ANOTHER_PART.test(text);
   const qkind: ItemKind | undefined = drq ? 'lq' : ctx.paper1 ? 'mc' : MC_WORDS.test(text) ? 'mc' : LQ_WORDS.test(text) || ctx.lqHint ? 'lq' : undefined;
   const count = countOf(text);
-  const marksSaid = marksOf(text);
-  const marks = drq && marksSaid !== undefined && marksSaid < DRQ_MARKS_FROM ? undefined : marksSaid;
+  const marks = drq ? drqMarksOf(text) : marksOf(text);
   const plan = (kind: NumPlanKind, targets: number[], extra: Partial<NumPlan> = {}): NumPlan => ({
     kind,
     targets: kind === 'new' ? [] : targets,
@@ -557,8 +573,10 @@ export function readRules(textIn: string, ctx: NumContext): Reading {
     if (placeInView && LIKE.test(text)) return reading(plan('new', []), maybe.map((n) => plan('new', [], { like: n })), false);
     // A DRQ with a question of the paper named, not as its model (k-1029): the card first, since only the words go to the writer.
     if (drq && named === 'words' && targets.length) return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], false, true);
+    // It may be a DRQ in other words (k-1037): the AI reads it, never a sure LQ.
+    const maybeDrq = !drq && canPlanDrq(ctx) && !MC_WORDS.test(text) && (MAYBE_DRQ.test(text) || (TWO_STRATEGIES.test(text) && !LQ_WORDS.test(text)));
     const asksNew = count !== undefined || (qkind !== undefined && !ctx.paper1 && !ctx.lqHint) || /\bnew\b|新題|新嘅題|新的題/i.test(text) || TOPIC.test(text);
-    return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], asksNew && !missing);
+    return reading(plan('new', []), targets.length === 1 ? [plan('new', [], { like: targets[0] }), plan('change', targets)] : [], asksNew && !missing && !maybeDrq);
   }
   if (edits) {
     // "The explanation of option D" (k-0964 D): its words or the explanation? The option's

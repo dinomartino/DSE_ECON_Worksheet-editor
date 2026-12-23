@@ -457,7 +457,7 @@ function jumpTo(draftId: string) {
 }
 
 /** The step a DRQ's reply is on, for the Now line (k-1029). */
-function drqStep(chat: Chat, turnId: string): { drq?: 'plan' | 'write' } {
+function drqStep(chat: Chat, turnId: string): { drq?: 'plan' | 'write' | 'change' } {
   const turn = chat.turns.find((t): t is AiTurn => t.id === turnId && t.role === 'ai');
   const drq = turn?.steps.find((s) => s.kind === 'write' && s.drq);
   if (drq?.kind === 'write' && drq.drq) return { drq: drq.drq };

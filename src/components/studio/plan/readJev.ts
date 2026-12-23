@@ -1,7 +1,7 @@
 import type { DecideAnswer, DecideQuestion, DecideRequest, DecideResult } from '@/ai/types';
 import { TURN_PARTS, type TurnPart } from '@/questionStudio/understand';
 import { ANOTHER_MIN, DRAFT_MAYBE, DRAFT_YES, FLAG_MIN, HOW_MIN, INTENT_MIN, PART_MIN } from '@/questionStudio/jevRead';
-import { MAX_CHOICES, pageNumbers, type Item, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
+import { canPlanDrq, MAX_CHOICES, pageNumbers, type Item, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
 
 /**
  * The read on Jev (k-0876 step 3; k-0567's pre-router widened): when the rules aren't sure, on
@@ -19,7 +19,7 @@ import { MAX_CHOICES, pageNumbers, type Item, type NumContext, type NumPlan, typ
  * (`readMain.ts`). Jev never makes a plan sure: its plan waits on a plan card with Go.
  */
 
-export const PLAN_READ_VERSION = 'k0876.r1';
+export const PLAN_READ_VERSION = 'k1037.r1';
 
 /** The most questions Jev is asked about by number. */
 export const MAX_CANDIDATES = 10;
@@ -72,6 +72,14 @@ const EASIER: DecideQuestion = {
   type: 'noul',
   instructions: 'If `request` asks to change a question, is the change ONLY to make it easier ("easier", "too hard", "太難", "易啲", "淺啲"), with no other change named?',
   criteria: { true: 'Only easier.', false: 'Harder, or a specific change, or not a change at all.' },
+};
+
+/** Asked only where a DRQ can be planned (k-1037). */
+const DRQ: DecideQuestion = {
+  type: 'noul',
+  instructions:
+    'If `request` asks for a NEW question, does it describe a data-response question, named or not: one whole question built on several sources (tables, charts, news extracts, people\'s views), often with an essay that weighs two strategies ("four sources on tourism, then an essay on two policies", "turn this news report into an exam question with sources", "用幾項資料出一條題")?',
+  criteria: { true: 'A new question built on several sources, or on a news article or a set of data.', false: 'An MC, a long question with no source or a single table or diagram, or not a new question.' },
 };
 
 const PART_WHAT: Record<TurnPart, string> = {
@@ -129,6 +137,7 @@ const brief = (i: Item) => ({ no: i.no, kind: i.kind, ...(i.draft ? { draft: tru
 export function buildPlanRead(text: string, ctx: NumContext, signal: AbortSignal): DecideRequest {
   const candidates = candidatesOf(text, ctx);
   const questions: Record<string, DecideQuestion> = { intent: INTENT, all: ALL, missing: MISSING, harder: HARDER, easier: EASIER };
+  if (canPlanDrq(ctx)) questions.drq = DRQ;
   for (const n of candidates) questions[`q${n}`] = numberQuestion(n);
   for (const p of TURN_PARTS) questions[`part_${p}`] = partQuestion(p);
   const items = ctx.items.filter((i) => candidates.includes(i.no));
@@ -179,6 +188,7 @@ export function routePlanRead(result: Pick<DecideResult, 'answers' | 'fallback'>
   const guess = rules.plan;
   const how = howOf(a) ?? guess?.how ?? 'change';
   const parts = partsOf(a, guess?.parts ?? []) ?? guess?.parts ?? [];
+  const drq = canPlanDrq(ctx) && (noul(a, 'drq') ?? 0) >= FLAG_MIN;
   const plan = (k: NumPlanKind, targets: number[], extra: Partial<NumPlan> = {}): NumPlan => ({
     kind: k,
     targets: k === 'new' ? [] : targets,
@@ -187,6 +197,7 @@ export function routePlanRead(result: Pick<DecideResult, 'answers' | 'fallback'>
     ...(k === 'new' && guess?.kind === 'new' && guess.count !== undefined ? { count: guess.count } : {}),
     ...(k === 'new' && guess?.kind === 'new' && guess.qkind ? { qkind: guess.qkind } : {}),
     ...(k === 'new' && guess?.kind === 'new' && guess.marks ? { marks: guess.marks } : {}),
+    ...(k === 'new' && drq ? { qkind: 'lq' as const, drq: true as const } : {}),
     ...extra,
   });
   const forKind = (k: JevIntent, targets: number[]): NumPlan[] => {

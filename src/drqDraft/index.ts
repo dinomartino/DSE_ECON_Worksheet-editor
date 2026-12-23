@@ -1,7 +1,8 @@
 export * from './types';
-export { planDrq, writeDrq } from './run';
+export { editDrq, planDrq, writeDrq } from './run';
+export { applyDrqEdit, parseDrqEdit, type DrqEdit } from './edit';
 export { drqBuild, drqQuestion, essayScheme, sourceBlockOf, draftKeyPoints, type DrqBuildOptions } from './build';
 export { checkDrq, checkPlan, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
 export { drqText } from './exampleText';
-export { DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, buildPlanRequest, buildWriteRequest } from './prompt';
-export { drqDraftJob } from './estimate';
+export { DRQ_EDIT_TASK_MARKER, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, buildEditRequest, buildPlanRequest, buildWriteRequest } from './prompt';
+export { drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
