@@ -12,7 +12,7 @@ import sharp from 'sharp';
  * repaints such hairlines in the clone at one device pixel without moving anything.
  *
  * On `test-fixtures/manual/thumb-answer-lines.json` (a no-part LQ with 11 lines; parts
- * (a)/(b) with (i)/(ii); a table; a diagram; a question cut across pages 2–3) plus a
+ * (a)/(b) with (i)/(ii); a table; a diagram; a question cut across pages 3–4) plus a
  * watermark, for Chromium and WebKit, English interface + English paper and 中文
  * interface + 中文 paper, this checks per page:
  *
@@ -144,7 +144,7 @@ for (const [engineName, engine, launch] of ENGINES) {
           .filter((w) => w.querySelector('.paper'))
           .map((w) => w.getAttribute('data-page-index')),
       );
-      check(`[${tag}] the paper runs to 3 pages (Q3 cut across pages 2–3)`, indices.length === 3, `${indices.length} pages`);
+      check(`[${tag}] the paper runs to 4 pages (Q3 cut across pages 3–4)`, indices.length === 4, `${indices.length} pages`);
 
       for (const index of indices) {
         // Measure, screenshot, measure again: a late font can still rewrap a table and the

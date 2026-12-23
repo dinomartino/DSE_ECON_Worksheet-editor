@@ -195,9 +195,9 @@ max). Line spacing is left at Single.
 
 ## `thumb-answer-lines.json` — page thumbnails show every answer line (k-0976)
 
-Three structured questions over three pages: Q1 with no parts and 11 dotted lines; Q2 with a
+Three structured questions over four pages: Q1 with no parts and 11 dotted lines; Q2 with a
 table, part (a) and part (b) split into (i)/(ii), each with its own lines; Q3 with a diagram and
-two parts whose 14 + 12 lines run Q3 across pages 2–3.
+two parts whose 14 + 12 lines run Q3 across pages 3–4.
 
 1. Open it: in the 頁面 / Pages rail, every dotted line on a page is in its card, evenly spaced and
    dotted, none missing (before k-0976 most vanished, worst in the Mac app).
