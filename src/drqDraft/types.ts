@@ -8,12 +8,15 @@
  *    AI picks the key points (u-lm1c); the teacher may edit the plan before step 2.
  * 2. **write**: the plan → every source's content and every part's words, EN and 中, with
  *    HKEAA-notation schemes for the point-marked parts and, for the essay (D5), its question,
- *    the two-strategy table and unmarked indicative points only: no marks, no levels, no EC
- *    wording from the model (the essay's content max and HKEAA's standard EC rows are set here).
+ *    the two-strategy table and an unmarked comparison grid only (each criterion: strategy 1,
+ *    strategy 2, which does better; k-0830): no marks, no levels, no EC wording from the model
+ *    (the essay's content max and HKEAA's standard EC rows are set here).
  * 3. **check** (on the computer, free): every "Refer to Source X" letter exists and every source
  *    is used; total 26–30, essay 13–14; each Source figure traces to a fact or is marked
  *    illustrative (D7: none with news input); EN and 中 numbers agree; no sentence copied
- *    from an article or a bank DRQ; EDB terms (the glossary).
+ *    from an article or a bank DRQ; EDB terms (the glossary). Since k-0830: the essay is a real
+ *    choice, every part needs its sources, the key answers what is asked (`answers.ts`), the data
+ *    adds up (`data.ts`) and is credited.
  *
  * The draft is built with today's DRQ builders (`model/drq.ts`): an ordinary structured
  * question whose stem holds `source` blocks, so nothing new is stored. Types only here; the
@@ -89,7 +92,7 @@ export interface SourceDraft {
   issue: BiDraft;
   /** `picture`: what the teacher should put there, in English. Never printed. */
   picture: string;
-  /** "Adapted from …", printed under the frame; empty when none. */
+  /** "Adapted from …" or "Source: department, year", printed under the frame; empty when none. */
   credit: BiDraft;
   /** The facts this source's figures come from. */
   facts: string[];
@@ -97,10 +100,20 @@ export interface SourceDraft {
   illustrative: boolean;
 }
 
+/** The figure or sentence of one Source a part can't be answered without. Never printed. */
+export interface NeedDraft {
+  /** The source's letter. */
+  source: string;
+  /** Its words or figures, copied from the source. */
+  words: BiDraft;
+}
+
 /** A point-marked part: `lqDraft`'s part with the sources it refers to and its key point. */
 export interface DrqPartDraft {
   /** Letters of the sources its "Refer to …" names; the paper writes that sentence, not the model. */
   sources: string[];
+  /** What the answer must use from them, one or more. */
+  needs: NeedDraft[];
   /** The EDB key point code it tests. */
   keyPoint: string;
   text: BiDraft;
@@ -109,28 +122,46 @@ export interface DrqPartDraft {
   subParts: SubPartDraft[];
 }
 
-/** One heading of the essay's indicative content, its points unmarked (D5). */
-export interface EssayPointsDraft {
-  heading: BiDraft;
+/** What one strategy does under one criterion, its points unmarked (D5). */
+export interface CriterionSideDraft {
   points: BiDraft[];
+  /** Letters of the sources these points use. */
+  sources: string[];
+}
+
+/** One row of the essay key's comparison grid. */
+export interface CriterionDraft {
+  /** "price level": one of the criteria the question names. */
+  name: BiDraft;
+  /** The first strategy, then the second. */
+  options: CriterionSideDraft[];
+  /** 1 or 2 = that strategy does better here; 0 = it depends. */
+  better: 0 | 1 | 2;
+  /** Why, or on what it depends. */
+  why: BiDraft;
 }
 
 /**
- * The essay part (D5): the model writes the question, the two-strategy table and unmarked
- * indicative points; never marks, levels or EC wording.
+ * The essay part (D5): a real choice between two strategies for a stated aim, judged by stated
+ * criteria. The model writes the question, the two-strategy table and the unmarked comparison
+ * grid; never marks, levels or EC wording.
  */
 export interface EssayDraft {
   sources: string[];
   keyPoint: string;
   /** 13 or 14 (HKEAA's); the content max is this less EC's 2. */
   marks: number;
+  /** What the strategies are for, in the words the lead prints. */
+  aim: BiDraft;
   /** "Suppose the Government is considering two strategies to …" */
   lead: BiDraft;
   /** The table's rows: label ("Strategy 1") | what it does. Two, as 2022–2025 set. */
   options: ViewDraft[];
-  /** What follows "…your own knowledge in Economics, discuss". */
+  /** What follows "…your own knowledge in Economics, discuss"; it names every criterion. */
   discuss: BiDraft;
-  points: EssayPointsDraft[];
+  criteria: CriterionDraft[];
+  /** The case for the first strategy, then for the second: the key accepts either, well argued. */
+  either: BiDraft[];
 }
 
 export interface DrqDraft {
@@ -163,6 +194,14 @@ export interface PlanPart {
   marks: number;
   /** One line, English: what the part asks. */
   asks: string;
+  /** One line, English: the figure or sentence of its sources the answer must use. */
+  needs: string;
+}
+
+/** The essay in the plan: what the choice is for, and what it is judged by. */
+export interface PlanEssay extends PlanPart {
+  aim: BiDraft;
+  criteria: BiDraft[];
 }
 
 export interface DrqPlan {
@@ -170,7 +209,7 @@ export interface DrqPlan {
   theme: BiDraft;
   sources: PlanSource[];
   parts: PlanPart[];
-  essay: PlanPart;
+  essay: PlanEssay;
   after: PlanPart[];
 }
 
@@ -230,6 +269,14 @@ export type DrqNoteCode =
   | 'letters'
   | 'total'
   | 'essay'
+  | 'choice'
+  | 'evidence'
+  | 'answer'
+  | 'credit'
+  | 'sum'
+  | 'percent'
+  | 'units'
+  | 'clash'
   | 'figure'
   | 'illustrative'
   | 'official'
@@ -286,5 +333,7 @@ export type DrqDraftOutcome =
 /** HKDSE DRQs 2020–2025 carry 26–30 marks; the essay 13 or 14. */
 export const DRQ_TOTAL = { min: 26, max: 30 } as const;
 export const ESSAY_MARKS = { min: 13, max: 14 } as const;
+/** The criteria an essay's two strategies are compared by. */
+export const ESSAY_CRITERIA = { min: 2, max: 4 } as const;
 /** The most whole DRQs sent as models (the plan: 2 per call, as `lqDraft` sends bank LQs). */
 export const MAX_DRQ_EXAMPLES = 2;

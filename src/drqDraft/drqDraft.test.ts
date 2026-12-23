@@ -11,8 +11,10 @@ import type { ContentBlock, SourceBlock, StructuredQuestion } from '@/model/type
 import { buildCorpusIndex } from '@/questionStudio/nearCopy';
 import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
-import { drqBuild, drqQuestion, essayScheme } from './build';
+import { answerProblems, askedCount } from './answers';
+import { drqBuild, drqQuestion, essayGroups, essayScheme } from './build';
 import { copiedRuns, copyIndex } from './copy';
+import { sourceProblems, wordProblems } from './data';
 import { drqDraftJob } from './estimate';
 import { drqText } from './exampleText';
 import { figureMismatch, figuresIn } from './numbers';
@@ -49,6 +51,7 @@ const blankSource = (letter: string, kind: SourceDraft['kind']): SourceDraft => 
 });
 
 const point = (en: string, zh: string, marks: number) => ({ text: B(en, zh), marks, alternatives: [] });
+const need = (source: string, en: string, zh: string) => ({ source, words: B(en, zh) });
 const scheme = (...points: Array<ReturnType<typeof point>>) => ({ groups: [{ heading: NONE, each: 0, take: 0, max: 0, points }] });
 
 /** A made-up DRQ on shop rents in the fictional town of Maple Bay: 4 sources, 28 marks. */
@@ -91,25 +94,43 @@ function goodDraft(): DrqDraft {
       },
     ],
     parts: [
-      { sources: ['A'], keyPoint: 'C.ped', text: B('Calculate the percentage change in the average rent from 2023 to 2024.', '計算2023年至2024年平均租金的百分比變化。'), marks: 2, scheme: scheme(point('(368 − 320) ÷ 320 × 100% = 15%', '(368 − 320) ÷ 320 × 100% = 15%', 2)), subParts: [] },
-      { sources: ['A', 'B'], keyPoint: 'C.ped', text: B('Explain how the change in the vacancy rate is related to the change in rent.', '解釋空置率的變化與租金變化的關係。'), marks: 4, scheme: scheme(point('Demand for shops rose', '對店鋪的需求上升', 2), point('so rent rose and vacancy fell', '因此租金上升而空置率下降', 2)), subParts: [] },
-      { sources: ['C'], keyPoint: 'C.ped', text: B('With the aid of a diagram, explain the effect of higher rents on menu prices.', '試以圖解釋租金上升對餐牌價格的影響。'), marks: 4, scheme: scheme(point('Correct diagram: S shifts left', '正確圖表：供應曲線向左移', 2), point('Price rises', '價格上升', 2)), subParts: [] },
-      { sources: ['D'], keyPoint: 'C.ped', text: B('Do you agree with the landlord? Explain.', '你是否同意該業主？試加以解釋。'), marks: 4, scheme: scheme(point('Yes: a cap below equilibrium', '同意：上限低於均衡', 2), point('quantity supplied falls', '供應量下降', 2)), subParts: [] },
+      { sources: ['A'], needs: [need('A', '320 in 2023, 368 in 2024', '2023年320，2024年368')], keyPoint: 'C.ped', text: B('Calculate the percentage change in the average rent from 2023 to 2024.', '計算2023年至2024年平均租金的百分比變化。'), marks: 2, scheme: scheme(point('(368 − 320) ÷ 320 × 100% = 15%', '(368 − 320) ÷ 320 × 100% = 15%', 2)), subParts: [] },
+      { sources: ['A', 'B'], needs: [need('A', 'Rent', '租金'), need('B', 'Vacancy rate', '空置率')], keyPoint: 'C.ped', text: B('Explain how the change in the vacancy rate is related to the change in rent.', '解釋空置率的變化與租金變化的關係。'), marks: 4, scheme: scheme(point('Demand for shops rose', '對店鋪的需求上升', 2), point('so rent rose and vacancy fell', '因此租金上升而空置率下降', 2)), subParts: [] },
+      { sources: ['C'], needs: [need('C', 'raise menu prices', '提高餐牌價格')], keyPoint: 'C.ped', text: B('With the aid of a diagram, explain the effect of higher rents on menu prices.', '試以圖解釋租金上升對餐牌價格的影響。'), marks: 4, scheme: scheme(point('Correct diagram: S shifts left', '正確圖表：供應曲線向左移', 2), point('Price rises', '價格上升', 2)), subParts: [] },
+      { sources: ['D'], needs: [need('D', 'A cap would make me rent out fewer shops', '租金上限會令我減少出租店鋪')], keyPoint: 'C.ped', text: B('Do you agree with the landlord? Explain.', '你是否同意該業主？試加以解釋。'), marks: 4, scheme: scheme(point('Yes: a cap below equilibrium', '同意：上限低於均衡', 2), point('quantity supplied falls', '供應量下降', 2)), subParts: [] },
     ],
     essay: {
       sources: ['A', 'B', 'C', 'D'],
       keyPoint: 'C.ped',
       marks: 14,
+      aim: B('help small shops', '協助小商店'),
       lead: B('Suppose the Government is considering two strategies to help small shops.', '假設政府正考慮兩項策略以協助小商店。'),
       options: [
         { who: B('Strategy 1', '策略一'), says: B('A cap on shop rents', '設立店鋪租金上限') },
         { who: B('Strategy 2', '策略二'), says: B('A rent subsidy paid to tenants', '向租戶發放租金津貼') },
       ],
-      discuss: B('which strategy is more effective in helping small shops.', '哪項策略較能協助小商店。'),
-      points: [
-        { heading: B('Strategy 1: how it may help', '策略一：如何有幫助'), points: [B('Lower rent cuts costs', '租金下降減低成本')] },
-        { heading: B('Strategy 1: limits', '策略一：限制'), points: [B('Fewer shops for rent', '可供出租的店鋪減少')] },
+      discuss: B('which strategy is more effective, in terms of shop costs and government spending.', '就商店成本及政府開支方面，哪項策略較為有效。'),
+      criteria: [
+        {
+          name: B('shop costs', '商店成本'),
+          options: [
+            { points: [B('A lower rent cuts costs', '租金下降減低成本'), B('but fewer shops are for rent', '但可供出租的店鋪減少')], sources: ['A', 'D'] },
+            { points: [B('Part of the subsidy goes to landlords as rent rises', '租金上升，部分津貼落入業主手中')], sources: ['B'] },
+          ],
+          better: 1,
+          why: B('its tenants pay less for certain', '租戶必定少付租金'),
+        },
+        {
+          name: B('government spending', '政府開支'),
+          options: [
+            { points: [B('Little spending is needed', '所需開支不多')], sources: [] },
+            { points: [B('Spending rises with the number of tenants', '開支隨租戶數目上升')], sources: [] },
+          ],
+          better: 0,
+          why: B('on how many tenants apply', '取決於申請的租戶數目'),
+        },
       ],
+      either: [B('It lowers rent at once', '即時降低租金'), B('It leaves the number of shops unhurt', '不會令店鋪數目減少')],
     },
     after: [],
   };
@@ -126,7 +147,7 @@ const ctx = (over: Partial<DrqCheckContext> = {}): DrqCheckContext => ({
 const codes = (draft: DrqDraft, over: Partial<DrqCheckContext> = {}) => checkDrq(draft, ctx(over)).notes.map((n) => n.code);
 
 function goodPlan(): DrqPlan {
-  const part = (keyPoint: string, sources: string[], marks: number) => ({ keyPoint, sources, marks, asks: 'Explain …' });
+  const part = (keyPoint: string, sources: string[], marks: number) => ({ keyPoint, sources, marks, asks: 'Explain …', needs: 'The rent in both years' });
   return {
     theme: B('Shop rents in Maple Bay', '楓灣店鋪租金'),
     sources: [
@@ -136,7 +157,7 @@ function goodPlan(): DrqPlan {
       { letter: 'D', kind: 'views', caption: B('Views', '意見'), shows: 'Owner and landlord', origin: 'illustrative' },
     ],
     parts: [part('C.ped', ['A'], 2), part('C.ped', ['A', 'B'], 4), part('C.ped', ['C'], 4), part('C.ped', ['D'], 4)],
-    essay: part('C.ped', ['A', 'B', 'C', 'D'], 14),
+    essay: { ...part('C.ped', ['A', 'B', 'C', 'D'], 14), aim: B('help small shops', '協助小商店'), criteria: [B('shop costs', '商店成本'), B('government spending', '政府開支')] },
     after: [],
   };
 }
@@ -244,7 +265,7 @@ describe('the draft: checked on the computer', () => {
   it('totals: 26–30 unless asked, the essay 13–14', () => {
     const low = goodDraft();
     low.parts[3].marks = 1;
-    low.parts[3].scheme = scheme(point('Yes', '同意', 1));
+    low.parts[3].scheme = scheme(point('Yes: fewer shops', '同意：店鋪減少', 1));
     expect(checkDrq(low, ctx()).notes.map((n) => n.detail)).toEqual(['Totals 25 marks; HKDSE DRQs carry 26–30']);
     expect(codes(goodDraft(), { marks: 30 })).toEqual(['total']);
     const essay = goodDraft();
@@ -275,6 +296,7 @@ describe('the draft: checked on the computer', () => {
     expect(notes.map((n) => [n.code, n.where, n.severity])).toEqual([
       ['origin', 'F2', 'warn'],
       ['official', 'F3', 'check'],
+      ['credit', 'Source B', 'warn'],
     ]);
     expect(notes[0].detail).toBe('F2 says it is from the article, which does not state 6.5');
   });
@@ -378,6 +400,205 @@ describe('the draft: checked on the computer', () => {
   });
 });
 
+// ---- a real choice, needed sources, a key that answers, data that holds (k-0830) ----
+
+describe('the essay is a real choice', () => {
+  const choice = (change: (e: DrqDraft['essay']) => void) => {
+    const draft = goodDraft();
+    change(draft.essay);
+    return checkDrq(draft, ctx()).notes.filter((n) => n.code === 'choice');
+  };
+
+  it('its aim and every criterion are stated, and the question prints them', () => {
+    expect(choice((e) => { e.aim = NONE; }).map((n) => n.detail)).toEqual(['(e) states no aim for the two strategies']);
+    expect(choice((e) => { e.aim = B('cut inflation', '壓抑通脹'); }).map((n) => n.detail)).toEqual(['(e) does not print its aim: "cut inflation"']);
+    expect(choice((e) => { e.criteria.length = 1; }).map((n) => n.detail)).toEqual(['(e) compares the strategies by 1 criterion; it needs 2–4']);
+    expect(choice((e) => { e.criteria[1].name = B('equity', '公平'); }).map((n) => n.detail)).toEqual(['(e) does not print the criterion "equity"']);
+    // One language forgetting it is enough.
+    expect(choice((e) => { e.criteria[1].name.zh = '公平'; })).toHaveLength(1);
+  });
+
+  it('both strategies stand under every criterion, each with a source and a case, and a verdict', () => {
+    expect(choice((e) => { e.criteria[1].options[1].points = []; }).map((n) => n.detail)).toEqual(['(e) says nothing of Strategy 2 under "government spending"']);
+    expect(choice((e) => { e.criteria[1].why = NONE; }).map((n) => n.detail)).toEqual(['(e) does not say which strategy does better under "government spending"']);
+    expect(choice((e) => { e.criteria[0].options[1].sources = []; }).map((n) => n.detail)).toEqual(['(e) gives Strategy 2 no support from any source']);
+    expect(choice((e) => { e.criteria[0].options[1].sources = ['B', 'H']; }).map((n) => n.detail)).toEqual(['(e) uses Source H under "shop costs", which is not there']);
+    expect(choice((e) => { e.either.pop(); }).map((n) => n.detail)).toEqual(['(e) has no case for Strategy 2: the key should accept either, well argued']);
+  });
+
+  it('a strategy that wins every criterion is amber', () => {
+    expect(choice((e) => { e.criteria[1].better = 1; })).toEqual([{ code: 'choice', severity: 'check', where: '(e)', detail: '(e) is not much of a choice: Strategy 1 does better under every criterion' }]);
+  });
+
+  it('the key prints the grid: each strategy with its sources, which does better, and the case for either', () => {
+    const groups = essayGroups(goodDraft().essay);
+    expect(groups.map((g) => g.heading.en)).toEqual(['shop costs', 'government spending', 'Conclusion (accept a well-argued case for either strategy)']);
+    expect(groups[0].points.map((p) => p.en)).toEqual([
+      'Strategy 1: A lower rent cuts costs',
+      'Strategy 1: but fewer shops are for rent (Sources A, D)',
+      'Strategy 2: Part of the subsidy goes to landlords as rent rises (Source B)',
+      'Strategy 1 does better: its tenants pay less for certain',
+    ]);
+    expect(groups[1].points.at(-1)).toEqual(B('It depends: on how many tenants apply', '視乎情況：取決於申請的租戶數目'));
+    expect(groups[0].points[1].zh).toBe('策略一：但可供出租的店鋪減少（資料A、D）');
+    // A paper in one language gets no words in the other.
+    const en = essayGroups(checkDrq(goodDraft(), ctx({ sides: ['en'] })).draft.essay);
+    expect(en.flatMap((g) => [g.heading, ...g.points]).every((t) => t.zh === '')).toBe(true);
+  });
+
+  it('the plan states them too, and what each part needs', () => {
+    const plan = goodPlan();
+    plan.parts[1].needs = '';
+    plan.essay.aim = NONE;
+    plan.essay.criteria = [];
+    const notes = checkPlan(plan, { sides: ['en', 'zh'], news: false }).notes.filter((n) => n.code !== 'illustrative');
+    expect(notes.map((n) => [n.code, n.where])).toEqual([['evidence', '(b)'], ['choice', '(e)'], ['choice', '(e)']]);
+    const read = parsePlanReply(JSON.stringify(goodPlan()))!;
+    expect(read).toEqual(goodPlan());
+    expect(parseDrqReply(JSON.stringify(goodDraft()))).toEqual(goodDraft());
+  });
+});
+
+describe('every part needs its sources', () => {
+  const evidence = (change: (d: DrqDraft) => void) => {
+    const draft = goodDraft();
+    change(draft);
+    return checkDrq(draft, ctx()).notes.filter((n) => n.code === 'evidence').map((n) => [n.severity, n.detail]);
+  };
+
+  it('a part that names nothing, or something from a source it does not refer to', () => {
+    expect(evidence((d) => { d.parts[0].needs = []; })).toEqual([['warn', '(a) does not say which figure or sentence of its sources it needs']]);
+    expect(evidence((d) => { d.parts[0].needs = [need('B', '4.2', '4.2')]; })).toEqual([['warn', '(a) needs something from Source B, which it does not refer to']]);
+  });
+
+  it('a figure the source does not print is red; words it does not print are amber', () => {
+    expect(evidence((d) => { d.parts[0].needs = [need('A', '368 and 412', '368及412')]; })).toEqual([['warn', '(a) needs 412 from Source A, which does not print it']]);
+    // A chart's values count as printed.
+    expect(evidence((d) => { d.parts[1].needs = [need('B', 'Vacancy fell to 4.2%', '空置率跌至4.2%')]; })).toEqual([]);
+    expect(evidence((d) => { d.parts[2].needs = [need('C', 'menu prices were cut', '餐牌減價')]; })).toEqual([['check', '(c) needs words Source C does not print: "menu prices were cut"']]);
+  });
+
+  it('a key that never takes up what the part needs is amber', () => {
+    expect(evidence((d) => { d.parts[2].scheme = scheme(point('Draw a diagram and explain it', '繪圖並加以解釋', 4)); })).toEqual([
+      ['check', '(c): the key does not seem to use what it needs from Source C: "raise menu prices"'],
+    ]);
+  });
+});
+
+describe('the key answers the question', () => {
+  const ask = (en: string, key: string[]) => answerProblems({ question: B(en), key: key.map((k) => B(k)), points: key.length }, ['en']).map((p) => p.detail);
+  const askZh = (zh: string, key: string[]) => answerProblems({ question: B('', zh), key: key.map((k) => B('', k)), points: key.length }, ['zh']).map((p) => p.detail);
+
+  it.each([
+    ['Explain the effect on output in the long run.', 'AD rises and so does output', 'LRAS shifts right, so output rises'],
+    ['With the aid of a supply-demand diagram, explain the change in price.', 'Price rises', 'S shifts left, so price rises'],
+    ['Calculate the change in total revenue.', 'Total revenue rises', '12 × 5 − 10 × 4 = 20'],
+    ['Explain why the external cost of traffic makes the outcome inefficient.', 'Congestion makes people late', 'Marginal social cost is above marginal private cost'],
+  ])('%s', (question, bad, good) => {
+    expect(ask(question, [bad])).toHaveLength(1);
+    expect(ask(question, [good])).toEqual([]);
+  });
+
+  it('the same in 中文', () => {
+    expect(askZh('試以圖解釋價格的變化。', ['價格上升'])).toEqual(['asks for a diagram; the key has none']);
+    expect(askZh('試以圖解釋價格的變化。', ['供應曲線向左移，價格上升'])).toEqual([]);
+    expect(askZh('解釋對長期產出的影響。', ['總需求上升'])).toHaveLength(1);
+    expect(askZh('解釋交通擠塞的外部成本如何影響效率。', ['社會成本高於私人成本'])).toEqual([]);
+    expect(askZh('舉出兩個原因。', ['租金上升'])).toEqual(['asks for 2; the key has 1 point']);
+  });
+
+  it('TWO reasons need two points; things already named are not counted', () => {
+    expect(ask('Give TWO possible reasons for the fall.', ['Income fell'])).toEqual(['asks for 2; the key has 1 point']);
+    expect(ask('Give TWO possible reasons for the fall.', ['Income fell', 'Tastes changed', 'A substitute got cheaper'])).toEqual([]);
+    expect(askedCount(B('Which of the two effects is larger?', '該兩項影響中哪項較大？'))).toBe(0);
+  });
+
+  it('what only looks like asking is left alone', () => {
+    expect(ask('Describe the diagram in Source B.', ['Tenants gain'])).toEqual([]);
+    expect(ask('Without using a diagram, explain the change.', ['Price rises'])).toEqual([]);
+    expect(askZh('毋須以圖輔助，解釋該變化。', ['價格上升'])).toEqual([]);
+    expect(askZh('以港元計算的進口價格會如何改變？', ['價格上升'])).toEqual([]);
+    expect(askZh('計算進口價格的變化。', ['價格上升'])).toHaveLength(1);
+    expect(ask('State one external cost of traffic.', ['Noise'])).toEqual([]);
+  });
+
+  it('an externality key without the comparison is amber: HKEAA sometimes argues it by compensation', () => {
+    expect(answerProblems({ question: B('Why does the external cost make it inefficient?'), key: [B('Nobody is compensated')], points: 1 }, ['en'])[0].severity).toBe('check');
+  });
+
+  it('in a draft it names the part, sub-parts and the essay included', () => {
+    const draft = goodDraft();
+    draft.parts[2].scheme = scheme(point('Menu prices rise', '餐牌價格上升', 4));
+    draft.parts[3] = { ...draft.parts[3], marks: 0, scheme: { groups: [] }, subParts: [
+      { text: B('State the view.', '指出該意見。'), marks: 2, scheme: scheme(point('A cap makes shops fewer to rent', '租金上限減少出租店鋪', 2)) },
+      { text: B('Explain it in the long run.', '試就長期解釋。'), marks: 2, scheme: scheme(point('Fewer shops', '店鋪減少', 2)) },
+    ] };
+    draft.essay.lead.en += ' It cares about the long run.';
+    const notes = checkDrq(draft, ctx()).notes.filter((n) => n.code === 'answer');
+    expect(notes.map((n) => n.where)).toEqual(['(c)', '(d)(ii)', '(e)']);
+  });
+});
+
+describe('the data holds together and is credited', () => {
+  const table = (rows: string[][], letter = 'A'): SourceDraft => ({ ...blankSource(letter, 'table'), table: rows.map((r) => r.map((c) => B(c))) });
+  const of = (...rows: string[][]) => sourceProblems([table(rows)]).map((p) => p.detail);
+
+  it('a total row or column is the sum of its figures, rounding allowed', () => {
+    expect(of(['', '2023', '2024'], ['Homes', '1,200', '1,350'], ['Shops', '800', '700'], ['Total', '2,000', '2,150'])).toEqual(['Source A: the total under "2024" is 2,150, but the figures add up to 2,050']);
+    expect(of(['', 'Homes', 'Shops', 'Total'], ['2024', '3.3', '3.3', '6.7'])).toEqual([]);
+    expect(of(['', 'Homes', 'Shops', 'Total'], ['2024', '3.3', '3.3', '7.7'])).toHaveLength(1);
+    // "Total revenue" is a quantity of its own, not a sum of the rows over it.
+    expect(of(['', '2023'], ['Price ($)', '10'], ['Quantity', '4'], ['Total revenue ($)', '40'])).toEqual([]);
+  });
+
+  it('a percentage change matches its levels, in a table', () => {
+    expect(of(['', '2023', '2024'], ['Rent ($)', '320', '368'], ['Percentage change', '', '+15%'])).toEqual([]);
+    expect(of(['', '2023', '2024'], ['Rent ($)', '320', '368'], ['Change (%)', '–', '13'])).toEqual(['Source A: the change to "2024" is given as 13%, but the figures give 15%']);
+    expect(of(['', '2023', '2024', 'Percentage change'], ['Rent', '$400', '$300', '25%'])).toEqual(['Source A: the change of "Rent" is given as 25%, but the figures give −25%']);
+    // A growth rate is of something the table may not show.
+    expect(of(['', '2023', '2024'], ['Unemployment (%)', '4', '5'], ['GDP growth rate (%)', '2', '3'])).toEqual([]);
+  });
+
+  it('…and in a sentence or a working', () => {
+    const says = (en: string, zh = '') => wordProblems([{ where: 'Source C', text: B(en, zh) }]).map((p) => p.detail);
+    expect(says('Rent rose by 15% from $320 in 2023 to $368 in 2024.', '租金由2023年的$320升至2024年的$368，升幅為15%。')).toEqual([]);
+    expect(says('Rent rose by 20% from $320 in 2023 to $368 in 2024.')).toEqual(['Source C: says 20%, but 320 to 368 is 15%']);
+    expect(says('', '租金由2023年的$320升至2024年的$368，升幅為20%。')).toHaveLength(1);
+    expect(says('Sales fell 25% from 4 to 3 million.')).toEqual([]);
+    expect(says('Rent rose 15% from 2023 to 2024. The rate rose from 2% to 5%.')).toEqual([]);
+    expect(says('(368 − 320) ÷ 320 × 100% = 15%')).toEqual([]);
+    expect(says('(368 − 320) ÷ 320 × 100% = 13%')).toEqual(['Source C: the working comes to 15%, not 13%']);
+  });
+
+  it('one row uses one unit; two sources agree on the same thing', () => {
+    expect(of(['', '2024', 'Change'], ['Visitors', '5 million', '8%'])).toEqual([]);
+    expect(of(['', '2023', '2024'], ['Spending', '$900 million', '$1.1 billion'])).toEqual(['Source A: the row "Spending" mixes units ($ million, $ billion)']);
+    const a = table([['', '2023', '2024'], ['Vacancy rate (%)', '6.5', '4.2']]);
+    const chart = (values: number[], unit = '%'): SourceDraft => ({ ...blankSource('B', 'barChart'), chart: { categories: [B('2023'), B('2024')], series: [{ label: B('Vacancy rate'), values }], yTitle: B(unit), xTitle: NONE } });
+    expect(sourceProblems([a, chart([6.5, 4.2])])).toEqual([]);
+    expect(sourceProblems([a, chart([6.5, 2.4])])).toEqual([{ code: 'clash', where: 'Source B', detail: 'Sources A and B disagree on "vacancy rate" for 2024: 4.2 and 2.4' }]);
+    expect(sourceProblems([a, chart([65, 42], 'shops')]).map((p) => p.code)).toEqual(['units']);
+  });
+
+  it('official figures and an article print their credit; made-up figures credit nobody', () => {
+    const credit = (change: (d: DrqDraft) => void) => {
+      const draft = goodDraft();
+      change(draft);
+      return checkDrq(draft, ctx()).notes.filter((n) => n.code === 'credit').map((n) => n.detail);
+    };
+    const official = (d: DrqDraft) => { d.facts[0] = { ...d.facts[0], origin: 'official', from: 'Maple Bay Statistics Office, 2024' }; };
+    expect(credit(official)).toEqual(['Source A prints no credit for its official figures (Maple Bay Statistics Office, 2024)']);
+    expect(credit((d) => { official(d); d.sources[0].credit = B('Source: Maple Bay Statistics Office, 2024', '資料來源：楓灣統計處，2024年'); })).toEqual([]);
+    expect(credit((d) => { d.sources[1] = { ...d.sources[1], facts: [], illustrative: true, credit: B('Source: Maple Bay Statistics Office', '資料來源：楓灣統計處') }; })).toEqual(["Source B's figures are made up, but its credit names someone"]);
+  });
+
+  it('a draft carries these findings beside it', () => {
+    const draft = goodDraft();
+    draft.parts[0].scheme = scheme(point('(368 − 320) ÷ 320 × 100% = 13%', '(368 − 320) ÷ 320 × 100% = 13%', 2));
+    expect(checkDrq(draft, ctx()).notes.map((n) => [n.code, n.where])).toEqual([['percent', '(a)']]);
+  });
+});
+
 // ---- the built question ----
 
 describe('the draft as the editor\'s own DRQ', () => {
@@ -443,21 +664,22 @@ describe('the draft as the editor\'s own DRQ', () => {
       ['策略二', '向租戶發放租金津貼'],
     ]);
     const discuss = (essay.blocks[2] as Extract<ContentBlock, { kind: 'paragraph' }>).text;
-    expect(plain(discuss.en)).toBe(`${plain(essayDiscussLine().en)} which strategy is more effective in helping small shops.`);
-    expect(plain(discuss.zh)).toBe(`${plain(essayDiscussLine().zh)}哪項策略較能協助小商店。`);
+    expect(plain(discuss.en)).toBe(`${plain(essayDiscussLine().en)} which strategy is more effective, in terms of shop costs and government spending.`);
+    expect(plain(discuss.zh)).toBe(`${plain(essayDiscussLine().zh)}就商店成本及政府開支方面，哪項策略較為有效。`);
     const scheme = essay.scheme!;
     expect(scheme.contentMax).toBe(12);
     expect(isStandardEc(scheme.ec)).toBe(true);
     expect(scheme.levels).toBeUndefined();
     const points = routeGroups(schemeRoutes(scheme)[0]).flatMap(groupPoints);
-    expect(points.map((p) => p.marks)).toEqual([undefined, undefined]);
+    expect(points).toHaveLength(9);
+    expect(points.every((p) => p.marks === undefined)).toBe(true);
     expect(schemeMax(scheme)).toBe(14);
     expect(essay.marks).toBe(14);
   });
 
   it('a 13-mark essay keeps EC 2 over content 11; no points leaves the starter\'s empty group', () => {
-    expect(essayScheme({ marks: 13, points: [] }).contentMax).toBe(11);
-    expect(routeGroups(schemeRoutes(essayScheme({ marks: 13, points: [] }))[0])).toHaveLength(1);
+    expect(essayScheme({ marks: 13, criteria: [], either: [], options: [] }).contentMax).toBe(11);
+    expect(routeGroups(schemeRoutes(essayScheme({ marks: 13, criteria: [], either: [], options: [] }))[0])).toHaveLength(1);
   });
 
   it('totals 28 derived, tagged with its key points, AI-made, answer space on a booklet only', () => {
@@ -527,6 +749,18 @@ describe('the two requests', () => {
     expect(payload.examples[0].en).toContain('[bar chart (%): 2023, 2024 | Vacancy rate: 6.5, 4.2]');
     expect(payload.examples[0].zh).toContain('資料A：');
     expect(payload.articles).toBeUndefined();
+  });
+
+  it('both prompts ask for a real choice, needed sources, credited data and a key that answers', () => {
+    const plan = buildPlanRequest(request(), null, preset, signal()).system;
+    const write = buildWriteRequest({ ...request(), plan: goodPlan() }, null, preset, signal()).system;
+    for (const words of [plan, write]) {
+      expect(words).toContain('neither wins under every criterion');
+      expect(words).toContain('`needs`');
+      expect(words).toContain('two sources never give different figures');
+    }
+    expect(write).toContain('Source: <department>, <year>');
+    expect(write).toContain('The scheme answers the question asked');
   });
 
   it('the write request: the plan, its key points, news, and Try again\'s previous; Any = 26–30', () => {
