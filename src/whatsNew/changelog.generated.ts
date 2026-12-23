@@ -14,13 +14,9 @@ a version heading is edited afterwards.
 
 ## Unreleased
 
-### Added
-- **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
-  LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
-  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come
-  along. Parts already in your paper are marked. They appear once the updated bank is published.
-  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
+## 1.0.1 — 2026-12-23
 
+### Added
 - **Save a worksheet's settings and start the next one from them.** After an export, Econ Studio offers to save how
   the worksheet looks: its watermark, header, footer, page, fonts, spacing, section headings, versions, cover and
   answer key style. Next time, pick it under Start with in New worksheet: the new paper opens with everything set and
@@ -29,36 +25,6 @@ a version heading is edited afterwards.
   worksheet with, and turn the offer off. Changing a worksheet never changes the saved settings unless you press
   Update. They stay on this computer; they are not in backups, the sync folder or Encrypted cloud.
   <!-- zh: **儲存工作紙的設定，下一份直接沿用。** 匯出後，Econ Studio 會詢問是否儲存這份工作紙的外觀：浮水印、頁首、頁尾、頁面、字型、行距、部分標題、版本、封面及評卷參考格式。下次在「新增工作紙」的「開始方式」選用，新工作紙便會套用全部設定，而且不會複製任何題目；每次不同的文字（標題、頁首的課題或小測編號）可即時改寫。你也可以在「頁面設定 → 已存設定」儲存、套用、重新命名、更新或刪除，選一組作為新增工作紙的預設，以及關閉匯出後的詢問。更改工作紙不會影響已存設定，除非你按「更新」。這些設定只儲存在這部電腦，不包括在備份、同步資料夾或加密雲端內。 -->
-
-- **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
-  an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
-  second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
-  each comes from and whether it is clear, and suggests one to three syllabus concepts. Beside each fact you see the
-  sentence its figures stand in, so a right number on the wrong fact is easy to spot. You can correct all of it, and a
-  figure that no source states can't be used. Then press Plan the DRQ: a new worksheet, or a paper you choose, opens
-  with the plan in its AI chat, made only from the facts you left as usable. Check it, press Write the DRQ, and accept
-  it when you are happy. Articles are never sent for this step or saved; while the app stays open, the finished DRQ is
-  checked against them for copied sentences. In preview builds only for now.
-  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。暫時只在預覽版本提供。 -->
-
-- **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
-  In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
-  papers, shows what each one teaches (its key point, its concept and the trap behind each wrong option) so you can
-  correct it or add what you said in class, then writes one new question for each: a new context and new numbers,
-  the same concept, with its answer and explanation. You see each original beside its new question with the
-  studio's checks (one too close to the original is never offered as finished), accept the ones you want, and build
-  a new worksheet from them in your order. In preview builds only for now.
-  <!-- zh: **變式題（預覽）：按你在課堂講解過的歷屆試題，擬寫考同一概念的新題目。** 在擬題工作室的「變式題」分頁，你可以從歷屆試題庫或自己的試卷選取多條 MC；系統會先列出每題考的內容（課題要點、概念及每個錯誤選項背後的誤解），讓你修改或補上你在課堂講過的重點，然後為每題擬寫一條新題目：新情境、新數字、同一概念，附答案及解釋。你可以把原題和新題並排比較，查看擬題工作室的檢查結果（與原題太相似的題目不會當作完成），接受想要的題目，再按你的次序建立新工作紙。暫時只在預覽版本提供。 -->
-
-- **A whole data-response question from the ✦ Write chat, in preview.** On a long-question paper, ask for a DRQ in
-  the chat ("Write a DRQ on a ferry fare rise"), or just describe one ("four sources on ferry fares and an essay on
-  two policies"). The AI first plans it: the sources, the parts, the key point and marks
-  of each. Change anything in the plan, then press Write the DRQ. You get the sources as they will print, the parts with their
-  marks, the marking scheme, and a Sources & facts tab that says which figures came from you and which are made up.
-  Anything that needs your eye stays on the card. Accept puts it on your paper as one step you can undo, with the AI-made label; Try again
-  writes another from the same plan. Say what to change in your own words ("Make (c) plainer"): only that is written
-  again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
-  <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
 
 - **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
   newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
