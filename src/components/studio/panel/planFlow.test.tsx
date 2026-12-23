@@ -466,6 +466,28 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(lastPlan().plan?.plan).toMatchObject({ qtype: 'lq' });
   });
 
+  it('DRQ is the switch\'s third choice (k-1029): one is planned at a time, and back to LQ drops it', async () => {
+    const { runs } = setup();
+    hook({ read: async () => ({ route: 'plan', plan: { kind: 'new', qtype: 'lq', count: 1, marks: 8 }, others: [], by: 'jev' }) });
+    sendPlanned('one on tariffs', {});
+    await settle();
+    expect(panel()).toMatch(/aria-pressed="false"[^>]*data-plan-kind-option="drq"/);
+    setPlanKind(lastPlan().id, 'drq');
+    // An LQ's 8 marks are not a DRQ's total.
+    expect(lastPlan().plan?.plan).toEqual({ kind: 'new', qtype: 'lq', count: 1, drq: true });
+    const html = panel();
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-plan-kind-option="drq"/);
+    expect(html).toContain(P.newDrq);
+    expect(html).toContain(P.drqSteps);
+    setPlanKind(lastPlan().id, 'lq');
+    expect(lastPlan().plan?.plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
+    setPlanKind(lastPlan().id, 'drq');
+    useWorksheetStore.setState({ worksheet: { ...useWorksheetStore.getState().worksheet, documentType: 'lqMock' } });
+    goPlan(lastPlan().id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0].job).toMatchObject({ kind: 'drq' });
+  });
+
   it('an answer whose read says it is a change (k-0964): the change waits on its card for Go, never "No answer came back", never run unasked', async () => {
     const { full, runs } = setup();
     const target = q(full.id, '1');

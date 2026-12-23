@@ -1,0 +1,324 @@
+import '@/registry';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PRESETS } from '@/ai/providers';
+import type { CompletionRequest } from '@/ai/types';
+import { DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild } from '@/drqDraft';
+import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
+import type { StructuredQuestion } from '@/model/types';
+import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
+import { LANGUAGE_SETTINGS } from '@/settings/language';
+import { appSettings } from '@/settings/store';
+import { useWorksheetStore } from '@/store/worksheetStore';
+import { ferryDraft, ferryPlan } from '@/test/drqFixture';
+import { buildLqPack } from '@/test/pastpaperLqFixture';
+import { scriptedClient } from '@/translate/testKit';
+import { DrqCard } from '../panel/DrqCard';
+import { drqStartJob, startDrqPlan } from '../panel/drqStart';
+import { ghostsOf } from '../panel/ghosts';
+import { acceptDrafts, activePaperChat, reopenUndone, usePaperChat } from '../panel/paperChat';
+import { answerAbout } from '../plan/answer';
+import { planJob } from '../plan/cost';
+import { runnable, runPlan } from '../plan/run';
+import type { Plan } from '../plan/types';
+import { readChat } from './chatStorage';
+import { drqsOf, summaryOf, type AiTurn, type Chat } from './chatTypes';
+import { ChatTurns } from './ChatTurns';
+import { DRQ_CHAT_MESSAGES as M } from './drq.messages';
+import { setDrqEnv } from './drqEngine';
+
+/**
+ * Whole DRQs in the ✦ Write chat (k-1029) through the paper chat itself, on a faked provider, the
+ * made-up pack and a made-up DRQ (`src/test/drqFixture.ts`): the plan first and its edits, Write,
+ * Try again, a change in words, versions, Accept as one undo step, what is saved, and the news
+ * reader's way in. No live call.
+ */
+
+const pack = buildLqPack();
+const manifest = parseManifest(JSON.parse(pack['manifest.json'])) as Manifest;
+const PLAN = () => JSON.stringify(ferryPlan());
+const DRAFT = () => JSON.stringify(ferryDraft());
+
+function setup(replies: Array<string | ((req: CompletionRequest) => string)>, documentType: DocumentType = 'lqMock') {
+  const client = scriptedClient(replies);
+  setDrqEnv({
+    resolve: async () => ({ ok: true, deps: { client, preset: PRESETS.gemini, glossary: null } }),
+    bank: {
+      open: async () => undefined,
+      whole: () => manifest.lq?.whole,
+      items: async (id) => {
+        const entry = manifest.lq!.whole!.entries.find((t) => t.id === id);
+        return entry ? parseTopic(JSON.parse(pack[entry.file]), entry)!.items : undefined;
+      },
+    },
+    corpus: async () => null,
+  });
+  const ws = createWorksheetFrom({ documentType });
+  useWorksheetStore.getState().replaceWorksheet(ws);
+  useWorksheetStore.setState({ readOnly: false, mode: { ...useWorksheetStore.getState().mode, language: 'bilingual' } });
+  usePaperChat.getState().deletePaperChats(ws.id);
+  usePaperChat.getState().openPaper(ws.id);
+  usePaperChat.getState().setSettings({ language: 'bilingual' });
+  return { client, ws };
+}
+
+const store = () => usePaperChat.getState();
+const chat = (): Chat => activePaperChat();
+const drq = () => drqsOf(chat())[0];
+const lastAi = () => [...chat().turns].reverse().find((t): t is AiTurn => t.role === 'ai') as AiTurn;
+const text = (req: CompletionRequest) => req.turns.map((t) => t.content).join('\n');
+const card = () =>
+  renderToStaticMarkup(
+    <DrqCard drq={drq()} number="1" worksheet={useWorksheetStore.getState().worksheet} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} />,
+  );
+const turns = () =>
+  renderToStaticMarkup(<ChatTurns chat={chat()} language="bilingual" onJump={() => {}} onRetry={() => {}} onDismiss={() => {}} onChangePick={() => {}} onAnswer={() => {}} drqCard={(id) => <span data-card-for={id} />} />);
+
+const ASK = 'A DRQ on a ferry fare rise: $20 in 2023, $25 in 2024.';
+const planned = async (more: Array<string | ((req: CompletionRequest) => string)> = []) => {
+  const made = setup([PLAN(), ...more]);
+  await store().planDrq({ text: ASK });
+  return made;
+};
+
+beforeEach(() => setDrqEnv(null));
+
+describe('the plan comes first', () => {
+  it('one call plans it, shown like the whole DRQ of the bank, and nothing is written or drawn', async () => {
+    const { client } = await planned();
+    expect(client.requests).toHaveLength(1);
+    expect(client.requests[0].system).toContain(DRQ_PLAN_TASK_MARKER);
+    expect(text(client.requests[0])).toContain(ASK);
+    expect(drq()).toMatchObject({ no: 1, text: ASK, state: 'open', versions: [], plan: { theme: ferryPlan().theme } });
+    expect(ghostsOf(chat(), undefined)).toEqual([]);
+    expect(acceptDrafts([drq().id])).toMatchObject({ ok: false });
+    expect(turns()).toContain(M.planReady.en);
+    expect(turns()).toContain(`data-card-for="${drq().id}"`);
+  });
+
+  it('the plan card has every Source, part, key point and mark, its total, and its warnings', async () => {
+    await planned();
+    const html = card();
+    for (const letter of ['A', 'B', 'C', 'D']) expect(html).toContain(`data-drq-row="source:${letter}"`);
+    for (const row of ['parts:0', 'parts:3', 'essay']) expect(html).toContain(`data-drq-row="${row}"`);
+    expect(html).toContain('data-drq-total="28"');
+    expect(html).toContain('data-drq-note="illustrative"');
+    expect(html).toContain('data-drq-write');
+    expect(html).not.toContain('data-drq-accept');
+  });
+
+  it('a two-language DRQ is quoted in the interface’s language', async () => {
+    await planned();
+    const { en, zh } = ferryPlan().sources[0].caption;
+    expect(card()).toContain(en);
+    appSettings.write(LANGUAGE_SETTINGS, { ui: 'zh-HK' });
+    try {
+      expect(card()).toContain(zh);
+      expect(card()).not.toContain(`>${en}<`);
+    } finally {
+      appSettings.write(LANGUAGE_SETTINGS, { ui: 'en' });
+    }
+  });
+
+  it('an edited plan is what Write sends', async () => {
+    const { client } = await planned([DRAFT()]);
+    const plan = ferryPlan();
+    plan.parts[1].asks = 'Compare the two percentage changes';
+    store().setDrqPlan(drq().id, plan);
+    await store().writeDrq(drq().id);
+    expect(client.requests[1].system).toContain(DRQ_WRITE_TASK_MARKER);
+    expect(text(client.requests[1])).toContain('Compare the two percentage changes');
+    expect(drq().versions).toHaveLength(1);
+  });
+
+  it('Plan again replaces the plan in its own card; Discard and Bring back keep it', async () => {
+    const other = { ...ferryPlan(), theme: { en: 'Another ferry case', zh: '另一渡輪個案' } };
+    await planned([JSON.stringify(other)]);
+    await store().planDrqAgain(drq().id);
+    expect(drqsOf(chat())).toHaveLength(1);
+    expect(drq().plan.theme.en).toBe('Another ferry case');
+    store().setDraftState(drq().id, 'rejected');
+    expect(card()).toContain('data-drq-bring-back');
+    store().setDraftState(drq().id, 'open');
+    expect(card()).toContain('Another ferry case');
+  });
+
+  it('a reply that is no plan keeps nothing and says why', async () => {
+    setup(['{"sources":[],"parts":[]}', '{"sources":[],"parts":[]}', '{"sources":[],"parts":[]}']);
+    await store().planDrq({ text: ASK });
+    expect(drqsOf(chat())).toEqual([]);
+    expect(lastAi().error).toBeDefined();
+  });
+});
+
+describe('the DRQ', () => {
+  it('its card shows every check above the tabs, the marks and Accept; the page draws it as Accept will put it', async () => {
+    await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const { notes } = drq().versions[0];
+    expect(notes.length).toBeGreaterThan(0);
+    const html = card();
+    expect(html).toContain(`data-drq-notes="${notes.length}"`);
+    expect(html.indexOf('data-drq-notes')).toBeLessThan(html.indexOf('role="tablist"'));
+    expect(html).toContain('data-drq-marks="28"');
+    for (const tab of ['print', 'scheme', 'facts']) expect(html).toContain(`data-drq-tab="${tab}"`);
+    const ghost = ghostsOf(chat(), undefined)[0];
+    expect(ghost).toMatchObject({ draftId: drq().id, long: true });
+    expect((ghost.question as StructuredQuestion).blocks.filter((b) => b.kind === 'source')).toHaveLength(4);
+    expect(summaryOf(chat()).drafts).toBe(1);
+  });
+
+  it('a broken rule is a red note and the DRQ still shows', async () => {
+    const bad = ferryDraft();
+    bad.parts[0].sources = ['Q'];
+    await planned([JSON.stringify(bad)]);
+    await store().writeDrq(drq().id);
+    expect(drq().versions[0].notes.some((n) => n.code === 'refer' && n.severity === 'warn')).toBe(true);
+    expect(card()).toContain('data-severity="warn"');
+    expect(ghostsOf(chat(), undefined)[0].status).toBe('warn');
+  });
+
+  it('Accept puts it in as one undo step, marked AI-made; undone, the draft is back', async () => {
+    const { ws } = await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const before = useWorksheetStore.getState().worksheet;
+    expect(acceptDrafts([drq().id]).ok).toBe(true);
+    const questions = useWorksheetStore.getState().worksheet.questions;
+    expect(questions).toHaveLength(before.questions.length + 1);
+    const added = questions.find((q) => !before.questions.some((b) => b.id === q.id)) as StructuredQuestion;
+    expect(added.aiMade).toBe(true);
+    expect(added.parts).toHaveLength(5);
+    expect(drq().state).toBe('added');
+    useWorksheetStore.getState().undo();
+    const after = useWorksheetStore.getState().worksheet;
+    expect(after.questions.map((q) => q.id)).toEqual(before.questions.map((q) => q.id));
+    reopenUndone(ws.id, new Set(after.questions.map((q) => q.id)));
+    expect(drq().state).toBe('open');
+  });
+
+  it('Try again sends the last one, adds a version, and an older one can be shown and used', async () => {
+    const second = ferryDraft();
+    second.intro.en = 'Study the following sources about the ferry company.';
+    const { client } = await planned([DRAFT(), JSON.stringify(second)]);
+    await store().writeDrq(drq().id);
+    await store().tryAgainDrq(drq().id);
+    expect(JSON.parse(text(client.requests[2])).previous.parts[1].en).toBe(ferryDraft().parts[1].text.en);
+    expect(drq()).toMatchObject({ at: 1, state: 'open' });
+    expect(drq().versions).toHaveLength(2);
+    store().showDrqVersion(drq().id, 0);
+    expect(drq().at).toBe(0);
+    const first = JSON.stringify((ghostsOf(chat(), undefined)[0].question as StructuredQuestion).blocks[0]);
+    expect(first).toContain('ferry service');
+  });
+
+  it('a change sends the DRQ with the words, and the reply names each place that differs', async () => {
+    const changed = ferryDraft();
+    changed.parts[2].text.en = 'Explain why a villager still takes the ferry.';
+    const { client } = await planned([DRAFT(), JSON.stringify(changed)]);
+    await store().writeDrq(drq().id);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    const sent = text(client.requests[2]);
+    expect(sent).toContain('Make (c) plainer');
+    expect(sent).toContain('Pebble Harbour');
+    expect(lastAi().notes).toContainEqual({ kind: 'changed', draftNo: 1, version: 2, places: [{ kind: 'part', label: '(c)' }] });
+    expect(turns()).toContain(M.changedAt.en('(c)'));
+  });
+
+  it('the figures of the DRQ sent for a change do not pass as the teacher’s own', async () => {
+    const draft = ferryDraft();
+    draft.facts[1] = { ...draft.facts[1], origin: 'brief' };
+    draft.sources[1] = { ...draft.sources[1], illustrative: false };
+    await planned([JSON.stringify(draft), JSON.stringify(draft)]);
+    await store().writeDrq(drq().id);
+    const wrong = () => drq().versions[drq().at].notes.filter((n) => n.code === 'origin').map((n) => n.detail);
+    const first = wrong();
+    expect(first.length).toBeGreaterThan(0);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(wrong()).toEqual(first);
+  });
+
+  it('a failed change leaves the DRQ as it was', async () => {
+    await planned([DRAFT(), 'no', 'no', 'no']);
+    await store().writeDrq(drq().id);
+    const was = drq();
+    await store().changeDrq(was.id, 'Make it harder');
+    expect(drq()).toEqual(was);
+    expect(lastAi().error).toBeDefined();
+  });
+});
+
+describe('from a plan card', () => {
+  const NEW: Plan = { kind: 'new', qtype: 'lq', drq: true, count: 1 };
+
+  it('Go plans a DRQ, one at a time, at the plan’s cost alone', async () => {
+    const { client } = setup([PLAN()]);
+    runPlan({ ...NEW, count: 3 }, 'Three DRQs on ferries');
+    await expect.poll(() => drqsOf(chat()).length).toBe(1);
+    expect(client.requests).toHaveLength(1);
+    expect(planJob(NEW, { language: 'en' })!.outputTokens).toBeLessThan(planJob({ kind: 'new', qtype: 'lq', count: 1 }, { language: 'en' })!.outputTokens);
+  });
+
+  it('Paper 1 takes no DRQ', () => {
+    setup([], 'paper1');
+    expect(runnable(NEW)).toBe(false);
+  });
+
+  it('a change and an answer reach a DRQ on the page', async () => {
+    const { client } = await planned([DRAFT(), DRAFT()]);
+    await store().writeDrq(drq().id);
+    const target = { kind: 'longDraft' as const, draftId: drq().id, number: '1' };
+    expect(answerAbout([target], chat())!.about[0].stem).toContain('Adult ferry fare');
+    runPlan({ kind: 'change', target, how: 'easier', parts: [] }, 'Make Q1 easier');
+    await expect.poll(() => drq().versions.length).toBe(2);
+    expect(text(client.requests[2])).toContain('Make Q1 easier');
+  });
+
+  it('one more like a DRQ of the paper goes with that DRQ, and its chip leaves the box', async () => {
+    const { client } = setup([PLAN()]);
+    useWorksheetStore.getState().insertQuestionBatch([drqBuild(ferryDraft(), { answerSpace: false })], { worksheetId: useWorksheetStore.getState().worksheet.id });
+    const id = useWorksheetStore.getState().worksheet.questions.at(-1)!.id;
+    runPlan({ ...NEW, like: { kind: 'question', questionId: id, number: '1' } }, 'One more like Q1');
+    await expect.poll(() => drqsOf(chat()).length).toBe(1);
+    expect(text(client.requests[0]) + client.requests[0].system).toContain('Two villages across the harbour have no bus');
+    expect(chat().longRefs ?? []).toEqual([]);
+  });
+});
+
+describe('saved with the chat', () => {
+  it('comes back whole; a damaged one leaves its reply', async () => {
+    await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const saved = JSON.parse(JSON.stringify(chat())) as Chat;
+    expect(drqsOf(readChat(saved)!)).toEqual(drqsOf(chat()));
+    const broken = JSON.parse(JSON.stringify(saved));
+    const turn = broken.turns.find((t: { drq?: unknown }) => t.drq);
+    turn.drq.plan = 'gone';
+    const read = readChat(broken)!;
+    expect(drqsOf(read)).toEqual([]);
+    expect(read.turns).toHaveLength(saved.turns.length);
+  });
+});
+
+describe('the news reader’s way in', () => {
+  const NEWS = { text: 'Ferry fares rise', brief: ['The fare rose from $20 to $25.'], articles: [{ label: 'Harbour Daily, 1 May 2024', text: 'The ferry company raised its adult fare from $20 to $25.' }] };
+
+  it('starts a plan with the brief and the article, and made-up figures are warned about', async () => {
+    const { client } = setup([PLAN()]);
+    expect(startDrqPlan(NEWS)).toEqual({ ok: true });
+    await expect.poll(() => drqsOf(chat()).length).toBe(1);
+    expect(text(client.requests[0])).toContain('The ferry company raised its adult fare');
+    expect(drq()).toMatchObject({ brief: NEWS.brief, articles: NEWS.articles });
+    expect(card()).toMatch(/data-drq-note="illustrative" data-severity="warn"/);
+    expect(drqStartJob(NEWS).inputTokens).toBeGreaterThan(drqStartJob({ text: 'x' }).inputTokens);
+  });
+
+  it('refuses with a reason: Paper 1, a read-only paper, nothing to plan from', () => {
+    setup([], 'paper1');
+    expect(startDrqPlan(NEWS)).toMatchObject({ ok: false, reason: 'paper1' });
+    setup([]);
+    expect(startDrqPlan({ text: ' ' })).toMatchObject({ ok: false, reason: 'empty' });
+    useWorksheetStore.setState({ readOnly: true });
+    expect(startDrqPlan(NEWS)).toMatchObject({ ok: false, reason: 'readOnly' });
+    useWorksheetStore.setState({ readOnly: false });
+  });
+});

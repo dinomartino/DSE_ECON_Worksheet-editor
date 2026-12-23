@@ -1,10 +1,11 @@
 import type { LanguageMode } from '@/model/types';
+import { parseDrqReply, parsePlanReply, type DrqDraft, type DrqNote, type DrqPlan } from '@/drqDraft';
 import { isLqTag } from '@/model/topicSchemes';
 import { shownDraft } from '@/questionStudio/validate';
 import { conceptOf } from '@/questionStudio/concept';
 
 const LANGUAGE_MODES: readonly LanguageMode[] = ['en', 'zh', 'bilingual'];
-import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
+import { CHAT_COUNTS, type Chat, type ChatDraft, type ChatRef, type DrqChatDraft, type DrqVersion, type LongChatDraft, type LongRef, type SavedPlan, type SavedThread, type Turn } from './chatTypes';
 import { hasInlinePictures, sharedPictureStore, takePictures, tokenIds, tokenIdsInText, type PictureStore } from './chatPictures';
 import { numbered } from './versions';
 
@@ -134,7 +135,7 @@ export function readChat(x: unknown): Chat | undefined {
     createdAt: x.createdAt,
     updatedAt: x.updatedAt,
     refs: x.refs.filter(isRef),
-    turns: x.turns.filter(isTurn).map(currentTurn),
+    turns: x.turns.filter(isTurn).map(currentTurn).map(drqTurn),
     // Versions saved before k-0530 get their numbers by place (`numbered`).
     drafts: x.drafts.filter(isDraft).map(shownChatDraft).map(numbered),
     picks,
@@ -163,6 +164,43 @@ function isLongDraft(x: unknown): x is LongChatDraft {
     isStr(x.turnId) &&
     (x.state === 'open' || x.state === 'accepted' || x.state === 'rejected' || x.state === 'added')
   );
+}
+
+const DRAFT_STATES: readonly unknown[] = ['open', 'accepted', 'rejected', 'added'];
+
+/** A DRQ plan or DRQ as the engine itself reads one back; undefined when it isn't whole. */
+const readBack = <T>(x: unknown, parse: (raw: string) => T | null | undefined): T | undefined => {
+  try {
+    return (isObj(x) ? parse(JSON.stringify(x)) : undefined) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+const drqPlanOf = (x: unknown): DrqPlan | undefined => readBack(x, parsePlanReply);
+const drqDraftOf = (x: unknown): DrqDraft | undefined => readBack(x, parseDrqReply);
+const isDrqNote = (n: unknown): n is DrqNote => isObj(n) && isStr(n.code) && isStr(n.detail) && (n.severity === 'warn' || n.severity === 'check');
+
+/** A saved DRQ (k-1029): its plan whole, and each version that is; undefined when there is no plan to show. */
+function drqOf(x: unknown): DrqChatDraft | undefined {
+  if (!isObj(x) || !isStr(x.id) || typeof x.no !== 'number' || !isStr(x.text) || !Array.isArray(x.sides) || !DRAFT_STATES.includes(x.state)) return undefined;
+  const plan = drqPlanOf(x.plan);
+  if (!plan) return undefined;
+  const saved = x as unknown as DrqChatDraft;
+  const versions = (Array.isArray(x.versions) ? x.versions : []).flatMap((v): DrqVersion[] => {
+    if (!isObj(v) || !Array.isArray(v.notes)) return [];
+    const draft = drqDraftOf(v.draft);
+    return draft ? [{ draft, notes: v.notes.filter(isDrqNote), plan: drqPlanOf(v.plan) ?? plan }] : [];
+  });
+  const at = typeof x.at === 'number' && versions[x.at] ? x.at : Math.max(0, versions.length - 1);
+  return { ...saved, plan, versions, at, examples: Array.isArray(x.examples) ? x.examples.filter(isStr) : [] };
+}
+
+/** A reply with its DRQ read back; a damaged one is left out and the reply stays. */
+function drqTurn(t: Turn): Turn {
+  if (t.role !== 'ai' || t.drq === undefined) return t;
+  const { drq, ...rest } = t;
+  const read = drqOf(drq);
+  return read ? { ...rest, drq: read } : rest;
 }
 
 /** A draft's own-question labels (k-0827 live run): strings only, absent when none. */

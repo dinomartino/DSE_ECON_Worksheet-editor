@@ -1,10 +1,11 @@
 import { textTokens, type CreditJob } from '@/ai/credits';
 import { AiError } from '@/ai/types';
+import { DRQ_CHAT } from '../drq/flag';
 import { READ_TIMEOUT_MS } from '../chat/engine';
 import type { ListedItem } from './paperList';
 import { buildPlanRead, routePlanRead } from './readJev';
 import { buildIntentRequest, readIntent } from './readMain';
-import { countOf, levelOf, marksOf, readRules, type Item, type NumContext, type NumPlan, type Reading } from './rules';
+import { countOf, levelOf, marksOf, readRules, saysDrq, type Item, type NumContext, type NumPlan, type Reading } from './rules';
 import type { PaperItem, Plan, ReadContext, Reader, ReadResult, RulesRead, Target } from './types';
 
 /**
@@ -64,6 +65,7 @@ export function numContext(ctx: ReadContext): NumContext {
     ...(hint !== undefined ? { hint } : {}),
     ...(ctx.kind === 'lq' ? { lqHint: true } : {}),
     ...(ctx.paper === 'paper1' ? { paper1: true } : {}),
+    ...(DRQ_CHAT ? { drq: true } : {}),
   };
 }
 
@@ -86,7 +88,11 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
   switch (p.kind) {
     case 'new': {
       const make = (like?: Target): Plan => {
-        const likeMc = like ? ctx.items.find((i) => sameTarget(i.target, like))?.mc : undefined;
+        const model = like ? ctx.items.find((i) => sameTarget(i.target, like)) : undefined;
+        const likeMc = model?.mc;
+        // A DRQ by its name, or one more like a DRQ of the paper (unless the words say MC or LQ).
+        const drq = DRQ_CHAT && (p.drq === true || (model?.drq === true && ctx.paper !== 'paper1' && (p.qkind === undefined || (p.qkind === 'lq' && ctx.kind === 'lq'))));
+        if (drq) return { kind: 'new', qtype: 'lq', drq: true, count: p.count ?? 1, ...(like ? { like } : {}), ...(p.marks ? { marks: p.marks } : {}), ...(p.level ? { level: p.level } : {}) };
         const qtype = ctx.paper === 'paper1' ? 'mc' : (p.qkind ?? (likeMc === undefined ? undefined : likeMc ? 'mc' : 'lq') ?? ctx.kind ?? (ctx.cursorLq ? 'lq' : 'mc'));
         return { kind: 'new', qtype, count: p.count ?? 1, ...(like ? { like } : {}), ...(qtype === 'lq' && p.marks ? { marks: p.marks } : {}), ...(p.level ? { level: p.level } : {}) };
       };
@@ -110,7 +116,7 @@ export function plansOf(p: NumPlan, ctx: ReadContext): Plan[] {
 export const targetsIn = (p: Plan): Target[] => ('target' in p ? [p.target] : 'targets' in p ? p.targets : p.like ? [p.like] : []);
 
 const planKey = (p: Plan): string =>
-  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : '', 'parts' in p && Array.isArray(p.parts) ? p.parts.join(',') : ''].join('|');
+  [p.kind, ...targetsIn(p).map((t) => (t.kind === 'question' ? `q:${t.questionId}` : `${t.kind}:${t.draftId}`)), 'how' in p ? p.how : '', 'parts' in p && Array.isArray(p.parts) ? p.parts.join(',') : '', ...('drq' in p && p.drq ? ['drq'] : [])].join('|');
 
 const uniqPlans = (ps: readonly Plan[]): Plan[] => ps.filter((p, i) => ps.findIndex((q) => planKey(q) === planKey(p)) === i);
 
@@ -133,8 +139,11 @@ function withWords(r: Reading, local: Reading, text: string): Reading {
   const guess = local.plan?.kind === 'new' ? local.plan : undefined;
   // "For my weaker students" (k-0908): the level is the words', whoever read the plan.
   const level = levelOf(text);
+  // Neither AI read can name a DRQ (k-1029): the words do.
+  const drq = DRQ_CHAT && saysDrq(text);
   const fill = (p: NumPlan): NumPlan => {
     if (p.kind !== 'new') return p;
+    if (drq) return { ...p, qkind: 'lq', drq: true, ...(guess?.count ? { count: guess.count } : {}), ...(guess?.marks ? { marks: guess.marks } : {}), ...(level ? { level } : {}) };
     const count = p.count ?? countOf(text);
     const qkind = p.qkind ?? guess?.qkind;
     const marks = p.marks ?? marksOf(text);

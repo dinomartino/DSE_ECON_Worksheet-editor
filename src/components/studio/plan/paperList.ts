@@ -93,6 +93,7 @@ export function paperList(shown: Worksheet, side: 'en' | 'zh' = 'en'): ListedIte
       target,
       mc,
       empty: said.length === 0,
+      ...(question.type === 'structured' && question.blocks.some((b) => b.kind === 'source') ? { drq: true as const } : {}),
       text: clip(said.join(' '), START_CHARS),
       ...(keyPoint ? { keyPoint } : {}),
       ...(holds(question, TABLE) || said.some((s) => /^\s*\|.*\|/m.test(s)) ? { table: true as const } : {}),

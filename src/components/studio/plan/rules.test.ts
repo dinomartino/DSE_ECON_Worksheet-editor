@@ -4,8 +4,8 @@ import type { AiClient, CompletionResult, DecideResult } from '@/ai/types';
 import { BOTTLE_ADDED, BOTTLE_DRAFT, BOTTLE_TURNS, contextOf, ctxOf, LQ_PAPER, PAPER, PLAN_PHRASINGS, WAGE_QUIZ, WAGE_TURNS, WITH_DRAFTS, type PlanPhrasing } from './phrasings';
 import jevRecorded from './phrasings.jev.json';
 import mainRecorded from './phrasings.main.json';
-import { reader, targetsIn } from './read';
-import { optionLettersOf, ordinalsOf, undictated } from './rules';
+import { numContext, reader, targetsIn } from './read';
+import { optionLettersOf, ordinalsOf, readRules, undictated } from './rules';
 import type { Plan, ReadContext, ReadResult } from './types';
 
 /**
@@ -381,5 +381,55 @@ describe('a long question\'s layout is an edit of it, never a new question (k-09
     expect(reader.rules(contextOf('出一條新嘅長題目，只要 (a) 同 (b)', LQ_PAPER, { focus: [4] })).plan).toMatchObject({ kind: 'new' });
     expect(reader.rules(contextOf('write a question that combines elasticity and tax', LQ_PAPER)).plan?.kind).toBe('new');
     expect(reader.rules(contextOf('put 3 MCs on tariffs on the paper', LQ_PAPER)).plan?.kind).toBe('new');
+  });
+});
+
+describe('a data-response question is a plan of its own kind (k-1029)', () => {
+  const plan = (text: string, over: Parameters<typeof contextOf>[2] = {}) => reader.rules(contextOf(text, LQ_PAPER, over));
+
+  it('asked for by any of its names, it is a new DRQ, sure, read by no AI', () => {
+    for (const text of [
+      'Draft a DRQ on the minimum wage',
+      'draft DRQ on the minimum wage',
+      'DRQ about ferry fares',
+      'Please write me a whole DRQ on tourism, with a forum',
+      'write a new data-response question on tariffs',
+      'make a data based question about housing',
+      'plan another DRQ on inflation',
+      '出一條資料回應題，關於最低工資',
+      '擬一題 DRQ 關於渡輪加價',
+      '幫我寫個資料回應題，有關旅遊業',
+      '设计一条资料回应题，关于通胀',
+    ])
+      expect(plan(text), text).toMatchObject({ sure: true, plan: { kind: 'new', qtype: 'lq', drq: true } });
+  });
+
+  it('its total is taken from the words, a part’s marks are not; an LQ stays an LQ', () => {
+    expect(plan('write a 28-mark DRQ on trade').plan).toMatchObject({ drq: true, marks: 28 });
+    expect(plan('write a DRQ on trade with a 6-mark part').plan).not.toHaveProperty('marks');
+    expect(plan('write a new LQ on trade').plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
+  });
+
+  it('a change to one is a change; with another question named the card is shown first', () => {
+    expect(plan('make the DRQ easier', { focus: [5] })).toMatchObject({ sure: true, plan: { kind: 'change', target: { number: '5' } } });
+    expect(plan('write a DRQ on the topic of Q3')).toMatchObject({ sure: false, confirm: true, plan: { kind: 'new', drq: true } });
+  });
+
+  it('one more like a DRQ of the paper is a DRQ, unless the words say otherwise', () => {
+    const ctx = (text: string) => {
+      const c = contextOf(text, LQ_PAPER);
+      return { ...c, items: c.items.map((i) => (i.target.number === '4' ? { ...i, drq: true as const } : i)) };
+    };
+    expect(reader.rules(ctx('one more like Q4')).plan).toMatchObject({ kind: 'new', drq: true, like: { number: '4' } });
+    expect(reader.rules(ctx('one more like Q3')).plan).not.toHaveProperty('drq');
+    expect(reader.rules(ctx('write an MC like Q4')).plan).not.toHaveProperty('drq');
+  });
+
+  it('in a build without DRQs the rules read the words as they always did', () => {
+    const items = numContext(contextOf('x', LQ_PAPER)).items;
+    for (const text of ['Draft a DRQ on the minimum wage', '出一條資料回應題，關於最低工資', 'make the DRQ easier']) {
+      const off = readRules(text, { items });
+      expect([off.plan, ...off.others].some((p) => p && 'drq' in p), text).toBe(false);
+    }
   });
 });

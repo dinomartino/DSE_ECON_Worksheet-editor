@@ -24,6 +24,9 @@ export const PLAN_MESSAGES = defineMessages({
   levelEasier: { en: 'easier', zh: '較易' },
   levelHarder: { en: 'harder', zh: '較難' },
   newLqLike: { en: (n: number, like: string) => `Write ${n === 1 ? 'a new LQ' : `${n} new LQs`} like ${like}`, zh: (n: number, like: string) => `仿照${like}擬寫 ${n} 條新 LQ` },
+  /** A data-response question (k-1029): Go makes its plan, never the whole DRQ. */
+  newDrq: { en: 'Plan a new DRQ', zh: '計劃一條新的資料回應題' },
+  newDrqLike: { en: (like: string) => `Plan a new DRQ like ${like}`, zh: (like: string) => `仿照${like}計劃一條新的資料回應題` },
   draftInto: { en: (q: string) => `Draft ${q}`, zh: (q: string) => `擬寫${q}` },
   harder: { en: (q: string) => `Make ${q} harder`, zh: (q: string) => `把${q}改難` },
   easier: { en: (q: string) => `Make ${q} easier`, zh: (q: string) => `把${q}改易` },
@@ -68,8 +71,13 @@ export const PLAN_MESSAGES = defineMessages({
   notYet: { en: 'The chat can’t do this one yet.', zh: '對話暫時未能做到這一項。' },
   // A plan's details (DESIGN § 4): notes, MC or LQ, LQs one after another.
   withNotes: { en: 'with your notes', zh: '參考你的筆記' },
+  kindTitleDrq: { en: 'Write MC, an LQ or a DRQ (Auto decides from your words, the section at the cursor and your references)', zh: '擬寫 MC、LQ 或資料回應題（自動按你的字眼、游標所在部分及參考題決定）' },
   kindTitle: { en: 'Write MC or LQ (⚙ New questions: Auto decides from your words, the section at the cursor and your references)', zh: '擬寫 MC 或 LQ（⚙ 新題目：自動，按你的字眼、游標所在部分及參考題決定）' },
   lqOneByOne: { en: 'one after another', zh: '逐條擬寫' },
+  drqSteps: { en: 'first a plan for you to check, then the whole DRQ', zh: '先給你看計劃，再擬寫整條題目' },
+  drqOne: { en: 'one at a time', zh: '每次一條' },
+  notYetDrq: { en: 'A DRQ belongs in Paper 2: open a Paper 2 or a worksheet to plan one.', zh: '資料回應題屬於 Paper 2：請打開一份 Paper 2 或工作紙再計劃。' },
+  typeDrq: { en: 'DRQ', zh: '資料回應題' },
   lqAtMost: { en: (n: number) => `at most ${n} at a time`, zh: (n: number) => `每次最多 ${n} 條` },
   tryAgain: { en: 'Try again', zh: '再試一次' },
   stopReading: { en: 'Stop', zh: '停止' },
