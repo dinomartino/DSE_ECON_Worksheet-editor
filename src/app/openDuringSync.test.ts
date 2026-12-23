@@ -155,6 +155,7 @@ describe('opening a paper while a run waits for the network', () => {
     const guard = openEditorGuard(() => shown);
     b.feed.subscribe(guard.onStoreChange);
     const reports: SyncReport[] = [];
+    const ended: (() => void)[] = [];
     const running = createScheduler({
       source: steps.source,
       store: b.store,
@@ -167,6 +168,7 @@ describe('opening a paper while a run waits for the network', () => {
       onReport: (report) => {
         guard.onReport(report);
         reports.push(report);
+        for (const tell of ended.splice(0)) tell();
       },
     });
     scheduler = running;
@@ -198,7 +200,9 @@ describe('opening a paper while a run waits for the network', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       await idle();
     };
-    return { cloud, a, b, docs, open, save, runTo, finish, reports, running };
+    /** Resolves when a run next ends. */
+    const runEnds = () => new Promise<void>((resolve) => ended.push(resolve));
+    return { cloud, a, b, docs, open, save, runTo, runEnds, finish, reports, running };
   }
   const type = (title: string) =>
     useWorksheetStore.getState().updateWorksheet({ title: { en: [{ text: title }], zh: [] } });
@@ -348,9 +352,10 @@ describe('opening a paper while a run waits for the network', () => {
       await app.a.sync();
       await edit(app.b, two.id, 'EditedB');
       let seen = 0;
+      // Stopped at that call, or the run got to its end without one: never a guess from how long it takes (k-1040).
+      const over = app.runEnds().then(() => false);
       const stopped = app.runTo(() => seen++ === calls).then(() => true);
-      const reached = await Promise.race([stopped, new Promise<false>((resolve) => setTimeout(() => resolve(false), 60))]);
-      if (!reached) break;
+      if (!(await Promise.race([stopped, over]))) break;
       await app.open(one.id);
       // Typed over the newer version itself when that had already come in: MineB holds it.
       const newer = shownTitle() === 'NewerA' ? [] : ['NewerA'];

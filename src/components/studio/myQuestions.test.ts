@@ -9,6 +9,7 @@ import { bi } from '@/model/text';
 import type { McqQuestion, Question, Worksheet } from '@/model/types';
 import { groupTopics, OTHER_PART } from '@/pastpapers/groups';
 import { examplePayload } from '@/questionStudio/brief';
+import { cpuMs } from '@/test/cpuMs';
 import { inWhen, mineReference, mineSourceId, generalTopic, inTopic, myQuestionList, myTopicEntries, NO_TOPIC, noteRecent, NO_FILTER, parseMineId, readRecent, RECENT_KEY } from './myQuestions';
 
 const NOW = Date.parse('2026-11-24T00:00:00Z');
@@ -118,10 +119,10 @@ describe('My questions list (k-0529)', () => {
   it('stays quick on a large bank', () => {
     const many = Array.from({ length: 4000 }, (_, i) => paper(`d${i}`, `Paper ${i}`, '2026-01-01', [mcq(`Question ${i} on demand`, ['C.ped'])]));
     const big = groupRows(many.flatMap((d) => rowsOf(d)));
-    const started = performance.now();
+    const started = process.cpuUsage();
     const list = myQuestionList(big, { ...NO_FILTER, words: 'demand 39' }, {}, NOW);
     expect(list.entries.length).toBeGreaterThan(0);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(cpuMs(started)).toBeLessThan(500);
   });
 });
 

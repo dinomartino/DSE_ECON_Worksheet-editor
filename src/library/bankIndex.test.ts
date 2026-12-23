@@ -488,10 +488,17 @@ describe('createBankIndex — saves coalesce (S8)', () => {
   it('holds no longer than holdMs', async () => {
     const doc = fresh('First');
     const { index, store } = await ready(createMemoryBackend(), [doc], 5);
-    index.hold(doc.id);
-    await store.save(edited(doc, 'Typed'));
-    expect(excerpts(index)).toEqual(['First']);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The hold's own timer on a clock this test moves: on the real one, a slow save outlasted the 5 ms (k-1040).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      index.hold(doc.id);
+      await store.save(edited(doc, 'Typed'));
+      await vi.advanceTimersByTimeAsync(4);
+      expect(excerpts(index)).toEqual(['First']);
+      await vi.advanceTimersByTimeAsync(1);
+    } finally {
+      vi.useRealTimers();
+    }
     await index.settled();
     expect(excerpts(index)).toEqual(['Typed']);
   });

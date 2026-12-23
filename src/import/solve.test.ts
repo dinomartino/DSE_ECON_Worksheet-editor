@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { McqQuestion, StructuredQuestion } from '@/model/types';
+import { cpuMs } from '@/test/cpuMs';
 import type { OutBlock } from './types';
 import { analyseLines, analysePaste, buildImport, readPaste } from '.';
 import { materialise } from './fixtures/score';
@@ -212,10 +213,10 @@ describe('src/import', () => {
     const plain = Array.from({ length: 60 }, (_, k) => (k % 3 === 2 ? sq(k + 1) : mc(k + 1))).flat().join('\n');
     const read = readPaste({ plain });
     analyseLines(read);
-    const start = performance.now();
+    const start = process.cpuUsage();
     const runs = 5;
     for (let k = 0; k < runs; k++) analyseLines(read, { pins: [{ kind: 'role', line: 1, role: 'statement' }] });
-    const each = (performance.now() - start) / runs;
+    const each = cpuMs(start) / runs;
     expect(analyseLines(read).outline.questions).toHaveLength(60);
     // Target < 30 ms; the bound is generous for slow CI machines.
     expect(each).toBeLessThan(200);

@@ -1,7 +1,27 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QUESTION_STUDIO_MESSAGES } from './messages';
+import { QuestionStudioScreen } from './QuestionStudioScreen';
+
+// Which build this is, asked anew at each render. The screen pulls in most of the app (some 590 files), so it is
+// imported once, up here, where loading it counts against no test's time limit: loading it inside the tests, once per
+// build, took both past their 60 s on a busy machine (k-1040). How the real constants follow the build's flags is
+// pinned in `platform/buildChannel.test.ts`.
+const build = vi.hoisted(() => ({ release: false, main: false }));
+vi.mock('@/platform/buildChannel', async (original) => ({
+  ...(await original<typeof import('@/platform/buildChannel')>()),
+  get RELEASE_BUILD() {
+    return build.release;
+  },
+  get MAIN_BUILD() {
+    return build.main;
+  },
+}));
+afterEach(() => {
+  build.release = false;
+  build.main = false;
+});
 
 /**
  * The Question studio screen's "Trial" label (k-0859, u-87hs): the studio itself is on in every
@@ -20,25 +40,26 @@ const props = {
 // word that merely contains it cannot pass.
 const label = `>${QUESTION_STUDIO_MESSAGES.trial.en}<`;
 
+const draw = () => renderToStaticMarkup(createElement(QuestionStudioScreen, props));
+
 describe("the Question studio screen's Trial label", () => {
-  it('is drawn in a develop build', async () => {
-    const { QuestionStudioScreen } = await import('./QuestionStudioScreen');
-    const html = renderToStaticMarkup(createElement(QuestionStudioScreen, props));
+  it('is drawn in a develop build', () => {
+    const html = draw();
     expect(html).toContain(QUESTION_STUDIO_MESSAGES.title.en);
     expect(html).toContain(label);
-  }, 60_000);
+  });
 
-  it('is not drawn in a release build, where the studio itself is', async () => {
-    vi.stubEnv('NEXT_PUBLIC_RELEASE_BUILD', '1');
-    vi.resetModules();
-    try {
-      const { QuestionStudioScreen } = await import('./QuestionStudioScreen');
-      const html = renderToStaticMarkup(createElement(QuestionStudioScreen, props));
-      expect(html).toContain(QUESTION_STUDIO_MESSAGES.title.en);
-      expect(html).not.toContain(label);
-    } finally {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    }
-  }, 60_000);
+  it('is not drawn in a release build, where the studio itself is', () => {
+    build.release = true;
+    const html = draw();
+    expect(html).toContain(QUESTION_STUDIO_MESSAGES.title.en);
+    expect(html).not.toContain(label);
+  });
+
+  it('is not drawn in a build made from main either', () => {
+    build.main = true;
+    const html = draw();
+    expect(html).toContain(QUESTION_STUDIO_MESSAGES.title.en);
+    expect(html).not.toContain(label);
+  });
 });
