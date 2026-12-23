@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { DSE_STYLE_PROFILE } from '@/dseStyle';
 import type { Glossary } from '@/glossary/types';
@@ -129,7 +130,7 @@ export function buildRequest(
 ): { request: CompletionRequest; codecs: Codecs } {
   const codecs: Codecs = new Map();
   const payload = buildPayload(q, request, codecs, opts.glossary ?? [], opts.previous);
-  const thinking = preset.family === 'gemini' ? 2048 : 0;
+  const thinking = thinkingRoom(preset, 2048);
   const fieldChars = q.fields.reduce((n, f) => n + JSON.stringify(f.text).length / 3, 0);
   return {
     codecs,

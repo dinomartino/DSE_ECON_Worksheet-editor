@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRESETS, presetFor, supportsImages, supportsStreaming } from './providers';
+import { PRESETS, presetFor, roomFor, supportsImages, supportsStreaming, THINKING_ROOM, thinkingRoom } from './providers';
 import { PROVIDER_IDS, type ProviderId } from './types';
 
 const all = PROVIDER_IDS.map((id) => PRESETS[id]);
@@ -87,5 +87,24 @@ describe('presetFor', () => {
     expect(supportsImages(mentor)).toBe(true);
     expect(supportsStreaming(mentor)).toBe(true);
     expect(all.filter((p) => p.group === 'hosted').map((p) => p.id)).toEqual(['mentor']);
+  });
+});
+
+describe('room for thinking (k-0992)', () => {
+  it('goes to every provider whose model may think; none only where the request turns thinking off', () => {
+    const off = all.filter((p) => /"disabled"|"enable_thinking":false/.test(JSON.stringify(p.extraBody ?? {}))).map((p) => p.id);
+    expect(off).toEqual(['deepseek', 'qwen']);
+    for (const preset of all) {
+      const expected = preset.family === 'gemini' ? 4096 : off.includes(preset.id) ? 0 : THINKING_ROOM;
+      expect(thinkingRoom(preset, 4096), preset.id).toBe(expected);
+    }
+  });
+
+  it('a short reply: Gemini keeps its measured limit, the others get the answer plus room, never over the cap', () => {
+    expect(roomFor(PRESETS.gemini, 400, 1024)).toBe(1024);
+    expect(roomFor(PRESETS.mentor, 400, 1024)).toBe(1024);
+    expect(roomFor(PRESETS.deepseek, 400, 1024)).toBe(400);
+    expect(roomFor(PRESETS.anthropic, 400, 1024)).toBe(400 + THINKING_ROOM);
+    expect(roomFor(PRESETS.custom, 400, 1024)).toBe(PRESETS.custom.outputCap);
   });
 });

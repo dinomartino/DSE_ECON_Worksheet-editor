@@ -49,13 +49,14 @@ a version heading is edited afterwards.
   <!-- zh: **變式題（預覽）：按你在課堂講解過的歷屆試題，擬寫考同一概念的新題目。** 在擬題工作室的「變式題」分頁，你可以從歷屆試題庫或自己的試卷選取多條 MC；系統會先列出每題考的內容（課題要點、概念及每個錯誤選項背後的誤解），讓你修改或補上你在課堂講過的重點，然後為每題擬寫一條新題目：新情境、新數字、同一概念，附答案及解釋。你可以把原題和新題並排比較，查看擬題工作室的檢查結果（與原題太相似的題目不會當作完成），接受想要的題目，再按你的次序建立新工作紙。暫時只在預覽版本提供。 -->
 
 - **A whole data-response question from the ✦ Write chat, in preview.** On a long-question paper, ask for a DRQ in
-  the chat ("Write a DRQ on a ferry fare rise"). The AI first plans it: the sources, the parts, the key point and marks
+  the chat ("Write a DRQ on a ferry fare rise"), or just describe one ("four sources on ferry fares and an essay on
+  two policies"). The AI first plans it: the sources, the parts, the key point and marks
   of each. Change anything in the plan, then press Write the DRQ. You get the sources as they will print, the parts with their
   marks, the marking scheme, and a Sources & facts tab that says which figures came from you and which are made up.
   Anything that needs your eye stays on the card. Accept puts it on your paper as one step you can undo, with the AI-made label; Try again
   writes another from the same plan. Say what to change in your own words ("Make (c) plainer"): only that is written
   again, the rest stays word for word, and the chat tells you if anything else had to move with it. In preview builds only for now.
-  <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
+  <!-- zh: **在 ✦ 擬寫對話擬寫整條資料回應題（預覽）。** 在長題目試卷的對話中要求一條 DRQ（例如「出一條 DRQ，關於渡輪加價」），或直接描述（例如「用四項資料出一條題，最後比較兩項策略」），AI 會先列出計劃：資料、分題，以及每個分題的課題要點和分數。你可以修改計劃的任何部分，然後按「擬寫題目」。完成後可查看按列印樣式顯示的資料、附分數的分題、評卷參考，以及「資料與事實」分頁，列明哪些數字由你提供、哪些屬虛構。需要你留意的地方會一直顯示在卡片上。按「接受」便會一次過加入試卷（可一步復原），並附 AI 製作標籤；「再試一次」會按同一計劃重新擬寫。你也可以用自己的說法提出修改（例如「把(c)寫得淺白一點」）：AI 只會重寫該部分，其餘逐字不變；如有其他部分須一併改動，對話會逐一列明。暫時只在預覽版本提供。 -->
 
 - **Gemini Helium to choose from.** In Settings → AI, Google Gemini and OpenRouter now offer Gemini Helium, Google's
   newest Gemini model. It costs the same as Gemini 4 Hydrogen and, in our tests, used fewer credits for the same work.
@@ -130,6 +131,13 @@ a version heading is edited afterwards.
   <!-- zh: **評卷參考更易閱讀：答案之間留空行。** 評卷參考檢視、其 PDF 及 Word 檔案現在會在已編號的 MC 解說之間、每條長題目的題號之下、各分題及子分題（(a)、(b)、(i)、(ii)⋯⋯）之間，以及「Advantage:」、「Disadvantage:」等附標題的組別之上留一行空行。所有樣式都預設如此，包括你以前儲存的試卷。如要像以前一樣緊密排列，可在「版面」→「顯示」取消剔選「答案之間留空行」；此選擇會隨試卷儲存。 -->
 
 ### Fixed
+- **Answers from your own Claude key have room to finish.** Newer Claude models think before they answer, and that
+  used up the space meant for the answer, so ✦ Write and the other AI tools could stop halfway or say the reply
+  wasn't readable. They now get enough space for both, as do OpenAI, OpenRouter and your own server. When Claude says
+  its reply came out in the wrong form, Econ Studio asks once more instead of using it. Gemini and DSEcon Mentor
+  credits work as before.
+  <!-- zh: **使用自己的 Claude API key 時，答案有足夠空間完成。** 較新的 Claude 模型會先思考再作答，思考佔用了答案的空間，所以 ✦ Write 及其他 AI 工具有時會中途停止，或顯示無法讀取回覆。現在兩者都有足夠空間；OpenAI、OpenRouter 及自設伺服器亦一樣。如 Claude 表示回覆格式不符，Econ Studio 會再問一次，不會採用該回覆。Gemini 及 DSEcon Mentor 點數的運作不變。 -->
+
 - **Wide pictures inside a Source are no longer cut off in Word.** In a data-response question, a chart wider than its
   Source's box printed whole on the page and in the PDF, but the Word file cut off its right side. It is now scaled
   to fit the box, as on the page.

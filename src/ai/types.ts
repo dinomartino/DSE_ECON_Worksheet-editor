@@ -45,6 +45,8 @@ export interface ProviderPreset {
   structured: 'gemini' | 'json_schema' | 'json_object' | 'anthropic';
   maxTokensParam?: 'max_tokens' | 'max_completion_tokens';
   outputCap: number;
+  /** `extraBody` turns the model's thinking off, so replies need no room for it (`thinkingRoom`). */
+  thinkingOff?: true;
   extraBody?: Record<string, unknown>;
   extraHeaders?: Record<string, string>;
   concurrency: number;

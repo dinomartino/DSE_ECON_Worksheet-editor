@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
@@ -171,7 +172,7 @@ function previousOf(draft: LqDraft) {
 
 /** Output room: a whole question with schemes runs ~1 500 tokens a language; plus thinking, under the cap. */
 export function maxOutputTokens(sides: number, preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 2048 + 2500 * Math.max(1, sides) + thinking);
 }
 

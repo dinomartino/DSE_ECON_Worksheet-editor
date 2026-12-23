@@ -117,10 +117,14 @@ async function run(browser, viewport, ui) {
       if (!(await tab.isVisible())) await page.getByRole('button', { name: en ? /Show sidebar/ : /顯示側欄/ }).first().click();
       await tab.click();
       const input = page.locator('[data-write-panel] [data-chat-input]');
-      await input.fill(en ? 'Write a new DRQ on a ferry fare rise' : '出一條新的 DRQ，關於渡輪加價');
+      // At one size it is described, not named: the AI reader says it is a DRQ (k-1037), so its card waits for Go.
+      const described = viewport.width === 1366;
+      if (described) await input.fill(en ? 'Write a question with four sources on a ferry fare rise, then an essay on two policies' : '用四項資料出一條題，關於渡輪加價，最後比較兩項策略');
+      else await input.fill(en ? 'Write a new DRQ on a ferry fare rise' : '出一條新的 DRQ，關於渡輪加價');
       await page.locator('[data-write-panel] [data-chat-send]').click();
       const go = page.locator('[data-plan-go]');
       await go.or(plan).first().waitFor();
+      if (described) await go.waitFor();
       if (await go.isVisible()) {
         expect((await page.locator('[data-plan-kind-option="drq"]').getAttribute('aria-pressed')) === 'true', 'DRQ is not the picked kind');
         await shot('1-read');

@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
 import { keyPointList } from '@/lqDraft/prompt';
@@ -437,13 +438,11 @@ export function buildEditPayload(request: DrqEditRequest, glossary: Glossary | n
 
 /** Output room: a whole DRQ with its schemes runs ~4 000 tokens a language; plus thinking, under the cap. */
 export function writeOutputTokens(sides: number, preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
-  return Math.min(preset.outputCap, 3000 + 5000 * Math.max(1, sides) + thinking);
+  return Math.min(preset.outputCap, 3000 + 5000 * Math.max(1, sides) + thinkingRoom(preset, 4096));
 }
 
 export function planOutputTokens(preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
-  return Math.min(preset.outputCap, 2048 + thinking);
+  return Math.min(preset.outputCap, 2048 + thinkingRoom(preset, 4096));
 }
 
 /** A change may touch every piece, so it has a whole DRQ's room; most replies use a little of it. */

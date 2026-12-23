@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { QualityAnchor } from '@/registry/types';
 import { anchorText } from './collect';
@@ -81,7 +82,7 @@ export function buildRequest(
   preset: ProviderPreset,
   signal: AbortSignal,
 ): CompletionRequest {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return {
     system: SYSTEM_QUALITY,
     turns: [{ role: 'user', content: JSON.stringify(buildPayload(questions, keys)) }],

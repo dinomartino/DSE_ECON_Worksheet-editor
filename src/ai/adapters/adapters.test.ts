@@ -224,6 +224,10 @@ describe('anthropic', () => {
     expect(anthropicAdapter.extract(body)).toEqual({ text: '{"items":[]}', finish: 'stop', usage: { input: 3, output: 2 } });
     expect(anthropicAdapter.extract({ content: [], stop_reason: 'max_tokens' })?.finish).toBe('length');
     expect(anthropicAdapter.extract({ content: [], stop_reason: 'refusal' })?.finish).toBe('safety');
+    // Claude 5.6: a billed 200 whose text never matched the schema (k-0992).
+    expect(anthropicAdapter.extract({ content: [], stop_reason: 'schema_enforcement_failed' })).toMatchObject({ schemaFailed: true });
+    expect(anthropicAdapter.streamPiece({ type: 'message_delta', delta: { stop_reason: 'schema_enforcement_failed' } })).toMatchObject({ schemaFailed: true });
+    expect(anthropicAdapter.streamPiece({ type: 'message_delta', delta: { stop_reason: 'end_turn' } })).toEqual({ finish: 'stop' });
   });
 
   it('marks only the system prompt for the cache, so every feature\'s fixed instructions are one cached prefix (k-0537)', () => {

@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { AiError, isAiError, type AiErrorInfo, type CompletionRequest, type JsonSchema } from '@/ai/types';
 import type { QualityDeps } from '@/quality/types';
 import { plain } from '@/model/text';
@@ -167,7 +168,7 @@ export function buildRequest(sent: Sent[], deps: QualityDeps, signal: AbortSigna
     system: SYSTEM_IMPORT_CHECK,
     turns: [{ role: 'user', content: JSON.stringify({ questions: sent.map((s) => s.payload) }) }],
     schema: IMPORT_CHECK_SCHEMA,
-    maxOutputTokens: Math.min(deps.preset.outputCap, 1024 + 400 * sent.length + (deps.preset.family === 'gemini' ? 4096 : 0)),
+    maxOutputTokens: Math.min(deps.preset.outputCap, 1024 + 400 * sent.length + thinkingRoom(deps.preset, 4096)),
     feature: 'importCheck',
     signal,
   };

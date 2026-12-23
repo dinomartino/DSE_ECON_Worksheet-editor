@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDialectCache, createClient, testConnection } from './client';
 import { fakeFetch, instantDeps, replyOf, type Reply } from './fakeFetch';
+import { THINKING_ROOM } from './providers';
 import { ITEMS_SCHEMA } from './schema';
 import { isAiError, type AiErrorInfo, type CompletionRequest, type ProviderConfig } from './types';
 
@@ -92,6 +93,21 @@ describe('createClient().complete', () => {
     const next = fakeFetch([geminiOk('garbage'), geminiOk('still garbage')]);
     const again = await createClient(gemini, instantDeps(next.fetch).deps).complete(request());
     expect(again).toMatchObject({ dialect: 'gemini-responseFormat', text: 'still garbage' });
+  });
+
+  it('Claude: a reply that never matched the schema is discarded and asked for once more, then it is an error (k-0992)', async () => {
+    const claude: ProviderConfig = { provider: 'anthropic', apiKey: 'sk-ant-test-0123456789', model: 'claude-opus-5-6', baseUrl: 'https://api.anthropic.com/v1' };
+    const claudeReply = (text: string, stop_reason: string): Reply => ({ status: 200, body: { content: [{ type: 'text', text }], stop_reason } });
+    // Readable JSON all the same: only the stop reason says it must not be used.
+    const failed = claudeReply('{"items":[{"key":"t1","text":"WRONG"}]}', 'schema_enforcement_failed');
+    const once = fakeFetch([failed, claudeReply(ITEMS, 'end_turn')]);
+    const result = await createClient(claude, instantDeps(once.fetch).deps).complete(request());
+    expect(result).toMatchObject({ text: ITEMS, finish: 'stop', dialect: 'anthropic-jsonSchema' });
+    expect(once.calls).toHaveLength(2);
+    expect(once.calls[1].json).toEqual(once.calls[0].json);
+    const twice = fakeFetch([failed, failed]);
+    expect((await failure(createClient(claude, instantDeps(twice.fetch).deps).complete(request()))).kind).toBe('badOutput');
+    expect(twice.calls).toHaveLength(2);
   });
 
   it('does not step down on a truncated reply; the run bisects it', async () => {
@@ -232,6 +248,15 @@ describe('testConnection', () => {
     expect(body).toContain('price level → 物價水平');
     expect(body).toContain('Price level');
     expect(calls[0].json?.generationConfig).toHaveProperty('responseJsonSchema');
+  });
+
+  it('leaves Claude room to think; Gemini without thinking keeps its limit (k-0992)', async () => {
+    const claude = fakeFetch([{ status: 200, body: { content: [{ type: 'text', text: ITEMS }], stop_reason: 'end_turn' } }]);
+    await testConnection({ provider: 'anthropic', apiKey: 'sk-ant-test-0123456789', model: 'claude-haiku-5-5', baseUrl: '' }, new AbortController().signal, instantDeps(claude.fetch).deps);
+    expect(claude.calls[0].json?.max_tokens).toBe(2048 + THINKING_ROOM);
+    const lite = fakeFetch([geminiOk(ITEMS)]);
+    await testConnection(gemini, new AbortController().signal, instantDeps(lite.fetch).deps);
+    expect(lite.calls[0].json?.generationConfig).toMatchObject({ maxOutputTokens: 2048 });
   });
 
   it('counts any other reply as connected, without the glossary', async () => {

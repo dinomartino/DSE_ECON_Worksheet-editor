@@ -618,7 +618,14 @@ function drqEditReply() {
   return completion(JSON.stringify({ intro: [], facts: [], dropFacts: [], sources: [source], dropSources: [], sourceOrder: [], parts: [{ at: 'c', part: c }], essay: [], dropParts: [], partOrder: [] }));
 }
 
+/** The ✦ chat's read of a message the rules leave to it (k-1037): new, and a DRQ when it was told of one and several sources are asked for. */
+function intentReply(body) {
+  const drq = systemOf(body).includes('"drq"') && /four sources|四項資料/i.test(payloadOf(body).request);
+  return completion(JSON.stringify({ kind: 'new', targets: [], like: 0, count: 0, qkind: drq ? 'drq' : 'auto', how: 'change', parts: [], others: [] }));
+}
+
 export function reply(body) {
+  if (systemOf(body).includes('Task: chat-intent-read.')) return intentReply(body);
   if (systemOf(body).includes('Task: drq-edit.')) return drqEditReply();
   if (systemOf(body).includes('Task: drq-plan.')) return completion(JSON.stringify(FERRY.plan));
   if (systemOf(body).includes('Task: drq-write.')) return completion(JSON.stringify(FERRY.draft));

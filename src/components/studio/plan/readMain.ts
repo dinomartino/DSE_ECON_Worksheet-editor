@@ -1,8 +1,9 @@
+import { roomFor } from '@/ai/providers';
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { StudioDeps, Usage } from '@/questionStudio/types';
 import { TURN_PARTS, type TurnPart } from '@/questionStudio/understand';
-import { MAX_CHOICES, type Item, type ItemKind, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
+import { canPlanDrq, MAX_CHOICES, type Item, type ItemKind, type NumContext, type NumPlan, type NumPlanKind, type Reading } from './rules';
 
 /**
  * The intent-only read on the main model (k-0876 step 3, DESIGN § 3 step 2): on an own key, or
@@ -32,21 +33,26 @@ const PLAN_SHAPE = {
   additionalProperties: false,
 } as const;
 
+const INTENT_PROPERTIES = {
+  kind: { type: 'string', enum: [...MODEL_KINDS] },
+  targets: { type: 'array', items: { type: 'integer' } },
+  like: { type: 'integer' },
+  count: { type: 'integer' },
+  qkind: { type: 'string', enum: ['mc', 'lq', 'auto'] },
+  how: { type: 'string', enum: ['harder', 'easier', 'reword', 'focus', 'change'] },
+  parts: { type: 'array', items: { type: 'string', enum: [...TURN_PARTS] } },
+  others: { type: 'array', items: PLAN_SHAPE },
+};
+
 export const INTENT_SCHEMA: JsonSchema = {
   type: 'object',
-  properties: {
-    kind: { type: 'string', enum: [...MODEL_KINDS] },
-    targets: { type: 'array', items: { type: 'integer' } },
-    like: { type: 'integer' },
-    count: { type: 'integer' },
-    qkind: { type: 'string', enum: ['mc', 'lq', 'auto'] },
-    how: { type: 'string', enum: ['harder', 'easier', 'reword', 'focus', 'change'] },
-    parts: { type: 'array', items: { type: 'string', enum: [...TURN_PARTS] } },
-    others: { type: 'array', items: PLAN_SHAPE },
-  },
+  properties: INTENT_PROPERTIES,
   required: ['kind', 'targets', 'like', 'count', 'qkind', 'how', 'parts', 'others'],
   additionalProperties: false,
 };
+
+/** The same with a DRQ to name (k-1037): only where one can be planned, so elsewhere the request is as it always was. */
+export const INTENT_DRQ_SCHEMA: JsonSchema = { ...INTENT_SCHEMA, properties: { ...INTENT_PROPERTIES, qkind: { type: 'string', enum: ['mc', 'lq', 'drq', 'auto'] } } };
 
 export const INTENT_SHAPE_HINT =
   'Reply with one JSON object only, exactly in this shape: {"kind":"change","targets":[3],"like":0,"count":0,"qkind":"auto","how":"harder","parts":[],"others":[{"kind":"answer","targets":[3],"like":0}]}';
@@ -70,8 +76,12 @@ const RULES = [
   `"others": up to ${MAX_CHOICES} other readings worth offering the teacher, most likely first, each {"kind","targets","like"} (for "unclear": the readings to choose between, e.g. for "Q2": change Q2, answer about Q2, new explanation of Q2, one more like Q2). Return JSON only.`,
 ];
 
-export function intentSystemPrompt(): string {
-  return RULES.join('\n');
+/** What a DRQ is, for a teacher who doesn't name it (k-1037). */
+const DRQ_RULE =
+  'For "new", "qkind" may also be "drq": one whole HKDSE data-response question, several sources (tables, charts, news extracts, people\'s views) with parts that use them and an essay that weighs two strategies, about 28 marks. Say "drq" when the teacher describes one, whether or not they name it: several sources or "Source A, B, C", a question built on a news article or a set of data, or sources with an essay on two policies ("four sources on tourism, with a table and some views, then an essay on two policies", "turn this news report into an exam question with sources", "用幾項資料出一條題，最後要比較兩個策略"). A long question with a single table or diagram, or an essay on two policies with no sources, is "lq"; anything called MC is "mc".';
+
+export function intentSystemPrompt(drq = false): string {
+  return (drq ? [...RULES, DRQ_RULE] : RULES).join('\n');
 }
 
 const brief = (i: Item) => ({
@@ -84,8 +94,8 @@ const brief = (i: Item) => ({
   ...(i.draft ? { draft: true } : {}),
 });
 
-/** `preset` only sizes the reply (Gemini needs room for its thinking); absent when only pricing it. */
-export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<ProviderPreset, 'family'> | undefined, signal: AbortSignal): CompletionRequest {
+/** `preset` only sizes the reply (a model that thinks needs room for it); absent when only pricing it. */
+export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<ProviderPreset, 'family' | 'thinkingOff' | 'outputCap'> | undefined, signal: AbortSignal): CompletionRequest {
   const payload = {
     task: 'chat-intent-read',
     request: text.trim(),
@@ -96,12 +106,13 @@ export function buildIntentRequest(text: string, ctx: NumContext, preset: Pick<P
     ...(ctx.lqHint ? { lqHint: true } : {}),
     ...(ctx.paper1 ? { paper1: true } : {}),
   };
+  const drq = canPlanDrq(ctx);
   return {
-    system: intentSystemPrompt(),
+    system: intentSystemPrompt(drq),
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
-    schema: INTENT_SCHEMA,
+    schema: drq ? INTENT_DRQ_SCHEMA : INTENT_SCHEMA,
     shapeHint: INTENT_SHAPE_HINT,
-    maxOutputTokens: preset?.family === 'gemini' ? 1024 : 400,
+    maxOutputTokens: preset ? roomFor(preset, 400, 1024) : 400,
     signal,
     feature: 'studio.pick',
   };
@@ -125,7 +136,8 @@ export function parseIntent(text: string, ctx: NumContext): Reading | undefined 
   const how: NumPlan['how'] = x.how === 'harder' || x.how === 'easier' || x.how === 'reword' || x.how === 'focus' ? x.how : 'change';
   const parts = Array.isArray(x.parts) ? ([...new Set(x.parts)].filter((p) => (TURN_PARTS as readonly string[]).includes(p as string)) as TurnPart[]) : [];
   const count = int(x.count);
-  const qkind: ItemKind | undefined = ctx.paper1 ? 'mc' : x.qkind === 'mc' || x.qkind === 'lq' ? x.qkind : undefined;
+  const drq = x.qkind === 'drq' && canPlanDrq(ctx);
+  const qkind: ItemKind | undefined = drq ? 'lq' : ctx.paper1 ? 'mc' : x.qkind === 'mc' || x.qkind === 'lq' ? x.qkind : undefined;
 
   /** One plan, or undefined when its numbers don't hold. */
   const planOf = (kindIn: unknown, targetsIn: unknown, likeIn: unknown, main: boolean): NumPlan | undefined => {
@@ -138,7 +150,7 @@ export function parseIntent(text: string, ctx: NumContext): Reading | undefined 
     const like = int(likeIn);
     if (kind === 'new') {
       if (like !== undefined && like > 0 && !onPage.has(like)) return undefined;
-      return { kind, targets: [], how: 'change', parts: [], ...(like ? { like } : {}), ...(main && count ? { count } : {}), ...(main && qkind ? { qkind } : {}) };
+      return { kind, targets: [], how: 'change', parts: [], ...(like ? { like } : {}), ...(main && count ? { count } : {}), ...(main && qkind ? { qkind } : {}), ...(main && drq ? { drq: true as const } : {}) };
     }
     if (!targets.length) return undefined;
     if (kind === 'change' && targets.length > 1) kind = 'rewrite';

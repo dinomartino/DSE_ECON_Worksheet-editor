@@ -1,5 +1,5 @@
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
-import { supportsImages } from '@/ai/providers';
+import { roomFor, supportsImages } from '@/ai/providers';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import type { BiDraft } from '@/generate/types';
 import { cleanTraps, examplePayload, MAX_REQUEST_FIGURES, sentFigures } from '@/questionStudio/brief';
@@ -121,8 +121,8 @@ export function buildCardRequest(batch: readonly TwinOriginal[], preset: Provide
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: CARD_SCHEMA,
     shapeHint: CARD_SHAPE_HINT,
-    // About 300 tokens a card; Gemini counts its thinking in the same limit.
-    maxOutputTokens: (preset.family === 'gemini' ? 4096 : 1000) + 400 * batch.length,
+    // About 300 tokens a card; thinking counts toward the same limit.
+    maxOutputTokens: roomFor(preset, 1000 + 400 * batch.length, 4096 + 400 * batch.length),
     feature: 'studio.pick',
     signal,
     ...(images.length ? { images } : {}),

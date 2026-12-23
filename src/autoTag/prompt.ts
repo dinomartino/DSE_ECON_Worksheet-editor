@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { TAG_CHUNK } from '@/ai/credits';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { cleanPatternName, samePatternName } from '@/model/patterns';
@@ -322,7 +323,7 @@ export const TAG_HINT_RULE =
 export const chunkScheme = (questions: readonly Pick<TagQuestion, 'scheme'>[]): TopicSchemeId => questions[0]?.scheme ?? 'mcq';
 
 export function buildRequest(questions: readonly TagQuestion[], whyLanguage: 'en' | 'zh', preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
-  const thinking = preset.family === 'gemini' ? 2048 : 0;
+  const thinking = thinkingRoom(preset, 2048);
   const hinted = questions.some((q) => q.hint);
   const scheme = chunkScheme(questions);
   return {

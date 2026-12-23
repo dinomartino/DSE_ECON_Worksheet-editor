@@ -52,6 +52,12 @@ describe('client.stream', () => {
     expect(res).toMatchObject({ text: 'Hi!', finish: 'stop', usage: { input: 9, output: 4 } });
     expect(calls[0].json).toMatchObject({ stream: true });
   });
+  it('anthropic: a stream that never matched the schema is an error and is not sent again (k-0992)', async () => {
+    const { fetch, calls } = fakeFetch([ok(sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: '{"items":[]}' } }, { type: 'message_delta', delta: { stop_reason: 'schema_enforcement_failed' }, usage: { output_tokens: 4 } }))]);
+    const run = createClient(cfg('anthropic', 'claude-opus-5-6', 'https://api.anthropic.com/v1'), instantDeps(fetch).deps).stream!(req(), () => undefined);
+    await expect(run).rejects.toMatchObject({ info: { kind: 'badOutput' } });
+    expect(calls).toHaveLength(1);
+  });
   it('a refusing status is the ordinary error; an error event mid-stream throws; a cut-off length is reported', async () => {
     const bad = fakeFetch([{ status: 401, body: { error: { message: 'bad key' } } }]);
     await expect(createClient(cfg('gemini', 'gemini-3.5-flash-lite', 'https://generativelanguage.googleapis.com/v1beta'), instantDeps(bad.fetch).deps).stream!(req(), () => undefined)).rejects.toSatisfy(isAiError);

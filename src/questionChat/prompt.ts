@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import type { CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { DSE_STYLE_PROFILE } from '@/dseStyle';
 import type { ItemDraft } from '@/generate/types';
@@ -258,7 +259,7 @@ export function buildModifyRequest(
 ): { request: CompletionRequest; codecs: Codecs } {
   const codecs: Codecs = new Map();
   const payload = buildModifyPayload(q, ask, codecs, glossaryLines(q, opts.glossary ?? null), opts.previous);
-  const thinking = preset.family === 'gemini' ? 2048 : 0;
+  const thinking = thinkingRoom(preset, 2048);
   const fieldChars = q.fields.reduce((n, f) => n + JSON.stringify(f.text).length / 3, 0);
   return {
     codecs,
@@ -362,7 +363,7 @@ export function buildDraftRequest(
   signal: AbortSignal,
   opts: { glossary?: Glossary | null; previous?: ItemDraft } = {},
 ): CompletionRequest {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   const payload = buildDraftPayload(cq, ask, setting, draftGlossary(cq, ask, opts.glossary ?? null, preset.denyHintsInPrompt), opts.previous);
   return {
     system: cq.mc ? SYSTEM_DRAFT_MC : SYSTEM_DRAFT_LONG,

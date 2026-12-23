@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { IMAGE_TOKENS, textTokens, type CreditJob } from '@/ai/credits';
 import type { ChatTurn, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { DIAGRAM_SHAPE_HINT, DIAGRAM_SPEC_SCHEMA, parseSpec } from '@/diagramGen/schema';
@@ -157,9 +158,9 @@ export const RECREATE_SCHEMA_STRICT: JsonSchema = {
 
 export const RECREATE_SHAPE_HINT = DIAGRAM_SHAPE_HINT.replace('changeArrows, asks, chart, scene, lorenz, flow', 'changeArrows, asks, chart, scene, lorenz, flow, seen, drawable, arrows, what');
 
-/** Room for the spec, plus a thinking allowance on Gemini. */
+/** Room for the spec, plus a thinking allowance. */
 export function maxOutputTokens(preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 3500 + thinking);
 }
 

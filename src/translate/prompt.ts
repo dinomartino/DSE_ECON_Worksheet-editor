@@ -1,3 +1,4 @@
+import { thinkingRoom } from '@/ai/providers';
 import { ITEMS_SCHEMA } from '@/ai/schema';
 import type { ChatTurn, CompletionRequest, ProviderPreset } from '@/ai/types';
 import type { Glossary } from '@/glossary/types';
@@ -77,7 +78,7 @@ export function buildPayload(
 
 /** min(cap, 1024 + source × (1.6 to 中文 | 2.6 to English) + a thinking allowance). */
 export function maxOutputTokens(sourceChars: number, direction: Direction, preset: ProviderPreset): number {
-  const thinking = preset.family === 'gemini' ? 4096 : 0;
+  const thinking = thinkingRoom(preset, 4096);
   return Math.min(preset.outputCap, 1024 + Math.ceil(sourceChars * (direction === 'toZh' ? 1.6 : 2.6)) + thinking);
 }
 

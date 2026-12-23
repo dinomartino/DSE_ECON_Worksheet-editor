@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presetFor } from '@/ai/providers';
+import { presetFor, THINKING_ROOM } from '@/ai/providers';
 import { AiError } from '@/ai/types';
 import { essayDiscussLine, referencedSources, sourceLetter } from '@/model/drq';
 import { createStructuredQuestion, createWorksheet } from '@/model/factories';
@@ -19,7 +19,7 @@ import { applyDrqEdit, parseDrqEdit } from './edit';
 import { drqDraftJob, drqEditJob, drqPlanJob, drqWriteJob } from './estimate';
 import { drqText } from './exampleText';
 import { figureMismatch, figuresIn } from './numbers';
-import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER } from './prompt';
+import { buildEditRequest, buildPlanRequest, buildWriteRequest, DRQ_EDIT_SCHEMA, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_SCHEMA, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_SCHEMA, DRQ_WRITE_TASK_MARKER, planOutputTokens, writeOutputTokens } from './prompt';
 import { editDrq, planDrq, writeDrq } from './run';
 import type { DrqDraft, DrqExample, DrqPlan, DrqRequest, SourceDraft } from './types';
 import { checkDrq, checkPlan, comparedNotes, drqTotal, parseDrqReply, parsePlanReply, type DrqCheckContext } from './validate';
@@ -813,6 +813,15 @@ describe('the two requests', () => {
     expect(payload.articles).toEqual([{ from: 'Maple Bay Daily', text: 'Rents rose.' }]);
     expect(payload.brief).toEqual(['Rent $368 in 2024']);
     expect(payload.previous.parts).toHaveLength(4);
+  });
+
+  it('every call leaves room to think where the model thinks (k-0992)', () => {
+    const [claude, still] = [presetFor('anthropic'), { ...presetFor('anthropic'), thinkingOff: true as const }];
+    for (const size of [planOutputTokens, (p: typeof claude) => writeOutputTokens(2, p)]) {
+      const answer = size({ ...still, outputCap: 1e6 });
+      expect(size({ ...claude, outputCap: 1e6 }) - answer).toBe(THINKING_ROOM);
+      expect(size({ ...preset, outputCap: 1e6 }) - answer).toBe(4096);
+    }
   });
 
   it('at most two example DRQs are sent', () => {

@@ -1,3 +1,4 @@
+import { roomFor } from '@/ai/providers';
 import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { LQ_TOPIC_ROWS } from '@/model/lqTopics';
@@ -175,7 +176,7 @@ export function buildTopicPickRequest(input: TopicPickInput, preset: ProviderPre
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: TOPIC_PICK_SCHEMA,
     shapeHint: TOPIC_PICK_SHAPE_HINT,
-    maxOutputTokens: preset.family === 'gemini' ? 2048 : 400,
+    maxOutputTokens: roomFor(preset, 400, 2048),
     feature: 'studio.pick',
     signal,
   };

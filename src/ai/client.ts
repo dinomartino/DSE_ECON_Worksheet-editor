@@ -7,7 +7,7 @@ import { aiErrorInfo, describeHttpError, isSchemaRejection, keyLikeModel, mapThr
 import { COMPLETION_TIMEOUT_MS, PROBE_TIMEOUT_MS, RELAY_TIMEOUT_MS, defaultHttpDeps, send, sendStream, type HttpResponse } from './http';
 import { groundBody, readGround } from './grounding';
 import { lightRefused, modelForJob, reportLightFallback } from './lightJobs';
-import { presetFor, supportsImages } from './providers';
+import { presetFor, supportsImages, thinkingRoom } from './providers';
 import { reportRelayOutcome, type RelayOutcome } from './relayOutcome';
 import { ITEMS_SCHEMA, parseItemsPayload } from './schema';
 import { newJobId, recordUsage } from './usage';
@@ -223,6 +223,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
     const cacheKey = cacheKeyOf(m);
     let i = Math.max(0, rungs.indexOf(workingRung.get(cacheKey) ?? rungs[0]));
     let steppedForOutput = false;
+    let resent = false;
     const baseKey = req.requestKey ?? newRequestKey();
     for (let n = 0; ; n++) {
       const dialect = rungs[i];
@@ -238,6 +239,12 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       const out = adapter.extract(res.body);
       if (out?.balance !== undefined) note.balance = out.balance;
       if (!out) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
+      // The reply never matched the schema: discard it and ask once more, which can succeed.
+      if (out.schemaFailed) {
+        if (resent) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
+        resent = true;
+        continue;
+      }
       // An unreadable reply steps down once, uncached (DeepSeek sometimes returns empty content).
       const unreadable = req.schema === ITEMS_SCHEMA && out.finish === 'stop' && parseItemsPayload(out.text) === null;
       if (unreadable && !steppedForOutput && i < rungs.length - 1) {
@@ -273,6 +280,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       let charged: number | undefined;
       let grounding: CompletionResult['grounding'];
       let settled = false;
+      let schemaFailed = false;
       let res: Awaited<ReturnType<typeof sendStream>>;
       try {
         res = await sendStream(http, { provider, url: wire.url, method: 'POST', headers: wire.headers, body: wire.body, signal: req.signal, timeoutMs: timeoutFor(req) }, (data) => {
@@ -290,6 +298,7 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
             failedCharged = piece.errorCharged;
           }
           if (piece.settled) settled = true;
+          if (piece.schemaFailed) schemaFailed = true;
           if (piece.charged !== undefined) charged = piece.charged;
           if (piece.grounding) grounding = piece.grounding;
           if (piece.balance !== undefined) note.balance = piece.balance;
@@ -316,6 +325,8 @@ export function createClient(config: ProviderConfig, deps?: Partial<HttpDeps>): 
       // Mentor stopped a long call at its limit: charged, the text so far incomplete (CONTRACT v1.3).
       if (failed === 'deadline' && preset.relay) throw new AiError(aiErrorInfo('timeout', provider, { status: res.status, relay: { code: failed, charged: failedCharged } }));
       if (failed !== undefined) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: failed }));
+      // Not resent: `onText` has already shown part of this reply.
+      if (schemaFailed) throw new AiError(aiErrorInfo('badOutput', provider, { status: res.status }));
       // A relay stream closed without its receipt was cut off: nothing it said can be trusted as whole.
       if (adapter.mustSettle && !settled) throw new AiError(aiErrorInfo('server', provider, { status: res.status, detail: 'stream ended early' }));
       workingRung.set(cacheKey, dialect);
@@ -474,7 +485,7 @@ export async function testConnection(
       system: TEST_SYSTEM,
       turns: [{ role: 'user', content: TEST_PAYLOAD }],
       schema: ITEMS_SCHEMA,
-      maxOutputTokens: Math.min(preset.outputCap, 2048 + (thinks ? 4096 : 0)),
+      maxOutputTokens: Math.min(preset.outputCap, 2048 + thinkingRoom(preset, thinks ? 4096 : 0)),
       feature: 'test',
       signal,
       timeoutMs: PROBE_TIMEOUT_MS,
