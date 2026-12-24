@@ -90,6 +90,27 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
+  few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
+  <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->
+
+- **One very large paper no longer stops Encrypted cloud.** A paper over 25 MB (usually many page scans) made every sync
+  end at that paper with a "failed a safety check" message, so the papers after it were never saved to the cloud. Now
+  only that paper stays on its computer, Settings → Storage names it and says why, and all the others sync.
+  <!-- zh: **一份過大的試卷不會再令加密雲端停止同步。** 以往如有試卷超過 25 MB（通常是有很多掃描頁），每次同步都會在該試卷停止並顯示「未能通過安全檢查」，其後的試卷便不會上載。現在只有該試卷留在本機，「設定」→「儲存」會列出它並說明原因，其他試卷照常同步。 -->
+
+- **Opening a worksheet file never replaces the paper you already have.** If you opened an older .json of a paper you had
+  kept working on, or a colleague's edited copy of it, the file took the place of your saved paper. The file now opens
+  as a separate paper, with "(from file)" in its name, and yours is not changed. A file that is the same as your saved
+  paper simply opens that paper.
+  <!-- zh: **開啟工作紙檔案，不會再取代你已有的試卷。** 以往如開啟同一份試卷較舊的 .json，或同事修改過的版本，你已儲存的試卷會被該檔案取代。現在檔案會開啟為另一份試卷，名稱加上「（來自檔案）」，原有的一份不變。如檔案與你已儲存的試卷相同，則直接開啟該試卷。 -->
+
+- **A paper that could not be read once is no longer removed from your computer.** If a paper's file was busy or damaged
+  at the moment you opened it, the desktop app said it was gone and deleted the file. It now says the paper could not be
+  opened and leaves the file and its place in the list as they are, so you can try again. Duplicate and Download say when
+  they could not read a paper, too.
+  <!-- zh: **試卷一時無法讀取時，不會再從電腦移除。** 以往如開啟試卷時其檔案正被使用或已損壞，桌面版會顯示試卷已不存在並刪除檔案。現在只會提示無法開啟，檔案及其在清單的位置均保持不變，可稍後再試。建立副本及下載時如無法讀取試卷，亦會提示。 -->
+
 - **A whole DRQ picked as the reference, with nothing typed, plans a DRQ, in preview.** In ✦ Write it used to plan an
   ordinary long question. The plan still waits for Go, and MC, LQ or DRQ can be changed on it. In preview builds only
   for now.
@@ -133,27 +154,6 @@ a version heading is edited afterwards.
   <!-- zh: **在題庫更容易找到資料回應題。** 題目列現會標明「資料回應題」及分題數目，不再只寫 LQ。只有一個分題的資料回應題會顯示該分題的文字，而不是每條資料回應題都相同的開首句。 -->
 
 ### Fixed
-
-- **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
-  few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
-  <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->
-
-- **One very large paper no longer stops Encrypted cloud.** A paper over 25 MB (usually many page scans) made every sync
-  end at that paper with a "failed a safety check" message, so the papers after it were never saved to the cloud. Now
-  only that paper stays on its computer, Settings → Storage names it and says why, and all the others sync.
-  <!-- zh: **一份過大的試卷不會再令加密雲端停止同步。** 以往如有試卷超過 25 MB（通常是有很多掃描頁），每次同步都會在該試卷停止並顯示「未能通過安全檢查」，其後的試卷便不會上載。現在只有該試卷留在本機，「設定」→「儲存」會列出它並說明原因，其他試卷照常同步。 -->
-
-- **Opening a worksheet file never replaces the paper you already have.** If you opened an older .json of a paper you had
-  kept working on, or a colleague's edited copy of it, the file took the place of your saved paper. The file now opens
-  as a separate paper, with "(from file)" in its name, and yours is not changed. A file that is the same as your saved
-  paper simply opens that paper.
-  <!-- zh: **開啟工作紙檔案，不會再取代你已有的試卷。** 以往如開啟同一份試卷較舊的 .json，或同事修改過的版本，你已儲存的試卷會被該檔案取代。現在檔案會開啟為另一份試卷，名稱加上「（來自檔案）」，原有的一份不變。如檔案與你已儲存的試卷相同，則直接開啟該試卷。 -->
-
-- **A paper that could not be read once is no longer removed from your computer.** If a paper's file was busy or damaged
-  at the moment you opened it, the desktop app said it was gone and deleted the file. It now says the paper could not be
-  opened and leaves the file and its place in the list as they are, so you can try again. Duplicate and Download say when
-  they could not read a paper, too.
-  <!-- zh: **試卷一時無法讀取時，不會再從電腦移除。** 以往如開啟試卷時其檔案正被使用或已損壞，桌面版會顯示試卷已不存在並刪除檔案。現在只會提示無法開啟，檔案及其在清單的位置均保持不變，可稍後再試。建立副本及下載時如無法讀取試卷，亦會提示。 -->
 
 - **"Make a 中文 version" shows for a diagram whose 中文 labels are still English.** If a label's 中文 only repeated the
   English word ("Firms" in both), the button on the diagram's bar was missing, although "Fill 中文" would translate it.
