@@ -281,12 +281,8 @@ export function EditorHost() {
   // Restarting into an update kills the autosave debounce; write pending edits first.
   useEffect(
     () =>
-      setBeforeRestart(async () => {
-        const { worksheet, dirty, markSaved, forSave } = useWorksheetStore.getState();
-        if (!dirty) return;
-        await worksheetStore.save(forSave(worksheet));
-        markSaved();
-      }),
+      // As leaving does: what is typed during the write is written too, never marked saved unwritten.
+      setBeforeRestart(() => flushBeforeLeaving()),
     [],
   );
   const setMode = useWorksheetStore((s) => s.setMode);
