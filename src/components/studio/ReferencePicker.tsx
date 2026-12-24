@@ -6,6 +6,7 @@ import { BankStateNote, SearchGlyph } from '@/components/pastpapers/PastPaperCon
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { PastPaperTopicPicker } from '@/components/pastpapers/PastPaperTopicPicker';
 import { PastPaperYearPicker, ViewSwitch } from '@/components/pastpapers/PastPaperYearPicker';
+import { PastPaperQuestionGroup } from '@/components/pastpapers/PastPaperQuestionGroup';
 import { usePastPaperBrowse, type BrowseEntry } from '@/components/pastpapers/usePastPaperBrowse';
 import { isImeKeydown } from '@/components/ui/ime';
 import { CloseIcon } from '@/components/ui/icons';
@@ -14,6 +15,7 @@ import { useMessages } from '@/i18n/language';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { packName } from '@/pastpapers/pack';
 import type { PastPaperItem } from '@/pastpapers/pack';
+import { isWholeQuestion, questionRuns } from '@/pastpapers/years';
 import { sourceFromQuestion } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
 import type { LqExample } from '@/lqDraft/types';
@@ -96,6 +98,12 @@ interface PickerProps {
   onPick: (source: SourceQuestion, keyPoint?: string, item?: PastPaperItem) => void;
   /** A long question picked (k-0827, u-nv71). Given = the MC | LQ switch shows. */
   onPickLong?: (example: LqExample, keyPoint?: string) => void;
+  /**
+   * The caller can plan a new DRQ (k-1083), the one writer that follows a whole DRQ: By year
+   * then offers it whole. The LQ writer can't (it writes no Sources, and a DRQ has more parts
+   * and marks than it may), so without this only the DRQ's parts are cards, and the list says so.
+   */
+  takesDrq?: boolean;
   language: LanguageMode;
   /** The paper open in the editor; absent in the studio screen, which has none. */
   paper?: PickerPaper;
@@ -112,10 +120,10 @@ export function ReferencePicker({ open, ...props }: PickerProps & { open: boolea
   return <PickerDialog {...props} />;
 }
 
-function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper, kind: opensOn, multi }: PickerProps) {
+function PickerDialog({ onClose, onPick, onPickLong, takesDrq = false, language, paper, thisPaper, kind: opensOn, multi }: PickerProps) {
   useModalLayer();
   const m = useMessages(REFERENCE_PICKER_MESSAGES);
-  const browse = usePastPaperBrowse();
+  const browse = usePastPaperBrowse({ reference: true });
   const { topics, topic, filters, setFilters, entries, sitting } = browse;
   const byYear = browse.view === 'year';
   const searchingAll = byYear ? browse.searchingAll : browse.acrossBank;
@@ -146,16 +154,17 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
   const mine = side === 'mine';
   const onPaper = side === 'paper' && thisPaper !== undefined;
   const own = mine || onPaper;
-  // The bank lists long questions only By topic, and only when its list has them.
+  // Long questions By topic or By year (u-lqct), only when the bank's list has them.
   const lqListed = browse.lqListed ?? false;
   const bankKind = browse.kind ?? 'mc';
-  const { setKind: setBankKind, setView: setBankView } = browse;
+  const { setKind: setBankKind } = browse;
   useEffect(() => {
     if (side !== 'past') return;
-    if (long && byYear) setBankView('topic');
     if (setBankKind && (lqListed || !long) && bankKind !== kind) setBankKind(kind);
-  }, [side, long, kind, byYear, lqListed, bankKind, setBankKind, setBankView]);
+  }, [side, long, kind, lqListed, bankKind, setBankKind]);
   const lqMissing = side === 'past' && long && !lqListed;
+  // The rail has the sunken ground a chosen option gets elsewhere, so here the chosen one is raised, as MC | LQ is.
+  const viewSwitch = <ViewSwitch value={browse.view} onChange={browse.setView} className="shrink-0 px-4 pt-3 [&_[aria-checked=true]]:bg-surface [&_[aria-checked=true]]:shadow-sm" />;
 
   // Focus moves in on open and returns to what had it on close; Tab stays inside; Esc closes.
   useEffect(() => {
@@ -203,17 +212,20 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
     const map = new Map<string, { example: LqExample; keyPoint?: string; item: PastPaperItem }>();
     if (bankKind !== 'lq' || !long) return map;
     for (const entry of entries) {
-      if (!entry.item) continue;
+      if (!entry.item || (!takesDrq && isWholeQuestion(entry))) continue;
       const made = longReferenceOf(entry.item, labelOf(entry.item));
       if (made) map.set(entry.key, { ...made, item: entry.item });
     }
     return map;
-  }, [entries, labelOf, bankKind, long]);
+  }, [entries, labelOf, bankKind, long, takesDrq]);
 
   const shown = useMemo(
-    () => (lqMissing ? [] : long ? entries.filter((entry) => !entry.item || builtLong.has(entry.key)) : keepEntries(entries, built, onlyDiagram)),
+    () => (lqMissing ? [] : long ? entries.filter((entry) => !entry.item || isWholeQuestion(entry) || builtLong.has(entry.key)) : keepEntries(entries, built, onlyDiagram)),
     [entries, built, builtLong, onlyDiagram, long, lqMissing],
   );
+  // Long questions by year: a question's cards together, so the count is of questions (as the year's is).
+  const grouped = long && byYear;
+  const runs = useMemo(() => (grouped ? questionRuns(shown) : shown.map((entry) => [entry])), [grouped, shown]);
   // Not yet counts the tab's kind only: an LQ never marks an MC topic as reached (k-0849).
   const scoped = useMemo(() => pickerScope(paper, topics, kind), [paper, topics, kind]);
 
@@ -264,6 +276,60 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
   };
 
   const button = 'cursor-pointer rounded-lg border border-line bg-surface px-3.5 py-1.5 text-[13px] text-ink hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
+  /** One question to pick (or, by the index, its words until its topic is read). */
+  const cardOf = (entry: BrowseEntry) => {
+    const item = entry.item;
+    if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={isWholeQuestion(entry) ? undefined : topicName(entry.topicId)} language={language} />;
+    const doc = browse.docOf.get(item.topicId);
+    const made = long ? builtLong.get(entry.key) : built.get(entry.key);
+    if (!doc || !made) return null;
+    const figure = 'source' in made && made.source.hasFigure;
+    // The bank's key, top right (k-0929, u-ggpx); an MC with none, and every LQ, shows nothing.
+    const answer = 'source' in made ? answerLetter(made.source) : undefined;
+    const key = entry.key;
+    const on = multi && 'source' in made ? multi.has(made.source.id) : selected === key;
+    const label = labelOf(item);
+    return (
+      <button
+        key={key}
+        type="button"
+        aria-pressed={on}
+        aria-label={answer ? m.cardLabelAnswer(label, answer) : m.cardLabel(label)}
+        data-reference-card={entry.tag}
+        data-figure={figure ? '' : undefined}
+        onClick={() => (multi && 'source' in made ? multi.toggle(made.source, made.keyPoint, made.item) : setSelected(key))}
+        onDoubleClick={multi ? undefined : () => use(key)}
+        className={`flex min-w-0 cursor-pointer flex-col rounded-xl border bg-surface p-3 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          on ? 'border-accent ring-2 ring-accent/25' : 'border-line hover:border-line-strong'
+        }`}
+      >
+        <span className="mb-2 flex items-center gap-2 px-1">
+          <span className="truncate text-[12.5px] font-medium text-ink">{label}</span>
+          <span className="flex-1" />
+          {'example' in made && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{m.marksTotal(made.example.marks)}</span>}
+          {figure && (
+            <span title={m.diagramTitle} className="shrink-0 rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted" data-reference-figure>
+              {m.diagram}
+            </span>
+          )}
+          {answer && (
+            <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink" data-reference-answer>
+              {m.answer(answer)}
+            </span>
+          )}
+        </span>
+        {isWholeQuestion(entry) && (
+          <span className="mb-2 block px-1 text-[12px] leading-snug text-ink-muted" data-picker-whole-drq>
+            {m.wholeDrq}
+          </span>
+        )}
+        <span className="pointer-events-none block">
+          <PastPaperSheet item={item} doc={doc} language={language} compact scheme={long} />
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" data-print-hide data-reference-picker>
@@ -392,7 +458,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                     paper={browse.yearPaper}
                     active={!searchingAll}
                     language={language}
-                    top={<ViewSwitch value={browse.view} onChange={browse.setView} />}
+                    top={viewSwitch}
                     onPick={(key) => {
                       browse.setSitting(key);
                       if (filters.everywhere || filters.paper !== undefined) setFilters({ ...filters, everywhere: false, paper: undefined });
@@ -409,7 +475,7 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
                     active={!searchingAll}
                     language={language}
                     scoped={scoped}
-                    top={<ViewSwitch value={browse.view} onChange={browse.setView} />}
+                    top={viewSwitch}
                     onPick={(id) => {
                       browse.setTopic(id);
                       if (filters.everywhere || filters.paper !== undefined) setFilters({ ...filters, everywhere: false, paper: undefined });
@@ -419,55 +485,25 @@ function PickerDialog({ onClose, onPick, onPickLong, language, paper, thisPaper,
               </div>
               <div className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk p-4 max-sm:p-3">
                 <p className="mb-3 text-[12px] tabular-nums text-ink-subtle" role="status">
-                  {m.shown(shown.length)}
+                  {m.shown(runs.length)}
                 </p>
                 {shown.length === 0 && browse.poolSize > 0 && <p className="text-[13px] text-ink-muted">{long ? m.emptyLong : m.empty}</p>}
                 <div className={`grid grid-cols-1 gap-3.5 ${long ? '' : 'min-[1000px]:grid-cols-2'}`}>
-                  {shown.map((entry: BrowseEntry) => {
-                    const item = entry.item;
-                    if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={topicName(entry.topicId)} language={language} />;
-                    const doc = browse.docOf.get(item.topicId);
-                    const made = long ? builtLong.get(entry.key) : built.get(entry.key);
-                    if (!doc || !made) return null;
-                    const figure = 'source' in made && made.source.hasFigure;
-                    // The bank's key, top right (k-0929, u-ggpx); an MC with none, and every LQ, shows nothing.
-                    const answer = 'source' in made ? answerLetter(made.source) : undefined;
-                    const key = entry.key;
-                    const on = multi && 'source' in made ? multi.has(made.source.id) : selected === key;
-                    const label = labelOf(item);
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={answer ? m.cardLabelAnswer(label, answer) : m.cardLabel(label)}
-                        data-reference-card={entry.tag}
-                        data-figure={figure ? '' : undefined}
-                        onClick={() => (multi && 'source' in made ? multi.toggle(made.source, made.keyPoint, made.item) : setSelected(key))}
-                        onDoubleClick={multi ? undefined : () => use(key)}
-                        className={`flex min-w-0 cursor-pointer flex-col rounded-xl border bg-surface p-3 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          on ? 'border-accent ring-2 ring-accent/25' : 'border-line hover:border-line-strong'
-                        }`}
+                  {runs.map((run) => {
+                    // A whole DRQ this caller's writer can't follow is no card: its parts are, and the group says why.
+                    const cards = run.filter((entry) => takesDrq || !isWholeQuestion(entry));
+                    const drq = cards.length < run.length;
+                    return run.length > 1 || drq ? (
+                      <PastPaperQuestionGroup
+                        key={`q:${run[0].tag}`}
+                        run={cards.length > 0 ? cards : run}
+                        language={language}
+                        note={drq ? (cards.length > 0 ? m.drqPartsOnly : m.drqNoParts) : isWholeQuestion(run[0]) ? m.drqAndParts : undefined}
                       >
-                        <span className="mb-2 flex items-center gap-2 px-1">
-                          <span className="truncate text-[12.5px] font-medium text-ink">{label}</span>
-                          <span className="flex-1" />
-                          {'example' in made && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{m.marksTotal(made.example.marks)}</span>}
-                          {figure && (
-                            <span title={m.diagramTitle} className="shrink-0 rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted" data-reference-figure>
-                              {m.diagram}
-                            </span>
-                          )}
-                          {answer && (
-                            <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11.5px] font-medium text-ink" data-reference-answer>
-                              {m.answer(answer)}
-                            </span>
-                          )}
-                        </span>
-                        <span className="pointer-events-none block">
-                          <PastPaperSheet item={item} doc={doc} language={language} compact scheme={long} />
-                        </span>
-                      </button>
+                        {cards.map(cardOf)}
+                      </PastPaperQuestionGroup>
+                    ) : (
+                      cardOf(run[0])
                     );
                   })}
                 </div>
