@@ -20,6 +20,13 @@ a version heading is edited afterwards.
   in 題庫 or add it to a paper. With no article, describe the DRQ you want instead. In preview builds only for now.
   <!-- zh: **毋須試卷也可擬寫資料回應題（預覽）。** 在擬題工作室的 DRQ 分頁，「放入」現預設為「不放入試卷：在此擬寫」。計劃、題目及每次修改都留在該分頁，並隨題材儲存，關閉程式後可繼續。題材清單會顯示每個題材的進度，以及其 DRQ 是否已存入題庫。完成後可存入題庫或加入試卷。沒有報道時，可直接說明想要的 DRQ。暫時只在預覽版提供。 -->
 
+- **See the real question a draft is close to, beside the draft.** When ✦ Write says a long question is very close to a
+  real one, the question's name is now a button. It opens that question next to your draft, each with its tables or
+  diagrams, parts, marks and marking scheme, so you can compare the two; in a narrow window one stands under the other.
+  It works for past paper questions and your own, and for MC drafts with the same warning. It is only for reading:
+  close it and you are back where you were, with nothing changed. If the question can't be loaded, it says why.
+  <!-- zh: **草稿與真實題目相似時，可並排比較。** 當 ✦ 擬題提示一條長題目與真實題目非常相似，該題的名稱現在是一個按鈕。按下後，該題會與你的草稿並排顯示，兩者均附表格或圖、分題、分數及評卷參考，方便比較；視窗較窄時則上下排列。歷屆試題和你自己的題目都適用，有同樣提示的 MC 草稿亦可使用。這裏只供閱讀：關閉後會返回原來位置，不會更改任何內容。如未能載入該題，會說明原因。 -->
+
 - **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
   question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
   on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy

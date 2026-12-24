@@ -5,6 +5,7 @@ import type { Side } from '@/model/textSlots';
 import { checkNearCopy, withItsCopies, type CorpusDoc, type CorpusIndex } from '@/questionStudio/nearCopy';
 import { sameFiguresAs } from '@/questionStudio/sameQuestion';
 import { schemeOf } from './build';
+import { nearCopyDetail } from './nearNote';
 import type { BiDraft, CheckedDraft, DraftNote, GroupDraft, LqDraft, PartDraft, PointDraft, SchemeDraft, SubPartDraft } from './types';
 import { distance, rangeText, requestSize, type DraftSize } from './size';
 
@@ -190,7 +191,7 @@ export function checkDraft(raw: LqDraft, ctx: DraftCheckContext): CheckedDraft {
 
   if (ctx.corpus) {
     const near = checkNearCopy(printedWords(draft), ctx.corpus, [], ctx.repeats?.length ? withItsCopies(ctx.repeats, ctx.corpus) : []);
-    if (near.tooClose) notes.push({ code: 'nearCopy', detail: `${near.percent}% the same words as ${near.closest?.id ?? 'a real question'}` });
+    if (near.tooClose) notes.push({ code: 'nearCopy', detail: nearCopyDetail(near.percent, near.closest?.id) });
   }
 
   if (!fails.length && ctx.repeats?.length) {

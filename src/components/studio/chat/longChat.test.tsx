@@ -5,6 +5,8 @@ import { aiErrorInfo } from '@/ai/errors';
 import { PRESETS } from '@/ai/providers';
 import type { CompletionRequest } from '@/ai/types';
 import { LQ_DRAFT_TASK_MARKER, MARK_CHOICES, PART_CHOICES, TOPIC_PICK_TASK_MARKER } from '@/lqDraft';
+import { UiLanguageOverride } from '@/i18n/language';
+import { nearCopyDetail } from '@/lqDraft/nearNote';
 import { LQ_SAME_QUESTION_RULES } from '@/lqDraft/sameQuestion';
 import type { OwnPapers } from '@/lqDraft/examples';
 import type { BankRow } from '@/library/types';
@@ -20,6 +22,7 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { DIMINISHING_RETURNS, diminishingReply, marginalOf } from '@/test/diminishingReturnsLq';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { scriptedClient } from '@/translate/testKit';
+import { SIMILAR_MESSAGES } from '../similar.messages';
 import { ghostsOf } from '../panel/ghosts';
 import { LongDraftCard } from '../panel/LongDraftCard';
 import { acceptDrafts, activePaperChat, reopenUndone, setChatKind, usePaperChat } from '../panel/paperChat';
@@ -1174,5 +1177,24 @@ describe('LQ layout in the ✦ Write chat (k-0970): (a) and (b), never an empty 
     await store().runPlanned({ kind: 'change', draftIds: [longDraft().id], how: 'change', parts: [] }, 'make (b) 3 marks', { quiet: true });
     const payload = JSON.parse(writes(client)[1].turns[0].content);
     expect(payload).toMatchObject({ totalMarks: 7, numberOfParts: 2, layoutTarget: ['(a) 4 marks', '(b) 3 marks'] });
+  });
+});
+
+describe('A draft close to a real question (k-1088)', () => {
+  it('the note\'s question is a button that opens it, in English and 中文; a note that names none stays words', async () => {
+    setup([PICK, DRAFT()]);
+    await store().send('Gains from trade');
+    const cardWith = (detail: string, ui: 'en' | 'zh-HK') =>
+      renderToStaticMarkup(
+        <UiLanguageOverride.Provider value={ui}>
+          <LongDraftCard draft={{ ...longDraft(), notes: [{ code: 'nearCopy', detail }] }} worksheet={useWorksheetStore.getState().worksheet} language="en" busy={false} readOnly={false} onJump={() => {}} />
+        </UiLanguageOverride.Provider>,
+      );
+    const named = cardWith(nearCopyDetail(42, 'DSE2090/P2/Q4'), 'en');
+    expect(named).toContain(SIMILAR_MESSAGES.near.en(42).split('~')[0]);
+    expect(named).toMatch(/data-similar-open="bank"[^>]*>HKDSE 2090 Paper 2 Q4<\/button>/);
+    expect(cardWith(nearCopyDetail(42, 'DSE2090/P2/Q4'), 'zh-HK')).toContain(SIMILAR_MESSAGES.near.zh(42).split('~')[1]);
+    expect(cardWith(nearCopyDetail(42), 'en')).toContain('data-long-note="nearCopy"');
+    expect(cardWith(nearCopyDetail(42), 'en')).not.toContain('data-similar-open');
   });
 });
