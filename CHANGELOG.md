@@ -117,6 +117,10 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **What you type while an update installs is saved before the restart.** After "Restart to update", anything typed in the
+  few seconds before the app closed could be lost. It is now saved first, and if it can't be saved the app stays open.
+  <!-- zh: **安裝更新期間輸入的內容，會先儲存才重新啟動。** 以往按「重新啟動以更新」後，在程式關閉前數秒內輸入的內容可能會遺失。現在會先儲存；如無法儲存，程式會保持開啟。 -->
+
 - **One very large paper no longer stops Encrypted cloud.** A paper over 25 MB (usually many page scans) made every sync
   end at that paper with a "failed a safety check" message, so the papers after it were never saved to the cloud. Now
   only that paper stays on its computer, Settings → Storage names it and says why, and all the others sync.
