@@ -1,7 +1,8 @@
 import { textTokens, type CreditJob } from '@/ai/credits';
 import { AiError } from '@/ai/types';
+// Not from '../chat/engine': that loads the registry and the editor, 270 files for one number (k-1097).
+import { READ_TIMEOUT_MS } from '@/questionStudio/jevRead';
 import { DRQ_CHAT } from '../drq/flag';
-import { READ_TIMEOUT_MS } from '../chat/engine';
 import type { ListedItem } from './paperList';
 import { buildPlanRead, routePlanRead } from './readJev';
 import { buildIntentRequest, readIntent } from './readMain';

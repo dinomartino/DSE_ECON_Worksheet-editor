@@ -5,7 +5,7 @@ import { pickKeyPoints } from '@/questionStudio/pick';
 import { refine as refineDraft, writeDrafts, type RunHooks } from '@/questionStudio/run';
 import type { LongReference, Refinement, SourceQuestion, StudioDeps, StudioDraft, StudioOutcome, StudioRequest, Usage } from '@/questionStudio/types';
 import { understandTurn, type DraftBrief, type TurnRead } from '@/questionStudio/understand';
-import { buildStudioRead, routeStudioRead, type StudioReadInput, type StudioRoute } from '@/questionStudio/jevRead';
+import { buildStudioRead, READ_TIMEOUT_MS, routeStudioRead, type StudioReadInput, type StudioRoute } from '@/questionStudio/jevRead';
 import { localPick } from './localPick';
 
 export type { PartialDraft } from '@/questionStudio/partial';
@@ -98,8 +98,7 @@ export async function computerPick(input: PickInput): Promise<PickOutcome> {
   return { ok: true, picks: localPick(input), usage: noUsage(), model: '', local: true };
 }
 
-/** The studio read waits this long for Mentor (Jev answers in ~0.2 s; Mentor gives up on it at 6 s). */
-export const READ_TIMEOUT_MS = 12_000;
+export { READ_TIMEOUT_MS };
 /** After Mentor said it doesn't offer `studio.read`, don't ask again for this long. */
 const NOT_OFFERED_MS = 10 * 60_000;
 let notOfferedUntil = 0;
