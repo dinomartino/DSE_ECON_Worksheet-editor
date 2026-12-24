@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { isImeKeydown } from '@/components/ui/ime';
 import { useMessages } from '@/i18n/language';
+import { useBank } from '@/library/useBank';
 import { dismiss, notify } from '@/store/notices';
 import { useDismiss } from '../dismiss';
+import { drqRoot } from '../drq/keepDrq';
 import type { NewsState } from '../news/newsStore';
-import { topicName, MAX_TOPICS, type DrqTopic } from './topicStorage';
+import { topicDrqs, topicName, writtenDrqs, MAX_TOPICS, type DrqTopic } from './topicStorage';
+import { hasTurns, type TopicChatStore } from './topicChat';
 import { TOPICS_MESSAGES } from './topics.messages';
 
 type NewsStore = UseBoundStore<StoreApi<NewsState>>;
@@ -19,10 +22,12 @@ const quiet =
 const bar =
   'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[13px] text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:cursor-default disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
-/** Topics ▾ and ＋ New topic in the DRQ tab's header (k-1078, user u-2mrj), and the notice of a topic that isn't saved. */
-export function TopicsBar({ store }: { store: NewsStore }) {
+/** Topics ▾, ＋ New topic and the switch to the topic's DRQ in the DRQ tab's header (k-1078, user u-2mrj), and the notice of a topic that isn't saved. */
+export function TopicsBar({ store, chat }: { store: NewsStore; chat: TopicChatStore }) {
   const m = useMessages(TOPICS_MESSAGES);
-  const { topics, topicId, busy, askDelete } = store();
+  const { topics, topicId, busy, writing, askDelete, view } = store();
+  const asked = chat(hasTurns);
+  const locked = busy !== undefined || writing;
   const state = store.getState();
   const [opened, setOpened] = useState(false);
   const open = opened || askDelete;
@@ -63,41 +68,77 @@ export function TopicsBar({ store }: { store: NewsStore }) {
             {topics.length === 0 ? (
               <p className="px-2.5 py-2 text-[12.5px] text-ink-muted">{m.empty}</p>
             ) : (
-              <ul className="scroll-slim min-h-0 overflow-y-auto">
-                {topics.map((t) => (
-                  <TopicRow
-                    key={t.id}
-                    topic={t}
-                    active={t.id === topicId}
-                    locked={busy !== undefined}
-                    onOpen={() => {
-                      if (state.openTopic(t.id)) close();
-                    }}
-                    onRename={(name) => state.renameTopic(t.id, name)}
-                    onDelete={() => {
-                      const undo = state.deleteTopic(t.id);
-                      if (undo) notify({ id: `topic-deleted-${t.id}`, tone: 'info', body: m.removed(topicName(t) || m.untitled), actions: [{ label: m.undo, run: undo }] });
-                    }}
-                  />
-                ))}
-              </ul>
+              <TopicList
+                topics={topics}
+                active={topicId}
+                locked={locked}
+                onOpen={(id) => {
+                  if (state.openTopic(id)) close();
+                }}
+                onRename={(id, name) => state.renameTopic(id, name)}
+                onDelete={(t) => {
+                  const undo = state.deleteTopic(t.id);
+                  if (undo) notify({ id: `topic-deleted-${t.id}`, tone: 'info', body: m.removed(topicName(t) || m.untitled), actions: [{ label: m.undo, run: undo }] });
+                }}
+              />
             )}
             <p className="border-t border-line px-2.5 pb-1 pt-1.5 text-[11px] leading-snug text-ink-subtle">{m.footer(topics.length, MAX_TOPICS)}</p>
           </div>
         )}
       </div>
-      <button type="button" disabled={busy !== undefined} title={busy ? m.busy : undefined} onClick={() => state.newTopic()} className={`${bar} max-sm:order-5`} data-new-topic>
+      <button type="button" disabled={locked} title={locked ? m.busy : undefined} onClick={() => state.newTopic()} className={`${bar} max-sm:order-5`} data-new-topic>
         ＋ {m.newTopic}
       </button>
+      {asked && (
+        <div role="group" aria-label={m.views} className="flex shrink-0 rounded-lg border border-line p-0.5 max-sm:order-5" data-topic-views>
+          {(['read', 'drq'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => state.setView(v)}
+              className={`cursor-pointer rounded-md px-2 py-0.5 text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v ? 'bg-surface-sunken font-medium text-ink' : 'text-ink-muted hover:text-ink'}`}
+              data-topic-view={v}
+            >
+              {v === 'read' ? m.viewRead : m.viewDrq}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
-function TopicRow({ topic, active, locked, onOpen, onRename, onDelete }: { topic: DrqTopic; active: boolean; locked: boolean; onOpen: () => void; onRename: (name: string) => void; onDelete: () => void }) {
+function TopicList({ topics, active, locked, onOpen, onRename, onDelete }: { topics: readonly DrqTopic[]; active?: string; locked: boolean; onOpen: (id: string) => void; onRename: (id: string, name: string) => void; onDelete: (topic: DrqTopic) => void }) {
+  // Looked up each time, so it stays true when the question is deleted there.
+  const { rows } = useBank();
+  const inBank = useMemo(() => new Set(rows.map((r) => r.rootId)), [rows]);
+  return (
+    <ul className="scroll-slim min-h-0 overflow-y-auto">
+      {topics.map((t) => (
+        <TopicRow
+          key={t.id}
+          topic={t}
+          active={t.id === active}
+          locked={locked}
+          kept={writtenDrqs(t).every((d) => inBank.has(drqRoot(d)))}
+          onOpen={() => onOpen(t.id)}
+          onRename={(name) => onRename(t.id, name)}
+          onDelete={() => onDelete(t)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** `kept`: 題庫 has every DRQ this topic has written. */
+function TopicRow({ topic, active, locked, kept, onOpen, onRename, onDelete }: { topic: DrqTopic; active: boolean; locked: boolean; kept: boolean; onOpen: () => void; onRename: (name: string) => void; onDelete: () => void }) {
   const m = useMessages(TOPICS_MESSAGES);
   const [mode, setMode] = useState<'rename' | 'delete'>();
   const [words, setWords] = useState('');
   const name = topicName(topic) || m.untitled;
+  const written = writtenDrqs(topic);
+  const stage = written.length > 1 ? m.stageDrqs(written.length) : written.length === 1 ? m.stageDrq(written[0].versions.length) : topicDrqs(topic).length > 0 ? m.stagePlan : topic.reading ? m.stageRead : m.stageGone;
   const row = `group flex items-center gap-1 rounded-lg px-2.5 py-1.5 ${active ? 'bg-accent-soft' : 'hover:bg-surface-hover'}`;
 
   if (mode === 'rename')
@@ -138,7 +179,16 @@ function TopicRow({ topic, active, locked, onOpen, onRename, onDelete }: { topic
     <li className={row} data-topic={topic.id} data-active={active || undefined}>
       <button type="button" onClick={onOpen} disabled={locked && !active} title={locked && !active ? m.busy : name} className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         <span className="block truncate text-[12.5px] font-medium text-ink">{name}</span>
-        <span className="block text-[11.5px] text-ink-muted">{mode === 'delete' ? m.removeAsk : `${new Date(topic.updatedAt).toLocaleDateString()} · ${m.facts(topic.reading.facts.length)}`}</span>
+        <span className="block text-[11.5px] text-ink-muted">
+          {mode === 'delete' ? (
+            kept ? m.removeAsk : m.removeAskDrq
+          ) : (
+            <>
+              {new Date(topic.updatedAt).toLocaleDateString()} · {stage}
+              {written.length > 0 && <> · {kept ? m.inBank : <span className="text-warn-ink">{m.notInBank}</span>}</>}
+            </>
+          )}
+        </span>
       </button>
       {mode === 'delete' ? (
         <>

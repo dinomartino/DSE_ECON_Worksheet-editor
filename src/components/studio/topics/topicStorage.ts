@@ -2,6 +2,8 @@ import type { LanguageMode } from '@/model/types';
 import { clipExcerpt, sideOf } from '@/model/excerpt';
 import { readKeptReading, readKeptSource } from '@/news/kept';
 import type { NewsReading, NewsSource } from '@/news/types';
+import { readChat } from '../chat/chatStorage';
+import { drqShown, drqsOf, type Chat, type DrqChatDraft } from '../chat/chatTypes';
 
 /**
  * The DRQ tab's saved topics (k-1078, user u-2mrj): several DRQs in progress, on this computer,
@@ -26,7 +28,10 @@ export interface DrqTopic {
   language: LanguageMode;
   /** Whose the facts are; never their text (`news/kept.ts`). */
   sources: NewsSource[];
-  reading: NewsReading;
+  /** Absent: the DRQ was described in words, with no news. */
+  reading?: NewsReading;
+  /** Its DRQ, once there is a plan: the chat that made it, with every version and what was asked. */
+  chat?: Chat;
 }
 
 /** Why a topic isn't saved. `limit`: there are `MAX_TOPICS` others; `full`: this computer's storage. */
@@ -49,8 +54,12 @@ const isStr = (x: unknown): x is string => typeof x === 'string';
 /** A stored topic as the tab can open it; undefined when it isn't one, or a newer build's. */
 export function readTopic(x: unknown): DrqTopic | undefined {
   if (!isObj(x) || x.v !== 1 || !isStr(x.id) || !isStr(x.createdAt) || !isStr(x.updatedAt)) return undefined;
+  // A newer build's chat is left as it is, with its topic.
+  if (isObj(x.chat) && typeof x.chat.v === 'number' && x.chat.v > 1) return undefined;
   const reading = readKeptReading(x.reading);
-  if (!reading) return undefined;
+  const saved = readChat(x.chat);
+  const chat = saved && drqsOf(saved).length > 0 ? saved : undefined;
+  if (!reading && !chat) return undefined;
   return {
     v: 1,
     id: x.id,
@@ -59,13 +68,20 @@ export function readTopic(x: unknown): DrqTopic | undefined {
     updatedAt: x.updatedAt,
     language: LANGUAGES.includes(x.language as LanguageMode) ? (x.language as LanguageMode) : 'en',
     sources: (Array.isArray(x.sources) ? x.sources : []).flatMap((s) => readKeptSource(s) ?? []),
-    reading,
+    ...(reading ? { reading } : {}),
+    ...(chat ? { chat } : {}),
   };
 }
 
-/** What the list calls a topic: the teacher's name, else its summary's first words, else whose news it is; '' when nothing says. */
-export function topicName(topic: Pick<DrqTopic, 'name' | 'reading' | 'sources' | 'language'>): string {
-  return topic.name?.trim() || clipExcerpt(sideOf(topic.reading.summary, topic.language).trim().replace(/[.。]$/, ''), NAME_MAX) || [...new Set(topic.sources.map((s) => s.outlet.trim()).filter(Boolean))].join(', ');
+/** The DRQs of a topic the teacher hasn't rejected. */
+export const topicDrqs = (topic: Pick<DrqTopic, 'chat'>): DrqChatDraft[] => (topic.chat ? drqsOf(topic.chat).filter((d) => d.state !== 'rejected') : []);
+/** Those that are written: what deleting the topic loses unless 題庫 has them. */
+export const writtenDrqs = (topic: Pick<DrqTopic, 'chat'>): DrqChatDraft[] => topicDrqs(topic).filter((d) => drqShown(d) !== undefined);
+
+/** What the list calls a topic: the teacher's name, else its summary's first words, else what its DRQ is about, else whose news it is; '' when nothing says. */
+export function topicName(topic: Pick<DrqTopic, 'name' | 'reading' | 'sources' | 'language' | 'chat'>): string {
+  const words = (text: { en: string; zh: string } | undefined) => (text ? clipExcerpt(sideOf(text, topic.language).trim().replace(/[.。]$/, ''), NAME_MAX) : '');
+  return topic.name?.trim() || words(topic.reading?.summary) || words((topicDrqs(topic).at(-1) ?? (topic.chat && drqsOf(topic.chat).at(-1)))?.plan.theme) || [...new Set(topic.sources.map((s) => s.outlet.trim()).filter(Boolean))].join(', ');
 }
 
 const isFull = (error: unknown): boolean => {

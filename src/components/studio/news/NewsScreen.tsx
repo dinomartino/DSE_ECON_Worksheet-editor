@@ -24,6 +24,8 @@ import { Chip } from '../parts';
 import { RunErrorNotice } from '../StudioError';
 import { NEWS_MESSAGES } from './news.messages';
 import type { NewsState } from './newsStore';
+import { DrqPane, type DrqWaysOut } from '../topics/DrqPane';
+import { hasTurns, type TopicChatStore } from '../topics/topicChat';
 
 type NewsStore = UseBoundStore<StoreApi<NewsState>>;
 type M = ReturnType<typeof useMessages<typeof NEWS_MESSAGES>>;
@@ -35,7 +37,18 @@ const quiet = `cursor-pointer rounded-md px-1.5 py-0.5 text-[12px] text-ink-mute
 const field = 'w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-snug text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25';
 const card = 'rounded-xl border border-line bg-surface px-4 py-3 shadow-sm';
 
-/** A paper the DRQ can go into; '' = a new worksheet. */
+/** "Put it in": no paper, the DRQ is written in this tab (k-1078 step 4). */
+export const WRITE_HERE = 'here';
+
+/** The tab's own DRQs: where they are written, and where they can go. */
+export interface NewsDesk {
+  chat: TopicChatStore;
+  ways: DrqWaysOut;
+  /** A DRQ from the teacher's own words, with no article. False when it did not start. */
+  onDescribe(words: string, language: LanguageMode): boolean;
+}
+
+/** A paper the DRQ can go into; '' = a new worksheet, `WRITE_HERE` = none. */
 export interface NewsPaper {
   id: string;
   title: string;
@@ -43,10 +56,23 @@ export interface NewsPaper {
 
 /**
  * The Question studio's DRQ from news tab (k-1028): sources on the left, "What happened" on the
- * right for the teacher to correct, then its plan in a paper's ✦ Write chat (k-1038, `onPlan`). Develop builds only, like the rest of DRQ mode.
+ * right for the teacher to correct, then its plan: in this tab (`desk`, k-1078), or in a paper's
+ * ✦ Write chat (k-1038). Develop builds only, like the rest of DRQ mode.
  * Everything from an article is drawn as text, never as markup.
  */
-export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; papers?: readonly NewsPaper[]; onPlan?: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
+export function NewsScreen({ store, papers = [], onPlan, desk }: { store: NewsStore; papers?: readonly NewsPaper[]; onPlan?: (brief: NewsBrief, language: LanguageMode, paper: string) => void; desk?: NewsDesk }) {
+  const read = <ReadScreen store={store} papers={papers} onPlan={onPlan} desk={desk} />;
+  return desk ? <WithDrq store={store} desk={desk} read={read} /> : read;
+}
+
+/** "What happened", or the topic's DRQ once one was asked for (the switch is in the header, `TopicsBar`). */
+function WithDrq({ store, desk, read }: { store: NewsStore; desk: NewsDesk; read: ReactNode }) {
+  const view = store((s) => s.view);
+  const asked = desk.chat(hasTurns);
+  return asked && view === 'drq' ? <DrqPane store={desk.chat} ways={desk.ways} /> : read;
+}
+
+function ReadScreen({ store, papers, onPlan, desk }: { store: NewsStore; papers: readonly NewsPaper[]; onPlan?: (brief: NewsBrief, language: LanguageMode, paper: string) => void; desk?: NewsDesk }) {
   const m = useMessages(NEWS_MESSAGES);
   const { sources, unsure, busy, problem, language, reading, stale, spent, error, topicId, saveProblem, copied } = store();
   const state = store.getState();
@@ -177,13 +203,16 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
           ) : reading ? (
             <>
               <Reading reading={reading} sources={sources} glossary={glossary} language={language} stale={stale} spent={spent} copied={topicId ? copied : 0} m={m} state={state} />
-              {onPlan && <PlanRow reading={reading} sources={sources} glossary={glossary} language={language} papers={papers} m={m} onPlan={onPlan} />}
+              {onPlan && <PlanRow reading={reading} sources={sources} glossary={glossary} language={language} papers={papers} here={desk !== undefined} m={m} onPlan={onPlan} />}
             </>
           ) : (
-            <div className="py-10 text-center">
-              <h2 className="text-[16px] font-semibold text-ink">{m.emptyTitle}</h2>
-              <p className="mx-auto mt-1 max-w-[460px] text-[13px] leading-relaxed text-ink-muted">{m.emptyBody}</p>
-            </div>
+            <>
+              <div className="py-10 text-center">
+                <h2 className="text-[16px] font-semibold text-ink">{m.emptyTitle}</h2>
+                <p className="mx-auto mt-1 max-w-[460px] text-[13px] leading-relaxed text-ink-muted">{m.emptyBody}</p>
+              </div>
+              {desk && sources.length === 0 && <Describe language={language} m={m} onDescribe={desk.onDescribe} />}
+            </>
           )}
         </div>
       </main>
@@ -301,9 +330,30 @@ function Reading({ reading, sources, glossary, language, stale, spent, copied, m
   );
 }
 
+/** A DRQ with no article: the teacher's own words, planned in this tab. */
+function Describe({ language, m, onDescribe }: { language: LanguageMode; m: M; onDescribe: NewsDesk['onDescribe'] }) {
+  const [words, setWords] = useState('');
+  const notes = useNotesOn();
+  return (
+    <section className={card} aria-label={m.describeTitle} data-news-describe>
+      <SectionTitle>{m.describeTitle}</SectionTitle>
+      <p className="mb-2 text-[12.5px] leading-relaxed text-ink-muted">{m.describeBody}</p>
+      <textarea rows={3} value={words} aria-label={m.describeLabel} placeholder={m.describeHint} onChange={(e) => setWords(e.target.value)} className={`${field} scroll-slim resize-y`} />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <CreditEstimate job={drqPlanJob(sidesFor(language).length, 2, 0, notes)} className="text-[12px]" />
+        <span className="flex-1" />
+        <NotesToggle />
+        <button type="button" className={cta} disabled={!words.trim()} onClick={() => onDescribe(words.trim(), language)} data-news-describe-go>
+          {m.planGo}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** On to the DRQ: which paper, what the plan costs, and why it can't start yet. */
-function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; papers: readonly NewsPaper[]; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
-  const [paper, setPaper] = useState('');
+function PlanRow({ reading, sources, glossary, language, papers, here, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; papers: readonly NewsPaper[]; here: boolean; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
+  const [paper, setPaper] = useState(here ? WRITE_HERE : '');
   const notes = useNotesOn();
   const sides = sidesFor(language);
   const brief = newsBrief(reading, sources, sides, glossary);
@@ -312,11 +362,12 @@ function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { 
   return (
     <section className={card} aria-label={m.planTitle} data-news-plan={brief.news.length}>
       <SectionTitle>{m.planTitle}</SectionTitle>
-      <p className="mb-2 text-[12.5px] leading-relaxed text-ink-muted">{m.planBody(brief.news.length)}</p>
+      <p className="mb-2 text-[12.5px] leading-relaxed text-ink-muted">{(paper === WRITE_HERE ? m.planBodyHere : m.planBody)(brief.news.length)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-w-0 items-center gap-2 text-[12.5px] text-ink-muted">
           {m.planInto}
           <select value={paper} onChange={(e) => setPaper(e.target.value)} className={`${field} w-auto! max-w-[260px]`} data-news-paper>
+            {here && <option value={WRITE_HERE}>{m.planHere}</option>}
             <option value="">{m.planNew}</option>
             {papers.length > 0 && (
               <optgroup label={m.planRecent}>

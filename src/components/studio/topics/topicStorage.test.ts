@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
+import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import { memoryStorage } from '@/test/memoryStorage';
-import { localTopicStorage, MAX_TOPICS, readTopic, topicName, TOPICS_KEY, type DrqTopic } from './topicStorage';
+import { readChat } from '../chat/chatStorage';
+import type { Chat } from '../chat/chatTypes';
+import { localTopicStorage, MAX_TOPICS, readTopic, topicDrqs, topicName, TOPICS_KEY, writtenDrqs, type DrqTopic } from './topicStorage';
 
 const topic = (id: string, patch: Partial<DrqTopic> = {}): DrqTopic => ({
   v: 1,
@@ -83,8 +86,44 @@ it("an article's text in the file is never read back", () => {
 it('a topic goes by its own name, else its summary, else its news outlet', () => {
   expect(topicName(topic('a', { name: ' Ferry ' }))).toBe('Ferry');
   expect(topicName(topic('a'))).toBe('Event a');
-  expect(topicName(topic('a', { reading: { ...topic('a').reading, summary: { en: 'Fares went up.', zh: '' } } }))).toBe('Fares went up');
+  expect(topicName(topic('a', { reading: { ...topic('a').reading!, summary: { en: 'Fares went up.', zh: '' } } }))).toBe('Fares went up');
   const both = { summary: { en: 'Fares rise', zh: '票價上升' }, facts: [], missing: [], concepts: [], whyNone: { en: '', zh: '' } };
   expect(topicName(topic('a', { reading: both, language: 'zh' }))).toBe('票價上升');
   expect(topicName(topic('a', { reading: { ...both, summary: { en: '', zh: '' } } }))).toBe('Made-up Daily');
+});
+
+/** A chat as the DRQ tab saves it: one DRQ, planned, and written when `versions` says so. */
+const chatWith = (versions: number, state = 'open'): Chat =>
+  readChat({
+    v: 1, id: 'c1', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', refs: [], drafts: [], picks: [], lastText: '', settings: { count: 1, level: 'same', language: 'en' },
+    turns: [
+      { id: 'u1', role: 'user', text: 'A DRQ on ferry fares', refs: [] },
+      { id: 'a1', role: 'ai', steps: [], notes: [], draftIds: [], drqId: 'd1', drq: { id: 'd1', no: 1, text: 'A DRQ on ferry fares', sides: ['en'], plan: ferryPlan(), versions: Array.from({ length: versions }, () => ({ draft: ferryDraft(), notes: [], plan: ferryPlan() })), at: Math.max(0, versions - 1), examples: [], state } },
+    ],
+  })!;
+const { reading: _reading, ...bare } = topic('d', { sources: [] });
+void _reading;
+
+it('keeps the DRQ with its plan and versions, with or without What happened', () => {
+  const store = memoryStorage();
+  const both = topic('a', { chat: chatWith(2) });
+  const described: DrqTopic = { ...bare, chat: chatWith(0) };
+  localTopicStorage(store).put(both);
+  localTopicStorage(store).put(described);
+  const [a, d] = ['a', 'd'].map((id) => localTopicStorage(store).load().find((t) => t.id === id)!);
+  expect(a).toEqual(both);
+  expect(d).toEqual(described);
+  expect([writtenDrqs(a).length, writtenDrqs(d).length, topicDrqs(d).length]).toEqual([1, 0, 1]);
+  // With no summary, it goes by what the DRQ is about.
+  expect(topicName(d)).toBe(ferryPlan().theme.en);
+  // A rejected DRQ is nothing to lose, but it still names its topic.
+  expect(topicDrqs({ chat: chatWith(1, 'rejected') })).toEqual([]);
+  expect(topicName({ ...bare, chat: chatWith(1, 'rejected') })).toBe(ferryPlan().theme.en);
+});
+
+it('with neither What happened nor a DRQ there is no topic; a damaged DRQ leaves What happened; a newer build’s is not opened', () => {
+  expect(readTopic(bare)).toBeUndefined();
+  expect(readTopic({ ...bare, chat: { ...chatWith(0), turns: [] } })).toBeUndefined();
+  expect(readTopic({ ...topic('a'), chat: { v: 1, turns: 'x' } })).toEqual(topic('a'));
+  expect(readTopic({ ...topic('a'), chat: { ...chatWith(1), v: 2 } })).toBeUndefined();
 });

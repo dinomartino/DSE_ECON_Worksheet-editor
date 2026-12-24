@@ -1,6 +1,8 @@
-import { drqQuestion, type DrqBuildOptions } from '@/drqDraft';
+import { drqBuild, drqQuestion, type DrqBuildOptions } from '@/drqDraft';
 import { keepDraftInBank, type BankIO, type DraftKept } from '@/library/bankDocs';
 import { contentKey } from '@/library/contentKey';
+import type { Question } from '@/model/types';
+import type { QuestionBuild } from '@/store/worksheetStore';
 import { drqShown, type DrqChatDraft } from '../chat/chatTypes';
 
 /**
@@ -10,6 +12,14 @@ import { drqShown, type DrqChatDraft } from '../chat/chatTypes';
 
 /** What a DRQ's copies are known by, in the bank and in the paper it is accepted into. */
 export const drqRoot = (d: Pick<DrqChatDraft, 'id'>): string => `drq-${d.id}`;
+
+/** The version shown for a paper, known by its draft: the copy there and the one kept in 題庫 are one question in 題庫. */
+export function drqForPaper(d: DrqChatDraft, opts: DrqBuildOptions): QuestionBuild | undefined {
+  const shown = drqShown(d);
+  if (!shown) return undefined;
+  const build = drqBuild(shown.draft, opts);
+  return { ...build, fill: (fresh) => ({ ...build.fill(fresh), lineage: { rootId: drqRoot(d) } }) as Question };
+}
 
 export async function keepDrq(d: DrqChatDraft, opts: DrqBuildOptions, io: BankIO = {}): Promise<DraftKept | undefined> {
   const shown = drqShown(d);

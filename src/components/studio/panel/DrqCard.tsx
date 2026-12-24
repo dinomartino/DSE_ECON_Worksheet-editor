@@ -7,6 +7,7 @@ import { useMessages, useUiLanguage } from '@/i18n/language';
 import { drqEditJob, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
 import { aiLongAnswerSpace } from '@/generate/recipe';
+import type { Glossary } from '@/glossary/types';
 import { useGlossary } from '@/glossary/useGlossary';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
@@ -25,6 +26,7 @@ import { Chip } from '../parts';
 import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type DrqWords, useReadingSide } from './drqParts';
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';
 import { changeable, drqPlace, putIn, waitsForPaper } from './drqPaper';
+import type { TopicChatStore } from '../topics/topicChat';
 import { acceptDrafts, putDrqIn, usePaperChat } from './paperChat';
 
 export interface DrqCardProps {
@@ -38,6 +40,17 @@ export interface DrqCardProps {
   onJump: (id: string) => void;
   /** Change…: the composer is about this DRQ now. */
   onChange: (id: string) => void;
+  /** Written in the DRQ tab, with no paper (k-1078 step 4). */
+  desk?: DrqDesk;
+}
+
+export interface DrqDesk {
+  store: TopicChatStore;
+  /** Papers it can be added to; '' = a new worksheet. */
+  papers: ReadonlyArray<{ id: string; title: string }>;
+  addTo: (paper: string) => void;
+  /** It is in 題庫: show it there. */
+  show?: () => void;
 }
 
 const newsChars = (d: DrqChatDraft) => (d.news ?? []).reduce((n, a) => n + a.text.length, 0);
@@ -56,9 +69,9 @@ export function DrqCard(props: DrqCardProps) {
 }
 
 /** The plan alone: every line editable, what the writing costs, and nothing written until Write is pressed. */
-function DrqPlanCard({ drq, language, busy }: DrqCardProps) {
+function DrqPlanCard({ drq, language, busy, desk }: DrqCardProps) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
-  const store = usePaperChat.getState();
+  const store = (desk?.store ?? usePaperChat).getState();
   const chars = newsChars(drq);
   const notes = useNotesOn();
   const writeCost = useCost(drqWriteJob(drq.sides.length, 2, chars, notes));
@@ -125,13 +138,13 @@ type Tab = (typeof TABS)[number];
  * its marking scheme, and Sources & facts; Accept (one ⌘Z, AI-made), Reject, Try again, Change,
  * and its plan, edited and written again as a new version.
  */
-function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly, onJump, onChange }: DrqCardProps & { shown: DrqVersion }) {
+function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly, onJump, onChange, desk }: DrqCardProps & { shown: DrqVersion }) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
   const id = useId();
   const side = useReadingSide(drq.sides);
   const [tab, setTab] = useState<Tab>('print');
   const [planOpen, setPlanOpen] = useState(false);
-  const store = usePaperChat.getState();
+  const store = (desk?.store ?? usePaperChat).getState();
   const chars = newsChars(drq);
   const notes = useNotesOn();
   const cost = useCost(drqWriteJob(drq.sides.length, 2, chars, notes));
@@ -221,8 +234,8 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
       </header>
       {shown.notes.length > 0 && drq.state !== 'rejected' && (
         <div className="border-b border-line">
-          <DrqNotes notes={shown.notes} head={drq.state === 'added' ? m.notesHeadAdded : m.notesHead} />
-          {canChange && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain id={drq.id} busy={busy} m={m} />}
+          <DrqNotes notes={shown.notes} head={m.notesHead} />
+          {canChange && shown.notes.some((n) => n.code === 'notCompared') && <CompareAgain onCompare={(text, glossary) => store.compareDrq(drq.id, text, glossary)} busy={busy} m={m} />}
         </div>
       )}
       {drq.state !== 'rejected' && (
@@ -313,11 +326,13 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
             )
           ) : (
             <>
-              <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
-                ✓ {m.accept}
-              </button>
+              {!desk && (
+                <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
+                  ✓ {m.accept}
+                </button>
+              )}
               {worksheet.kind !== 'bank' && (
-                <button type="button" className={smallButton} title={m.keepTitle} disabled={busy || keeping} onClick={() => void keep()} data-drq-keep>
+                <button type="button" className={desk && !desk.show ? mainButton : smallButton} title={m.keepTitle} disabled={busy || keeping} onClick={() => void keep()} data-drq-keep>
                   {m.keep}
                 </button>
               )}
@@ -332,13 +347,16 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
               <button type="button" className={smallButton} aria-expanded={planOpen} onClick={() => setPlanOpen((v) => !v)} data-drq-edit-plan>
                 {planOpen ? m.planHide : m.planEdit}
               </button>
-              <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
-                → {m.show}
-              </button>
+              {!desk && (
+                <button type="button" className={smallButton} onClick={() => onJump(drq.id)} data-drq-jump>
+                  → {m.show}
+                </button>
+              )}
             </>
           )}
         </div>
       </div>
+      {desk && live && <DeskRow desk={desk} busy={busy} m={m} />}
       {live && planOpen && (
         <div className="border-t border-line">
           <DrqPlanEditor plan={drq.plan} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />
@@ -351,6 +369,37 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
         </div>
       )}
     </article>
+  );
+}
+
+/** With no paper: whether 題庫 has it, and into a paper after all. */
+function DeskRow({ desk, busy, m }: { desk: DrqDesk; busy: boolean; m: DrqWords }) {
+  const [paper, setPaper] = useState('');
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-[12.5px]" data-drq-desk>
+      {desk.show ? (
+        <>
+          <Chip tone="ok">✓ {m.inBank}</Chip>
+          <button type="button" className={smallButton} onClick={desk.show} data-drq-show-bank>
+            {m.showInBank}
+          </button>
+        </>
+      ) : (
+        <span className="text-ink-muted">{m.notInBank}</span>
+      )}
+      <span className="flex-1" />
+      <select value={paper} aria-label={m.addToPaper} onChange={(e) => setPaper(e.target.value)} className="min-h-8 max-w-[220px] rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" data-drq-paper>
+        <option value="">{m.addNew}</option>
+        {desk.papers.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.title}
+          </option>
+        ))}
+      </select>
+      <button type="button" className={smallButton} title={m.addToPaperTitle} disabled={busy} onClick={() => desk.addTo(paper)} data-drq-add-paper>
+        {m.addToPaper}
+      </button>
+    </div>
   );
 }
 
@@ -372,14 +421,14 @@ function NewsFacts({ drq, m }: { drq: DrqChatDraft; m: DrqWords }) {
 }
 
 /** The article is never saved, so after a restart its words can't be compared until it is given again: free, and still not saved. */
-function CompareAgain({ id, busy, m }: { id: string; busy: boolean; m: DrqWords }) {
+function CompareAgain({ onCompare, busy, m }: { onCompare: (text: string, glossary: Glossary | null) => void; busy: boolean; m: DrqWords }) {
   const [text, setText] = useState('');
   const glossary = useGlossary();
   return (
     <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2.5 text-[12px] leading-snug" data-drq-compare>
       <p className="text-ink">{m.compareBody}</p>
       <textarea rows={3} value={text} aria-label={m.compareLabel} placeholder={m.compareLabel} onChange={(e) => setText(e.target.value)} className="scroll-slim w-full resize-y rounded-md border border-line bg-surface px-2.5 py-1.5 text-ink outline-none placeholder:text-ink-subtle focus:border-accent focus:ring-2 focus:ring-accent/25" />
-      <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => usePaperChat.getState().compareDrq(id, text, glossary)} data-drq-compare-go>
+      <button type="button" className={`${smallButton} self-start`} disabled={busy || !text.trim()} onClick={() => onCompare(text, glossary)} data-drq-compare-go>
         {m.compareGo}
       </button>
     </div>

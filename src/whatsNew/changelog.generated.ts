@@ -16,6 +16,12 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
+  here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
+  go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
+  in 題庫 or add it to a paper. With no article, describe the DRQ you want instead. In preview builds only for now.
+  <!-- zh: **毋須試卷也可擬寫資料回應題（預覽）。** 在擬題工作室的 DRQ 分頁，「放入」現預設為「不放入試卷：在此擬寫」。計劃、題目及每次修改都留在該分頁，並隨題材儲存，關閉程式後可繼續。題材清單會顯示每個題材的進度，以及其 DRQ 是否已存入題庫。完成後可存入題庫或加入試卷。沒有報道時，可直接說明想要的 DRQ。暫時只在預覽版提供。 -->
+
 - **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
   question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
   on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy

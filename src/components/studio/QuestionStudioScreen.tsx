@@ -24,13 +24,14 @@ import { ChatNoteBox, ExportReviewButton, TurnNoteBox, useReviewAvailable } from
 import { Tray } from './Tray';
 import { useNews } from './news/live';
 import { NEWS_MESSAGES } from './news/news.messages';
-import { NewsScreen } from './news/NewsScreen';
-import { newsPapers, planFromNews } from './news/start';
+import { NewsScreen, WRITE_HERE } from './news/NewsScreen';
+import { addDrqToPaper, newsPapers, planFromNews, planHere } from './news/start';
 import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
 import { PlanCard } from './plan/PlanCard';
 import { PlanLine } from './plan/PlanLine';
 import { PLAN_MESSAGES } from './plan/plan.messages';
 import { TopicsBar } from './topics/TopicsBar';
+import { useTopicChat } from './topics/topicChat';
 import { useTwins } from './twins/live';
 import { TwinSetScreen } from './twins/TwinSetScreen';
 import { TWIN_SET_MESSAGES } from './twins/twins.messages';
@@ -50,6 +51,7 @@ export function QuestionStudioScreen({
   onHome,
   onOpenWorksheet,
   onOpenDocument,
+  onShowInBank,
   onError,
 }: {
   summaries: readonly WorksheetSummary[];
@@ -58,6 +60,8 @@ export function QuestionStudioScreen({
   onGoTo?: (view: 'pastpapers' | 'bank') => void;
   onOpenWorksheet: (worksheet: Worksheet, language: LanguageMode) => void;
   onOpenDocument: (docId: string, then?: () => void) => void;
+  /** 題庫, at this question. */
+  onShowInBank?: (docId: string, questionId: string) => void;
   onError: (message: string) => void;
 }) {
   const m = useMessages(STUDIO_CHAT_MESSAGES);
@@ -117,6 +121,8 @@ export function QuestionStudioScreen({
   };
   const planLine = useStudioPlanLine(text, chat, draftChip?.id, sent);
 
+  const openPaper = { worksheet: onOpenWorksheet, document: onOpenDocument };
+
   const accepted = useMemo(() => chat.drafts.filter((d) => d.state === 'accepted'), [chat.drafts]);
   const openDraft = chat.drafts.find((d) => d.state === 'open');
   const suggestions = !running && openDraft ? [m.sugHarder(openDraft.no), m.userAnother(openDraft.no)] : [];
@@ -134,7 +140,8 @@ export function QuestionStudioScreen({
         >
           ← {q.home}
         </button>
-        <h1 className="truncate text-[14px] font-semibold text-ink max-sm:order-2 max-sm:min-w-0 max-sm:flex-1">{q.title}</h1>
+        {/* The DRQ tab's own controls take its room in a narrow window. */}
+        <h1 className={`truncate text-[14px] font-semibold text-ink max-sm:order-2 max-sm:min-w-0 max-sm:flex-1 ${shown === 'news' ? 'max-xl:hidden' : ''}`}>{q.title}</h1>
         <span className="hidden max-sm:order-4 max-sm:block max-sm:basis-full" aria-hidden />
         {trialKitAvailable() ? (
           <span title={q.trialTitle} className="max-sm:order-5 shrink-0 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-muted">
@@ -160,7 +167,7 @@ export function QuestionStudioScreen({
             ))}
           </div>
         )}
-        {shown === 'news' && <TopicsBar store={useNews} />}
+        {shown === 'news' && <TopicsBar store={useNews} chat={useTopicChat} />}
         {shown === 'chat' && (
           <>
             <div className="flex shrink-0 max-sm:order-5">
@@ -196,7 +203,16 @@ export function QuestionStudioScreen({
         <NewsScreen
           store={useNews}
           papers={newsPapers(summaries)}
-          onPlan={DRQ_CHAT ? (brief, language, paper) => planFromNews(brief, language, paper, { worksheet: onOpenWorksheet, document: onOpenDocument }) : undefined}
+          onPlan={DRQ_CHAT ? (brief, language, paper) => (paper === WRITE_HERE ? void planHere(brief, language, useNews.getState(), useTopicChat) : planFromNews(brief, language, paper, openPaper)) : undefined}
+          desk={
+            DRQ_CHAT
+              ? {
+                  chat: useTopicChat,
+                  onDescribe: (words, language) => planHere(words, language, useNews.getState(), useTopicChat),
+                  ways: { papers: newsPapers(summaries), addTo: (drq, language, paper) => addDrqToPaper(drq, language, paper, openPaper), showInBank: onShowInBank },
+                }
+              : undefined
+          }
         />
       ) : shown === 'twins' ? (
         <TwinSetScreen store={useTwins} onOpenWorksheet={onOpenWorksheet} onError={onError} />

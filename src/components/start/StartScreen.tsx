@@ -56,7 +56,7 @@ import {
 } from './fileDrop';
 import { NEW_WORKSHEET_FORM_ID, NewWorksheetForm } from './NewWorksheetForm';
 import { useBankReturn } from '@/components/bank/page/bankReturn';
-import { DEFAULT_FILTERS } from '@/components/bank/page/bankPage';
+import { DEFAULT_FILTERS, rowKey } from '@/components/bank/page/bankPage';
 import { LazyImportDialog } from '@/components/import/ImportHost';
 import type { ImportFile } from '@/components/import/ImportDialog';
 import { QuestionBankScreen } from '@/components/bank/page/QuestionBankScreen';
@@ -915,6 +915,10 @@ export function StartScreen({
             onHome={() => showView('home')}
             onOpenWorksheet={(worksheet, language) => onOpen(worksheet, language)}
             onOpenDocument={(id, then) => void openSaved(id, then)}
+            onShowInBank={(docId, questionId) => {
+              useBankReturn.getState().set({ level: { kind: 'review', topic: 'all' }, filters: DEFAULT_FILTERS, focusKey: rowKey({ docId, questionId }) });
+              showView('bank');
+            }}
             onError={(message) => {
               setNotice(undefined);
               setError(message);

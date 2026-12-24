@@ -131,6 +131,18 @@ export const NEWS_MESSAGES = defineMessages({
     en: (n: number) => `The AI gets the ${n === 1 ? 'one fact' : `${n} facts`} that can be used and the concepts above, not the article. It plans the Sources and parts first, in the paper’s AI chat; nothing is written until you have checked the plan.`,
     zh: (n: number) => `AI 只會收到 ${n} 項可用的事實及以上概念，不會收到報道原文。AI 會先在試卷的 AI 對話中計劃資料及分題；你檢查計劃後才開始擬寫。`,
   },
+  planBodyHere: {
+    en: (n: number) => `The AI gets the ${n === 1 ? 'one fact' : `${n} facts`} that can be used and the concepts above, not the article. It plans the Sources and parts first, here in this tab; nothing is written until you have checked the plan.`,
+    zh: (n: number) => `AI 只會收到 ${n} 項可用的事實及以上概念，不會收到報道原文。AI 會先在此分頁計劃資料及分題；你檢查計劃後才開始擬寫。`,
+  },
+  planHere: { en: 'No paper: write it here', zh: '不放入試卷：在此擬寫' },
+  describeTitle: { en: 'No article? Describe the DRQ', zh: '沒有報道？直接說明要擬的 DRQ' },
+  describeBody: {
+    en: 'Say what it should be about, with any figures you want used. The AI plans the Sources and parts here first; figures you don’t give are made up and marked so.',
+    zh: '說明 DRQ 的主題，並提供希望採用的數字。AI 會先在此計劃資料及分題；你沒有提供的數字由 AI 虛構，並會註明。',
+  },
+  describeLabel: { en: 'What the DRQ should be about', zh: 'DRQ 的主題' },
+  describeHint: { en: 'e.g. A ferry fare rise from $20 to $25, and whether to cap fares or give villagers a subsidy', zh: '例如：渡輪票價由 $20 加至 $25，應設票價上限還是津貼村民' },
   planInto: { en: 'Put it in', zh: '放入' },
   planNew: { en: 'A new worksheet', zh: '新工作紙' },
   planRecent: { en: 'Recent papers', zh: '最近的試卷' },

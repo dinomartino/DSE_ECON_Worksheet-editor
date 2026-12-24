@@ -3,6 +3,7 @@ import { readLink } from '@/platform/newsLink';
 import { readyOcrEngine } from '@/platform/ocr';
 import { paperLanguage } from '@/settings/paperLanguage';
 import { liveResolve } from '../panel/planFlow';
+import { topicChatOf, useTopicChat } from '../topics/topicChat';
 import { localTopicStorage } from '../topics/topicStorage';
 import { createNewsStore } from './newsStore';
 
@@ -13,6 +14,7 @@ export const useNews = createNewsStore(
     readLink,
     readPicture: async (bytes) => (await readyOcrEngine())?.read(bytes),
     topics: localTopicStorage(),
+    chat: topicChatOf(useTopicChat),
     glossary: () => loadGlossary(),
   },
   paperLanguage,

@@ -193,6 +193,20 @@ describe('the DRQ', () => {
     expect(ghostsOf(chat(), undefined)[0].status).toBe('warn');
   });
 
+  it('with no paper it is kept or added to a paper; Accept and → Show are not there', async () => {
+    await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const desk = (show?: () => void) =>
+      renderToStaticMarkup(
+        <DrqCard drq={drq()} worksheet={createWorksheetFrom({})} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} desk={{ store: usePaperChat, papers: [{ id: 'p1', title: 'Mock 3' }], addTo: () => {}, ...(show ? { show } : {}) }} />,
+      );
+    expect(desk()).toContain('data-drq-keep');
+    expect(desk()).toContain('Mock 3');
+    expect(desk()).toContain(M.notInBank.en);
+    expect(desk()).not.toMatch(/data-drq-accept|data-drq-jump|data-drq-show-bank/);
+    expect(desk(() => {})).toContain('data-drq-show-bank');
+  });
+
   it('Keep in my 題庫 is offered while it is a draft, not for a paper that is a bank itself', async () => {
     await planned([DRAFT()]);
     expect(card()).not.toContain('data-drq-keep');
