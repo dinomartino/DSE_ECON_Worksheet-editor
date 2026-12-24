@@ -85,7 +85,7 @@ a version heading is edited afterwards.
   question now sets the topic unless you name another one, and "like this" means the question you picked, not the draft
   the chat wrote last. This works for long questions and MC, in English and Chinese.
   "A new question like this" still gives a new situation, never a copy.
-  <!-- zh: **「同一題，但改數字」現在會照做。** 在「選擇參考題目」選一條題目，再叫 ✦ 撰寫改數字（例如「出一條新長題目，不過改數字」），新題目會保留原題的情境、分題、分數和字眼，只更改數字，並按新數字重新計算評卷參考。以往這類簡短要求有時會寫出另一個課題（例如彈性）的題目；現在除非你指明其他課題，否則一律跟從所選題目的課題；「仿照這題」也是指你所選的題目，而不是對話中最後擬寫的草稿。長題目和選擇題、英文和中文都適用。「出一條類似的新題目」則仍會寫出新情境，不會抄原題。 -->
+  <!-- zh: **「同一題，但改數字」現在會照做。** 在「選一條題目作參考」選一條題目，再叫 ✦ 擬題改數字（例如「出一條新長題目，不過改數字」），新題目會保留原題的情境、分題、分數和字眼，只更改數字，並按新數字重新計算評卷參考。以往這類簡短要求有時會寫出另一個課題（例如彈性）的題目；現在除非你指明其他課題，否則一律跟從所選題目的課題；「仿照這題」也是指你所選的題目，而不是對話中最後擬寫的草稿。長題目和 MC、英文和中文都適用。「出一條類似的新題目」則仍會寫出新情境，不會抄原題。 -->
 
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
