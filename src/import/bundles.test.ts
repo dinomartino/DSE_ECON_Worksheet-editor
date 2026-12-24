@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bufferOf, makePdf, type PdfPageSpec } from './fixtures/pdfWriter';
 import { MC, P1_COVER, STEMS, WRITTEN, mcPages, textPage as page, twoPaperPages } from './fixtures/twoPapers';
 import { analyseLines, isPdfReadError, readPaste, readPdf, splitBundle, type ReadPaste } from './index';
+import '@/test/pdfReady';
 
 /**
  * One file holding Paper 1 and Paper 2 (u-wcy1). The layouts copy the school mock papers

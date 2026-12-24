@@ -42,6 +42,7 @@ import { ReviewLines } from './ReviewLines';
 import { ReviewStep, answerRowText, undoFix } from './ReviewStep';
 import { SaveAsStep } from './SaveAsStep';
 import { SaveManyStep } from './SaveManyStep';
+import '@/test/pdfReady';
 
 // Invented papers and answer files only: the repo is public.
 

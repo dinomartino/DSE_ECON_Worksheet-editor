@@ -22,6 +22,7 @@ import {
   type Pin,
   type ReadPaste,
 } from './index';
+import '@/test/pdfReady';
 
 // Invented papers and answer files only: the repo is public.
 

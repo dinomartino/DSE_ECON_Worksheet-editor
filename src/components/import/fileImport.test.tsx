@@ -16,6 +16,7 @@ import { UiLanguageOverride } from '@/i18n/language';
 import { createImportedDocument, defaultDocumentType, importLanguageMode, importName, misfit, readPaperFile, sniffPaper, startLanguage } from './fileImport';
 import { materialize } from './previewDoc';
 import { review } from './pasteSession';
+import '@/test/pdfReady';
 
 const fixture = (name: string) => readFileSync(path.resolve(__dirname, '../../import/fixtures', name), 'utf8');
 const analysed = (plain: string): Analysis => analyseLines(readPaste({ plain }));

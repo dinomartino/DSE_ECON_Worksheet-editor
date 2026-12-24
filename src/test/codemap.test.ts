@@ -62,6 +62,17 @@ function collect(): Ref[] {
 
 const refs = collect();
 
+/**
+ * Every file a symbol is cited in, read before the tests start: over 900 files, which on a
+ * cold disk took longer than one test's time limit (k-1040). A missing file has no entry.
+ */
+const sources = new Map<string, string>();
+for (const { file, symbol } of refs) {
+  if (!symbol || sources.has(file)) continue;
+  const full = path.join(ROOT, file);
+  if (existsSync(full)) sources.set(file, readFileSync(full, 'utf8'));
+}
+
 describe('the docs map the code that is actually here', () => {
   it('cites at least one path per doc', () => {
     for (const doc of DOCS) {
@@ -77,17 +88,11 @@ describe('the docs map the code that is actually here', () => {
   });
 
   it('every cited symbol is in its file', () => {
-    const cache = new Map<string, string>();
     const missing: string[] = [];
     for (const ref of refs) {
       if (!ref.symbol) continue;
-      const full = path.join(ROOT, ref.file);
-      if (!existsSync(full)) continue; // already reported above
-      let source = cache.get(full);
-      if (source === undefined) {
-        source = readFileSync(full, 'utf8');
-        cache.set(full, source);
-      }
+      const source = sources.get(ref.file);
+      if (source === undefined) continue; // already reported above
       const found = new RegExp(`\\b${ref.symbol}\\b`).test(source);
       if (!found) missing.push(`${ref.doc}: ${ref.raw} → ${ref.symbol} not found in ${ref.file}`);
     }

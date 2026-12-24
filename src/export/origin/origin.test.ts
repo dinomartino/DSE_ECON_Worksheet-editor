@@ -11,6 +11,7 @@ import { rt } from '@/model/text';
 import { APP_NAME, exportOrigin, ORIGIN_KEYS, pdfStamp, type ExportOrigin } from './index';
 import { ooxmlAppVersion } from './docxProps';
 import { PdfStampError, pdfDate, pdfString, stampPdf } from './pdf';
+import '@/test/pdfReady';
 
 const ID = '0b6f3c1e-5d4a-4c2b-9e8f-7a6b5c4d3e2f';
 const ORIGIN: ExportOrigin = { app: APP_NAME, version: '0.10.0', exportedAt: '2026-11-25T09:30:00Z', docId: ID };
