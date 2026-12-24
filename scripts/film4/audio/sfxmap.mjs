@@ -133,6 +133,7 @@ export const CUES = {
   'done.say-line': null,
   'done.facts': { hero: { ...lands(1), prio: 5, gain_db: -3 } }, // the quietest sound of the film; in the Reels the bell is still ringing
   'done.say-facts': null,
+  'done.say-get': null,
 };
 
 /** What a cue that is not in CUES does, by its kind (timeline.mjs). */

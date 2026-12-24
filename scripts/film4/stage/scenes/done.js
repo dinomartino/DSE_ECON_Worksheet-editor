@@ -1,6 +1,6 @@
 // Act 8, "done": the second lift. The finished paper is counted once more, and this time every number is ink; the gap that was
 // measured is gone: beside the five stands the word for it, equilibrium. Both sheets lie side by side and the point is the statement's full stop. Then it goes to
-// where two lines cross, and the app draws its own mark around it. The name, the line, the facts.
+// where two lines cross, and the app draws its own mark around it. The name, the line, the facts, where to get it.
 // Hero: the paper runs past the count, page one, then page two; then page two slips under page one and the paper's answer key (the app's
 // Marking scheme view) rises beside it. Reels has no room to run the paper beside its words: the lift is a step back from the finished page, as the
 // film began, to the two files side by side; page two looks out from under page one, and five is counted there.
@@ -46,16 +46,18 @@ const scene = {
     }
 
     // ---- the end card -----------------------------------------------------------------------------------------------------------------------------------------------
-    const size = ctx.pick(420, 250), M = ctx.pick({ x: 322, y: 330 }, { x: 415, y: 484 });
+    const size = ctx.pick(420, 250), M = ctx.pick({ x: 322, y: 330 }, { x: 415, y: 364 });
     ctx.mark = lib.mark(ctx.el, { ...M, size });
     ctx.mark.el.style.zIndex = '10';
     const home = [M.x + size / 2, M.y + size / 2], Z = lib.SIZES[cut];
     const base = { ...ctx.pick({ align: 'left', x: 868 }, { align: 'center', x: 540 }), w: ctx.pick(960, 900) };
+    const small = { ...base, size: ctx.pick(Z.small, 42), zhSize: ctx.pick(Z.smallZh, 41), gap: ctx.pick(12, 8), face: 'sans', tracking: -0.005, stagger: 0.08, lh: 1.25 };
     ctx.w = [
       ctx.words('done', { ...S.words.L }),
-      ctx.words('name', { ...base, y: ctx.pick(190, 762), size: ctx.pick(Z.name, 120), zhSize: ctx.pick(Z.nameZh, 54), gap: ctx.pick(10, 2), zhColor: lib.C.ink }),
-      ctx.words('line', { ...base, y: ctx.pick(480, 1022), size: ctx.pick(64, 62), zhSize: ctx.pick(44, 46), gap: ctx.pick(12, 8) }),
-      ctx.words('facts', { ...base, y: ctx.pick(690, 1200), size: ctx.pick(Z.small, 42), zhSize: ctx.pick(Z.smallZh, 41), gap: ctx.pick(12, 8), face: 'sans', color: lib.C.inkMuted, tracking: -0.005, stagger: 0.08, lh: 1.25 }),
+      ctx.words('name', { ...base, y: ctx.pick(110, 642), size: ctx.pick(Z.name, 120), zhSize: ctx.pick(Z.nameZh, 54), gap: ctx.pick(10, 2), zhColor: lib.C.ink }),
+      ctx.words('line', { ...base, y: ctx.pick(400, 902), size: ctx.pick(64, 62), zhSize: ctx.pick(44, 46), gap: ctx.pick(12, 8) }),
+      ctx.words('facts', { ...small, y: ctx.pick(610, 1080), color: lib.C.inkMuted }),
+      ctx.words('get', { ...small, y: ctx.pick(874, 1334), zhColor: lib.C.ink }),
     ];
 
     ctx.point = dot(inkLayer(ctx, { z: 30 }), { r: ctx.pick(15, 16) });

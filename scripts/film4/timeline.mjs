@@ -53,8 +53,8 @@ const HERO = {
       words: [{ key: 'format', in: 0.5, out: 15.5 }, { key: 'yours', in: 15.7, out: 27.6 }, { key: 'export', in: 28, out: 39.5 }],
       presses: [20.8, 23.2, 31.5, 34], beats: { five: 3, square: 37.6 } },
     { id: 'done', bar: 36, shots: { done: 0, end: 32 }, lift: true,
-      words: [{ key: 'done', in: 2, out: 30 }, { key: 'name', in: 38, out: null }, { key: 'line', in: 44, out: null }, { key: 'facts', in: 52, out: null }],
-      presses: [], beats: { closed: 9, key: 22, mark: 36, facts: 52 }, still: [[22, 29.4], [54, 72]] },
+      words: [{ key: 'done', in: 2, out: 30 }, { key: 'name', in: 38, out: null }, { key: 'line', in: 44, out: null }, { key: 'facts', in: 52, out: null }, { key: 'get', in: 54, out: null }],
+      presses: [], beats: { closed: 9, key: 22, mark: 36, facts: 52 }, still: [[22, 29.4], [56, 72]] },
   ],
 };
 
@@ -83,8 +83,8 @@ const REELS = {
       words: [{ key: 'format', in: 1, out: 16.5 }, { key: 'yours', in: 16.8, out: 28.6 }, { key: 'export', in: 29, out: 43 }],
       presses: [21.8, 24.2, 34, 37], beats: { five: 3, square: 40.6 } },
     { id: 'done', bar: 36, shots: { done: 0, end: 11 }, lift: true,
-      words: [{ key: 'done', in: -1, out: 10.2 }, { key: 'name', in: 12.3, out: null }, { key: 'line', in: 12.9, out: null }, { key: 'facts', in: 13.5, out: null }],
-      presses: [], beats: { closed: 4, mark: 11.5, facts: 13.5 }, still: [[15.5, 32]] },
+      words: [{ key: 'done', in: -1, out: 10.2 }, { key: 'name', in: 12.3, out: null }, { key: 'line', in: 12.9, out: null }, { key: 'facts', in: 13.5, out: null }, { key: 'get', in: 14, out: null }],
+      presses: [], beats: { closed: 4, mark: 11.5, facts: 13.5 }, still: [[16, 32]] },
   ],
 };
 
@@ -177,6 +177,7 @@ export const COPY = {
   name: { en: 'Econ Studio', zh: '經濟備課室' },
   line: { en: 'Questions on demand', zh: '題目供求，從此平衡' },
   facts: { en: 'English or Chinese, Mac or Windows\nStart with free trial credits', zh: '中、英文試卷，Mac 及 Windows 適用\n新帳戶可獲免費試用點數' },
+  get: { en: 'Get it on the DSEcon Mentor website', zh: '於 DSEcon Mentor 網站下載' },
 };
 
 export const CUTS = { hero: buildCut(HERO), reels: buildCut(REELS) };
