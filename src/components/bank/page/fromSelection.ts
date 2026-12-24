@@ -1,5 +1,6 @@
 import { withRowTags } from '@/library/sharedTags';
 import type { BankRow } from '@/library/types';
+import { takeDrqParts } from '@/model/drqParts';
 import { copyQuestion } from '@/model/lineage';
 import { createWorksheetFrom } from '@/model/newWorksheet';
 import { sideOf } from '@/model/excerpt';
@@ -22,18 +23,19 @@ export interface PickedQuestion {
  * The rows' questions read from their documents, in order, each document loaded once; a
  * question no longer there is left out. Each carries the tags its row shows (the newest
  * copy's set, `withRowTags`), so both "New worksheet from these" and "Add to" give the
- * copy exactly the topics the bank showed.
+ * copy exactly the topics the bank showed. A row picked by its parts gives those alone, with the
+ * Sources they need (`takeDrqParts`).
  */
 export async function readPicks(
   store: Pick<WorksheetStore, 'load'>,
-  rows: readonly (Pick<BankRow, 'docId' | 'questionId' | 'tags' | 'tagsAt'> & Partial<Pick<BankRow, 'slots' | 'ownTags'>>)[],
+  rows: readonly (Pick<BankRow, 'docId' | 'questionId' | 'tags' | 'tagsAt'> & Partial<Pick<BankRow, 'slots' | 'ownTags'>> & { parts?: readonly string[] })[],
 ): Promise<PickedQuestion[]> {
   const docs = new Map<string, Worksheet | undefined>();
   const out: PickedQuestion[] = [];
   for (const row of rows) {
     if (!docs.has(row.docId)) docs.set(row.docId, await store.load(row.docId).catch(() => undefined));
     const question = docs.get(row.docId)?.questions.find((q) => q.id === row.questionId);
-    if (question) out.push({ question: withRowTags(question, row), fromDocId: row.docId });
+    if (question) out.push({ question: takeDrqParts(withRowTags(question, row), row.parts), fromDocId: row.docId });
   }
   return out;
 }

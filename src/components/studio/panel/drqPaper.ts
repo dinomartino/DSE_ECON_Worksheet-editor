@@ -1,6 +1,7 @@
 import { cameByLetter, draftOfPaper, looksLikeDrq, putInPaper, stillThatDrq, type DrqBuildOptions, type DrqDraft } from '@/drqDraft';
 import type { StructuredQuestion, Worksheet } from '@/model/types';
 import { drqShown, type DrqChatDraft } from '../chat/chatTypes';
+import { namedParts } from '../drq/keepDrq';
 
 /**
  * A DRQ of the ✦ Write chat that is on the paper (k-1058, u-7r1o): which question it is, what it
@@ -39,9 +40,13 @@ export const waitsForPaper = (d: DrqChatDraft, place: DrqPlace): boolean => d.at
 export function putIn(d: DrqChatDraft, place: DrqPlace, opts: DrqBuildOptions): { question: StructuredQuestion; lost: string[] } | null {
   const shown = drqShown(d);
   if (!shown) return null;
+  const put = (base: DrqDraft, came: Parameters<typeof putInPaper>[2]['came']) => {
+    const made = putInPaper(place.question, shown.draft, { base, came }, opts);
+    return made && { ...made, question: namedParts(d, made.question) };
+  };
   // Made from what the paper held; any other version goes by its letters.
-  if (shown.paper?.at === place.at) return putInPaper(place.question, shown.draft, { base: shown.paper.base, came: shown.paper }, opts);
+  if (shown.paper?.at === place.at) return put(shown.paper.base, shown.paper);
   const base = readFromPaper(d, place);
-  return base && putInPaper(place.question, shown.draft, { base, came: cameByLetter(base, shown.draft) }, opts);
+  return base && put(base, cameByLetter(base, shown.draft));
 }
 

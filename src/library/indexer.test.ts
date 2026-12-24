@@ -67,6 +67,11 @@ describe('rowsOf', () => {
     expect(lq).not.toHaveProperty('drqParts');
     expect([whole, one, subs, bare, lq].every(isBankRow)).toBe(true);
     expect(isBankRow({ ...whole, drqParts: 'two' })).toBe(false);
+    // Each part's marks, for taking one of them (step 5).
+    const marked = rowsOf(docWith([drq([{ ...part('A.'), marks: 2 }, { ...part('B.'), marks: 14 }])]))[0];
+    expect(marked).toMatchObject({ partMarks: [2, 14] });
+    expect(isBankRow(marked)).toBe(true);
+    expect(isBankRow({ ...marked, partMarks: ['2'] })).toBe(false);
   });
 
   it('names a copy by its root and a bank by its kind', () => {

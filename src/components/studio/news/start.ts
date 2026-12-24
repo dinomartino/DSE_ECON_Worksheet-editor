@@ -2,14 +2,17 @@ import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import { insertIntoOpenPaper } from '@/questionStudio/deliver';
+import { DRQ_PARTS_MESSAGES } from '@/components/drq/parts.messages';
+import { drqPartsOf, partKeysIn } from '@/model/drqParts';
 import type { NewsBrief } from '@/news/brief';
 import { emptyPaperFor } from '@/pastpapers/actions';
 import type { WorksheetSummary } from '@/storage';
 import { notify } from '@/store/notices';
+import { useWorksheetStore } from '@/store/worksheetStore';
 import type { DrqChatDraft } from '../chat/chatTypes';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import type { DrqStart } from '../chat/drqChat';
-import { drqForPaper } from '../drq/keepDrq';
+import { drqAsQuestion, drqForPaper } from '../drq/keepDrq';
 import { startDrqPlan } from '../panel/drqStart';
 import { buildOptions, usePaperChat } from '../panel/paperChat';
 import type { TopicChatStore } from '../topics/topicChat';
@@ -79,10 +82,21 @@ export function planHere(from: NewsBrief | string, language: LanguageMode, news:
   return true;
 }
 
-/** The version shown into a paper that opens for it ('' = a new worksheet). The draft stays in its topic. */
-export function addDrqToPaper(d: DrqChatDraft, language: LanguageMode, paper: string, open: OpenPaper): void {
+/**
+ * The version shown into a paper that opens for it ('' = a new worksheet), whole or only `parts`
+ * (their keys, u-055m), less those the paper has. The draft stays in its topic.
+ */
+export function addDrqToPaper(d: DrqChatDraft, language: LanguageMode, paper: string, open: OpenPaper, parts?: readonly string[]): void {
   const put = () => {
-    const build = drqForPaper(d, buildOptions());
+    const here = partKeysIn(useWorksheetStore.getState().worksheet.questions);
+    const fresh = parts?.filter((key) => !here.has(key));
+    if (parts && fresh!.length < parts.length) {
+      const asked = drqPartsOf(drqAsQuestion(d, buildOptions())!);
+      const m = resolveMessages(DRQ_PARTS_MESSAGES, uiLanguage());
+      say(m.already(asked.filter((part) => parts.includes(part.key) && here.has(part.key)).map((part) => `(${part.letter})`).join(m.listSep)));
+      if (fresh!.length === 0) return;
+    }
+    const build = drqForPaper(d, buildOptions(), fresh);
     const result = build && insertIntoOpenPaper([build]);
     if (!result?.ok) say(result?.reason === 'readOnly' ? words().readOnly : words().notAdded);
   };

@@ -209,7 +209,7 @@ export function QuestionStudioScreen({
               ? {
                   chat: useTopicChat,
                   onDescribe: (words, language) => planHere(words, language, useNews.getState(), useTopicChat),
-                  ways: { papers: newsPapers(summaries), addTo: (drq, language, paper) => addDrqToPaper(drq, language, paper, openPaper), showInBank: onShowInBank },
+                  ways: { papers: newsPapers(summaries), addTo: (drq, language, paper, parts) => addDrqToPaper(drq, language, paper, openPaper, parts), showInBank: onShowInBank },
                 }
               : undefined
           }

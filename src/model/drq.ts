@@ -1,5 +1,6 @@
 import { blocksExcerpt } from './excerpt';
 import { createDiagramBlock, createParagraphBlock, createSourceBlock, newId, nextSourceLetter } from './factories';
+import { partMarks } from './marks';
 import { PART_TEXT_INDENT } from './numbering';
 import { contentWidth, DEFAULT_PAGE_SETUP } from './page';
 import { buildTableFromTemplate } from './tableTemplates';
@@ -77,9 +78,16 @@ export function createSourceOf(kind: SourceKind, letter = 'A'): Extract<ContentB
   return { ...createSourceBlock(letter), blocks: sourceBody(kind) };
 }
 
-/** The letter the next source in `blocks` takes: one past the sources already there. */
+/** The letter the next source in `blocks` takes: one past the last one there, which a part kept with Sources C and D alone (k-1078) can't be counted to. */
 export function nextLetterIn(blocks: readonly ContentBlock[]): string {
-  return nextSourceLetter(blocks.filter((block) => block.kind === 'source').length);
+  return nextSourceLetter(sourceLettersUsed(blocks));
+}
+
+/** How far down the alphabet a list's sources go: 2 for A and B, 4 for C and D alone. */
+export function sourceLettersUsed(blocks: readonly ContentBlock[]): number {
+  return blocks
+    .filter((block) => block.kind === 'source')
+    .reduce((used, block, i) => Math.max(used, i + 1, sourceLetter(block, i).charCodeAt(0) - 64), 0);
 }
 
 /**
@@ -316,6 +324,9 @@ export function isBlankStructured(question: StructuredQuestion): boolean {
 export function drqPartCount(question: Question): number | undefined {
   return question.type === 'structured' && question.blocks.some((block) => block.kind === 'source') ? question.parts.length : undefined;
 }
+
+/** Each part's marks, for a question `drqPartCount` counts; empty for any other. */
+export const drqPartMarks = (question: Question): number[] => (drqPartCount(question) === undefined ? [] : (question as StructuredQuestion).parts.map(partMarks));
 
 /** The words of a one-part DRQ's part, else of its first sub-part with any; '' for any other question. */
 export function onlyDrqPartText(question: Question, lang: LanguageMode): string {

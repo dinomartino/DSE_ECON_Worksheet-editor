@@ -40,6 +40,9 @@ import { useViewLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import { useAppDialogs } from '@/store/appDialogs';
 import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/worksheetStore';
+import { partKeysIn } from '@/model/drqParts';
+import { drqPartsOfRow } from '@/components/drq/rowParts';
+import { DrqRowInserts } from './DrqRowInserts';
 import { BankRow, typeLabel } from './BankRow';
 import { insertFromBank, type InsertReport } from './bankSession';
 import { useBankDrag, useBankRowDrag } from './bankDrag';
@@ -228,11 +231,11 @@ export function BankTab() {
     [refresh],
   );
 
-  const run = async (picked: readonly BankRowData[]) => {
+  const run = async (picked: readonly BankRowData[], parts?: readonly string[]) => {
     if (busy || !picked.length) return;
     setBusy(true);
     try {
-      reportMissing(await insertFromBank(picked));
+      reportMissing(await insertFromBank(picked, undefined, undefined, { parts }));
     } finally {
       setBusy(false);
     }
@@ -318,6 +321,14 @@ export function BankTab() {
     }
   };
 
+  // A DRQ goes in whole, or by its parts (u-055m); the parts here already are not offered again.
+  const partsHere = useMemo(() => partKeysIn(worksheet.questions), [worksheet.questions]);
+  const insertsFor = (row: BankRowData) => {
+    const parts = readOnly || printPreview ? [] : drqPartsOfRow(row);
+    if (parts.length === 0) return null;
+    return <DrqRowInserts row={row} parts={parts} held={parts.filter((part) => partsHere.has(part.key)).map((part) => part.key)} disabled={busy} onInsert={(keys) => void run([row], keys)} />;
+  };
+
   let body: ReactNode;
   if (rows.length === 0 && status.state === 'scanning') {
     body = (
@@ -374,6 +385,7 @@ export function BankTab() {
                 dragging={draggingKey === rowKey(row)}
                 {...(inPaper ? {} : keyboardFor(row))}
               />
+              {!inPaper && insertsFor(row)}
               {others.length > 0 && (
                 <div className="border-b border-line bg-surface-sunken pl-3">
                   {others.map((version) => (

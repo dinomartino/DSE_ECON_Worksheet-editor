@@ -46,6 +46,8 @@ export interface BankRow {
   ownTags?: string[];
   /** A data-response question (Sources in its stem): how many parts it has. Absent on any other question. */
   drqParts?: number;
+  /** With `drqParts`: each part's marks, in printed order (its identity is `slots`'). */
+  partMarks?: number[];
   /**
    * The stem's first paragraph per language, each falling back to the other; clipped. A DRQ
    * with one part shows that part's words: its stem opens like the whole DRQ's (k-1078).

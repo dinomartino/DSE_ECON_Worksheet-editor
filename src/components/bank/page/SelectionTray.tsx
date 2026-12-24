@@ -5,11 +5,12 @@ import { Button } from '@/components/ui';
 import { useNoticeInset } from '@/components/ui/NoticeLayer';
 import { marksLabel, rowKindLabel, sourceLabel } from '@/components/bank/BankRow';
 import { rowExcerpt } from '@/components/bank/bankText';
+import { useLetters } from '@/components/drq/PartsToTake';
 import type { BankRow } from '@/library/types';
 import { useMessages, useUiLanguage } from '@/i18n/language';
 import { useViewLanguage } from '@/settings/paperLanguage';
 import { schemeFor } from '@/model/topicSchemes';
-import { cartTopicLabel, cartTotals, isSortedByType, readCartOpen, sortLabel, stepTarget, typeSplitLabel, writeCartOpen } from './bankCart';
+import { cartTopicLabel, cartTotals, isSortedByType, pickedRow, readCartOpen, sortLabel, stepTarget, typeSplitLabel, writeCartOpen } from './bankCart';
 import { mixLabel, rowKey, traySummary, type BankTarget, type NewTargetType } from './bankPage';
 import { BANK_PAGE_MESSAGES } from './bankPage.messages';
 import { SELECTION_TRAY_MESSAGES } from './SelectionTray.messages';
@@ -41,7 +42,8 @@ const NEW_FROM = { classroom: 'newWorksheet', paper1: 'newPaper1', lqMock: 'newP
  * it: Add to “Mock”, or New worksheet / Paper 1 / Paper 2 from these.
  */
 export function SelectionTray({
-  rows,
+  rows: picked,
+  partsOf,
   target,
   busy,
   onRemove,
@@ -53,6 +55,8 @@ export function SelectionTray({
 }: {
   /** The picks, in cart order; never empty (Clear closes the tray, its Undo is a notice). */
   rows: readonly BankRow[];
+  /** The parts taken of a DRQ (their keys); undefined = the whole question. */
+  partsOf?: (row: BankRow) => readonly string[] | undefined;
   /** Where the one action puts them (the "Adding to" picker): a saved paper, or a new document. */
   target: BankTarget;
   busy: boolean;
@@ -71,6 +75,9 @@ export function SelectionTray({
     setOpenState(next);
     writeCartOpen(next);
   };
+  const list = useLetters();
+  const taken = picked.map((row) => pickedRow(row, partsOf?.(row)));
+  const rows = taken.map((pick) => pick.row);
   const totals = cartTotals(rows);
   const split = typeSplitLabel(totals);
   const ui = useUiLanguage();
@@ -221,7 +228,7 @@ export function SelectionTray({
               const key = keys[index];
               const excerpt = rowExcerpt(row, view) || m.untitled;
               const topic = cartTopicLabel(row.tags, view, schemeFor(row.typeId));
-              const meta = [topic ?? w.noTopic, rowKindLabel(row), marksLabel(row.marks), sourceLabel(row)].join(' · ');
+              const meta = [topic ?? w.noTopic, rowKindLabel(row), ...(taken[index].letters ? [list(taken[index].letters!)] : []), marksLabel(row.marks), sourceLabel(row)].join(' · ');
               const dragging = drag?.moving && drag.key === key;
               return (
                 <li
