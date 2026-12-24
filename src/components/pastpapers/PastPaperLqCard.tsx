@@ -105,7 +105,7 @@ export function LqCardNotes({ partOf, facts, open, className = '' }: { partOf?: 
           <span className="mt-px shrink-0">
             <WarningIcon size={12} />
           </span>
-          <span>{m.schemeOff(miss.label, miss.scheme, miss.printed)}</span>
+          <span>{(miss.stated ? m.schemeStatesOff : m.schemeOff)(miss.label, miss.scheme, miss.printed)}</span>
         </p>
       ))}
     </div>

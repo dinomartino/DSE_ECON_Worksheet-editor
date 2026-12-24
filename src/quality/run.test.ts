@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { presetFor } from '@/ai/providers';
 import { AiError, type CompletionResult } from '@/ai/types';
+import { bi } from '@/model/text';
+import type { StructuredQuestion } from '@/model/types';
 import { scriptedClient } from '@/translate/testKit';
 import { deterministicFindings } from './checks';
 import { anchorText, qualityQuestions, runsText } from './collect';
@@ -60,6 +62,20 @@ describe('deterministic checks', () => {
       issue: 'statementRange', where: 'Question 2 · Option C',
       message: 'This option names statement (4), but the question has only 3.',
     })]);
+  });
+
+  it('names the part, not its last sub-part, when the mark they share is off', () => {
+    const ws = qualityWorksheet();
+    const c = (ws.questions[2] as StructuredQuestion).parts[2];
+    const worth = (id: string, marks: number) => ({ routes: [{ id: `r${id}`, groups: [{ id: `g${id}`, points: [{ id: `p${id}`, text: bi('Point', ''), marks }] }] }] });
+    c.marks = 6;
+    c.subParts = c.subParts!.map((sub, i) => ({ ...sub, marks: undefined, scheme: worth(sub.id, i + 2) }));
+    const found = () => deterministicFindings(qualityQuestions(ws, { kind: 'questions', ids: ['Q3'] })[0]).filter((f) => f.where !== 'Question 3 (b)');
+    expect(found()).toEqual([expect.objectContaining({
+      issue: 'schemeMarks', where: 'Question 3 (c)', message: 'The marking scheme awards 5 marks, but the paper prints 6 marks.',
+    })]);
+    c.marks = 5;
+    expect(found()).toEqual([]);
   });
 
   it('run without a call when every question is blank, and still report the checks', async () => {

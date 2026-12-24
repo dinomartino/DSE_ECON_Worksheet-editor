@@ -35,7 +35,7 @@ import {
   type TopicEntry,
   withLqTopicTag,
 } from './pack';
-import { createPart, createStructuredQuestion } from '@/model/factories';
+import { createParagraphBlock, createPart, createStructuredQuestion } from '@/model/factories';
 import { viewCodesOf } from '@/model/mcqView';
 import { derivedTags } from '@/model/tagSlots';
 
@@ -413,6 +413,31 @@ describe('the long-question card (design § 3.2 item 2)', () => {
     expect(schemeFacts(byKey(lqItems('efficiency'), 'DSE2091/P2/Q3'))).toEqual({ teacher: true, mismatches: [{ label: '', scheme: 7, printed: 6 }] });
     expect(schemeFacts(byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)'))).toEqual({ teacher: true, mismatches: [] });
     expect(schemeFacts(topicOf(mcEntry('opportunity-cost')).items[0])).toBeUndefined();
+  });
+
+  it('checks a mark the sub-parts share against the whole part, named as the card prints it', () => {
+    // Made up: part (b) of a question, 6 + 5 + 4 marks on offer, 10 printed after (iii).
+    const excerpt = (mark: number, note?: string): PastPaperItem => {
+      const item = byKey(lqItems('opportunity-cost'), 'DSE2090/P2/Q4(a)');
+      const subParts = [6, 5, 4].map((marks, i) => ({
+        id: `s${i}`,
+        blocks: [createParagraphBlock(bi(`effect ${i + 1}`, `影響 ${i + 1}`))],
+        scheme: { routes: [{ id: `r${i}`, groups: [{ id: `g${i}`, points: [
+          { id: `p${i}`, text: bi('A made-up point.', '虛構要點。'), marks },
+          ...(note && i === 2 ? [{ id: 'note', text: bi(note, '') }] : []),
+        ] }] }] },
+      }));
+      const part = { id: 'b', rootId: 'pp:DSE2090/P2/Q4/b', marks: mark, blocks: [createParagraphBlock(bi('Discuss the two plans.', '討論兩項計劃。'))], subParts };
+      return { ...item, question: { ...item.question, parts: [part] } as StructuredQuestion };
+    };
+    const NOTE = 'Note: The maximum marks for part (b) is 10.';
+    expect(schemeFacts(excerpt(10, NOTE))).toEqual({ teacher: true, mismatches: [] });
+    expect(schemeFacts(excerpt(10))!.mismatches).toEqual([{ label: '(a)', scheme: 15, printed: 10 }]);
+    expect(schemeFacts(excerpt(12, NOTE))!.mismatches).toEqual([{ label: '(a)', scheme: 10, printed: 12, stated: true }]);
+    // Letters are renumbered in an excerpt: the card prints this part as (a), so the warning says (a).
+    const card = pastPaperPreviewHtml(excerpt(10, NOTE), topicOf(lqEntry('opportunity-cost')).doc, 'en')!.html.replace(/<[^>]+>/g, ' ').replace(/&#9;|&nbsp;|\s+/g, ' ');
+    expect(card).toMatch(/\(a\)\s+Discuss the two plans\./);
+    expect(card).not.toContain('(b)');
   });
 
   it('a narrow card reads the paper at its own type size; a wide one keeps the page, as before', () => {
