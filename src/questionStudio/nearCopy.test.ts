@@ -5,6 +5,7 @@ import {
   buildCorpusIndex,
   checkNearCopy,
   enTokens,
+  withItsCopies,
   zhChars,
   type CorpusDoc,
 } from './nearCopy';
@@ -87,5 +88,22 @@ describe('checkNearCopy', () => {
     expect(boilerplateLimit(10)).toBe(6);
     expect(boilerplateLimit(1759)).toBe(8);
     expect(boilerplateLimit(10000)).toBe(40);
+  });
+});
+
+describe('withItsCopies: a question repeated on purpose (u-e05m)', () => {
+  const words = 'The table below shows the output of a small bakery with two ovens as it hires more bakers in the same month';
+  it('leaves out every copy the corpus holds, under any id, and nothing else', () => {
+    const base = buildCorpusIndex([
+      { id: 'DSE2025/P2/Q1', kind: 'bank', en: `${words}. State the law and explain.`, zh: '' },
+      { id: 'other-doc/q3', kind: 'mine', en: `${words}. State the law and explain. diminishing returns term test`, zh: '' },
+      { id: 'DSE2013/P2/Q9', kind: 'bank', en: 'A railway company raised its fares last year and gave passengers a free trip after ten rides', zh: '' },
+    ]);
+    const repeated = { id: 'DSE2025/P2/Q1', kind: 'example' as const, en: `${words}. State the law and explain.`, zh: '' };
+    expect(withItsCopies([repeated], base).map((d) => d.id)).toEqual(['DSE2025/P2/Q1', 'other-doc/q3']);
+    const draft = { en: `${words}. State the law and explain.`, zh: '' };
+    // Leaving out the picked one alone still found the teacher's copy of it.
+    expect(checkNearCopy(draft, base, [], [repeated]).tooClose).toBe(true);
+    expect(checkNearCopy(draft, base, [], withItsCopies([repeated], base)).tooClose).toBe(false);
   });
 });

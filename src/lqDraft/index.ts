@@ -4,10 +4,11 @@ export { findExamples, bankExamples, ownExamples, chooseBankRows, chooseOwnRows,
 export { draftBuild, draftQuestion, schemeOf, type BuildOptions } from './build';
 export { checkDraft, draftTotal, parseDraftReply } from './validate';
 export { questionText, schemeText } from './exampleText';
+export { repeatedMc, repeatedQuestion } from './sameQuestion';
 export { LQ_DRAFT_TASK_MARKER, buildDraftRequest } from './prompt';
 export { lqChangeJob, lqDraftJob } from './estimate';
 export { draftSize, requestSize, typedSize, exactly, type DraftSize, type SizeRange } from './size';
-export { LQ_TOPIC_KEYS, TOPIC_PICK_TASK_MARKER, buildTopicPickRequest, parseTopicPicks, pickLqTopic, topicKeyPoints, topicName, topicOfBankId, topicOfCode, topicOfTags, topicTags, topicsOfKeyPoints, type TopicPick } from './topic';
+export { LQ_TOPIC_KEYS, TOPIC_PICK_TASK_MARKER, buildTopicPickRequest, parseTopicPicks, pickLqTopic, topicKeyPoints, topicName, topicOfBankId, topicOfCode, topicOfTags, topicTags, topicsOfKeyPoints, sureTopicOfTags, type TopicPick, type TopicReference } from './topic';
 export { changeSize, LQ_CHANGE_RULES, type LqChangeHow, type LqEdit } from './change';
 export { exampleParts, layoutAsked, liftWrappers, type LqLayout } from './layout';
 export { applyLayoutEdit, layoutLocally, layoutTarget, outline, readLayoutEdit, sameOutline, type LayoutEdit, type OutlineItem } from './layoutEdit';

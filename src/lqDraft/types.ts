@@ -12,6 +12,7 @@ import type { BiDraft } from '@/generate/types';
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import type { StructuredQuestion } from '@/model/types';
+import type { CorpusDoc } from '@/questionStudio/nearCopy';
 import type { LqEdit } from './change';
 import type { DraftSize } from './size';
 
@@ -110,6 +111,13 @@ export interface LqDraftRequest {
    * for the concept, the context and the data, never for their shape.
    */
   mcReferences?: Array<{ text: Partial<Record<Side, string>> }>;
+  /**
+   * The same question with new figures (u-e05m, `sameQuestion.ts`): the picked question(s) to
+   * repeat, as the near-copy check knows them. The writer keeps the case, parts, marks and
+   * wording of `examples[0]` (else of the MC references) and changes the figures; the draft is
+   * not compared with these. Absent = a new question in their style, never a copy. Not sent.
+   */
+  repeats?: readonly CorpusDoc[];
   /** The previous try, sent again on Try again so the next one differs. */
   previous?: LqDraft;
   /**
@@ -128,7 +136,7 @@ export interface LqDraftDeps {
 
 /** One finding the teacher should read before adding the question. Never hides the draft (k-0531). */
 export interface DraftNote {
-  code: 'total' | 'parts' | 'scheme' | 'noScheme' | 'term' | 'nearCopy' | 'empty' | 'levels';
+  code: 'total' | 'parts' | 'scheme' | 'noScheme' | 'term' | 'nearCopy' | 'empty' | 'levels' | 'figures';
   /** `(b)(ii)` when it is about one part. */
   where?: string;
   /** Plain words in English (the dialog shows its own catalogue text by code; this is the detail). */

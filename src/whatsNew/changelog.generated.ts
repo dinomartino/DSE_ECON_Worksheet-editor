@@ -93,6 +93,15 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **"The same question, but change the numbers" now does exactly that.** Pick a question in "Pick a question to write
+  like" and ask ✦ Write for it with new numbers ("New long question. Yeah, but change the number."). The new question
+  keeps the original's situation, parts, marks and wording, changes its figures, and works out the marking scheme from
+  the new ones. Before, a short message like this could give a question on another topic, such as elasticity. A picked
+  question now sets the topic unless you name another one, and "like this" means the question you picked, not the draft
+  the chat wrote last. This works for long questions and MC, in English and Chinese.
+  "A new question like this" still gives a new situation, never a copy.
+  <!-- zh: **「同一題，但改數字」現在會照做。** 在「選一條題目作參考」選一條題目，再叫 ✦ 擬題改數字（例如「出一條新長題目，不過改數字」），新題目會保留原題的情境、分題、分數和字眼，只更改數字，並按新數字重新計算評卷參考。以往這類簡短要求有時會寫出另一個課題（例如彈性）的題目；現在除非你指明其他課題，否則一律跟從所選題目的課題；「仿照這題」也是指你所選的題目，而不是對話中最後擬寫的草稿。長題目和 MC、英文和中文都適用。「出一條類似的新題目」則仍會寫出新情境，不會抄原題。 -->
+
 - **Encrypted cloud no longer stops for good after a dropped connection.** If the connection dropped just as an upload
   finished while more papers were waiting, that computer could refuse its own upload and never sync again, saying "The
   cloud copy failed a safety check". That can't happen any more. A computer already stuck starts syncing again by itself

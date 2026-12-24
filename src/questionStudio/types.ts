@@ -116,6 +116,12 @@ export interface StudioRequest {
    */
   strict?: boolean;
   /**
+   * With `strict`: each question is its example again with other figures (u-e05m, "the same
+   * question, change the numbers"): same scenario, wording, options' pattern and answer steps,
+   * where `strict` alone changes the scenario too. Never set with `twin` (which changes everything).
+   */
+  newFigures?: boolean;
+  /**
    * A Twin set request (k-0983, `src/twins/`): one new question on exactly the concept of its one
    * picked example, for students who went through that example in class, so never the same
    * question again: a new scenario, new figures and new words. Unlike `strict`, the example stays
@@ -410,7 +416,7 @@ export type StudioOutcome =
   | { ok: false; error: AiErrorInfo; usage: Usage };
 
 /** How a request's examples are used (`brief.ts:referenceMode`). */
-export type ReferenceMode = 'none' | 'style' | 'pattern' | 'twin';
+export type ReferenceMode = 'none' | 'style' | 'pattern' | 'numbers' | 'twin';
 
 /** What the form lists under "Sends this to {provider}" (the words are the UI's). */
 /** A long question as an MC request's reference (u-hojd): its words with parts, marks and scheme, per side. */

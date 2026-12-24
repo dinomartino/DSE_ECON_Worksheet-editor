@@ -66,6 +66,7 @@ export function numContext(ctx: ReadContext): NumContext {
     ...(ctx.kind === 'lq' ? { lqHint: true } : {}),
     ...(ctx.paper === 'paper1' ? { paper1: true } : {}),
     ...(DRQ_CHAT ? { drq: true } : {}),
+    ...(ctx.refs > 0 ? { refs: ctx.refs } : {}),
   };
 }
 

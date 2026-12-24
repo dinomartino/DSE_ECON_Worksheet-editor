@@ -102,6 +102,7 @@ export const LONG_CHAT_MESSAGES = defineMessages({
   noteEmpty: { en: (where: string) => `${where} has no lead-in`, zh: (where: string) => `${where} 沒有引導句` },
   noteTerm: { en: 'EDB term', zh: 'EDB 用詞' },
   noteNearCopy: { en: 'Very close to a real question', zh: '與一條真實題目非常相似' },
+  noteFigures: { en: 'You asked for new figures, but they are the same as in the original question', zh: '你要求更改數字，但數字與原題相同' },
   aiMade: {
     en: 'Marked AI-made in your paper until you press Checked. Its marking scheme is the AI\'s, not HKEAA\'s: read it before you use it.',
     zh: '在你的試卷中會標示為 AI 製作，直至你按「已檢查」。評卷參考由 AI 撰寫，並非考評局的：使用前請細閱。',

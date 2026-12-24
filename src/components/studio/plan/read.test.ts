@@ -251,6 +251,16 @@ describe('reader.read: rules, then Jev, then the main read (k-0876)', () => {
       expect(out).not.toHaveProperty('plan.drq');
     });
 
+    it('the AI read is told of the references picked for the message, and only then (u-e05m)', () => {
+      const words = 'this but a bit different';
+      const plain = buildIntentRequest(words, num(contextOf(words, PAPER)), preset, signal());
+      expect(plain.system).not.toContain('"references"');
+      expect(JSON.parse(plain.turns[0].content)).not.toHaveProperty('references');
+      const picked = buildIntentRequest(words, num({ ...contextOf(words, PAPER), refs: 2 }), preset, signal());
+      expect(picked.system).toContain('"references" = how many questions the teacher picked');
+      expect(JSON.parse(picked.turns[0].content)).toMatchObject({ references: 2 });
+    });
+
     it('on Paper 1 and in a build without DRQs neither is told of one, and a reply naming one is no DRQ', () => {
       const ctx = num(contextOf(text, PAPER));
       const { drq: _drq, ...release } = ctx;

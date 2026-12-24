@@ -8,7 +8,7 @@ import type { Side } from '@/model/textSlots';
 import { makeBrief, referenceMode, type Brief } from './brief';
 import { partialDrafts } from './partial';
 import { lintBatch } from './lint';
-import type { CorpusDoc } from './nearCopy';
+import { withItsCopies, type CorpusDoc } from './nearCopy';
 import {
   buildSolveRequest,
   buildWriteRequest,
@@ -212,7 +212,7 @@ function diagramInput(d: McqDraft, sides: readonly Side[], figure?: string): Dia
 function markReferenceGaps(slots: Slot[], brief: Brief, notes: Finding[]): void {
   // A Twin set's draft follows its one original too (k-0983).
   const mode = referenceMode(brief.request);
-  if (mode !== 'pattern' && mode !== 'twin') return;
+  if (mode !== 'pattern' && mode !== 'numbers' && mode !== 'twin') return;
   const examples = brief.request.examples;
   if (!examples.length) return;
   let first: ReferenceGap | undefined;
@@ -313,10 +313,14 @@ export async function writeDrafts(
 
   // What a draft must not copy: the examples, and the drafts already on the sheet.
   // Close to each picked example on purpose (strict mode): those are left out of the limit, not compared with.
-  const exempt: CorpusDoc[] = referenceMode(brief.request) === 'pattern' ? brief.request.examples.map(corpusDocOfSource) : [];
+  // The same question with new figures (u-e05m) repeats its example's words, so also every copy of
+  // it (the teacher's, an accepted earlier version) and the other drafts made from it.
+  const repeats = referenceMode(brief.request) === 'numbers';
+  const picked = repeats || referenceMode(brief.request) === 'pattern' ? brief.request.examples.map(corpusDocOfSource) : [];
+  const exempt: CorpusDoc[] = repeats ? withItsCopies(picked, deps.corpus) : picked;
   const baseExtra: CorpusDoc[] = [
     ...(exempt.length ? [] : brief.request.examples.map(corpusDocOfSource)),
-    ...(opts.avoid ?? []).map((d) => corpusDocOfDraft(d.id, d.draft)),
+    ...(repeats ? [] : (opts.avoid ?? []).map((d) => corpusDocOfDraft(d.id, d.draft))),
   ];
   /** Whether a draft gets a diagram request: diagrams on, and the writer asked for one (an older reply that did not say: always, as before k-0534). */
   const wantsFigure = (slot: Slot) => Boolean(deps.diagrams) && !slot.figureSet?.length && (slot.figure === undefined || slot.figure.length > 0);
@@ -331,7 +335,7 @@ export async function writeDrafts(
   };
   const hardFailed = (slot: Slot) => slot.checks.some((c) => c.state === 'fail');
   const failingFindings = (slot: Slot) => slot.checks.filter((c) => c.state === 'fail').flatMap((c) => c.findings);
-  const acceptedDocs = (slots: readonly Slot[]) => slots.filter((s) => !hardFailed(s)).map((s) => corpusDocOfDraft(s.id, s.draft));
+  const acceptedDocs = (slots: readonly Slot[]) => repeats ? [] : slots.filter((s) => !hardFailed(s)).map((s) => corpusDocOfDraft(s.id, s.draft));
 
   /** Assess a batch in order: each draft is compared with the ones before it. */
   const assessAll = (raws: readonly RawDraft[], attempt: 1 | 2, before: readonly Slot[] = []): Slot[] => {
@@ -590,7 +594,7 @@ export async function writeDrafts(
     if (concept) return concept[solveSide] || concept[solveSide === 'en' ? 'zh' : 'en'];
     const examples = brief.request.examples;
     const mode = referenceMode(brief.request);
-    if ((mode !== 'pattern' && mode !== 'twin') || !examples.length || brief.request.note) return undefined;
+    if ((mode !== 'pattern' && mode !== 'numbers' && mode !== 'twin') || !examples.length || brief.request.note) return undefined;
     const ex = examples[at % examples.length];
     const pick = (t: { en: string; zh: string }) => t[solveSide] || t[solveSide === 'en' ? 'zh' : 'en'];
     const words = [pick(ex.stem), ...ex.statements.map(pick), ...ex.options.map(pick)].filter((t) => t && t !== '[picture]').join(' / ');
