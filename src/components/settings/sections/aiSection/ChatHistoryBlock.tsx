@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMessages } from '@/i18n/language';
-import { useStudioTrial } from '@/questionStudio/trial';
+import { trialKitAvailable, useStudioTrial } from '@/questionStudio/trial';
 import { useChat } from '@/components/studio/chat/live';
 import { savedChatCount } from '@/components/studio/chat/chatStorage';
 import { usePaperChat } from '@/components/studio/panel/paperChat';
@@ -31,6 +31,7 @@ export default function ChatHistoryBlock() {
       confirming={count}
       running={running}
       done={done}
+      topics={trialKitAvailable()}
       onAsk={() => {
         setDone(false);
         setCount(savedChatCount());
@@ -52,6 +53,7 @@ export function ChatHistoryView({
   confirming,
   running,
   done,
+  topics = false,
   onAsk,
   onCancel,
   onDelete,
@@ -61,6 +63,8 @@ export function ChatHistoryView({
   confirming?: number;
   running: boolean;
   done: boolean;
+  /** This build has the DRQ tab, whose topics these buttons leave alone (k-1078). */
+  topics?: boolean;
   onAsk: () => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -92,6 +96,7 @@ export function ChatHistoryView({
             </div>
           </div>
         )}
+        {topics && <p className="text-xs text-ink-muted">{m.chatHistoryTopics}</p>}
         {running && <p className="text-xs text-ink-muted">{m.chatHistoryBusy}</p>}
         {!running && saved === 0 && !done && <p className="text-xs text-ink-muted">{m.chatHistoryNone}</p>}
         {done && <p className="text-xs text-ink-muted" role="status">{m.chatHistoryDone}</p>}
