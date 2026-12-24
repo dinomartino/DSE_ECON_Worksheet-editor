@@ -54,7 +54,7 @@ function NearCopyNote({ note, draft, worksheet, language }: { note: DraftNote; d
   const [before, after] = s.near(near.percent).split('~');
   return (
     <>
-      {m.noteNearCopy}: {before}
+      {before}
       <SimilarLink question={question} draft={draft} worksheet={worksheet} language={language} />
       {after}
     </>

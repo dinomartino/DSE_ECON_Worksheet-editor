@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **See the real question a draft is close to, beside the draft.** When ✦ Write says a long question is very close to a
+  real one, the question's name is now a button. It opens that question next to your draft, each with its tables or
+  diagrams, parts, marks and marking scheme, so you can compare the two; in a narrow window one stands under the other.
+  It works for past paper questions and your own, and for MC drafts with the same warning. It is only for reading:
+  close it and you are back where you were, with nothing changed. If the question can't be loaded, it says why.
+  <!-- zh: **草稿與真實題目相似時，可並排比較。** 當 ✦ 擬題提示一條長題目與真實題目非常相似，該題的名稱現在是一個按鈕。按下後，該題會與你的草稿並排顯示，兩者均附表格或圖、分題、分數及評卷參考，方便比較；視窗較窄時則上下排列。歷屆試題和你自己的題目都適用，有同樣提示的 MC 草稿亦可使用。這裏只供閱讀：關閉後會返回原來位置，不會更改任何內容。如未能載入該題，會說明原因。 -->
+
 - **Several DRQs from news in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
   tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
   computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are

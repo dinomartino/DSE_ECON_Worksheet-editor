@@ -3,7 +3,7 @@ import { defineMessages } from '@/i18n/catalogue';
 /** The question a draft is close to, opened beside it (k-1088, u-1gbd). A question's name is a paper word and is not here. */
 export const SIMILAR_MESSAGES = defineMessages({
   /** The note on the card: `~` is where the question's name (a button) stands. */
-  near: { en: (percent: number) => `${percent}% the same words as ~`, zh: (percent: number) => `與 ~ 有 ${percent}% 的用字相同` },
+  near: { en: (percent: number) => `Very close to a real question: ${percent}% the same words as ~`, zh: (percent: number) => `與一條真實題目非常相似：與 ~ 有 ${percent}% 的用字相同` },
   oneOfYours: { en: 'one of your own questions', zh: '你的一條題目' },
   compareTitle: { en: 'Open it beside this draft', zh: '與這份草稿並排開啟' },
   compareWith: { en: (name: string) => `Compare with ${name}`, zh: (name: string) => `與${name}比較` },

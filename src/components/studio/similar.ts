@@ -53,7 +53,8 @@ type Bank = Pick<StoreApi<PastPaperState>, 'getState' | 'subscribe'>;
 /** A past-paper question: a long one whole when the bank holds it so, else every excerpt of it; else an MC question. */
 async function findPast(bank: Bank, tag: string): Promise<SimilarLookup> {
   const state = await openedBank(bank);
-  if (state.status === 'off' || state.status === 'disabled') return { missing: 'bankOff' };
+  // `base`: a bank that was off from the start never leaves `idle`.
+  if (!state.base || state.status === 'off' || state.status === 'disabled') return { missing: 'bankOff' };
   if (!state.manifest) return { missing: 'bankError' };
   const named = (rows: readonly { topicId: string; source: SourceInfo }[] | undefined) => (rows ?? []).filter((row) => row.source.tag === tag);
   const lq = state.manifest.lq;

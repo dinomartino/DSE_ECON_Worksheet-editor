@@ -1,6 +1,6 @@
 import '@/registry';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UiLanguageOverride } from '@/i18n/language';
 import { choiceQuestion, docWith, partedQuestion } from '@/library/testKit';
 import { readNearCopy, nearCopyDetail } from '@/lqDraft/nearNote';
@@ -12,6 +12,7 @@ import { createMemoryCache } from '@/pastpapers/cache';
 import { studioDraft } from '@/questionStudio/fixtures';
 import type { SheetDraft } from '@/questionStudio/session';
 import { worksheetStore } from '@/storage';
+import { stubLocalStorage } from '@/test/memoryStorage';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
 import { longItemOf } from './longReference';
 import { findSimilar, isFound, nameInPaper, pastName, similarOf, type SimilarLookup } from './similar';
@@ -61,8 +62,8 @@ const draft: DraftSide = {
 };
 const inUi = (node: React.ReactNode, ui: 'en' | 'zh-HK' = 'en') => renderToStaticMarkup(<UiLanguageOverride.Provider value={ui}>{node}</UiLanguageOverride.Provider>);
 
-afterEach(async () => {
-  await worksheetStore.remove('p1');
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('the question a near-copy note names', () => {
@@ -114,6 +115,7 @@ describe('finding it again', () => {
   });
 
   it('the teacher\'s own: from its saved paper, or the open one as it is now; gone is said', async () => {
+    stubLocalStorage();
     const own = named('p1/lq1');
     expect(await findSimilar(own, open)).toEqual({ missing: 'docGone' });
     await worksheetStore.save(paper);
