@@ -1,5 +1,6 @@
 import { blocksExcerpt } from './excerpt';
 import { createDiagramBlock, createParagraphBlock, createSourceBlock, newId, nextSourceLetter } from './factories';
+import { partMarks } from './marks';
 import { PART_TEXT_INDENT } from './numbering';
 import { contentWidth, DEFAULT_PAGE_SETUP } from './page';
 import { buildTableFromTemplate } from './tableTemplates';
@@ -323,6 +324,9 @@ export function isBlankStructured(question: StructuredQuestion): boolean {
 export function drqPartCount(question: Question): number | undefined {
   return question.type === 'structured' && question.blocks.some((block) => block.kind === 'source') ? question.parts.length : undefined;
 }
+
+/** Each part's marks, for a question `drqPartCount` counts; empty for any other. */
+export const drqPartMarks = (question: Question): number[] => (drqPartCount(question) === undefined ? [] : (question as StructuredQuestion).parts.map(partMarks));
 
 /** The words of a one-part DRQ's part, else of its first sub-part with any; '' for any other question. */
 export function onlyDrqPartText(question: Question, lang: LanguageMode): string {

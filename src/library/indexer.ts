@@ -1,6 +1,6 @@
 import { flattenBlocks, questionBlockLists } from '@/model/edits';
 import { clipExcerpt, questionExcerpt } from '@/model/excerpt';
-import { drqPartCount, onlyDrqPartText } from '@/model/drq';
+import { drqPartCount, drqPartMarks, onlyDrqPartText } from '@/model/drq';
 import { questionMarks } from '@/model/marks';
 import { cleanClasses, dateOfUse } from '@/model/classes';
 import { computeNumbering } from '@/model/numbering';
@@ -84,7 +84,7 @@ function rowOf(question: Question, doc: DocFields, number: number | undefined): 
     tags,
     ...(typeof question.tagsAt === 'string' ? { tagsAt: question.tagsAt } : {}),
     ...(tagFields.slots ? { slots: tagFields.slots, ownTags: tagFields.ownTags } : {}),
-    ...(drqParts !== undefined ? { drqParts } : {}),
+    ...(drqParts !== undefined ? { drqParts, partMarks: drqPartMarks(question) } : {}),
     excerpt: { en: excerptOf(question, 'en'), zh: excerptOf(question, 'zh') },
     searchText: words.join('\n').toLowerCase(),
     hasDiagram: questionBlockLists(question).some((list) =>

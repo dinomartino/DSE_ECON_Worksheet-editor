@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { formatCredits } from '@/components/settings/sections/aiSection/MentorAccountCard';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages, useUiLanguage } from '@/i18n/language';
-import { drqEditJob, drqPieces, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
+import { drqEditJob, drqPlanJob, drqQuestion, drqWriteJob, type DrqDraft } from '@/drqDraft';
 import { partLabels } from '@/drqDraft/validate';
 import { aiLongAnswerSpace } from '@/generate/recipe';
 import type { Glossary } from '@/glossary/types';
@@ -17,14 +17,13 @@ import type { PastPaperItem } from '@/pastpapers/pack';
 import { useNotesOn } from '@/settings/grounding';
 import { worksheetTitle } from '@/storage';
 import { notify } from '@/store/notices';
-import { keepDrq, keepDrqParts } from '../drq/keepDrq';
+import { keepDrq } from '../drq/keepDrq';
 import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { drqAcceptable } from '../chat/drqChat';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import { Chip } from '../parts';
 import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type DrqWords, useReadingSide } from './drqParts';
-import { DrqKeepParts } from './DrqKeepParts';
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';
 import { changeable, drqPlace, putIn, waitsForPaper } from './drqPaper';
 import type { TopicChatStore } from '../topics/topicChat';
@@ -50,8 +49,6 @@ export interface DrqDesk {
   /** Papers it can be added to; '' = a new worksheet. */
   papers: ReadonlyArray<{ id: string; title: string }>;
   addTo: (paper: string) => void;
-  /** How many questions kept from its parts are in 題庫. */
-  partsKept?: number;
   /** It is in 題庫: show it there. */
   show?: () => void;
 }
@@ -172,32 +169,24 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
     if (!result.ok) notify({ id: 'drq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
   };
   const [keeping, setKeeping] = useState(false);
-  const [partsOpen, setPartsOpen] = useState(false);
-  /** Each keep's last Undo, by the parts kept ('' = the whole): pressing Keep again (or a double-click) says "already there" and must not lose it. */
-  const undoKeep = useRef(new Map<string, () => Promise<boolean>>());
-  /** The whole DRQ, or `letters`' parts as a question of their own. */
-  const keep = async (letters?: readonly string[]) => {
+  /** The last keep's Undo: pressing Keep again (or a double-click) says "already there" and must not lose it. */
+  const undoKeep = useRef<() => Promise<boolean>>(undefined);
+  const keep = async () => {
     setKeeping(true);
-    const pieces = drqPieces(shown.draft);
-    const parts = letters && letters.length < pieces.length ? pieces.filter((p) => letters.includes(p.letter)) : undefined;
-    const key = parts?.map((p) => p.letter).join('') ?? '';
     const say = (tone: 'success' | 'info' | 'error', body: string, undo?: () => Promise<boolean>) =>
       notify({
-        id: `drq-kept-${drq.id}${key}`,
+        id: `drq-kept-${drq.id}`,
         tone,
         body,
         ...(undo ? { actions: [{ label: m.keepUndo, run: () => void undo().then((undone) => !undone && say('info', m.keepNotUndone), () => say('error', m.keepFailed)) }] } : {}),
       });
     try {
-      const opts = { answerSpace: aiLongAnswerSpace(worksheet), contentWidthTwips: contentWidth(pageSetupOf(worksheet)) };
-      const done = await (parts ? keepDrqParts(drq, [...key], opts) : keepDrq(drq, opts));
+      const done = await keepDrq(drq, { answerSpace: aiLongAnswerSpace(worksheet), contentWidthTwips: contentWidth(pageSetupOf(worksheet)) });
       if (!done) return;
       const bank = worksheetTitle(done.bank);
-      const added = parts ? m.keptParts(parts.map((p) => `(${p.letter})`).join(m.listSep), parts.reduce((n, p) => n + p.marks, 0), bank) : m.kept(item.marks ?? 0, bank);
-      const words = { added, replaced: m.keptAgain(bank), beside: m.keptBeside(bank), same: m.keptSame(bank) };
-      if (done.undo) undoKeep.current.set(key, done.undo);
-      if (letters) setPartsOpen(false);
-      say(done.kind === 'same' ? 'info' : 'success', words[done.kind], undoKeep.current.get(key));
+      const words = { added: m.kept(item.marks ?? 0, bank), replaced: m.keptAgain(bank), beside: m.keptBeside(bank), same: m.keptSame(bank) };
+      if (done.undo) undoKeep.current = done.undo;
+      say(done.kind === 'same' ? 'info' : 'success', words[done.kind], undoKeep.current);
     } catch {
       say('error', m.keepFailed);
     } finally {
@@ -347,11 +336,6 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
                   {m.keep}
                 </button>
               )}
-              {worksheet.kind !== 'bank' && (
-                <button type="button" className={smallButton} title={m.keepPartsTitle} aria-expanded={partsOpen} onClick={() => setPartsOpen((v) => !v)} data-drq-keep-part>
-                  {m.keepParts}
-                </button>
-              )}
               <button type="button" className={smallButton} disabled={busy} onClick={() => store.setDraftState(drq.id, 'rejected')} data-drq-reject>
                 ✕ {m.reject}
               </button>
@@ -372,7 +356,6 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
           )}
         </div>
       </div>
-      {live && partsOpen && worksheet.kind !== 'bank' && <DrqKeepParts draft={shown.draft} busy={busy || keeping} m={m} onKeep={(letters) => void keep(letters)} onClose={() => setPartsOpen(false)} />}
       {desk && live && <DeskRow desk={desk} busy={busy} m={m} />}
       {live && planOpen && (
         <div className="border-t border-line">
@@ -402,7 +385,7 @@ function DeskRow({ desk, busy, m }: { desk: DrqDesk; busy: boolean; m: DrqWords 
           </button>
         </>
       ) : (
-        <span className="text-ink-muted">{desk.partsKept ? m.partsInBank(desk.partsKept) : m.notInBank}</span>
+        <span className="text-ink-muted">{m.notInBank}</span>
       )}
       <span className="flex-1" />
       <select value={paper} aria-label={m.addToPaper} onChange={(e) => setPaper(e.target.value)} className="min-h-8 max-w-[220px] rounded-lg border border-line bg-surface px-2 text-[12.5px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" data-drq-paper>

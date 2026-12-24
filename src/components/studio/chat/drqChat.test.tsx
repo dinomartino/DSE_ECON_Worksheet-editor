@@ -196,18 +196,15 @@ describe('the DRQ', () => {
   it('with no paper it is kept or added to a paper; Accept and → Show are not there', async () => {
     await planned([DRAFT()]);
     await store().writeDrq(drq().id);
-    const desk = (show?: () => void, partsKept?: number) =>
+    const desk = (show?: () => void) =>
       renderToStaticMarkup(
-        <DrqCard drq={drq()} worksheet={createWorksheetFrom({})} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} desk={{ store: usePaperChat, papers: [{ id: 'p1', title: 'Mock 3' }], addTo: () => {}, partsKept, ...(show ? { show } : {}) }} />,
+        <DrqCard drq={drq()} worksheet={createWorksheetFrom({})} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} desk={{ store: usePaperChat, papers: [{ id: 'p1', title: 'Mock 3' }], addTo: () => {}, ...(show ? { show } : {}) }} />,
       );
     expect(desk()).toContain('data-drq-keep');
     expect(desk()).toContain('Mock 3');
     expect(desk()).toContain(M.notInBank.en);
     expect(desk()).not.toMatch(/data-drq-accept|data-drq-jump|data-drq-show-bank/);
     expect(desk(() => {})).toContain('data-drq-show-bank');
-    // Only a part of it is there: it says so, not that nothing is.
-    expect(desk(undefined, 1)).toContain(M.partsInBank.en(1));
-    expect(desk(undefined, 1)).not.toContain(M.notInBank.en);
   });
 
   it('Keep in my 題庫 is offered while it is a draft, not for a paper that is a bank itself', async () => {
@@ -216,7 +213,6 @@ describe('the DRQ', () => {
     await store().writeDrq(drq().id);
     expect(card()).toContain('data-drq-keep');
     expect(card('zh-HK')).toContain(M.keep.zh);
-    expect(card('zh-HK')).toContain(M.keepParts.zh);
     useWorksheetStore.setState((s) => ({ worksheet: { ...s.worksheet, kind: 'bank' } }));
     expect(card()).not.toContain('data-drq-keep');
   });
