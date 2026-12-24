@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { PastPaperSheet } from '@/components/pastpapers/PastPaperSheet';
 import { useMessages } from '@/i18n/language';
 import { draftQuestion, topicName, topicOfCode, type DraftNote } from '@/lqDraft';
+import { readNearCopy } from '@/lqDraft/nearNote';
 import { sidesOf } from '@/questionStudio/session';
 import { questionMarks } from '@/model/marks';
 import type { LanguageMode, Worksheet } from '@/model/types';
@@ -13,6 +14,9 @@ import type { LongChatDraft } from '../chat/chatTypes';
 import { longAcceptable } from '../chat/longChat';
 import { LONG_CHAT_MESSAGES } from '../chat/long.messages';
 import { Chip } from '../parts';
+import { similarOf } from '../similar';
+import { SIMILAR_MESSAGES } from '../similar.messages';
+import { SimilarLink, type DraftSide } from '../SimilarQuestion';
 import { acceptDrafts, usePaperChat } from './paperChat';
 
 type M = ReturnType<typeof useMessages<typeof LONG_CHAT_MESSAGES>>;
@@ -38,6 +42,23 @@ function noteText(note: DraftNote, m: M): string {
     default:
       return note.detail;
   }
+}
+
+/** The near-copy note, the question it names a button that opens it beside the draft (k-1088). */
+function NearCopyNote({ note, draft, worksheet, language }: { note: DraftNote; draft: DraftSide; worksheet: Worksheet; language: LanguageMode }) {
+  const m = useMessages(LONG_CHAT_MESSAGES);
+  const s = useMessages(SIMILAR_MESSAGES);
+  const near = readNearCopy(note.detail);
+  const question = near && similarOf(near.id);
+  if (!near || !question) return noteText(note, m);
+  const [before, after] = s.near(near.percent).split('~');
+  return (
+    <>
+      {before}
+      <SimilarLink question={question} draft={draft} worksheet={worksheet} language={language} />
+      {after}
+    </>
+  );
 }
 
 const small =
@@ -108,7 +129,7 @@ export function LongDraftCard({
           <ul className="mt-1 list-disc pl-5 text-[12px] leading-snug text-ink">
             {draft.notes.map((note, i) => (
               <li key={`${note.code}${i}`} data-long-note={note.code}>
-                {noteText(note, m)}
+                {note.code === 'nearCopy' ? <NearCopyNote note={note} draft={{ name: m.cardHead(draft.no), item, doc: worksheet, marks: item.marks }} worksheet={worksheet} language={language} /> : noteText(note, m)}
               </li>
             ))}
           </ul>

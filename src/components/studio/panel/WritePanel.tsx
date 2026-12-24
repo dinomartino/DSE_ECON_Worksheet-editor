@@ -18,6 +18,7 @@ import { notify } from '@/store/notices';
 import { unanchoredQuestionSectionLabel, useWorksheetStore } from '@/store/worksheetStore';
 import { BasedOn } from '../BasedOn';
 import { CheckLine } from '../CheckLine';
+import { SimilarFinding } from '../SimilarQuestion';
 import { STUDIO_CHAT_MESSAGES } from '../chat/chat.messages';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import { drqShown, drqsOf, summaryOf, type AiTurn, type Chat, type ChatDraft, type DrqChatDraft } from '../chat/chatTypes';
@@ -393,7 +394,7 @@ export function WritePanel() {
                 />
               )}
             />
-            <DraftList drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
+            <DraftList language={mine?.settings.language ?? paperLanguage} drafts={mine.drafts} worksheet={worksheet} readOnly={readOnly} busy={running} numbers={numbers} />
           </>
         )}
       </div>
@@ -688,7 +689,7 @@ const stemOf = (d: ChatDraft): string => {
 };
 
 /** The chat's drafts as rows: where each is (would be Q16 / in the paper), its state, → to it; the checks and changes on demand. */
-function DraftList({ drafts, worksheet, readOnly, busy, numbers }: { drafts: readonly ChatDraft[]; worksheet: Worksheet; readOnly: boolean; busy: boolean; numbers: ReadonlyMap<string, string> }) {
+function DraftList({ drafts, worksheet, language, readOnly, busy, numbers }: { drafts: readonly ChatDraft[]; worksheet: Worksheet; language: LanguageMode; readOnly: boolean; busy: boolean; numbers: ReadonlyMap<string, string> }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
   const placed = useWritePanel((s) => s.placed);
@@ -748,7 +749,7 @@ function DraftList({ drafts, worksheet, readOnly, busy, numbers }: { drafts: rea
                   onAgain={() => void usePaperChat.getState().tryChangeAgain(d.id)}
                 />
               )}
-              {open === d.id && <DraftDetails draft={d} busy={busy} />}
+              {open === d.id && <DraftDetails draft={d} busy={busy} worksheet={worksheet} language={language} />}
             </li>
           );
         })}
@@ -768,13 +769,14 @@ function DraftList({ drafts, worksheet, readOnly, busy, numbers }: { drafts: rea
 }
 
 /** One draft's checks (what was checked, in words), its versions, and Another / Harder / Easier / Ask. */
-function DraftDetails({ draft, busy }: { draft: ChatDraft; busy: boolean }) {
+function DraftDetails({ draft, busy, worksheet, language }: { draft: ChatDraft; busy: boolean; worksheet: Worksheet; language: LanguageMode }) {
   const m = useMessages(WRITE_PANEL_MESSAGES);
   const c = useMessages(STUDIO_CHAT_MESSAGES);
   const q = useMessages(QUESTION_STUDIO_MESSAGES);
   const f = useMessages(STUDIO_FINDING_MESSAGES);
   const studio = draft.entry.draft;
   const words = (finding: Finding) => findingText(finding, f);
+  const similar = (finding: Finding) => <SimilarFinding finding={finding} entry={draft.entry} worksheet={worksheet} language={language} name={q.draftN(draft.no)} />;
   const store = usePaperChat.getState();
   const live = acceptable(draft);
   const [editing, setEditing] = useState(false);
@@ -814,7 +816,7 @@ function DraftDetails({ draft, busy }: { draft: ChatDraft; busy: boolean }) {
       <ul className="mt-1.5 flex flex-col divide-y divide-line rounded-lg border border-line bg-surface px-2.5">
         {CHECK_IDS.map((id) => {
           const row = studio.checks.find((each) => each.id === id);
-          return row && row.state !== 'pass' ? <CheckLine key={id} row={row} solve={id === 'key' ? studio.solve : undefined} words={words} /> : null;
+          return row && row.state !== 'pass' ? <CheckLine key={id} row={row} solve={id === 'key' ? studio.solve : undefined} words={words} after={similar} /> : null;
         })}
       </ul>
       {(draft.older.length > 0 || studio.edited) && (

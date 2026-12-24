@@ -25,6 +25,9 @@ import { draftsPayload, TURN_PARTS, type DraftBrief, type TurnPart } from './und
 
 export const STUDIO_READ_VERSION = 'k0567.r1';
 
+/** The studio read waits this long for Mentor (Jev answers in ~0.2 s; Mentor gives up on it at 6 s). */
+export const READ_TIMEOUT_MS = 12_000;
+
 /** Jev's top intent below this: today's main-model read decides. */
 export const INTENT_MIN = 0.7;
 /**

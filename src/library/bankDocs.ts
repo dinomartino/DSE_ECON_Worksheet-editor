@@ -6,7 +6,7 @@ import { bi } from '@/model/text';
 import type { Question, Worksheet } from '@/model/types';
 import { worksheetStore, type WorksheetStore } from '@/storage';
 import { useWorksheetStore } from '@/store/worksheetStore';
-import { contentKey } from './contentKey';
+import { contentKey, stableJson } from './contentKey';
 import type { Stimulus } from './stimuli';
 import { tagTime } from './sharedTags';
 
@@ -306,6 +306,49 @@ export async function addToBank(questions: Question[], to: BankTarget = {}, io: 
   const bank = await bankFor(to, io);
   const { fresh, already } = newByContent(questions, bank);
   return appendToBank(bank, fresh, already, store);
+}
+
+export interface DraftKept {
+  /** `same`: the bank already says this. `beside`: the kept copy was changed in the bank since, so this went in next to it. */
+  kind: 'added' | 'replaced' | 'beside' | 'same';
+  bank: Worksheet;
+  /** Takes it out again, or puts the replaced copy back. False, with nothing touched, once the kept question was changed. Absent for `same`. */
+  undo?: () => Promise<boolean>;
+}
+
+/**
+ * A draft kept in the one bank, and kept again after it changed (k-1078). `root` names the draft in
+ * every copy; `ours` are the `contentKey`s of everything the draft has said. A copy that still says
+ * one of those is replaced in its place; one the teacher edited is never touched, and the draft goes
+ * in beside it, as another version of the same question. At most one save.
+ */
+export async function keepDraftInBank(question: Question, { root, ours }: { root: string; ours: ReadonlySet<string> }, io: BankIO = {}): Promise<DraftKept> {
+  const store = io.store ?? worksheetStore;
+  const { banks, names } = await savedBanks(io);
+  const bank = copyBankOf(root, banks) ?? createBank(nextBankName(names));
+  const held = versionsOf(bank, root);
+  const key = contentKey(question);
+  if (held.some((q) => contentKey(q) === key)) return { kind: 'same', bank };
+  const was = held.find((q) => ours.has(contentKey(q)));
+  const fresh = freshIdsKeepingParts(question);
+  const kept = was ? withNewerTags({ ...fresh, id: was.id, lineage: was.lineage ?? { rootId: root } } as Question, was) : ({ ...fresh, lineage: { rootId: root } } as Question);
+  const saved = was
+    ? { ...bank, questions: bank.questions.map((q) => (q === was ? kept : q)), updatedAt: new Date().toISOString() }
+    : (await appendToBank(bank, [kept], [], store)).bank;
+  if (was) await store.save(saved);
+  const undo = async () => {
+    const now = saved.id === openId(io) ? undefined : await store.load(saved.id);
+    const there = now?.questions.find((q) => q.id === kept.id);
+    if (!now || !there || stableJson(there) !== stableJson(kept)) return false;
+    await store.save({
+      ...now,
+      questions: was ? now.questions.map((q) => (q === there ? was : q)) : now.questions.filter((q) => q !== there),
+      flow: was ? now.flow : now.flow.filter((item) => item.id !== kept.id),
+      updatedAt: new Date().toISOString(),
+    });
+    return true;
+  };
+  return { kind: was ? 'replaced' : held.length > 0 ? 'beside' : 'added', bank: saved, undo };
 }
 
 /** The roots of the questions `addToBank` added (all of `questions` but `already`), in their order. */

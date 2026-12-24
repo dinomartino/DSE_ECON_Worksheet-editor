@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useMessages } from '@/i18n/language';
 import { plain } from '@/model/text';
 import { toRuns } from '@/generate/validate';
@@ -8,7 +9,13 @@ import { QUESTION_STUDIO_MESSAGES } from './messages';
 import { CHECK_LABEL, Chip, StateGlyph, stateWord, toneOf } from './parts';
 
 /** One check of a draft in words: its state, what it found, and for the key the solver's working. */
-export function CheckLine({ row, solve, words }: { row: CheckRow; solve?: { working: string }; words: (finding: Finding) => string }) {
+export function CheckLine({ row, solve, words, after }: {
+  row: CheckRow;
+  solve?: { working: string };
+  words: (finding: Finding) => string;
+  /** What stands after a finding's words: the question a near copy is close to (k-1088). */
+  after?: (finding: Finding) => ReactNode;
+}) {
   const m = useMessages(QUESTION_STUDIO_MESSAGES);
   const label = m[CHECK_LABEL[row.id]];
   const working = solve?.working ? plain(toRuns(solve.working)).trim() : '';
@@ -26,7 +33,10 @@ export function CheckLine({ row, solve, words }: { row: CheckRow; solve?: { work
       {row.findings.length > 0 && (
         <ul className="mt-1.5 flex flex-col gap-1.5 leading-relaxed text-ink-muted">
           {row.findings.map((finding, i) => (
-            <li key={`${finding.id}:${i}`}>{words(finding)}</li>
+            <li key={`${finding.id}:${i}`}>
+              {words(finding)}
+              {after?.(finding)}
+            </li>
           ))}
         </ul>
       )}

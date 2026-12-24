@@ -6,6 +6,7 @@ import type { CompletionRequest } from '@/ai/types';
 import { checkPlan, DRQ_EDIT_TASK_MARKER, DRQ_PLAN_TASK_MARKER, DRQ_WRITE_TASK_MARKER, drqBuild, drqEditJob } from '@/drqDraft';
 import { UiLanguageOverride } from '@/i18n/language';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
+import { rootIdOf } from '@/model/lineage';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
 import { NOTES_SETTINGS } from '@/settings/grounding';
@@ -32,6 +33,7 @@ import { localChatStorage, PAPER_CHATS_KEY, readChat } from './chatStorage';
 import { drqsOf, summaryOf, type AiTurn, type Chat } from './chatTypes';
 import { ChatTurns } from './ChatTurns';
 import { DRQ_CHAT_MESSAGES as M } from './drq.messages';
+import { drqRoot } from '../drq/keepDrq';
 import type { DrqStart } from './drqChat';
 import { setDrqEnv } from './drqEngine';
 
@@ -191,6 +193,30 @@ describe('the DRQ', () => {
     expect(ghostsOf(chat(), undefined)[0].status).toBe('warn');
   });
 
+  it('with no paper it is kept or added to a paper; Accept and → Show are not there', async () => {
+    await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const desk = (show?: () => void) =>
+      renderToStaticMarkup(
+        <DrqCard drq={drq()} worksheet={createWorksheetFrom({})} language="bilingual" busy={false} readOnly={false} onJump={() => {}} onChange={() => {}} desk={{ store: usePaperChat, papers: [{ id: 'p1', title: 'Mock 3' }], addTo: () => {}, ...(show ? { show } : {}) }} />,
+      );
+    expect(desk()).toContain('data-drq-keep');
+    expect(desk()).toContain('Mock 3');
+    expect(desk()).toContain(M.notInBank.en);
+    expect(desk()).not.toMatch(/data-drq-accept|data-drq-jump|data-drq-show-bank/);
+    expect(desk(() => {})).toContain('data-drq-show-bank');
+  });
+
+  it('Keep in my 題庫 is offered while it is a draft, not for a paper that is a bank itself', async () => {
+    await planned([DRAFT()]);
+    expect(card()).not.toContain('data-drq-keep');
+    await store().writeDrq(drq().id);
+    expect(card()).toContain('data-drq-keep');
+    expect(card('zh-HK')).toContain(M.keep.zh);
+    useWorksheetStore.setState((s) => ({ worksheet: { ...s.worksheet, kind: 'bank' } }));
+    expect(card()).not.toContain('data-drq-keep');
+  });
+
   it('Accept puts it in as one undo step, marked AI-made; undone, the draft is back', async () => {
     const { ws } = await planned([DRAFT()]);
     await store().writeDrq(drq().id);
@@ -201,7 +227,10 @@ describe('the DRQ', () => {
     const added = questions.find((q) => !before.questions.some((b) => b.id === q.id)) as StructuredQuestion;
     expect(added.aiMade).toBe(true);
     expect(added.parts).toHaveLength(5);
+    // One question in 題庫 with the copy "Keep in my 題庫" makes (k-1078).
+    expect(rootIdOf(added)).toBe(drqRoot(drq()));
     expect(drq().state).toBe('added');
+    expect(card()).not.toContain('data-drq-keep');
     useWorksheetStore.getState().undo();
     const after = useWorksheetStore.getState().worksheet;
     expect(after.questions.map((q) => q.id)).toEqual(before.questions.map((q) => q.id));

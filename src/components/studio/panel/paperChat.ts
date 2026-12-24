@@ -1,5 +1,4 @@
 import { aiLongAnswerSpace } from '@/generate/recipe';
-import { drqBuild } from '@/drqDraft';
 import { draftBuild } from '@/lqDraft/build';
 import type { QuestionBuild } from '@/store/worksheetStore';
 import { buildsOf, insertIntoOpenPaper, type InsertResult } from '@/questionStudio/deliver';
@@ -15,13 +14,14 @@ import { useRewrite, type PastRewrite } from '@/components/rewrite/rewriteStore'
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { localChatStorage, PAPER_CHATS_KEY } from '../chat/chatStorage';
 import { createChatStore } from '../chat/chatStore';
-import { drqShown, drqsOf, type Chat, type DrqChatDraft, type SavedThread } from '../chat/chatTypes';
+import { drqsOf, type Chat, type DrqChatDraft, type SavedThread } from '../chat/chatTypes';
 import { liveEngine } from '../chat/engine';
 import { longAcceptable } from '../chat/longChat';
 import { liveLongEngine } from '../chat/longEngine';
 import { drqAcceptable } from '../chat/drqChat';
 import { liveDrqEngine } from '../chat/drqEngine';
 import { DRQ_CHAT } from '../drq/flag';
+import { drqForPaper } from '../drq/keepDrq';
 import { changeable, drqPlace, putIn, readFromPaper, waitsForPaper } from './drqPaper';
 import { acceptable } from './ghosts';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
@@ -131,7 +131,10 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   const entries: { id: string; no: number; build: QuestionBuild }[] = [
     ...chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).map((d) => ({ id: d.id, no: d.no, build: buildsOf([d.entry])[0] })),
     ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], ...(d.topic ? { topic: d.topic } : {}), answerSpace }) })),
-    ...drqsOf(chat).flatMap((d) => (wanted.has(d.id) && drqAcceptable(d) ? [{ id: d.id, no: d.no, build: drqBuild(drqShown(d)!.draft, { answerSpace, contentWidthTwips: contentWidth(pageSetupOf(useWorksheetStore.getState().worksheet)) }) }] : [])),
+    ...drqsOf(chat).flatMap((d) => {
+      const build = wanted.has(d.id) && drqAcceptable(d) ? drqForPaper(d, buildOptions()) : undefined;
+      return build ? [{ id: d.id, no: d.no, build }] : [];
+    }),
   ]
     .filter((e) => e.build !== undefined)
     .sort((a, b) => a.no - b.no);
@@ -172,8 +175,8 @@ export function reopenUndone(paper: string, questionIds: ReadonlySet<string>): s
   return gone;
 }
 
-/** The builder's options for the open paper: what Accept and Put it in both build with. */
-function buildOptions() {
+/** The builder's options for the open paper: what Accept, Put it in and Add to a paper build with. */
+export function buildOptions() {
   const { worksheet } = useWorksheetStore.getState();
   return { answerSpace: aiLongAnswerSpace(worksheet), contentWidthTwips: contentWidth(pageSetupOf(worksheet)) };
 }

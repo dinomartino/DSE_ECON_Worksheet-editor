@@ -13,7 +13,7 @@ export const AI_SECTION_MESSAGES = defineMessages({
   },
   chatHistoryTopics: {
     en: 'Topics in the studio’s DRQ tab are kept apart: deleting the chats leaves them. Delete a topic in Topics there.',
-    zh: '工作室 DRQ 分頁的「主題」另行儲存，刪除對話不會影響它們。如要刪除主題，請在該處的「主題」刪除。',
+    zh: '工作室 DRQ 分頁的「題材」另行儲存，刪除對話不會影響它們。如要刪除題材，請在該處的「題材」刪除。',
   },
   chatHistoryDelete: { en: 'Delete all chat history on this computer', zh: '刪除這部電腦上的所有對話紀錄' },
   chatHistoryAsk: {

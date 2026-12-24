@@ -1,8 +1,8 @@
 import { defineMessages } from '@/i18n/catalogue';
 
-/** The Question studio's DRQ from news 時事 tab (k-1028). English and Hong Kong 繁體中文. */
+/** The Question studio's DRQ tab (k-1028). English and Hong Kong 繁體中文. */
 export const NEWS_MESSAGES = defineMessages({
-  tab: { en: 'DRQ from news', zh: '時事 DRQ' },
+  tab: { en: 'DRQ', zh: 'DRQ' },
   tabTitle: { en: 'See what a news event was, and which concepts it shows, before a data-response question is built on it', zh: '先弄清一宗時事的來龍去脈和相關概念，再據此擬資料回應題' },
 
   sources: { en: 'Sources', zh: '資料來源' },
@@ -34,7 +34,7 @@ export const NEWS_MESSAGES = defineMessages({
   readNeedsText: { en: (ids: string) => `To read again, add the text of ${ids} again, or remove it.`, zh: (ids: string) => `如要重新整理，請重新加入 ${ids} 的文字，或將其移除。` },
   notSaved: {
     en: (n: number) => (n === 1 ? 'One line is not saved in this topic: it is copied from the article. Say it in other words to keep it.' : `${n} lines are not saved in this topic: they are copied from the article. Say them in other words to keep them.`),
-    zh: (n: number) => `有 ${n} 句與報道原文相同，因此沒有存入這個主題。改寫後便會儲存。`,
+    zh: (n: number) => `有 ${n} 句與報道原文相同，因此沒有存入這個題材。改寫後便會儲存。`,
   },
   textLabel: { en: (id: string) => `Text of ${id}`, zh: (id: string) => `${id} 的文字` },
   textHint: { en: 'Paste the article here.', zh: '在此貼上報道內容。' },
@@ -75,7 +75,7 @@ export const NEWS_MESSAGES = defineMessages({
   clear: { en: 'Clear', zh: '清除' },
   sent: {
     en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved, only What happened, in Topics. A DRQ you start from it is checked against it for copied sentences until you close the app.',
-    zh: 'AI 會收到每項資料來源的標題、文字、媒體及日期，但不會收到連結或圖片。報道不會儲存，只有「事件經過」會存於「主題」。關閉程式前，由此擬寫的 DRQ 都會與報道核對，檢查有沒有照抄句子。',
+    zh: 'AI 會收到每項資料來源的標題、文字、媒體及日期，但不會收到連結或圖片。報道不會儲存，只有「事件經過」會存於「題材」。關閉程式前，由此擬寫的 DRQ 都會與報道核對，檢查有沒有照抄句子。',
   },
 
   happened: { en: 'What happened', zh: '事件經過' },
@@ -131,6 +131,18 @@ export const NEWS_MESSAGES = defineMessages({
     en: (n: number) => `The AI gets the ${n === 1 ? 'one fact' : `${n} facts`} that can be used and the concepts above, not the article. It plans the Sources and parts first, in the paper’s AI chat; nothing is written until you have checked the plan.`,
     zh: (n: number) => `AI 只會收到 ${n} 項可用的事實及以上概念，不會收到報道原文。AI 會先在試卷的 AI 對話中計劃資料及分題；你檢查計劃後才開始擬寫。`,
   },
+  planBodyHere: {
+    en: (n: number) => `The AI gets the ${n === 1 ? 'one fact' : `${n} facts`} that can be used and the concepts above, not the article. It plans the Sources and parts first, here in this tab; nothing is written until you have checked the plan.`,
+    zh: (n: number) => `AI 只會收到 ${n} 項可用的事實及以上概念，不會收到報道原文。AI 會先在此分頁計劃資料及分題；你檢查計劃後才開始擬寫。`,
+  },
+  planHere: { en: 'No paper: write it here', zh: '不放入試卷：在此擬寫' },
+  describeTitle: { en: 'No article? Describe the DRQ', zh: '沒有報道？直接說明要擬的 DRQ' },
+  describeBody: {
+    en: 'Say what it should be about, with any figures you want used. The AI plans the Sources and parts here first; figures you don’t give are made up and marked so.',
+    zh: '說明 DRQ 的主題，並提供希望採用的數字。AI 會先在此計劃資料及分題；你沒有提供的數字由 AI 虛構，並會註明。',
+  },
+  describeLabel: { en: 'What the DRQ should be about', zh: 'DRQ 的主題' },
+  describeHint: { en: 'e.g. A ferry fare rise from $20 to $25, and whether to cap fares or give villagers a subsidy', zh: '例如：渡輪票價由 $20 加至 $25，應設票價上限還是津貼村民' },
   planInto: { en: 'Put it in', zh: '放入' },
   planNew: { en: 'A new worksheet', zh: '新工作紙' },
   planRecent: { en: 'Recent papers', zh: '最近的試卷' },

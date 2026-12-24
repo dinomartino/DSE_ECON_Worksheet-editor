@@ -5,7 +5,10 @@ import type { WorksheetSummary } from '@/storage';
 import { useNoticeStore } from '@/store/notices';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { usePaperChat } from '../panel/paperChat';
-import { newsPapers, planFromNews } from './start';
+import { ferryDraft, ferryPlan } from '@/test/drqFixture';
+import type { DrqChatDraft } from '../chat/chatTypes';
+import { drqRoot } from '../drq/keepDrq';
+import { addDrqToPaper, newsPapers, planFromNews } from './start';
 
 // Everything here is made up.
 const BRIEF: NewsBrief = { news: [{ text: 'Adults pay 20% more', outlet: 'Made-up Daily', date: '2026-11-03' }], articles: [{ label: 'Made-up Daily, 2026-11-03', text: 'The company put its fares up.' }], keyPoints: ['C.ped'], unnamed: [] };
@@ -39,6 +42,19 @@ describe('from What happened to the plan card', () => {
     expect(worksheet).not.toHaveBeenCalled();
     expect(planDrq).not.toHaveBeenCalled();
     expect(useNoticeStore.getState().notices.some((n) => n.id === 'news-drq-not-started')).toBe(true);
+  });
+
+  it('a DRQ written in the tab goes to the end of a paper, as the one question 題庫 knows', () => {
+    const d = { id: 'd9', no: 1, state: 'open', versions: [{ draft: ferryDraft(), notes: [], plan: ferryPlan() }], at: 0, plan: ferryPlan(), sides: ['en', 'zh'], examples: [] } as unknown as DrqChatDraft;
+    addDrqToPaper(d, 'zh', '', { worksheet, document });
+    expect(worksheet).toHaveBeenCalledWith(expect.objectContaining({ questions: [] }), 'zh');
+    const made = () => useWorksheetStore.getState().worksheet.questions;
+    expect(made()).toMatchObject([{ aiMade: expect.anything(), lineage: { rootId: drqRoot(d) } }]);
+    addDrqToPaper(d, 'zh', 'doc-7', { worksheet, document });
+    expect(document).toHaveBeenCalledWith('doc-7', expect.any(Function));
+    expect(made()).toHaveLength(2);
+    useWorksheetStore.getState().undo();
+    expect(made()).toHaveLength(1);
   });
 
   it('offers papers that can hold a DRQ, newest first', () => {

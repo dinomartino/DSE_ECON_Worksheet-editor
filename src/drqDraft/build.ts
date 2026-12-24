@@ -72,6 +72,9 @@ function viewsTable(template: TableBlock, views: SourceDraft['views']): TableBlo
   };
 }
 
+/** Ids inside one diagram, by place: the same draft built twice is word for word the same question (`library/contentKey.ts` can't blank these). */
+const pieceId = (i: number): string => `p${i + 1}`;
+
 function chartBlock(block: DiagramBlock, source: SourceDraft): DiagramBlock {
   const chart = block.diagram.chart!;
   const categories = source.chart.categories.slice(0, MAX_CHART_CATEGORIES);
@@ -82,8 +85,8 @@ function chartBlock(block: DiagramBlock, source: SourceDraft): DiagramBlock {
       chart: {
         kind: chart.kind,
         categories: categories.map(biText),
-        series: source.chart.series.slice(0, MAX_CHART_SERIES).map((s) => ({
-          id: newId(),
+        series: source.chart.series.slice(0, MAX_CHART_SERIES).map((s, at) => ({
+          id: pieceId(at),
           label: biText(s.label),
           values: categories.map((_, i) => (Number.isFinite(s.values[i]) ? s.values[i] : null)),
         })),
@@ -100,7 +103,7 @@ function forumBlock(block: DiagramBlock, source: SourceDraft): DiagramBlock {
     diagram: {
       ...block.diagram,
       forum: {
-        bubbles: source.views.slice(0, FORUM_SLOTS.length).map((v, i) => ({ id: newId(), slot: FORUM_SLOTS[i], speaker: biText(v.who), text: biText(v.says) })),
+        bubbles: source.views.slice(0, FORUM_SLOTS.length).map((v, i) => ({ id: pieceId(i), slot: FORUM_SLOTS[i], speaker: biText(v.who), text: biText(v.says) })),
       },
     },
   };
@@ -113,7 +116,7 @@ function stakeholderBlock(block: DiagramBlock, source: SourceDraft): DiagramBloc
       ...block.diagram,
       stakeholder: {
         issue: biText(source.issue),
-        stakeholders: source.views.slice(0, MAX_STAKEHOLDERS).map((v) => ({ id: newId(), label: biText(v.who), view: biText(v.says) })),
+        stakeholders: source.views.slice(0, MAX_STAKEHOLDERS).map((v, i) => ({ id: pieceId(i), label: biText(v.who), view: biText(v.says) })),
       },
     },
   };

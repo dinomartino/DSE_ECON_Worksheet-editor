@@ -4,7 +4,7 @@ import { startMockServer } from './ai-mock-server.mjs';
 import { check, configure, expect, newPage, results, startBankServer } from './studio-verify-kit.mjs';
 
 /**
- * The Question studio's DRQ from news 時事 tab in a browser (k-1028, k-1038): a link read and one refused,
+ * The Question studio's DRQ tab in a browser (k-1028, k-1038): a link read and one refused,
  * pasted text, a screenshot through a stand-in text reader, "What happened" and the teacher's
  * corrections, then the plan card, the DRQ card, Accept, and the same chat after a restart; at the desktop sizes in both languages. Every article is made up; the AI is
  * `ai-mock-server.mjs`; links and pictures are answered by the dev build's own stand-ins, so the
@@ -148,6 +148,9 @@ async function run([width, height, ui, paper], index) {
       });
     await step('Plan the DRQ opens a new worksheet with the plan card, from the facts alone', async () => {
       const asked = page.waitForRequest((r) => (r.postData() ?? '').includes('Task: drq-plan.'), { timeout: 60_000 });
+      // No paper is the first choice (k-1078); this run takes a new worksheet, the last step the tab.
+      expect((await page.locator('[data-news-paper]').inputValue()) === 'here', 'it does not start on No paper');
+      await page.locator('[data-news-paper]').selectOption('');
       await page.locator('[data-news-go]').click();
       const body = (await asked).postData();
       expect(!/Riders were not asked|Fuel and wages cost|example\.com/.test(body), 'the article was sent');
@@ -169,7 +172,7 @@ async function run([width, height, ui, paper], index) {
     await step('after a restart the chat works, says what it could not check, and checks it once the article is back', async () => {
       await page.waitForTimeout(1500);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: /DRQ from news|時事資料回應題/ }).first().click({ timeout: 60_000 });
+      await page.getByRole('button', { name: /DRQ|資料回應題/ }).first().click({ timeout: 60_000 });
       await page.waitForSelector('#print-root .paper', { timeout: 60_000 });
       const write = page.locator('[data-sidebar-tab="write"]');
       if (!(await write.isVisible())) await page.getByRole('button', { name: en ? /Show sidebar/ : /顯示側欄/ }).first().click();
@@ -218,6 +221,28 @@ async function run([width, height, ui, paper], index) {
       await fits('[data-news]');
       await shot('9-reopened');
       await clean();
+    });
+    await step('with no paper: planned and written in the tab, kept in 題庫, and there again after a restart', async () => {
+      const kept = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^econ-worksheet:/.test(k)).map((k) => JSON.parse(localStorage.getItem(k))).filter((d) => d.kind === 'bank').flatMap((d) => d.questions).length);
+      await page.locator('[data-new-topic]').click();
+      await page.locator('[data-news-describe] textarea').fill('A ferry fare rise from $20 to $25');
+      await page.locator('[data-news-describe-go]').click();
+      await plan.locator('[data-drq-write]').click();
+      await card.waitFor({ timeout: 60_000 });
+      await fits('[data-topic-drq]');
+      await card.locator('[data-drq-keep]').click();
+      await card.locator('[data-drq-show-bank]').waitFor();
+      expect((await kept()) === 1, 'it is not in the bank once');
+      await shot('10-no-paper');
+      await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+      await page.getByRole('button', { name: /擬題工作室/ }).first().click({ timeout: 60_000 });
+      await page.locator('[data-studio-tab="news"]').click({ timeout: 60_000 });
+      await page.locator('[data-topics-menu]').click();
+      expect((await page.locator('[data-topic]').count()) === 2, 'not two topics');
+      await page.locator('[data-topic] button').first().click();
+      await card.locator('[data-drq-show-bank]').waitFor({ timeout: 60_000 });
+      await clean();
+      expect(errors.length === 0 && leaks.length === 0, [...errors, ...leaks].join(' | '));
     });
   } finally {
     await context.close();
