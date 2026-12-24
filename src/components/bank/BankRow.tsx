@@ -152,7 +152,7 @@ export function BankRow({
           <div className="block w-full text-left">{excerptText}</div>
         )}
         <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums text-ink-subtle">
-          <span>{typeLabel(row.typeId)}</span>
+          <span>{rowKindLabel(row, ui)}</span>
           <span>{marksLabel(row.marks, ui)}</span>
           {partsFor && partsFor.labels.length > 0 && (
             <span
@@ -229,6 +229,11 @@ export function typeLabel(typeId: string): string {
   const label =
     (summary?.short ?? summary?.label)?.en ?? (definition ? plain(definition.displayName.en) : undefined) ?? typeId;
   return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** A row's kind: "DRQ · 5 parts" for a data-response question, else its type ("MCQ", "LQ"). */
+export function rowKindLabel(row: Pick<BankRowData, 'typeId' | 'drqParts'>, lang: UiLanguage = uiLanguage()): string {
+  return row.drqParts === undefined ? typeLabel(row.typeId) : resolveMessages(BANK_ROW_MESSAGES, lang).drq(row.drqParts);
 }
 
 export function marksLabel(marks: number, lang: UiLanguage = uiLanguage()): string {

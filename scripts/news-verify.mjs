@@ -116,18 +116,18 @@ async function run([width, height, ui, paper], index) {
       await page.locator('main').last().evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await shot('3-corrected');
     });
+    // Words of the article that no fact and no made-up DRQ has.
+    const kept = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    const clean = async () => expect(!/Fuel and wages cost|Riders were not asked|expects to lose|example\.com/.test(await kept()), 'the article is in storage');
     await check(`${tag}: nothing is cut off, stored, or sent to a real provider`, async () => {
       const wide = await page.evaluate(() => [...document.querySelectorAll('[data-news], [data-news] *, [data-studio-screen] header')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX !== 'visible' && !['INPUT', 'SELECT'].includes(x.tagName)).map((x) => x.className));
       expect(wide.length === 0, `too wide: ${wide.join(' | ')}`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the window scrolls sideways');
-      const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
-      expect(!/ferry|渡輪/i.test(kept), 'the article is in storage');
+      // What happened is kept as a topic in our own words (k-1078), never the article's.
+      await clean();
       expect(leaks.length === 0 && fetched.length === 0, `reached ${[...leaks, ...fetched].join(', ')}`);
       expect(errors.length === 0, errors.join(' | '));
     });
-    // Words of the article that no fact and no made-up DRQ has.
-    const kept = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
-    const clean = async () => expect(!/Fuel and wages cost|Riders were not asked|expects to lose|example\.com/.test(await kept()), 'the article is in storage');
     const fits = async (selector) => {
       const over = await page.locator(selector).first().evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth));
       expect(over <= 1, `${selector} is ${over}px too wide`);
@@ -201,6 +201,23 @@ async function run([width, height, ui, paper], index) {
       await page.locator('body').press('Control+z');
       await until(0);
       expect(errors.length === 0 && leaks.length === 0, [...errors, ...leaks].join(' | '));
+    });
+    await step('the topic opens again without its article, and a new figure asks for it', async () => {
+      await page.goto(APP, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+      await page.getByRole('button', { name: /擬題工作室/ }).first().click({ timeout: 60_000 });
+      await page.locator('[data-studio-tab="news"]').click({ timeout: 60_000 });
+      await page.locator('[data-topics-menu]').click();
+      expect((await page.locator('[data-topic]').count()) === 1, 'not one topic');
+      await shot('8-topics');
+      await page.locator('[data-topic] button').first().click();
+      await page.locator('[data-news-textless]').first().waitFor();
+      await page.locator('[data-news-facts="3"]').waitFor();
+      const area = page.locator('[data-news-fact="F1"] textarea').first();
+      await area.fill((await area.inputValue()).replace('20', '30'));
+      await page.locator('[data-news-fact="F1"][data-state="blocked"]').waitFor();
+      await fits('[data-news]');
+      await shot('9-reopened');
+      await clean();
     });
   } finally {
     await context.close();

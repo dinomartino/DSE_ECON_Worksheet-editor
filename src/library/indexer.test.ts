@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createDiagramBlock, createImageBlock } from '@/model/factories';
+import { createDiagramBlock, createImageBlock, createParagraphBlock, createPart, createSourceBlock, createStructuredQuestion } from '@/model/factories';
 import { copyQuestion } from '@/model/lineage';
-import type { ContentBlock, McqQuestion, Question, Worksheet } from '@/model/types';
+import { bi } from '@/model/text';
+import type { ContentBlock, McqQuestion, Question, QuestionPart, Worksheet } from '@/model/types';
 import { buildAcceptanceWorksheet } from '@/test/fixtures';
 import { isBankRow } from './bankBackend';
 import { EXCERPT_MAX, rowsOf } from './indexer';
@@ -42,6 +43,30 @@ describe('rowsOf', () => {
     expect(row.searchText).toContain('option 3');
     expect(row.searchText).toContain('price elasticity of demand');
     expect(row.searchText).toContain('需求價格彈性');
+  });
+
+  it('says a question is a DRQ, and shows the words of the only part of a one-part one (k-1078)', () => {
+    const stem = createParagraphBlock(bi('Study the following sources about a ferry.', '細閱以下有關渡輪的資料。'));
+    const part = (en: string, zh = '') => ({ ...createPart(), blocks: [createParagraphBlock(bi(en, zh))] });
+    const drq = (parts: QuestionPart[]) => ({ ...createStructuredQuestion(), blocks: [stem, createSourceBlock('C')], parts });
+    const [whole, one, subs, bare, lq] = rowsOf(
+      docWith([
+        drq([part('Calculate the change.'), part('Explain why.')]),
+        drq([part('Refer to Source C. Explain why villagers still ride.', '參閱資料C。解釋為甚麼村民仍然乘搭。')]),
+        drq([{ ...part(''), subParts: [{ id: 's1', blocks: [createParagraphBlock(bi('Name one group.', ''))] }] }]),
+        drq([part('')]),
+        { ...createStructuredQuestion(), blocks: [stem], parts: [part('Explain why.')] },
+      ]),
+    );
+    const opening = { en: 'Study the following sources about a ferry.', zh: '細閱以下有關渡輪的資料。' };
+    expect(whole).toMatchObject({ drqParts: 2, excerpt: opening });
+    expect(one).toMatchObject({ drqParts: 1, excerpt: { en: 'Refer to Source C. Explain why villagers still ride.', zh: '參閱資料C。解釋為甚麼村民仍然乘搭。' } });
+    expect(subs.excerpt.en).toBe('Name one group.');
+    expect(bare).toMatchObject({ drqParts: 1, excerpt: opening });
+    expect(lq.excerpt).toEqual(opening);
+    expect(lq).not.toHaveProperty('drqParts');
+    expect([whole, one, subs, bare, lq].every(isBankRow)).toBe(true);
+    expect(isBankRow({ ...whole, drqParts: 'two' })).toBe(false);
   });
 
   it('names a copy by its root and a bank by its kind', () => {

@@ -1,5 +1,6 @@
 import { flattenBlocks, questionBlockLists } from '@/model/edits';
-import { questionExcerpt } from '@/model/excerpt';
+import { clipExcerpt, questionExcerpt } from '@/model/excerpt';
+import { drqPartCount, onlyDrqPartText } from '@/model/drq';
 import { questionMarks } from '@/model/marks';
 import { cleanClasses, dateOfUse } from '@/model/classes';
 import { computeNumbering } from '@/model/numbering';
@@ -73,6 +74,7 @@ function rowOf(question: Question, doc: DocFields, number: number | undefined): 
     (['en', 'zh'] as BankLang[]).filter((side) => texts.some((slot) => needsTranslation(slot, { language: side, version })));
   const missing = lacking('student');
   const missingTeacher = lacking('teacher');
+  const drqParts = drqPartCount(question);
   return {
     ...doc,
     questionId: question.id,
@@ -82,10 +84,8 @@ function rowOf(question: Question, doc: DocFields, number: number | undefined): 
     tags,
     ...(typeof question.tagsAt === 'string' ? { tagsAt: question.tagsAt } : {}),
     ...(tagFields.slots ? { slots: tagFields.slots, ownTags: tagFields.ownTags } : {}),
-    excerpt: {
-      en: questionExcerpt(question, 'en', EXCERPT_MAX),
-      zh: questionExcerpt(question, 'zh', EXCERPT_MAX),
-    },
+    ...(drqParts !== undefined ? { drqParts } : {}),
+    excerpt: { en: excerptOf(question, 'en'), zh: excerptOf(question, 'zh') },
     searchText: words.join('\n').toLowerCase(),
     hasDiagram: questionBlockLists(question).some((list) =>
       flattenBlocks(list).some((block) => block.kind === 'diagram' || block.kind === 'image'),
@@ -97,6 +97,11 @@ function rowOf(question: Question, doc: DocFields, number: number | undefined): 
     ...(number !== undefined ? { number } : {}),
     ...withAdaptedFrom(question),
   };
+}
+
+/** What a row says: the stem, or a one-part DRQ's own part when it has words. */
+function excerptOf(question: Question, lang: BankLang): string {
+  return clipExcerpt(onlyDrqPartText(question, lang), EXCERPT_MAX) || questionExcerpt(question, lang, EXCERPT_MAX);
 }
 
 /** An edited past-paper copy's source tag (k-0559); a row without one stays byte-identical. */

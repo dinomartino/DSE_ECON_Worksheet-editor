@@ -11,6 +11,10 @@ export const AI_SECTION_MESSAGES = defineMessages({
     en: 'Your ✦ Write and Econ Studio chats are kept only on this computer, with the pictures in them.',
     zh: '你在 ✦ 擬題和 Econ Studio 的對話，連同其中的圖片，只儲存在這部電腦。',
   },
+  chatHistoryTopics: {
+    en: 'Topics in the studio’s DRQ tab are kept apart: deleting the chats leaves them. Delete a topic in Topics there.',
+    zh: '工作室 DRQ 分頁的「主題」另行儲存，刪除對話不會影響它們。如要刪除主題，請在該處的「主題」刪除。',
+  },
   chatHistoryDelete: { en: 'Delete all chat history on this computer', zh: '刪除這部電腦上的所有對話紀錄' },
   chatHistoryAsk: {
     en: (n: number) => `Delete ${n === 1 ? 'the 1 saved chat' : `all ${n} saved chats`} on this computer, in ✦ Write and Econ Studio, with their pictures? This can't be undone. Questions you already added to a paper stay in the paper.`,

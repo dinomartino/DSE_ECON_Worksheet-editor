@@ -1,6 +1,6 @@
 import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
-import { usableFacts } from './check';
+import { isTextless, usableFacts } from './check';
 import { sourceLabel, type NewsReading, type NewsSource } from './types';
 
 /**
@@ -25,7 +25,8 @@ export function newsBrief(reading: Pick<NewsReading, 'facts' | 'concepts'>, sour
   return {
     news: facts.map(({ text, source }) => ({ text, outlet: source.outlet.trim(), date: source.date.trim(), ...(source.kind === 'table' ? { table: true as const } : {}) })),
     // Every article read, not only those with a fact left: a sentence of any of them is somebody else's.
-    articles: sources.filter((s) => s.kind !== 'table' && s.text.trim()).map((s) => ({ label: sourceLabel(s), text: `${s.title}\n${s.text}` })),
+    // None when one's text isn't here (a reopened topic): the DRQ must not say it was compared with them all.
+    articles: sources.some((s) => s.kind !== 'table' && isTextless(s)) ? [] : sources.filter((s) => s.kind !== 'table' && s.text.trim()).map((s) => ({ label: sourceLabel(s), text: `${s.title}\n${s.text}` })),
     keyPoints: reading.concepts.map((c) => c.code),
     unnamed: [...new Set(facts.filter((f) => !f.source.outlet.trim()).map((f) => f.source.id))],
   };

@@ -75,12 +75,23 @@ const DOC = {
       tags: ['mock 2025'],
       tagsAt: '2026-03-04T09:00:00.000Z',
     },
+    {
+      // A one-part DRQ: a Source in the stem, and the row shows the part's words.
+      id: 'q-drq',
+      type: 'structured',
+      blocks: [
+        { kind: 'paragraph', id: 'b9', text: text('Study the source.', '細閱資料。') },
+        { kind: 'source', id: 'src1', label: text('Source C: A notice', '資料C：通告'), blocks: [{ kind: 'paragraph', id: 'b10', text: text('No bus runs.', '沒有巴士。') }] },
+      ],
+      parts: [{ id: 'p4', blocks: [{ kind: 'paragraph', id: 'b11', text: text('Refer to Source C. Explain why.', '參閱資料C。解釋原因。') }], marks: 4 }],
+    },
   ],
   layout: [],
   flow: [
     { type: 'question', id: 'q-mcq' },
     { type: 'question', id: 'q-lq' },
     { type: 'question', id: 'q-parts' },
+    { type: 'question', id: 'q-drq' },
   ],
   createdAt: '2026-03-01T00:00:00.000Z',
   updatedAt: '2026-03-05T00:00:00.000Z',
