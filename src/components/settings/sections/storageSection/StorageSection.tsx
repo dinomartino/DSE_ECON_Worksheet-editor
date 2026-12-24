@@ -120,6 +120,8 @@ function attentionNote(item: AttentionItem, m: M, cloud = false): string {
       return m.attentionUnreadableLocal;
     case 'newer-build':
       return m.attentionNewer;
+    case 'too-large':
+      return m.attentionTooLarge;
     default:
       return m.attentionError;
   }

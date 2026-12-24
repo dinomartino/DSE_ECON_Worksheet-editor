@@ -119,6 +119,11 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **One very large paper no longer stops Encrypted cloud.** A paper over 25 MB (usually many page scans) made every sync
+  end at that paper with a "failed a safety check" message, so the papers after it were never saved to the cloud. Now
+  only that paper stays on its computer, Settings → Storage names it and says why, and all the others sync.
+  <!-- zh: **一份過大的試卷不會再令加密雲端停止同步。** 以往如有試卷超過 25 MB（通常是有很多掃描頁），每次同步都會在該試卷停止並顯示「未能通過安全檢查」，其後的試卷便不會上載。現在只有該試卷留在本機，「設定」→「儲存」會列出它並說明原因，其他試卷照常同步。 -->
+
 - **Opening a worksheet file never replaces the paper you already have.** If you opened an older .json of a paper you had
   kept working on, or a colleague's edited copy of it, the file took the place of your saved paper. The file now opens
   as a separate paper, with "(from file)" in its name, and yours is not changed. A file that is the same as your saved

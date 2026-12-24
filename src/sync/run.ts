@@ -4,7 +4,7 @@ import { contentOf, contentOfText, type Content } from './content';
 import { documentKey } from './keys';
 import { planDocument, planSync, sameProviderCopy, type Copy, type HoldReason, type KeyRevision, type PlanContext, type Seen, type SyncAction } from './plan';
 import { readLocal, readLocalDoc, readRemote, readRemoteDoc } from './snapshot';
-import type { BaseEntry, BaseStore, CopyNamer, HashCache, Place, SyncSource, SyncStore } from './types';
+import { DocumentTooLarge, type BaseEntry, type BaseStore, type CopyNamer, type HashCache, type Place, type SyncSource, type SyncStore } from './types';
 
 /**
  * The executor: one run = list both sides, plan, apply. Every remote write is a
@@ -40,7 +40,8 @@ export interface SyncReport {
   /** Copies made because both sides changed: the "Needs attention" list. */
   conflicts: { id: string; copyId: string; name: string }[];
   held: { id?: string; key?: string; reason: HoldReason }[];
-  errors: { key: string; message: string }[];
+  /** `tooLarge`: more than the source keeps for one document; it stays on this computer (`DocumentTooLarge`). */
+  errors: { key: string; message: string; tooLarge?: true }[];
 }
 
 type Count =
@@ -161,7 +162,11 @@ export async function runSync(options: RunOptions): Promise<SyncReport> {
       await executor.apply(action, 1);
     } catch (error) {
       if (error instanceof SourceUnavailable) return unavailable(report, error.reason);
-      report.errors.push({ key: keyOf(action), message: error instanceof Error ? error.message : String(error) });
+      report.errors.push({
+        key: keyOf(action),
+        message: error instanceof Error ? error.message : String(error),
+        ...(error instanceof DocumentTooLarge ? { tooLarge: true as const } : {}),
+      });
     }
   }
   return report;

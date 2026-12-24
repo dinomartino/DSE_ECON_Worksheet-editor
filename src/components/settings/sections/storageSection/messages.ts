@@ -101,6 +101,10 @@ export const STORAGE_MESSAGES = defineMessages({
     en: 'Saved by a newer version of Econ Studio. Update the app to sync it.',
     zh: '由較新版本的 Econ Studio 儲存。請更新程式後再同步。',
   },
+  attentionTooLarge: {
+    en: 'Too large for Encrypted cloud (over 25 MB), so it is saved on this computer only. Use fewer or smaller pictures and it will sync.',
+    zh: '超出加密雲端的上限（25 MB），因此只儲存在這部電腦。減少或縮小圖片後便會同步。',
+  },
   attentionError: { en: 'Could not be synced this time. It will try again.', zh: '這次未能同步，稍後會再試。' },
   untitled: { en: 'Untitled', zh: '未命名' },
 });

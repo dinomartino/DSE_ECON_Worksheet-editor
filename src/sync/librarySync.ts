@@ -147,7 +147,7 @@ async function attentionFrom(report: SyncReport): Promise<AttentionItem[]> {
     })),
     ...report.errors.map((error) => {
       const id = classifyKey(error.key)?.stem;
-      return { kind: 'error' as const, ...(id ? { id } : {}), name: named(id, error.key) };
+      return { kind: error.tooLarge ? ('too-large' as const) : ('error' as const), ...(id ? { id } : {}), name: named(id, error.key) };
     }),
   ];
 }

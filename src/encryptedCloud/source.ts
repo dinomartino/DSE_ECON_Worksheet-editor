@@ -1,21 +1,22 @@
 import { contentOfText } from '@/sync/content';
 import { classifyKey } from '@/sync/keys';
 import type { HeldHere } from '@/sync/snapshot';
-import type {
-  BaseStore,
-  ChangesResult,
-  ListResult,
-  ReadResult,
-  RemoveResult,
-  SyncSource,
-  Unavailable,
-  WriteResult,
+import {
+  DocumentTooLarge,
+  type BaseStore,
+  type ChangesResult,
+  type ListResult,
+  type ReadResult,
+  type RemoveResult,
+  type SyncSource,
+  type Unavailable,
+  type WriteResult,
 } from '@/sync/types';
 import { toHex } from '@/vault/bytes';
 import { VaultError } from '@/vault/errors';
 import { emptyIndexState, type IndexState } from '@/vault/index';
 import { sha256 } from '@/vault/kdf';
-import { peekGeneration } from '@/vault/object';
+import { MAX_DOCUMENT, peekGeneration } from '@/vault/object';
 import { VaultApiError, VaultNetworkError, type VaultApi } from './api';
 import { fromBase64, toBase64, type AcceptOutput, type NextIndexInput, type PlainEntry, type VaultCore } from './core';
 import type { KeptState, SealedCommit, VaultStateStore } from './state';
@@ -412,6 +413,21 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
     }
   }
 
+  /**
+   * § 6.6: a paper above the cap is not uploaded, and is that paper's own failure: as a refused
+   * check it ended every run there, so no paper after it ever went up or came down (k-1109).
+   */
+  async function sealPaper(key: string, text: string) {
+    // Sure without encoding it, and before 25 MB go to the key holder.
+    if (text.length > MAX_DOCUMENT) throw new DocumentTooLarge();
+    try {
+      return await core.sealPaper(key, text);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'too_large') throw new DocumentTooLarge();
+      throw error;
+    }
+  }
+
   const live = (key: string): PlainEntry | undefined => {
     const e = entries?.get(key);
     return e && !e.deleted ? e : undefined;
@@ -666,7 +682,7 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       return guard(async (): Promise<WriteResult> => {
         await ensureIndex();
         if ((live(key)?.sha256 ?? null) !== expectRevision) return { status: 'conflict' };
-        const sealed = await core.sealPaper(key, text);
+        const sealed = await sealPaper(key, text);
         const objectId = await core.objectId(key);
         let upload: number | null = null;
         for (let attempt = 0; attempt < MAX_COMMIT_TRIES; attempt++) {

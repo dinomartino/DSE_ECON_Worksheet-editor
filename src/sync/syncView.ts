@@ -8,7 +8,7 @@ import type { SyncStatus } from './scheduler';
  * desktop); this module is tiny and Tauri-free, so any screen may read it.
  */
 
-export type AttentionKind = 'conflict' | 'unreadable' | 'unreadable-local' | 'newer-build' | 'error';
+export type AttentionKind = 'conflict' | 'unreadable' | 'unreadable-local' | 'newer-build' | 'too-large' | 'error';
 
 export interface AttentionItem {
   kind: AttentionKind;

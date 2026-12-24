@@ -43,6 +43,17 @@ export type ChangesResult =
   | { status: 'reset'; cursor: string }
   | Unavailable;
 
+/**
+ * A source's `write` throws it for a document bigger than it keeps: that document's own failure
+ * (`SyncReport.errors`), so the rest of the library still syncs.
+ */
+export class DocumentTooLarge extends Error {
+  constructor() {
+    super('The document is too large for this storage.');
+    this.name = 'DocumentTooLarge';
+  }
+}
+
 export interface SyncSource {
   list(): Promise<ListResult>;
   read(key: string): Promise<ReadResult>;

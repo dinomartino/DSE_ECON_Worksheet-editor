@@ -10,6 +10,9 @@ import { memoryStateStore, parseStateFile, serializeStateFile, type KeptState } 
 import { memoryShelf, tsVaultCore } from './tsCore';
 import { encryptedCloudSource } from './source';
 import { VaultNetworkError, createVaultApi } from './api';
+import { DocumentTooLarge } from '@/sync/types';
+import { VaultError } from '@/vault/errors';
+import { MAX_DOCUMENT } from '@/vault/object';
 import type { NetFetch } from './net';
 
 /**
@@ -157,6 +160,45 @@ describe('EncryptedCloudSource', () => {
     const again = await A.sync();
     expect(again.counts.uploaded).toBe(0);
     expect(again.status).toBe('ok');
+  });
+
+  it('a paper over the 25 MiB cap stays on its computer, named; every other paper still goes both ways (esv1 § 6.6)', async () => {
+    const { A, B, a } = await pair();
+    const seal = a.core.sealPaper;
+    // The key holder's own refusal, for one paper in the middle of the list.
+    a.core.sealPaper = async (key, text) => {
+      if (text.includes('PageScans')) throw new VaultError('too_large');
+      return seal.call(a.core, key, text);
+    };
+    const [first, big, last] = [paper('First', { id: 'a-first' }), paper('PageScans', { id: 'b-big' }), paper('Last', { id: 'c-last' })];
+    for (const doc of [first, big, last]) await A.store.save(doc);
+    await B.store.save(paper('FromB', { id: 'd-from-b' }));
+    await B.sync();
+    for (const uploaded of [2, 0]) {
+      const report = await A.sync();
+      expect(report).toMatchObject({ status: 'ok', counts: { uploaded } });
+      expect(report.errors).toEqual([{ key: documentKey('b-big', 'live'), message: expect.any(String), tooLarge: true }]);
+    }
+    await B.sync();
+    expect((await titles(A)).live).toEqual(['First', 'FromB', 'Last', 'PageScans']);
+    expect((await titles(B)).live).toEqual(['First', 'FromB', 'Last']);
+    // Made smaller, it goes up like any other.
+    await edit(A, 'b-big', 'FewerScans');
+    expect((await A.sync()).errors).toEqual([]);
+    await B.sync();
+    expect((await titles(B)).live).toEqual(['FewerScans', 'First', 'FromB', 'Last']);
+  });
+
+  it('text over the cap is refused before the key holder is asked', async () => {
+    const { A, a } = await pair();
+    let asked = 0;
+    a.core.sealPaper = async () => {
+      asked += 1;
+      throw new VaultError('too_large');
+    };
+    const key = documentKey('big', 'live');
+    await expect(A.source.write(key, 'x'.repeat(MAX_DOCUMENT + 1), { expectRevision: null })).rejects.toBeInstanceOf(DocumentTooLarge);
+    expect(asked).toBe(0);
   });
 
   it('a forced conflict (both computers edit one paper) keeps both versions on both', async () => {
