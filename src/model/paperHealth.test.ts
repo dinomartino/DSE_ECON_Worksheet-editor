@@ -168,6 +168,25 @@ describe('checkPaper', () => {
       expect(ids(checkPaper(sheet(agrees, differs, unmarked)))).not.toContain('schemeMarks');
     });
 
+    it('checks a mark the sub-parts share against the whole part, and still warns on a real slip', () => {
+      const shared = (mark: number, note?: string) => {
+        const question = structured(mark);
+        question.parts[0].subParts = [3, 4].map((marks, i) => ({
+          id: newId(),
+          blocks: [createParagraphBlock(bi(`Discuss ${i}`, `討論 ${i}`))],
+          scheme: { routes: [{ id: newId(), groups: [{ id: newId(), points: [
+            { id: newId(), text: bi('Point', '要點'), marks },
+            ...(note && i === 1 ? [{ id: newId(), text: bi(note, '') }] : []),
+          ] }] }] },
+        }));
+        return question;
+      };
+      const flagged = (...questions: StructuredQuestion[]) =>
+        checkPaper(sheet(...questions)).findings.find((f) => f.id === 'schemeMarks')?.questions?.map((q) => q.number);
+      expect(flagged(shared(7), shared(5, 'Maximum for (a) is 5 marks'))).toBeUndefined();
+      expect(flagged(shared(5), shared(6, 'Maximum for (a) is 5 marks'), shared(7))).toEqual([1, 2]);
+    });
+
     it('warns on a question the Question studio wrote until Checked, in the order the paper prints', () => {
       const made = mcq(0, 'm');
       made.aiMade = true;

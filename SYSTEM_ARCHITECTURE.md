@@ -109,6 +109,10 @@ derive them at render time, which is what makes reordering and undo/redo trivial
   sub-part flips the rule back to summing.
 - A shared label prints on the **last** sub-part of the group. The panel shows `shared`
   pills and a "Marks for (i)–(ii) together" field on the part.
+- That mark is checked against the part's schemes **together**, never the last sub-part's alone
+  (`model/markScheme.ts:sharedMarkCheck`; one check for the bank card, paper check, quality
+  review and editor chip). More than the mark is fine only when the scheme states the part's
+  maximum ("Maximum for (b) is 10 marks", or `contentMax`) and the mark equals it.
 
 ### Document flow (`src/model/flow.ts`)
 
@@ -3812,7 +3816,7 @@ The AI door's `check.quality` verb (`src/assist/verbs/quality.ts`) over the engi
   (stem, lead-in, statements, options with the key, parts with printed marks and scheme) in
   print order; `src/quality/` never names a type (`src/test/noTypeBranching.test.ts`).
 - **Deterministic first, never a call**: a scheme totalling other than the printed marks
-  (`schemeMismatch`), an option naming a statement that isn't there. Blank questions are
+  (`anchorSchemeMismatch`), an option naming a statement that isn't there. Blank questions are
   not sent. The prompt tells the model to skip what the paper check already covers.
 - **Whole questions per request** (≤ 6 questions, ≤ 6 000 characters), with request-local
   keys (`q2.A`, `q1.(b)(ii)`), never app ids. A cut-off, blocked or twice-unreadable reply
