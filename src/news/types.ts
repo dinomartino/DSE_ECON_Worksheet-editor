@@ -25,6 +25,8 @@ export interface NewsSource {
   /** The page it was read from, for the teacher to open. Never sent to the AI. */
   url: string;
   text: string;
+  /** From a reopened topic (k-1078): its text was never saved. Reading it again needs the article again. */
+  kept?: true;
 }
 
 export interface NewsFact {
@@ -36,6 +38,8 @@ export interface NewsFact {
   clear: boolean;
   /** Why it isn't clear. */
   why: BiDraft;
+  /** Its figures that its source was seen to state; read only when that source's text isn't here. */
+  known?: string[];
 }
 
 export type ConceptFit = 'in' | 'partly' | 'beyond';
@@ -58,6 +62,8 @@ export interface NewsReading {
   concepts: NewsConcept[];
   /** Why there is no concept, when there is none. */
   whyNone: BiDraft;
+  /** The summary's figures a source was seen to state (as `NewsFact.known`). */
+  known?: string[];
 }
 
 export const MAX_SOURCES = 4;

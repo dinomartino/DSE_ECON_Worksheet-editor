@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Several DRQs from news in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
+  tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
+  computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
+  never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
+  builds only for now.
+  <!-- zh: **可同時處理多個時事資料回應題（預覽）。** 「事件經過」現會自動儲存為主題。在分頁頂部的「主題」可開啟、重新命名或刪除主題（可復原），按「新主題」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理主題或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
   from news page. The reply says how many passages were used, and the credits shown include them. Notes guide the
@@ -35,6 +42,14 @@ a version heading is edited afterwards.
   HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
+
+- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
+  lists all its long questions in number order. A question whose parts are filed under different topics shows them
+  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
+  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
+  topic. The picker also opens again on MC or LQ, whichever you chose last, and
+  shows clearly which of By topic and By year is on. **Marks ≤** works by year too.
+  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ，並清楚顯示現正「按課題」還是「按年份」。**分 ≤** 亦可按年份使用。 -->
 
 - **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a

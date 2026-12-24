@@ -30,6 +30,7 @@ import { readsFirst, usePlanFlow, waitingPlan } from './panel/planFlow';
 import { PlanCard } from './plan/PlanCard';
 import { PlanLine } from './plan/PlanLine';
 import { PLAN_MESSAGES } from './plan/plan.messages';
+import { TopicsBar } from './topics/TopicsBar';
 import { useTwins } from './twins/live';
 import { TwinSetScreen } from './twins/TwinSetScreen';
 import { TWIN_SET_MESSAGES } from './twins/twins.messages';
@@ -159,6 +160,7 @@ export function QuestionStudioScreen({
             ))}
           </div>
         )}
+        {shown === 'news' && <TopicsBar store={useNews} />}
         {shown === 'chat' && (
           <>
             <div className="flex shrink-0 max-sm:order-5">
