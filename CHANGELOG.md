@@ -36,6 +36,13 @@ a version heading is edited afterwards.
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
 
+- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
+  lists all its long questions in number order. A question whose parts are filed under different topics shows them
+  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
+  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
+  topic. The picker also opens again on MC or LQ, whichever you chose last. **Marks ≤** works by year too.
+  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ。**分 ≤** 亦可按年份使用。 -->
+
 - **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
   second article or a table if you have one. What happened then sums it up in new words, lists the facts with where

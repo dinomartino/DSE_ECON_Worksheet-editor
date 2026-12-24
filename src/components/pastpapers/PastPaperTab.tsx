@@ -11,7 +11,7 @@ import { useMessages } from '@/i18n/language';
 import { heldBy, leavesHeld, partLettersByTag, wholeQuestionParts } from '@/pastpapers/identity';
 import { emptyPaperFor, insertIntoOpen, sourceChoiceDecides } from '@/pastpapers/actions';
 import { PAST_PAPER_SETTINGS } from '@/pastpapers/config';
-import { printsQuestionSources, questionSourceFormat, withQuestionSourceFormat, withQuestionSources } from '@/render/questionSource';
+import { partsSuffix, printsQuestionSources, questionSourceFormat, withQuestionSourceFormat, withQuestionSources } from '@/render/questionSource';
 import type { QuestionSourceFormat } from '@/model/types';
 import { SourceFormatSelect } from './SourceFormatSelect';
 import { useSettings } from '@/settings/store';
@@ -23,12 +23,14 @@ import { useWorksheetStore } from '@/store/worksheetStore';
 import { PAST_PAPER_MESSAGES } from './messages';
 import { BankStateNote, ExamChips, KindSwitch, MarksSelect, SearchGlyph } from './PastPaperControls';
 import { PastPaperIndexCard } from './PastPaperIndexCard';
+import { PastPaperQuestionGroup } from './PastPaperQuestionGroup';
 import { PastPaperSheet } from './PastPaperSheet';
 import { ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
 import { LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
 import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
-import { usePastPaperBrowse } from './usePastPaperBrowse';
+import { isWholeQuestion, questionRuns } from '@/pastpapers/years';
+import { usePastPaperBrowse, type BrowseEntry } from './usePastPaperBrowse';
 
 /**
  * The Past paper bank in the editor's 題庫 tab (k-0443): pick a topic, search, and Insert a
@@ -139,6 +141,79 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
     );
   }
 
+  /** One card: a question, or (long questions) the parts of one that its topic holds. */
+  const cardOf = (entry: BrowseEntry, grouped = false) => {
+    const item = entry.item;
+    const wholeOne = isWholeQuestion(entry);
+    if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={wholeOne ? undefined : topicTitle(entry.topicId)} language={language} />;
+    const doc = browse.docOf.get(item.topicId);
+    if (!doc) return null;
+    // A whole question (By year → LQ): Insert takes the parts ticked, every one at first.
+    const parts = wholeOne ? wholeParts(item) : [];
+    const taken = tabParts.get(entry.key);
+    const taking = taken?.length === 0 ? undefined : takeParts(item, taken);
+    const inPaper = held((taking ?? item).question);
+    const some = inPaper
+      ? undefined
+      : parts.length > 1
+        ? { held: parts.filter((part) => held(takeParts(item, [part.letter]).question)).length, of: parts.length }
+        : leavesHeld(item.question, worksheet.questions);
+    const letter = answerLetter(item);
+    const source = packName(item.provenance, language);
+    const facts = schemeFacts(item);
+    const schemeOpen = facts !== undefined && schemesOpen.has(entry.key);
+    const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
+    return (
+      <article key={entry.key} className="rounded-lg border border-line bg-surface p-2" data-pastpaper-card={sourceKey(item.source)}>
+        <div
+          className={
+            facts
+              ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg bg-surface px-3 pb-1.5 pt-2'
+              : 'mb-1.5 flex items-center gap-2 px-1'
+          }
+          data-pastpaper-card-bar
+        >
+          {/* Under its question's name a card is named by its parts: the tab is too narrow for both. */}
+          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink" title={source}>
+            {(grouped && partsSuffix(item.source.parts, language === 'zh' ? '、' : ', ')) || source}
+          </span>
+          {letter && <span className="shrink-0 text-[11px] text-ink-subtle">{m.answer(letter)}</span>}
+          {item.marks !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>}
+          {inPaper ? (
+            <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted">{m.inPaper}</span>
+          ) : (
+            <button
+              type="button"
+              disabled={readOnly || !taking}
+              title={m.insertTitle}
+              onClick={() => taking && insertIntoOpen([taking], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
+              className="shrink-0 cursor-pointer rounded-md bg-cta px-2.5 py-0.5 text-[11.5px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+            >
+              {m.insert}
+            </button>
+          )}
+          {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(entry.key)} />}
+          {parts.length > 1 && (
+            <PartChips
+              parts={parts}
+              taken={taken}
+              onToggle={(letter) => setTabParts((now) => new Map(now).set(entry.key, togglePart(parts.map((p) => p.letter), taken, letter)))}
+              className="w-full"
+            />
+          )}
+          {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full" />}
+        </div>
+        {item.stimulus && <p className="mb-1 px-1 text-[11px] text-ink-subtle">{m.shared}</p>}
+        {some && some.held > 0 && (
+          <p className="mb-1 px-1 text-[11px] text-ink-subtle" data-pastpaper-parts-in-paper>
+            {m.partsInPaper(some.held, some.of)}
+          </p>
+        )}
+        <PastPaperSheet item={item} doc={doc} language={language} compact scheme={schemeOpen} />
+      </article>
+    );
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-pastpaper-tab>
       <BankStateNote browse={browse}>
@@ -200,8 +275,8 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
             <SearchGlyph />
           </label>
           <ExamChips filters={filters} onChange={setFilters} />
-          {lq && !byYear && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
-          {browse.wholeOnly && <p className="text-[11.5px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
+          {lq && <MarksSelect filters={filters} marks={browse.marksOnOffer} onChange={setFilters} />}
+          {browse.longYears && <p className="text-[11.5px] text-ink-subtle" data-pastpaper-whole-note>{m.wholeNote}</p>}
           {byYear && !browse.indexed && <p className="text-[11.5px] text-ink-subtle">{m.yearsNeedAll(((browse.bank.manifest?.topics.reduce((n, t) => n + (t.bytes ?? 0), 0) ?? 0) / 1_000_000).toFixed(0))}</p>}
           <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-muted" title={m.showSourcesTitle} data-pastpaper-show-sources>
             <input
@@ -239,79 +314,22 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
               </p>
             )}
             {browse.poolSize > 0 && entries.length === 0 && <p className="px-1 text-[12.5px] text-ink-muted">{m.noneMatch}</p>}
-            {entries.length > 0 && <p className="px-1 text-[11.5px] tabular-nums text-ink-subtle">{m.shown(entries.length, browse.poolSize)}</p>}
-            {entries.map((entry, at) => {
-              const item = entry.item;
-              const heading =
-                paperHeadings && paperOf(entry.tag) !== paperOf(entries[at - 1]?.tag ?? '') ? (
-                  <h3 key={`h:${paperOf(entry.tag)}`} className="mt-1 px-1 text-[12px] font-semibold text-ink" data-pastpaper-paper-heading>
-                    {packName(sourceLabel((item ?? entry.row)!.source, false), language)}
-                  </h3>
-                ) : null;
-              if (!item) return [heading, <PastPaperIndexCard key={entry.key} entry={entry} topicName={browse.wholeOnly ? undefined : topicTitle(entry.topicId)} language={language} />];
-              const doc = browse.docOf.get(item.topicId);
-              if (!doc) return heading;
-              // A whole question (By year → LQ): Insert takes the parts ticked, every one at first.
-              const parts = browse.wholeOnly ? wholeParts(item) : [];
-              const taken = tabParts.get(entry.key);
-              const taking = taken?.length === 0 ? undefined : takeParts(item, taken);
-              const inPaper = held((taking ?? item).question);
-              const some = inPaper
-                ? undefined
-                : parts.length > 1
-                  ? { held: parts.filter((part) => held(takeParts(item, [part.letter]).question)).length, of: parts.length }
-                  : leavesHeld(item.question, worksheet.questions);
-              const letter = answerLetter(item);
-              const source = packName(item.provenance, language);
-              const facts = schemeFacts(item);
-              const schemeOpen = facts !== undefined && schemesOpen.has(entry.key);
-              const partOf = facts ? wholeQuestionParts(item.source, partLetters) : undefined;
+            {entries.length > 0 && <p className="px-1 text-[11.5px] tabular-nums text-ink-subtle">{m.shown(browse.shownCount, browse.poolSize)}</p>}
+            {(browse.longYears ? questionRuns(entries) : entries.map((entry) => [entry])).map((run, at, runs) => {
+              const [first] = run;
               return [
-                heading,
-                <article key={entry.key} className="rounded-lg border border-line bg-surface p-2" data-pastpaper-card={sourceKey(item.source)}>
-                  <div
-                    className={
-                      facts
-                        ? 'sticky top-[-0.75rem] z-[1] -mx-2 -mt-2 mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-t-lg bg-surface px-3 pb-1.5 pt-2'
-                        : 'mb-1.5 flex items-center gap-2 px-1'
-                    }
-                    data-pastpaper-card-bar
-                  >
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{source}</span>
-                    {letter && <span className="shrink-0 text-[11px] text-ink-subtle">{m.answer(letter)}</span>}
-                    {item.marks !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>}
-                    {inPaper ? (
-                      <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted">{m.inPaper}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={readOnly || !taking}
-                        title={m.insertTitle}
-                        onClick={() => taking && insertIntoOpen([taking], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
-                        className="shrink-0 cursor-pointer rounded-md bg-cta px-2.5 py-0.5 text-[11.5px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
-                      >
-                        {m.insert}
-                      </button>
-                    )}
-                    {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(entry.key)} />}
-                    {parts.length > 1 && (
-                      <PartChips
-                        parts={parts}
-                        taken={taken}
-                        onToggle={(letter) => setTabParts((now) => new Map(now).set(entry.key, togglePart(parts.map((p) => p.letter), taken, letter)))}
-                        className="w-full"
-                      />
-                    )}
-                    {facts && <LqCardNotes partOf={partOf} facts={facts} open={schemeOpen} className="w-full" />}
-                  </div>
-                  {item.stimulus && <p className="mb-1 px-1 text-[11px] text-ink-subtle">{m.shared}</p>}
-                  {some && some.held > 0 && (
-                    <p className="mb-1 px-1 text-[11px] text-ink-subtle" data-pastpaper-parts-in-paper>
-                      {m.partsInPaper(some.held, some.of)}
-                    </p>
-                  )}
-                  <PastPaperSheet item={item} doc={doc} language={language} compact scheme={schemeOpen} />
-                </article>,
+                paperHeadings && paperOf(first.tag) !== paperOf(runs[at - 1]?.[0].tag ?? '') ? (
+                  <h3 key={`h:${paperOf(first.tag)}`} className="mt-1 px-1 text-[12px] font-semibold text-ink" data-pastpaper-paper-heading>
+                    {packName(sourceLabel((first.item ?? first.row)!.source, false), language)}
+                  </h3>
+                ) : null,
+                run.length > 1 ? (
+                  <PastPaperQuestionGroup key={`q:${first.tag}`} run={run} language={language}>
+                    {run.map((entry) => cardOf(entry, true))}
+                  </PastPaperQuestionGroup>
+                ) : (
+                  cardOf(first)
+                ),
               ];
             })}
           </div>
