@@ -269,12 +269,13 @@ export function encryptedCloudSource(options: EncryptedCloudOptions): EncryptedC
       const after = await look({ ...s, pending: commit }, object, commit.revision);
       proven = after.state.myLastCommit === commit.revision && (await onlyOurs(before, after));
     } catch (error) {
-      if (!(error instanceof VaultError)) throw error;
+      if (!(error instanceof VaultError)) throw error; // The line again: asked anew on the next sync.
+    } finally {
+      // The core builds the next index on the last one it opened: back to the accepted one, always.
+      await look(s, accepted, s.revision).catch(() => undefined);
     }
     if (proven) return { commit, object };
     unproven = commit.sha256;
-    // The core builds the next index on the last one it opened: back to the accepted one.
-    await look(s, accepted, s.revision);
     return null;
   }
 

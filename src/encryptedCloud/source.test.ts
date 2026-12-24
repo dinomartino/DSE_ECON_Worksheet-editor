@@ -9,7 +9,7 @@ import { TEST_KDF, seededServer, testVault, type MadeVault, type TestComputer } 
 import { memoryStateStore, parseStateFile, serializeStateFile, type KeptState } from './state';
 import { memoryShelf, tsVaultCore } from './tsCore';
 import { encryptedCloudSource } from './source';
-import { createVaultApi } from './api';
+import { VaultNetworkError, createVaultApi } from './api';
 import type { NetFetch } from './net';
 
 /**
@@ -498,6 +498,30 @@ describe('EncryptedCloudSource', () => {
       await m.B.sync();
       expect(await titles(m.A)).toEqual({ live: ['Bee', 'One', 'Sea', 'Two'], trash: [] });
       expect(await library(m.A)).toEqual(await library(m.B));
+    });
+
+    it('the line failing at any request of the recovery changes nothing; the next sync finishes it', async () => {
+      let whole = 0;
+      for (let at = 1; whole === 0; at += 1) {
+        const m = await stuck('One', 'Two');
+        const before = await library(m.A);
+        const { index, getBlob, objectLink } = m.api;
+        let calls = 0;
+        const fail = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+          if ((calls += 1) === at) throw new VaultNetworkError('gone');
+          return call(...args);
+        };
+        Object.assign(m.api, { index: fail(index), getBlob: fail(getBlob), objectLink: fail(objectLink) });
+        const listed = await m.source().list();
+        if (calls < at) whole = at;
+        else expect(listed).toEqual({ status: 'unavailable', reason: 'offline' });
+        Object.assign(m.api, { index, getBlob, objectLink });
+        expect((await m.A.sync()).status).toBe('ok');
+        expect(await library(m.A)).toEqual(before);
+        await m.B.sync();
+        expect(await library(m.B)).toEqual(before);
+      }
+      expect(whole).toBeGreaterThan(6);
     });
 
     it('recovers when what it forgot was a removal', async () => {
