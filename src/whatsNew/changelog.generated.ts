@@ -93,6 +93,11 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **One mark for several sub-parts is checked against the whole part.** When a paper prints one "(10 marks)" after (iii)
+  for (i) to (iii) together, the past paper card, the paper check, the AI quality check and the question's panel used
+  to compare it with (iii)'s marking scheme alone and warn. Now they add up the whole part. If the marking scheme says
+  "Maximum for (b) is 10 marks", its points may add up to more. You still get a warning when the marks really differ.
+  <!-- zh: **數個小題共用一個分數時，會按整個分題檢查。** 試卷在 (iii) 之後只印一個「(10 分)」，代表 (i) 至 (iii) 合共的分數；以往歷屆試題卡、試卷檢查、AI 質素檢查和題目面板只會用 (iii) 的評卷參考比較，因而錯誤提示。現在會計算整個分題。如評卷參考列明「(b) 部最高可得 10 分」，要點的分數可以多於 10 分。分數真的不符時，仍會提示。 -->
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
   has a question on that topic: an MC question for the MC tab, a long question for the LQ tab. Interest and Types of
