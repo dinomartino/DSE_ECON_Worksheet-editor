@@ -107,6 +107,18 @@ export async function readLocalDoc(store: SyncStore, id: string, cache?: HashCac
   return undefined;
 }
 
+/** What this computer holds at one key: its content's hash, null for nothing there, 'unreadable' when it can't tell. */
+export type HeldHere = { hash: string } | 'unreadable' | null;
+
+export async function readHeldAt(store: SyncStore, key: string): Promise<HeldHere> {
+  const kind = classifyKey(key);
+  if (kind?.stem === undefined) return 'unreadable';
+  const doc = await readLocalDoc(store, kind.stem).catch(() => 'unreadable' as const);
+  if (doc === 'unreadable') return 'unreadable';
+  if (!doc || doc.place !== kind.place) return null;
+  return doc.content === 'unreadable' ? 'unreadable' : { hash: doc.content.hash };
+}
+
 /** The revision of a file that would not read, where no listing gave one. */
 const UNREAD_REVISION = 'unread';
 

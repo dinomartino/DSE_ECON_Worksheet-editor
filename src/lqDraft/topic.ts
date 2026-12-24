@@ -3,6 +3,7 @@ import { aiErrorInfo, mapThrown } from '@/ai/errors';
 import type { AiErrorInfo, CompletionRequest, JsonSchema, ProviderPreset } from '@/ai/types';
 import { LQ_TOPIC_ROWS } from '@/model/lqTopics';
 import { viewCodesOf, withViewCodes } from '@/model/mcqView';
+import type { Side } from '@/model/textSlots';
 import { lqTag, lqTagKey, lqTopic, type SchemeTopic } from '@/model/topicSchemes';
 import { LQ_TOPIC_PREFIX } from '@/pastpapers/pack';
 import { lookupCode, SYLLABUS } from '@/syllabus';
@@ -54,6 +55,18 @@ export function topicOfTags(tags: readonly string[] | undefined): string | undef
   if (said) return said;
   // A key point two topics share (J.trade: In-trade, Trade Barriers): the list's first that holds it.
   return topicsOfKeyPoints((tags ?? []).filter((tag) => lookupCode(tag)), 1)[0];
+}
+
+/**
+ * The one LQ topic a question's tags say for certain (u-e05m): undefined when they name none, or
+ * only a key point several topics share (B.costs: three of them), where `topicOfTags` guesses.
+ */
+export function sureTopicOfTags(tags: readonly string[] | undefined): string | undefined {
+  const said = new Set(viewCodesOf(tags, 'lq').filter((code) => topicOfCode(code) !== undefined));
+  if (said.size) return said.size === 1 ? [...said][0] : undefined;
+  const points = (tags ?? []).flatMap((tag) => lookupCode(tag)?.keyPoint.code ?? []);
+  const holding = new Set(points.flatMap((code) => LQ_TOPIC_ROWS.filter((row) => row.edb.includes(code)).map((row) => lqTag(row.key))));
+  return holding.size === 1 ? [...holding][0] : undefined;
 }
 
 /**
@@ -130,19 +143,19 @@ export function topicsOfKeyPoints(keyPoints: readonly string[], max = 3): string
   return out;
 }
 
+const PICKS_SCHEMA: JsonSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { topic: { type: 'string' }, reason: { type: 'string' }, reasonZh: { type: 'string' } },
+    required: ['topic', 'reason', 'reasonZh'],
+    additionalProperties: false,
+  },
+};
+
 export const TOPIC_PICK_SCHEMA: JsonSchema = {
   type: 'object',
-  properties: {
-    picks: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { topic: { type: 'string' }, reason: { type: 'string' }, reasonZh: { type: 'string' } },
-        required: ['topic', 'reason', 'reasonZh'],
-        additionalProperties: false,
-      },
-    },
-  },
+  properties: { picks: PICKS_SCHEMA },
   required: ['picks'],
   additionalProperties: false,
 };
@@ -162,20 +175,56 @@ export const TOPIC_PICK_SYSTEM_PROMPT = [
 export const TOPIC_HINT_RULE =
   '"likelyTopics", when given, are the topics a search of the teacher\'s own notes and past papers found closest to the request, best first. Look at them first and prefer one that fits; they are only hints: the request decides, and you may pick any topic in "topics".';
 
+/**
+ * With the teacher's references (u-e05m): "New long question. Yeah, but change the number." was
+ * filed under Elasticity, "a common numerical topic", because the pick never saw the question
+ * the words were about. Sent only with references, as is the reply's `sameQuestion`.
+ */
+export const TOPIC_REFERENCES_RULE = [
+  '"references", when given, are the questions the teacher picked for the new one to follow: their words, and "topic", the key they are filed under, when known. Read them for what they ask the student to know or work out. The new question is on the references\' topic unless "request" clearly names another economic idea. A request that only says how to write it ("change the number", "make it harder", "one more like this", 「改數字」) names no idea: pick the references\' topic, never one because it is common. When the references are on different topics and the request names none, pick the topic they best share, else the first reference\'s.',
+  '"sameQuestion" is true when the request asks for a picked question itself again with its figures changed ("the same question with new numbers", "yeah, but change the number", "recreate this one"), even in loose or dictated words. It is false when the request wants another case, another topic, or a new question like the reference.',
+].join('\n');
+
+export const TOPIC_PICK_WITH_REFERENCES_SCHEMA: JsonSchema = {
+  ...TOPIC_PICK_SCHEMA,
+  properties: { picks: PICKS_SCHEMA, sameQuestion: { type: 'boolean' } },
+  required: ['picks', 'sameQuestion'],
+};
+
+export const TOPIC_PICK_WITH_REFERENCES_SHAPE_HINT =
+  'Reply with one JSON object only, exactly in this shape: {"picks":[{"topic":"elasticity","reason":"…","reasonZh":"…"}],"sameQuestion":false}';
+
+/** A question the teacher picked, as the pick reads it: its words, and its LQ topic when that is certain. */
+export interface TopicReference {
+  text: Partial<Record<Side, string>>;
+  topic?: string;
+}
+
 export interface TopicPickInput {
   text: string;
+  /** The questions the teacher picked to follow (of either kind), in their order. */
+  references?: readonly TopicReference[];
   /** Topic codes (`@lq:<key>`) to look at first; unknown ones are ignored. */
   hints?: readonly string[];
 }
 
 export function buildTopicPickRequest(input: TopicPickInput, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const hints = (input.hints ?? []).flatMap((code) => (topicOfCode(code) ? [lqTagKey(code)!] : [])).slice(0, 3);
-  const payload = { task: 'long-question-topic-pick', request: input.text.trim(), ...(hints.length ? { likelyTopics: hints } : {}), topics: topicList() };
+  const references = (input.references ?? [])
+    .filter((ref) => Object.values(ref.text).some(Boolean))
+    .map((ref) => ({ ...(topicOfCode(ref.topic) ? { topic: lqTagKey(ref.topic) } : {}), ...ref.text }));
+  const payload = {
+    task: 'long-question-topic-pick',
+    request: input.text.trim(),
+    ...(references.length ? { references } : {}),
+    ...(hints.length ? { likelyTopics: hints } : {}),
+    topics: topicList(),
+  };
   return {
-    system: hints.length ? `${TOPIC_PICK_SYSTEM_PROMPT}\n${TOPIC_HINT_RULE}` : TOPIC_PICK_SYSTEM_PROMPT,
+    system: [TOPIC_PICK_SYSTEM_PROMPT, ...(references.length ? [TOPIC_REFERENCES_RULE] : []), ...(hints.length ? [TOPIC_HINT_RULE] : [])].join('\n'),
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
-    schema: TOPIC_PICK_SCHEMA,
-    shapeHint: TOPIC_PICK_SHAPE_HINT,
+    schema: references.length ? TOPIC_PICK_WITH_REFERENCES_SCHEMA : TOPIC_PICK_SCHEMA,
+    shapeHint: references.length ? TOPIC_PICK_WITH_REFERENCES_SHAPE_HINT : TOPIC_PICK_SHAPE_HINT,
     maxOutputTokens: roomFor(preset, 400, 2048),
     feature: 'studio.pick',
     signal,
@@ -206,7 +255,17 @@ export function parseTopicPicks(text: string): TopicPick[] | undefined {
   return out;
 }
 
-export type TopicPickOutcome = { ok: true; picks: TopicPick[] } | { ok: false; error: AiErrorInfo };
+/** Whether the reply says the teacher wants a picked question again with new figures; undefined when it does not say. */
+export function parseSameQuestion(text: string): boolean | undefined {
+  try {
+    const said = (JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')) as { sameQuestion?: unknown } | null)?.sameQuestion;
+    return typeof said === 'boolean' ? said : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export type TopicPickOutcome = { ok: true; picks: TopicPick[]; /** Only when references were sent and the reply says. */ sameQuestion?: boolean } | { ok: false; error: AiErrorInfo };
 
 /** One request; never rejects. An empty or unreadable answer (or only made-up keys) is `badOutput`, one repeat first. */
 export async function pickLqTopic(input: TopicPickInput, deps: Pick<LqDraftDeps, 'client' | 'preset'>, signal: AbortSignal): Promise<TopicPickOutcome> {
@@ -217,7 +276,10 @@ export async function pickLqTopic(input: TopicPickInput, deps: Pick<LqDraftDeps,
       const res = await deps.client.complete(buildTopicPickRequest(input, deps.preset, signal));
       if (res.finish === 'safety') return { ok: false, error: aiErrorInfo('safety', provider) };
       const picks = res.finish === 'length' ? undefined : parseTopicPicks(res.text);
-      if (picks && picks.length > 0) return { ok: true, picks };
+      if (picks && picks.length > 0) {
+        const same = input.references?.length ? parseSameQuestion(res.text) : undefined;
+        return { ok: true, picks, ...(same !== undefined ? { sameQuestion: same } : {}) };
+      }
       error = aiErrorInfo(res.finish === 'length' ? 'truncated' : 'badOutput', provider);
     } catch (thrown) {
       return { ok: false, error: mapThrown(provider, thrown, signal.aborted ? 'user' : null) };

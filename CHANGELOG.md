@@ -91,11 +91,36 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Paper codes and web addresses are no longer counted as untranslated.** A new mock paper said it had one untranslated
+  text, its footer's paper code, and nothing could clear it. Paper codes, web and email addresses and option labels such
+  as "(i), (iii)" now count as the same in both languages. English words left on the 中文 side are still counted. So are
+  names typed the same in both (such as "Peter"), which the app cannot tell from ordinary words.
+  <!-- zh: **試卷編號及網址不再算作未翻譯文字。** 新的模擬試卷會顯示有一項未翻譯文字（頁尾的試卷編號），而且無法清除。現在試卷編號、網址、電郵地址及「(i), (iii)」等選項標號，均視為中英文相同。遺留在中文版的英文字詞仍會計算；中英文輸入相同的人名或名稱（例如「Peter」）亦然，因為程式無法把它們與一般英文字詞分辨。 -->
+
+- **"The same question, but change the numbers" now does exactly that.** Pick a question in "Pick a question to write
+  like" and ask ✦ Write for it with new numbers ("New long question. Yeah, but change the number."). The new question
+  keeps the original's situation, parts, marks and wording, changes its figures, and works out the marking scheme from
+  the new ones. Before, a short message like this could give a question on another topic, such as elasticity. A picked
+  question now sets the topic unless you name another one, and "like this" means the question you picked, not the draft
+  the chat wrote last. This works for long questions and MC, in English and Chinese.
+  "A new question like this" still gives a new situation, never a copy.
+  <!-- zh: **「同一題，但改數字」現在會照做。** 在「選一條題目作參考」選一條題目，再叫 ✦ 擬題改數字（例如「出一條新長題目，不過改數字」），新題目會保留原題的情境、分題、分數和字眼，只更改數字，並按新數字重新計算評卷參考。以往這類簡短要求有時會寫出另一個課題（例如彈性）的題目；現在除非你指明其他課題，否則一律跟從所選題目的課題；「仿照這題」也是指你所選的題目，而不是對話中最後擬寫的草稿。長題目和 MC、英文和中文都適用。「出一條類似的新題目」則仍會寫出新情境，不會抄原題。 -->
+
+- **Encrypted cloud no longer stops for good after a dropped connection.** If the connection dropped just as an upload
+  finished while more papers were waiting, that computer could refuse its own upload and never sync again, saying "The
+  cloud copy failed a safety check". That can't happen any more. A computer already stuck starts syncing again by itself
+  after this update, as long as the paper it was uploading hasn't been changed since. If the message stays, open
+  Settings → Storage, turn Encrypted cloud off on this computer, then turn it on again with your Cloud storage password
+  or backup code (have one ready first). Your papers stay, and a paper that differs from the cloud's is kept in both
+  versions.
+  <!-- zh: **「加密雲端」不會再因連線中斷而永久停止同步。** 以往如有多份試卷等候上載，而連線剛好在其中一份完成時中斷，該電腦可能會拒絕自己上載的內容，之後一直無法同步，並顯示「雲端副本未能通過安全檢查」。現已修正。已受影響的電腦更新後會自動恢復同步，前提是當時上載的試卷其後沒有修改。如訊息仍然出現，請開啟「設定」→「儲存」，在這部電腦關閉「加密雲端」，再以雲端儲存密碼或備用碼重新開啟（請先準備好其中一項）。你的試卷會保留；與雲端不同的試卷，兩個版本都會保留。 -->
+
 - **One mark for several sub-parts is checked against the whole part.** When a paper prints one "(10 marks)" after (iii)
   for (i) to (iii) together, the past paper card, the paper check, the AI quality check and the question's panel used
   to compare it with (iii)'s marking scheme alone and warn. Now they add up the whole part. If the marking scheme says
   "Maximum for (b) is 10 marks", its points may add up to more. You still get a warning when the marks really differ.
   <!-- zh: **數個小題共用一個分數時，會按整個分題檢查。** 試卷在 (iii) 之後只印一個「(10 分)」，代表 (i) 至 (iii) 合共的分數；以往歷屆試題卡、試卷檢查、AI 質素檢查和題目面板只會用 (iii) 的評卷參考比較，因而錯誤提示。現在會計算整個分題。如評卷參考列明「(b) 部最高可得 10 分」，要點的分數可以多於 10 分。分數真的不符時，仍會提示。 -->
+
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
   has a question on that topic: an MC question for the MC tab, a long question for the LQ tab. Interest and Types of

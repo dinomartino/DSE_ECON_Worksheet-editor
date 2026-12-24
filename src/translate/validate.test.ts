@@ -34,6 +34,10 @@ describe('validateItem', () => {
     expect(codes('Explain the result.', '  ')).toEqual(['empty:fail']);
     expect(codes('Explain the result.', 'Explain the result.')).toContain('untranslated:fail');
     expect(codes('解釋結果。', '解釋結果。', 'part', 'toEn')).toContain('untranslated:fail');
+    // A web address comes back as it went (k-1090), so a Fill of an empty side can finish.
+    expect(codes('www.censtatd.gov.hk', 'www.censtatd.gov.hk', 'sourceFootnote')).toEqual([]);
+    expect(codes('www.censtatd.gov.hk', 'www.censtatd.gov.hk', 'sourceFootnote', 'toEn')).toEqual([]);
+    expect(codes('Source: www.gov.hk', 'Source: www.gov.hk', 'sourceFootnote')).toContain('untranslated:fail');
   });
 
   it('counts blanks, breaks and scripts', () => {

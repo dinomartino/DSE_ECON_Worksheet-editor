@@ -134,7 +134,7 @@ function isDraft(value: unknown): value is TrialDraft {
 
 /** The way a request was written, read off what it held. */
 export const armOfSummary = (summary: Pick<RequestSummary, 'reference' | 'auto'>): Arm =>
-  summary.reference === 'none' ? 'today' : summary.reference === 'pattern' ? 'strict' : summary.auto ? 'refs' : 'style';
+  summary.reference === 'none' ? 'today' : summary.reference === 'pattern' || summary.reference === 'numbers' ? 'strict' : summary.auto ? 'refs' : 'style';
 
 function isRun(value: unknown): value is TrialRun {
   if (!isObject(value)) return false;

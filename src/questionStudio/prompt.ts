@@ -164,6 +164,14 @@ export function writeTokens(count: number, sideCount: number, preset: ProviderPr
 export const TWIN_RULE =
   '16. If "make.reference" is "twin", the teacher went through the one example with the class and wants ONE new question that teaches exactly the same concept, so the students practise the idea again, not the same question. Keep: the concept ("syllabus.concept", else what the example asks the student to know or work out), the skill it asks for (read a table or a diagram, work out a figure, tell two ideas apart), its format (plain or combination with the same number of statements; a table or a diagram where the example has one) and its difficulty. Change everything a student could recognise: the scenario (a different good, market, firm, country or policy), every figure, and every sentence. Never reuse a sentence, a run of more than five words, an option or a number from the example, and never mention it; work out the options and the key again from your own figures. "twinTraps", when given, name the slip behind each wrong option of the example (by the example\'s letter): each of your wrong options rests on one of those slips, in your own words, unless the new figures make one impossible. Rule 13\'s "changes" compare your question with the example. "teacherNote", when given, is what the teacher said about the example in class: keep the question on that point.';
 
+/**
+ * The same question with other figures (u-e05m): sent only when "make.reference" is "numbers".
+ * Rule 6's "pattern" changes the scenario, and a twin (above) every sentence too: neither is
+ * what "the same question, change the number" asks for.
+ */
+export const NEW_FIGURES_RULE =
+  '16. If "make.reference" is "numbers", the teacher wants the example itself again with other figures: question n is example n (cycling). This wins over rules 6, 7 and 12 on scenario and wording. Keep its scenario, names, sentences, table layout, format, what it asks, the steps to the answer, its difficulty and the slip behind each wrong option. Change the given figures the answer is worked from (labels that only count, such as 1, 2, 3 units, may stay). Then work out every derived figure, all four options, the key and the explanation again from your new figures; "make.keys" gives way to options in ascending order. The economics stays true and keeps its conclusion (data that illustrate a law still illustrate it, an inelastic demand stays inelastic), unless "teacherNote" asks otherwise. Questions from the same example share its scenario and words and differ in their figures, as they do from "avoid". An example with no figure: change one small fact its answer turns on and keep the rest. Anything more "teacherNote" asks for is done as well.';
+
 export function buildWriteRequest(brief: Brief, job: WriteJob, glossary: Glossary | null, preset: ProviderPreset, signal: AbortSignal): CompletionRequest {
   const wanted = brief.request.sides;
   const vision = supportsImages(preset);
@@ -178,10 +186,13 @@ export function buildWriteRequest(brief: Brief, job: WriteJob, glossary: Glossar
   if (job.rewrite) {
     payload.rewrite = { how: job.rewrite.how, draft: draftPayload(job.rewrite.draft, wanted), ...(job.rewrite.note ? { note: job.rewrite.note } : {}), ...(keeps(job.rewrite.only) ? { only: onlyPayload(job.rewrite.only) } : {}) };
   }
+  const mode = referenceMode(brief.request);
+  // A draft being changed (rule 8) is no longer its example: it reads as any draft close to one.
+  if (mode === 'numbers' && job.rewrite) payload.make = { ...(payload.make as Record<string, unknown>), reference: 'pattern' };
   const images = sentFigures(brief.request.examples, vision).flat();
   return {
     // A Twin set request (k-0983) adds its own rule; every other request is sent exactly as before.
-    system: referenceMode(brief.request) === 'twin' ? `${STUDIO_SYSTEM_PROMPT}\n${TWIN_RULE}` : STUDIO_SYSTEM_PROMPT,
+    system: mode === 'twin' ? `${STUDIO_SYSTEM_PROMPT}\n${TWIN_RULE}` : mode === 'numbers' && !job.rewrite ? `${STUDIO_SYSTEM_PROMPT}\n${NEW_FIGURES_RULE}` : STUDIO_SYSTEM_PROMPT,
     turns: [{ role: 'user', content: JSON.stringify(payload) }],
     schema: STUDIO_QUESTIONS_SCHEMA,
     shapeHint: STUDIO_SHAPE_HINT,

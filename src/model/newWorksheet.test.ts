@@ -3,6 +3,7 @@ import { createWorksheetFrom } from './newWorksheet';
 import { createWorksheet } from './factories';
 import { coverHasPanel } from './cover';
 import { resolveFlow } from './flow';
+import { countUntranslated } from './textWalk';
 import { documentName, plain } from './text';
 import { worksheetTitle } from '@/storage/document';
 
@@ -245,5 +246,19 @@ describe('sections', () => {
     expect(plain(block.text.en)).toContain('ONE reason');
     expect(block.text.zh).toContainEqual({ text: '一個', bold: true });
     expect(plain(block.text.zh)).toBe('解釋市場可能對公園供應不足的一個原因。');
+  });
+
+  it('starts with nothing untranslated, whatever the kind, language or paper code (k-1090)', () => {
+    const kinds = ['classroom', 'paper1', 'lqWorksheet', 'lqMock'] as const;
+    for (const documentType of kinds) {
+      for (const code of [undefined, 'SPCC-2026', 'SPCC']) {
+        const worksheet = createWorksheetFrom({ documentType, coverDetails: { code } });
+        for (const language of ['en', 'zh', 'bilingual'] as const) {
+          for (const version of ['student', 'teacher'] as const) {
+            expect(countUntranslated(worksheet, { language, version }), `${documentType} ${code} ${language}`).toBe(0);
+          }
+        }
+      }
+    }
   });
 });

@@ -60,11 +60,12 @@ export function keyPlan(count: number, random: () => number = Math.random): numb
 
 /** The request as the engine will use it: counts clamped, the note capped, points that belong to the key point. */
 /** How a request's examples are used: not at all, as a style reference, or close to each on purpose. */
-export function referenceMode(request: Pick<StudioRequest, 'examples' | 'strict' | 'twin'>): ReferenceMode {
+export function referenceMode(request: Pick<StudioRequest, 'examples' | 'strict' | 'twin' | 'newFigures'>): ReferenceMode {
   if (request.examples.length === 0) return 'none';
   const picked = request.examples.every((e) => e.auto !== true);
   if (request.twin && picked) return 'twin';
-  return request.strict === true && picked ? 'pattern' : 'style';
+  if (request.strict !== true || !picked) return 'style';
+  return request.newFigures ? 'numbers' : 'pattern';
 }
 
 /** The long references that fit beside the picked examples (three in all), or nothing. */
