@@ -31,7 +31,7 @@ export interface BankIndexBackend {
  * text, `contentKey`), and every persisted index is dropped and rebuilt on next use. The
  * golden test in `indexer.test.ts` fails when the output moves, to say so.
  */
-export const INDEX_FORMAT = 9; // 8: a paper's unchanged past-paper copies yield no row (k-0559); 9: rows carry adaptedFrom
+export const INDEX_FORMAT = 10; // 9: rows carry adaptedFrom (k-0559); 10: a DRQ says so, and a one-part DRQ shows its part (k-1078)
 
 /**
  * What a stored index is stamped with and checked against: the rows version plus a hash of
@@ -82,6 +82,7 @@ export function isBankRow(value: unknown): value is BankRow {
     (row.tagsAt === undefined || isString(row.tagsAt)) &&
     (row.slots === undefined || (Array.isArray(row.slots) && row.slots.every(isBankSlot))) &&
     (row.ownTags === undefined || isStringArray(row.ownTags)) &&
+    (row.drqParts === undefined || typeof row.drqParts === 'number') &&
     !!excerpt &&
     isString(excerpt.en) &&
     isString(excerpt.zh) &&

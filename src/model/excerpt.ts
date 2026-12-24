@@ -32,10 +32,11 @@ export function blocksExcerpt(blocks: ContentBlock[], lang: ExcerptLang = 'en'):
  */
 export function questionExcerpt(question: Question, lang: ExcerptLang = 'en', max?: number): string {
   const text = blocksExcerpt(question.blocks, lang);
-  return max === undefined ? text : clip(text, max);
+  return max === undefined ? text : clipExcerpt(text, max);
 }
 
-function clip(text: string, max: number): string {
+/** `text` on one line, cut at a word boundary with '…' past `max` characters. */
+export function clipExcerpt(text: string, max: number): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);

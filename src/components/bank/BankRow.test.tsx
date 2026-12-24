@@ -5,7 +5,7 @@ import { LANGUAGE_SETTINGS } from '@/settings/language';
 import { appSettings } from '@/settings/store';
 import { row } from '@/library/testKit';
 import { createMcqQuestion, createStructuredQuestion } from '@/model/factories';
-import { BankRow, missingLanguageLabel, typeLabel, sittingLabel, usedLabel, type BankRowProps } from './BankRow';
+import { BankRow, missingLanguageLabel, rowKindLabel, typeLabel, sittingLabel, usedLabel, type BankRowProps } from './BankRow';
 
 const html = (props: BankRowProps) => renderToStaticMarkup(createElement(BankRow, props));
 const choice = createMcqQuestion().type;
@@ -114,6 +114,11 @@ describe('BankRow', () => {
     expect(typeLabel(choice)).toBe('MCQ');
     expect(typeLabel(createStructuredQuestion().type)).toBe('LQ');
     expect(typeLabel('from-a-newer-build')).toBe('From-a-newer-build');
+    // A DRQ is an LQ to every filter; its row says what it is (k-1078).
+    expect(rowKindLabel({ typeId: 'structured', drqParts: 5 }, 'en')).toBe('DRQ · 5 parts');
+    expect(rowKindLabel({ typeId: 'structured', drqParts: 1 }, 'en')).toBe('DRQ · 1 part');
+    expect(rowKindLabel({ typeId: 'structured', drqParts: 5 }, 'zh-HK')).toBe('資料回應題 · 5 個分題');
+    expect(rowKindLabel({ typeId: 'structured' }, 'en')).toBe('LQ');
     expect(usedLabel({ docId: 'd', docTitle: 'x', usedOn: 'nonsense' })).toBe('Used with this class');
     expect(usedLabel({ docId: 'd', docTitle: 'x', classes: ['5A', '5B'], usedOn: '2025-11-03' })).toBe('Used with 5A, 5B · Nov 2025');
     expect(sittingLabel({ docId: 'd', docTitle: 'x', classes: ['5A'], usedOn: '2025-11-03' })).toBe('5A · Nov 2025');

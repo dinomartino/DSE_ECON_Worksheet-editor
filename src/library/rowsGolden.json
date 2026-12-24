@@ -1,5 +1,5 @@
 {
-  "format": 9,
+  "format": 10,
   "rows": [
     {
       "docId": "doc-golden",
@@ -174,6 +174,44 @@
       ],
       "contentKey": "1ukulsyf6ny",
       "number": 3
+    },
+    {
+      "docId": "doc-golden",
+      "docTitle": "Golden paper",
+      "docUpdatedAt": "2026-03-05T00:00:00.000Z",
+      "usedOn": "2026-03-02",
+      "docKind": "paper",
+      "classes": [
+        "5A"
+      ],
+      "questionId": "q-drq",
+      "rootId": "q-drq",
+      "typeId": "structured",
+      "marks": 4,
+      "tags": [],
+      "slots": [
+        {
+          "key": "p4",
+          "path": "0",
+          "label": "(a)",
+          "leaf": true,
+          "tags": []
+        }
+      ],
+      "ownTags": [],
+      "drqParts": 1,
+      "excerpt": {
+        "en": "Refer to Source C. Explain why.",
+        "zh": "參閱資料C。解釋原因。"
+      },
+      "searchText": "study the source.\n細閱資料。\nsource c: a notice\n資料c：通告\nno bus runs.\n沒有巴士。\nrefer to source c. explain why.\n參閱資料c。解釋原因。",
+      "hasDiagram": false,
+      "languages": [
+        "en",
+        "zh"
+      ],
+      "contentKey": "o3l6olsg3r",
+      "number": 4
     }
   ]
 }
