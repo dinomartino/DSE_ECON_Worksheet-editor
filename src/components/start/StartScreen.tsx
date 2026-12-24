@@ -348,8 +348,10 @@ export function StartScreen({
         // The index and the documents are separate keys, so an entry can outlive what it
         // names — a half-finished `clear`, or storage evicted under quota pressure.
         // Saying so and dropping the row beats an open button that silently does nothing.
+        // Through `trash`, never `remove`: it drops the row of a document that is gone, and one
+        // that is there after all goes to Trash, so opening can never delete a paper for good.
         setError(t.notFound(isDesktop()));
-        await worksheetStore.remove(id);
+        await worksheetStore.trash(id);
         await refresh();
         return;
       }
@@ -369,13 +371,23 @@ export function StartScreen({
   };
 
   const duplicate = async (summary: WorksheetSummary) => {
-    const worksheet = await worksheetStore.load(summary.id);
-    if (!worksheet) return;
+    setError(undefined);
     // Saved, not opened. Duplicating is a filing action — the teacher is looking at a
     // list and making a copy to work on *later*; opening it would take the screen away
     // from the list they are still using.
-    const copy = duplicateWorksheet(worksheet, newId(), uiLanguage());
-    await worksheetStore.save(copy);
+    let copy: Worksheet;
+    try {
+      const worksheet = await worksheetStore.load(summary.id);
+      if (!worksheet) {
+        setError(t.notFound(isDesktop()));
+        return;
+      }
+      copy = duplicateWorksheet(worksheet, newId(), uiLanguage());
+      await worksheetStore.save(copy);
+    } catch {
+      setError(t.couldNotDuplicate);
+      return;
+    }
     // The copy sits beside its original, folder included.
     await refile((state) => copyAssignment(state, summary.id, copy.id));
     await refresh();
@@ -846,8 +858,14 @@ export function StartScreen({
     duplicate: (summary) => void duplicate(summary),
     download: (summary) =>
       void (async () => {
-        const worksheet = await worksheetStore.load(summary.id);
-        if (worksheet) await downloadWorksheetFile(worksheet);
+        setError(undefined);
+        try {
+          const worksheet = await worksheetStore.load(summary.id);
+          if (worksheet) await downloadWorksheetFile(worksheet);
+          else setError(t.notFound(isDesktop()));
+        } catch {
+          setError(t.couldNotDownload);
+        }
       })(),
     reveal: isDesktop()
       ? (summary) =>

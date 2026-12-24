@@ -75,6 +75,11 @@ export interface ListOptions {
 
 export interface WorksheetStore {
   list(options?: ListOptions): Promise<WorksheetSummary[]>;
+  /**
+   * `undefined` means nothing is stored under the id. A document that is there but would not
+   * read or parse rejects: a caller that drops, deletes or replaces what is missing must never
+   * do it to one of those.
+   */
   load(id: string): Promise<Worksheet | undefined>;
   save(worksheet: Worksheet): Promise<void>;
   /**
@@ -85,7 +90,7 @@ export interface WorksheetStore {
    * nothing is written, resolving `'changed'`.
    */
   adopt(worksheet: Worksheet, expect?: AdoptExpect): Promise<void | 'changed'>;
-  /** A trashed document's content (`load` reads only live ones on desktop). */
+  /** A trashed document's content (`load` reads only live ones on desktop). Rejects as `load` does. */
   loadTrashed(id: string): Promise<Worksheet | undefined>;
   /** Give a saved document a new name, without opening it. Never touches its title. */
   rename(id: string, name: string): Promise<void>;

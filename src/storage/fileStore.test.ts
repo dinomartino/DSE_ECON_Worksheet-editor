@@ -18,6 +18,8 @@ const files = new Map<string, string>();
 const dirs = new Set<string>();
 /** Paths whose every call fails, as an IPC or disk error would. */
 const failing = new Set<string>();
+/** Files that are there but will not read: an I/O error, a file another program holds. */
+const failingReads = new Set<string>();
 /** Paths whose writes (`writeTextFile`, `rename` to or from them) fail: a full disk, a held file. */
 const failingWrites = new Set<string>();
 /** Targets a `rename` onto is refused (Windows, a file held open); writes to them still work. */
@@ -39,6 +41,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     dirs.add(path);
   },
   readTextFile: async (path: string) => {
+    if (failingReads.has(path)) throw new Error(`EIO ${path}`);
     const value = files.get(path);
     if (value === undefined) throw new Error(`ENOENT ${path}`);
     return value;
@@ -93,6 +96,7 @@ beforeEach(() => {
   files.clear();
   dirs.clear();
   failing.clear();
+  failingReads.clear();
   failingWrites.clear();
   refusedRenames.clear();
   writeLog.length = 0;
@@ -249,6 +253,59 @@ describe('FileWorksheetStore', () => {
     // Once: the row now says so itself, so the document is not asked again.
     files.set(doc('bank'), 'not json');
     expect((await store.list())[0].kind).toBe('bank');
+  });
+});
+
+describe('FileWorksheetStore: a paper that is there but will not read', () => {
+  const text = () => stringifyWorksheet(worksheet('a', '2026-09-01T00:00:00.000Z'));
+  async function listed(contents: string) {
+    const store = new FileWorksheetStore();
+    await store.save(worksheet('a', '2026-09-01T00:00:00.000Z'));
+    files.set(doc('a'), contents);
+    return store;
+  }
+
+  it('is never answered as missing: load rejects, and only a file that is gone is undefined', async () => {
+    const store = await listed(text());
+    failingReads.add(doc('a'));
+    await expect(store.load('a')).rejects.toThrow('EIO');
+    // It read badly once: the next read is the paper again.
+    failingReads.clear();
+    expect((await store.load('a'))?.name).toBe('Doc a');
+    files.set(doc('a'), text().slice(0, 40));
+    await expect(store.load('a')).rejects.toThrow();
+    files.delete(doc('a'));
+    expect(await store.load('a')).toBeUndefined();
+  });
+
+  it('in Trash, the same: loadTrashed rejects, so sync never reads it as deleted for good', async () => {
+    const store = await listed(text());
+    await store.trash('a');
+    failingReads.add(trashed('a'));
+    await expect(store.loadTrashed('a')).rejects.toThrow('EIO');
+    failingReads.clear();
+    files.delete(trashed('a'));
+    expect(await store.loadTrashed('a')).toBeUndefined();
+  });
+
+  it('keeps its row and its file through a list and a refused rename', async () => {
+    const store = await listed('{ cut off');
+    await expect(store.rename('a', 'New name')).rejects.toThrow();
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['a']);
+    expect(files.get(doc('a'))).toBe('{ cut off');
+  });
+
+  it('can still be moved to Trash as it is, listed or not, and comes back the same', async () => {
+    const store = await listed('{ cut off');
+    await store.trash('a');
+    expect(files.get(trashed('a'))).toBe('{ cut off');
+    expect(await store.restore('a')).toBe('a');
+    expect(files.get(doc('a'))).toBe('{ cut off');
+    // Its index row lost too: the file still moves, never deleted.
+    files.set(INDEX, '[]');
+    await store.trash('a');
+    expect(files.get(trashed('a'))).toBe('{ cut off');
+    expect((await store.listTrash()).map((row) => row.id)).toEqual(['a']);
   });
 });
 

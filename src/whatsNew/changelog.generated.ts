@@ -119,6 +119,12 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **A paper that could not be read once is no longer removed from your computer.** If a paper's file was busy or damaged
+  at the moment you opened it, the desktop app said it was gone and deleted the file. It now says the paper could not be
+  opened and leaves the file and its place in the list as they are, so you can try again. Duplicate and Download say when
+  they could not read a paper, too.
+  <!-- zh: **試卷一時無法讀取時，不會再從電腦移除。** 以往如開啟試卷時其檔案正被使用或已損壞，桌面版會顯示試卷已不存在並刪除檔案。現在只會提示無法開啟，檔案及其在清單的位置均保持不變，可稍後再試。建立副本及下載時如無法讀取試卷，亦會提示。 -->
+
 - **"Make a 中文 version" shows for a diagram whose 中文 labels are still English.** If a label's 中文 only repeated the
   English word ("Firms" in both), the button on the diagram's bar was missing, although "Fill 中文" would translate it.
   The button now shows and counts those labels. A label whose 中文 holds different English is still left as you typed it.

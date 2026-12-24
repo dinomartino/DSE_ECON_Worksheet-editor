@@ -465,15 +465,20 @@ export class FileWorksheetStore implements WorksheetStore {
     }
   }
 
-  async load(id: string): Promise<Worksheet | undefined> {
+  load(id: string): Promise<Worksheet | undefined> {
+    return this.readDocument(docPath(id));
+  }
+
+  /**
+   * `undefined` only when no file is there. One that would not read or parse rejects, as on the
+   * web: answered as missing, the start screen dropped its row and deleted the file (`openSaved`),
+   * and sync took it for a paper deleted here (`run.ts:confirmGone`).
+   */
+  private async readDocument(path: string): Promise<Worksheet | undefined> {
     const fs = await this.fs();
     const opts = await this.base();
-    try {
-      if (!(await fs.exists(docPath(id), opts))) return undefined;
-      return parseWorksheet(await fs.readTextFile(docPath(id), opts));
-    } catch {
-      return undefined;
-    }
+    if (!(await fs.exists(path, opts))) return undefined;
+    return parseWorksheet(await fs.readTextFile(path, opts));
   }
 
   save(worksheet: Worksheet): Promise<void> {
@@ -481,15 +486,8 @@ export class FileWorksheetStore implements WorksheetStore {
   }
 
   /** The trashed file, which `load` never reads (it is a separate file here). */
-  async loadTrashed(id: string): Promise<Worksheet | undefined> {
-    const fs = await this.fs();
-    const opts = await this.base();
-    try {
-      if (!(await fs.exists(trashPath(id), opts))) return undefined;
-      return parseWorksheet(await fs.readTextFile(trashPath(id), opts));
-    } catch {
-      return undefined;
-    }
+  loadTrashed(id: string): Promise<Worksheet | undefined> {
+    return this.readDocument(trashPath(id));
   }
 
   /**
@@ -696,7 +694,8 @@ export class FileWorksheetStore implements WorksheetStore {
     const live = await this.listNow();
     const summary =
       live.find((entry) => entry.id === id) ??
-      (await this.load(id).then((worksheet) => worksheet && summarize(worksheet))) ??
+      // One that will not read can still be trashed: the file moves as it is.
+      (await this.load(id).then((worksheet) => worksheet && summarize(worksheet), () => undefined)) ??
       { id, title: 'Untitled', updatedAt: new Date(this.now()).toISOString() };
     const row: TrashedSummary = { ...summary, deletedAt: new Date(this.now()).toISOString() };
     await this.writeTrashIndex([row, ...(await this.trashRows()).filter((r) => r.id !== id)]);

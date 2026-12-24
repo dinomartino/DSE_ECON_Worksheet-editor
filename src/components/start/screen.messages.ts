@@ -12,6 +12,8 @@ export const START_SCREEN_MESSAGES = defineMessages({
     zh: (desktop: boolean) => `這份工作紙已不在這${desktop ? '部電腦' : '個瀏覽器'}的儲存空間內。`,
   },
   couldNotOpen: { en: 'Could not open that worksheet.', zh: '無法開啟這份工作紙。' },
+  couldNotDuplicate: { en: 'Could not duplicate that worksheet.', zh: '無法建立這份工作紙的副本。' },
+  couldNotDownload: { en: 'Could not download that worksheet.', zh: '無法下載這份工作紙。' },
   couldNotOpenFile: { en: 'Could not open that file.', zh: '無法開啟該檔案。' },
   folderChangeFailed: { en: 'Could not save that folder change.', zh: '無法儲存資料夾的變更。' },
   trashFailed: { en: 'Could not move that worksheet to the Trash.', zh: '無法將這份工作紙移至垃圾桶。' },

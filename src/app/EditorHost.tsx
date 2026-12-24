@@ -247,8 +247,9 @@ export function EditorHost() {
       // Read and opened with sync held, as the home page's own open (`StartScreen.openSaved`).
       open: (id) =>
         whileSyncPaused(async () => {
-          const loaded = await worksheetStore.load(id);
+          const loaded = await worksheetStore.load(id).catch(() => 'unreadable' as const);
           if (!loaded) return 'missing' as const;
+          if (loaded === 'unreadable') return loaded;
           await openRef.current(loaded);
           return 'opened' as const;
         }),

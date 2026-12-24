@@ -39,6 +39,9 @@ interface Home {
   isOpen: () => boolean;
 }
 
+/** Papers whose stored file will not read, this test. */
+const unreadable: { p2?: boolean } = {};
+
 function home(): Home {
   const p1 = paper('p1', 'S5 Uniform Test', { paperSet: { id: 'set1', name: 'Mock 2026' } });
   const p2 = paper('p2', 'S4 Quiz 3');
@@ -63,6 +66,7 @@ function home(): Home {
   const library: LibraryAccess = {
     list: async () => ({ rows, folders }),
     open: async (id) => {
+      if (id === 'p2' && unreadable.p2) return 'unreadable';
       const ws = saved.get(id);
       if (!ws) return 'missing';
       opened.push(id);
@@ -91,6 +95,7 @@ function home(): Home {
 
 let h: Home;
 beforeEach(() => {
+  delete unreadable.p2;
   h = home();
   store().replaceWorksheet(samplePaper());
 });
@@ -161,6 +166,16 @@ describe('open_worksheet', () => {
     expect(bank.isError).toBe(true);
     expect(text(bank)).toMatch(/search_bank/);
     expect(h.opened).toEqual([]);
+  });
+
+  it('says so when a saved paper would not read: not "no such paper", and nothing is opened', async () => {
+    unreadable.p2 = true;
+    const refused = await openWorksheet.run({ worksheet_id: 'p2' }, h.ctx);
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toMatch(/could not be read/);
+    expect(text(refused)).not.toMatch(/No saved paper/);
+    expect(h.opened).toEqual([]);
+    expect(h.changes).toEqual([]);
   });
 
   it('a paper from a newer Econ Studio opens read-only, and writes to it are refused', async () => {
