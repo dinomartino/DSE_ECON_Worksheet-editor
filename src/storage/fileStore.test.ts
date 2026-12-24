@@ -207,6 +207,23 @@ describe('FileWorksheetStore', () => {
     expect((await store.list()).map((entry) => entry.id)).toEqual(['a']);
   });
 
+  it.each(['first', 'zlast'])('lists and saves with a paper whose date is not text, wherever its file sorts (%s)', async (odd) => {
+    // One such file made every rebuild throw, so nothing was listed and no save was recorded.
+    files.set(doc(odd), JSON.stringify({ ...worksheet(odd, '2024-01-01T00:00:00.000Z'), updatedAt: 5 }));
+    files.set(doc('m'), stringifyWorksheet(worksheet('m', '2024-01-01T00:00:00.000Z')));
+    files.set(doc('n'), stringifyWorksheet(worksheet('n', '2025-01-01T00:00:00.000Z')));
+    // The index a build before this one left behind.
+    files.set(INDEX, JSON.stringify([{ id: odd, title: 'Odd', updatedAt: 5, indexRev: 3 }, { id: 'm', title: 'M', updatedAt: '2024-01-01T00:00:00.000Z', indexRev: 3 }]));
+
+    const store = new FileWorksheetStore();
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['m', odd]);
+    await store.save(worksheet('n', '2025-02-01T00:00:00.000Z'));
+    expect((await store.list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
+
+    files.delete(INDEX);
+    expect((await new FileWorksheetStore().list()).map((entry) => entry.id)).toEqual(['n', 'm', odd]);
+  });
+
   it('rebuilds when the index file is corrupt', async () => {
     files.set(INDEX, '{ broken');
     files.set(doc('a'), stringifyWorksheet(worksheet('a', '2024-01-01T00:00:00.000Z')));
