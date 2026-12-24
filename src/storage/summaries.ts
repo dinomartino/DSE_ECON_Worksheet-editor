@@ -15,7 +15,8 @@ import type { WorksheetSummary } from './types';
  * list cannot work without — an `id` to open and a `title` to print; anything else it
  * holds is passed through untouched (a newer build's fields survive an older build's
  * read, as `__unknown` does for documents). An undated row sorts last rather than being
- * dropped: a document with a missing timestamp is still a document.
+ * dropped: a document with a missing timestamp is still a document. A date that is not text is
+ * no date: comparing it threw, and one opened file with `"updatedAt": 5` emptied the list.
  */
 export function usableSummaries(parsed: unknown): WorksheetSummary[] {
   if (!Array.isArray(parsed)) return [];
@@ -26,7 +27,9 @@ export function usableSummaries(parsed: unknown): WorksheetSummary[] {
       typeof (entry as WorksheetSummary).id === 'string' &&
       typeof (entry as WorksheetSummary).title === 'string',
   );
-  return usable.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  return usable
+    .map((row) => (row.updatedAt === undefined || typeof row.updatedAt === 'string' ? row : { ...row, updatedAt: '' }))
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
 }
 
 /** The index after a save: this document's fresh summary first, no duplicate row. */
