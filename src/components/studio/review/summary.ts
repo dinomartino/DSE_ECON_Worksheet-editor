@@ -15,6 +15,7 @@ export function requestNote(request: StudioRequest) {
     ...(request.points.length ? { points: request.points } : {}),
     examples: request.examples.map((e) => ({ label: e.label, id: e.id, ...(e.auto ? { auto: true } : {}), ...(e.hasFigure ? { hasFigure: true } : {}), ...(e.figures?.length ? { pictures: e.figures.length } : {}) })),
     strict: request.strict === true,
+    ...(request.newFigures ? { newFigures: true } : {}),
     count: request.count,
     level: request.level,
     shape: request.shape,

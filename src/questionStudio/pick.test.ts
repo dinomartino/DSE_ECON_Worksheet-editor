@@ -75,6 +75,9 @@ describe('bilingual reason and the chat\'s current key point (k-0520)', () => {
     expect(sent[0]).toMatchObject({ en: expect.any(String), zh: expect.any(String) });
     expect(PICK_SYSTEM_PROMPT).toContain('currentKeyPoints');
   });
+  it('a request that names no idea ("change the number") leaves the key point to the example (u-e05m)', () => {
+    expect(PICK_SYSTEM_PROMPT).toContain('names no idea and disagrees with nothing: pick what the example tests');
+  });
   it('mixed references (u-hojd): a long reference goes as "longReferences", words only, and the prompt says what it is for', () => {
     const user = (longReferences?: Parameters<typeof buildPickRequest>[0]['longReferences']) =>
       JSON.parse(buildPickRequest({ text: '', examples: [], longReferences }, gemini, signal).turns.at(-1)!.content);

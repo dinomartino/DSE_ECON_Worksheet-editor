@@ -33,6 +33,8 @@ function noteText(note: DraftNote, m: M): string {
       return `${m.noteTerm}: ${note.detail}`;
     case 'nearCopy':
       return `${m.noteNearCopy}: ${note.detail}`;
+    case 'figures':
+      return m.noteFigures;
     default:
       return note.detail;
   }
