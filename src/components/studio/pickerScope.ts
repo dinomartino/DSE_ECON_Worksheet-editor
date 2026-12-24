@@ -1,8 +1,8 @@
 import { GAP_HOMES, LQ_GAP_HOMES, viewCodesOf } from '@/model/mcqView';
-import { derivedTags } from '@/model/tagSlots';
-import { lqTagKey, lqTopic, mcqTag, mcqTagKey, mcqTopic } from '@/model/topicSchemes';
+import { effectiveSlotTags, tagStateOf } from '@/model/tagSlots';
+import { lqTag, lqTagKey, lqTopic, mcqTag, mcqTagKey, mcqTopic, type TopicSchemeId } from '@/model/topicSchemes';
 import { isSubTopicCode, topicOf } from '@/model/topics';
-import { inTopicScope, questionTopicCodes, scopeKeyPoints, scopeTagReport } from '@/model/topicScope';
+import { inTopicScope, scopeKeyPoints, topicCodesOf } from '@/model/topicScope';
 import type { Question, Worksheet } from '@/model/types';
 import { LQ_TOPIC_PREFIX, type TopicEntry } from '@/pastpapers/pack';
 import { typeIdOf, type RefKind } from './longReference';
@@ -20,12 +20,12 @@ import { typeIdOf, type RefKind } from './longReference';
  * - **In scope:** one of its key points is in the scope, or a whole topic letter it names is
  *   chosen whole (Interest names only `A`: it is in when all of A is). A section's "General"
  *   row is in when any of that section is (as `inTopicScope` reads a question tagged "C").
- * - **Not yet:** every in-scope key point it names is untagged on the paper. Only from key
- *   points: once one of them is tagged, a topic known by its letter alone is never called a
- *   gap. With no questions (of the tab's kind) at all, every in-scope topic is not yet
- *   reached, a letter-alone one too (k-0882; per kind and every topic, k-0967, u-2zcd).
- *   Questions with no in-scope key point reach nothing either, so they take no badge off but
- *   a topic's own (k-1066, u-uu0y: the MC tab). The LQ tab still marks nothing then (k-0849).
+ * - **Not yet:** until a question (of the tab's kind) covers it, on both tabs (k-1066, u-uu0y,
+ *   u-j4hq). One tagged with an in-scope key point the topic names does; so does one filed under
+ *   the topic with none of its key points: by its list tag, or by the bare letter of a topic
+ *   that has no key point (Interest `A`, Types of Expansion `B`), which may mean it. A question
+ *   with no topic, or one outside the scope, covers nothing, and with no questions at all every
+ *   in-scope topic is not yet reached (k-0882, k-0967).
  * - **Per kind (k-0849, u-7cem):** given the picker's MC | LQ tab, only the paper's questions
  *   of that kind count (MC = `mcq`, LQ = `structured`, read through every part's tags), so a
  *   long question's topic never takes Not yet off an MC topic, nor the other way round.
@@ -39,6 +39,17 @@ export interface PickerScope {
   kind?: RefKind;
 }
 
+/** The topic lists a question is filed by: each leaf part's own, or the whole question's. */
+function topicLists(question: Question): string[][] {
+  const state = tagStateOf(question);
+  if (state.slots.length === 0) return [state.tags];
+  const effective = effectiveSlotTags(state);
+  return state.slots.filter((slot) => slot.leaf).map((slot) => effective.get(slot.key) ?? []);
+}
+
+/** The LQ list's key of a rail id: `@lq:tax` on My questions (k-0841), `lq:tax` on the Past paper bank (k-0849). */
+const lqKeyOf = (id: string): string | undefined => lqTagKey(id) ?? (id.startsWith(LQ_TOPIC_PREFIX) ? id.slice(LQ_TOPIC_PREFIX.length) : undefined);
+
 const homesOf = (key: string, homes: Readonly<Record<string, string>> = GAP_HOMES): string[] =>
   Object.entries(homes).flatMap(([code, home]) => (home === key ? [code] : []));
 
@@ -47,8 +58,7 @@ function railCodes(entry: Pick<TopicEntry, 'id' | 'syllabus'>): { codes: string[
   const key = mcqTagKey(entry.id) ?? entry.id;
   const mcq = mcqTopic(key);
   if (mcq) return { codes: [...new Set([...mcq.edb, ...homesOf(key), ...(entry.syllabus ?? [])])], section: false };
-  // `@lq:tax` on My questions' LQ side (k-0841), `lq:tax` on the Past paper bank's (k-0849): one LQ list.
-  const lqKey = lqTagKey(entry.id) ?? (entry.id.startsWith(LQ_TOPIC_PREFIX) ? entry.id.slice(LQ_TOPIC_PREFIX.length) : undefined);
+  const lqKey = lqKeyOf(entry.id);
   const lq = lqKey !== undefined ? lqTopic(lqKey) : undefined;
   if (lq) return { codes: [...new Set([...lq.edb, ...homesOf(lq.key, LQ_GAP_HOMES), ...(entry.syllabus ?? [])])], section: false };
   if (entry.syllabus && entry.syllabus.length > 0) return { codes: entry.syllabus, section: false };
@@ -71,20 +81,22 @@ export function pickerScope(
   const keyPoints = scopeKeyPoints(worksheet.topicScope);
   if (!keyPoints) return undefined;
   const counted = kind ? worksheet.questions.filter((question: Question) => question.type === typeIdOf(kind)) : worksheet.questions;
-  const report = scopeTagReport(worksheet, counted.map((question: Question, i) => ({ question, number: i + 1 })));
-  const untagged = new Set(report?.untagged ?? []);
-  const anyTagged = (report?.tagged.length ?? 0) > 0;
-  // No questions of the tab's kind = nothing reached: every in-scope topic is Not yet, the LQ tab
-  // of an MC-only paper too (k-0882, u-u1sn; per kind, k-0967, u-2zcd).
-  const none = counted.length === 0;
-  // MC questions with no topic in scope cover none of them: each badge stays until a question
-  // covers that topic (k-1066, u-uu0y). A letter-alone topic (Interest) is covered by its own
-  // list tag, or by its bare letter, which may mean it.
-  const uncovered = !none && !anyTagged && kind !== 'lq';
-  const listed = new Set(uncovered ? counted.flatMap((question: Question) => viewCodesOf(derivedTags(question))) : []);
-  const tagged = new Set(uncovered ? counted.flatMap((question: Question) => questionTopicCodes(question)) : []);
-  const covers = (id: string, codes: string[], fine: string[]) =>
-    listed.has(mcqTag(mcqTagKey(id) ?? id)) || (fine.length === 0 && codes.some((code) => tagged.has(code)));
+  // Each topic list on the paper: its EDB codes, and the topics it is filed under in either list.
+  const lists = counted.flatMap(topicLists).map((tags) => {
+    const views: Record<TopicSchemeId, string[]> = { mcq: viewCodesOf(tags, 'mcq'), lq: viewCodesOf(tags, 'lq') };
+    return { codes: topicCodesOf(tags), views };
+  });
+  const covered = (id: string, codes: string[], fine: string[]) => {
+    const lqKey = lqKeyOf(id);
+    const scheme = lqKey !== undefined ? 'lq' : 'mcq';
+    const tag = lqKey !== undefined ? lqTag(lqKey) : mcqTag(mcqTagKey(id) ?? id);
+    return lists.some((list) => {
+      // One of the topic's own key points decides by the scope; its list tag beside it says no more.
+      const own = list.codes.filter((code) => isSubTopicCode(code) && codes.includes(code));
+      if (own.length > 0) return own.some((code) => fine.includes(code));
+      return list.views[scheme].includes(tag) || (fine.length === 0 && codes.some((code) => list.views[scheme].includes(code)));
+    });
+  };
   const ids = new Set<string>();
   const gaps = new Set<string>();
   for (const entry of topics) {
@@ -100,8 +112,7 @@ export function pickerScope(
     });
     if (fine.length === 0 && !whole) continue;
     ids.add(entry.id);
-    if (none || (uncovered && !covers(entry.id, codes, fine))) gaps.add(entry.id);
-    else if (anyTagged && fine.length > 0 && fine.every((code) => untagged.has(code))) gaps.add(entry.id);
+    if (!covered(entry.id, codes, fine)) gaps.add(entry.id);
   }
   if (ids.size === 0) return undefined;
   return kind ? { ids, gaps, kind } : { ids, gaps };

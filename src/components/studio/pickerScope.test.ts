@@ -68,10 +68,26 @@ describe('pickerScope (k-0768)', () => {
     expect([...some.gaps]).toEqual(['basic-supply-demand', 'price-ceiling']);
   });
 
-  it('never calls a topic known by its letter alone a gap', () => {
+  it('a topic known by its letter alone stays Not yet until a question is filed under it, on both tabs (k-1066, u-j4hq)', () => {
     const scope = pickerScope(paper(['A'], [['A.scarcity']]), PAST)!;
     expect(scope.ids.has('interest')).toBe(true);
-    expect(scope.gaps.has('interest')).toBe(false);
+    expect(scope.gaps.has('interest')).toBe(true);
+
+    const RAIL = [...PAST, { id: 'types-of-expansion', syllabus: ['B'] }];
+    const mc = (tags: string[][]) => [...pickerScope(paper(['A', 'B', 'C.ped'], tags), RAIL, 'mc')!.gaps];
+    expect(mc([['C.ped']])).toEqual(['scarcity', 'interest', 'types-of-expansion']);
+    // Another topic of the same letter, its letter beside it or not, is not Interest.
+    expect(mc([['A.scarcity'], ['B.factors'], ['A', 'A.scarcity']])).toEqual(['interest', 'elasticity', 'types-of-expansion']);
+    expect(mc([['A.scarcity'], ['A', '@mcq:interest']])).toEqual(['elasticity', 'types-of-expansion']);
+    expect(mc([['A.scarcity'], ['B', '@mcq:types-of-expansion']])).toEqual(['interest', 'elasticity']);
+
+    // The LQ tab, by the bank's ids and My questions' ones, a part's own topics read part by part.
+    const LQ_RAIL = ['lq:interest', '@lq:interest', 'lq:types-of-expansion', '@lq:types-of-expansion'].map((id) => ({ id }));
+    const lq = (...parts: string[][]) =>
+      [...pickerScope({ ...paper(['A', 'B', 'C.ped']), questions: [partedQuestion(parts.map((tags) => ({ tags })))] }, LQ_RAIL, 'lq')!.gaps];
+    expect(lq(['A.scarcity'], ['C.ped'])).toEqual(['lq:interest', '@lq:interest', 'lq:types-of-expansion', '@lq:types-of-expansion']);
+    expect(lq(['A.scarcity'], ['A', '@lq:interest'])).toEqual(['lq:types-of-expansion', '@lq:types-of-expansion']);
+    expect(lq(['A', '@lq:interest'], ['B', '@lq:types-of-expansion'])).toEqual([]);
   });
 
   it('MC tab: each badge stays until a question covers that topic; an MC with no topic tag clears none (k-1066, u-uu0y)', () => {
@@ -137,9 +153,23 @@ describe('pickerScope (k-0768)', () => {
       expect([...pickerScope(onlyLq, PAST, 'mc')!.gaps]).toEqual(['elasticity', 'basic-supply-demand', 'price-ceiling']);
     });
 
-    it('a kind whose questions carry no in-scope tag still marks nothing, like a paper with nothing tagged', () => {
+    it('LQ tab: a long question with no topic tag, or one outside the scope, clears no badge (k-1066, u-j4hq)', () => {
+      const all = ['lq:elasticity', 'lq:basic-supply-demand', 'lq:price-ceiling'];
       const untaggedLq = { ...mixed(), questions: [choiceQuestion('MC', '', ['C.ped']), partedQuestion([{ tags: ['J.trade'] }])] };
-      expect([...pickerScope(untaggedLq, LQ_PAST, 'lq')!.gaps]).toEqual([]);
+      expect([...pickerScope(untaggedLq, LQ_PAST, 'lq')!.gaps]).toEqual(all);
+      const gaps = (...parts: Array<{ tags?: string[] }>) => [...pickerScope({ ...mixed(), questions: [partedQuestion([{}]), partedQuestion(parts)] }, LQ_PAST, 'lq')!.gaps];
+      expect(gaps({})).toEqual(all);
+      expect(gaps({}, { tags: ['C'] })).toEqual(all);
+      // Then one topic at a time, the untagged question still there.
+      expect(gaps({}, { tags: ['C.ped'] })).toEqual(['lq:basic-supply-demand', 'lq:price-ceiling']);
+      expect(gaps({ tags: ['C.ped'] }, { tags: ['C.equilibrium'] }, { tags: ['C.intervention'] })).toEqual([]);
+    });
+
+    it('a list tag covers its topic beside other tagged questions, never by a key point outside the scope (k-1066, u-j4hq)', () => {
+      const gaps = (of: string[], tags: string[][]) => [...pickerScope(paper(of, tags), PAST, 'mc')!.gaps];
+      expect(gaps(scope, [['C.equilibrium'], ['@mcq:elasticity']])).toEqual(['price-ceiling']);
+      expect(gaps(['C.ped', 'C.equilibrium'], [['C.pes']])).toEqual(['elasticity', 'basic-supply-demand']);
+      expect(gaps(['C.ped', 'C.equilibrium'], [['C.pes', '@mcq:elasticity'], ['C.equilibrium']])).toEqual(['elasticity']);
     });
 
     it('reads a bank LQ topic through the LQ list, as My questions reads @lq:, when it carries no syllabus codes', () => {
