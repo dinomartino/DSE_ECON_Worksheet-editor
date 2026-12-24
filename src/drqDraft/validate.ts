@@ -756,19 +756,19 @@ export interface DrqCheckContext {
   self?: string;
 }
 
-/** What must never be copied: the articles and the example DRQs, as text, each named in both languages. Confirmed facts are our own words. */
+/** What must never be copied: the articles (`news`: the looser rule of `copy.ts`) and the example DRQs, as text, each named in both languages. Confirmed facts are our own words. */
 export function copyTargets(ctx: Pick<DrqCheckContext, 'articles' | 'neverCopy' | 'examples'>): Array<CopyTarget & { name: BiDraft }> {
   const target = (name: BiDraft, en: string, zh: string) => ({ label: name.en, name, en, zh });
   return [
-    ...[...(ctx.articles ?? []).filter((a) => !a.confirmed), ...(ctx.neverCopy ?? [])].map((a) => target(say(M.fromArticle, a.label), a.text, a.text)),
+    ...[...(ctx.articles ?? []).filter((a) => !a.confirmed), ...(ctx.neverCopy ?? [])].map((a) => ({ ...target(say(M.fromArticle, a.label), a.text, a.text), news: true as const })),
     ...(ctx.examples ?? []).map((e) => target(say(M.fromExample, e.id), drqText(e.question, 'en'), drqText(e.question, 'zh'))),
   ];
 }
 
 /** Every place of the DRQ, its Sources too, that has a run of words from one of `targets`. */
-function copiedNotes(texts: ReturnType<typeof placedTexts>, targets: ReturnType<typeof copyTargets>): DrqNote[] {
+function copiedNotes(texts: ReturnType<typeof placedTexts>, targets: ReturnType<typeof copyTargets>, glossary: Glossary | null): DrqNote[] {
   const printed = texts.filter((t) => t.printed);
-  return copiedRuns(printed.map((t) => ({ where: t.where, en: t.text.en, zh: t.text.zh })), copyIndex(targets)).map((hit) => {
+  return copiedRuns(printed.map((t) => ({ where: t.where, en: t.text.en, zh: t.text.zh })), copyIndex(targets, glossary)).map((hit) => {
     const from = targets.find((t) => t.label === hit.from)?.name ?? hit.from;
     return note('copied', say(M.copied, placeWords(hit.where), from, hit.words), hit.where);
   });
@@ -778,9 +778,9 @@ function copiedNotes(texts: ReturnType<typeof placedTexts>, targets: ReturnType<
  * The notes of a DRQ whose articles are open again (k-1038): "not compared" goes, and what it
  * copies from them comes in. The other notes stay as they were found.
  */
-export function comparedNotes(draft: DrqDraft, notes: readonly DrqNote[], neverCopy: readonly DrqArticle[]): DrqNote[] {
+export function comparedNotes(draft: DrqDraft, notes: readonly DrqNote[], neverCopy: readonly DrqArticle[], glossary: Glossary | null = null): DrqNote[] {
   if (!notes.some((n) => n.code === 'notCompared')) return [...notes];
-  return [...notes.filter((n) => n.code !== 'notCompared'), ...copiedNotes(placedTexts(draft), copyTargets({ neverCopy }))];
+  return [...notes.filter((n) => n.code !== 'notCompared'), ...copiedNotes(placedTexts(draft), copyTargets({ neverCopy }), glossary)];
 }
 
 /** The leaves whose scheme does not award what they carry: "(c): the scheme awards 4, the part carries 5". */
@@ -858,7 +858,7 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
   for (const p of [...sourceProblems(draft.sources), ...wordProblems(texts)]) notes.push(note(p.code, { en: p.detail, zh: p.zh }, p.where));
 
   const printed = texts.filter((t) => t.printed);
-  notes.push(...copiedNotes(texts, copyTargets(ctx)));
+  notes.push(...copiedNotes(texts, copyTargets(ctx), ctx.glossary));
   if (!ctx.neverCopy && ctx.articles?.some((a) => a.confirmed)) notes.push(note('notCompared', M.notCompared, undefined, 'check'));
   if (ctx.corpus) {
     const words = { en: printed.map((t) => t.text.en).join(' '), zh: printed.map((t) => t.text.zh).join(' ') };

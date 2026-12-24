@@ -1,4 +1,5 @@
 import { copiedRuns, copyIndex } from '@/drqDraft/copy';
+import type { Glossary } from '@/glossary/types';
 import { figureMismatch, figuresIn, type Figure } from '@/drqDraft/numbers';
 import { enTokens, zhChars } from '@/questionStudio/nearCopy';
 import type { BiDraft, NewsFact, NewsReading, NewsSource } from './types';
@@ -6,7 +7,8 @@ import type { BiDraft, NewsFact, NewsReading, NewsSource } from './types';
 /**
  * What the computer checks in "What happened" (k-1028), free and again after every edit:
  * a figure must stand in the source its fact names, and no sentence may be the article's own.
- * The model says a fact is clear; it is only used when these agree.
+ * The model says a fact is clear; it is only used when these agree. `glossary`: its terms are nobody's
+ * own words (`drqDraft/copyWords.ts`); until it is loaded a statistic may read as copied.
  * Limit: it proves the figure is in the source, not that it belongs to what the fact says; that is
  * the teacher's to read, so `figureQuotes` finds them the sentence it stands in.
  */
@@ -72,9 +74,9 @@ export interface TextProblems {
 }
 
 const both = (text: BiDraft): string => `${text.en}\n${text.zh}`;
-const copyOf = (text: BiDraft, sources: readonly NewsSource[]): string | undefined => {
-  const articles = sources.filter((s) => s.kind !== 'table').map((s) => ({ label: s.id, en: s.text, zh: s.text }));
-  return copiedRuns([{ where: '', en: text.en, zh: text.zh }], copyIndex(articles))[0]?.words;
+const copyOf = (text: BiDraft, sources: readonly NewsSource[], glossary: Glossary | null): string | undefined => {
+  const articles = sources.filter((s) => s.kind !== 'table').map((s) => ({ label: s.id, en: s.text, zh: s.text, news: true as const }));
+  return copiedRuns([{ where: '', en: text.en, zh: text.zh }], copyIndex(articles, glossary))[0]?.words;
 };
 const differ = (text: BiDraft): boolean => {
   if (!text.en.trim() || !text.zh.trim()) return false;
@@ -82,9 +84,9 @@ const differ = (text: BiDraft): boolean => {
   return onlyEn.length > 0 && onlyZh.length > 0;
 };
 
-export function factProblems(fact: Pick<NewsFact, 'text' | 'source'>, sources: readonly NewsSource[]): TextProblems {
+export function factProblems(fact: Pick<NewsFact, 'text' | 'source'>, sources: readonly NewsSource[], glossary: Glossary | null = null): TextProblems {
   const source = sources.find((s) => s.id === fact.source);
-  const copied = copyOf(fact.text, sources);
+  const copied = copyOf(fact.text, sources, glossary);
   return {
     ...(source ? {} : { noSource: true as const }),
     untraced: source ? untraced(both(fact.text), source) : [],
@@ -94,9 +96,9 @@ export function factProblems(fact: Pick<NewsFact, 'text' | 'source'>, sources: r
 }
 
 /** The summary may draw on any of the sources. */
-export function summaryProblems(summary: BiDraft, sources: readonly NewsSource[]): TextProblems {
+export function summaryProblems(summary: BiDraft, sources: readonly NewsSource[], glossary: Glossary | null = null): TextProblems {
   const lists = sources.map((s) => untraced(both(summary), s));
-  const copied = copyOf(summary, sources);
+  const copied = copyOf(summary, sources, glossary);
   return {
     untraced: lists.length ? lists[0].filter((n) => lists.every((l) => l.includes(n))) : [],
     ...(copied ? { copied } : {}),
@@ -107,8 +109,8 @@ export function summaryProblems(summary: BiDraft, sources: readonly NewsSource[]
 export const hasProblem = (p: TextProblems): boolean => Boolean(p.noSource || p.untraced.length || p.copied || p.mismatch);
 
 /** The facts a DRQ may be built on: clear, with their origin, in our words. */
-export const usableFacts = (reading: Pick<NewsReading, 'facts'>, sources: readonly NewsSource[]): NewsFact[] =>
-  reading.facts.filter((f) => f.clear && !hasProblem(factProblems(f, sources)));
+export const usableFacts = (reading: Pick<NewsReading, 'facts'>, sources: readonly NewsSource[], glossary: Glossary | null = null): NewsFact[] =>
+  reading.facts.filter((f) => f.clear && !hasProblem(factProblems(f, sources, glossary)));
 
 /** A piece of a source's sentence; `hit` = the figure looked for. */
 export interface QuotePiece {

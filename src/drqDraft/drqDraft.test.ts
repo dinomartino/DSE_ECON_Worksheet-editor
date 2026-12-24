@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { presetFor, THINKING_ROOM } from '@/ai/providers';
 import { AiError } from '@/ai/types';
 import { essayDiscussLine, referencedSources, sourceLetter } from '@/model/drq';
@@ -9,6 +9,8 @@ import { migrate, serializeWorksheet } from '@/model/migrations';
 import { plain } from '@/model/text';
 import type { ContentBlock, SourceBlock, StructuredQuestion } from '@/model/types';
 import { buildCorpusIndex } from '@/questionStudio/nearCopy';
+import { loadGlossary } from '@/glossary/load';
+import type { Glossary } from '@/glossary/types';
 import { fakeGlossary } from '@/translate/fakeGlossary';
 import { scriptedClient } from '@/translate/testKit';
 import { answerProblems, askedCount } from './answers';
@@ -34,6 +36,12 @@ const preset = presetFor('gemini');
 const signal = () => new AbortController().signal;
 const B = (en: string, zh = ''): { en: string; zh: string } => ({ en, zh });
 const NONE = B('');
+
+/** The real EDB terms, for the copied-words check; loaded once, as its first load is slow on a busy machine. */
+let glossary: Glossary;
+beforeAll(async () => {
+  glossary = await loadGlossary({ choices: {}, related: {} });
+}, 60_000);
 
 /** An empty source of `kind`: every field present, as the schema makes the model write it. */
 const blankSource = (letter: string, kind: SourceDraft['kind']): SourceDraft => ({
@@ -335,6 +343,24 @@ describe('the draft: checked on the computer', () => {
     expect(copied.length).toBeGreaterThan(0);
     expect(copied[0].detail).toContain('the example MADEUP/P2/Q11');
     expect(codes(goodDraft(), { articles: [{ label: 'x', text: article }] })).toEqual([]);
+  });
+
+  it('a plain statistic of an article is not copying in a finished DRQ; the same words from an example DRQ still are (k-1038, u-7b8u)', () => {
+    const stat = 'The seasonally adjusted unemployment rate rose to 3.9% in the third quarter.';
+    const draft = goodDraft();
+    draft.sources[2].paragraphs = [B(stat, draft.sources[2].paragraphs[0].zh)];
+    const found = (more: Partial<DrqCheckContext>) => checkDrq(draft, ctx({ glossary, ...more })).notes.filter((n) => n.code === 'copied');
+    const article = { label: 'Maple Bay Daily', text: `${stat} Shops along the pier were busy.` };
+    expect(found({ articles: [article] })).toEqual([]);
+    expect(found({ news: true, articles: [], neverCopy: [article] })).toEqual([]);
+    const example = exampleDrq();
+    const said = { ...example, question: drqQuestion(draft, { answerSpace: false }) };
+    expect(found({ examples: [said] }).map((n) => n.where)).toContain('Source C');
+    // In both: the example's stricter rule holds.
+    expect(found({ articles: [article], examples: [said] }).find((n) => n.where === 'Source C')?.detail).toContain('the example MADEUP/P2/Q11');
+    // The article given again after a restart is judged the same way.
+    const before = checkDrq(draft, ctx({ glossary, news: true, articles: [{ ...article, text: stat, confirmed: true }] })).notes;
+    expect(comparedNotes(draft, before, [article], glossary).map((n) => n.code)).not.toContain('copied');
   });
 
   it('confirmed facts may be used as they stand; the articles behind them are compared while open, and that is said once they are gone', () => {

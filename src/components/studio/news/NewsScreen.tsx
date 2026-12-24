@@ -8,6 +8,8 @@ import { useMessages } from '@/i18n/language';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode } from '@/model/types';
 import { drqPlanJob } from '@/drqDraft';
+import type { Glossary } from '@/glossary/types';
+import { useGlossary } from '@/glossary/useGlossary';
 import { newsBrief, type NewsBrief } from '@/news/brief';
 import { factProblems, figureQuotes, hasProblem, summaryProblems, usableFacts, type TextProblems } from '@/news/check';
 import { newsReadJob } from '@/news/read';
@@ -46,6 +48,7 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
   const m = useMessages(NEWS_MESSAGES);
   const { sources, unsure, busy, problem, language, reading, stale, spent, error } = store();
   const state = store.getState();
+  const glossary = useGlossary();
   const file = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const full = sources.length >= MAX_SOURCES;
@@ -162,8 +165,8 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
             </p>
           ) : reading ? (
             <>
-              <Reading reading={reading} sources={sources} language={language} stale={stale} spent={spent} m={m} state={state} />
-              {onPlan && <PlanRow reading={reading} sources={sources} language={language} papers={papers} m={m} onPlan={onPlan} />}
+              <Reading reading={reading} sources={sources} glossary={glossary} language={language} stale={stale} spent={spent} m={m} state={state} />
+              {onPlan && <PlanRow reading={reading} sources={sources} glossary={glossary} language={language} papers={papers} m={m} onPlan={onPlan} />}
             </>
           ) : (
             <div className="py-10 text-center">
@@ -217,8 +220,8 @@ function SourceCard({ source, unsure, locked, m, state }: { source: NewsSource; 
   );
 }
 
-function Reading({ reading, sources, language, stale, spent, m, state }: { reading: NewsReading; sources: NewsSource[]; language: LanguageMode; stale: boolean; spent: number; m: M; state: NewsState }) {
-  const usable = usableFacts(reading, sources).length;
+function Reading({ reading, sources, glossary, language, stale, spent, m, state }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; stale: boolean; spent: number; m: M; state: NewsState }) {
+  const usable = usableFacts(reading, sources, glossary).length;
   const facts = [...reading.facts].sort((a, b) => Number(b.clear) - Number(a.clear));
   const articles = sources.filter((s) => s.kind !== 'table').length;
   const words = (t: BiDraft) => [t.en, t.zh].filter(Boolean).join(' ');
@@ -235,7 +238,7 @@ function Reading({ reading, sources, language, stale, spent, m, state }: { readi
       <section className={card} aria-label={m.summary} data-news-summary>
         <SectionTitle>{m.summary}</SectionTitle>
         <BiField value={reading.summary} language={language} label={m.summary} rows={2} onChange={(patch) => state.editSummary(patch)} />
-        <Problems problems={summaryProblems(reading.summary, sources)} m={m} />
+        <Problems problems={summaryProblems(reading.summary, sources, glossary)} m={m} />
       </section>
 
       <section className={card} aria-label={m.facts} data-news-facts={usable}>
@@ -243,7 +246,7 @@ function Reading({ reading, sources, language, stale, spent, m, state }: { readi
         {reading.facts.length === 0 && <p className="text-[12.5px] text-ink-muted">{m.noFacts}</p>}
         <ul className="flex flex-col divide-y divide-line">
           {facts.map((f) => (
-            <FactRow key={f.id} fact={f} sources={sources} language={language} m={m} state={state} />
+            <FactRow key={f.id} fact={f} sources={sources} glossary={glossary} language={language} m={m} state={state} />
           ))}
         </ul>
         {reading.missing.length > 0 && (
@@ -275,10 +278,10 @@ function Reading({ reading, sources, language, stale, spent, m, state }: { readi
 }
 
 /** On to the DRQ: which paper, what the plan costs, and why it can't start yet. */
-function PlanRow({ reading, sources, language, papers, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; language: LanguageMode; papers: readonly NewsPaper[]; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
+function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; papers: readonly NewsPaper[]; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
   const [paper, setPaper] = useState('');
   const sides = sidesFor(language);
-  const brief = newsBrief(reading, sources, sides);
+  const brief = newsBrief(reading, sources, sides, glossary);
   const chars = brief.news.reduce((n, f) => n + f.text.length, 0);
   const why = brief.news.length === 0 ? m.planNoFacts : brief.unnamed.length > 0 ? m.planUnnamed(brief.unnamed.join(', ')) : undefined;
   return (
@@ -387,8 +390,8 @@ function Problems({ problems, source, m }: { problems: TextProblems; source?: st
   );
 }
 
-function FactRow({ fact, sources, language, m, state }: { fact: NewsFact; sources: NewsSource[]; language: LanguageMode; m: M; state: NewsState }) {
-  const problems = factProblems(fact, sources);
+function FactRow({ fact, sources, glossary, language, m, state }: { fact: NewsFact; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; m: M; state: NewsState }) {
+  const problems = factProblems(fact, sources, glossary);
   const blocked = hasProblem(problems);
   const source = sources.find((s) => s.id === fact.source);
   const from = source ? [source.id, sourceLabel(source)].filter(Boolean).join(' · ') : fact.source;

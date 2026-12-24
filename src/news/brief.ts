@@ -1,3 +1,4 @@
+import type { Glossary } from '@/glossary/types';
 import type { Side } from '@/model/textSlots';
 import { usableFacts } from './check';
 import { sourceLabel, type NewsReading, type NewsSource } from './types';
@@ -15,8 +16,8 @@ export interface NewsBrief {
   unnamed: string[];
 }
 
-export function newsBrief(reading: Pick<NewsReading, 'facts' | 'concepts'>, sources: readonly NewsSource[], sides: readonly Side[]): NewsBrief {
-  const facts = usableFacts(reading, sources).flatMap((f) => {
+export function newsBrief(reading: Pick<NewsReading, 'facts' | 'concepts'>, sources: readonly NewsSource[], sides: readonly Side[], glossary: Glossary | null = null): NewsBrief {
+  const facts = usableFacts(reading, sources, glossary).flatMap((f) => {
     const source = sources.find((s) => s.id === f.source);
     const text = sides.map((side) => f.text[side].trim()).filter(Boolean).join(' / ');
     return source && text ? [{ text, source }] : [];
