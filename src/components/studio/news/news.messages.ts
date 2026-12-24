@@ -1,8 +1,8 @@
 import { defineMessages } from '@/i18n/catalogue';
 
-/** The Question studio's DRQ from news 時事 tab (k-1028). English and Hong Kong 繁體中文. */
+/** The Question studio's DRQ tab (k-1028). English and Hong Kong 繁體中文. */
 export const NEWS_MESSAGES = defineMessages({
-  tab: { en: 'DRQ from news', zh: '時事 DRQ' },
+  tab: { en: 'DRQ', zh: 'DRQ' },
   tabTitle: { en: 'See what a news event was, and which concepts it shows, before a data-response question is built on it', zh: '先弄清一宗時事的來龍去脈和相關概念，再據此擬資料回應題' },
 
   sources: { en: 'Sources', zh: '資料來源' },

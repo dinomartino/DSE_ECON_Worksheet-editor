@@ -11,7 +11,7 @@ import { usePaperChat } from '../panel/paperChat';
 import type { NewsPaper } from './NewsScreen';
 
 /** The name prints on the paper, so it follows the paper's language. */
-export const newsPaperName = (language: LanguageMode): string => (language === 'zh' ? '時事資料回應題' : language === 'en' ? 'DRQ from news' : 'DRQ from news 時事資料回應題');
+export const newsPaperName = (language: LanguageMode): string => (language === 'zh' ? '資料回應題' : language === 'en' ? 'DRQ' : 'DRQ 資料回應題');
 
 /** The papers a DRQ may go into, newest first: no bank, and no Paper 1. */
 export const newsPapers = (summaries: readonly WorksheetSummary[]): NewsPaper[] =>

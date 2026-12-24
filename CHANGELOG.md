@@ -16,10 +16,10 @@ a version heading is edited afterwards.
 
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
-  from news page. The reply says how many passages were used, and the credits shown include them. Notes guide the
+  page. The reply says how many passages were used, and the credits shown include them. Notes guide the
   questions, answers and marking scheme only: the AI is told never to take a Source, a figure or a view from them, and
   the card warns you if a Source is credited to notes. In preview builds only for now.
-  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；時事 DRQ 頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
+  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；「DRQ」分頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
 
 - **Change any part of an AI-written DRQ by typing, on the paper too, in preview.** The DRQ's card now says how, with
   examples from that DRQ: "Make (c) harder", "Give (b) 5 marks", "Turn Source B into a line chart". It works after you
@@ -28,7 +28,7 @@ a version heading is edited afterwards.
   stay, and one ⌘Z takes it out. If it would write over something you typed, the card says where first. When you change
   the figures of a DRQ from the news, the Source's printed credit says "(figures changed for this exercise)". When a
   part's marks change, its marking scheme is asked to match. In preview builds only for now.
-  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改時事 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
+  <!-- zh: **用文字修改 AI 擬寫的資料回應題任何部分，放入試卷後亦可（預覽）。** 題目卡現會說明做法，並按該題舉例：「把(c)改難一點」、「把(b)改為 5 分」、「把資料B改為折線圖」。接受題目後，以及重新開啟試卷後均可使用：在 ✦ 擬寫中提出，或在該題按「修改」。新版本會先留在題目卡上，按「放入第 n 題」後才放入，而且只放入改動的部分；你在其他地方的修改會保留，按一次 ⌘Z 即可取消。如會覆蓋你自行輸入的內容，題目卡會先指出位置。修改根據新聞擬寫的 DRQ 的數字後，該資料列印的來源會註明「（數字經改動）」。更改分題分數時，會同時要求評卷參考配合。暫時只限預覽版。 -->
 
 - **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
   LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
@@ -36,7 +36,7 @@ a version heading is edited afterwards.
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
 
-- **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
+- **DRQ, a preview.** In the Question studio, the DRQ tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
   second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
   each comes from and whether it is clear, and suggests one to three syllabus concepts. Beside each fact you see the
@@ -47,7 +47,7 @@ a version heading is edited afterwards.
   checked against them for copied sentences. A plain fact in standard wording ("the unemployment rate rose to 3.9%")
   is not taken for copying. Views the AI made up say "Views written for this exercise" and never name the news
   outlet, and credits print a plain name and date. In preview builds only for now.
-  <!-- zh: **時事 DRQ（預覽）。** 擬題工作室新增「時事 DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。AI 擬寫的意見會註明「意見為本練習而擬寫」，不會列出新聞機構；資料來源只印名稱及日期。暫時只在預覽版本提供。 -->
+  <!-- zh: **DRQ（預覽）。** 擬題工作室新增「DRQ」分頁，由真實事件開始：貼上報道連結（桌面版會在你的電腦上讀取該網頁）、貼上報道文字，或加入截圖；如有第二篇報道或數據表，也可加入。「整理事件」會以新的文字概述事件，列出各項事實、出處及是否清楚，並建議一至三個課程概念。每項事實旁會顯示數字在原文的句子，讓你容易發現數字正確但配錯事實的情況。全部內容都可由你更正；資料來源沒有的數字不可使用。然後按「計劃 DRQ」：新工作紙或你選擇的試卷會開啟，AI 對話中會有只根據可用事實而作的計劃。檢查後按「擬寫題目」，滿意便可接受。這一步不會傳送報道原文，亦不會儲存；程式開啟期間，完成的 DRQ 會與報道核對有否抄錄句子。以慣常寫法陳述的事實（「失業率上升至3.9%」）不當作抄錄。AI 擬寫的意見會註明「意見為本練習而擬寫」，不會列出新聞機構；資料來源只印名稱及日期。暫時只在預覽版本提供。 -->
 
 - **Twin set 變式題, a preview of new questions on the concepts of past-paper questions you went through in class.**
   In the Question studio, the Twin set tab lets you pick several MC questions from the Past paper bank or your own
