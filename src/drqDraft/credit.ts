@@ -11,6 +11,10 @@ export const isViews = (kind: DrqSourceKind): boolean => kind === 'views' || kin
 
 export const saysWritten = (credit: BiDraft): boolean => (['en', 'zh'] as const).every((side) => !credit[side].trim() || credit[side].startsWith(VIEWS_CREDIT[side]));
 
+/** Names the teacher's notes, which Mentor may send with a request (k-1077): never where a Source comes from. */
+const NOTES_NAMED = /\b(?:reference|teaching|teacher['’]s) notes\b|DSEcon Mentor|教學筆記|參考筆記|老師(?:的)?筆記/i;
+export const namesNotes = (...texts: string[]): boolean => texts.some((t) => NOTES_NAMED.test(t));
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function plainDates(text: string, side: keyof BiDraft): string {

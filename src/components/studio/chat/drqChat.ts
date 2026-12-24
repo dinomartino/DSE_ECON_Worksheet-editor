@@ -6,7 +6,7 @@ import { questionMarks } from '@/model/marks';
 import { sidesOf } from '@/questionStudio/session';
 import { changeSaid, planKeyPoints, setsMarks, planOfDraft, planTotal } from '../drq/drqEdit';
 import { drqShown, drqsOf, withDrqs, type AiTurn, type Chat, type DrqChatDraft, type DrqNewsFact, type DrqVersion, type LongRef, type Turn } from './chatTypes';
-import type { DrqEngine } from './drqEngine';
+import { tagsOf, type DrqEngine } from './drqEngine';
 import { nextDraftNo, type SentRefs, type WriterContext } from './longChat';
 
 /**
@@ -140,10 +140,17 @@ export function drqActions(ctx: WriterContext & { engine: DrqEngine; paper: DrqP
     if (signal.aborted) return stopped(chatId, turnId);
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'run', count: 1, long: true, drq: 'plan' });
     const { keyPoints } = d;
-    const out = await ctx.engine.plan({ text: asks(d.text), sides: d.sides, examples: all, ...(d.marks ? { marks: d.marks } : {}), ...given(d), ...(keyPoints?.length ? { keyPoints } : {}) }, deps, signal);
+    const { out, grounded } = await ctx.engine.plan(
+      { text: asks(d.text), sides: d.sides, examples: all, ...(d.marks ? { marks: d.marks } : {}), ...given(d), ...(keyPoints?.length ? { keyPoints } : {}) },
+      deps,
+      signal,
+      // "One more like Q12", no words: the notes are looked up by what Q12 tests.
+      { text: d.text, keyPoints: keyPoints?.length ? keyPoints : own.flatMap((e) => tagsOf(e.question)) },
+    );
     if (signal.aborted) return stopped(chatId, turnId);
     if (!out.ok) return failed(chatId, turnId, out, deps);
     ctx.setStep(chatId, turnId, { kind: 'write', state: 'done', count: 1, long: true, drq: 'plan' });
+    ctx.noteGrounded(chatId, turnId, grounded);
     ctx.settle(chatId, turnId);
     keep(out.plan);
   }

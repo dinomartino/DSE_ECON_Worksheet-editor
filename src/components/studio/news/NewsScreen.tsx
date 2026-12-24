@@ -3,6 +3,7 @@
 import { useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { CreditEstimate } from '@/components/ai/CreditEstimate';
+import { NotesToggle } from '@/components/ai/NotesToggle';
 import { SpentLine } from '@/components/ai/SpentLine';
 import { useMessages } from '@/i18n/language';
 import type { Side } from '@/model/textSlots';
@@ -17,6 +18,7 @@ import { MAX_CONCEPTS, MAX_SOURCES, SOURCE_CHARS, sourceLabel, type BiDraft, typ
 import { openExternal } from '@/platform';
 import { canReadLinks } from '@/platform/newsLink';
 import { sidesFor } from '@/generate/recipe';
+import { useNotesOn } from '@/settings/grounding';
 import { SYLLABUS } from '@/syllabus';
 import { Chip } from '../parts';
 import { RunErrorNotice } from '../StudioError';
@@ -280,6 +282,7 @@ function Reading({ reading, sources, glossary, language, stale, spent, m, state 
 /** On to the DRQ: which paper, what the plan costs, and why it can't start yet. */
 function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; papers: readonly NewsPaper[]; m: M; onPlan: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
   const [paper, setPaper] = useState('');
+  const notes = useNotesOn();
   const sides = sidesFor(language);
   const brief = newsBrief(reading, sources, sides, glossary);
   const chars = brief.news.reduce((n, f) => n + f.text.length, 0);
@@ -305,6 +308,7 @@ function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { 
           </select>
         </label>
         <span className="flex-1" />
+        <NotesToggle />
         <button type="button" className={cta} disabled={why !== undefined} onClick={() => onPlan(brief, language, paper)} data-news-go>
           {m.planGo}
         </button>
@@ -314,7 +318,7 @@ function PlanRow({ reading, sources, glossary, language, papers, m, onPlan }: { 
           {why}
         </p>
       ) : (
-        <CreditEstimate job={drqPlanJob(sides.length, 2, chars)} className="mt-1.5 text-[12px]" />
+        <CreditEstimate job={drqPlanJob(sides.length, 2, chars, notes)} className="mt-1.5 text-[12px]" />
       )}
     </section>
   );

@@ -8,7 +8,9 @@ import { UiLanguageOverride } from '@/i18n/language';
 import { createWorksheetFrom, type DocumentType } from '@/model/newWorksheet';
 import type { StructuredQuestion } from '@/model/types';
 import { parseManifest, parseTopic, type Manifest } from '@/pastpapers/pack';
+import { NOTES_SETTINGS } from '@/settings/grounding';
 import type { UiLanguage } from '@/settings/language';
+import { appSettings } from '@/settings/store';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import { buildLqPack } from '@/test/pastpaperLqFixture';
@@ -435,6 +437,93 @@ describe('changed after Accept (k-1058)', () => {
     }
     acceptDrafts([drq().id]);
     expect(card()).toContain('data-drq-change-help');
+  });
+});
+
+describe('"Use my notes" (k-1077)', () => {
+  const RULE = 'The notes are never evidence';
+  type Status = 'used' | 'unavailable';
+  /** Mentor's reply: what the notes did, as counts. */
+  const said = (body: string, status: Status = 'used') => () => ({ text: body, finish: 'stop' as const, dialect: 'openai-jsonSchema' as const, model: 'fake', ms: 1, grounding: { status, passages: status === 'used' ? 3 : 0 } });
+  /** An account Mentor offers its notes to: the client has `ground`. */
+  const offered = (replies: Parameters<typeof scriptedClient>[0]) => {
+    const made = setup(replies as never);
+    Object.assign(made.client, { ground: async () => null });
+    return made;
+  };
+  const NEWS: DrqStart = { text: 'Write a DRQ from the news (Harbour Daily).', news: [{ text: 'The adult fare is now $25, up from $20.', outlet: 'Harbour Daily', date: '2024-05-01' }], articles: [], keyPoints: ['C.ped'] };
+  const switchTo = (useMyNotes: boolean) => appSettings.write(NOTES_SETTINGS, { useMyNotes });
+
+  it('the plan, the write and a change each go with them, told what they are for; each reply says so', async () => {
+    const { client } = offered([said(PLAN()), said(DRAFT()), said(edit({ parts: [plainer()] }))]);
+    await store().planDrq({ text: ASK });
+    expect(lastAi().grounded).toBe(3);
+    await store().writeDrq(drq().id);
+    expect(lastAi().grounded).toBe(3);
+    await store().changeDrq(drq().id, 'Make (c) plainer');
+    expect(lastAi().grounded).toBe(3);
+    expect(client.requests).toHaveLength(3);
+    for (const r of client.requests) expect(r.system).toContain(RULE);
+    expect(client.requests.map((r) => r.grounding?.query.split('\n')[0])).toEqual([ASK, ASK, 'Make (c) plainer']);
+    expect(turns()).toContain('Grounded in your notes (3)');
+    expect(turns('zh-HK')).toContain('已參考你的筆記（3）');
+  });
+
+  it('news: the notes are looked up by the confirmed facts, which are still all the article there is', async () => {
+    const { client } = offered([said(PLAN())]);
+    await store().planDrq(NEWS);
+    expect(client.requests[0].grounding).toEqual({ query: expect.stringContaining('The adult fare is now $25'), keyPoints: ['C.ped'] });
+    expect(JSON.parse(client.requests[0].turns[0].content).articles).toEqual([{ from: 'Harbour Daily, 2024-05-01', text: NEWS.news![0].text }]);
+  });
+
+  it('switched off, or not offered: every request is the one it always was', async () => {
+    const replies = [PLAN(), DRAFT(), edit({ parts: [plainer()] })];
+    const go = async (client: ReturnType<typeof setup>['client']) => {
+      await store().planDrq({ text: ASK });
+      await store().writeDrq(drq().id);
+      await store().changeDrq(drq().id, 'Make (c) plainer');
+      return client.requests.map((r) => ({ sent: JSON.stringify({ ...r, signal: undefined, grounding: undefined }), grounding: r.grounding }));
+    };
+    try {
+      switchTo(false);
+      const off = await go(offered(replies).client);
+      expect(off.every((r) => r.grounding === undefined && !r.sent.includes(RULE))).toBe(true);
+      expect(turns()).not.toContain('data-grounded');
+      // Not offered (own key, signed out): the client drops `grounding`; nothing else may differ.
+      switchTo(true);
+      const own = await go(setup(replies).client);
+      expect(own.map((r) => r.sent)).toEqual(off.map((r) => r.sent));
+    } finally {
+      switchTo(true);
+    }
+  });
+
+  it('the switch moved while a call runs: that call keeps its own, asked again or not; the next follows it', async () => {
+    try {
+      const { client } = offered([
+        () => {
+          switchTo(false);
+          return 'not JSON';
+        },
+        said(PLAN()),
+        DRAFT(),
+      ]);
+      await store().planDrq({ text: ASK });
+      await store().writeDrq(drq().id);
+      expect(client.requests.map((r) => [r.grounding !== undefined, r.system.includes(RULE)])).toEqual([[true, true], [true, true], [false, false]]);
+      expect(drq().versions).toHaveLength(1);
+    } finally {
+      switchTo(true);
+    }
+  });
+
+  it('notes that can’t be had: the DRQ is written all the same, and nothing says they were used', async () => {
+    offered([said(PLAN(), 'unavailable'), said(DRAFT(), 'unavailable')]);
+    await store().planDrq({ text: ASK });
+    await store().writeDrq(drq().id);
+    expect(drq().versions).toHaveLength(1);
+    expect(lastAi().error).toBeUndefined();
+    expect(turns()).not.toContain('data-grounded');
   });
 });
 

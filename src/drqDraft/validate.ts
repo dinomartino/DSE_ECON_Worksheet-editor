@@ -9,7 +9,7 @@ import { checkNearCopy, type CorpusIndex } from '@/questionStudio/nearCopy';
 import { lookupCode } from '@/syllabus';
 import { answerProblems, namesOnly, printsWords, takesUp } from './answers';
 import { drqQuestion, essayGroups, hasWords, LETTERS } from './build';
-import { isViews, saysWritten, tidyCredit, VIEWS_CREDIT } from './credit';
+import { isViews, namesNotes, saysWritten, tidyCredit, VIEWS_CREDIT } from './credit';
 import { copiedRuns, copyIndex, type CopyTarget } from './copy';
 import { dataFigures, repeats, saysNetExports, statesImports, sourceProblems, wordProblems } from './data';
 import { drqText } from './exampleText';
@@ -624,10 +624,15 @@ function factNotes(draft: DrqDraft, ctx: DrqCheckContext): DrqNote[] {
  * where they come from, and made-up figures are never put in anyone's mouth. The views of a news
  * DRQ are the writer's, so an outlet's name under them is to be looked at (k-1038).
  */
-function creditNotes(draft: DrqDraft, sides: readonly Side[], news: boolean): DrqNote[] {
+function creditNotes(draft: DrqDraft, sides: readonly Side[], news: boolean, articles: readonly DrqArticle[] = []): DrqNote[] {
+  // An article the teacher gave may be called that.
+  const given = namesNotes(...articles.map((a) => a.label));
   const facts = new Map(draft.facts.map((f) => [f.id, f]));
   return draft.sources.flatMap((s): DrqNote[] => {
     const where = `Source ${s.letter}`;
+    if (!given && namesNotes(s.credit.en, s.credit.zh, s.caption.en, s.caption.zh, ...s.facts.map((id) => facts.get(id)?.from ?? ''))) {
+      return [note('credit', say(M.creditNotes, placeWords(where)), where)];
+    }
     if (news && isViews(s.kind)) return saysWritten(s.credit) ? [] : [note('credit', say(M.creditViews, placeWords(where)), where, 'check')];
     const used = s.facts.flatMap((id) => facts.get(id) ?? []);
     const from = used.find((f) => f.origin === 'official' || f.origin === 'article');
@@ -887,7 +892,7 @@ export function checkDrq(raw: DrqDraft, ctx: DrqCheckContext): CheckedDrq {
 
   notes.push(...essayNotes(draft, sides, labels.essay), ...evidenceNotes(draft), ...answerNotes(draft, sides));
 
-  notes.push(...factNotes(draft, ctx), ...creditNotes(draft, sides, ctx.news));
+  notes.push(...factNotes(draft, ctx), ...creditNotes(draft, sides, ctx.news, ctx.articles));
   const texts = placedTexts(draft);
   notes.push(...numberNotes(texts, sides), ...sourceUseNotes(draft, texts));
   for (const p of [...sourceProblems(draft.sources), ...wordProblems(texts)]) notes.push(note(p.code, { en: p.detail, zh: p.zh }, p.where));

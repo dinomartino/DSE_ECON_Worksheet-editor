@@ -12,6 +12,7 @@ import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Side } from '@/model/textSlots';
 import type { LanguageMode, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
+import { useNotesOn } from '@/settings/grounding';
 import { notify } from '@/store/notices';
 import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
@@ -56,8 +57,9 @@ function DrqPlanCard({ drq, language, busy }: DrqCardProps) {
   const m = useMessages(DRQ_CHAT_MESSAGES);
   const store = usePaperChat.getState();
   const chars = newsChars(drq);
-  const writeCost = useCost(drqWriteJob(drq.sides.length, 2, chars));
-  const again = useCost(drqPlanJob(drq.sides.length, 2, chars));
+  const notes = useNotesOn();
+  const writeCost = useCost(drqWriteJob(drq.sides.length, 2, chars, notes));
+  const again = useCost(drqPlanJob(drq.sides.length, 2, chars, notes));
   const gone = drq.state === 'rejected';
   const side = useReadingSide(drq.sides);
   return (
@@ -128,13 +130,14 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
   const [planOpen, setPlanOpen] = useState(false);
   const store = usePaperChat.getState();
   const chars = newsChars(drq);
-  const cost = useCost(drqWriteJob(drq.sides.length, 2, chars));
+  const notes = useNotesOn();
+  const cost = useCost(drqWriteJob(drq.sides.length, 2, chars, notes));
   const item = useMemo((): PastPaperItem => {
     const question = drqQuestion(shown.draft, { answerSpace: false, contentWidthTwips: contentWidth(pageSetupOf(worksheet)) });
     return { topicId: '', docId: worksheet.id, question, source: { exam: 'other', tag: '' }, provenance: { en: '', zh: '' }, excerpt: { en: '', zh: '' }, searchText: '', marks: questionMarks(question) };
   }, [shown.draft, worksheet]);
   const live = drqAcceptable(drq);
-  const changeCost = useCost(drqEditJob(drq.sides.length, chars));
+  const changeCost = useCost(drqEditJob(drq.sides.length, chars, notes));
   // On the paper (k-1058): its question, and whether the version shown is the one in it.
   const place = useMemo(() => drqPlace(drq, worksheet), [drq, worksheet]);
   const onPaper = place && changeable(drq, place);

@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
+  whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
+  from news page. The reply says how many passages were used, and the credits shown include them. Notes guide the
+  questions, answers and marking scheme only: the AI is told never to take a Source, a figure or a view from them, and
+  the card warns you if a Source is credited to notes. In preview builds only for now.
+  <!-- zh: **擬寫資料回應題亦可參考你的筆記（預覽）。** 如你的 DSEcon Mentor 帳戶提供「使用我的筆記」，這個開關現適用於整條資料回應題：題目大綱、撰寫，以及你要求的每次修改；時事 DRQ 頁的「計劃 DRQ」按鈕旁亦有同一開關。回覆會註明參考了多少段筆記，顯示的點數亦已計算在內。筆記只用於題目、答案及評卷參考：AI 已獲指示不得從筆記取用資料、數字或意見；如有資料把筆記列為出處，題目卡會提醒你。暫時只限預覽版。 -->
+
 - **Change any part of an AI-written DRQ by typing, on the paper too, in preview.** The DRQ's card now says how, with
   examples from that DRQ: "Make (c) harder", "Give (b) 5 marks", "Turn Source B into a line chart". It works after you
   accept the DRQ and after you open the paper again: ask in ✦ Write, or press Modify on the question. The new version
