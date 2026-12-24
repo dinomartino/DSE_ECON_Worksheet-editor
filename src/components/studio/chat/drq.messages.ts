@@ -210,6 +210,7 @@ export const DRQ_CHAT_MESSAGES = defineMessages({
   note_percent: { en: 'Percentages', zh: '百分率' },
   note_units: { en: 'Units', zh: '單位' },
   note_clash: { en: 'Figures that disagree', zh: '數字互相矛盾' },
+  note_repeat: { en: 'Repeats another Source', zh: '與另一項資料重複' },
   note_figure: { en: 'Figure with no fact', zh: '數字沒有根據' },
   note_illustrative: { en: 'Made-up figures', zh: '虛構數字' },
   note_changed: { en: 'Changed news figures', zh: '經改動的新聞數字' },

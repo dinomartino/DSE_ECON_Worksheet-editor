@@ -3,7 +3,7 @@ import type { AiErrorInfo, CompletionRequest } from '@/ai/types';
 import { editedDrq, parseDrqEdit, type DrqCame } from './edit';
 import { buildEditRequest, buildPlanRequest, buildWriteRequest } from './prompt';
 import type { DrqDeps, DrqDraft, DrqDraftOutcome, DrqEditOutcome, DrqEditRequest, DrqPlanOutcome, DrqRequest, DrqWriteRequest, Usage } from './types';
-import { checkDrq, checkPlan, markChangedFigures, parseDrqReply, parsePlanReply, schemesOff, type DrqCheckContext } from './validate';
+import { checkDrq, checkPlan, markChangedFigures, parseDrqReply, parsePlanReply, schemesOff, settleCredits, type DrqCheckContext } from './validate';
 
 /**
  * The DRQ writer's two calls (k-0855), and a change to what it wrote (k-1037). Pure over injected deps; never rejects; honours the
@@ -62,7 +62,7 @@ export async function planDrq(request: DrqRequest, deps: DrqDeps, signal: AbortS
 export async function writeDrq(request: DrqWriteRequest, deps: DrqDeps, checks: Pick<DrqCheckContext, 'corpus'>, signal: AbortSignal): Promise<DrqDraftOutcome> {
   const asked = await ask((s) => buildWriteRequest(request, deps.glossary, deps.preset, s), parseDrqReply, deps, signal);
   if (!asked.ok) return asked;
-  const checked = checkDrq(asked.value, {
+  const checked = checkDrq(settleCredits(asked.value, hasNews(request)), {
     sides: request.sides,
     marks: request.marks,
     glossary: deps.glossary,
@@ -118,7 +118,8 @@ export async function editDrq(request: DrqEditRequest, deps: DrqDeps, checks: Pi
   if (!made) return asked as Extract<DrqEditOutcome, { ok: false }>;
   const news = hasNews(request);
   const old = new Map(request.draft.sources.map((s) => [s.letter, s]));
-  const draft = news ? markChangedFigures(made.draft, (i) => old.get(made.came.sources[i])) : made.draft;
+  const before = (i: number) => old.get(made.came.sources[i]);
+  const draft = settleCredits(news ? markChangedFigures(made.draft, before) : made.draft, news, before);
   const checked = checkDrq(draft, {
     sides: request.sides,
     marks: request.marks,

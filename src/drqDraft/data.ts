@@ -225,3 +225,40 @@ export function wordProblems(texts: ReadonlyArray<{ where: string; text: BiDraft
 
 /** Figures that are data (years aside), as `figuresIn` reads them. */
 export const dataFigures = (text: BiDraft) => figuresIn(`${text.en} ${text.zh}`).filter((f) => !isYear(f));
+
+// ---- what the Sources carry between them (k-1038) ----
+
+/** Figures too few to tell a repeat from a coincidence. */
+const REPEAT_FIGURES = 3;
+
+/** Each table or chart whose every figure stands in another one too: [its letter, the other's]. Of two alike, the later. */
+export function repeats(sources: readonly SourceDraft[]): Array<[string, string]> {
+  const figures = sources.map((s) => {
+    const texts = s.kind === 'table' ? s.table.slice(1).flatMap((r) => r.slice(1).map(side)) : s.kind === 'barChart' || s.kind === 'lineChart' ? s.chart.series.flatMap((x) => x.values.map(String)) : [];
+    return new Set(texts.flatMap((t) => figuresIn(t).filter((f) => !isYear(f)).map((f) => f.raw)));
+  });
+  return sources.flatMap((s, i): Array<[string, string]> => {
+    if (figures[i].size < REPEAT_FIGURES) return [];
+    const other = sources.findIndex((_, j) => j !== i && [...figures[i]].every((n) => figures[j].has(n)) && (figures[j].size > figures[i].size || j < i));
+    return other < 0 ? [] : [[s.letter, sources[other].letter]];
+  });
+}
+
+const NET_EXPORTS = { en: /\bnet exports?\b|\bbalance of trade\b|\btrade (?:balance|surplus|deficit)\b/i, zh: /淨出口|出口淨值|貿易(?:差額|順差|逆差|盈餘|赤字)/ };
+const CHANGED = { en: /\b(?:ris|rose|increas|fell|fall|decreas|higher|lower|improv|worsen|grew|grow|widen|narrow)/i, zh: /上升|增加|擴大|改善|下跌|下降|減少|收窄|惡化/ };
+const IMPORTS = /\bimports?\b|\bnet exports?\b|\btrade (?:balance|surplus|deficit)\b|進口|入口|輸入|淨出口|貿易(?:差額|順差|逆差|盈餘|赤字)/i;
+
+/** Says that net exports or the trade balance changed, of the data itself: it quotes a figure. "A depreciation raises net exports" is theory and needs none. */
+export const saysNetExports = (text: BiDraft): boolean =>
+  (['en', 'zh'] as const).some((s) => NET_EXPORTS[s].test(text[s]) && CHANGED[s].test(text[s]) && dataFigures({ en: '', zh: '', [s]: text[s] }).length > 0);
+
+/** Whether a Source gives a figure for imports, or for the balance itself: a row, a column or a series of them, or a sentence with both. */
+export function statesImports(sources: readonly SourceDraft[]): boolean {
+  const named = (t: BiDraft) => IMPORTS.test(`${t.en} ${t.zh}`);
+  const said = (t: BiDraft) => `${t.en}\n${t.zh}`.split(/[\n。；;]|(?<=\D)\.(?=\s|$)/).some((x) => IMPORTS.test(x) && dataFigures({ en: x, zh: '' }).length > 0);
+  return sources.some((s) => {
+    if (s.kind === 'table') return named(s.caption) || (s.table[0] ?? []).some(named) || s.table.some((r) => r[0] && named(r[0]));
+    if (s.kind === 'barChart' || s.kind === 'lineChart') return [s.caption, s.chart.yTitle, ...s.chart.categories, ...s.chart.series.map((x) => x.label)].some(named);
+    return s.kind === 'text' ? s.paragraphs.some(said) : s.views.some((v) => said(v.says));
+  });
+}

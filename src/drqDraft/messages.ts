@@ -60,6 +60,8 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
     zh: (w: string, asked: number, points: number) => `${w}要求 ${asked} 項；評卷參考只有 ${points} 點`,
   },
 
+  namesOnly: { en: (w: string, n: number, words: string) => `${w} gives ${n} marks for only naming "${words}": naming usually earns 1`, zh: (w: string, n: number, words: string) => `${w}只須寫出「${words}」便得 ${n} 分：寫出名稱一般只得 1 分` },
+
   // Where figures come from.
   briefLacks: { en: (w: string, figures: string) => `${w} says it is from your brief, which does not state ${figures}`, zh: (w: string, figures: string) => `${w}聲稱來自你提供的資料，但當中沒有 ${figures}` },
   articleLacks: { en: (w: string, figures: string) => `${w} says it is from the article, which does not state ${figures}`, zh: (w: string, figures: string) => `${w}聲稱來自文章，但文章沒有 ${figures}` },
@@ -77,7 +79,12 @@ export const DRQ_NOTE_MESSAGES = defineMessages({
   },
   noCreditOfficial: { en: (w: string, from: string) => `${w} prints no credit for its official figures${from}`, zh: (w: string, from: string) => `${w}沒有印出官方數據的來源${from}` },
   noCreditArticle: { en: (w: string, from: string) => `${w} prints no credit for its article${from}`, zh: (w: string, from: string) => `${w}沒有印出文章的來源${from}` },
+  creditViews: { en: (w: string) => `${w} credits its views to someone: check that they really said this, or say the views were written for this exercise`, zh: (w: string) => `${w}的意見列出了某機構或人士為來源：請核實對方確曾這樣說，或註明意見為本練習而擬寫` },
   creditMadeUp: { en: (w: string) => `${w}'s figures are made up, but its credit names someone`, zh: (w: string) => `${w}的數字屬虛構，但其來源列出了某機構或人士` },
+
+  // Whether the Sources carry what is said, and each adds something.
+  repeats: { en: (l: string, other: string) => `Every figure in Source ${l} is already in Source ${other}: it adds nothing new`, zh: (l: string, other: string) => `資料${l}的所有數字在資料${other}已有：沒有提供新的內容` },
+  netExports: { en: (w: string) => `${w} says how net exports or the trade balance changed, but no Source gives a figure for imports`, zh: (w: string) => `${w}談及淨出口或貿易差額的變動，但沒有任何資料提供進口的數字` },
 
   // Whether the data adds up.
   sum: { en: (w: string, at: string, total: string, added: string) => `${w}: the total ${at} is ${total}, but the figures add up to ${added}`, zh: (w: string, at: string, total: string, added: string) => `${w}：${at}的總數是 ${total}，但各數相加得 ${added}` },

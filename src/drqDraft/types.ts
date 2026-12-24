@@ -304,6 +304,8 @@ export type DrqNoteCode =
   | 'percent'
   | 'units'
   | 'clash'
+  /** A table or chart whose every figure another Source prints too. */
+  | 'repeat'
   | 'figure'
   | 'illustrative'
   /** A news Source whose figures the teacher had changed: its credit says so (k-1058). */
