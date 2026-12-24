@@ -1,3 +1,4 @@
+import { blocksExcerpt } from './excerpt';
 import { createDiagramBlock, createParagraphBlock, createSourceBlock, newId, nextSourceLetter } from './factories';
 import { PART_TEXT_INDENT } from './numbering';
 import { contentWidth, DEFAULT_PAGE_SETUP } from './page';
@@ -6,7 +7,9 @@ import { bi, emptyBiText, plain } from './text';
 import type {
   BiText,
   ContentBlock,
+  LanguageMode,
   ParagraphBlock,
+  Question,
   QuestionPart,
   QuestionSubPart,
   RichText,
@@ -307,4 +310,16 @@ export function isBlankStructured(question: StructuredQuestion): boolean {
         (!part.answer || (plain(part.answer.en) === '' && plain(part.answer.zh) === '')),
     )
   );
+}
+
+/** How many parts a data-response question has: a structured one with a Source in its stem. Undefined for any other. */
+export function drqPartCount(question: Question): number | undefined {
+  return question.type === 'structured' && question.blocks.some((block) => block.kind === 'source') ? question.parts.length : undefined;
+}
+
+/** The words of a one-part DRQ's part, else of its first sub-part with any; '' for any other question. */
+export function onlyDrqPartText(question: Question, lang: LanguageMode): string {
+  if (question.type !== 'structured' || drqPartCount(question) !== 1) return '';
+  const [part] = question.parts;
+  return [part, ...(part.subParts ?? [])].map((p) => blocksExcerpt(p.blocks, lang)).find((words) => words.trim()) ?? '';
 }

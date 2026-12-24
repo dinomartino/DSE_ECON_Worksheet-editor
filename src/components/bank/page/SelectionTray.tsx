@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button } from '@/components/ui';
 import { useNoticeInset } from '@/components/ui/NoticeLayer';
-import { marksLabel, sourceLabel, typeLabel } from '@/components/bank/BankRow';
+import { marksLabel, rowKindLabel, sourceLabel } from '@/components/bank/BankRow';
 import { rowExcerpt } from '@/components/bank/bankText';
 import type { BankRow } from '@/library/types';
 import { useMessages, useUiLanguage } from '@/i18n/language';
@@ -221,7 +221,7 @@ export function SelectionTray({
               const key = keys[index];
               const excerpt = rowExcerpt(row, view) || m.untitled;
               const topic = cartTopicLabel(row.tags, view, schemeFor(row.typeId));
-              const meta = [topic ?? w.noTopic, typeLabel(row.typeId), marksLabel(row.marks), sourceLabel(row)].join(' · ');
+              const meta = [topic ?? w.noTopic, rowKindLabel(row), marksLabel(row.marks), sourceLabel(row)].join(' · ');
               const dragging = drag?.moving && drag.key === key;
               return (
                 <li

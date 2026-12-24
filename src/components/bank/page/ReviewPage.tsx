@@ -4,7 +4,7 @@ import { viewTagList } from '@/model/mcqView';
 import { schemeFor } from '@/model/topicSchemes';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button, Segmented } from '@/components/ui';
-import { marksLabel, SourceText, sourceLabel, tagTitle, typeLabel, sittingLabel, usedLabel } from '@/components/bank/BankRow';
+import { marksLabel, rowKindLabel, SourceText, sourceLabel, tagTitle, sittingLabel, usedLabel } from '@/components/bank/BankRow';
 import { rowExcerpt, versionDiff } from '@/components/bank/bankText';
 import { refsOf, usedWith as usedWithTargets } from '@/library/history';
 import { anySameStudents } from '@/library/cohort';
@@ -348,8 +348,9 @@ function RailItem({
         {/* Look-alikes (a copy, a retyped question) read apart by where they live. */}
         <p className="flex min-w-0 text-[11px] tabular-nums text-ink-subtle">
           <span className="shrink-0 whitespace-pre">
-            {typeLabel(lead.typeId)} · {marksLabel(lead.marks)}
-            {lead.hasDiagram && m.diagram}
+            {rowKindLabel(lead)} · {marksLabel(lead.marks)}
+            {/* A DRQ always has Sources to look at: the room goes to where it lives. */}
+            {lead.hasDiagram && lead.drqParts === undefined && m.diagram}
             {group.versions > 1 && m.versions(group.versions)}
             {' · '}
           </span>

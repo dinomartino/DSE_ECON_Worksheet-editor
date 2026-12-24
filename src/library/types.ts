@@ -44,7 +44,12 @@ export interface BankRow {
   slots?: BankSlot[];
   /** With `slots`: the question's own list (free tags, and older whole-question topics). */
   ownTags?: string[];
-  /** The stem's first paragraph per language, each falling back to the other; clipped. */
+  /** A data-response question (Sources in its stem): how many parts it has. Absent on any other question. */
+  drqParts?: number;
+  /**
+   * The stem's first paragraph per language, each falling back to the other; clipped. A DRQ
+   * with one part shows that part's words: its stem opens like the whole DRQ's (k-1078).
+   */
   excerpt: { en: string; zh: string };
   /** Lower-cased printed text (both languages) plus topic names; what `searchRows` matches. */
   searchText: string;

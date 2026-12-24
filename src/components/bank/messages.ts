@@ -130,6 +130,7 @@ export const BANK_ROW_MESSAGES = defineMessages({
   untitled: { en: 'Untitled question', zh: '未命名題目' },
   dragOnto: { en: 'Drag onto the page', zh: '拖到頁面上' },
   diagram: { en: '◩ diagram', zh: '◩ 圖表' },
+  drq: { en: (n: number) => `DRQ · ${n} ${n === 1 ? 'part' : 'parts'}`, zh: (n: number) => `資料回應題 · ${n} 個分題` },
   inPaper: { en: 'In this paper', zh: '已在此工作紙' },
   pattern: { en: '題型', zh: '題型' },
   patternFilter: {
