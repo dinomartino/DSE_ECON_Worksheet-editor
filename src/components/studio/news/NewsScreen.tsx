@@ -12,7 +12,7 @@ import { drqPlanJob } from '@/drqDraft';
 import type { Glossary } from '@/glossary/types';
 import { useGlossary } from '@/glossary/useGlossary';
 import { newsBrief, type NewsBrief } from '@/news/brief';
-import { factProblems, figureQuotes, hasProblem, summaryProblems, usableFacts, type TextProblems } from '@/news/check';
+import { factProblems, figureQuotes, hasProblem, isTextless, summaryProblems, usableFacts, type TextProblems } from '@/news/check';
 import { newsReadJob } from '@/news/read';
 import { MAX_CONCEPTS, MAX_SOURCES, SOURCE_CHARS, sourceLabel, type BiDraft, type NewsConcept, type NewsFact, type NewsReading, type NewsSource, type NewsSourceKind } from '@/news/types';
 import { openExternal } from '@/platform';
@@ -48,13 +48,16 @@ export interface NewsPaper {
  */
 export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; papers?: readonly NewsPaper[]; onPlan?: (brief: NewsBrief, language: LanguageMode, paper: string) => void }) {
   const m = useMessages(NEWS_MESSAGES);
-  const { sources, unsure, busy, problem, language, reading, stale, spent, error } = store();
+  const { sources, unsure, busy, problem, language, reading, stale, spent, error, topicId, saveProblem, copied } = store();
   const state = store.getState();
   const glossary = useGlossary();
   const file = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const full = sources.length >= MAX_SOURCES;
+  const textless = sources.filter(isTextless).map((s) => s.id);
   const links = canReadLinks();
+  // A reopened source can take its text back when no other fits.
+  const noLink = !links || (full && textless.length === 0);
   const filled = sources.filter((s) => s.text.trim());
   const job = newsReadJob(filled, sidesFor(language).length);
 
@@ -86,8 +89,8 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
               {m.link}
             </label>
             <div className="mt-1 flex gap-2">
-              <input id="news-link" type="text" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={m.linkPlaceholder} disabled={!links || full} className={`${field} min-w-0 disabled:opacity-50`} data-news-link />
-              <button type="submit" className={`${button} shrink-0`} disabled={!links || full || busy !== undefined || !url.trim()} data-news-read-link>
+              <input id="news-link" type="text" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={m.linkPlaceholder} disabled={noLink} className={`${field} min-w-0 disabled:opacity-50`} data-news-link />
+              <button type="submit" className={`${button} shrink-0`} disabled={noLink || busy !== undefined || !url.trim()} data-news-read-link>
                 {m.readLink}
               </button>
             </div>
@@ -145,18 +148,24 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
               </button>
             ) : (
               <>
-                {sources.length > 0 && (
+                {sources.length > 0 && (!topicId || saveProblem !== undefined) && (
                   <button type="button" className={button} onClick={() => state.clear()} data-news-clear>
                     {m.clear}
                   </button>
                 )}
-                <button type="button" className={cta} title={reading ? m.readAgainTitle : undefined} disabled={filled.length === 0} onClick={() => void state.read()} data-news-read>
+                <button type="button" className={cta} title={reading ? m.readAgainTitle : undefined} disabled={filled.length === 0 || textless.length > 0} onClick={() => void state.read()} data-news-read>
                   {reading ? m.readAgain : m.read}
                 </button>
               </>
             )}
           </div>
-          <CreditEstimate job={job} className="text-[12px]" />
+          {reading && textless.length > 0 ? (
+            <p className="text-[12px] leading-snug text-ink-muted" data-news-needs-text>
+              {m.readNeedsText(textless.join(', '))}
+            </p>
+          ) : (
+            <CreditEstimate job={job} className="text-[12px]" />
+          )}
         </footer>
       </aside>
       <main className="scroll-slim min-h-0 min-w-0 flex-1 overflow-y-auto bg-desk px-6 py-5">
@@ -167,7 +176,7 @@ export function NewsScreen({ store, papers = [], onPlan }: { store: NewsStore; p
             </p>
           ) : reading ? (
             <>
-              <Reading reading={reading} sources={sources} glossary={glossary} language={language} stale={stale} spent={spent} m={m} state={state} />
+              <Reading reading={reading} sources={sources} glossary={glossary} language={language} stale={stale} spent={spent} copied={topicId ? copied : 0} m={m} state={state} />
               {onPlan && <PlanRow reading={reading} sources={sources} glossary={glossary} language={language} papers={papers} m={m} onPlan={onPlan} />}
             </>
           ) : (
@@ -195,6 +204,9 @@ const KIND = { link: 'kindLink', text: 'kindText', screenshot: 'kindScreenshot',
 function SourceCard({ source, unsure, locked, m, state }: { source: NewsSource; unsure: boolean; locked: boolean; m: M; state: NewsState }) {
   const { id, kind } = source;
   const table = kind === 'table';
+  // Its text was never saved: the box comes back when the teacher asks for it.
+  const [adding, setAdding] = useState(false);
+  const textless = isTextless(source) && !adding;
   return (
     <article className="rounded-xl border border-line bg-surface px-3 py-2.5" data-news-source={id} data-kind={kind}>
       <header className="mb-1.5 flex items-center gap-2">
@@ -215,14 +227,23 @@ function SourceCard({ source, unsure, locked, m, state }: { source: NewsSource; 
         <input type="text" value={source.outlet} disabled={locked} placeholder={table ? m.tableFrom : m.outlet} aria-label={`${id}: ${table ? m.tableFrom : m.outlet}`} onChange={(e) => state.editSource(id, { outlet: e.target.value })} className={`${field} min-w-0`} data-news-outlet />
         <input type="date" value={source.date} disabled={locked} aria-label={`${id}: ${m.date}`} onChange={(e) => state.editSource(id, { date: e.target.value })} className={`${field} w-[136px]! shrink-0`} data-news-date />
       </div>
-      <textarea rows={kind === 'link' ? 5 : 7} value={source.text} disabled={locked} placeholder={table ? m.tableHint : m.textHint} aria-label={m.textLabel(id)} onChange={(e) => state.editSource(id, { text: e.target.value })} className={`${field} scroll-slim resize-y text-[12.5px]`} data-news-text />
+      {textless ? (
+        <div className="text-[12.5px] leading-snug text-ink-muted" data-news-textless>
+          <p>{m.textless}</p>
+          <button type="button" className={`${button} mt-1.5`} disabled={locked} onClick={() => setAdding(true)} data-news-add-again>
+            {m.addAgain}
+          </button>
+        </div>
+      ) : (
+        <textarea autoFocus={adding} rows={kind === 'link' ? 5 : 7} value={source.text} disabled={locked} placeholder={table ? m.tableHint : m.textHint} aria-label={m.textLabel(id)} onChange={(e) => state.editSource(id, { text: e.target.value })} className={`${field} scroll-slim resize-y text-[12.5px]`} data-news-text />
+      )}
       {unsure && <p className="mt-1 text-[12px] text-warn-ink">{m.unsure}</p>}
       {source.text.length > SOURCE_CHARS && <p className="mt-1 text-[12px] text-ink-muted">{m.cut(SOURCE_CHARS.toLocaleString('en-US'))}</p>}
     </article>
   );
 }
 
-function Reading({ reading, sources, glossary, language, stale, spent, m, state }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; stale: boolean; spent: number; m: M; state: NewsState }) {
+function Reading({ reading, sources, glossary, language, stale, spent, copied, m, state }: { reading: NewsReading; sources: NewsSource[]; glossary: Glossary | null; language: LanguageMode; stale: boolean; spent: number; copied: number; m: M; state: NewsState }) {
   const usable = usableFacts(reading, sources, glossary).length;
   const facts = [...reading.facts].sort((a, b) => Number(b.clear) - Number(a.clear));
   const articles = sources.filter((s) => s.kind !== 'table').length;
@@ -235,6 +256,7 @@ function Reading({ reading, sources, glossary, language, stale, spent, m, state 
         <SpentLine credits={spent} />
       </div>
       {stale && <Note tone="warn">{m.stale}</Note>}
+      {copied > 0 && <Note tone="warn">{m.notSaved(copied)}</Note>}
       {sources.length === 1 && articles === 1 && <Note>{m.oneWitness}</Note>}
 
       <section className={card} aria-label={m.summary} data-news-summary>
@@ -378,9 +400,11 @@ function BiField({ value, language, label, rows, onChange }: { value: BiDraft; l
 }
 
 function Problems({ problems, source, m }: { problems: TextProblems; source?: string; m: M }) {
+  const untracedText = (figures: string) =>
+    problems.textless ? (source ? m.untracedTextless(figures, source) : m.untracedSummaryTextless(figures)) : source ? m.untraced(figures, source) : m.untracedSummary(figures);
   const lines = [
     problems.noSource && m.noSource,
-    problems.untraced.length > 0 && (source ? m.untraced(problems.untraced.join(', '), source) : m.untracedSummary(problems.untraced.join(', '))),
+    problems.untraced.length > 0 && untracedText(problems.untraced.join(', ')),
     problems.copied && m.copied(problems.copied),
     problems.mismatch && m.mismatch,
   ].filter(Boolean);

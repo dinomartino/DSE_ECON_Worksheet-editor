@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Several DRQs from news in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
+  tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
+  computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are
+  never saved, so reading a topic again, or using a new figure, asks for the article's text once more. In preview
+  builds only for now.
+  <!-- zh: **可同時處理多個時事資料回應題（預覽）。** 「事件經過」現會自動儲存為主題。在分頁頂部的「主題」可開啟、重新命名或刪除主題（可復原），按「新主題」則可另開一個。這部電腦最多保留 30 個；滿 30 個時，程式會請你選擇刪除哪一個，不會自行刪除。報道的文字、標題及連結不會儲存，因此重新整理主題或加入新數字時，需要再次加入報道文字。暫時只在預覽版提供。 -->
+
 - **Use my notes for a DRQ, in preview.** If your DSEcon Mentor account offers "Use my notes", the switch now covers a
   whole DRQ: its plan, its writing and every change you ask for, and it also stands beside "Plan the DRQ" on the DRQ
   from news page. The reply says how many passages were used, and the credits shown include them. Notes guide the

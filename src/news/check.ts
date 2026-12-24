@@ -54,19 +54,29 @@ function statedIn(source: Pick<NewsSource, 'title' | 'date' | 'text'>): { values
   return { values, written };
 }
 
+const shownFigure = (f: Figure): string => f.value.toLocaleString('en-US', { maximumFractionDigits: 6 });
+
 /** The figures of `text` that `source` never states, as written. */
 export function untraced(text: string, source: NewsSource): string[] {
   const { values, written } = statedIn(source);
   // A table states its unit in a heading, so there 1.2 stands for "1.2 million".
   const ok = (f: Figure) => values.has(key(f.value)) || (source.kind === 'table' && written.has(key(f.raw)));
-  return [...new Set(figuresIn(plain(text)).filter((f) => !ok(f)).map((f) => f.value.toLocaleString('en-US', { maximumFractionDigits: 6 })))];
+  return [...new Set(figuresIn(plain(text)).filter((f) => !ok(f)).map(shownFigure))];
 }
+
+/** Every figure of `text`, as `untraced` writes it. */
+const figuresOf = (text: string): string[] => [...new Set(figuresIn(plain(text)).map(shownFigure))];
+
+/** A source of a reopened topic whose text isn't here: only what was seen to stand in it is known. */
+export const isTextless = (source: Pick<NewsSource, 'kept' | 'text'>): boolean => source.kept === true && !source.text.trim();
 
 export interface TextProblems {
   /** Its source is gone, or never was. */
   noSource?: true;
   /** Figures the source doesn't state. */
   untraced: string[];
+  /** Its source's text isn't here, so `untraced` are figures nobody could look up, not wrong ones. */
+  textless?: true;
   /** Words taken from an article as they are. */
   copied?: string;
   /** The two languages give different figures. */
@@ -84,22 +94,26 @@ const differ = (text: BiDraft): boolean => {
   return onlyEn.length > 0 && onlyZh.length > 0;
 };
 
-export function factProblems(fact: Pick<NewsFact, 'text' | 'source'>, sources: readonly NewsSource[], glossary: Glossary | null = null): TextProblems {
+export function factProblems(fact: Pick<NewsFact, 'text' | 'source' | 'known'>, sources: readonly NewsSource[], glossary: Glossary | null = null): TextProblems {
   const source = sources.find((s) => s.id === fact.source);
   const copied = copyOf(fact.text, sources, glossary);
   return {
     ...(source ? {} : { noSource: true as const }),
-    untraced: source ? untraced(both(fact.text), source) : [],
+    ...(source && isTextless(source)
+      ? { textless: true as const, untraced: figuresOf(both(fact.text)).filter((n) => !fact.known?.includes(n)) }
+      : { untraced: source ? untraced(both(fact.text), source) : [] }),
     ...(copied ? { copied } : {}),
     mismatch: differ(fact.text),
   };
 }
 
-/** The summary may draw on any of the sources. */
-export function summaryProblems(summary: BiDraft, sources: readonly NewsSource[], glossary: Glossary | null = null): TextProblems {
-  const lists = sources.map((s) => untraced(both(summary), s));
+/** The summary may draw on any of the sources. `known`: its figures seen in one whose text isn't here now. */
+export function summaryProblems(summary: BiDraft, sources: readonly NewsSource[], glossary: Glossary | null = null, known?: readonly string[]): TextProblems {
+  const textless = sources.some(isTextless);
+  const lists = [...sources.filter((s) => !isTextless(s)).map((s) => untraced(both(summary), s)), ...(textless ? [figuresOf(both(summary)).filter((n) => !known?.includes(n))] : [])];
   const copied = copyOf(summary, sources, glossary);
   return {
+    ...(textless ? { textless: true as const } : {}),
     untraced: lists.length ? lists[0].filter((n) => lists.every((l) => l.includes(n))) : [],
     ...(copied ? { copied } : {}),
     mismatch: differ(summary),
@@ -191,3 +205,9 @@ export function figureQuotes(fact: Pick<NewsFact, 'text' | 'source'>, sources: r
   const wanted = new Set(figures.flatMap((f) => (source.kind === 'table' ? [key(f.value), key(f.raw)] : [key(f.value)])));
   return { quotes: all.filter((s) => chosen.has(s)).map((s) => pieces(s.text, wanted)), more: found.size - chosen.size };
 }
+
+/** The figures of a text that were seen to stand in a source: what a saved topic keeps in place of the article (`kept.ts`). */
+export const seenFigures = (text: BiDraft, problems: Pick<TextProblems, 'untraced'>): string[] => figuresOf(both(text)).filter((n) => !problems.untraced.includes(n));
+
+/** Some article's own words are in it. */
+export const isCopied = (text: BiDraft, sources: readonly NewsSource[], glossary: Glossary | null = null): boolean => copyOf(text, sources, glossary) !== undefined;
