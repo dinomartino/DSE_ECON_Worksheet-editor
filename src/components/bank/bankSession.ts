@@ -2,6 +2,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { withRowTags } from '@/library/sharedTags';
 import { planStimulusCopies, stimuliServing, type Stimulus } from '@/library/stimuli';
 import type { BankRow } from '@/library/types';
+import { takeDrqParts } from '@/model/drqParts';
 import type { LayoutElement, Question, Worksheet } from '@/model/types';
 import { worksheetStore, type WorksheetStore } from '@/storage';
 import { useWorksheetStore } from '@/store/worksheetStore';
@@ -148,16 +149,19 @@ export async function loadBankCopies(
  *
  * An insert straight after another (no edit between, the review still open) extends that
  * review rather than replacing it: ‹ › walks every copy, and Undo takes them all out.
- * `place.at` puts the copies at a flow gap instead (a drag from the tab, `bankDrag.tsx`).
+ * `place.at` puts the copies at a flow gap instead (a drag from the tab, `bankDrag.tsx`);
+ * `place.parts` takes only those parts of a DRQ, with the Sources they need (u-055m).
  */
 export async function insertFromBank(
   rows: readonly BankRow[],
   summary: (count: number) => string = reviewSummary,
   source: Pick<WorksheetStore, 'load'> = worksheetStore,
-  place: { at?: number } = {},
+  { parts, ...place }: { at?: number; parts?: readonly string[] } = {},
 ): Promise<InsertReport> {
   if (useWorksheetStore.getState().readOnly) return { inserted: [], missing: [], refused: 'readOnly' };
-  return commitBankCopies(await loadBankCopies(rows, source), { summary, ...place });
+  const read = await loadBankCopies(rows, source);
+  if (!parts) return commitBankCopies(read, { summary, ...place });
+  return commitBankCopies({ ...read, found: read.found.map((entry) => ({ ...entry, question: takeDrqParts(entry.question, parts) })) }, { summary, ...place });
 }
 
 /** The synchronous half of `insertFromBank`: one commit of what `loadBankCopies` read. */

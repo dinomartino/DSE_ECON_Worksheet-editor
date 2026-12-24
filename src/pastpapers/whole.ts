@@ -2,12 +2,13 @@ import type { BiText, QuestionPart, StructuredQuestion } from '@/model/types';
 import { questionMarks } from '@/model/marks';
 import { plain } from '@/model/text';
 import { rootIdOf } from '@/model/lineage';
+import { takeDrqParts } from '@/model/drqParts';
 import { sourceKey, sourceLabel, type PastPaperItem } from './pack';
 
 /**
  * Taking a whole question of the Past paper bank (k-0830, `LqBlock.whole`), or some of its
- * parts: "Q12(a), (c)" keeps the opening line and every Source, as each part may name any of
- * them, and only the parts ticked. Ids and source line are an excerpt's of the same parts
+ * parts: "Q12(a), (c)" keeps the opening line, only the parts ticked, and the Sources they need
+ * (`model/drqParts.ts`, u-055m). Ids and source line are an excerpt's of the same parts
  * (`pack.ts:excerptParts`), so everything that reads an excerpt reads this one too.
  */
 
@@ -47,20 +48,14 @@ export function takeParts(item: PastPaperItem, letters: readonly string[] | unde
   const taken = all.map((part) => part.letter).filter((letter) => letters?.includes(letter));
   if (taken.length === 0 || taken.length === all.length) return item;
   const question = item.question as StructuredQuestion;
-  const kept = new Set(taken);
-  const parts: QuestionPart[] = [];
-  // A lead-in printed above a part speaks for the parts under it too, so it moves to the first one kept.
-  let lead: QuestionPart['blocksBefore'];
-  for (const part of question.parts) {
-    if (part.blocksBefore?.length) lead = part.blocksBefore;
-    if (!kept.has(letterOf(question, part) ?? '')) continue;
-    parts.push(lead && !part.blocksBefore?.length ? { ...part, blocksBefore: lead } : part);
-    lead = undefined;
-  }
+  const cut = takeDrqParts(question, taken.map((letter) => `${rootIdOf(question)}/${letter}`)) as StructuredQuestion;
   const source = { ...item.source, parts: taken };
   const label = sourceLabel(source);
   const provenance: BiText = { en: [{ text: label.en }], zh: [{ text: label.zh }] };
-  const next = { ...question, id: `${question.id}_${taken.join('_')}`, parts, provenance } as StructuredQuestion;
+  // Its identity stays the question's, told apart by its parts' (`identity.ts`), as an excerpt's is.
+  const { lineage: _own, ...rest } = cut;
+  void _own;
+  const next = { ...rest, id: `${question.id}_${taken.join('_')}`, ...(question.lineage ? { lineage: question.lineage } : {}), provenance } as StructuredQuestion;
   return {
     ...item,
     question: next,

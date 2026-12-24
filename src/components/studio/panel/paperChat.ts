@@ -20,6 +20,7 @@ import { longAcceptable } from '../chat/longChat';
 import { liveLongEngine } from '../chat/longEngine';
 import { drqAcceptable } from '../chat/drqChat';
 import { liveDrqEngine } from '../chat/drqEngine';
+import { partKeysIn } from '@/model/drqParts';
 import { DRQ_CHAT } from '../drq/flag';
 import { drqForPaper } from '../drq/keepDrq';
 import { changeable, drqPlace, putIn, readFromPaper, waitsForPaper } from './drqPaper';
@@ -151,6 +152,25 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
     if (result.ids[i]) placed[d.id] = { paper: chat.paper as string, question: result.ids[i], ...(after ? { after } : {}) };
   });
   useWritePanel.setState({ placed });
+  return result;
+}
+
+/**
+ * Some parts of a DRQ's shown version into the open paper at its insert anchor, as one question
+ * with the Sources they need (u-055m): one ⌘Z. The draft stays open, for the rest of it. Parts the
+ * paper has are left out.
+ */
+export function acceptDrqParts(drqId: string, parts: readonly string[]): InsertResult {
+  const chat = activePaperChat();
+  const { worksheet } = useWorksheetStore.getState();
+  if (chat.paper !== worksheet.id) return { ok: false, reason: 'otherDocument' };
+  const drq = drqsOf(chat).find((d) => d.id === drqId);
+  const here = partKeysIn(worksheet.questions);
+  const fresh = parts.filter((key) => !here.has(key));
+  const build = drq && fresh.length > 0 && drqAcceptable(drq) ? drqForPaper(drq, buildOptions(), fresh) : undefined;
+  if (!build) return { ok: false, reason: 'nothing' };
+  const result = insertIntoOpenPaper([build]);
+  if (result.ok && result.ids[0]) useWorksheetStore.getState().setInsertAnchor(result.ids[0]);
   return result;
 }
 

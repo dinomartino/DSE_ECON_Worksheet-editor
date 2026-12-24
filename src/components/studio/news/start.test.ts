@@ -2,12 +2,14 @@ import '@/registry';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewsBrief } from '@/news/brief';
 import type { WorksheetSummary } from '@/storage';
-import { useNoticeStore } from '@/store/notices';
+import type { StructuredQuestion } from '@/model/types';
+import { resetNoticesForTest, useNoticeStore } from '@/store/notices';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { usePaperChat } from '../panel/paperChat';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import type { DrqChatDraft } from '../chat/chatTypes';
 import { drqRoot } from '../drq/keepDrq';
+import { DRQ_PARTS_MESSAGES } from '@/components/drq/parts.messages';
 import { addDrqToPaper, newsPapers, planFromNews } from './start';
 
 // Everything here is made up.
@@ -55,6 +57,22 @@ describe('from What happened to the plan card', () => {
     expect(made()).toHaveLength(2);
     useWorksheetStore.getState().undo();
     expect(made()).toHaveLength(1);
+  });
+
+  it('some of its parts go in alone, and never twice (u-055m)', () => {
+    const d = { id: 'd10', no: 1, state: 'open', versions: [{ draft: ferryDraft(), notes: [], plan: ferryPlan() }], at: 0, plan: ferryPlan(), sides: ['en', 'zh'], examples: [] } as unknown as DrqChatDraft;
+    const key = (l: string) => `${drqRoot(d)}/${l}`;
+    const marks = () => useWorksheetStore.getState().worksheet.questions.map((q) => (q as StructuredQuestion).parts.map((p) => p.marks));
+    resetNoticesForTest();
+    addDrqToPaper(d, 'en', '', { worksheet, document }, [key('c')]);
+    expect(marks()).toEqual([[4]]);
+    expect(useNoticeStore.getState().notices).toEqual([]);
+    addDrqToPaper(d, 'en', 'doc-7', { worksheet, document }, [key('c')]);
+    expect(marks()).toEqual([[4]]);
+    expect(useNoticeStore.getState().notices.map((n) => n.body)).toEqual([DRQ_PARTS_MESSAGES.already.en('(c)')]);
+    addDrqToPaper(d, 'en', 'doc-7', { worksheet, document }, [key('b'), key('c')]);
+    expect(marks()).toEqual([[4], [4]]);
+    expect(useWorksheetStore.getState().worksheet.questions.map((q) => q.lineage?.rootId)).toEqual([key('c'), key('b')]);
   });
 
   it('offers papers that can hold a DRQ, newest first', () => {

@@ -102,6 +102,10 @@ describe('sources', () => {
   it('letters the next source after those already there', () => {
     expect(nextLetterIn([createParagraphBlock()])).toBe('A');
     expect(nextLetterIn([createSourceBlock('A'), createParagraphBlock(), createSourceBlock('B')])).toBe('C');
+    // A part kept with Sources C and D alone (k-1078), and a DRQ whose B was deleted.
+    expect(nextLetterIn([createSourceBlock('C'), createSourceBlock('D')])).toBe('E');
+    expect(nextLetterIn([createSourceBlock('A'), createSourceBlock('C')])).toBe('D');
+    expect(nextLetterIn([createSourceBlock('D'), createSourceBlock('A')])).toBe('E');
   });
 
   it('reads a source letter from its caption, else from its place', () => {

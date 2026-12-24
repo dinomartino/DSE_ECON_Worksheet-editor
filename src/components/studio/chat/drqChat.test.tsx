@@ -20,7 +20,7 @@ import { scriptedClient } from '@/translate/testKit';
 import { DrqCard } from '../panel/DrqCard';
 import { drqStartJob, startDrqPlan } from '../panel/drqStart';
 import { ghostsOf } from '../panel/ghosts';
-import { acceptDrafts, activePaperChat, followDrqPuts, putDrqIn, reopenUndone, usePaperChat } from '../panel/paperChat';
+import { acceptDrafts, acceptDrqParts, activePaperChat, followDrqPuts, putDrqIn, reopenUndone, usePaperChat } from '../panel/paperChat';
 import { sendPlanned } from '../panel/planFlow';
 import { useWritePanel } from '../panel/writePanelState';
 import { openQuestionChat, useQuestionChat } from '@/components/questionChat/chatStore';
@@ -236,6 +236,29 @@ describe('the DRQ', () => {
     expect(after.questions.map((q) => q.id)).toEqual(before.questions.map((q) => q.id));
     reopenUndone(ws.id, new Set(after.questions.map((q) => q.id)));
     expect(drq().state).toBe('open');
+  });
+
+  it('one part goes in with the Sources it needs, one undo step, and the draft stays for the rest (u-055m)', async () => {
+    const { ws } = await planned([DRAFT()]);
+    await store().writeDrq(drq().id);
+    const key = (l: string) => `${drqRoot(drq())}/${l}`;
+    expect(acceptDrqParts(drq().id, [key('c')])).toMatchObject({ ok: true });
+    const added = () => useWorksheetStore.getState().worksheet.questions.filter((q) => rootIdOf(q).startsWith(drqRoot(drq()))) as StructuredQuestion[];
+    expect(added().map((q) => [q.parts.length, q.blocks.filter((b) => b.kind === 'source').length])).toEqual([[1, 1]]);
+    expect(drq().state).toBe('open');
+    // Not again: the chip is off, and asking changes nothing.
+    expect(card()).toContain('data-drq-parts-held="c"');
+    expect(card()).toMatch(/disabled=""[^>]*data-pastpaper-part="c"/);
+    expect(acceptDrqParts(drq().id, [key('c')])).toMatchObject({ ok: false });
+    expect(acceptDrqParts(drq().id, [key('c'), key('a')])).toMatchObject({ ok: true });
+    expect(added().map((q) => rootIdOf(q))).toEqual([key('c'), key('a')]);
+    useWorksheetStore.getState().undo();
+    expect(added()).toHaveLength(1);
+    // The whole DRQ still goes in complete, and the parts are no longer offered.
+    expect(acceptDrafts([drq().id]).ok).toBe(true);
+    expect(added().map((q) => q.parts.length)).toEqual([1, 5]);
+    expect(card()).not.toContain('data-drq-parts');
+    expect(useWorksheetStore.getState().worksheet.id).toBe(ws.id);
   });
 
   it('Try again sends the last one, adds a version, and an older one can be shown and used', async () => {

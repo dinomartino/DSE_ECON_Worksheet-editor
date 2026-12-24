@@ -10,6 +10,7 @@ import type { LanguageMode } from '@/model/types';
 import { paperLanguage } from '@/settings/paperLanguage';
 import { listQuestionTypes } from '@/registry';
 import type { BankRow } from '@/library/types';
+import { drqPartsOfRow } from '@/components/drq/rowParts';
 import { rowKey, rowMinutes, typeName } from './bankPage';
 import { BANK_PAGE_MESSAGES as M } from './bankPage.messages';
 import { topicTitle } from './topicText';
@@ -26,6 +27,8 @@ import { topicTitle } from './topicText';
 export interface CartPick {
   docId: string;
   questionId: string;
+  /** Only these parts of a DRQ (their keys, `model/drqParts.ts`), with the Sources they need; absent = the whole question. */
+  parts?: string[];
 }
 
 export const CART_KEY = 'econgen.bankCart';
@@ -49,9 +52,9 @@ export function parseCart(raw: string | null | undefined): CartPick[] {
   const out: CartPick[] = [];
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
-    const { docId, questionId } = entry as Partial<CartPick>;
+    const { docId, questionId, parts } = entry as Partial<CartPick>;
     if (typeof docId !== 'string' || typeof questionId !== 'string' || !docId || !questionId) continue;
-    const pick = { docId, questionId };
+    const pick = { docId, questionId, ...(Array.isArray(parts) && parts.length > 0 && parts.every((key) => typeof key === 'string') ? { parts } : {}) };
     if (seen.has(pickKey(pick))) continue;
     seen.add(pickKey(pick));
     out.push(pick);
@@ -60,7 +63,7 @@ export function parseCart(raw: string | null | undefined): CartPick[] {
 }
 
 export function serializeCart(picks: readonly CartPick[]): string {
-  return JSON.stringify({ picks: picks.map(({ docId, questionId }) => ({ docId, questionId })) });
+  return JSON.stringify({ picks: picks.map(({ docId, questionId, parts }) => ({ docId, questionId, ...(parts ? { parts } : {}) })) });
 }
 
 export function readCart(storage: Store | undefined): CartPick[] {
@@ -126,6 +129,23 @@ export function togglePick(
   return [...picks, { docId: row.docId, questionId: row.questionId }];
 }
 
+/**
+ * Take the row's question by the parts named (undefined = all of it, none = off the list), in the
+ * place it has: the copy on screen is the one taken, and a question stays one pick.
+ */
+export function pickParts(
+  picks: readonly CartPick[],
+  row: Pick<BankRow, 'docId' | 'questionId' | 'rootId'>,
+  rootOf: (key: string) => string | undefined,
+  parts: readonly string[] | undefined,
+): CartPick[] {
+  const same = (pick: CartPick) => pickKey(pick) === rowKey(row) || rootOf(pickKey(pick)) === row.rootId;
+  if (parts?.length === 0) return picks.filter((pick) => !same(pick));
+  const next: CartPick = { docId: row.docId, questionId: row.questionId, ...(parts ? { parts: [...parts] } : {}) };
+  const at = picks.findIndex(same);
+  return at < 0 ? [...picks, next] : picks.flatMap((pick, i) => (i === at ? [next] : same(pick) ? [] : [pick]));
+}
+
 export function removePick(picks: readonly CartPick[], key: string): CartPick[] {
   return picks.filter((pick) => pickKey(pick) !== key);
 }
@@ -188,6 +208,16 @@ export function prunePicks(picks: readonly CartPick[], exists: (key: string) => 
 /* Totals                                                                               */
 /* ------------------------------------------------------------------------------------ */
 
+/** A pick as the list counts and names it: its marks and topics, and the letters taken when not the whole question. */
+export function pickedRow(row: BankRow, keys: readonly string[] | undefined): { row: BankRow; letters?: string[] } {
+  const parts = keys ? drqPartsOfRow(row) : [];
+  const on = parts.filter((part) => keys!.includes(part.key));
+  if (on.length === 0 || on.length === parts.length) return { row };
+  const taken = new Set(on.map((part) => part.key));
+  const tags = (row.slots ?? []).filter((slot) => slot.leaf && taken.has(slot.parent ?? slot.key)).flatMap((slot) => slot.tags);
+  return { row: { ...row, marks: on.reduce((sum, part) => sum + part.marks, 0), tags: [...new Set(tags)] }, letters: on.map((part) => part.letter) };
+}
+
 export interface CartTotals {
   count: number;
   marks: number;
@@ -232,6 +262,8 @@ export interface BankCart {
   /** The list as it was before Clear (or before its last pick was removed), for Undo; memory only. */
   cleared: CartPick[] | null;
   toggle: (row: Pick<BankRow, 'docId' | 'questionId' | 'rootId'>, rootOf: (key: string) => string | undefined) => void;
+  /** Take a DRQ by its parts (`pickParts`). */
+  setParts: (row: Pick<BankRow, 'docId' | 'questionId' | 'rootId'>, rootOf: (key: string) => string | undefined, parts: readonly string[] | undefined) => void;
   remove: (key: string) => void;
   move: (key: string, beforeKey?: string) => void;
   sortByType: (typeOf: (key: string) => string | undefined) => void;
@@ -269,6 +301,11 @@ export function createBankCart(storage: () => Store | undefined = sessionStore) 
     picks: readCart(storage()),
     cleared: null,
     toggle: (row, rootOf) => set({ picks: togglePick(get().picks, row, rootOf), cleared: null }),
+    setParts: (row, rootOf, parts) => {
+      const before = get().picks;
+      const picks = pickParts(before, row, rootOf, parts);
+      set({ picks, cleared: picks.length === 0 && before.length > 0 ? before : null });
+    },
     remove: (key) => {
       const before = get().picks;
       const picks = removePick(before, key);

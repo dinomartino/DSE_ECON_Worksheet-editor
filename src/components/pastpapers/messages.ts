@@ -226,7 +226,7 @@ export const PAST_PAPER_MESSAGES = defineMessages({
   },
   takeParts: { en: 'Parts to take', zh: '選取分題' },
   takePart: { en: (letter: string, marks: number) => `Part (${letter}), ${marks === 1 ? '1 mark' : `${marks} marks`}`, zh: (letter: string, marks: number) => `分題 (${letter})，${marks} 分` },
-  takePartTitle: { en: 'Take this part. Every Source comes with it.', zh: '選取此分題。全部資料會一併放入。' },
+  takePartTitle: { en: 'Take this part. Only the Sources it needs come with it.', zh: '選取此分題。只會連同所需的資料。' },
   partsTaken: { en: (taken: number, of: number) => `${taken} of ${of} parts`, zh: (taken: number, of: number) => `${of} 個分題中的 ${taken} 個` },
   scheme: { en: 'Marking scheme', zh: '評卷參考' },
   schemeShow: {

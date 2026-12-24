@@ -27,8 +27,10 @@ import { PastPaperQuestionGroup } from './PastPaperQuestionGroup';
 import { PastPaperSheet } from './PastPaperSheet';
 import { ViewSwitch } from './PastPaperYearPicker';
 import { answerLetter, schemeFacts } from './pastPaperPreview';
-import { LqCardNotes, PartChips, SchemeButton } from './PastPaperLqCard';
-import { takeParts, togglePart, wholeParts } from '@/pastpapers/whole';
+import { LqCardNotes, SchemeButton } from './PastPaperLqCard';
+import { DrqInserts, lettersOfKeys } from '@/components/drq/PartsToTake';
+import { drqPartsOf } from '@/model/drqParts';
+import { takeParts } from '@/pastpapers/whole';
 import { isWholeQuestion, questionRuns } from '@/pastpapers/years';
 import { usePastPaperBrowse, type BrowseEntry } from './usePastPaperBrowse';
 
@@ -74,7 +76,6 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
       return next;
     });
   /** Whole questions narrowed to some parts, by card (this session only). */
-  const [tabParts, setTabParts] = useState<ReadonlyMap<string, readonly string[] | undefined>>(() => new Map());
   const lqSearch = browse.bank.manifest?.lq?.search;
   const partLetters = useMemo(() => partLettersByTag(lqSearch ?? []), [lqSearch]);
   // Topic names and sources are paper words: the document's language, not the interface's.
@@ -148,16 +149,11 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
     if (!item) return <PastPaperIndexCard key={entry.key} entry={entry} topicName={wholeOne ? undefined : topicTitle(entry.topicId)} language={language} />;
     const doc = browse.docOf.get(item.topicId);
     if (!doc) return null;
-    // A whole question (By year → LQ): Insert takes the parts ticked, every one at first.
-    const parts = wholeOne ? wholeParts(item) : [];
-    const taken = tabParts.get(entry.key);
-    const taking = taken?.length === 0 ? undefined : takeParts(item, taken);
-    const inPaper = held((taking ?? item).question);
-    const some = inPaper
-      ? undefined
-      : parts.length > 1
-        ? { held: parts.filter((part) => held(takeParts(item, [part.letter]).question)).length, of: parts.length }
-        : leavesHeld(item.question, worksheet.questions);
+    // A DRQ the bank holds whole (By year → LQ): all of it, or the parts ticked (u-055m).
+    const parts = wholeOne ? drqPartsOf(item.question) : [];
+    const inPaper = held(item.question);
+    const some = inPaper || parts.length > 0 ? undefined : leavesHeld(item.question, worksheet.questions);
+    const insert = (taking: PastPaperItem) => insertIntoOpen([taking], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom });
     const letter = answerLetter(item);
     const source = packName(item.provenance, language);
     const facts = schemeFacts(item);
@@ -181,23 +177,25 @@ export function PastPaperTab({ onNewWorksheet }: { onNewWorksheet?: (worksheet: 
           {item.marks !== undefined && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle" data-pastpaper-marks-chip>{m.marks(item.marks)}</span>}
           {inPaper ? (
             <span className="shrink-0 rounded-md bg-surface-sunken px-2 py-0.5 text-[11px] text-ink-muted">{m.inPaper}</span>
-          ) : (
+          ) : parts.length > 0 ? null : (
             <button
               type="button"
-              disabled={readOnly || !taking}
+              disabled={readOnly}
               title={m.insertTitle}
-              onClick={() => taking && insertIntoOpen([taking], m.added, { showSources: sourcesOn, sourceFormat: format, writingRoom })}
+              onClick={() => insert(item)}
               className="shrink-0 cursor-pointer rounded-md bg-cta px-2.5 py-0.5 text-[11.5px] font-medium text-on-cta hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
             >
               {m.insert}
             </button>
           )}
           {facts && <SchemeButton open={schemeOpen} facts={facts} onToggle={() => toggleScheme(entry.key)} />}
-          {parts.length > 1 && (
-            <PartChips
+          {parts.length > 0 && !inPaper && (
+            <DrqInserts
               parts={parts}
-              taken={taken}
-              onToggle={(letter) => setTabParts((now) => new Map(now).set(entry.key, togglePart(parts.map((p) => p.letter), taken, letter)))}
+              question={item.question}
+              held={parts.filter((part) => held(takeParts(item, [part.letter]).question)).map((part) => part.key)}
+              disabled={readOnly}
+              onInsert={(keys) => insert(keys ? takeParts(item, lettersOfKeys(parts, keys)) : item)}
               className="w-full"
             />
           )}

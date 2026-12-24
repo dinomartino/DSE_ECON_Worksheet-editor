@@ -114,11 +114,18 @@ async function walk({ width, height, zh }) {
   const tab = page.locator('[data-pastpaper-tab]');
   const mine = tab.locator(`[data-pastpaper-card="${TAG}"]:not([data-pastpaper-index-card])`);
   await mine.waitFor({ timeout: 20_000 });
-  check((await mine.locator('[data-pastpaper-parts-in-paper]').innerText()).includes(zh ? '3 個分題中的 2 個' : '2 of 3 parts in this paper'), `[${name}] the tab says how much is in this paper`, await mine.innerText());
-  for (const letter of ['a', 'c']) await mine.locator(`[data-pastpaper-part="${letter}"]`).click();
+  check((await mine.locator('[data-drq-parts-held]').innerText()).includes(zh ? '3 個分題中的 2 個' : '2 of 3 parts in this paper'), `[${name}] the tab says how much is in this paper`, await mine.innerText());
+  // Two actions side by side (k-1078, u-055m): the whole DRQ, or the parts ticked; one here already can't be.
+  check((await mine.locator('[data-drq-insert-whole]').innerText()) === (zh ? '插入整條 DRQ' : 'Insert whole DRQ') && !(await mine.locator('[data-drq-insert-parts]').count()), `[${name}] the whole is offered, and no part is ticked at first`);
+  check((await mine.locator('[data-pastpaper-part]:disabled').count()) === 2, `[${name}] (a) and (c) are here, so they can't be ticked`);
+  await mine.locator('[data-pastpaper-part="b"]').click();
+  check((await mine.locator('[data-drq-parts-with]').getAttribute('data-drq-parts-with')) === 'C', `[${name}] (b) comes with Source C alone`);
   await page.screenshot({ path: `${OUT}/${name}-05-tab.png` });
-  await mine.getByRole('button', { name: zh ? '插入' : 'Insert', exact: true }).click();
+  await mine.getByRole('button', { name: zh ? '插入(b)' : 'Insert (b)', exact: true }).dblclick();
   await page.waitForTimeout(1500);
+  const alone = await page.evaluate(() =>
+    Object.keys(localStorage).filter((k) => k.startsWith('econ-worksheet:')).map((k) => JSON.parse(localStorage.getItem(k) ?? '{}')).flatMap((d) => d.questions ?? []).filter((x) => x.parts?.length === 1));
+  check(alone.length === 1 && alone[0].blocks.filter((b) => b.kind === 'source').map((b) => b.label.en[0].text.slice(0, 8)).join() === 'Source C', `[${name}] (b) went in once, its Source still called C`);
   check((await mine.locator('[data-pastpaper-card-bar]').innerText()).includes(zh ? '已在此試卷' : 'In this paper'), `[${name}] (b) goes in alone and reads In this paper`);
   await tab.locator('[data-pastpaper-view="topic"]').click();
   await page.waitForTimeout(600);

@@ -14,6 +14,13 @@ a version heading is edited afterwards.
 
 ### Added
 
+- **Take a whole DRQ, or only some of its parts, side by side.** Wherever a data-response question goes into a paper,
+  one button takes the whole question and the letters beside it take only the parts you want, with the Sources those
+  parts need. Every Source keeps its letter, parts already in your paper cannot be added twice, and you are told when a
+  part uses the answer to an earlier one. In the past paper bank a part now brings only the Sources it needs, not all of
+  them. In My questions 題庫 and on a new DRQ's card this is in the preview for now.
+  <!-- zh: **加入整條 DRQ，或只加入部分分題，兩個選擇並列。** 凡是把資料回應題放入試卷，都可一按加入整條題目，或在旁邊選取所需分題，並連同這些分題所需的資料一併加入。資料的字母維持不變，試卷已有的分題不會重複加入；如分題會用到前面分題的答案，亦會提示你。在歷屆試題庫，只選部分分題時，現在只會加入所需資料，不再加入全部資料。題庫及新擬 DRQ 題目卡上的這項功能暫時只限預覽版。 -->
+
 - **Write a DRQ with no paper, in preview.** In the studio's DRQ tab, "Put it in" now starts on "No paper: write it
   here". The plan, the DRQ and every change stay in that tab and are saved with the topic, so you can close the app and
   go on later. Each topic in the list says how far it is, and whether its DRQ is in your 題庫. When it is ready, keep it
@@ -58,9 +65,9 @@ a version heading is edited afterwards.
 
 - **Whole data-response questions in the past paper bank, by year.** In Past paper bank 歷屆試題庫 → By year, the new
   LQ switch lists HKDSE data-response questions as printed: every Source with its letter and caption, every part, and
-  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; all the Sources come
+  HKEAA's marks and marking scheme. Add the whole question, or tick only the parts you want; the Sources they need come
   along. Parts already in your paper are marked. They appear once the updated bank is published.
-  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
+  <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，並連同所需資料一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
 
 - **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
   lists all its long questions in number order. A question whose parts are filed under different topics shows them
@@ -109,6 +116,10 @@ a version heading is edited afterwards.
   <!-- zh: **在題庫更容易找到資料回應題。** 題目列現會標明「資料回應題」及分題數目，不再只寫 LQ。只有一個分題的資料回應題會顯示該分題的文字，而不是每條資料回應題都相同的開首句。 -->
 
 ### Fixed
+
+- **A new Source no longer repeats a letter.** In a question whose Sources are C and D, or A and C after you deleted B,
+  "Source" now adds the next letter after the last one instead of a second C.
+  <!-- zh: **新增資料時字母不再重複。** 如題目只有資料C及D，或刪去資料B後餘下資料A及C，按「資料」加入時會順着最後一個字母編排，不會再出現兩個資料C。 -->
 
 - **Fill no longer writes over your English when the two boxes are mixed up.** If the English box holds Chinese and the
   中文 box holds English, Fill 中文 used to replace the English with a translation. It now leaves both as they are.

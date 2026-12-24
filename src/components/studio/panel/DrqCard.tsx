@@ -12,12 +12,15 @@ import { useGlossary } from '@/glossary/useGlossary';
 import { questionMarks } from '@/model/marks';
 import { contentWidth, pageSetupOf } from '@/model/page';
 import type { Side } from '@/model/textSlots';
-import type { LanguageMode, Worksheet } from '@/model/types';
+import { drqPartsOf, partKeysIn, type DrqPart } from '@/model/drqParts';
+import type { LanguageMode, Question, Worksheet } from '@/model/types';
 import type { PastPaperItem } from '@/pastpapers/pack';
 import { useNotesOn } from '@/settings/grounding';
 import { worksheetTitle } from '@/storage';
 import { notify } from '@/store/notices';
-import { keepDrq } from '../drq/keepDrq';
+import { lettersOfKeys, PartsToTake, useLetters } from '@/components/drq/PartsToTake';
+import { DRQ_PARTS_MESSAGES } from '@/components/drq/parts.messages';
+import { drqAsQuestion, keepDrq } from '../drq/keepDrq';
 import { drqShown, type DrqChatDraft, type DrqVersion } from '../chat/chatTypes';
 import { useCreditsAbout } from '../chat/ComposerFrame';
 import { drqAcceptable } from '../chat/drqChat';
@@ -27,7 +30,7 @@ import { DrqNotes, kindWords, mainButton, originWords, say, smallButton, type Dr
 import { DrqPlanEditor, planWritable } from './DrqPlanEditor';
 import { changeable, drqPlace, putIn, waitsForPaper } from './drqPaper';
 import type { TopicChatStore } from '../topics/topicChat';
-import { acceptDrafts, putDrqIn, usePaperChat } from './paperChat';
+import { acceptDrafts, acceptDrqParts, putDrqIn, usePaperChat } from './paperChat';
 
 export interface DrqCardProps {
   drq: DrqChatDraft;
@@ -48,7 +51,8 @@ export interface DrqDesk {
   store: TopicChatStore;
   /** Papers it can be added to; '' = a new worksheet. */
   papers: ReadonlyArray<{ id: string; title: string }>;
-  addTo: (paper: string) => void;
+  /** Whole, or only these parts (their keys). */
+  addTo: (paper: string, parts?: readonly string[]) => void;
   /** It is in 題庫: show it there. */
   show?: () => void;
 }
@@ -166,6 +170,21 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
   const words: Record<Tab, string> = { print: m.tabPrint, scheme: m.tabScheme, facts: m.tabFacts };
   const accept = () => {
     const result = acceptDrafts([drq.id]);
+    if (!result.ok) notify({ id: 'drq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
+  };
+  // Whole, or by its parts (u-055m): the ones ticked, less any the paper has by now.
+  const w = useMessages(DRQ_PARTS_MESSAGES);
+  const list = useLetters();
+  const question = useMemo(() => drqAsQuestion(drq, { answerSpace: false, contentWidthTwips: contentWidth(pageSetupOf(worksheet)) }), [drq, worksheet]);
+  const parts = question ? drqPartsOf(question) : [];
+  const held = useMemo(() => [...partKeysIn(worksheet.questions)], [worksheet.questions]);
+  const [ticked, setTicked] = useState<readonly string[]>([]);
+  const taken = ticked.filter((key) => !held.includes(key));
+  const acceptParts = () => {
+    setTicked([]);
+    // Every part is the whole DRQ: the draft becomes that question.
+    if (taken.length === parts.length) return accept();
+    const result = acceptDrqParts(drq.id, taken);
     if (!result.ok) notify({ id: 'drq-not-added', tone: 'info', body: result.reason === 'readOnly' ? m.readOnly : m.notAdded });
   };
   const [keeping, setKeeping] = useState(false);
@@ -328,7 +347,7 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
             <>
               {!desk && (
                 <button type="button" className={mainButton} title={m.acceptTitle} disabled={readOnly || busy} onClick={accept} data-drq-accept>
-                  ✓ {m.accept}
+                  ✓ {parts.length > 0 ? w.acceptWhole : m.accept}
                 </button>
               )}
               {worksheet.kind !== 'bank' && (
@@ -355,8 +374,15 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
             </>
           )}
         </div>
+        {!desk && live && !readOnly && (
+          <PartsToTake parts={parts} taken={taken} question={question} held={held} onTaken={setTicked} className="mt-1">
+            <button type="button" className={`${mainButton} self-start`} title={w.acceptTitle} disabled={busy} onClick={acceptParts} data-drq-accept-parts>
+              ✓ {w.accept(list(lettersOfKeys(parts, taken)))}
+            </button>
+          </PartsToTake>
+        )}
       </div>
-      {desk && live && <DeskRow desk={desk} busy={busy} m={m} />}
+      {desk && live && <DeskRow desk={desk} busy={busy} m={m} parts={parts} question={question} />}
       {live && planOpen && (
         <div className="border-t border-line">
           <DrqPlanEditor plan={drq.plan} sides={drq.sides} language={language} marks={drq.marks} news={chars > 0} disabled={busy} onChange={(plan) => store.setDrqPlan(drq.id, plan)} />
@@ -373,8 +399,11 @@ function DrqDraftCard({ drq, shown, number, worksheet, language, busy, readOnly,
 }
 
 /** With no paper: whether 題庫 has it, and into a paper after all. */
-function DeskRow({ desk, busy, m }: { desk: DrqDesk; busy: boolean; m: DrqWords }) {
+function DeskRow({ desk, busy, m, parts, question }: { desk: DrqDesk; busy: boolean; m: DrqWords; parts: readonly DrqPart[]; question?: Question }) {
   const [paper, setPaper] = useState('');
+  const w = useMessages(DRQ_PARTS_MESSAGES);
+  const list = useLetters();
+  const [taken, setTaken] = useState<readonly string[]>([]);
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-[12.5px]" data-drq-desk>
       {desk.show ? (
@@ -397,8 +426,14 @@ function DeskRow({ desk, busy, m }: { desk: DrqDesk; busy: boolean; m: DrqWords 
         ))}
       </select>
       <button type="button" className={smallButton} title={m.addToPaperTitle} disabled={busy} onClick={() => desk.addTo(paper)} data-drq-add-paper>
-        {m.addToPaper}
+        {parts.length > 0 ? w.addWhole : m.addToPaper}
       </button>
+      {/* On the left: the notice after Keep stands at the bottom right. */}
+      <PartsToTake parts={parts} taken={taken} question={question} onTaken={setTaken} className="w-full">
+        <button type="button" className={`${smallButton} self-start`} title={w.addTitle} disabled={busy} onClick={() => desk.addTo(paper, taken)} data-drq-add-parts>
+          {w.add(list(lettersOfKeys(parts, taken)))}
+        </button>
+      </PartsToTake>
     </div>
   );
 }

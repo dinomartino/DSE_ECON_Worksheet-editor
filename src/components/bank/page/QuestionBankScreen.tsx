@@ -422,6 +422,7 @@ export function QuestionBankScreen({
   const untaggedAll = useMemo(() => untaggedRows(rows), [rows]);
   const aiBusy = aiPhase.kind === 'running' || (aiPhase.kind === 'review' && Boolean(aiPhase.busy)) || aiTagStatus !== 'idle';
   const pickedRows = picks.map((key) => byKey.get(key)).filter((row): row is BankRow => row !== undefined);
+  const partsPicked = new Map(cart.picks.map((pick) => [rowKey(pick), pick.parts] as const));
   // Picks are questions: two copies of one question picked are one, and share its topics.
   const pickedByRoot = [...new Map(pickedRows.map((row) => [row.rootId, row])).values()];
   const pickedRoots = new Set(pickedByRoot.map((row) => row.rootId));
@@ -460,6 +461,7 @@ export function QuestionBankScreen({
     },
     [order, index],
   );
+  const setPickParts = useCallback((row: BankRow, parts: readonly string[] | undefined) => useBankCart.getState().setParts(row, (key) => byKey.get(key)?.rootId, parts), [byKey]);
   const togglePick = useCallback((row: BankRow) => useBankCart.getState().toggle(row, (key) => byKey.get(key)?.rootId), [byKey]);
   // A pick whose question is gone (deleted, trashed, hidden) leaves the list, once the index
   // has caught up with the saved documents; a scan still running proves nothing.
@@ -486,8 +488,8 @@ export function QuestionBankScreen({
     }
   };
 
-  /** Read the given rows' questions from their documents, in order, with the bank's topics. */
-  const readQuestions = (list: readonly BankRow[]): Promise<PickedQuestion[]> => readPicks(worksheetStore, list);
+  /** Read the given rows' questions from their documents, in order, with the bank's topics; a DRQ picked by its parts gives those. */
+  const readQuestions = (list: readonly BankRow[]): Promise<PickedQuestion[]> => readPicks(worksheetStore, list.map((row) => ({ ...row, parts: partsPicked.get(rowKey(row)) })));
 
   /** Copies left as they were, named; what did save is said first, so a partial write reads as one. */
   const report = (failed: { docId: string; reason: string }[], saved: number) => {
@@ -1071,6 +1073,7 @@ export function QuestionBankScreen({
             focused,
             index,
             picked: pickedRoots,
+            pickedParts: new Map(pickedRows.map((row) => [row.rootId, partsPicked.get(rowKey(row))])),
             railHidden,
             language,
             version,
@@ -1090,6 +1093,7 @@ export function QuestionBankScreen({
           }}
           onStep={step}
           onPick={togglePick}
+          onPickParts={setPickParts}
           onRailHidden={setRailHidden}
           onLanguage={setLanguage}
           onVersion={setVersion}
@@ -1181,6 +1185,7 @@ export function QuestionBankScreen({
       {pickedRows.length > 0 && level.kind !== 'untagged' && level.kind !== 'patterns' && level.kind !== 'sort' && (
         <SelectionTray
           rows={pickedRows}
+          partsOf={(row) => partsPicked.get(rowKey(row))}
           target={target}
           busy={busy}
           onRemove={cart.remove}

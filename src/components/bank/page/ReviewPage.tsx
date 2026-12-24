@@ -24,6 +24,9 @@ import { QUESTION_STUDIO_MESSAGES } from '@/components/studio/messages';
 import { keyPointOfTags } from '@/components/studio/studioView';
 import { sourceFromQuestion } from '@/questionStudio/source';
 import type { SourceQuestion } from '@/questionStudio/types';
+import { PartsToTake } from '@/components/drq/PartsToTake';
+import { DRQ_PARTS_MESSAGES } from '@/components/drq/parts.messages';
+import { drqPartsOfRow } from '@/components/drq/rowParts';
 import { useOwningDocument } from './useOwningDocument';
 import { BANK_PAGE_MESSAGES } from './bankPage.messages';
 import { REVIEW_PAGE_MESSAGES } from './ReviewPage.messages';
@@ -39,6 +42,8 @@ export interface ReviewState {
   index: number;
   /** The questions in the cart, by `rootId`: any copy picked marks the question. */
   picked: ReadonlySet<string>;
+  /** Of those, the parts taken of a DRQ (their keys), by `rootId`; undefined = the whole question. */
+  pickedParts?: ReadonlyMap<string, readonly string[] | undefined>;
   railHidden: boolean;
   language: LanguageMode;
   version: VersionMode;
@@ -90,6 +95,7 @@ export function ReviewPage({
   onFocus,
   onStep,
   onPick,
+  onPickParts,
   onRailHidden,
   onLanguage,
   onVersion,
@@ -113,6 +119,8 @@ export function ReviewPage({
   onFocus: (row: BankRow, entry?: string) => void;
   onStep: (delta: number) => void;
   onPick: (row: BankRow) => void;
+  /** Take a DRQ by these of its parts; undefined = all of it, none = off the list. */
+  onPickParts?: (row: BankRow, parts: readonly string[] | undefined) => void;
   onRailHidden: (hidden: boolean) => void;
   onLanguage: (language: LanguageMode) => void;
   onVersion: (version: VersionMode) => void;
@@ -151,6 +159,7 @@ export function ReviewPage({
           onEditTopics={onEditTopics}
           onOpen={onOpen}
           onPick={onPick}
+          onPickParts={onPickParts}
           onWriteLike={onWriteLike}
           ai={stageAi}
         />
@@ -596,6 +605,7 @@ function Stage({
   onEditTopics,
   onOpen,
   onPick,
+  onPickParts,
   onWriteLike,
   ai,
 }: {
@@ -610,17 +620,23 @@ function Stage({
   onEditTopics?: (row: BankRow) => void;
   onOpen: (row: BankRow) => void;
   onPick: (row: BankRow) => void;
+  onPickParts?: (row: BankRow, parts: readonly string[] | undefined) => void;
   onWriteLike?: (source: SourceQuestion, keyPoint?: string) => void;
 }) {
   const { order, index, language, version, usedWith, picked } = state;
   const m = useMessages(REVIEW_PAGE_MESSAGES);
   const studio = useMessages(QUESTION_STUDIO_MESSAGES);
   const aiMade = useMessages(AI_MADE_MESSAGES);
+  const drqWords = useMessages(DRQ_PARTS_MESSAGES);
   const onPattern = useContext(PatternLink);
   const inList = picked.has(row.rootId);
   const { worksheet, failed } = useOwningDocument(row);
   const owned = worksheet?.questions.find((q) => q.id === row.questionId);
   const mcq = owned?.type === 'mcq' ? owned : undefined;
+  // A DRQ goes on the list whole, or by its parts (u-055m).
+  const parts = onPickParts ? drqPartsOfRow(row) : [];
+  const partsTaken = inList ? (state.pickedParts?.get(row.rootId) ?? parts.map((part) => part.key)) : [];
+  const wholeTaken = inList && partsTaken.length === parts.length;
   // MCQ topics as the bank groups them (k-0569), then free tags; never raw EDB codes or @mcq: tags.
   const scheme = schemeFor(row.typeId);
   const topicTags = viewTagList(row.tags, scheme);
@@ -698,6 +714,20 @@ function Stage({
                     {testsWhat}
                   </span>
                 </p>
+              )}
+              {parts.length > 0 && (
+                <div className="mb-2.5 flex flex-wrap items-start gap-x-4 gap-y-2" data-stage-drq>
+                  <Button size="sm" variant={wholeTaken ? 'ghostAccent' : 'default'} aria-pressed={wholeTaken} title={drqWords.wholeTitle} onClick={() => onPickParts?.(row, wholeTaken ? [] : undefined)} data-stage-drq-whole>
+                    {wholeTaken ? drqWords.wholeListed : drqWords.listWhole}
+                  </Button>
+                  <PartsToTake
+                    parts={parts}
+                    taken={partsTaken}
+                    question={owned}
+                    onTaken={(keys) => onPickParts?.(row, keys.length === parts.length ? undefined : keys)}
+                    className="min-w-0 flex-1 pt-0.5"
+                  />
+                </div>
               )}
               <PaperPreview
                 worksheet={worksheet}
