@@ -1,6 +1,6 @@
 'use client';
 
-import { schemeMax } from '@/model/markScheme';
+import { schemeMax, type SchemeMismatch } from '@/model/markScheme';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import { useMessages } from '@/i18n/language';
 import { MARK_SCHEME_MESSAGES } from './MarkSchemeEditor.messages';
@@ -15,11 +15,14 @@ export function SchemeStatusChip({
   ownerId,
   scheme,
   printedMarks,
+  sharedMark,
   onOpen,
 }: {
   ownerId: string;
   scheme: MarkScheme | undefined;
   printedMarks: number | undefined;
+  /** On the sub-part that prints its whole part's mark (`sharedMarkCheck`): that check, in place of its own total's. */
+  sharedMark?: { mismatch?: SchemeMismatch };
   /** Opens the row; the chip then scrolls the scheme into view. */
   onOpen: () => void;
 }) {
@@ -28,8 +31,11 @@ export function SchemeStatusChip({
   // total: only a part with no scheme at all is waiting for one.
   const empty = !scheme;
   const total = scheme ? schemeMax(scheme) : 0;
-  const mismatch =
-    scheme && printedMarks !== undefined && total !== printedMarks ? { scheme: total, printed: printedMarks } : undefined;
+  const mismatch = sharedMark
+    ? sharedMark.mismatch
+    : scheme && printedMarks !== undefined && total !== printedMarks
+      ? { scheme: total, printed: printedMarks }
+      : undefined;
   const tone = empty
     ? 'border border-dashed border-line text-ink-subtle'
     : mismatch
@@ -43,7 +49,7 @@ export function SchemeStatusChip({
   const title = empty
     ? m.chipNoneHint
     : mismatch
-      ? m.mismatch(mismatch.scheme, mismatch.printed)
+      ? (sharedMark ? m.sharedMismatch : m.mismatch)(mismatch.scheme, mismatch.printed)
       : m.chipDoneHint;
   return (
     <button

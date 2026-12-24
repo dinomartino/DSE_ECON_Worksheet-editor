@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createMarkEc, createMarkScheme, withSchemeDisplay } from '@/model/markScheme';
+import { createMarkEc, createMarkScheme, withSchemeDisplay, type SchemeMismatch } from '@/model/markScheme';
 import type { MarkScheme } from '@/model/markSchemeTypes';
 import { bi } from '@/model/text';
 import { createSchemeFromPattern } from '@/model/markSchemePatterns';
 import { MarkSchemeEditor } from './MarkSchemeEditor';
+import { MARK_SCHEME_MESSAGES } from './MarkSchemeEditor.messages';
 import { SchemeStatusChip } from './SchemeStatusChip';
 
 /** k-0470: Show answer as Points / Paragraph + total, and the standard EC table. */
@@ -114,6 +115,21 @@ describe('the part row’s scheme chip', () => {
     expect(chip(createSchemeFromPattern('reasons', 4), 4)).toContain('>✓ 4</button>');
     expect(chip(createSchemeFromPattern('reasons', 4), 6)).toContain('>4/6</button>');
     expect(chip(undefined, 4)).toContain('data-print-hide');
+  });
+
+  it('on the sub-part printing the whole part’s mark, chip and scheme say how the part’s schemes add up', () => {
+    const scheme = createSchemeFromPattern('reasons', 4);
+    const both = (sharedMark: { mismatch?: SchemeMismatch }) => [
+      renderToStaticMarkup(<SchemeStatusChip ownerId="p" scheme={scheme} printedMarks={10} sharedMark={sharedMark} onOpen={() => {}} />),
+      renderToStaticMarkup(<MarkSchemeEditor scheme={scheme} printedMarks={10} sharedMark={sharedMark} onChange={() => {}} />),
+    ];
+    const wording = MARK_SCHEME_MESSAGES.sharedMismatch.en(15, 10);
+    const [chipOk, editorOk] = both({});
+    expect(chipOk).toContain('>✓ 4</button>');
+    for (const markup of [chipOk, editorOk]) expect(markup).not.toContain(wording);
+    const [chipOff, editorOff] = both({ mismatch: { scheme: 15, printed: 10 } });
+    expect(chipOff).toContain('>15/10</button>');
+    for (const markup of [chipOff, editorOff]) expect(markup).toContain(wording);
   });
 });
 

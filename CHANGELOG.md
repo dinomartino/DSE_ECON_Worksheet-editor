@@ -43,6 +43,14 @@ a version heading is edited afterwards.
   along. Parts already in your paper are marked. They appear once the updated bank is published.
   <!-- zh: **歷屆試題庫可按年份加入整條資料回應題。** 在歷屆試題庫 →「按年份」，新增的 LQ 選項會列出 HKDSE 的資料回應題，與試卷所印一樣：每項資料連字母及標題、每個分題，以及考評局的分數和評卷參考。可加入整條題目，或只剔選所需分題，所有資料會一併加入。工作紙已有的分題會標示出來。更新後的題庫發布後便會出現。 -->
 
+- **Every long question by year, in the bank and in the reference picker.** Choose LQ and By year together: a year
+  lists all its long questions in number order. A question whose parts are filed under different topics shows them
+  together under its number, and data-response questions show whole. This works in Past paper bank 歷屆試題庫, in the
+  editor's 題庫 tab and when you choose a past paper question as a reference, where LQ used to send you back to By
+  topic. The picker also opens again on MC or LQ, whichever you chose last, and
+  shows clearly which of By topic and By year is on. **Marks ≤** works by year too.
+  <!-- zh: **題庫及選擇參考題目時，均可按年份瀏覽所有長題目。** LQ 與「按年份」現可一併選用：每個年份按題號列出全部長題目。分題屬不同課題的題目，會在同一題號下一併列出；資料回應題則整條顯示。歷屆試題庫、編輯器的「題庫」分頁，以及選擇歷屆試題作參考時均適用；以往在選擇參考題目時按 LQ，會跳回「按課題」。再次開啟選擇視窗時，亦會保留你上次所選的 MC 或 LQ，並清楚顯示現正「按課題」還是「按年份」。**分 ≤** 亦可按年份使用。 -->
+
 - **DRQ from news, a preview.** In the Question studio, the DRQ from news tab starts from a real event: paste a link to
   an article (the desktop app reads that one page from your own computer), paste its text, or add a screenshot, and a
   second article or a table if you have one. What happened then sums it up in new words, lists the facts with where
@@ -91,6 +99,12 @@ a version heading is edited afterwards.
   or backup code (have one ready first). Your papers stay, and a paper that differs from the cloud's is kept in both
   versions.
   <!-- zh: **「加密雲端」不會再因連線中斷而永久停止同步。** 以往如有多份試卷等候上載，而連線剛好在其中一份完成時中斷，該電腦可能會拒絕自己上載的內容，之後一直無法同步，並顯示「雲端副本未能通過安全檢查」。現已修正。已受影響的電腦更新後會自動恢復同步，前提是當時上載的試卷其後沒有修改。如訊息仍然出現，請開啟「設定」→「儲存」，在這部電腦關閉「加密雲端」，再以雲端儲存密碼或備用碼重新開啟（請先準備好其中一項）。你的試卷會保留；與雲端不同的試卷，兩個版本都會保留。 -->
+
+- **One mark for several sub-parts is checked against the whole part.** When a paper prints one "(10 marks)" after (iii)
+  for (i) to (iii) together, the past paper card, the paper check, the AI quality check and the question's panel used
+  to compare it with (iii)'s marking scheme alone and warn. Now they add up the whole part. If the marking scheme says
+  "Maximum for (b) is 10 marks", its points may add up to more. You still get a warning when the marks really differ.
+  <!-- zh: **數個小題共用一個分數時，會按整個分題檢查。** 試卷在 (iii) 之後只印一個「(10 分)」，代表 (i) 至 (iii) 合共的分數；以往歷屆試題卡、試卷檢查、AI 質素檢查和題目面板只會用 (iii) 的評卷參考比較，因而錯誤提示。現在會計算整個分題。如評卷參考列明「(b) 部最高可得 10 分」，要點的分數可以多於 10 分。分數真的不符時，仍會提示。 -->
 
 - **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
   question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
