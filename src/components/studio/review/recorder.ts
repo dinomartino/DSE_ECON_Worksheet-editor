@@ -188,6 +188,8 @@ export function createRecorder(deps: RecorderDeps): TraceSink & { flush(): Promi
           }
         };
       }
+      // Whether Mentor's notes may be used is read off this (k-1077): kept, not recorded.
+      if (client.ground) wrapped.ground = client.ground.bind(client);
       return wrapped;
     },
     end(chatId, turnId) {

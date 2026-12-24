@@ -2,6 +2,7 @@ import type { CreditJob } from '@/ai/credits';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
 import { paperKind } from '@/model/documentShape';
+import { notesOn } from '@/settings/grounding';
 import { useWorksheetStore } from '@/store/worksheetStore';
 import { DRQ_CHAT_MESSAGES } from '../chat/drq.messages';
 import type { DrqStart } from '../chat/drqChat';
@@ -37,4 +38,4 @@ export function startDrqPlan(start: DrqStart): { ok: true } | { ok: false; reaso
 
 /** What `startDrqPlan` spends: the plan alone, in the paper's languages. */
 export const drqStartJob = (start: DrqStart): CreditJob =>
-  drqPlanJob(useWorksheetStore.getState().mode.language === 'bilingual' ? 2 : 1, 2, (start.news ?? []).reduce((n, a) => n + a.text.length, 0));
+  drqPlanJob(useWorksheetStore.getState().mode.language === 'bilingual' ? 2 : 1, 2, (start.news ?? []).reduce((n, a) => n + a.text.length, 0), notesOn());

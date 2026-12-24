@@ -146,6 +146,14 @@ describe('the review record (k-0598)', () => {
     expect(events[1]).toMatchObject({ t: 'decide', feature: 'studio.read', model: 'jev-1.14.0', charged: 0.07, state: { text: 'make 2 harder' } });
   });
 
+  it('a recorded client still offers the teacher’s notes, only where the client did (k-1077)', async () => {
+    const recorder = createRecorder({ store: createMemoryReviewStore(), on: () => true, delay: 1 });
+    const labels = [{ key: 'a', keyPoints: [], topics: [] }] as never;
+    const asked = recorder.client('c1', 't1', { ...fakeClient(), ground: async () => labels }, 'mentor');
+    expect(await asked.ground?.({ items: [{ key: 'a', text: 'tax' }], feature: 'studio.pick', signal: new AbortController().signal })).toBe(labels);
+    expect(recorder.client('c1', 't1', fakeClient(), 'gemini').ground).toBeUndefined();
+  });
+
   it('a deleted chat takes its records and notes with it', async () => {
     const { review, recorder, useChat, chat } = setup();
     await useChat.getState().send('2 MC on price elasticity of demand');

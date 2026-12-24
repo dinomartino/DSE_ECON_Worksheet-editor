@@ -1,8 +1,8 @@
 import { groundedClient } from '@/ai/grounding';
 import type { AiClient, AiFeature, GroundingAsk, GroundingReceipt, ProviderId } from '@/ai/types';
-import { useAiStatus } from './aiSettings';
+import { readAiStatus, useAiStatus } from './aiSettings';
 import { mentorSession, useMentorAccount, type MentorState } from './mentorAccount';
-import { appSettings } from './store';
+import { appSettings, useSettings } from './store';
 import type { SettingsSchema } from './types';
 import { bool } from './validators';
 
@@ -31,7 +31,7 @@ export async function groundingAllowed(provider: ProviderId): Promise<boolean> {
 /**
  * "Use my notes" (k-0812, u-3mwo, u-c6fd): the teacher's own on/off for every use of their notes:
  * the AI writing actions (Draft this question, Modify, Regenerate explanation, Draft an LQ, the
- * ✦ Write tab's studio drafts, k-0819) and the hints in Check syllabus coverage and ✦ Tag topics.
+ * ✦ Write tab's studio drafts, k-0819, and its DRQs, k-1077) and the hints in Check syllabus coverage and ✦ Tag topics.
  * On by default, kept on this device. It
  * only narrows what Mentor offers: off, no request carries `grounding` and nothing asks
  * `/ai/ground`, so each request is exactly what it was before grounding. Who may ground at all
@@ -66,6 +66,16 @@ export function useNotesOffered(): boolean {
   const status = useAiStatus();
   const mentor = useMentorAccount();
   return notesOffered(status.provider, mentor);
+}
+
+/** Whether a writing request sent now would carry the teacher's notes: offered, and the switch on. For what it costs (k-1077). */
+export const notesOn = (): boolean => notesWanted() && notesOffered(readAiStatus().provider, mentorSession().current());
+
+/** `notesOn`, live. */
+export function useNotesOn(): boolean {
+  const offered = useNotesOffered();
+  const [{ useMyNotes }] = useSettings(NOTES_SETTINGS);
+  return offered && useMyNotes;
 }
 
 /**
