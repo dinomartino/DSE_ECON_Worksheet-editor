@@ -449,6 +449,7 @@ describe('a data-response question is a plan of its own kind (k-1029)', () => {
   it('an empty box with only whole DRQs attached plans one, waiting for Go (k-1092)', () => {
     const empty = (over: Partial<ReadContext> = {}) => reader.rules({ ...contextOf('', LQ_PAPER), refs: 1, kind: 'lq', refsDrq: true, ...over });
     expect(empty()).toEqual({ sure: false, others: [], plan: { kind: 'new', qtype: 'lq', drq: true, count: 1 } });
+    // `kind: 'lq'` is also ⚙ on LQ, which has no DRQ of its own: a DRQ then too, one tap from LQ on the card.
     // An ordinary long question attached, ⚙ on MC, and Paper 1 stay as they were.
     expect(empty({ refsDrq: undefined }).plan).toEqual({ kind: 'new', qtype: 'lq', count: 1 });
     expect(empty({ kind: 'mc' }).plan).toEqual({ kind: 'new', qtype: 'mc', count: 1 });

@@ -8,7 +8,7 @@ import { chromium, webkit } from 'playwright-core';
  * `public/pastpaper-bank/` (gitignored):
  *   mkdir -p public/pastpaper-bank && ln -sfn "$PWD/src/test/pastpaper-lq" public/pastpaper-bank/made
  *   node scripts/pastpaper-longyears-verify.mjs <out-dir> [--port=3000] [--bank=/pastpaper-bank/made/]
- *        [--year=DSE2091] [--only=1440|1366-zh|1024] [--webkit]
+ *        [--year=DSE2091] [--only=1440|1366-zh|1024] [--webkit] [--no-drq]
  *
  * A year's questions in number order, a question's parts together, a DRQ whole; MC | LQ and By
  * topic | By year keep the teacher's choice; search and ≤ marks; a pick By year is the pick By
@@ -260,12 +260,13 @@ async function walk({ width, height, zh }) {
     await picker.getByRole('button', { name: zh ? '用作參考' : 'Use as reference' }).click();
     const ref = await taken();
     check(ref.example.id === DRQ && ref.example.question.blocks.filter((b) => b.kind === 'source').length === wholes.get(DRQ).sources.length, `[${name}] ${DRQ} goes in whole, with its Sources`, ref.example.id);
-    // Sent with nothing typed it is a DRQ to plan, on a card that waits (k-1092); in a build without DRQs, a long question.
+    // Sent with nothing typed it is a DRQ to plan, on a card that waits (k-1092); in a build without DRQs (--no-drq), a long question.
     await page.locator('[data-write-panel] [data-chat-send]').click();
     const planned = page.locator('[data-plan-card][data-plan-state="waiting"]');
     await planned.waitFor();
-    const kinds = planned.locator('[data-plan-kind-option="drq"]');
-    check((await kinds.count()) === 0 || (await kinds.getAttribute('aria-pressed')) === 'true', `[${name}] an empty box with ${DRQ} attached plans a DRQ`, await planned.innerText());
+    const picked = planned.locator('[data-plan-kind-option][aria-pressed="true"]');
+    const want = args.includes('--no-drq') ? 'lq' : 'drq';
+    check((await picked.getAttribute('data-plan-kind-option')) === want, `[${name}] an empty box with ${DRQ} attached plans ${want}`, await planned.innerText());
     await shot('06-drq-empty-box');
     await dropRef();
   }

@@ -457,7 +457,7 @@ describe('the rest of the plans (k-0876 step 4)', () => {
     expect(readContext('', {})).not.toHaveProperty('refsDrq');
     store().addLongReference(ref('whole', question));
     expect(readContext('', {})).toMatchObject({ refs: 1, kind: 'lq', refsDrq: true });
-    // One part taken with its Source is an ordinary long question; so is a mix a matter for the card.
+    // One part taken with its Source is an ordinary long question, and a mix is not only DRQs.
     store().addLongReference(ref('part', { ...question, parts: question.parts.slice(0, 1) }));
     expect(readContext('', {})).not.toHaveProperty('refsDrq');
     store().removeReference('part');
