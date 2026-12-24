@@ -65,10 +65,11 @@ a version heading is edited afterwards.
 
 ### Fixed
 
-- **"Not yet" stays on a topic until an MC question covers it.** In "Pick a question to write like", adding one MC
-  question without a topic tag used to clear every "Not yet" badge on the MC tab. Now each badge goes only when an MC
-  question in the paper is tagged with that topic.
-  <!-- zh: **MC 題涵蓋課題之前，「未有」會一直保留。** 在「選一條題目作參考」中，以往只要加入一條沒有課題標籤的 MC 題，MC 分頁上所有「未有」便會消失。現在要試卷中有 MC 題標上該課題，該課題的「未有」才會消失。 -->
+- **"Not yet" stays on a topic until a question covers it.** In "Pick a question to write like", adding one
+  question without a topic tag used to clear every "Not yet" badge on its tab. Now each badge goes only when the paper
+  has a question on that topic: an MC question for the MC tab, a long question for the LQ tab. Interest and Types of
+  Expansion follow the same rule; they used to lose the badge as soon as any other topic was covered.
+  <!-- zh: **有題目涵蓋課題之前，「未有」會一直保留。** 在「選一條題目作參考」中，以往只要加入一條沒有課題標籤的題目，該分頁上所有「未有」便會消失。現在要試卷中有題目屬於該課題，該課題的「未有」才會消失：MC 分頁看 MC 題，LQ 分頁看長題目。「利息」和「擴張與結合」亦一樣；以往只要涵蓋了任何其他課題，這兩個課題的「未有」便會消失。 -->
 
 ## 1.0.1 — 2026-12-23
 
