@@ -275,6 +275,8 @@ describe('fieldNeedsFill', () => {
     expect(fieldNeedsFill({ en: rt('Demand'), zh: rt(' \n') })).toBe('zh');
     expect(fieldNeedsFill(bi('E₀', ''))).toBeNull();
     expect(fieldNeedsFill(bi('Demand', '需求'))).toBeNull();
+    // Swapped boxes (k-1095): a field offers no fill over the teacher's English.
+    expect(fieldNeedsFill(bi('需求', 'Demand'))).toBeNull();
     expect(fieldNeedsFill(bi('', ''))).toBeNull();
   });
 });

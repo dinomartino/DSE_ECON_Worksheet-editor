@@ -101,6 +101,12 @@ describe('missingSide: English words on the 中文 side (k-0941)', () => {
     expect(missingSide(bi('GDP growth', 'GDP 增長'))).toBeNull();
   });
 
+  it('keeps the 中文 side when the English side holds Chinese: the boxes are swapped (k-1095)', () => {
+    // Writing over 中文 here would destroy the only English there is.
+    expect(missingSide(bi('廠商', 'Firms'))).toBeNull();
+    expect(missingSide(bi('本地 GDP', 'Local GDP'))).toBeNull();
+  });
+
   it('keeps paper codes and web addresses, the same on both sides or edited on one (k-1090)', () => {
     expect(missingSide(bi('2026-27-ECON 1–', '2026-27-ECON 1–'))).toBeNull();
     expect(missingSide(bi('2026-27-ECON M1–', '2026-27-ECON 1–'))).toBeNull();

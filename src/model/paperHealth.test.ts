@@ -351,6 +351,29 @@ describe('checkPaper', () => {
     });
   });
 
+  describe('swapped boxes (k-1095)', () => {
+    it('warns in every edition, naming the questions, and counts none as untranslated', () => {
+      const first = mcq(0, 'x');
+      const second = mcq(1, 'y');
+      second.options[1].text = bi('廠商', 'Firms');
+      const worksheet = sheet(first, second);
+      worksheet.title = bi('模擬試', 'Mock exam');
+      for (const language of ['en', 'zh', 'bilingual'] as const) {
+        const finding = checkPaper(worksheet, { language }).findings.find((f) => f.id === 'swapped');
+        expect(finding).toMatchObject({ severity: 'warn', args: { n: 2 } });
+        expect(finding?.questions?.map((q) => q.label)).toEqual(['Q2']);
+      }
+      expect(checkPaper(worksheet).untranslated).toBe(0);
+    });
+
+    it('leaves out teacher text the edition does not print', () => {
+      const question = mcq(0, 'x');
+      question.explanation = bi('因為。', 'Because.');
+      expect(ids(checkPaper(sheet(question), { version: 'student' }))).not.toContain('swapped');
+      expect(ids(checkPaper(sheet(question), { version: 'teacher' }))).toContain('swapped');
+    });
+  });
+
   describe('terminology', () => {
     const worksheet = () => sheet(mcq(0, 'x'), mcq(1, 'y'));
     const terms = (questionIds: string[], warn = 3) => ({ warn, questionIds, outsideQuestions: 0 });

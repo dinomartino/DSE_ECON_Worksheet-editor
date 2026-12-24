@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { isRichTextEmpty } from '@/model/text';
 import { editShownSide } from '@/model/diagramText';
 import { fieldNeedsFill } from '@/model/textWalk';
-import { sameRuns, type Side } from '@/model/textSlots';
+import { sameRuns, swappedSides, type Side } from '@/model/textSlots';
 import type { BiText, RichText } from '@/model/types';
 import { RichTextEditable } from '@/components/preview/RichTextEditable';
 import { selectionOffsets } from '@/components/preview/richTextDom';
@@ -132,6 +132,8 @@ export function BiTextField({
   // gets neither the tag nor the fill.
   const needs = fieldNeedsFill(value);
   const halfTranslated = bothVisible && needs !== null;
+  // Said in a one-language edition too: that is where the wrong language prints.
+  const swapped = swappedSides(value);
   const fill = useFieldFill(value, onChange, translate, needs, language, readOnly);
 
   // One line of the field's own text, times the requested rows, plus its padding.
@@ -197,6 +199,14 @@ export function BiTextField({
               title={m.oneMissing}
             >
               {m.needsTranslation}
+            </span>
+          )}
+          {swapped && (
+            <span
+              className="rounded bg-warn-soft px-1 py-px text-[9px] font-medium text-warn-ink"
+              title={m.swappedTitle}
+            >
+              {m.swapped}
             </span>
           )}
         </div>

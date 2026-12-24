@@ -6,6 +6,7 @@ import { answerCountOf, questionMarks, sectionMarksById } from './marks';
 import { computeNumbering, toUpperLetter } from './numbering';
 import { positive as positiveMarks, summarizePaper, targetMisses, type PaperSummary } from './paperSummary';
 import { plain } from './text';
+import { swappedSides } from './textSlots';
 import { collectTexts, needsTranslation } from './textWalk';
 import type { BiText, LanguageMode, LayoutElement, VersionMode, Worksheet } from './types';
 
@@ -25,6 +26,7 @@ export type HealthFindingId =
   | 'letterBalance'
   | 'letterRun'
   | 'untranslated'
+  | 'swapped'
   | 'unanswered'
   | 'schemeMarks'
   | 'aiMade'
@@ -208,19 +210,39 @@ export function checkPaper(
   const letters = letterBalance(choice);
   findings.push(...balanceFindings(choice, letters), ...runFindings(entries));
 
+  const refsFor = (ids: Iterable<string>) => {
+    const wanted = new Set(ids);
+    const refs = entries.filter((e) => wanted.has(e.ref.questionId)).map((e) => e.ref);
+    return refs.length > 0 ? { questions: refs } : {};
+  };
+  const questionsOf = (slots: typeof gaps) => slots.flatMap((slot) => (slot.questionId === undefined ? [] : [slot.questionId]));
+  // Fill leaves swapped boxes alone (k-1095), so this is where the paper says so. Every
+  // edition: an English paper prints the Chinese, a 中文 one the English.
+  const swapped = collectTexts(worksheet).filter(
+    (slot) =>
+      swappedSides(slot.text) &&
+      !slot.unprinted &&
+      slot.role !== 'meta' &&
+      (slot.role !== 'teacher' || (mode.version ?? 'teacher') === 'teacher'),
+  );
+  if (swapped.length > 0) {
+    findings.push({
+      id: 'swapped',
+      severity: 'warn',
+      message: `${plural(swapped.length, 'text has', 'texts have')} Chinese in the English box and English in the 中文 box.`,
+      args: { n: swapped.length },
+      ...refsFor(questionsOf(swapped)),
+    });
+  }
+
   if (mode.language === 'zh' || mode.language === 'bilingual') {
-    const refsFor = (ids: Iterable<string>) => {
-      const wanted = new Set(ids);
-      const refs = entries.filter((e) => wanted.has(e.ref.questionId)).map((e) => e.ref);
-      return refs.length > 0 ? { questions: refs } : {};
-    };
     if (untranslated > 0) {
       findings.push({
         id: 'untranslated',
         severity: 'warn',
         message: `${plural(untranslated, 'string is', 'strings are')} written in one language only.`,
         args: { n: untranslated },
-        ...refsFor(gaps.flatMap((slot) => (slot.questionId === undefined ? [] : [slot.questionId]))),
+        ...refsFor(questionsOf(gaps)),
       });
     }
     if (mode.terms && mode.terms.warn > 0) {

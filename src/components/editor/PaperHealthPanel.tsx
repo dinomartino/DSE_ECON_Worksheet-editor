@@ -192,6 +192,7 @@ export function wording(
       return m.fBalance(finding.letter ?? '', a.count as number, n, a.share as string, a.fairShare as string, a.only as boolean);
     case 'letterRun': return m.fRun(n, finding.letter ?? '');
     case 'untranslated': return m.fUntranslated(n);
+    case 'swapped': return m.fSwapped(n);
     case 'terminology': return m.fTerminology(n);
     case 'unanswered': return m.fUnanswered(n);
     case 'schemeMarks': return m.fSchemeMarks(n);

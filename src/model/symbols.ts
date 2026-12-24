@@ -89,6 +89,8 @@ export function isSameInAnyLanguage(runs: RichText): boolean {
   return rest !== all && (!rest.trim() || isSymbolOnly([{ text: rest }]));
 }
 
+export const hasCjk = (runs: RichText): boolean => CJK.test(runs.map((run) => run.text).join(''));
+
 /**
  * English words with no CJK at all, not a symbol (k-0941): what a 中文 side holds when English
  * was pasted or left there ("Firms", "Households"). It prints in English on a 中文 paper, so

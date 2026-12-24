@@ -91,6 +91,11 @@ a version heading is edited afterwards.
 
 ### Fixed
 
+- **Fill no longer writes over your English when the two boxes are mixed up.** If the English box holds Chinese and the
+  中文 box holds English, Fill 中文 used to replace the English with a translation. It now leaves both as they are.
+  Export's paper check lists them, and a side-panel field says "check languages", so you can move the text yourself.
+  <!-- zh: **中英文放錯欄時，填寫功能不再覆蓋你的英文。** 如英文欄內是中文、中文欄內是英文，「填寫中文」以往會用譯文取代英文；現在兩欄保持原樣；匯出前的試卷檢查會列出這些文字，右側面板的欄位亦會顯示「檢查中英文」，讓你自行調整。 -->
+
 - **Paper codes and web addresses are no longer counted as untranslated.** A new mock paper said it had one untranslated
   text, its footer's paper code, and nothing could clear it. Paper codes, web and email addresses and option labels such
   as "(i), (iii)" now count as the same in both languages. English words left on the 中文 side are still counted. So are
