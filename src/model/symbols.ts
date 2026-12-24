@@ -66,6 +66,29 @@ export function isSymbolOnly(runs: RichText): boolean {
   return !phrase;
 }
 
+/** A web address (with or without `www.` / `https://`) or an email address. */
+const ADDRESS = /(?<![\p{L}\d.@-])(?:(?:https?:\/\/|www\.)[\x21-\x7e]+|[\w.+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|gov|hk|cn|tw|uk|int|io)(?![A-Za-z0-9-])(?:\/[\x21-\x7e]*)?)/gu;
+/** Capitals and digits joined by hyphens, slashes or underscores: `2026-27-ECON`, `2019-DSE-ECON`. */
+const JOINED_CAPITALS = /(?<![\p{L}\d])[A-Z0-9]+(?:[-/_][A-Z0-9]+)+(?![\p{L}\d])/gu;
+/** A paper code has a year or the subject's `ECON` in it; `PAPER-2` and `END-OF-PAPER` don't. */
+const CODE_PART = /\d{2}|(?<![A-Z0-9])ECON(?![A-Z0-9])/;
+/** `(ii)`, `（iv）`: option labels. One letter is a symbol already. */
+const ROMAN_LABEL = /[(（](?:ii|iii|iv|vi|vii|viii|ix)[)）]/g;
+
+/**
+ * Text every language writes the same way (k-1090): web and email addresses, paper codes and
+ * roman-numeral labels, alone or with symbols around them. One English word beside them
+ * ("Source: www.gov.hk") and it is not. Names are not told apart: "Peter" looks like "Firms".
+ */
+export function isSameInAnyLanguage(runs: RichText): boolean {
+  const all = runs.map((run) => run.text).join('');
+  const rest = all
+    .replace(ADDRESS, ' ')
+    .replace(JOINED_CAPITALS, (chain) => (CODE_PART.test(chain) ? ' ' : chain))
+    .replace(ROMAN_LABEL, ' ');
+  return rest !== all && (!rest.trim() || isSymbolOnly([{ text: rest }]));
+}
+
 /**
  * English words with no CJK at all, not a symbol (k-0941): what a 中文 side holds when English
  * was pasted or left there ("Firms", "Households"). It prints in English on a 中文 paper, so
@@ -73,7 +96,7 @@ export function isSymbolOnly(runs: RichText): boolean {
  */
 export function isEnglishOnly(runs: RichText): boolean {
   const all = runs.map((run) => run.text).join('');
-  return /\p{Script=Latin}/u.test(all) && !CJK.test(all) && !isSymbolOnly(runs);
+  return /\p{Script=Latin}/u.test(all) && !CJK.test(all) && !isSymbolOnly(runs) && !isSameInAnyLanguage(runs);
 }
 
 /**
