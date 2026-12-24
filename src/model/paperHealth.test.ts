@@ -374,6 +374,33 @@ describe('checkPaper', () => {
     });
   });
 
+  describe('other English under 中文 (k-1095)', () => {
+    it('counts and lists each box for a Chinese or bilingual edition, never a copy of the English', () => {
+      const first = mcq(0, 'x');
+      const second = mcq(1, 'y');
+      second.options[0].text = bi('Firms', 'Firms');
+      second.options[1].text = bi('Households', 'Consumers');
+      const worksheet = sheet(first, second);
+      worksheet.title = bi('Mock exam', 'Trial paper');
+      for (const language of ['zh', 'bilingual'] as const) {
+        const report = checkPaper(worksheet, { language });
+        const finding = report.findings.find((f) => f.id === 'otherEnglish');
+        expect(finding).toMatchObject({ severity: 'warn', args: { n: 2 } });
+        expect(finding?.boxes).toEqual([{ words: 'Trial paper' }, { label: 'Q2', words: 'Consumers' }]);
+        // The copy alone is one language only.
+        expect(report.untranslated).toBe(1);
+      }
+      expect(ids(checkPaper(worksheet, { language: 'en' }))).not.toContain('otherEnglish');
+    });
+
+    it('leaves out teacher text the edition does not print', () => {
+      const question = mcq(0, 'x');
+      question.explanation = bi('Because.', 'Since.');
+      expect(ids(checkPaper(sheet(question), { language: 'zh', version: 'student' }))).not.toContain('otherEnglish');
+      expect(ids(checkPaper(sheet(question), { language: 'zh', version: 'teacher' }))).toContain('otherEnglish');
+    });
+  });
+
   describe('terminology', () => {
     const worksheet = () => sheet(mcq(0, 'x'), mcq(1, 'y'));
     const terms = (questionIds: string[], warn = 3) => ({ warn, questionIds, outsideQuestions: 0 });

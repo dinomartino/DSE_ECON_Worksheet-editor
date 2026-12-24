@@ -124,8 +124,9 @@ async function runFill(
   if (report.refused) return { kind: 'nothing', summary: DOCUMENT_CHANGED };
   const undo = useWorksheetStore.getState().worksheet !== before ? commitUndo() : null;
 
-  const items = reviewItems(ctx, plan, outcome, writes, report, glossary);
-  const count = (tone: ReviewItem['tone']) => items.filter((item) => item.tone === tone).length;
+  const written = reviewItems(ctx, plan, outcome, writes, report, glossary);
+  const items = withKept(ctx, plan, written);
+  const count = (tone: ReviewItem['tone']) => written.filter((item) => item.tone === tone).length;
   const skipped = report.skipped.length;
   const notSent = textsIn(plan, [...plan.jobs.keys()].filter((key) => !outcome.results.has(key)));
   const summary = fillSummary({
@@ -135,10 +136,33 @@ async function runFill(
     look: count('look'),
     failed: count('failed') - skipped,
     skipped,
+    kept: plan.kept?.length ?? 0,
     stopped: outcome.stopped,
     ...(outcome.fatal ? { notSent: { count: notSent, reason: outcome.fatal.message } } : {}),
   });
   return { kind: 'inserted', summary, items, undo, showSide: side };
+}
+
+/** The boxes Fill left (k-1095), each a card on its page text, among the others in reading order. */
+function withKept(ctx: VerbContext, plan: TranslationPlan, written: ReviewItem[]): ReviewItem[] {
+  if (!plan.kept) return written;
+  const slots = slotsOf(ctx.worksheet);
+  const order = new Map(slots.map((slot, i) => [slot.path, i]));
+  const paths = new Set(plan.kept);
+  const m = assistMessages();
+  const kept = slots
+    .filter((slot) => paths.has(slot.path))
+    .map((slot): ReviewItem => ({
+      id: slot.path,
+      tone: 'look',
+      kicker: m.keptKicker,
+      ...(slot.target ? { targetKey: editTargetKey(slot.target) } : {}),
+      ...(slot.questionId ? { questionId: slot.questionId } : {}),
+      where: whereOf(slot),
+      source: plain(slot.text.en),
+      notes: [m.keptNote(plain(slot.text.zh))],
+    }));
+  return [...written, ...kept].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
 /** One item per printed text, in reading order. */

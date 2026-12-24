@@ -6,7 +6,7 @@ import { answerCountOf, questionMarks, sectionMarksById } from './marks';
 import { computeNumbering, toUpperLetter } from './numbering';
 import { positive as positiveMarks, summarizePaper, targetMisses, type PaperSummary } from './paperSummary';
 import { plain } from './text';
-import { swappedSides } from './textSlots';
+import { otherEnglishOnZh, swappedSides, type TextSlot } from './textSlots';
 import { collectTexts, needsTranslation } from './textWalk';
 import type { BiText, LanguageMode, LayoutElement, VersionMode, Worksheet } from './types';
 
@@ -27,6 +27,7 @@ export type HealthFindingId =
   | 'letterRun'
   | 'untranslated'
   | 'swapped'
+  | 'otherEnglish'
   | 'unanswered'
   | 'schemeMarks'
   | 'aiMade'
@@ -66,6 +67,9 @@ export interface HealthFinding {
   /** The numbers the sentence is built from: a count `n`, or the facts of one finding. */
   args?: Record<string, number | boolean | string>;
   questions?: QuestionRef[];
+  /** The boxes themselves, where a question number cannot say which: its words, and its
+   *  question's label when it is in one. */
+  boxes?: Array<{ label?: string; words: string }>;
   /** The answer letter a balance or run finding is about. */
   letter?: string;
 }
@@ -148,7 +152,8 @@ export function checkPaper(
   const numbers = plan.questions.map((entry) => entry.number);
   const ambiguous = new Set(numbers).size !== numbers.length;
   // Inclusive by default (EN+中, teacher): every one-sided string the paper can print.
-  const gaps = collectTexts(worksheet).filter((slot) =>
+  const texts = collectTexts(worksheet);
+  const gaps = texts.filter((slot) =>
     needsTranslation(slot, { language: mode.language ?? 'bilingual', version: mode.version ?? 'teacher' }),
   );
   const untranslated = gaps.length;
@@ -216,15 +221,12 @@ export function checkPaper(
     return refs.length > 0 ? { questions: refs } : {};
   };
   const questionsOf = (slots: typeof gaps) => slots.flatMap((slot) => (slot.questionId === undefined ? [] : [slot.questionId]));
-  // Fill leaves swapped boxes alone (k-1095), so this is where the paper says so. Every
-  // edition: an English paper prints the Chinese, a 中文 one the English.
-  const swapped = collectTexts(worksheet).filter(
-    (slot) =>
-      swappedSides(slot.text) &&
-      !slot.unprinted &&
-      slot.role !== 'meta' &&
-      (slot.role !== 'teacher' || (mode.version ?? 'teacher') === 'teacher'),
-  );
+  // Fill leaves swapped boxes and other English under 中文 alone (k-1095), so this is where
+  // the paper says so.
+  const prints = (slot: TextSlot) =>
+    !slot.unprinted && slot.role !== 'meta' && (slot.role !== 'teacher' || (mode.version ?? 'teacher') === 'teacher');
+  // Swapped: every edition, as an English paper prints the Chinese and a 中文 one the English.
+  const swapped = texts.filter((slot) => swappedSides(slot.text) && prints(slot));
   if (swapped.length > 0) {
     findings.push({
       id: 'swapped',
@@ -236,6 +238,20 @@ export function checkPaper(
   }
 
   if (mode.language === 'zh' || mode.language === 'bilingual') {
+    const other = texts.filter((slot) => otherEnglishOnZh(slot.text) && prints(slot));
+    if (other.length > 0) {
+      findings.push({
+        id: 'otherEnglish',
+        severity: 'warn',
+        message: `${plural(other.length, '中文 box holds', '中文 boxes hold')} English that differs from the English box. Fill leaves ${other.length === 1 ? 'it' : 'them'}.`,
+        args: { n: other.length },
+        boxes: other.map((slot) => {
+          const label = entries.find((e) => e.ref.questionId === slot.questionId)?.ref.label;
+          return { ...(label ? { label } : {}), words: plain(slot.text.zh) };
+        }),
+        ...refsFor(questionsOf(other)),
+      });
+    }
     if (untranslated > 0) {
       findings.push({
         id: 'untranslated',

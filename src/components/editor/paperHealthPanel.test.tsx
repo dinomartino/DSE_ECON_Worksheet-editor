@@ -40,6 +40,17 @@ describe('PaperHealthPanel', () => {
     expect(markup).not.toMatch(/#[0-9a-f]{3,6}/i);
   });
 
+  it('lists each box of other English under 中文 with its question (k-1095)', () => {
+    const question = mcq(0, 'Stem');
+    question.blocks = [createParagraphBlock(bi('Stem', '題目'))];
+    question.options = ['甲', '乙', '丙', '丁'].map((zh, i) => ({ id: newId(), text: bi(`Option ${i}`, zh) }));
+    question.options[1].text = bi('Households', 'Consumers');
+    const worksheet = withFlow(createWorksheet(), [question], { replaceLayout: true });
+    const markup = renderToStaticMarkup(<PaperHealthPanel worksheet={worksheet} language="zh" />);
+    expect(markup).toContain('1 中文 box holds English that differs from the English box.');
+    expect(markup).toContain('<span class="text-ink-subtle">Q1 </span>“Consumers”');
+  });
+
   it('links the untranslated finding to Open ✦ AI only when a handler is given (never read-only)', () => {
     const oneSided = mcq(0, 'Only English');
     oneSided.blocks = [createParagraphBlock(bi('Only English', ''))];

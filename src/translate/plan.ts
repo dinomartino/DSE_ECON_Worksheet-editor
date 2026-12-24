@@ -1,6 +1,6 @@
 import { isSymbolOnly } from '@/model/symbols';
 import { isRichTextEmpty, normalizeRuns, plain } from '@/model/text';
-import { englishOnZh, missingSide, swappedSides, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
+import { englishOnZh, missingSide, otherEnglishOnZh, swappedSides, type Side, type SlotKind, type TextPath, type TextSlot, type TranslationWrite } from '@/model/textSlots';
 import { collectTexts, wordedLabel } from '@/model/textWalk';
 import type { OutputMode, Worksheet } from '@/model/types';
 import type {
@@ -75,9 +75,10 @@ const noteOf = (slot: TextSlot) =>
 const roleAllowed = (slot: TextSlot, options: TranslateOptions) =>
   slot.role === 'print' || (slot.role === 'teacher' && options.includeTeacher);
 const both = (slot: TextSlot) => !isRichTextEmpty(slot.text.en) && !isRichTextEmpty(slot.text.zh);
-/** Both sides hold their own language: a 中文 side of English words (k-0941) and swapped
- *  boxes (k-1095) are no example. */
-const translated = (slot: TextSlot) => both(slot) && !englishOnZh(slot.text) && !swappedSides(slot.text);
+/** Both sides hold their own language: English words under 中文, copied (k-0941) or not, and
+ *  swapped boxes (k-1095) are no example. */
+const translated = (slot: TextSlot) =>
+  both(slot) && !englishOnZh(slot.text) && !otherEnglishOnZh(slot.text) && !swappedSides(slot.text);
 
 function emptyCounts(): PlanCounts {
   return {
@@ -98,6 +99,7 @@ export function planFromSlots(
   const byKey = new Map<string, TranslationJob>();
   const copies: TranslationWrite[] = [];
   const wordedPaths = new Map<TextPath, string>();
+  const kept: TextPath[] = [];
   const inJobs = new Set<TextSlot>();
   const groupOrder: string[] = [];
   const groupWhere = new Map<string, string>();
@@ -109,8 +111,11 @@ export function planFromSlots(
     let target = missingSide(slot.text);
     // English words on the 中文 side (k-0941) are replaced, like a Re-translate.
     let replacing = target !== null && !isRichTextEmpty(slot.text[target]);
-    // Swapped boxes have no 中文 to translate into English (k-1095).
-    const noSource = options.retranslate === 'en' && swappedSides(slot.text);
+    // Swapped boxes, and other English under 中文, hold no 中文 to translate into English:
+    // taking it as one would write over the English box (k-1095).
+    const otherEnglish = otherEnglishOnZh(slot.text);
+    const noSource = options.retranslate === 'en' && (otherEnglish || swappedSides(slot.text));
+    if (otherEnglish && !options.retranslate && options.directions.toZh) kept.push(slot.path);
     if (!target && options.retranslate && !noSource && scope.kind !== 'paper' && both(slot)) {
       target = options.retranslate;
       replacing = true;
@@ -180,7 +185,12 @@ export function planFromSlots(
   counts.contextLines = [...context.values()].reduce((n, pairs) => n + pairs.length, 0);
   counts.chars = [...jobs.values()].reduce((n, job) => n + plain(job.source).length, 0);
   counts.requests = chunks.length;
-  return { worksheetId, scope, options, jobs, copies, ...(wordedPaths.size ? { worded: wordedPaths } : {}), chunks, counts };
+  return {
+    worksheetId, scope, options, jobs, copies,
+    ...(wordedPaths.size ? { worded: wordedPaths } : {}),
+    ...(kept.length ? { kept } : {}),
+    chunks, counts,
+  };
 }
 
 /** Already-bilingual lines of the same group, wire-encoded, in reading order, capped. */

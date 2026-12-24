@@ -83,6 +83,8 @@ export function fillSummary(o: {
   look: number;
   failed: number;
   skipped: number;
+  /** 中文 boxes left for their different English (`TranslationPlan.kept`). */
+  kept?: number;
   stopped: boolean;
   notSent?: { count: number; reason: string };
 }): string {
@@ -92,6 +94,7 @@ export function fillSummary(o: {
     o.look > 0 ? m.summaryLook(o.look) : '',
     o.failed > 0 ? m.summaryFailed(o.failed) : '',
     o.skipped > 0 ? m.summaryChanged(o.skipped) : '',
+    o.kept ? m.summaryKept(o.kept) : '',
     o.notSent && o.notSent.count > 0 ? m.summaryNotSent(o.notSent.count, o.notSent.reason) : '',
   ].filter(Boolean);
   return `${o.stopped ? m.summaryStopped : ''}${parts.join(m.listJoin)}`;

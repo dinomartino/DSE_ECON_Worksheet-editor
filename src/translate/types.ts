@@ -85,6 +85,9 @@ export interface TranslationPlan {
   /** Copies whose 中文 is a glossary term, by EDB key (an area's DWL → deadweight loss);
    *  `writesFor` fills them from the glossary, or drops them without one. */
   worded?: ReadonlyMap<TextPath, string>;
+  /** 中文 boxes Fill 中文 leaves because their English differs from the English box
+   *  (`otherEnglishOnZh`, k-1095): the result counts and marks them. */
+  kept?: readonly TextPath[];
   chunks: Chunk[];
   counts: PlanCounts;
 }

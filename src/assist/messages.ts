@@ -79,6 +79,15 @@ export const ASSIST_MESSAGES = defineMessages({
     en: (n: number, reason: string) => `${n} not sent (${reason})`,
     zh: (n: number, reason: string) => `${n} 段未有傳送（${reason}）`,
   },
+  summaryKept: {
+    en: (n: number) => `left ${n} 中文 ${n === 1 ? 'box' : 'boxes'} with different English`,
+    zh: (n: number) => `${n} 個中文欄的英文與英文欄不同，未有更改`,
+  },
+  keptKicker: { en: 'Left as it is', zh: '保持原狀' },
+  keptNote: {
+    en: (words: string) => `The 中文 box says “${words}”, not the same as the English box. Fill did not change it.`,
+    zh: (words: string) => `中文欄寫的是「${words}」，與英文欄不同。填寫功能沒有更改。`,
+  },
   summaryStopped: { en: 'Stopped · ', zh: '已停止 · ' },
   listJoin: { en: ', ', zh: '，' },
   endStop: { en: '.', zh: '。' },

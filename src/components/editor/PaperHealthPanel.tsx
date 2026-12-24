@@ -193,6 +193,7 @@ export function wording(
     case 'letterRun': return m.fRun(n, finding.letter ?? '');
     case 'untranslated': return m.fUntranslated(n);
     case 'swapped': return m.fSwapped(n);
+    case 'otherEnglish': return m.fOtherEnglish(n);
     case 'terminology': return m.fTerminology(n);
     case 'unanswered': return m.fUnanswered(n);
     case 'schemeMarks': return m.fSchemeMarks(n);
@@ -207,14 +208,15 @@ function FindingRow({ finding, summary, action }: { finding: HealthFinding; summ
   const m = useMessages(PAPER_CHECK_MESSAGES);
   const zh = useUiLanguage() === 'zh-HK';
   const warn = finding.severity === 'warn';
-  const refs = formatRefs(finding.questions);
+  // Listed one by one below, each with its question, so the sentence needs no numbers.
+  const refs = finding.boxes ? '' : formatRefs(finding.questions);
   return (
     <li className="flex gap-1.5">
       <span
         aria-label={warn ? m.warning : m.note}
         className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${warn ? 'bg-warn-ink' : 'bg-line-strong'}`}
       />
-      <span className={warn ? 'text-ink' : ''}>
+      <span className={`min-w-0 ${warn ? 'text-ink' : ''}`}>
         {wording(finding, summary, m, zh)}
         {refs && <span className="text-ink-subtle"> {refs}</span>}
         {action && (
@@ -228,6 +230,15 @@ function FindingRow({ finding, summary, action }: { finding: HealthFinding; summ
               {action.label}
             </button>
           </>
+        )}
+        {finding.boxes && (
+          <ul className="max-h-24 overflow-y-auto">
+            {finding.boxes.map((box, index) => (
+              <li key={index} className="truncate" title={box.words}>
+                {box.label && <span className="text-ink-subtle">{box.label} </span>}“{box.words}”
+              </li>
+            ))}
+          </ul>
         )}
       </span>
     </li>

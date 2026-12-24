@@ -65,10 +65,9 @@ describe('planFromSlots', () => {
     const pair = slot('Firms and households', 'Firm and household', { kind: 'part' });
     const plan = planFromSlots('ws', [english, chinese, pair], paper, options());
     const jobs = [...plan.jobs.values()];
-    expect(jobs.map((j) => [plainOf(j.source), j.direction, j.replacing])).toEqual([
-      ['Firms', 'toZh', true],
-      ['Firms and households', 'toZh', true],
-    ]);
+    expect(jobs.map((j) => [plainOf(j.source), j.direction, j.replacing])).toEqual([['Firms', 'toZh', true]]);
+    // Other English under 中文 is left, and said (k-1095).
+    expect(plan.kept).toEqual([pair.path]);
     expect(jobs[0].slots[0]).toEqual({ path: english.path, side: 'zh', sourceSnapshot: english.text.en, targetSnapshot: english.text.zh });
     expect(plan.counts.diagramLabels).toBe(1);
     // Only real Chinese is an example of the paper's wording.
@@ -86,6 +85,20 @@ describe('planFromSlots', () => {
     // Re-translate English would send 'Firms' as Chinese and write over the English box.
     const english = planFromSlots('ws', [swapped], scope, options({ retranslate: 'en' }));
     expect(english.jobs.size).toBe(0);
+  });
+
+  it('leaves other English under 中文 except for Re-translate 中文, and never reads it as 中文 (k-1095)', () => {
+    const other = slot('Households', 'Consumers');
+    const scope = { kind: 'paths' as const, paths: [other.path] };
+    const fill = planFromSlots('ws', [other], paper, options());
+    expect([fill.jobs.size, fill.copies, fill.kept]).toEqual([0, [], [other.path]]);
+    // Re-translate English would send 'Consumers' as Chinese and write over 'Households'.
+    const english = planFromSlots('ws', [other], scope, options({ retranslate: 'en' }));
+    expect([english.jobs.size, english.kept]).toEqual([0, undefined]);
+    // Asked for by name: the 中文 box is replaced, and nothing is reported as left.
+    const zh = planFromSlots('ws', [other], scope, options({ retranslate: 'zh' }));
+    expect([...zh.jobs.values()].map((j) => [plainOf(j.source), j.direction])).toEqual([['Households', 'toZh']]);
+    expect(zh.kept).toBeUndefined();
   });
 
   it('filters by scope, role, unprinted and diagram labels', () => {

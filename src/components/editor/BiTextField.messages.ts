@@ -8,6 +8,11 @@ export const BITEXT_MESSAGES = defineMessages({
   sideZh: { en: '中文', zh: '中文' },
   oneMissing: { en: 'One language is missing', zh: '缺少其中一種語言' },
   needsTranslation: { en: 'needs translation', zh: '需要翻譯' },
+  otherEnglish: { en: 'check 中文', zh: '檢查中文欄' },
+  otherEnglishTitle: {
+    en: 'The 中文 box holds English that differs from the English box. Fill leaves it as it is.',
+    zh: '中文欄的英文與英文欄不同。填寫功能不會更改此欄。',
+  },
   swapped: { en: 'check languages', zh: '檢查中英文' },
   swappedTitle: {
     en: 'The English box holds Chinese and the 中文 box holds English. Fill leaves both as they are.',

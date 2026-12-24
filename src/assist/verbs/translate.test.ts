@@ -568,3 +568,67 @@ describe('Fill never writes over swapped boxes: Chinese under English, English u
     expect(translateVerb('en', true, depsWith(translator())).available(ctx(BILINGUAL, { kind: 'paths', paths: [path] }))).toBeNull();
   });
 });
+
+describe('Fill leaves other English under 中文, counts it and marks it (k-1095)', () => {
+  const both = (en: string, zh: string) => ({ en: en ? [{ text: en }] : [], zh: zh ? [{ text: zh }] : [] });
+  const ZH: OutputMode = { language: 'zh', version: 'student' };
+
+  /** A paragraph and a flow box holding other English, beside a copy and an empty 中文 box. */
+  function paper(): Worksheet {
+    const base = paperOf([['Households', 'Consumers'], ['Firms', 'Firms'], ['Government', '']]);
+    const diagram = {
+      x: {}, y: {}, curves: [], points: [], labels: [], arrows: [],
+      flow: { nodes: [{ id: 'h', label: both('Banks', 'Lenders'), col: 0, row: 0 }, { id: 'f', label: both('Trade', ''), col: 1, row: 0 }], arrows: [] },
+    } as unknown as DiagramBlock['diagram'];
+    const block: DiagramBlock = { kind: 'diagram', id: 'fig', diagram, widthPx: 400, heightPx: 300, altText: { en: [], zh: [] } };
+    const q = base.questions[0];
+    return { ...base, questions: [{ ...q, blocks: [...q.blocks, block] } as typeof q] };
+  }
+  const boxes = () => collectTexts(store().worksheet).map((slot) => `${plain(slot.text.en)}|${plain(slot.text.zh)}`);
+  const translator = () => scriptedClient([(req) => reply(payloadOf(req).groups.flatMap((g) => g.items).map((i) => [i.key, `譯：${i.text}`]))]);
+  const sent = (client: ReturnType<typeof scriptedClient>) => client.requests.flatMap((req) => payloadOf(req).groups.flatMap((g) => g.items.map((i) => i.text)));
+  const question = () => store().worksheet.questions[0].id;
+
+  const scopes: Array<[string, () => VerbContext['scope'], string[]]> = [
+    ['whole paper', () => ({ kind: 'paper' }), ['Consumers', 'Lenders']],
+    ['question', () => ({ kind: 'questions', ids: [question()] }), ['Consumers', 'Lenders']],
+    ['figure labels', () => ({ kind: 'block', blockId: 'fig', questionId: question() }), ['Lenders']],
+  ];
+  for (const [name, scope, left] of scopes) {
+    it(`Fill missing 中文, ${name}: the boxes stay, the summary counts them, a card marks each, one undo`, async () => {
+      load(paper());
+      const before = store().worksheet;
+      const client = translator();
+      const outcome = await translateVerb('zh', false, depsWith(client)).run(ctx(ZH, scope()), io());
+      if (outcome.kind !== 'inserted') throw new Error(outcome.kind);
+      expect(boxes()).toEqual(expect.arrayContaining(['Banks|Lenders', 'Households|Consumers', 'Trade|譯：Trade']));
+      expect(sent(client)).not.toContain('Households');
+      expect(sent(client)).not.toContain('Banks');
+      expect(outcome.summary).toContain(`left ${left.length} 中文 ${left.length === 1 ? 'box' : 'boxes'} with different English`);
+      const cards = outcome.items.filter((item) => item.kicker === 'Left as it is');
+      expect(cards.map((c) => left.find((words) => c.notes[0].includes(`“${words}”`)))).toEqual(left);
+      expect(cards.every((c) => c.tone === 'look' && c.questionId === question())).toBe(true);
+      // Text typed on the page is marked there; a figure's box label names its question.
+      expect(cards.filter((c) => c.targetKey).map((c) => c.source)).toEqual(left.includes('Consumers') ? ['Households'] : []);
+      // The summary counts the boxes left once, not again among the translations to look at.
+      const flagged = outcome.items.filter((item) => item.tone === 'look').length - cards.length;
+      expect(outcome.summary.match(/(\d+) needs? a look/)?.[1] ?? '0').toBe(String(flagged));
+      expect(store().past).toHaveLength(1);
+      store().undo();
+      expect(store().worksheet).toEqual(before);
+    });
+  }
+
+  it('the badge leaves them out, Re-translate English is not offered, and alone they offer no Fill', () => {
+    load(paper());
+    // The copy, 'Government' and 'Trade'.
+    expect(countUntranslated(store().worksheet, ZH)).toBe(3);
+    const path = collectTexts(store().worksheet).find((slot) => plain(slot.text.zh) === 'Consumers')!.path;
+    const alone: VerbContext['scope'] = { kind: 'paths', paths: [path] };
+    for (const side of ['zh', 'en'] as const) {
+      expect(translateVerb(side, false, depsWith(translator())).available(ctx(BILINGUAL, alone))).toBeNull();
+    }
+    expect(translateVerb('en', true, depsWith(translator())).available(ctx(BILINGUAL, alone))).toBeNull();
+    expect(translateVerb('zh', true, depsWith(translator())).available(ctx(BILINGUAL, alone))).toMatchObject({ count: 1 });
+  });
+});

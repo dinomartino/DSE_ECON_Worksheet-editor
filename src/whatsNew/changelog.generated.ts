@@ -112,16 +112,18 @@ a version heading is edited afterwards.
 
 ### Fixed
 
-- **Fill no longer writes over your English when the two boxes are mixed up.** If the English box holds Chinese and the
-  中文 box holds English, Fill 中文 used to replace the English with a translation. It now leaves both as they are.
-  Export's paper check lists them, and a side-panel field says "check languages", so you can move the text yourself.
-  <!-- zh: **中英文放錯欄時，填寫功能不再覆蓋你的英文。** 如英文欄內是中文、中文欄內是英文，「填寫中文」以往會用譯文取代英文；現在兩欄保持原樣；匯出前的試卷檢查會列出這些文字，右側面板的欄位亦會顯示「檢查中英文」，讓你自行調整。 -->
+- **Fill no longer writes over English you typed in the 中文 box.** If the 中文 box holds English that differs from the
+  English box, or the two boxes are mixed up (Chinese under English), "Fill 中文" used to replace your words with a
+  translation. It now leaves them. Fill says how many such boxes it left and marks them, Export's paper check lists
+  them, and a side-panel field says "check 中文" or "check languages". A 中文 box that only repeats the English box is
+  still filled. To replace one on purpose, use "Re-translate 中文".
+  <!-- zh: **填寫功能不再覆蓋你在中文欄輸入的英文。** 如中文欄的英文與英文欄不同，或中英文放錯欄（英文欄內是中文），「填寫中文」以往會用譯文取代你的文字；現在會保持原樣。填寫後會說明保留了多少個這類中文欄並標示出來，匯出前的試卷檢查會逐一列出，右側面板的欄位亦會顯示「檢查中文欄」或「檢查中英文」。只重複英文欄內容的中文欄仍會照常填寫。如確實要取代，可使用「重新翻譯中文」。 -->
 
 - **Paper codes and web addresses are no longer counted as untranslated.** A new mock paper said it had one untranslated
   text, its footer's paper code, and nothing could clear it. Paper codes, web and email addresses and option labels such
-  as "(i), (iii)" now count as the same in both languages. English words left on the 中文 side are still counted. So are
-  names typed the same in both (such as "Peter"), which the app cannot tell from ordinary words.
-  <!-- zh: **試卷編號及網址不再算作未翻譯文字。** 新的模擬試卷會顯示有一項未翻譯文字（頁尾的試卷編號），而且無法清除。現在試卷編號、網址、電郵地址及「(i), (iii)」等選項標號，均視為中英文相同。遺留在中文版的英文字詞仍會計算；中英文輸入相同的人名或名稱（例如「Peter」）亦然，因為程式無法把它們與一般英文字詞分辨。 -->
+  as "(i), (iii)" now count as the same in both languages. A copy of the English left in the 中文 box is still counted. So
+  are names typed the same in both (such as "Peter"), which the app cannot tell from ordinary words.
+  <!-- zh: **試卷編號及網址不再算作未翻譯文字。** 新的模擬試卷會顯示有一項未翻譯文字（頁尾的試卷編號），而且無法清除。現在試卷編號、網址、電郵地址及「(i), (iii)」等選項標號，均視為中英文相同。遺留在中文欄的英文副本仍會計算；中英文輸入相同的人名或名稱（例如「Peter」）亦然，因為程式無法把它們與一般英文字詞分辨。 -->
 
 - **"The same question, but change the numbers" now does exactly that.** Pick a question in "Pick a question to write
   like" and ask ✦ Write for it with new numbers ("New long question. Yeah, but change the number."). The new question

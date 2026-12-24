@@ -8,7 +8,7 @@
 import type { EditTarget } from '@/render/ir';
 import type { MarkScheme } from './markSchemeTypes';
 import { hasCjk, isEnglishOnly, isSymbolOnly } from './symbols';
-import { isRichTextEmpty, normalizeRuns } from './text';
+import { isRichTextEmpty, normalizeRuns, plain } from './text';
 import type { AnswerGraph, BiText, ContentBlock, DiagramBlock, InlineRun, RichText } from './types';
 
 export type Side = 'en' | 'zh';
@@ -164,10 +164,11 @@ export function sameRuns(a: RichText, b: RichText): boolean {
 
 /**
  * The side a one-sided BiText lacks (trimmed-empty rule); null if both or neither. A 中文
- * side that holds only English words beside English worth translating counts as missing
- * (k-0941: a diagram's box labels kept "Firms" on the 中文 side, printed in English on a
- * 中文 paper, and Fill skipped them). One CJK character makes it real Chinese, kept. Swapped
- * boxes (`swappedSides`) are both present: Fill never writes over the only English.
+ * side that only copies the English side's words counts as missing (k-0941: a diagram's box
+ * labels kept "Firms" on the 中文 side, printed in English on a 中文 paper, and Fill skipped
+ * them). One CJK character makes it real Chinese, kept. English on 中文 that says something
+ * else (`otherEnglishOnZh`) and swapped boxes (`swappedSides`) count as present: Fill never
+ * writes over words that are nowhere else (k-1095).
  */
 export function missingSide(text: BiText): Side | null {
   const noEn = isRichTextEmpty(text.en);
@@ -176,10 +177,20 @@ export function missingSide(text: BiText): Side | null {
   return noEn ? 'en' : 'zh';
 }
 
-/** The 中文 side holds English words and the English side has words to translate from
- *  (a symbol-only English side has nothing to give; a Chinese one is `swappedSides`). */
+/** English words under 中文 beside an English side that is not Chinese. */
+const englishUnderBoth = (text: BiText): boolean =>
+  isEnglishOnly(text.zh) && !isRichTextEmpty(text.en) && !hasCjk(text.en);
+/** The same words, whatever their formatting: replacing one box loses none of them. */
+const sameWords = (text: BiText): boolean => plain(text.en).trim() === plain(text.zh).trim();
+
+/** The 中文 side is a copy of the English side's words (a symbol-only one has nothing to
+ *  translate from). */
 export const englishOnZh = (text: BiText): boolean =>
-  isEnglishOnly(text.zh) && !isRichTextEmpty(text.en) && !isSymbolOnly(text.en) && !hasCjk(text.en);
+  englishUnderBoth(text) && !isSymbolOnly(text.en) && sameWords(text);
+
+/** The 中文 side holds English that differs from the English side (k-1095): perhaps typed by
+ *  the teacher, so Fill and Re-translate English leave both, and the paper says which. */
+export const otherEnglishOnZh = (text: BiText): boolean => englishUnderBoth(text) && !sameWords(text);
 
 /** Typed into each other's boxes (k-1095): Chinese under English, English words under 中文.
  *  Nothing moves or translates them by itself; the field says so and the teacher sorts it. */

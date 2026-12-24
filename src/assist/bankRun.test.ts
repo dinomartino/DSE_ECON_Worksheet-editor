@@ -131,6 +131,27 @@ describe('runBankFill', () => {
     expect(block.kind === 'paragraph' && [plain(block.text.en), plain(block.text.zh)]).toEqual(['以下哪項是免費物品？', 'Which is a free good?']);
   });
 
+  it('leaves other English under 中文, and counts and names it on the card (k-1095)', async () => {
+    const question = choiceQuestion('Which is a free good?');
+    question.blocks = [...question.blocks, { ...createParagraphBlock(), text: { en: [{ text: 'Households' }], zh: [{ text: 'Consumers' }] } }];
+    const doc = docWith([question], { id: 'k' } as Partial<Worksheet>);
+    const store = memoryStore([doc]);
+    const client = echoClient();
+    const outcome = await runBankFill(
+      { units: rowsOf(doc).map(unitOf), side: 'zh', includeTeacher: false, copiesOf: (unit) => [unit] },
+      depsFor(store, client),
+      new AbortController().signal,
+      () => {},
+    );
+    if (outcome.kind !== 'done') throw new Error(outcome.kind);
+    const block = store.saved.get('k')!.questions[0].blocks[1];
+    expect(block.kind === 'paragraph' && plain(block.text.zh)).toBe('Consumers');
+    expect(outcome.summary).toBe('Filled 中文 in 1 question, 1 needs a look, left 1 中文 box with different English');
+    expect(outcome.items[0].tone).toBe('look');
+    expect(outcome.items[0].notes.join(' ')).toContain('“Consumers”');
+    expect(outcome.items[0].marks).toContainEqual({ text: 'Consumers', tone: 'look' });
+  });
+
   it('skips a question missing nothing without a word, and says when nothing was filled', async () => {
     const both = choiceQuestion('Which is a free good?', '以下哪項是免費物品？');
     const doc = docWith([both], { id: 'd' } as Partial<Worksheet>);

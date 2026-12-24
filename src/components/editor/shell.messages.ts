@@ -178,6 +178,10 @@ export const PAPER_CHECK_MESSAGES = defineMessages({
     en: (n: number) => `${n} ${n === 1 ? 'string is' : 'strings are'} written in one language only.`,
     zh: (n: number) => `${n} 段文字只有一種語言。`,
   },
+  fOtherEnglish: {
+    en: (n: number) => `${n} 中文 ${n === 1 ? 'box holds' : 'boxes hold'} English that differs from the English box. Fill leaves ${n === 1 ? 'it' : 'them'}.`,
+    zh: (n: number) => `${n} 個中文欄的英文與英文欄不同，填寫功能不會更改。`,
+  },
   fSwapped: {
     en: (n: number) => `${n} ${n === 1 ? 'text has' : 'texts have'} Chinese in the English box and English in the 中文 box.`,
     zh: (n: number) => `${n} 段文字的英文欄內是中文，中文欄內是英文。`,

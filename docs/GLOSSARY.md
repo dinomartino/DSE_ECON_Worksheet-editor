@@ -198,8 +198,11 @@ Words this repository uses in its own way. One line each, with where the thing l
 - **Slot** — one BiText in a worksheet as the translation walk sees it: its path, kind,
   role and page target. `src/model/textSlots.ts:TextSlot`
 - **Fill** — write the missing side of a one-sided BiText; never overwrites a side that
-  has words (that is *re-translate*), except English words under 中文 beside English
-  under English. `src/model/textSlots.ts:missingSide`
+  has words (that is *re-translate*), except a 中文 box that only repeats the English box's
+  words. `src/model/textSlots.ts:missingSide`
+- **Other English under 中文** — the 中文 box holds English that differs from the English box.
+  Fill leaves it; its result, Export's paper check and the field's tag say so.
+  `src/model/textSlots.ts:otherEnglishOnZh`
 - **Swapped sides** — Chinese in the English box, English words in the 中文 box. Fill
   leaves both; Export's paper check and the field's tag say so. `src/model/textSlots.ts:swappedSides`
 - **Pin** — a glossary line put in the prompt next to the text it governs ("price level →

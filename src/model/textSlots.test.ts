@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapSame, missingSide, patch, sameRuns } from './textSlots';
+import { englishOnZh, mapSame, missingSide, otherEnglishOnZh, patch, sameRuns } from './textSlots';
 import type { BiText } from './types';
 
 const bi = (en: string, zh: string): BiText => ({
@@ -91,9 +91,23 @@ describe('missingSide', () => {
 });
 
 describe('missingSide: English words on the 中文 side (k-0941)', () => {
-  it('counts a 中文 side of English words as missing', () => {
+  it('counts a 中文 copy of the English side as missing, never different English (k-1095)', () => {
     expect(missingSide(bi('Firms', 'Firms'))).toBe('zh');
-    expect(missingSide(bi('Households', 'Consumers'))).toBe('zh');
+    expect(missingSide(bi('Households', 'Consumers'))).toBeNull();
+  });
+
+  it('tells a copy of the English side from other English, by the words alone (k-1095)', () => {
+    // Formatting and outer space lose no words; anything else might be the teacher's.
+    expect(englishOnZh({ en: [{ text: 'Firms ' }], zh: [{ text: 'Fir', bold: true }, { text: 'ms' }] })).toBe(true);
+    for (const [en, zh] of [['Households', 'Consumers'], ['Firms', 'firms'], ['Firms and banks', 'Firms'], ['GDP', 'Gross domestic product']]) {
+      expect(otherEnglishOnZh(bi(en, zh)), zh).toBe(true);
+      expect(englishOnZh(bi(en, zh)), zh).toBe(false);
+      expect(missingSide(bi(en, zh)), zh).toBeNull();
+    }
+    // A copy, real Chinese, a symbol, a paper code, swapped boxes, an empty English box: not these.
+    for (const [en, zh] of [['Firms', 'Firms'], ['Firms', '廠商'], ['Supply', 'S₁'], ['2026-27-ECON M1–', '2026-27-ECON 1–'], ['廠商', 'Firms'], ['', 'Firms']]) {
+      expect(otherEnglishOnZh(bi(en, zh)), zh).toBe(false);
+    }
   });
 
   it('keeps real Chinese, even mixed with English', () => {

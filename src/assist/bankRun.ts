@@ -127,6 +127,8 @@ export function bankFillSummary(o: {
   filled: number;
   look: number;
   failed: number;
+  /** 中文 boxes left for their different English (`TranslationPlan.kept`). */
+  kept?: number;
   stopped: boolean;
   done: number;
   total: number;
@@ -142,6 +144,7 @@ export function bankFillSummary(o: {
     lead,
     o.look > 0 ? m.summaryLook(o.look) : '',
     o.failed > 0 ? m.summaryFailed(o.failed) : '',
+    o.kept ? m.summaryKept(o.kept) : '',
     o.notSent && o.notSent.count > 0 ? m.bankNotSent(questions(o.notSent.count), o.notSent.reason) : '',
   ].filter(Boolean);
   return o.stopped && parts.length === 1 ? `${lead}${m.endStop}` : parts.join(m.listJoin);
@@ -173,6 +176,16 @@ function fillItem(unit: BankUnit, plan: ReturnType<typeof planFromSlots>, outcom
   const marks: BankMark[] = written
     ? writes.map((write) => ({ text: plain(write.next), tone: lookPaths.has(write.path) ? ('look' as const) : ('inserted' as const) })).filter((mark) => mark.text.trim())
     : [];
+  // The boxes Fill left (k-1095), named on the question's card and marked in its preview.
+  for (const path of plan.kept ?? []) {
+    const slot = byPath.get(path);
+    if (!slot) continue;
+    const words = plain(slot.text.zh);
+    const note = assistMessages().keptNote(words);
+    notes.push(slot.label ? `${slot.label}: ${note}` : note);
+    marks.push({ text: words, tone: 'look' });
+    look = true;
+  }
   if (!written) notes.push(assistMessages().notWritten);
   const tone: BankItemTone = !written || failed ? 'failed' : look ? 'look' : 'inserted';
   return { id: `${unit.docId}\u0000${unit.questionId}`, tone, unit, notes, marks };
@@ -194,6 +207,7 @@ export async function runBankFill(req: FillRequest, deps: BankRunDeps, signal: A
   const skipped: CopySkip[] = [];
   let done = 0;
   let filled = 0;
+  let kept = 0;
   let stopped = false;
   let fatal: AiErrorInfo | undefined;
 
@@ -237,7 +251,10 @@ export async function runBankFill(req: FillRequest, deps: BankRunDeps, signal: A
     // Written when any copy took it: the shown one may be read-only (a newer build's paper).
     const written = result.written.length > 0;
     if (written) filled += 1;
-    if (writes.length > 0 || outcome.results.size > 0) items.push(fillItem(unit, plan, outcome, writes, read.slots, written));
+    if (writes.length > 0 || outcome.results.size > 0) {
+      items.push(fillItem(unit, plan, outcome, writes, read.slots, written));
+      kept += plan.kept?.length ?? 0;
+    }
     done += 1;
     onProgress(done, total, label);
     if (outcome.fatal || outcome.stopped) {
@@ -254,6 +271,7 @@ export async function runBankFill(req: FillRequest, deps: BankRunDeps, signal: A
     filled,
     look: count('look'),
     failed: count('failed'),
+    kept,
     stopped: stopped && !fatal,
     done,
     total,
