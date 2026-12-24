@@ -22,6 +22,13 @@ a version heading is edited afterwards.
   It works for past paper questions and your own, and for MC drafts with the same warning. It is only for reading:
   close it and you are back where you were, with nothing changed. If the question can't be loaded, it says why.
   <!-- zh: **草稿與真實題目相似時，可並排比較。** 當 ✦ 擬題提示一條長題目與真實題目非常相似，該題的名稱現在是一個按鈕。按下後，該題會與你的草稿並排顯示，兩者均附表格或圖、分題、分數及評卷參考，方便比較；視窗較窄時則上下排列。歷屆試題和你自己的題目都適用，有同樣提示的 MC 草稿亦可使用。這裏只供閱讀：關閉後會返回原來位置，不會更改任何內容。如未能載入該題，會說明原因。 -->
+
+- **Keep an AI-written DRQ in your 題庫, in preview.** A finished DRQ's card now has "Keep in my 題庫": the whole
+  question, its Sources, answers and marking scheme are saved in your question bank without going into a paper. Undo is
+  on the notice. If you change the DRQ and keep it again, the saved copy is updated, unless you edited that copy
+  yourself: then the new version goes in beside it. In preview builds only for now.
+  <!-- zh: **把 AI 擬寫的資料回應題存入題庫（預覽）。** 完成的資料回應題卡現有「存入我的題庫」：整條題目連同資料、答案及評卷參考會直接存入題庫，毋須放入試卷，並可在通知中復原。修改後再次存入會更新題庫內的副本；如你曾自行修改該副本，新版本會另存一份。暫時只在預覽版提供。 -->
+
 - **Several DRQs in progress, in preview.** What happened is now saved by itself as a topic. "Topics" in the
   tab's header opens, renames or deletes one, with Undo, and "New topic" starts another. Up to 30 are kept on this
   computer; at 30 the app asks which to delete and never drops one by itself. An article's text, headline and link are

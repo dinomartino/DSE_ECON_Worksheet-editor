@@ -8,6 +8,7 @@ import { liveTrace } from '../review/live';
 import { MINE } from '@/questionStudio/trialLog';
 import { flowOf } from '@/model/flow';
 import { contentWidth, pageSetupOf } from '@/model/page';
+import type { Question } from '@/model/types';
 import { chatQuestionNow, savedTurns, setModifyDoor, setSessionAnchor, useQuestionChat, type PastSession } from '@/components/questionChat/chatStore';
 import { resolveMessages } from '@/i18n/catalogue';
 import { uiLanguage } from '@/i18n/language';
@@ -22,6 +23,7 @@ import { liveLongEngine } from '../chat/longEngine';
 import { drqAcceptable } from '../chat/drqChat';
 import { liveDrqEngine } from '../chat/drqEngine';
 import { DRQ_CHAT } from '../drq/flag';
+import { drqRoot } from '../drq/keepDrq';
 import { changeable, drqPlace, putIn, readFromPaper, waitsForPaper } from './drqPaper';
 import { acceptable } from './ghosts';
 import { WRITE_PANEL_MESSAGES } from './panel.messages';
@@ -117,6 +119,9 @@ useRewrite.subscribe((s, prev) => {
 });
 
 
+/** The question named by its draft, so the copy in a paper and the one kept in 題庫 are one question there (k-1078). */
+const rooted = (rootId: string, build: QuestionBuild): QuestionBuild => ({ ...build, fill: (fresh) => ({ ...build.fill(fresh), lineage: { rootId } }) as Question });
+
 /**
  * These drafts into the open paper at its insert anchor (the cursor), in draft order, one
  * commit and one ⌘Z (`insertIntoOpenPaper`). Only the paper the chat writes for.
@@ -131,7 +136,7 @@ export function acceptDrafts(ids: readonly string[]): InsertResult {
   const entries: { id: string; no: number; build: QuestionBuild }[] = [
     ...chat.drafts.filter((d) => wanted.has(d.id) && acceptable(d)).map((d) => ({ id: d.id, no: d.no, build: buildsOf([d.entry])[0] })),
     ...(chat.longDrafts ?? []).filter((d) => wanted.has(d.id) && longAcceptable(d)).map((d) => ({ id: d.id, no: d.no, build: draftBuild(d.draft, { keyPoint: d.keyPoints[0], ...(d.topic ? { topic: d.topic } : {}), answerSpace }) })),
-    ...drqsOf(chat).flatMap((d) => (wanted.has(d.id) && drqAcceptable(d) ? [{ id: d.id, no: d.no, build: drqBuild(drqShown(d)!.draft, { answerSpace, contentWidthTwips: contentWidth(pageSetupOf(useWorksheetStore.getState().worksheet)) }) }] : [])),
+    ...drqsOf(chat).flatMap((d) => (wanted.has(d.id) && drqAcceptable(d) ? [{ id: d.id, no: d.no, build: rooted(drqRoot(d), drqBuild(drqShown(d)!.draft, { answerSpace, contentWidthTwips: contentWidth(pageSetupOf(useWorksheetStore.getState().worksheet)) })) }] : [])),
   ]
     .filter((e) => e.build !== undefined)
     .sort((a, b) => a.no - b.no);

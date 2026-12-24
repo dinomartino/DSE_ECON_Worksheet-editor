@@ -34,7 +34,7 @@ export const NEWS_MESSAGES = defineMessages({
   readNeedsText: { en: (ids: string) => `To read again, add the text of ${ids} again, or remove it.`, zh: (ids: string) => `如要重新整理，請重新加入 ${ids} 的文字，或將其移除。` },
   notSaved: {
     en: (n: number) => (n === 1 ? 'One line is not saved in this topic: it is copied from the article. Say it in other words to keep it.' : `${n} lines are not saved in this topic: they are copied from the article. Say them in other words to keep them.`),
-    zh: (n: number) => `有 ${n} 句與報道原文相同，因此沒有存入這個主題。改寫後便會儲存。`,
+    zh: (n: number) => `有 ${n} 句與報道原文相同，因此沒有存入這個題材。改寫後便會儲存。`,
   },
   textLabel: { en: (id: string) => `Text of ${id}`, zh: (id: string) => `${id} 的文字` },
   textHint: { en: 'Paste the article here.', zh: '在此貼上報道內容。' },
@@ -75,7 +75,7 @@ export const NEWS_MESSAGES = defineMessages({
   clear: { en: 'Clear', zh: '清除' },
   sent: {
     en: 'The AI gets each source’s headline, text, outlet and date, never the link or the picture. No article is saved, only What happened, in Topics. A DRQ you start from it is checked against it for copied sentences until you close the app.',
-    zh: 'AI 會收到每項資料來源的標題、文字、媒體及日期，但不會收到連結或圖片。報道不會儲存，只有「事件經過」會存於「主題」。關閉程式前，由此擬寫的 DRQ 都會與報道核對，檢查有沒有照抄句子。',
+    zh: 'AI 會收到每項資料來源的標題、文字、媒體及日期，但不會收到連結或圖片。報道不會儲存，只有「事件經過」會存於「題材」。關閉程式前，由此擬寫的 DRQ 都會與報道核對，檢查有沒有照抄句子。',
   },
 
   happened: { en: 'What happened', zh: '事件經過' },
