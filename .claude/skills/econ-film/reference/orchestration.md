@@ -47,17 +47,20 @@ before assigning it.
 
 ## Stall watchdog and pacing (the rules that kept agents alive)
 
-A workflow agent with no tool output for **180 s** is killed and restarted; its log shows
-"[Request interrupted by user]", which is **not** the user. Four builders rendering 1080p60
-on one GPU died six times each. So every agent prompt carries:
+A workflow agent with no output for **600 s** (time in its own tool calls not counted) is
+restarted from the same prompt; `stallMs` on `agent()` raises the limit
+([docs](https://code.claude.com/docs/en/workflows#when-an-agent-stalls-and-restarts); the 600 s default:
+[env vars](https://code.claude.com/docs/en/env-vars)).
+Its log shows "[Request interrupted by user]", which is **not** the user. Four builders
+rendering 1080p60 on one GPU once died six times each. So every agent prompt carries:
 
-- A tool call at least every ~60 s. Think briefly, act, look, repeat.
 - Edits of at most ~80 changed lines per call; a big refactor is many small edits,
   committed file by file.
 - Every foreground command finishes in < 100 s: `bin/timeout 100 …` on renders and tests;
   ≤ 2 bars per `--final` render with `--workers=4` (`--workers=3` when agents share the GPU);
   `--preview`/`film:stills` to iterate; never a whole-film render or `npm run build` in the
-  foreground — the coordinator runs those in the background.
+  foreground — the coordinator runs those in the background. (A Bash call stops at 2 minutes
+  unless given a longer timeout.)
 - Commit after every meaningful step, so a restart loses nothing; on (re)start, read
   `git log <base>..<branch>` first and continue from there.
 
@@ -128,7 +131,7 @@ on one GPU died six times each. So every agent prompt carries:
   needs a shared-file change. Show before/after stills of each fixed moment."
 - **Lens panel member**: "Review the whole film through the <story|motion|type|truth|sync>
   lens only. Cross-scene consistency is your job; per-scene polish is not."
-- Every prompt ends with the hard rules above (tool call every 60 s, ≤ 80-line edits,
+- Every prompt ends with the hard rules above (≤ 80-line edits,
   < 100 s commands, commit often, grids ≤ 480 px, `FILM_OUT` scratch) and the branch rules
   above (for parallel builders: "leave pushing and merging to the integrator"; never `main`,
   never force).

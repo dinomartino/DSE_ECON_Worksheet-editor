@@ -4,8 +4,8 @@ Each of these cost real time once.
 
 ## Environment
 
-- **"[Request interrupted by user]" in an agent log is the stall watchdog** (no output for
-  180 s), not the user. See orchestration.md for the pacing rules.
+- **"[Request interrupted by user]" in an agent log is the stall watchdog**, not the
+  user. See orchestration.md for the limit and the pacing rules.
 - macOS has no `timeout`: use `bin/timeout SECS cmd` (kills the process group).
 - **GPU only.** Headless Chrome may fall back to SwiftShader (doctor check 3 fails;
   render refuses). `--headed` renders in an off-screen window. Several agents rendering at
