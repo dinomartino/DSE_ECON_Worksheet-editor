@@ -52,6 +52,13 @@ function known(d: DrqChatDraft, question: StructuredQuestion): Question {
   };
 }
 
+/** `question` with the version shown in it: a part the change added is named as `known` names it; the rest keep the name and topic they have. */
+export function namedParts(d: DrqChatDraft, question: StructuredQuestion): StructuredQuestion {
+  if (question.parts.every((part) => part.rootId)) return question;
+  const { parts } = known(d, question) as StructuredQuestion;
+  return { ...question, parts: question.parts.map((part, i) => (part.rootId ? part : parts[i])) };
+}
+
 // ---- which part is which, across versions ----
 
 interface Piece {

@@ -428,8 +428,9 @@ function DeskRow({ desk, busy, m, parts, question }: { desk: DrqDesk; busy: bool
       <button type="button" className={smallButton} title={m.addToPaperTitle} disabled={busy} onClick={() => desk.addTo(paper)} data-drq-add-paper>
         {parts.length > 0 ? w.addWhole : m.addToPaper}
       </button>
-      <PartsToTake parts={parts} taken={taken} question={question} onTaken={setTaken} className="w-full items-end text-right">
-        <button type="button" className={smallButton} title={w.addTitle} disabled={busy} onClick={() => desk.addTo(paper, taken)} data-drq-add-parts>
+      {/* On the left: the notice after Keep stands at the bottom right. */}
+      <PartsToTake parts={parts} taken={taken} question={question} onTaken={setTaken} className="w-full">
+        <button type="button" className={`${smallButton} self-start`} title={w.addTitle} disabled={busy} onClick={() => desk.addTo(paper, taken)} data-drq-add-parts>
           {w.add(list(lettersOfKeys(parts, taken)))}
         </button>
       </PartsToTake>

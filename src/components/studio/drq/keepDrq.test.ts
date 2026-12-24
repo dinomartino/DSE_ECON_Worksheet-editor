@@ -11,6 +11,7 @@ import { LocalStorageWorksheetStore } from '@/storage';
 import { ferryDraft, ferryPlan } from '@/test/drqFixture';
 import type { DrqChatDraft } from '../chat/chatTypes';
 import { drqPartsOf } from '@/model/drqParts';
+import { drqPlace, putIn } from '../panel/drqPaper';
 import { drqAsQuestion, drqForPaper, drqRoot, keepDrq } from './keepDrq';
 
 /** Keep in my 題庫 on a DRQ's card, on a real browser store; the DRQ is the made-up ferry one. */
@@ -174,6 +175,17 @@ describe('its parts, by where each began', () => {
     const d = ferryDraft();
     const added: DrqDraft = { ...d, parts: [{ ...d.parts[0], text: { en: 'State one cost.', zh: '寫出一項成本。' } }, ...d.parts] };
     expect(keys(drq(d, added))).toEqual(['a1', 'a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('a part added to a DRQ in the paper is named too, so it is not put in twice', () => {
+    const d = ferryDraft();
+    const more: DrqDraft = { ...d, parts: [...d.parts, { ...d.parts[0], text: { en: 'State one cost.', zh: '寫出一項成本。' } }] };
+    const first = drq(d);
+    const question = drqForPaper(first, OPTS)!.fill({ ...drqQuestion(d, OPTS), id: 'q1' } as Question) as StructuredQuestion;
+    const changed = { ...first, versions: [...first.versions, { ...version(more), from: 0 }], at: 1, state: 'added', inPaper: { question: 'q1', at: 0 } } as DrqChatDraft;
+    const put = putIn(changed, drqPlace(changed, { questions: [question] })!, OPTS)!.question;
+    expect(put.parts.map((p) => p.rootId)).toEqual(drqPartsOf(drqAsQuestion(changed, OPTS)!).map((p) => p.key));
+    expect(put.parts.map((p) => p.rootId?.slice(root.length + 1))).toEqual(['a', 'b', 'c', 'd', 'e1', 'e']);
   });
 
   it('a saved list whose versions point at themselves is still read', () => {

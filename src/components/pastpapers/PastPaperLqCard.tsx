@@ -71,7 +71,7 @@ export function PartChips({ parts, taken, held = [], onToggle, className = '' }:
           onClick={() => onToggle(part.letter)}
           data-pastpaper-part={part.letter}
           className={`cursor-pointer rounded-md border px-1.5 py-0.5 tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11 disabled:cursor-default disabled:opacity-45 ${
-            on(part.letter) ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'
+            on(part.letter) ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
           }`}
         >
           ({part.letter}) <span className="font-normal text-ink-subtle">{part.marks}</span>
